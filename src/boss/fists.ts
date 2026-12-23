@@ -783,11 +783,11 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
           state.bossX = wallX
           state.stage = 'crash'
           state.stageFrame = 0
+          state.targetEcho = null
         }
       }
       break
     }
-          state.targetEcho = null
     case 'crash':
       if (state.stageFrame >= FISTS_CRASH_F) {
         state.stage = 'getup'

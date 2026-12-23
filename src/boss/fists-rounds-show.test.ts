@@ -596,16 +596,6 @@ describe('the fall', () => {
 })
 
 describe('reduced motion in rounds 2 and 3', () => {
-  it('nothing shakes, trembles, spins or puffs, and every sign that is needed stays', () => {
-    for (const round of [2, 3] as const) {
-      const { sim, field } = room(round)
-      field.setReducedMotion(true)
-      const seen = new Set<string>()
-      const keys = new Set<number>()
-      let stage = ''
-      let stagePlaces = new Set<string>()
-      const check = (): void => {
-        const state = field.state
   it('he does not bounce after the trip, as he does without it', () => {
     for (const reduced of [false, true]) {
       const { sim, field } = room(3)
@@ -622,6 +612,16 @@ describe('reduced motion in rounds 2 and 3', () => {
     }
   })
 
+  it('nothing shakes, trembles, spins or puffs, and every sign that is needed stays', () => {
+    for (const round of [2, 3] as const) {
+      const { sim, field } = room(round)
+      field.setReducedMotion(true)
+      const seen = new Set<string>()
+      const keys = new Set<number>()
+      let stage = ''
+      let stagePlaces = new Set<string>()
+      const check = (): void => {
+        const state = field.state
         for (const s of sprites(field)) seen.add(s.name)
         expect(find(field, 'fists-body')?.x).toBe(state.bossX - 28)
         const key = find(field, 'fists-key')?.frame
