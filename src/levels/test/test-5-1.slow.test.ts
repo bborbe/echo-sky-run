@@ -31,7 +31,6 @@ import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from './test-5-1.level.ts'
 const rules = flagRules(LEVEL_META as never)
 const map = parseLevel(LEVEL_ROWS)
 const checkpoints = findCheckpoints(map)
-const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 const key = (dir: -1 | 0 | 1, jump = false, pressed = false, sprint = false, echo = false): SimInput => ({
   left: dir < 0,
   right: dir > 0,
@@ -97,22 +96,45 @@ const home: Move = (() => {
   }
 })()
 
-/** The intended way through the whole room, taking all three Relic Coins. Step 1's first Echo goes to the
- * coin and the room gives itself back; the second reaches the ledge. Step 4 takes the nook coin too. */
+/** Wait at the tunnel mouth and hop on the Royal Beetle as it turns right at the tunnel's left edge. */
+const stompBeetle: Move = (() => {
+  let at = -99
+  let jumping = false
+  return (s, n) => {
+    const b = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3)
+    if (b === undefined || b.dead) return null
+    const p = s.player
+    if (!jumping && p.grounded && b.x < 1478 && b.vx > 0 && n - at > 20) {
+      at = n
+      jumping = true
+    }
+    if (jumping) {
+      if (n - at < 3) return key(1, true, n === at, false)
+      if (p.grounded && n - at > 3) {
+        jumping = false
+        return null
+      }
+      return key(1)
+    }
+    return key(0)
+  }
+})()
+
+/** The intended way through the whole room with the ghost lamps, taking all three Relic Coins. */
 function intendedPlan(): Move[] {
   return [
-    // step 1: the coin, then wait for the empty lamp to give the room back
-    settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5),
-    wait(400),
-    // step 1: the ledge, then walk across it to C0 and drop into step 2
+    // room 1: fetch the ghost at the lamp, go back for the coin, wait for it to come home, fetch again
+    runTo(236, 1, false), settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5), wait(400),
+    // room 1: the ledge, then walk across it to C0 and drop into room 2
     settle(290), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(1), wait(30), runTo(540, 1, false), wait(60),
-    // step 2: onto the plank, over the gate, and the Echo bridge over the pit with the coin
-    settle(150 + L), jump(0), runTo(150 + L, 1, true), runTo(192 + L, 1, true), jump(1, { sprint: true }),
-    runTo(420 + L, 1, true), jump(1, { sprint: true, echoAt: 30, hold: 30, dirTo: 30 }), jump(1, { sprint: true }), wait(5),
-    // step 3: stomp the beetle, walk back, Echo on the switch under the stone, through the tunnel and gate
-    wait(0), runTo(1450, 1, false), (_s, f) => (f < 8 ? key(1, true, f === 0, false) : null), wait(8),
+    // room 2: fetch the ghost at col 46, walk back to the plank, over the wall, and leave it over the pit
+    runTo(730, 1, false), wait(5), settle(150 + L), jump(0), runTo(150 + L, 1, true), runTo(192 + L, 1, true),
+    jump(1, { sprint: true }),
+    jump(1, { sprint: true, echoAt: 30, hold: 30, dirTo: 30 }), jump(1, { sprint: true, hold: 14 }), wait(5),
+    // room 3: pass the lamp on the way to the beetle, stomp it, back to the switch, Echo on it, through
+    wait(0), runTo(1450, 1, false), stompBeetle, wait(8),
     runTo(S3 + 140, -1, false), settle(S3 + 104), jump(0, { echoAt: 16, hold: 16 }), wait(20), home,
-    // step 4: the Echo on the tall switch is the step up to the gallery; the nook coin, then the chamber
+    // room 4: pass the lamp to the switch, Echo on the tall switch, gallery, nook coin, chamber
     settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), jump(1, { sprint: true }),
     runTo(B4 + (HATCH - 1) * 16, 1, true), jump(1, { sprint: true, dirTo: 40, hold: 14 }),
     runTo(B4 + (HATCH + 4) * 16 - 8, 1, true), runTo(B4 + (HATCH + 3) * 16 + 2, -1, true), wait(10),
@@ -133,7 +155,7 @@ function toRoom(room: number): SimState {
 }
 
 describe('the intended way through BORROWED TIME', () => {
-  it('clears the whole room in one script, takes all three Relic Coins, and needs one restart for the first coin', () => {
+  it('clears the whole room in one script and takes all three Relic Coins with no restart', () => {
     const sim = createSim(map, NO_ASSISTS, rules)
     const echoAt: (number | null)[] = [null, null, null, null]
     const need: (number | null)[] = [null, null, null, null]
@@ -163,7 +185,7 @@ describe('the intended way through BORROWED TIME', () => {
     })
     expect(sim.goalReached, 'the goal was reached').toBe(true)
     expect(sim.deaths, 'no death on the way').toBe(0)
-    expect(sim.roomRestarts, 'only the first coin costs a restart').toBe(1)
+    expect(sim.roomRestarts, 'the ghost lamps never restart the room').toBe(0)
     expect(sim.relicCoins.coins.map((c) => c.collected)).toEqual([true, true, true])
     expect(sim.power, 'the goal is reached big, as the midpoint flag left him').toBe('super')
     expect(superAtStep3, 'step 3 starts with grown Pip').toBe(true)
@@ -324,67 +346,6 @@ describe('no step can be passed without an Echo', () => {
   })
 })
 
-describe('every wasted Echo ends in a restart, and a collected coin stays collected', () => {
-  it('step 1: the Echo spent on the coin gives the room back with the coin kept', () => {
-    const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, [settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5)], { cap: 400 })
-    expect(sim.relicCoins.coins[1]!.collected, 'the coin over the start').toBe(true)
-    expect(sim.echoesLeft).toBe(0)
-    play(sim, [wait(400)], { cap: 500, stop: (s) => s.roomRestarts > 0 })
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.player.x).toBe(C.spawn * TILE)
-    expect(sim.relicCoins.coins[1]!.collected, 'the coin stays collected after the restart').toBe(true)
-  })
-
-  it('step 2: the Echo spent on the switch opens the gate and leaves the pit; the room restarts at C0', () => {
-    const sim = toRoom(1)
-    play(sim, [settle(C.switch2 * TILE + 2), jump(0, { echoAt: 10, hold: 10 }), wait(10)], { cap: 200 })
-    expect(sim.echoesLeft).toBe(0)
-    expect(sim.switches.doors.find((d) => d.x === C.gate2 * TILE)?.open, 'the gate is open').toBe(true)
-    play(sim, [wait(500)], { cap: 600, stop: (s) => s.roomRestarts > 1 })
-    expect(sim.roomRestarts).toBe(2)
-    expect(sim.deaths).toBe(0)
-    expect(sim.echoRoom).toBe(1)
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.player.x).toBe(C.checkpoint0 * TILE)
-    expect(sim.switches.doors.find((d) => d.x === C.gate2 * TILE)?.open, 'the gate shut again').toBe(false)
-  })
-
-  it('step 3: the Echo spent on the switch with the beetle alive ends in a restart at C1', () => {
-    const sim = toRoom(2)
-    play(sim, [settle(C.switch3 * TILE + 2), jump(0, { echoAt: 5, hold: 5 }), wait(10)], { cap: 200 })
-    expect(sim.echoesLeft).toBe(0)
-    expect(sim.switches.doors.find((d) => d.x === C.gate3 * TILE)?.open, 'the gate is open').toBe(true)
-    const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3)!
-    expect(beetle.royalState, 'the last lamp is out: the beetle is armed').not.toBe('walk')
-    play(sim, [wait(500)], { cap: 600, stop: (s) => s.roomRestarts > 1 })
-    expect(sim.roomRestarts).toBe(2)
-    expect(sim.deaths).toBe(0)
-    expect(sim.echoRoom).toBe(2)
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.player.x).toBe(C.checkpoint1 * TILE)
-    stepSim(sim, STILL)
-    expect(beetle.royalState, 'the lamps lit again: the beetle folded').toBe('walk')
-  })
-
-  it('step 4: the Echo on the tall switch, not stepped on, ends in a restart at C2', () => {
-    const sim = toRoom(3)
-    expect(sim.power, 'grown Pip in step 4').toBe('super')
-    play(sim, [settle(C.switch4.col * TILE + 2), jump(0, { echoAt: 5, hold: 5 }), wait(10)], { cap: 200 })
-    expect(sim.echoesLeft).toBe(0)
-    expect(sim.switches.doors.filter((d) => d.x >= C.hatchFirst * TILE && d.x <= C.hatchLast * TILE).every((d) => d.open), 'the hatch is open').toBe(true)
-    play(sim, [wait(500)], { cap: 600, stop: (s) => s.roomRestarts > 1 })
-    expect(sim.roomRestarts).toBe(2)
-    expect(sim.deaths).toBe(0)
-    expect(sim.echoRoom).toBe(3)
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.player.x).toBe(C.checkpoint2 * TILE)
-    expect(sim.switches.doors.filter((d) => d.x >= C.hatchFirst * TILE && d.x <= C.hatchLast * TILE).every((d) => !d.open), 'the hatch shut again').toBe(true)
-  })
-})
-
 describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
   const S3 = C.step3 * TILE
   const BEETLE_Y = 17 * TILE - 16
@@ -405,6 +366,7 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
     const cp = checkpoints[1]!
     sim.echoRoom = 2
     sim.echoesLeft = 0
+    sim.lampGhost = 'out'
     sim.restartHold = 0
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1

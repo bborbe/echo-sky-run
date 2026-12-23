@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
@@ -221,6 +221,11 @@ export interface WorldState {
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
+  /** The current room's ghost-lamp state, when the level has lamp rooms. */
+  readonly lampGhost?: 'home' | 'carried' | 'out'
+  readonly echoRoom?: number
+  /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
+  readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
@@ -2171,6 +2176,7 @@ export class WorldPainter {
     }
     this.drawProps(ctx, viewW, camX, state)
     this.drawEchoRoomSigns(ctx, state)
+    this.drawEchoRoomLampsWorld(ctx, state)
     this.drawCargo(ctx, camY, state)
     if (isHarbour(this.kit)) {
       this.drawDepartures(ctx, viewW, camX, this.kit, state)
@@ -2219,7 +2225,14 @@ export class WorldPainter {
     if (state.goggles === true) this.drawGogglesBadge(ctx)
     if (state.echoRooms !== undefined) {
       if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
-        this.drawEchoRoomLamps(ctx, state.echoesLeft, state.echoLimit, state.echoFlashF ?? 0, state.echoRelightF ?? -1)
+        this.drawEchoRoomLamps(
+          ctx,
+          state.echoesLeft,
+          state.echoLimit,
+          state.echoFlashF ?? 0,
+          state.echoRelightF ?? -1,
+          state.lampGhost,
+        )
       }
     } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
       this.drawEchoLimitBadge(ctx, state.echoesLeft)
@@ -2391,11 +2404,79 @@ export class WorldPainter {
     }
   }
 
-  /** Every room's sign, drawn in the world at its declared tile. */
+  /** Every room's sign, drawn in the world at its declared tile; a lamp room's sign is not drawn. */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (const room of rooms) this.drawEchoSign(ctx, room)
+    for (const room of rooms) if (room.lamp === undefined) this.drawEchoSign(ctx, room)
+  }
+
+  /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */
+  private drawEchoRoomLampsWorld(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const rooms = state.echoRooms
+    if (rooms === undefined) return
+    const current = state.echoRoom ?? 0
+    for (let i = 0; i < rooms.length; i++) {
+      const lamp = rooms[i]!.lamp
+      if (lamp === undefined) continue
+      const box = lampBox(lamp)
+      const cx = box.x + TILE / 2
+      const ground = box.y + box.h
+      const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
+      const home = i !== current || state.lampGhost === undefined || state.lampGhost === 'home'
+      const glowing = home && !flyActive
+      const bob = glowing ? Math.round(Math.sin((state.frames / 24) * Math.PI * 2)) : 0
+      const headY = ground - 24 + bob
+      // Post and base, two tiles high.
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(cx - 3, ground - 18, 6, 18)
+      ctx.fillRect(box.x + 2, ground - 2, TILE - 4, 2)
+      ctx.fillStyle = this.palette.brass
+      ctx.fillRect(cx - 1, ground - 18, 2, 16)
+      // Glass head.
+      ctx.fillStyle = this.palette.outline
+      ctx.beginPath()
+      ctx.arc(cx, headY, 8, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = glowing ? this.palette.echoDeep : this.palette.panel
+      ctx.beginPath()
+      ctx.arc(cx, headY, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = glowing ? this.palette.echoRim : this.palette.steelDeep
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(cx, headY, 7, 0, Math.PI * 2)
+      ctx.stroke()
+      if (glowing) {
+        ctx.globalAlpha = 0.22
+        ctx.fillStyle = this.palette.echo
+        ctx.beginPath()
+        ctx.arc(cx, headY, 11, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.globalAlpha = 1
+        this.drawEchoGhost(ctx, cx - 5, headY - 5, 'full')
+      } else {
+        ctx.globalAlpha = 0.35
+        this.drawEchoGhost(ctx, cx - 5, headY - 5, 'spent')
+        ctx.globalAlpha = 1
+      }
+    }
+    const fly = state.lampFly
+    if (fly !== undefined && fly.t < 1) {
+      const t = Math.max(0, fly.t)
+      const x = fly.fromX + (fly.toX - fly.fromX) * t
+      const y = fly.fromY + (fly.toY - fly.fromY) * t
+      ctx.globalAlpha = 0.3
+      ctx.fillStyle = this.palette.echo
+      ctx.beginPath()
+      ctx.arc(x, y, 6, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.fillStyle = this.palette.echoRim
+      ctx.beginPath()
+      ctx.arc(x, y, 3, 0, Math.PI * 2)
+      ctx.fill()
+    }
   }
 
   /**
@@ -2410,6 +2491,7 @@ export class WorldPainter {
     limit: number,
     flashF: number,
     relightF: number,
+    lampGhost?: 'home' | 'carried' | 'out',
   ): void {
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -2426,7 +2508,11 @@ export class WorldPainter {
     for (let i = 0; i < limit; i++) {
       const gx = px + pad + i * (ghostW + gap)
       const gy = py + pad
-      if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
+      if (lampGhost !== undefined) {
+        // A lamp room: the little ghost while Pip carries it, the outline while he does not.
+        if (lampGhost === 'carried' && i === 0) this.drawEchoGhost(ctx, gx, gy, 'full')
+        else this.drawEchoGhost(ctx, gx, gy, 'spent')
+      } else if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
       else if (relightF < 0 && flashF > 0 && i === left) this.drawEchoGhost(ctx, gx, gy, 'flash')
       else this.drawEchoGhost(ctx, gx, gy, 'spent')
     }

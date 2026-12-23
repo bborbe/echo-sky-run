@@ -19,6 +19,12 @@ export interface EchoTileBox {
   readonly rows: number
 }
 
+/** A lamp's foot tile: the lamp stands on it, and its glass and ghost sit two tiles above it. */
+export interface EchoLamp {
+  readonly col: number
+  readonly row: number
+}
+
 /** One room's Echo rule. */
 export interface EchoRoomRule {
   /** Echoes the room allows, or null for a room without a limit. */
@@ -33,6 +39,27 @@ export interface EchoRoomRule {
   readonly sign: { readonly col: number; readonly row: number }
   /** Tile boxes where the room counts as won: with no Echoes left the room never restarts there. */
   readonly won: readonly EchoTileBox[]
+  /**
+   * The ghost lamp's foot tile. A room with a lamp starts with no ghost in hand (supply 0); touching
+   * the lamp gives the one ghost, leaving it as an Echo spends it, and when the Echo fades the ghost
+   * is home in the lamp again. Such a room never restarts automatically.
+   */
+  readonly lamp?: EchoLamp
+}
+
+/** The lamp's box in pixels: one tile wide, two tiles high above its foot. */
+export function lampBox(lamp: EchoLamp): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  return { x: lamp.col * TILE, y: (lamp.row - 2) * TILE, w: TILE, h: 2 * TILE }
+}
+
+/** The room's lamp, or undefined when the room has none. */
+export function roomLamp(rooms: readonly EchoRoomRule[] | undefined, index: number): EchoLamp | undefined {
+  return rooms?.[index]?.lamp
+}
+
+/** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
+export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  return rooms?.[index]?.lamp !== undefined ? 0 : roomEchoSupply(rooms, index)
 }
 
 /** True when a player's box occupies any tile of `box` (the tile under his feet counts). */

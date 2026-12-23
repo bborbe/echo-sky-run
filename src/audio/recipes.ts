@@ -101,6 +101,9 @@ export const WAY_EVENTS = ['way-clear'] as const
 /** World 5's own sounds: the Royal Beetle's spikes pushing out with a click. */
 export const WORLD5_EVENTS = ['royal-beetle-spikes'] as const
 
+/** The ghost lamp: taking the ghost (short, upward) and its coming home (soft, two notes down). */
+export const LAMP_EVENTS = ['lamp-take', 'lamp-home'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -112,6 +115,7 @@ export type SoundEvent =
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
   | (typeof WORLD5_EVENTS)[number]
+  | (typeof LAMP_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -185,6 +189,8 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   splash: 'splash',
   'way-clear': 'way-clear',
   'royal-beetle-spikes': 'royal-beetle-spikes',
+  'lamp-take': 'lamp-take',
+  'lamp-home': 'lamp-home',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -743,6 +749,18 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0, dur: 0.05, freq: 3200, freqEnd: 1400, gain: 0.34, decay: 0.05, sustain: 0, lowpass: 5000, seed: 151 },
     { wave: 'sine', at: 0.02, dur: 0.1, freq: 520, freqEnd: 300, gain: 0.22, attack: 0.002, decay: 0.1, sustain: 0 },
   ],
+  // Taking the ghost from the lamp: a short bright step up, glass and a small fifth.
+  'lamp-take': [
+    { wave: 'sine', at: 0, dur: 0.16, freq: hz(84), gain: 0.3, attack: 0.004, decay: 0.16, sustain: 0 },
+    { wave: 'sine', at: 0.06, dur: 0.18, freq: hz(91), gain: 0.26, attack: 0.004, decay: 0.18, sustain: 0 },
+    { wave: 'square', at: 0, dur: 0.04, freq: 2200, gain: 0.14, decay: 0.04, sustain: 0, lowpass: 5000 },
+  ],
+  // Coming home: two soft notes down to rest, a glass tick as it settles into the lamp.
+  'lamp-home': [
+    { wave: 'sine', at: 0, dur: 0.24, freq: hz(88), gain: 0.28, attack: 0.01, decay: 0.24, sustain: 0 },
+    { wave: 'sine', at: 0.12, dur: 0.34, freq: hz(79), gain: 0.26, attack: 0.01, decay: 0.34, sustain: 0 },
+    { wave: 'square', at: 0.28, dur: 0.03, freq: 1800, gain: 0.1, decay: 0.03, sustain: 0, lowpass: 4500 },
+  ],
   // A landing in the shallows: a slap, the water falling back, and a round plop under it.
   splash: [
     { wave: 'noise', at: 0, dur: 0.07, freq: 0, gain: 0.34, attack: 0.002, decay: 0.07, sustain: 0, lowpass: 3600, seed: 131 },
@@ -772,5 +790,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...WORLD5_EVENTS,
+  ...LAMP_EVENTS,
   ...LATER_RECIPES,
 ]

@@ -49,6 +49,9 @@ export const ROOM_5_1_COLS = {
   plankFirst: 41,
   plankLast: 44,
   gate2: 48,
+  /** The second plank behind the gate wall: the way back over the wall to the lamp. */
+  plankBackFirst: 52,
+  plankBackLast: 55,
   pitFirst: 60,
   pitLast: 72,
   farFirst: 73,
@@ -85,6 +88,11 @@ export const ROOM_5_1_COLS = {
   sign1: { col: 29, row: 11 },
   sign2: { col: 78, row: 17 },
   sign3: { col: 104, row: 17 },
+  /** The four ghost lamps' foot tiles (floor row 18). */
+  lamp0: { col: 15, row: F },
+  lamp1: { col: 46, row: F },
+  lamp2: { col: 89, row: F },
+  lamp3: { col: 111, row: F },
 } as const
 
 function buildRows(): readonly string[] {
@@ -108,6 +116,7 @@ function buildRows(): readonly string[] {
   // --- step 2: the switch, the one-way plank, the gate wall, the coin over the pit
   g[14][C.switch2] = 's'
   fill(g, C.plankFirst, C.plankLast, 15, 15, '=')
+  fill(g, C.plankBackFirst, C.plankBackLast, 15, 15, '=')
   fill(g, C.gate2, C.gate2, 12, 14)
   g[17][C.gate2] = 'D'
   g[C.coin2.row][C.coin2.col] = 'c'
@@ -152,6 +161,7 @@ export const LEVEL_META = {
       sign: C_sign('sign0'),
       // Won on the ledge (the quiet stretch from the landing to the flag).
       won: [{ col: ROOM_5_1_COLS.ledgeFirst, row: 0, cols: ROOM_5_1_COLS.checkpoint0 - ROOM_5_1_COLS.ledgeFirst, rows: 12 }],
+      lamp: ROOM_5_1_COLS.lamp0,
     },
     {
       echoes: 1,
@@ -159,6 +169,7 @@ export const LEVEL_META = {
       sign: C_sign('sign1'),
       // Won from the far side of the pit on; the quiet stretch before the flag is the tail of step 1's ledge.
       won: [{ col: ROOM_5_1_COLS.farFirst, row: 0, cols: ROOM_5_1_COLS.checkpoint1 - ROOM_5_1_COLS.farFirst, rows: 18 }],
+      lamp: ROOM_5_1_COLS.lamp1,
     },
     {
       echoes: 1,
@@ -166,6 +177,7 @@ export const LEVEL_META = {
       sign: C_sign('sign2'),
       // Won past the gate.
       won: [{ col: ROOM_5_1_COLS.gate3 + 1, row: 0, cols: ROOM_5_1_COLS.checkpoint2 - (ROOM_5_1_COLS.gate3 + 1), rows: 18 }],
+      lamp: ROOM_5_1_COLS.lamp2,
     },
     {
       echoes: 1,
@@ -180,6 +192,7 @@ export const LEVEL_META = {
           rows: 3,
         },
       ],
+      lamp: ROOM_5_1_COLS.lamp3,
     },
   ],
 } as const
