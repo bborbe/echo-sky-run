@@ -722,23 +722,26 @@ describe('only a room that asks gets any of it', () => {
   /** Every other level and test room, by its id. */
   const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
 
-  it('is asked for by this room alone, of all levels and test rooms', () => {
+  // 3-3 asks for a few of the same things; its own test holds the list.
+  const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = { 'test-reflections': ['gemCoins', 'bareShore'] }
+
+  it('is asked for by this room, and in part by 3-3, of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
     for (const [id, kit] of others) {
-      for (const ask of asks) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+      for (const ask of asks) if (SHARED[id]?.includes(ask) !== true) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
       expect((kit as PrismKit | undefined)?.board, `${id} board`).not.toBe('door')
     }
     for (const ask of asks) expect(KIT[ask], ask).toBeDefined()
     expect(KIT.board).toBe('door')
   })
 
-  it('says its sign line large, as the caption of its board, and every other level says it as before', () => {
+  it('says its sign line large, as the caption of its board, and every other level but 3-3 says it as before', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-    for (const [id, kit] of [...others, ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    for (const [id, kit] of [...others, ['a level without a kit', undefined] as const]) if (id !== 'test-reflections') expect(signLineStyle(kit), id).toBe(plain)
     // The last word on each property is the one that counts.
     const last = new Map(signLineStyle(KIT).split(';').map((p) => p.split(':') as [string, string]))
     expect(Object.fromEntries(last)).toMatchObject({ 'font-size': '18px', bottom: 'auto', top: '0', left: '0', transform: 'none', color: PRISM_PAINT.amberLit })

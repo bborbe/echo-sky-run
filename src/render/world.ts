@@ -2850,7 +2850,7 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
@@ -2931,13 +2931,14 @@ export class WorldPainter {
   /** The leap boards, painted from the sprites of the room itself. */
   private drawLeapBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly LeapBoardSpec[] | undefined, state: WorldState): void {
     if (boards === undefined) return
+    const live = isPrism(this.kit) && this.kit.liveSlimes === true
     this.leapBoard ??= {
       walk: this.frame('pip-small-run', 0, -1),
       stand: this.frame('pip-small-idle', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
       platform: this.frame('echo-platform', 0, 1),
-      slime: this.frame('mirror-slime-rest', 0, 1),
-      leap: this.frame('mirror-slime-leap', 0, 1),
+      slime: this.frame(live ? 'live-slime-board' : 'mirror-slime-rest', 0, 1),
+      leap: this.frame(live ? 'live-slime-board-leap' : 'mirror-slime-leap', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
     const frame = state.juice.reducedMotion ? null : state.frames
@@ -3199,7 +3200,10 @@ export class WorldPainter {
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, state: WorldState): void {
-    const tick = state.tick
+    // A creature in a room's own look keeps to the run's frames in its light too.
+    const kit = isPrism(this.kit) ? this.kit : undefined
+    const own = (enemy.kind === 'mirror-slime' && kit?.liveSlimes === true) || (enemy.kind === 'chaser-bot' && kit?.guards === true)
+    const tick = own ? (state.juice.reducedMotion ? 0 : state.frames) : state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
     if (enemy.kind === 'chaser-bot' && this.kit?.name === 'windmill-meadows' && this.kit.botMoods === true) {
@@ -3214,6 +3218,7 @@ export class WorldPainter {
     let img: HTMLCanvasElement
     const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
+    if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap

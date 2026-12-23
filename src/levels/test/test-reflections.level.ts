@@ -117,9 +117,84 @@ const PLATES: readonly PlateSpec[] = [REFLECTIONS.plate3, REFLECTIONS.plate5]
 
 export const SIGN_TEXT = 'THE SLIME GOES WHERE YOU WERE'
 
-/** The dark cave as it is, with no decoration of its own yet. The board at
- * the sign shows the drop and the way back; the one on the rock beside step 2's pit, how its slimes are fetched. */
-const ART_KIT: PrismKit = { name: 'prism-hollow', board: 'warp', leapBoards: [{ col: 22.5, row: 12.6 }], superSign: true }
+/**
+ * The cave's look for this room. Violet and rose is what is alive and bites, steel with cyan light is what a weight
+ * holds, and amber light falls where the way leads up. Each step has a light of its own: cyan at the start, rose
+ * over the pit with the two slimes, violet under the bridge, cold and bare in the guard's lane, amber on the ladder.
+ * The open shaft of step 5 lies in shade, with cyan light at its foot: it is a way down, not up. No glowcaps: they pass for bouncers.
+ */
+const C = REFLECTIONS
+const ART_KIT: PrismKit = {
+  name: 'prism-hollow',
+  board: 'warp',
+  caption: true,
+  leapBoards: [{ col: 22.5, row: 12.6 }],
+  superSign: true,
+  gemCoins: true,
+  bareShore: true,
+  liveSlimes: true,
+  guards: true,
+  weightGates: true,
+  // Step 5's wire: from the plate through the floor's rock and up to the gate, in sight of both.
+  plateWires: [{ door: C.gate5, points: [[83.5, 25], [83.5, 25.6], [94.5, 25.6], [94.5, 21]] }],
+  airs: [
+    { fromCol: C.shaft4, toCol: C.shaft4 + 1, fromRow: 16, toRow: 24, light: 'up' },
+    { fromCol: C.ladder5 - 1, toCol: C.ladder5 + 1, fromRow: 7, toRow: 21, light: 'up' },
+    { fromCol: C.shaftFirst5, toCol: C.shaftLast5, fromRow: C.lowerGallery, toRow: 21, light: 'dim' },
+  ],
+  decor: [
+    // Step 1: the hall with the sign, cyan.
+    { kind: 'chain', col: 3, row: 3, length: 40, lamp: 'cyan' },
+    { kind: 'chain', col: 13.5, row: 3, length: 26, lamp: 'cyan' },
+    { kind: 'chain', col: 20, row: 3, length: 52, lamp: 'cyan' },
+    { kind: 'crystals', col: 13.6, floorRow: 12, height: 30, tint: 'violet' },
+    { kind: 'crystals', col: 1.8, floorRow: 12, height: 34, tint: 'cyan' },
+    { kind: 'crystals', col: 16, floorRow: 17, height: 12, tint: 'cyan' },
+    { kind: 'chain', col: 25.5, row: 8, length: 4, lamp: 'cyan' },
+
+    // Step 2: the pit with the two slimes, rose.
+    { kind: 'chain', col: 31, row: 8, length: 34, lamp: 'rose' },
+    { kind: 'chain', col: 34.5, row: 8, length: 14, lamp: 'rose' },
+    { kind: 'crystals', col: 28.4, floorRow: 12, height: 22, tint: 'rose' },
+    { kind: 'chain', col: 41.5, row: 8, length: 10, lamp: 'rose' },
+
+    // Step 3: the bridge with the doorkeeper, violet, and the room under it.
+    { kind: 'crystals', col: 44, floorRow: 15, height: 18, tint: 'violet' },
+    { kind: 'chain', col: 47, row: 10, length: 12, lamp: 'violet' },
+    { kind: 'chain', col: 52.5, row: 10, length: 10, lamp: 'violet' },
+    { kind: 'chain', col: 46.4, row: 15, length: 18, lamp: 'violet' },
+    { kind: 'chain', col: 51.6, row: 15, length: 8, lamp: 'violet' },
+    { kind: 'crystals', col: 47, floorRow: 25, height: 30, tint: 'violet' },
+    { kind: 'crystals', col: 55, floorRow: 25, height: 16, tint: 'cyan' },
+
+    // Step 4: cold and bare round the guard; the shaft's slabs hang in the one warm light.
+    { kind: 'sling', col: C.shaft4, row: C.slabs4[1], tiles: 1 },
+    { kind: 'sling', col: C.shaft4, row: C.slabs4[0], tiles: 1 },
+    { kind: 'crystals', col: C.shaft4 + 1.5, floorRow: 25, height: 13, tint: 'amber' },
+    { kind: 'chain', col: 65.6, row: 10, length: 20, lamp: 'cyan' },
+
+    // Step 5: the ladder in amber, seen from the flag; the galleries over it in rose, towards the flag.
+    { kind: 'sling', col: 75, row: C.slabs5[0], tiles: 3 },
+    { kind: 'sling', col: 75, row: C.slabs5[1], tiles: 3 },
+    { kind: 'sling', col: 75, row: C.slabs5[2], tiles: 3 },
+    { kind: 'sling', col: 75, row: C.slabs5[3], tiles: 3 },
+    { kind: 'sling', col: 75, row: C.slabs5[4], tiles: 3 },
+    { kind: 'chain', col: 76.5, row: 6, length: 168, lamp: 'amber' },
+    { kind: 'crystals', col: 74.4, floorRow: 25, height: 20, tint: 'amber' },
+    { kind: 'crystals', col: 78.4, floorRow: 25, height: 26, tint: 'amber' },
+    { kind: 'crystals', col: 90.2, floorRow: 25, height: 16, tint: 'cyan' },
+    { kind: 'chain', col: 72.5, row: 21, length: 6, lamp: 'cyan' },
+    { kind: 'crystals', col: 82, floorRow: 10, height: 24, tint: 'cyan' },
+    { kind: 'chain', col: 87, row: 6, length: 10, lamp: 'cyan' },
+    { kind: 'crystals', col: 97, floorRow: 10, height: 18, tint: 'violet' },
+    { kind: 'chain', col: 104, row: 6, length: 12, lamp: 'rose' },
+    { kind: 'crystals', col: 106, floorRow: 15, height: 26, tint: 'rose' },
+    { kind: 'chain', col: 98, row: 11, length: 10, lamp: 'rose' },
+    { kind: 'crystals', col: 98.5, floorRow: 21, height: 18, tint: 'rose' },
+    { kind: 'chain', col: 100.5, row: 17, length: 8, lamp: 'rose' },
+    { kind: 'crystals', col: 105.4, floorRow: 21, height: 24, tint: 'rose' },
+  ],
+}
 
 /** The room's id and name, its rules, its sign text, and the dark cave look and music of World 3. */
 export const LEVEL_META = {
@@ -132,4 +207,6 @@ export const LEVEL_META = {
   artKit: ART_KIT,
   music: 'world-3',
   hint: SIGN_TEXT,
+  // The line belongs to step 1.
+  hintGoneAtCol: C.pitLast + 1,
 } as const

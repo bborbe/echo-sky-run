@@ -102,6 +102,19 @@ import {
 import { CAVE_FLAG_CLAIMED, CAVE_FLAG_KEYS, CAVE_FLAG_OPEN } from './cave-flag.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
 import {
+  BOARD_SLIME,
+  BOARD_SLIME_LEAP,
+  GUARD,
+  GUARD_KEYS,
+  LIVE_SLIME,
+  LIVE_SLIME_KEYS,
+  SLIME_IMAGE,
+  WEIGHT_GATE_FRAME,
+  WEIGHT_GATE_LEAF,
+  WEIGHT_GATE_SEAL,
+  WEIGHT_KEYS,
+} from './reflections.ts'
+import {
   CLOCK_DOOR_FRAME,
   CLOCK_DOOR_LEAF,
   CLOCK_DOOR_SEAL,
@@ -320,6 +333,21 @@ const DRAWN: readonly Animation[] = [
   { name: 'mirror-slime-announce', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_ANNOUNCE, moves: true },
   { name: 'mirror-slime-leap', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_LEAP, moves: true },
   { name: 'mirror-slime-squash', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: [MIRROR_SLIME_SQUASH], moves: false },
+  // The same slime with a face, and its image where it will land; the guard; and the gate a weight holds open.
+  { name: 'live-slime-rest', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.rest, moves: true },
+  { name: 'live-slime-blink', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.blink, moves: false },
+  { name: 'live-slime-crouch', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.crouch, moves: true },
+  { name: 'live-slime-leap', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.leap, moves: false },
+  { name: 'live-slime-land', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.land, moves: false },
+  { name: 'live-slime-flat', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.flat, moves: false },
+  { name: 'live-slime-swell', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.swell, moves: true },
+  { name: 'live-slime-board', kind: 'character', keys: LIVE_SLIME_KEYS, frames: [BOARD_SLIME], moves: false },
+  { name: 'live-slime-board-leap', kind: 'character', keys: LIVE_SLIME_KEYS, frames: [BOARD_SLIME_LEAP], moves: false },
+  { name: 'live-slime-image', kind: 'fx', keys: LIVE_SLIME_KEYS, frames: [SLIME_IMAGE], moves: false },
+  { name: 'guard-roll', kind: 'character', keys: GUARD_KEYS, frames: GUARD, moves: true },
+  { name: 'weight-gate-frame', kind: 'prop', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_FRAME], moves: false },
+  { name: 'weight-gate-leaf', kind: 'prop', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_LEAF], moves: false },
+  { name: 'weight-gate-seal', kind: 'fx', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_SEAL], moves: false },
   { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
