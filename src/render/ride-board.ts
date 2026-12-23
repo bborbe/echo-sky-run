@@ -1,0 +1,116 @@
+// The board before the pit of 4-2, without a word: he jumps off the bank, leaves the ghost in the air, stands on it while
+// the arrow points his way, and jumps on from its end.
+import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
+import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
+import { TILE } from '../physics/constants.ts'
+import type { BoardArt, BoardPaint } from './world.ts'
+
+type Ctx = CanvasRenderingContext2D
+
+export const RIDE_BOARD_W = 104
+export const RIDE_BOARD_H = 54
+/** It stands on tall posts: he runs and jumps in front of them, and the flag flies below it. */
+export const RIDE_BOARD_POST = 54
+/** Inside the frame. */
+const W = RIDE_BOARD_W - 6
+const H = RIDE_BOARD_H - 6
+const BANK = { w: 20, y: 38 } as const
+const POOL_END = 38
+const LEDGE = { x: 82, y: 30 } as const
+
+/** One showing, in frames: the jump, the key, the wait, the ride, the jump on, and a while to look at it. */
+export const RIDE_F = 230
+const JUMP = [16, 40] as const
+const PRESS = [38, 54] as const
+const TURNS = 64
+const RIDE = [68, 128] as const
+const ON = [134, 158] as const
+/** What reduced motion shows: he half way, on the ghost. */
+export const RIDE_STILL_F = 98
+
+const share = (t: number, [from, to]: readonly [number, number]): number => Math.max(0, Math.min(1, (t - from) / (to - from)))
+/** From one place to another in a jump that rises `up` px over the straight line. */
+const leap = (s: number, from: readonly [number, number], to: readonly [number, number], up: number): readonly [number, number] =>
+  [from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s - up * 4 * s * (1 - s)]
+
+/** The ghost's middle and its top, at the start of the ride and at its end; where he stands before and after. */
+const GHOST = { from: 38, to: 62, y: 30 } as const
+const START = [10, BANK.y] as const
+const END = [90, LEDGE.y] as const
+
+export interface RidePicture {
+  readonly pressed: boolean
+  /** The arrow points his way. */
+  readonly right: boolean
+  /** The ghost's middle, or null before it is there. */
+  readonly ghost: number | null
+  /** The middle of his feet. */
+  readonly pip: readonly [number, number]
+  readonly inAir: boolean
+}
+
+/** The picture on `frame` of the level; null is the still one. */
+export function ridePicture(frame: number | null): RidePicture {
+  const t = frame === null ? RIDE_STILL_F : frame % RIDE_F
+  const ghost = GHOST.from + (GHOST.to - GHOST.from) * share(t, RIDE)
+  const pip = t < JUMP[1] ? leap(share(t, JUMP), START, [GHOST.from, GHOST.y], 6) : t < ON[0] ? ([ghost, GHOST.y] as const) : leap(share(t, ON), [GHOST.to, GHOST.y], END, 10)
+  return {
+    pressed: frame !== null && t >= PRESS[0] && t < PRESS[1],
+    right: t >= TURNS,
+    ghost: t >= JUMP[1] ? ghost : null,
+    pip,
+    inAir: (t > JUMP[0] && t < JUMP[1]) || (t > ON[0] && t < ON[1]),
+  }
+}
+
+/** `x` is its left edge and `floor` the ground its posts stand on, in level px. */
+export function drawRideOverBoard(ctx: Ctx, x: number, floor: number, art: BoardArt, key: string, frame: number | null, paint: BoardPaint): void {
+  const y = floor - RIDE_BOARD_POST - RIDE_BOARD_H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(rx, ry, w, h)
+  }
+  for (const px of [x + 4, x + RIDE_BOARD_W - 8]) {
+    rect(paint.post, px, y + RIDE_BOARD_H, 4, RIDE_BOARD_POST)
+    rect(paint.postLit, px, y + RIDE_BOARD_H, 1, RIDE_BOARD_POST)
+  }
+  rect(paint.post, x, y, RIDE_BOARD_W, RIDE_BOARD_H)
+  rect(paint.postLit, x, y, RIDE_BOARD_W, 1)
+  const left = x + 3
+  const top = y + 3
+  rect(paint.face, left, top, W, H)
+  const now = ridePicture(frame)
+
+  // The bank, the pool, the pit and the ledge.
+  rect(paint.post, left, top + BANK.y, BANK.w, H - BANK.y)
+  rect(P.pool, left + BANK.w, top + BANK.y + 1, POOL_END - BANK.w, 4)
+  rect(P.foam, left + BANK.w, top + BANK.y, POOL_END - BANK.w, 1)
+  rect(paint.post, left + BANK.w, top + BANK.y + 5, POOL_END - BANK.w, H - BANK.y - 5)
+  rect(paint.post, left + LEDGE.x, top + LEDGE.y, W - LEDGE.x, H - LEDGE.y)
+
+  // The way the air blows, as the box on the wall says it.
+  const ax = left + 58
+  const ay = top + 7
+  rect(now.right ? T.hazard : paint.keySide, ax, ay - 1, 18, 3)
+  for (let i = 0; i < 5; i++) rect(now.right ? T.hazard : paint.keySide, now.right ? ax + 18 + i : ax - 1 - i, ay - 4 + i, 1, 9 - 2 * i)
+
+  // The key, in the corner he jumps up to.
+  const keyW = Math.max(17, textWidth(key) + 8)
+  const kx = left + 3
+  const ky = top + 2 + (now.pressed ? 2 : 0)
+  rect('#4A5878', kx, ky, keyW, top + 19 - ky)
+  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 11)
+  rect(paint.keySide, kx + 1, ky + 12, keyW - 2, top + 18 - ky - 12)
+  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
+  for (const ch of key) {
+    ctx.drawImage(art.glyph(ch), gx, ky + 3)
+    gx += GLYPH_W + GLYPH_GAP
+  }
+  if (now.ghost !== null) ctx.drawImage(art.platform, left + Math.round(now.ghost - art.platform.width / 2), top + GHOST.y)
+  const pose = now.inAir ? art.leap : art.ride
+  ctx.drawImage(pose, left + Math.round(now.pip[0] - pose.width / 2), top + Math.round(now.pip[1]) - pose.height)
+}
+
+/** The box a board covers with its posts, in level px. */
+export const rideBoardBox = ({ col, floorRow }: { readonly col: number; readonly floorRow: number }): { x: number; y: number; w: number; h: number } =>
+  ({ x: Math.round(col * TILE), y: floorRow * TILE - RIDE_BOARD_POST - RIDE_BOARD_H, w: RIDE_BOARD_W, h: RIDE_BOARD_H })

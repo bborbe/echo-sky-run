@@ -13,8 +13,9 @@
 //   5. a stream with a grating over it that only a jump from an Echo in the water reaches. The Echo drifts on
 //      below him into the first eel's water, where a shock destroys it. Then through the second eel's water
 //      himself, in under a wall, against the current: who stops is carried back to the bank he came from.
-//   6. the stream ends over a pit. An Echo hovers at the brink as long as the fan blows against it, and when the
-//      fan turns it takes the Echo across, with him on it. The pit's own stream carries him back under the bank.
+//   6. a pool ends over a pit, and a fan blows over both. He jumps out over the pool, leaves the Echo in the air and
+//      rides it while the fan blows his way; from its end a jump reaches the ledge on the far side. One left in the pool does it
+//      too: it hovers at the brink until the fan turns. The pit's own stream carries him back under the bank.
 //   7. the long stream: he waits for the shock, leaves the Echo, jumps from it onto the walk and goes along
 //      above it while it slips past the eel. In the pocket at the end are the switch and the third coin, which
 //      only a rider gets. The gate stands beside it, and behind the gate the flag.
@@ -25,15 +26,16 @@
 // Why the last stream is seven tiles wide before its walk: with less he could swim past the eel, leave the
 // Echo under the switch, swim back and still be at the gate in time. Now only a perfect sprinter can.
 //
-// Why a draught blows back in the pit: an Echo left while falling is a step to jump out from. Seven tiles, which
-// the fan crosses with time to spare, are then still too many for all but a perfect walker and one sprinter in
-// ten. The fan's air begins over the stream, so an Echo that comes late loses no time on the water.
+// Why step 6 has no roof, and a ledge two tiles high on its far side: he leaves the Echo in the air as everywhere, and
+// jumps on from up there, so whatever hung over him would cut the one jump or the other. Without an Echo a sprint jump
+// with the fan behind it comes 11.6 tiles far at the ledge's height; the ledge is 12 away. In the pit a draught blows
+// back, against who falls.
 //
 // One character per tile: '.' empty, '#' solid, '=' grating or ledge, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
 // Relic Coin, 'x' Crate-Crab, '~' still water, '}' and '{' water that flows right and left, 'Z' Spark-Eel, '^'
 // updraft, 'B' wind to the left, 'E' fan that starts to the right, 's' Echo switch, 'D' its gate.
 
-const COLS = 165
+const COLS = 167
 const ROWS = 34
 /** Steps 1 and 2: the ground, level with the water. */
 export const GROUND = 26
@@ -47,16 +49,19 @@ export const STREAM = 22
 export const WALK = STREAM - 3
 /** The top row of the water in the pit of step 6. */
 export const PIT_WATER = STREAM + 6
+/** The top of the ledge on the pit's far side, and how high the fan's air reaches over the bank. */
+export const LEDGE = STREAM - 2
+export const FAN_ROWS = 6
 
 /** Each stream's first column and the first one behind it, its eel's column, and where the walk over it begins. */
 export const FIRST = { from: 27, end: 41 } as const
 export const POOL = { from: 62, end: 71, walk: 67 } as const
 export const EEL_1 = { from: 84, end: 102, eel: 97, walk: 91 } as const
 export const EEL_2 = { from: 108, end: 116, eel: 112 } as const
-export const BRINK = { from: 127, end: 130, far: 137 } as const
-export const LAST = { from: 142, end: 156, eel: 152, walk: 149 } as const
+export const BRINK = { from: 127, end: 132, far: 139 } as const
+export const LAST = { from: 144, end: 158, eel: 154, walk: 151 } as const
 /** The gates' columns. */
-export const GATES = [71, 156] as const
+export const GATES = [71, 158] as const
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -128,15 +133,11 @@ function buildRows(): readonly string[] {
   put('Z', EEL_2.eel, STREAM + 1)
   fill(EEL_2.from - 1, EEL_2.end + 1, 0, STREAM - 3)
 
-  // Step 6: the stream ends over a pit, and the fan carries the Echo on.
+  // Step 6: a pool ends over a pit, and the fan carries the Echo on.
   put('C', 121, STREAM - 1)
   fill(BRINK.from, BRINK.end, STREAM, STREAM, '}')
   fill(BRINK.from, BRINK.end, STREAM + 1, ROWS - 1)
-  // Low over the stream and the pit, so nobody jumps in from the bank, and higher where he hops off.
-  fill(BRINK.from - 3, BRINK.far - 3, 0, STREAM - 3)
-  fill(BRINK.far - 3, BRINK.far, 0, STREAM - 6)
-  fill(BRINK.from, BRINK.far, STREAM - 2, STREAM - 1, 'E')
-  fill(BRINK.far - 3, BRINK.far, STREAM - 5, STREAM - 3, 'E')
+  fill(BRINK.from, BRINK.far, STREAM - FAN_ROWS, STREAM - 1, 'E')
   // Below the Echo's path a draught blows back: only who falls feels it.
   fill(BRINK.end, BRINK.far, STREAM, PIT_WATER - 1, 'B')
   fill(BRINK.end, BRINK.far, PIT_WATER + 2, ROWS - 1)
@@ -148,7 +149,10 @@ function buildRows(): readonly string[] {
 
   // Step 7: the long stream under the walk, the eel, the switch and the gate.
   fill(BRINK.far, COLS, STREAM, ROWS - 1)
-  put('C', 139, STREAM - 1)
+  fill(BRINK.far, BRINK.far + 2, LEDGE, STREAM - 1)
+  // Who comes flying high and fast is stopped over the ledge, not over the last eel.
+  fill(BRINK.far + 2, BRINK.far + 4, 0, STREAM - 5)
+  put('C', 141, STREAM - 1)
   fill(LAST.from, LAST.end, STREAM, STREAM + 1, '}')
   put('Z', LAST.eel, STREAM + 1)
   fill(LAST.walk, LAST.end, WALK)
@@ -158,7 +162,7 @@ function buildRows(): readonly string[] {
   put('c', LAST.end - 3, WALK)
   fill(GATES[1], GATES[1] + 1, 0, WALK - 5)
   put('D', GATES[1], WALK - 2)
-  put('F', 161, WALK - 2)
+  put('F', 163, WALK - 2)
   return grid.map((row) => row.join(''))
 }
 

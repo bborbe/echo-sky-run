@@ -799,6 +799,8 @@ export interface TempestKit {
   readonly light?: LightShaft
   /** The picture at the level's sign. Absent is the ride up in the wind; `stream` is the ghost that drifts to a switch. */
   readonly board?: 'stream'
+  /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
+  readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
   readonly decor?: readonly TempestDecor[]
 }
 

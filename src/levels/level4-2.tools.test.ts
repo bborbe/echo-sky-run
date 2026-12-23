@@ -46,7 +46,7 @@ describe('the tools on 4-2', () => {
 
   it('cuts the run at the declared bounds, long sections in half, and the pieces follow one another', () => {
     const { sections, edgesCols } = measureFun(LEVEL)
-    expect(edgesCols).toEqual([0, 41, 81, 121, 139, 165])
+    expect(edgesCols).toEqual([0, 41, 81, 121, 141, 167])
     expect(sections).toHaveLength(5)
     for (const section of sections) expect(section.f1).toBeGreaterThan(section.f0)
     for (let i = 1; i < sections.length; i++) expect(sections[i]!.f0).toBe(sections[i - 1]!.f1)

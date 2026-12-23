@@ -80,7 +80,7 @@ describe('level 4-2 passes the level toolkit', () => {
   })
 
   it('is as large as its layout says, and both edges are closed', () => {
-    expect([MAP.cols, MAP.rows]).toEqual([165, 34])
+    expect([MAP.cols, MAP.rows]).toEqual([167, 34])
     for (let row = 0; row < MAP.rows; row++) {
       expect(tileAt(MAP, 0, row)).toBe('#')
       expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
@@ -106,7 +106,7 @@ describe('level 4-2 passes the level toolkit', () => {
     const report = checkpointReport(LEVEL_4_2_PROFILE, createLevel42RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 42], [42, 81], [81, 121], [121, 139], [139, 161]])
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 42], [42, 81], [81, 121], [121, 141], [141, 163]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -135,7 +135,7 @@ describe('level 4-2 passes the level toolkit', () => {
     const stood = new Set<number>()
     const findings = fuzzLevel(LEVEL_4_2_ROWS, {
       runs: 32,
-      spots: [{ col: 30, row: GROUND - 1 }, { col: 63, row: DECK - 1 }, { col: 69, row: LOFT - 2 }, { col: 97, row: WALK - 1 }, { col: 110, row: STREAM - 1 }, { col: 133, row: PIT_WATER - 1 }, { col: 151, row: WALK - 1 }],
+      spots: [{ col: 30, row: GROUND - 1 }, { col: 63, row: DECK - 1 }, { col: 69, row: LOFT - 2 }, { col: 97, row: WALK - 1 }, { col: 110, row: STREAM - 1 }, { col: 133, row: PIT_WATER - 1 }, { col: 153, row: WALK - 1 }],
       rulesFor: () => LEVEL_4_2_PROFILE.rules,
       watch: ({ player: p }) => {
         if (p.grounded && !p.onPlatform) stood.add((p.y + p.h) / TILE)

@@ -10,7 +10,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEVEL_META, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
+import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_META, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -226,14 +226,39 @@ export function swim(p: Pilot, { call = 2 }: { call?: number } = {}): void {
   p.until('the far bank', () => p.col >= EEL_2.end && p.onSolid, () => ({ right: true, sprint: p.run }), 240)
 }
 
-/** Step 6: an Echo in the short stream, and the fan takes it over the pit. */
-export function brink(p: Pilot, { call = 145, at = BRINK.from + 1.4 }: { call?: number; at?: number } = {}): void {
+/** On his Echo over the pit: along to its end, and off it when the ledge is near, the air has blown its time, or it is about to go. */
+export function rideOver(p: Pilot): void {
+  const { player, field } = p.sim
+  const echo = field.echoes.at(-1)!
+  const from = echo.x
+  const near = (): boolean => {
+    const f = p.sim.frames % FAN_PERIOD_F
+    return echo.x + 32 >= (BRINK.far - 2.5) * TILE || echo.life < 20 || (f >= 88 && f < 100 && echo.x - from > 30)
+  }
+  p.until('the ride', near, () => ({ right: player.x < echo.x + 16 }), 240)
+  for (let t = 0; t < 160 && !p.onSolid && p.row < STREAM + 1; t++) p.step({ right: true, sprint: p.run, jump: t < 30, jumpPressed: t === 0 })
+  if (!p.onSolid || p.row > LEDGE) throw new Error('he fell into the pit')
+  p.echoDone()
+}
+
+/** Step 6: off the bank with a run, the Echo in the air `hold` frames later, and over the pit on it. `edge` is where his toes are as he jumps. */
+export function brink(p: Pilot, { call = 200, edge = -0.4, hold = 28 }: { call?: number; edge?: number; hold?: number } = {}): void {
+  p.walkTo(BRINK.from - 4.5)
+  p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
+  p.until('the edge', () => p.col + 0.75 >= BRINK.from + edge, () => ({ right: true, sprint: p.run }), 200)
+  for (let t = 0; t < hold; t++) p.step({ right: true, sprint: p.run, jump: true, jumpPressed: t === 0 })
+  p.echo()
+  p.until('his Echo', () => p.sim.player.grounded, () => ({}), 60)
+  if (!p.sim.player.onPlatform) throw new Error('beside his Echo')
+  rideOver(p)
+}
+
+/** The same from the pool: an Echo in the water, which waits at the brink for the fan. */
+export function brinkAfloat(p: Pilot, { call = 145, at = BRINK.from + 1.4 }: { call?: number; at?: number } = {}): void {
   p.walkTo(BRINK.from - 1.5)
   p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
   p.float(at, STREAM)
-  p.until('the far bank', () => p.onSolid, () => ({ right: p.col > BRINK.far - 2.2 }), 240)
-  if (p.row > STREAM) throw new Error('he fell into the pit')
-  p.echoDone()
+  rideOver(p)
 }
 
 /** Step 7: the Echo in right after the shock, off it onto the walk, along above it and through the gate. */
@@ -337,7 +362,7 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
     race(p)
   }
   log('7 race', p)
-  p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 161, left: p.col > 161, sprint: run }), 300)
+  p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 163, left: p.col > 163, sprint: run }), 300)
 }
 
 /** Pip at a place, small or Super. */

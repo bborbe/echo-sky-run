@@ -6,7 +6,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { BRINK, DECK, EEL_1, FIRST, GATES, LAST, LEVEL_4_2_ROWS, LEVEL_META, LOFT, STREAM, WALK } from './level4-2.level.ts'
+import { BRINK, DECK, EEL_1, FIRST, GATES, LAST, LEDGE, LEVEL_4_2_ROWS, LEVEL_META, LOFT, STREAM, WALK } from './level4-2.level.ts'
 import { level42RouteInputs } from './level4-2.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
@@ -35,7 +35,7 @@ export const LEVEL_4_2_SPEC: LevelSpec = {
     { id: 'first-wall', description: 'the wall at the end of the first stream, three tiles over the water', target: over(FIRST.end, DECK, 3) },
     { id: 'pool-gate', description: 'behind the gate over the pool, held open by an Echo the stream and the updraft took to its switch', target: over(GATES[0] + 1, LOFT - 1, 3) },
     { id: 'grating', description: 'the grating over the first eel, reached from an Echo in the water', target: over(EEL_1.walk + 1, WALK, 5) },
-    { id: 'pit', description: 'the far bank of the pit, seven tiles from the end of the stream', target: over(BRINK.far, STREAM, 4) },
+    { id: 'pit', description: 'the ledge behind the pit, twelve tiles from the bank and two higher', target: over(BRINK.far, LEDGE, 2) },
     { id: 'last-gate', description: 'behind the last gate, held open by an Echo that slipped past the eel', target: over(GATES[1] + 1, WALK - 1, 4) },
   ],
   forbiddenSolutions: [],

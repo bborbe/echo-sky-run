@@ -14,8 +14,9 @@
 //   5. a stream with a grating over it that only a jump from an Echo in the water reaches. The Echo drifts on
 //      below him into the first eel's water, where a shock destroys it. Then through the second eel's water
 //      himself, in under a wall, against the current: who stops is carried back to the bank he came from.
-//   6. the stream ends over a pit. An Echo hovers at the brink as long as the fan blows against it, and when the
-//      fan turns it takes the Echo across, with him on it. The pit's own stream carries him back under the bank.
+//   6. a pool ends over a pit, and a fan blows over both. He jumps out over the pool, leaves the Echo in the air and
+//      rides it while the fan blows his way; from its end a jump reaches the ledge on the far side. One left in the pool does it
+//      too: it hovers at the brink until the fan turns. The pit's own stream carries him back under the bank.
 //   7. the long stream: he waits for the shock, leaves the Echo, jumps from it onto the walk and goes along
 //      above it while it slips past the eel. In the pocket at the end are the switch and the third coin, which
 //      only a rider gets. The gate stands beside it, and behind the gate the flag.
@@ -26,9 +27,10 @@
 // Why the last stream is seven tiles wide before its walk: with less he could swim past the eel, leave the
 // Echo under the switch, swim back and still be at the gate in time. Now only a perfect sprinter can.
 //
-// Why a draught blows back in the pit: an Echo left while falling is a step to jump out from. Seven tiles, which
-// the fan crosses with time to spare, are then still too many for all but a perfect walker and one sprinter in
-// ten. The fan's air begins over the stream, so an Echo that comes late loses no time on the water.
+// Why step 6 has no roof, and a ledge two tiles high on its far side: he leaves the Echo in the air as everywhere, and
+// jumps on from up there, so whatever hung over him would cut the one jump or the other. Without an Echo a sprint jump
+// with the fan behind it comes 11.6 tiles far at the ledge's height; the ledge is 12 away. In the pit a draught blows
+// back, against who falls.
 //
 // One character per tile: '.' empty, '#' solid, '=' grating or ledge, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
 // Relic Coin, 'x' Crate-Crab, '~' still water, '}' and '{' water that flows right and left, 'Z' Spark-Eel, '^'
@@ -37,7 +39,7 @@
 import { TILE } from '../physics/constants.ts'
 import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from './art-kit.ts'
 
-const COLS = 165
+const COLS = 167
 const ROWS = 34
 /** Steps 1 and 2: the ground, level with the water. */
 export const GROUND = 26
@@ -51,22 +53,25 @@ export const STREAM = 22
 export const WALK = STREAM - 3
 /** The top row of the water in the pit of step 6. */
 export const PIT_WATER = STREAM + 6
+/** The top of the ledge on the pit's far side, and how high the fan's air reaches over the bank. */
+export const LEDGE = STREAM - 2
+export const FAN_ROWS = 6
 
 /** Each stream's first column and the first one behind it, its eel's column, and where the walk over it begins. */
 export const FIRST = { from: 27, end: 41 } as const
 export const POOL = { from: 62, end: 71, walk: 67 } as const
 export const EEL_1 = { from: 84, end: 102, eel: 97, walk: 91 } as const
 export const EEL_2 = { from: 108, end: 116, eel: 112 } as const
-export const BRINK = { from: 127, end: 130, far: 137 } as const
-export const LAST = { from: 142, end: 156, eel: 152, walk: 149 } as const
+export const BRINK = { from: 127, end: 132, far: 139 } as const
+export const LAST = { from: 144, end: 158, eel: 154, walk: 151 } as const
 /** The gates' columns. */
-export const GATES = [71, 156] as const
+export const GATES = [71, 158] as const
 /** The flags: behind the first stream, and right before the first eel, the pit and the last stream. */
-export const FLAG = { crab: 42, eel: 81, pit: 121, last: 139 } as const
+export const FLAG = { crab: 42, eel: 81, pit: 121, last: 141 } as const
 export const FLAG_COLS: readonly number[] = [FLAG.crab, FLAG.eel, FLAG.pit, FLAG.last]
 /** Where the sign stands, and the goal. */
 export const SIGN_COL = 23
-export const GOAL_COL = 161
+export const GOAL_COL = 163
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -138,15 +143,11 @@ function buildRows(): readonly string[] {
   put('Z', EEL_2.eel, STREAM + 1)
   fill(EEL_2.from - 1, EEL_2.end + 1, 0, STREAM - 3)
 
-  // Step 6: the stream ends over a pit, and the fan carries the Echo on.
+  // Step 6: a pool ends over a pit, and the fan carries the Echo on.
   put('C', FLAG.pit, STREAM - 1)
   fill(BRINK.from, BRINK.end, STREAM, STREAM, '}')
   fill(BRINK.from, BRINK.end, STREAM + 1, ROWS - 1)
-  // Low over the stream and the pit, so nobody jumps in from the bank, and higher where he hops off.
-  fill(BRINK.from - 3, BRINK.far - 3, 0, STREAM - 3)
-  fill(BRINK.far - 3, BRINK.far, 0, STREAM - 6)
-  fill(BRINK.from, BRINK.far, STREAM - 2, STREAM - 1, 'E')
-  fill(BRINK.far - 3, BRINK.far, STREAM - 5, STREAM - 3, 'E')
+  fill(BRINK.from, BRINK.far, STREAM - FAN_ROWS, STREAM - 1, 'E')
   // Below the Echo's path a draught blows back: only who falls feels it.
   fill(BRINK.end, BRINK.far, STREAM, PIT_WATER - 1, 'B')
   fill(BRINK.end, BRINK.far, PIT_WATER + 2, ROWS - 1)
@@ -158,6 +159,9 @@ function buildRows(): readonly string[] {
 
   // Step 7: the long stream under the walk, the eel, the switch and the gate.
   fill(BRINK.far, COLS, STREAM, ROWS - 1)
+  fill(BRINK.far, BRINK.far + 2, LEDGE, STREAM - 1)
+  // Who comes flying high and fast is stopped over the ledge, not over the last eel.
+  fill(BRINK.far + 2, BRINK.far + 4, 0, STREAM - 5)
   put('C', FLAG.last, STREAM - 1)
   fill(LAST.from, LAST.end, STREAM, STREAM + 1, '}')
   put('Z', LAST.eel, STREAM + 1)
@@ -182,9 +186,9 @@ export const LEVEL_4_2_SECTION_BOUNDS: readonly number[] = [FIRST.end * TILE, FL
 /** The spot the tile view's thumbnail is framed on: the last stream, with the eel, the switch and the gate. */
 export const LEVEL_4_2_HERO = { x: (LAST.eel - 1) * TILE, y: WALK * TILE } as const
 
-/** Step 6's fan, in the wall over the pit, and the box that says when it turns. Both show from the bank he waits on. */
-const WHEELS: readonly FanWheel[] = [{ col: 128.2, row: STREAM - 5.6, reach: 26 }]
-const SIGNALS: readonly FanSignal[] = [{ col: 130.6, row: STREAM - 5.4 }]
+/** Step 6's fan and the box that says when it turns, in the wall under the bank and the pool: right below him while he waits, and while he rides. */
+const WHEELS: readonly FanWheel[] = [{ col: 125.6, row: STREAM + 2.55, reach: 18 }]
+const SIGNALS: readonly FanSignal[] = [{ col: 128.2, row: STREAM + 1.95 }]
 
 /** Lit windows in the works' own walls: under the banks, and in the tall blocks between the steps. */
 const PANES: readonly LitPane[] = [
@@ -192,7 +196,7 @@ const PANES: readonly LitPane[] = [
   ...[44, 47.4, 50.8, 54.2].map((col) => ({ col, row: DECK + 1.6, tiles: 1.6, height: 2.6 })),
   ...[72.6, 75].map((col) => ({ col, row: LOFT + 1.4, tiles: 1.6, height: 2.6 })),
   ...[108.4, 111.2, 114].map((col) => ({ col, row: STREAM - 7.4, tiles: 1.6, height: 2.8 })),
-  ...[157.4, 160].map((col) => ({ col, row: WALK + 1.2, tiles: 1.6, height: 2.6 })),
+  ...[159.4, 162].map((col) => ({ col, row: WALK + 1.2, tiles: 1.6, height: 2.6 })),
 ]
 
 /** Moonlight where the first roof ends: that is the way out. */
@@ -209,7 +213,7 @@ const ART_KIT: TempestKit = {
     {
       fromCol: 1, toCol: COLS - 2, fromRow: 0, toRow: ROWS - 1,
       courses: [8.6],
-      posts: [7.6, 21.4, 43.4, 59.4, 77.6, 90.4, 104.4, 142.8, 149.6],
+      posts: [7.6, 21.4, 43.4, 59.4, 77.6, 90.4, 104.4, 144.8, 151.6],
       windows: [
         // The first hall and the well, and over the first roof.
         ...arches([1.8], 16.4, 5, 7.8),
@@ -223,9 +227,11 @@ const ART_KIT: TempestKit = {
         // Over the grating.
         ...arches([92.2, 98.4], 7.6, 5, 9.6),
         ...arches([118], 10.6, 5, 8.8),
+        // Over the pit, where he needs the room.
+        ...arches([125.4, 132], 8.6, 5, 9.4),
         // The last hall, and a wall of glass behind the flag.
-        ...arches([138, 144.2, 151], 8.2, 4.4, 8.4),
-        { col: 157.6, row: 5.4, tiles: 5.6, height: 10.4 },
+        ...arches([146.6, 153], 8.2, 4.4, 8.4),
+        { col: 159.6, row: 5.4, tiles: 5.6, height: 10.4 },
       ],
     },
   ],
@@ -234,6 +240,8 @@ const ART_KIT: TempestKit = {
   signals: SIGNALS,
   light: LIGHT,
   board: 'stream',
+  // Before the pit: the way over it in one picture.
+  rides: [{ col: 120.2, floorRow: STREAM }],
   // The gauges stand on the near side of the flags: these fly to the right.
   decor: [
     { kind: 'walllamp', col: 7.6, row: 20.4 },
@@ -250,10 +258,10 @@ const ART_KIT: TempestKit = {
     { kind: 'walllamp', col: 104.4, row: 15.4 },
     { kind: 'gauge', col: 105.4, floorRow: STREAM, height: 24 },
     { kind: 'gauge', col: 120.4, floorRow: STREAM, height: 26 },
-    { kind: 'walllamp', col: 142.8, row: 14.2 },
-    { kind: 'gauge', col: 137.6, floorRow: STREAM, height: 26 },
-    { kind: 'walllamp', col: 149.6, row: 13.4 },
-    { kind: 'emblem', col: 154, row: 7.4, reach: 24 },
+    { kind: 'walllamp', col: 144.8, row: 14.2 },
+    { kind: 'gauge', col: 139.6, floorRow: LEDGE, height: 22 },
+    { kind: 'walllamp', col: 151.6, row: 13.4 },
+    { kind: 'emblem', col: 156, row: 7.4, reach: 24 },
   ],
 }
 

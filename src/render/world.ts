@@ -153,6 +153,7 @@ import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
+import { drawRideOverBoard } from './ride-board.ts'
 import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
 import { MACHINE_TILES } from './tempest-machines.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
@@ -2170,6 +2171,12 @@ export class WorldPainter {
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
     this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
+    if (isTempest(this.kit)) {
+      for (const { col, floorRow } of this.kit.rides ?? []) {
+        this.board ??= this.boardArt()
+        drawRideOverBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
+      }
+    }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
     if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) {
@@ -3651,18 +3658,23 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
-  /**
-   * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
-   * key goes down once a second, which is what says "press" without a word.
-   */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
-    this.board ??= {
+  /** The sprites every small board is painted from. */
+  private boardArt(): BoardArt {
+    return {
       leap: this.frame('pip-small-jump', 0, 1),
       ride: this.frame('pip-small-idle', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
       platform: this.frame('echo-platform', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
+  }
+
+  /**
+   * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
+   * key goes down once a second, which is what says "press" without a word.
+   */
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
+    this.board ??= this.boardArt()
     if (kit.name === 'brasswater-harbour' && kit.board === 'ride') {
       const frame = state.juice.reducedMotion ? null : state.frames
       drawRideBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY, frame, BOARD_PAINTS[kit.name])

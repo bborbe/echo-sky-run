@@ -3,7 +3,7 @@ import { ECHO_LIFE_F } from '../../echo/echo.ts'
 import { overlaps } from '../../game/enemies.ts'
 import type { SimState } from '../../game/sim.ts'
 import { METER_MAX, PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
-import { BRINK, DECK, FIRST, GATES, GROUND, LAST, STREAM } from './test-4-2.level.ts'
+import { BRINK, DECK, FIRST, GATES, GROUND, LAST, LEDGE, STREAM } from './test-4-2.level.ts'
 import { Pilot, allPlaces, leadsOn } from './test-4-2-player.ts'
 import { hunt, type Hunt } from './test-4-2-search.ts'
 
@@ -22,7 +22,7 @@ const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed'>, steps = STEPS): boolean
   [false, true].some((tall) => [1, 2].some((seed) => hunt({ ...h, tall, seed, steps }) !== null))
 
 const POOL_ROOM = { from: [59, DECK], cols: [57, 78] } as const
-const LAST_ROOM = { from: [140, STREAM], cols: [BRINK.far, 162] } as const
+const LAST_ROOM = { from: [142, STREAM], cols: [BRINK.far + 2, 164] } as const
 
 describe('4-2 cannot be cheated', () => {
   it.each([['step 4', POOL_ROOM, 0], ['step 7', LAST_ROOM, 1]] as const)('%s: no switch on foot or by swimming, no gate without an Echo', (_, room, n) => {
@@ -49,7 +49,7 @@ describe('4-2 cannot be cheated', () => {
   })
 
   it('step 6: not without an Echo', () => {
-    const room = { from: [122, STREAM], cols: [116, 141], goal: standsBy(BRINK.far, STREAM) } as const
+    const room = { from: [122, STREAM], cols: [116, 143], goal: standsBy(BRINK.far, LEDGE) } as const
     expect(found({ ...room, echoes: 0 })).toBe(false)
     expect(found(room)).toBe(true)
   })

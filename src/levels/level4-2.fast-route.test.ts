@@ -56,7 +56,7 @@ describe('level 4-2 fast route', () => {
   it('is a run of its own, faster than the careful one', () => {
     const fast = runLevel42FastRoute()
     const careful = runLevel42Route()
-    // Measured: 1838 f against 2164 f, 15 % less. Both wait on the same clocks, and the streams carry both at one speed.
+    // Measured: 1856 f against 2164 f, 14 % less. Both wait on the same clocks, and the streams carry both at one speed.
     expect(careful.frames).toBe(LEVEL_4_2_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.9)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
@@ -95,8 +95,8 @@ describe('level 4-2 fast route', () => {
   })
 
   it('pins the sections and the flags: behind the first stream, at the first eel, at the pit, at the last flag, and the goal', () => {
-    expect(LEVEL_4_2_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([41, 81, 121, 139])
-    expect(FLAG_COLS).toEqual([42, 81, 121, 139])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 161 * TILE, y: 17 * TILE })
+    expect(LEVEL_4_2_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([41, 81, 121, 141])
+    expect(FLAG_COLS).toEqual([42, 81, 121, 141])
+    expect(findTile(MAP, GOAL)).toEqual({ x: 163 * TILE, y: 17 * TILE })
   })
 })

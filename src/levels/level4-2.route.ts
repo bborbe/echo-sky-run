@@ -53,8 +53,10 @@ const eelRests: Seen = (sim) => eelPhase(sim) < 20
 const lastEelTires: Seen = (sim) => eelPhase(sim) >= EEL_CALM_F + 15 || eelRests(sim)
 /** Dark, with time to swim through; or as good as dark when he gets there. */
 const eelLetsHimIn: Seen = (sim) => eelPhase(sim) < 95 || eelPhase(sim) >= EEL_PERIOD_F - 15
-/** The air blows against the stream and holds an Echo at the brink, or rests. When it turns, the Echo still has the time to get across. */
-const fanHolds: Seen = (sim) => sim.frames % FAN_PERIOD_F >= 145
+/** The last lamps before the fan turns his way: with the run and the jump he is on his Echo as it does. */
+const fanTurns: Seen = (sim) => sim.frames % FAN_PERIOD_F >= 180 && sim.frames % FAN_PERIOD_F < 225
+/** It has blown his way as long as it does. */
+const fanRests: Seen = (sim) => sim.frames % FAN_PERIOD_F >= 88 && sim.frames % FAN_PERIOD_F < 110
 /** The crab is at the near end of its pen, or on its way there: one jump goes in over it, and the way out is free. */
 const crabNear: Seen = (sim) => {
   const crab = sim.enemies.enemies.find((e) => e.kind === 'crate-crab' && !e.dead)
@@ -104,12 +106,14 @@ const OVER_THE_EEL: readonly RouteWaypoint[] = [
 ]
 /** Then through the second one's water. */
 const throughTheEel = (ready: Seen): readonly RouteWaypoint[] => [walkTo(EEL_2.from - 1.5), until(both(onFloor(STREAM), past(EEL_2.end)), { ready })]
-/** Step 6: an Echo that waits at the brink, and over the pit on it. */
+/** Step 6: off the bank, the Echo in the air at the top of the jump, over the pit on it, and up onto the ledge. */
 const OVER_THE_PIT: readonly RouteWaypoint[] = [
-  walkTo(BRINK.from - 1.5),
-  ...echoAt(BRINK.from + 1.4, STREAM, { ready: fanHolds }),
-  waitFor((sim) => echoLeft(sim) + 32 >= (BRINK.far - 0.4) * TILE),
-  until(both(onFloor(STREAM), past(BRINK.far - 0.7))),
+  walkTo(BRINK.from - 4.5),
+  { dir: 'right', x: (BRINK.from - 1.1) * TILE, ready: fanTurns, jump: true, echo: true, end: 'standing' },
+  waitFor((sim) => sim.player.grounded && sim.player.onPlatform),
+  { dir: 'right', x: FAR, end: 'when', when: (sim) => sim.player.x >= echoLeft(sim) + 16 },
+  waitFor((sim) => echoLeft(sim) + 32 >= (BRINK.far - 2.5) * TILE || fanRests(sim)),
+  { dir: 'right', jump: true, holdF: 30, end: 'grounded' },
 ]
 /** Step 7: the Echo in as the eel goes dark, off it onto the walk, along above it and through the gate. */
 const lastEcho = (ready: Seen): readonly RouteWaypoint[] => [walkTo(LAST.from - 1.5), ...echoAt(LAST.walk - 3, STREAM, { ready })]
@@ -180,7 +184,7 @@ export const LEVEL_4_2_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_4_2_FAST_FRAMES = 1838
+export const LEVEL_4_2_FAST_FRAMES = 1856
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_4_2_PROFILE: LevelToolkitProfile = {
