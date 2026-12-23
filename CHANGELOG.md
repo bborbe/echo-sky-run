@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: World 4's machines in the Tempest Works look: water, the Spark-Eel, belts, saws, gratings, switches with their gates and timed doors each show by shape what they do and announce it before they act; Pip and his Echoes float in the water, a claimed checkpoint flies a bright flag (also in 4-1), and all of them stand on one walk in the unlisted room `?level=test-tempest`
+
 - feat: ArrowUp and W, the keys that are both up and jump, leap off a rope net too: a new press with left or right held jumps off that way, exactly like Space, and on a net's last rung, where up climbs no further, a new press jumps without a direction. Holding up still climbs, the press that grabs a net never jumps, and with down held it never throws Pip off. The hint stone before 2-3's first net says how to climb and how to leap off, and C on a net shows "JUMP THEN C" as on the ground.
 - fix: the old Drift Relay (2-S) is no longer a dark tile beside the Ferrier that nothing can open; `?level=2-S` still starts it
 - fix: the shared level checks know World 4's forces — flowing water (`}` `{`) and the Spark-Eel (`Z`) are known tiles, the exact state key carries the fan's and the eel's 240-frame clocks (only on levels with them), the climb seal refuses wind/water/flowing water/updraft/fan/Spark-Eel maps, the door seal counts flowing water's push and an Echo carrying Pip, the no-Echo sweep tries several phases of every clock on the map, lets a Super Pip survive one hit and lets a water lift run long, a fan's still time is not a safe spot, and the foothold key takes the force clocks in 16-frame steps and keys the saw and the timed door.
