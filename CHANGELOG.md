@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: the room of level 4-4 "Eye of the Storm" is playable at `?level=test-4-4`, unlisted, in the Tempest Works look: World 4's forces in pairs — a ride past a saw, a belt before a timed door, one Echo handed from updraft to wind to belt, a stream that carries Pip into an updraft, an Echo sent past the eel to the switch while Pip races back to the gate, and a ride down the flood.
+- fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
 
 ## v0.44.0
 
