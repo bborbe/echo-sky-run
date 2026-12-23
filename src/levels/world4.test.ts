@@ -19,7 +19,9 @@ import { LEVEL_META as META_4_2, LEVEL_ROWS as ROWS_4_2 } from './level4-2.level
 import { LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_PROFILE, LEVEL_4_2_ROUTE } from './level4-2.route.ts'
 import { LEVEL_META as META_4_3, LEVEL_ROWS as ROWS_4_3 } from './level4-3.level.ts'
 import { LEVEL_4_3_FAST_ROUTE, LEVEL_4_3_PROFILE, LEVEL_4_3_ROUTE } from './level4-3.route.ts'
-import { runScriptedRoute, type RouteWaypoint } from './scripted-route.ts'
+import { LEVEL_META as META_4_4, LEVEL_ROWS as ROWS_4_4 } from './level4-4.level.ts'
+import { LEVEL_4_4_PROFILE, createLevel44FastRouteDriver, createLevel44RouteDriver } from './level4-4.route.ts'
+import { runScriptedRoute, runWithDriver, type RouteWaypoint } from './scripted-route.ts'
 import { TEST_ROOMS } from './test-rooms.ts'
 
 /** Every Echo use that is not world 4's own force use. */
@@ -46,9 +48,15 @@ describe('world 4 level headers', () => {
     expect(META_4_3.forces).toEqual(['conveyor', 'saw-blade'])
   })
 
+  it('4-4 names the platform and the switch-holder, and its seven forces', () => {
+    expect(META_4_4.combines).toEqual(['platform', 'switch-holder'])
+    for (const use of META_4_4.combines) expect(EARLIER_ECHO_USES).toContain(use)
+    expect(META_4_4.forces).toEqual(['updraft', 'fan', 'water', 'flowing-water', 'conveyor', 'saw-blade', 'spark-eel'])
+  })
+
   it('every level that names its forces has exactly these on its map', () => {
     const declared = LEVEL_CATALOGUE.filter((level) => level.forces !== undefined)
-    expect(declared.map((level) => level.id)).toEqual(expect.arrayContaining(['4-1', '4-2', '4-3']))
+    expect(declared.map((level) => level.id)).toEqual(expect.arrayContaining(['4-1', '4-2', '4-3', '4-4']))
     for (const level of declared) expect(new Set(level.forces), level.id).toEqual(forcesOn(level.rows))
   })
 
@@ -109,6 +117,26 @@ describe('the way through 4-3 needs the belts and the Echo', () => {
   it('the saws and the belts that run back are in his way, not his means: without them the same route clears it too', () => {
     expect(clears(LEVEL_4_3_ROUTE, swap('z', '.'))).toBe(true)
     expect(clears(LEVEL_4_3_ROUTE, swap('<', '#'))).toBe(true)
+  })
+})
+
+describe('the way through 4-4 needs the forces and the Echo', () => {
+  const clears = (rows: readonly string[], driver = createLevel44RouteDriver()): boolean =>
+    runWithDriver(driver, { rows, rules: LEVEL_4_4_PROFILE.rules, maxFrames: 6000 }).won
+  const swap = (from: string, to: string): readonly string[] => ROWS_4_4.map((row) => row.replaceAll(from, to))
+
+  it.each([['careful', createLevel44RouteDriver], ['fast', createLevel44FastRouteDriver]] as const)('the %s route does not clear it without the updraft, the fan, the belt, the current, the switch or the Echo', (_, driver) => {
+    expect(clears(ROWS_4_4, driver())).toBe(true)
+    // No updraft: the shaft's Echo never rises. No fan: the Echo is not blown over the gap. No belt: it stops short of the ledge.
+    // Still water in place of the current: the Echo never reaches the switch. No switch: the gate never opens.
+    for (const rows of [swap('^', '.'), swap('E', '.'), swap('>', '#'), swap('}', '~'), swap('s', '.')]) expect(clears(rows, driver()), rows.join('\n').length.toString()).toBe(false)
+  })
+
+  it('the saws, the eels and the coins are in his way or beside it, not his means: without them the same route clears it too', () => {
+    expect(clears(swap('z', '.'))).toBe(true)
+    expect(clears(swap('Z', '.'))).toBe(true)
+    expect(clears(swap('c', '.'))).toBe(true)
+    // The timed door is in his way too; the careful route waits for it by name, so it is left in place here.
   })
 })
 
