@@ -100,7 +100,7 @@ describe.each(BOTH)('a late player, %s', (_, tall) => {
 })
 
 describe('the steps', () => {
-  it('step 1: while the saw is out it cuts the Echo and never him, wherever he runs in; he drops back to the floor', () => {
+  it('step 1: while the saw is out it cuts the Echo and not him while he stays at the kerb; he drops back to the floor', () => {
     let cut = 0
     for (const tall of [false, true]) {
       for (const stop of [13.8, 14.1, 14.3]) {
@@ -176,7 +176,7 @@ describe('the steps', () => {
     }
   })
 
-  it('step 5: the coin takes an Echo at any height from a tile and a half on, and no plain jump from the floor reaches it', () => {
+  it('step 5: the coin takes an Echo at any height from a tile and a half on, and no walking jump from the floor reaches it', () => {
     for (const tall of [false, true]) {
       const p = standing(LOCH.end + 1, FLOOR, tall)
       restCoin(p)

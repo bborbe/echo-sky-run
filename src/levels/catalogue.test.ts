@@ -11,9 +11,11 @@ import {
   clearOutcome,
   isLastLevelOfWorld,
   levelSet,
-  tileGroups,
+  newestOpenTileIndex,
+  testTileGroups,
   tileIndexFor,
   tileItems,
+  tileGroups,
   type LevelEntry,
 } from './catalogue.ts'
 import { TILE } from '../physics/constants.ts'
@@ -251,5 +253,45 @@ describe('the level catalogue', () => {
     expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('results')
     expect(isLastLevelOfWorld('3-2', full)).toBe(false)
     expect(isLastLevelOfWorld('3-3', full)).toBe(false)
+  })
+})
+
+describe('the test-only tile rows', () => {
+  it('leaves the shipped list untouched when no extra rows are asked for', () => {
+    expect(testTileGroups(0)).toEqual([])
+    expect(testTileGroups(-1)).toEqual([])
+    expect(tileGroups().some((group) => group.set === 'WORLD 5' || group.set === 'BONUS WORLD')).toBe(false)
+  })
+
+  it('adds the not-yet-shipped rows for the scrolling check, each startable', () => {
+    const extra = testTileGroups(2)
+    expect(extra.map((group) => group.set)).toEqual(['WORLD 5', 'BONUS WORLD'])
+    expect(extra.flatMap((group) => group.items).every((item) => item.level === '1-1' && item.locked !== true)).toBe(true)
+    expect(testTileGroups(1).map((group) => group.set)).toEqual(['WORLD 5'])
+    // Only two rows exist to add; asking for more does not invent a third.
+    expect(testTileGroups(5).length).toBe(2)
+  })
+})
+
+describe('where the tile list opens', () => {
+  const ITEMS = [
+    { id: 'level' as const, label: '1-1', level: '1-1' },
+    { id: 'level' as const, label: '1-2', level: '1-2' },
+    { id: 'level' as const, label: '2-1', level: '2-1' },
+    { id: 'level' as const, label: '3-1', level: '3-1' },
+  ]
+
+  it('opens on the first tile for a fresh save, an old save without a list, or no match', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1'])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, undefined)).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, [])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, ['1-S', 'unlisted', 'nope'])).toBe(0)
+    expect(newestOpenTileIndex([], ['1-1'])).toBe(0)
+  })
+
+  it('opens on the newest open level that has a tile, skipping entries without one', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '1-2', '3-1'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '2-1', '3-1', '1-S'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['3-1', '1-2'])).toBe(1)
   })
 })

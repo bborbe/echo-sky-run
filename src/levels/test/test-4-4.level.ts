@@ -19,8 +19,8 @@
 //      below, steps down on it again, rides past the eel under a low roof and leaps from the brink to the flag. Who
 //      falls there is carried back under the flood and floats up at the rim.
 //
-// The saw reaches 14 pixels out of the wall. The kerb beside it stops who runs in, and there his Echo sticks out far
-// enough to be cut and he himself does not.
+// The saw reaches 14 pixels out of the wall. It cuts the Echo; who stops at the kerb is out of its reach, who jumps on
+// over it is not.
 //
 // Why the rim has a canopy, and still water between it and the flood: from the rim nobody jumps onto the block, so he
 // needs the Echo; and a floating Pip cannot jump. Why the roof goes on over the block and comes down over the eel: he
