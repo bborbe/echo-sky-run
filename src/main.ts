@@ -8,7 +8,7 @@ import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.t
 import { SoundWatcher } from './audio/events.ts'
 import { HarbourWatch } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { musicTrackFor } from './audio/score.ts'
+import { musicTrackFor, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
@@ -63,7 +63,7 @@ import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, reco
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -71,16 +71,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import {
-  actionForCode,
-  allCodes,
-  backCodes,
-  isHeld,
-  nextAction,
-  rebind,
-  type Action,
-  keyName,
-} from './ui/bindings.ts'
+import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -208,6 +201,8 @@ let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 const mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
 let selected = 0
+/** The tile screen's row whose music was last asked for. */
+let askedRow = -1
 
 /** The camera's look-ahead: `?lead=<px>` dials it, `CAMERA_LEAD_X` when the URL names none. */
 const lead = readLead(location.search)
@@ -605,7 +600,14 @@ function wakeGateColsFor(levelId: string): readonly number[] {
   return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
 }
 
+/** The music a level or test room plays. */
+function trackOfLevel(id: string): MusicTrack {
+  return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
+}
+
+/** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
+  audio.requestTrack(trackOfLevel(currentLevel))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
@@ -659,6 +661,7 @@ function advance(input: SimInput): void {
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const wasGrounded = before.grounded
+  const wasClimbing = before.climb
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
@@ -698,7 +701,7 @@ function advance(input: SimInput): void {
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
-  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
+  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
@@ -750,8 +753,8 @@ function advance(input: SimInput): void {
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
-    // With the room's supply spent no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked ? null : echoWall,
+    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
+    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -825,16 +828,9 @@ let tick = 0
 let recorded = false
 
 const held = new Set<string>()
-const edge = { jump: false, echo: false }
+const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
-
-// Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
-// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
-function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code)
-}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -852,6 +848,7 @@ function resetGame(): void {
   // handler ignores repeats.
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
   tick = 0
   recorded = false
   signShown = false
@@ -903,12 +900,7 @@ const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
   return {
-    left: isHeld(held, settings.bindings, 'left'),
-    right: isHeld(held, settings.bindings, 'right'),
-    jump: isHeld(held, settings.bindings, 'jump'),
-    jumpPressed: edge.jump,
-    sprint: isHeld(held, settings.bindings, 'run'),
-    echoPressed: edge.echo,
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
     echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
@@ -1227,90 +1219,83 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
-  // reading the controls costs the player a jump.
-  if (controls.visible()) {
-    event.preventDefault()
-    controls.hide()
-    audio.play('ui-close')
-    return
+  // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
+  const route = routeKeyDown(
+    {
+      screen,
+      controlsVisible: controls.visible(),
+      capturing,
+      bindings: settings.bindings,
+      deathRecorder: deathRecorder !== null,
+    },
+    event.code,
+    {
+      repeat: event.repeat,
+      dedicatedJump: isPadJumpEvent(event),
+      escapeLeavesFullscreen:
+        event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
+    },
+  )
+
+  switch (route.kind) {
+    case 'dismiss-controls':
+      event.preventDefault()
+      controls.hide()
+      audio.play('ui-close')
+      return
+    case 'capture':
+      event.preventDefault()
+      capturing = false
+      applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
+      audio.play('ui-tick')
+      return
+    case 'controls':
+      event.preventDefault()
+      controls.show()
+      audio.play('ui-open')
+      return
+    case 'fullscreen':
+      event.preventDefault()
+      toggleFullscreen()
+      return
+    case 'export-deaths':
+      event.preventDefault()
+      exportDeaths()
+      return
+    case 'menu':
+      // The debug overlay owns the backtick and O; it sees menu keys and level keys alike.
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      menuKey(route.code)
+      return
+    case 'pause':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      releaseAll()
+      show('pause')
+      return
+    case 'reset':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      resetGame()
+      return
+    case 'repeat':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      return
+    case 'ignore':
+      overlay.onKeyDown(event)
+      return
+    case 'game':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      return
   }
-
-  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  if (capturing) {
-    event.preventDefault()
-    capturing = false
-    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
-    audio.play('ui-tick')
-    return
-  }
-
-  if (event.code === 'KeyH') {
-    event.preventDefault()
-    controls.show()
-    audio.play('ui-open')
-    return
-  }
-
-  if (event.code === 'KeyF') {
-    event.preventDefault()
-    toggleFullscreen()
-    return
-  }
-
-  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
-  // playthrough never has a key that writes a file.
-  if (event.code === 'KeyE' && deathRecorder !== null) {
-    event.preventDefault()
-    exportDeaths()
-    return
-  }
-
-  // Esc leaves fullscreen natively. Swallowing that same keydown as a pause would make one press
-  // do two things, so a press inside the exit grace window is left to the browser.
-  if (event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now())) {
-    return
-  }
-
-  // The debug overlay owns the backtick and O. P is the spec's pause key whether the overlay is on
-  // screen or not — it used to be split by visibility, which with the overlay on by default in the
-  // dev build would have left the play gates with no pause at all.
-  overlay.onKeyDown(event)
-
-  // A menu screen owns every key: a stray press on the title must not start a run, and one on the
-  // pause must not move Pip. The three that work everywhere — H, F and dismissing the controls card
-  // — are handled above this point.
-  if (screen !== 'level') {
-    event.preventDefault()
-    menuKey(event.code)
-    return
-  }
-
-  if (settings.bindings.pause.includes(event.code)) {
-    event.preventDefault()
-    releaseAll()
-    show('pause')
-    return
-  }
-
-  // R restarts the run; it is a fixed key, not a bindable action.
-  if (event.code === 'KeyR') {
-    event.preventDefault()
-    resetGame()
-    return
-  }
-
-  if (!isGameKey(event.code)) return
-  event.preventDefault()
-  if (event.repeat) return
-  const action = actionForCode(settings.bindings, event.code)
-  if (action === 'jump') edge.jump = true
-  if (action === 'echo') edge.echo = true
-  held.add(event.code)
 })
 
 window.addEventListener('keyup', (event) => {
-  held.delete(event.code)
+  releaseKey(held, event.code)
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
@@ -1369,6 +1354,7 @@ function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {
@@ -1456,6 +1442,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      edge.jumpShared = false
       tick += 1
     })
   }
@@ -1464,7 +1451,14 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : trackOfLevel(currentLevel))
+  // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
+  // frames stop at the comparison.
+  if (screen === 'tiles' && selected !== askedRow) {
+    askedRow = selected
+    const level = menuItems()[selected]?.level
+    if (level !== undefined) audio.requestTrack(trackOfLevel(level))
+  }
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {

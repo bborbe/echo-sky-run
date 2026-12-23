@@ -76,6 +76,7 @@ import {
   WIND_RIGHT,
   WINDMILL,
   isOneWay,
+  isRigging,
   isSolid,
   tileAt,
   type TileMap,
@@ -1866,6 +1867,22 @@ export class WorldPainter {
       ctx.fillStyle = HARBOUR_PAINT.iron
       if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
       ctx.drawImage(art, x, y)
+      this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
+    }
+  }
+
+  /**
+   * The nets hang in front of the cargo, or Pip climbing one would seem to hang on the container behind it:
+   * the net's cells in these columns, down to `bottom`, once more from the baked level.
+   */
+  private drawNetsOver(ctx: CanvasRenderingContext2D, map: TileMap, left: number, right: number, bottom: number): void {
+    const level = this.levels.get(map)
+    if (level === undefined) return
+    for (let row = 0; row < map.rows && row * TILE < bottom; row++) {
+      for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
+        if (!isRigging(tileAt(map, col, row))) continue
+        ctx.drawImage(level, col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
+      }
     }
   }
 

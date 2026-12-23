@@ -14,7 +14,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
-- fix: the reachability check no longer calls a room with a glow well unreachable, and never answers `unreachable` about a room a death can finish: a dropped death that carries surviving state (coins, wells, latched doors, used blocks, moved or hit enemies, the tier at a claim) or puts Pip back at a checkpoint he only passed is reported as `inconclusive` naming the death. The static no-Echo proofs allow for a lift to a checkpoint, for wind, water and belts, and for falling sideways into a flag, and the door proof treats doors Pip can open himself as open. The route finder fetches a coin and returns to its gate, keys a moving wall's pushed position exactly, and `level-rules.guard.test.ts` allows `wells` only on a level that declares `warp`.
+- fix: the reachability check no longer calls a room with a glow well unreachable, and never answers `unreachable` about a room a death can finish: a dropped death that carries surviving state (coins, wells, latched doors, used blocks, moved or hit enemies, the tier at a claim) or puts Pip back at a checkpoint he only passed is reported as `inconclusive` naming the death. The static no-Echo proofs now assume more than Pip can do and are given only on a level whose every tile and rule they know, so a level with cargo, a World 3 device or (for the height proof) an enemy gets `inconclusive` instead of a proof. The route finder fetches a coin and returns to its gate, keys a moving wall's pushed position exactly, and `level-rules.guard.test.ts` allows `wells` only on a level that declares `warp`.
 
 - feat: the reachability solver can warp on a level whose rules turn the warp on. Both engines send the Echo key as the game does (a press that places an Echo never warps; a new press held `WARP_HOLD_F` frames warps), the foothold finder tries hold transitions and a door-aware ordering, and the exact search offers the key up or down each frame and keys the warp state. A refused warp moves nobody; a capped run stays `inconclusive` and names the cap.
 
@@ -22,13 +22,28 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the reachability check follows the current warp rules and knows the state World 3 adds: latched doors, switch-started timed doors, moving walls, glow wells, the Echo limit, and `cloneSim` copies them per branch. On a warp or state-bearing level the foothold finder tries three orderings (goal distance, door/coin-aware, frames) within one 64,000-foothold budget, and the walk is stepped once per direction and sprint. `test-mirror-slime` goes from inconclusive to reachable, and the exact state key handles the Glow-Bat's dive and the Mirror-Slime's leap without throwing.
 
+- fix: Pip no longer dies again and again where he comes back: after a death, every enemy within six tiles of the respawn point goes back to where it started. Before, a Chaser-Bot that had walked to a flag took a life on every frame with no key pressed.
+- perf: World 2's and World 3's music renders only when a level that plays it is highlighted or started, and every sound is held in memory once instead of twice. A level whose music is still rendering is silent until it arrives.
+
+## v0.35.1
+
+- fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
+
+## v0.35.0
+
+- fix: the tile view's live preview now uses the game's own camera, so the level behind the tiles no longer bobs up and down with every jump; on level 2-1's last ride the water and the buoys stay in the picture.
+
+- feat: nets and moving cargo work together. Grabbing a net from a moving deck drops the deck's speed; a step from a net onto a deck starts at rest on it, so the deck carries Pip at once. A lift or a solid container that meets a climber passes him in either direction without moving, holding or crushing him, and only a climber who holds down steps onto the deck that crosses his feet. A net is drawn in front of the cargo that passes it. The solver's state key holds the climb only on a level with a net. The room `?level=test-harbour-joined` has a station for deck to net, net to deck, a lift beside a net and an Echo ride to a net.
+
+- feat: climbable rope-net rigging (tile `R`), drawn in the Brasswater Harbour kit as a hemp diamond mesh on iron-topped ropes with a climbing pose for Pip. Holding up grabs a net the box touches (running or jumping past without up never grabs), up/down climb, left/right slide across a wide net, jump leaves in the held direction, down plus jump drops off and climbing past the bottom drops. At the top he holds the last rung, and left or right steps off onto a deck at that height; a jump key still held from the climb does not jump there. Enemies and hazards still hurt a climber, and the Echo key is refused while holding on (the air charge is kept). Keyboard: ArrowUp/W climb (and still jump away from a net), ArrowDown/S climb down, Space jumps off, and down plus Space drops; rolling from down to up keeps hold, because ArrowUp/W only drop him when jump has no key of its own; gamepad: D-pad or left stick up/down climb, A jumps off, and down plus A drops. The room `?level=test-rigging` teaches a low net, a tall net to an airship deck and a jump between two nets. Both net rooms have nine rows of open sky above their highest place, so the view shows them above Pip there; a test holds every new harbour map to that.
+
 - feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. Level 2-1 and the harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`), and 2-1's bell buoys ring in its key; every other level sounds as before.
 
 - fix: the release run ends green when the GitHub release already exists, and leaves that release as it is; its slow tests run as four jobs side by side instead of being cut off after 25 minutes. A nightly slow job that hits its time limit is now reported like a failed one
 
 - fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
 
-- fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a running start there are at least 1.3 seconds for it, where it was as little as 0.6 and only just before the Echo faded.
+- fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a usual running start there are at least 1.3 seconds for it, and more than three quarters of a second after a jump made several tiles too early, where it was as little as 0.6 and only just before the Echo faded.
 
 - fix: while Pip rides an Echo that moves, the view holds its height, as it does in the air, and settles once the Echo stops or he stands on something else. On the last ride of 2-1 the ringing buoys stay in the picture.
 

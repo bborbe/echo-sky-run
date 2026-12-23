@@ -180,10 +180,7 @@ describe('a profile or spec agrees with its level’s LEVEL_META', () => {
 })
 
 /**
- * A level that declares glow wells without the warp rule. A well's light and gate are part of World
- * 3's warp design (the well room is a warp room), and the reachability solver keys the wells' state
- * only on a warp level — so a well on a level without the warp would be a level the check could get
- * wrong without an error.
+ * Levels with glow wells and no warp: the solver keys a well's state only on a warp level.
  */
 function wellsWithoutWarp(
   levels: readonly { readonly id: string; readonly warp?: boolean; readonly wells?: readonly unknown[] }[],

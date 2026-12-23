@@ -62,43 +62,17 @@
  * way. The key therefore stays complete without dedup collapsing — it loses only the frames that a
  * prop genuinely tells apart.
  *
- * A death is pruned only while it changes nothing that survives it: a pit respawns Pip at a
- * checkpoint he already stood on, so a path that dies can be shortened to a death-free one — unless
- * the death carries state back to that checkpoint that it did not have there (a taken Relic Coin and
- * its open well gate, a latched door, an emptied block, a dead enemy). Once a dropped death did that,
- * the search may still find a completion, but it can no longer claim the space is closed: it answers
- * `inconclusive` naming the death, never `unreachable` (see `survivingSignature`).
+ * A death is pruned only while it changes nothing that survives it. Once a dropped death carried a
+ * change back to the checkpoint, or lifted Pip to a flag he had only passed, the search can still find
+ * a completion but never answers `unreachable` (see `survivingSignature`).
  *
  * ## World 3's warp
  *
- * On a level whose rules turn the warp on (`rules.warp`), the Echo key has a second job: held for
- * `WARP_HOLD_F` frames it returns Pip to the newest live Echo and consumes it. Both engines therefore
- * model the key as the game sends it — `echoPressed` on the frame the key goes down and `echoHeldF`
- * counting the held frames up to the threshold — and only on such a level: a level without the rule
- * runs the exact inputs, keys and transitions it always ran (same results, same states, same speed).
- *
- * - The foothold finder adds hold transitions: a walk/stand (or jump) for a few frames, then a
- *   `WARP_HOLD_F`-frame hold whose first frame is a press, then a release and a walk until grounded.
- *   The sim decides what the press does: one that places an Echo never warps (the hold is spent on
- *   the placement), while a press that can place nothing — on the ground, with no air charge, or
- *   under `oneEcho` with an Echo alive — warps on the 12th held frame. Holds start on the ground, in
- *   mid-air, and after walking off a ledge; the warp can happen after a door opened, a plate was
- *   pressed or Pip fell below the Echo. A refused warp moves nobody and the transition still ends on
- *   the ground. Its foothold key also carries, on a warp level, the enemies' phases, a timed door's
- *   phase and switch state, a moving wall's phase, the Relic Coins and glow wells, latched doors,
- *   the Echoes left and the restart countdown, so a foothold reached before and after the thing the
- *   warp changed does not merge.
- * - The exact search offers the key up or down each frame; a key-down is only offered when a warp
- *   could follow (an Echo is alive, or the frame places one). The key appends
- *   `w<fired>:<placing>:<held>` to the state key — the latch that makes one hold one warp, whether
- *   the press that started the hold placed an Echo (a hold that placed never warps), and the held
- *   count saturated at the threshold because the sim reads `echoHeldF` only as `0` or
- *   `>= WARP_HOLD_F`; live Echoes were already keyed. Without those, a held state would merge with
- *   an unheld one, a placing hold with a warping one, and a latch-fired state with a fresh hold.
- *
- * The limits on a warp level are the same two caps plus the finder's attempt budget
- * (`WARP_ATTEMPT_CAP` footholds per ordering, as a prop-bearing level has); a capped run is
- * `inconclusive` naming the cap, never `unreachable`.
+ * On a level with `rules.warp`, both engines send the Echo key as the game does: a press, then
+ * `echoHeldF` counting up to `WARP_HOLD_F`. The sim decides what a press does (one that places an Echo
+ * never warps). The foothold finder adds hold transitions and keys what a warp can change; the exact
+ * search offers the key down only when a warp could follow, and keys the latch, the placing press and
+ * the held count. A level without the rule runs the inputs, keys and transitions it always ran.
  *
  * ## The bound
  *
@@ -117,7 +91,7 @@ import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 import type { ProfileRules } from './level.ts'
@@ -132,12 +106,8 @@ import type { ProfileRules } from './level.ts'
 const LATTICE = 160
 
 /**
- * The joint lattice of a level with a moving wall (`j`): `lcm(160, 75) = 2400`.
- *
- * A wall's track is whole tiles, and it moves `range / 150` px a frame, so its edge — and a Pip it
- * pushes — sits on multiples of `16 / 150 = 8 / 75` px. 75 does not divide 160, which made the exact
- * search throw the moment a wall touched Pip. 2400 holds 160, 75 and the dyadic 32, so every pushed
- * position and velocity is exact on it; no rounding. A level without a wall keeps the 1/160 key.
+ * A level with a moving wall keys on `lcm(160, 75)`: a wall moves `range / 150` px a frame, so a
+ * pushed Pip sits on multiples of 8/75 px, exact on 1/2400 with nothing rounded.
  */
 const WALL_LATTICE = 2400
 
@@ -285,6 +255,18 @@ function latticeAt(value: number, label: string, denom: number, tolerance: numbe
 /** The Mirror-Slime's exact lattice: `160 · MIRROR_SLIME_LEAP_F²`, for its arc's 1/36 and 1/1296 terms. */
 const SLIME_LATTICE = LATTICE * MIRROR_SLIME_LEAP_F * MIRROR_SLIME_LEAP_F
 
+/** Whether each map has a net, looked up once per map: the state key asks on every state. */
+const RIGGED = new WeakMap<TileMap, boolean>()
+
+function hasRigging(map: TileMap): boolean {
+  let rigged = RIGGED.get(map)
+  if (rigged === undefined) {
+    rigged = map.tiles.some((row) => [...row].some((ch) => isRigging(ch)))
+    RIGGED.set(map, rigged)
+  }
+  return rigged
+}
+
 /** The joint period of every path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`. A ship has none. */
 function cargoPhaseF(field: CargoField): number {
   return field.cargo.reduce((period, c) => c.spec.look === 'ship' ? period : lcm(period, cargoPeriodF(c.spec.path)), 1)
@@ -296,12 +278,8 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 }
 
 /**
- * The state a death can carry back to the respawn point: everything in the sim except the fields
- * excluded below, each with its reason. It is a list of exclusions, not a list of fields to remember:
- * a field added to the game later is compared by default, so a new lasting change makes a death count
- * as important (inconclusive) instead of being silently dropped. A moved or stomped enemy, a slime
- * that leapt onto a plate, a Chaser-Bot with one hit left, a taken Relic Coin, a latched door, an
- * emptied block or a touched secret switch all make the death count.
+ * The sim fields a death cannot carry anything back in, each with its reason. A list of exclusions:
+ * a field added to the game later is compared by default, so a death counts as important.
  */
 const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   // Immutable level data: identical in every state of a run.
@@ -414,18 +392,14 @@ function serializeSurviving(value: unknown, seen: Set<object>, top: boolean): st
 }
 
 /**
- * The surviving state of a sim, compared at the respawn point and after a death. Two states with the
- * same signature survive a death alike; a difference means the death carried a lasting change back
- * to the respawn point, so it cannot be pruned silently.
+ * The surviving state compared at the respawn point and after a death.
  */
 export function survivingSignature(sim: SimState): string {
   return `${serializeSurviving(sim, new Set(), true)}|${framePhases(sim)}`
 }
 
 /**
- * Where the respawn point stands relative to the path: the surviving signature there, and whether it
- * was claimed by a lift — a checkpoint claims when Pip passes its column at any height, so a death
- * after passing a flag below or above it puts him at a place this path never stood on.
+ * The respawn point on a path, its signature, and whether a flag passed at another height claimed it.
  */
 interface RespawnTrack {
   x: number
@@ -442,9 +416,7 @@ function overlapsRespawnCell(sim: SimState): boolean {
 }
 
 /**
- * Follow a respawn-point change (or a return to the respawn cell) along a path. On a step where Pip
- * died he is standing on the respawn cell because `respawnPlayer` put him there, so that step must
- * not count as having stood there: `died` keeps the lift flag as it was.
+ * Follow the respawn point along a path; the step that `died` does not count as standing on it.
  */
 function trackRespawn(sim: SimState, track: RespawnTrack, died = false): void {
   if (sim.respawn.x !== track.x || sim.respawn.y !== track.y) {
@@ -649,6 +621,9 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     ...(sim.rules.warp === true
       ? [`w${sim.warpFired ? 1 : 0}:${sim.placingHold ? 1 : 0}:${Math.min(heldF, WARP_HOLD_F)}`]
       : []),
+    // Whether Pip holds a net, whether he must clear it before he may grab again, and whether he let go of it
+    // without a jump. Only on a level with a net; anywhere else all three are always false.
+    ...(hasRigging(sim.map) ? [`${p.climb ? 1 : 0}${p.climbLock ? 1 : 0}${p.letGo ? 1 : 0}`] : []),
   ].join('|')
 }
 
@@ -721,6 +696,12 @@ export function cloneSim(sim: SimState): SimState {
 
 const DIRECTIONS = [-1, 0, 1] as const
 
+/** Up and down change an outcome only on a level with rigging; any other keeps the small alphabet. */
+function verticalKeys(map: TileMap): readonly (readonly [boolean, boolean])[] {
+  if (!hasRigging(map)) return [[false, false]]
+  return [[false, false], [true, false], [false, true], [true, true]]
+}
+
 /**
  * The legal input alphabet for one frame. `left && right` is folded into "neither": the only reader of
  * the raw pair is `dir = right - left`, so the two are the same action.
@@ -738,9 +719,20 @@ export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
         for (const sprint of [false, true]) {
-          inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: false })
-          if (echoPossible) {
-            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: true })
+          for (const [up, down] of verticalKeys(sim.map)) {
+            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, up, down, echoPressed: false })
+            if (echoPossible) {
+              inputs.push({
+                left: dir < 0,
+                right: dir > 0,
+                jump,
+                jumpPressed,
+                sprint,
+                up,
+                down,
+                echoPressed: true,
+              })
+            }
           }
         }
       }
@@ -851,10 +843,8 @@ const MAX_TRANSITION_FRAMES = 320
 const FOOTHOLD_POS_PX = 4
 
 /**
- * A foothold's identity, coarser than the exact key. It exists only to stop the finder from drowning in
- * sub-pixel variants of the same perch; the state behind it is exact and every transition is stepped
- * exactly, so a path this finds is a real path. Merging can only make the finder *miss* paths, never
- * invent one.
+ * A foothold's identity, coarser than the exact key, so the finder does not drown in sub-pixel
+ * variants. Every transition is stepped exactly: merging can make it miss a path, never invent one.
  */
 function footholdKey(sim: SimState): string {
   const p = sim.player
@@ -911,6 +901,7 @@ function footholdKey(sim: SimState): string {
     q(p.y, FOOTHOLD_POS_PX),
     p.grounded ? 1 : 0,
     p.onPlatform ? 1 : 0,
+    p.climb ? 1 : 0,
     sim.field.airCharges,
     echoes,
     sim.switches.doors.map((d) => (d.open ? 1 : 0)).join(''),
@@ -953,11 +944,8 @@ function inputOf(
 const WALK_HOLD_STARTS = [0, 8, 16, 24, 32] as const
 
 /**
- * Frames at which a hold transition starts holding the Echo key during a jump. 0 is the launch frame
- * (on the ground, so the press places nothing and the hold warps on its 12th frame if an Echo is
- * alive); a later frame is mid-air, where the press places an Echo when the air charge allows — that
- * hold never warps — and can warp only when the press places nothing (no air charge, or `oneEcho`
- * with an Echo alive).
+ * Frames at which a hold starts during a jump: 0 is the launch (the press places nothing), a later
+ * one is mid-air, where a press that places an Echo never warps.
  */
 const JUMP_HOLD_STARTS = [0, 4, 8, 12, 20] as const
 
@@ -967,11 +955,20 @@ function holdAt(frame: number, start: number): { readonly down: boolean; readonl
   return { down, pressed: frame === start, heldF: down ? frame - start + 1 : 0 }
 }
 
+/** Play one frame of a transition and record it. True when Pip died in it, which ends the transition. */
+function stepDies(sim: SimState, input: SimInput, inputs: SimInput[], track: RespawnTrack, ctx: SearchCtx): boolean {
+  const deaths = sim.deaths
+  inputs.push(input)
+  stepSim(sim, input)
+  const died = sim.deaths > deaths
+  trackRespawn(sim, track, died)
+  if (died) noteDeath(sim, track, ctx)
+  return died
+}
+
 /**
- * The `walkOut` transitions for every `RUN_FRAMES` threshold at once, in that order. `walkOut` for a
- * threshold `f` steps the same walk and returns at the first frame that is grounded at or after `f`
- * (or reaches the target, or dies). Stepping the walk once and resolving each threshold at its frame
- * produces the identical list.
+ * The walk transitions for every `RUN_FRAMES` threshold, in order, from one stepped walk: each ends
+ * at the first grounded frame at or after its threshold, or at the target.
  */
 function walkOutAll(
   start: SimState,
@@ -985,18 +982,10 @@ function walkOutAll(
   const results: (Transition | null)[] = RUN_FRAMES.map(() => null)
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      break
-    }
+    if (stepDies(sim, input, inputs, track, ctx)) break
     const hit = reachedTarget(sim, target)
     const grounded = sim.player.grounded
     while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
@@ -1021,30 +1010,24 @@ function jumpOut(
   warp: boolean,
   track: RespawnTrack,
   ctx: SearchCtx,
+  up = false,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const airborne = frame > 0
     const jump = airborne ? frame <= hold : hold > 0
     const jumpPressed = frame === 0
     const echoPressed = echoAt !== null && frame === echoAt
     // A real press is one held frame: `echoPressed` and `echoHeldF: 1` together, then released.
-    const input = warp
+    const keys = warp
       ? inputOf(dir, jump, jumpPressed, sprint, echoPressed, echoPressed ? 1 : 0)
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
+    const input = up ? { ...keys, up: true } : keys
+    if (stepDies(sim, input, inputs, track, ctx)) return null
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
-      return null
-    }
-    if (died) {
-      noteDeath(sim, track, ctx)
       return null
     }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
@@ -1055,21 +1038,16 @@ function jumpOut(
 }
 
 /**
- * Walk (or stand) for `preFrames` frames, hold the Echo key for `WARP_HOLD_F` frames — pressing it on
- * the first held frame (the sim decides what that press does: one that places an Echo never warps,
- * one that can place nothing warps on the 12th held frame) — then release and keep walking until Pip
- * is grounded again or reaches the target.
- *
- * The hold is the real key sequence the game sends: `echoPressed` on the first held frame and
- * `echoHeldF` counting 1..`WARP_HOLD_F`, then `0`. A refused warp (no Echo alive, or its spot is
- * solid) does nothing, and the transition still ends on the ground — the search never claims a warp
- * that did not fire.
+ * Walk (or, with `jumpHold`, jump and keep the jump key for that many frames), hold the Echo key
+ * `WARP_HOLD_F` frames from `holdStart` while moving in `holdDir`, then release and go on until
+ * grounded. A refused warp does nothing; the search never claims a warp that did not fire.
  */
-function holdWalkOut(
+function holdOut(
   start: SimState,
   dir: number,
   sprint: boolean,
-  preFrames: number,
+  jumpHold: number | null,
+  holdStart: number,
   holdDir: number,
   target: ReachTarget,
   track: RespawnTrack,
@@ -1077,62 +1055,70 @@ function holdWalkOut(
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
-    const hold = holdAt(frame, preFrames)
+    const jump = jumpHold !== null && (frame === 0 ? jumpHold > 0 : frame <= jumpHold)
+    const hold = holdAt(frame, holdStart)
     const move = hold.down ? holdDir : dir
-    const input = inputOf(move, false, false, sprint, hold.pressed, hold.heldF)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      return null
-    }
+    const input = inputOf(move, jump, jumpHold !== null && frame === 0, sprint, hold.pressed, hold.heldF)
+    if (stepDies(sim, input, inputs, track, ctx)) return null
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // Only after the hold has fired and been released: a state returned mid-hold would still have
     // the key down, and a foothold is a state with the key up.
-    if (frame >= preFrames + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
+    if (frame >= holdStart + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
   }
   return null
 }
 
+/** True when a rigging tile sits within one tile of the player's box — worth trying a climb from here. */
+function nearRigging(sim: SimState): boolean {
+  if (sim.player.climb) return true
+  const p = sim.player
+  const c0 = Math.floor(p.x / 16) - 1
+  const c1 = Math.floor((p.x + PLAYER_W) / 16) + 1
+  const r0 = Math.floor(p.y / 16) - 1
+  const r1 = Math.floor((p.y + p.h) / 16) + 1
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (isRigging(tileAt(sim.map, c, r))) return true
+  return false
+}
+
 /**
- * Jump with the Echo key held from `holdStart` (0 = the launch frame, later = mid-air), for
- * `WARP_HOLD_F` frames, then release and continue until grounded or the target. Covers a hold that
- * starts in mid-air — its press places an Echo at the apex, which that hold cannot warp to, or when
- * it places nothing warps to an older Echo — and one that starts after a landing before `holdStart`.
+ * One climbing programme: hold up (or down) with a sideways lean until Pip is grounded again, the
+ * target is reached, or the frame budget runs out. `up` climbs the net to its top and steps off onto
+ * whatever deck sits there; `down` climbs to the bottom and drops. Returns null when it never left
+ * the ground or died.
  */
-function holdJumpOut(
+function climbOut(
   start: SimState,
   dir: number,
-  sprint: boolean,
-  jumpHold: number,
-  holdStart: number,
+  up: boolean,
   target: ReachTarget,
   track: RespawnTrack,
   ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
+  let climbed = sim.player.climb
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
-    const jump = frame === 0 ? jumpHold > 0 : frame <= jumpHold
-    const hold = holdAt(frame, holdStart)
-    const input = inputOf(dir, jump, frame === 0, sprint, hold.pressed, hold.heldF)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      return null
+    const input: SimInput = {
+      left: dir < 0,
+      right: dir > 0,
+      jump: false,
+      jumpPressed: false,
+      sprint: false,
+      up,
+      down: !up,
+      echoPressed: false,
     }
+    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (sim.player.climb) climbed = true
     if (reachedTarget(sim, target)) return { inputs, state: sim }
-    if (frame >= holdStart + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
+    if (sim.player.grounded) {
+      if (!climbed) return null
+      // Stepping off at the top or landing after a drop: the walk is over the moment he stands.
+      return frame > 0 ? { inputs, state: sim } : null
+    }
   }
-  return null
+  return climbed ? { inputs, state: sim } : null
 }
 
 /** Every transition the finder tries from one foothold. */
@@ -1181,7 +1167,7 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const preFrames of WALK_HOLD_STARTS) {
           for (const holdDir of DIRECTIONS) {
-            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target, { ...respawnTrack }, ctx)
+            const held = holdOut(start, dir, sprint, null, preFrames, holdDir, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -1191,9 +1177,31 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const hold of JUMP_HOLDS) {
           for (const holdStart of JUMP_HOLD_STARTS) {
-            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target, { ...respawnTrack }, ctx)
+            const held = holdOut(start, dir, sprint, hold, holdStart, dir, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
+        }
+      }
+    }
+  }
+
+  // Rigging: climb up or down from a foothold near a net, and jumps that hold up so a leap through
+  // the air grabs a net across a gap.
+  if (hasRigging(start.map)) {
+    if (nearRigging(start)) {
+      for (const dir of DIRECTIONS) {
+        for (const up of [true, false]) {
+          const climbed = climbOut(start, dir, up, target, { ...respawnTrack }, ctx)
+          if (climbed !== null) out.push(climbed)
+        }
+      }
+    }
+    // Up-held jumps in every direction, so a mirrored room leaps left onto its nets the same way.
+    for (const dir of DIRECTIONS) {
+      for (const sprint of [false, true]) {
+        for (const hold of JUMP_HOLDS) {
+          const jumped = jumpOut(start, dir, sprint, hold, null, target, warp, { ...respawnTrack }, ctx, true)
+          if (jumped !== null) out.push(jumped)
         }
       }
     }
@@ -1236,9 +1244,7 @@ const ATTEMPT_CAP = 8_000
 const PROP_ATTEMPT_CAP = 64_000
 
 /**
- * The same budget on a level whose rules turn the warp on: a warp room's route is longer (place an
- * Echo, leave it, come back and hold), so it explores more footholds than a static level. Measured on
- * `test-mirror-slime`: 169 expansions / 976 visited to find the route.
+ * The same budget on a warp level, whose routes are longer.
  */
 const WARP_ATTEMPT_CAP = 64_000
 
@@ -1492,14 +1498,8 @@ function pathTo(nodes: readonly { readonly parent: number; readonly input: SimIn
 }
 
 /**
- * The actions the exact search tries from one state on a warp level, with the held count each leaves.
- *
- * The game's key stream: a key-down from up is a press (`echoPressed` on the same frame,
- * `echoHeldF: 1`), a held key counts up to `WARP_HOLD_F` (saturated there), and a key-down is only
- * offered when a warp could follow — an Echo is alive to warp to, or this frame places one (a refused
- * press with nothing alive is a no-op the sim cannot tell from key-up, and offering it would only
- * multiply the search by the hold counter). Exported as the seam the warp tests use to show the exact
- * search counts a hold to the threshold, so it can warp.
+ * The actions of the exact search on a warp level, as the game sends the key: a press from up, then
+ * a held count saturating at `WARP_HOLD_F`; a key-down only when a warp could follow. Exported for tests.
  */
 export function exactWarpActions(
   sim: SimState,
@@ -1521,18 +1521,22 @@ export function exactWarpActions(
         for (const sprint of [false, true]) {
           for (const down of keyStates) {
             const nextHeld = down ? Math.min(held + 1, WARP_HOLD_F) : 0
-            actions.push({
-              input: {
-                left: dir < 0,
-                right: dir > 0,
-                jump,
-                jumpPressed,
-                sprint,
-                echoPressed: down && held === 0,
-                echoHeldF: nextHeld,
-              },
-              held: nextHeld,
-            })
+            for (const [climbUp, climbDown] of verticalKeys(sim.map)) {
+              actions.push({
+                input: {
+                  left: dir < 0,
+                  right: dir > 0,
+                  jump,
+                  jumpPressed,
+                  sprint,
+                  up: climbUp,
+                  down: climbDown,
+                  echoPressed: down && held === 0,
+                  echoHeldF: nextHeld,
+                },
+                held: nextHeld,
+              })
+            }
           }
         }
       }
@@ -1542,13 +1546,8 @@ export function exactWarpActions(
 }
 
 /**
- * The exact per-frame search. Best-first on the remaining horizontal distance, deduplicated on the
- * exact state key. It returns `found` only if it reached the target, and `capped` if a cap stopped it
- * before the space was exhausted.
- *
- * Exported as a TEST SEAM: a warp test starts it from a prepared state (an Echo already placed, Pip
- * on the plate) so the exact search's own hold counting is exercised without waiting for the
- * foothold finder's heuristics.
+ * The exact per-frame search: best-first on the horizontal distance, deduplicated on the exact state
+ * key. `capped` when a cap stopped it before the space was exhausted. Exported for tests.
  */
 export function exhaust(
   root: SimState,
@@ -1753,15 +1752,9 @@ export function solve(options: ReachOptions): ReachResult {
     // failure rather than a silent `reachable` with no evidence.
     throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
-  // A death is pruned because it puts Pip back at a checkpoint he already stood on. When a dropped
-  // death carried surviving state back to the checkpoint (a taken Relic Coin and its open well gate,
-  // a latched door, an emptied block, a moved or hit enemy, a slime on a plate), or put Pip back at
-  // a flag the path had only passed at another height (a lift), that argument fails: the space is
-  // not shown closed, so the answer is `inconclusive` naming the death — never `unreachable`. The
-  // exact search does not stop at such a death; it keeps looking, because a completion it finds is
-  // still replayed and a proof. A static proof is different: it reads the map's geometry (a sealed
-  // Echo door, a climb no jump makes) and allows for a lift itself — from the spawn and from every
-  // checkpoint whose claim band the Echo-free reach can touch (see door-seal and climb-seal).
+  // A dropped death that carried surviving state back, or lifted Pip to a flag he had only passed,
+  // leaves the space not shown closed: `inconclusive`, never `unreachable`. A static proof does not
+  // rest on the search and allows for lifts itself (see climb-seal and door-seal).
   const important = path.deathMatters || exact.deathMatters || path.liftMatters || exact.liftMatters
   const deaths = (): ReachResult => ({
     verdict: 'inconclusive',
@@ -1778,7 +1771,7 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules)
       if (proof !== null) {
         return {
           verdict: 'unreachable',
