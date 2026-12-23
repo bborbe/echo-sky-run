@@ -10,11 +10,11 @@ import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/ec
 import type { GlowWell } from '../game/glow-well.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
-import { signalLitF } from '../game/harbour-watch.ts'
+import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -54,6 +54,7 @@ import {
   GUST_WING,
   HINT_STONE,
   HOOK_GULL,
+  HOOK_GULL_ON_NET,
   LATCHED_DOOR,
   MIRROR_SLIME,
   MOVING_WALL,
@@ -91,8 +92,9 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour } from './art/harbour.ts'
-import { hash, type KitGrid } from './art/kit-grid.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { SAIL_FRAMES } from './art/harbour-ship.ts'
+import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
   PINWHEEL_FRAMES,
@@ -133,6 +135,9 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawDoorWires } from './door-wire.ts'
+import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
+import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -170,19 +175,6 @@ const GOGGLES_BADGE_Y = 4
 const ECHO_BADGE_X = 4
 const ECHO_BADGE_Y = 4
 
-/** The live boss, in level coordinates: its phase, its body box and the pose to draw. */
-export interface BossView {
-  readonly phase: number
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-  /** True while a hit's invulnerability runs: the flash pose. */
-  readonly hit: boolean
-  /** True while the current attack recovers: the slumped pose. */
-  readonly recovering: boolean
-}
-
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -219,8 +211,6 @@ export interface WorldState {
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
   readonly walls?: readonly MovingWall[]
-  /** The Clockwork Baron while its fight is live, or undefined on a level with no boss. */
-  readonly boss?: BossView
   readonly checkpointClaimed: boolean
   /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
    * further right stays open until it is reached. */
@@ -272,6 +262,10 @@ export interface WorldState {
   readonly rightKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
+  /** The rule that a Hook-Gull hovering at its place hurts (`SimRules.gullGuards`): it then shows that it does. */
+  readonly gullGuards?: boolean
+  /** Where the harbour's gull last dived into the sea. Absent: it has not. */
+  readonly gullPlunge?: GullPlunge
   /**
    * Test-only: extra catalogue sprites drawn at fixed spots. The `?fixture=world1-new` scene fills it
    * with one of every new world-1 sprite, so the screenshot review and readability check can measure
@@ -279,9 +273,9 @@ export interface WorldState {
    */
   readonly fixture?: readonly FixtureSprite[]
   /**
-   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). Distinct from `boss`,
-   * which is the single drawn box the Baron's renderer uses; this list is what the readability check
-   * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
+   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). This list is what the
+   * readability check measures, and it lets a boss draw more than one sprite (the Ferrier's hull,
+   * hatch and bell, the FISTS board and body).
    */
   readonly bossSprites?: readonly FixtureSprite[]
   /**
@@ -310,6 +304,8 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent. */
+  readonly alpha?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -478,22 +474,15 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 
 /**
  * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ * at this frame, with a post at each end of the track. The other cells of the track draw nothing.
  */
-const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   const walls = state.walls
   if (walls === undefined) return
   for (const wall of walls) {
     if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
-    const x = Math.round(movingWallX(wall, state.frames))
-    ctx.fillStyle = palette?.outline ?? INK.outline
-    ctx.fillRect(x, wall.y, wall.w, wall.h)
-    ctx.fillStyle = palette?.earth ?? INK.earth
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
-    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
-    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
-    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+    drawWallPosts(ctx, wall)
+    drawCrystalWall(ctx, wall, Math.round(movingWallX(wall, state.frames)))
   }
 }
 
@@ -887,7 +876,7 @@ export interface BoardArt {
 }
 
 /** The board's own paint, from the kit it stands in. */
-interface BoardPaint {
+export interface BoardPaint {
   readonly post: string
   readonly postLit: string
   readonly face: string
@@ -1051,6 +1040,21 @@ function drawRideBoard(
   }
 }
 
+/** Frames a sail holds one step of the wind. */
+const SAIL_PACE_F = 8
+/** Frames the splash of a gull's plunge lasts, and the crown it throws up: each tongue's place, height and width. */
+const PLUNGE_F = 48
+const PLUNGE_TONGUES: readonly (readonly [dx: number, tall: number, w: number])[] = [[-15, 17, 6], [-7, 27, 7], [1, 36, 8], [8, 25, 7], [15, 15, 6]]
+/** How near Pip comes before a gull that guards its place beats its wings faster, in px: the reach of a jump and a ride. */
+export const GULL_WARN_PX = 15 * TILE
+/** The Hook-Gull's sight, in px: its line without the dark edge, the box on what it aims at, and the room round the bird. */
+export const AIM_LINE_PX = 2
+export const AIM_BOX_PX = 12
+const AIM_CLEAR_PX = 10
+// Kept, not built per frame. The canvas asks for arrays it may write to, and does not write.
+const AIM_DASH: number[] = [4, 3]
+const AIM_SOLID: number[] = []
+
 /** The warp board's size: three beats across, the same height as the Echo board. */
 export const WARP_BOARD_W = 124
 export const WARP_BOARD_H = 54
@@ -1072,6 +1076,14 @@ export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number
     }
   }
   return false
+}
+
+/** The right edge of the last sign's board that stands at or left of `x` plus its own width. */
+function signBoardRight(map: TileMap, x: number, boardW: number): number {
+  for (let col = Math.min(map.cols - 1, Math.floor((x + boardW) / TILE)); col >= 0; col--) {
+    for (let row = 0; row < map.rows; row++) if (tileAt(map, col, row) === SIGN) return col * TILE + TILE / 2 + boardW / 2
+  }
+  return x
 }
 
 /**
@@ -1236,6 +1248,73 @@ function drawRuseBoard(ctx: CanvasRenderingContext2D, x: number, base: number, a
   }
 }
 
+/** The lure board: its size, its left part with a lane for each ghost, and the frames of one showing. */
+export const LURE_W = 112
+export const LURE_H = 69
+const LURE_LANE_W = 74
+const LURE_LANE_H = 31
+const LURE_F = 200
+
+interface LureArt {
+  readonly still: HTMLCanvasElement
+  readonly platform: HTMLCanvasElement
+  readonly hover: HTMLCanvasElement
+  readonly dive: HTMLCanvasElement
+  readonly climb: HTMLCanvasElement
+}
+
+/** How far the flying ghost, the gull after it and Pip on the net are on `frame` of a showing, each 0 to 1. */
+export function lureAt(frame: number): { readonly ghost: number; readonly gull: number; readonly pip: number } {
+  const t = frame % LURE_F
+  const over = (from: number, to: number): number => Math.max(0, Math.min(1, (t - from) / (to - from)))
+  return { ghost: over(30, 100), gull: over(55, 100), pip: over(80, 150) }
+}
+
+/**
+ * What a Hook-Gull goes for, in three pictures. Above, a ghost that stands: the gull stays where it is. Below, a
+ * ghost that flies, with its trail: the gull leaves its place and dives at it. On the right, while it is away, Pip
+ * goes up the net. `frame` is null for a player who wants no motion: the end of the showing stands there then.
+ */
+function drawLureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, art: LureArt, frame: number | null, P: BoardPaint): void {
+  const y = base - BOARD_POST - LURE_H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + rx, y + ry, w, h)
+  }
+  for (const px of [12, LURE_W - 16]) {
+    rect(P.post, px, -3, 4, LURE_H + BOARD_POST + 3)
+    rect(P.postLit, px, -3, 1, LURE_H + BOARD_POST + 3)
+  }
+  rect(P.post, 0, 0, LURE_W, LURE_H)
+  rect(P.postLit, 0, 0, LURE_W, 1)
+  rect(P.face, 3, 3, LURE_W - 6, LURE_H - 6)
+  rect(P.seam, 3, 3 + LURE_LANE_H, LURE_LANE_W, 1)
+  rect(P.seam, 3 + LURE_LANE_W, 3, 1, LURE_H - 6)
+  const at = lureAt(frame ?? LURE_F - 1)
+  const lay = (img: HTMLCanvasElement, rx: number, ry: number): void => ctx.drawImage(img, x + Math.round(rx), y + Math.round(ry))
+  const perch = LURE_LANE_W - art.hover.width - 2
+  for (let lane = 0; lane < 2; lane++) {
+    const floor = 3 + (lane + 1) * LURE_LANE_H - 2
+    const go = lane === 0 ? 0 : at.ghost * 24
+    if (lane === 1) {
+      // The trail that says it flies: longer the further it has come.
+      for (let i = 0; i < 3; i++) rect(P.arrow, 6 + i * 2, floor - 6 - i * 5, Math.max(0, go - i * 2), 1)
+    }
+    lay(art.platform, 6 + go, floor - 5)
+    lay(art.still, 6 + go + (art.platform.width - art.still.width) / 2, floor - 4 - art.still.height)
+    // The gull at its place, and, for the ghost that flies, down and after it.
+    if (lane === 0 || at.gull === 0) lay(art.hover, perch, 5 + lane * LURE_LANE_H)
+    else lay(art.dive, perch - at.gull * 16, 5 + LURE_LANE_H + at.gull * 8)
+  }
+  // The net, the way up, and Pip on it.
+  const net = 3 + LURE_LANE_W + 6
+  for (let ry = 5; ry < LURE_H - 5; ry += 6) rect(P.seam, net, ry, 20, 1)
+  for (let rx = 0; rx <= 20; rx += 5) rect(P.seam, net + rx, 5, 1, LURE_H - 10)
+  rect(P.arrow, net + 9, 11, 3, 7)
+  for (let i = 0; i < 5; i++) rect(P.arrow, net + 10 - i, 6 + i, 1 + i * 2, 1)
+  lay(art.climb, net + 10 - art.climb.width / 2, LURE_H - 6 - art.climb.height - at.pip * 24)
+}
+
 /**
  * Every tile character `drawProps` paints, and the painter that draws it. This map is the only place
  * a prop tile is registered, so a shipped level using a character with no entry here fails
@@ -1291,6 +1370,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [CHASER_BOT, 'enemy'],
   [CRATE_CRAB, 'enemy'],
   [HOOK_GULL, 'enemy'],
+  [HOOK_GULL_ON_NET, 'enemy'],
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
   [NIMBUS, 'nimbus'],
@@ -1536,12 +1616,17 @@ interface GateView {
  * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
  * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
  */
-export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+export function kitGrid(
+  map: TileMap,
+  kit: ArtKit,
+  palette: Palette,
+  pad: Pad = NO_PAD,
+): { readonly grid: KitGrid; readonly colours: readonly string[] } {
   return isHarbour(kit)
-    ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
+    ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
-      ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+      ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
+      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -1593,6 +1678,32 @@ export function grewSuperAtFlag(
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
 }
 
+/**
+ * How many columns of the room's own material are baked beside each edge for a view `viewW` wide: a
+ * room narrower than the view gets enough to fill it from either edge, plus one for the screen shake.
+ * A room at least as wide as the view gets none — the camera keeps the view inside the map — so a
+ * wide level is drawn exactly as before, its own shake and all.
+ */
+export function widePad(map: TileMap, viewW: number): number {
+  if (map.cols === 0 || map.cols * TILE >= viewW) return 0
+  return Math.ceil(viewW / TILE) - map.cols + 1
+}
+
+/** The map with `pad` columns on each side, each copying the edge column's tiles. */
+function extendMap(map: TileMap, pad: number): TileMap {
+  return {
+    cols: map.cols + pad * 2,
+    rows: map.rows,
+    tiles: map.tiles.map((row) => row[0]!.repeat(pad) + row + row[map.cols - 1]!.repeat(pad)),
+  }
+}
+
+/** A level's baked play layer and the pad baked beside it on each side. */
+interface BakedLevel {
+  readonly canvas: HTMLCanvasElement
+  readonly pad: number
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -1608,8 +1719,11 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private lureArt: LureArt | undefined
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
+  /** The harbour's sails, each with one canvas per step of the wind. Baked on first use. */
+  private sails: readonly { readonly frames: readonly HTMLCanvasElement[]; readonly x: number; readonly y: number }[] | null = null
   /** All that is ever painted of the kit's guarded way, measured on first use. */
   private wayBox: WayBounds | null = null
   /** Each piece of moving cargo with its sling, baked on first use. */
@@ -1636,7 +1750,7 @@ export class WorldPainter {
    * The static tiles of each map, baked once. A WeakMap, so a reset's discarded map is collected
    * rather than accumulating a canvas per restart, while a preview's cached map keeps its bake.
    */
-  private readonly levels = new WeakMap<TileMap, HTMLCanvasElement>()
+  private readonly levels = new WeakMap<TileMap, BakedLevel>()
   /**
    * The prop painters' route to the art, bound once. A module-level table cannot hold `this`, so the
    * lookup is passed in — and it is a field rather than a per-frame closure so a frame allocates
@@ -1650,11 +1764,11 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
-  /** The boss animation drawn last frame, for the browser check and the render tests. */
-  private bossSprite: string | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
+  /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
+  private readonly room: RoomArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1663,6 +1777,7 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
   /**
@@ -1702,13 +1817,18 @@ export class WorldPainter {
     const kitFrames = juice.reducedMotion ? 0 : state.frames
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    this.room?.look(camX, camY, viewW, VIEW_H)
+    this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
-    this.drawLevel(ctx, state.map)
+    if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
+    this.drawLevel(ctx, state.map, viewW, camX)
+    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
     }
+    if (isHarbour(this.kit)) this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1724,8 +1844,6 @@ export class WorldPainter {
     }
     this.drawProps(ctx, viewW, camX, state)
     this.drawCargo(ctx, camY, state)
-    this.bossSprite = null
-    if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawTreasure(ctx, well, this.palette, kitFrames)
@@ -1736,14 +1854,19 @@ export class WorldPainter {
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
-    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
+    for (const enemy of state.enemies) {
+      this.drawEnemy(ctx, enemy, state)
+      this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
+    }
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
     // The curtain of spray falls in front of whoever glides through it: after Pip, before the particles.
+    if (isHarbour(this.kit)) this.drawPlunge(ctx, state)
     if (isHarbour(this.kit)) this.drawSpray(ctx, viewW, camX, this.kit, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
@@ -1782,7 +1905,7 @@ export class WorldPainter {
 
   /**
    * The Echo Goggles badge: the level's own grant, drawn top-left while it is active. A level that
-   * grants no goggles draws nothing here — 1-1 to 1-4 and the Baron arena stay HUD-free.
+   * grants no goggles draws nothing here — 1-1 to 1-4 and 1-B stay HUD-free.
    */
   private drawGogglesBadge(ctx: CanvasRenderingContext2D): void {
     const baked = this.atlas.get('echo-goggles')
@@ -1929,52 +2052,76 @@ export class WorldPainter {
     return frames[((index % frames.length) + frames.length) % frames.length]
   }
 
-  /** Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. */
-  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap): void {
-    let canvas = this.levels.get(map)
-    if (canvas === undefined) {
-      canvas = document.createElement('canvas')
-      canvas.width = map.cols * TILE
-      canvas.height = map.rows * TILE
-      const lctx = canvas.getContext('2d')
-      if (!lctx) throw new Error('no 2d context')
-      if (this.kit !== undefined) {
-        this.paintKit(lctx, map, this.kit)
-        this.levels.set(map, canvas)
-        ctx.drawImage(canvas, 0, 0)
-        return
-      }
-      const cache = new Map<string, HTMLCanvasElement>()
-      for (let row = 0; row < map.rows; row++) {
-        for (let col = 0; col < map.cols; col++) {
-          const ch = tileAt(map, col, row)
-          if (ch === QUESTION) continue
-          if (isSolid(ch)) {
-            const shape = tileShape(map, col, row)
-            const key = JSON.stringify(shape)
-            let img = cache.get(key)
-            if (!img) {
-              img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
-              cache.set(key, img)
-            }
-            lctx.drawImage(img, col * TILE, row * TILE)
-          } else if (isOneWay(ch)) {
-            lctx.fillStyle = this.palette.outline
-            lctx.fillRect(col * TILE, row * TILE, TILE, 5)
-            lctx.fillStyle = this.palette.brass
-            lctx.fillRect(col * TILE, row * TILE + 1, TILE, 3)
-          }
-        }
-      }
-      this.levels.set(map, canvas)
+  /**
+   * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. A room
+   * narrower than the view (`widePad`) bakes extra columns of its own edge material on both sides,
+   * through the same tile painter, so its wall and floor run on to the view's edge — masonry, not a
+   * repeated strip — rather than the painted backdrop with no room under it. A level at least as
+   * wide as the view bakes no extra column and is drawn exactly as before. Nothing inside the room
+   * changes: the room's own columns are painted at their own coordinates.
+   */
+  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap, viewW: number, _camX: number): void {
+    const pad = widePad(map, viewW)
+    let baked = this.levels.get(map)
+    if (baked === undefined || baked.pad < pad) {
+      baked = { canvas: this.bakeLevel(map, pad), pad }
+      this.levels.set(map, baked)
     }
-    ctx.drawImage(canvas, 0, 0)
+    ctx.drawImage(baked.canvas, -baked.pad * TILE, 0)
   }
 
-  /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const { grid, colours } = kitGrid(map, kit, this.palette)
-    this.putGrid(ctx, grid, colours)
+  /** Bake a level's play layer: the room, and for a narrow room the pad columns beside it. */
+  private bakeLevel(map: TileMap, pad: number): HTMLCanvasElement {
+    const canvas = document.createElement('canvas')
+    canvas.width = (map.cols + pad * 2) * TILE
+    canvas.height = map.rows * TILE
+    const lctx = canvas.getContext('2d')
+    if (!lctx) throw new Error('no 2d context')
+    if (this.kit !== undefined) {
+      const { grid, colours } = kitGrid(map, this.kit, this.palette, { left: pad, right: pad })
+      this.putGrid(lctx, grid, colours)
+      return canvas
+    }
+    const cache = new Map<string, HTMLCanvasElement>()
+    this.paintPlainTiles(lctx, map, pad * TILE, 0, map.cols, cache)
+    if (pad > 0) {
+      const extended = extendMap(map, pad)
+      this.paintPlainTiles(lctx, extended, 0, 0, pad, cache)
+      this.paintPlainTiles(lctx, extended, 0, pad + map.cols, pad * 2 + map.cols, cache)
+    }
+    return canvas
+  }
+
+  /** Paint the solid and one-way cells of columns [first, last) of `map`, at `offsetX` plus their column. */
+  private paintPlainTiles(
+    ctx: CanvasRenderingContext2D,
+    map: TileMap,
+    offsetX: number,
+    first: number,
+    last: number,
+    cache: Map<string, HTMLCanvasElement>,
+  ): void {
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = first; col < last; col++) {
+        const ch = tileAt(map, col, row)
+        if (ch === QUESTION) continue
+        if (isSolid(ch)) {
+          const shape = tileShape(map, col, row)
+          const key = JSON.stringify(shape)
+          let img = cache.get(key)
+          if (!img) {
+            img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
+            cache.set(key, img)
+          }
+          ctx.drawImage(img, offsetX + col * TILE, row * TILE)
+        } else if (isOneWay(ch)) {
+          ctx.fillStyle = this.palette.outline
+          ctx.fillRect(offsetX + col * TILE, row * TILE, TILE, 5)
+          ctx.fillStyle = this.palette.brass
+          ctx.fillRect(offsetX + col * TILE, row * TILE + 1, TILE, 3)
+        }
+      }
+    }
   }
 
   /**
@@ -2010,12 +2157,14 @@ export class WorldPainter {
    * the net's cells in these columns, down to `bottom`, once more from the baked level.
    */
   private drawNetsOver(ctx: CanvasRenderingContext2D, map: TileMap, left: number, right: number, bottom: number): void {
-    const level = this.levels.get(map)
-    if (level === undefined) return
+    const baked = this.levels.get(map)
+    if (baked === undefined) return
+    const level = baked.canvas
+    const off = baked.pad * TILE
     for (let row = 0; row < map.rows && row * TILE < bottom; row++) {
       for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
         if (!isRigging(tileAt(map, col, row))) continue
-        ctx.drawImage(level, col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
+        ctx.drawImage(level, off + col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
       }
     }
   }
@@ -2321,6 +2470,85 @@ export class WorldPainter {
       }
       ctx.globalAlpha = 1
     }
+  }
+
+  /** The airship's sails, behind the level: the nets hang in front of them. Each fills at its own time. */
+  private drawSails(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, kit: HarbourKit, frames: number): void {
+    if (kit.sails === undefined) return
+    this.sails ??= kit.sails.map((sail) => {
+      const steps = Array.from({ length: SAIL_FRAMES }, (_, i) => sailGrid(sail, i))
+      const baked = steps.map(({ grid }) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = grid.w
+        canvas.height = grid.h
+        const sctx = canvas.getContext('2d')
+        if (!sctx) throw new Error('no 2d context')
+        this.putGrid(sctx, grid, harbourColours(this.palette))
+        return canvas
+      })
+      return { frames: baked, x: steps[0].x, y: steps[0].y }
+    })
+    for (const [i, sail] of this.sails.entries()) {
+      const img = sail.frames[(Math.floor(frames / SAIL_PACE_F) + i * 5) % SAIL_FRAMES]
+      if (sail.x + img.width < camX || sail.x > camX + viewW || sail.y + img.height < camY || sail.y > camY + VIEW_H) continue
+      ctx.drawImage(img, sail.x, sail.y)
+    }
+  }
+
+  /**
+   * A gull going into the sea: a crown of water thrown up where it went in, drops falling back, and rings that
+   * run out over the surface. The rings lie flat, so the place reads as water and not as a wall.
+   */
+  private drawPlunge(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const plunge = state.gullPlunge
+    if (plunge === undefined) return
+    const age = state.frames - plunge.frame
+    if (age < 0 || age >= PLUNGE_F) return
+    const P = HARBOUR_PAINT
+    const x = Math.round(plunge.x)
+    const y = Math.round(plunge.y)
+    const still = state.juice.reducedMotion
+    ctx.lineWidth = 2
+    for (const lead of still ? [0] : [0, 10, 20]) {
+      const at = still ? PLUNGE_F / 3 : age - lead
+      if (at < 0) continue
+      const reach = 8 + (at / PLUNGE_F) * 30
+      ctx.globalAlpha = Math.max(0, 0.95 * (1 - (still ? age : at) / PLUNGE_F))
+      ctx.strokeStyle = lead === 10 ? P.waterLit : P.foam
+      ctx.beginPath()
+      ctx.ellipse(x, y + 2, reach, reach * 0.24, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    if (!still) {
+      // The crown: tongues of water that thin out and curl away from the middle, up fast and down slowly.
+      const rise = age < 7 ? age / 7 : Math.max(0, 1 - (age - 7) / 20)
+      ctx.globalAlpha = 0.95
+      for (const [dx, tall, w] of PLUNGE_TONGUES) {
+        const h = Math.round(tall * rise)
+        for (let k = 0; k < h; k++) {
+          const up = k / tall
+          const half = Math.max(0.5, (w / 2) * (1 - (k / h) ** 1.6))
+          const at = x + dx * (0.45 + 1.1 * up * up)
+          ctx.fillStyle = P.waterLit
+          ctx.fillRect(Math.round(at - half) - 1, y - k, Math.round(half * 2) + 2, 1)
+          ctx.fillStyle = P.foam
+          ctx.fillRect(Math.round(at - half), y - k, Math.max(1, Math.round(half * 2)), 1)
+        }
+      }
+      ctx.fillStyle = P.foam
+      if (rise > 0) ctx.fillRect(x - 13, y - 1, 26, 3)
+      // Drops thrown out of it, each on its own arc.
+      for (let i = 0; i < 14; i++) {
+        const vx = (hash(i, 61) - 0.5) * 2.6
+        const vy = -1.9 - hash(i, 67) * 1.6
+        const dy = vy * age + 0.075 * age * age
+        if (dy > 0) continue
+        const size = i % 3 === 0 ? 3 : 2
+        ctx.fillStyle = i % 4 === 1 ? P.waterLit : P.foam
+        ctx.fillRect(Math.round(x + vx * age), Math.round(y + dy), size, size)
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Move the kit's machinery to this frame: the gates' leaves, and the wheel, which a held gate speeds up. */
@@ -2793,6 +3021,7 @@ export class WorldPainter {
     // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
     const kit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const meadow = kit !== undefined
+    const slabs = only === undefined && this.room?.drawWalls(ctx, state, state.juice.reducedMotion) === true
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
@@ -2801,6 +3030,8 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === MOVING_WALL && slabs) continue
+        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
@@ -2823,6 +3054,14 @@ export class WorldPainter {
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
+    }
+    if (only !== undefined || slabs || state.walls === undefined) return
+    // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
+    // still drawn.
+    for (const wall of state.walls) {
+      const col = wall.minX / TILE
+      if (col >= first && col <= last) continue
+      DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
   }
 
@@ -2884,8 +3123,29 @@ export class WorldPainter {
       drawWarpBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], this.palette)
       return
     }
+    if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
+      const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+      this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+      return
+    }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+  }
+
+  /** The kit's boards about luring a gull, painted from the very sprites they are about. */
+  private drawLureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frame: number | null): void {
+    for (const b of kit.lureBoards ?? []) {
+      const x = Math.round(b.col * TILE)
+      if (x > camX + viewW || x + LURE_W < camX) continue
+      this.lureArt ??= {
+        still: this.ghost('idle', 0, 1, false, false),
+        platform: this.frame('echo-platform', 0, 1),
+        hover: this.frame('hook-gull-fly', 0, 1),
+        dive: this.frame('hook-gull-dive', 0, 1),
+        climb: this.frame('pip-small-climb', 0, 1),
+      }
+      drawLureBoard(ctx, x, b.floorRow * TILE, this.lureArt, frame, BOARD_PAINTS[kit.name])
+    }
   }
 
   /** The kit's ruse boards, painted from the very sprites they are about. */
@@ -2929,11 +3189,7 @@ export class WorldPainter {
     for (const eye of [4, 12]) ctx.fillRect(x + eye, y + 3, 2, 2)
     const cx = x + 9
     if (prey === 'pip') {
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(cx - 2, y - 12, 4, 11)
-      ctx.fillStyle = BOT_ANGER
-      ctx.fillRect(cx - 1, y - 11, 2, 5)
-      ctx.fillRect(cx - 1, y - 4, 2, 2)
+      this.drawAlarm(ctx, cx, y - 2)
       return
     }
     for (let dy = -5; dy <= 5; dy++) {
@@ -2961,23 +3217,6 @@ export class WorldPainter {
         ctx.drawImage(img, col * TILE, row * TILE - lift)
       }
     }
-  }
-
-  /**
-   * The Clockwork Baron. Its pose is the fight's own state: the phase sprite while it attacks, the
-   * flash while a hit's invulnerability runs, and the slump while an attack recovers.
-   */
-  private drawBoss(ctx: CanvasRenderingContext2D, boss: BossView, tick: number): void {
-    const name = boss.hit ? 'baron-hit' : boss.recovering ? 'baron-recovery' : `baron-phase-${boss.phase + 1}`
-    const img = this.frame(name, Math.floor(tick / 8) % 2, 1)
-    const o = spriteOrigin(boss, img.width, img.height)
-    ctx.drawImage(img, o.x, o.y)
-    this.bossSprite = name
-  }
-
-  /** The boss animation drawn last frame, or null when the level has no live boss. */
-  bossAnimation(): string | null {
-    return this.bossSprite
   }
 
   private drawMushroom(ctx: CanvasRenderingContext2D, m: Mushroom): void {
@@ -3016,6 +3255,15 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-hint-card') {
+        // Pale, and the room still shows through it.
+        ctx.globalAlpha = 0.7
+        ctx.fillStyle = this.palette.cream
+        ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y), s.w - 2, s.h)
+        ctx.fillRect(Math.round(s.x), Math.round(s.y) + 1, s.w, s.h - 2)
+        ctx.globalAlpha = 1
+        continue
+      }
       if (s.name === 'fists-cap-jump') {
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
         continue
@@ -3024,13 +3272,20 @@ export class WorldPainter {
         this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
         continue
       }
+      if (s.name === 'fists-cap-left' || s.name === 'fists-cap-right') {
+        const way = s.name === 'fists-cap-left' ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, way, s, s.x)
+        continue
+      }
       if (s.name === 'fists-cap-leap') {
         // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
         const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
         continue
       }
+      if (s.alpha !== undefined) ctx.globalAlpha = s.alpha
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
+      if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
   }
 
@@ -3075,20 +3330,10 @@ export class WorldPainter {
     const dy = by - ay
     const len = Math.sqrt(dx * dx + dy * dy)
     const links = Math.max(2, Math.round(len / 4))
-    const p = this.palette
+    const link = this.frame('fists-link', 0, 1)
     for (let i = 0; i <= links; i += 1) {
       const t = i / links
-      const px = Math.round(ax + dx * t)
-      const py = Math.round(ay + dy * t)
-      ctx.fillStyle = p.outline
-      ctx.fillRect(px - 3, py - 2, 6, 4)
-      ctx.fillRect(px - 2, py - 3, 4, 6)
-      ctx.fillStyle = p.steel
-      ctx.fillRect(px - 2, py - 2, 4, 4)
-      ctx.fillStyle = p.steelLight
-      ctx.fillRect(px - 2, py - 2, 2, 2)
-      ctx.fillStyle = p.steelDeep
-      ctx.fillRect(px + 1, py + 1, 2, 1)
+      ctx.drawImage(link, Math.round(ax + dx * t) - 3, Math.round(ay + dy * t) - 3)
     }
   }
 
@@ -3137,6 +3382,9 @@ export class WorldPainter {
     const tick = state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
+    // The `!`: it has seen a ghost and is about to dive.
+    const warns = enemy.kind === 'hook-gull' && (enemy.lock ?? 0) > 0 && (enemy.dive ?? 0) === 0
+    let seaLine = Infinity
     if (enemy.kind === 'chaser-bot' && this.kit?.name === 'windmill-meadows' && this.kit.botMoods === true) {
       const target = chaserTarget(enemy, pressBox(state.player), state.echoes)
       if (target !== null) {
@@ -3209,8 +3457,12 @@ export class WorldPainter {
       const targetX = lock === 0 && Math.abs(home - enemy.x) > 0.5 ? (home > enemy.x ? Infinity : -Infinity) : (enemy.targetX ?? enemy.x)
       const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
       const look: -1 | 1 = dir > 0 ? -1 : 1
-      if (lock > 0 || dive > 0) this.drawLockLine(ctx, enemy)
-      if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
+      seaLine = gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)
+      if (state.gullGuards === true && lock === 0 && gullAtHome(enemy)) {
+        const p = state.player
+        const near = Math.hypot(p.x + PLAYER_W / 2 - enemy.x - enemy.w / 2, p.y + p.h / 2 - enemy.y - enemy.h / 2) <= GULL_WARN_PX
+        img = this.frame('hook-gull-guard', Math.floor(tick / (near ? 6 : 12)), 1)
+      } else if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
       else if (lock > 0) img = this.frame('hook-gull-lock', Math.floor(tick / 5), look)
       else img = this.frame('hook-gull-fly', Math.floor(tick / 8), look)
     } else if (enemy.mode === 'walk') {
@@ -3222,38 +3474,79 @@ export class WorldPainter {
     }
     const o = spriteOrigin(enemy, img.width, img.height)
     if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
-    ctx.drawImage(img, o.x, o.y)
+    if (o.y + img.height > seaLine) this.drawInSea(ctx, img, o.x, o.y, Math.round(seaLine), tick)
+    else ctx.drawImage(img, o.x, o.y)
     // Down in the cave a Spike-Beetle wears its crown of bright thorns: its top is not for landing on.
     if (lit !== undefined && enemy.kind === 'spike-beetle') {
       const crown = this.frame('spike-beetle-crown', 0, 1)
       ctx.drawImage(crown, o.x, o.y - (crown.height - 2))
     }
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
+    if (warns) this.drawAlarm(ctx, Math.round(enemy.x) + enemy.w / 2, Math.round(enemy.y) - 3)
+  }
+
+  /** A gull partly or wholly in the water: whole above the line, a pale shape under it, foam where it breaks the surface. */
+  private drawInSea(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number, line: number, tick: number): void {
+    const over = Math.max(0, Math.min(img.height, line - y))
+    if (over > 0) ctx.drawImage(img, 0, 0, img.width, over, x, y, img.width, over)
+    if (over < img.height) {
+      ctx.globalAlpha = 0.16
+      ctx.drawImage(img, 0, over, img.width, img.height - over, x, y + over, img.width, img.height - over)
+      ctx.globalAlpha = 1
+    }
+    if (over === 0) return
+    ctx.fillStyle = HARBOUR_PAINT.foam
+    const wash = Math.floor(tick / 6) % 2
+    ctx.fillRect(x - 3 - wash, line - 1, img.width + 6 + wash * 2, 2)
+    ctx.fillStyle = HARBOUR_PAINT.waterLit
+    ctx.fillRect(x, line + 1, img.width, 1)
+  }
+
+  /** The red `!` of something that is about to hurt him, its foot at `foot`. */
+  private drawAlarm(ctx: CanvasRenderingContext2D, cx: number, foot: number): void {
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(cx - 2, foot - 10, 4, 11)
+    ctx.fillStyle = BOT_ANGER
+    ctx.fillRect(cx - 1, foot - 9, 2, 5)
+    ctx.fillRect(cx - 1, foot - 2, 2, 2)
   }
 
   /**
    * The Hook-Gull's lock-on sight: a dashed amber line from the bird to the point on the Echo's
-   * projected path it has committed to, with a small box on that point. It is drawn while the lock
-   * holds and through the dive, so the player can see which ghost is being aimed at before the bird
-   * moves — the ghost is the bait, and this is what makes that readable.
+   * projected path it has committed to, with a box on that point. It is drawn while the lock holds and
+   * through the dive, so the player can see which ghost is being aimed at before the bird moves — the
+   * ghost is the bait, and this is what makes that readable. It lies over the ghost and on a dark edge
+   * of its own: at the first bird the line is short, and what is behind it is pale rope and pale sky.
    */
-  private drawLockLine(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
-    const gx = Math.round(enemy.x + enemy.w / 2) + 0.5
-    const gy = Math.round(enemy.y + enemy.h / 2) + 0.5
-    const tx = Math.round(enemy.targetX ?? enemy.x) + 0.5
-    const ty = Math.round(enemy.targetY ?? enemy.y) + 0.5
-    ctx.save()
-    ctx.strokeStyle = this.palette.amber
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = 1
-    ctx.setLineDash([2, 2])
-    ctx.beginPath()
-    ctx.moveTo(gx, gy)
-    ctx.lineTo(tx, ty)
-    ctx.stroke()
-    ctx.setLineDash([])
-    ctx.strokeRect(tx - 3.5, ty - 3.5, 7, 7)
-    ctx.restore()
+  private drawAims(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    for (const enemy of state.enemies) {
+      if (enemy.kind !== 'hook-gull' || enemy.dead || ((enemy.lock ?? 0) === 0 && (enemy.dive ?? 0) === 0)) continue
+      // Once it is in the water there is nothing left to aim at.
+      if (enemy.y + enemy.h > gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)) continue
+      const gx = Math.round(enemy.x + enemy.w / 2)
+      const gy = Math.round(enemy.y + enemy.h / 2)
+      const tx = Math.round(enemy.targetX ?? enemy.x)
+      const ty = Math.round(enemy.targetY ?? enemy.y)
+      const far = Math.hypot(tx - gx, ty - gy)
+      ctx.save()
+      // The dark edge first, then the amber on it.
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? this.palette.outline : this.palette.amber
+        ctx.lineWidth = pass === 0 ? AIM_LINE_PX + 2 : AIM_LINE_PX
+        // The line runs from the bird's edge to the box's, over neither.
+        const to = far - AIM_BOX_PX / 2
+        if (to > AIM_CLEAR_PX) {
+          ctx.setLineDash(pass === 0 ? AIM_SOLID : AIM_DASH)
+          ctx.beginPath()
+          ctx.moveTo(gx + ((tx - gx) * AIM_CLEAR_PX) / far, gy + ((ty - gy) * AIM_CLEAR_PX) / far)
+          ctx.lineTo(gx + ((tx - gx) * to) / far, gy + ((ty - gy) * to) / far)
+          ctx.stroke()
+          ctx.setLineDash(AIM_SOLID)
+        }
+        ctx.strokeRect(tx - AIM_BOX_PX / 2, ty - AIM_BOX_PX / 2, AIM_BOX_PX, AIM_BOX_PX)
+      }
+      ctx.restore()
+    }
   }
 
   /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
@@ -3511,9 +3804,15 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
-    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
-    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
+    const board = this.kit?.name === 'prism-hollow' ? this.kit.board : undefined
+    const boardW = board === 'door' ? DOOR_BOARD_W : WARP_BOARD_W
+    // Right of the door board lie a doorway and a hole to keep clear as well, so there the box moves aside first.
+    if (board === 'door' && boxHitsSign(state.map, box, boardW)) {
+      box.x = Math.min(Math.max(box.x, signBoardRight(state.map, box.x, boardW) + 2), Math.round(camX + viewW - box.w - 2))
+    }
+    // The board is the lesson itself: a box over Pip's head would hide it, so the box drops under his feet
+    // instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)

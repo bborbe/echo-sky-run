@@ -225,6 +225,8 @@ export interface ForceRider {
   carriedKinds: number
   /** On the jump frame, the horizontal drift a sideways force offers (0 when none). */
   jumpDx: number
+  /** The Echo that first handed Pip drift on the jump frame, or null: two level Echoes are one floor. */
+  jumpCarrier: Echo | null
   /** Pip's own horizontal speed before the jump frame's own step, for that drift rule. */
   jumpVx: number
 }
@@ -280,7 +282,8 @@ function moveEcho(
       echo.x = moved.x
       echo.y = moved.y
       const movedDx = moved.x - beforeX
-      if (movedDx !== 0) {
+      if (movedDx !== 0 && (ride.jumpCarrier === null || ride.jumpCarrier === echo)) {
+        ride.jumpCarrier = echo
         ride.jumpDx += movedDx
         ride.jumpVx = p.vx
       }

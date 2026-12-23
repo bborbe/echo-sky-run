@@ -168,6 +168,7 @@ function rider(
     dx: 0,
     carriedKinds: 0,
     jumpDx: 0,
+    jumpCarrier: null,
     jumpVx: 0,
   }
 }

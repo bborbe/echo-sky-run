@@ -8,6 +8,10 @@
  *
  * The Echo is absent by construction: the sweep drives `stepPlayer` with no Echo platforms at all,
  * so nothing here can stand on one.
+ *
+ * On a map with a net he holds Up as he flies, and a net caught past the near lip counts as a clear: it hangs over
+ * the pit or beyond it, and from there he climbs. The sweep tries launches from the near lip's floor only, not
+ * jumps off a net.
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
@@ -23,7 +27,7 @@ import {
   WALK_MAX,
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
-import type { TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isRigging, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { floorTop, maxJumpReach, tierHeight, type Pit } from './level.ts'
 
 /** How the player left the ground. */
@@ -57,8 +61,41 @@ const TIERS: readonly PowerTier[] = ['small', 'super']
 /** A flight is over long before this: the longest is a sprint jump at ~55 frames. */
 const MAX_FLIGHT_F = 200
 
-/** Run one launch forward and report whether it reaches the far side of the pit. */
-function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
+/** True when the map holds a rope net. Without one the Up key is not held, and the sweep is what it always was. */
+function hasNet(map: TileMap): boolean {
+  for (let row = 0; row < map.rows; row++) for (let col = 0; col < map.cols; col++) if (isRigging(tileAt(map, col, row))) return true
+  return false
+}
+
+/**
+ * Where the near bank is left: the y of the floor he stands on, and the column behind its last one. `floorTop`
+ * looks down from the spawn's row, so on a level that climbs it finds the inside of the bank; the bank's top is
+ * the first solid with air over it. A plank that goes on from there over the pit is ground to launch from too.
+ */
+function nearLip(map: TileMap, pit: Pit): { readonly top: number; readonly lipCol: number } {
+  let row = floorTop(map, pit.firstCol - 1) / TILE
+  while (row > 0 && isSolid(tileAt(map, pit.firstCol - 1, row - 1))) row -= 1
+  let lipCol = pit.firstCol
+  while (lipCol <= pit.lastCol && isOneWay(tileAt(map, lipCol, row))) lipCol += 1
+  return { top: row * TILE, lipCol }
+}
+
+/**
+ * The y under which nothing past the near lip can hold him any more: the lowest floor top, plank or net cell there.
+ * A flight below it is over, which spares a high bank the long fall to the map's end.
+ */
+function lowestHold(map: TileMap, lipCol: number): number {
+  for (let row = map.rows - 1; row > 0; row--) {
+    for (let col = lipCol; col < map.cols; col++) {
+      const ch = tileAt(map, col, row)
+      if (isOneWay(ch) || isRigging(ch) || (isSolid(ch) && !isSolid(tileAt(map, col, row - 1)))) return (row + 1) * TILE
+    }
+  }
+  return 0
+}
+
+/** Run one launch forward and report whether it reaches the far side of the pit, or a net past its near lip. */
+function crosses(map: TileMap, launch: LaunchState, lipX: number, farLeft: number, up: boolean, lost: number): boolean {
   const player = createPlayer(launch.x, launch.y, tierHeight(launch.tier))
   player.vx = launch.vx
   // A sprint launch needs a full meter, or `stepPlayer` clamps the speed back down to a run.
@@ -66,10 +103,11 @@ function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
   player.vy = launch.vy
   player.grounded = launch.kind === 'ground' && launch.vy === 0
 
-  const input = { left: false, right: true, jump: true, jumpPressed: false, sprint: true }
+  const input = { left: false, right: true, jump: true, jumpPressed: false, sprint: true, up }
   for (let frame = 0; frame < MAX_FLIGHT_F; frame++) {
     stepPlayer(player, input, map)
-    if (player.y > map.rows * TILE) return false
+    if (player.y > lost) return false
+    if (player.climb) return player.x + PLAYER_W > lipX
     // Standing on solid ground past the pit's far lip: the pit has been crossed.
     if (player.grounded && player.x + PLAYER_W > farLeft) return true
   }
@@ -82,14 +120,15 @@ function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
  * that radius can be a bypass.
  */
 export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpReach()): BypassSweep {
-  const nearCol = pit.firstCol - 1
-  const lipX = (nearCol + 1) * TILE
+  const { top, lipCol } = nearLip(map, pit)
+  const lipX = lipCol * TILE
   const farLeft = (pit.lastCol + 1) * TILE
-  const top = floorTop(map, nearCol)
   const fromX = Math.max(0, Math.round(lipX - reachPx))
 
   const clears: LaunchState[] = []
   let attempts = 0
+  const up = hasNet(map)
+  const lost = lowestHold(map, lipCol)
 
   for (let x = fromX; x <= lipX - PLAYER_W; x++) {
     for (const tier of TIERS) {
@@ -98,14 +137,14 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
         for (const vy of LAUNCH_VELOCITIES) {
           attempts += 1
           const launch: LaunchState = { kind: 'ground', x, y: top - h, vx, vy, tier }
-          if (crosses(map, launch, farLeft)) clears.push(launch)
+          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
         }
         // A bounce needs horizontal speed to be worth simulating; standing still gains nothing.
         if (vx === 0) continue
-        for (const up of BOUNCE_HEIGHTS) {
+        for (const above of BOUNCE_HEIGHTS) {
           attempts += 1
-          const launch: LaunchState = { kind: 'bounce', x, y: top - h - up, vx, vy: -STOMP_BOUNCE, tier }
-          if (crosses(map, launch, farLeft)) clears.push(launch)
+          const launch: LaunchState = { kind: 'bounce', x, y: top - h - above, vx, vy: -STOMP_BOUNCE, tier }
+          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
         }
       }
     }

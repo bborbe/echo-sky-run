@@ -3,9 +3,15 @@ name: CI
 # Runs the fast test tier and the production build on every PR and every master merge commit, off the
 # deploy path: pages.yml does not test, so a merge reaches the live site in about a minute. The slow
 # tier runs in release.yml (v* tags) and nightly.yml (master).
+#
+# A branch is tested through its pull request only, a draft is enough: with a push run as well, every commit
+# ran twice. The pull request run is the stricter one, it tests the branch merged with master.
+# So a pull request that conflicts with master gets no run until master is merged into it.
 on:
   pull_request:
   push:
+    branches: [master]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -34,9 +40,14 @@ jobs:
       - name: Build
         run: npm run build
 
-  e2e:
+  # The browser check, in three parts side by side; scripts/e2e.mjs says which checks belong to which part.
+  e2e-part:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -65,11 +76,27 @@ jobs:
             echo "::error::vite preview never bound port 4187"
             exit 1
           fi
-          E2E_URL=http://localhost:4187/echo-sky-run/ SHOT_PATH=echo-sky-run-1-1.png npm run e2e
+          E2E_URL=http://localhost:4187/echo-sky-run/ SHOT_PATH=echo-sky-run-1-1.png E2E_PART=${{ matrix.part }} npm run e2e
+      # Part 1 is the one that takes it.
       - name: Upload the screenshot
-        if: always()
+        if: always() && matrix.part == 1
         uses: actions/upload-artifact@v4
         with:
           name: e2e-screenshot
           path: echo-sky-run-1-1.png
           if-no-files-found: ignore
+
+  # One name for the whole browser check. It runs even when a part failed, was cancelled or was skipped, and
+  # is green only when every part passed: a skipped job would count as green.
+  e2e:
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: |
+          echo "browser check parts: $RESULT"
+          [ "$RESULT" = success ]

@@ -10,8 +10,8 @@
 // one. A second run would drift, and the strip's frames would stop being the frames `noDecision` was
 // measured on.
 //
-// **It skips, loudly, when there is no browser.** `npm run build` runs in three CI jobs; only `e2e`
-// installs Playwright. A launch failure is the normal case in the other two, so it is a skip, not a
+// **It skips, loudly, when there is no browser.** `npm run build` runs in several CI jobs; only
+// `e2e-part` installs Playwright. A launch failure is the normal case in the others, so it is a skip, not a
 // build failure — the artifacts are a review input, never a gate on shipping.
 //
 // The browser is launched muted and closed as soon as its shots are taken (AGENTS.md § Rules).

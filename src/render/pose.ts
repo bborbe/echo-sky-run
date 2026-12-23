@@ -18,6 +18,8 @@ export interface PoseInput {
    * still in it, so speed no longer means running: Pip stands idle, facing the way he finished.
    */
   readonly finished?: boolean
+  /** He stands there with his arms up: his jump, on the floor. The FISTS win under reduced motion. */
+  readonly cheering?: boolean
 }
 
 /** Frames the landing crouch is held. */
@@ -79,6 +81,10 @@ export class PipAnimator {
       return
     }
     this.climbTimer = 0
+    if (p.cheering === true) {
+      this.set('jump', 0)
+      return
+    }
 
     const landed = p.grounded && !this.wasGrounded
     this.wasGrounded = p.grounded

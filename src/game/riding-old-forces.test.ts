@@ -373,6 +373,52 @@ describe('the jump frame takes the distance the Echo really moved', () => {
   })
 })
 
+describe('two Echoes level under his feet hand him one drift on the jump frame, not two', () => {
+  function twoLevelEchoes(sim: SimState, echoY: number): SimState['field']['echoes'] {
+    settle(sim)
+    const x = sim.player.x
+    sim.player.y = echoY - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+    sim.field.echoes.push({ x: x - 10, y: echoY, prevX: x - 10, prevY: echoY, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    sim.field.echoes.push({ x: x - 10 + 16, y: echoY, prevX: x - 10 + 16, prevY: echoY, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    return sim.field.echoes
+  }
+
+  it('fan: 1 px/f, not 2', () => {
+    const sim = createSim(forceRoom('E', 10))
+    settle(sim)
+    while (fanDirection(sim.frames + 1, 1) !== 1) step(sim)
+    const echoes = twoLevelEchoes(sim, 125)
+    const firstX = echoes[0].x
+    const secondX = echoes[1].x
+    step(sim, { jump: true, jumpPressed: true })
+    expect(echoes[0].x - firstX).toBeCloseTo(1, 6)
+    expect(echoes[1].x - secondX).toBeCloseTo(1, 6)
+    expect(sim.player.vx, 'one fan drift').toBeCloseTo(1, 6)
+  })
+
+  it('belt: 1 px/f, not 2', () => {
+    const sim = createSim(BELT_MAP)
+    const echoes = twoLevelEchoes(sim, BELT_TOP - ECHO_H)
+    const firstX = echoes[0].x
+    const secondX = echoes[1].x
+    step(sim, { jump: true, jumpPressed: true })
+    expect(echoes[0].x - firstX).toBeCloseTo(CONVEYOR_ECHO_SPEED_PX_F, 6)
+    expect(echoes[1].x - secondX).toBeCloseTo(CONVEYOR_ECHO_SPEED_PX_F, 6)
+    expect(sim.player.vx, 'one belt drift').toBeCloseTo(CONVEYOR_ECHO_SPEED_PX_F, 6)
+  })
+
+  it('wind: 0.25 px/f, not 0.5', () => {
+    const sim = createSim(WIND_RIGHT_MAP)
+    const echoes = twoLevelEchoes(sim, 125)
+    step(sim, { jump: true, jumpPressed: true })
+    expect(echoes[0].x).toBeDefined()
+    expect(sim.player.vx, 'one wind drift').toBeCloseTo(WIND_ECHO_DRIFT_PX_F, 6)
+  })
+})
+
 describe('a momentum Echo in wind and on a belt', () => {
   it('in wind: its speed accelerates as today and Pip is carried by its speed once', () => {
     const sim = createSim(WIND_RIGHT_MAP, undefined, { momentumEcho: true })

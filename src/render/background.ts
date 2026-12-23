@@ -22,7 +22,7 @@ import {
   paintValley,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
-import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
+import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -211,6 +211,18 @@ function stripsOf(kit: ArtKitName): readonly Strip[] {
   return strips
 }
 
+/** The cavern's strips with the bare shore in place of the one the giant glowcaps grow on. Painted for the first room that asks. */
+let bareShore: readonly Strip[] | null = null
+function kitStripsFor(kit: ArtKit): readonly Strip[] {
+  const strips = stripsOf(kit.name)
+  if (kit.name !== 'prism-hollow' || kit.bareShore !== true) return strips
+  if (bareShore === null) {
+    const { canvas, y } = paintSceneLayer(PRISM_BARE_SHORE)
+    bareShore = strips.map((strip) => (strip.layer.name === PRISM_BARE_SHORE.name ? { layer: PRISM_BARE_SHORE, canvas, top: y } : strip))
+  }
+  return bareShore
+}
+
 /** One fall's streaks, twice its height so it can slide down by a whole height and start again. */
 const fallStreaks = new Map<Fall, HTMLCanvasElement>()
 function streaksOf(fall: Fall): HTMLCanvasElement {
@@ -342,7 +354,7 @@ export class Background {
     if (sky === this.skyPalette && kit === this.kit) return
     this.skyPalette = sky
     this.kit = kit
-    this.strips = kit === undefined ? this.stripsFor(sky) : stripsOf(kit.name)
+    this.strips = kit === undefined ? this.stripsFor(sky) : kitStripsFor(kit)
     if (kit?.name === 'windmill-meadows' && kit.horizon?.chasm === true) valleyPicture()
     this.paintSky()
   }

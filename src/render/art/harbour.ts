@@ -8,15 +8,16 @@
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
-import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
+import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Sail, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { ECHO_SWITCH, ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
-import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
+import { drawAloft, drawCrane, drawDavit, drawSheerlegs, paintSail } from './harbour-ship.ts'
+import { hash, Pen as KitPen, type KitGrid, edgeColOf, NO_PAD, type Pad } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, type Palette } from './palette.ts'
 
 type TerrainInk = keyof typeof HARBOUR_TERRAIN
-type DecorInk = keyof typeof HARBOUR_PAINT
+export type DecorInk = keyof typeof HARBOUR_PAINT
 type HarbourInk = 'outline' | TerrainInk | DecorInk
 type Pen = KitPen<HarbourInk>
 
@@ -140,7 +141,8 @@ function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, taken: T
   const top = surface(col)
   let foot = row
   while (dock(col, foot + 1)) foot++
-  const up = row === top && (row === 0 || !isSolid(tileAt(map, col, row - 1)))
+  // A column outside the map continues its edge column's surface: the dock runs on without a new top.
+  const up = row === top && (row === 0 || !isSolid(tileAt(map, edgeColOf(col, map.cols), row - 1)))
   const left = !dock(col - 1, row)
   const right = !dock(col + 1, row)
   // Beside a lower dock the wall still ends in an edge, down to its own foot.
@@ -637,6 +639,9 @@ function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   else if (d.kind === 'lamp') drawLamp(pen, x, floor, d.height)
   else if (d.kind === 'flagpole') drawPole(pen, x, floor, d.height)
   else if (d.kind === 'mast') drawMast(pen, x, floor, d.height)
+  else if (d.kind === 'davit') drawDavit(pen, d)
+  else if (d.kind === 'sheerlegs') drawSheerlegs(pen, d)
+  else if (d.kind === 'crane') drawCrane(pen, d)
   else if (d.kind === 'wheelhouse') drawWheelhouse(pen, x, floor, Math.round(d.tiles * TILE), d.height)
   else {
     if (d.tiles !== undefined) {
@@ -852,8 +857,8 @@ function drawSwitchPost(pen: Pen, map: TileMap, col: number, row: number): void 
 }
 
 /** The level's whole static play layer: decoration first, so a solid's own edge is always on top. */
-export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
-  const pen: Pen = new KitPen(map.cols * TILE, map.rows * TILE, INDEX)
+export function harbourGrid(map: TileMap, kit: HarbourKit, pad: Pad = NO_PAD): KitGrid {
+  const pen: Pen = new KitPen((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
   const cargo = kit.cargo ?? []
   const hulls = kit.hulls ?? []
   const houses = kit.winchHouses ?? []
@@ -870,6 +875,7 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
   const hatchAt = (col: number, row: number): Hatch | undefined => hatches.find((h) => h.row === row && col >= h.fromCol && col <= h.toCol)
   const wetAt = (col: number, row: number): boolean => low.some((s) => s.row === row && col >= s.fromCol && col <= s.toCol)
   for (const b of kit.basins ?? []) drawBasinWall(pen, b)
+  for (const a of kit.aloft ?? []) drawAloft(pen, a)
   for (const d of kit.decor ?? []) drawDecor(pen, map, d)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -879,15 +885,16 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
   }
   for (const h of houses) drawWinchHouse(pen, map, h)
   for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      const ch = tileAt(map, col, row)
+    for (let col = -pad.left; col < map.cols + pad.right; col++) {
+      const material = edgeColOf(col, map.cols)
+      const ch = tileAt(map, material, row)
       if (ch === QUESTION) continue
       if (isOneWay(ch)) drawPallet(pen, map, col, row)
       else if (isRigging(ch)) drawRigging(pen, map, col, row)
-      else if (isSolid(ch) && !taken(col, row)) {
-        const hatch = hatchAt(col, row)
+      else if (isSolid(ch) && !taken(material, row)) {
+        const hatch = hatchAt(material, row)
         if (hatch !== undefined) drawHatchCell(pen, hatch, col, row)
-        else drawDockCell(pen, map, col, row, taken, wetAt(col, row))
+        else drawDockCell(pen, map, col, row, taken, wetAt(material, row))
       }
     }
   }
@@ -955,6 +962,14 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
   }
   pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
+}
+
+/** A sail's own small grid at one step of the wind, and the level's px its corner stands at. */
+export function sailGrid(sail: Sail, step: number): { readonly grid: KitGrid; readonly x: number; readonly y: number } {
+  const { x, y, w, h, paint } = paintSail(sail, step)
+  const pen: Pen = new KitPen(w, h, INDEX)
+  paint(pen)
+  return { grid: pen.grid, x, y }
 }
 
 // ---------------------------------------------------------------------------------------------------

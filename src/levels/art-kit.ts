@@ -219,7 +219,7 @@ export interface ArchSpan {
   readonly rightFloor?: number
 }
 
-export type CrystalTint = 'rose' | 'cyan' | 'violet'
+export type CrystalTint = 'rose' | 'cyan' | 'violet' | 'amber'
 
 /** One piece of Prism Hollow decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
 export type PrismDecor =
@@ -238,9 +238,10 @@ export interface PrismKit {
   readonly horizon?: Pick<Horizon, 'sink'>
   /**
    * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `warp` is
-   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it.
+   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it; `door` is
+   * the ghost left at a shut door, the switch touched far from it, and the way back through the open one.
    */
-  readonly board?: 'warp'
+  readonly board?: 'warp' | 'door'
   /**
    * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
    * Absent: every lit well keeps the base rose look, as every older room draws it.
@@ -253,7 +254,56 @@ export interface PrismKit {
   readonly wakeWells?: readonly number[]
   /** Show the short `SUPER` sign when the midpoint flag makes Pip Super. Absent: no sign. */
   readonly superSign?: boolean
+  /**
+   * Switch-started doors drawn as shutters with a clock: lamps in the lintel, a dial round the switch, and a
+   * light on the wire that runs out towards the door. Their opening, ticking and shutting is heard. Absent: a
+   * plain bar, its plain wire, and no sound.
+   */
+  readonly clockDoors?: boolean
+  /** Moving walls drawn as a slab of cut crystal on a rail, with a thud where it turns. Absent: the plain bar. */
+  readonly slabWalls?: boolean
+  /** A Glow-Bat that flies into rock is seen and heard to crash. Absent: it just stops. */
+  readonly batCrash?: boolean
+  /** Relic Coins drawn as cut gems. Absent: plain squares. */
+  readonly gemCoins?: boolean
+  /** How tall the checkpoint flags stand, in px, at least 30, where a step hangs right over one. Absent: their full three tiles. */
+  readonly flagPx?: number
+  /** Panes of thick crystal set into one side of a basalt wall. */
+  readonly crystalPanes?: readonly CrystalPane[]
+  /** Holes in the floor whose end shows from above. */
+  readonly shafts?: readonly PrismShaft[]
+  /** A great clock over the door in column `door`: dark, and alight only while that door's clock runs, burning down. */
+  readonly greatClock?: GreatClock
+  /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
+  readonly bareShore?: boolean
   readonly decor?: readonly PrismDecor[]
+}
+
+/** A pane of crystal in the wall of column `col`, on its `side`: every other side of the wall is plain rock. */
+export interface CrystalPane {
+  readonly col: number
+  readonly side: 'left' | 'right'
+  readonly fromRow: number
+  readonly toRow: number
+}
+
+/**
+ * A hole in the floor, its open tiles: `lit` has ground under it and light coming up. `void` has none: it is
+ * black, and the floor round it is broken.
+ */
+export interface PrismShaft extends TileRegion {
+  readonly end: 'lit' | 'void'
+}
+
+/**
+ * The great clock: its hub in tiles, its reach in px, and its door's column. It hangs from the rock above it, a
+ * dark shape behind the scene until that door's clock runs.
+ */
+export interface GreatClock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly door: number
 }
 
 /** How a level stands in front of the shared horizon. */
@@ -364,6 +414,47 @@ export interface MeadowKit {
   readonly bell?: boolean
 }
 
+/** A place in tiles; fractions allowed. */
+export type TilePoint = readonly [col: number, row: number]
+
+/** What an airship and her rigging are made of, up in the air: hung from her or from each other, never planted. */
+export type Aloft =
+  /**
+   * The gas bag that carries her. Only its lower half is in the level: `nose` is its left end, `keelRow` its lowest
+   * point, `middleCol` the column of that point. It goes on past the map's right side and its top.
+   */
+  | { readonly kind: 'envelope'; readonly nose: TilePoint; readonly middleCol: number; readonly keelRow: number }
+  /** Her bottom under the solid hull, `height` px deep, from `fromCol` on past the map's side, with an engine at `engineCol`. */
+  | { readonly kind: 'keel'; readonly fromCol: number; readonly row: number; readonly height: number; readonly engineCol: number }
+  /** A yard or a boom: a round pole with brass ends. */
+  | { readonly kind: 'spar'; readonly from: TilePoint; readonly to: TilePoint }
+  /** A rope from one place to another, hanging `sag` px through. */
+  | { readonly kind: 'stay'; readonly from: TilePoint; readonly to: TilePoint; readonly sag?: number }
+  /** A gull's nest with its eggs: `at` is the middle of its rim. It hangs on two ropes from the deck over it when `under` names that deck's last row. */
+  | { readonly kind: 'nest'; readonly at: TilePoint; readonly under?: number }
+
+/**
+ * A sail that fills and slackens in the wind, painted behind everything: its corners in tiles, and how many px
+ * its middle bellies out to the right. A `cream` one flies free; the `blue` one is for the back of a net, whose
+ * pale ropes stand out on it.
+ */
+export interface Sail {
+  readonly head: readonly [left: TilePoint, right: TilePoint]
+  readonly foot: readonly [left: TilePoint, right: TilePoint]
+  readonly belly: number
+  readonly cloth: 'cream' | 'blue'
+}
+
+/**
+ * Open sea that a Hook-Gull's dive ends in: the columns, and how many px under the level's top the gull meets the
+ * water. It is drawn sinking there with a splash (`src/game/harbour-watch.ts`); its flight is what it always was.
+ */
+export interface GullSea {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly waterY: number
+}
+
 /** One piece of dockside decoration, planted like a `Decor`. */
 export type HarbourDecor =
   /** A coil of hemp rope. */
@@ -387,6 +478,22 @@ export type HarbourDecor =
   | { readonly kind: 'mast'; readonly col: number; readonly floorRow: number; readonly height: number }
   /** A ship's wheelhouse, standing on her deck. */
   | { readonly kind: 'wheelhouse'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** A post with an arm that a net hangs from: the arm reaches `reach` px to the right, `height` px up, and its rope comes down to `netRow`. */
+  | { readonly kind: 'davit'; readonly col: number; readonly floorRow: number; readonly height: number; readonly reach: number; readonly netRow: number }
+  /** Two legs astride an open hatch, `col` its column, and the rope from their head down to the net in it. */
+  | { readonly kind: 'sheerlegs'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /**
+   * A dock crane on a lattice mast `height` px tall. Its jib runs up to `jib`, and a cable comes down from it to
+   * the top of every net of `falls`: the net's column and top row.
+   */
+  | {
+      readonly kind: 'crane'
+      readonly col: number
+      readonly floorRow: number
+      readonly height: number
+      readonly jib: TilePoint
+      readonly falls: readonly TilePoint[]
+    }
 
 /** A rectangle of solid tiles drawn as one great cargo crate, in one of the dock's three finishes. */
 export interface CargoCrate extends TileRegion {
@@ -462,6 +569,12 @@ export interface CargoSignal {
   readonly afterF?: number
 }
 
+/** A painted board about luring a Hook-Gull; `col` is its left edge in tiles. */
+export interface LureBoard {
+  readonly col: number
+  readonly floorRow: number
+}
+
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
@@ -485,6 +598,12 @@ export interface HarbourKit {
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
    */
   readonly board?: 'ride'
+  /** Boards that show what a Hook-Gull goes for: a ghost that flies, and not one that stands. No tile, no text, no rule. */
+  readonly lureBoards?: readonly LureBoard[]
+  /** An airship over the level: what hangs in the air, and her sails behind it. */
+  readonly aloft?: readonly Aloft[]
+  readonly sails?: readonly Sail[]
+  readonly gullSea?: GullSea
   readonly decor?: readonly HarbourDecor[]
 }
 

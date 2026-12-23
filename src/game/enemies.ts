@@ -71,6 +71,8 @@ export const HOOK_GULL_RANGE_PX = 140
  * A little over the fastest Echo; a second Echo further away starts a new lock-on.
  */
 export const HOOK_GULL_SAME_ECHO_PX = 4
+/** How far behind the middle of its Echo the dive aims, in px. The gull still meets the Echo's box. */
+export const HOOK_GULL_AIM_BACK_PX = 8
 /** Longest dive, in frames, before the gull pulls up and returns to its hover. */
 export const HOOK_GULL_DIVE_F = 100
 /** How fast the gull flies back to its hover spot. */
@@ -260,6 +262,8 @@ export interface EnemyEvents {
   readonly stomped: Enemy[]
   /** True when a live enemy touched Pip anywhere but its top. The caller applies the damage rule. */
   readonly hit: boolean
+  /** True when Pip touched a guarding Hook-Gull. The caller throws him down. */
+  readonly knocked: boolean
 }
 
 /**
@@ -267,7 +271,7 @@ export interface EnemyEvents {
  * caller reads the events before the next step overwrites them.
  */
 const STOMPED: Enemy[] = []
-const EVENTS: { stomped: Enemy[]; hit: boolean } = { stomped: STOMPED, hit: false }
+const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean } = { stomped: STOMPED, hit: false, knocked: false }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
 const NO_ECHOES: readonly EchoBox[] = []
 /** No moving supports: callers that pass none give the crab tiles alone to stand on. */
@@ -386,6 +390,14 @@ export function enemyBox(e: Enemy): Box {
   return { x: e.x, y: e.y, w: e.w, h: e.h }
 }
 
+/** How far over its head a gull that guards its place reaches, in px: nobody slips by between it and a ceiling. */
+const GULL_GUARD_TOP_PX = 4
+
+/** What a guarding gull hits while it hovers: its own box and a little over it. */
+function guardBox(e: Enemy): Box {
+  return { x: e.x, y: e.y - GULL_GUARD_TOP_PX, w: e.w, h: e.h + GULL_GUARD_TOP_PX }
+}
+
 /** True when the two boxes overlap on both axes. Touching exactly does not count. */
 export function overlaps(a: Box, b: Box): boolean {
   return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
@@ -425,16 +437,21 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
  * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
  * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
- * be stomped.
+ * be stomped — except under `gullGuards`, where the one hovering at its place cannot.
  */
-export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
+export function stomps(player: Box, playerVy: number, e: Enemy, gullGuards = false): boolean {
   if (e.kind === 'spike-beetle') return false
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
-  if (e.kind === 'hook-gull' && (e.dive ?? 0) > 0) return false
+  if (e.kind === 'hook-gull' && ((e.dive ?? 0) > 0 || (gullGuards && gullAtHome(e)))) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
   // its re-form timer keeps running rather than restarting.
   if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
   return landsOnTop(player, playerVy, e)
+}
+
+/** True while a Hook-Gull hovers at its place: not diving and not on the way back. */
+export function gullAtHome(e: Enemy): boolean {
+  return (e.dive ?? 0) === 0 && Math.abs(e.x - (e.homeX ?? e.x)) <= 0.01 && Math.abs(e.y - e.baseY) <= 0.01
 }
 
 /** How close to the respawn point an enemy counts as standing on it: as far as a Chaser-Bot notices Pip. */
@@ -647,6 +664,18 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
       return
     }
   }
+}
+
+/** How far short of its aim a dive must end to have been stopped by the rock, in px. */
+const GLOW_BAT_SHORT_PX = 8
+
+/**
+ * True through the pause of a Glow-Bat that flew into rock. A dive that got where it was going ends on its aim.
+ * Only the picture and the sound of it ask; no rule does.
+ */
+export function glowBatCrashed(e: Enemy): boolean {
+  if (e.kind !== 'glow-bat' || e.batState !== 'recover' || e.dead) return false
+  return Math.hypot(e.batTargetX - (e.x + e.w / 2), e.batTargetY - (e.y + e.h / 2)) > GLOW_BAT_SHORT_PX
 }
 
 /**
@@ -919,6 +948,29 @@ export function hookGullTarget(e: Enemy, echoes: readonly EchoBox[]): EchoBox | 
 }
 
 /**
+ * Frames until a dive at HOOK_GULL_DIVE_SPEED meets a point that starts `dx`, `dy` away and moves at `vx`
+ * along x: the first positive root of `|(dx + vx·t, dy)| = speed·t`. A faster point that runs away is never
+ * met; the gull then aims where it will be after the time it would take to fly to where it is now.
+ */
+export function hookGullMeetF(dx: number, dy: number, vx: number): number {
+  const s = HOOK_GULL_DIVE_SPEED
+  const a = vx * vx - s * s
+  const b = 2 * dx * vx
+  const c = dx * dx + dy * dy
+  if (a === 0) {
+    if (b < 0) return -c / b
+  } else {
+    const disc = b * b - 4 * a * c
+    if (disc >= 0) {
+      // For a slower point this is the one positive root, for a faster one that closes in the earlier one.
+      const t = (-b - Math.sqrt(disc)) / (2 * a)
+      if (t >= 0) return t
+    }
+  }
+  return Math.sqrt(c) / s
+}
+
+/**
  * Advance a Hook-Gull one fixed step. It hovers at its home spot scanning for a moving Echo; on one
  * in range it holds a visible lock-on for `HOOK_GULL_LOCK_F` frames, then dives along the Echo's
  * projected path — the Echo's own `vx` carried forward by the time the dive takes — so the ghost is
@@ -962,11 +1014,11 @@ function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void 
   const gy = e.y + e.h / 2
   const ex = target.x + target.w / 2
   const ey = target.y + target.h / 2
-  // The Echo's projected point: where it will be when a dive at HOOK_GULL_DIVE_SPEED arrives. Two
-  // passes settle the intercept for a steady horizontal Echo.
-  let t = Math.hypot(ex - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
-  t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
-  e.targetX = ex + evx * t
+  // The meeting point of a dive and a steady horizontal Echo, taken a little behind the Echo's middle:
+  // a rider drifts to the back of his Echo, and a dive at the very middle passes in front of him. The
+  // Echoes move before the gull in a step, so on the dive's frame k the Echo has made k - 1 moves.
+  const aim = ex - evx - Math.sign(evx) * HOOK_GULL_AIM_BACK_PX
+  e.targetX = aim + evx * hookGullMeetF(aim - gx, ey - gy, evx)
   e.targetY = ey
   // Another Echo came nearer: the warning starts again, so nobody is dived at after another one's.
   const same = Math.hypot(target.x - (e.lockX ?? target.x), target.y - (e.lockY ?? target.y)) <= HOOK_GULL_SAME_ECHO_PX
@@ -1014,6 +1066,7 @@ export function stepEnemies(
   warpFrom: Box | null = null,
   supports: readonly Box[] = NO_SUPPORTS,
   decks: readonly Box[] = NO_SUPPORTS,
+  gullGuards = false,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1146,6 +1199,7 @@ export function stepEnemies(
   // --- 3. what each surviving enemy does to Pip, tested against its position this frame
   STOMPED.length = 0
   let hit = false
+  let knocked = false
 
   for (const e of field.enemies) {
     if (e.dead || e.mode === 'carried') continue
@@ -1158,7 +1212,7 @@ export function stepEnemies(
       continue
     }
 
-    if (stomps(player, playerVy, e)) {
+    if (stomps(player, playerVy, e, gullGuards)) {
       STOMPED.push(e)
       if (
         e.kind === 'gear-goomba' ||
@@ -1196,8 +1250,13 @@ export function stepEnemies(
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
     // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
     // direction, a landing on its back included (see `stomps`).
+    // Under `gullGuards` the hover hurts as well, and throws him down; on the way home it stays harmless.
     if (e.kind === 'hook-gull') {
       if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
+      else if (gullGuards && gullAtHome(e) && overlaps(player, guardBox(e))) {
+        hit = true
+        knocked = true
+      }
       continue
     }
     // A squashed Mirror-Slime is a flat puddle: harmless, and pressing nothing, until it re-forms.
@@ -1230,6 +1289,7 @@ export function stepEnemies(
   field.enemies.length = live
 
   EVENTS.hit = hit
+  EVENTS.knocked = knocked
   return EVENTS
 }
 

@@ -7,9 +7,11 @@ import {
   GLOW_BAT,
   GUST_WING,
   HOOK_GULL,
+  HOOK_GULL_ON_NET,
   MIRROR_SLIME,
   parseLevel,
   QUESTION,
+  RIGGING,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   type TileMap,
@@ -84,7 +86,7 @@ export function recordRun(
   }
 }
 
-/** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
+/** The enemy and `?` tiles a recorded run strips; a gull in front of a net leaves the net, the same ones `level1-1.test.ts` strips. */
 const STRIPPED = new Set([
   GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, HOOK_GULL, GLOW_BAT, MIRROR_SLIME, QUESTION,
 ])
@@ -97,7 +99,7 @@ const STRIPPED = new Set([
  * props stay: a piston or a windmill is deterministic, so it belongs in a frame-exact fixture.
  */
 export function enemyFreeRows(rows: readonly string[]): string[] {
-  return rows.map((row) => [...row].map((ch) => (STRIPPED.has(ch) ? '.' : ch)).join(''))
+  return rows.map((row) => [...row].map((ch) => (STRIPPED.has(ch) ? '.' : ch === HOOK_GULL_ON_NET ? RIGGING : ch)).join(''))
 }
 
 /**

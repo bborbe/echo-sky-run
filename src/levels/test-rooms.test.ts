@@ -113,8 +113,8 @@ describe('the test rooms', () => {
   })
 
   it('gives no other room the momentum flag', () => {
-    // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and levels 2-1 and 2-2 are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-harbour-joined']
+    // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and levels 2-1 to 2-3 are about riding one.
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-2-3', 'test-harbour-joined']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()
@@ -170,7 +170,7 @@ describe('the test rooms', () => {
     }
   })
 
-  it('resolves the FISTS room from its debug id: the 1-B arena without pistons, the FISTS boss', () => {
+  it('resolves the FISTS room from its debug id: the 1-B arena, the FISTS boss', () => {
     const room = findTestRoom('test-fists')
     expect(room).toBeDefined()
     const resolution = resolveLevel('test-fists')
