@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
+
 ## v0.39.0
 
 - feat: World 4's updraft (`^`) and reversing fan (`E` right, `e` left) forces: every Echo rises 1 px/f in an updraft and keeps its own speed, an airborne Pip is lifted 0.25 px/f; a fan runs a 240-frame clock (90 blow, 30 still, 90 the other way, 30 still), drifts a static Echo 1 px/f, accelerates a momentum Echo 0.09375 px/f² and pushes Pip 0.25 px/f except on an Echo. An Echo moved by an updraft or fan carries a standing Pip by exactly its own move, up and sideways, stopping with him against a ceiling, wall or shut door, and a rising Echo catches a Pip it would pass through — falling onto it, jumping off it, hopping on it, or running in over its edge — lifting him onto it unless a ceiling blocks him (then it stops at his feet); on the real jump frame (jump buffer and coyote time) he is not carried and a ceiling stop is the only catch, a slower Pip jumping from a fan Echo takes its drift and a faster one keeps his own speed, a jump from a momentum Echo in an updraft keeps its speed, and a warp and jump in the same frame arrive with vx 0. Echoes blend on both axes from the frame's own start, the warp rope ends at the blended spot on both axes, updraft and fan streaks run on across tile edges, and `spec/world-4-forces.md` mirrors the two new rows and the Updraft and fan paragraph.
