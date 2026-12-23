@@ -46,6 +46,10 @@ import { LEVEL_META as META_2_2 } from './level2-2.level.ts'
 import { createLevel22RouteDriver, LEVEL_2_2_PROFILE, runLevel22FastRoute, runLevel22Route } from './level2-2.route.ts'
 import { LEVEL_2_2_REPLAY } from './level2-2.replay.ts'
 import { LEVEL_2_2_SPEC } from './level2-2.spec.ts'
+import { LEVEL_META as META_3_1 } from './level3-1.level.ts'
+import { createLevel31RouteDriver, LEVEL_3_1_PROFILE, runLevel31FastRoute, runLevel31Route } from './level3-1.route.ts'
+import { LEVEL_3_1_REPLAY } from './level3-1.replay.ts'
+import { LEVEL_3_1_SPEC } from './level3-1.spec.ts'
 
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE, runLevel1SCasual, runLevel1SFastRoute } from './level1-S.route.ts'
@@ -264,6 +268,26 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_2_2_REPLAY.finish.deaths,
     },
     fastRoute: runLevel22FastRoute,
+  },
+  {
+    id: '3-1',
+    name: META_3_1.name,
+    role: META_3_1.role,
+    profile: LEVEL_3_1_PROFILE,
+    route: { run: runLevel31Route, driver: createLevel31RouteDriver, sprint: 'route' },
+    spec: LEVEL_3_1_SPEC,
+    replay: {
+      rows: enemyFreeRows(LEVEL_3_1_PROFILE.rows),
+      inputs: decodeInputs(LEVEL_3_1_REPLAY.inputs),
+      frames: LEVEL_3_1_REPLAY.frames,
+      finishX: LEVEL_3_1_REPLAY.finish.x,
+      finishY: LEVEL_3_1_REPLAY.finish.y,
+      finishVx: LEVEL_3_1_REPLAY.finish.vx,
+      finishVy: LEVEL_3_1_REPLAY.finish.vy,
+      score: LEVEL_3_1_REPLAY.finish.score,
+      deaths: LEVEL_3_1_REPLAY.finish.deaths,
+    },
+    fastRoute: runLevel31FastRoute,
   },
   {
     id: '4-1',

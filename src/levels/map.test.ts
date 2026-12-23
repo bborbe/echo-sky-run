@@ -705,15 +705,15 @@ describe('the world 3 map area', () => {
     expect(WORLD3_AREA.heading).toBe('WORLD 3')
   })
 
-  it('draws all four nodes NOT BUILT YET while no 3-n level module ships', () => {
+  it('draws 3-1 open and 3-2 to 3-4 NOT BUILT YET while no other 3-n level module ships', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD3_NODE_IDS), id), undefined, WORLD3_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
-      ['3-1', 'unbuilt'],
+      ['3-1', 'open'],
       ['3-2', 'unbuilt'],
       ['3-3', 'unbuilt'],
       ['3-4', 'unbuilt'],
     ])
-    expect(nodes.map(mapLabel)).toEqual(['NOT BUILT YET', 'NOT BUILT YET', 'NOT BUILT YET', 'NOT BUILT YET'])
+    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET', 'NOT BUILT YET', 'NOT BUILT YET'])
   })
 
   it('locks all of world 3 on a save that holds none of it', () => {

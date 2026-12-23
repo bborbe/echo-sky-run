@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { LEVEL_CATALOGUE, findLevel } from '../levels/catalogue.ts'
 import { TEST_ROOMS, findTestRoom } from '../levels/test-rooms.ts'
 import {
   BARS,
@@ -198,7 +198,7 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the three Prism Hollow rooms and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1, and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
@@ -207,9 +207,10 @@ describe('world 3 music', () => {
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
-      if (level.id === '1-B') continue
-      expect(musicTrackFor(level.id, level.music), level.id).not.toBe('world-3')
+      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(level.id === '3-1')
     }
+    // Shipped 3-1 plays the same track as its room.
+    expect(musicTrackFor('3-1', findLevel('3-1')?.music)).toBe(musicTrackFor('test-leave-a-light', findTestRoom('test-leave-a-light')?.music))
   })
 })
 

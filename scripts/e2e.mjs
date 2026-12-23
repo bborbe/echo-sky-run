@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S', '3-1']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -1395,8 +1395,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S', '3-1']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1474,8 +1474,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S', '3-1']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2918,7 +2918,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['3-1', 'world-3'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3490,6 +3490,27 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run22.won && run22.echoesPlaced === 3, 'level 2-2 is cleared on three Echoes', JSON.stringify(run22))
+
+  // ---- level 3-1, driven deterministically ------------------------------------------------
+  // World 3's first level on its own scripted route: a ghost left before every drop, and the warp back to it.
+  await page.goto(`${URL}?level=3-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run31 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run31.won && run31.echoesPlaced === 6, 'level 3-1 is cleared on six Echoes', JSON.stringify(run31))
 
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
@@ -4187,7 +4208,7 @@ try {
   }
   const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
   const beforeBaron = await openLevels(TO_BARON)
-  check(!beforeBaron.includes('2-1') && beforeBaron.includes('1-B'), 'World 2 is shut before the Baron falls', JSON.stringify(beforeBaron))
+  check(!beforeBaron.includes('2-1') && !beforeBaron.includes('3-1') && beforeBaron.includes('1-B'), 'World 2 and World 3 are shut before the Baron falls', JSON.stringify(beforeBaron))
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(async () => {
@@ -4197,9 +4218,9 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1'), 'beating the Baron opens 2-1, and a reload keeps it', JSON.stringify(afterBaron))
+  check(afterBaron.includes('2-1') && afterBaron.includes('3-1'), 'beating the Baron opens 2-1 and 3-1, and a reload keeps them', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  check(oldWinner.includes('2-1') && oldWinner.includes('3-1'), 'a save in which the Baron is already beaten finds 2-1 and 3-1 open', JSON.stringify(oldWinner))
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 

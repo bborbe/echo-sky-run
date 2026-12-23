@@ -1,5 +1,5 @@
 /**
- * Every shipped level has a slow level check of its own, `level-check.<level>.slow.test.ts`.
+ * Every shipped level has a slow level check of its own, `level-check.<level>.slow.test.ts` — World 3's 3-1 and 3-2 included.
  *
  * The slow files are found by their name, so nothing else would notice a level that has none.
  */

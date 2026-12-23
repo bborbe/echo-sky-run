@@ -18,11 +18,16 @@ export interface LeaveALightOptions {
   readonly tapF?: number
   /** Frames he waits on each slab of a chimney before jumping on again. 0 is the quick climb. */
   readonly climbPauseF?: number
+  /**
+   * Take Relic Coin 3 on the slab ledge above the beetle stretch too: after the bed's Echo fades, a jump with
+   * an Echo in it and a second jump off that Echo. Absent keeps the room's own clear, which leaves it.
+   */
+  readonly coins?: boolean
 }
 
 type Step = 'step0' | 'cell0' | 'cell1' | 'step3' | 'cell2' | 'cell3' | 'run'
 type Step0Phase = 0 | 1 | 2 | 3 | 4
-type Step3Phase = 'approach' | 'hop' | 'kerb59' | 'echoJump' | 'onEcho' | 'kerbs'
+type Step3Phase = 'approach' | 'hop' | 'kerb59' | 'echoJump' | 'onEcho' | 'kerbs' | 'coinFloor' | 'coinJump' | 'coinGrab' | 'coinDrop'
 type DetourPhase = 'floor28' | 'slab25' | 'slab23' | 'slab20' | 'slab18' | 'slab15' | 'slab12'
 
 const PATH_FEET = (FLOOR_ROW - 3) * TILE
@@ -68,6 +73,8 @@ export class LeaveALightPlayer {
   private readonly reactF: number
   private readonly tapF: number
   private readonly climbPauseF: number
+  private readonly coins: boolean
+  private coinCollectedAt = 0
 
   private step: Step = 'step0'
   private step0Phase: Step0Phase = 0
@@ -99,6 +106,7 @@ export class LeaveALightPlayer {
     this.reactF = options.reactF ?? 18
     this.tapF = options.tapF ?? 8
     this.climbPauseF = options.climbPauseF ?? 0
+    this.coins = options.coins === true
   }
 
   input(sim: SimState): SimInput {
@@ -211,7 +219,6 @@ export class LeaveALightPlayer {
   private step3(sim: SimState, feet: number): Action {
     const p = sim.player
     const grounded = p.grounded
-    const onKerbTop = grounded && Math.abs(feet - KERB_FEET) < 1.5
     if (this.step3Phase === 'approach') {
       if (grounded && feet >= 159 && p.x >= BED_KERB_COL * TILE - PLAYER_W - 1 && Math.abs(p.vx) <= 0.1) {
         this.step3Phase = 'hop'
@@ -246,6 +253,10 @@ export class LeaveALightPlayer {
     }
     if (this.step3Phase === 'onEcho') {
       if (grounded && feet <= KERB_FEET + 1 && p.x >= KERBS_FROM) {
+        if (this.coins) {
+          this.step3Phase = 'coinFloor'
+          return { right: true }
+        }
         this.step3Phase = 'kerbs'
         return { right: true, wantJump: true }
       }
@@ -256,8 +267,42 @@ export class LeaveALightPlayer {
       if (grounded) return { right: true, wantJump: true }
       return { right: true }
     }
-    // 'kerbs': leap kerb 70 -> kerb 76 -> kerb 83, then walk on.
-    if (onKerbTop && p.x >= KERBS_FROM && p.x < KERBS_TO) return { right: true, wantJump: true }
+    if (this.step3Phase === 'coinFloor') {
+      // Walk off kerb 88 to the floor under the slab, wait out the bed's Echo, and jump with a new Echo in it.
+      if (!grounded) return { right: true }
+      const s = stopAt(p, 92 * TILE)
+      if (!s.stopped) return s
+      if (sim.field.echoes.length > 0) return {}
+      this.step3Phase = 'coinJump'
+      return { wantJump: true }
+    }
+    if (this.step3Phase === 'coinJump') {
+      if (grounded) {
+        if (feet < 140) {
+          // Landed on the Echo: jump off it to the left, onto the slab ledge and through the coin.
+          this.step3Phase = 'coinGrab'
+          this.coinCollectedAt = sim.relicCoins.collected
+          return { left: true, wantJump: true, holdFrames: 28 }
+        }
+        this.step3Phase = 'coinFloor'
+        return {}
+      }
+      return { echo: this.airF === 16 && sim.field.echoes.length === 0 }
+    }
+    if (this.step3Phase === 'coinGrab') {
+      if (sim.relicCoins.collected > this.coinCollectedAt) this.step3Phase = 'coinDrop'
+      return { left: p.x > 90.2 * TILE }
+    }
+    if (this.step3Phase === 'coinDrop') {
+      // Off the slab's left end, back to the floor between kerb 88 and kerb 94, then up onto kerb 94.
+      if (grounded && feet >= 159) {
+        this.step3Phase = 'kerbs'
+        return { right: true, wantJump: true }
+      }
+      return { left: p.x > 89.6 * TILE }
+    }
+    // 'kerbs': leap the kerbs on the way on, then walk on.
+    if (grounded && p.x >= KERBS_FROM && p.x < KERBS_TO) return { right: true, wantJump: true }
     return { right: true }
   }
 

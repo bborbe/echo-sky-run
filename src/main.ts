@@ -36,7 +36,7 @@ import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { artKitFor } from './levels/art-kit.ts'
+import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { VIEW_H } from './render/camera.ts'
 import { doorBoardBox } from './render/closing-draw.ts'
@@ -463,10 +463,24 @@ function showSignHint(): void {
   setTimeout(() => el.remove(), 6000)
 }
 
-/** Take the sign's line down once Pip has reached the column the room names; every other level keeps its 6 s. */
+/**
+ * When the sign's line comes down early: the shipped level's own columns, or a test room's. A shipped
+ * level and its room declare the same ones, so the line reads the same in both.
+ */
+function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined {
+  const level = findLevel(currentLevel)
+  const room = findTestRoom(currentLevel)
+  if (level === undefined && room === undefined) return undefined
+  return {
+    hintGoneAtCol: level?.hintGoneAtCol ?? room?.hintGoneAtCol,
+    hintGoneAtGhost: level?.hintGoneAtGhost ?? room?.hintGoneAtGhost,
+  }
+}
+
+/** Take the sign's line down once Pip has reached the column the level names; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  if (!signLineDone(findTestRoom(currentLevel), sim.player.x, sim.field.echoes)) return
+  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes)) return
   signHintEl.remove()
   signHintEl = null
 }

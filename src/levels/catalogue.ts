@@ -9,7 +9,7 @@
 import type { CargoSpec } from '../game/cargo.ts'
 import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
-import type { ArtKit } from './art-kit.ts'
+import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
@@ -74,6 +74,16 @@ export interface LevelMeta {
    * a player who reads it tries to jump on the Echo and never learns to leave it on the plate.
    */
   readonly hint?: string
+  /**
+   * True when a shipped kit level's sign also shows its `hint` as the line of text at the bottom of
+   * the screen, exactly as a test room that declares its own `hint` does. Absent keeps a kit level's
+   * hint on its hint stone alone (2-1 and 2-2 show no line at the sign).
+   */
+  readonly signText?: boolean
+  /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
+  readonly hintGoneAtCol?: number
+  /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
+  readonly hintGoneAtGhost?: TileRegion
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
    * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
@@ -281,3 +291,4 @@ export function tileIndexFor(items: readonly MenuItem[], levelId: string | null)
   const index = levelId === null ? -1 : items.findIndex((item) => item.level === levelId)
   return index < 0 ? 0 : index
 }
+
