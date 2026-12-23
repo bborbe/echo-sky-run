@@ -4,14 +4,16 @@
 // The rule it teaches: when Pip warps, a Mirror-Slime within 8 tiles leaps to the spot he left. Five steps:
 //
 //   1  a pit with a glow seed, the slime in a niche beside it: he warps out, and it leaps to where he was.
-//   2  a drop into a room whose way up is a neck one tile wide, with a slime in it. He warps from the pocket, and
-//      it leaps in there. The drop is one-way: everywhere he can warp from, the slime hears it.
+//   2  a tunnel stopped up by two slimes, one over the other. He leaves his ghost before it, walks off and warps
+//      back: they leap to the far side of the pit, and he goes on through where they were.
 //   3  a slime at home on a plate, in the middle of a bridge, holds the gate right under it open. The way goes over
 //      the slime, down at the bridge's end and back under it. Stomped, it lets the gate shut for three seconds.
-//   4  a Chaser-Bot on a floor of slabs over a bay keeps over Pip's head, and the only way up is through the slabs.
-//      It stays over the ghost he leaves at one end while he goes up at the other.
-//   5  a plate, and its gate a long way round. From the gate it is a short drop back to the plate: he leaves his
-//      ghost by the gate, warps off the plate, and the slime takes his place on it.
+//   4  a Chaser-Bot keeps over Pip's head, and the only way up is a shaft into its lane. It walks straight over
+//      while he has to go under a pillar and climb, so it is always there first, but it stays over the ghost he
+//      leaves at the lane's other end.
+//   5  a plate, and its gate up on the right. A ladder leads round to it, or a ghost in the open shaft, and from
+//      there it is a short drop back to the plate: he leaves his ghost by the gate, warps off the plate, and the
+//      slime takes his place on it. Its home is a cell in the rock over the plate, where nobody meets it.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way slab, 'S' spawn, 'F' goal, 'C' checkpoint, 'c' Relic
 // Coin, 'M' Mirror-Slime, 'r' Chaser-Bot, 'D' gate (its bottom cell), 'i' the sign. 'f' is a checkpoint that only
@@ -30,24 +32,24 @@ export const LEVEL_ROWS: readonly string[] = [
   '#.....................#########################################################################################', //  4
   '#.....................#########################################################################################', //  5
   '#.....................#########################################################################################', //  6
-  '#.....................#########################################################################################', //  7
-  '#.....................###################################################...........................c........##', //  8
-  '#................................######.c.###############################....................................##', //  9
-  '#................................#............###########################....................................##', // 10
-  '#..S....i.................C......#......................#########.......#===##############################...##', // 11
-  '###############.....##########...#......................#########...c...#...#############....................##', // 12
-  '###############.......########...#......................#########.......#...#############....................##', // 13
-  '###############......M########...#.M.......C.....M......#########.......#===#############....................##', // 14
-  '###############.....##########...##=#################...#########.......#...#############......################', // 15
-  '###############.....#########.............###....#......#########.......#...#############.#....################', // 16
-  '#############################.............###.........==#...............#===#############.#....################', // 17
-  '#############################.....###.....###...........#...........##..#...#############.####...............##', // 18
-  '#############################....############....D......#......r....##..#...#############.####...............##', // 19
-  '#############################################...#########========#####...===.................#.D.......F.....##', // 20
-  '#############################################...#########........#####.......................##################', // 21
-  '#############################################....................#####.......C.............M.##################', // 22
-  '#############################################..................################################################', // 23
-  '#############################################.......f..........################################################', // 24
+  '#.....................#####################################################.........................c........##', //  7
+  '#.....................#####################################################..................................##', //  8
+  '#...................................###.c.#################################..................................##', //  9
+  '#...................................###.......#############################===############################...##', // 10
+  '#..S....i.................C.........###.................########........###...############################...##', // 11
+  '###############.....##########......###.................########....c...###...##########.....................##', // 12
+  '###############.......########......###.................########........###===##########.....................##', // 13
+  '###############......M########......M......C.....M......########........###...##########.....................##', // 14
+  '###############.....##########......=M..#############...########........###...##########......#################', // 15
+  '###############.....#########################....#......###.............###===##########......#################', // 16
+  '#############################################.........==###.............###...##########......#################', // 17
+  '#############################################...........###..r..######..###...##########...##................##', // 18
+  '#############################################....D......######==######..###===###M######...##................##', // 19
+  '#############################################...######.......#..######..###...##########...##.D........F.....##', // 20
+  '#############################################...######.......#..######..###...##########...####################', // 21
+  '#############################################................#==######.....===.............####################', // 22
+  '#############################################............##.....######.....................####################', // 23
+  '#############################################.......f....##.....######...C.................####################', // 24
   '###############################################################################################################', // 25
   '###############################################################################################################', // 26
 ]
@@ -62,18 +64,15 @@ export const REFLECTIONS = {
   slime1: 21,
   seed: { col: 18, row: 16 },
   gate1: { col: 23, row: 11 },
-  // Step 2: the drop, the neck in the roof with the slab the slime sits on, the block under it, the pocket.
-  dropFirst: 30,
-  dropLast: 32,
-  floor2: 19,
-  landingFloor: 20,
-  landingLast: 32,
-  neck: 35,
+  // Step 2: the pit, the tunnel and the two slimes in it, the upper one's slab, and the step up behind it.
+  floor2: 16,
+  roomFirst: 30,
+  roomLast: 35,
+  tunnelFirst: 36,
+  tunnelLast: 38,
+  slimes2: [{ col: 36, row: 14 }, { col: 37, row: 15 }],
   slabRow: 15,
-  blockRow: 18,
-  pocket: 40,
-  roomFirst: 29,
-  roomLast: 41,
+  out2: 40,
   // Step 3: the bridge, the slime on it and its plate, the gate under it, the floor there, the hole beyond the gate.
   bridgeFirst: 46,
   bridgeLast: 52,
@@ -84,27 +83,30 @@ export const REFLECTIONS = {
   downLast: 55,
   hole3First: 45,
   hole3Last: 47,
-  // Step 4: the floor, the bay and the slabs over it, the block at its end, the lane's end wall.
+  // Step 4: the floor, the ledge under the guard's lane, the pillar, the shaft with its slabs, and the way out.
   floor4: 25,
-  bayFirst: 57,
-  bayLast: 64,
-  slabRow4: 20,
-  block4: 63,
-  blockTop4: 23,
-  wall4: 68,
-  wallTop4: 18,
-  // Step 5: the way in, the way up, the plate, the hole over it, the rim, the gate's floor, shaft and gate.
+  ledgeFirst: 57,
+  ledgeLast: 58,
+  ledge4: 23,
+  pillar4: 61,
+  shaft4: 62,
+  slabs4: [22, 19],
+  laneFirst: 59,
+  laneRow4: 19,
+  out4: 64,
+  outRow4: 18,
+  // Step 5: the way in, the ladder, the slime's cell, the plate, the open shaft, the gate's floor, its pit and gate.
   entry5: 70,
-  floor5: 23,
-  slabs5: [20, 17, 14, 11],
-  chimney5: 74,
-  plate5: { col: 84, row: 22 },
-  hole5: 89,
-  slime5: 91,
-  rim5: { col: 90, row: 16 },
+  floor5: 25,
+  slabs5: [22, 19, 16, 13, 10],
+  ladder5: 76,
+  slime5: { col: 81, row: 19 },
+  plate5: { col: 83, row: 24 },
+  shaftFirst5: 88,
+  shaftLast5: 90,
   gateFloor5: 18,
-  shaft5: 94,
-  gate5: { col: 95, row: 20 },
+  gatePit5: 93,
+  gate5: { col: 94, row: 20 },
   galleryEnd: 107,
   lowerGallery: 15,
   goal: 103,

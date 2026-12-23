@@ -40,10 +40,10 @@ describe('the room of 3-3 Reflections', () => {
     expect(findTestRoom(ID)?.hint).toBe(SIGN_TEXT)
   })
 
-  it('holds three Relic Coins, four Mirror-Slimes, one Chaser-Bot, two plates with their gates, and nothing else', () => {
+  it('holds three Relic Coins, five Mirror-Slimes, one Chaser-Bot, two plates with their gates, and nothing else', () => {
     const sim = room()
     expect(sim.relicCoins.coins).toHaveLength(3)
-    expect(sim.enemies.enemies.map((e) => e.kind).sort()).toEqual(['chaser-bot', 'mirror-slime', 'mirror-slime', 'mirror-slime', 'mirror-slime'])
+    expect(sim.enemies.enemies.map((e) => e.kind).sort()).toEqual(['chaser-bot', 'mirror-slime', 'mirror-slime', 'mirror-slime', 'mirror-slime', 'mirror-slime'])
     expect(sim.switches.switches).toHaveLength(2)
     expect(sim.wells.map((w) => w.seed)).toEqual([true])
     expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCfciMrD]/)
@@ -54,8 +54,8 @@ describe('the room of 3-3 Reflections', () => {
 
   it('has a flag before each step from 2 to 5, and only the last one makes Pip Super', () => {
     const sim = room()
-    expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual([26, 43, 52, 77])
-    expect(sim.superCheckpoint?.x).toBe(77 * TILE)
+    expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual([26, 43, 52, 73])
+    expect(sim.superCheckpoint?.x).toBe(73 * TILE)
     // The third lies under step 3's bridge: whoever is still up there has not reached it.
     const bridge = room()
     Object.assign(bridge.player, { x: 43 * TILE, y: C.slabRow * TILE - bridge.player.h, grounded: true })
@@ -102,7 +102,7 @@ describe('the room of 3-3 Reflections', () => {
   })
 
   it('gives up each coin: the first two to a jump off a ghost, the last to a plain one', () => {
-    for (const [col, floor, ghost] of [[40, C.slabRow, true], [68, C.wallTop4, true], [100, C.slabs5[3], false]] as const) {
+    for (const [col, floor, ghost] of [[40, C.slabRow, true], [68, C.outRow4, true], [100, C.slabs5[4], false]] as const) {
       for (const use of ghost ? [true, false] : [false]) {
         const sim = room()
         sim.enemies.enemies.length = 0
@@ -172,22 +172,22 @@ describe('step by step', () => {
     expect(gateOf(again).open).toBe(true)
   })
 
-  it('4: the Chaser-Bot stays over the ghost while he goes up at the other end, and cannot follow him over the wall', () => {
+  it('4: the Chaser-Bot stays over the ghost while he goes up at the other end, and cannot follow him over the step', () => {
     const sim = room()
     const player = new ReflectionsPlayer()
     const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')!
     let atRise = 0
     for (let f = 0; f < 60 * 60 && player.step !== 'step5'; f++) {
       stepSim(sim, player.input(sim))
-      if (atRise === 0 && player.step === 'step4' && sim.player.x > C.block4 * TILE && sim.player.y < C.slabRow4 * TILE) atRise = bot.x
+      if (atRise === 0 && player.step === 'step4' && sim.player.x > C.shaft4 * TILE && sim.player.y < C.laneRow4 * TILE) atRise = bot.x
     }
     expect(player.step).toBe('step5')
     expect(sim.deaths).toBe(0)
     expect(bot.hp).toBe(2)
     expect(atRise).toBeGreaterThan(0)
-    expect(atRise).toBeLessThan((C.bayFirst + 3) * TILE)
+    expect(atRise).toBeLessThan((C.laneFirst + 1) * TILE)
     for (let f = 0; f < 600; f++) stepSim(sim, STILL)
-    expect(bot.x).toBeLessThan(C.wall4 * TILE)
+    expect(bot.x).toBeLessThan(C.out4 * TILE)
   })
 
   it('5: the slime holds the gate for as long as he likes', () => {

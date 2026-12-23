@@ -10,8 +10,8 @@
 //   - 56 px of rise off the slime (a stomp bounces him 52);
 //   - the smallest Pip, and the ghost on the plate is a step too. It is the only one: one ghost at a time.
 //
-// The search is a shortest path over positions 4 px apart. Every other gate counts as shut. The hole over step 5's
-// chamber is not for this bound: `reflections-hole.ts` searches it with the game's own step.
+// The search is a shortest path over positions 4 px apart. Every other gate counts as shut. Step 5's open
+// shaft is not for this bound: `reflections-hole.ts` searches it with the game's own step.
 import { TILE } from '../../physics/constants.ts'
 
 interface Cell {
@@ -25,8 +25,8 @@ export interface BoundQuery {
   readonly gate: Cell
   /** The slime's home, as something to bounce off. */
   readonly slime?: Cell
-  /** A cell nobody gets up through, by a search of its own: the bound would let him, giving him more than he has. */
-  readonly closed?: Cell
+  /** Cells nobody gets up through, by a search of their own: the bound would let him, giving him more than he has. */
+  readonly closed?: readonly Cell[]
 }
 
 const S = 4
@@ -52,7 +52,7 @@ export function footBound(rows: readonly string[], query: BoundQuery): number {
   rows.forEach((line, row) => {
     for (let col = 0; col < cols; col++) if (line[col] === 'D' && (col !== query.gate.col || row !== query.gate.row)) shut.push({ col, row })
   })
-  const rock = (c: number, r: number): boolean => c < 0 || r < 0 || c >= cols || r >= rows.length || rows[r][c] === '#' || (c === query.closed?.col && r === query.closed.row)
+  const rock = (c: number, r: number): boolean => c < 0 || r < 0 || c >= cols || r >= rows.length || rows[r][c] === '#' || query.closed?.some((cell) => cell.col === c && cell.row === r) === true
   const free = (x: number, y: number, w: number, h: number): boolean => {
     for (let c = Math.floor(x / TILE); c <= Math.floor((x + w - 0.001) / TILE); c++) {
       for (let r = Math.floor(y / TILE); r <= Math.floor((y + h - 0.001) / TILE); r++) if (rock(c, r)) return false
