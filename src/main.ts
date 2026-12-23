@@ -1255,6 +1255,13 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
+  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip.
+  if (screen === 'level' && sim.boss !== null && sim.boss.status().entrance === true) {
+    event.preventDefault()
+    sim.boss.entranceStep?.(true)
+    return
+  }
+
   // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
   const route = routeKeyDown(
     {
