@@ -64,6 +64,8 @@ import {
 import {
   ECHO_DOOR,
   ECHO_DOOR_KEYS,
+  HATCH_OPEN,
+  HATCH_SHUT,
   ECHO_GOGGLES,
   ECHO_GOGGLES_KEYS,
   ECHO_SWITCH,
@@ -331,6 +333,9 @@ const DRAWN: readonly Animation[] = [
   { name: 'echo-goggles', kind: 'prop', keys: ECHO_GOGGLES_KEYS, frames: ECHO_GOGGLES, moves: true },
   { name: 'secret-switch', kind: 'prop', keys: SECRET_SWITCH_KEYS, frames: [SECRET_SWITCH], moves: false },
   { name: 'echo-door', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [ECHO_DOOR], moves: false },
+  // Three Echo doors side by side in a floor, drawn as one 48 x 48 hatch, shut and open.
+  { name: 'hatch-shut', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [HATCH_SHUT], moves: false },
+  { name: 'hatch-open', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [HATCH_OPEN], moves: false },
   // The piston is a scissor lift: a gauge head on legs, standing on a shoe — or, in the air, on rotors.
   { name: 'piston-head', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_HEAD], moves: false },
   // One frame per pixel of reach, so the legs are picked by the head's extension rather than by a clock.

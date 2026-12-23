@@ -396,6 +396,44 @@ describe('the Echo door and switch painters', () => {
     expect(right.x).toBeGreaterThan(left.x + left.w)
   })
 
+  it('draws three Echo doors side by side in a floor as one 48 x 48 hatch, shut and open', () => {
+    const HATCH = parseLevel([
+      '....................',
+      '....................',
+      '..s.................',
+      'S.......DDD........F',
+      '####################',
+    ])
+    const sim = createSim(HATCH)
+    expect(sim.switches.doors).toHaveLength(3)
+    const paint = PROP_TILES.get(DOOR)!
+    const frame: FrameLookup = ((name: string) => {
+      if (name === 'hatch-shut' || name === 'hatch-open') return { width: 48, height: 48 }
+      return { width: 16, height: 48 }
+    }) as unknown as FrameLookup
+    const state = { switches: sim.switches, nimbus: sim.nimbus, player: sim.player, echoes: sim.field.echoes } as unknown as WorldState
+
+    // Shut: the leftmost door draws one 48 x 48 hatch on the three doors' box; the other two draw nothing.
+    const shut = recorder()
+    paint(shut.ctx, cellOf(8, 3), frame, state)
+    paint(shut.ctx, cellOf(9, 3), frame, state)
+    paint(shut.ctx, cellOf(10, 3), frame, state)
+    expect(shut.draws).toHaveLength(1)
+    expect(shut.draws[0].img).toBeDefined()
+    expect({ x: shut.draws[0].x, y: shut.draws[0].y }).toEqual({ x: 8 * 16, y: 16 })
+
+    // Open: an Echo on the switch holds all three doors, and the same cell draws the open hatch.
+    sim.field.echoes.push({ x: 2 * 16, y: 2 * 16, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    stepSwitches(sim.switches, { x: 0, y: 0, w: PLAYER_W, h: 16 }, sim.field.echoes)
+    expect(sim.switches.doors.every((d) => d.open)).toBe(true)
+    const open = recorder()
+    paint(open.ctx, cellOf(8, 3), frame, state)
+    paint(open.ctx, cellOf(9, 3), frame, state)
+    paint(open.ctx, cellOf(10, 3), frame, state)
+    expect(open.draws).toHaveLength(1)
+    expect({ x: open.draws[0].x, y: open.draws[0].y }).toEqual({ x: 8 * 16, y: 16 })
+  })
+
   it('lights the switch while pressed and dims it while idle', () => {
     const paint = PROP_TILES.get(ECHO_SWITCH)!
 

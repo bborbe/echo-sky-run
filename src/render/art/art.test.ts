@@ -199,6 +199,8 @@ describe('the sprite catalogue', () => {
       'royal-beetle-spiked',
       'echo-switch',
       'echo-door',
+      'hatch-shut',
+      'hatch-open',
       'piston-head',
       'piston-legs',
       'piston-lamp',

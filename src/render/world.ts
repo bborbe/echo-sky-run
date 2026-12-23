@@ -481,9 +481,45 @@ export const DOOR_JAMB_PX = 3
  */
 const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const door = doorAt(state, cell.x, cell.floor - DOOR_H)
-  const img = frame('echo-door', 0, 1)
   const x = door?.x ?? cell.x
   const y = door?.y ?? cell.floor - DOOR_H
+  // Three Echo doors side by side in a floor (the same y, the same height, flush) are one hatch:
+  // the leftmost door draws the 48 x 48 hatch, shut or open, and the others draw nothing.
+  if (door !== undefined) {
+    const doors = state.switches.doors
+    let left = door
+    let count = 1
+    for (let moved = true; moved; ) {
+      moved = false
+      for (let i = 0; i < doors.length; i++) {
+        const o = doors[i]
+        if (o.y !== left.y || o.h !== left.h) continue
+        if (o.x + o.w === left.x) {
+          left = o
+          count += 1
+          moved = true
+        }
+      }
+    }
+    for (let moved = true; moved; ) {
+      moved = false
+      for (let i = 0; i < doors.length; i++) {
+        const o = doors[i]
+        if (o.y !== left.y || o.h !== left.h) continue
+        if (o.x === left.x + count * o.w) {
+          count += 1
+          moved = true
+        }
+      }
+    }
+    if (count === 3) {
+      if (door !== left) return
+      const hatch = frame(door.open ? 'hatch-open' : 'hatch-shut', 0, 1)
+      ctx.drawImage(hatch, left.x, door.y)
+      return
+    }
+  }
+  const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
     ctx.drawImage(img, x, y)
     return
