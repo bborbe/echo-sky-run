@@ -23,7 +23,8 @@
 // Why the gatehouses over the flood: from the rim a sprinter would jump over the bar, and from the bar to the
 // flag. Under their low roofs there is no room for that.
 //
-// Why the pit of step 4 has a low roof: under the open sky a jump and an Echo without the fan reach as far.
+// Why the pit of step 4 has a low roof: under the open sky a jump and an Echo without the fan reach as far. One
+// tile more would leave the fan as the only way for who does not sprint, but too short a moment for the press.
 //
 // The first door and the hole over the belt, the kerbs under the hanging walls of the yard, and the hole beside
 // the gallery each have one job: a clock to read, two enemies that stay where they are, and a way back down for
@@ -53,7 +54,7 @@ export const RIM = 14
 export const SHAFT = { from: 13, end: 18, saw: 31, sawEnd: 16 } as const
 export const BELT = { from: 29, end: 35, door: 37, first: 25 } as const
 export const YARD = { from: 38, end: 63, in: 43, out: 61 } as const
-export const PIT = { from: 72, end: 80 } as const
+export const PIT = { from: 71, end: 80 } as const
 export const TUBE = { from: 86, end: 88 } as const
 export const STREAM = { from: 90, end: 100, eel: 95 } as const
 export const GATE = 89

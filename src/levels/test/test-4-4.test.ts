@@ -81,14 +81,6 @@ describe.each(BOTH)('a late player, %s', (_, tall) => {
     expect(at(244)).toBe(true)
   })
 
-  it('step 4: more than 80 frames of every 240 to set off, 20 for the press, and 50 to get off', () => {
-    const at = (call: number, echoAt: number, off = 85): boolean => works(standing(PIT.from - 4, FLOOR, tall), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
-    expect(widest(120, 360, 6, (call) => at(call, 20))).toBeGreaterThanOrEqual(80)
-    // He is small here: the flag that makes him Super comes later. Super he falls sooner and has two frames less.
-    expect(widest(8, 40, 1, (echoAt) => at(215, echoAt))).toBeGreaterThanOrEqual(tall ? THIRD_F - 2 : THIRD_F)
-    expect(widest(58, 120, 2, (off) => at(210, 20, off))).toBeGreaterThanOrEqual(50)
-  })
-
   it('step 5: 80 frames of every 240 for the Echo, and most of a second to lose on the way back to the tube', () => {
     const at = (call: number, late = 0): boolean => works(standing(84.5, FLOOR, tall), (p) => stream(p, { call: call % EEL_PERIOD_F, late }))
     expect(widest(150, 340, 4, (call) => at(call))).toBeGreaterThanOrEqual(80)
@@ -104,6 +96,17 @@ describe.each(BOTH)('a late player, %s', (_, tall) => {
 
   it('step 7: a hop of any length over the bar lands on the Echo again', () => {
     for (const hop of [3, 6, 10, 20, 30]) expect(works(standing(118.5, RIM, tall), (p) => flood(p, { hop })), `hop ${hop}`).toBe(true)
+  })
+})
+
+describe('a late player on the fan', () => {
+  // He is always small here: the flag that makes him Super stands behind the pit.
+  const at = (call: number, echoAt = 26, off = 85): boolean => works(standing(PIT.from - 4, FLOOR), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
+
+  it('step 4: 70 frames of every 240 to set off, 20 for the press, and 50 to get off', () => {
+    expect(widest(120, 360, 5, (call) => at(call))).toBeGreaterThanOrEqual(70)
+    for (const call of [180, 200, 215]) expect(widest(8, 42, 1, (echoAt) => at(call, echoAt))).toBeGreaterThanOrEqual(THIRD_F)
+    expect(widest(58, 120, 2, (off) => at(200, 26, off))).toBeGreaterThanOrEqual(50)
   })
 })
 

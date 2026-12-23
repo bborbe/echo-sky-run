@@ -224,7 +224,7 @@ export function yardGo(q: Pilot, decoy: boolean): void {
 }
 
 /** Step 4: out on the fan, and through the door at its far end. */
-export function fan(p: Pilot, { call = 210, echoAt = 21, hold = 14, off = 85, coin = false, under = 5.2 }: { call?: number; echoAt?: number; hold?: number; off?: number; coin?: boolean; under?: number } = {}): void {
+export function fan(p: Pilot, { call = 200, echoAt = 26, hold = 14, off = 85, coin = false, under = 5.2 }: { call?: number; echoAt?: number; hold?: number; off?: number; coin?: boolean; under?: number } = {}): void {
   p.walkTo(PIT.from - 1.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
   p.pass(PIT.from - 0.6)
@@ -247,7 +247,9 @@ export function fan(p: Pilot, { call = 210, echoAt = 21, hold = 14, off = 85, co
 
 /** Step 5: the Echo into the stream, back into the tube, up and through the gate. */
 export function stream(p: Pilot, { call = 0, at = STREAM.from + 1.1, late = 0, jump = true }: { call?: number; at?: number; late?: number; jump?: boolean } = {}): void {
-  if (p.col > TUBE.from - 0.8 && p.col < TUBE.end && p.row < HALL + 2.5) p.until('up the tube', () => p.onSolid && p.row <= HALL, () => ({ left: true }), 300)
+  if (p.col > TUBE.from - 0.7 && p.col < TUBE.end) {
+    p.until('up the tube', () => p.onSolid && p.row <= HALL, () => (p.row < HALL + 1.2 ? { left: true } : p.steer(TUBE.from + 0.6)), 300)
+  }
   if (p.row <= HALL && p.col < TUBE.end + 1) {
     // Up here too early: left over the block and down the hole.
     p.until('the drop', () => p.row > HALL + 1 && p.col < TUBE.from, () => ({ left: p.col > DROP + 0.2, right: p.col < DROP, jump: p.row <= HALL, jumpPressed: p.onSolid }), 600)
@@ -332,7 +334,7 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   log('2 belt', p)
   if (p.col < YARD.out) yard(p, { decoy: !run })
   log('3 yard', p)
-  if (p.col < PIT.end - 0.8) fan(p, { coin: coins })
+  if (p.col < PIT.end - 0.8) fan(p, coins ? { coin: true, echoAt: 22 } : {})
   log('4 fan', p)
   if (p.col < GATE + 1 || (p.col < STREAM.end && p.row > HALL)) stream(p)
   log('5 stream', p)

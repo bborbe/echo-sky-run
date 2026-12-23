@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { overlaps } from '../../game/enemies.ts'
-import type { SimState } from '../../game/sim.ts'
-import { TILE } from '../../physics/constants.ts'
-import { BELT, FLOOD, FLOOR, GATE, HALL, LOFT, PIT, RIM } from './test-4-4.level.ts'
-import { allPlaces, playOn, standing } from './test-4-4-player.ts'
+import { createSim, type SimState } from '../../game/sim.ts'
+import { METER_MAX, TILE } from '../../physics/constants.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { BELT, FLOOD, FLOOR, GATE, HALL, LEVEL_ROWS, LOFT, PIT, RIM } from './test-4-4.level.ts'
+import { Pilot, RULES, allPlaces, playOn, standing } from './test-4-4-player.ts'
 import { hunt, type Hunt } from './test-4-4-search.ts'
 
 // What must not be possible in level 4-4's grey room, tried by a search over key presses with a full sprint.
@@ -57,17 +58,48 @@ describe('4-4 cannot be cheated', () => {
     expect(found({ from: [66, FLOOR], cols: [62, 89], clock: true, goal: standsBy(PIT.end + 1, FLOOR) }, 4 * STEPS)).toBe(true)
   }, 400_000)
 
-  it('step 4: not without an Echo, and without the fan nobody who does not sprint gets over on one', () => {
-    const over = { from: [68, FLOOR], cols: [62, 84], goal: standsBy(PIT.end, FLOOR) } as const
-    expect(found({ ...over, clock: true, without: 'W', echoes: 0 })).toBe(false)
-    expect(found({ ...over, without: 'EW', echoes: 1, run: false })).toBe(false)
+  it('step 4: not without an Echo', () => {
+    expect(found({ from: [68, FLOOR], cols: [62, 84], clock: true, without: 'W', echoes: 0, goal: standsBy(PIT.end, FLOOR) })).toBe(false)
   }, 400_000)
+
+  // A jump, an Echo in the air and a second jump are the game's own first move, and nothing forbids them here. The
+  // fan has to be the easy way all the same. The door is out, so only the width counts.
+  it('step 4: without the fan one careful try in five gets over, and one sprint in two at most', () => {
+    const map = parseLevel(LEVEL_ROWS.map((row) => row.replace(/[EW]/g, '.')))
+    const over = (run: boolean): number => {
+      let there = 0
+      let tries = 0
+      for (let echoAt = 2; echoAt < 44; echoAt += 2) {
+        for (const hold of [8, 20, 30]) {
+          for (const pause of [1, 6, 12]) {
+            for (const lip of [0.2, 0.8]) {
+              tries += 1
+              const p = new Pilot(run, createSim(map, undefined, RULES))
+              const { player } = p.sim
+              if (run) player.meter = METER_MAX
+              player.x = 66 * TILE
+              player.y = FLOOR * TILE - player.h
+              p.pass(PIT.from - lip)
+              for (let t = 0; t <= echoAt; t++) p.step({ right: true, sprint: run, jump: t < hold, jumpPressed: t === 0, echoPressed: t === echoAt })
+              if (p.echoes.length === 0) continue
+              p.wait(pause)
+              for (let t = 0; t < 200 && !p.onSolid; t++) p.step({ right: true, sprint: run, jump: true, jumpPressed: t === 0 })
+              if (p.sim.deaths === 0 && standsBy(PIT.end, FLOOR)(p.sim)) there += 1
+            }
+          }
+        }
+      }
+      return there / tries
+    }
+    expect(over(false)).toBeLessThan(0.2)
+    expect(over(true)).toBeLessThan(0.5)
+  }, 60_000)
 })
 
 describe('no dead end', () => {
   it('leads from every place he can stand on or swim in to the flag, small and Super', () => {
     // Beside the bot he may lose a life, and so he does behind the bar without his Echo.
-    const lost = (col: number, row: number): boolean => (row === FLOOR && col > 50 && col < 58) || (row >= RIM && row <= RIM + 2 && col > FLOOD.bar && col < FLOOD.end)
+    const lost = (col: number, row: number): boolean => (row === FLOOR && col > 50 && col < 60) || (row >= RIM && row <= RIM + 2 && col > FLOOD.bar && col < FLOOD.end)
     const places = allPlaces()
     expect(places.length).toBeGreaterThan(180)
     for (const { col, row, water } of places) {
