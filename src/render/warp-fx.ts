@@ -54,7 +54,7 @@ export function viewShare(age: number): number {
 
 export class WarpFx {
   /** The rope: where it is tied, on the frames there is something to go back to. */
-  readonly rope = { on: false, x: 0, y: 0, life: 0 }
+  readonly rope = { on: false, x: 0, y: 0, prevX: 0, prevY: 0, life: 0 }
   /** 0 slack to 1 tight. It is full on the frame the warp fires. */
   tension = 0
   /**
@@ -134,6 +134,8 @@ export class WarpFx {
     if (target !== null) {
       rope.x = target.x + target.w / 2
       rope.y = target.y
+      rope.prevX = (target.prevX ?? target.x) + target.w / 2
+      rope.prevY = target.prevY ?? target.y
       rope.life = target.life
     }
     const held = input.echoHeldF ?? 0
