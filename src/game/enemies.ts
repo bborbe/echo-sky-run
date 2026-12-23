@@ -915,6 +915,8 @@ function toShell(e: Enemy): void {
   e.h = SHELL_H
   e.mode = 'shell'
   e.vx = 0
+  // Any wind-up built while it walked is dropped with the walk, so the shell cannot come out swinging.
+  e.windup = 0
 }
 
 /** A shell is a projectile; a Chaser-Bot's plating shrugs it off (it is weak only to stomps and fire). */

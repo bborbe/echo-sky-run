@@ -11,7 +11,7 @@ import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
-import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
@@ -46,7 +46,7 @@ import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
 import { VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
-import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -70,6 +70,7 @@ import { sprintTrace } from './toolkit/level-map-trace.ts'
 import { FUN_LEVELS } from './levels/fun-levels.ts'
 import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
+import { TILE_ROW_PITCH, tileRowInView, tileViewportHeight } from './render/menu-layout.ts'
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
@@ -99,6 +100,9 @@ import {
   menuFor,
   moveFocus,
   moveSelection,
+  rowOfIndex,
+  scrollToUniformRow,
+  scrollUniformBy,
   type FocusDirection,
   type GameScreen,
   type MenuItem,
@@ -215,8 +219,12 @@ const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
+/** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
+const testTileRows = readTileRows(location.search)
 /** The selected row on the current menu screen. */
 let selected = 0
+/** The tile view's vertical scroll offset, in logical pixels; the shell owns it so the wheel can move it. */
+let tileScroll = 0
 /** The tile screen's row whose music was last asked for. */
 let askedRow = -1
 
@@ -275,7 +283,12 @@ if (earned !== save) {
  * on the next frame without a reload.
  */
 function levelGroupsNow() {
-  return tileGroups((id) => isUnlocked(save, id))
+  const unlocked = (id: string) => isUnlocked(save, id)
+  const shipped = tileGroups(unlocked)
+  // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
+  // shipped catalogue untouched, so no new level can appear in the game's own list.
+  if (testTileRows <= shipped.length) return shipped
+  return [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
 }
 function tilesNow() {
   return levelGroupsNow().flatMap((group) => group.items)
@@ -329,14 +342,41 @@ function tileScreenRows() {
   return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
 }
 
-/** The tile screen's selected row for a level: its map node, or its catalogue tile. */
+/**
+ * The tile screen's selected row for a level: its map node, or its catalogue tile. With no focused
+ * level yet — a fresh page load — the catalogue opens on the newest open level the save names, else
+ * the first tile.
+ */
 function tileScreenIndexFor(level: string | null): number {
-  if (!mapMode) return tileIndexFor(tilesNow(), level)
+  if (!mapMode) return level === null ? newestOpenTileIndex(tilesNow(), save.unlockedLevels) : tileIndexFor(tilesNow(), level)
   const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
   return i >= 0 ? i : 0
 }
+/** The tile view's scrolling window, in logical pixels, from the number of rows it is showing. */
+function tileViewportNow(): number {
+  return tileViewportHeight(tileScreenRows().length)
+}
+
+/** Keep the selected row inside the tile view's window; a row already in view does not move it. */
+function followTileSelection(): void {
+  if (mapMode) return
+  const rows = tileScreenRows()
+  tileScroll = scrollToUniformRow(rows.length, TILE_ROW_PITCH, rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
+}
+
+/** True when the selected tile's row is in the tile view's window, so its live preview should play. */
+function focusedTileVisible(): boolean {
+  if (mapMode) return false
+  const rows = tileScreenRows()
+  return tileRowInView(rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
+}
+
 /** The level the tile view starts, kept so leaving a run returns to the same tile. */
 let focusedLevel: string | null = null
+// The list opens where the player is: with no focused level yet, the newest open tile (else the
+// first), scrolled into view so its live preview plays.
+selected = tileScreenIndexFor(focusedLevel)
+followTileSelection()
 /**
  * The level the level screen is running, and its parsed map. A test room (`?level=test-<name>`)
  * resolves to its own rows here, so it plays exactly like a shipped level without ever being one.
@@ -1108,8 +1148,11 @@ function readKeys(): SimInput {
 function show(next: GameScreen): void {
   if (next === screen) return
   screen = next
-  // The tile view reopens on the level that was last started, so leaving a run returns to its tile.
+  // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
+  // its scroll starts at the top and then follows that selection so it is in view at once.
   selected = next === 'tiles' ? tileScreenIndexFor(focusedLevel) : 0
+  tileScroll = 0
+  if (next === 'tiles') followTileSelection()
   audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
@@ -1162,6 +1205,7 @@ function moveSelectionBy(dir: -1 | 1): void {
   const next = moveSelection(items.length, selected, dir)
   if (next === selected) return
   selected = next
+  if (screen === 'tiles') followTileSelection()
   audio.play('ui-tick')
 }
 
@@ -1179,6 +1223,7 @@ function moveFocusBy(dir: FocusDirection): void {
   const next = moveFocus(tileScreenRows(), selected, dir)
   if (next === selected) return
   selected = next
+  followTileSelection()
   audio.play('ui-tick')
 }
 
@@ -1337,7 +1382,15 @@ function shareRun(): void {
 }
 
 function confirm(item: MenuItem | undefined): void {
-  if (item === undefined || !canActivate(item)) return
+  if (item === undefined) return
+  // A selected tile scrolled out of view comes back into view on the first press, locked or not,
+  // and starts nothing; the next press starts it when it is open.
+  if (screen === 'tiles' && !mapMode && !focusedTileVisible()) {
+    followTileSelection()
+    audio.play('ui-tick')
+    return
+  }
+  if (!canActivate(item)) return
   // SHARE acts on the finished run without leaving the results screen; `activate` below is for rows
   // that change the screen.
   if (item.id === 'share') {
@@ -1394,6 +1447,7 @@ function menuView(): MenuView | null {
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
+    tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
     map:
       screen === 'tiles' && mapMode
         ? {
@@ -1524,12 +1578,36 @@ function rowUnderMouse(event: PointerEvent | MouseEvent): number {
   return rowAt(renderer.menuRows.rows, x, y)
 }
 
-/** Select a row with the mouse. */
+/**
+ * Select a row with the mouse. Pointing at a partly visible tile leaves the list where it is, so the
+ * tile stays under the mouse and a click starts it; keyboard and gamepad moves still scroll the row
+ * fully into view.
+ */
 function selectRow(index: number): void {
   if (index === selected) return
   selected = index
   audio.play('ui-tick')
 }
+
+// The wheel scrolls the tile list and nothing else: outside the tile view it is left alone, and
+// inside it the page never scrolls under the menu. A positive deltaY moves the list down.
+window.addEventListener(
+  'wheel',
+  (event) => {
+    if (event.ctrlKey || event.metaKey) return
+    if (screen !== 'tiles' || controls.visible()) return
+    event.preventDefault()
+    if (mapMode) return
+    const rect = canvas.getBoundingClientRect()
+    if (rect.height <= 0) return
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1
+    const delta = event.deltaY * unit * (canvas.height / rect.height)
+    const rows = tileScreenRows()
+    const next = scrollUniformBy(rows.length, TILE_ROW_PITCH, tileViewportNow(), tileScroll, delta)
+    if (next !== tileScroll) tileScroll = next
+  },
+  { passive: false },
+)
 
 // A mouse that lies still never takes the selection from the keyboard or the gamepad. A browser also sends a
 // move when only the picture under the mouse has changed, so the position itself has to be a new one: the one on
@@ -1750,8 +1828,9 @@ function frame(now: number): void {
   // The tile view runs its focused level live behind the menu. Reconciled every frame, so a focus
   // move cancels the run before it and leaving the view cancels the last. A finished run restarts,
   // so the preview keeps playing instead of freezing on the flag.
+  // Only a tile in view plays itself: scrolling the selected row out of the window cancels its run.
   const previewLevel =
-    screen === 'tiles' && !mapMode
+    screen === 'tiles' && focusedTileVisible()
       ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
       : null
   previewRunner.focus(previewLevel)
@@ -1920,6 +1999,15 @@ interface EchoSkyRunTestApi {
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
   preview(): { level: string | null; ready: boolean }
+  /** Pip's box in the live preview, in view pixels, or null when no live run is drawn. */
+  previewPipBox(): { x: number; y: number; w: number; h: number } | null
+  /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
+  scrollSigns(): {
+    up: readonly { x: number; y: number; w: number; h: number }[]
+    down: { x: number; y: number; w: number; h: number } | null
+    title: { x: number; y: number; w: number; h: number }
+    hint: { x: number; y: number; w: number; h: number }
+  }
   /**
    * The tile view's live run behind the menu: the level it is playing, how many fixed steps it has
    * taken, and the single-run counters — started, cancelled, and how many runs are active right now.
@@ -1934,6 +2022,16 @@ interface EchoSkyRunTestApi {
   }
   /** The tile view's tiles as drawn: each tile's box, its thumbnail box, and whether it is locked. */
   tileBoxes(): readonly TileRect[]
+  /** The tile view's scroll window and offset, for the browser check. */
+  tileScroll(): {
+    offset: number
+    max: number
+    viewport: number
+    rows: number
+    pitch: number
+    selectedRow: number
+    selectedVisible: boolean
+  }
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
@@ -2139,6 +2237,8 @@ const api: EchoSkyRunTestApi = {
     }
   },
   preview: () => renderer.previewInfo(),
+  previewPipBox: () => renderer.previewPipBox(),
+  scrollSigns: () => renderer.scrollSigns(),
   previewRun: () => {
     const run = previewRunner.current()
     return {
@@ -2151,11 +2251,28 @@ const api: EchoSkyRunTestApi = {
     }
   },
   tileBoxes: () => renderer.tileBoxes(),
+  tileScroll: () => {
+    const rows = tileScreenRows()
+    const viewport = tileViewportHeight(rows.length)
+    const max = Math.max(0, rows.length * TILE_ROW_PITCH - viewport)
+    const selectedRow = rowOfIndex(rows, selected)
+    return {
+      offset: tileScroll,
+      max,
+      viewport,
+      rows: rows.length,
+      pitch: TILE_ROW_PITCH,
+      selectedRow,
+      selectedVisible: tileRowInView(selectedRow, viewport, tileScroll),
+    }
+  },
   menuRows: () => renderer.menuRows,
   openScreen(name) {
     resetGame()
     screen = name
     selected = 0
+    tileScroll = 0
+    if (name === 'tiles') followTileSelection()
     seamHalted = false
     frozen = false
     renderAlpha = null
