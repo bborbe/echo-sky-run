@@ -3,9 +3,9 @@
 // Standing in it hurts. A well without `light` is the safe one a room teaches with.
 //
 // Pure and deterministic: the light's height is a function of the frames since the coin was taken. A
-// level opts in through `SimRules.wells`; without it nothing here runs. The reachability solver does not
-// key on this state yet, so a shipped level that uses a well has to add it there first;
-// `level-rules.guard.test.ts` fails until it does.
+// level opts in through `SimRules.wells`; without it nothing here runs. The reachability solver copies
+// and keys this state on a warp level; `level-rules.guard.test.ts` refuses a level with wells and no
+// warp rule.
 
 import type { Box } from '../physics/collision.ts'
 import { TILE } from '../physics/constants.ts'

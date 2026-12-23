@@ -14,6 +14,7 @@ import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { autopilotPlanFor, levelRouteFor } from '../levels/autopilot-routes.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
+import { createRouteDriver, type RouteWaypoint } from '../levels/scripted-route.ts'
 
 // The runner is expected to drive its sim through the shared decision, so a test can replace what
 // that returns and see the preview follow. The real implementation stays the default everywhere else.
@@ -106,6 +107,7 @@ describe('the live preview runner', () => {
         jump: true,
         jumpPressed: true,
         echoPressed: false,
+        echoHeld: false,
         echoReason: null,
         echoUsed: false,
       })
@@ -135,5 +137,57 @@ describe('the live preview runner', () => {
     // A finished run is still the one run the view holds; the caller restarts it deliberately.
     expect(runner.activeRuns()).toBe(1)
     expect(runner.started).toBe(1)
+  })
+})
+
+/** A wall to jump at (the Echo is placed mid-air), a floor, a spawn and a goal. */
+const PREVIEW_WARP_ROWS: readonly string[] = [
+  '########################',
+  '#......................#',
+  '#......................#',
+  '#......................#',
+  '#.....#................#',
+  '#S....#.............F..#',
+  '########################',
+]
+
+const PREVIEW_WARP_ROUTE: readonly RouteWaypoint[] = [
+  { dir: 'right', x: 64, jump: true, echo: true, end: 'grounded' },
+  { dir: 'none', echoHold: true, end: 'held' },
+  { dir: 'right', x: 20 * 16, end: 'goal' },
+]
+
+describe('the live preview holds the Echo key on a warp level', () => {
+  it.each(['route', 'plan'])('warps back to the Echo through its %s driver', (mode) => {
+    const base = level('1-4')
+    const warpLevel = { ...base, id: 'test-preview-warp', rows: PREVIEW_WARP_ROWS }
+    const runner = createPreviewRunner(
+      () => (mode === 'plan' ? { place: 4 * 16, holdAtX: [10 * 16] } : null),
+      () => ({ warp: true }),
+      mode === 'route' ? () => createRouteDriver(PREVIEW_WARP_ROUTE) : undefined,
+    )
+    runner.focus(warpLevel)
+    let warps = 0
+    for (let i = 0; i < 600 && !runner.finished(); i++) {
+      const before = runner.current()!.sim.field.echoes.length
+      runner.step()
+      if (runner.current()!.sim.field.echoes.length < before) warps += 1
+    }
+    expect(runner.finished(), mode).toBe(true)
+    expect(warps, mode).toBe(1)
+  })
+
+  it('does not finish a room it cannot reach: the closed-door room stops short of the goal', () => {
+    const base = level('1-4')
+    const closed = { ...base, id: 'test-preview-closed', rows: ['#######', '#.....#', '#S.D.F#', '#######'] }
+    const runner = createPreviewRunner(
+      () => null,
+      () => ({}),
+      () => createRouteDriver([{ dir: 'right', x: 5 * 16, end: 'goal' }]),
+    )
+    runner.focus(closed)
+    for (let i = 0; i < 200; i++) runner.step()
+    expect(runner.finished()).toBe(false)
+    expect(runner.current()!.sim.player.x).toBeLessThan(3 * 16)
   })
 })

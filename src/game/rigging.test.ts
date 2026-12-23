@@ -402,7 +402,7 @@ describe('rigging: the RIGGING DECK room', () => {
     // A capped search must not fall back to the height proof on a rigging map and call it unreachable.
     const capped = solve({ rows: mirrored, rules: {}, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 3 } })
     expect(capped.verdict).not.toBe('unreachable')
-    expect(proveClimbSealed(parseLevel(ROOM_ROWS), { kind: 'goal' })).toBeNull()
+    expect(proveClimbSealed(parseLevel(ROOM_ROWS), { kind: 'goal' }, {})).toBeNull()
   })
 
   it('solves for the reachability solver without the Echo key', () => {
