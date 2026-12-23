@@ -13,6 +13,7 @@ import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { CathedralPlayer, type CathedralOptions } from './cathedral-player.ts'
+import { DOOR_FROM, DOOR_WAY, doorTries, randomDoorTries } from './cathedral-door.ts'
 import { footBound } from './closing-time-bound.ts'
 import { searchToTheEnd, wallSite } from './closing-time-wall.ts'
 import { CATHEDRAL, LEVEL_META, LEVEL_ROWS } from './test-cathedral.level.ts'
@@ -332,10 +333,33 @@ describe('step 3, the two bats', () => {
 describe('step 4, the doorway', () => {
   const query = { door: { col: C.door, row: C.hallFloor - 1 }, switch: { col: C.hole, row: C.switchRow }, midAir: true }
 
-  it('cannot be passed on foot from the switch while the shutters are open', () => {
-    // At least a third of a second more than they stand open, on a bound that gives Pip far more than he has: every
-    // way up and down is free. But for one thing: it knows no bounce off the bat.
-    expect(footBound(query, LEVEL_ROWS, []).frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 20)
+  it('is too far on foot from the foot of the hole, but not for one who can still jump at the switch', () => {
+    // At least a third of a second more than the shutters stand open, on a bound that gives Pip far more than he has:
+    // every way up and down is free. But for one thing: it knows no bounce off the bat. It starts him a row under the
+    // switch, out of reach of his coyote frames.
+    expect(footBound({ ...query, switch: { ...query.switch, row: C.switchRow + 1 } }, LEVEL_ROWS, []).frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 20)
+    // At the switch itself he may have just left the hall's floor, and then the bound proves nothing.
+    expect(footBound(query, LEVEL_ROWS, []).frames).toBeLessThan(60)
+  })
+
+  // The step is not proven: this is a way through without a ghost and without a warp, in the real simulation.
+  it.each([
+    ['Small', SMALL_H],
+    ['Super', SUPER_H],
+  ])('can be passed by a %s Pip without the warp, by a jump of one frame off the edge and one back out of the hole', (_, h) => {
+    const attempt = doorTries(h)
+    expect(attempt(DOOR_FROM, DOOR_WAY)).toEqual({ through: true, touched: DOOR_WAY.again - 1, left: 125 })
+    // Of the 27 ways with each of the three lengths off by at most a frame only one other works, and no place a pixel off.
+    let near = 0
+    for (const tap of [-1, 0, 1]) for (const left of [-1, 0, 1]) for (const again of [-1, 0, 1]) {
+      if (attempt(DOOR_FROM, { tap: DOOR_WAY.tap + tap, left: DOOR_WAY.left + left, again: DOOR_WAY.again + again }).through) near += 1
+    }
+    expect(near).toBe(2)
+    for (const px of [-1, 1]) expect(attempt(DOOR_FROM + px, DOOR_WAY).through).toBe(false)
+  })
+
+  it('and is not by a thousand random hops and runs into the hole with a second jump', () => {
+    for (const h of [SMALL_H, SUPER_H]) expect(randomDoorTries(h, 5, 1000)).toBe(0)
   })
 
   it('has a bat over every ghost left before the shutters', () => {

@@ -9,11 +9,16 @@
 //     earlier that happens to be just there;
 //   - the smallest Pip, and every other door shut (none of the routes leads through one).
 //
-// A switch touched in mid-air with nothing under Pip leaves him no rise and the one ghost: the air charge
-// comes back on rock alone, and no earlier ghost can be above him that he could rise to.
+//   - his coyote frames: after a step off an edge he may still jump until he is as deep under it as he can fall in
+//     that time, 24 px at full fall speed. (He can have that speed at once: a landing with his feet exactly on the
+//     floor's height does not take it away.)
+//
+// A switch touched in mid-air with nothing under Pip, deeper than that under every floor beside it, leaves him no rise
+// and the one ghost: the air charge comes back on rock alone, and no earlier ghost can be above him that he could rise
+// to. Less deep, he gets a full jump there. That is how 3-4's last door falls; 3-2's switch hangs seven rows down.
 //
 // The search is a shortest path over positions 4 px apart.
-import { TILE } from '../../physics/constants.ts'
+import { COYOTE_F, MAX_FALL, SPRINT_MAX, TILE } from '../../physics/constants.ts'
 import { CLOSING, FLOOR_ROW, LEVEL_ROWS } from './test-closing-time.level.ts'
 
 export interface Bound {
@@ -26,7 +31,7 @@ export interface Bound {
 export interface BoundQuery {
   readonly door: { readonly col: number; readonly row: number }
   readonly switch: { readonly col: number; readonly row: number }
-  /** The switch is touched in mid-air over nothing. */
+  /** The switch is touched in mid-air over nothing. A floor he may have just left still counts, by the coyote frames. */
   readonly midAir?: boolean
 }
 
@@ -43,6 +48,9 @@ const SIDE = 64
 const UP = 0
 const DOWN = 0
 const RISE = 88 / S
+/** How deep under an edge he still jumps, in steps of `S`, and how far beside it. */
+const COYOTE_DROP = Math.ceil((COYOTE_F * MAX_FALL) / S)
+const COYOTE_SIDE = Math.ceil((COYOTE_F * SPRINT_MAX) / S)
 const GHOSTS = 2
 const DOORS = [
   { col: CLOSING.door1, row: FLOOR_ROW - 1 },
@@ -91,7 +99,7 @@ export function footBound(query: BoundQuery, rows: readonly string[] = LEVEL_ROW
   // A state: where he is, the rise left, the ghosts used since rock, and how far he has dropped.
   const NB = RISE + 1
   const NG = GHOSTS + 1
-  const ND = 4
+  const ND = COYOTE_DROP + 2
   const dist = new Int32Array(nx * ny * NB * NG * ND).fill(1 << 30)
   const state = (k: number, rise: number, used: number, drop: number): number => ((k * NB + rise) * NG + used) * ND + drop
   const buckets: number[][] = []
@@ -101,12 +109,21 @@ export function footBound(query: BoundQuery, rows: readonly string[] = LEVEL_ROW
     ;(buckets[d] ??= []).push(s)
   }
 
+  /** True where a floor he may have left within his coyote frames is close above. */
+  const leftFloor = (i: number, j: number): boolean => {
+    for (let up = 0; up <= COYOTE_DROP; up++) {
+      for (let side = -COYOTE_SIDE; side <= COYOTE_SIDE; side++) if (j >= up && i + side >= 0 && i + side < nx && floor[(j - up) * nx + i + side]) return true
+    }
+    return false
+  }
   const sw = { x: query.switch.col * TILE, y: query.switch.row * TILE }
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i
       const on = px(i) + W > sw.x && px(i) < sw.x + TILE && py(j) + H > sw.y && py(j) < sw.y + TILE
-      if (open[k] && on) push(query.midAir ? state(k, 0, GHOSTS - 1, ND - 1) : state(k, RISE, 0, 0), 0)
+      if (!open[k] || !on) continue
+      if (query.midAir !== true || leftFloor(i, j)) push(state(k, RISE, 0, query.midAir === true ? COYOTE_DROP : 0), 0)
+      else push(state(k, 0, GHOSTS - 1, ND - 1), 0)
     }
   }
 
@@ -140,8 +157,8 @@ export function footBound(query: BoundQuery, rows: readonly string[] = LEVEL_ROW
             nextRise = rise - 1
             nextDrop = ND - 1
           } else if (dy > 0) {
-            // Up to 8 px of drop keeps the jump (more than the 6 coyote frames give); after that it is gone.
-            if (drop < 2) nextDrop = drop + 1
+            // The drop of his coyote frames keeps the jump; after that it is gone.
+            if (drop < COYOTE_DROP) nextDrop = drop + 1
             else {
               nextRise = 0
               nextDrop = ND - 1

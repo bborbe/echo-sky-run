@@ -7,6 +7,7 @@ import { mirrorSlimeLanding } from '../../game/enemies.ts'
 import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { simRulesFor } from '../sim-rules.ts'
+import { randomDoorTries, savedApproaches } from './cathedral-door.ts'
 import { asSuper, WITHOUT } from './cathedral-ideas.ts'
 import { CathedralPlayer } from './cathedral-player.ts'
 import { runPast, searchPast } from './cathedral-search.ts'
@@ -30,6 +31,40 @@ describe('a way past a step without its idea', () => {
     ['the slime in the gap', WITHOUT.slime],
   ])('is not found at %s with ghosts and warps that wake nobody, by a capped search', (_, step) => {
     expect(searchPast(step, { ghosts: true, cap: 400_000 }).past).toBe(false)
+  }, 180_000)
+})
+
+describe('the same searches with one creature less', () => {
+  const lacks = (step: typeof WITHOUT.bats | typeof WITHOUT.slime, col: number, row: number) => ({
+    ...step,
+    // The step's own `idea` takes a missing bat for one that is awake.
+    idea: (sim: SimState): boolean => sim.enemies.enemies.some((e) => e.batState !== 'hover'),
+    rows: step.rows.map((r, i) => (i === row ? `${r.slice(0, col)}.${r.slice(col + 1)}` : r)),
+  })
+  it.each([
+    ['the lower bat', lacks(WITHOUT.bats, C.roomLast, C.ledge - 1)],
+    ['the upper bat', lacks(WITHOUT.bats, C.roomLast, C.ledge - 2)],
+    ['the slime', lacks(WITHOUT.slime, C.slime, C.floor2 - 1)],
+  ])('find the way without %s', (_, step) => {
+    expect(searchPast(step).past).toBe(true)
+  }, 120_000)
+
+  it.each([
+    ['the upper bat', lacks(WITHOUT.bats, C.roomLast, C.ledge - 2)],
+    ['the slime', lacks(WITHOUT.slime, C.slime, C.floor2 - 1)],
+  ])('and so does plain running without %s', (_, step) => {
+    expect(runPast(step).past).toBeGreaterThan(0)
+  }, 120_000)
+})
+
+describe('the last door without ghost and warp', () => {
+  it.each([SMALL_H, SUPER_H])('is passed by hardly any random keys of a Pip %i px tall', (h) => {
+    expect(randomDoorTries(h, 5, 20_000)).toBeLessThanOrEqual(2)
+    // Of the hops and runs that reach the switch, one in about a thousand can be saved at all, by the one right frame.
+    const { touched, saved } = savedApproaches(h, 6, 10_000)
+    expect(touched).toBeGreaterThan(5000)
+    expect(saved).toBeGreaterThan(0)
+    expect(saved / touched).toBeLessThan(1 / 400)
   }, 180_000)
 })
 
