@@ -722,10 +722,15 @@ describe('only a room that asks gets any of it', () => {
   /** Every other level and test room, by its id. */
   const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
 
-  // 3-3 asks for a few of the same things; its own test holds the list.
-  const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = { 'test-reflections': ['gemCoins', 'bareShore'], '3-3': ['gemCoins', 'bareShore'] }
+  // 3-3 and 3-4 ask for a few of the same things; their own tests hold the lists.
+  const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = {
+    'test-reflections': ['gemCoins', 'bareShore'],
+    '3-3': ['gemCoins', 'bareShore'],
+    'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
+    '3-4': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
+  }
 
-  it('is asked for by this room and by shipped 3-2, in part by 3-3, and by nothing else of all levels and test rooms', () => {
+  it('is asked for by this room and by shipped 3-2, in part by 3-3 and 3-4, and by nothing else of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
