@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE } from './catalogue.ts'
-import { simRulesFor } from './sim-rules.ts'
-import { findTestRoom } from './test-rooms.ts'
+import { BOSS_IDS, LEVEL_CATALOGUE } from './catalogue.ts'
+import { createBossFor, simRulesFor } from './sim-rules.ts'
+import { TEST_ROOMS, findTestRoom } from './test-rooms.ts'
 
 // The flag has to travel from a level module's metadata to the sim the browser builds. `main.ts` is a
 // DOM entry and cannot be imported by the node test suite, so the read lives in `simRulesFor` and this
@@ -71,6 +71,20 @@ describe('simRulesFor', () => {
         expect(rules, level.id).toEqual({})
       }
     }
+  })
+
+  it('names the boss of every boss level and room, and refuses an unnamed one with a clear error', () => {
+    for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
+      if (level.boss !== true) continue
+      expect(level.bossId, level.id).toBeDefined()
+      expect(BOSS_IDS, level.id).toContain(level.bossId)
+    }
+    // 1-B is FISTS, 2-B the Ferrier, 4-B the Stormwright.
+    expect(simRulesFor('1-B').boss?.status().ownHitSound).toBe(true)
+    expect(simRulesFor('2-B').boss?.status().sprites?.[0]?.name).toBe('ferrier-hull')
+    expect(simRulesFor('4-B').boss?.status().sprites?.[0]?.name).toBe('stormwright-hull')
+    expect(() => createBossFor({ id: 'test-unnamed', boss: true })).toThrow(/boss: true but names no bossId/)
+    expect(createBossFor({ id: 'test-none' })).toBeUndefined()
   })
 
   it('gives an unknown id no rules', () => {

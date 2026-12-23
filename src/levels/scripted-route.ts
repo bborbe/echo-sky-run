@@ -1,6 +1,6 @@
 /**
  * The scripted route: how a level the general rightward autopilot cannot play (1-1 turns round at the
- * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch, 1-4 climbs a mill to and fro, 2-1 rides moving Echoes) clears itself. A level lists its moves as waypoints, each a
+ * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch, 1-4 climbs a mill to and fro, 2-1 rides moving Echoes, 2-3 climbs nets) clears itself. A level lists its moves as waypoints, each a
  * direction and a target x with a jump or an Echo-at-apex action; this drives them through the real
  * `stepSim`.
  *
@@ -53,6 +53,10 @@ export interface RouteWaypoint {
   readonly holdF?: number
   /** Hold the sprint key through this move. */
   readonly sprint?: boolean
+  /** Hold Up through this move: he grabs a net he touches and climbs it. A jump starts from a net as from the ground. */
+  readonly up?: boolean
+  /** With `end: 'when'`: the move is over as soon as this holds, for a jump not before he is in the air. */
+  readonly when?: (sim: SimState) => boolean
   /**
    * Press the Echo key and hold it for `WARP_HOLD_F` frames: the hold world 3's warp needs. A press
    * that places an Echo never warps however long it is held; a press that can place nothing (on the
@@ -64,9 +68,10 @@ export interface RouteWaypoint {
    * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
    * jump go as he leaves the Echo and stands on it; the next move starts from there. `cargo`: he has
    * come down on a piece of moving cargo; `platform`: he has come down on any platform, an Echo or
-   * cargo (`grounded` never fires there, it asks for no platform).
+   * cargo (`grounded` never fires there, it asks for no platform). `when`: the move's own `when` holds,
+   * for a way no other end names, such as a net he hangs on.
    */
-  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'cargo' | 'platform' | 'goal' | 'held'
+  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'cargo' | 'platform' | 'goal' | 'held' | 'when'
 }
 
 interface MutableInput {
@@ -78,10 +83,11 @@ interface MutableInput {
   echoPressed: boolean
   /** The Echo key stays down this frame (the driver turns it into `echoHeldF`). */
   echoHeld: boolean
+  up: boolean
 }
 
 function noInput(): MutableInput {
-  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
+  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false, up: false }
 }
 
 /** The braking acceleration the player can apply in one frame. */
@@ -155,6 +161,12 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
     if (wp.ready !== undefined && !wp.ready(sim)) return noInput()
     st.begun = true
   }
+  if (wp.end === 'when' && (!wp.jump || st.airFrames > 0) && wp.when?.(sim) === true) {
+    nextWaypoint(st)
+    return routeStep(route, sim, st)
+  }
+  /** On his feet or on a net: a jump starts from either. */
+  const footing = p.grounded || p.climb
 
   if (st.phase === 'approach') {
     if (wp.unlessPast !== undefined && p.grounded && (wp.dir === 'right' ? p.x >= wp.unlessPast : p.x <= wp.unlessPast)) {
@@ -167,7 +179,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
     }
     const x = wp.x ?? p.x
     const dx = x - p.x
-    const input: MutableInput = { ...noInput(), sprint: wp.sprint === true }
+    const input: MutableInput = { ...noInput(), sprint: wp.sprint === true, up: wp.up === true }
     if (wp.holdJump && !p.grounded && p.vy < 0) input.jump = true
     if (wp.stop) {
       settle(p, x, input)
@@ -175,7 +187,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
       if (dx > 0) input.right = true
       else input.left = true
     }
-    if (wp.jump && p.grounded && (wp.dir === 'right' ? p.x >= x - 1e-9 : p.x <= x + 1e-9)) {
+    if (wp.jump && footing && (wp.dir === 'right' ? p.x >= x - 1e-9 : p.x <= x + 1e-9)) {
       st.phase = 'action'
       return routeStep(route, sim, st)
     }
@@ -187,7 +199,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   }
 
   // action
-  const input: MutableInput = { ...noInput(), sprint: wp.sprint === true }
+  const input: MutableInput = { ...noInput(), sprint: wp.sprint === true, up: wp.up === true }
   if (wp.landX !== undefined) settle(p, wp.landX, input)
   else if (wp.dir === 'left') input.left = true
   else if (wp.dir === 'right') input.right = true
@@ -200,14 +212,14 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   }
   if (wp.jump) {
     if (!st.jumpStarted) {
-      if (p.grounded) {
+      if (footing) {
         input.jump = true
         input.jumpPressed = true
         st.jumpStarted = true
         st.airFrames = 0
       }
     } else {
-      if (!p.grounded) st.airFrames += 1
+      if (!footing) st.airFrames += 1
       if (wp.echo) {
         // A lift's head is a platform too: only what he stands on after the placement can be the Echo.
         if (p.onPlatform && st.echoDone) st.onPlatSeen = true
@@ -260,6 +272,7 @@ export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver 
         jumpPressed: step.jumpPressed,
         sprint: step.sprint,
         echoPressed: step.echoPressed,
+        ...(step.up ? { up: true } : {}),
       }
       // A level without the warp keeps the inputs it always produced; a warp level always carries the
       // count, as the game's own keyboard input does.
@@ -328,7 +341,8 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo))
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
-    const wasGrounded = p.grounded
+    // A leap off a net is a take-off, and catching one is a landing.
+    const hadFooting = p.grounded || p.climb
     const takeoffX = p.x
     const takeoffY = p.y
     const viewLeft = camera.x
@@ -340,11 +354,11 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
     previousEchoes = sim.field.echoes.length
 
     if (open !== null && sim.player.y < openApexY) openApexY = sim.player.y
-    if (open !== null && sim.player.grounded) {
+    if (open !== null && (sim.player.grounded || sim.player.climb)) {
       takeoffs.push({ ...open, apexY: openApexY, landingFrame: frame, landingX: sim.player.x, landingY: sim.player.y })
       open = null
     }
-    if (input.jumpPressed && wasGrounded) {
+    if (input.jumpPressed && hadFooting) {
       openApexY = takeoffY
       open = {
         frame,

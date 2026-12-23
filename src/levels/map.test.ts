@@ -634,12 +634,12 @@ describe('the world 2 map area', () => {
     }
   })
 
-  it('draws 2-1 and 2-2 open and the rest of world 2 unbuilt while no other 2-n level module ships', () => {
+  it('draws 2-1 to 2-3 open and the rest of world 2 unbuilt while no other 2-n level module ships', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['2-1', 'open'],
       ['2-2', 'open'],
-      ['2-3', 'unbuilt'],
+      ['2-3', 'open'],
       ['2-4', 'unbuilt'],
     ])
   })
@@ -669,6 +669,11 @@ describe('the world 2 map area', () => {
     expect(isUnlocked(after, '2-2')).toBe(true)
     expect(isUnlocked(after, '2-3')).toBe(false)
     expect(after.bestTimes?.['2-1']).toBe(42.3)
+  })
+
+  it('unlocks 2-3 when 2-2 is cleared, in the same way', () => {
+    expect(isUnlocked(completeLevel(saveWith(['2-1']), '2-1', 42.3), '2-3')).toBe(false)
+    expect(isUnlocked(completeLevel(saveWith(['2-1', '2-2']), '2-2', 42.3), '2-3')).toBe(true)
   })
 
   it('lays world 2 out on its own four spots, with three connectors and no overlap', () => {

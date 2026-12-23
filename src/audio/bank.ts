@@ -28,7 +28,7 @@ export interface MusicBank {
   readonly music: Float32Array
   /** The Clockwork Baron's own theme, played on 1-B. */
   readonly boss: Float32Array
-  /** The ending theme, played on the ending screen after the Baron's ninth hit. */
+  /** The ending theme, played on the ending screen after the Clockwork Baron's last hit. */
   readonly ending: Float32Array
 }
 

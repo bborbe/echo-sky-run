@@ -4,8 +4,8 @@
  * that matters — a press that dismisses the controls card, confirms a menu, starts a level or resumes
  * from pause is never ALSO a game press — is a unit test rather than something to eyeball.
  *
- * The order: the controls card, a waiting rebind row, a boss's entrance to skip, H / F / E, the
- * fullscreen escape, then the menu for any non-level screen, then pause, R, and the level's own keys.
+ * The order: the controls card, a waiting rebind row, the fullscreen escape, a boss's entrance to skip or
+ * its fall to shorten, H / F / E, then the menu for any non-level screen, then pause, R, and the level's own keys.
  */
 import type { Bindings } from './bindings.ts'
 import { allCodes } from './bindings.ts'
@@ -16,6 +16,7 @@ export type KeyRoute =
   | { readonly kind: 'dismiss-controls' }
   | { readonly kind: 'capture'; readonly code: string }
   | { readonly kind: 'skip-entrance' }
+  | { readonly kind: 'skip-fall' }
   | { readonly kind: 'controls' }
   | { readonly kind: 'fullscreen' }
   | { readonly kind: 'export-deaths' }
@@ -34,6 +35,8 @@ export interface KeyRouteState {
   readonly deathRecorder: boolean
   /** A boss's entrance is playing (FISTS): any key skips it, once nothing lies over the level. */
   readonly entrance?: boolean
+  /** A boss is falling after the winning hit (FISTS): any key shortens it, as it skips the entrance. */
+  readonly fall?: boolean
 }
 
 export interface KeyRouteOptions {
@@ -57,17 +60,18 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   if (state.controlsVisible) return { kind: 'dismiss-controls' }
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
   if (state.capturing) return { kind: 'capture', code }
+  // Esc leaves fullscreen natively; swallowing it as a pause or a skip would make one press do two things.
+  if (code === 'Escape' && options.escapeLeavesFullscreen === true) return { kind: 'ignore' }
   // After the card and the rebind row, so a key meant for them does not skip what plays behind them.
   // Only a fresh press skips: the key that closed the card may still be down and repeating.
   if (state.screen === 'level' && state.entrance === true) {
     return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-entrance' }
   }
+  if (state.screen === 'level' && state.fall === true) return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-fall' }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
-  // Esc leaves fullscreen natively; swallowing it as a pause would make one press do two things.
-  if (code === 'Escape' && options.escapeLeavesFullscreen === true) return { kind: 'ignore' }
   // A menu screen owns every key: a stray press on the title must not start a run, and one on the
   // pause must not move Pip.
   if (state.screen !== 'level') return { kind: 'menu', code }

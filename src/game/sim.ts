@@ -161,6 +161,12 @@ export interface SimRules {
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
    */
   readonly echoByRunKey?: boolean
+  /**
+   * A Hook-Gull hovering at its place guards it: touching it hurts and knocks Pip down, off a net too, and it
+   * cannot be stomped. The knock is not stopped by the frames of invincibility, so a hit is no way past it.
+   * Off by default.
+   */
+  readonly gullGuards?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -183,14 +189,15 @@ export interface BossEcho extends Box {
 }
 
 /**
- * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron and
- * by `src/boss/ferrier-field.ts` over the Ferrier; the sim only ever calls these verbs, plus `status`
- * for a reader that needs to see the fight.
+ * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
+ * Baron, `src/boss/ferrier-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
+ * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
+ * fight.
  */
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
-   * Clockwork Baron's phase-2 intro holds a piston with one.
+   * FISTS fight catches one in the clap and trips the charge on one.
    */
   step(echoes: readonly BossEcho[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */
@@ -202,7 +209,7 @@ export interface BossHook {
     echoes?: readonly BossEcho[],
     props?: readonly Prop[],
   ): boolean
-  /** Restore the current phase after a death, without replaying the intro. */
+  /** Restore the current phase after a death, without replaying the entrance or an intro. */
   respawn(): void
   /**
    * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
@@ -232,6 +239,12 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): BossBump | null
+  /**
+   * FISTS: the one-way top the fight adds to this frame's platforms (round 2's near fist while it
+   * holds the caught Echo). Pushed into the sim's platform list before the player's step. Optional,
+   * so no other boss and no recorded run changes.
+   */
+  solidTops?(out: Box[]): void
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -254,10 +267,12 @@ export interface BossHook {
    * call per fixed step. `skip` ends it at once (any key). A boss without it has no entrance.
    */
   entranceStep?(skip: boolean): void
+  /** FISTS: the Echo key was pressed on the floor and left nothing: its hint shows the jump. Presentation only. */
+  echoRefusedOnFloor?(): void
   /** FISTS: start the short clear ending after the winning hit. */
   beginEnding?(): void
-  /** FISTS: advance the clear ending one fixed step; true while it still shows. */
-  stepEnding?(): boolean
+  /** FISTS: advance the clear ending one fixed step; true while it still shows. `skip` shortens it (a new key). */
+  stepEnding?(skip?: boolean): boolean
   /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
   setReducedMotion?(on: boolean): void
   /**
@@ -288,6 +303,8 @@ export interface BossSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent (the FISTS board fades while he lies in front of it). */
+  readonly alpha?: number
 }
 
 /**
@@ -302,7 +319,7 @@ export interface BossStatus {
   readonly frames: number
   readonly hitsLanded: number
   readonly damageTaken: number
-  /** True while the phase-2 jam intro is still open. */
+  /** True while a boss's intro stage is still open; false on every boss that has none. */
   readonly intro: boolean
   /**
    * The sprites the boss draws this frame, or absent when it draws nothing. The boss owns what it
@@ -319,13 +336,20 @@ export interface BossStatus {
   /** FISTS: falls into the torso, head or hat. Absent on every other boss. */
   readonly clonks?: number
   /** FISTS: why the last clang or clonk happened, or null before the first. */
-  readonly lastBump?: 'lamp-dark' | 'body' | null
+  readonly lastBump?: 'lamp-dark' | 'body' | 'clap-echo' | 'charge-echo' | null
   /** FISTS: the entrance is still playing; the shell holds the fight until it ends. */
   readonly entrance?: boolean
   /** FISTS: frames into the entrance, 0 while it has not started or after it ended. */
   readonly entranceFrame?: number
   /** FISTS: frames into the clear ending, -1 when it is not playing. */
   readonly endingFrame?: number
+  /** FISTS: the lamp is lit, so a landing on it is a hit. Absent on every other boss. */
+  readonly lampLit?: boolean
+  /** FISTS: his middle x, which round 3 moves, and the stamps and steps he has made so far. */
+  readonly bossX?: number
+  readonly steps?: number
+  /** FISTS: how often a clap has been announced so far, also when a new Echo started it over. */
+  readonly claps?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
@@ -809,8 +833,8 @@ export function respawnPlayer(sim: SimState): void {
   // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
   const p = sim.player
   sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
-  // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
-  // phase 2, and the jam intro is not replayed.
+  // A boss keeps the round the fight reached: dying in round 2 returns its two hits still to land,
+  // and the entrance is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
 }
 
@@ -1138,6 +1162,8 @@ function rideTreads(sim: SimState): void {
   supports.length = 0
   const echoes = echoPlatforms(sim.field)
   for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
+  // A boss's own one-way top (FISTS: the near fist holding the caught Echo), after the Echoes.
+  if (sim.boss !== null && sim.boss.solidTops !== undefined) sim.boss.solidTops(out)
 
   // Piston heads are one-way tops on every frame, so a player stands on one and jumps off it while the
   // rod is extending — the ride `stepPistons` then carries. A one-way top, not a wall: the retracted
@@ -1633,6 +1659,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) sim.echoesLeft -= 1
+      if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
     }
   }
 
@@ -1776,8 +1803,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
     warpFrom,
     sim.supports,
     sim.cargo.cargo,
+    sim.rules.gullGuards === true,
   )
   sim.stomped = events.stomped
+  // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
+  if (events.knocked) {
+    sim.player.vy = MAX_FALL
+    sim.player.grounded = false
+    sim.player.coyote = 0
+    if (sim.player.climb) {
+      sim.player.climb = false
+      sim.player.climbLock = true
+      sim.player.letGo = true
+    }
+  }
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
   const facing: -1 | 1 = input.left && !input.right ? -1 : 1
@@ -1848,9 +1887,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
       }
     }
-    // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
-    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
-    // the Baron, the ending) exactly as a flag touch does for every other level.
+    // The last hit wins the fight: the level is complete on the boss's own defeat, not on a later
+    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, on
+    // 1-B, the ending) exactly as a flag touch does for every other level.
     if (sim.boss.defeated()) sim.goalReached = true
   }
 

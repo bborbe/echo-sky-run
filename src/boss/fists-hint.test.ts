@@ -304,7 +304,6 @@ describe('when the hint shows', () => {
       expect(field.state.hitsLanded, `${late} frames late`).toBe(1)
       expect(sim.deaths, `${late} frames late`).toBe(0)
     }
-    expect(FISTS_LEAP_CLEAR_F).toBeGreaterThan(13)
   })
 
   it('gets its figure onto the lamp in every showing, wherever in the room Pip waits', () => {
@@ -343,6 +342,33 @@ describe('when the hint shows', () => {
     expect(cutShort).toBeGreaterThan(100)
   })
 
+  it('has shown the whole move once before the first slam falls, wherever Pip waits, also after a death', () => {
+    for (let middle = 24; middle <= 360; middle += 8) {
+      const { sim, field } = room(middle, true)
+      for (const start of ['fight', 'death'] as const) {
+        if (start === 'death') field.respawn()
+        let up = -1
+        let landed = -1
+        let slam = -1
+        for (let f = 1; f <= 400 && slam < 0; f += 1) {
+          stepSim(sim, NO_INPUT)
+          put(sim, middle)
+          const figure = find(field, 'fists-hint-pip')
+          if (figure !== undefined) {
+            if (up < 0) up = f
+            const feet = figure.y + figure.h - 1
+            if (landed < 0 && Math.abs(figure.x + figure.w / 2 - FISTS_CENTER_X) <= 20 && feet >= 89 && feet <= 97) landed = f
+          }
+          if (fistsPhase(field.state) === 'slam') slam = f
+        }
+        expect(up, `Pip at ${middle}, ${start}`).toBe(FISTS_HINT_AFTER_F)
+        expect(landed, `Pip at ${middle}, ${start}`).toBeGreaterThan(up)
+        // And there is time left to walk to the mark and do it.
+        expect(slam - landed, `Pip at ${middle}, ${start}`).toBeGreaterThan(60)
+      }
+    }
+  })
+
   it('leaves the ring on top: it is drawn after the hint, and the mark is below its rows', () => {
     const { sim, field } = room(40, true)
     let together = 0
@@ -357,6 +383,54 @@ describe('when the hint shows', () => {
     }
     expect(together).toBeGreaterThan(50)
     expect(FISTS_MARK_Y).toBeGreaterThanOrEqual(FISTS_RING_Y + 8)
+  })
+})
+
+describe('a showing that is cut off by the next fist', () => {
+  it('does not start again for a moment after a hop on the mark without an Echo', () => {
+    let hops = 0
+    for (let at = 400; at <= 445; at += 1) {
+      const { sim, field } = room(spot(-1), true)
+      let on = 0
+      let reached = false
+      const wasOver: number[] = []
+      for (let f = 1; f <= 700; f += 1) {
+        stepSim(sim, { ...NO_INPUT, jump: f >= at && f < at + 20, jumpPressed: f === at })
+        if (f < at) put(sim, spot(-1))
+        const figure = find(field, 'fists-hint-pip')
+        if (f <= at) continue
+        // From the hop on: every time the figure comes up, it gets onto the lamp before it goes.
+        if (figure === undefined) {
+          if (on > 0 && !reached) wasOver.push(on)
+          on = 0
+          reached = false
+          continue
+        }
+        on += 1
+        const feet = figure.y + figure.h - 1
+        if (Math.abs(figure.x + figure.w / 2 - FISTS_CENTER_X) <= 20 && feet >= 89 && feet <= 97) reached = true
+      }
+      expect(wasOver, `hop on frame ${at}: showings cut short, in frames`).toEqual([])
+      hops += 1
+    }
+    expect(hops).toBe(46)
+  })
+
+  it('offers the leap with its key until 25 frames before the slam, and not after', () => {
+    const { sim, field } = room(240, true)
+    standUntil(sim, 40, () => fistsPhase(field.state) === 'announce')
+    sim.field.echoes.push({ x: spot(-1) - 16, y: 130, w: 32, h: 4, life: 240 })
+    let offered = 0
+    for (let i = 0; i < 60 && fistsPhase(field.state) === 'announce'; i += 1) {
+      put(sim, spot(-1), 130)
+      sim.player.onPlatform = true
+      stepSim(sim, NO_INPUT)
+      if (fistsPhase(field.state) !== 'announce') break
+      const leap = caps(field).includes('leap:1')
+      expect(leap, `${fistsSlamIn(field.state)} frames before the slam`).toBe(fistsSlamIn(field.state) >= FISTS_LEAP_CLEAR_F)
+      if (leap) offered += 1
+    }
+    expect(offered).toBeGreaterThan(20)
   })
 })
 

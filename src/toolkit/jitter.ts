@@ -124,7 +124,7 @@ function drive(
   const scripted = driverFactory?.() ?? null
 
   for (let frame = 0; frame < maxFrames; frame++) {
-    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean; sprint?: boolean; echoHeldF?: number }
+    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean; sprint?: boolean; up?: boolean; echoHeldF?: number }
     if (scripted !== null) {
       decision = scripted.input(sim)
     } else {
@@ -160,6 +160,7 @@ function drive(
       jumpPressed,
       sprint: sprint === 'route' ? decision.sprint === true : sprint,
       echoPressed: decision.echoPressed,
+      ...(decision.up === true ? { up: true } : {}),
       // World 3's warp is a hold: a route that holds the Echo key (the room's own players do) must keep it.
       ...(decision.echoHeldF !== undefined ? { echoHeldF: decision.echoHeldF } : {}),
     })

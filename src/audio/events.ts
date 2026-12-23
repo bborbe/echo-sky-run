@@ -77,6 +77,15 @@ function takenCoins(sim: SimState): number {
   return taken
 }
 
+/** The sound a stage of FISTS begins with. */
+const FISTS_STAGE_SOUND: Readonly<Record<string, SoundEvent | undefined>> = {
+  'clap-after': 'fists-clap',
+  pull: 'fists-stuck',
+  loose: 'fists-loose',
+  lying: 'fists-trip',
+  crash: 'fists-wall',
+}
+
 /** How many glow seeds have been taken. */
 function takenSeeds(sim: SimState): number {
   let taken = 0
@@ -138,8 +147,11 @@ export class SoundWatcher {
   private fistsClangs = 0
   private fistsClonks = 0
   private fistsPhase: string | null = null
-  private fistsLampDark = 0
+  private fistsLampLit = false
   private fistsHp = 0
+  private fistsRound = 0
+  private fistsSteps = 0
+  private fistsClaps = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -182,8 +194,11 @@ export class SoundWatcher {
       this.fistsClangs = boss.clangs ?? 0
       this.fistsClonks = boss.clonks ?? 0
       this.fistsPhase = boss.telegraph
-      this.fistsLampDark = boss.invulnFrames
+      this.fistsLampLit = boss.lampLit === true
       this.fistsHp = boss.hp
+      this.fistsRound = boss.phase
+      this.fistsSteps = boss.steps ?? 0
+      this.fistsClaps = boss.claps ?? 0
     }
   }
 
@@ -356,11 +371,22 @@ export class SoundWatcher {
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
         if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
         if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
-        if (this.fistsLampDark > 0 && boss.invulnFrames === 0 && boss.hp > 0 && this.fistsHp > 0) out.push('fists-lamp-on')
+        if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
+        // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
+        if (boss.telegraph !== this.fistsPhase) {
+          const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
+          if (cue !== undefined) out.push(cue)
+        }
+        // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
+        if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
+        if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
+        // The hit that ends a round winds him up for the next one; the last one is the fall's.
+        if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
       }
     }
 
-    if (!this.goal && sim.goalReached) out.push('goal')
+    // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).
+    if (!this.goal && sim.goalReached && sim.boss?.beginEnding === undefined) out.push('goal')
     return out
   }
 }

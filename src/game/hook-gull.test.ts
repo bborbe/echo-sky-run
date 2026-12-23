@@ -11,7 +11,9 @@ import {
   HOOK_GULL_LOCK_F,
   HOOK_GULL_RETURN_SPEED,
   HOOK_GULL_W,
+  hookGullMeetF,
   hookGullTarget,
+  overlaps,
   stepEnemies,
 } from './enemies.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -210,6 +212,40 @@ describe('Hook-Gull', () => {
     expect(gull.dead).toBe(true)
   })
 
+  it('harms nobody while it hovers, unless the level lets it guard its place', () => {
+    const { field, gull, map } = openAir()
+    const beside = { x: gull.x + 4, y: gull.y + 8, w: 12, h: 14 }
+    expect(stepEnemies(field, beside, 0, map).hit).toBe(false)
+    const guarded = stepEnemies(field, beside, 0, map, [], null, [], [], true)
+    expect([guarded.hit, guarded.knocked]).toEqual([true, true])
+  })
+
+  it('cannot be stomped while it guards, and is harmless on the way home', () => {
+    const { field, gull, map } = openAir()
+    const onTop = { x: gull.x + 2, y: gull.y + 4 - 14, w: 12, h: 14 }
+    const events = stepEnemies(field, onTop, 3, map, [], null, [], [], true)
+    expect([events.stomped.length, events.hit, gull.dead]).toEqual([0, true, false])
+    gull.y += 40
+    const flying = { x: gull.x + 2, y: gull.y - 4, w: 12, h: 14 }
+    expect(stepEnemies(field, flying, 0, map, [], null, [], [], true).hit).toBe(false)
+  })
+
+  it('is harmless while it hovers in a level without the rule, and hurts in one with it, through the whole step', () => {
+    const rows = [...Array.from({ length: 7 }, (_, i) => (i === 5 ? '....k.....' : '..........')), 'S........F', '##########']
+    const meet = (rules: { readonly gullGuards?: boolean }) => {
+      const sim = createSim(parseLevel(rows), undefined, rules)
+      const gull = sim.enemies.enemies[0]!
+      sim.player.x = gull.x + 2
+      sim.player.y = gull.y + 6
+      stepSim(sim, IDLE)
+      return { deaths: sim.deaths, fall: sim.player.vy, touching: overlaps({ x: sim.player.x, y: sim.player.y, w: 12, h: 14 }, gull) }
+    }
+    const plain = meet({})
+    expect([plain.deaths, plain.touching]).toEqual([0, true])
+    expect(plain.fall).toBeLessThan(1)
+    expect(meet({ gullGuards: true }).deaths).toBe(1)
+  })
+
   it('ends its dive on the ground, drops the lock and flies home without diving again', () => {
     const { field, gull, map } = openAir()
     const home = [gull.x, gull.y]
@@ -265,6 +301,43 @@ describe('Hook-Gull', () => {
       stepEnemies(field, pip, 0, map, [echo])
     }
     expect(gull.lock).toBe(HOOK_GULL_LOCK_F)
+  })
+
+  // The Echo moves first, then the gull, as in the sim's step.
+  it.each([
+    [1.25, 40, 110],
+    [1.25, -40, 110],
+    [-1.25, 40, 110],
+    [-1.25, -40, 110],
+    [2.25, 0, 100],
+    [2.25, -90, 90],
+    [-2.25, 0, 100],
+    [-2.25, 90, 90],
+    [2.25, 0, 70],
+    [-2.25, 0, 70],
+    [1.25, -100, 50],
+    [-1.25, 100, 50],
+  ])('touches the Echo in its dive: speed %f, from %i,%i off the gull', (vx, dx, dy) => {
+    const map = parseLevel([...Array.from({ length: 30 }, () => '.'.repeat(60)), `S${'.'.repeat(58)}F`, '#'.repeat(60)])
+    const field = createEnemyField()
+    const gull = createEnemy('hook-gull', 480, 64)
+    field.enemies.push(gull)
+    const pip = { x: 8, y: 466, w: 12, h: 14 }
+    // Placed so that it stands `dx`, `dy` off the gull when the warning ends.
+    const echo = { x: 488 + dx - 16 - vx * HOOK_GULL_LOCK_F, y: 72 + dy - 2, w: 32, h: 4, vx }
+    let touched = false
+    for (let f = 0; f < HOOK_GULL_LOCK_F + HOOK_GULL_DIVE_F && !touched; f++) {
+      echo.x += echo.vx
+      stepEnemies(field, pip, 0, map, [echo])
+      touched = (gull.dive ?? 0) > 0 && overlaps(gull, echo)
+    }
+    expect(touched).toBe(true)
+  })
+
+  it('has a way out for an Echo it can never catch', () => {
+    expect(hookGullMeetF(100, 0, 3)).toBeCloseTo(40)
+    expect(hookGullMeetF(-100, 0, 2.5)).toBeCloseTo(20)
+    expect(hookGullMeetF(100, 0, 1.25)).toBeCloseTo(80)
   })
 
   it('never dives at Pip alone', () => {
