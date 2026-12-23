@@ -16,7 +16,7 @@ Four forces act on Pip and on a live Echo. Every number is per frame at the fixe
 | Water | floats up `0.5` px/f (30 px/s), gravity suspended | floats up `0.5` px/f |
 | Flowing water | floats up `0.5` px/f as in still water and is pushed `0.5` px/f with the current; standing on an Echo that carries him, nothing | floats up `0.5` px/f; a static Echo drifts `1` px/f with the current, a momentum Echo gains `0.09375` px/f² |
 | Conveyor | carried `1` px/f (60 px/s) while standing on it | carried `1` px/f, lying on it or hanging up to four tiles above it; a momentum Echo gains `1` px/f² |
-| Saw blade | `1` hit on contact while cutting (half of the `90`-frame cycle, so `45` cutting frames) | destroyed on contact while cutting |
+| Saw blade | `1` hit on contact while out; a cycle of `180` frames: out `45`, in `90`, warning `45`; in and warning are harmless | destroyed on contact while out |
 
 **Timed doors.** A timed door is solid while shut and passes Pip while open, on a fixed cycle of
 `240` frames: open for the first `60` frames, shut for the remaining `180`. It carries a per-door
@@ -50,4 +50,5 @@ blocked-spot refusal belong to [[Echo Sky Run Warps Pip Back to the Newest Echo]
 **Why these numbers.** Wind at 0.25 px/f is 15 px/s, a fifth of a walk (75 px/s), so it nudges a
 route rather than replacing one. Water at 0.5 px/f lifts Pip a tile in 32 frames, the pace a flooded
 shaft needs. A conveyor at 1 px/f is four-fifths of a walk, so it can be walked against. A saw blade
-cuts for half its cycle, which is the window a timed crossing has to respect.
+cuts for a quarter of its cycle, so it can be passed for 135 frames (2.25 s), and tells of its cut 0.75 s ahead.
+All blades of a level run on one clock.

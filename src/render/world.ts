@@ -34,7 +34,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection, sawState } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -803,16 +803,6 @@ export function drawBeltPull(ctx: CanvasRenderingContext2D, echo: Echo, state: W
   ctx.globalAlpha = 1
 }
 
-/** How long a saw announces its cut: the lamp is on and the tips of its teeth show. */
-export const SAW_WARN_F = 20
-
-/** What a saw shows on `frame`: out exactly while it cuts (`sawCutting`; every blade of a level runs on one clock). */
-export function sawLook(frame: number): 'out' | 'in' | 'warning' {
-  const t = ((frame % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  if (t < SAW_CUT_F) return 'out'
-  return t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
-}
-
 /**
  * One cell of a saw. Gone in, it is a dark slit and a lamp that is off. Before it cuts, the lamp lights up and
  * the tips of the teeth show. Cutting, the whole blade is out, with a bright edge, turning. A tall saw is a
@@ -822,7 +812,7 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
   const top = cell.floor - TILE
   const cx = cell.x + TILE / 2
   const cy = top + TILE / 2
-  const look = sawLook(state.frames)
+  const look = sawState(state.frames)
   ctx.fillStyle = palette.steelDeep
   ctx.fillRect(cx - 2, top, 4, TILE)
   ctx.fillStyle = palette.outline
@@ -846,8 +836,8 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
     ctx.fillStyle = palette.steelDeep
     ctx.fillRect(cx - 6, cy - 3, 12, 6)
     ctx.fillRect(cx - 4, cy - 5, 8, 10)
-    // Four notches in the rim, one turn in one cycle: no spot of it flickers.
-    const turn = state.juice.reducedMotion ? 0.4 : (state.frames / SAW_PERIOD_F) * Math.PI * 2
+    // Four notches in the rim, half a turn in one cut: no spot of it flickers.
+    const turn = state.juice.reducedMotion ? 0.4 : (state.frames / SAW_CUT_F) * Math.PI
     ctx.fillStyle = palette.outline
     for (let i = 0; i < 4; i++) {
       const at = turn + (i * Math.PI) / 2

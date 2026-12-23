@@ -69,9 +69,13 @@ export const CONVEYOR_ECHO_ACCEL_PX_F2 = 1
 export const CONVEYOR_PULL_PX = 64
 /** A saw blade's contact is one hit, the same as an enemy's. */
 export const SAW_DAMAGE = 1
-/** One blade cycle: cutting for `SAW_CUT_F` frames, retracted for the rest. */
-export const SAW_PERIOD_F = 90
+/**
+ * One blade cycle: out for `SAW_CUT_F` frames, then in, and in the last `SAW_WARN_F` it announces the next cut.
+ * It hurts only while it is out, so it can be passed for three quarters of the cycle.
+ */
+export const SAW_PERIOD_F = 180
 export const SAW_CUT_F = 45
+export const SAW_WARN_F = 45
 /** An updraft lifts an airborne Pip by this much, px/f. */
 export const UPDRAFT_PIP_PX_F = 0.25
 /** An updraft raises every Echo by this much, px/f — also one with its own speed. */
@@ -347,10 +351,19 @@ export function zoneOfKind(box: Box, zones: readonly ForceZone[], kind: ForceKin
   return null
 }
 
-/** True while a blade is in its cutting half of the cycle. */
+/** What a saw does: out it cuts, in and in its warning it is harmless. */
+export type SawState = 'out' | 'in' | 'warning'
+
+/** The state of a saw on `frame`, for the rule and the picture alike. Every blade of a level runs on this one clock. */
+export function sawState(frame: number, phase = 0): SawState {
+  const t = (((frame + phase) % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
+  if (t < SAW_CUT_F) return 'out'
+  return t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
+}
+
+/** True while a blade is out. */
 export function sawCutting(zone: ForceZone, frame: number): boolean {
-  const t = (((frame + zone.phase) % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  return t < SAW_CUT_F
+  return sawState(frame, zone.phase) === 'out'
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   WIND_ECHO_ACCEL_PX_F2,
   WIND_ECHO_DRIFT_PX_F,
   warpLanding,
+  sawState,
 } from './forces.ts'
 
 const STILL: SimInput = {
@@ -219,4 +220,20 @@ if (CASES.length !== 18) {
 
 describe('forces on a live Echo — one case per force × state', () => {
   it.each(CASES)('$name', ({ check }) => check())
+})
+
+describe('the saw’s clock', () => {
+  it('is out for 45 frames, in for 90 and in its warning for 45, and hurts only while it is out', () => {
+    const states = Array.from({ length: 180 }, (_, f) => sawState(f))
+    expect([states.indexOf('in'), states.indexOf('warning'), states.lastIndexOf('out')]).toEqual([45, 135, 44])
+    expect(states.filter((state) => state === 'in')).toHaveLength(90)
+    expect([sawState(180), sawState(-1), sawState(0, 45)]).toEqual(['out', 'warning', 'in'])
+    // Through the real step: an Echo in the blade lives on every frame the clock calls harmless.
+    for (let f = 0; f < 180; f += 1) {
+      const sim = simWithEcho(SAW_LEVEL, { x: 32, y: 16 })
+      sim.frames = f
+      stepSim(sim, STILL)
+      expect(sim.field.echoes.length === 0, `frame ${sim.frames}`).toBe(sawState(sim.frames) === 'out')
+    }
+  })
 })

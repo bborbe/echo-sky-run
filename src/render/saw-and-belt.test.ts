@@ -4,13 +4,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Echo } from '../echo/echo.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
-import { SAW_CUT_F, SAW_PERIOD_F, findForceZones, sawCutting } from '../game/forces.ts'
+import { SAW_CUT_F, SAW_PERIOD_F, SAW_WARN_F, findForceZones, sawCutting, sawState } from '../game/forces.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { Juice } from './juice.ts'
-import { PROP_TILES, SAW_WARN_F, WorldPainter, drawBeltPull, sawLook, type WorldState } from './world.ts'
+import { PROP_TILES, WorldPainter, drawBeltPull, type WorldState } from './world.ts'
 
 const TILE = 16
 /** Two tall saws of three tiles, and a belt each way: seven tiles, and one alone. */
@@ -61,7 +61,7 @@ describe('the saw', () => {
           if (!sim.forceHit) expect(reach(pixels)).toBeLessThan(5)
         }
       }
-      seen.add(sawLook(sim.frames))
+      seen.add(sawState(sim.frames))
     }
     expect([...seen].sort()).toEqual(['in', 'out', 'warning'])
   })
@@ -70,14 +70,13 @@ describe('the saw', () => {
     const saws = findForceZones(MAP).filter((zone) => zone.kind === 'saw-blade')
     expect(saws).toHaveLength(6)
     for (const zone of saws) {
-      for (let f = 0; f < 2 * SAW_PERIOD_F; f++) expect(sawLook(f) === 'out').toBe(sawCutting(zone, f))
+      for (let f = 0; f < 2 * SAW_PERIOD_F; f++) expect(sawState(f) === 'out').toBe(sawCutting(zone, f))
     }
   })
 
-  it('announces the cut for its last twenty frames: the lamp turns orange and the tips show', () => {
+  it('announces the cut for its last 45 frames: the lamp turns orange and the tips show', () => {
     const lamp = (f: number): boolean => paint(SAW_COL, SAW_TOP, f).includes(INK.amber)
     const tips = (f: number): boolean => paint(SAW_COL, SAW_TOP + 1, f).includes(INK.steelPale)
-    expect(SAW_WARN_F).toBe(20)
     for (let f = SAW_CUT_F; f < SAW_PERIOD_F; f++) {
       const warns = f >= SAW_PERIOD_F - SAW_WARN_F
       expect([lamp(f), tips(f)], `frame ${f}`).toEqual([warns, warns])
@@ -85,7 +84,7 @@ describe('the saw', () => {
   })
 
   it('has one lamp, at the top of a tall one', () => {
-    for (const f of [0, 80]) expect([0, 1, 2].map((i) => paint(SAW_COL, SAW_TOP + i, f).includes(INK.amber))).toEqual([true, false, false])
+    for (const f of [0, SAW_PERIOD_F - 10]) expect([0, 1, 2].map((i) => paint(SAW_COL, SAW_TOP + i, f).includes(INK.amber))).toEqual([true, false, false])
   })
 
   it('turns while it cuts, and stands still with reduced motion', () => {

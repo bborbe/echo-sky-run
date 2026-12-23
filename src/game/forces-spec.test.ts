@@ -24,6 +24,7 @@ import {
   SAW_CUT_F,
   SAW_DAMAGE,
   SAW_PERIOD_F,
+  SAW_WARN_F,
   UPDRAFT_ECHO_RISE_PX_F,
   UPDRAFT_PIP_PX_F,
   WATER_ECHO_FLOAT_PX_F,
@@ -125,11 +126,13 @@ describe("the spec's force table matches the engine constants", () => {
     ])
   })
 
-  it('saw blade: damage, cycle, cutting window', () => {
+  it('saw blade: damage, cycle, out, in, warning', () => {
     expect(specValues(specRow('Saw blade'))).toEqual([
       String(SAW_DAMAGE),
       String(SAW_PERIOD_F),
       String(SAW_CUT_F),
+      String(SAW_PERIOD_F - SAW_CUT_F - SAW_WARN_F),
+      String(SAW_WARN_F),
     ])
   })
 
