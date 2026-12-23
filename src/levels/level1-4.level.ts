@@ -1,6 +1,5 @@
-// Level 1-4 "The Red Mill": up through the mill. The last level before the Clockwork Baron, whose second phase
-// is fought between two pistons and from their heads: here he learns what a piston does, how to ride it and when
-// to keep out from under it.
+// Level 1-4 "The Red Mill": up through the mill. The last level before the Clockwork Baron: here he learns
+// what a piston does, how to ride it and when to keep out from under it.
 //
 // What the player sees: a great red windmill beyond the fields, with a golden bell on its balcony. It grows
 // with every step, and the way leads in at its foot. Inside it is cut open like the village of 1-2: three storeys of gearing.

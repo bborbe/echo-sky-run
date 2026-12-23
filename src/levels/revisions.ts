@@ -15,6 +15,8 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '1-3': 2,
   // The Red Mill replaced Piston Works.
   '1-4': 2,
+  // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.
+  '1-B': 2,
 }
 
 /** Separates a level id from its revision in a save key. No level id contains it. */

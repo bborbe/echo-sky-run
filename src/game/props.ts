@@ -285,8 +285,7 @@ export function pistonBoxBefore(p: Prop, frame: number, out: BoxOut): Box {
  * Where a rod stops given the Echo platforms above it: the terrain clearance from load, narrowed by
  * any Echo whose columns overlap the rod. The head's top meets the platform's underside, and an Echo
  * at or below the rest top is not above it, so it cannot pull the rod down. One implementation, used
- * by the level sim (`stepPistonStop`) and by the Baron's phase-2 intro, which teaches the same jam
- * in a hazard-free room.
+ * by the level sim (`stepPistonStop`).
  */
 export function pistonStopUnder(
   p: Prop,

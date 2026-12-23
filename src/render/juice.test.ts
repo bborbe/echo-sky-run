@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { createFistsAutopilot } from '../boss/fists.autopilot.ts'
+import type { FistsField } from '../boss/fists-field.ts'
+import { createSim, stepSim } from '../game/sim.ts'
+import { LEVEL_ROWS as BARON_ROWS } from '../levels/levelBaron.level.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { missingGlyphs } from './art/font.ts'
 import {
   BARON_HIT_STOP_F,
@@ -9,6 +15,7 @@ import {
   HIT_STOP_STOMP_F,
   Juice,
   SHAKE_F,
+  baronHitThisStep,
   SHAKE_PX,
   WALL_SIGN_F,
   type StepFacts,
@@ -355,5 +362,30 @@ describe('wading', () => {
     expect(drops(j)).toBeGreaterThan(3)
     for (let i = 0; i < 40; i++) step(j, facts({ wading: true }))
     expect(drops(j), 'they fall back').toBe(0)
+  })
+})
+
+describe('a boss hit reaches the juice through the real step', () => {
+  it('moves the hit count the shell watches on a landed hit, and leaves it alone on every other step', () => {
+    const sim = createSim(parseLevel(BARON_ROWS), undefined, simRulesFor('1-B'))
+    const field = sim.boss as FistsField
+    field.entranceStep?.(true)
+    const autopilot = createFistsAutopilot(sim, field)
+    let quiet = 0
+    let landed = 0
+    for (let f = 0; f < 2000 && field.state.hitsLanded === 0; f += 1) {
+      const before = field.state.hitsLanded
+      stepSim(sim, autopilot.next())
+      const after = field.state.hitsLanded
+      if (baronHitThisStep(before, after)) landed += 1
+      else quiet += 1
+    }
+    expect(field.state.hitsLanded).toBe(1)
+    expect(landed).toBe(1)
+    expect(quiet).toBeGreaterThan(0)
+    // A step that lands nothing moves no count, so the juice cannot fire on a refusal.
+    const before = field.state.hitsLanded
+    stepSim(sim, autopilot.next())
+    expect(baronHitThisStep(before, field.state.hitsLanded)).toBe(false)
   })
 })

@@ -157,6 +157,18 @@ const PREVIEW_WARP_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'right', x: 20 * 16, end: 'goal' },
 ]
 
+describe('the preview hides the goal of a level whose boss hides it', () => {
+  it('reads hideGoal off the level rules before dropping the boss: 1-B hides it, 2-B and 4-B keep theirs', () => {
+    const runner = makeRunner()
+    for (const [id, hidden] of [['1-B', true], ['2-B', false], ['4-B', false]] as const) {
+      runner.focus(level(id))
+      expect(runner.current()?.hideGoal, id).toBe(hidden)
+      // The preview still runs with no boss in it.
+      expect(runner.current()?.sim.boss, id).toBeNull()
+    }
+  })
+})
+
 describe('the live preview holds the Echo key on a warp level', () => {
   it.each(['route', 'plan'])('warps back to the Echo through its %s driver', (mode) => {
     const base = level('1-4')
