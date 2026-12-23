@@ -11,6 +11,7 @@ import {
   clearOutcome,
   isLastLevelOfWorld,
   levelSet,
+  newestOpenTileIndex,
   testTileGroups,
   tileIndexFor,
   tileItems,
@@ -265,5 +266,28 @@ describe('the test-only tile rows', () => {
     expect(testTileGroups(1).map((group) => group.set)).toEqual(['WORLD 5'])
     // Only two rows exist to add; asking for more does not invent a third.
     expect(testTileGroups(5).length).toBe(2)
+  })
+})
+
+describe('where the tile list opens', () => {
+  const ITEMS = [
+    { id: 'level' as const, label: '1-1', level: '1-1' },
+    { id: 'level' as const, label: '1-2', level: '1-2' },
+    { id: 'level' as const, label: '2-1', level: '2-1' },
+    { id: 'level' as const, label: '3-1', level: '3-1' },
+  ]
+
+  it('opens on the first tile for a fresh save, an old save without a list, or no match', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1'])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, undefined)).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, [])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, ['1-S', 'unlisted', 'nope'])).toBe(0)
+    expect(newestOpenTileIndex([], ['1-1'])).toBe(0)
+  })
+
+  it('opens on the newest open level that has a tile, skipping entries without one', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '1-2', '3-1'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '2-1', '3-1', '1-S'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['3-1', '1-2'])).toBe(1)
   })
 })

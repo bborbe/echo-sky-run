@@ -43,7 +43,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
-import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -340,9 +340,13 @@ function tileScreenRows() {
   return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
 }
 
-/** The tile screen's selected row for a level: its map node, or its catalogue tile. */
+/**
+ * The tile screen's selected row for a level: its map node, or its catalogue tile. With no focused
+ * level yet — a fresh page load — the catalogue opens on the newest open level the save names, else
+ * the first tile.
+ */
 function tileScreenIndexFor(level: string | null): number {
-  if (!mapMode) return tileIndexFor(tilesNow(), level)
+  if (!mapMode) return level === null ? newestOpenTileIndex(tilesNow(), save.unlockedLevels) : tileIndexFor(tilesNow(), level)
   const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
   return i >= 0 ? i : 0
 }
@@ -367,6 +371,10 @@ function focusedTileVisible(): boolean {
 
 /** The level the tile view starts, kept so leaving a run returns to the same tile. */
 let focusedLevel: string | null = null
+// The list opens where the player is: with no focused level yet, the newest open tile (else the
+// first), scrolled into view so its live preview plays.
+selected = tileScreenIndexFor(focusedLevel)
+followTileSelection()
 /**
  * The level the level screen is running, and its parsed map. A test room (`?level=test-<name>`)
  * resolves to its own rows here, so it plays exactly like a shipped level without ever being one.
@@ -1933,7 +1941,7 @@ interface EchoSkyRunTestApi {
   previewPipBox(): { x: number; y: number; w: number; h: number } | null
   /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
   scrollSigns(): {
-    up: { x: number; y: number; w: number; h: number } | null
+    up: readonly { x: number; y: number; w: number; h: number }[]
     down: { x: number; y: number; w: number; h: number } | null
     title: { x: number; y: number; w: number; h: number }
     hint: { x: number; y: number; w: number; h: number }

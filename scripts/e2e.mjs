@@ -604,6 +604,10 @@ try {
   await lookPage.goto(URL, { waitUntil: 'load' })
   await lookPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await lookPage.evaluate(() => window.__echoSkyRun.hideControls())
+  // The list opens on the newest open level (1-2 here); start the walk at the first tile so every
+  // tile is still selected once, in order.
+  await lookPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await lookPage.waitForFunction(() => window.__echoSkyRun.menu().index === 0, null, { timeout: 10000 })
   const look = []
   const lookCount = await lookPage.evaluate(() => window.__echoSkyRun.menu().items.length)
   for (let index = 0; index < lookCount; index++) {
@@ -929,18 +933,19 @@ try {
         return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
       }
       const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
-      const tiles = api.tileBoxes()
+      const tiles = api.menuRows().rows.filter((row) => row.h > 0)
       const signs = []
-      for (const [name, box] of [['up', up], ['down', down]]) {
-        if (box === null) continue
+      const boxes = [...up.map((box) => ['up', box]), ...(down === null ? [] : [['down', down]])]
+      for (const [name, box] of boxes) {
         let minGap = Math.min(gap(box, title), gap(box, hint))
         for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
-        signs.push({ name, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
+        signs.push({ name, x: box.x, y: box.y, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
       }
-      return { up: up !== null, down: down !== null, signs, echo: api.palette.echoFill }
+      return { up: up.length, down: down !== null, signs, echo: api.palette.echoFill }
     })
   const signsClear = (report) =>
     report.signs.length > 0 &&
+    (report.up === 0 || report.up === 2) &&
     report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
 
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
@@ -975,7 +980,7 @@ try {
   )
   const sixTopSigns = await signReport(sixPage)
   check(
-    sixTopSigns.up === false && sixTopSigns.down === true && signsClear(sixTopSigns),
+    sixTopSigns.up === 0 && sixTopSigns.down === true && signsClear(sixTopSigns),
     'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
     JSON.stringify(sixTopSigns),
   )
@@ -1009,7 +1014,7 @@ try {
       sixAtEnd.scroll.selectedVisible &&
       sixAtEnd.row.h === 26 &&
       sixAtEnd.lines.join() === '▲' &&
-      sixEndSigns.up === true &&
+      sixEndSigns.up === 2 &&
       sixEndSigns.down === false &&
       signsClear(sixEndSigns) &&
       sixAtEnd.run.activeRuns === 1 &&
@@ -1073,7 +1078,7 @@ try {
       !wheelAtEnd.scroll.selectedVisible &&
       wheelAtEnd.run.activeRuns === 0 &&
       wheelAtEnd.lines.join() === '▲' &&
-      wheelSigns.up === true &&
+      wheelSigns.up === 2 &&
       wheelSigns.down === false &&
       signsClear(wheelSigns) &&
       wheelAtEnd.pageScroll === 0,
@@ -1176,13 +1181,62 @@ try {
       fourWheel.pageScroll === 0 &&
       fourWheel.lines.join() === '▲' &&
       signsClear(fourTopSigns) &&
+      fourTopSigns.up === 2 &&
+      fourTopSigns.down === false &&
       signsClear(fourTopSignsAfter) &&
-      fourTopSignsAfter.up === false &&
+      fourTopSignsAfter.up === 0 &&
       fourTopSignsAfter.down === true,
     'four rows: three are shown at once, the wheel scrolls the fourth into view without scrolling the page, and clear signs mark both ends',
     JSON.stringify({ fourAtTop, fourWheel, fourTopSigns, fourTopSignsAfter }),
   )
   await fourPage.close()
+
+  // Where the list opens: a fresh save on 1-1; a save with several levels open on the newest one,
+  // scrolled into view with its preview running; an old save without the list on the first tile.
+  const freshWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await freshWhere.goto(URL, { waitUntil: 'load' })
+  await freshWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const freshAt = await freshWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await freshWhere.close()
+  const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await newestWhere.addInitScript(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1'] })),
+  )
+  await newestWhere.goto(URL, { waitUntil: 'load' })
+  await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await newestWhere.waitForFunction(() => window.__echoSkyRun.previewRun().level === '3-1' && window.__echoSkyRun.previewRun().frames > 0, null, { timeout: 10000 })
+  const newestAt = await newestWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  await newestWhere.close()
+  const oldWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await oldWhere.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ bestSeconds: null })))
+  await oldWhere.goto(URL, { waitUntil: 'load' })
+  await oldWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const oldAt = await oldWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await oldWhere.close()
+  check(
+    freshAt.item === '1-1' && oldAt.item === '1-1' && oldAt.scroll.offset === 0,
+    'the list opens on 1-1 for a fresh save and on the first tile for an old save without a list',
+    JSON.stringify({ freshAt, oldAt }),
+  )
+  check(
+    newestAt.item === '3-1' &&
+      newestAt.scroll.selectedRow === 2 &&
+      newestAt.scroll.selectedVisible &&
+      newestAt.run.activeRuns === 1 &&
+      newestAt.run.frames > 0,
+    'the list opens on the newest open level, its row in view with its live preview running',
+    JSON.stringify(newestAt),
+  )
 
   // The list never covers Pip in the preview, with four rows and with six: each preview level the
   // menu shows plays for 5 s (300 frames driven deterministically) and on every frame Pip's box in

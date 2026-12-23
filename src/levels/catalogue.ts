@@ -347,3 +347,20 @@ export function tileIndexFor(items: readonly MenuItem[], levelId: string | null)
   return index < 0 ? 0 : index
 }
 
+/**
+ * Where the tile list opens when the player has no focused level yet: the newest open level that has
+ * a tile, taken as the last entry of the save's `unlockedLevels` that matches one. An old save with
+ * no list, or a list whose entries are all secret, unlisted or unknown, opens on the first tile.
+ */
+export function newestOpenTileIndex(
+  items: readonly MenuItem[],
+  unlockedLevels: readonly string[] | undefined,
+): number {
+  if (unlockedLevels === undefined) return 0
+  for (let i = unlockedLevels.length - 1; i >= 0; i--) {
+    const index = items.findIndex((item) => item.level === unlockedLevels[i])
+    if (index >= 0) return index
+  }
+  return 0
+}
+

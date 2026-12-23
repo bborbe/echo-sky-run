@@ -193,6 +193,8 @@ const SCROLL_SIGN_H = 5
 /** Free pixels kept between a scroll sign and the nearest tile or text. */
 const SCROLL_SIGN_GAP = 3
 const SCROLL_SIGN_ROWS: readonly string[] = ['...#...', '..###..', '.#####.', '#######', '#######']
+/** The tile hint's bottom padding inside the box: 4 px, leaving room for the lower scroll sign. */
+const TILE_HINT_PAD_BOTTOM = 4
 /** A tile scrolled out of view: zero height, so the mouse can never hit it. */
 const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
 
@@ -506,13 +508,13 @@ export class Renderer {
 
   /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
   scrollSigns(): {
-    up: { x: number; y: number; w: number; h: number } | null
+    up: readonly { x: number; y: number; w: number; h: number }[]
     down: { x: number; y: number; w: number; h: number } | null
     title: { x: number; y: number; w: number; h: number }
     hint: { x: number; y: number; w: number; h: number }
   } {
     return {
-      up: this.signUpOn ? { ...this.signUpBox } : null,
+      up: this.signUpOn ? [{ ...this.signUpLeftBox }, { ...this.signUpRightBox }] : [],
       down: this.signDownOn ? { ...this.signDownBox } : null,
       title: { ...this.signTitleBox },
       hint: { ...this.signHintBox },
@@ -586,7 +588,8 @@ export class Renderer {
   private readonly previewPip = { x: 0, y: 0, w: 0, h: 0 }
   private previewPipLive = false
   /** The tile view's scroll signs and the title and hint boxes, for the browser check's clearance. */
-  private readonly signUpBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
+  private readonly signUpLeftBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
+  private readonly signUpRightBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
   private readonly signDownBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
   private readonly signTitleBox = { x: 0, y: 0, w: 0, h: 0 }
   private readonly signHintBox = { x: 0, y: 0, w: 0, h: 0 }
@@ -778,7 +781,9 @@ export class Renderer {
     // The rows scroll between the heading and the footer hint. The clip keeps a tall catalogue from
     // spilling past the panel; the shell keeps the selected row in view when focus moves.
     const rowsTop = y + PANEL_PAD_TOP + 10 + 4
-    const hintY = y + h - PANEL_PAD_BOTTOM - 7
+    // The hint sits four pixels above the box's inner bottom, leaving eleven pixels between the rows
+    // and the hint for the lower scroll sign (five tall, three free above and below).
+    const hintY = y + h - 2 - TILE_HINT_PAD_BOTTOM - GLYPH_H
     const viewport = tileViewportHeight(groups.length)
     const maxOffset = Math.max(0, groups.length * TILE_ROW_PITCH - viewport)
     const offset = Math.max(0, Math.min(view.tileScroll ?? 0, maxOffset))
@@ -796,16 +801,25 @@ export class Renderer {
     ctx.clip()
     let cy = rowsTop - offset
     let index = 0
+    let topHeadingWidth = -1
+    let topHeadingY = 0
+    let lastTileBottom = rowsTop
     for (const group of groups) {
       const rowTop = cy
       const rowBottom = cy + TILE_ROW_PITCH
       if (rowBottom > rowsTop && rowTop < viewBottom) {
+        if (topHeadingWidth < 0 && rowTop >= rowsTop) {
+          topHeadingWidth = textWidth(group.set)
+          topHeadingY = rowTop
+        }
         this.centred(group.set, cx, rowTop, 'echo')
         const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP
         let tx = Math.round(cx - rowWidth / 2)
         const tileTop = rowTop + SET_HEADING_H
         const tileBottom = tileTop + TILE_H
         const tileVisible = tileBottom > rowsTop && tileTop < viewBottom
+        const visibleTileBottom = Math.min(tileBottom, viewBottom)
+        if (tileVisible && visibleTileBottom > lastTileBottom) lastTileBottom = visibleTileBottom
         for (const item of group.items) {
           if (tileVisible) {
             this.tile(item, index === view.index, tx, tileTop)
@@ -829,21 +843,27 @@ export class Renderer {
     }
     ctx.restore()
 
-    // The scroll signs sit at the right edge of the list, clear of every tile and of the title and
-    // hint: larger echo-blue triangles, so a glance reads more rows above or below. No blinking.
+    // The scroll signs are larger echo-blue triangles in the middle of the list: the upper pair
+    // flanks the first visible world name ("▲ WORLD 3 ▲"), the lower one is centred between the last
+    // visible row and the hint line. Each keeps three pixels clear of text and tiles. No blinking.
     if (maxOffset > 0) {
-      const tileRight = Math.round(cx + rowW / 2)
-      const signX = Math.min(tileRight + SCROLL_SIGN_GAP, x + w - 2 - SCROLL_SIGN_W)
-      if (offset > 0) {
-        const signY = rowsTop + SCROLL_SIGN_GAP
-        this.scrollSign(signX, signY, false)
-        this.signUpBox.x = signX
-        this.signUpBox.y = signY
+      if (offset > 0 && topHeadingWidth >= 0) {
+        const headingX = Math.round(cx - topHeadingWidth / 2)
+        const signY = topHeadingY + Math.round((GLYPH_H - SCROLL_SIGN_H) / 2)
+        const leftX = headingX - SCROLL_SIGN_GAP - SCROLL_SIGN_W
+        const rightX = headingX + topHeadingWidth + SCROLL_SIGN_GAP
+        this.scrollSign(leftX, signY, false)
+        this.scrollSign(rightX, signY, false)
+        this.signUpLeftBox.x = leftX
+        this.signUpLeftBox.y = signY
+        this.signUpRightBox.x = rightX
+        this.signUpRightBox.y = signY
         this.signUpOn = true
         this.overlayLines.push(SCROLL_UP_SIGN)
       }
       if (offset < maxOffset) {
-        const signY = rowsTop + viewport - SCROLL_SIGN_H - SCROLL_SIGN_GAP
+        const signY = Math.round((lastTileBottom + hintY - SCROLL_SIGN_H) / 2)
+        const signX = Math.round(cx - SCROLL_SIGN_W / 2)
         this.scrollSign(signX, signY, true)
         this.signDownBox.x = signX
         this.signDownBox.y = signY
