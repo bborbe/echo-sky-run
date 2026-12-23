@@ -15,7 +15,7 @@ import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
-import { timesKey } from '../src/levels/revisions.ts'
+import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -734,7 +734,7 @@ try {
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
   const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
-  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '2-B'] })))
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1'] })))
   await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
   await mousePage.goto(URL, { waitUntil: 'load' })
   await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -745,6 +745,9 @@ try {
       const api = window.__echoSkyRun
       return { screen: api.screen(), index: api.menu()?.index ?? -1, item: api.menu()?.items[api.menu().index] ?? null, level: api.debug().fields.level }
     })
+  await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const tileHeights = await mousePage.evaluate(() => window.__echoSkyRun.menuRows().rows.map((row) => row?.h ?? 0))
+  check(new Set(tileHeights).size === 1 && tileHeights[0] > 0, 'every level of the list is in view as a whole, without scrolling', JSON.stringify(tileHeights))
   /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
   const rowPoint = async (screen, label) => {
     await mousePage.waitForFunction((name) => window.__echoSkyRun.screen() === name && window.__echoSkyRun.menuRows().screen === name, screen, { timeout: 10000 })
@@ -805,7 +808,7 @@ try {
   // Pressed on one level, let go on another: that is no click on either.
   const from = await rowPoint('tiles', '1-1')
   const to = await rowPoint('tiles', '1-2')
-  const tileUnder = await rowPoint('tiles', '2-B')
+  const tileUnder = await rowPoint('tiles', '3-1')
   await mousePage.mouse.move(from.x, from.y)
   await mousePage.mouse.down()
   await mousePage.mouse.move(to.x, to.y)
@@ -850,8 +853,8 @@ try {
     JSON.stringify({ overSettings, overResume, resumed }),
   )
 
-  // QUIT lies partly over 2-B in the level selection it opens. A double click where the two overlap must not
-  // start 2-B. With 2-4 and World 3 in the grid they share a part of their width and of their height.
+  // QUIT lies partly over 3-1 in the level selection it opens. A double click where the two overlap must not
+  // start 3-1.
   await mousePage.keyboard.press('KeyP')
   const quitRow = await rowPoint('pause', 'QUIT')
   const quitAt = {
@@ -869,7 +872,7 @@ try {
   await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
   const under = await menuNow()
   check(
-    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '2-B',
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '3-1',
     'a double click on QUIT opens the level selection and not the level under the mouse',
     JSON.stringify({ overQuit, quitTwice, under }),
   )
@@ -1402,8 +1405,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1481,8 +1484,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2930,7 +2933,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['test-4-1', 'world-4'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3350,46 +3353,37 @@ try {
     'confirming the unlocked 1-S node starts the secret level from the map',
   )
 
-  // ---- Relic Coins: a coin collected in 4-1 is counted in the save after the finish ----------
-  // 4-1 hides its three coins on the low ride line the no-sprint casual route rides, so the
-  // autopilot plays the level the way the toolkit's casual route does: no sprint, the Echo placed
-  // at col 38. The coins reach the save only through the shell's completion write, so reading
-  // them back off the real key after the flag proves the run-to-save handoff.
+  // ---- level 4-1 on its own route, and its Relic Coin in the save after the finish ----------
+  // World 4's first level. Its careful route takes the coin on the slab. The
+  // coins reach the save only through the shell's completion write, so reading them back off the real key after
+  // the flag proves the run-to-save handoff. The save also holds what a player of Gale Crossing left there, the
+  // level that had the id before: its three coins stay his, and are not counted for this one.
   await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
   await page.goto(`${URL}?level=4-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('echo-sky-run.v1'))
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ ...save, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } }))
+  })
+  await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const relicRun = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
-    const ECHO_XS = [38 * 16]
-    let placement = 0
-    let echoUsed = false
-    let coins = 0
-    for (let i = 0; i < 4000; i++) {
-      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
-      const d = game.autopilot(echoAt, echoUsed)
-      if (d.echoReason === 'spot' && echoAt !== null) {
-        placement += 1
-        echoUsed = placement >= ECHO_XS.length
-      } else {
-        echoUsed = d.echoUsed
-      }
-      const next = game.step({
-        left: d.left,
-        right: d.right,
-        jump: d.jump,
-        jumpPressed: d.jumpPressed,
-        sprint: false,
-        echoPressed: d.echoPressed,
-      })
-      coins = next.relics
-      if (next.goalReached) return { won: true, frames: i + 1, coins, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins, x: next.x }
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, coins: next.relics, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins: next.relics, x: next.x }
     }
-    return { won: false, timedOut: true, coins }
+    return { won: false, timedOut: true, steps: inputs.length }
   })
-  check(relicRun.won, 'level 4-1 is cleared in the browser', JSON.stringify(relicRun))
-  check(relicRun.coins >= 1, 'the 4-1 run collects at least one Relic Coin', JSON.stringify(relicRun))
+  check(relicRun.won && relicRun.echoesPlaced === 6, 'level 4-1 is cleared in the browser on six Echoes', JSON.stringify(relicRun))
+  check(relicRun.coins === 1, 'the 4-1 run collects the Relic Coin on the slab', JSON.stringify(relicRun))
   // The tally records the run from the frame loop, so give it a frame to see goalReached.
   await page.waitForTimeout(200)
   const relicStored = await page.evaluate(() => {
@@ -3397,9 +3391,20 @@ try {
     return raw ? JSON.parse(raw) : null
   })
   check(
-    relicStored?.relics?.['4-1'] === relicRun.coins,
-    'the coins collected in 4-1 are written to save.relics after the finish',
+    relicStored?.relics?.[relicsKey('4-1')] === relicRun.coins && relicStored?.relics?.['4-1'] === 3,
+    'the coins collected in 4-1 are written to save.relics after the finish, beside the old level’s',
     JSON.stringify({ coins: relicRun.coins, relics: relicStored?.relics }),
+  )
+  check(
+    relicStored?.bestTimes?.[timesKey('4-1')] > 40 && relicStored?.bestTimes?.['4-1'] === 7.1,
+    'the time of 4-1 is a first best time, not measured against the old level’s',
+    JSON.stringify(relicStored?.bestTimes),
+  )
+  const after41 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
+  check(
+    after41.screen === 'results' && !after41.items?.includes('CONTINUE'),
+    '4-1 ends on its results, not on the ending, and offers no level that is not built',
+    JSON.stringify(after41),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
@@ -4369,7 +4374,7 @@ try {
   }
   const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
   const beforeBaron = await openLevels(TO_BARON)
-  check(!beforeBaron.includes('2-1') && !beforeBaron.includes('3-1') && beforeBaron.includes('1-B'), 'World 2 and World 3 are shut before the Baron falls', JSON.stringify(beforeBaron))
+  check(!beforeBaron.includes('2-1') && !beforeBaron.includes('3-1') && !beforeBaron.includes('4-1') && beforeBaron.includes('1-B'), 'Worlds 2, 3 and 4 are shut before the Baron falls', JSON.stringify(beforeBaron))
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(async () => {
@@ -4379,11 +4384,14 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1'), 'beating the Baron opens 2-1 and not World 3, and a reload keeps it', JSON.stringify(afterBaron))
+  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and 4-1 and not World 3, and a reload keeps them', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 and 4-1 open', JSON.stringify(oldWinner))
   const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
-  check(skipper.includes('2-1') && !skipper.includes('3-1'), 'a save in which the Baron was skipped finds 2-1 open', JSON.stringify(skipper))
+  check(skipper.includes('2-1') && !skipper.includes('3-1') && skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 and 4-1 open', JSON.stringify(skipper))
+  // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
+  const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
+  check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))
   // 2-2 finished before 2-3 existed: 2-3 is open on load, and only 2-3.
   const before23 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '2-2'], bestTimes: { '2-2': 70 }, baronDefeated: true })
   check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))

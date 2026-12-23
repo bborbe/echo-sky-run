@@ -18,9 +18,13 @@ export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4', LEVEL
 /** World 3's path, in play order — Prism Hollow's four levels. */
 export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4']
 
+/** World 4's path, in play order — Tempest Works' four levels. */
+export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4']
+
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {
   'WORLD 1': WORLD1_PATH,
   'WORLD 2': WORLD2_PATH,
   'WORLD 3': WORLD3_PATH,
+  'WORLD 4': WORLD4_PATH,
 }

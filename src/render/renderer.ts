@@ -712,7 +712,8 @@ export class Renderer {
     const rowHeights = groups.map(() => SET_HEADING_H + TILE_ROW_H)
     const naturalH =
       PANEL_PAD_TOP + 10 + 4 + rowHeights.reduce((sum, n) => sum + n, 0) + 8 + 7 + PANEL_PAD_BOTTOM
-    const h = Math.min(VIEW_H - 16, naturalH)
+    // Four worlds just fit with two pixels of air at the edges; one more and the rows scroll.
+    const h = Math.min(VIEW_H - 4, naturalH)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
     this.panel(x, y, w, h, TILES_BOX_ALPHA)

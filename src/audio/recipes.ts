@@ -111,6 +111,13 @@ export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
  */
 export const CLOCK_EVENTS = ['clock-tick', 'clock-last', 'door-shut', 'bat-crash', 'slab-turn'] as const
 
+/**
+ * 3-3's creatures and gates, in a room whose kit asks for them (`PrismKit`): a Mirror-Slime's warning, leap and
+ * landing, a plate going down and coming up, and the gate it holds opening and shutting. The plate's low note and
+ * the opening gate's chord above it are one sound when they come together.
+ */
+export const REFLECTION_EVENTS = ['slime-warn', 'slime-leap', 'slime-land', 'plate-down', 'plate-up', 'gate-open', 'gate-shut'] as const
+
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
@@ -126,6 +133,7 @@ export type SoundEvent =
   | (typeof WORLD3_EVENTS)[number]
   | (typeof SEED_EVENTS)[number]
   | (typeof CLOCK_EVENTS)[number]
+  | (typeof REFLECTION_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -206,6 +214,13 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'door-shut': 'door-shut',
   'bat-crash': 'bat-crash',
   'slab-turn': 'slab-turn',
+  'slime-warn': 'slime-warn',
+  'slime-leap': 'slime-leap',
+  'slime-land': 'slime-land',
+  'plate-down': 'plate-down',
+  'plate-up': 'plate-up',
+  'gate-open': 'gate-open',
+  'gate-shut': 'gate-shut',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -453,6 +468,46 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0, dur: 0.34, freq: 78, freqEnd: 40, gain: 0.5, attack: 0.003, decay: 0.34, sustain: 0 },
     { wave: 'noise', at: 0.03, dur: 0.36, freq: 0, gain: 0.2, attack: 0.05, decay: 0.3, sustain: 0, lowpass: 520, seed: 89 },
     { wave: 'square', at: 0, dur: 0.03, freq: 260, freqEnd: 180, gain: 0.14, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 1500 },
+  ],
+  // A slime about to leap: a wet wobble that climbs, for as long as it crouches.
+  'slime-warn': [
+    { wave: 'triangle', at: 0, dur: 0.46, freq: 190, freqEnd: 520, gain: 0.4, attack: 0.03, decay: 0.1, sustain: 0.8, release: 0.08, vibratoRate: 15, vibratoDepth: 2.4 },
+    { wave: 'sine', at: 0.1, dur: 0.34, freq: 95, freqEnd: 240, gain: 0.26, attack: 0.05, sustain: 0.7, release: 0.08 },
+  ],
+  // Off it goes: a rubbery twang and the air after it.
+  'slime-leap': [
+    { wave: 'triangle', at: 0, dur: 0.22, freq: 300, freqEnd: 940, gain: 0.42, attack: 0.002, decay: 0.2, sustain: 0.1, release: 0.05 },
+    { wave: 'noise', at: 0.02, dur: 0.28, freq: 900, freqEnd: 3200, gain: 0.16, attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.05, lowpass: 5200, seed: 211 },
+  ],
+  // Down again: a soft heavy slap that gives way.
+  'slime-land': [
+    { wave: 'sine', at: 0, dur: 0.2, freq: 210, freqEnd: 62, gain: 0.55, attack: 0.002, decay: 0.2, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.1, freq: 0, gain: 0.3, attack: 0.002, decay: 0.1, sustain: 0, lowpass: 1300, seed: 223 },
+    { wave: 'triangle', at: 0.06, dur: 0.14, freq: 150, freqEnd: 330, gain: 0.18, attack: 0.02, decay: 0.12, sustain: 0 },
+  ],
+  // A plate goes down: a steel catch, and a low G that stays a moment.
+  'plate-down': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 520, freqEnd: 300, gain: 0.22, duty: 0.3, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 3000 },
+    { wave: 'sine', at: 0.01, dur: 0.5, freq: hz(55), gain: 0.42, attack: 0.004, decay: 0.5, sustain: 0 },
+    { wave: 'triangle', at: 0.01, dur: 0.3, freq: hz(67), gain: 0.14, attack: 0.004, decay: 0.3, sustain: 0 },
+  ],
+  // It comes up: the catch again, lighter, and its spring.
+  'plate-up': [
+    { wave: 'square', at: 0, dur: 0.025, freq: 760, freqEnd: 980, gain: 0.2, duty: 0.3, attack: 0.001, decay: 0.025, sustain: 0, lowpass: 4200 },
+    { wave: 'triangle', at: 0.015, dur: 0.12, freq: 240, freqEnd: 420, gain: 0.28, attack: 0.003, decay: 0.12, sustain: 0 },
+  ],
+  // The gate it holds slides open: B and D over the plate's G, a chord with the light in it.
+  'gate-open': [
+    { wave: 'noise', at: 0, dur: 0.12, freq: 1400, freqEnd: 3600, gain: 0.16, attack: 0.02, decay: 0.1, sustain: 0, lowpass: 6000, seed: 227 },
+    { wave: 'sine', at: 0.03, dur: 0.6, freq: hz(83), gain: 0.26, attack: 0.004, decay: 0.6, sustain: 0 },
+    { wave: 'sine', at: 0.09, dur: 0.56, freq: hz(86), gain: 0.24, attack: 0.004, decay: 0.56, sustain: 0 },
+    { wave: 'sine', at: 0.15, dur: 0.5, freq: hz(91), gain: 0.18, attack: 0.004, decay: 0.5, sustain: 0 },
+  ],
+  // It falls shut: two steel leaves and the frame round them, duller than the brass ones.
+  'gate-shut': [
+    { wave: 'square', at: 0, dur: 0.1, freq: 210, freqEnd: 120, gain: 0.3, duty: 0.45, attack: 0.001, decay: 0.1, sustain: 0, lowpass: 1100 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: 92, freqEnd: 50, gain: 0.48, attack: 0.002, decay: 0.3, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.24, attack: 0.001, decay: 0.06, sustain: 0, lowpass: 2200, seed: 229 },
   ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
@@ -862,6 +917,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...WORLD3_EVENTS,
   ...SEED_EVENTS,
   ...CLOCK_EVENTS,
+  ...REFLECTION_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,

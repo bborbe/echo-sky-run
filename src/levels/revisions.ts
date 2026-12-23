@@ -19,6 +19,17 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '1-B': 2,
   // The ferry replaced the old Ferrier fight: its times are not comparable.
   '2-B': 2,
+  // Updraft replaced Gale Crossing.
+  '4-1': 2,
+}
+
+/**
+ * The levels whose Relic Coins were counted on an older layout too, and the revision the count starts anew
+ * with. World 1's levels are not here: their coins came with the layouts they have today.
+ */
+export const RELIC_REVISIONS: Readonly<Record<string, number>> = {
+  // Gale Crossing had three coins of its own.
+  '4-1': 2,
 }
 
 /** Separates a level id from its revision in a save key. No level id contains it. */
@@ -26,7 +37,16 @@ const REVISION_MARK = '@'
 
 /** The save key a level's times are stored under today: `1-S` on its first layout, `1-1@2` after. */
 export function timesKey(id: string): string {
-  const revision = LEVEL_REVISIONS[id] ?? 1
+  return revisedKey(id, LEVEL_REVISIONS)
+}
+
+/** The save key a level's Relic Coins are counted under today. */
+export function relicsKey(id: string): string {
+  return revisedKey(id, RELIC_REVISIONS)
+}
+
+function revisedKey(id: string, revisions: Readonly<Record<string, number>>): string {
+  const revision = revisions[id] ?? 1
   return revision > 1 ? `${id}${REVISION_MARK}${revision}` : id
 }
 
