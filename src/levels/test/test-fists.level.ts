@@ -1,6 +1,7 @@
-// Test room "FISTS": round 1 of the new Clockwork Baron, in the arena of levelBaron.level.ts without
-// the two pistons. The round is finished: rules in src/boss/fists.ts, its entrance, pictures and ending
-// in fists-field.ts, and the hint that teaches the first hit in fists-hint.ts.
+// Test room "FISTS": the three rounds of the new Clockwork Baron, in the arena of levelBaron.level.ts
+// without the two pistons. Rules in src/boss/fists.ts (round 1 the slam, round 2 the clap, round 3
+// the charge), its entrance, pictures and ending in fists-field.ts, and round 1's hint that teaches
+// the first hit in fists-hint.ts. `?phase=2` and `?phase=3` start in those rounds (setPhase).
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint.
 //
@@ -51,7 +52,7 @@ function buildRows(): readonly string[] {
   // The checkpoint before the arena, then the spawn at the room's mouth.
   put(grid, LEVEL_FISTS_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
   put(grid, LEVEL_FISTS_SPAWN_COL, FLOOR_ROW - 1, 'S')
-  // `createSim` needs a goal tile; FISTS seals it, the fight ends on the second hit.
+  // `createSim` needs a goal tile; FISTS seals it, the fight ends on the sixth hit.
   put(grid, LEVEL_FISTS_GOAL_COL, 0, 'F')
 
   return grid.map((row) => row.join(''))

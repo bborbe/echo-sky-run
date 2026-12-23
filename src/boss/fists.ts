@@ -301,6 +301,10 @@ export interface FistsState {
   seenEcho: BossEchoRef | null
   /** Round 3: the charge direction, -1 left, +1 right, 0 standing. */
   chargeDir: -1 | 0 | 1
+  /** Round 3: the frame he crashes into an Echo is still his charge box, harmful for that frame. */
+  crashHarm: boolean
+  /** Frames left in which a fresh Echo is not noticed (the 120 after the change between rounds). */
+  echoHold: number
 }
 
 /** The Echo box as the rules hold it: an object reference, never copied. */
@@ -345,6 +349,8 @@ export function createFistsState(): FistsState {
     staleEcho: null,
     seenEcho: null,
     chargeDir: 0,
+    crashHarm: false,
+    echoHold: 0,
   }
 }
 
@@ -431,7 +437,9 @@ export function advanceFists(state: FistsState): void {
   if (state.round !== 1) {
     state.cycleFrameNow = -1
     state.stageFrame += 1
+    state.crashHarm = false
     if (state.roundRest > 0) state.roundRest -= 1
+    if (state.echoHold > 0) state.echoHold -= 1
     return
   }
   // The dashed Echo's clock runs only while the lamp is lit, and restarts on every hit.
@@ -595,7 +603,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
   // A fresh Echo is noticed once: he turns from whatever he was doing (unless it is an opening or
   // the change between rounds, where nothing may attack yet) and goes for it, 75 frames announced.
   if (newest !== state.seenEcho) {
-    if (newest !== null && !opening && !between && state.roundRest === 0) {
+    if (newest !== null && !opening && !between && state.echoHold === 0) {
       if (state.round === 2) startClapAtEcho(state, newest)
       else startChargeAtEcho(state, newest)
     } else if (newest === null && !opening && !between) {
@@ -608,6 +616,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
         state.stage = state.round === 2 ? 'cover' : 'ready'
         state.stageFrame = 0
         state.roundRest = FISTS_ROUND_CHANGE_REST_F
+        state.echoHold = FISTS_ROUND_CHANGE_REST_F
       }
       break
     case 'cover':
@@ -635,6 +644,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
           Math.abs(echoMiddleX(target) - state.targetX) <= 1
         if (caught && target !== null) {
           removeEcho(echoes, target)
+          state.seenEcho = newestFreshEcho(state, echoes)
           state.echoCaught = target
           state.stuckSide = state.targetSide
         } else {
@@ -705,12 +715,15 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       }
       for (let i = staleIndex + 1; i < echoes.length; i += 1) {
         const e = echoes[i]
-        if (boxX < e.x + e.w && boxR > e.x) {
+        const middle = echoMiddleX(e)
+        if (boxX <= middle && middle <= boxR) {
           removeEcho(echoes, e)
+          state.seenEcho = newestFreshEcho(state, echoes)
           state.echoCaught = e
           state.targetEcho = null
           state.stage = 'lying'
           state.stageFrame = 0
+          state.crashHarm = true
           break
         }
       }
@@ -797,6 +810,8 @@ function enterBetween(state: FistsState, nextRound: FistsRound): void {
   state.seenEcho = null
   state.bossX = FISTS_CENTER_X
   state.chargeDir = 0
+  state.crashHarm = false
+  state.echoHold = 0
   state.sinceHit = 0
 }
 
@@ -831,6 +846,8 @@ export function setFistsRound(state: FistsState, index: number): void {
   state.staleEcho = null
   state.seenEcho = null
   state.chargeDir = 0
+  state.crashHarm = false
+  state.echoHold = 0
 }
 
 /**
@@ -866,6 +883,8 @@ export function respawnFists(state: FistsState): void {
   state.lampDark = FISTS_LAMP_DARK_F
   state.sinceHit = 0
   state.cycleFrameNow = -1
+  state.crashHarm = false
+  state.echoHold = 0
 }
 
 /** Axis-aligned overlap, the same test the engine's collision uses. */
@@ -1121,7 +1140,15 @@ export function fistsHitsPlayer(state: FistsState, px: number, py: number, pw: n
     }
     return false
   }
-  if (!fistsChargeBox(state, scratch)) return false
+  if (state.stage === 'charge') {
+    if (!fistsChargeBox(state, scratch)) return false
+  } else if (state.stage === 'lying' && state.crashHarm) {
+    // The frame he crashes into an Echo is still his lowered body at full charge: harmful.
+    scratch.x = state.bossX - FISTS_CHARGE_W / 2
+    scratch.y = FISTS_FLOOR_Y - FISTS_CHARGE_H
+    scratch.w = FISTS_CHARGE_W
+    scratch.h = FISTS_CHARGE_H
+  } else return false
   if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return false
   state.damageTaken += 1
   return true
