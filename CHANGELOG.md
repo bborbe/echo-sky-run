@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.37.0
 
 - feat: level 2-2, Heavy Lifting: the accepted room `?level=test-2-2` as a shipped level, in the Brasswater Harbour look and on the `heavy-lifting` track. It has its own medal table (author 2347, gold 3130, silver 3912, bronze 4694 frames), a golden replay, and four scripted routes — the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. The toolkit's check M reads the step Echoes of a momentum level's own route and names its switch-holder, which is timed at the gate; the jitter and safe-spot checks can play a scripted route that presses the run key itself (`sprint: 'route'`), which a level with a slow Echo at its moment needs.
 
