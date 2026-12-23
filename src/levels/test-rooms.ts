@@ -48,7 +48,8 @@
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
- * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs.
+ * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
+ * `test-tempest` every machine of World 4 in it, on one short walk.
  * `test-4-3` is level 4-3's layout, plain: belts, saws, a piston, and an Echo pulled by a belt over two beds of blades.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */

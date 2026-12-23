@@ -8,12 +8,16 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.41.0
+## Unreleased
 
+- feat: World 4's machines in the Tempest Works look: water, the Spark-Eel, belts with their pull, saws, gratings, switches with their gates and timed doors each show by shape what they do and announce it before they act; all of them stand on one walk in the unlisted room `?level=test-tempest`
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
 - feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo sent through a slot on the belt, and a ride on the belt's pull over beds of blades, with a hop over each saw.
 - feat: World 4's belts also pull an Echo that hangs up to four tiles above them, with Pip on it, at the belt's speed: only with a free line between, never past the belt's end, and two opposite belts cancel out. A glowing band with rising sparks shows it. Levels without a belt play exactly as before.
 - feat: a saw shows whether it cuts: a dark slit with its lamp off while it is in, an orange lamp and the tips of its teeth for the last 20 frames before the cut, the whole turning blade while it cuts. Belts show moving arrowheads in the direction and at the speed they run; with reduced motion the arrowheads stand still.
+
+## v0.41.0
+
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
 
 - feat: level 3-2, Closing Time, as a shipped level: the accepted room `?level=test-closing-time` with its own rows, doors, bats, wall, look and sound, in the Prism Hollow kit on the `world-3` track. It has its own medal table (author 2423, gold 3231, silver 4038, bronze 4846 frames), a golden replay, and three scripted routes made from the room's own player — the careful clear (2138 f), all three Relic Coins in one run (2797 f), and the fast line with no pause to react (2066 f). Its sign shows the same line of text as the room's, and goes at the same column or ghost. Every warp fires with at least 36% of the Echo's life left, and the toolkit's jitter check passes at 0 to 3 frames late. The room's foot bound gives no time to rising or falling and keeps a 10-frame margin, the ghost search proves it looked at thousands of states, and the first look's test no longer claims the cave roof is out of reach from a sprinting ghost.
