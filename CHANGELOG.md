@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.35.2
 
 - fix: the reachability check no longer calls a room with a glow well unreachable, and never answers `unreachable` about a room a death can finish: a dropped death that carries surviving state (coins, wells, latched doors, used blocks, moved or hit enemies, the tier at a claim) or puts Pip back at a checkpoint he only passed is reported as `inconclusive` naming the death. The static no-Echo proofs now assume more than Pip can do and are given only on a level whose every tile and rule they know, so a level with cargo, a World 3 device or (for the height proof) an enemy gets `inconclusive` instead of a proof. The route finder fetches a coin and returns to its gate, keys a moving wall's pushed position exactly, and `level-rules.guard.test.ts` allows `wells` only on a level that declares `warp`.
 
