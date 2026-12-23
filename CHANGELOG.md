@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- docs: use the new echo-sky-run checkout path in the improve-loop doc
 - feat: the test room `?level=test-fists` shows a newcomer the first hit on the Clockwork Baron: where to stand, which key is due and the way onto the lamp; level 1-B itself is unchanged.
 - fix: a key that closes the controls card no longer also skips the Baron's entrance in the test room.
 
