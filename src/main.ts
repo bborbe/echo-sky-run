@@ -75,7 +75,7 @@ import {
 } from './settings/settings.ts'
 import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
 import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
-import { routeKeyDown } from './ui/key-route.ts'
+import { isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -1255,10 +1255,12 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip.
+  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip;
+  // a level key held through the skip is held from then on (no press edge), so it works at once.
   if (screen === 'level' && sim.boss !== null && sim.boss.status().entrance === true) {
     event.preventDefault()
     sim.boss.entranceStep?.(true)
+    if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
     return
   }
 
