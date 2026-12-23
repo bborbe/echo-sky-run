@@ -9,6 +9,7 @@
 import { EPS, GRAVITY_FALL, GRAVITY_HELD, PLAYER_W, TILE } from '../physics/constants.ts'
 import { moveBox, type Box } from '../physics/collision.ts'
 import type { Echo } from '../echo/echo.ts'
+import { findSaws, sawTouches, type Saw } from './saw-blade.ts'
 import {
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
@@ -69,9 +70,13 @@ export const CONVEYOR_ECHO_ACCEL_PX_F2 = 1
 export const CONVEYOR_PULL_PX = 64
 /** A saw blade's contact is one hit, the same as an enemy's. */
 export const SAW_DAMAGE = 1
-/** One blade cycle: cutting for `SAW_CUT_F` frames, retracted for the rest. */
-export const SAW_PERIOD_F = 90
+/**
+ * One blade cycle: out for `SAW_CUT_F` frames, then in, and in the last `SAW_WARN_F` it announces the next cut.
+ * It hurts only while it is out, so it can be passed for three quarters of the cycle.
+ */
+export const SAW_PERIOD_F = 180
 export const SAW_CUT_F = 45
+export const SAW_WARN_F = 45
 /** An updraft lifts an airborne Pip by this much, px/f. */
 export const UPDRAFT_PIP_PX_F = 0.25
 /** An updraft raises every Echo by this much, px/f — also one with its own speed. */
@@ -242,6 +247,8 @@ export interface ForceZone {
   readonly dir: 1 | -1
   /** A fixed per-zone phase in frames, so a row of blades or belts can be staggered. */
   readonly phase: number
+  /** The round blade of a saw. Its box is the cells it stands in; what hurts is the circle. Absent on every other zone. */
+  readonly saw?: Saw
   /** A Spark-Eel's stretch, as its water cells in level px. Absent on every other zone. */
   readonly stretch?: readonly Box[]
 }
@@ -259,7 +266,6 @@ const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
   [FLOW_LEFT, 'flowing-water', -1],
   [CONVEYOR_RIGHT, 'conveyor', 1],
   [CONVEYOR_LEFT, 'conveyor', -1],
-  [SAW_BLADE, 'saw-blade', 1],
   [UPDRAFT, 'updraft', 1],
   [FAN_RIGHT, 'fan', 1],
   [FAN_LEFT, 'fan', -1],
@@ -273,6 +279,8 @@ const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
  */
 export function findForceZones(map: TileMap): ForceZone[] {
   const zones: ForceZone[] = []
+  // Neighbouring saw cells are one blade, put where the scan meets its first cell.
+  const saws = findSaws(map)
   for (let row = 0; row < map.rows; row++) {
     let col = 0
     while (col < map.cols) {
@@ -283,6 +291,15 @@ export function findForceZones(map: TileMap): ForceZone[] {
         // Its own cell is flowing water too, then the hazard on the stretch around it.
         zones.push({ kind: 'flowing-water', dir, phase: 0, ...cell })
         zones.push({ kind: 'spark-eel', dir, phase: 0, ...cell, stretch: eelStretchCells(map, col, row) })
+        col += 1
+        continue
+      }
+      if (ch === SAW_BLADE) {
+        const at = saws.findIndex((s) => s.y === row * TILE && s.x <= col * TILE && s.x + s.w > col * TILE)
+        if (at >= 0) {
+          const [saw] = saws.splice(at, 1)
+          zones.push({ kind: 'saw-blade', dir: 1, phase: 0, x: saw.x, y: saw.y, w: saw.w, h: saw.h, saw })
+        }
         col += 1
         continue
       }
@@ -347,10 +364,24 @@ export function zoneOfKind(box: Box, zones: readonly ForceZone[], kind: ForceKin
   return null
 }
 
-/** True while a blade is in its cutting half of the cycle. */
+/** What a saw does: out it cuts, in and in its warning it is harmless. */
+export type SawState = 'out' | 'in' | 'warning'
+
+/** The state of a saw on `frame`, for the rule and the picture alike. Every blade of a level runs on this one clock. */
+export function sawState(frame: number, phase = 0): SawState {
+  const t = (((frame + phase) % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
+  if (t < SAW_CUT_F) return 'out'
+  return t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
+}
+
+/** True when a body is on the zone: in its box, or, for a saw, on the round blade. */
+function inZone(box: Box, z: ForceZone): boolean {
+  return z.saw === undefined ? overlapsBox(box, z) : sawTouches(z.saw, box)
+}
+
+/** True while a blade is out. */
 export function sawCutting(zone: ForceZone, frame: number): boolean {
-  const t = (((frame + zone.phase) % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  return t < SAW_CUT_F
+  return sawState(frame, zone.phase) === 'out'
 }
 
 /**
@@ -716,7 +747,7 @@ export function applyForcesToEcho(
     // A belt also pulls one that hangs above it.
     const onSurface = z.kind === 'conveyor' ? beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
     const inEel = z.kind === 'spark-eel' && eelStrikes(z, echo, true)
-    if (!onSurface && !inEel && !overlapsBox(echo, z)) continue
+    if (!onSurface && !inEel && !inZone(echo, z)) continue
     applied |= bit
     switch (z.kind) {
       case 'wind':
@@ -881,7 +912,7 @@ export function applyForcesToPip(
       p.x + PLAYER_W > z.x + EPS &&
       p.x < z.x + z.w - EPS
     const inEel = z.kind === 'spark-eel' && eelStrikes(z, PIP_BOX, false)
-    if (!onBelt && !inEel && !overlapsBox(PIP_BOX, z)) continue
+    if (!onBelt && !inEel && !inZone(PIP_BOX, z)) continue
     applied |= bit
     switch (z.kind) {
       case 'wind': {

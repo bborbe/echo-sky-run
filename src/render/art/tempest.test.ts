@@ -8,7 +8,7 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { LEVEL_ROWS as ROOF_ROWS } from '../../levels/test/test-tempest-roof.level.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { TILE } from '../../physics/constants.ts'
-import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { ARROW, AIR_INK, SIGNAL_H, SIGNAL_W, TURN_INK, TempestArt, drawTempestForce, fanSays, riseAt, wheelTravel } from '../tempest-draw.ts'
 import { ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive } from '../tempest-scene.ts'
@@ -18,10 +18,10 @@ import { animation } from './catalogue.ts'
 import { RING_SIZE } from './fx.ts'
 import { CLEAR } from './mask.ts'
 import { TEMPEST_PAINT, TEMPEST_TERRAIN, paletteFor, skyFor, type InkName } from './palette.ts'
-import { isTempest, isTempestDecorIndex } from './tempest.ts'
+import { SLAB_H, isTempest, isTempestDecorIndex } from './tempest.ts'
 
-/** The kit's halls and its roofs. */
-const ROOMS = ['test-4-1', 'test-tempest-roof'] as const
+/** The kit's halls, its roofs and its machines. */
+const ROOMS = ['test-4-1', 'test-tempest-roof', 'test-tempest'] as const
 
 function kitOf(id: string): TempestKit {
   const kit = artKitFor(id)
@@ -106,7 +106,9 @@ describe.each(ROOMS)('%s', (id) => {
     for (let y = 0; y < grid.h; y++) {
       for (let x = 0; x < grid.w; x++) {
         const v = at(x, y)
-        if (v !== 0 && !isTempestDecorIndex(v) && !solidAt(x, y)) wrong.push(`${x},${y}`)
+        // A grating is a place to stand, as thick as it is drawn.
+        const slab = isOneWay(tileAt(map, Math.floor(x / TILE), Math.floor(y / TILE))) && y % TILE < SLAB_H
+        if (v !== 0 && !isTempestDecorIndex(v) && !solidAt(x, y) && !slab) wrong.push(`${x},${y}`)
       }
     }
     expect(wrong.slice(0, 5)).toEqual([])
@@ -142,7 +144,7 @@ describe.each(ROOMS)('%s', (id) => {
       ...(kit.wheels ?? []).map((w) => [w.col - w.reach / TILE, w.row - w.reach / TILE, w.col + w.reach / TILE, w.row + w.reach / TILE]),
       ...(kit.signals ?? []).map((s) => [s.col, s.row, s.col + SIGNAL_W / TILE, s.row + SIGNAL_H / TILE]),
     ]
-    expect(boxes.length).toBeGreaterThan(8)
+    expect(boxes.length).toBeGreaterThan(id === 'test-tempest' ? 1 : 8)
     for (const [x0, y0, x1, y1] of boxes) {
       for (let row = Math.floor(y0); row < Math.min(y1, map.rows); row++) for (let col = Math.floor(x0); col < x1; col++) expect(isSolid(tileAt(map, col, row)), `${x0},${y0} at ${col},${row}`).toBe(true)
     }

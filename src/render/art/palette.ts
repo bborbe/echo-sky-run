@@ -77,6 +77,14 @@ export const INK = {
   // Echo's cyan so a refused placement never reads as a placed one.
   refuse: '#FF5A4D',
 
+  // the Ferrier (world 2's boss): a captain's navy and the varnished boards of his face
+  navy: '#2C4F86',
+  navyDark: '#1B3157',
+  navyLight: '#5C88C2',
+  timber: '#D08E58',
+  timberDark: '#96603A',
+  timberLight: '#EFC38C',
+
   /** The panel behind the pixel font. Opaque, so text sits on one known colour; only the level selection draws it at 80 %. */
   panel: '#1C1826',
 } as const
@@ -535,6 +543,28 @@ export const HARBOUR_PAINT = {
   foam: '#E8FBF2',
 } as const
 
+/** The harbour's golden evening: its sky, and what every tone of the painted scenery turns to, dark to light. */
+export const HARBOUR_DUSK_SKY: SkyPalette = {
+  ...SKY,
+  ...HARBOUR_THEME.sky,
+  top: '#C98BA6',
+  mid: '#FFBE82',
+  horizon: '#FFE08A',
+  sunGlow: '#FFE9A0',
+}
+export const HARBOUR_DUSK: readonly (readonly [number, string])[] = [
+  [0.25, '#7A4670'],
+  [0.48, '#B9626C'],
+  [0.6, '#E58A5C'],
+  [0.72, '#F9B262'],
+  [0.86, '#FFDB8C'],
+  [1, '#FFF6D4'],
+]
+/** The light of that evening on what stands in the level. */
+export const DUSK_LIGHT = '#FF8A3D'
+/** The near water in it. */
+export const DUSK_WATER = '#C9745F'
+
 /** The dock itself: weathered boards on a riveted navy girder, sheet piling below, painted cargo. */
 export const HARBOUR_TERRAIN = {
   board: '#B2967A',
@@ -623,6 +653,14 @@ export const TEMPEST_PAINT = {
   lampLit: '#FFE0A3',
   lampDeep: '#A4531F',
   drip: '#A8DCE0',
+
+  // the spillway's water, and who lives in it
+  pool: '#23596B',
+  poolDeep: '#1A4356',
+  foam: '#BFE4DB',
+  eel: '#B4DC78',
+  eelDark: '#6B9A50',
+  eelBelly: '#EDF5C6',
 
   // the storm in the windows
   cloudDark: '#27586D',

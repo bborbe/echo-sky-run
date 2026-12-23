@@ -55,12 +55,12 @@ export interface EchoGoggles {
 
 /**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
- * `fists` is World 1's Clockwork Baron, `ferrier` World 2's and `stormwright` World 4's.
+ * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
  */
-export type BossId = 'ferrier' | 'stormwright' | 'fists'
+export type BossId = 'fists' | 'ferry' | 'stormwright'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferrier', 'stormwright']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -243,11 +243,11 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
 export type ClearOutcome = 'results' | 'ending'
 
 /**
- * The screen a clear of `levelId` opens: the ending for the boss that finishes a world, the results screen
- * otherwise. A plain level that is its world's last one keeps its results, with the time and the medal.
+ * The screen a clear of `levelId` opens: the ending is World 1's own finale, for the Clockwork Baron. Every
+ * other level keeps its results, with the time and the medal; the last one of a world names the world there.
  */
 export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
-  return isLastLevelOfWorld(levelId, levels) && findLevel(levelId, levels)?.role === 'exam' ? 'ending' : 'results'
+  return levelSet(levelId, levels) === 'WORLD 1' && isLastLevelOfWorld(levelId, levels) ? 'ending' : 'results'
 }
 
 /** One set's levels, in catalogue order. */
