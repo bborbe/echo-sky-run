@@ -50,6 +50,15 @@ import {
   KEEPER_BURST_F,
   KEEPER_RING_GHOST_FAR,
   KEEPER_RING_GRACE_F,
+  KEEPER_BECKON_AFTER_F,
+  KEEPER_BECKON_PERIOD_F,
+  KEEPER_BECKON_SHOW_F,
+  KEEPER_BECKON_HINT_F,
+  KEEPER_SCRATCH_HOLD_F,
+  KEEPER_SCRATCH_SINK_F,
+  keeperBeckoning,
+  keeperGhostHint,
+  keeperBeckonFrame,
   KEEPER_HAMMER_DOWN_Y,
   KEEPER_MUSHROOM_X,
   KEEPER_HITS_PER_ROUND as HITS,
@@ -476,6 +485,87 @@ describe('round 2: the cage', () => {
     expect(keeperDomeLit(s)).toBe(false)
     expect(s.phase).not.toBe('stuck')
     steps(s, KEEPER_SCRATCH_F, away, GHOST_192)
+    expect(s.phase).toBe('cage-wait')
+    expect(s.round).toBe(2)
+    expect(s.hp).toBe(HITS)
+  })
+
+  it('waiting for a ghost: after 1.5 s without one he looks at Pip and beckons, calmly, repeating, and stops when a ghost is out', () => {
+    const s = createKeeperState()
+    startKeeperRound2(s)
+    const away = { px: 20, py: 178, pw: 12, ph: 14 }
+    steps(s, KEEPER_BECKON_AFTER_F - 1, away, [])
+    expect(keeperBeckoning(s)).toBe(false)
+    expect(keeperGhostHint(s)).toBe(false)
+    steps(s, 1, away, [])
+    expect(s.waitFrame).toBe(KEEPER_BECKON_AFTER_F)
+    expect(keeperBeckoning(s)).toBe(true)
+    expect(keeperGhostHint(s)).toBe(true)
+    // The bubble is up for the first 72 frames of the cycle, the gesture for 90, then he watches.
+    expect(keeperBeckonFrame(s, false)).toBe(11)
+    steps(s, KEEPER_BECKON_HINT_F - 1, away, [])
+    expect(keeperGhostHint(s)).toBe(true)
+    steps(s, 1, away, [])
+    expect(keeperGhostHint(s)).toBe(false)
+    expect(keeperBeckoning(s)).toBe(true)
+    steps(s, KEEPER_BECKON_SHOW_F - KEEPER_BECKON_HINT_F - 1, away, [])
+    expect(keeperBeckoning(s)).toBe(true)
+    steps(s, 1, away, [])
+    expect(keeperBeckoning(s)).toBe(false)
+    expect(keeperGhostHint(s)).toBe(false)
+    // Calmly repeating: one period later the gesture is back, and the same frames alternate.
+    steps(s, KEEPER_BECKON_PERIOD_F - KEEPER_BECKON_SHOW_F, away, [])
+    expect(keeperBeckoning(s)).toBe(true)
+    expect(keeperGhostHint(s)).toBe(true)
+    const f0 = keeperBeckonFrame(s, false)
+    steps(s, 24, away, [])
+    expect(keeperBeckonFrame(s, false)).not.toBe(f0)
+    // Reduced motion keeps one still frame.
+    expect(keeperBeckonFrame(s, true)).toBe(11)
+    steps(s, 24, away, [])
+    expect(keeperBeckonFrame(s, true)).toBe(11)
+    // A ghost out: he stops at once and the ring starts.
+    stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+    expect(s.phase).toBe('ring-follow')
+    expect(s.waitFrame).toBe(0)
+    expect(keeperBeckoning(s)).toBe(false)
+    expect(keeperGhostHint(s)).toBe(false)
+    // No sound comes of it: nothing counts up while he waits.
+    const t = createKeeperState()
+    startKeeperRound2(t)
+    const before = JSON.stringify([t.knocks, t.ringsStarted, t.cagesStarted, t.hammersStarted, t.stucks, t.bursts, t.scratches, t.roundsStarted])
+    steps(t, 600, away, [])
+    expect(JSON.stringify([t.knocks, t.ringsStarted, t.cagesStarted, t.hammersStarted, t.stucks, t.bursts, t.scratches, t.roundsStarted])).toBe(before)
+  })
+
+  it('a cage closed on nothing: the scratch is seen with the cage standing, then the walls sink before the cage clears', () => {
+    const s = createKeeperState()
+    startKeeperRound2(s)
+    const away = { px: 20, py: 178, pw: 12, ph: 14 }
+    for (let i = 0; i < 400 && s.phase !== 'scratch'; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+    expect(s.phase).toBe('scratch')
+    expect(s.cageOn).toBe(true)
+    expect(s.cageH).toBe(128)
+    // The scratch pose for the hold: the walls are all there.
+    for (let i = 0; i < KEEPER_SCRATCH_HOLD_F; i += 1) {
+      stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+      expect(s.phase).toBe('scratch')
+      expect(s.cageOn).toBe(true)
+      expect(s.cageH).toBe(128)
+    }
+    // Then the walls sink: lower every frame, solid until they are gone.
+    let prev = 128
+    for (let i = 0; i < KEEPER_SCRATCH_SINK_F; i += 1) {
+      stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+      expect(s.cageH).toBeLessThanOrEqual(prev)
+      prev = s.cageH
+    }
+    expect(s.cageH).toBe(0)
+    expect(s.cageOn).toBe(false)
+    // Still scratching the rest of the 60 f, then the round waits for a ghost again.
+    for (let i = 0; i < KEEPER_SCRATCH_F - KEEPER_SCRATCH_HOLD_F - KEEPER_SCRATCH_SINK_F - 1; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+    expect(s.phase).toBe('scratch')
+    stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
     expect(s.phase).toBe('cage-wait')
     expect(s.round).toBe(2)
     expect(s.hp).toBe(HITS)

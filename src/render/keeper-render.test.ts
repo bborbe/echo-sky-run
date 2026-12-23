@@ -22,6 +22,8 @@ import {
   KEEPER_HAMMER_W,
   KEEPER_MUSHROOM_X,
   KEEPER_SHARD_H,
+  KEEPER_BECKON_AFTER_F,
+  KEEPER_SCRATCH_HOLD_F,
   KEEPER_WALL_H,
   KEEPER_WALL_TOP_Y,
   KEEPER_WALL_W,
@@ -267,6 +269,71 @@ describe('the Prism Keeper’s plain shapes', () => {
     for (const pose of [7, 8, 9, 4]) expect(seen.has(pose), `pose ${pose}`).toBe(true)
     // Every rising step's mask is exactly the box height.
     expect(KEEPER_CAGE_WALL_H).toHaveLength(KEEPER_CAGE_RISE_F)
+  })
+
+  it('waiting for a ghost: after 1.5 s he beckons with both frames, a still one for reduced motion, and the walls are seen to sink after an empty cage', () => {
+    const { sim, field } = makeSim('small', 254)
+    field.setPhase?.(1)
+    for (let i = 0; i < KEEPER_BECKON_AFTER_F + 4; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
+    expect(field.state.phase).toBe('cage-wait')
+    const frames = new Set<number>()
+    for (let i = 0; i < 48; i += 1) {
+      stepSim(sim, { ...STILL, echoHeldF: 0 })
+      frames.add(keeperBodyFrame(field.state))
+    }
+    expect([...frames].sort()).toEqual([11, 12])
+    field.setReducedMotion?.(true)
+    for (let i = 0; i < 24; i += 1) {
+      stepSim(sim, { ...STILL, echoHeldF: 0 })
+      expect(keeperBodyFrame(field.state, true)).toBe(11)
+    }
+    field.setReducedMotion?.(false)
+    for (let i = 0; i < 44; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
+    expect(keeperBodyFrame(field.state)).toBe(7)
+
+    // A cage closed on nothing: the scratch with the walls standing, then the walls sink. Pip leaves
+    // a ghost where he stands, walks left out of the ring before the walls rise, and the cage is empty.
+    const second = makeSim('small', 254)
+    second.field.setPhase?.(1)
+    let sawScratchWalls = false
+    let sawSink = false
+    let sawScratchAlone = false
+    let jump = -1
+    for (let i = 0; i < 500; i += 1) {
+      let held = 0
+      if (second.field.state.phase === 'cage-wait' && jump < 0) jump = 0
+      if (jump >= 0) {
+        jump += 1
+        const press = jump === 22
+        if (press) jump = -1000
+        stepSim(second.sim, { ...STILL, jump: jump <= 22 || jump === -999, jumpPressed: jump === 1, echoPressed: press, echoHeldF: press ? 1 : 0 })
+      } else if (second.field.state.phase === 'scratch') {
+        stepSim(second.sim, { ...STILL, echoHeldF: 0 })
+      } else {
+        stepSim(second.sim, { ...STILL, left: true, sprint: true, echoHeldF: 0 })
+      }
+      held = 0
+      void held
+      const s = second.field.state
+      if (s.phase !== 'scratch') continue
+      expect(keeperBodyFrame(s)).toBe(10)
+      const walls = (second.field.status().sprites ?? []).filter((sp) => sp.name.startsWith('keeper-cage-wall'))
+      if (s.scratchFrame <= KEEPER_SCRATCH_HOLD_F) {
+        expect(walls).toHaveLength(2)
+        expect(walls[0].h).toBe(KEEPER_WALL_H)
+        sawScratchWalls = true
+      } else if (s.cageOn && s.cageH > 0) {
+        expect(walls[0].h).toBeLessThan(KEEPER_WALL_H)
+        sawSink = true
+      } else {
+        expect(walls).toHaveLength(0)
+        sawScratchAlone = true
+      }
+      if (s.phase === 'scratch' && s.scratchFrame >= 59) break
+    }
+    expect(sawScratchWalls).toBe(true)
+    expect(sawSink).toBe(true)
+    expect(sawScratchAlone).toBe(true)
   })
 
   it('Small Pip, Super Pip and the ghost are drawn in front of the boss: the boss sprites come before the Echoes and Pip', () => {

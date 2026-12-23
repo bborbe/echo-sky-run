@@ -394,6 +394,8 @@ export interface BossStatus {
   readonly claps?: number
   /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
   readonly knocks?: number
+  /** KEEPER: waiting in round 2 with no ghost out for a while: the bubble shows the ghost sign. */
+  readonly ghostHint?: boolean
   /** KEEPER: each round-2 event counted once, for the sounds that follow them. */
   readonly rings?: number
   readonly cages?: number

@@ -866,6 +866,7 @@ function advance(input: SimInput): void {
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
+    ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an

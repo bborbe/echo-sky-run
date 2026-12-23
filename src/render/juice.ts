@@ -123,6 +123,8 @@ export interface StepFacts {
    * caller that predates the warp is unchanged.
    */
   readonly warpRefusedText?: string | null
+  /** A boss who waits for a ghost says so in the refusal bubble: the ghost sign, calmly, no refusal. */
+  readonly ghostHint?: boolean
   /** The ? block emptied this step, as a tile cell, or null. */
   readonly blockHit: { readonly col: number; readonly row: number } | null
   /** Pip's pose when the step ended — an Echo placed this step keeps it as its ghost. */
@@ -502,6 +504,13 @@ export class Juice {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F
       this.refusedText = warpText
+    }
+
+    // A boss waiting for a ghost (the Keeper in round 2): the same bubble, showing the ghost sign,
+    // raised for as long as he beckons and with no fizzle or sound — nothing was refused.
+    if (f.ghostHint === true) {
+      this.refusedCue = ECHO_REFUSED_F
+      this.refusedText = ECHO_REFUSED_TEXT
     }
 
     if (f.blockHit !== null) {

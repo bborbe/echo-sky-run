@@ -123,6 +123,16 @@ export const KEEPER_HAMMER_DOWN_Y = KEEPER_FLOOR_Y - KEEPER_HAMMER_H
 export const KEEPER_STUCK_F = 240
 /** A cage that closed on nothing: he scratches his head this long, then tries again. */
 export const KEEPER_SCRATCH_F = 60
+/** Of the scratch, this long with the cage walls still standing, then they sink over the rest. */
+export const KEEPER_SCRATCH_HOLD_F = 36
+export const KEEPER_SCRATCH_SINK_F = 12
+/** Waiting in round 2 for a ghost: after this long without one he looks at Pip and beckons. */
+export const KEEPER_BECKON_AFTER_F = 90
+/** One beckon cycle: the gesture for `KEEPER_BECKON_SHOW_F`, then he watches again. */
+export const KEEPER_BECKON_PERIOD_F = 150
+export const KEEPER_BECKON_SHOW_F = 90
+/** Frames into each cycle the ghost-sign bubble stays up. */
+export const KEEPER_BECKON_HINT_F = 72
 /** The cage bursts after the hammer hit, then the round starts again. */
 export const KEEPER_BURST_F = 24
 /** After a hit in round 2 he pulls back this long before the next cage. */
@@ -247,6 +257,8 @@ export interface KeeperState {
   scratchFrame: number
   burstFrame: number
   recoverFrame: number
+  /** Frames in cage-wait with no ghost out: after 1.5 s he beckons for one. */
+  waitFrame: number
   // --- cues for the drawing and the sounds: each counts up once per event.
   roundsStarted: number
   ringsStarted: number
@@ -416,6 +428,7 @@ function freshState(): KeeperState {
     scratchFrame: 0,
     burstFrame: 0,
     recoverFrame: 0,
+    waitFrame: 0,
     roundsStarted: 0,
     ringsStarted: 0,
     cagesStarted: 0,
@@ -458,6 +471,7 @@ function clearRound2(state: KeeperState): void {
   state.scratchFrame = 0
   state.burstFrame = 0
   state.recoverFrame = 0
+  state.waitFrame = 0
 }
 
 function homeBody(state: KeeperState): void {
@@ -480,6 +494,35 @@ export function startKeeperRound2(state: KeeperState): void {
   homeBody(state)
   state.mushroomFlat = true
   state.roundsStarted = 1
+}
+
+/**
+ * True while he waits in round 2 for a ghost and has waited long enough to ask for one: he looks at
+ * Pip and beckons, calmly, for a stretch, then watches again. Stops the moment a ghost is out.
+ */
+export function keeperBeckoning(state: KeeperState): boolean {
+  return (
+    state.round === 2 &&
+    state.phase === 'cage-wait' &&
+    state.waitFrame >= KEEPER_BECKON_AFTER_F &&
+    (state.waitFrame - KEEPER_BECKON_AFTER_F) % KEEPER_BECKON_PERIOD_F < KEEPER_BECKON_SHOW_F
+  )
+}
+
+/** True while the ghost-sign bubble is up: the first stretch of each beckon cycle. */
+export function keeperGhostHint(state: KeeperState): boolean {
+  return (
+    state.round === 2 &&
+    state.phase === 'cage-wait' &&
+    state.waitFrame >= KEEPER_BECKON_AFTER_F &&
+    (state.waitFrame - KEEPER_BECKON_AFTER_F) % KEEPER_BECKON_PERIOD_F < KEEPER_BECKON_HINT_F
+  )
+}
+
+/** The beckon's two frames: the claw raised, the claw dropped. Reduced motion keeps the first. */
+export function keeperBeckonFrame(state: KeeperState, reducedMotion: boolean): number {
+  if (reducedMotion) return 11
+  return 11 + (Math.floor((state.waitFrame - KEEPER_BECKON_AFTER_F) / 24) % 2)
 }
 
 /** True when Pip's middle is in the corner the wall left. */
@@ -578,7 +621,12 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
   const mid = px + pw / 2
   switch (state.phase) {
     case 'cage-wait': {
-      if (echoes.length > 0) {
+      if (echoes.length === 0) {
+        state.waitFrame += 1
+        break
+      }
+      {
+        state.waitFrame = 0
         const newest = echoes[echoes.length - 1]
         state.ghostX = newest.x + 16
         state.ghostY = newest.y
@@ -754,6 +802,17 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
     }
     case 'scratch': {
       state.scratchFrame += 1
+      // The scratch is seen with the cage still standing, then the walls sink into the floor before
+      // the cage clears: a cage that closed on nobody is read as that, not as everything vanishing.
+      if (state.scratchFrame > KEEPER_SCRATCH_HOLD_F) {
+        const sink = Math.min(KEEPER_SCRATCH_SINK_F, state.scratchFrame - KEEPER_SCRATCH_HOLD_F)
+        const steps = KEEPER_CAGE_RISE_F - Math.ceil((sink * KEEPER_CAGE_RISE_F) / KEEPER_SCRATCH_SINK_F)
+        state.cageH = keeperCageHeight(Math.max(0, steps))
+        if (state.cageH <= 0) {
+          state.cageH = 0
+          state.cageOn = false
+        }
+      }
       if (state.scratchFrame >= KEEPER_SCRATCH_F) {
         clearRound2(state)
         homeBody(state)

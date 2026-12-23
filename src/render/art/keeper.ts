@@ -63,6 +63,8 @@ type BodyPose =
   | 'flash'
   | 'stuck'
   | 'scratch'
+  | 'beckon-a'
+  | 'beckon-b'
 
 /** His crystal crown, on the head whose top-left is `(hx0, hy0)`: 18 wide, 16 tall, sitting on it. */
 function crown(g: string[][], hx0: number, hy0: number): void {
@@ -158,6 +160,13 @@ function body(pose: BodyPose): Mask {
     rect(g, 50, 7, 54, 17, 'r')
     rect(g, 44, 74, 55, 86, 'R')
     rect(g, 47, 77, 53, 83, 'r')
+  } else if (pose === 'beckon-a' || pose === 'beckon-b') {
+    // Waiting for a ghost: one claw raised in front of his face, lifted and dropped, calmly.
+    const up = pose === 'beckon-a'
+    rect(g, 44, up ? 24 : 36, 55, up ? 44 : 56, 'R')
+    rect(g, 47, up ? 28 : 40, 53, up ? 40 : 52, 'r')
+    rect(g, 36, 76, 43, 86, 'R')
+    rect(g, 38, 79, 41, 84, 'r')
   } else {
     // announce, watch and flash: both feet planted, claws low in front.
     rect(g, 44, 70, 55, 86, 'R')
@@ -207,6 +216,8 @@ export const KEEPER_BODY: readonly Mask[] = [
   body('flash'),
   stuckBody(),
   body('scratch'),
+  body('beckon-a'),
+  body('beckon-b'),
 ]
 
 /** The dome on his low back, 36 x 16: lit and glowing, or cold and dark after a hit. */

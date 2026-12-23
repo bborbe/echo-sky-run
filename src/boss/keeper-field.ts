@@ -16,6 +16,9 @@ import {
   keeperDefeated,
   keeperDomeCenterX,
   keeperDomeLit,
+  keeperBeckoning,
+  keeperBeckonFrame,
+  keeperGhostHint,
   keeperHitPose,
   keeperHitsPlayer,
   keeperBump,
@@ -84,8 +87,11 @@ export interface KeeperField extends BossHook {
   clone(): KeeperField
 }
 
-/** The body pose drawn this frame, by the rules' phase: announce, push, search, claw, hit, turn, look, watch, flash, stuck, scratch. */
-export function keeperBodyFrame(state: KeeperState): number {
+/**
+ * The body pose drawn this frame, by the rules' phase: announce, push, search, claw, hit, turn, look,
+ * watch, flash, stuck, scratch, and the two beckon frames of a long wait for a ghost.
+ */
+export function keeperBodyFrame(state: KeeperState, reducedMotion = false): number {
   switch (state.phase) {
     case 'push-announce':
       return 0
@@ -101,6 +107,8 @@ export function keeperBodyFrame(state: KeeperState): number {
     case 'interlude':
       return state.interludeFrame >= 58 && state.interludeFrame < 158 ? 8 : 7
     case 'cage-wait':
+      if (keeperBeckoning(state)) return keeperBeckonFrame(state, reducedMotion)
+      return 7
     case 'ring-follow':
     case 'ring-fade':
     case 'ring-stay':
@@ -159,6 +167,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   // Last frame's feet, for the dome and body landings: a fast fall cannot skip them.
   let prevFeetY = copy === null ? Number.NaN : copy.prevFeetY
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
+  // The player's reduced-motion setting: the beckon keeps one still frame while it is on.
+  let reducedMotion = false
   // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, two lamps, glow, shards.
   const pool: MutableSprite[] = Array.from({ length: 14 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
@@ -224,7 +234,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     } else {
       n = put(pool, n, 'keeper-mushroom', KEEPER_MUSHROOM_X - KEEPER_MUSHROOM_W / 2, KEEPER_FLOOR_Y - KEEPER_MUSHROOM_H, KEEPER_MUSHROOM_W, KEEPER_MUSHROOM_H)
     }
-    n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state), state.dir < 0)
+    n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
     const domeX = keeperDomeCenterX(state) - KEEPER_DOME_HALF_W
     n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
     if (keeperDomeLit(state)) {
@@ -280,6 +290,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       clonks: state.clonks,
       knocks: state.knocks,
       lastBump: state.lastBump,
+      ghostHint: keeperGhostHint(state),
       ownHitSound: true,
       bossX: state.bodyX,
       rings: state.ringsStarted,
@@ -345,6 +356,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     status,
     defeated(): boolean {
       return keeperDefeated(state)
+    },
+    setReducedMotion(on: boolean): void {
+      reducedMotion = on
     },
   }
 }
