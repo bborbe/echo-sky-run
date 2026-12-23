@@ -1016,13 +1016,14 @@ function echoUnderFoot(sim: SimState): Echo | null {
 const BELT_BLOCKERS: Box[] = []
 
 /**
- * The frame's boxes that stop a belt's pull: the solid ones (shut doors, extended pistons, walls and gates),
+ * The frame's boxes that stop a belt's pull: the solid ones (shut doors, extended pistons, walls and gates;
+ * `warpSolids`, which also holds those that step aside for a Pip inside them, as a door that shuts on him does),
  * every piece of cargo, solid or not, and the moving one-way tops, piston heads and windmill treads. They are
  * put where this frame has them, before `rideTreads` and `stepPistons` read the same boxes.
  */
 function fillBeltBlockers(sim: SimState): readonly Box[] {
   BELT_BLOCKERS.length = 0
-  for (let i = 0; i < sim.solidBoxes.length; i++) BELT_BLOCKERS.push(sim.solidBoxes[i])
+  for (let i = 0; i < sim.warpSolids.length; i++) BELT_BLOCKERS.push(sim.warpSolids[i])
   for (let i = 0; i < sim.cargo.cargo.length; i++) BELT_BLOCKERS.push(sim.cargo.cargo[i])
   const props = sim.props.props
   let head = 0
@@ -1079,7 +1080,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   }
   RIDER.solids = pipSolids
   const echoes = sim.field.echoes
-  const blockers = echoes.length > 0 ? fillBeltBlockers(sim) : sim.solidBoxes
+  const blockers = echoes.length > 0 ? fillBeltBlockers(sim) : NO_BOXES
   let live = 0
   for (let i = 0; i < echoes.length; i++) {
     const echo = echoes[i]

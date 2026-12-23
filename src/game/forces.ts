@@ -405,7 +405,7 @@ function oppositeFlowOnPip(box: Box, zones: readonly ForceZone[], dir: 1 | -1): 
 /** How far an Echo may lie off a belt's or a stream's top and still touch it, px. */
 const TOUCH_PX = 0.5
 
-/** The free stretch the last `beltActs` found between the belt and the Echo, for the picture. */
+/** The widest free stretch the last `beltActs` found between the belt and the Echo, for the picture. */
 const PULL = { from: 0, to: 0 }
 
 /** True when a solid tile or a one-way top in this column cuts the line from `bottom` down to `beltY`. */
@@ -429,8 +429,8 @@ function pastBlockers(x: number, bottom: number, beltY: number, blockers: readon
 /**
  * True when this belt acts on the Echo: it lies on it, or it hangs up to `CONVEYOR_PULL_PX` above it and at
  * least one part of it has a free line straight down to the belt. Solid tiles and one-way tops cut the line,
- * and so do `blockers`: the frame's shut doors, pistons, treads and cargo. The free stretch, from its first to
- * its last free pixel, is left in `PULL`.
+ * and so do `blockers`: the frame's shut doors, pistons, treads and cargo. The widest free stretch in one piece
+ * is left in `PULL`, so the band is never drawn across what cuts the line.
  */
 function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box[]): boolean {
   const bottom = echo.y + echo.h
@@ -441,6 +441,8 @@ function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box
   if (right - left <= EPS) return false
   if (gap <= TOUCH_PX) return true
   let free = false
+  // Where the free stretch that is being followed began.
+  let from = left
   let x = left
   while (x < right - EPS) {
     const col = Math.floor((x + EPS) / TILE)
@@ -448,6 +450,7 @@ function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box
     const past = columnBlocked(map, col, bottom, z.y) ? next : pastBlockers(x, bottom, z.y, blockers)
     if (past > x) {
       x = past
+      from = past
       continue
     }
     // Free here, up to the next column or the next box that cuts in.
@@ -456,8 +459,10 @@ function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box
       const b = blockers[i]
       if (b.x > x && b.x < end && b.y < z.y - EPS && b.y + b.h > bottom + EPS) end = b.x
     }
-    if (!free) PULL.from = x
-    PULL.to = end
+    if (!free || end - from > PULL.to - PULL.from) {
+      PULL.from = from
+      PULL.to = end
+    }
     free = true
     x = end
   }
@@ -787,10 +792,11 @@ export function applyForcesToEcho(
 /**
  * The force kinds that act on a momentum Echo this frame, as a `kindBit` mask. A momentum Echo is not
  * displaced by wind, a belt or flowing water — its speed is changed and `stepMomentumEchoes` moves it
- * — so this is how the sim learns which kind carried Pip when that Echo takes him along.
+ * — so this is how the sim learns which kind carried Pip when that Echo takes him along. A belt that pulls it
+ * from below counts like one it lies on: `pullY`, set by this frame's force pass, says so.
  */
 export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
-  let mask = 0
+  let mask = echo.pullY === undefined ? 0 : kindBit('conveyor')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     if (z.kind !== 'wind' && z.kind !== 'conveyor' && z.kind !== 'flowing-water') continue
@@ -924,7 +930,7 @@ export function applyForcesToPip(
         break
       }
       case 'conveyor': {
-        if (!onBelt) break
+        if (!onBelt || (carriedKinds & bit) !== 0) break
         const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
