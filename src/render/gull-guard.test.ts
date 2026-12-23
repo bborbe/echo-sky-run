@@ -3,13 +3,13 @@ import type { Enemy } from '../game/enemies.ts'
 import { createSim, type SimState } from '../game/sim.ts'
 import { profileRules } from '../levels/level-rules.ts'
 import { Run, approach, beat1, beat2, HATCH_LURE, lure, MOMENT_LURE } from '../levels/test/test-2-3-player.ts'
-import { BOT, GULL_DOCK_ROW, HATCH, LEVEL_META, LEVEL_ROWS, MOMENT, QUAY_ROW } from '../levels/test/test-2-3.level.ts'
+import { GULL_DOCK_ROW, HATCH, LEVEL_META, LEVEL_ROWS, MOMENT, QUAY_ROW } from '../levels/test/test-2-3.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { worldStateOf } from './preview.ts'
-import { AIM_BOX_PX, AIM_LINE_PX, WorldPainter, type WorldState } from './world.ts'
+import { AIM_BOX_PX, AIM_LINE_PX, LURE_H, LURE_W, lureAt, WorldPainter, type WorldState } from './world.ts'
 
-// A hovering Hook-Gull hurts only under `gullGuards`, so its warning may be seen only there.
+// A Hook-Gull's signs: the `!` and the sight say that it aims, and the board before the first one says at what.
 
 /** The red of the `!`. */
 const ALARM = '#FF4A3D'
@@ -66,36 +66,74 @@ function signs(sim: SimState, gull: Enemy, over: Partial<WorldState> = {}): Fill
   return fills.filter((f) => f.colour === ALARM && Math.abs(f.x - gull.x - gull.w / 2) <= 2)
 }
 
-describe('a gull that guards its place', () => {
+describe('the `!` of a Hook-Gull', () => {
   it.each([
     ['the hatch', HATCH_LURE.from, GULL_DOCK_ROW, HATCH.col],
     ['the moment', MOMENT_LURE.from, QUAY_ROW, MOMENT.gullCol],
-  ])('warns with a red sign over its head where he stands to jump: %s', (_name, x, row, col) => {
+  ])('is not there while it hovers at its place, however near he stands: %s', (_name, x, row, col) => {
     const { sim, gull } = standing(x, row, col)
-    const red = signs(sim, gull)
-    expect(red.length).toBeGreaterThan(0)
-    for (const f of red) expect(f.y).toBeLessThan(gull.y)
-  })
-
-  it('does not warn while he is far away', () => {
-    const { sim, gull } = standing(BOT.liftCol * TILE, GULL_DOCK_ROW, HATCH.col)
+    expect(signs(sim, gull)).toEqual([])
+    sim.player.x = gull.x - 20
+    sim.player.y = gull.y
     expect(signs(sim, gull)).toEqual([])
   })
 
-  it('does not warn where the rule is off: there the hovering gull is harmless', () => {
+  it('stands over its head from the first to the last frame it aims, with the rule and without', () => {
     const { sim, gull } = standing(HATCH_LURE.from, GULL_DOCK_ROW, HATCH.col)
-    expect(signs(sim, gull, { gullGuards: undefined })).toEqual([])
+    for (const lock of [1, 15, 30]) {
+      gull.lock = lock
+      for (const over of [{}, { gullGuards: undefined }]) {
+        const red = signs(sim, gull, over)
+        expect(red.length, `lock ${lock}`).toBeGreaterThan(0)
+        for (const f of red) expect(f.y).toBeLessThan(gull.y)
+      }
+    }
   })
 
-  it('does not warn while it locks on, dives or flies home', () => {
+  it('is gone once it dives, and while it flies home', () => {
     const { sim, gull } = standing(HATCH_LURE.from, GULL_DOCK_ROW, HATCH.col)
-    gull.lock = 5
-    expect(signs(sim, gull)).toEqual([])
-    gull.lock = 0
-    gull.y += 20
-    expect(signs(sim, gull)).toEqual([])
+    gull.lock = 30
     gull.dive = 40
     expect(signs(sim, gull)).toEqual([])
+    gull.lock = 0
+    gull.dive = 0
+    gull.y += 20
+    expect(signs(sim, gull)).toEqual([])
+  })
+})
+
+describe('the board before the first gull', () => {
+  const KIT = LEVEL_META.artKit
+  if (KIT.name !== 'brasswater-harbour') throw new Error('no harbour kit')
+  const [board] = KIT.lureBoards!
+  const left = board!.col * TILE
+
+  it('stands on the gull’s dock between the flag and the net, clear of both, of the deck and of the way up', () => {
+    expect(KIT.lureBoards).toHaveLength(1)
+    expect(board!.floorRow).toBe(GULL_DOCK_ROW)
+    expect(left).toBeGreaterThanOrEqual(46 * TILE)
+    expect(left + LURE_W).toBeLessThan(HATCH.netFromCol * TILE)
+    expect(GULL_DOCK_ROW * TILE - LURE_H - 12).toBeGreaterThan(HATCH.gullRow * TILE)
+  })
+
+  it('is wholly in the picture as he comes to the flag, before he can jump at the gull', () => {
+    const run = new Run()
+    beat1(run)
+    beat2(run)
+    expect(run.sim.player.x).toBeLessThan(HATCH_LURE.from)
+    expect(left).toBeGreaterThanOrEqual(run.camera.x)
+    expect(left + LURE_W).toBeLessThanOrEqual(run.camera.x + run.camera.width)
+    expect(GULL_DOCK_ROW * TILE - LURE_H).toBeGreaterThan(run.camera.y)
+  })
+
+  it('shows the gull leave only once the ghost flies, and Pip go up only once the gull is on its way', () => {
+    expect(lureAt(0)).toEqual({ ghost: 0, gull: 0, pip: 0 })
+    const all = Array.from({ length: 200 }, (_, f) => lureAt(f))
+    for (const at of all) {
+      if (at.gull > 0) expect(at.ghost).toBeGreaterThan(0)
+      if (at.pip > 0) expect(at.gull).toBeGreaterThan(0)
+    }
+    expect(all[199]).toEqual({ ghost: 1, gull: 1, pip: 1 })
   })
 })
 

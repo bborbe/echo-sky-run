@@ -243,7 +243,6 @@ export const LEVEL_2_3_FAST_ROUTE: readonly RouteWaypoint[] = [
   OVER_THE_BOT,
   walkTo(BOT_JUMP_X),
   BOT_LURE,
-  until(ridingLift),
   walkTo(mid(BOT.liftCol + 2)),
   ...sprinting([
     until(onFloor(NET_DECK_ROW), { ready: liftUp, up: true }),
@@ -263,7 +262,7 @@ export const LEVEL_2_3_FAST_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_2_3_FAST_FRAMES = 2112
+export const LEVEL_2_3_FAST_FRAMES = 2095
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_2_3_PROFILE: LevelToolkitProfile = {

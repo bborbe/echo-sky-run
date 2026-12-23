@@ -519,6 +519,12 @@ export interface CargoSignal {
   readonly afterF?: number
 }
 
+/** A painted board about luring a Hook-Gull; `col` is its left edge in tiles. */
+export interface LureBoard {
+  readonly col: number
+  readonly floorRow: number
+}
+
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
@@ -542,6 +548,8 @@ export interface HarbourKit {
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
    */
   readonly board?: 'ride'
+  /** Boards that show what a Hook-Gull goes for: a ghost that flies, and not one that stands. No tile, no text, no rule. */
+  readonly lureBoards?: readonly LureBoard[]
   /** An airship over the level: what hangs in the air, and her sails behind it. */
   readonly aloft?: readonly Aloft[]
   readonly sails?: readonly Sail[]

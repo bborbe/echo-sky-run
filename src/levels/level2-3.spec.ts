@@ -44,7 +44,7 @@ export const LEVEL_2_3_SPEC: LevelSpec = {
     'Known gap: a sprint jump, an Echo left standing in the air and a second jump off it reach the rigging as well. The moment does not need the moving Echo.',
     'Known gap: the bot can be got past without an Echo by a jump over it, when the lift comes at the right time.',
     `The long leap from the third net falls ${QUAY_ROW - HOP.nets[2].top} rows, and at the net's top the picture ends just under the quay: its floor shows, the five rows below it do not.`,
-    'Known gap: at the hatch big Pip has less room than small Pip. The gull hits him when he jumps late out of a run, and Up alone does not draw him into the shaft: he has to hold Right as well.',
+    'Known gap: at the hatch big Pip has less room than small Pip. The gull hits him when he jumps late out of a run.',
     'The sea costs a life, and the last flag stands on the quay before it. The gull knocks a rider who stays on his Echo into it.',
   ],
   // Nets, two clocks and 76 rows: at the default cap one search without an Echo ran for more than twenty minutes.

@@ -390,6 +390,14 @@ export function enemyBox(e: Enemy): Box {
   return { x: e.x, y: e.y, w: e.w, h: e.h }
 }
 
+/** How far over its head a gull that guards its place reaches, in px: nobody slips by between it and a ceiling. */
+const GULL_GUARD_TOP_PX = 4
+
+/** What a guarding gull hits while it hovers: its own box and a little over it. */
+function guardBox(e: Enemy): Box {
+  return { x: e.x, y: e.y - GULL_GUARD_TOP_PX, w: e.w, h: e.h + GULL_GUARD_TOP_PX }
+}
+
 /** True when the two boxes overlap on both axes. Touching exactly does not count. */
 export function overlaps(a: Box, b: Box): boolean {
   return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
@@ -1233,7 +1241,7 @@ export function stepEnemies(
     // Under `gullGuards` the hover hurts as well, and throws him down; on the way home it stays harmless.
     if (e.kind === 'hook-gull') {
       if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
-      else if (gullGuards && gullAtHome(e) && overlaps(player, enemyBox(e))) {
+      else if (gullGuards && gullAtHome(e) && overlaps(player, guardBox(e))) {
         hit = true
         knocked = true
       }

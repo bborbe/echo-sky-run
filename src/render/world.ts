@@ -1012,13 +1012,15 @@ const SAIL_PACE_F = 8
 /** Frames the splash of a gull's plunge lasts, and the crown it throws up: each tongue's place, height and width. */
 const PLUNGE_F = 48
 const PLUNGE_TONGUES: readonly (readonly [dx: number, tall: number, w: number])[] = [[-15, 17, 6], [-7, 27, 7], [1, 36, 8], [8, 25, 7], [15, 15, 6]]
-/** How near Pip comes before a gull that guards its place shows its sign, in px: the reach of a jump and a ride. */
+/** How near Pip comes before a gull that guards its place beats its wings faster, in px: the reach of a jump and a ride. */
 export const GULL_WARN_PX = 15 * TILE
 /** The Hook-Gull's sight, in px: its line without the dark edge, the box on what it aims at, and the room round the bird. */
 export const AIM_LINE_PX = 2
 export const AIM_BOX_PX = 12
 const AIM_CLEAR_PX = 10
-const AIM_DASH: readonly number[] = [4, 3]
+// Kept, not built per frame. The canvas asks for arrays it may write to, and does not write.
+const AIM_DASH: number[] = [4, 3]
+const AIM_SOLID: number[] = []
 
 /** The warp board's size: three beats across, the same height as the Echo board. */
 export const WARP_BOARD_W = 124
@@ -1203,6 +1205,73 @@ function drawRuseBoard(ctx: CanvasRenderingContext2D, x: number, base: number, a
       for (const cy of [29, 36]) for (let k = -5; k <= 5; k++) rect(P.poppy, left + 11 + k, cy + Math.abs(k), 1, 3)
     }
   }
+}
+
+/** The lure board: its size, its left part with a lane for each ghost, and the frames of one showing. */
+export const LURE_W = 112
+export const LURE_H = 69
+const LURE_LANE_W = 74
+const LURE_LANE_H = 31
+const LURE_F = 200
+
+interface LureArt {
+  readonly still: HTMLCanvasElement
+  readonly platform: HTMLCanvasElement
+  readonly hover: HTMLCanvasElement
+  readonly dive: HTMLCanvasElement
+  readonly climb: HTMLCanvasElement
+}
+
+/** How far the flying ghost, the gull after it and Pip on the net are on `frame` of a showing, each 0 to 1. */
+export function lureAt(frame: number): { readonly ghost: number; readonly gull: number; readonly pip: number } {
+  const t = frame % LURE_F
+  const over = (from: number, to: number): number => Math.max(0, Math.min(1, (t - from) / (to - from)))
+  return { ghost: over(30, 100), gull: over(55, 100), pip: over(80, 150) }
+}
+
+/**
+ * What a Hook-Gull goes for, in three pictures. Above, a ghost that stands: the gull stays where it is. Below, a
+ * ghost that flies, with its trail: the gull leaves its place and dives at it. On the right, while it is away, Pip
+ * goes up the net. `frame` is null for a player who wants no motion: the end of the showing stands there then.
+ */
+function drawLureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, art: LureArt, frame: number | null, P: BoardPaint): void {
+  const y = base - BOARD_POST - LURE_H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + rx, y + ry, w, h)
+  }
+  for (const px of [12, LURE_W - 16]) {
+    rect(P.post, px, -3, 4, LURE_H + BOARD_POST + 3)
+    rect(P.postLit, px, -3, 1, LURE_H + BOARD_POST + 3)
+  }
+  rect(P.post, 0, 0, LURE_W, LURE_H)
+  rect(P.postLit, 0, 0, LURE_W, 1)
+  rect(P.face, 3, 3, LURE_W - 6, LURE_H - 6)
+  rect(P.seam, 3, 3 + LURE_LANE_H, LURE_LANE_W, 1)
+  rect(P.seam, 3 + LURE_LANE_W, 3, 1, LURE_H - 6)
+  const at = lureAt(frame ?? LURE_F - 1)
+  const lay = (img: HTMLCanvasElement, rx: number, ry: number): void => ctx.drawImage(img, x + Math.round(rx), y + Math.round(ry))
+  const perch = LURE_LANE_W - art.hover.width - 2
+  for (let lane = 0; lane < 2; lane++) {
+    const floor = 3 + (lane + 1) * LURE_LANE_H - 2
+    const go = lane === 0 ? 0 : at.ghost * 24
+    if (lane === 1) {
+      // The trail that says it flies: longer the further it has come.
+      for (let i = 0; i < 3; i++) rect(P.arrow, 6 + i * 2, floor - 6 - i * 5, Math.max(0, go - i * 2), 1)
+    }
+    lay(art.platform, 6 + go, floor - 5)
+    lay(art.still, 6 + go + (art.platform.width - art.still.width) / 2, floor - 4 - art.still.height)
+    // The gull at its place, and, for the ghost that flies, down and after it.
+    if (lane === 0 || at.gull === 0) lay(art.hover, perch, 5 + lane * LURE_LANE_H)
+    else lay(art.dive, perch - at.gull * 16, 5 + LURE_LANE_H + at.gull * 8)
+  }
+  // The net, the way up, and Pip on it.
+  const net = 3 + LURE_LANE_W + 6
+  for (let ry = 5; ry < LURE_H - 5; ry += 6) rect(P.seam, net, ry, 20, 1)
+  for (let rx = 0; rx <= 20; rx += 5) rect(P.seam, net + rx, 5, 1, LURE_H - 10)
+  rect(P.arrow, net + 9, 11, 3, 7)
+  for (let i = 0; i < 5; i++) rect(P.arrow, net + 10 - i, 6 + i, 1 + i * 2, 1)
+  lay(art.climb, net + 10 - art.climb.width / 2, LURE_H - 6 - art.climb.height - at.pip * 24)
 }
 
 /**
@@ -1575,6 +1644,7 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private lureArt: LureArt | undefined
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
   /** The harbour's sails, each with one canvas per step of the wind. Baked on first use. */
@@ -1679,6 +1749,7 @@ export class WorldPainter {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
     }
+    if (isHarbour(this.kit)) this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -2939,6 +3010,22 @@ export class WorldPainter {
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
 
+  /** The kit's boards about luring a gull, painted from the very sprites they are about. */
+  private drawLureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frame: number | null): void {
+    for (const b of kit.lureBoards ?? []) {
+      const x = Math.round(b.col * TILE)
+      if (x > camX + viewW || x + LURE_W < camX) continue
+      this.lureArt ??= {
+        still: this.ghost('idle', 0, 1, false, false),
+        platform: this.frame('echo-platform', 0, 1),
+        hover: this.frame('hook-gull-fly', 0, 1),
+        dive: this.frame('hook-gull-dive', 0, 1),
+        climb: this.frame('pip-small-climb', 0, 1),
+      }
+      drawLureBoard(ctx, x, b.floorRow * TILE, this.lureArt, frame, BOARD_PAINTS[kit.name])
+    }
+  }
+
   /** The kit's ruse boards, painted from the very sprites they are about. */
   private drawRuseBoards(ctx: CanvasRenderingContext2D, kit: MeadowKit): void {
     if (kit.ruseBoards === undefined) return
@@ -3184,7 +3271,8 @@ export class WorldPainter {
     const tick = state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
-    let warns = false
+    // The `!`: it has seen a ghost and is about to dive.
+    const warns = enemy.kind === 'hook-gull' && (enemy.lock ?? 0) > 0 && (enemy.dive ?? 0) === 0
     let seaLine = Infinity
     if (enemy.kind === 'chaser-bot' && this.kit?.name === 'windmill-meadows' && this.kit.botMoods === true) {
       const target = chaserTarget(enemy, pressBox(state.player), state.echoes)
@@ -3261,8 +3349,8 @@ export class WorldPainter {
       seaLine = gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)
       if (state.gullGuards === true && lock === 0 && gullAtHome(enemy)) {
         const p = state.player
-        warns = Math.hypot(p.x + PLAYER_W / 2 - enemy.x - enemy.w / 2, p.y + p.h / 2 - enemy.y - enemy.h / 2) <= GULL_WARN_PX
-        img = this.frame('hook-gull-guard', Math.floor(tick / (warns ? 6 : 12)), 1)
+        const near = Math.hypot(p.x + PLAYER_W / 2 - enemy.x - enemy.w / 2, p.y + p.h / 2 - enemy.y - enemy.h / 2) <= GULL_WARN_PX
+        img = this.frame('hook-gull-guard', Math.floor(tick / (near ? 6 : 12)), 1)
       } else if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
       else if (lock > 0) img = this.frame('hook-gull-lock', Math.floor(tick / 5), look)
       else img = this.frame('hook-gull-fly', Math.floor(tick / 8), look)
@@ -3330,19 +3418,19 @@ export class WorldPainter {
       const ty = Math.round(enemy.targetY ?? enemy.y)
       const far = Math.hypot(tx - gx, ty - gy)
       ctx.save()
-      // The line runs from the bird's edge to the box's, over neither.
-      const [from, to] = [AIM_CLEAR_PX, far - AIM_BOX_PX / 2]
-      const passes = [[this.palette.outline, AIM_LINE_PX + 2, []], [this.palette.amber, AIM_LINE_PX, AIM_DASH]] as const
-      for (const [colour, width, dash] of passes) {
-        ctx.strokeStyle = colour
-        ctx.lineWidth = width
-        if (to > from) {
-          ctx.setLineDash([...dash])
+      // The dark edge first, then the amber on it.
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? this.palette.outline : this.palette.amber
+        ctx.lineWidth = pass === 0 ? AIM_LINE_PX + 2 : AIM_LINE_PX
+        // The line runs from the bird's edge to the box's, over neither.
+        const to = far - AIM_BOX_PX / 2
+        if (to > AIM_CLEAR_PX) {
+          ctx.setLineDash(pass === 0 ? AIM_SOLID : AIM_DASH)
           ctx.beginPath()
-          ctx.moveTo(gx + ((tx - gx) * from) / far, gy + ((ty - gy) * from) / far)
+          ctx.moveTo(gx + ((tx - gx) * AIM_CLEAR_PX) / far, gy + ((ty - gy) * AIM_CLEAR_PX) / far)
           ctx.lineTo(gx + ((tx - gx) * to) / far, gy + ((ty - gy) * to) / far)
           ctx.stroke()
-          ctx.setLineDash([])
+          ctx.setLineDash(AIM_SOLID)
         }
         ctx.strokeRect(tx - AIM_BOX_PX / 2, ty - AIM_BOX_PX / 2, AIM_BOX_PX, AIM_BOX_PX)
       }

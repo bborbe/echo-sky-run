@@ -85,6 +85,9 @@ function buildRows(): readonly string[] {
   fill(38, HATCH.toCol, GULL_DOCK_ROW, ROWS - 1)
   fill(HATCH.fromCol, HATCH.toCol, BOT_DECK_ROW, HATCH.gullRow - 1)
   fill(HATCH.toCol, HATCH.toCol, BOT_DECK_ROW, GULL_DOCK_ROW - 1)
+  // A notch in the deck's underside left of the hatch: big Pip is taller than the row under the deck, and only with
+  // his head in it are his feet above the strip, so that Up alone draws him into the hatch as well.
+  fill(HATCH.col - 1, HATCH.col - 1, HATCH.gullRow - 1, HATCH.gullRow - 1, '.')
   // 4. The deck runs on to the lift, and under the net.
   fill(HATCH.toCol + 1, BOT.netCol, BOT_DECK_ROW, ROWS - 1)
   // 5. The goods the lift leads up to, and the ledge under the nets.
@@ -181,6 +184,8 @@ const ART_KIT: ArtKit = {
     { head: [[MOMENT.rigging.from + 0.3, SHIP_ROW + 0.3], [MOMENT.rigging.to + 0.7, SHIP_ROW + 0.3]], foot: [[MOMENT.rigging.from - 0.2, 25.6], [MOMENT.rigging.to + 0.4, 26]], belly: 14, cloth: 'blue' },
     { head: [[158.2, 17.7], [162.6, 17.7]], foot: [[157.8, 26], [163, 25.4]], belly: 16, cloth: 'cream' },
   ],
+  // Between the flag and the first gull: it goes for a ghost that flies, and lets one that stands alone.
+  lureBoards: [{ col: 46.25, floorRow: GULL_DOCK_ROW }],
   gullSea: { fromCol: MOMENT.quayEnd, toCol: MOMENT.rigging.from, waterY: (QUAY_ROW - 2) * 16 },
   decor: [
     { kind: 'piles', col: 1, row: DOCK_ROW, tiles: 37 },
@@ -198,7 +203,7 @@ const ART_KIT: ArtKit = {
     // The ledge stands on piles, with a lamp: ground to land on.
     { kind: 'piles', col: HOP.nets[0].col, row: HOP.ledgeRow, tiles: HOP.quayFromCol - HOP.nets[0].col },
     { kind: 'lamp', col: 113, floorRow: HOP.ledgeRow, height: 34 },
-    { kind: 'rope', col: 48, floorRow: GULL_DOCK_ROW },
+    { kind: 'rope', col: 43, floorRow: GULL_DOCK_ROW },
     { kind: 'lamp', col: 66, floorRow: GULL_DOCK_ROW, height: 34 },
     { kind: 'bollard', col: 77, floorRow: GULL_DOCK_ROW },
     { kind: 'rope', col: 82, floorRow: BOT_DECK_ROW },
