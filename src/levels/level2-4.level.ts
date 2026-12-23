@@ -19,7 +19,7 @@
 //   7. the ride home on her deck, and the goal on the quay.
 //
 // Nothing here makes him wait or guess. The container goes when he stands on it, stays out as long as he
-// stands there, and both ships sail only once he is past the last column he can stand on.
+// stands there, and both ships sail only once he is past the last whole column (with his toes over the last 11 px she already leaves).
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C'
 // checkpoint, 'i' sign, '?' block, 'c' Relic Coin, 'p' piston, 'b' Spike-Beetle, 'x' Crate-Crab, 's' Echo
