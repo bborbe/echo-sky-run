@@ -11,7 +11,7 @@ const COLS = 220
 const ROWS = 22
 export const FLOOR = 18
 /** Where each thing stands, for who takes its picture. */
-export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100], hatch: [93, 95], hall: [108, 150], fence: 131, drop: [142, 145], last: [172, 177] } as const
+export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100], hatch: [93, 95], hall: [108, 150], fence: 131, drop: [142, 145], last: [172, 177], lane: [154, 160] } as const
 const P = PLACES
 
 function buildRows(): readonly string[] {
@@ -55,11 +55,13 @@ function buildRows(): readonly string[] {
   for (const col of P.hall) fill(col, col, 0, FLOOR - 5)
   fill(P.fence, P.fence, FLOOR - 11, FLOOR - 5)
   fill(P.drop[0], P.drop[1], FLOOR, ROWS - 1, '.')
-  put('C', 153)
+  put('C', 152)
   fill(162, 171, FLOOR - 2, FLOOR - 1)
   fill(P.last[0], P.last[1], FLOOR, ROWS - 1, '.')
   fill(P.last[0] + 1, P.last[1] - 1, FLOOR - 4, FLOOR - 4, '=')
   fill(190, 199, FLOOR - 1)
+  // A lane one tile deep: enough to hold who cannot jump.
+  fill(P.lane[0], P.lane[1], FLOOR, FLOOR, '.')
   put('F', COLS - 6)
   return grid.map((row) => row.join(''))
 }
@@ -96,6 +98,12 @@ const ART_KIT: CrownKit = {
     { kind: 'beetle', look: 'folded', col: 191.5, floorRow: FLOOR - 1 },
     { kind: 'beetle', look: 'shaking', col: 194, floorRow: FLOOR - 1 },
     { kind: 'beetle', look: 'spiked', col: 196.5, floorRow: FLOOR - 1 },
+    { kind: 'chaser', look: 'lookUp', col: 159.4, floorRow: FLOOR + 1 },
+    { kind: 'chaser', look: 'stand', col: 68.5, floorRow: FLOOR },
+    { kind: 'chaser', look: 'turn', col: 70.8, floorRow: FLOOR },
+    { kind: 'chaser', look: 'reach', col: 73, floorRow: FLOOR },
+    { kind: 'chaser', look: 'ghost', col: 103, floorRow: FLOOR },
+    { kind: 'chaser', look: 'rolls', tiles: 7, col: 202, floorRow: FLOOR },
     { kind: 'beetle', look: 'turns', col: 199, floorRow: FLOOR - 1 },
   ],
 }

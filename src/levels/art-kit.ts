@@ -828,6 +828,9 @@ export type CrownPicture = { readonly col: number; readonly floorRow: number } &
   | { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming' }
   /** A Royal Beetle. `turns` folds, shakes, raises its spikes and folds again, over and over. */
   | { readonly kind: 'beetle'; readonly look: 'folded' | 'shaking' | 'spiked' | 'turns' }
+  /** The Royal Chaser. `rolls` goes to and fro over `tiles` from his column and turns at both ends; `lookUp` stands in a shaft. */
+  | { readonly kind: 'chaser'; readonly look: 'stand' | 'turn' | 'reach' | 'lookUp' | 'ghost' }
+  | { readonly kind: 'chaser'; readonly look: 'rolls'; readonly tiles: number }
 )
 
 /**

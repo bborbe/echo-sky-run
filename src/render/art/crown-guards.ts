@@ -22,6 +22,8 @@ export const GUARD_INKS: Readonly<Record<string, string>> = {
   // steel spikes: nothing else in the world is this grey
   S: '#A9A2B4', s: '#6C6480', t: '#4A4360', T: '#FFFFFF',
   l: '#3A2A3E',
+  // the Chaser's eyes, lit from inside
+  Y: '#FFB021',
 }
 
 /** One px free on each side: it jumps sideways while it shakes. */
@@ -90,5 +92,107 @@ export function beetleSpiked(step: 0 | 1): Mask {
   }
   s.outline()
   body(s, step, 0)
+  return s.outline().rows
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The Royal Chaser
+// ---------------------------------------------------------------------------------------------------
+
+/** His box, from his rules (5-2 § 5): a passage three tiles high leaves no way over him. */
+export const CHASER_BOX = { w: 16, h: 36 } as const
+/** How far his open hand stands out in front when he reaches. The box stays as it is: who only meets the hand is not caught. */
+export const CHASER_HAND = 6
+/** Frames he stands and turns in when his target changes. */
+export const CHASER_TURN_F = 18
+/** The picture: his box's middle is its middle, its last row is the floor's edge. */
+export const CHASER_W = 28
+export const CHASER_H = 40
+/** The steps of his rollers, a quarter turn in all. */
+export const ROLLER_STEPS = 4
+
+export interface ChaserPose {
+  /** The masks face right; `front` is the middle of a turn. */
+  readonly view: 'right' | 'front'
+  /** `up` is who looks out of a shaft: his head lies back, both hands reach for the edge over him. */
+  readonly arm: 'down' | 'reach' | 'up'
+  readonly wheel: number
+  /** How far his top leans the way he goes, in px. */
+  readonly lean: 0 | 1 | 2
+  /** On Pip he has two round eyes; after a ghost the visor is a single band. */
+  readonly prey: 'pip' | 'ghost'
+}
+
+/**
+ * The Royal Chaser: a tower of a guard in one piece, like a man on a chessboard, on a broad base with three rollers. He
+ * has no legs and no knees, and all his weight sits at the bottom, so one sees that he can roll and cannot jump.
+ */
+export function chaserMask({ view, arm, wheel, lean, prey }: ChaserPose): Mask {
+  const s = new Sketch(CHASER_W, CHASER_H)
+  const front = view === 'front'
+  const foot = CHASER_H - 1
+  const mid = 13.5
+  const shift = (y: number): number => (y > 27 ? 0 : y > 15 ? Math.min(lean, 1) : lean)
+  // The rollers, close together under the base.
+  for (const cx of [7.5, 13.5, 19.5]) {
+    s.area(Math.floor(cx - 3), foot - 5, Math.ceil(cx + 3), foot, (x, y) => {
+      const d = Math.hypot(x - cx, y - (foot - 2.5))
+      return d > 3 ? null : d < 1 ? 'G' : 'n'
+    })
+    const turn = (wheel / ROLLER_STEPS) * (Math.PI / 2)
+    for (const k of [0, 1, 2, 3]) s.dot(cx + Math.cos(turn + (k * Math.PI) / 2) * 2.1, foot - 2.5 + Math.sin(turn + (k * Math.PI) / 2) * 2.1, 'j')
+  }
+  // The base: two broad steps of brass, a stud over each roller.
+  s.rect(5, foot - 9, 18, 4, 'g').rect(5, foot - 9, 18, 1, 'G').rect(5, foot - 6, 18, 1, 'd').rect(18, foot - 8, 5, 2, 'd')
+  for (const x of [7, 13, 19]) s.rect(x, foot - 8, 2, 2, 'I')
+  s.rect(6, foot - 11, 16, 2, 'g').rect(6, foot - 11, 9, 1, 'G').rect(17, foot - 10, 5, 1, 'd')
+  // The body: a fluted column that narrows to the neck.
+  s.area(0, 17, CHASER_W - 1, foot - 12, (x, y) => {
+    const u = x - mid - shift(y)
+    const half = 5 + Math.floor((y - 17) / 5)
+    if (Math.abs(u) > half + 0.5) return null
+    return Math.abs(u) > half - 1 ? (u < 0 ? 'E' : 'f') : (Math.floor(u + 30) % 3 === 0 ? 'f' : u < -1 ? 'E' : 'e')
+  })
+  // The clock in his chest, at five minutes to twelve.
+  const cx = mid + shift(22) + (front ? 0 : 1)
+  s.area(0, 17, CHASER_W - 1, 27, (x, y) => {
+    const d = Math.hypot(x - cx, y - 22)
+    return d < 2.9 ? 'I' : d < 4.6 ? (x + y < cx + 22 ? 'G' : 'g') : null
+  })
+  s.rect(Math.round(cx), 20, 1, 3, 'o').dot(cx - 1, 20, 'o')
+  // The collar.
+  s.area(0, 15, CHASER_W - 1, 16, (x, y) => (Math.abs(x - mid - shift(y)) > 6.6 ? null : y === 15 ? 'G' : 'd'))
+  // The helmet: a barrel with a dark slit.
+  const back = arm === 'up' ? -1 : 0
+  const hx = mid + shift(8) + back
+  const slit = arm === 'up' ? 7 : 9
+  const nose = front ? 0 : 1
+  s.area(0, 5, CHASER_W - 1, 14, (x, y) => {
+    const u = x - hx
+    if (Math.abs(u) > (y === 5 ? 4.5 : 6.5)) return null
+    if (y >= slit && y < slit + 3 && u > (front ? -5.2 : -3.2)) return 'n'
+    if (y === slit - 1) return 'g'
+    if (y > slit + 3 && y < 14 && (Math.floor(u + 30) & 1) === 0 && u > (front ? -4 : -2)) return 'j'
+    return u < -2.5 ? 'I' : u < 3 ? 'i' : 'j'
+  })
+  const eyes = prey === 'pip' ? (front ? [-4, 2] : [-1, 3]) : []
+  for (const u of eyes) s.rect(Math.round(hx + u - 0.5 + nose), slit, 2, prey === 'pip' ? 3 : 1, 'Y')
+  if (prey === 'ghost') s.rect(Math.round(hx + (front ? -4.5 : -2.5)), slit + 1, front ? 9 : 8, 1, 'Y')
+  // The crown, tipped back when he looks up.
+  s.put(['G..G..G..G', 'GG.GG.GG.g', 'gggggggggd'], Math.round(hx - 4.5) + back, 2)
+  // The key in his back.
+  if (!front) s.rect(6 + shift(20), 21, 2, 1, 'd').put(wheel % 2 === 0 ? ['GG', 'G.', 'gg'] : ['.G', '.g', '.g'], 5, 20)
+  // The arms: ivory gauntlets.
+  const sx = Math.round(mid + 6 + shift(18))
+  if (arm === 'down') {
+    s.rect(sx - 1, 18, 3, 6, 'i').rect(sx - 1, 18, 1, 6, 'I').rect(sx - 1, 24, 3, 3, 'G')
+    if (front) s.rect(5, 18, 3, 6, 'i').rect(5, 18, 1, 6, 'I').rect(5, 24, 3, 3, 'G')
+  } else if (arm === 'reach') {
+    s.rect(19, 18, 4, 3, 'i').rect(19, 18, 4, 1, 'I').rect(23, 17, 1, 5, 'G').rect(24, 17, 2, 1, 'G').rect(24, 19, 2, 1, 'G').rect(24, 21, 2, 1, 'g')
+  } else {
+    for (const [x, dir] of [[sx - 1, 1], [Math.round(mid - 8), -1]] as const) {
+      s.rect(x, 9, 3, 10, 'i').rect(x, 9, 1, 10, 'I').rect(x, 5, 3, 4, 'G').rect(x + (dir > 0 ? 0 : 2), 3, 1, 2, 'G').rect(x + (dir > 0 ? 2 : 0), 3, 1, 2, 'g')
+    }
+  }
   return s.outline().rows
 }
