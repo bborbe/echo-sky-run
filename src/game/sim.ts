@@ -950,6 +950,7 @@ const RIDER: ForceRider = {
   solids: NO_BOXES,
   carrier: null,
   caught: null,
+  standingOn: null,
   dx: 0,
   jumpDx: 0,
   jumpVx: 0,
@@ -998,6 +999,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   RIDER.onCargo = sim.cargoRiding >= 0
   RIDER.carrier = null
   RIDER.caught = null
+  RIDER.standingOn = STANDING_BEFORE
   RIDER.dx = 0
   RIDER.jumpDx = 0
   RIDER.jumpVx = 0
