@@ -666,8 +666,9 @@ export class RoomArt {
   private plateGlow: HTMLCanvasElement | null = null
   /** When each slime last left the air, and each plate and gate last changed. */
   private readonly changes = new Changes()
-  /** The wires to weight gates, worked out on first sight. */
+  /** What only 3-4's room has. */
   private readonly cathedral: CathedralPainter | null
+  /** The wires to weight gates, worked out on first sight. */
   private readonly wires = new WeakMap<Door, WirePath | null>()
   private readonly slabs = new Map<number, HTMLCanvasElement>()
   /** The door board with its key up and down, for the key it was painted with. */

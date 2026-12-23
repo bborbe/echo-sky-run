@@ -5,10 +5,10 @@
 // Nothing here is read back by a rule. Everything that moves goes by the run's frames, so a pause holds it. The big
 // pictures are painted with the level.
 import type { Enemy } from '../game/enemies.ts'
-import { PISTON_CYCLE_F, PISTON_HALF_F, pistonCycleT, pistonExtension, pistonWarning, type Prop } from '../game/props.ts'
+import { PISTON_HALF_F, pistonCycleT, pistonExtension, type Prop } from '../game/props.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import type { CathedralArt } from '../levels/art-kit.ts'
-import { BATS_LATE_F, BATS_WARN_F, hangsIn, pastDoor, wallOver, windowFreeF } from '../levels/cathedral-cues.ts'
+import { BATS_LATE_F, BATS_WARN_F, hangsIn, LIFT_WARN_FROM_F, liftSays, pastDoor, wallPassed, windowClear, windowFreeF } from '../levels/cathedral-cues.ts'
 import { TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
@@ -83,10 +83,17 @@ const DECK_OVER = 2
 /** The crossings of the shears between deck and foot. */
 const SHEARS = 3
 
+/** The press under the deck: its height, and how far down it hangs while it is folded away. */
+const PRESS_H = 6
+const PRESS_FOLDED = DECK_H + PRESS_H
+/** The width of a stripe of the press and of the foot, and of a tooth. */
+const STRIPE_W = 4
+
 /**
- * A lift: a slab on open shears over a foot of iron. Nothing stands at its sides, because nothing holds there while it
- * goes up. Coming down its frame does hold, and then a thin pane shows in it. The two lamps on the foot blink before
- * it starts up and are rose while it rises: that is when it is no place to stand under.
+ * A lift: a slab on open shears over a foot of iron. He stands on top of it, on the bright lip. Under the slab hangs a
+ * press with teeth, striped like the foot it comes down on. While the lift goes up the press is folded away, and nothing
+ * holds or hurts there. Before it turns the press comes out and foot and lamps blink amber; on the way down, when its
+ * lower edge kills, all of that is red and so is the space under it, and a thin pane shows that its sides hold too.
  */
 export function drawOpenLift(ctx: Ctx, prop: Prop, map: TileMap, frames: number, still: boolean, palette: Palette): void {
   const reach = pistonExtension(prop, frames)
@@ -96,8 +103,17 @@ export function drawOpenLift(ctx: Ctx, prop: Prop, map: TileMap, frames: number,
   const { x, w } = prop
   const under = deck + DECK_H
   const base = foot - 4
-  // The pane, while the frame holds from the side.
-  if (t >= PISTON_HALF_F) {
+  const says = liftSays(t)
+  const lit = says === 'falls' || (says === 'warn' && (still || (t - LIFT_WARN_FROM_F) % 10 < 6))
+  const alarm = says === 'falls' ? palette.refuse : lit ? palette.amber : PRISM_PAINT.amberDeep
+  // How far the press is out: down to where the edge that crushes is by the time the lift turns.
+  const out = says === 'falls' ? prop.h : says === 'calm' ? PRESS_FOLDED : Math.round(PRESS_FOLDED + ((prop.h - PRESS_FOLDED) * (t - LIFT_WARN_FROM_F)) / (PISTON_HALF_F - LIFT_WARN_FROM_F))
+  const edge = Math.min(deck + out, foot)
+  // The pane, while the frame holds from the side, and the space under it, for as long as it is deadly.
+  if (says === 'falls') {
+    ctx.fillStyle = palette.refuse
+    ctx.globalAlpha = 0.3
+    ctx.fillRect(x + 1, edge, w - 2, Math.max(0, base - edge))
     ctx.fillStyle = PRISM_TERRAIN.slabLit
     ctx.globalAlpha = 0.2
     ctx.fillRect(x + 1, under, w - 2, Math.min(prop.h, foot - deck) - DECK_H)
@@ -124,6 +140,23 @@ export function drawOpenLift(ctx: Ctx, prop: Prop, map: TileMap, frames: number,
   }
   ctx.fillStyle = palette.brassLight
   for (let i = 0; i < SHEARS; i++) ctx.fillRect(x + w / 2 - 1, Math.round(under + (i + 0.5) * high) - 1, 2, 2)
+  // The press on its two rods, with its teeth on the very edge that crushes.
+  for (const rx of [x + 1, x + w - 3]) {
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(rx - 1, under, 4, Math.max(0, edge - PRESS_H - under))
+    ctx.fillStyle = palette.steelPale
+    ctx.fillRect(rx, under, 1, Math.max(0, edge - PRESS_H - under))
+  }
+  for (let i = 0; i < w; i += STRIPE_W) {
+    const hot = (i / STRIPE_W) % 2 === 0
+    ctx.fillStyle = hot ? alarm : palette.outline
+    ctx.fillRect(x + i, edge - PRESS_H, STRIPE_W, PRESS_H - 3)
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(x + i, edge - 3, STRIPE_W, 2)
+    ctx.fillStyle = says === 'calm' ? palette.steelMid : alarm
+    ctx.fillRect(x + i, edge - 3, STRIPE_W - 1, 1)
+    ctx.fillRect(x + i + 1, edge - 2, 1, 2)
+  }
   // The deck.
   const dx = x - DECK_OVER
   const dw = w + 2 * DECK_OVER
@@ -135,6 +168,7 @@ export function drawOpenLift(ctx: Ctx, prop: Prop, map: TileMap, frames: number,
   ctx.fillRect(dx + 1, deck + 1, dw - 2, 2)
   ctx.fillStyle = PRISM_TERRAIN.lip
   ctx.fillRect(dx, deck, dw, 1)
+  ctx.fillRect(dx + 2, deck + 1, dw - 4, 1)
   ctx.fillStyle = PRISM_TERRAIN.crustDark
   for (let i = 6; i < dw - 2; i += 6) ctx.fillRect(dx + i, deck + 3, 1, DECK_H - 3)
   // The foot, and where it hangs beside a wall the two arms that hold it there.
@@ -154,15 +188,16 @@ export function drawOpenLift(ctx: Ctx, prop: Prop, map: TileMap, frames: number,
       ctx.fillRect(x + w - 1, foot + 13, 1, 1)
     }
   }
+  // The foot he is crushed on: the stripes of the press again.
   ctx.fillStyle = palette.outline
   ctx.fillRect(x - 1, base - 1, w + 2, 6)
-  ctx.fillStyle = palette.steelMid
-  ctx.fillRect(x, base, w, 3)
+  for (let i = 0; i < w; i += STRIPE_W) {
+    ctx.fillStyle = (i / STRIPE_W) % 2 === 0 ? alarm : palette.outline
+    ctx.fillRect(x + i, base, STRIPE_W, 3)
+  }
   ctx.fillStyle = palette.steelPale
-  ctx.fillRect(x, base, w, 1)
-  const rising = t > 0 && t < PISTON_HALF_F
-  const warns = pistonWarning(prop, frames)
-  const lamp = rising ? palette.refuse : warns && (still || Math.floor((PISTON_CYCLE_F - t) / 3) % 2 === 0) ? palette.amber : palette.brassDark
+  ctx.fillRect(x, base + 3, w, 1)
+  const lamp = says === 'calm' || !lit ? palette.steelDeep : alarm
   for (const lx of [x + 2, x + w - 6]) {
     ctx.fillStyle = palette.outline
     ctx.fillRect(lx - 1, base - 4, 6, 5)
@@ -184,10 +219,13 @@ const FRAME_RISE = 13
 const FRAME_STEPS = 27
 const WINDOW_FULL_F = 100
 
-/** What the bats' window says: `held` they hang there, `free` they are away, `warn` they are on their way, `late` too late. */
+/**
+ * What the bats' window says: `held` they hang there or are still in the way, `free` they are away, `warn` they are on
+ * their way home and he still gets through, `late` too late.
+ */
 export type WindowSays = 'held' | 'free' | 'warn' | 'late'
-export function windowSays(free: number): WindowSays {
-  return free <= 0 ? 'held' : free > BATS_WARN_F ? 'free' : free > BATS_LATE_F ? 'warn' : 'late'
+export function windowSays(free: number, clear: boolean): WindowSays {
+  return free <= 0 || !clear ? 'held' : free > BATS_WARN_F ? 'free' : free > BATS_LATE_F ? 'warn' : 'late'
 }
 
 /** The i-th light of the frame, from the left foot up over the point and down to the right foot. */
@@ -206,7 +244,7 @@ export function drawBatWindow(ctx: Ctx, view: Rect, spec: CathedralArt['batWindo
   const y = spec.fromRow * TILE
   const h = (spec.toRow - spec.fromRow + 1) * TILE
   const free = windowFreeF(spec, enemies)
-  const says = windowSays(free)
+  const says = windowSays(free, windowClear(spec, enemies))
   if (says === 'warn' || says === 'late') {
     // The way they come home by, for as long as they still have it before them.
     ctx.fillStyle = PRISM_PAINT.roseLit
@@ -225,33 +263,46 @@ export function drawBatWindow(ctx: Ctx, view: Rect, spec: CathedralArt['batWindo
   // An hourglass of light: it is full when they leave, and runs out from both feet to the point as they come home.
   const left = free === Infinity ? 1 : Math.max(0, Math.min(1, (free - BATS_LATE_F) / (WINDOW_FULL_F - BATS_LATE_F)))
   const off = !still && says === 'late' && frames % 8 < 3
-  const lit = says === 'free' ? palette.echoRim : says === 'warn' ? palette.amber : PRISM_PAINT.rose
+  const lit = says === 'free' ? palette.echoRim : says === 'warn' ? palette.amber : says === 'late' ? PRISM_PAINT.rose : PRISM_PAINT.violet
   // Its own ground, whatever of the cavern stands behind: a bright fall would swallow the lights and the shadows. Dark
-  // it is free, dull rose is where they hang or are about to.
-  ctx.fillStyle = says === 'free' ? PRISM_TERRAIN.crack : PRISM_PAINT.roseDeep
-  ctx.globalAlpha = says === 'held' ? 0.5 : 0.75
+  // while a jump gets through, rose when it is too late, and the cave's own violet, still and dim, where they sleep.
+  ctx.fillStyle = says === 'late' ? PRISM_PAINT.roseDeep : says === 'held' ? PRISM_PAINT.violetDeep : PRISM_TERRAIN.crack
+  ctx.globalAlpha = says === 'held' ? 0.55 : 0.75
   ctx.fillRect(x - 3, y, TILE + 6, h)
   ctx.globalAlpha = 1
-  if (says === 'free') {
-    // Free: marks that run through it, the way he is to go.
-    ctx.fillStyle = palette.glowCyan
+  if (says === 'free' || says === 'warn') {
+    // Marks that run through it, the way he is to go, for as long as he gets through.
+    ctx.fillStyle = says === 'free' ? palette.glowCyan : palette.amber
     const run = still ? 0 : (frames >> 2) % 7
     for (let row = 0; row < 2; row++) {
       const my = y + 8 + row * TILE
       for (let mx = -7 + run; mx < TILE; mx += 7) for (let i = 0; i < 4; i++) for (const up of [-1, 1]) if (mx + i >= 0 && mx + i < TILE - 1) ctx.fillRect(x + mx + i, my + up * (3 - i) - (up < 0 ? 1 : 0), 2, 2)
     }
   }
+  if (says === 'held') {
+    // A roost: a perch over each of them, and a bar across its foot.
+    for (let row = 0; row <= 2; row++) {
+      const by = y + row * TILE - (row === 2 ? 2 : 0)
+      ctx.fillStyle = palette.outline
+      ctx.fillRect(x - 4, by - 1, TILE + 8, 4)
+      ctx.fillStyle = PRISM_PAINT.chainShade
+      ctx.fillRect(x - 3, by, TILE + 6, 2)
+      ctx.fillStyle = PRISM_PAINT.chain
+      ctx.fillRect(x - 3, by, TILE + 6, 1)
+    }
+  }
   for (let i = 0; i < FRAME_STEPS; i++) {
     const [fx, fy] = frameLight(i, x, y, TILE, h)
     const k = Math.min(i, FRAME_STEPS - 1 - i) / ((FRAME_STEPS - 1) / 2)
-    const on = says === 'held' || says === 'late' ? !off : k >= 1 - left
+    // At rest every third light glimmers and the others are out.
+    const on = says === 'held' ? i % 3 === 1 : says === 'late' ? !off : k >= 1 - left
     ctx.fillStyle = palette.outline
     ctx.fillRect(Math.round(fx) - 2, Math.round(fy) - 2, 4, 4)
     ctx.fillStyle = on ? lit : palette.steelDeep
     ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - 1, 2, 2)
   }
   if (says === 'held' || says === 'free') return
-  // Their shadows are home before they are: the shape fills from the feet up, with the eyes open in it.
+  // Their shadows are home before they are: the shape fills from the feet up, and opens its eyes when it is too late.
   const near = 1 - Math.max(0, free) / BATS_WARN_F
   for (let n = 0; n < enemies.length; n++) {
     const e = enemies[n]
@@ -265,6 +316,7 @@ export function drawBatWindow(ctx: Ctx, view: Rect, spec: CathedralArt['batWindo
     ctx.globalAlpha = off ? 0.6 : 0.95
     ctx.drawImage(img, 0, img.height - tall, img.width, tall, bx, by + img.height - tall, img.width, tall)
     ctx.globalAlpha = 1
+    if (says !== 'late') continue
     ctx.fillStyle = off ? palette.white : palette.refuse
     ctx.fillRect(Math.round(e.baseX + e.w / 2) - 4, Math.round(e.baseY + e.h / 2) - 2, 3, 3)
     ctx.fillRect(Math.round(e.baseX + e.w / 2) + 1, Math.round(e.baseY + e.h / 2) - 2, 3, 3)
@@ -487,14 +539,14 @@ export class CathedralPainter {
     ctx.globalAlpha = 1
   }
 
-  /** Two marks round a ghost the wall has just gone over: from now on the way back to it is free. */
+  /** Two marks round a ghost the wall has just gone over, to the left: from now on the way back to it leads past the wall. */
   drawPassed(ctx: Ctx, view: Rect, state: WorldState, still: boolean): void {
     const wall = state.walls?.[0]
     const echo = state.echoes[0]
     if (wall === undefined || echo === undefined) return
-    const over = wallOver(wall, echo)
-    const since = this.changes.since(echo, over, state.frames)
-    if (over || since >= PASSED_F || !seen(view, echo.x - 20, echo.y - 16, echo.w + 40, 24)) return
+    const passed = wallPassed(wall, echo)
+    const since = this.changes.since(echo, passed, state.frames)
+    if (!passed || since >= PASSED_F || !seen(view, echo.x - 20, echo.y - 16, echo.w + 40, 24)) return
     const t = still ? 0 : since / PASSED_F
     ctx.globalAlpha = 1 - t
     ctx.fillStyle = this.palette.echoRim

@@ -14,7 +14,7 @@ import type { Echo } from '../echo/echo.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
-import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, windowFreeF } from '../levels/cathedral-cues.ts'
+import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -245,6 +245,8 @@ export class SoundWatcher {
         const door = sim.timedDoors[i]
         if (door.switched !== true) continue
         const left = door.openUntil - sim.frames
+        // Opened again: its shutters can meet behind him once more.
+        if (left === SWITCH_TIMED_DOOR_OPEN_F) this.met.delete(door)
         const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? (room.cathedral === undefined ? 'echo-door' : 'sun-door')
           : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 && !this.met.has(door) ? 'door-shut' : null
         if (sound !== null && !out.includes(sound)) out.push(sound)
@@ -307,7 +309,7 @@ export class SoundWatcher {
       else if (free === 0) out.push('bats-home')
     }
     const echo = this.walled
-    if (echo !== null && sim.field.echoes.includes(echo) && echoUnderWall(sim) !== echo) out.push('slab-pass')
+    if (echo !== null && sim.field.echoes.includes(echo) && sim.walls.some((wall) => wallPassed(wall, echo)) && echoUnderWall(sim) !== echo) out.push('slab-pass')
     const past = pastDoor(spec.sunDoor, sim.player.x)
     if (past < 0) return
     for (let i = 0; i < sim.timedDoors.length; i++) {

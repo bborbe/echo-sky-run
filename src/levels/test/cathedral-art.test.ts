@@ -5,10 +5,11 @@ import { roomSoundsOf, SoundWatcher } from '../../audio/events.ts'
 import { CATHEDRAL_EVENTS, type SoundEvent } from '../../audio/recipes.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import type { Enemy } from '../../game/enemies.ts'
-import { PISTON_CYCLE_F, PISTON_HALF_F, pistonBox, pistonCycleT, pistonSolid } from '../../game/props.ts'
+import { PISTON_CYCLE_F, PISTON_HALF_F, pistonBox, pistonSolid } from '../../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F } from '../../game/timed-door.ts'
-import { SMALL_H, TILE } from '../../physics/constants.ts'
+import { MOVING_WALL_PERIOD_F } from '../../game/walls.ts'
+import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { churchPixel, greatWindowPixel, portalPixel, rosePixel } from '../../render/art/cathedral.ts'
 import { paletteFor, PRISM_PAINT, PRISM_TERRAIN } from '../../render/art/palette.ts'
@@ -18,7 +19,7 @@ import { Juice } from '../../render/juice.ts'
 import { PASS_BOARD_H, PASS_BOARD_W, passBoardBox } from '../../render/pass-board.ts'
 import { bakeSprites, WorldPainter, type Sprites, type WorldState } from '../../render/world.ts'
 import type { ArtKit, PrismKit } from '../art-kit.ts'
-import { batHomeF, BATS_LATE_F, BATS_WARN_F, FOLLOW_FROM_PX, FOLLOW_TO_PX, hangsIn, shutterFollow, windowFreeF } from '../cathedral-cues.ts'
+import { batHomeF, BATS_LATE_F, BATS_WARN_F, FOLLOW_FROM_PX, FOLLOW_TO_PX, hangsIn, LIFT_WARN_FROM_F, liftSays, shutterFollow, windowClear, windowFreeF } from '../cathedral-cues.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { TEST_ROOMS } from '../test-rooms.ts'
@@ -119,16 +120,75 @@ describe('step 1, the lifts', () => {
     }
   })
 
-  it('warns on its foot: amber before it starts up, red while it rises, dark coming down', () => {
-    const lamp = (t: number, over = {}): string => {
-      const { sim, seen } = at(t, over)
-      return seen.dabs.find((d) => d.w === 4 && d.h === 3 && d.x === lift(sim).x + 2 && d.y === lift(sim).y + 32 - 7)!.ink
+  /** Pip on the first lift's foot at `x` as its cycle begins, off to the nearer side from frame `go` on. The frame that costs him, or 0. */
+  function under(x: number, h: number, go: number): number {
+    const sim = room()
+    sim.frames = PISTON_CYCLE_F * 4
+    Object.assign(sim.player, { x, y: (C.piston1.row + 1) * TILE - h, h, grounded: true })
+    sim.power = h > SMALL_H ? 'super' : 'small'
+    const left = x + PLAYER_W / 2 < lift(sim).x + lift(sim).w / 2
+    for (let t = 0; t < PISTON_CYCLE_F; t++) {
+      stepSim(sim, { ...NONE, left: t >= go && left, right: t >= go && !left })
+      if (sim.deaths > 0 || (h > SMALL_H && sim.power === 'small')) return t + 1
     }
-    expect(lamp(30)).toBe(PALETTE.refuse)
-    expect(lamp(PISTON_HALF_F + 10)).toBe(PALETTE.brassDark)
-    expect(new Set([104, 107, 110, 113].map((t) => lamp(t)))).toEqual(new Set([PALETTE.amber, PALETTE.brassDark]))
-    expect(new Set([104, 107, 110, 113].map((t) => lamp(t, { juice: still() })))).toEqual(new Set([PALETTE.amber]))
-    expect(pistonCycleT(lift(room()), 30)).toBe(30)
+    return 0
+  }
+  const FEET = Array.from({ length: 21 }, (_, i) => C.piston1.col * TILE - 10 + 2 * i)
+
+  it.each([
+    ['Small', SMALL_H, 80],
+    ['Super', SUPER_H, 65],
+  ])('gives a %s Pip under it 0.6 s to see the alarm, wherever he stands, and is red whenever it kills', (_, h, last) => {
+    for (const x of FEET) {
+      expect(under(x, h, LIFT_WARN_FROM_F + 36), `${x}`).toBe(0)
+      expect(liftSays(under(x, h, Infinity)), `${x}`).toBe('falls')
+    }
+    // The last frame that still saves him in the middle, and the alarm no more than a few frames before it has to be.
+    const middle = C.piston1.col * TILE + 10
+    expect([under(middle, h, last), under(middle, h, last + 1) > 0]).toEqual([0, true])
+    if (h > SMALL_H) expect(last - 36 - LIFT_WARN_FROM_F).toBeLessThan(6)
+  })
+
+  const lamp = (t: number, over = {}): string => {
+    const { sim, seen } = at(t, over)
+    return seen.dabs.find((d) => d.w === 4 && d.h === 3 && d.x === lift(sim).x + 2 && d.y === lift(sim).y + 32 - 7)!.ink
+  }
+  /** The stripes on the foot and on the press, by colour. */
+  const stripes = (seen: Seen, y: number, ink: string): number => seen.dabs.filter((d) => d.ink === ink && d.w === 4 && d.h === 3 && d.y === y && d.x >= C.piston1.col * TILE && d.x < C.piston1.col * TILE + 32).length
+
+  it('is dark while it rises, blinks amber before it turns, and is red all the way down', () => {
+    const foot = (C.piston1.row + 1) * TILE - 4
+    for (const t of [0, 1, 12, LIFT_WARN_FROM_F - 1]) {
+      expect(lamp(t), `${t}`).toBe(PALETTE.steelDeep)
+      expect(stripes(at(t).seen, foot, PRISM_PAINT.amberDeep), `${t}`).toBe(4)
+    }
+    const warns = Array.from({ length: PISTON_HALF_F - LIFT_WARN_FROM_F }, (_, i) => LIFT_WARN_FROM_F + i)
+    expect(lamp(LIFT_WARN_FROM_F)).toBe(PALETTE.amber)
+    expect(new Set(warns.map((t) => lamp(t)))).toEqual(new Set([PALETTE.amber, PALETTE.steelDeep]))
+    expect(new Set(warns.map((t) => lamp(t, { juice: still() })))).toEqual(new Set([PALETTE.amber]))
+    for (let t = PISTON_HALF_F; t < PISTON_CYCLE_F; t += 1) expect(lamp(t), `${t}`).toBe(PALETTE.refuse)
+    expect(stripes(at(80).seen, foot, PALETTE.refuse)).toBe(4)
+  })
+
+  it('has a press whose teeth end where it crushes, all the way down, and is folded up while it rises', () => {
+    // The tips of the teeth: a pixel wide, eight of them side by side.
+    const tips = (seen: Seen, x: number): number[] => {
+      const by = new Map<number, number>()
+      for (const d of seen.dabs) if (d.w === 1 && d.h === 2 && d.x > x && d.x < x + 32) by.set(d.y + d.h, (by.get(d.y + d.h) ?? 0) + 1)
+      return [...by].filter(([, n]) => n === 8).map(([y]) => y)
+    }
+    for (let t = 1; t < PISTON_CYCLE_F; t++) {
+      const { sim, seen } = at(t)
+      const box = pistonBox(lift(sim), sim.frames)
+      const crush = Math.round(box.y) + box.h
+      const [edge] = tips(seen, box.x)
+      if (t >= PISTON_HALF_F) expect(edge, `${t}`).toBe(crush)
+      else expect(edge, `${t}`).toBeLessThanOrEqual(crush)
+      if (t < LIFT_WARN_FROM_F) expect(edge - box.y, `${t}`).toBeLessThan(14)
+      // The space under it is red for as long as it comes down.
+      const space = seen.dabs.filter((d) => d.ink === PALETTE.refuse && d.w === 30 && d.alpha < 0.5 && d.x === box.x + 1)
+      expect(space.map((d) => d.y), `${t}`).toEqual(t >= PISTON_HALF_F ? [crush] : [])
+    }
   })
 })
 
@@ -165,6 +225,11 @@ describe('step 2, the wall and the slime', () => {
     expect(left.x).toBeLessThan(echo.x)
     expect(right.x).toBeGreaterThan(echo.x + echo.w)
     expect(marks(130 + PASSED_F, 370)).toEqual([])
+    // Back over it, and off it on the wrong side: a warp would bring him out before the wall. Nothing.
+    expect(marks(200, 400)).toEqual([])
+    expect(marks(230, 441)).toEqual([])
+    expect(marks(231, 443)).toEqual([])
+    expect(marks(240, 448)).toEqual([])
   })
 
   it('has its board on the rock over the lane, clear of every open tile, in one view with the pocket', () => {
@@ -258,25 +323,40 @@ describe('step 3, the bats\' window', () => {
   const shadows = (seen: Seen): Blit[] => named(seen, 'glow-bat-hover').filter((b) => b.x > C.roomLast * TILE - 10 && b.x < (C.roomLast + 1) * TILE)
 
   it('says four things in four looks', () => {
-    expect([0, BATS_WARN_F + 1, BATS_WARN_F, BATS_LATE_F].map(windowSays)).toEqual(['held', 'free', 'warn', 'late'])
-    const held = look(room(), 40, 14)
-    expect(lights(held, PRISM_PAINT.rose)).toBeGreaterThan(20)
-    expect(eyes(held)).toEqual([])
-    const free = away(90)
-    expect(lights(free, PALETTE.echoRim)).toBeGreaterThan(10)
-    expect([eyes(free), shadows(free)]).toEqual([[], []])
-    const warn = away(50)
-    expect(lights(warn, PALETTE.amber)).toBeGreaterThan(0)
-    expect(eyes(warn)).toHaveLength(4)
-    expect(lights(away(15, {}, 307), PRISM_PAINT.rose)).toBeGreaterThan(20)
-    // Marks that run through it say that the way is open, and only then.
-    const marks = (seen: Seen): number => seen.dabs.filter((d) => d.ink === PALETTE.glowCyan && d.w === 2 && d.h === 2 && cell(d)).length
-    expect(marks(free)).toBeGreaterThan(10)
-    for (const free of [50, 15]) expect(marks(away(free))).toBe(0)
-    expect(marks(held)).toBe(0)
+    expect([0, BATS_WARN_F + 1, BATS_WARN_F, BATS_LATE_F].map((f) => windowSays(f, true))).toEqual(['held', 'free', 'warn', 'late'])
+    expect(windowSays(BATS_WARN_F + 20, false)).toBe('held')
+    const looks = { held: look(room(), 40, 14), free: away(90), warn: away(50), late: away(15, {}, 307) }
     const ground = (seen: Seen): string => seen.dabs.find((d) => d.w === TILE + 6 && d.h === 2 * TILE && d.x === C.roomLast * TILE - 3)!.ink
-    expect(ground(free)).toBe(PRISM_TERRAIN.crack)
-    for (const danger of [held, warn, away(15)]) expect(ground(danger)).toBe(PRISM_PAINT.roseDeep)
+    // Marks that run through it say that he still gets through, and only then.
+    const marks = (seen: Seen, ink: string): number => seen.dabs.filter((d) => d.ink === ink && d.w === 2 && d.h === 2 && d.x >= C.roomLast * TILE && d.x < (C.roomLast + 1) * TILE - 1 && d.y > (C.ledge - 2) * TILE && d.y < C.ledge * TILE).length
+    expect(lights(looks.free, PALETTE.echoRim)).toBeGreaterThan(10)
+    expect(marks(looks.free, PALETTE.glowCyan)).toBeGreaterThan(10)
+    expect(marks(looks.warn, PALETTE.amber)).toBeGreaterThan(10)
+    for (const seen of [looks.held, looks.late]) for (const ink of [PALETTE.glowCyan, PALETTE.amber]) expect(marks(seen, ink)).toBe(0)
+    expect([looks.free, looks.warn].map(ground)).toEqual([PRISM_TERRAIN.crack, PRISM_TERRAIN.crack])
+    expect(ground(looks.late)).toBe(PRISM_PAINT.roseDeep)
+    expect(lights(looks.late, PRISM_PAINT.rose)).toBeGreaterThan(20)
+    expect([looks.held, looks.free, looks.warn, looks.late].map((s) => eyes(s).length)).toEqual([0, 0, 0, 4])
+    expect(shadows(looks.warn)).not.toEqual([])
+    // At rest: nothing of the alarm's rose, a third of its lights, and a roost no other look has.
+    const perches = (seen: Seen): number => seen.dabs.filter((d) => d.ink === PRISM_PAINT.chain && d.w === TILE + 6 && d.h === 1).length
+    expect(ground(looks.held)).toBe(PRISM_PAINT.violetDeep)
+    expect(lights(looks.held, PRISM_PAINT.rose) + lights(looks.held, PRISM_PAINT.roseLit)).toBe(0)
+    expect(lights(looks.held, PRISM_PAINT.violet)).toBeLessThan(lights(looks.late, PRISM_PAINT.rose) / 2)
+    expect([looks.held, looks.free, looks.warn, looks.late].map(perches)).toEqual([3, 0, 0, 0])
+  })
+
+  it('keeps its signs with reduced motion: shadows, eyes, marks and the way home', () => {
+    const calm = { juice: still() }
+    const beads = (seen: Seen): number => seen.dabs.filter((d) => d.ink === PRISM_PAINT.roseLit && d.w === 2 && d.x > 36 * TILE && d.x < C.roomLast * TILE).length
+    for (const free of [50, 15]) {
+      const seen = away(free, calm)
+      expect(shadows(seen), `${free}`).toHaveLength(4)
+      expect(eyes(seen), `${free}`).toHaveLength(free > BATS_LATE_F ? 0 : 4)
+      expect(beads(seen), `${free}`).toBe(beads(away(free, {}, 304)))
+      expect(beads(seen), `${free}`).toBeGreaterThan(free > 30 ? 8 : 1)
+    }
+    expect(lights(away(90, calm), PALETTE.glowCyan)).toBeGreaterThan(10)
   })
 
   it('runs out like a glass of light, and their shadows fill as they come', () => {
@@ -289,9 +369,9 @@ describe('step 3, the bats\' window', () => {
   })
 
   it('has the eyes open exactly where the bats will hang, both of them', () => {
-    const ys = new Set(eyes(away(50)).map((d) => Math.floor(d.y / TILE)))
+    const ys = new Set(eyes(away(15)).map((d) => Math.floor(d.y / TILE)))
     expect([...ys].sort()).toEqual([C.ledge - 2, C.ledge - 1])
-    for (const d of eyes(away(50))) expect(Math.floor(d.x / TILE)).toBe(C.roomLast)
+    for (const d of eyes(away(15))) expect(Math.floor(d.x / TILE)).toBe(C.roomLast)
   })
 
   it('shows the way they come by while they are on it, and not before', () => {
@@ -305,6 +385,83 @@ describe('step 3, the bats\' window', () => {
     expect(over(15)).toBe(2)
     expect(over(15, { juice: still() })).toBe(1)
     expect(over(50)).toBe(1)
+  })
+})
+
+/**
+ * Step 3 as it is played: the ghost with its middle at `middle`, `tap` frames into the hop, then to a place right under
+ * the window and there up at frame `go`. When the window turned free and late, and what became of him.
+ */
+function step3(middle: number, tap: number, under: number, go: number): { through: boolean; hurt: boolean; lured: boolean; free: number; late: number } {
+  const sim = room()
+  Object.assign(sim.player, { x: middle - PLAYER_W / 2, y: C.floor2 * TILE - SMALL_H, grounded: true })
+  sim.nextCheckpointIndex = sim.checkpoints.length - 1
+  sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex]
+  for (let f = 0; f <= tap; f++) stepSim(sim, { ...NONE, jump: true, jumpPressed: f === 0, echoPressed: f === tap, echoHeldF: f === tap ? 1 : 0 })
+  const lured = sim.field.echoes.length === 1
+  const end = (C.roomLast + 2) * TILE
+  const p = sim.player
+  let free = -1
+  let late = -1
+  for (let f = 0; f < Math.min(go, 160) + 95 && sim.deaths === 0 && p.x < end; f++) {
+    const says = windowSays(windowFreeF(ART.batWindow, sim.enemies.enemies), windowClear(ART.batWindow, sim.enemies.enemies))
+    if (says === 'free' && free < 0) free = f
+    if (says === 'late' && late < 0) late = f
+    if (go === Infinity && late >= 0) break
+    const rest = p.x + (p.vx * Math.abs(p.vx)) / 0.1875
+    const up = p.y + p.h <= C.ledge * TILE
+    stepSim(sim, { ...NONE, left: f < go && rest > under + 2, right: f < go ? rest < under - 2 : up || p.x < under, jump: f >= go && f < go + 40, jumpPressed: f === go })
+  }
+  return { through: sim.deaths === 0 && p.x >= end, hurt: sim.deaths > 0, lured, free, late }
+}
+/** Where he can stand right under the window and reach the ledge with one jump: from the first such place to the wall. */
+const STANDS = [668, 680, 692]
+const TAPS = [4, 7, 10, 13, 16, 20]
+
+describe('step 3, the lamplit place for the ghost', () => {
+  const spot = KIT.ghostSpots![1]
+  const from = Math.round(spot.fromCol * TILE)
+  const to = Math.round(spot.toCol * TILE)
+  /** Both bats come, he is safe where he waits, and every jump from the first `free` to the last before `late` gets through. */
+  const good = (middle: number, tap: number, under: number, every = 9): boolean => {
+    const { free, late, hurt } = step3(middle, tap, under, Infinity)
+    if (hurt || free < 0 || late < free) return false
+    for (let go = free; go < late; go += every) if (!step3(middle, tap, under, go).through) return false
+    return step3(middle, tap, under, late - 1).through
+  }
+
+  it('is good all over: from end to end the bats come, the wait is safe and the way is free when the window says so', () => {
+    expect(to - from).toBeGreaterThanOrEqual(PLAYER_W + 8)
+    for (let middle = from; middle <= to; middle += 5) for (const tap of TAPS) for (const under of STANDS) {
+      if (under !== STANDS[0] && tap % 3 !== 1) continue
+      expect(good(middle, tap, under, under === STANDS[0] ? 9 : 20), `${middle} tap ${tap} under ${under}`).toBe(true)
+    }
+  })
+
+  it('and ends where that ends: half a tile further left some taps wake no pair, half a tile further right the bats cross his place', () => {
+    const all = (middle: number): boolean => TAPS.every((tap) => STANDS.every((under) => good(middle, tap, under, 50)))
+    expect(all(from - TILE / 2)).toBe(false)
+    expect(all(to + TILE / 2)).toBe(false)
+  })
+
+  it('has "free" begin and "too late" begin where the simulation has it, to a few frames, at every place of the ghost', () => {
+    for (let middle = from - 4; middle <= to; middle += 4) {
+      const { free, late } = step3(middle, 13, STANDS[0], Infinity)
+      // Six frames before it is free he is hit, and four after it is too late.
+      expect(step3(middle, 13, STANDS[0], free - 6).through, `${middle} before free`).toBe(false)
+      expect(step3(middle, 13, STANDS[0], free).through, `${middle} free`).toBe(true)
+      expect(step3(middle, 13, STANDS[0], late - 1).through, `${middle} before late`).toBe(true)
+      expect(step3(middle, 13, STANDS[0], late + 4).through, `${middle} late`).toBe(false)
+    }
+  })
+
+  it('is drawn on just that floor, with an amber lamp over its middle', () => {
+    const seen = look(room(), 40, 14)
+    const edge = seen.dabs.filter((d) => d.ink === PRISM_PAINT.amberLit && d.y === spot.floorRow * TILE && d.h === 1 && d.x > C.roomFirst * TILE)
+    expect(edge.map((d) => [d.x, d.x + d.w])).toEqual([[from, to]])
+    expect(seen.blits.some((b) => b.x === from && b.w === to - from && b.y + b.h === spot.floorRow * TILE)).toBe(true)
+    const lamps = KIT.decor!.filter((d) => d.kind === 'chain' && d.col > C.roomFirst && d.col < C.roomLast && d.lamp === 'amber')
+    expect(lamps.map((d) => Math.round(d.col * TILE))).toEqual([(from + to) / 2])
   })
 })
 
@@ -543,6 +700,82 @@ describe('what is heard', () => {
     expect(shut).toHaveLength(1)
     expect(shutterFollow(shut[0])).toBe(1)
     expect(shut[0]).toBeLessThan(FOLLOW_TO_PX + 4)
+  })
+
+  it('says nothing of the wall when it leaves the ghost on the side where a warp does not help', () => {
+    const heardAt = (moves: readonly number[]): boolean[] => {
+      const sim = room()
+      const ears = new SoundWatcher()
+      ears.room = roomSoundsOf(KIT)
+      Object.assign(sim.player, { x: C.pocket * TILE + 2, y: C.floor2 * TILE - SMALL_H, grounded: true })
+      const wall = sim.walls[0]
+      ;(sim.field.echoes as unknown[]).push({ x: 0, y: 370, w: 32, h: 6, life: 200 })
+      const echo = sim.field.echoes[0] as { x: number }
+      return moves.map((frames) => {
+        // The wall goes by the clock: put the ghost half under it, just before it goes off to that side.
+        sim.frames = frames
+        for (let f = 0; f < 2; f++) stepSim(sim, NONE)
+        const right = wall.x > wall.prevX
+        echo.x = right ? wall.x - 32 + 2 : wall.x + wall.w - 2
+        const out: SoundEvent[] = []
+        for (let f = 0; f < 12; f++) {
+          ears.before(sim, NONE)
+          stepSim(sim, NONE)
+          out.push(...ears.after(sim, NONE))
+        }
+        return out.includes('slab-pass')
+      })
+    }
+    // Off to the left, off to the right.
+    expect(heardAt([MOVING_WALL_PERIOD_F * 4 + 60, MOVING_WALL_PERIOD_F * 4 + MOVING_WALL_PERIOD_F / 2 + 60])).toEqual([true, false])
+  })
+
+  it('says none of it on the step he dies, whatever his death changes', () => {
+    const sim = lured()
+    const ears = new SoundWatcher()
+    ears.room = roomSoundsOf(KIT)
+    for (let f = 0; f < 110; f++) stepSim(sim, NONE)
+    expect(windowFreeF(ART.batWindow, sim.enemies.enemies)).toBeGreaterThan(0)
+    // The deadly step sends the bats home and lets the wall go of the ghost.
+    ears.before(sim, NONE)
+    sim.frames += 1
+    sim.deaths += 1
+    for (const e of windowBats(sim)) Object.assign(e, { batState: 'hover', x: e.baseX, y: e.baseY })
+    const said = [...ears.after(sim, NONE)]
+    expect(said).toContain('death')
+    expect(said.filter((s) => (CATHEDRAL_EVENTS as readonly SoundEvent[]).includes(s))).toEqual([])
+    // The same step without a death says that they are home.
+    const other = lured()
+    for (let f = 0; f < 110; f++) stepSim(other, NONE)
+    ears.before(other, NONE)
+    other.frames += 1
+    for (const e of windowBats(other)) Object.assign(e, { batState: 'hover', x: e.baseX, y: e.baseY })
+    expect([...ears.after(other, NONE)]).toContain('bats-home')
+  })
+
+  it('has the shutters meet behind him again when he has gone back and opened the door once more', () => {
+    const sim = room()
+    const ears = new SoundWatcher()
+    ears.room = roomSoundsOf(KIT)
+    const shut: number[] = []
+    const rise: number[] = []
+    for (let round = 0; round < 2; round++) {
+      Object.assign(sim.player, { x: C.hole * TILE + 2, y: C.switchRow * TILE, vx: 0, vy: 0, grounded: false })
+      for (let f = 0; f < 130; f++) {
+        if (f === 2) Object.assign(sim.player, { x: DOOR_X - 20, y: HALL - SMALL_H, vy: 0, grounded: true })
+        const input = { ...NONE, right: f >= 2 && sim.player.x < DOOR_X + TILE + 40 }
+        ears.before(sim, input)
+        stepSim(sim, input)
+        const said = ears.after(sim, input)
+        if (said.includes('door-shut')) shut.push(round)
+        if (said.includes('sun-rise')) rise.push(round)
+      }
+      expect(sim.goalReached).toBe(false)
+      expect(sim.player.x).toBeGreaterThan(DOOR_X + TILE + FOLLOW_TO_PX)
+    }
+    expect(shut).toEqual([0, 1])
+    // The sun comes up once.
+    expect(rise).toEqual([0])
   })
 
   it('is silent of all this in a room that does not ask, which keeps its door as it was', () => {

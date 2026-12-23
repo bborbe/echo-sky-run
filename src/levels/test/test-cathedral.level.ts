@@ -15,7 +15,10 @@
 // What the ways on stand on, each held by a test: the lane's pocket is a tile wide and as high as the lane (or the
 // wall would pin Pip against rock and pass through him), all of it is within the slime's hearing, the hole into the
 // lane is too high to climb back out of (a warp from up there would leave the slime in the gap), and the hole in
-// step 4 is one tile wide and six deep, so that no ghost fits in it and no jump leads out.
+// step 4 is one tile wide and eight deep, so that no ghost fits in it and nobody jumps out of it from its floor.
+//
+// Step 4 is not proven. A Pip who slips off the hole's edge at full fall speed touches the switch in his coyote frames
+// and can jump back out, by keys that are right to the frame: `cathedral-door.ts` has the way.
 import type { PrismKit } from '../art-kit.ts'
 
 const COLS = 88
@@ -135,7 +138,11 @@ const ART_KIT: PrismKit = {
   superSign: true,
   bareShore: true,
   liveSlimes: true,
-  ghostSpots: [{ fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows }],
+  ghostSpots: [
+    { fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows },
+    // Where a ghost draws both bats and their way does not cross the place he waits at: played in `cathedral-art.test.ts`.
+    { fromCol: 38.75, toCol: 40, floorRow: CATHEDRAL.floor2, rows: 6 },
+  ],
   cathedral: {
     batWindow: { col: CATHEDRAL.roomLast, fromRow: CATHEDRAL.ledge - 2, toRow: CATHEDRAL.ledge - 1 },
     passBoards: [{ col: 22.1, row: 16.2 }],
@@ -169,11 +176,11 @@ const ART_KIT: PrismKit = {
     // Step 2: the lamp and its crystals, in amber.
     { kind: 'chain', col: CATHEDRAL.sweepLast - 1.4, row: CATHEDRAL.floor2 - 5, length: 28, lamp: 'amber' },
     { kind: 'crystals', col: CATHEDRAL.sweepLast - 2, floorRow: CATHEDRAL.floor2, height: 9, tint: 'amber' },
-    // Step 3, rose: a warning, and a lamp over the place where a ghost draws the bats.
+    // Step 3, rose: a warning, and the amber lamp over the place where a ghost draws the bats.
     { kind: 'chain', col: 31.2, row: 15, length: 26, lamp: 'rose' },
     { kind: 'crystals', col: 34, floorRow: CATHEDRAL.floor2, height: 22, tint: 'rose' },
     { kind: 'crystals', col: 30.7, floorRow: CATHEDRAL.floor2, height: 13, tint: 'violet' },
-    { kind: 'chain', col: 39.5, row: 15, length: 12, lamp: 'rose' },
+    { kind: 'chain', col: 39.375, row: 15, length: 32, lamp: 'amber' },
     // Step 4: the cave's own cyan stays below; above it is amber, brighter towards the door.
     { kind: 'chain', col: 48.4, row: 16, length: 10, lamp: 'cyan' },
     { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 25, tiles: 3 },
