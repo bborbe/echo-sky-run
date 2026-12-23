@@ -1,4 +1,38 @@
-// Test room "EYE OF THE STORM" — the plain layout of level 4-4, World 4's exam. Loaded from `?level=test-4-4`.
+// Test room "EYE OF THE STORM" — the plain layout of level 4-4, World 4's exam. Nothing in it is new; every
+// step puts two known things together. Loaded from `?level=test-4-4`.
+//
+//   1. updraft and saw: three blades stand out of the shaft's left wall. The Echo has to pass them while they
+//      are in, with Pip on its right end. The first coin lies in a pocket over the blades.
+//   2. belt and timed door: a first door on solid ground, then a hole down to a belt that runs into a pit, with
+//      the second door behind the pit. The first door is in the picture and shuts as the second one opens. He
+//      walks against the belt until then. An Echo left over the belt is carried out over the pit and waits there.
+//   3. a Chaser-Bot on a belt that runs back, and a Gust-Wing over it. An Echo draws the bot away with the belt.
+//   4. fan and timed door: a pit under a low roof. The fan carries the Echo out while the door at the far end is
+//      shut, stops as it is open, and brings him back if he does not get off. The second coin is a hop up from
+//      the ride.
+//   5. stream, eel and still water: he leaves an Echo in the stream, and a flooded tube lifts him to the gate
+//      while it passes the eel and comes to lie on the switch.
+//   6. a quiet hall with the third coin.
+//   7. out through the roof on one Echo, onto the rim, and down the flood on a second one. A bar stops who
+//      swims and lets the Echo through: he hops over it, rides on past the eel and leaps from the brink.
+//
+// Why the bar: Pip swims faster than the flood and nothing would keep him from passing the eel on his own. Who
+// floats cannot jump, so he needs the Echo before the bar. It is cargo that stands still, as in 4-3's room,
+// because it has to end eight pixels over the water, and narrow, because standing on cargo gives a new Echo.
+//
+// Why the gatehouses over the flood: from the rim a sprinter would jump over the bar, and from the bar to the
+// flag. Under their low roofs there is no room for that.
+//
+// Why the pit of step 4 has a low roof: under the open sky a jump and an Echo without the fan reach as far.
+//
+// The first door and the hole over the belt, the kerbs under the hanging walls of the yard, and the hole beside
+// the gallery each have one job: a clock to read, two enemies that stay where they are, and a way back down for
+// who floats up the tube before he has sent an Echo.
+//
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'f' one that
+// counts only at its own height, 'i' sign, 'c' Relic Coin, '^' updraft, 'z' saw blade, '>' and '<' belts, 'T', 'U' and 'W' timed doors a quarter of their clock apart,
+// 'r' Chaser-Bot, 'w' Gust-Wing, 'E' fan that starts to the right, '}' water that flows right, '~' still water,
+// 'Z' Spark-Eel, 's' Echo switch, 'D' its gate.
 import type { CargoSpec } from '../../game/cargo.ts'
 
 const COLS = 143
@@ -15,6 +49,7 @@ export const HALL = 27
 /** Step 7: the roof, the rim, the flood's surface and the bank with the flag. */
 export const RIM = 14
 
+/** Each step's first column and the first one behind it, with what stands in between. */
 export const SHAFT = { from: 13, end: 18, saw: 31, sawEnd: 16 } as const
 export const BELT = { from: 29, end: 35, door: 37, first: 25 } as const
 export const YARD = { from: 38, end: 63, in: 43, out: 61 } as const
@@ -101,7 +136,8 @@ function buildRows(): readonly string[] {
 
   // Step 6: the quiet hall.
   room(GATE + 1, ROOF_SHAFT.from - 2, HALL - 11, HALL)
-  put('C', 95, HALL - 1)
+  // Over the stream, so it must not be claimed by who swims below it.
+  put('f', 95, HALL - 1)
   put('c', 103, HALL - 9)
 
   // Step 7: up through the roof, onto the rim, and down the flood.
