@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 - feat: the Clockwork Baron's FISTS fight in the test room `?level=test-fists` has all three rounds: the clap that sticks to an Echo, the charge that trips over one, with their own signs, hints and sounds, and the fall after the sixth hit; level 1-B itself is unchanged.
 - chore: CI runs the browser check in three parts side by side, so it no longer reaches its 15-minute limit; every check stays

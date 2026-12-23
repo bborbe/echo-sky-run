@@ -600,8 +600,8 @@ export function applyForcesToEcho(
 
 /**
  * The force kinds that act on a momentum Echo this frame, as a `kindBit` mask. A momentum Echo is not
- * displaced by wind or a belt — its speed is changed and `stepMomentumEchoes` moves it — so this is how
- * the sim learns which kind carried Pip when that Echo takes him along.
+ * displaced by wind, a belt or flowing water — its speed is changed and `stepMomentumEchoes` moves it
+ * — so this is how the sim learns which kind carried Pip when that Echo takes him along.
  */
 export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
   let mask = 0
@@ -642,17 +642,20 @@ export function warpLanding(echo: { readonly x: number; readonly y: number }): {
 }
 
 /**
- * Apply every zone the player overlaps, after his own step. Wind pushes, water lifts, a conveyor
- * carries a standing player and a blade hits. Each move goes through `moveBox`, so a force cannot
- * push him through a wall or a dynamic solid. A zone is one row of tiles, so a box spanning two rows
- * overlaps two zones of the same kind; each kind applies at most once a frame, at the spec's speed.
+ * Apply every zone the player overlaps, after his own step. Wind pushes, water lifts, flowing water
+ * lifts and pushes with its current, a conveyor carries a standing player, a blade cuts and a
+ * Spark-Eel shocks. Each move goes through `moveBox`, so a force cannot push him through a wall or a
+ * dynamic solid. A zone is one row of tiles, so a box spanning two rows overlaps two zones of the
+ * same kind; each kind applies at most once a frame, at the spec's speed.
  *
  * The water lift is the whole of his vertical motion there: the caller suspends gravity in water and
  * this pass zeroes `vy`, so the 0.5 px/f displacement is not doubled by the next step's own move.
+ * Still and flowing water beside each other are one float: it counts at most once a frame.
  *
  * `carriedKinds` is the mask of force kinds that already carried him on an Echo this frame (see
- * `ForceRider.carriedKinds`): that same kind does not move him a second time. On an Echo no force
- * moved, it is 0 and he is pushed as before.
+ * `ForceRider.carriedKinds`): that same kind does not move him a second time, and an Echo that
+ * carried him in either kind of water means neither the float nor the current moves him again. On an
+ * Echo no force moved, it is 0 and he is pushed as before.
  */
 export function applyForcesToPip(
   p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean; climb?: boolean },

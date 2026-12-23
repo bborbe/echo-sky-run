@@ -152,6 +152,27 @@ const SWITCH_ROOM = parseLevel([
 const SWITCH_COL = 15
 const SWITCH_ROW = 0
 
+describe('flowing water against a shut door', () => {
+  it('a closed door stops a drifting Echo at its face', () => {
+    // A stream ending at a closed Echo door (no switch presses it).
+    const map = parseLevel([
+      '...............F',
+      '.S}}}}}}}}}}}D..',
+      '################',
+    ])
+    const sim = createSim(map)
+    expect(sim.switches.doors).toHaveLength(1)
+    expect(sim.switches.doors[0].open).toBe(false)
+    const door = sim.switches.doors[0]
+    sim.field.echoes.push({ x: 32, y: 16 - ECHO_H, prevX: 32, prevY: 16 - ECHO_H, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    for (let f = 0; f < 200; f++) stepSim(sim, STILL)
+    // It rests with its right edge on the door's left face, still alive and still on the surface.
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(sim.field.echoes[0].x + ECHO_W).toBeCloseTo(door.x, 6)
+    expect(sim.field.echoes[0].y).toBe(16 - ECHO_H)
+  })
+})
+
 describe('an Echo drifting onto an Echo switch at the end of the stream', () => {
   it('drifts from upstream, presses the switch, holds the door open until it fades', () => {
     const sim = createSim(SWITCH_ROOM)
