@@ -67,15 +67,15 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
     expect(CAMERA_REST_LINE_Y / TILE).toBe(9)
   })
 
-  it('puts each room sign two tiles before its flag, on a free cell above the floor', () => {
-    const flags = [
-      { col: ROOM_5_1_COLS.checkpoint0, row: 11 },
-      { col: ROOM_5_1_COLS.checkpoint1, row: 17 },
-      { col: ROOM_5_1_COLS.checkpoint2, row: 17 },
-      { col: ROOM_5_1_COLS.goal, row: 17 },
+  it('shows the sign of each room before the room begins: the first beside the spawn, the others two tiles before the flag that opens the room', () => {
+    const signs = [
+      { col: ROOM_5_1_COLS.spawn + 3, row: 17 },
+      { col: ROOM_5_1_COLS.checkpoint0 - 2, row: 11 },
+      { col: ROOM_5_1_COLS.checkpoint1 - 2, row: 17 },
+      { col: ROOM_5_1_COLS.checkpoint2 - 2, row: 17 },
     ]
     LEVEL_META.echoRooms.forEach((rule, i) => {
-      expect(rule.sign).toEqual({ col: flags[i]!.col - 2, row: flags[i]!.row })
+      expect(rule.sign).toEqual(signs[i])
       expect(tileAt(map, rule.sign.col, rule.sign.row)).toBe('.')
     })
     // The flags are where they say: three checkpoints and the goal, in play order.

@@ -1,5 +1,5 @@
 // Test room "BORROWED TIME" — level 5-1's plain room, layout A "Four lamps": four steps joined in one
-// map, each its own room with one Echo, a checkpoint flag, a sign two tiles before the flag and its
+// map, each its own room with one Echo, a sign read before the room begins, a checkpoint flag at its end and its
 // won place. Loaded from `?level=test-5-1`. Plain look, no scenery.
 //
 //   0 ONE LAMP    cols 0..30   spawn, Relic Coin over the start, a ledge 6 tiles up, a caged Royal
@@ -77,10 +77,12 @@ export const ROOM_5_1_COLS = {
   coin4: { col: 131, row: 11 },
   goal: 138,
   rightWall: COLS - 1,
-  sign0: { col: 29, row: 11 },
-  sign1: { col: 78, row: 17 },
-  sign2: { col: 104, row: 17 },
-  sign3: { col: 136, row: 17 },
+  // Each room's sign stands where Pip reads it before the room begins: the first one beside the
+  // spawn, the others two tiles before the flag that opens their room.
+  sign0: { col: 6, row: 17 },
+  sign1: { col: 29, row: 11 },
+  sign2: { col: 78, row: 17 },
+  sign3: { col: 104, row: 17 },
 } as const
 
 function buildRows(): readonly string[] {
