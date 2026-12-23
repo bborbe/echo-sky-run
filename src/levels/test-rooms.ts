@@ -35,7 +35,7 @@
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
  * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
  * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
- * `test-reflections` is level 3-3's plain room, "Reflections": five steps with four Mirror-Slimes, two plates with
+ * `test-reflections` is level 3-3's plain room, "Reflections": five steps with five Mirror-Slimes, two plates with
  * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and its plates by their cells.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.

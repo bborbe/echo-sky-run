@@ -9,8 +9,8 @@
 //   3  a slime at home on a plate, in the middle of a bridge, holds the gate right under it open. The way goes over
 //      the slime, down at the bridge's end and back under it. Stomped, it lets the gate shut for three seconds.
 //   4  a Chaser-Bot keeps over Pip's head, and the only way up is a shaft into its lane. It walks straight over
-//      while he has to go under a pillar and climb, so it is always there first, but it stays over the ghost he
-//      leaves at the lane's other end.
+//      while he has to go under a pillar and climb, so in ordinary play it is there first, but it stays over the
+//      ghost he leaves at the lane's other end. Keys right to the frame get by without one (`reflections-guard.ts`).
 //   5  a plate, and its gate up on the right. A ladder leads round to it, or a ghost in the open shaft, and from
 //      there it is a short drop back to the plate: he leaves his ghost by the gate, warps off the plate, and the
 //      slime takes his place on it. Its home is a cell in the rock over the plate, where nobody meets it.

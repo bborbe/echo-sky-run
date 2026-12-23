@@ -7,7 +7,6 @@
 //     one, his feet may meet its edge exactly, and then he can jump again up to 6 frames later (108 px measured);
 //   - a jump may start up to 20 px past an edge and 8 px under it (6 frames of grace at 3 px/f);
 //   - a rise lasts: only over its last 32 px he may drift sideways without using it up;
-//   - 56 px of rise off the slime (a stomp bounces him 52);
 //   - the smallest Pip, and the ghost on the plate is a step too. It is the only one: one ghost at a time.
 //
 // The search is a shortest path over positions 4 px apart. Every other gate counts as shut. Step 5's open
@@ -23,8 +22,6 @@ export interface BoundQuery {
   readonly plate: Cell
   /** The gate's bottom cell. */
   readonly gate: Cell
-  /** The slime's home, as something to bounce off. */
-  readonly slime?: Cell
   /** Cells nobody gets up through, by a search of their own: the bound would let him, giving him more than he has. */
   readonly closed?: readonly Cell[]
 }
@@ -38,7 +35,6 @@ const UP = 33
 const DOWN = 48
 const ROCK_RISE = 88 / S
 const SLAB_RISE = 112 / S
-const BOUNCE = 56 / S
 /** Over this much rise left he goes up at least 4 px in the time of 4 px sideways. */
 const SLOW_RISE = 32 / S
 /** The 6 frames of grace, in steps sideways and down. */
@@ -86,8 +82,6 @@ export function footBound(rows: readonly string[], query: BoundQuery): number {
       if (x + 22 > plate.x && x - 10 < plate.x + TILE && feet + 4 > plate.y && feet < plate.y + TILE && free(x - 10, feet, 32, 4)) starts.push(k)
       // The highest ghost that still touches it, as a step.
       if (Math.abs(feet - (plate.y - 4)) < S && x + W > plate.x - 32 && x < plate.x + TILE + 32) spring[k] = SLAB_RISE
-      const home = query.slime
-      if (home !== undefined && x + W > home.col * TILE && x < (home.col + 1) * TILE && Math.abs(feet - home.row * TILE) <= 8) spring[k] = Math.max(spring[k], BOUNCE)
     }
   }
 

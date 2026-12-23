@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { roomSoundsOf, SoundWatcher } from '../../audio/events.ts'
 import { REFLECTION_EVENTS, type SoundEvent } from '../../audio/recipes.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, type Enemy } from '../../game/enemies.ts'
+import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, sendEnemiesHome, type Enemy } from '../../game/enemies.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
@@ -14,7 +14,7 @@ import { VIEW_H } from '../../render/camera.ts'
 import { captionBoardBox } from '../../render/closing-draw.ts'
 import { Juice } from '../../render/juice.ts'
 import { leapBoardBox } from '../../render/leap-board.ts'
-import { Changes, drawGuard, leapAt, PULSE_F, slimePose, SPLASH_F, SWELL_F } from '../../render/reflections-draw.ts'
+import { Changes, drawGuard, leapAt, PULSE_F, RUN_F, slimePose, SPLASH_F, SWELL_F } from '../../render/reflections-draw.ts'
 import { bakeSprites, WARP_BOARD_H, WARP_BOARD_W, WorldPainter, type Sprites, type WorldState } from '../../render/world.ts'
 import { captionAt, isCaption, signLineDone } from '../../ui/sign-line.ts'
 import type { ArtKit, PrismKit } from '../art-kit.ts'
@@ -232,7 +232,8 @@ describe('the slime', () => {
     const sim = room()
     const e = slimeAt(sim, C.slime1)
     const splash = (): number => look(sim, 20, 6, {}, own).dabs.filter((d) => d.ink === PALETTE.rose && d.w === 3 && d.h === 3).length
-    e.slimeState = 'leap'
+    // It comes down at home, from the pit.
+    Object.assign(e, { slimeState: 'leap', slimeFromX: 16 * TILE, slimeFromY: 16 * TILE })
     sim.frames = 10
     look(sim, 20, 6, {}, own)
     e.slimeState = 'rest'
@@ -240,6 +241,19 @@ describe('the slime', () => {
     expect(splash()).toBe(6)
     sim.frames = 11 + SPLASH_F
     expect(splash()).toBe(0)
+  })
+
+  it('does not splash at home when a death sends it back there out of the air', () => {
+    const own = new WorldPainter(PALETTE, KIT, sprites)
+    const sim = room()
+    const e = slimeAt(sim, C.slime1)
+    Object.assign(e, { slimeState: 'leap', slimeTimer: 12, slimeTargetX: 16 * TILE, slimeTargetY: 16 * TILE })
+    sim.frames = 10
+    look(sim, 20, 6, {}, own)
+    sendEnemiesHome(sim.enemies, e.x + 8, e.y + 8)
+    expect(e.slimeState).toBe('rest')
+    sim.frames = 11
+    expect(look(sim, 20, 6, {}, own).dabs.filter((d) => d.ink === PALETTE.rose && d.w === 3 && d.h === 3)).toEqual([])
   })
 
   it('is the same creature on the leap board', () => {
@@ -334,7 +348,7 @@ describe('plates, wires and gates', () => {
     expect(under).toHaveLength(1)
   })
 
-  it('sends a light along the wire and rays out of the gate when the plate goes down, once', () => {
+  it('sends a light along the wire when the plate goes down, which lights the gate as it gets there, once', () => {
     const own = new WorldPainter(PALETTE, KIT, sprites)
     at(held(false, 500), own)
     // `Changes` goes by the objects of one run.
@@ -348,16 +362,40 @@ describe('plates, wires and gates', () => {
     }
     const light = (seen: Seen): Dab[] => seen.dabs.filter((d) => d.ink === PALETTE.glowCyan && d.w === 12 && d.h === 12)
     const rays = (seen: Seen): Dab[] => seen.dabs.filter((d) => d.ink === PALETTE.glowCyan && d.h === 2 && d.x >= GATE.x + 16 && d.y > GATE.y && d.w > 0)
-    down(510)
-    const seen = [512, 520, 528].map((f) => down(f))
-    const xs = seen.map((s) => light(s)[0].x)
-    expect(xs[1]).toBeGreaterThan(xs[0])
-    expect(xs[2]).toBeGreaterThan(xs[1])
-    expect(rays(seen[1]).length).toBeGreaterThan(2)
-    const calm = down(528, { juice: still() })
+    const leaves = (seen: Seen): number[] => named(seen, 'weight-gate-leaf').filter((b) => b.x >= GATE.x && b.x < GATE.x + 16).map((b) => b.w)
+    // While it runs, the leaves part from the first frame on, and the doorway is still dark.
+    const running = Array.from({ length: RUN_F }, (_, i) => down(510 + i))
+    const xs = running.map((s) => light(s)[0].x)
+    const wide = running.map((s) => leaves(s)[0])
+    for (let i = 1; i < RUN_F; i++) {
+      expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1])
+      expect(wide[i]).toBeLessThanOrEqual(wide[i - 1])
+    }
+    expect(Math.max(...wide)).toBeLessThan(5)
+    for (const s of running) expect([doorway(s), window(s), rays(s)]).toEqual([[], [], []])
+    // It is at the gate as the leaves are gone, and with that frame the gate lights up.
+    const last = light(running[RUN_F - 1])[0]
+    expect(Math.abs(last.x + 6 - (GATE.x + 8))).toBeLessThanOrEqual(1)
+    expect(last.y - (GATE.y + 48)).toBeLessThan(40)
+    const there = down(510 + RUN_F)
+    expect([light(there), leaves(there)]).toEqual([[], []])
+    expect(doorway(there).length).toBeGreaterThan(1)
+    expect(window(there)).toHaveLength(1)
+    expect(rays(down(520 + RUN_F)).length).toBeGreaterThan(2)
+    const calm = down(521 + RUN_F, { juice: still() })
     expect([light(calm), rays(calm)]).toEqual([[], []])
-    const after = down(510 + PULSE_F)
+    const after = down(510 + RUN_F + PULSE_F)
     expect([light(after), rays(after)]).toEqual([[], []])
+    // With reduced motion it is open and lit at once.
+    const plain = new WorldPainter(PALETTE, KIT, sprites)
+    const other = held(false, 500)
+    at(other, plain, { juice: still() })
+    Object.assign(other.player, { x: C.plate5.col * TILE + 2, y: C.floor5 * TILE - other.player.h })
+    for (const d of other.switches.doors) if (d.x === GATE.x) d.open = true
+    other.frames = 501
+    const now = at(other, plain, { juice: still() })
+    expect([doorway(now).length, light(now), leaves(now)]).toEqual([1, [], []])
+    expect(wireRuns(now).length).toBeGreaterThan(1)
   })
 
   it('lets a plate stand up free, and sink and shine under a weight', () => {
@@ -509,6 +547,23 @@ describe('what is heard', () => {
     expect(plain).toContain('echo-door')
     expect(plain).toContain('echo-switch')
     expect(own(heard, ['echo-door', 'echo-switch'])).toEqual([])
+  })
+
+  it('does not land when a death sends it home out of the air', () => {
+    const sim = room()
+    const ears = new SoundWatcher()
+    ears.room = roomSoundsOf(KIT)
+    const e = slimeAt(sim, C.slime1)
+    Object.assign(e, { x: sim.respawn.x + 40, y: sim.respawn.y, slimeState: 'leap', slimeTimer: 12, slimeFromX: sim.respawn.x + 40, slimeFromY: sim.respawn.y, slimeTargetX: sim.respawn.x + 60, slimeTargetY: sim.respawn.y })
+    sim.player.y = MAP.rows * TILE + 40
+    const none = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    ears.before(sim, none)
+    stepSim(sim, none)
+    const out = ears.after(sim, none)
+    expect(sim.deaths).toBe(1)
+    expect([e.slimeState, e.x]).toEqual(['rest', e.baseX])
+    expect(out).toContain('death')
+    expect(out).not.toContain('slime-land')
   })
 
   it('is quiet at rest, from the first frame on', () => {

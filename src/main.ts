@@ -485,8 +485,9 @@ function dropSignCaption(): void {
 
 /** Keep a caption under its board on the frame just drawn, and off a menu. Every other level's line stands still. */
 function placeSignHint(sim: SimState): void {
+  if (signHintEl === null || sim.sign === null || !signHintIsCaption) return
   const kit = artKitFor(currentLevel)
-  if (signHintEl === null || sim.sign === null || !signHintIsCaption || kit?.name !== 'prism-hollow') return
+  if (kit?.name !== 'prism-hollow') return
   signHintEl.style.visibility = isPaused() ? 'hidden' : 'visible'
   const at = captionAt(
     captionBoardBox(kit, sim.sign.x, sim.sign.y + TILE),

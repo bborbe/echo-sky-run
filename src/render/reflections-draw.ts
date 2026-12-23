@@ -304,10 +304,15 @@ const BODY = { x: 0, y: 0, w: 0, h: 0 }
 // Plates, wires and gates
 // ---------------------------------------------------------------------------------------------------
 
-/** How long a gate flashes as it opens, sheds dust as it shuts, and the light runs from a plate to its gate. */
+/**
+ * How long the light runs from a plate to its gate. The rule opens the gate at once, so its leaves part at once, and
+ * are out of the way when the light arrives: then the doorway lights up, flashes and sends out its rays.
+ */
+export const RUN_F = 10
+/** How long the gate flashes then, how long its rays and the plate's last, and the dust of a gate that shuts. */
 const GATE_FLASH_F = 12
-const GATE_DUST_F = 14
 export const PULSE_F = 26
+const GATE_DUST_F = 14
 /** How high the slab of a plate stands over its floor, free and pressed. */
 const PLATE_UP = 7
 const PLATE_DOWN = 3
@@ -327,13 +332,21 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
   const { x, y, w, h } = door
   const top = y + GATE_LINTEL_H
   const gap = w - 2 * GATE_JAMB_W
-  if (door.open) {
+  /** Frames since the light got here; below 0 it is still on its way. */
+  const litF = still ? Infinity : sinceF - RUN_F
+  if (door.open && litF < 0) {
+    // Never whole again, so that nobody takes an open gate for a shut one.
+    const leaf = Math.ceil((GATE_LEAF_W - 1) * (-litF / RUN_F))
+    const tall = h - GATE_LINTEL_H
+    ctx.drawImage(frame('weight-gate-leaf', 0, 1), GATE_LEAF_W - leaf, 0, leaf, tall, x + GATE_JAMB_W, top, leaf, tall)
+    ctx.drawImage(frame('weight-gate-leaf', 0, -1), 0, 0, leaf, tall, x + w - GATE_JAMB_W - leaf, top, leaf, tall)
+  } else if (door.open) {
     ctx.fillStyle = palette.glowCyan
     ctx.globalAlpha = 0.5
     ctx.fillRect(x + GATE_JAMB_W, top, gap, h - GATE_LINTEL_H)
-    if (sinceF < GATE_FLASH_F && !still) {
+    if (litF < GATE_FLASH_F) {
       ctx.fillStyle = palette.white
-      ctx.globalAlpha = 0.85 * (1 - sinceF / GATE_FLASH_F)
+      ctx.globalAlpha = 0.85 * (1 - litF / GATE_FLASH_F)
       ctx.fillRect(x + GATE_JAMB_W, top, gap, h - GATE_LINTEL_H)
     }
     ctx.globalAlpha = 1
@@ -343,11 +356,11 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
     ctx.drawImage(frame('weight-gate-seal', 0, 1), x + 3, y + 22)
   }
   ctx.drawImage(frame('weight-gate-frame', 0, 1), x, y)
-  if (door.open) {
+  if (door.open && litF >= 0) {
     // The window in the lintel shines for as long as the weight lies there: nothing runs out.
     ctx.fillStyle = palette.echoRim
     ctx.fillRect(x + 3, y + 4, 10, 3)
-  } else if (sinceF < GATE_DUST_F && !still) {
+  } else if (!door.open && sinceF < GATE_DUST_F && !still) {
     const t = sinceF / GATE_DUST_F
     ctx.fillStyle = PRISM_PAINT.stem
     ctx.globalAlpha = 0.8 * (1 - t)
@@ -359,9 +372,9 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
     }
     ctx.globalAlpha = 1
   }
-  // The moment it is held open, rays go out from it to both sides: that is seen from the far end of its room.
-  if (door.open && sinceF < PULSE_F && !still) {
-    const t = sinceF / PULSE_F
+  // The moment the light arrives, rays go out from it to both sides: that is seen from the far end of its room.
+  if (door.open && litF >= 0 && litF < PULSE_F) {
+    const t = litF / PULSE_F
     ctx.fillStyle = palette.glowCyan
     ctx.globalAlpha = 0.7 * (1 - t)
     for (let i = 0; i < 4; i++) {
@@ -441,21 +454,24 @@ export function straightDown(door: Door, sw: EchoSwitch): WirePath {
   return { xs: [x, x], ys: [sw.y + sw.h, door.y], long: Math.abs(door.y - sw.y - sw.h) }
 }
 
-/** The wire: dark steel in the rock, lit from end to end while the plate is held; as it goes down, a light runs along it. */
+/** The wire: dark steel in the rock, lit while the plate is held. As the plate goes down a light runs along it and leaves it lit. */
 export function drawWeightWire(ctx: Ctx, view: Rect, path: WirePath, lit: boolean, sinceF: number, still: boolean, palette: Palette): void {
   const { xs, ys } = path
   for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 3, palette.outline)
-  for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, lit ? palette.echoRim : palette.steel)
-  if (!lit || still || sinceF >= PULSE_F) return
-  let left = (sinceF / PULSE_F) * path.long
+  const running = lit && !still && sinceF < RUN_F
+  for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, lit && !running ? palette.echoRim : palette.steel)
+  if (!running) return
+  let left = (sinceF / RUN_F) * path.long
   for (let i = 1; i < xs.length; i++) {
     const long = Math.abs(xs[i] - xs[i - 1]) + Math.abs(ys[i] - ys[i - 1])
     if (left > long) {
+      run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, palette.echoRim)
       left -= long
       continue
     }
     const x = xs[i - 1] + Math.sign(xs[i] - xs[i - 1]) * left
     const y = ys[i - 1] + Math.sign(ys[i] - ys[i - 1]) * left
+    run(ctx, view, xs[i - 1], ys[i - 1], x, y, 1, palette.echoRim)
     run(ctx, view, x, y, x, y, 6, palette.glowCyan)
     run(ctx, view, x, y, x, y, 3, palette.white)
     return

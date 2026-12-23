@@ -783,7 +783,9 @@ export class RoomArt {
     if (enemy.kind === 'mirror-slime' && this.kit.liveSlimes === true) {
       const leaping = enemy.slimeState === 'leap'
       const since = this.changes.since(enemy, leaping, state.frames)
-      drawSlime(ctx, this.view, enemy, state, leaping ? Infinity : since, this.frame, still, this.palette)
+      // One that a death took out of the air is new at home, and has not leapt anywhere: it did not land there.
+      const leapt = enemy.slimeFromX !== enemy.slimeTargetX || enemy.slimeFromY !== enemy.slimeTargetY
+      drawSlime(ctx, this.view, enemy, state, leaping || !leapt ? Infinity : since, this.frame, still, this.palette)
       return true
     }
     if (enemy.kind === 'chaser-bot' && this.kit.guards === true) {
