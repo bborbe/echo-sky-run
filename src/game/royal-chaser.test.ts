@@ -24,6 +24,7 @@ import {
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
 import { switchPressed } from './switches.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
+import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 const RIGHT: SimInput = { ...STILL, right: true }
@@ -360,6 +361,25 @@ describe('restart or death (rule 8)', () => {
     // Then he comes.
     stepSim(sim, STILL)
     expect(c!.x).toBeGreaterThan(start)
+  })
+})
+
+describe('state keys and copies of the chaser fields', () => {
+  it('a copied sim has its own chaser, and the state key tells two chaser states apart', () => {
+    const sim = simOf(flatMap({ spawn: 2, chasers: [10], shelf: { from: 1, to: 38 } }))
+    placePip(sim, 20 * TILE, { shelf: true })
+    for (let i = 0; i < 20; i++) stepSim(sim, STILL)
+    const copy = cloneSim(sim)
+    const a = chasers(sim)[0]!
+    const b = chasers(copy)[0]!
+    expect(b).not.toBe(a)
+    expect(b).toMatchObject({ chaserState: a.chaserState, chaserTimer: a.chaserTimer, chaserPrey: a.chaserPrey, chaserWay: a.chaserWay })
+    const key = stateKey(sim)
+    expect(stateKey(copy)).toBe(key)
+    b.chaserState = 'turn'
+    b.chaserTimer = 3
+    expect(stateKey(copy)).not.toBe(key)
+    expect(a.chaserState).not.toBe('turn')
   })
 })
 
