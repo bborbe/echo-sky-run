@@ -19,6 +19,7 @@ import { LEVEL_3_1_MEDAL_TIMES } from './level3-1.times.ts'
 import { LEVEL_3_2_MEDAL_TIMES } from './level3-2.times.ts'
 import { LEVEL_3_3_MEDAL_TIMES } from './level3-3.times.ts'
 import { LEVEL_4_1_MEDAL_TIMES } from './level4-1.times.ts'
+import { LEVEL_4_3_MEDAL_TIMES } from './level4-3.times.ts'
 import { LEVEL_1_S_MEDAL_TIMES } from './level1-S.times.ts'
 
 const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
@@ -35,6 +36,7 @@ const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
   '3-2': LEVEL_3_2_MEDAL_TIMES,
   '3-3': LEVEL_3_3_MEDAL_TIMES,
   '4-1': LEVEL_4_1_MEDAL_TIMES,
+  '4-3': LEVEL_4_3_MEDAL_TIMES,
 }
 
 /** The medal thresholds for a level, or null when the level has no calibrated table. */

@@ -27,6 +27,7 @@ import { createLevel33RouteDriver, level33RouteInputs, runLevel33Route } from '.
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
 import { createLevel41RouteDriver, level41RouteInputs, runLevel41Route } from './level4-1.route.ts'
+import { createLevel43RouteDriver, level43RouteInputs, runLevel43Route } from './level4-3.route.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -60,6 +61,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '3-2': { driver: createLevel32RouteDriver, run: runLevel32Route, inputs: () => level32RouteInputs() },
   '3-3': { driver: createLevel33RouteDriver, run: runLevel33Route, inputs: () => level33RouteInputs() },
   '4-1': { driver: createLevel41RouteDriver, run: runLevel41Route, inputs: () => level41RouteInputs() },
+  '4-3': { driver: createLevel43RouteDriver, run: runLevel43Route, inputs: () => level43RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

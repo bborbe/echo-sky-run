@@ -30,6 +30,7 @@ import { LEVEL_3_3_PROFILE } from './level3-3.route.ts'
 import { LEVEL_3_3_ROWS } from './level3-3.level.ts'
 import { levelRouteFor } from './autopilot-routes.ts'
 import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
+import { LEVEL_4_3_PROFILE } from './level4-3.route.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
@@ -50,6 +51,7 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['3-2', LEVEL_3_2_PROFILE],
   ['3-3', LEVEL_3_3_PROFILE],
   ['4-1', LEVEL_4_1_PROFILE],
+  ['4-3', LEVEL_4_3_PROFILE],
 ])
 
 function usage(message: string): never {

@@ -41,7 +41,7 @@ phase, so a row of them can be staggered. Nothing else differs from an Echo door
 - **Two belts in opposite directions** below one Echo cancel out, as opposite currents do. That also holds for an Echo that lies on one belt and reaches out over another up to four tiles below.
 - **Wind and belt together** add up, as all forces do.
 - **It is an Echo rule:** Pip in the air is never carried. Standing on an Echo that a belt pulls, he moves with it like on every carried Echo.
-- **It has to be seen:** a band of light or sparks runs from the belt up to the Echo while it is pulled, clearly different from the wind's arrows.
+- **It has to be seen:** thin dashed threads hang from the Echo down to the belt while it is pulled, bent the way the belt runs, clearly different from the wind's arrows.
 
 **The warp destination.** A live Echo is also a warp destination (world 3). A force moves the Echo,
 so it moves the warp destination with it. The warp input, the Echo's consumption on warp and the

@@ -7,13 +7,18 @@
 
 import { describe, expect, it } from 'vitest'
 import { findForceZones, type ForceKind } from '../game/forces.ts'
+import { findSaws } from '../game/saw-blade.ts'
 import type { SimInput } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { ECHO_USES } from '../toolkit/level-spec.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level4-1.level.ts'
 import { LEVEL_4_1_FAST_ROUTE, LEVEL_4_1_PROFILE, LEVEL_4_1_ROUTE } from './level4-1.route.ts'
+import { LEVEL_META as META_4_3, LEVEL_ROWS as ROWS_4_3 } from './level4-3.level.ts'
+import { LEVEL_4_3_FAST_ROUTE, LEVEL_4_3_PROFILE, LEVEL_4_3_ROUTE } from './level4-3.route.ts'
 import { runScriptedRoute, type RouteWaypoint } from './scripted-route.ts'
+import { TEST_ROOMS } from './test-rooms.ts'
 
 /** Every Echo use that is not world 4's own force use. */
 const EARLIER_ECHO_USES = ECHO_USES.filter((use) => use !== 'forces')
@@ -25,6 +30,12 @@ describe('world 4 level headers', () => {
     expect(LEVEL_META.combines).toEqual(['platform'])
     for (const use of LEVEL_META.combines) expect(EARLIER_ECHO_USES).toContain(use)
     expect(LEVEL_META.forces).toEqual(['updraft', 'fan'])
+  })
+
+  it('4-3 names the platform, and its forces', () => {
+    expect(META_4_3.combines).toEqual(['platform'])
+    for (const use of META_4_3.combines) expect(EARLIER_ECHO_USES).toContain(use)
+    expect(META_4_3.forces).toEqual(['conveyor', 'saw-blade'])
   })
 
   it('every level that names its forces has exactly these on its map', () => {
@@ -49,5 +60,30 @@ describe('the way through 4-1 needs each of them', () => {
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('^', '.')))).toBe(false)
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('E', '.')))).toBe(false)
     expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+  })
+})
+
+describe('the way through 4-3 needs the belts and the Echo', () => {
+  const clears = (route: readonly RouteWaypoint[], rows: readonly string[] = ROWS_4_3): boolean =>
+    runScriptedRoute(route, { rows, rules: LEVEL_4_3_PROFILE.rules, record: [] as SimInput[] }).won
+  const swap = (from: string, to: string): readonly string[] => ROWS_4_3.map((row) => row.replaceAll(from, to))
+
+  it.each([['careful', LEVEL_4_3_ROUTE], ['fast', LEVEL_4_3_FAST_ROUTE]] as const)('the %s route does not clear it with belts that stand still, without the lift, or without the Echo', (_, route) => {
+    expect(clears(route)).toBe(true)
+    for (const rows of [swap('>', '#'), swap('p', '.')]) expect(clears(route, rows)).toBe(false)
+    expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+  })
+
+  it('the saws and the belts that run back are in his way, not his means: without them the same route clears it too', () => {
+    expect(clears(LEVEL_4_3_ROUTE, swap('z', '.'))).toBe(true)
+    expect(clears(LEVEL_4_3_ROUTE, swap('<', '#'))).toBe(true)
+  })
+})
+
+describe('the saws of every level and room', () => {
+  it('are fair pieces: a full box out of a floor, a wall or a ceiling, compact, and no longer than three tiles', () => {
+    const wrong = [...LEVEL_CATALOGUE, ...TEST_ROOMS].flatMap(({ id, rows }) =>
+      findSaws(parseLevel(rows)).filter((saw) => saw.fault !== null).map((saw) => `${id} at ${saw.x / TILE},${saw.y / TILE}: ${saw.fault}`))
+    expect(wrong).toEqual([])
   })
 })

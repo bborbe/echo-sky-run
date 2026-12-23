@@ -75,6 +75,10 @@ import { LEVEL_META as META_4_1 } from './level4-1.level.ts'
 import { createLevel41RouteDriver, LEVEL_4_1_PROFILE, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
 import { LEVEL_4_1_SPEC } from './level4-1.spec.ts'
 import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
+import { LEVEL_META as META_4_3 } from './level4-3.level.ts'
+import { createLevel43RouteDriver, LEVEL_4_3_PROFILE, runLevel43FastRoute, runLevel43Route } from './level4-3.route.ts'
+import { LEVEL_4_3_SPEC } from './level4-3.spec.ts'
+import { LEVEL_4_3_REPLAY } from './level4-3.replay.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -404,6 +408,26 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_4_1_REPLAY.finish.deaths,
     },
     fastRoute: runLevel41FastRoute,
+  },
+  {
+    id: '4-3',
+    name: META_4_3.name,
+    role: META_4_3.role,
+    profile: LEVEL_4_3_PROFILE,
+    route: { run: runLevel43Route, driver: createLevel43RouteDriver, sprint: 'route' },
+    spec: LEVEL_4_3_SPEC,
+    replay: {
+      rows: enemyFreeRows(LEVEL_4_3_PROFILE.rows),
+      inputs: decodeInputs(LEVEL_4_3_REPLAY.inputs),
+      frames: LEVEL_4_3_REPLAY.frames,
+      finishX: LEVEL_4_3_REPLAY.finish.x,
+      finishY: LEVEL_4_3_REPLAY.finish.y,
+      finishVx: LEVEL_4_3_REPLAY.finish.vx,
+      finishVy: LEVEL_4_3_REPLAY.finish.vy,
+      score: LEVEL_4_3_REPLAY.finish.score,
+      deaths: LEVEL_4_3_REPLAY.finish.deaths,
+    },
+    fastRoute: runLevel43FastRoute,
   },
 ]
 
