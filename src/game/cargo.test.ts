@@ -1228,6 +1228,25 @@ describe('a ship with stretches and berths', () => {
     expect(() => sendShip(c, 3)).toThrow(/berth/)
   })
 
+  it('slows down from the frame he has stood on her until she lies in a berth again', () => {
+    const sim = simOn(plain(), [{ ...ferry, row: 8, voyage: { ...voyage, markCol: 0, boardedSpeed: 0.25 } }], { x: 16 * TILE, y: 6 * TILE })
+    const c = sim.cargo.cargo[0]
+    until(sim, () => sim.cargoRiding === 0)
+    const at = c.x
+    expect(c.boarded).toBe(false)
+    step(sim)
+    expect([c.boarded, c.x]).toEqual([true, at + 0.25])
+    step(sim, { jump: true, jumpPressed: true })
+    for (let f = 0; f < 10; f++) step(sim, { jump: true })
+    expect(sim.cargoRiding).toBe(-1)
+    expect(c.x).toBe(at + 12 * 0.25)
+    const other = cloneSim(sim)
+    other.cargo.cargo[0].boarded = false
+    expect(stateKey(other)).not.toBe(stateKey(sim))
+    respawnPlayer(sim)
+    expect([c.boarded, c.x]).toEqual([false, 12 * TILE])
+  })
+
   it('carries nobody on her way, and a death puts her in the berth she was going to', () => {
     const sim = simOn(plain(), [{ ...ferry, row: 8, voyage: { ...voyage, markCol: 90 } }], { x: 14 * TILE, y: 6 * TILE })
     until(sim, () => sim.cargoRiding === 0)

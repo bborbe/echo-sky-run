@@ -54,6 +54,8 @@ export interface Voyage {
   readonly legs?: readonly VoyageLeg[]
   /** How fast she sails home while he is behind the mark; as fast as she sailed out when absent. */
   readonly homeSpeed?: number
+  /** Her speed from the frame Pip has stood on her: the chase is over, and a jump on her deck is his own again. */
+  readonly boardedSpeed?: number
 }
 
 /** Another berth of a ship. She goes there only when she is sent (`sendShip`), never by herself. */
@@ -147,6 +149,8 @@ export interface Cargo extends Box {
   berth: number
   /** A ship on her way from one berth to another. She passes behind everything: nobody can stand on her. */
   passing: boolean
+  /** Pip has stood on her on this way out; only a ship with a `boardedSpeed` keeps count. */
+  boarded: boolean
   /** 0 at home, 1 going out, 2 at the far end, 3 coming back. Unused without `calls`. */
   callState: number
   /**
@@ -217,6 +221,7 @@ function checkVoyage(voyage: Voyage | undefined): void {
   if (voyage === undefined) return
   checkSpeed(voyage.speed)
   if (voyage.homeSpeed !== undefined) checkSpeed(voyage.homeSpeed)
+  if (voyage.boardedSpeed !== undefined) checkSpeed(voyage.boardedSpeed)
   for (const leg of voyage.legs ?? []) {
     checkSpeed(leg.speed)
     if (!Number.isInteger(leg.px / leg.speed)) {
@@ -239,6 +244,7 @@ function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]
     sailed: 0,
     berth: 0,
     passing: false,
+    boarded: false,
     callState: 0,
     callOffF: -1,
     callLeftFarF: -1,
@@ -345,13 +351,14 @@ export function sendShip(c: Cargo, berth: number, atOnce = false): void {
   if (spec.look !== 'ship' || (berth !== 0 && spec.berths?.[berth - 1] === undefined)) throw new Error(`cargo: no berth ${berth}`)
   c.berth = berth
   c.sailed = 0
+  c.boarded = false
   c.passing = !atOnce
   if (!atOnce) return
   c.x = berthX(c, spec)
   c.prevX = c.x
 }
 
-function stepShip(c: Cargo, spec: Ship, playerFront: number): void {
+function stepShip(c: Cargo, spec: Ship, playerFront: number, player: PlayerState): void {
   if (c.passing) {
     const to = berthX(c, spec)
     c.x = moveToward(c.x, to, spec.berths?.[c.berth - 1]?.speed ?? spec.voyage.speed)
@@ -360,7 +367,9 @@ function stepShip(c: Cargo, spec: Ship, playerFront: number): void {
   }
   const voyage = voyageOf(c, spec)
   if (voyage === undefined) return
-  if (playerFront > voyage.markCol * TILE) c.sailed = Math.min(voyage.tiles * TILE, c.sailed + voyageSpeed(voyage, c.sailed))
+  if (voyage.boardedSpeed !== undefined && standingOn(c, player)) c.boarded = true
+  const speed = c.boarded ? (voyage.boardedSpeed ?? voyage.speed) : voyageSpeed(voyage, c.sailed)
+  if (playerFront > voyage.markCol * TILE) c.sailed = Math.min(voyage.tiles * TILE, c.sailed + speed)
   // Home over the same stretches at the same speeds: the one that ends where she is now, not the next.
   else c.sailed = Math.max(0, c.sailed - (voyage.homeSpeed ?? voyageSpeed(voyage, c.sailed - 1 / LATTICE)))
   c.x = berthX(c, spec) + c.sailed
@@ -384,7 +393,7 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number,
     c.prevY = c.y
     const { spec } = c
     if (spec.look === 'ship') {
-      stepShip(c, spec, playerFront)
+      stepShip(c, spec, playerFront, player)
       continue
     }
     if (spec.calls === undefined) {
@@ -528,6 +537,7 @@ export function berthShips(field: CargoField, enemies: readonly Enemy[]): void {
       for (const e of enemies) if (e.home === i) e.x -= c.sailed
       c.sailed = 0
       c.passing = false
+      c.boarded = false
       c.x = berthX(c, c.spec)
       c.prevX = c.x
       return
