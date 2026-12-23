@@ -1,7 +1,29 @@
-// Test room "UPDRAFT" — the plain layout of level 4-1. Loaded from `?level=test-4-1`.
+// Test room "UPDRAFT" — the plain layout of level 4-1, which opens World 4. Until now an Echo stayed where
+// it was left; here the wind moves it, with Pip on it. Loaded from `?level=test-4-1`.
 //
-// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'c' Relic Coin, 't' Steam-Turtle,
-// '^' updraft.
+//   1. a low updraft: an Echo left in it floats up beside a slab with a Relic Coin. Nothing can hurt. The
+//      stairs behind the slab lead there too, and the way on goes underneath.
+//   2. a Steam-Turtle in a low pen.
+//   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
+//      fall lands on the floor below. The second coin hangs over the end of the wind.
+//   4. a fan over solid ground: an Echo drifts out and comes back.
+//   5. the gap: an updraft lifts the Echo into the fan's air, the fan carries it across, and a second updraft
+//      lifts it up the far side. The start is over solid ground, and the fan can be watched from there.
+//   6. a Gust-Wing over a calm stretch, under a gate that keeps it there.
+//   7. the tall shaft: eleven tiles on one Echo, past two windows, then a few steps to the flag. The lower
+//      window holds the third coin.
+//
+// Why step 5 has the two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
+// beats a walker with two jumps by about as much, so no width of a plain gap lets a walker over on the fan
+// and keeps a sprinter without it out. A height does: the far wind starts higher than a jump can leave an
+// Echo (six tiles), and the far bank stands higher than a jump from the first Echo reaches. One way round is known: climb
+// back onto a low first Echo with a fresh charge, and leave a second one in the far wind out of a jump.
+//
+// The wind fills each shaft from wall to wall. An Echo that hung still in one would be a step for a second
+// jump. The way in to steps 3 and 7 is low for the same reason, and the wind reaches into it.
+//
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
+// Coin, 't' Steam-Turtle, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right.
 
 const COLS = 152
 const ROWS = 40

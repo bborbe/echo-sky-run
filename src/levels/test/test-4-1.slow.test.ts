@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { FAN_GROUND, FAR_BANK, GROUND, LEFT_LEDGE, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
+import { hunt, type Hunt } from './test-4-1-search.ts'
+
+// What must not be possible in level 4-1's grey room, tried by a search over key presses with a full
+// sprint. A search that finds nothing is no proof, so each shaft has its control: with an Echo in the
+// wind the same search comes up.
+
+const STEPS = 400_000
+const SHAFTS: readonly (readonly [string, Omit<Hunt, 'steps'>])[] = [
+  ['step 3, up to the left ledge', { from: [44, GROUND], cols: [43, 54], goal: [43, LEFT_LEDGE] }],
+  ['step 3, up to the right ledge', { from: [45, LEFT_LEDGE], cols: [43, 54], goal: [48, RIGHT_LEDGE] }],
+  ['step 7', { from: [124, SHAFT_FOOT], cols: [122, 140], goal: [134, SHAFT_TOP] }],
+]
+const GAP = { from: [97, FAN_GROUND], cols: [63, 110], goal: [102, FAR_BANK] } as const
+
+describe('4-1 cannot be cheated', () => {
+  it.each(SHAFTS)('%s: not by jumps, nor with Echoes as steps outside the wind, but on an Echo in it', (_, shaft) => {
+    expect(hunt({ ...shaft, echoes: 0, steps: STEPS })).toBeNull()
+    expect(hunt({ ...shaft, outsideWind: true, steps: STEPS })).toBeNull()
+    expect(hunt({ ...shaft, steps: STEPS })).not.toBeNull()
+  })
+
+  // Two Echoes can: one to climb back onto with a fresh charge, the second left in the far wind out of a
+  // jump. A search of 20 million steps finds that way after 340 frames; with one Echo it finds none.
+  it('step 5: not without an Echo, and not without the fan on one Echo', () => {
+    expect(hunt({ ...GAP, echoes: 0, steps: STEPS })).toBeNull()
+    expect(hunt({ ...GAP, echoes: 1, noFan: true, steps: 2 * STEPS })).toBeNull()
+  })
+})

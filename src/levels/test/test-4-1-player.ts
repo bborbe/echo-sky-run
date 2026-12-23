@@ -195,20 +195,21 @@ function whenClear(p: Pilot, what: string, go: (q: Pilot) => void): void {
 
 /** Step 2: into the turtle's pen, over the turtle and out. */
 function overTurtle(p: Pilot): void {
-  p.walkTo(27.8)
+  if (p.sim.player.x < 28 * TILE) p.walkTo(27.8)
   whenClear(p, 'the turtle', (q) => {
     q.jump(60, { hold: 30 })
     if (q.sim.player.x > 40 * TILE || q.sim.player.x < 29 * TILE) return
-    q.pass(38.4)
-    q.jump(60, { hold: 10 })
+    if (q.sim.player.x < 38.4 * TILE) q.pass(38.4)
+    q.jump(60, { hold: 14 })
   })
 }
 
 /** Step 6: over the block when the Gust-Wing is out of the way, and on to the drop. */
 function pastWing(p: Pilot): void {
-  p.walkTo(113)
+  const over = p.sim.player.x > 117 * TILE || p.feet < FAR_BANK * TILE
+  if (!over) p.walkTo(113)
   whenClear(p, 'the wing', (q) => {
-    q.jump(130, { hold: 20 })
+    if (!over) q.jump(130, { hold: 20 })
     q.pass(123)
   })
 }
@@ -222,19 +223,30 @@ export interface Way {
 }
 
 /** The whole room from start to flag. */
-export function playRoom({ run, coins, direct, hop }: Way): Pilot {
-  const p = new Pilot(run)
+export function playRoom(way: Way): Pilot {
+  const p = new Pilot(way.run)
+  playOn(p, way)
+  return p
+}
+
+/** From wherever he stands to the flag: every step that still lies ahead of him, in order. */
+export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
+  const ahead = (col: number): boolean => p.sim.player.x < col * TILE
   if (!direct) {
     lift(p, LIFTS.first)
     if (coins) p.walkTo(18.4)
   }
   // Over the stairs: from the foot, or off the slab.
-  p.pass(20.05)
-  p.until('the ground', () => p.onSolid)
-  p.jump(40, { hold: 20 })
-  overTurtle(p)
-  lift(p, LIFTS.lower)
-  if (coins) {
+  if (ahead(22)) {
+    if (ahead(20.05)) p.pass(20.05)
+    else p.walkTo(20.4)
+    p.until('the ground', () => p.onSolid)
+    p.jump(40, { hold: 20 })
+  }
+  if (ahead(40)) overTurtle(p)
+  if (ahead(51) && p.feet > LEFT_LEDGE * TILE) lift(p, LIFTS.lower)
+  const inTower = ahead(51) && p.feet > RIGHT_LEDGE * TILE
+  if (inTower && coins) {
     // To the end of the wind, a hop to the coin, down on the Echo again, and off.
     const { col, hold, echoAt, toCol } = LIFTS.upper
     p.walkTo(col)
@@ -242,11 +254,11 @@ export function playRoom({ run, coins, direct, hop }: Way): Pilot {
     p.rideTo(RIGHT_LEDGE - 1.6)
     p.jump(col, { hold: 30 })
     p.stepTo(toCol)
-  } else lift(p, { ...LIFTS.upper, hop })
-  p.pass(88)
-  crossGap(p, { hop, offRow: hop ? FAR_BANK + 2 : FAR_BANK })
-  pastWing(p)
-  if (coins) {
+  } else if (inTower) lift(p, { ...LIFTS.upper, hop })
+  if (ahead(88)) p.pass(88)
+  if (ahead(98)) crossGap(p, { hop, offRow: hop ? FAR_BANK + 2 : FAR_BANK })
+  if (ahead(122)) pastWing(p)
+  if (ahead(134) && coins) {
     lift(p, { ...LIFTS.shaft, offRow: SHAFT_FOOT - 6.5, toCol: 128.2 })
     // Out of the window with a step, and a fresh Echo as he falls.
     p.pass(130.8)
@@ -254,7 +266,7 @@ export function playRoom({ run, coins, direct, hop }: Way): Pilot {
     p.until('the Echo', () => p.sim.player.grounded)
     p.rideTo(LIFTS.shaft.offRow)
     p.stepTo(LIFTS.shaft.toCol)
-  } else lift(p, LIFTS.shaft)
-  p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: run }), 300)
-  return p
+  } else if (ahead(134)) lift(p, LIFTS.shaft)
+  const past = p.sim.player.x > 146 * TILE
+  p.until('the flag', () => p.sim.goalReached, () => ({ right: !past, left: past, sprint: run }), 300)
 }
