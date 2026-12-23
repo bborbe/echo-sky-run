@@ -134,13 +134,14 @@ export const FISTS_BOARD: Mask = (() => {
     put(g, cx + 4, 33, cx + 4, 33, 'a')
   }
 
-  // Left picture: Pip on the platform beside the hat, a red dashed line under him, and the Baron.
+  // Left picture: Pip on an Echo beside the Baron, as high as one jump goes, the jump dotted red below him.
+  // The Echo is as short as it is in the room and ends before the hat: nothing to walk over on.
   const platform = (x0: number, x1: number): void => {
     put(g, x0, 46, x1, 46, 'r')
     put(g, x0, 47, x1, 47, 'e')
     put(g, x0, 48, x1, 48, 'E')
   }
-  platform(4, 56)
+  platform(5, 28)
   // Pip standing on the platform, 14 × 16.
   const pip = (x0: number, y0: number): void => {
     put(g, x0 + 1, y0, x0 + 3, y0, 'o')
@@ -160,8 +161,8 @@ export const FISTS_BOARD: Mask = (() => {
   for (const y of [51, 55, 59, 63]) put(g, 15, y, 16, y + 1, 'R')
   miniBaron(44)
 
-  // Right picture: the Echo on the platform and Pip in the air above the hat.
-  platform(60, 112)
+  // Right picture: the Echo he left, his second jump from it dotted red, and Pip coming down on the lamp.
+  platform(61, 78)
   const ghost: string[] = [
     '..E.....E..',
     '..EE...EE..',
@@ -177,9 +178,10 @@ export const FISTS_BOARD: Mask = (() => {
     '..E.Ee.Ee..',
   ]
   for (let y = 0; y < ghost.length; y++) {
-    for (let x = 0; x < ghost[y].length; x++) if (ghost[y][x] !== '.') put(g, 63 + x, 34 + y, 63 + x, 34 + y, ghost[y][x])
+    for (let x = 0; x < ghost[y].length; x++) if (ghost[y][x] !== '.') put(g, 64 + x, 34 + y, 64 + x, 34 + y, ghost[y][x])
   }
-  pip(86, 16)
+  for (const [x, y] of [[69, 28], [71, 22], [75, 16], [81, 12], [87, 10]] as const) put(g, x, y, x + 1, y + 1, 'R')
+  pip(93, 12)
   miniBaron(100)
 
   // The arrow between the two pictures.
@@ -188,16 +190,20 @@ export const FISTS_BOARD: Mask = (() => {
   return mask(g)
 })()
 
-/** A speech bubble 44 × 36: white with a dark outline and a tail at the bottom left. */
+/**
+ * A speech bubble 50 × 36: white with a dark outline, its tail at the lower left running down to his
+ * face, so it is his. Everything in `content` is placed on the bubble's own 44 px, right of the tail.
+ */
 function bubble(content: (g: string[][]) => void): Mask {
   const g = blank(44, 36)
   roundRect(g, 0, 0, 43, 27, 3, 'o')
   roundRect(g, 1, 1, 42, 26, 2, 'w')
-  // The tail, pointing down and left toward the hat.
-  for (let i = 0; i < 9; i++) put(g, 7 - Math.floor(i / 3), 27 + i, 15 - Math.floor(i / 2), 27 + i, 'o')
-  for (let i = 0; i < 7; i++) put(g, 8 - Math.floor(i / 3), 27 + i, 14 - Math.floor(i / 2), 27 + i, 'w')
   content(g)
-  return mask(g)
+  const out = g.map((row) => [...'......', ...row])
+  // The tail: a wedge from the bubble's lower left corner to the tip, outlined like the bubble.
+  for (let i = 0; i < 9; i++) put(out, 8 - i, 27 + i, 18 - 2 * i, 27 + i, 'o')
+  for (let i = 0; i < 7; i++) put(out, 10 - i, 26 + i, 17 - 2 * i, 26 + i, 'w')
+  return mask(out)
 }
 
 /** The bubble after a CLONK: an Echo on its platform with two up arrows — leave an Echo and jump from it. */
@@ -298,25 +304,51 @@ export const FISTS_SKIP: Mask = [
   'oo...oo......',
 ].map((row) => row.padEnd(13, '.').slice(0, 13))
 
-/**
- * The dashed Echo's ghost: the Echo's own ghost of Pip's idle pose, thinned to a dashed outline —
- * one pixel in two along the silhouette, so it reads as the hint rather than a live Echo.
- */
-export const FISTS_HINT_ECHO: Mask = (() => {
-  const ghost = ghostMask(PIP_SMALL.idle[0])
-  const h = ghost.length
-  const w = ghost[0].length
-  const at = (x: number, y: number): boolean => y >= 0 && y < h && x >= 0 && x < w && ghost[y][x] !== '.'
-  const edge = (x: number, y: number): boolean =>
-    at(x, y) && (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1))
-  return ghost.map((row, y) =>
+/** A pose as a cut-out: white inside, his lines and goggles in light violet, round it a dashed violet edge. */
+function dashedFigure(pose: Mask): Mask {
+  return ghostMask(pose).map((row, y) =>
     row
       .split('')
-      .map((ch, x) => {
-        if (!edge(x, y)) return '.'
-        // Keep the silhouette in dashes: a checker of the outline pixels.
-        return (x + y) % 2 === 0 ? ch : '.'
-      })
+      .map((ch, x) => (ch === '.' ? '.' : ch === 'e' ? ((x + y) % 4 < 2 ? 'v' : '.') : ch === 'k' ? 'l' : 'w'))
       .join(''),
   )
+}
+
+/**
+ * The figure that shows the move: Pip's own poses as a white cut-out with a dashed violet edge. Not
+ * orange as he is, not the cyan of an Echo, and no enemy has an open outline. Frames: standing, jumping.
+ */
+export const FISTS_HINT_PIP: readonly Mask[] = [dashedFigure(PIP_SMALL.idle[0]), dashedFigure(PIP_SMALL.jump[0])]
+
+/** One dot of the figure's path: 4 × 4, white on violet, so it shows on wall, window and coat. */
+export const FISTS_HINT_DOT: Mask = ['.vv.', 'vwwv', 'vwwv', '.vv.']
+
+/**
+ * The mark on the floor's front edge, 40 × 9: a cyan plate with two shoe prints between two arrows that
+ * point in. Angular, filled and cyan, where the ring is round, open and red.
+ */
+export const FISTS_HINT_MARK: Mask = (() => {
+  const g = blank(40, 9)
+  put(g, 0, 0, 39, 8, 'E')
+  put(g, 1, 1, 38, 7, 'e')
+  for (const x of [14, 21]) {
+    put(g, x, 3, x + 4, 6, 'E')
+    put(g, x + 1, 2, x + 3, 2, 'E')
+  }
+  for (let i = 0; i < 3; i++) {
+    put(g, 4 + i, 2 + i, 5 + i, 6 - i, 'E')
+    put(g, 34 - i, 2 + i, 35 - i, 6 - i, 'E')
+  }
+  return mask(g)
 })()
+
+/**
+ * The dashed Echo's ghost: the Echo's own ghost of Pip's idle pose with its edge in dashes and a paler
+ * body, so it reads as the hint rather than a live Echo, which has a closed edge and a timer ring.
+ */
+export const FISTS_HINT_ECHO: Mask = ghostMask(PIP_SMALL.idle[0]).map((row, y) =>
+  row
+    .split('')
+    .map((ch, x) => (ch === 'e' ? ((x + y) % 4 < 2 ? 'e' : '.') : ch === 'c' ? 'r' : ch))
+    .join(''),
+)

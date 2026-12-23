@@ -53,19 +53,29 @@ export function actionForCode(bindings: Bindings, code: string): Action | null {
   return null
 }
 
-/** What a key code is called on its keycap, in the overlay font's own characters. */
+/** The names of the keys met so far, starting with those a code does not spell itself. */
+const KEY_NAMES = new Map<string, string>([
+  ['Space', 'SPACE'],
+  ['ShiftLeft', 'SHIFT'],
+  ['ShiftRight', 'SHIFT'],
+  ['ArrowLeft', '<'],
+  ['ArrowRight', '>'],
+  ['ArrowUp', 'UP'],
+  ['ArrowDown', 'DOWN'],
+  ['Escape', 'ESC'],
+])
+
+/**
+ * What a key code is called on its keycap, in the overlay font's own characters. Asked for every drawn
+ * frame, so each name is made once and kept.
+ */
 export function keyName(code: string): string {
-  const named: Readonly<Record<string, string>> = {
-    Space: 'SPACE',
-    ShiftLeft: 'SHIFT',
-    ShiftRight: 'SHIFT',
-    ArrowLeft: '<',
-    ArrowRight: '>',
-    ArrowUp: 'UP',
-    ArrowDown: 'DOWN',
-    Escape: 'ESC',
+  let name = KEY_NAMES.get(code)
+  if (name === undefined) {
+    name = code.replace(/^(Key|Digit|Numpad)/, '').toUpperCase()
+    KEY_NAMES.set(code, name)
   }
-  return named[code] ?? code.replace(/^(Key|Digit|Numpad)/, '').toUpperCase()
+  return name
 }
 
 /** Every bound code, for the handler's "is this a game key" gate. */

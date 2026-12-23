@@ -262,6 +262,10 @@ export interface WorldState {
   readonly echoKey?: string
   /** The same for the run key; the harbour's ride board shows it beside the Echo's. */
   readonly runKey?: string
+  /** The same for jump, left and right; the FISTS hint shows them. */
+  readonly jumpKey?: string
+  readonly leftKey?: string
+  readonly rightKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
   /**
@@ -816,6 +820,8 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 
 /** The key the board names when the shell gives none: the default binding. */
 const DEFAULT_ECHO_KEY = 'C'
+/** The jump key's name when the shell gives none: the default binding. */
+const DEFAULT_JUMP_KEY = 'SPACE'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
 export const BOARD_W = 74
 const BOARD_H = 54
@@ -2957,8 +2963,50 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-cap-jump') {
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-echo') {
+        this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-leap') {
+        // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
+        const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
+        continue
+      }
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /**
+   * A key of the FISTS hint, as the Echo board draws its own: from `x` away from him, as wide as its name.
+   * Frame 1 is the key that is due: pressed down on a yellow face. Frame 0 is grey, frame 2 plain.
+   * Returns where the next cap beside it starts.
+   */
+  private drawFistsCap(ctx: CanvasRenderingContext2D, key: string, s: FixtureSprite, x: number): number {
+    const p = this.palette
+    const w = Math.max(17, textWidth(key) + 8)
+    const kx = Math.round(s.flip === true ? x : x - w)
+    const due = s.frame === 1
+    const floor = Math.round(s.y) + s.h
+    const ky = floor - 17 + (due ? 2 : 0)
+    // Opaque in every state: over the board and the window a see-through cap cannot be read.
+    const back = s.frame === 0
+    ctx.fillStyle = back ? p.steel : p.outline
+    ctx.fillRect(kx, ky, w, floor - ky)
+    ctx.fillStyle = due ? p.brassLight : back ? p.steelLight : p.white
+    ctx.fillRect(kx + 1, ky + 1, w - 2, 12)
+    ctx.fillStyle = due ? p.brass : back ? p.steel : p.echoDeep
+    ctx.fillRect(kx + 1, ky + 13, w - 2, floor - ky - 14)
+    let gx = kx + Math.floor((w - textWidth(key)) / 2)
+    for (const ch of key) {
+      ctx.drawImage(this.glyph(ch, back ? 'steelDeep' : 'outline'), gx, ky + 4)
+      gx += GLYPH_W + GLYPH_GAP
+    }
+    return s.flip === true ? kx + w + 2 : kx - 2
   }
 
   /**

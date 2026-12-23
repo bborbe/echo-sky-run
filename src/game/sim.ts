@@ -177,6 +177,8 @@ export interface SimRules {
  */
 export interface BossEcho extends Box {
   readonly vx?: number
+  /** Frames of life left, as the live Echo carries it. */
+  readonly life?: number
 }
 
 /**

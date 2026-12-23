@@ -1,5 +1,6 @@
 // Test room "FISTS": round 1 of the new Clockwork Baron, in the arena of levelBaron.level.ts without
-// the two pistons. Placeholder fight only — the artwork, sound and feel come later.
+// the two pistons. The round is finished: rules in src/boss/fists.ts, its entrance, pictures and ending
+// in fists-field.ts, and the hint that teaches the first hit in fists-hint.ts.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint.
 //
