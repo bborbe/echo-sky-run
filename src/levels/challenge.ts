@@ -1,5 +1,5 @@
 import type { SimInput } from '../game/sim.ts'
-import { createSim, stepSim } from '../game/sim.ts'
+import { createSim, runFrames, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { decodeInputs, encodeInputs, readSegment } from './replay-format.ts'
 import { simRulesFor } from './sim-rules.ts'
@@ -39,7 +39,8 @@ export const MAX_CHALLENGE_FRAMES = 20000
 
 /** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
 export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
-  return { level, frames, inputs: encodeInputs(inputs, simRulesFor(level).warp === true) }
+  const rules = simRulesFor(level)
+  return { level, frames, inputs: encodeInputs(inputs, rules.warp === true || rules.echoRooms !== undefined) }
 }
 
 /** Encode a challenge as the single string the URL carries. */
@@ -126,8 +127,8 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
   const sim = createSim(map, undefined, simRulesFor(level))
   for (const input of inputs) stepSim(sim, input)
   if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
-  if (sim.frames !== challenge.frames) {
-    return { ok: false, reason: `the replay reached the goal on frame ${sim.frames}, the link claims ${challenge.frames}` }
+  if (runFrames(sim) !== challenge.frames) {
+    return { ok: false, reason: `the replay reached the goal on frame ${runFrames(sim)}, the link claims ${challenge.frames}` }
   }
   return { ok: true }
 }

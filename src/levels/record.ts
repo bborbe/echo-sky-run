@@ -1,5 +1,5 @@
 import type { SimInput, SimRules } from '../game/sim.ts'
-import { createSim, stepSim } from '../game/sim.ts'
+import { createSim, runFrames, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
   CRATE_CRAB,
@@ -79,7 +79,7 @@ export function recordRun(
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
-    inputs: encodeInputs(inputs, rules.warp === true),
+    inputs: encodeInputs(inputs, rules.warp === true || rules.echoRooms !== undefined),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),
@@ -133,7 +133,7 @@ export function recordLevelRun(
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =
     replay.goalReached &&
-    replay.frames === recorded.frames &&
+    runFrames(replay) === recorded.frames &&
     replay.player.x === recorded.finish.x &&
     replay.player.y === recorded.finish.y &&
     replay.player.vx === recorded.finish.vx &&

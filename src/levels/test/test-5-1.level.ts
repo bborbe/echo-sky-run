@@ -2,7 +2,7 @@
 // map, each its own room with one Echo, a sign read before the room begins, a checkpoint flag at its end and its
 // won place. Loaded from `?level=test-5-1`. Plain look, no scenery.
 //
-//   0 ONE LAMP    cols 0..30   spawn, Relic Coin over the start, a ledge 6 tiles up, a caged Royal
+//   0 ONE LAMP    cols 0..30   spawn, Relic Coin over the Echo's place, a ledge 6 tiles up, a caged Royal
 //                              Beetle in its wall; flag C0 at the ledge's end. Won: the ledge (the
 //                              quiet stretch from the landing to the flag).
 //   1 THE BAIT    cols 31..79  a switch and its gate that a jump from the plank gets over, then a
@@ -32,7 +32,10 @@ function fill(g: string[][], c0: number, c1: number, r0: number, r1: number, ch 
 export const ROOM_5_1_COLS = {
   leftWall: 0,
   spawn: 3,
-  coin1: 12,
+  /** Step 1's coin hangs over the place of the Echo that leads to the ledge: a jump straight up from that
+   * Echo takes it, and the same Echo then leads on. A rewind takes back a coin, so it must not cost an Echo
+   * of its own. */
+  coin1: { col: 17, row: 9 },
   /** Step 1's ledge: top row 12, from col 20 to col 31; the flag C0 stands at its end. */
   ledgeFirst: 20,
   ledgeLast: 31,
@@ -103,7 +106,7 @@ function buildRows(): readonly string[] {
   fill(g, C.cageFirst, C.cageLast, C.cageRowFirst, C.cageRowLast, '.')
   g[C.beetle1.row][C.beetle1.col] = 'y'
   g[17][C.spawn] = 'S'
-  g[10][C.coin1] = 'c'
+  g[C.coin1.row][C.coin1.col] = 'c'
 
   // --- step 2: the switch, the one-way plank, the gate wall, the coin over the pit
   g[14][C.switch2] = 's'

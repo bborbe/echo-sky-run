@@ -8,15 +8,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { flagRules, profileRules } from '../levels/level-rules.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
-import {
-  ECHO_LAMP_FLASH_F,
-  ECHO_LAMP_RELIGHT_F,
-  echoRoomAtColumn,
-  lampsLitWhileRelighting,
-  roomEchoSupply,
-  type EchoRoomRule,
-  type EchoTileBox,
-} from './echo-rooms.ts'
+import { echoRoomAtColumn, roomEchoSupply, type EchoRoomRule, type EchoTileBox } from './echo-rooms.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { createSim, RESTART_GRACE_F, stepSim, type SimInput, type SimState } from './sim.ts'
 
@@ -230,26 +222,6 @@ describe('counting in a room with a limit', () => {
 })
 
 describe('the per-room restart', () => {
-  it('restarts a spent limited room at its checkpoint after the grace, with no life lost and its Echoes back', () => {
-    const { map } = flatMap({ width: 40, spawnCol: 3 })
-    const sim = createSim(map, undefined, { echoRooms: [room(1)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    placeEchoMidAir(sim)
-    expect(sim.echoesLeft).toBe(0)
-    untilNoEchoes(sim)
-    // The Echo has faded while Pip stood outside any won place: the grace runs, then the room restarts.
-    let guard = 0
-    while (!sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
-    for (let i = 0; i <= RESTART_GRACE_F + 60 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.echoRoom).toBe(0)
-    expect(sim.field.echoes).toHaveLength(0)
-    expect(sim.player.x).toBe(3 * TILE)
-    expect(sim.echoRelightF).toBeGreaterThanOrEqual(0)
-  })
-
   it('never restarts in a won place', () => {
     const { map } = flatMap({ width: 40 })
     const sim = createSim(map, undefined, { echoRooms: [room(1, allWon(40, 10))] })
@@ -275,30 +247,6 @@ describe('the per-room restart', () => {
     expect(sim.echoesLeft).toBe(1)
   })
 
-  it('does not count the grace in the air: the last Echo fades mid-air, and the landing decides', () => {
-    const { map } = flatMap({ width: 40 })
-    const sim = createSim(map, undefined, { echoRooms: [room(1)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    placeEchoMidAir(sim)
-    // Wait on the ground until the Echo is close to fading, then jump so it fades while Pip is airborne.
-    let guard = 0
-    while (sim.field.echoes.length > 0 && sim.field.echoes[0]!.life > 30 && guard++ < 400) stepSim(sim, STILL)
-    expect(sim.field.echoes.length).toBe(1)
-    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
-    guard = 0
-    while (sim.field.echoes.length > 0 && guard++ < 100) stepSim(sim, { ...STILL, jump: sim.player.vy < 0 })
-    expect(sim.field.echoes.length, 'the last Echo faded').toBe(0)
-    expect(sim.player.grounded, 'it faded while Pip was in the air').toBe(false)
-    expect(sim.restartHold, 'no grace accumulates in the air').toBe(0)
-    // Land outside any won place: the grace runs now and the room restarts.
-    guard = 0
-    while (!sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
-    expect(sim.player.grounded).toBe(true)
-    for (let i = 0; i < RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
-  })
-
   it('the same mid-air fade that lands inside a won place never restarts', () => {
     const { map } = flatMap({ width: 40 })
     // The won place covers the spawn floor: the landing is inside it.
@@ -320,115 +268,9 @@ describe('the per-room restart', () => {
     expect(sim.echoesLeft).toBe(0)
   })
 
-  it('never restarts while Pip hangs in a net', () => {
-    // A floor with a net column; Pip grabs the net and holds on while the last Echo fades.
-    const rows = [
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '.........R..........',
-      '.........R..........',
-      '........SR........F.',
-      '####################',
-      '####################',
-    ]
-    const map = parseLevel(rows)
-    const sim = createSim(map, undefined, { echoRooms: [room(1)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    // Spend the Echo, then grab the net and wait for it to fade while Pip hangs.
-    placeEchoMidAir(sim)
-    expect(sim.echoesLeft).toBe(0)
-    for (let i = 0; i < 80 && !sim.player.climb; i++) stepSim(sim, { ...STILL, right: true, up: true })
-    expect(sim.player.climb, 'Pip hangs on the net').toBe(true)
-    expect(sim.player.grounded).toBe(false)
-    let guard = 0
-    while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, { ...STILL, up: true })
-    expect(sim.field.echoes.length).toBe(0)
-    expect(sim.player.climb).toBe(true)
-    for (let i = 0; i < RESTART_GRACE_F + 10; i++) stepSim(sim, { ...STILL, up: true })
-    expect(sim.roomRestarts, 'hanging in a net never restarts').toBe(0)
-    expect(sim.restartHold).toBe(0)
-    // A positive control: once off the net and on the floor, the same room does restart.
-    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
-    guard = 0
-    while (!sim.player.grounded && guard++ < 200) stepSim(sim, STILL)
-    expect(sim.player.grounded).toBe(true)
-    expect(sim.player.climb).toBe(false)
-    for (let i = 0; i < RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-  })
-})
-
-describe('the lamp animation state', () => {
-  it('flashes the just-spent lamp for 20 frames and relights after a restart within 30', () => {
-    const { map } = flatMap({ width: 40 })
-    const sim = createSim(map, undefined, { echoRooms: [room(2)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
-    for (let i = 1; i <= 7; i++) stepSim(sim, { ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
-    expect(sim.echoesLeft).toBe(1)
-    expect(sim.echoLampFlashF).toBe(ECHO_LAMP_FLASH_F)
-    let guard = 0
-    while (!sim.player.grounded && guard++ < 200) stepSim(sim, { ...STILL, jump: sim.player.vy < 0 })
-    expect(sim.echoLampFlashF).toBeLessThan(ECHO_LAMP_FLASH_F)
-    for (let i = 0; i < ECHO_LAMP_FLASH_F; i++) stepSim(sim, STILL)
-    expect(sim.echoLampFlashF).toBe(0)
-
-    // Let the first Echo fade so Pip is on the floor with a fresh charge, then spend the last Echo and
-    // let the room restart; the lamps then relight one after the other.
-    untilNoEchoes(sim)
-    guard = 0
-    while ((!sim.player.grounded || sim.field.airCharges === 0) && guard++ < 200) stepSim(sim, STILL)
-    expect(sim.echoesLeft).toBe(1)
-    placeEchoMidAir(sim, STILL, true)
-    expect(sim.echoesLeft).toBe(0)
-    untilNoEchoes(sim)
-    guard = 0
-    while (!sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
-    for (let i = 0; i <= RESTART_GRACE_F + 60 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.echoesLeft).toBe(2)
-    expect(sim.echoRelightF).toBeGreaterThanOrEqual(0)
-    // At the restart frame the lamps are still dark and they light sequentially, all lit by frame 30.
-    expect(lampsLitWhileRelighting(2, 0)).toBe(0)
-    expect(lampsLitWhileRelighting(2, 15)).toBe(1)
-    expect(lampsLitWhileRelighting(2, 16)).toBe(2)
-    expect(lampsLitWhileRelighting(2, 30)).toBe(2)
-    expect(lampsLitWhileRelighting(1, 1)).toBe(1)
-    const start = sim.echoRelightF
-    for (let i = 0; i < ECHO_LAMP_RELIGHT_F - start - 1; i++) stepSim(sim, STILL)
-    expect(sim.echoRelightF).toBeLessThan(ECHO_LAMP_RELIGHT_F)
-    stepSim(sim, STILL)
-    expect(sim.echoRelightF).toBe(ECHO_LAMP_RELIGHT_F)
-    expect(lampsLitWhileRelighting(2, sim.echoRelightF)).toBe(2)
-  })
 })
 
 describe('the rules the review found missing', () => {
-  it('holds the restart for exactly RESTART_GRACE_F frames', () => {
-    const { map } = flatMap({ width: 40 })
-    const sim = createSim(map, undefined, { echoRooms: [room(1)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    placeEchoMidAir(sim)
-    untilNoEchoes(sim)
-    // Let him fall off the Echo that just faded, then start counting from the first grounded frame.
-    let guard = 0
-    while (sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
-    while (sim.restartHold === 0 && guard++ < 300) stepSim(sim, STILL)
-    expect(sim.restartHold).toBe(1)
-    expect(sim.roomRestarts).toBe(0)
-    for (let i = 1; i < RESTART_GRACE_F - 1; i++) {
-      stepSim(sim, STILL)
-      expect(sim.roomRestarts, `no restart before frame ${RESTART_GRACE_F}`).toBe(0)
-    }
-    stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-  })
-
   it('counts the tile under Pip feet as part of a won place', () => {
     const { map } = flatMap({ width: 20 })
     // The won box is the floor row alone: standing on it is standing in it.
@@ -439,108 +281,6 @@ describe('the rules the review found missing', () => {
     for (let i = 0; i < RESTART_GRACE_F + 40; i++) stepSim(sim, STILL)
     expect(sim.roomRestarts).toBe(0)
     expect(sim.restartHold).toBe(0)
-  })
-
-  it('restarts when Pip floats in water, after the same grace', () => {
-    const rows = [
-      '....................',
-      '....................',
-      '....................',
-      '.S..........C.....F.',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####~~~~~~#########',
-      '#####~~~~~~#########',
-      '####################',
-    ]
-    const map = parseLevel(rows)
-    const sim = createSim(map, undefined, { echoRooms: [room(1), room(null)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    placeEchoMidAir(sim)
-    expect(sim.echoesLeft).toBe(0)
-    let guard = 0
-    while (sim.player.y < 160 && guard++ < 400) stepSim(sim, { ...STILL, right: true })
-    expect(sim.player.y, 'Pip fell into the water').toBeGreaterThanOrEqual(160)
-    expect(sim.player.grounded).toBe(false)
-    guard = 0
-    while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
-    expect(sim.field.echoes.length).toBe(0)
-    expect(sim.player.grounded, 'still floating, never grounded').toBe(false)
-    for (let i = 0; i <= RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
-  })
-
-  it('restarts when Pip drifts in a flowing current, after the same grace', () => {
-    const rows = [
-      '....................',
-      '....................',
-      '....................',
-      '.S..........C.....F.',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####......#########',
-      '#####}}}}}}#########',
-      '#####}}}}}}#########',
-      '####################',
-    ]
-    const map = parseLevel(rows)
-    const sim = createSim(map, undefined, { echoRooms: [room(1), room(null)] })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    placeEchoMidAir(sim)
-    expect(sim.echoesLeft).toBe(0)
-    let guard = 0
-    while (sim.player.y < 160 && guard++ < 400) stepSim(sim, { ...STILL, right: true })
-    expect(sim.player.y, 'Pip fell into the flowing water').toBeGreaterThanOrEqual(160)
-    expect(sim.player.grounded).toBe(false)
-    guard = 0
-    while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
-    expect(sim.field.echoes.length).toBe(0)
-    expect(sim.player.grounded, 'still floating, never grounded').toBe(false)
-    for (let i = 0; i <= RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
-  })
-
-  it('judges a won place by Pip lowest 14 px, so a grown head in a box above him does not count', () => {
-    // Walk to the midpoint flag (col 10 of 20), which makes him grown; room 1's won box covers the
-    // rows above his head, not the rows his lowest 14 px occupy.
-    const rows = [
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '.S........C.......F.',
-      '####################',
-    ]
-    const map = parseLevel(rows)
-    const sim = createSim(map, undefined, {
-      echoRooms: [room(null, allWon(20, 8)), room(1, [{ col: 0, row: 0, cols: 20, rows: 6 }])],
-    })
-    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
-    let guard = 0
-    while (sim.echoRoom === 0 && guard++ < 300) stepSim(sim, { ...STILL, right: true, sprint: true })
-    expect(sim.echoRoom).toBe(1)
-    expect(sim.power, 'grown at the midpoint flag').toBe('super')
-    placeEchoMidAir(sim)
-    expect(sim.echoesLeft).toBe(0)
-    untilNoEchoes(sim)
-    guard = 0
-    while (!sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
-    for (let i = 0; i <= RESTART_GRACE_F + 60 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
-    expect(sim.roomRestarts).toBe(1)
-    expect(sim.deaths).toBe(0)
   })
 
   it('refuses bad numbers and bad won boxes when the sim is built', () => {

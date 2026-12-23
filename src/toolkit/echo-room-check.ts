@@ -14,8 +14,9 @@
  *
  * A "place where Pip can stand" is a tile cell whose top is solid or a one-way plank with an open
  * cell above it, where the height in question fits. Both the won places and every other place are
- * started with a supply of 0, as in the game, and a search branch ends when the room restarts. The
- * Echo key is never pressed, and enemies/items are stripped as the rating guide's geometry checks do.
+ * started with a supply of 0, as in the game, and the Echo key is never pressed. Enemies and items
+ * are stripped as the rating guide's geometry checks do; a `?` block stays solid, as it is in the
+ * game. There is no static shortcut: every spot is asked of the real solver.
  *
  * Anything the check cannot answer is reported as `inconclusive` with the reason — "no answer within
  * the limit" for a solver cap, or the non-tile standing places (cargo, treads, piston heads, door
@@ -29,9 +30,10 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { createPlayer } from '../physics/player.ts'
 import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
+import type { Box } from '../physics/collision.ts'
 import { inWonPlace, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, type SimState } from '../game/sim.ts'
-import { solve, type ReachTarget } from './reachability.ts'
+import { solve, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
 import type { ProfileRules } from './level.ts'
 
 export interface EchoRoomSpotCheck {
@@ -67,6 +69,8 @@ export interface EchoRoomCheckOptions {
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /** Only check these room indices; default is every room with an Echo limit. */
   readonly rooms?: readonly number[]
+  /** Test seam: called with each search's starting sim, so a test can see what the search started from. */
+  readonly onStart?: (sim: SimState) => void
 }
 
 export interface EchoRoomCheckInput {
@@ -81,13 +85,65 @@ interface Spot {
   readonly won: boolean
 }
 
-/** Tiles and cargo that give Pip a place to stand on that is not a tile this check asks about. */
-const NON_TILE_STANDING_TILES = 'mpPqQDd~{}Z'
+/**
+ * What in the room this check cannot ask about, or null when everything in it is a tile or a door it
+ * asks about. Room by room: a door, a pool or a cargo piece in another room does not stop this room.
+ */
+function roomCannotAsk(map: TileMap, rules: ProfileRules, firstCol: number, lastCol: number): string | null {
+  const first = Math.max(0, firstCol)
+  const last = Math.min(map.cols - 1, lastCol)
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = first; col <= last; col++) {
+      const ch = tileAt(map, col, row)
+      if ('TUVWK'.includes(ch)) {
+        return `the timed door at col ${col}, row ${row} can be open without an Echo`
+      }
+      if ('mpPqQ'.includes(ch)) {
+        return `the room holds a piston or windmill at col ${col}, row ${row}, a place to stand on that is not a tile`
+      }
+      if ('~{}Z'.includes(ch)) {
+        return `the room holds water or a Spark-Eel at col ${col}, row ${row}, whose surface is not a tile`
+      }
+    }
+  }
+  for (const cargo of rules.cargo ?? []) {
+    const spec = cargo as { readonly col: number; readonly cols: number }
+    if (spec.col + spec.cols - 1 >= first && spec.col <= last) {
+      return `the room holds cargo at col ${spec.col}, a place to stand on that is not a tile`
+    }
+  }
+  return null
+}
 
-function hasNonTileStanding(map: TileMap, rules: ProfileRules): boolean {
-  if ((rules.cargo ?? []).length > 0) return true
-  for (const row of map.tiles) for (const ch of row) if (NON_TILE_STANDING_TILES.includes(ch)) return true
-  return false
+/** True when two boxes overlap on both axes. */
+function boxesOverlap(a: Box, b: Box): boolean {
+  return a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h
+}
+
+/**
+ * The standing places on the tops of shut doors and hatches in the room: a door's box is three tiles
+ * tall, and its top is ground when there is room for Pip above it. A door is asked about with the
+ * door shut, no Echo alive and a supply of 0; a cell inside an open doorway is not a place of its own.
+ */
+function doorTopSpots(map: TileMap, rule: EchoRoomRule, doors: readonly Box[], firstCol: number, lastCol: number): Spot[] {
+  const spots: Spot[] = []
+  for (const door of doors) {
+    const col = Math.floor(door.x / TILE)
+    if (col < Math.max(0, firstCol) || col > Math.min(map.cols - 1, lastCol)) continue
+    const row = Math.round(door.y / TILE)
+    const x = col * TILE + (TILE - PLAYER_W) / 2
+    for (const height of [14, 26] as const) {
+      const y = door.y - height
+      if (y < 0) continue
+      const body = { x, y, w: PLAYER_W, h: height }
+      if (overlapsSolid(body, map)) continue
+      let blocked = false
+      for (const other of doors) if (boxesOverlap(body, other)) blocked = true
+      if (blocked) continue
+      spots.push({ col, row, height, won: inWonPlace(rule, x, y, height) })
+    }
+  }
+  return spots
 }
 
 /** Every place in the room where Pip of `height` can stand. */
@@ -122,6 +178,7 @@ function startOnSpot(
   const exit = checkpoints[room]
   sim.echoRoom = room
   sim.echoesLeft = supply
+  sim.rewindOff = true
   sim.restartHold = 0
   sim.echoLampFlashF = 0
   sim.echoRelightF = -1
@@ -181,26 +238,31 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     const rule = rooms[room]
     if (rule.echoes === null) continue
     if (options.rooms !== undefined && !options.rooms.includes(room)) continue
-    if (hasNonTileStanding(map, rules)) {
-      roomChecks.push({
-        room,
-        verdict: 'inconclusive',
-        spots: [],
-        reason: 'the room holds places to stand on that are not tiles (cargo, treads, piston heads, door tops, water and current) and the check does not ask about them',
-      })
+    const { first, last } = roomColumns(map, checkpoints, room)
+    const cannotAsk = roomCannotAsk(map, rules, first, last)
+    if (cannotAsk !== null) {
+      roomChecks.push({ room, verdict: 'inconclusive', spots: [], reason: cannotAsk })
       continue
     }
-    const { first, last } = roomColumns(map, checkpoints, room)
-    const spots = standableSpots(map, rule, first, last)
+    // The geometry the search runs on: enemies and items gone, but `?` kept solid as it is in the
+    // game (written as `#` so the solver's own strip does not remove it again).
+    const geometryRows = stripEnemiesAndItems(input.rows.map((row) => row.replaceAll('?', '#')))
+    const geometryMap = parseLevel(geometryRows)
+    const doors = createSim(geometryMap, undefined, rules).switches.doors
+    const spots = [
+      ...standableSpots(geometryMap, rule, first, last),
+      ...doorTopSpots(geometryMap, rule, doors, first, last),
+    ]
     const target = exitTarget(checkpoints, room)
     const results: EchoRoomSpotCheck[] = []
     let failed = false
     let inconclusive: string | null = null
     for (const spot of spots) {
       const supply = 0
-      const start = startOnSpot(map, rules, room, spot, supply)
+      const start = startOnSpot(geometryMap, rules, room, spot, supply)
+      options.onStart?.(start)
       const result = solve({
-        rows: input.rows,
+        rows: geometryRows,
         target,
         echo: false,
         strip: true,

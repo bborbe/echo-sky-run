@@ -154,9 +154,8 @@ export type ReachTarget =
 export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
 
 /**
- * Which cap stopped an inconclusive run. Only the state cap can: the step cap does not truncate the
- * search, it bounds what the search CLAIMS — `unreachable` means "no completion within `maxFrames`",
- * and a longer path is outside the model rather than inconclusive.
+ * Which cap stopped an inconclusive run. The state cap and the step (frame) cap can both leave a
+ * question open: a search cut by either is reported as `inconclusive`, never as `unreachable`.
  */
 export type ReachCap = 'states' | 'deaths' | 'frames'
 
@@ -685,67 +684,8 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
  * shared; every mutable field is copied. A carried shell is re-pointed at the cloned instance so the
  * reference stays whole.
  */
-export function cloneSim(sim: SimState): SimState {
-  const echoes = sim.field.echoes.map((e) => ({ ...e }))
-  const enemies = sim.enemies.enemies.map((e) =>
-    e.kind === 'glow-bat'
-      ? {
-          ...e,
-          // A Glow-Bat holds references to the Echo boxes it has dived at; re-point them at the cloned
-          // Echoes so the copy's lock list is its own (sharing the array let a child mutate its parent).
-          batEchoes: e.batEchoes.map((b) => {
-            const at = (sim.field.echoes as readonly Box[]).indexOf(b)
-            return at >= 0 ? echoes[at] : { ...b }
-          }),
-        }
-      : { ...e },
-  )
-  const carriedIndex = sim.enemies.carried === null ? -1 : sim.enemies.enemies.indexOf(sim.enemies.carried)
-  // A glow well's coin is a reference into the Relic Coin list; the clone's wells must point at the
-  // cloned coins, or collecting one in a branch would collect it in its siblings too.
-  const coins = sim.relicCoins.coins.map((c) => ({ ...c }))
-  const wells =
-    sim.wells.length === 0
-      ? sim.wells
-      : sim.wells.map((w) => {
-          const at = sim.relicCoins.coins.indexOf(w.coin)
-          return { ...w, coin: at >= 0 ? coins[at]! : { ...w.coin }, gate: { ...w.gate } }
-        })
-  return {
-    ...sim,
-    player: { ...sim.player },
-    respawn: { ...sim.respawn },
-    field: { echoes, airCharges: sim.field.airCharges },
-    // The moving walls and the timed doors (a switch-started door's `openUntil` and `armed`) are
-    // mutated in place by the step, so each branch needs its own.
-    walls: sim.walls.length === 0 ? sim.walls : sim.walls.map((w) => ({ ...w, box: { ...w.box } })),
-    timedDoors: sim.timedDoors.length === 0 ? sim.timedDoors : sim.timedDoors.map((d) => ({ ...d })),
-    wells,
-    enemies: {
-      enemies,
-      carried:
-        carriedIndex >= 0
-          ? enemies[carriedIndex]
-          : sim.enemies.carried === null
-            ? null
-            : { ...sim.enemies.carried },
-    },
-    powers: { mushrooms: sim.powers.mushrooms.map((m) => ({ ...m })) },
-    nimbus: {
-      nimbus: sim.nimbus.nimbus === null ? null : { ...sim.nimbus.nimbus },
-      mounted: sim.nimbus.mounted,
-      peck: sim.nimbus.peck,
-    },
-    switches: {
-      switches: sim.switches.switches.map((s) => ({ ...s })),
-      doors: sim.switches.doors.map((d) => ({ ...d })),
-    },
-    props: { props: sim.props.props.map((p) => ({ ...p })) },
-    cargo: { cargo: sim.cargo.cargo.map((c) => ({ ...c })) },
-    relicCoins: { coins, collected: sim.relicCoins.collected },
-    usedBlocks: new Set(sim.usedBlocks),
-  }
-}
+import { cloneSim } from '../game/clone-sim.ts'
+export { cloneSim }
 
 const DIRECTIONS = [-1, 0, 1] as const
 
@@ -1769,6 +1709,8 @@ export function solve(options: ReachOptions): ReachResult {
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
 
   const probe = options.start ?? createSim(map, undefined, options.rules)
+  // The search does not snapshot or rewind: a rewind only reaches a state the search already has.
+  probe.rewindOff = true
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
   const warp = options.rules.warp === true
@@ -1804,7 +1746,8 @@ export function solve(options: ReachOptions): ReachResult {
     const proof =
       options.start === undefined
         ? (proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules))
-        : proveClimbSealed(map, options.target, options.rules, startCell)
+        : (proveDoorSealed(map, options.target, options.rules, startCell) ??
+          proveClimbSealed(map, options.target, options.rules, startCell))
     if (proof !== null) {
       return {
         verdict: 'unreachable',

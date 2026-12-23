@@ -2,12 +2,12 @@
 // `?level=test-echo-rooms`. It exists only to show the feature, not as a designed level:
 //
 //   (0) cols 1..15, level start to the first checkpoint: ONE Echo, and the whole room is a won place,
-//       so a spent supply never restarts it.
+//       so a spent supply leaves Pip outside no won place; its sign shows the Echo key and a backward
+//       clock hand, the room's rewind picture.
 //   (1) cols 17..34, first checkpoint to the second: ONE Echo and an 8-tile gap whose far floor is 7
-//       tiles (112 px) higher, above the 85 px sprint-jump apex (and one tile above the static
-//       no-Echo proof's six-tile climb). The far platform is the room's won
-//       place: with no Echoes left Pip standing before the gap restarts the room after the grace,
-//       while one who reached the far side never restarts.
+//       tiles (112 px) higher, above the 85 px sprint-jump apex. The far platform is the room's won
+//       place: with no Echoes left Pip standing before the gap is outside the won place, so the
+//       spent outline pulses while he holds the Echo key to turn time back.
 //   (2) cols 36..62, second checkpoint to the goal: NO limit. Nothing is counted, refused or shown.
 //
 // The two checkpoints (`C`) sit on the walk row above their floors. Each room's sign is drawn from
@@ -76,9 +76,9 @@ export const LEVEL_META = {
   echoRooms: [
     {
       echoes: 1,
-      picture: 'stands',
+      picture: 'rewinds',
       sign: { col: ECHO_ROOMS_COLS.signA, row: WALK_ROW },
-      // The whole room counts as won: a spent supply never restarts it.
+      // The whole room counts as won: with the supply spent the outline does not pulse here.
       won: [{ col: 0, row: 0, cols: ECHO_ROOMS_COLS.checkpointA, rows: ROWS }],
     },
     {

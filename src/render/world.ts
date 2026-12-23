@@ -9,6 +9,7 @@
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
 import { ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { REWIND_F, REWIND_HOLD_F } from '../game/sim.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
@@ -221,6 +222,12 @@ export interface WorldState {
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
+  /** The rewind: how far the hold's clock face has filled, and which phase is running. */
+  readonly rewindHoldF?: number
+  readonly rewindPhase?: number
+  readonly rewindPhaseF?: number
+  /** True while the supply is empty and Pip is outside the room's won places: the spent outline pulses. */
+  readonly echoPulse?: boolean
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
@@ -2197,6 +2204,7 @@ export class WorldPainter {
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
+    this.drawRewindHoldClock(ctx, px, py, state)
     // The curtain of spray falls in front of whoever glides through it: after Pip, before the particles.
     if (isHarbour(this.kit)) this.drawPlunge(ctx, state)
     if (isHarbour(this.kit)) this.drawSpray(ctx, viewW, camX, this.kit, state)
@@ -2216,10 +2224,19 @@ export class WorldPainter {
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
+    if (state.rewindPhase === 1) this.drawRewindClock(ctx, viewW, state)
     if (state.goggles === true) this.drawGogglesBadge(ctx)
     if (state.echoRooms !== undefined) {
       if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
-        this.drawEchoRoomLamps(ctx, state.echoesLeft, state.echoLimit, state.echoFlashF ?? 0, state.echoRelightF ?? -1)
+        this.drawEchoRoomLamps(
+          ctx,
+          state.echoesLeft,
+          state.echoLimit,
+          state.echoFlashF ?? 0,
+          state.echoRelightF ?? -1,
+          state.echoPulse === true,
+          state.frames,
+        )
       }
     } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
       this.drawEchoLimitBadge(ctx, state.echoesLeft)
@@ -2341,6 +2358,22 @@ export class WorldPainter {
       this.drawMiniPlatform(ctx, x + 12, y + 7)
       // The dotted curve from Pip back to the platform.
       for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else if (picture === 'rewinds') {
+      // An Echo key cap with a clock face inside, its hand turning backwards: no words.
+      rect('outline', 4, 1, 16, 12)
+      rect('brass', 5, 2, 14, 10)
+      rect('panel', 6, 3, 12, 8)
+      // The clock ring and its backward hand.
+      for (const [px, py] of [[9, 4], [10, 4], [11, 4], [12, 4], [13, 4], [14, 4], [15, 4], [8, 5], [8, 6], [8, 7], [8, 8], [9, 9], [10, 9], [11, 9], [12, 9], [13, 9], [14, 9], [15, 9], [16, 5], [16, 6], [16, 7], [16, 8]] as const) rect('echoRim', px, py, 1, 1)
+      rect('echoRim', 12, 6, 1, 1)
+      rect('echoRim', 11, 6, 1, 1)
+      rect('echoRim', 10, 6, 1, 1)
+      rect('echoRim', 10, 7, 1, 1)
+      rect('echoRim', 10, 8, 1, 1)
+      // The arrowhead pointing back round the face.
+      rect('echoRim', 9, 5, 1, 1)
+      rect('echoRim', 10, 5, 1, 1)
+      rect('echoRim', 9, 6, 1, 1)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.
@@ -2398,6 +2431,51 @@ export class WorldPainter {
     for (const room of rooms) this.drawEchoSign(ctx, room)
   }
 
+  /** The small clock face beside Pip's head: its hand goes round once during the hold. */
+  private drawRewindHoldClock(ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState): void {
+    const hold = state.rewindHoldF ?? 0
+    if (hold <= 0) return
+    const cx = Math.round(px + PLAYER_W / 2 + 11)
+    const cy = Math.round(py + 2)
+    const r = 6
+    ctx.fillStyle = this.palette.panel
+    ctx.beginPath()
+    ctx.arc(cx, cy, r + 1, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = this.palette.echoRim
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    const angle = -Math.PI / 2 + (Math.min(hold, REWIND_HOLD_F) / REWIND_HOLD_F) * Math.PI * 2
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.lineTo(cx + Math.cos(angle) * (r - 1), cy + Math.sin(angle) * (r - 1))
+    ctx.stroke()
+  }
+
+  /** A large thin clock face over the picture while the rewind runs, its hand turning backwards. */
+  private drawRewindClock(ctx: CanvasRenderingContext2D, viewW: number, state: WorldState): void {
+    const cx = Math.round(viewW / 2)
+    const cy = Math.round(VIEW_H / 2)
+    const r = 44
+    const progress = Math.min(1, (state.rewindPhaseF ?? 0) / REWIND_F)
+    const angle = -Math.PI / 2 - progress * Math.PI * 2
+    ctx.save()
+    ctx.globalAlpha = 0.8
+    ctx.strokeStyle = this.palette.echoRim
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.lineTo(cx + Math.cos(angle) * (r - 6), cy + Math.sin(angle) * (r - 6))
+    ctx.stroke()
+    ctx.restore()
+  }
+
   /**
    * World 5's per-room Echo supply in the corner: one ghost per Echo of the room, filled for each
    * Echo left and an outline for each one spent, on a dark plate 6 px from the screen edge with
@@ -2410,6 +2488,8 @@ export class WorldPainter {
     limit: number,
     flashF: number,
     relightF: number,
+    pulse = false,
+    frames = 0,
   ): void {
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -2428,7 +2508,11 @@ export class WorldPainter {
       const gy = py + pad
       if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
       else if (relightF < 0 && flashF > 0 && i === left) this.drawEchoGhost(ctx, gx, gy, 'flash')
-      else this.drawEchoGhost(ctx, gx, gy, 'spent')
+      else {
+        if (pulse) ctx.globalAlpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin((frames / 30) * Math.PI))
+        this.drawEchoGhost(ctx, gx, gy, 'spent')
+        if (pulse) ctx.globalAlpha = 1
+      }
     }
   }
 
