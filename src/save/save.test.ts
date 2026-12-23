@@ -411,6 +411,16 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(cleared.bestTimes).toEqual({ ...veteran.bestTimes, '1-B@2': 61.2 })
   })
 
+  it('starts 2-B fresh under the ferry, keeping the old fight’s time as proof of the clear', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '2-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '2-B': 77.5 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '2-B')).toBeNull()
+    expect(hasClearTime(save, '2-B')).toBe(true)
+    const cleared = recordLevelBest(save, '2-B', 83.2)
+    expect(bestTimeFor(cleared, '2-B')).toBe(83.2)
+    expect(cleared.bestTimes).toEqual({ ...veteran.bestTimes, '2-B@2': 83.2 })
+  })
+
   it('does not take a section best, or another level, for a clear', () => {
     const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@2#0': 2, '1-10': 9 } }
     expect(hasClearTime(save, '1-1')).toBe(false)

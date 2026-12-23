@@ -563,8 +563,9 @@ export interface Shallows {
  */
 export interface WinchHouse extends TileRegion {
   readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
-  /** The columns its lit windows start at; the yard's own when absent. */
+  /** The columns its lit windows start at; the yard's own when absent; and a painted board on its wall. */
   readonly windows?: readonly number[]
+  readonly sign?: { readonly col: number; readonly text: string }
 }
 
 /** The hatch in a dock where a lift rests: an opening in the dock's own row, so the lift can be seen in it. */
@@ -688,6 +689,8 @@ export interface HarbourKit {
   readonly sails?: readonly Sail[]
   readonly gullSea?: GullSea
   readonly decor?: readonly HarbourDecor[]
+  /** The golden evening is painted as well, for a boss whose last round is set in it (`BossStatus.dusk`). */
+  readonly dusk?: true
 }
 
 /** An opening in a hall's back wall that the painted sky shows through, in tiles. `arch` rounds its top. */
