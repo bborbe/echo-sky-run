@@ -66,9 +66,13 @@ describe("a switch door's wire", () => {
     expect(shut[2].ink).toBe(INK.brass)
   })
 
-  it('draws nothing on a level without a switch door, and nothing for a cycling door', () => {
+  it('draws its wires on 3-2, the one shipped level with switch doors, and nothing on any level without one, nor for a cycling door', () => {
     for (const level of LEVEL_CATALOGUE) {
       const sim = createSim(parseLevel(level.rows), NO_ASSISTS, simRulesFor(level.id))
+      if (level.id === '3-2') {
+        expect(record(sim).length, level.id).toBeGreaterThan(0)
+        continue
+      }
       expect(record(sim), level.id).toEqual([])
     }
     const cycling = createSim(parseLevel(['..........', '.S..T.s.F.', '##########']), NO_ASSISTS)
