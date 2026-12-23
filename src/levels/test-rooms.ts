@@ -49,6 +49,7 @@
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
  * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
  * `test-4-3` is level 4-3's layout, plain: belts, saws, a piston, and an Echo on the wind over two rows of blades.
+ * `test-4-4` is level 4-4's layout, plain: World 4's exam, its forces in pairs with two timed doors, and a ride down the flood.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'

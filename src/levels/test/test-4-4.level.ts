@@ -1,0 +1,130 @@
+// Test room "EYE OF THE STORM" — the plain layout of level 4-4, World 4's exam. Loaded from `?level=test-4-4`.
+import type { CargoSpec } from '../../game/cargo.ts'
+
+const COLS = 147
+const ROWS = 42
+/** Step 1: the floor of the first shaft, and the ledge at its top. */
+export const FOOT = 39
+export const LOFT = 26
+/** Steps 3 and 5: the yard, the sills of both timed doors, and the stream's bank and surface. */
+export const FLOOR = 31
+/** The belt of step 2, a step below the sill he jumps to. */
+export const LOW = FLOOR + 1
+/** Steps 5 and 6: the gallery over the stream, and the hall behind its gate. */
+export const HALL = 27
+/** Step 7: the roof, the rim, the flood's surface and the bank with the flag. */
+export const RIM = 14
+
+export const SHAFT = { from: 13, end: 18, saw: 31, sawEnd: 16 } as const
+export const BELT = { from: 29, end: 35, door: 37, first: 25 } as const
+export const YARD = { from: 38, end: 63 } as const
+export const PIT = { from: 71, end: 80 } as const
+export const TUBE = { from: 86, end: 88 } as const
+export const STREAM = { from: 90, end: 100, eel: 95 } as const
+export const GATE = 90
+export const ROOF_SHAFT = { from: 111, end: 116 } as const
+export const FLOOD = { from: 122, bar: 125, eel: 128, end: 132, far: 137 } as const
+
+function buildRows(): readonly string[] {
+  // The works are one block, and every room is cut out of it.
+  const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '#'))
+  /** Fill columns `from` up to, not including, `end`, from row `top` down to row `bottom`. */
+  const fill = (from: number, end: number, top: number, bottom: number, ch: string): void => {
+    for (let row = top; row <= bottom; row++) for (let col = from; col < end; col++) grid[row][col] = ch
+  }
+  /** A room over the floor in row `floor`. */
+  const room = (from: number, end: number, top: number, floor: number): void => fill(from, end, top, floor - 1, '.')
+  const put = (ch: string, col: number, row: number): void => {
+    grid[row][col] = ch
+  }
+
+  // Step 1: a shaft with three blades in its left wall, a coin in a pocket over them.
+  room(1, SHAFT.from, FOOT - 5, FOOT)
+  put('S', 3, FOOT - 1)
+  put('i', 6, FOOT - 1)
+  room(10, SHAFT.from, SHAFT.saw - 3, SHAFT.saw)
+  put('c', 10, SHAFT.saw - 1)
+  fill(SHAFT.from, SHAFT.end, LOFT, FOOT - 1, '^')
+  fill(SHAFT.from - 2, SHAFT.from, FOOT - 5, FOOT - 1, '^')
+  room(SHAFT.from, SHAFT.end, LOFT - 5, LOFT)
+  fill(SHAFT.from, SHAFT.sawEnd, SHAFT.saw, SHAFT.saw, 'z')
+  put('#', SHAFT.end - 1, FOOT - 1)
+
+  // Step 2: down a hole onto a belt that runs into a pit, and a timed door behind the pit.
+  room(SHAFT.end, BELT.from + 2, LOFT - 5, LOFT)
+  put('C', 21, LOFT - 1)
+  // The first door is met on solid ground, and shuts as the second one opens.
+  fill(BELT.first, BELT.first + 1, LOFT - 5, LOFT - 4, '#')
+  put('U', BELT.first, LOFT - 1)
+  room(BELT.from, BELT.from + 2, LOFT, LOW)
+  room(BELT.from, BELT.door, LOW - 4, LOW)
+  fill(BELT.from, BELT.end, LOW, LOW, '>')
+  fill(BELT.end, BELT.door, LOW, ROWS - 1, '.')
+  room(BELT.door, BELT.door + 1, FLOOR - 3, FLOOR)
+  put('T', BELT.door, FLOOR - 1)
+
+  // Step 3: a yard with a Chaser-Bot between two kerbs, and a Gust-Wing over it.
+  room(YARD.from, YARD.end, FLOOR - 9, FLOOR)
+  put('#', 43, FLOOR - 1)
+  put('#', 59, FLOOR - 1)
+  put('r', 51, FLOOR - 1)
+  put('w', 53, FLOOR - 4)
+
+  // Step 4: a pit under a low roof, crossed on the fan, with a timed door at its far end.
+  room(YARD.end, PIT.from, FLOOR - 3, FLOOR)
+  put('C', 64, FLOOR - 1)
+  fill(PIT.from, PIT.end, FLOOR - 3, ROWS - 1, '.')
+  fill(PIT.from, PIT.end, FLOOR - 3, FLOOR + 4, 'E')
+  room(PIT.end - 7, PIT.end - 4, FLOOR - 6, FLOOR - 3)
+  put('c', PIT.end - 5, FLOOR - 5)
+  room(PIT.end, STREAM.end, FLOOR - 3, FLOOR)
+  put('W', PIT.end, FLOOR - 1)
+
+  // Step 5: a stream with an eel and a switch at its end, and a flooded tube up to the gate.
+  put('C', 83, FLOOR - 1)
+  fill(STREAM.from, STREAM.end, FLOOR, FLOOR + 1, '}')
+  put('Z', STREAM.eel, FLOOR + 1)
+  put('s', STREAM.end - 1, FLOOR - 1)
+  room(TUBE.from - 2, GATE, HALL - 5, HALL)
+  fill(TUBE.from, TUBE.end, HALL, FLOOR - 1, '~')
+  room(GATE, GATE + 1, HALL - 3, HALL)
+  put('D', GATE, HALL - 1)
+
+  // Step 6: the quiet hall.
+  room(GATE + 1, ROOF_SHAFT.from - 2, HALL - 11, HALL)
+  put('C', 95, HALL - 1)
+  put('c', 103, HALL - 9)
+
+  // Step 7: up through the roof, onto the rim, and down the flood.
+  room(ROOF_SHAFT.from - 2, ROOF_SHAFT.from, HALL - 3, HALL)
+  fill(ROOF_SHAFT.from - 2, ROOF_SHAFT.from, HALL - 3, HALL - 1, '^')
+  fill(ROOF_SHAFT.from, ROOF_SHAFT.end, RIM, HALL - 1, '^')
+  fill(ROOF_SHAFT.end - 2, ROOF_SHAFT.end, HALL - 1, HALL - 1, '#')
+  room(98, COLS - 1, 0, RIM)
+  // The gatehouse over the rim: nobody jumps out over the flood.
+  fill(119, FLOOD.from + 2, 0, RIM - 3, '#')
+  put('C', 117, RIM - 1)
+  fill(FLOOD.from, FLOOD.end, RIM, RIM + 1, '}')
+  put('Z', FLOOD.eel, RIM + 1)
+  fill(FLOOD.end, FLOOD.far, RIM, ROWS - 1, '.')
+  put('F', 143, RIM - 1)
+  return grid.map((row) => row.join(''))
+}
+
+/** The rows the test-room loader reads. */
+export const LEVEL_ROWS = buildRows()
+
+/** The bar across the flood: it stops Pip in any size, and an Echo slips through under it. */
+export const BAR = { col: FLOOD.bar, row: RIM - 1.5, cols: 0.25, rows: 1 } as const
+const CARGO: readonly CargoSpec[] = [
+  { look: 'container', solid: true, ...BAR, path: { axis: 'y', tiles: 0, speed: 1, holdF: 60 } },
+]
+
+/** The room's id and name, its bar and its sign. */
+export const LEVEL_META = {
+  id: 'test-4-4',
+  name: 'EYE OF THE STORM',
+  music: 'world-4',
+  cargo: CARGO,
+  hint: 'LET YOUR ECHO PASS THE BLADES WHILE THEY ARE IN, AND STAND ON ITS RIGHT END',
+} as const
