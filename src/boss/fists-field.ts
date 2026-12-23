@@ -197,6 +197,8 @@ interface Show {
   lastStage: FistsPhase
   /** The stamps and steps he has made: a sound and dust for each. */
   steps: number
+  /** The claps he has announced, one that a new Echo started over counted again: a sound for each. */
+  claps: number
   /** Pip stands on the near fist: the way up is found. */
   onFist: boolean
   /** Round 3: the corners of the drawn fists, which trail behind him while he runs. */
@@ -221,6 +223,7 @@ function stepShow(state: FistsState, show: Show): void {
   if (stage === 'getup' && show.lastStage === 'lying') show.riseAge = 0
   else if (stage === 'getup' && show.riseAge >= 0) show.riseAge += 1
   else show.riseAge = -1
+  if (stage === 'clap-announce' && f === 0) show.claps += 1
   if (state.round === 3) {
     if (stage === 'charge-announce') {
       for (const at of FISTS_STAMP_F) if (f === at) show.steps += 1
@@ -296,7 +299,7 @@ export function createFistsField(): FistsField {
   // death's respawn closes it for good.
   const show: Show = {
     entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, keyTurn: 0,
-    changeAge: -1, riseAge: -1, lastStage: state.stage, steps: 0, onFist: false,
+    changeAge: -1, riseAge: -1, lastStage: state.stage, steps: 0, claps: 0, onFist: false,
     leftX: state.leftX, leftY: state.leftY, rightX: state.rightX, rightY: state.rightY,
   }
   // The hint's paths are stepped once here, by Pip's own physics; its state is mutated in place.
@@ -494,6 +497,7 @@ export function createFistsField(): FistsField {
         lampLit: fistsLampLit(state),
         bossX: state.bossX,
         steps: show.steps,
+        claps: show.claps,
       }
     },
     defeated(): boolean {

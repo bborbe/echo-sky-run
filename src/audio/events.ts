@@ -58,9 +58,8 @@ function takenCoins(sim: SimState): number {
   return taken
 }
 
-/** The sound a stage of FISTS begins with. Both fists going up for the clap sound as one does in round 1. */
+/** The sound a stage of FISTS begins with. */
 const FISTS_STAGE_SOUND: Readonly<Record<string, SoundEvent | undefined>> = {
-  'clap-announce': 'fists-fist-up',
   'clap-after': 'fists-clap',
   pull: 'fists-stuck',
   loose: 'fists-loose',
@@ -130,6 +129,7 @@ export class SoundWatcher {
   private fistsHp = 0
   private fistsRound = 0
   private fistsSteps = 0
+  private fistsClaps = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -176,6 +176,7 @@ export class SoundWatcher {
       this.fistsHp = boss.hp
       this.fistsRound = boss.phase
       this.fistsSteps = boss.steps ?? 0
+      this.fistsClaps = boss.claps ?? 0
     }
   }
 
@@ -316,6 +317,8 @@ export class SoundWatcher {
           const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
           if (cue !== undefined) out.push(cue)
         }
+        // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
+        if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
         if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
         // The hit that ends a round winds him up for the next one; the last one is the fall's.
         if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')

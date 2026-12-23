@@ -438,6 +438,16 @@ describe('every event of rounds 2 and 3 has its own sound and picture', () => {
     expect(once(heard, 'fists-lamp-on')[2]).toContain('fists-arrow-two')
   })
 
+  it('round 2: a second Echo that starts the announcement over is heard, each time', () => {
+    const { sim, field } = room(2)
+    const heard = listen(sim, field, 200, 340, (f) => {
+      if (f === 5) leaveEcho(sim, 140)
+      if (f === 60) leaveEcho(sim, 76)
+    })
+    expect(heard.filter(([s]) => s === 'fists-fist-up').map(([, f]) => f)).toEqual([5, 60])
+    expect(once(heard, 'fists-clap')[1]).toBeGreaterThan(60 + 75)
+  })
+
   it('round 3: his steps come closer and closer, then the trip, or the wall', () => {
     const { sim, field } = room(3)
     const tripped = listen(sim, field, 200, 340, (f) => {

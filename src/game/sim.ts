@@ -336,6 +336,8 @@ export interface BossStatus {
   /** FISTS: his middle x, which round 3 moves, and the stamps and steps he has made so far. */
   readonly bossX?: number
   readonly steps?: number
+  /** FISTS: how often a clap has been announced so far, also when a new Echo started it over. */
+  readonly claps?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
