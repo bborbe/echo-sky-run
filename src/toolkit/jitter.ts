@@ -14,7 +14,7 @@
  * `applicable: false` (n/r), never a pass.
  */
 
-import { eelStrikes, fanDirection, type ForceZone } from '../game/forces.ts'
+import { eelStrikes, type ForceZone } from '../game/forces.ts'
 import { groundUnder } from '../physics/collision.ts'
 import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim } from '../game/sim.ts'
@@ -66,14 +66,14 @@ export interface SafeSpotReport {
 }
 
 /**
- * True when a World 4 force zone makes this frame no place to stop: a blade or an eel's stretch can
- * hurt there, water or a current moves him, wind or a blowing fan pushes him off, and a belt carries
- * him away. An updraft acts only in the air, so standing on the ground in one is safe.
+ * True when a World 4 force zone makes a spot no place to stop: a blade or an eel's stretch can hurt
+ * there, water or a current moves him, wind or a fan pushes him off — a fan's still time is part of
+ * its cycle, so a spot in its air is only safe over a whole turn — and a belt carries him away. An
+ * updraft acts only in the air, so standing on the ground in one is safe.
  */
 export function unsafeForce(
   box: { x: number; y: number; w: number; h: number },
   zones: readonly ForceZone[],
-  frame: number,
 ): boolean {
   for (const z of zones) {
     const overlaps = box.x + box.w > z.x + EPS && box.x < z.x + z.w - EPS && box.y + box.h > z.y + EPS && box.y < z.y + z.h - EPS
@@ -92,7 +92,7 @@ export function unsafeForce(
         if (overlaps) return true
         break
       case 'fan':
-        if (overlaps && fanDirection(frame, z.dir) !== 0) return true
+        if (overlaps) return true
         break
       case 'conveyor':
         // A belt carries what stands on it: the box sits on its top and never overlaps it.
@@ -112,12 +112,11 @@ function isSafeFrame(
   enemies: readonly { x: number; dead: boolean; mode: string }[],
   pits: ReadonlySet<number>,
   zones: readonly ForceZone[],
-  frame: number,
 ): boolean {
   if (!player.grounded) return false
   const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
   if (groundUnder(box, map) !== 'tile') return false
-  if (unsafeForce(box, zones, frame)) return false
+  if (unsafeForce(box, zones)) return false
   for (const enemy of enemies) {
     if (enemy.dead || enemy.mode === 'carried') continue
     if (Math.abs(enemy.x - player.x) < SAFE_ENEMY_RADIUS_PX) return false
@@ -206,7 +205,7 @@ function drive(
       echoPressed: decision.echoPressed,
       ...(decision.up === true ? { up: true } : {}),
     })
-    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits, sim.forceZones, sim.frames)) safeFrames.push(frame)
+    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits, sim.forceZones)) safeFrames.push(frame)
 
     if (sim.goalReached) {
       return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }
