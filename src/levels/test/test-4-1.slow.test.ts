@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { FAN_PERIOD_F } from '../../game/forces.ts'
+import { METER_MAX, TILE } from '../../physics/constants.ts'
+import { FAN_GROUND, GROUND, HALL_BANK, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
+import { Pilot } from './test-4-1-player.ts'
+import { hunt, type Hunt } from './test-4-1-search.ts'
+
+// What must not be possible in level 4-1's grey room, tried by a search over key presses with a full
+// sprint. A search that finds nothing is no proof, so each shaft has its control: with an Echo in the
+// wind the same search comes up.
+
+const STEPS = 200_000
+const SHAFTS: readonly (readonly [string, Omit<Hunt, 'steps'>])[] = [
+  ['step 3, up to the left ledge', { from: [44, GROUND], cols: [42, 55], goal: [42, LEFT_LEDGE] }],
+  ['step 3, up to the right ledge', { from: [45, LEFT_LEDGE], cols: [42, 55], goal: [48, RIGHT_LEDGE] }],
+  ['step 7', { from: [124, SHAFT_FOOT], cols: [122, 145], goal: [138, SHAFT_TOP] }],
+  ['step 7, into the window', { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal: [131, WINDOW_SILL] }],
+]
+const HALL = { from: [76, GROUND], cols: [64, 90], goal: [82, HALL_BANK] } as const
+describe('4-1 cannot be cheated', () => {
+  it.each(SHAFTS)('%s: not by jumps, nor with Echoes as steps outside the wind, but on an Echo in it', (_, shaft) => {
+    expect(hunt({ ...shaft, echoes: 0, steps: STEPS })).toBeNull()
+    expect(hunt({ ...shaft, outsideWind: true, steps: STEPS })).toBeNull()
+    expect(hunt({ ...shaft, steps: STEPS })).not.toBeNull()
+  })
+
+  // Two Echoes can: one to climb back onto with a fresh charge, the second left in the far wind out of a jump.
+  it('step 4: not without an Echo, and not without the fan on one Echo', () => {
+    expect(hunt({ ...HALL, echoes: 0, steps: STEPS })).toBeNull()
+    expect(hunt({ ...HALL, echoes: 1, noFan: true, steps: 2 * STEPS })).toBeNull()
+  })
+
+  it('step 5: not without an Echo', () => {
+    const start = [97, FAN_GROUND] as const
+    expect(hunt({ from: start, cols: [89, 106], goal: [91, LOOP.ledge], echoes: 0, steps: 2 * STEPS })).toBeNull()
+  })
+})
+
+/** A player who does nothing exactly: each choice falls somewhere in a range. */
+interface Sloppy {
+  /** What he does once the Echo is under him: wait for the turn, hop off at once at the top, or jump straight up from it. */
+  readonly plan: 'waits' | 'hops' | 'climbs'
+  readonly run: boolean
+}
+
+describe('step 5 with players who are not exact', () => {
+  let seed = 5
+  const some = (from: number, to: number): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff
+    return from + ((to - from) * seed) / 0x7fffffff
+  }
+
+  /** One try from the edge. True when it ends on the ledge. */
+  function tries({ plan, run }: Sloppy): boolean {
+    const p = new Pilot(run)
+    const { sim } = p
+    const { player } = sim
+    player.x = 93 * TILE
+    player.y = FAN_GROUND * TILE - player.h
+    if (run) player.meter = METER_MAX
+    p.wait(2)
+    p.walkTo(some(96, 97.2))
+    // Who means to ride sets out in the still air or the first third of the blow away from him. The others do not look.
+    const call = Math.floor(plan === 'waits' ? some(-35, 25) : some(0, FAN_PERIOD_F))
+    p.until('the fan', () => sim.frames % FAN_PERIOD_F === (call + FAN_PERIOD_F) % FAN_PERIOD_F)
+    const echoAt = Math.round(plan === 'climbs' ? some(16, 32) : some(14, 36))
+    const out = plan === 'climbs' ? some(8, 30) : Infinity
+    for (let t = 0; t <= echoAt; t++) p.step({ right: t < out, sprint: run, jump: t < 30, jumpPressed: t === 0, echoPressed: t === echoAt })
+    const near = some(8, 34)
+    const pause = plan === 'climbs' ? some(4, 12) : some(0, 20)
+    const lean = some(4, 22)
+    let jumped = -1
+    let ready = 0
+    for (let t = 0; t < 420 && sim.deaths === 0; t++) {
+      if (p.onSolid) return p.feet <= LOOP.ledge * TILE
+      const echo = sim.field.echoes[0]
+      const up = player.onPlatform && (plan === 'climbs' || p.feet < (LOOP.ledge + 0.5) * TILE)
+      if (up) ready += 1
+      const back = echo !== undefined && echo.x <= (LOOP.edge + 1) * TILE + near
+      const off = plan === 'waits' ? up && back : up && ready > pause
+      if (jumped < 0 && off && echo !== undefined && (plan === 'climbs' || player.x <= echo.x)) jumped = t
+      const left = plan === 'climbs' ? jumped >= 0 && t > jumped + lean : jumped >= 0 || off
+      p.step({ left, sprint: run, jump: jumped >= 0 && t < jumped + 40, jumpPressed: t === jumped })
+    }
+    return false
+  }
+  const percent = (sloppy: Sloppy): number => {
+    let there = 0
+    for (let i = 0; i < 150; i++) if (tries(sloppy)) there += 1
+    return (100 * there) / 150
+  }
+
+  it('waiting for the turn works far more often than any way round it', () => {
+    expect(percent({ plan: 'waits', run: false })).toBeGreaterThan(80)
+    // Measured: 96 of 100 waiting; 8 and 9 hopping off at once at the top, walking and running; none climbing
+    // straight up at a walk, and 35 with two quick sprint jumps, which nobody does by accident.
+    expect(percent({ plan: 'hops', run: false })).toBeLessThan(15)
+    expect(percent({ plan: 'hops', run: true })).toBeLessThan(15)
+    expect(percent({ plan: 'climbs', run: false })).toBeLessThan(6)
+    expect(percent({ plan: 'climbs', run: true })).toBeLessThan(45)
+  })
+})
