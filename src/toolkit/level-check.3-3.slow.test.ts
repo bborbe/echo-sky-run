@@ -13,5 +13,5 @@ describe('level-check 3-3, the shipped Reflections', () => {
     for (const line of report.lines) expect(['pass', 'unverified'], `${line.check}: ${line.detail}`).toContain(line.status)
     expect(report.lines[1]!.detail).toContain('scripted route')
     expect(report.ok).toBe(true)
-  }, 300_000)
+  })
 })

@@ -51,8 +51,8 @@ export const LEVEL_3_3_SPEC: LevelSpec = {
     'Step 2 cannot be passed while both slimes are in the tunnel, and step 5 cannot be passed with the ghost in the slime\'s place (`reflections-tunnel.ts`, `reflections-hole.ts`, `reflections-bound.ts`), as far as those searches tell.',
     'The goal needs the Echo: steps 2 and 5 each need it.',
   ],
-  // Twelve searches: at the default 300 000-state cap a search ran past ten minutes. 20 000 bounds each
-  // search: a beat the search cannot finish reads unverified (inconclusive), never a proof.
+  // Six searches, each capped at 20 000 states as in 3-1 and 3-2, where one ran past ten minutes at the
+  // default cap: a beat the search cannot finish reads unverified (inconclusive), never a proof.
   maxStates: 20_000,
   route: () => level33RouteInputs(stripEnemiesAndItems(LEVEL_3_3_ROWS)),
   rows: LEVEL_3_3_ROWS,

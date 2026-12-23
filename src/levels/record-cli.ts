@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/levels/record-cli.ts 1-2
  *
  * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-4, 3-1, 3-2, 3-3 and 4-1), clears the level's
- * enemy-free map, its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
+ * enemy-free map (3-3 its own map, which cannot be cleared without its slimes), its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
  * bot). The fixture `src/levels/level<id>.replay.ts` is rewritten in place.
  *
  * Re-record after an intended physics or geometry change, and review the fixture diff — a fixture

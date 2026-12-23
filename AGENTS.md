@@ -141,7 +141,7 @@ it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input s
 the finish through the physics) and review the fixture diff — a fixture updated without a look is a
 test that no longer guards anything.
 
-**Re-recording uses the enemy-free map**, the same one `level1-1.test.ts` uses: enemies and the ?
+**Re-recording uses the enemy-free map** (3-3 alone keeps its enemies: its slimes hold the gate), the same one `level1-1.test.ts` uses: enemies and the ?
 block change a scripted run's shape, and both have their own tests. The shipped level's playthrough
 is the browser check's job. `enemyFreeRows` (`src/levels/record.ts`) is the one stripper.
 
