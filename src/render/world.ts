@@ -2818,6 +2818,11 @@ export class WorldPainter {
         this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
         continue
       }
+      if (s.name === 'fists-cap-left' || s.name === 'fists-cap-right') {
+        const way = s.name === 'fists-cap-left' ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, way, s, s.x)
+        continue
+      }
       if (s.name === 'fists-cap-leap') {
         // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
         const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')

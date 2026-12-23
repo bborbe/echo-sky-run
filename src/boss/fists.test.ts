@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  advanceFists,
   clampRingX,
   createFistsState,
   FISTS_ANNOUNCE_F,
@@ -54,6 +53,9 @@ import {
   respawnFists,
   stepFists,
   type FistsState,
+  setFistsRound,
+  stepFistsRound,
+  type BossEchoRef,
 } from './fists.ts'
 
 const P_W = 12
@@ -538,11 +540,27 @@ describe('the step allocates nothing', () => {
     expect(b).toBe(FISTS_BUMP_LEFT)
   })
 
-  it('never rebuilds the state object', () => {
-    const state = createFistsState()
-    const stateRef = state
-    for (let i = 0; i < 2000; i += 1) advanceFists(state)
-    expect(state).toBe(stateRef)
-    expect(fistsDefeated(state)).toBe(false)
+  it('keeps its state in place: no new field and no new object in it, whatever happens in a round', () => {
+    for (const index of [0, 1, 2]) {
+      const state = createFistsState()
+      setFistsRound(state, index)
+      const fields = Object.keys(state).join()
+      const echoes: BossEchoRef[] = []
+      const own = new Set<unknown>([null])
+      const stages = new Set<string>()
+      for (let i = 0; i < 2000; i += 1) {
+        if (echoes.length === 0 && i % 300 === 130) {
+          echoes.push({ x: 124, y: 128, w: 32, h: 4 })
+          own.add(echoes[0])
+        }
+        stepFistsRound(state, echoes, 60)
+        stages.add(state.stage)
+        expect(Object.keys(state).join()).toBe(fields)
+        // The only objects it may hold are the Echoes the sim gave it.
+        for (const value of Object.values(state)) if (typeof value === 'object') expect(own.has(value)).toBe(true)
+      }
+      if (index > 0) expect(stages.size).toBeGreaterThanOrEqual(5)
+      expect(fistsDefeated(state)).toBe(false)
+    }
   })
 })

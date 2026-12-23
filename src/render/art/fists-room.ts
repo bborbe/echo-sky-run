@@ -2,6 +2,7 @@
 // the wall, the speech bubbles after a wrong landing, the entrance ribbon and the skip mark, and the
 // dashed Echo's ghost. Masks only, painted on the same pixel grid and palette as the boss.
 
+import { FISTS_PLATE_PAIR_X, FISTS_PLATE_SLOT_DX } from '../../boss/fists-pose.ts'
 import { ghostMask } from './fx.ts'
 import { FONT, GLYPH_GAP, GLYPH_W } from './font.ts'
 import type { Keys, Mask } from './mask.ts'
@@ -44,10 +45,6 @@ function roundRect(g: string[][], x0: number, y0: number, x1: number, y1: number
     }
   }
 }
-
-/** Where a round's pair stands on the plate: the yellow frame's left end, and its two lamp slots. */
-export const FISTS_PLATE_PAIR_X = [25, 58, 91] as const
-export const FISTS_PLATE_SLOT_DX = [5, 17] as const
 
 /**
  * The plate on the brick floor: 124 × 17. A steel panel with the hat icon at the left and three pairs of

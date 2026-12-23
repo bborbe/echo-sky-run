@@ -956,11 +956,11 @@ export function fistsLampBand(
   falling: boolean,
   prevFeetY: number,
 ): boolean {
-  return lampBandAt(px, py, pw, ph, falling, prevFeetY, FISTS_CENTER_X, FISTS_LAMP_TOP_Y, FISTS_LAMP_BOTTOM_Y)
+  return fistsBandAt(px, py, pw, ph, falling, prevFeetY, FISTS_CENTER_X, FISTS_LAMP_TOP_Y, FISTS_LAMP_BOTTOM_Y)
 }
 
 /** The lamp band around any middle x, between `topY` and `bottomY`. */
-function lampBandAt(
+export function fistsBandAt(
   px: number,
   py: number,
   pw: number,
@@ -991,7 +991,7 @@ function fistsLampBandNow(
   prevFeetY: number,
 ): boolean {
   if (state.round === 3 && state.stage === 'lying') {
-    return lampBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LYING_LAMP_TOP_Y, FISTS_LYING_LAMP_BOTTOM_Y)
+    return fistsBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LYING_LAMP_TOP_Y, FISTS_LYING_LAMP_BOTTOM_Y)
   }
   return fistsLampBand(px, py, pw, ph, falling, prevFeetY)
 }

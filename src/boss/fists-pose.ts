@@ -36,6 +36,11 @@ export const FISTS_LEAN_DX = -5
 export const FISTS_LEAN_DY = 7
 export const FISTS_CROUCH_DY = 26
 export const FISTS_LYING_DY = 50
+/** With less floor than this between the clap's middle and a wall there is no way out on that side. */
+export const FISTS_AWAY_ROOM_PX = 84
+/** On the plate: where a round's pair of lamps begins with its frame, and the two lamps from there. */
+export const FISTS_PLATE_PAIR_X = [25, 58, 91] as const
+export const FISTS_PLATE_SLOT_DX = [5, 17] as const
 /** What of him reaches out behind his box: its last row on the floor, from `FISTS_TAIL_DX` behind his middle. */
 export const FISTS_TAIL_W = 60
 export const FISTS_TAIL_H = 56
