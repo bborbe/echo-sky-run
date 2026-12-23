@@ -5,11 +5,12 @@
 // home, he is out, he has just been taken, or he is on his way home.
 
 import { TILE } from '../physics/constants.ts'
+import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import {
   CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_OPEN, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, SWITCH_H, SWITCH_W, flagMask, goalMask, hatch, lampMask, switchMask,
 } from './art/crown-machines.ts'
-import { paintRim, rimAround } from './crown-draw.ts'
+import { paintRim, rimAround } from './crown-rim.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -31,13 +32,32 @@ interface DoorBox {
   readonly open: boolean
 }
 
-/** How many doors stand side by side from this one on, or 0 when it is not the first of them. */
-export function hatchTiles(doors: readonly DoorBox[], door: DoorBox): number {
+/** The run of doors side by side in the same row that this one belongs to. */
+function doorRun(doors: readonly DoorBox[], door: DoorBox): { readonly from: number; readonly to: number } {
   const has = (x: number): boolean => doors.some((d) => d.y === door.y && d.x === x)
-  if (has(door.x - TILE)) return 0
-  let n = 1
-  while (has(door.x + n * TILE)) n++
-  return n
+  let from = door.x
+  let to = door.x
+  while (has(from - TILE)) from -= TILE
+  while (has(to + TILE)) to += TILE
+  return { from, to }
+}
+
+/** True when the run of doors lies in a floor: the ground beside it is solid at its top row and open to the air above. */
+function inFloor(map: TileMap, y: number, from: number, to: number): boolean {
+  const row = Math.round(y / TILE)
+  const floor = (col: number): boolean => col >= 0 && col < map.cols && isSolid(tileAt(map, col, row)) && (row === 0 || !isSolid(tileAt(map, col, row - 1)))
+  return floor(Math.round(from / TILE) - 1) || floor(Math.round(to / TILE) + 1)
+}
+
+/**
+ * How many doors make the hatch this one belongs to, or 0 when it is not its first. A door is a gate, or a run of them
+ * side by side lying in a floor is one hatch; upright gates side by side stay gates.
+ */
+export function hatchTiles(map: TileMap, doors: readonly DoorBox[], door: DoorBox): number {
+  const { from, to } = doorRun(doors, door)
+  const n = Math.round((to - from) / TILE) + 1
+  if (n === 1 || !inFloor(map, door.y, from, to)) return 1
+  return door.x === from ? n : 0
 }
 
 export function canvasOf(rows: Mask, inks: Readonly<Record<string, string>> = CROWN_INKS, flip = false): HTMLCanvasElement {
@@ -69,13 +89,17 @@ export class CrownMachines {
     return img
   }
 
-  /** A gate, or the hatch that several of them side by side in a floor are. Drawn exactly on their boxes. */
-  drawDoor(ctx: Ctx, doors: readonly DoorBox[], door: DoorBox): void {
-    const tiles = hatchTiles(doors, door)
+  /** A gate, or the hatch that several of them side by side in a floor are. Each door's own box and its own state. */
+  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox): void {
+    const tiles = hatchTiles(map, doors, door)
     if (tiles === 0) return
-    const img = tiles === 1
-      ? this.picture(`gate-${door.open}`, () => canvasOf(door.open ? GATE_OPEN : GATE))
-      : this.picture(`hatch-${tiles}-${door.open}`, () => canvasOf(hatch(tiles, door.open)))
+    if (tiles === 1) {
+      const img = this.picture(`gate-${door.open}`, () => canvasOf(door.open ? GATE_OPEN : GATE))
+      ctx.drawImage(img, door.x, door.y)
+      return
+    }
+    const states = Array.from({ length: tiles }, (_, i) => doors.find((d) => d.y === door.y && d.x === door.x + i * TILE)?.open === true)
+    const img = this.picture(`hatch-${tiles}-${states.map((open) => (open ? 'o' : 's')).join('')}`, () => canvasOf(hatch(tiles, states)))
     ctx.drawImage(img, door.x, door.y)
   }
 

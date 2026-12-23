@@ -11,8 +11,12 @@ import { COME_F, TAKE_F, type CrownMachines, type LampLook } from './crown-machi
 /** Frames from one showing to the next. */
 export const SHOW_F = 120
 
-/** What a shown lamp does at a frame: he goes to Pip or comes home once in every showing, and it is dark or lit between. */
-export function lampAt(look: 'lit' | 'dark' | 'taken' | 'coming', clock: number, x: number, floor: number): LampLook {
+/**
+ * What a shown lamp does at a frame: he goes to Pip or comes home once in every showing, and it is dark or lit between.
+ * `still` is reduced motion's rest: the state the lamp is left in between two showings, never mid-flight.
+ */
+export function lampAt(look: 'lit' | 'dark' | 'taken' | 'coming', clock: number, x: number, floor: number, still = false): LampLook {
+  if (still) return { kind: look === 'taken' ? 'lit' : look === 'coming' ? 'dark' : look }
   const age = clock % SHOW_F
   if (look === 'taken') return age < TAKE_F ? { kind: 'taken', t: age / TAKE_F, x: x - 34, y: floor - 8 } : age < 80 ? { kind: 'dark' } : { kind: 'lit' }
   if (look === 'coming') return age < COME_F ? { kind: 'coming', t: age / COME_F, x: x + 52, y: floor - 62 } : age < 80 ? { kind: 'lit' } : { kind: 'dark' }
@@ -56,15 +60,18 @@ interface Painters {
   readonly pendulums: CrownPendulums
 }
 
-export function drawShown(ctx: CanvasRenderingContext2D, { machines, guards, pendulums }: Painters, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number): void {
+export function drawShown(ctx: CanvasRenderingContext2D, { machines, guards, pendulums }: Painters, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number, still = false): void {
   for (const p of shown) {
     const x = Math.round(p.col * TILE)
     if (x < camX - 130 || x > camX + viewW + 130) continue
     const floor = p.floorRow * TILE
-    if (p.kind === 'lamp') machines.drawLamp(ctx, x, floor, lampAt(p.look, clock, x, floor), clock)
-    else if (p.kind === 'pendulum') pendulums.draw(ctx, x + TILE / 2, floor + TILE / 2, p.hang, clock, clock === 0)
+    if (p.kind === 'lamp') machines.drawLamp(ctx, x, floor, lampAt(p.look, clock, x, floor, still), clock)
+    else if (p.kind === 'pendulum') pendulums.draw(ctx, x + TILE / 2, floor + TILE / 2, p.hang, clock, still || clock === 0)
     else if (p.kind === 'chaser') {
-      const { at, look } = p.look === 'rolls' ? rollingAt(clock, p.tiles * TILE) : { at: 0, look: chaserAt(p.look, clock) }
+      // At rest the rolling one stands at his start, and the dust of his rollers is away.
+      const { at, look } = p.look === 'rolls' && !still
+        ? rollingAt(clock, p.tiles * TILE)
+        : { at: 0, look: p.look === 'rolls' ? { ...STILL, does: 'stand' as const } : chaserAt(p.look, clock) }
       guards.drawChaser(ctx, x + at, floor, look, clock)
     } else {
       const { state, timer } = beetleAt(p.look, clock)

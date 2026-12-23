@@ -149,7 +149,6 @@ export class CrownPendulums {
     rect(CROWN_TERRAIN.goldLit, 0, 5, w, 2)
     const lit = 0.75 + 0.25 * Math.sin(clock / 20)
     for (const at of [-3, w - 3]) {
-      rect(CROWN_INKS.o, at - 1, -10, 8, 10)
       rect(CROWN_INKS.g, at, -2, 6, 1)
       rect(CROWN_INKS.g, at, -9, 6, 1)
       rect(CROWN_DECOR.giltLit, at, -8, 6, 6)

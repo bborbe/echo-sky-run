@@ -1,5 +1,6 @@
-// The Crown's guards as masks. What hurts is drawn at most two px wider than the box that hurts, and never taller than
-// two px over it, so a player who clears the picture clears the box.
+// The Crown's guards as masks. What hurts is drawn at most two px wider than the box that hurts and never taller than
+// three px over it: the Royal Chaser's crown reaches three px over his box, and his open hand six px out in front when
+// he reaches, where who only meets the hand is not caught. So a player who clears the picture clears the box.
 //
 // The boxes are the ones of the branch the enemies live on (`feat/level-5-1-lamp`, `src/game/enemies.ts`); its numbers are
 // repeated here until both are joined, and the test beside this file holds the pictures to them.

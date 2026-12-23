@@ -2252,7 +2252,7 @@ export class WorldPainter {
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
-    this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
+    this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -3679,7 +3679,7 @@ export class WorldPainter {
   private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
     const clock = state.juice.reducedMotion ? 0 : state.frames
     if (ch === DOOR || ch === LATCHED_DOOR) {
-      crown.machines.drawDoor(ctx, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
     } else if (ch === ECHO_SWITCH) {
       const sw = switchAt(state, x, floor - TILE)
       crown.machines.drawSwitch(ctx, x, floor - TILE, sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies))

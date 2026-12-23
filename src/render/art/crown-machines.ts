@@ -2,8 +2,9 @@
 // the ground, and one thing on each that is not: light blue glass marks what belongs to the ghost, and nothing else has it.
 // Every state differs from the next in shape, so it can be read without colour.
 
+import { hash } from './kit-grid.ts'
 import type { Mask } from './mask.ts'
-import { INK } from './palette.ts'
+import { CROWN_TERRAIN, INK } from './palette.ts'
 import { Sketch } from './sketch.ts'
 
 /** The letters every Crown machine is drawn in. */
@@ -14,7 +15,7 @@ export const CROWN_INKS: Readonly<Record<string, string>> = {
   // ivory
   I: '#FFF7E2', i: '#E2C9A4', j: '#B99C86',
   // lacquer
-  P: '#4A4580', p: '#2B2858', n: '#1E1A40',
+  P: '#4A4580', p: '#2B2858', n: '#1E1A40', B: CROWN_TERRAIN.body, b: CROWN_TERRAIN.bodyDeep, K: CROWN_TERRAIN.bodyNight,
   // the ghost's glass
   R: INK.echoRim, e: INK.echo, k: INK.echoDeep, E: INK.echoEdge, N: '#24386E', w: '#FFFFFF',
   // the glass without him
@@ -46,27 +47,10 @@ export const GATE_OPEN: Mask = (() => {
   return s.rect(1, 22, 1, 4, 'R').rect(14, 22, 1, 4, 'R').rows
 })()
 
-/**
- * The same gate lying in a floor, `tiles` wide: two leaves that meet in the middle. Its top is the floor's own ledge, for
- * shut it is a floor. Under it hang the braces that hold it.
- */
-export function hatch(tiles: number, open: boolean): Mask {
-  const w = tiles * 16
+/** The hatch shut: the floor's ledge and its two leaves on top, and its whole thickness solid under them. */
+function shutHatch(w: number): Mask {
   const s = new Sketch(w, GATE_H)
   const mid = w / 2
-  if (open) {
-    // The leaves hang down along both sides of the shaft, their glass bars upright.
-    for (const [x, dir] of [[0, 1], [w - 1, -1]] as const) {
-      const put = (u: number, y: number, h: number, ch: string): Sketch => s.rect(x + dir * u, y, 1, h, ch)
-      put(0, 0, GATE_H, 'o')
-      put(1, 0, GATE_H - 14, dir > 0 ? 'G' : 'g')
-      put(2, 0, GATE_H - 14, 'd')
-      put(3, 2, GATE_H - 18, 'e')
-      put(4, 0, GATE_H - 14, 'o')
-      for (const u of [1, 2, 3]) put(u, GATE_H - 14, 1, 'o')
-    }
-    return s.rows
-  }
   s.rect(0, 0, w, 1, 'o').rect(0, 1, w, 2, 'I').rect(0, 3, w, 1, 'i').rect(0, 4, w, 1, 'o')
   s.rect(0, 5, w, 11, 'g').rect(0, 5, w, 1, 'G').rect(0, 14, w, 1, 'd').rect(0, 15, w, 1, 'o')
   for (const [from, to] of [[3, mid - 3], [mid + 2, w - 3]] as const) {
@@ -75,14 +59,62 @@ export function hatch(tiles: number, open: boolean): Mask {
   }
   // The slit where the leaves meet shows that this floor opens.
   s.rect(mid - 1, 1, 2, 15, 'o')
-  for (const side of [0, w - 1]) s.rect(side, 0, 1, GATE_H, 'o')
-  // Braces from the walls of the shaft up to each leaf.
-  for (let t = 0; t < 15; t++) {
-    for (const [x, dir] of [[1, 1], [w - 2, -1]] as const) {
-      for (let k = 0; k < 4; k++) s.dot(x + dir * t, 32 - t + k - 2, k === 0 || k === 3 ? 'o' : k === 1 ? 'G' : 'd')
+  // Under the leaves it is the floor's own thickness: dark blue lacquer in blocks, rimmed in gold down both sides and
+  // along its foot, so a room below sees a solid floor and not the sky.
+  for (let y = 16; y < GATE_H; y++) {
+    for (let x = 0; x < w; x++) {
+      const side = Math.min(x, w - 1 - x)
+      const under = GATE_H - 1 - y
+      const edge = Math.min(side, under)
+      const lit = side <= under && x < w / 2
+      let ch: string
+      if (edge === 0) ch = 'o'
+      else if (edge === 1) ch = lit ? 'G' : 'g'
+      else if (edge === 2) ch = lit ? 'g' : 'd'
+      else if (edge === 3) ch = 'D'
+      else {
+        const block = Math.floor((y - 16) / 16)
+        const v = (y - 16) % 16
+        const sx = x + (block & 1) * 24
+        const u = sx % 48
+        const id = hash(Math.floor(sx / 48), block + 15)
+        if (u === 0 || v === 0) ch = block === 0 ? 'b' : 'K'
+        else if (v === 1) ch = block === 0 ? 'P' : 'B'
+        else if (id > 0.55 && u + v * 1.4 > 34 && u + v * 1.4 < 38) ch = block === 0 ? 'P' : 'p'
+        else ch = block === 0 ? 'B' : 'p'
+      }
+      s.dot(x, y, ch)
     }
   }
+  for (const side of [0, w - 1]) s.rect(side, 0, 1, GATE_H, 'o')
   return s.rows
+}
+
+/** The hatch open: the leaves hang down along both sides of the shaft, their glass bars upright. */
+function openHatch(w: number): Mask {
+  const s = new Sketch(w, GATE_H)
+  for (const [x, dir] of [[0, 1], [w - 1, -1]] as const) {
+    const put = (u: number, y: number, h: number, ch: string): Sketch => s.rect(x + dir * u, y, 1, h, ch)
+    put(0, 0, GATE_H, 'o')
+    put(1, 0, GATE_H - 14, dir > 0 ? 'G' : 'g')
+    put(2, 0, GATE_H - 14, 'd')
+    put(3, 2, GATE_H - 18, 'e')
+    put(4, 0, GATE_H - 14, 'o')
+    for (const u of [1, 2, 3]) put(u, GATE_H - 14, 1, 'o')
+  }
+  return s.rows
+}
+
+/**
+ * The same gate lying in a floor, `tiles` wide: two leaves that meet in the middle, and its whole 48 px thickness solid
+ * under them. `open` is one state for the whole hatch, or each door's own state tile by tile.
+ */
+export function hatch(tiles: number, open: boolean | readonly boolean[]): Mask {
+  const w = tiles * 16
+  if (typeof open === 'boolean') return open ? openHatch(w) : shutHatch(w)
+  const shut = shutHatch(w)
+  const opens = openHatch(w)
+  return shut.map((row, y) => [...row].map((ch, x) => (open[Math.floor(x / 16)] === true ? opens[y][x] : ch)).join(''))
 }
 
 export const SWITCH_W = 20

@@ -7,7 +7,8 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { FLOOR, PLACES } from '../../levels/test/test-crown.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { BLINK, BODY, RIM, rimAround, rimOf } from '../crown-draw.ts'
+import { BLINK, BODY, CrownArt } from '../crown-draw.ts'
+import { RIM, rimAround, rimOf } from '../crown-rim.ts'
 import { PALACE_FRONTS, PALACE_W } from '../crown-palace.ts'
 import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
@@ -311,7 +312,7 @@ describe('an Echo through the real painter', () => {
   })
 
   it('draws gate, hatch, switch and flags in their own look, and opens what an Echo holds', () => {
-    const room = parseLevel(['....................', '....................', '....................', '.......DDD..........', 'S.s..D...........C.F', '####################'])
+    const room = parseLevel(['....................', '......#...#.........', '......#...#.........', '......#DDD#.........', 'S.s..D...........C.F', '####################'])
     const sim = createSim(room)
     const picture = (): Pixels => {
       const px = new Pixels(room.cols * TILE, room.rows * TILE)
@@ -349,5 +350,80 @@ describe('an Echo through the real painter', () => {
     expect(seen(between)).toBeGreaterThan(25)
     expect(seen(draw(plain, { life: 36 }))).toBeLessThan(seen(between) / 2)
     expect(BLINK.platform).toBeGreaterThan(0.45)
+  })
+})
+
+describe('the Crown’s own pictures', () => {
+  const ROOM = parseLevel(findTestRoom(ID)!.rows)
+  let room: WorldPainter
+  beforeAll(() => {
+    installPixelCanvas()
+    const palette = paletteFor(ID)
+    room = new WorldPainter(palette, kit(), bakeSprites(palette))
+  }, 60_000)
+  const drawRoom = (camX: number, camY: number, frames = 0, reducedMotion = false, w = 398, h = 224): Pixels => {
+    const sim = createSim(ROOM)
+    const px = new Pixels(w, h)
+    const juice = new Juice()
+    juice.reducedMotion = reducedMotion
+    room.draw(px.ctx, w, camX, camY, {
+      map: ROOM, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: [], enemies: [], mushrooms: [], switches: sim.switches, timedDoors: [], cargo: [], nimbus: sim.nimbus, props: sim.props,
+      frames, usedBlocks: sim.usedBlocks, tick: 0, alpha: 1, power: 'small', invuln: 0, checkpointClaimed: false, respawnX: TILE, pose: 'idle', poseFrame: 0, facing: 1, juice,
+    } as unknown as WorldState)
+    return px
+  }
+
+  it('paints the dusk in every pit', () => {
+    const art = new CrownArt(kit())
+    const seen: number[][] = []
+    const ctx = { drawImage: (img: { width: number; height: number }, x: number, y: number) => void seen.push([x, y, img.width, img.height]) } as unknown as CanvasRenderingContext2D
+    art.drawPits(ctx, ROOM, 10000, 0)
+    expect(seen).toEqual(pitsOf(ROOM).map((p) => [p.x, p.y, p.w, p.h]))
+  })
+
+  it('draws the worn strip on the floor, its two end lamps without a dark outline', () => {
+    const camY = 128
+    const px = drawRoom(1850, camY)
+    const [x, floor] = [121 * TILE, 18 * TILE]
+    // The polished white middle of the strip lies over the floor's ledge.
+    expect(px.at(x + 40 - 1850, floor + 1 - camY)).toBe('#FFFFFF')
+    // Each lamp's glass is lit, and where its dark outline stood the hall's wall shows instead.
+    expect(px.at(x - 3 + 2 - 1850, floor - 7 - camY)).toBe('#FEF2D6')
+    expect(px.at(x + 80 - 3 + 2 - 1850, floor - 7 - camY)).toBe('#FEF2D6')
+    expect(grey(px.at(x - 3 - 1 - 1850, floor - 10 - camY))).toBeGreaterThan(100)
+    expect(grey(px.at(x + 80 - 3 - 1 - 1850, floor - 10 - camY))).toBeGreaterThan(100)
+  })
+
+  it('plays the shown pictures, and at rest under reduced motion shows the lamps and the rolling Chaser still', () => {
+    const camY = 128
+    const patch = (px: Pixels, lampX: number, camX: number): string => {
+      const left = Math.round(lampX) - 12
+      const top = 18 * TILE - 43
+      let out = ''
+      for (let y = 0; y < 43; y++) for (let x = 0; x < 24; x++) out += px.at(left + x - camX, top + y - camY)
+      return out
+    }
+    // The two plain lamps at rest, and the two that go and come, held still by reduced motion.
+    const rest = drawRoom(1200, camY)
+    expect(rest.at(1319 - 1200, 262 - camY)).toBe('#9FE8FF')
+    expect(rest.at(1383 - 1200, 262 - camY)).toBe('#4B4168')
+    const lit = patch(rest, 82.5 * TILE, 1200)
+    const dark = patch(rest, 86.5 * TILE, 1200)
+    const still = drawRoom(2800, camY, 50, true)
+    expect(patch(still, 181.5 * TILE, 2800)).toBe(lit)
+    expect(patch(still, 184.5 * TILE, 2800)).toBe(dark)
+    // Moving, the same two are in flight or away, not at rest.
+    const moving = drawRoom(2800, camY, 50, false)
+    expect(patch(moving, 181.5 * TILE, 2800)).not.toBe(lit)
+    expect(patch(moving, 184.5 * TILE, 2800)).not.toBe(dark)
+    // The rolling Chaser stands under reduced motion with no dust behind him; moving, the dust is there.
+    const rolling = 202 * TILE
+    const dust = (px: Pixels): number => {
+      let n = 0
+      for (let y = 280; y < 288; y++) for (let x = rolling + 18; x < rolling + 27; x++) if (px.at(x - 3150, y - camY) !== NOTHING) n++
+      return n
+    }
+    expect(dust(drawRoom(3150, camY, 10, true))).toBe(0)
+    expect(dust(drawRoom(3150, camY, 10, false))).toBeGreaterThan(0)
   })
 })
