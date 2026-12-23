@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1', '4-2', '4-3']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -1418,8 +1418,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1', '4-2', '4-3']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1497,8 +1497,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '4-1', '4-2', '4-3']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2946,7 +2946,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3415,9 +3415,57 @@ try {
   )
   const after41 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after41.screen === 'results' && !after41.items?.includes('CONTINUE'),
-    '4-1 ends on its results, not on the ending, and offers no level that is not built',
+    after41.screen === 'results' && after41.items?.includes('CONTINUE'),
+    '4-1 ends on its results, not on the ending, and leads on to 4-2',
     JSON.stringify(after41),
+  )
+
+  // ---- level 4-2 on its own route ----------------------------------------------------------
+  // Echoes left in moving water, two gates they hold open, two eels and a fan: played by the careful route's keys.
+  await page.goto(`${URL}?level=4-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const spillway = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(spillway.won, 'level 4-2 is cleared in the browser on its own route', JSON.stringify(spillway))
+  await page.waitForTimeout(200)
+  const after42 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after42.screen === 'results' && after42.items?.includes('CONTINUE') && after42.save?.bestTimes?.[timesKey('4-2')] > 30,
+    '4-2 ends on its results with a first best time, and leads on to 4-3',
+    JSON.stringify({ screen: after42.screen, items: after42.items, bestTimes: after42.save?.bestTimes }),
+  )
+
+  // ---- level 4-3 on its own route ----------------------------------------------------------
+  // Echoes over belts, one that goes on alone through a slit, a lift and two saws: played by the careful route's keys.
+  await page.goto(`${URL}?level=4-3`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const assembly = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(assembly.won, 'level 4-3 is cleared in the browser on its own route', JSON.stringify(assembly))
+  await page.waitForTimeout(200)
+  const after43 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after43.screen === 'results' && !after43.items?.includes('CONTINUE') && after43.save?.bestTimes?.[timesKey('4-3')] > 20,
+    '4-3 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after43.screen, items: after43.items, bestTimes: after43.save?.bestTimes }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
