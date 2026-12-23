@@ -159,6 +159,12 @@ const POSES = [
   { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
   { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
   { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
+  // 4-3's: the spawn with its board, the saw's corridor, the lift, the slit with its block, and the last belt over the pit.
+  { name: '4-3', query: '?level=4-3' },
+  { name: '4-3-saw', query: '?level=4-3&x=600&y=418' },
+  { name: '4-3-lift', query: '?level=4-3&x=960&y=466' },
+  { name: '4-3-slit', query: '?level=4-3&x=1248&y=290' },
+  { name: '4-3-pit', query: '?level=4-3&x=1664&y=290' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 
