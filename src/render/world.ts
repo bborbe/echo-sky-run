@@ -8,6 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
+import { ECHO_LAMP_FLASH_F, ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
@@ -207,6 +208,11 @@ export interface WorldState {
    */
   readonly echoesLeft?: number
   readonly echoLimit?: number
+  /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
+  readonly echoRooms?: readonly EchoRoomRule[]
+  /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
+  readonly echoFlashF?: number
+  readonly echoRelightF?: number
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
@@ -1843,6 +1849,7 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
+    this.drawEchoRoomSigns(ctx, state)
     this.drawCargo(ctx, camY, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
@@ -1885,7 +1892,137 @@ export class WorldPainter {
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
     if (state.goggles === true) this.drawGogglesBadge(ctx)
-    if (state.echoLimit !== undefined && state.echoesLeft !== undefined) this.drawEchoLimitBadge(ctx, state.echoesLeft)
+    if (state.echoRooms !== undefined) {
+      if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
+        this.drawEchoRoomLamps(ctx, state.echoesLeft, state.echoLimit, state.echoFlashF ?? 0, state.echoRelightF ?? -1)
+      }
+    } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
+      this.drawEchoLimitBadge(ctx, state.echoesLeft)
+    }
+  }
+
+  /** Lamp geometry: a 5 px lamp with a 2 px gap, used by the room signs and the corner lamps alike. */
+  private static readonly LAMP = 5
+  private static readonly LAMP_GAP = 2
+
+  /**
+   * One Echo lamp. Lit is a filled square with a dark edge; dark is a hollow square, so lit and dark
+   * differ by fill as well as colour. A flashing lamp (the one just spent) is a filled red square with
+   * an outer ring, blinking for its short flash.
+   */
+  private drawEchoLamp(ctx: CanvasRenderingContext2D, x: number, y: number, lit: boolean, flashF: number): void {
+    const s = WorldPainter.LAMP
+    if (flashF > 0) {
+      // Blink on the flash's own countdown (sim frames), so a frozen frame is reproducible.
+      const age = ECHO_LAMP_FLASH_F - flashF
+      const blink = Math.floor(age / 4) % 2 === 0
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(x - 1, y - 1, s + 2, s + 2)
+      ctx.fillStyle = blink ? this.palette.white : this.palette.refuse
+      ctx.fillRect(x, y, s, s)
+      return
+    }
+    if (lit) {
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(x, y, s, s)
+      ctx.fillStyle = this.palette.cream
+      ctx.fillRect(x + 1, y + 1, s - 2, s - 2)
+    } else {
+      ctx.fillStyle = this.palette.panel
+      ctx.fillRect(x, y, s, s)
+      ctx.fillStyle = this.palette.brassDark
+      ctx.fillRect(x, y, s, 1)
+      ctx.fillRect(x, y + s - 1, s, 1)
+      ctx.fillRect(x, y, 1, s)
+      ctx.fillRect(x + s - 1, y, 1, s)
+    }
+  }
+
+  /** The small picture of what the Echo does in a room, drawn in cream pixels on the sign's panel. */
+  private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
+    ctx.fillStyle = this.palette.cream
+    if (picture === 'stands') {
+      // An upright ghost, feet on the ground.
+      ctx.fillRect(x + 3, y + 1, 3, 5)
+      ctx.fillRect(x + 2, y + 6, 5, 1)
+    } else if (picture === 'moves') {
+      // A ghost with two motion ticks trailing behind it.
+      ctx.fillRect(x + 5, y + 2, 3, 5)
+      ctx.fillRect(x + 4, y + 7, 5, 1)
+      ctx.fillRect(x + 0, y + 3, 3, 1)
+      ctx.fillRect(x + 1, y + 5, 3, 1)
+    } else if (picture === 'warps') {
+      // A ring with a centre dot: a place to return to.
+      ctx.fillRect(x + 2, y + 1, 4, 1)
+      ctx.fillRect(x + 2, y + 6, 4, 1)
+      ctx.fillRect(x + 1, y + 2, 1, 4)
+      ctx.fillRect(x + 6, y + 2, 1, 4)
+      ctx.fillRect(x + 4, y + 4, 2, 2)
+    } else {
+      // An upward arrow: rises.
+      ctx.fillRect(x + 4, y + 0, 1, 2)
+      ctx.fillRect(x + 3, y + 2, 3, 1)
+      ctx.fillRect(x + 2, y + 3, 5, 1)
+      ctx.fillRect(x + 4, y + 4, 1, 4)
+    }
+  }
+
+  /** One room's sign: one lamp per Echo (lit), and the picture of what the Echo does there. No words. */
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule): void {
+    if (room.echoes === null || room.echoes <= 0) return
+    const s = WorldPainter.LAMP
+    const gap = WorldPainter.LAMP_GAP
+    const w = 4 + 8 + 3 + room.echoes * (s + gap) - gap + 4
+    const h = 15
+    const left = Math.round(room.sign.col * TILE + TILE / 2 - w / 2)
+    const bottom = (room.sign.row + 1) * TILE
+    const top = bottom - h
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(left, top, w, h)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(left + 1, top + 1, w - 2, h - 2)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(left + 2, top + 2, w - 4, h - 4)
+    this.drawEchoPicture(ctx, left + 5, top + 4, room.picture)
+    for (let i = 0; i < room.echoes; i++) {
+      this.drawEchoLamp(ctx, left + 16 + i * (s + gap), top + 5, true, 0)
+    }
+  }
+
+  /** Every room's sign, drawn in the world at its declared tile. */
+  private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const rooms = state.echoRooms
+    if (rooms === undefined) return
+    for (const room of rooms) this.drawEchoSign(ctx, room)
+  }
+
+  /**
+   * World 5's per-room Echo lamps in the corner: lit for each Echo left, dark for each spent, so an
+   * empty supply still shows its dark lamps. A lamp that goes out flashes; after a room restart the
+   * lamps light up one after the other within `ECHO_LAMP_RELIGHT_F` frames.
+   */
+  private drawEchoRoomLamps(
+    ctx: CanvasRenderingContext2D,
+    left: number,
+    limit: number,
+    flashF: number,
+    relightF: number,
+  ): void {
+    const s = WorldPainter.LAMP
+    const gap = WorldPainter.LAMP_GAP
+    const w = 6 + limit * (s + gap) - gap
+    const h = s + 6
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(ECHO_BADGE_X, ECHO_BADGE_Y, w, h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(ECHO_BADGE_X + 1, ECHO_BADGE_Y + 1, w - 2, h - 2)
+    const lit = relightF >= 0 && relightF < ECHO_LAMP_RELIGHT_F ? lampsLitWhileRelighting(limit, relightF) : left
+    for (let i = 0; i < limit; i++) {
+      const x = ECHO_BADGE_X + 4 + i * (s + gap)
+      const y = ECHO_BADGE_Y + 4
+      const lampFlash = relightF < 0 && flashF > 0 && i === left ? flashF : 0
+      this.drawEchoLamp(ctx, x, y, i < lit, lampFlash)
+    }
   }
 
   /**

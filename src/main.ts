@@ -24,6 +24,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { roomEchoLimit } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -1681,8 +1682,13 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
-    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
-    echoLimit: sim.rules.echoLimit,
+    echoesLeft:
+      sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : undefined,
+    echoLimit:
+      sim.rules.echoLimit !== undefined ? sim.rules.echoLimit : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom),
+    echoRooms: sim.rules.echoRooms,
+    echoFlashF: sim.echoLampFlashF,
+    echoRelightF: sim.echoRelightF,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
@@ -1768,8 +1774,13 @@ function snapshot() {
     frames: sim.frames,
     deaths: sim.deaths,
     /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
-    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : null,
-    echoLimit: sim.rules.echoLimit ?? null,
+    echoesLeft:
+      sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : null,
+    echoLimit:
+      sim.rules.echoLimit !== undefined
+        ? sim.rules.echoLimit
+        : (roomEchoLimit(sim.rules.echoRooms, sim.echoRoom) ?? null),
+    echoRoom: sim.echoRoom,
     roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
