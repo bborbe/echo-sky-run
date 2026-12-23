@@ -123,6 +123,31 @@ jobs:
           done
           echo "deployed=$deployed," >> "$GITHUB_OUTPUT"
           echo "previews:$deployed"
+      # A browser may show the old page for 10 minutes (Pages sends max-age=600), and that page asks for files
+      # named after their content, which a deploy used to remove: the game stayed blank. So the root's files of
+      # the last hour stay, at most ten versions of them. `assets/versions.json` on the live site says which;
+      # this job reads only the public site and needs no right for it. Previews keep nothing.
+      # No old file is worth a failed deploy: whatever cannot be read is left out with a warning.
+      - name: Keep the files of the last hour
+        env:
+          LIVE: https://bborbe.github.io/echo-sky-run
+        run: |
+          now=$(date +%s)
+          mine=$(find site/assets -maxdepth 1 -type f -printf '%f\n' | sort | jq -Rnc '[inputs]')
+          old=$(curl -fsS --max-time 20 "$LIVE/assets/versions.json?t=$now" | jq -c '.versions | arrays') || old=""
+          [ -n "$old" ] || { echo "::warning::no list of old versions on the live site"; old='[]'; }
+          # `until`: when a version left the live page, null while it is the live one. Plain file names only.
+          old=$(jq -c --argjson now "$now" --argjson mine "$mine" '
+            [.[] | .files |= map(select(type == "string" and test("^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")))
+             | select(.files != $mine) | .until //= $now | select(.until > $now - 3600)]
+            | sort_by(-.until) | .[:10]' <<<"$old") || { echo "::warning::the list of old versions is broken"; old='[]'; }
+          for f in $(jq -r '[.[].files[]] | unique | .[]' <<<"$old"); do
+            [ -e "site/assets/$f" ] && continue
+            curl -fsS --max-time 30 -o "old-file" "$LIVE/assets/$f" && mv old-file "site/assets/$f" || echo "::warning::old file $f is gone"
+          done
+          jq -c --argjson mine "$mine" '{versions: ([{until: null, files: $mine}] + .)}' <<<"$old" > site/assets/versions.json
+          jq . site/assets/versions.json
+          du -sh site/assets
       - name: Setup Pages
         uses: actions/configure-pages@v4
       - name: Upload artifact

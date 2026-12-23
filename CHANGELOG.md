@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
 - test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
