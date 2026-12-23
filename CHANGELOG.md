@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the art of the 2-3 room `?level=test-2-3`, in the Brasswater Harbour look: an airship with a gas bag, a keel and big sails that fill in the wind behind and beside her rigging, a boom with the gull's nest that shows from the quay, and a crane, davits and sheer-legs that the loose nets hang from. A Hook-Gull that guards its place now shows it: wings spread, red eyes and a red `!` as Pip comes near, only where the rule is on. In the moment the gull sinks into the sea with a splash, with the existing splash sound. Art and sound only: layout, timing and collision are unchanged.
 
+- feat: test room `?level=test-2-4` "LAST DEPARTURE", the plain layout of level 2-4: a piston lift to a net, an Echo ferry over Spike-Beetles, a crab's container, an Echo sent ahead to a gate's switch, a tender that casts off as Pip leaps, and the last departure, a fast Echo to a container and a second one after the ship.
+
 ## v0.37.0
 
 - feat: level 2-2, Heavy Lifting: the accepted room `?level=test-2-2` as a shipped level, in the Brasswater Harbour look and on the `heavy-lifting` track. It has its own medal table (author 2347, gold 3130, silver 3912, bronze 4694 frames), a golden replay, and four scripted routes — the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. The toolkit's check M reads the step Echoes of a momentum level's own route and names its switch-holder, which is timed at the gate; the jitter and safe-spot checks can play a scripted route that presses the run key itself (`sprint: 'route'`), which a level with a slow Echo at its moment needs.
