@@ -41,6 +41,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
+import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -1525,9 +1526,7 @@ function frame(now: number): void {
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
     signShown = true
-    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text —
-    // unless the level or test room declares its own hint, which the board cannot carry.
-    if (artKitFor(currentLevel) === undefined || levelHint() !== undefined) showSignHint()
+    if (showsSignText(currentLevel)) showSignHint()
   }
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
