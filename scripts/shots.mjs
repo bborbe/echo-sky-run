@@ -114,6 +114,12 @@ const POSES = [
   { name: '2-3-nets', query: '?level=2-3&x=1616&y=610' },
   { name: '2-3-moment', query: '?level=2-3&x=2128&y=514' },
   { name: '2-3-ship', query: '?level=2-3&x=2560&y=178' },
+  // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
+  // tall shaft from its foot.
+  { name: '4-1', query: '?level=4-1' },
+  { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
+  { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
+  { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

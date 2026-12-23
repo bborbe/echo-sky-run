@@ -22,6 +22,8 @@ export interface Hunt {
   readonly outsideWind?: boolean
   /** Take the fans out of the room. */
   readonly noFan?: boolean
+  /** He rides Nimbus from the start: a jump held on the way down falls slowly. */
+  readonly mounted?: boolean
   readonly steps: number
 }
 
@@ -31,7 +33,7 @@ interface Node {
 }
 
 /** The frame he got there on, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false, noFan = false, steps }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false, noFan = false, mounted = false, steps }: Hunt): number | null {
   // The enemies stay out: they would only stop him.
   const rows = LEVEL_ROWS.map((row) => row.replace(/[tw]/g, '.')).map((row) => (noFan ? row.replaceAll('E', '.') : row))
   const map = parseLevel(rows)
@@ -53,6 +55,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false,
     return seed / 0x7fffffff
   }
   const start = createSim(map, undefined, RULES)
+  if (mounted) start.nimbus.mounted = true
   start.player.x = from[0] * TILE
   start.player.y = from[1] * TILE - start.player.h
   start.player.meter = METER_MAX

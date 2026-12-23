@@ -3,7 +3,7 @@
  *
  * A level ships a medal table only when its times are calibrated; a level without one shows no medal
  * line rather than a misleading empty one. Today that is World 1's 1-1, 1-2, 1-3, 1-4
- * and 1-S, and World 2's 2-1 to 2-3, each with its own fast route and its own table.
+ * and 1-S, World 2's 2-1 to 2-3 and World 4's 4-1, each with its own fast route and its own table.
  */
 
 import type { MedalTimes } from '../game/medals.ts'
@@ -14,6 +14,7 @@ import { LEVEL_1_4_MEDAL_TIMES } from './level1-4.times.ts'
 import { LEVEL_2_1_MEDAL_TIMES } from './level2-1.times.ts'
 import { LEVEL_2_2_MEDAL_TIMES } from './level2-2.times.ts'
 import { LEVEL_2_3_MEDAL_TIMES } from './level2-3.times.ts'
+import { LEVEL_4_1_MEDAL_TIMES } from './level4-1.times.ts'
 import { LEVEL_1_S_MEDAL_TIMES } from './level1-S.times.ts'
 
 const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
@@ -25,6 +26,7 @@ const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
   '2-1': LEVEL_2_1_MEDAL_TIMES,
   '2-2': LEVEL_2_2_MEDAL_TIMES,
   '2-3': LEVEL_2_3_MEDAL_TIMES,
+  '4-1': LEVEL_4_1_MEDAL_TIMES,
 }
 
 /** The medal thresholds for a level, or null when the level has no calibrated table. */

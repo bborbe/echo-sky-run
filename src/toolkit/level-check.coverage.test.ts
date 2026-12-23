@@ -11,7 +11,6 @@ const WITHOUT_SLOW_CHECK: Readonly<Record<string, string>> = {
   '1-B': 'a boss arena: no spec, the fight decides the clear',
   '2-B': 'a boss arena: no spec, the fight decides the clear',
   '2-S': 'a set piece without a spec',
-  '4-1': 'unlisted: world 4 is not open yet',
   '4-B': 'unlisted: world 4 is not open yet, and a boss arena',
   '4-S': 'unlisted: world 4 is not open yet, and a set piece without a spec',
 }

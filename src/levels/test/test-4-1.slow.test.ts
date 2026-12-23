@@ -41,6 +41,8 @@ interface Sloppy {
   /** What he does once the Echo is under him: wait for the turn, hop off at once at the top, or jump straight up from it. */
   readonly plan: 'waits' | 'hops' | 'climbs'
   readonly run: boolean
+  /** He rides Nimbus, and holds the jump key to glide. */
+  readonly cloud?: boolean
 }
 
 describe('step 5 with players who are not exact', () => {
@@ -51,13 +53,14 @@ describe('step 5 with players who are not exact', () => {
   }
 
   /** One try from the edge. True when it ends on the ledge. */
-  function tries({ plan, run }: Sloppy): boolean {
+  function tries({ plan, run, cloud = false }: Sloppy): boolean {
     const p = new Pilot(run)
     const { sim } = p
     const { player } = sim
     player.x = 93 * TILE
     player.y = FAN_GROUND * TILE - player.h
     if (run) player.meter = METER_MAX
+    sim.nimbus.mounted = cloud
     p.wait(2)
     p.walkTo(some(96, 97.2))
     // Who means to ride sets out in the still air or the first third of the blow away from him. The others do not look.
@@ -80,7 +83,7 @@ describe('step 5 with players who are not exact', () => {
       const off = plan === 'waits' ? up && back : up && ready > pause
       if (jumped < 0 && off && echo !== undefined && (plan === 'climbs' || player.x <= echo.x)) jumped = t
       const left = plan === 'climbs' ? jumped >= 0 && t > jumped + lean : jumped >= 0 || off
-      p.step({ left, sprint: run, jump: jumped >= 0 && t < jumped + 40, jumpPressed: t === jumped })
+      p.step({ left, sprint: run, jump: jumped >= 0 && (cloud || t < jumped + 40), jumpPressed: t === jumped })
     }
     return false
   }
@@ -98,5 +101,18 @@ describe('step 5 with players who are not exact', () => {
     expect(percent({ plan: 'hops', run: true })).toBeLessThan(15)
     expect(percent({ plan: 'climbs', run: false })).toBeLessThan(6)
     expect(percent({ plan: 'climbs', run: true })).toBeLessThan(45)
+  })
+
+  it('Nimbus would spoil it, so level 4-1 has him behind the pit: gliding, a hop off at once reaches the ledge as well', () => {
+    expect(percent({ plan: 'hops', run: false, cloud: true })).toBeGreaterThan(2 * percent({ plan: 'hops', run: false }))
+    expect(percent({ plan: 'climbs', run: true, cloud: true })).toBeGreaterThan(50)
+  })
+})
+
+describe('the last shaft of level 4-1 with Nimbus', () => {
+  it.each([['its top', [138, SHAFT_TOP]], ['its window', [131, WINDOW_SILL]]] as const)('is no way up to %s by jumps, nor with Echoes as steps outside the wind', (_, goal) => {
+    const way = { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal, mounted: true, steps: STEPS } as const
+    expect(hunt({ ...way, echoes: 0 })).toBeNull()
+    expect(hunt({ ...way, outsideWind: true })).toBeNull()
   })
 })

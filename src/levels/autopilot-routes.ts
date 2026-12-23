@@ -22,7 +22,7 @@ import { createLevel22RouteDriver, level22RouteInputs, runLevel22Route } from '.
 import { createLevel23RouteDriver, level23RouteInputs, runLevel23Route } from './level2-3.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
-import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
+import { createLevel41RouteDriver, level41RouteInputs, runLevel41Route } from './level4-1.route.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -30,8 +30,6 @@ export function autopilotPlanFor(levelId: string): EchoPlan {
     // The vault places one Echo per gap; the driver holds sprint, so the sprint list is the route.
     case '1-S':
       return LEVEL_1_S_ECHO_PLACEMENTS.sprint
-    case '4-1':
-      return LEVEL_4_1_ECHO_PLACEMENTS.sprint
     default:
       return null
   }
@@ -44,7 +42,7 @@ export interface LevelRoute {
   readonly inputs: () => readonly SimInput[]
 }
 
-/** The levels the rightward autopilot cannot play: their way turns round, or, on 2-1 and 2-2, rides a moving Echo, or, on 2-3, climbs nets. */
+/** The levels the rightward autopilot cannot play: their way turns round, or, on 2-1 and 2-2, rides a moving Echo, or, on 2-3, climbs nets, or, on 4-1, waits for a fan. */
 const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '1-1': { driver: createLevel11RouteDriver, run: runLevel11Route, inputs: () => level11RouteInputs() },
   '1-2': { driver: createLevel12RouteDriver, run: runLevel12Route, inputs: () => level12RouteInputs() },
@@ -53,6 +51,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '2-1': { driver: createLevel21RouteDriver, run: runLevel21Route, inputs: () => level21RouteInputs() },
   '2-2': { driver: createLevel22RouteDriver, run: runLevel22Route, inputs: () => level22RouteInputs() },
   '2-3': { driver: createLevel23RouteDriver, run: runLevel23Route, inputs: () => level23RouteInputs() },
+  '4-1': { driver: createLevel41RouteDriver, run: runLevel41Route, inputs: () => level41RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

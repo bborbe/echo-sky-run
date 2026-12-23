@@ -1,108 +1,297 @@
-// Level 4-1 "Gale Crossing". World 4's intro — the world acts on the Echo.
+// Level 4-1 "UPDRAFT" opens World 4. Until now an Echo stayed where it was left; here the wind moves it, with Pip
+// on it. It is the accepted room `?level=test-4-1` as a level: the same map, the same look and the same music, with Nimbus,
+// its catalogue entry, its medal table, its routes, its replay and its tests.
 //
-// The level's one question: can Pip ride a momentum Echo the wind carries across a chasm wider than a
-// sprint jump? The chasm runs cols 31-95 (65 tiles). Pip jumps from the near lip and places a
-// momentum Echo mid-air at col 38; the Echo keeps his sprint speed (3 px/f), and he lands on it while
-// both travel together. At col 50 the wind zone begins: wind pushes Pip and accelerates a momentum
-// Echo, so the Echo (and the rider it carries) speeds up and crosses the rest of the chasm before its
-// 240-frame life expires. Without wind the Echo's 3 px/f covers only 720 px — short of the far wall at
-// col 96 — and without the momentum rule the Echo stays where it was placed. Both are required, and
-// `src/levels/world4.test.ts` asserts each by removal.
+//   1. a low updraft: an Echo left in it floats up beside a slab with a Relic Coin. Nothing can hurt. The
+//      stairs behind the slab lead there too, and the way on goes underneath.
+//   2. a Steam-Turtle in a low pen.
+//   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
+//      fall lands on the floor below. The second coin hangs over the end of the wind.
+//   4. a hall with a solid floor: an updraft lifts the Echo into the fan's air, the fan carries it across, and
+//      a second updraft lifts it to the bank. At the wrong moment the fan takes it the other way. Every fall
+//      lands on the floor, where he walks back and tries again.
+//   5. a pit, the one place where a fall costs a life, and a ledge above the place he starts from. The fan
+//      carries the Echo out over the pit and into an updraft. At the top it presses him against the far wall,
+//      and he has to stay on until it turns and brings him back, over the ledge. In the hall the turn was the
+//      mistake; here it is the way. He can watch the fan from the edge, where it does not push him.
+//   6. a Gust-Wing over a calm stretch, under a gate that keeps it there.
+//   7. the tall shaft: its foot is wide and has a ceiling with one opening, so the Echo has to be left below
+//      it. Then eleven tiles on one Echo, past a tall window with the third coin, and a few steps to the flag.
 //
-// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign,
-// 'c' Relic Coin, 'A' wind pushing right. Both edges are closed full height.
+// Why step 4 has two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
+// beats a walker with two jumps by about as much, so no width of a plain gap lets a walker over on the fan
+// and keeps a sprinter without it out. A height does: the far wind starts higher than a jump can leave an
+// Echo (six tiles), and the far bank stands higher than a jump from the first Echo reaches. One way round is known: climb
+// back onto a low first Echo with a fresh charge, and leave a second one in the far wind out of a jump.
+//
+// Step 5's ledge is nine tiles up: more than two jumps of a walker with an Echo as a step between them. A
+// sprinter can climb there that way, with two quick jumps out over the pit.
+//
+// The wind fills each shaft from wall to wall. An Echo that hung still in one would be a step for a second
+// jump. The way in to steps 3 and 7 is low for the same reason, and the wind reaches into it.
+//
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
+// Coin, 't' Steam-Turtle, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right, 'n' Nimbus.
 
 import { TILE } from '../physics/constants.ts'
-import type { GroundRun, LabelledSegment } from '../toolkit/variety.ts'
+import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from './art-kit.ts'
 
-export const LEVEL_4_1_COLS = 99
-export const LEVEL_4_1_ROWS_COUNT = 14
-/** The floor's top row. */
-const FLOOR_ROW = 11
-/** The chasm: cols 31-95, open to the bottom of the map. */
-export const LEVEL_4_1_GAP = { firstCol: 31, lastCol: 95 } as const
-/** The wind zone over the chasm: every row from the sky down into the pit, cols 50-95. */
-export const LEVEL_4_1_WIND = { firstCol: 50, lastCol: 95, firstRow: 6, lastRow: 13 } as const
-/** The three Relic Coins, in the chasm's low ride line — collected on the no-sprint casual ride. */
-export const LEVEL_4_1_COINS = [
-  { col: 60, row: 12 },
-  { col: 75, row: 12 },
-  { col: 90, row: 12 },
-] as const
-/** Where the autopilot places its momentum Echo: mid-air on the jump off the near lip. */
-export const LEVEL_4_1_ECHO_AT_X = 41 * TILE
-/**
- * The per-speed placements: the sprint line places the Echo at col 41 (it lands at the floor lip and
- * rides at floor height), the no-sprint casual line places it at col 38 (it lands lower and rides the
- * pit's own height, through the Relic Coins).
- */
-export const LEVEL_4_1_ECHO_PLACEMENTS = {
-  sprint: [41 * TILE],
-  noSprint: [38 * TILE],
-} as const
-/** The one ? block: before the checkpoint, where Pip is still Small, so the Mushroom is earned. */
-export const LEVEL_4_1_POWER_UP = { col: 20, row: 8 } as const
-export const LEVEL_4_1_CHECKPOINT_COL = 27
-export const LEVEL_4_1_GOAL_COL = 97
-export const LEVEL_4_1_HERO = { x: 50 * TILE, y: 9 * TILE } as const
+const COLS = 152
+const ROWS = 40
+/** The ground of steps 1 to 3. */
+export const GROUND = 36
+/** Step 3's two ledges. */
+export const LEFT_LEDGE = GROUND - 7
+export const RIGHT_LEDGE = GROUND - 16
+/** Step 5: its start, and the far bank above it. */
+export const FAN_GROUND = 32
+export const FAR_BANK = 17
+/** The ledge above the start: its row and last column. And the first of the updraft's three columns, over the pit. */
+export const LOOP = { ledge: FAR_BANK + 6, edge: 95, wind: 101 } as const
+/** Step 4: the lower row of the hall's fan, and the bank at its far side. */
+export const HALL_AIR = GROUND - 7
+export const HALL_BANK = GROUND - 13
+/** Step 7: the foot of the tall shaft and its top. */
+export const SHAFT_FOOT = 21
+export const SHAFT_TOP = SHAFT_FOOT - 11
+/** The sill of the window with the coin. */
+export const WINDOW_SILL = SHAFT_FOOT - 7
+
+/** The flags, each right before a hard spot: the turtle, the pit, the Gust-Wing, the tall shaft. */
+export const FLAG = { turtle: 27, pit: 91, wing: 107, shaft: 124 } as const
+export const FLAG_COLS: readonly number[] = [FLAG.turtle, FLAG.pit, FLAG.wing, FLAG.shaft]
+/** Nimbus waits at the foot of the last shaft. Before the pit he would spoil it: gliding, a hop off the Echo reaches the ledge without the fan's turn. */
+export const NIMBUS_CELL = { col: 141, row: SHAFT_FOOT - 2 } as const
+/** The first column behind the tower. */
+export const TOWER_END = 55
+export const GOAL_COL = 146
 
 function buildRows(): readonly string[] {
-  const grid: string[][] = Array.from({ length: LEVEL_4_1_ROWS_COUNT }, () =>
-    Array.from({ length: LEVEL_4_1_COLS }, () => '.'),
-  )
-  const fill = (c0: number, c1: number, r0: number, r1: number, ch: string): void => {
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) grid[r][c] = ch
+  const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+  const fill = (fromCol: number, toCol: number, fromRow: number, toRow = fromRow, ch = '#'): void => {
+    for (let row = fromRow; row <= toRow; row++) for (let col = fromCol; col <= toCol; col++) grid[row][col] = ch
   }
-  // The floor, cut by the chasm.
-  fill(0, LEVEL_4_1_COLS - 1, FLOOR_ROW, LEVEL_4_1_ROWS_COUNT - 1, '#')
-  fill(LEVEL_4_1_GAP.firstCol, LEVEL_4_1_GAP.lastCol, FLOOR_ROW, LEVEL_4_1_ROWS_COUNT - 1, '.')
-  // Both edges closed full height.
-  fill(0, 0, 0, LEVEL_4_1_ROWS_COUNT - 1, '#')
-  fill(LEVEL_4_1_COLS - 1, LEVEL_4_1_COLS - 1, 0, LEVEL_4_1_ROWS_COUNT - 1, '#')
-  // The wind zone over the chasm.
-  fill(LEVEL_4_1_WIND.firstCol, LEVEL_4_1_WIND.lastCol, LEVEL_4_1_WIND.firstRow, LEVEL_4_1_WIND.lastRow, 'A')
-  // The Relic Coins sit in the wind zone's pit rows, so the wind fill is written before them.
-  for (const coin of LEVEL_4_1_COINS) grid[coin.row][coin.col] = 'c'
-  grid[FLOOR_ROW - 1][1] = 'S'
-  // The sign teaches the Echo before the chasm (check L's safe encounter before the lethal one).
-  grid[FLOOR_ROW - 1][25] = 'i'
-  grid[LEVEL_4_1_POWER_UP.row][LEVEL_4_1_POWER_UP.col] = '?'
-  grid[FLOOR_ROW - 1][LEVEL_4_1_CHECKPOINT_COL] = 'C'
-  grid[FLOOR_ROW - 1][LEVEL_4_1_GOAL_COL] = 'F'
+  const put = (ch: string, col: number, row: number): void => {
+    grid[row][col] = ch
+  }
+  fill(0, 0, 0, ROWS - 1)
+  fill(COLS - 1, COLS - 1, 0, ROWS - 1)
+  fill(1, 54, GROUND, ROWS - 1)
+  put('S', 3, GROUND - 1)
+  put('i', 7, GROUND - 1)
+
+  // Step 1: a low updraft, a slab beside its top, and stairs to the slab from the other side.
+  fill(10, 12, GROUND - 8, GROUND - 1, '^')
+  fill(14, 19, GROUND - 5)
+  put('c', 18, GROUND - 6)
+  fill(22, 24, GROUND - 2, GROUND - 1)
+
+  // Step 2: open ground and a turtle, kept from the flag and from the tower by two low posts.
+  fill(29, 29, GROUND - 1)
+  fill(40, 40, GROUND - 1)
+  put('t', 37, GROUND - 1)
+
+  // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
+  // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.
+  fill(41, 41, 0, GROUND - 4)
+  fill(42, 47, LEFT_LEDGE, GROUND - 4)
+  fill(45, 47, GROUND - 3, GROUND - 1, '^')
+  fill(48, 52, LEFT_LEDGE - 1, GROUND - 1, '^')
+  fill(42, 47, RIGHT_LEDGE - 2, LEFT_LEDGE - 1, '^')
+  // An Echo is ten pixels wider than Pip on each side, and one that would stick in a wall is refused. A low
+  // kerb stops him two tiles short of the walls he runs at.
+  fill(51, 52, GROUND - 1)
+  fill(42, 43, LEFT_LEDGE - 1)
+  fill(48, 52, RIGHT_LEDGE, LEFT_LEDGE - 4)
+  fill(53, 54, RIGHT_LEDGE, GROUND)
+  // Above the end of the wind: only from the top of the ride.
+  put('c', 44, RIGHT_LEDGE - 7)
+  put('C', FLAG.turtle, GROUND - 1)
+
+  // Down again, three steps, to the hall.
+  fill(55, 57, RIGHT_LEDGE + 4, ROWS - 1)
+  fill(58, 60, RIGHT_LEDGE + 8, ROWS - 1)
+  fill(61, 63, RIGHT_LEDGE + 12, ROWS - 1)
+  fill(64, 81, GROUND, ROWS - 1)
+  // The hall is entered under a wall, so nobody jumps in at the height of its bank.
+  fill(65, 66, 0, GROUND - 6)
+
+  // Step 4: up, across with the fan and up again, over solid ground.
+  fill(75, 77, HALL_AIR + 1, GROUND - 1, '^')
+  fill(67, 79, HALL_AIR - 1, HALL_AIR, 'E')
+  fill(80, 81, HALL_BANK - 2, HALL_AIR, '^')
+  fill(82, 85, HALL_BANK, ROWS - 1)
+  fill(86, 87, HALL_BANK + 4, ROWS - 1)
+  fill(88, 88, HALL_BANK + 7, ROWS - 1)
+  fill(89, 97, FAN_GROUND, ROWS - 1)
+
+  // Step 5: out over the pit with the fan, up, and back with it to a ledge above the start.
+  put('C', FLAG.pit, FAN_GROUND - 1)
+  fill(98, 125, FAN_GROUND, ROWS - 1, '.')
+  // The wall that keeps him from walking onto the ledge, and the way in under it.
+  fill(89, 90, 0, FAN_GROUND - 6)
+  fill(91, LOOP.edge, LOOP.ledge, LOOP.ledge + 1)
+  // The lower air begins at the ledge's end, so it does not push who waits there.
+  fill(98, LOOP.wind - 1, LOOP.ledge + 2, FAN_GROUND - 1, 'E')
+  fill(LOOP.wind, LOOP.wind + 2, LOOP.ledge, FAN_GROUND + 1, '^')
+  fill(LOOP.edge - 2, LOOP.wind + 2, LOOP.ledge - 2, LOOP.ledge - 1, 'E')
+  // The far bank runs on over it as its roof. From the ledge he climbs onto it.
+  fill(95, LOOP.wind + 3, FAR_BANK, LOOP.ledge - 4)
+  fill(LOOP.wind + 3, 125, FAR_BANK, ROWS - 1)
+  fill(91, 92, LOOP.ledge - 3, LOOP.ledge - 1)
+
+  // Step 6: a Gust-Wing over a calm stretch.
+  put('C', FLAG.wing, FAR_BANK - 1)
+  // A gate keeps the wing over the stretch. It flies over the head of whoever walks and
+  // hits whoever jumps the block at the wrong time.
+  fill(110, 111, 0, FAR_BANK - 3)
+  fill(115, 117, FAR_BANK - 1)
+  put('w', 119, FAR_BANK - 5)
+
+  // Step 7: down and in under the wall, then the tall shaft with its windows.
+  fill(122, 125, FAR_BANK, SHAFT_FOOT - 1, '.')
+  fill(120, 121, FAR_BANK + 2, SHAFT_FOOT - 1)
+  fill(122, COLS - 2, SHAFT_FOOT, ROWS - 1)
+  put('C', FLAG.shaft, SHAFT_FOOT - 1)
+  // A wide foot under a ceiling with one opening in its middle: the Echo has to be left below the opening.
+  fill(126, 129, 0, SHAFT_FOOT - 4)
+  fill(130, 133, 0, SHAFT_FOOT - 6)
+  fill(138, COLS - 2, SHAFT_TOP, SHAFT_FOOT - 6)
+  fill(142, COLS - 2, SHAFT_FOOT - 5, SHAFT_FOOT - 1)
+  fill(127, 129, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
+  fill(130, 141, SHAFT_FOOT - 5, SHAFT_FOOT - 1, '^')
+  fill(134, 137, SHAFT_TOP - 2, SHAFT_FOOT - 6, '^')
+  fill(140, 141, SHAFT_FOOT - 1)
+  // A tall window in the left wall holds a coin. Its sill is out of a jump's reach from the foot.
+  fill(131, 133, WINDOW_SILL - 4, WINDOW_SILL - 1, '.')
+  put('c', 131, WINDOW_SILL - 1)
+  // Off the way, on the kerb at the far wall: the cloud goes along on the last ride.
+  put('n', NIMBUS_CELL.col, NIMBUS_CELL.row)
+  put('F', GOAL_COL, SHAFT_TOP - 1)
   return grid.map((row) => row.join(''))
 }
 
-/** The authored beat table (rating guide criterion 13): the level's stretches and their idea. */
-export const LEVEL_4_1_SEGMENTS: readonly LabelledSegment[] = [
-  { firstCol: 0, lastCol: 20, label: 'approach' },
-  { firstCol: 21, lastCol: 30, label: 'sign-and-lip' },
-  { firstCol: 31, lastCol: 49, label: 'wind-gate' },
-  { firstCol: 50, lastCol: 80, label: 'wind-ride' },
-  { firstCol: 81, lastCol: 95, label: 'landing' },
-  { firstCol: 96, lastCol: 98, label: 'flag' },
-]
-
-/** The ground table (criterion 13): the flat runs' columns and floor row. The chasm has no ground. */
-export const LEVEL_4_1_GROUND: readonly GroundRun[] = [
-  { firstCol: 0, lastCol: 30, row: FLOOR_ROW },
-  { firstCol: 96, lastCol: 98, row: FLOOR_ROW },
-]
-
-/** The rows the catalogue loads. */
+/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
 export const LEVEL_ROWS: readonly string[] = buildRows()
+export const LEVEL_4_1_ROWS = LEVEL_ROWS
 
-/** Catalogue metadata: id, name, set, role, the world 4 combination and the hero spot. */
+/** Where the level's sections end, in x pixels: behind the tower, at the flag before the pit, and at the last one. */
+export const LEVEL_4_1_SECTION_BOUNDS: readonly number[] = [TOWER_END * TILE, FLAG.pit * TILE, FLAG.shaft * TILE]
+
+/** The spot the tile view's thumbnail is framed on: the tall shaft, with the window he rides past. */
+export const LEVEL_4_1_HERO = { x: 135 * TILE, y: (WINDOW_SILL - 2) * TILE } as const
+
+/** Step 4's fan in the wall of its bank, and step 5's in the wall across the pit. Wheel and signal both show from where he waits and from the ride. */
+const WHEELS: readonly FanWheel[] = [
+  { col: 84.5, row: HALL_BANK + 7, reach: 28 },
+  { col: 107, row: FAR_BANK + 11.2, reach: 38 },
+]
+const SIGNALS: readonly FanSignal[] = [
+  { col: 82.7, row: HALL_BANK + 9.6 },
+  { col: 104.8, row: FAR_BANK + 6.9 },
+]
+
+/** Lit windows all the way up beside the last ride, along the wall under the flag, and a few on the way. */
+const PANES: readonly LitPane[] = [
+  ...[49.2, 51.4].map((col) => ({ col, row: 22.2, tiles: 1.5, height: 2.8 })),
+  ...[112.4, 115, 117.6].map((col) => ({ col, row: FAR_BANK + 2.2, tiles: 1.5, height: 2.4 })),
+  ...[1.4, 5.6, 10.4].map((row) => ({ col: 127, row, tiles: 1.9, height: 3 })),
+  ...[1.4, 5.6].map((row) => ({ col: 130.7, row, tiles: 1.9, height: 3 })),
+  ...[139.2, 142.2, 145.2, 148.2].map((col) => ({ col, row: SHAFT_TOP + 1.7, tiles: 1.9, height: 2.9 })),
+]
+
+/** From the open sky down to the shaft's foot. */
+const LIGHT: LightShaft = { fromCol: 134, toCol: 137, fromRow: 0, toRow: SHAFT_FOOT - 1 }
+
+/** Tall arched windows: their left edges, and the row, width and height they share. */
+const arches = (cols: readonly number[], row: number, tiles: number, height: number): readonly HallWindow[] =>
+  cols.map((col) => ({ col, row, tiles, height, arch: true }))
+
+const ART_KIT: TempestKit = {
+  name: 'tempest-works',
+  horizon: { sink: 0.1 },
+  halls: [
+    {
+      fromCol: 1, toCol: 150, fromRow: 0, toRow: 39,
+      pit: { fromCol: 98, toCol: 103, fromRow: FAN_GROUND - 2, toRow: 39 },
+      courses: [9.6, 34.6],
+      posts: [10.6, 20.6, 30.6, 48.4, 55.8, 63.6, 74.9, 111, 118.4],
+      windows: [
+        // The first hall, two rows of them: one from the floor, one from the slab and the tower's height.
+        ...arches([2.6, 12.6, 22.6, 32.6], 27.4, 6, 7.4),
+        ...arches([2.6, 12.6, 22.6, 32.6], 12.6, 6, 11.4),
+        // The tower, and the steps down behind it.
+        ...arches([43], 18.6, 4, 8.6),
+        ...arches([43], 5, 4, 10.6),
+        ...arches([49.6], 5.6, 5, 11.6),
+        ...arches([57], 9.6, 5.4, 12.4),
+        // The fan's hall: as tall as a church.
+        ...arches([68, 76.1], 17.6, 5.6, 15.4),
+        ...arches([83], 8.6, 5, 11.6),
+        // Over the pit, and high above its roof.
+        ...arches([96.6], 20.8, 6, 9.8),
+        ...arches([91.8, 98.2], 3.6, 5.4, 11.4),
+        ...arches([105, 112.6, 119.6], 3.6, 4.8, 11.2),
+        // The last shaft: a window with the coin, one over the other beside the ride, and at the top an open one and a wall of glass.
+        { col: 130.8, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 138.4, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 131.3, row: 10.3, tiles: 2.4, height: 2.7 },
+        { col: 134.6, row: 12.9, tiles: 2.8, height: 2.6 },
+        { col: 134.6, row: 9.6, tiles: 2.8, height: 2.6 },
+        { col: 134, row: 0, tiles: 4, height: 8.8, open: true },
+        { col: 138.7, row: 0.4, tiles: 11.7, height: 8.4 },
+      ],
+    },
+  ],
+  panes: PANES,
+  wheels: WHEELS,
+  signals: SIGNALS,
+  light: LIGHT,
+  decor: [
+    { kind: 'emblem', col: 93, row: 17, reach: 30 },
+    { kind: 'emblem', col: 71, row: 12.2, reach: 30 },
+    { kind: 'emblem', col: 78.9, row: 12.2, reach: 30 },
+    { kind: 'pendant', col: 61, row: 0, drop: 340 },
+    { kind: 'board', col: 91.3, row: 27.4, tiles: 2.6 },
+    { kind: 'pendant', col: 95.2, row: 25, drop: 12 },
+    { kind: 'dial', col: 87.5, row: 23.7, reach: 20 },
+    { kind: 'pipe', points: [[1, 25.6], [41, 25.6]], leaks: [21.4, 34] },
+    { kind: 'walllamp', col: 10.6, row: 29.4 },
+    { kind: 'walllamp', col: 20.6, row: 29.4 },
+    { kind: 'walllamp', col: 30.6, row: 29.4 },
+    { kind: 'gauge', col: 25.6, floorRow: GROUND, height: 22 },
+    { kind: 'walllamp', col: 48.4, row: 15.6 },
+    { kind: 'gauge', col: 56.4, floorRow: RIGHT_LEDGE + 4, height: 22 },
+    { kind: 'walllamp', col: 63.6, row: 24.6 },
+    { kind: 'pipe', points: [[67, 15.6], [81.9, 15.6]], leaks: [70] },
+    { kind: 'walllamp', col: 74.9, row: 25 },
+    { kind: 'gauge', col: 73, floorRow: GROUND, height: 26 },
+    { kind: 'gauge', col: 93.6, floorRow: FAN_GROUND, height: 26 },
+    { kind: 'walllamp', col: 118.4, row: 9.6 },
+    { kind: 'gauge', col: 113.6, floorRow: FAR_BANK, height: 24 },
+    { kind: 'gauge', col: 122.7, floorRow: SHAFT_FOOT, height: 24 },
+    { kind: 'gauge', col: 149.4, floorRow: SHAFT_TOP, height: 26 },
+  ],
+}
+
+/**
+ * Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. Its Echo is the
+ * plain one: World 4 is about the wind that moves it.
+ */
 export const LEVEL_META = {
   id: '4-1',
-  name: 'GALE CROSSING',
+  name: 'UPDRAFT',
   set: 'WORLD 4',
   role: 'intro',
   hero: LEVEL_4_1_HERO,
-  // World 4's combination rule: the momentum Echo (world 2's property) is the platform, and wind is
-  // the one force this level places.
-  combines: ['platform', 'momentum-carrier'],
-  force: 'wind',
-  echoMomentum: true,
-  // Unfinished: reachable by link (`?level=4-1`) for testing, not offered on the map.
+  sectionBounds: LEVEL_4_1_SECTION_BOUNDS,
+  /** The line at the start board, whose picture shows the same. */
+  hint: 'the wind lifts your ghost — jump, leave an Echo in it with C, and ride up on it',
+  // What the level takes from earlier worlds, and the forces it places: `world4.test.ts` takes each away in turn.
+  combines: ['platform'],
+  forces: ['updraft', 'fan'],
+  music: 'world-4',
+  artKit: ART_KIT,
+  // World 4 is not open yet: reachable by link (`?level=4-1`), not offered on the map.
   unlisted: true,
 } as const

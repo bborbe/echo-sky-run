@@ -55,9 +55,8 @@ import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE, runLevel1SCasual, runLevel1SFastRoute } from './level1-S.route.ts'
 import { LEVEL_1_S_SPEC } from './level1-S.spec.ts'
 
-import { LEVEL_META as META_4_1, LEVEL_4_1_GROUND, LEVEL_4_1_SEGMENTS } from './level4-1.level.ts'
-import { LEVEL_4_1_PROFILE, runLevel41Casual, runLevel41FastRoute } from './level4-1.route.ts'
-import { LEVEL_4_1_MEDAL_TIMES } from './level4-1.times.ts'
+import { LEVEL_META as META_4_1 } from './level4-1.level.ts'
+import { createLevel41RouteDriver, LEVEL_4_1_PROFILE, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
 import { LEVEL_4_1_SPEC } from './level4-1.spec.ts'
 import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
 
@@ -294,6 +293,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_4_1.name,
     role: META_4_1.role,
     profile: LEVEL_4_1_PROFILE,
+    route: { run: runLevel41Route, driver: createLevel41RouteDriver, sprint: 'route' },
     spec: LEVEL_4_1_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_4_1_PROFILE.rows),
@@ -307,9 +307,6 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_4_1_REPLAY.finish.deaths,
     },
     fastRoute: runLevel41FastRoute,
-    casualRoute: runLevel41Casual,
-    goldFrames: LEVEL_4_1_MEDAL_TIMES.gold,
-    ideas: { segments: LEVEL_4_1_SEGMENTS, ground: LEVEL_4_1_GROUND, firstThirdEndCol: 33, openerLabel: 'approach' },
   },
 ]
 

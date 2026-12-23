@@ -15,7 +15,7 @@ import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
-import { timesKey } from '../src/levels/revisions.ts'
+import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
@@ -2923,7 +2923,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-4-1', 'world-4'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3343,46 +3343,37 @@ try {
     'confirming the unlocked 1-S node starts the secret level from the map',
   )
 
-  // ---- Relic Coins: a coin collected in 4-1 is counted in the save after the finish ----------
-  // 4-1 hides its three coins on the low ride line the no-sprint casual route rides, so the
-  // autopilot plays the level the way the toolkit's casual route does: no sprint, the Echo placed
-  // at col 38. The coins reach the save only through the shell's completion write, so reading
-  // them back off the real key after the flag proves the run-to-save handoff.
+  // ---- level 4-1 on its own route, and its Relic Coin in the save after the finish ----------
+  // World 4's first level is unlisted and reached by link. Its careful route takes the coin on the slab. The
+  // coins reach the save only through the shell's completion write, so reading them back off the real key after
+  // the flag proves the run-to-save handoff. The save also holds what a player of Gale Crossing left there, the
+  // level that had the id before: its three coins stay his, and are not counted for this one.
   await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
   await page.goto(`${URL}?level=4-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('echo-sky-run.v1'))
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ ...save, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } }))
+  })
+  await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const relicRun = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
-    const ECHO_XS = [38 * 16]
-    let placement = 0
-    let echoUsed = false
-    let coins = 0
-    for (let i = 0; i < 4000; i++) {
-      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
-      const d = game.autopilot(echoAt, echoUsed)
-      if (d.echoReason === 'spot' && echoAt !== null) {
-        placement += 1
-        echoUsed = placement >= ECHO_XS.length
-      } else {
-        echoUsed = d.echoUsed
-      }
-      const next = game.step({
-        left: d.left,
-        right: d.right,
-        jump: d.jump,
-        jumpPressed: d.jumpPressed,
-        sprint: false,
-        echoPressed: d.echoPressed,
-      })
-      coins = next.relics
-      if (next.goalReached) return { won: true, frames: i + 1, coins, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins, x: next.x }
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, coins: next.relics, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins: next.relics, x: next.x }
     }
-    return { won: false, timedOut: true, coins }
+    return { won: false, timedOut: true, steps: inputs.length }
   })
-  check(relicRun.won, 'level 4-1 is cleared in the browser', JSON.stringify(relicRun))
-  check(relicRun.coins >= 1, 'the 4-1 run collects at least one Relic Coin', JSON.stringify(relicRun))
+  check(relicRun.won && relicRun.echoesPlaced === 6, 'level 4-1 is cleared in the browser on six Echoes', JSON.stringify(relicRun))
+  check(relicRun.coins === 1, 'the 4-1 run collects the Relic Coin on the slab', JSON.stringify(relicRun))
   // The tally records the run from the frame loop, so give it a frame to see goalReached.
   await page.waitForTimeout(200)
   const relicStored = await page.evaluate(() => {
@@ -3390,9 +3381,14 @@ try {
     return raw ? JSON.parse(raw) : null
   })
   check(
-    relicStored?.relics?.['4-1'] === relicRun.coins,
-    'the coins collected in 4-1 are written to save.relics after the finish',
+    relicStored?.relics?.[relicsKey('4-1')] === relicRun.coins && relicStored?.relics?.['4-1'] === 3,
+    'the coins collected in 4-1 are written to save.relics after the finish, beside the old level’s',
     JSON.stringify({ coins: relicRun.coins, relics: relicStored?.relics }),
+  )
+  check(
+    relicStored?.bestTimes?.[timesKey('4-1')] > 40 && relicStored?.bestTimes?.['4-1'] === 7.1,
+    'the time of 4-1 is a first best time, not measured against the old level’s',
+    JSON.stringify(relicStored?.bestTimes),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
