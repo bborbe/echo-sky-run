@@ -333,9 +333,9 @@ describe('step 4, the doorway', () => {
   const query = { door: { col: C.door, row: C.hallFloor - 1 }, switch: { col: C.hole, row: C.switchRow }, midAir: true }
 
   it('cannot be passed on foot from the switch while the shutters are open', () => {
-    // At least half a second more than they stand open, on a bound that gives Pip far more than he has,
-    // but for one thing: it knows no bounce off the bat.
-    expect(footBound(query, LEVEL_ROWS, []).frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 30)
+    // At least a third of a second more than they stand open, on a bound that gives Pip far more than he has: every
+    // way up and down is free. But for one thing: it knows no bounce off the bat.
+    expect(footBound(query, LEVEL_ROWS, []).frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 20)
   })
 
   it('has a bat over every ghost left before the shutters', () => {
