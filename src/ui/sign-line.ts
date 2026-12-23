@@ -10,12 +10,12 @@ const BASE =
 
 /** True when the line hangs under its board and moves with it, instead of standing still on the screen. */
 export function isCaption(kit: ArtKit | undefined): boolean {
-  return kit?.name === 'prism-hollow' && kit.board === 'door'
+  return kit?.name === 'prism-hollow' && (kit.board === 'door' || kit.caption === true)
 }
 
 /**
- * The style of the sign's line in a level of this kit: small, green and at the bottom. A room in the dark whose
- * board is about doors says it larger, in the clocks' own brass, as the caption of that board: at the bottom it
+ * The style of the sign's line in a level of this kit: small, green and at the bottom. A room in the dark that asks
+ * for it, or whose board is about doors, says it larger, in the clocks' own brass, as the caption of that board: at the bottom it
  * lay on the hole it sends the player down, and at the top on the board itself.
  */
 export function signLineStyle(kit: ArtKit | undefined): string {
