@@ -66,6 +66,20 @@ export function sinkOf(map: TileMap, box: Box, most: number): number {
   return Math.max(0, Math.round(sink))
 }
 
+/**
+ * How much of the water's wash lies over a box, 0 to 1. In the deep he is bright, for there he has to be seen; the wash
+ * comes on over the last tile up to the surface, and as he swims out from under a ceiling, never at once.
+ */
+function washOf(map: TileMap, box: Box): number {
+  const line = surfaceAt(map, box)
+  if (line === null) return 0
+  let open = 0
+  for (let col = Math.floor(box.x / TILE); col * TILE < box.x + box.w; col++) {
+    if (openWater(map, col, line / TILE)) open += Math.min(box.x + box.w, (col + 1) * TILE) - Math.max(box.x, col * TILE)
+  }
+  return Math.min(1, Math.max(0, 1 - (box.y - line) / TILE)) * (open / box.w)
+}
+
 /** Draws what floats. One for each painter: it keeps a single scratch picture. */
 export class Afloat {
   /** Made with the first swimmer. */
@@ -82,16 +96,16 @@ export class Afloat {
   }
 
   /**
-   * A sprite at (x, y), `w` by `h`, with the water washed over what is under `line`: only over the sprite itself, so a
-   * charged stretch around him stays as bright as it is.
+   * A sprite at (x, y), `w` by `h`, with the water washed over what is under `line`, as much as `box`, where he is,
+   * asks for: only over the sprite itself, so a charged stretch around him stays as bright as it is.
    */
-  drawWashed(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, w: number, h: number, line: number): void {
+  drawWashed(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, w: number, h: number, line: number, map: TileMap, box: Box): void {
     const { canvas, ctx: s } = this.pad()
     s.globalCompositeOperation = 'source-over'
     s.clearRect(0, 0, 64, 64)
     s.drawImage(img, 0, 0, w, h)
     s.globalCompositeOperation = 'source-atop'
-    s.globalAlpha = WASH
+    s.globalAlpha = WASH * washOf(map, box)
     s.fillStyle = P.pool
     s.fillRect(0, Math.max(0, line + SKIN - y), w, h)
     s.globalAlpha = 1

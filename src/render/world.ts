@@ -4569,7 +4569,7 @@ export class WorldPainter {
     if (line === null) return false
     const down = sinkOf(map, box, PIP_SINK)
     if (py + player.h + down <= line) return false
-    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line)
+    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line, map, box)
     if (o.y + down < line) tempest.afloat.drawLap(ctx, map, line, Math.round(px), Math.round(px) + SMALL_W, player.vx, state.juice.reducedMotion ? 0 : state.frames)
     return true
   }
