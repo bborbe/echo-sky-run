@@ -4,7 +4,7 @@ import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { switchOf } from '../../game/switches.ts'
 import { TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
-import { parseLevel } from '../../physics/tilemap.ts'
+import { parseLevel, RELIC_COIN } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { resolveLevel } from '../resolve.ts'
@@ -50,6 +50,11 @@ describe('the room of 3-3 Reflections', () => {
     // Each gate answers its own plate.
     const pairs = [...sim.switches.doors].sort((a, b) => a.x - b.x).map((d) => [d.x / TILE, switchOf(sim.switches, d)!.x / TILE])
     expect(pairs).toEqual([[C.gate3.col, C.plate3.col], [C.gate5.col, C.plate5.col]])
+  })
+
+  it('names the three Relic Coins where the rows place them', () => {
+    const fromRows = LEVEL_ROWS.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === RELIC_COIN ? [`${c},${r}`] : [])))
+    expect(C.coins.map((coin) => `${coin.col},${coin.row}`).sort()).toEqual(fromRows.sort())
   })
 
   it('has a flag before each step from 2 to 5, and only the last one makes Pip Super', () => {

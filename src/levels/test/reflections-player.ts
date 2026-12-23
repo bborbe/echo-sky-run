@@ -3,6 +3,7 @@
 // It never sprints and needs no power-up.
 import { EchoHold, WARP_HOLD_F } from '../../echo/echo.ts'
 import { MIRROR_SLIME_RANGE, type Enemy } from '../../game/enemies.ts'
+import type { RelicCoin } from '../../game/relic-coins.ts'
 import type { SimInput, SimState } from '../../game/sim.ts'
 import { ACCEL, PLAYER_W, SMALL_H, TILE } from '../../physics/constants.ts'
 import { REFLECTIONS } from './test-reflections.level.ts'
@@ -22,7 +23,15 @@ export interface ReflectionsOptions {
   readonly hopF?: number
   /** Look at step 5's plate before he takes the long way up, as a first-time player does. */
   readonly look?: boolean
+  /**
+   * Take all three Relic Coins on the way: a ghost-jump over the bridge's left end, one in step 4's shaft,
+   * and a plain jump on step 5's upper gallery.
+   */
+  readonly coins?: boolean
 }
+
+/** What a coin grab is doing: walking to its spot, riding up the ghost, bouncing off it, or back on the floor. */
+type GrabPhase = 'walk' | 'rise' | 'bounce' | 'leave' | 'plain'
 
 export type ReflectionsStep = 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
 
@@ -53,6 +62,8 @@ export class ReflectionsPlayer {
   private readonly tapF: number
   private readonly hopF: number
   private look: boolean
+  private readonly coins: boolean
+  private grab: { coin: RelicCoin; phase: GrabPhase; airborne: boolean } | null = null
 
   private holdF = 0
   private jumpWasDown = false
@@ -89,6 +100,57 @@ export class ReflectionsPlayer {
     this.tapF = options.tapF ?? 7
     this.hopF = options.hopF ?? 8
     this.look = options.look ?? true
+    this.coins = options.coins === true
+  }
+
+  /**
+   * The Relic Coin at `cell`: walk to the spot two pixels into its column, jump, and with `bounce` leave the
+   * ghost at the top of the jump and jump off it. Null once the coin is his, or when he is not on it.
+   */
+  private grabCoin(sim: SimState, cell: { readonly col: number; readonly row: number }, bounce: boolean): Action | null {
+    const coin = sim.relicCoins.coins.find((c) => c.x === cell.col * TILE && c.y === cell.row * TILE)
+    if (coin === undefined || coin.collected) {
+      this.grab = null
+      return null
+    }
+    if (this.grab === null || this.grab.coin !== coin) this.grab = { coin, phase: 'walk', airborne: false }
+    const g = this.grab
+    const p = sim.player
+    switch (g.phase) {
+      case 'walk': {
+        const there = this.stand(sim, cell.col * TILE + 2, 2)
+        if (there !== null) return there
+        g.phase = bounce ? 'rise' : 'plain'
+        g.airborne = false
+        return { jump: 28 }
+      }
+      case 'rise':
+        if (p.grounded) {
+          g.phase = 'bounce'
+          return { jump: 28 }
+        }
+        return { echo: this.airF === 20 && sim.field.echoes.length === 0 }
+      case 'bounce':
+        if (!p.grounded) g.airborne = true
+        else if (g.airborne) {
+          g.phase = 'leave'
+          return { right: true }
+        }
+        return {}
+      case 'leave':
+        if (p.grounded && !p.onPlatform) {
+          this.grab = null
+          return null
+        }
+        return { right: true }
+      case 'plain':
+        if (!p.grounded) g.airborne = true
+        else if (g.airborne) {
+          this.grab = null
+          return null
+        }
+        return {}
+    }
   }
 
   input(sim: SimState): SimInput {
@@ -366,6 +428,11 @@ export class ReflectionsPlayer {
     const onTop = feet <= C.slabRow * TILE + 1
     const onPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate3.col * TILE && slime.x < (C.plate3.col + 3) * TILE && slime.y < C.slabRow * TILE
     const ghost = sim.field.echoes[0]
+    // The coin over the bridge's left end, before the slime on it.
+    if (this.coins && (this.grab !== null || (onTop && p.grounded && cx < (C.slime3 - 2) * TILE))) {
+      const grab = this.grabCoin(sim, C.coins[0], true)
+      if (grab !== null) return grab
+    }
     // The slime is whole and somewhere else: he lands on it if it lies up here, or leaves his ghost on the plate for it.
     const held = ghost !== undefined && ghost.x < (C.plate3.col + 3) * TILE && ghost.x + 32 > C.plate3.col * TILE && ghost.y < C.slabRow * TILE && ghost.y > (C.slabRow - 1) * TILE - 4
     const missing = slime.slimeState === 'rest' && !onPlate && !held
@@ -410,6 +477,11 @@ export class ReflectionsPlayer {
     const p = sim.player
     const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')
     const ghost = sim.field.echoes[0]
+    // The coin in the shaft over the lane, before he walks on under it.
+    if (this.coins && (this.grab !== null || (p.grounded && feet <= C.laneRow4 * TILE + 1 && cx > (C.out4 - 0.5) * TILE && cx < (C.coins[1].col + 1.5) * TILE))) {
+      const grab = this.grabCoin(sim, C.coins[1], true)
+      if (grab !== null) return grab
+    }
     // Up through the top slab, or in the lane: away to the right.
     if (feet <= C.laneRow4 * TILE + 1 && cx > C.laneFirst * TILE) return RIGHT
     const mid = (C.shaft4 + 1) * TILE - PLAYER_W / 2
@@ -449,6 +521,11 @@ export class ReflectionsPlayer {
     const ghost = sim.field.echoes[0]
     const gateFloor = (C.shaftLast5 + 1) * TILE
     const slimeOnPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate5.col * TILE && slime.x < (C.plate5.col + 1) * TILE && slime.y > (C.floor5 - 2) * TILE
+    // The coin on the upper gallery, on the way along it.
+    if (this.coins && (this.grab !== null || (p.grounded && feet <= C.slabs5[4] * TILE + 1 && cx > (C.coins[2].col - 4) * TILE && cx < (C.coins[2].col + 3) * TILE))) {
+      const grab = this.grabCoin(sim, C.coins[2], false)
+      if (grab !== null) return grab
+    }
     if (feet > C.gateFloor5 * TILE && cx > C.gate5.col * TILE - 2) return RIGHT
 
     // A slime lies on the gate's floor, where he comes down from the lower gallery: down on it.

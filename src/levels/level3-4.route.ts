@@ -8,7 +8,9 @@
  * and the tools read. The fast route (`runLevel34FastRoute`, `createLevel34FastRouteDriver`) is the
  * expert's line: the shortest pause to react the bats' window lets the clear survive (9 frames, not 0:
  * with none he jumps into them), and it warps at the last door as soon as the bat's dive is over instead
- * of waiting until it has flown off.
+ * of waiting until it has flown off. The coin route (`runLevel34CoinRoute`) takes all three Relic Coins in
+ * one run: the tower's from a run down the corridor and a jump off its end (the lane's he takes on his own
+ * jump), and the hall's from the hole's floor before the warp.
  */
 import type { AutopilotDriver } from '../autopilot-driver.ts'
 import type { SimInput } from '../game/sim.ts'
@@ -25,6 +27,8 @@ const CAREFUL: CathedralOptions = {}
 const FAST: CathedralOptions = { reactF: 9, early4: true }
 /** The fast route's measured clear, in frames. */
 export const LEVEL_3_4_FAST_FRAMES = 1500
+/** All three Relic Coins in one run. */
+const COINS: CathedralOptions = { coins: true }
 
 /** A fresh driver for one run of the room's player with `options`. */
 function cathedralDriver(options: CathedralOptions): AutopilotDriver {
@@ -72,6 +76,11 @@ export function createLevel34FastRouteDriver(): AutopilotDriver {
 /** Play 3-4 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel34Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(cathedralDriver(CAREFUL), { rows: LEVEL_3_4_ROWS, rules: LEVEL_3_4_PROFILE.rules, ...options })
+}
+
+/** Play 3-4's coin route on the populated level. */
+export function runLevel34CoinRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runWithDriver(cathedralDriver(COINS), { rows: LEVEL_3_4_ROWS, rules: LEVEL_3_4_PROFILE.rules, ...options })
 }
 
 /** Play 3-4 along the expert's line. */
