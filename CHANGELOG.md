@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.40.1
 
 - fix: the shared level checks know World 4's forces — flowing water (`}` `{`) and the Spark-Eel (`Z`) are known tiles, the exact state key carries the fan's and the eel's 240-frame clocks (only on levels with them), the climb seal refuses wind/water/flowing water/updraft/fan/Spark-Eel maps, the door seal counts flowing water's push and an Echo carrying Pip, and the no-Echo sweep applies forces and the safe-spot check refuses force zones.
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
