@@ -35,6 +35,8 @@
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
  * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
  * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
+ * `test-reflections` is level 3-3's plain room, "Reflections": five steps with five Mirror-Slimes, two plates with
+ * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and its plates by their cells.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -48,7 +50,8 @@
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
- * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
+ * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
+ * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs.
  * `test-4-3` is level 4-3's layout, plain: belts, saws, a piston, and an Echo pulled by a belt over two beds of blades.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
