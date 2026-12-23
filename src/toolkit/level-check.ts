@@ -38,10 +38,15 @@ import {
   HOOK_GULL_ON_NET,
   LATCHED_DOOR,
   NIMBUS,
+  GLOW_BAT,
+  MIRROR_SLIME,
+  MOVING_WALL,
   ONEWAY,
   parseLevel,
   PISTON,
+  PISTON_PHASE_1,
   PISTON_PHASE_2,
+  PISTON_PHASE_3,
   QUESTION,
   RELIC_COIN,
   RIGGING,
@@ -52,6 +57,7 @@ import {
   SPAWN,
   SPIKE_BEETLE,
   STEAM_TURTLE,
+  SWITCH_TIMED_DOOR,
   tileAt,
   TIMED_DOOR,
   UPDRAFT,
@@ -125,6 +131,13 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   FAN_LEFT,
   TIMED_DOOR,
   RELIC_COIN,
+  // World 3's Glow-Bat, Mirror-Slime, switch-started door and sweeping slab wall.
+  GLOW_BAT,
+  MIRROR_SLIME,
+  SWITCH_TIMED_DOOR,
+  MOVING_WALL,
+  PISTON_PHASE_1,
+  PISTON_PHASE_3,
 ])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */

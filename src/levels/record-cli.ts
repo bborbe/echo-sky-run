@@ -3,7 +3,7 @@
  *
  *   node --experimental-strip-types src/levels/record-cli.ts 1-2
  *
- * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-3), clears the level's
+ * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-3, 3-1 and 3-2), clears the level's
  * enemy-free map, its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
  * bot). The fixture `src/levels/level<id>.replay.ts` is rewritten in place.
  *
@@ -23,6 +23,8 @@ import { LEVEL_1_4_PROFILE } from './level1-4.route.ts'
 import { LEVEL_2_1_PROFILE } from './level2-1.route.ts'
 import { LEVEL_2_2_PROFILE } from './level2-2.route.ts'
 import { LEVEL_2_3_PROFILE } from './level2-3.route.ts'
+import { LEVEL_3_1_PROFILE } from './level3-1.route.ts'
+import { LEVEL_3_2_PROFILE } from './level3-2.route.ts'
 import { levelRouteFor } from './autopilot-routes.ts'
 import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
 import { recordLevelRun } from './record.ts'
@@ -40,6 +42,8 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['2-1', LEVEL_2_1_PROFILE],
   ['2-2', LEVEL_2_2_PROFILE],
   ['2-3', LEVEL_2_3_PROFILE],
+  ['3-1', LEVEL_3_1_PROFILE],
+  ['3-2', LEVEL_3_2_PROFILE],
   ['4-1', LEVEL_4_1_PROFILE],
 ])
 
