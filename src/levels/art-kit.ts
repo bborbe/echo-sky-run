@@ -797,9 +797,14 @@ export interface TempestKit {
   readonly wheels?: readonly FanWheel[]
   readonly signals?: readonly FanSignal[]
   readonly light?: LightShaft
+  /**
+   * The picture at the level's sign. Absent is the ride up in the wind; `stream` is the ghost that drifts to a switch;
+   * `belt` is the ghost over a belt that takes it along.
+   */
+  readonly board?: 'stream' | 'belt'
+  /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
+  readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
   readonly decor?: readonly TempestDecor[]
-  /** The picture at the level's sign. Absent is the ride up in the wind; `belt` is the ghost that a belt carries along. */
-  readonly board?: 'belt'
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */

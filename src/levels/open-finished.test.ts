@@ -22,6 +22,38 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '3-1', '4-1', '2-4'])
   })
 
+  it.each([
+    ['finished', { bestTimes: { [timesKey('4-1')]: 80 } }],
+    ['skipped', { skipped: ['4-1'] }],
+  ])('opens 4-2 on a save that %s Updraft before 4-2 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '4-2')).toBe(true)
+    expect(isUnlocked(save, '4-3')).toBe(false)
+    expect(bestTimeFor(save, '4-2')).toBeNull()
+    expect(relicsFor(save, '4-2')).toBe(0)
+  })
+
+  it('leaves 4-2 shut while 4-1 is only open', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1'], baronDefeated: true })
+    expect(isUnlocked(save, '4-2')).toBe(false)
+  })
+
+  it.each([
+    ['finished', { bestTimes: { [timesKey('4-2')]: 60 } }],
+    ['skipped', { skipped: ['4-2'] }],
+  ])('opens 4-3 on a save that %s The Spillway before 4-3 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '4-3')).toBe(true)
+    expect(isUnlocked(save, '4-4')).toBe(false)
+    expect(bestTimeFor(save, '4-3')).toBeNull()
+    expect(relicsFor(save, '4-3')).toBe(0)
+  })
+
+  it('leaves 4-3 shut while 4-2 is only open', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2'], baronDefeated: true })
+    expect(isUnlocked(save, '4-3')).toBe(false)
+  })
+
   it('opens the Ferrier on a save that finished 2-4 before he stood behind it', () => {
     const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2', '2-3', '2-4'], bestTimes: { '2-4': 90 }, baronDefeated: true })
     expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '2-4', '4-1', '2-B'])
