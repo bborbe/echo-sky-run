@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { SAW_CUT_F, SAW_PERIOD_F, SAW_WARN_F, applyForcesToPip, findForceZones, sawState } from '../game/forces.ts'
 import { createSim, stepSim } from '../game/sim.ts'
+import { LEVEL_META } from '../levels/test/test-tempest.level.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
@@ -248,7 +249,7 @@ it('has the same shapes in both styles', () => {
   }
 })
 
-it('is in the picture of a plain level', () => {
+it.each([['a plain level', undefined], ['a Tempest Works level', LEVEL_META.artKit]] as const)('is in the whole picture of %s', (_, kit) => {
   const sim = createSim(parseLevel(BIG))
   const [saw] = findSaws(sim.map)
   const drawn: number[][] = []
@@ -262,11 +263,12 @@ it('is in the picture of a plain level', () => {
   ;(globalThis as unknown as { document: unknown }).document = {
     createElement: () => {
       const px = new Pixels()
-      const own = { fillStyle: '', fillRect: (): void => {} }
+      const image = (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      const own = { fillStyle: '', fillRect: (): void => {}, createImageData: image, getImageData: (_x: number, _y: number, w: number, h: number): unknown => image(w, h) }
       return { px, set width(v: number) { px.w = v }, get width() { return px.w }, set height(v: number) { px.h = v }, get height() { return px.h }, getContext: () => new Proxy(own, { get: (o, key) => (key in o ? o[key as 'fillStyle'] : (): void => {}) }) }
     },
   }
-  new WorldPainter().draw(ctx, 96, 0, 0, {
+  new WorldPainter(INK, kit).draw(ctx, 96, 0, 0, {
     map: sim.map, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: [], enemies: [], mushrooms: [], switches: sim.switches,
     nimbus: sim.nimbus, props: sim.props, frames: OUT, usedBlocks: sim.usedBlocks, tick: OUT, alpha: 1, power: sim.power, invuln: 0,
     checkpointClaimed: false, respawnX: 0, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
