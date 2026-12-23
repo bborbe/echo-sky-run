@@ -408,7 +408,7 @@ export function createFistsField(): FistsField {
       lastFeetY = py + ph
       show.onFist = onNearFist(state, px + pw / 2, py + ph)
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
-      return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch)
+      return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch, echoes)
     },
     respawn(): void {
       respawnFists(state)
@@ -464,7 +464,9 @@ export function createFistsField(): FistsField {
     ): BossBump | null {
       observeFists(state, px + pw / 2)
       const bump = fistsBump(state, px, py, pw, ph, falling, prevFeetY)
-      if (bump !== null) {
+      // While an opening of round 2 or 3 stands, no step is missing: whoever drops off his Echo beside the
+      // lying Baron is pushed off, but not told to do what he has just done.
+      if (bump !== null && (state.round === 1 || !fistsLampLit(state))) {
         show.bumpAge = 0
         show.bumpKind = bubbleFor(state)
         show.bumpSide = state.pipSide

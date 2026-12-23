@@ -14,7 +14,7 @@
 // Round 3 (the charge): he lowers his head and charges along the floor at the newest Echo or at Pip,
 // from the side with room, after 75 frames of stripes on the floor. An Echo anywhere in his way
 // trips him; he falls flat, the lamp lit 53 px over the floor, for 240 frames. Without one he runs
-// into the wall and shakes himself.
+// into the wall and shakes himself. Whoever stands on the Echo he runs into is safe from the charge.
 //
 // In rounds 2 and 3 the lamp is dark or covered until an Echo has opened him. A wrong landing never
 // hurts: CLANG on the dark or covered lamp, CLONK on the rest, and the reason names the round's
@@ -347,6 +347,8 @@ export interface BossEchoRef {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Fixed steps it has left; the rules do not ask, the hint does. */
+  readonly life?: number
 }
 
 /** A fresh fight: round 1, two hits, lamp lit, the first announcement 120 frames away. Allocates once. */
@@ -527,19 +529,16 @@ export function stepFists(state: FistsState, pipMiddleX: number): void {
 
 // --- Rounds 2 and 3: the Echo-driven machine ------------------------------------------------------
 
+/** Where the Echoes left after the round began start in the list: the stale one and all before it open nothing. */
+function firstFresh(state: FistsState, echoes: readonly BossEchoRef[]): number {
+  if (state.staleEcho === null) return 0
+  for (let i = 0; i < echoes.length; i += 1) if (echoes[i] === state.staleEcho) return i + 1
+  return 0
+}
+
 /** The newest live Echo left after the round began, or null when every live Echo is stale. */
 function newestFreshEcho(state: FistsState, echoes: readonly BossEchoRef[]): BossEchoRef | null {
-  const stale = state.staleEcho
-  if (stale === null) return echoes.length > 0 ? echoes[echoes.length - 1] : null
-  let staleIndex = -1
-  for (let i = 0; i < echoes.length; i += 1) {
-    if (echoes[i] === stale) {
-      staleIndex = i
-      break
-    }
-  }
-  if (staleIndex < 0) return echoes.length > 0 ? echoes[echoes.length - 1] : null
-  return staleIndex + 1 < echoes.length ? echoes[echoes.length - 1] : null
+  return firstFresh(state, echoes) < echoes.length ? echoes[echoes.length - 1] : null
 }
 
 /** True while the Echo object is still alive in the sim's list. */
@@ -753,17 +752,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       // An Echo anywhere in his way, high or low, trips him.
       const boxX = state.bossX - FISTS_CHARGE_W / 2
       const boxR = state.bossX + FISTS_CHARGE_W / 2
-      const stale = state.staleEcho
-      let staleIndex = -1
-      if (stale !== null) {
-        for (let i = 0; i < echoes.length; i += 1) {
-          if (echoes[i] === stale) {
-            staleIndex = i
-            break
-          }
-        }
-      }
-      for (let i = staleIndex + 1; i < echoes.length; i += 1) {
+      for (let i = firstFresh(state, echoes); i < echoes.length; i += 1) {
         const e = echoes[i]
         const middle = echoMiddleX(e)
         if (boxX <= middle && middle <= boxR) {
@@ -1190,12 +1179,34 @@ export function fistsHarmfulBox(state: FistsState, out: BoxOut): boolean {
   return true
 }
 
+/** True while Pip's feet are on the Echo's top. */
+export function fistsOnEcho(echo: BossEchoRef, px: number, feet: number, pw: number): boolean {
+  return Math.abs(feet - echo.y) < 1 && px + pw > echo.x && px < echo.x + echo.w
+}
+
+/**
+ * Round 3: true while Pip stands on an Echo the charge runs into, or on the frame it trips him: the Echo
+ * takes the blow, however low it hangs. An Echo he has passed, or one from the round before, does not count.
+ */
+function safeOnEcho(state: FistsState, echoes: readonly BossEchoRef[], px: number, feet: number, pw: number): boolean {
+  if (state.echoCaught !== null && state.crashHarm && fistsOnEcho(state.echoCaught, px, feet, pw)) return true
+  for (let i = firstFresh(state, echoes); i < echoes.length; i += 1) {
+    const ahead = (echoMiddleX(echoes[i]) - state.bossX) * state.chargeDir >= -FISTS_CHARGE_W / 2
+    if (ahead && fistsOnEcho(echoes[i], px, feet, pw)) return true
+  }
+  return false
+}
+
+const NO_ECHOES: readonly BossEchoRef[] = []
+
 /**
  * True when a harmful box touches Pip this frame: round 1's slam fist, round 2's two clapping fists
  * (closing frames and the 6 after), round 3's lowered charge body. Records the contact on
  * `damageTaken`, so the autopilot's no-damage bar is a reading of the boss state.
  */
-export function fistsHitsPlayer(state: FistsState, px: number, py: number, pw: number, ph: number, scratch: BoxOut): boolean {
+export function fistsHitsPlayer(
+  state: FistsState, px: number, py: number, pw: number, ph: number, scratch: BoxOut, echoes: readonly BossEchoRef[] = NO_ECHOES,
+): boolean {
   if (state.hp <= 0) return false
   if (state.round === 1) {
     if (!fistsHarmfulBox(state, scratch)) return false
@@ -1227,6 +1238,7 @@ export function fistsHitsPlayer(state: FistsState, px: number, py: number, pw: n
     scratch.h = FISTS_CHARGE_H
   } else return false
   if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return false
+  if (safeOnEcho(state, echoes, px, py + ph, pw)) return false
   state.damageTaken += 1
   return true
 }

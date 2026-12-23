@@ -329,6 +329,21 @@ describe('board, plate and bubble follow the round', () => {
     expect(land()).toEqual([`fists-bubble-${name}`])
   })
 
+  it('round 3: a drop from the Echo onto the lying Baron pushes Pip off and shows no missing step', () => {
+    const { sim, field } = room(3, false)
+    leaveEcho(sim, 100, 30)
+    let clonks = 0
+    for (let i = 0; i < 160 && clonks === 0; i += 1) {
+      if (sim.field.echoes.length > 0) put(sim, 90, FISTS_FLOOR_Y - 30)
+      stepSim(sim, NO_INPUT)
+      clonks = field.state.clonks
+      expect(sprites(field).filter((s) => s.name.startsWith('fists-bubble'))).toEqual([])
+    }
+    expect(clonks).toBe(1)
+    expect(fistsLampLit(field.state)).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
+
   it('the hit that ends a round leaves the clock up too, in the new round', () => {
     const { sim, field } = room(1)
     field.state.hp = 1

@@ -7,8 +7,8 @@
 // second jump is steered towards him (straight up it never lands). How high the Echo hangs matters
 // little: every press from 31 px up to the top of the jump works, so the hint leaves it at the top.
 //
-// Rounds 2 and 3 are taught in two halves. First the bait, the same in both: jump, leave the Echo at the
-// top, get away to the outside. Then, once he is open, the way onto the lamp: in round 2 from under the near
+// Rounds 2 and 3 are taught in two halves. First the bait: jump and leave the Echo at the top; in round 2
+// get away to the outside, in round 3 land on it and wait, because there the charge does not hurt. Then, once he is open, the way onto the lamp: in round 2 from under the near
 // fist up through it and over; in round 3 straight from the floor beside him.
 //
 // Nothing here is drawn by hand: both paths are stepped by the player's own physics. The whole move is
@@ -37,6 +37,7 @@ import {
   fistsBodyOverlap,
   fistsLampBand,
   fistsNearFistX,
+  type FistsRound,
 } from './fists.ts'
 
 /** The step of the jump on which the Echo is left: the top. */
@@ -46,7 +47,7 @@ export const FISTS_MOVE_STAND_F = 34
 export const FISTS_MOVE_REST_F = 18
 /** He steers towards the Baron until his middle is this close to the lamp's. */
 export const FISTS_MOVE_STEER_PX = 10
-/** The bait ends when he is this far from the mark: out of the clap, and behind the Echo in the charge's way. */
+/** Round 2's bait ends when he is this far from the mark: out of the clap. */
 export const FISTS_BAIT_AWAY_PX = 72
 /** Round 3: the jump onto the lying lamp starts this far beside its middle. */
 export const FISTS_LYING_SPOT_PX = 55
@@ -115,9 +116,12 @@ export class FistsMoves {
   /** The whole move from the mark, left and right of him. */
   readonly left: FistsPath
   readonly right: FistsPath
-  /** Rounds 2 and 3: leave the Echo and get away. `leapAt` is the step he turns to go on. */
+  /** Round 2: leave the Echo and get away. `leapAt` is the step he turns to go on. */
   readonly baitLeft: FistsPath
   readonly baitRight: FistsPath
+  /** Round 3: leave the Echo and stand on it: the whole move up to its second jump. */
+  readonly waitLeft: FistsPath
+  readonly waitRight: FistsPath
   /** Round 2: from the floor under the near fist onto it, and from it onto the lamp. */
   readonly climbLeft: FistsPath
   readonly climbRight: FistsPath
@@ -151,6 +155,8 @@ export class FistsMoves {
     this.right = recorded.right
     this.baitLeft = recorded.baitLeft
     this.baitRight = recorded.baitRight
+    this.waitLeft = { ...recorded.left, length: recorded.left.leapAt }
+    this.waitRight = { ...recorded.right, length: recorded.right.leapAt }
     this.climbLeft = recorded.climbLeft
     this.climbRight = recorded.climbRight
   }
@@ -160,7 +166,8 @@ export class FistsMoves {
     return side < 0 ? this.left : this.right
   }
 
-  bait(side: -1 | 1): FistsPath {
+  bait(side: -1 | 1, round: FistsRound): FistsPath {
+    if (round === 3) return side < 0 ? this.waitLeft : this.waitRight
     return side < 0 ? this.baitLeft : this.baitRight
   }
 

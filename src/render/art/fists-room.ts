@@ -454,6 +454,17 @@ export const FISTS_HINT_HERE: Mask = [
   '.....EEE.....',
 ]
 
+/** Wait here: a small clock, 13 × 13, over the figure on its Echo and over a Pip who does the same. */
+export const FISTS_HINT_WAIT: Mask = (() => {
+  const g = blank(13, 13)
+  disc(g, 6.5, 6.5, 6.5, 'o')
+  disc(g, 6.5, 6.5, 5.5, 'y')
+  disc(g, 6.5, 6.5, 4.4, 'w')
+  put(g, 6, 3, 6, 6, 'o')
+  put(g, 7, 6, 9, 6, 'o')
+  return mask(g)
+})()
+
 /**
  * The dashed Echo's ghost: the Echo's own ghost of Pip's idle pose with its edge in dashes and a paler
  * body, so it reads as the hint rather than a live Echo, which has a closed edge and a timer ring.

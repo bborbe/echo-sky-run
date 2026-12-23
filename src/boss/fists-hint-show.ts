@@ -3,7 +3,7 @@
 
 import type { BoxOut } from '../game/props.ts'
 import type { BossEcho } from '../game/sim.ts'
-import { RUN_MAX } from '../physics/constants.ts'
+import { RUN_MAX, SMALL_W } from '../physics/constants.ts'
 import {
   clampClapX,
   FISTS_CENTER_X,
@@ -33,8 +33,10 @@ import {
   fistsHintDue,
   fistsHintShown,
   fistsHintSpotX,
+  fistsOnEcho,
   fistsSlamIn,
   fistsSpotIsNext,
+  type BossEchoRef,
   type FistsRound,
   type FistsState,
 } from './fists.ts'
@@ -105,19 +107,26 @@ const CLIMB_ON_NEEDS_F = 45
 const LYING_NEEDS_F = 60
 /** Pip's half width, and a little more. */
 const PIP_REACH_PX = 8
+const PIP_HALF_W = SMALL_W / 2
 /** Round 2: Pip is this far on the Baron's side of the clap's middle before the inward way is the shorter one. */
 const INWARD_PX = 24
 /** Beyond an Echo in the charge's way by this much nothing reaches him; so much room it takes there. */
 const BEYOND_ECHO_PX = 10
 const BEYOND_ROOM_PX = 16
+/** Round 3: frames the figure stands on its Echo before the move starts over: he has to wait there. */
+const WAIT_SHOWN_F = 70
+/** The clock over the head of a Pip who waits where he should: 13 × 13. */
+const WAIT_S = 13
 
 /**
  * What the hint shows, by what the player has done: `move` the whole move from the mark, `echo` the Echo
  * key while he is in the air over the mark, `leap` the way from the Echo he left. In rounds 2 and 3: `bait`
- * the Echo he leaves and gets away from, `air` its key while he is in the air, `flee` the key that takes him
- * out of danger, `drop` the jump for an Echo right where he is (round 3 comes too fast to run from), `climb` the way over the near fist, `floor` the jump onto the lying lamp.
+ * the Echo he leaves (in round 2 he gets away from it, in round 3 he stays on it), `air` its key while he is in the air, `flee` the key that takes him
+ * out of danger, `drop` the jump for an Echo right where he is (round 3 comes too fast to run from), `wait` the
+ * clock over a Pip who stands on the Echo the charge will trip on, `climb` the way over the near fist, `floor`
+ * the jump onto the lying lamp.
  */
-export type FistsHintStage = 'off' | 'move' | 'echo' | 'leap' | 'bait' | 'air' | 'flee' | 'drop' | 'climb' | 'floor'
+export type FistsHintStage = 'off' | 'move' | 'echo' | 'leap' | 'bait' | 'air' | 'flee' | 'drop' | 'wait' | 'climb' | 'floor'
 
 export interface Hint {
   stage: FistsHintStage
@@ -280,6 +289,21 @@ function baitSpotIsNext(state: FistsState, side: -1 | 1, mid: number): boolean {
   return Math.abs(x - (FISTS_CENTER_X + side * FISTS_HINT_OFFSET)) < FISTS_CLAP_HALF_W + PIP_REACH_PX
 }
 
+/** True when `echo` is still there when the charge gets to it. */
+function lastsUntilTheCharge(state: FistsState, echo: BossEchoRef): boolean {
+  const running = state.stage === 'charge'
+  const way = (echo.x + echo.w / 2 - state.bossX) * state.chargeDir - FISTS_CHARGE_W / 2
+  const wait = running ? 0 : FISTS_OPEN_ANNOUNCE_F - state.stageFrame
+  return (echo.life ?? Number.POSITIVE_INFINITY) > wait + Math.max(1, way / FISTS_CHARGE_SPEED)
+}
+
+/** Round 3: true while Pip stands on the Echo the charge is aimed at, which saves him as long as it lasts. */
+function waitsOnEcho(state: FistsState, mid: number, feet: number): boolean {
+  const echo = state.targetEcho
+  if (echo === null || (state.stage !== 'charge-announce' && state.stage !== 'charge')) return false
+  return fistsOnEcho(echo, mid - PIP_HALF_W, feet, 2 * PIP_HALF_W) && lastsUntilTheCharge(state, echo)
+}
+
 /** The way out of the announced attack for a Pip who is in it, or 0 for one who is safe where he is. */
 export function fistsFleeWay(state: FistsState, mid: number, feet: number): -1 | 0 | 1 {
   if (state.stage === 'clap-announce') {
@@ -303,9 +327,12 @@ export function fistsFleeWay(state: FistsState, mid: number, feet: number): -1 |
     if ((mid - FISTS_CENTER_X) * dir <= -(FISTS_CHARGE_W / 2 + PIP_REACH_PX)) return 0
     const back: -1 | 1 = dir < 0 ? 1 : -1
     if (state.targetEcho === null) return back
-    // Above his lowered head, or behind the Echo he will trip on.
-    if (FISTS_FLOOR_Y - feet > FISTS_CHARGE_H + 4) return 0
     const echoX = state.targetEcho.x + state.targetEcho.w / 2
+    // On the Echo, or about to come down on it: there he is safe, and all he has to do is wait.
+    const over = feet < state.targetEcho.y + 1 && Math.abs(mid - echoX) < state.targetEcho.w / 2
+    if (over && lastsUntilTheCharge(state, state.targetEcho)) return 0
+    // Above his lowered head, or behind the Echo he will trip on.
+    if (!over && FISTS_FLOOR_Y - feet > FISTS_CHARGE_H + 4) return 0
     // With the Echo close to him his first step hurts beyond it as well, so there Pip has to be clear of that too.
     const beyond = Math.max((echoX - FISTS_CENTER_X) * dir + BEYOND_ECHO_PX, FISTS_CHARGE_W / 2 + FISTS_CHARGE_SPEED + PIP_REACH_PX)
     const ahead = (mid - FISTS_CENTER_X) * dir
@@ -364,10 +391,11 @@ function stepLaterHint(
   hint.clock = hint.stage === was && (hint.side === wasSide || hint.stage === 'flee' || hint.stage === 'air') ? hint.clock + 1 : 0
   const onMark = height < 1 && Math.abs(mid - spotX) <= ON_MARK_PX
   if (hint.stage === 'bait' || hint.stage === 'climb') {
-    const path = hint.stage === 'bait' ? moves.bait(hint.side) : moves.climb(hint.side)
+    const path = hint.stage === 'bait' ? moves.bait(hint.side, state.round) : moves.climb(hint.side)
+    const rest = hint.stage === 'bait' && state.round === 3 ? WAIT_SHOWN_F : FIGURE_HOLD_F
     if (hint.clock === 0 || (onMark && !hint.onMark)) hint.clock = path.jumpAt - CAP_LEAD_F
     if (hint.onEcho && !wasOnEcho) hint.clock = path.leapAt - CAP_LEAD_F
-    if (hint.clock >= path.length + FIGURE_HOLD_F) hint.clock = hint.onEcho ? path.leapAt - CAP_LEAD_F : path.jumpAt - CAP_LEAD_F
+    if (hint.clock >= path.length + rest) hint.clock = hint.onEcho ? path.leapAt - CAP_LEAD_F : path.jumpAt - CAP_LEAD_F
   } else if (hint.stage === 'floor') {
     if (onMark && !hint.onMark) hint.clock = 0
     if (hint.clock >= LEAP_WAIT_F + moves.own.length + FIGURE_HOLD_F) hint.clock = 0
@@ -385,7 +413,7 @@ function baitStage(
   const harmIn = fistsHarmIn(state)
   const way = fistsFleeWay(state, mid, feet)
   if (echoes.length > 0) {
-    if (way === 0) return 'off'
+    if (way === 0) return state.round === 3 && waitsOnEcho(state, mid, feet) ? 'wait' : 'off'
     hint.side = way
     return 'flee'
   }
@@ -397,7 +425,7 @@ function baitStage(
   }
   const side = state.pipSide
   const spare = baitSpotIsNext(state, side, mid) ? harmIn - FISTS_BAIT_CLEAR_F : harmIn
-  const path = moves.bait(side)
+  const path = moves.bait(side, state.round)
   const fits = harmIn > 0 && harmIn < Number.POSITIVE_INFINITY && spare >= (was === 'bait' ? 0 : path.length - path.jumpAt + CAP_LEAD_F)
   // In danger he is shown the way out before anything else; on the mark the mark's own key is one.
   if (way !== 0 && !(fits && hint.onMark)) {
@@ -544,6 +572,7 @@ function writeLaterHint(
   // One key over his own head, wherever he is.
   if (hint.stage === 'flee') return putOverHead(sprites, n, side < 0 ? 'fists-cap-left' : 'fists-cap-right', hint)
   if (hint.stage === 'drop') return putOverHead(sprites, n, 'fists-cap-jump', hint)
+  if (hint.stage === 'wait') return put(sprites, n, 'fists-hint-wait', hint.mid - WAIT_S / 2, hint.feet - OVER_HEAD_PX, WAIT_S, WAIT_S)
   const off = Math.abs(hint.mid - FISTS_CENTER_X)
   if (hint.stage === 'air' && (off < NEAR_MIN_PX || off > NEAR_MAX_PX)) return putOverHead(sprites, n, 'fists-cap-echo', hint)
   if (hint.stage === 'floor') {
@@ -576,8 +605,9 @@ function writeLaterHint(
     return putCap(sprites, n, 'fists-cap-leap', side, spotX, FISTS_STUCK_FIST_Y - 54, reducedMotion ? 2 : leap ? 1 : 0)
   }
 
-  // The bait: jump, the Echo, and off to the outside.
-  const path = moves.bait(side)
+  // The bait: jump, the Echo, and off to the outside; in round 3 down onto the Echo, to wait there.
+  const waits = state.round === 3
+  const path = moves.bait(side, state.round)
   const spotX = FISTS_CENTER_X + side * FISTS_HINT_OFFSET
   const last = path.length - 1
   const at = Math.min(last, hint.clock)
@@ -588,17 +618,23 @@ function writeLaterHint(
   n = putDots(sprites, n, path, path.jumpAt, path.echoAt - 2)
   n = put(sprites, n, 'fists-hint', spotX - FISTS_HINT_W / 2, FISTS_HINT_Y, FISTS_HINT_W, 4)
   if (hint.stage === 'air') return putCap(sprites, n, 'fists-cap-echo', side, spotX, FISTS_HINT_Y - 7, 1)
-  n = putDots(sprites, n, path, path.leapAt, last - DOTS_END_F)
-  if (reducedMotion || at > path.echoAt) {
+  if (!waits) n = putDots(sprites, n, path, path.leapAt, last - DOTS_END_F)
+  // In round 3 the figure itself stands where the Echo's ghost is.
+  if (!waits && (reducedMotion || at > path.echoAt)) {
     n = put(sprites, n, 'fists-hint-echo', spotX - FISTS_HINT_ECHO_W / 2, FISTS_HINT_Y - FISTS_HINT_ECHO_H, FISTS_HINT_ECHO_W, FISTS_HINT_ECHO_H)
   }
   if (reducedMotion) n = putFigure(sprites, n, path, 0, side, false)
-  const inAir = at >= path.jumpAt && path.feet[at] < FISTS_FLOOR_Y
-  n = putFigure(sprites, n, path, reducedMotion ? last : at, at > path.echoAt || reducedMotion ? away : side, !reducedMotion && inAir)
+  const inAir = at >= path.jumpAt && path.feet[at] < FISTS_FLOOR_Y && !(waits && at >= path.landAt)
+  const turned = !waits && (at > path.echoAt || reducedMotion)
+  n = putFigure(sprites, n, path, reducedMotion ? last : at, turned ? away : side, !reducedMotion && inAir)
+  if (waits && (reducedMotion || at >= path.landAt)) {
+    n = put(sprites, n, 'fists-hint-wait', spotX - WAIT_S / 2, FISTS_HINT_Y - FISTS_HINT_ECHO_H - WAIT_S + 1, WAIT_S, WAIT_S)
+  }
   const jump = hint.onMark || capLit(hint.clock, path.jumpAt)
   const echo = !hint.onMark && capLit(hint.clock, path.echoAt)
   const run = !hint.onMark && hint.clock >= path.leapAt && at < last
   n = putCap(sprites, n, 'fists-cap-jump', side, spotX, FISTS_FLOOR_Y - FISTS_CAP_H - 1, reducedMotion ? 2 : jump ? 1 : 0)
   n = putCap(sprites, n, 'fists-cap-echo', side, spotX, FISTS_HINT_Y - 7, reducedMotion ? 2 : echo ? 1 : 0)
+  if (waits) return n
   return putCap(sprites, n, side < 0 ? 'fists-cap-left' : 'fists-cap-right', side, spotX, FISTS_HINT_Y - 28, reducedMotion ? 2 : run ? 1 : 0)
 }

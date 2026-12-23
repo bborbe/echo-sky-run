@@ -82,7 +82,7 @@ function leapKeys(sim: SimState, first: boolean, lampX: number): SimInput {
 describe('the ways the figure goes in rounds 2 and 3 are real ones', () => {
   it.each([[2, -1], [2, 1], [3, -1], [3, 1]] as const)('round %i, side %i: the bait opens him and hurts nobody, and the second half is a hit', (round, side) => {
     const moves = new FistsMoves()
-    const bait = moves.bait(side)
+    const bait = moves.bait(side, round)
     const { sim, field } = room(round, bait.mid[0])
     const state = field.state
     play(sim, bait, 0, (f) => ({
@@ -90,12 +90,14 @@ describe('the ways the figure goes in rounds 2 and 3 are real ones', () => {
       jump: f >= bait.jumpAt && f <= bait.echoAt,
       jumpPressed: f === bait.jumpAt,
       echoPressed: f === bait.echoAt,
-      left: f > bait.echoAt && side < 0,
-      right: f > bait.echoAt && side > 0,
+      left: round === 2 && f > bait.echoAt && side < 0,
+      right: round === 2 && f > bait.echoAt && side > 0,
     }))
     expect(sim.field.echoes).toHaveLength(1)
-    // There he stands, and nothing reaches him.
-    hold(sim, bait.mid[bait.length - 1], () => fistsLampLit(state))
+    // There he stands, in round 3 on his Echo, and nothing reaches him.
+    expect(sim.player.onPlatform).toBe(round === 3)
+    for (let i = 0; i < 200 && !fistsLampLit(state); i += 1) stepSim(sim, NO_INPUT)
+    expect(fistsLampLit(state)).toBe(true)
     expect(state.damageTaken).toBe(0)
     expect(sim.deaths).toBe(0)
 
@@ -186,8 +188,9 @@ describe('the hint of a later round follows what the player has done', () => {
     const out = side < 0 ? 'left' : 'right'
     const toHim = side < 0 ? 'right' : 'left'
     // On the mark with time enough: the jump and nothing else.
-    hold(sim, spot, () => caps(field).length === 3)
-    expect(caps(field)).toEqual(['jump*', 'echo', out])
+    const keys = round === 2 ? ['jump*', 'echo', out] : ['jump*', 'echo']
+    hold(sim, spot, () => caps(field).length === keys.length)
+    expect(caps(field)).toEqual(keys)
     const mark = find(field, 'fists-hint-mark')
     expect((mark?.x ?? 0) + (mark?.w ?? 0) / 2).toBe(spot)
     for (let i = 0; i < 20; i += 1) stepSim(sim, { ...NO_INPUT, jump: true, jumpPressed: i === 0 })
@@ -199,11 +202,24 @@ describe('the hint of a later round follows what the player has done', () => {
       // In the clap: out of it, to the outside, until he is.
       expect(caps(field)).toEqual([`${out}*`])
       expect(find(field, 'fists-hint-mark')).toBeUndefined()
+      for (let i = 0; i < 70; i += 1) stepSim(sim, { ...NO_INPUT, left: side < 0, right: side > 0 })
+      expect(caps(field)).toEqual([])
+      expect(fistsFleeWay(state, sim.player.x + 6, FISTS_FLOOR_Y)).toBe(0)
+      hold(sim, sim.player.x + 6, () => fistsLampLit(state))
+    } else {
+      // Down onto the Echo, and there he is told to wait, by the clock and by no key, until he is open.
+      let waited = 0
+      const before = state.damageTaken
+      for (let i = 0; i < 200 && !fistsLampLit(state); i += 1) {
+        expect(caps(field), `step ${i}`).toEqual([])
+        if (find(field, 'fists-hint-wait') !== undefined) waited += 1
+        else expect(sim.player.onPlatform && i > 0 && state.stage === 'charge').toBe(false)
+        stepSim(sim, NO_INPUT)
+      }
+      expect(waited).toBeGreaterThan(60)
+      expect(state.damageTaken).toBe(before)
+      expect(fistsLampLit(state)).toBe(true)
     }
-    for (let i = 0; i < 70; i += 1) stepSim(sim, { ...NO_INPUT, left: side < 0, right: side > 0 })
-    expect(caps(field)).toEqual([])
-    expect(fistsFleeWay(state, sim.player.x + 6, FISTS_FLOOR_Y)).toBe(0)
-    hold(sim, sim.player.x + 6, () => fistsLampLit(state))
     if (round === 2) {
       const under = FISTS_CENTER_X + side * FISTS_NEAR_FIST_OFFSET
       put(sim, under)
@@ -315,16 +331,34 @@ describe('the way out it shows is one', () => {
       hold(sim, start, () => hints(field).length > 0)
       const before = field.state.damageTaken
       let told = 0
+      let stood = 0
       for (let i = 0; i < 260 && !fistsLampLit(field.state); i += 1) {
         // A short hop towards him, the Echo on the way up; from then on only the lit way.
         const out = i > 30 && caps(field).includes(side < 0 ? 'left*' : 'right*')
         if (out) told += 1
+        if (i > 30 && find(field, 'fists-hint-wait') !== undefined) stood += 1
         const to = i < steer ? -side : out ? side : 0
         stepSim(sim, { ...NO_INPUT, jump: i < 12, jumpPressed: i === 0, echoPressed: i === 8, left: to < 0, right: to > 0 })
       }
       expect(fistsLampLit(field.state)).toBe(true)
-      expect(told, `from ${start}`).toBeGreaterThan(0)
+      // He is told a way, or he stands on the Echo, where he needs none.
+      expect(told + stood, `from ${start}`).toBeGreaterThan(0)
       expect(field.state.damageTaken, `from ${start}`).toBe(before)
+    }
+  })
+
+  it('round 3: on an Echo that goes before he gets there, he is sent away, not told to wait', () => {
+    for (const [life, sign] of [[240, 'wait'], [60, 'way']] as const) {
+      const { sim, field } = room(3, 100, true)
+      hold(sim, 100, () => hints(field).length > 0)
+      hold(sim, 100, () => field.state.stage === 'ready')
+      leaveEcho(sim, 100, 30)
+      sim.field.echoes[0].life = life
+      put(sim, 100, FISTS_FLOOR_Y - 30)
+      for (let i = 0; i < 10; i += 1) stepSim(sim, NO_INPUT)
+      expect(sim.player.onPlatform).toBe(true)
+      expect(find(field, 'fists-hint-wait') !== undefined, `life ${life}`).toBe(sign === 'wait')
+      expect(caps(field).length, `life ${life}`).toBe(sign === 'wait' ? 0 : 1)
     }
   })
 
@@ -366,11 +400,12 @@ describe('reduced motion', () => {
     }
     expect(same).toBeGreaterThan(50)
     const shown: BossSprite[] = JSON.parse(still)
-    expect(shown.filter((s) => s.name.startsWith('fists-cap')).map((s) => s.frame)).toEqual([2, 2, 2])
     const names = shown.map((s) => s.name)
     expect(names.filter((n) => n === 'fists-hint-pip')).toHaveLength(2)
-    expect(names).toContain('fists-hint-echo')
-    expect(names.filter((n) => n.startsWith('fists-cap'))).toEqual(['fists-cap-jump', 'fists-cap-echo', 'fists-cap-left'])
+    // Round 2: away from the Echo. Round 3: the second figure stands on it, under the clock.
+    expect(names).toContain(round === 2 ? 'fists-hint-echo' : 'fists-hint-wait')
+    expect(names.filter((n) => n.startsWith('fists-cap'))).toEqual(['fists-cap-jump', 'fists-cap-echo', ...(round === 2 ? ['fists-cap-left'] : [])])
+    for (const s of shown) if (s.name.startsWith('fists-cap')) expect(s.frame).toBe(2)
   })
 })
 

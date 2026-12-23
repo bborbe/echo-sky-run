@@ -836,7 +836,7 @@ describe('someone who places the Echo and walks away at once with a reaction of 
     }
   })
 
-  it('round 3: never hurt with up to 30 frames of reaction; staying in the way is hurt', () => {
+  it('round 3: never hurt with up to 30 frames of reaction; staying on the Echo is safe too', () => {
     for (const reaction of [-1, 0, 5, 10, 15, 20, 25, 30]) {
       const { sim, field } = room(2)
       const state = field.state
@@ -854,13 +854,64 @@ describe('someone who places the Echo and walks away at once with a reaction of 
         stepSim(sim, input)
         if (state.damageTaken > 0 || sim.deaths > 0) break
       }
-      if (reaction < 0) {
-        expect(state.damageTaken, 'staying').toBeGreaterThan(0)
-      } else {
-        expect(state.damageTaken, `reaction ${reaction}`).toBe(0)
-        expect(sim.deaths, `reaction ${reaction}`).toBe(0)
+      expect(state.damageTaken, `reaction ${reaction}`).toBe(0)
+      expect(sim.deaths, `reaction ${reaction}`).toBe(0)
+    }
+  })
+})
+
+describe('round 3: whoever stands on the Echo he runs into is safe', () => {
+  /** Leave an Echo and hold Pip on it (or `off` px beside its middle at `feet`) until he has tripped or passed. */
+  function wait(middle: number, height: number, place: (sim: SimState, state: FistsState) => void): { hurt: number; tripped: boolean } {
+    const { sim, field } = room(2, true)
+    const state = field.state
+    put(sim, middle)
+    placeEcho(sim, middle, height)
+    let tripped = false
+    let after = 0
+    for (let i = 0; i < 300 && after < 10; i += 1) {
+      place(sim, state)
+      stepSim(sim, NO_INPUT)
+      if (state.stage === 'lying') tripped = true
+      if (after > 0 || tripped || state.stage === 'crash') after += 1
+    }
+    expect(after).toBe(10)
+    return { hurt: state.damageTaken, tripped }
+  }
+  const on = (sim: SimState, middle: number, height: number, off: number): void => {
+    // Only until the Echo is gone: from then on he falls as he would.
+    if (sim.field.echoes.length > 0) put(sim, middle + off, FISTS_FLOOR_Y - height)
+  }
+
+  it('at every height, on its middle and on both edges, also on the frame he trips', () => {
+    let tries = 0
+    for (const middle of [32, 70, 140, 192, 212, 300, 352]) {
+      for (const height of [4, 10, 20, 30, 39, 41, 52, 64]) {
+        for (const off of [-20, 0, 20]) {
+          if (middle + off < 22 || middle + off > 362) continue
+          const { hurt, tripped } = wait(middle, height, (sim) => on(sim, middle, height, off))
+          expect([hurt, tripped], `Echo at ${middle}, ${height} px up, Pip ${off} px beside its middle`).toEqual([0, true])
+          tries += 1
+        }
       }
     }
+    expect(tries).toBe(152)
+  })
+
+  it('off it nothing has changed: on the floor under it, in the air at its side, and on an Echo from the round before', () => {
+    const under = wait(100, 30, (sim) => put(sim, 100))
+    expect(under.hurt).toBeGreaterThan(0)
+    const beside = wait(100, 30, (sim) => {
+      if (sim.field.echoes.length > 0) put(sim, 100 + 24, FISTS_FLOOR_Y - 30)
+    })
+    expect(beside.hurt).toBeGreaterThan(0)
+    const old = wait(100, 20, (sim, state) => {
+      // It opens nothing, so it saves nobody either.
+      state.staleEcho = sim.field.echoes[0]
+      put(sim, 100, FISTS_FLOOR_Y - 20)
+    })
+    expect(old.tripped).toBe(false)
+    expect(old.hurt).toBeGreaterThan(0)
   })
 })
 
@@ -990,8 +1041,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(one.hits).toBeGreaterThan(30)
   }, 30_000)
 
-  // 96 of the 144 tries with an Echo land. The other 48 die: they stay on an Echo that hangs too low, inside
-  // his lowered head (all 36 with the press on frame 10, and 12 of the 36 with the press on frame 34).
+  // He waits on the Echo each time, however low it hangs.
   it('round 3: 144 tries without an Echo land zero hits; the same sweep with one Echo lands many', () => {
     const none = sweep(3, false)
     const one = sweep(3, true)
@@ -999,7 +1049,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(none.tries).toBeGreaterThanOrEqual(120)
     expect(none.hits).toBe(0)
     expect(one.tries).toBe(none.tries)
-    expect(one.hits).toBeGreaterThan(30)
+    expect(one.hits).toBeGreaterThan(130)
   }, 30_000)
 })
 
