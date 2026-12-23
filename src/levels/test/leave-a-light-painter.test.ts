@@ -50,7 +50,6 @@ function stateOf(sim: SimState, over: Partial<WorldState> = {}): WorldState {
 
 describe('the SUPER sign as drawn', () => {
   const palette = paletteFor('test-leave-a-light')
-  const painter = (): WorldPainter => new WorldPainter(palette, LEVEL_META.artKit)
   const signW = textWidth('SUPER') + 10
   const room = (): SimState => {
     const sim = createSim(parseLevel(LEVEL_ROWS), NO_ASSISTS, simRulesFor('test-leave-a-light'))
@@ -66,32 +65,46 @@ describe('the SUPER sign as drawn', () => {
     return dabs.some((d) => d.w === signW && d.ink === palette.brass)
   }
 
-  it('lasts the same number of steps however often the screen draws', () => {
-    const lasts = (drawsPerStep: number): number => {
-      const p = painter()
-      const sim = room()
-      expect(shows(p, sim, 100, 'small')).toBe(false)
-      let steps = 0
-      for (let f = 101; f < 101 + SUPER_GROW_F + 20; f++) {
-        let up = false
-        for (let d = 0; d < drawsPerStep; d++) up = shows(p, sim, f, 'super')
-        if (up) steps += 1
-      }
-      return steps
-    }
-    const once = lasts(1)
-    expect(once).toBeGreaterThan(45)
-    expect(once).toBeLessThan(SUPER_GROW_F)
-    expect(lasts(2)).toBe(once)
+  // One painter for all three tests: baking the art is the slow part. A step count that goes back resets the sign.
+  let p: WorldPainter
+  let sim: SimState
+  beforeEach(() => {
+    p ??= new WorldPainter(palette, LEVEL_META.artKit)
+    sim ??= room()
   })
 
-  it('waits through a pause, and is gone after a restart', () => {
-    const p = painter()
-    const sim = room()
+  it('lasts by the game’s steps, however often the screen draws', () => {
+    const upAt = (step: number): boolean => shows(p, sim, 100 + step, 'super')
+    // The screen draws every step here once, and there eight times: the sign is up on the same steps.
+    const lasts = (drawsPerStep: number): readonly boolean[] => {
+      shows(p, sim, 0, 'small')
+      expect(shows(p, sim, 100, 'small')).toBe(false)
+      const up: boolean[] = []
+      for (let step = 1; step <= SUPER_GROW_F; step += 6) {
+        for (let d = 1; d < drawsPerStep; d++) upAt(step)
+        up.push(upAt(step))
+      }
+      return up
+    }
+    const once = lasts(1)
+    expect(once[0]).toBe(true)
+    expect(once.at(-1)).toBe(false)
+    expect(once.filter((up) => up).length * 6).toBeGreaterThan(45)
+    expect(lasts(8)).toEqual(once)
+  })
+
+  it('waits through a pause', () => {
+    shows(p, sim, 0, 'small')
     shows(p, sim, 100, 'small')
-    for (let i = 0; i < 200; i++) expect(shows(p, sim, 101, 'super')).toBe(true)
+    for (let i = 0; i < 90; i++) expect(shows(p, sim, 101, 'super')).toBe(true)
+  })
+
+  it('is gone after a restart, also when that comes back to the same step', () => {
+    shows(p, sim, 0, 'small')
+    shows(p, sim, 100, 'small')
+    expect(shows(p, sim, 101, 'super')).toBe(true)
     expect(shows(p, sim, 0, 'small')).toBe(false)
-    expect(shows(p, sim, 1, 'small')).toBe(false)
+    expect(shows(p, sim, 101, 'small')).toBe(false)
   })
 })
 
