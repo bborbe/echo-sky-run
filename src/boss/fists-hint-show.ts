@@ -83,6 +83,12 @@ export const FISTS_HINT_ECHO_H = 18
 /** The arrow over the mark while nobody stands on it. */
 const HERE_W = 13
 const HERE_H = 9
+/** The card behind the Echo and its keys: this far past the mark's middle towards him, and this far over the Echo. */
+const CARD_IN_PX = 19
+const CARD_UP_PX = 32
+/** As wide as two keys of the usual names, and as one. */
+const CARD_WIDE_PX = 100
+const CARD_NARROW_PX = 62
 /** The top of the key over Pip's head, over his feet: clear of the timer ring of an Echo he stands on. */
 const OVER_HEAD_PX = 52
 
@@ -445,6 +451,12 @@ function putMark(sprites: MutableSprite[], n: number, spotX: number, clock: numb
   return put(sprites, n, 'fists-hint-here', spotX - HERE_W / 2, FISTS_FLOOR_Y - FISTS_FIGURE_H - HERE_H - 4 + hop, HERE_W, HERE_H)
 }
 
+/** The pale card behind the Echo and the keys beside it: over window, board and arm they are hard to make out. */
+function putCard(sprites: MutableSprite[], n: number, spotX: number, side: -1 | 1, w: number): number {
+  const x = side < 0 ? spotX + CARD_IN_PX - w : spotX - CARD_IN_PX
+  return put(sprites, n, 'fists-hint-card', x, FISTS_HINT_Y - CARD_UP_PX, w, CARD_UP_PX + 14)
+}
+
 /** True while the cap of a press on step `at` is lit. */
 function capLit(clock: number, at: number): boolean {
   return clock >= at - CAP_LEAD_F && clock < at - CAP_LEAD_F + CAP_LIT_F
@@ -474,6 +486,7 @@ export function writeHint(
   const spotX = FISTS_CENTER_X + side * FISTS_HINT_OFFSET
   const last = path.length - 1
   fistsHintBox(state, scratch)
+  n = putCard(sprites, n, spotX, side, CARD_WIDE_PX)
   n = putMark(sprites, n, spotX, reducedMotion ? 0 : hint.clock, hint.stage === 'move' && !hint.onMark && (reducedMotion || hint.clock < path.jumpAt))
   n = putDots(sprites, n, path, path.jumpAt, path.echoAt - 2)
   n = put(sprites, n, 'fists-hint', scratch.x, scratch.y, scratch.w, scratch.h)
@@ -557,6 +570,8 @@ function writeLaterHint(
   const last = path.length - 1
   const at = Math.min(last, hint.clock)
   const still = hint.stage === 'bait' && reducedMotion
+  // Not over his face while he walks past in round 3.
+  if (Math.abs(state.bossX - spotX) > FISTS_HINT_OFFSET - 8) n = putCard(sprites, n, spotX, side, CARD_NARROW_PX)
   n = putMark(sprites, n, spotX, still ? 0 : hint.clock, hint.stage === 'bait' && !hint.onMark && (still || hint.clock < path.jumpAt))
   n = putDots(sprites, n, path, path.jumpAt, path.echoAt - 2)
   n = put(sprites, n, 'fists-hint', spotX - FISTS_HINT_W / 2, FISTS_HINT_Y, FISTS_HINT_W, 4)

@@ -104,7 +104,7 @@ function ram(step: 0 | 1): Mask {
   })
   stamp(g, leg, 0, 0)
   stamp(g, SHOE, step === 0 ? 33 : 41, 87)
-  putHead(g, 'attack', 12, 40)
+  putHead(g, 'attack', 13, 40)
   stamp(g, outlined(turnedLeft(FISTS_HAT)), 8, 55)
   stamp(g, outlined(turnedLeft(FISTS_LAMP_DARK)), 0, 69)
   return mask(g)

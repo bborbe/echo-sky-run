@@ -20,6 +20,8 @@ import {
   FISTS_CAUGHT_ECHO_W,
   FISTS_CENTER_X,
   FISTS_FIST_H,
+  FISTS_FIST_REST_OFFSET,
+  FISTS_FIST_REST_Y,
   FISTS_FIST_W,
   FISTS_FLOOR_Y,
   FISTS_FIRST_ANNOUNCE_F,
@@ -233,9 +235,9 @@ function stepShow(state: FistsState, show: Show): void {
       show.rightX = glide(show.rightX, leftNear ? far : near)
       show.rightY = glide(show.rightY, FISTS_FLOOR_Y - (leftNear ? FISTS_TRAIL_FAR_UP : FISTS_TRAIL_NEAR_UP))
     } else {
-      show.leftX = glide(show.leftX, fistInRoom(state, -1))
+      show.leftX = glide(show.leftX, fistInRoom(state, -1, state.leftX))
       show.leftY = glide(show.leftY, state.leftY)
-      show.rightX = glide(show.rightX, fistInRoom(state, 1))
+      show.rightX = glide(show.rightX, fistInRoom(state, 1, state.rightX))
       show.rightY = glide(show.rightY, state.rightY)
     }
   } else {
@@ -248,11 +250,10 @@ function stepShow(state: FistsState, show: Show): void {
 }
 
 /**
- * Where a fist of round 3 is drawn: on its rule place beside him, or, with a wall there, drawn in from the
+ * Where a fist of round 3 is drawn: on its rule place `x` beside him, or, with a wall there, drawn in from the
  * wall as far as his face allows while he lies.
  */
-function fistInRoom(state: FistsState, side: -1 | 1): number {
-  const x = side < 0 ? state.leftX : state.rightX
+function fistInRoom(state: FistsState, side: -1 | 1, x: number): number {
   const face = state.stage === 'lying' ? FISTS_FIST_W + FISTS_HAT_W / 2 : 0
   if (side < 0) return Math.max(x, Math.min(FISTS_ROOM_LEFT, state.bossX - face))
   return Math.min(x, Math.max(FISTS_ROOM_RIGHT, state.bossX + face) - FISTS_FIST_W)
@@ -378,6 +379,11 @@ export function createFistsField(): FistsField {
         if (show.hitAge >= FISTS_HIT_POSE_F) show.hitAge = -1
       }
       show.keyTurn += stage.fall.key
+      // He may be hit while the fists are still on their way to the floor beside him.
+      show.leftX = glide(show.leftX, fistInRoom(state, -1, state.bossX - FISTS_FIST_REST_OFFSET - FISTS_FIST_W / 2))
+      show.leftY = glide(show.leftY, FISTS_FIST_REST_Y)
+      show.rightX = glide(show.rightX, fistInRoom(state, 1, state.bossX + FISTS_FIST_REST_OFFSET - FISTS_FIST_W / 2))
+      show.rightY = glide(show.rightY, FISTS_FIST_REST_Y)
       return show.endingFrame < FISTS_ENDING_F
     },
     hits(

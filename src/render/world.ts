@@ -2810,6 +2810,15 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-hint-card') {
+        // Pale, and the room still shows through it.
+        ctx.globalAlpha = 0.7
+        ctx.fillStyle = this.palette.cream
+        ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y), s.w - 2, s.h)
+        ctx.fillRect(Math.round(s.x), Math.round(s.y) + 1, s.w, s.h - 2)
+        ctx.globalAlpha = 1
+        continue
+      }
       if (s.name === 'fists-cap-jump') {
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
         continue
