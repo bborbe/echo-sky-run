@@ -472,7 +472,7 @@ export class TempestMachines {
     for (const post of postsOf(eel)) {
       const n = Math.min(POST_LAMPS, Math.floor((post.h - 2) / 4))
       const lit = Math.round((lamps / POST_LAMPS) * n)
-      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? T.bodyDeep : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glass, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
+      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? P.pipeDark : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glassLit, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
     }
     // It lives in the middle of its stretch, and hangs there against the current. It never leaves the water.
     const sway = phase !== 'calm' || still ? 0 : Math.floor(state.frames / 20) % EEL_FRAMES
