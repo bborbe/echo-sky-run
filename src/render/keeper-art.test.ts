@@ -10,7 +10,7 @@ import { keeperPose } from './art/keeper-poses.ts'
 
 const LOOK: KeeperLook = {
   phase: 'cage-wait', t: 0, round: 1, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, beckon: false,
-  dome: 'dark', hammer: false, hammerX: 0, hammerY: 0, ending: -1,
+  dome: 'dark', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
 }
 const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
   announce: { phase: 'push-announce', t: 5 },

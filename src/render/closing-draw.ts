@@ -28,6 +28,7 @@ import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { CathedralPainter, drawBatFlight, drawOpenLift } from './cathedral-draw.ts'
 import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
+import { KEEPER_WALL_TOP_Y } from '../boss/keeper.ts'
 import type { KeeperClockView } from '../game/sim.ts'
 import {
   bakeAir,
@@ -158,7 +159,7 @@ const DIAL_X = Array.from({ length: DIAL_BEADS }, (_, i) => Math.round(Math.sin(
 const DIAL_Y = Array.from({ length: DIAL_BEADS }, (_, i) => -Math.round(Math.cos(((i + 0.5) / DIAL_BEADS) * Math.PI * 2) * DIAL_R))
 
 /**
- * The dial round a clock switch (3-2), or the Keeper's own dial in round 3: twelve beads from the top,
+ * The dial round a clock switch (3-2): twelve beads from the top,
  * the switch's face lit while its clock runs, and at rest a slow gleam — this is a thing to touch.
  */
 export function drawClockDial(
@@ -306,7 +307,6 @@ export function drawKeeperClock(
   ctx: Ctx,
   view: View,
   k: KeeperClockView,
-  frame: FrameLookup,
   frames: number,
   still: boolean,
   palette: Palette,
@@ -320,18 +320,12 @@ export function drawKeeperClock(
   } else {
     drawClockWire(ctx, view, wire, 0, palette.echoRim, still, frames, palette)
   }
-  if (k.armed && k.left === 0) {
-    // Armed and untouched: a clock face large enough to read at normal size, pulsing brightly about
-    // once a second so it never reads as scenery.
-    drawKeeperArmedDial(ctx, k.dial.x, k.dial.y, k.dial.w, k.dial.h, frames, still, palette)
-    return
-  }
-  drawClockDial(ctx, k.dial.x, k.dial.y, k.dial.w, k.dial.h, k.left, k.total, frame, frames, still, palette)
+  drawKeeperDial(ctx, k, frames, still, palette)
 }
 
 /** Frames of one slow pulse of the armed Keeper dial: about a second. */
 export const KEEPER_DIAL_PULSE_F = 60
-/** The armed dial's drawn radius in px: twice the 16 x 16 hit box, so the clock reads at normal size. */
+/** The dial's drawn radius in px: twice the 16 x 16 hit box, so the clock reads at normal size. */
 export const KEEPER_DIAL_FACE_R = 16
 
 /** The armed dial's pulse, 0..1, one slow wave a second; a steady bright value when still (reduced motion). */
@@ -339,68 +333,104 @@ export function keeperDialGlow(frames: number, still: boolean): number {
   return still ? 0.75 : 0.5 + 0.5 * Math.sin((frames / KEEPER_DIAL_PULSE_F) * Math.PI * 2)
 }
 
-/**
- * The Keeper's dial while it waits for Pip's touch: a 32 x 32 clock face centred on the 16 x 16 hit
- * box, with a pale face, brass rim, hour ticks and two bold hands (twelve and a quarter past), and a
- * bright halo that breathes with `keeperDialGlow`. Drawing only — the hit box and the touch do not move.
- */
-function drawKeeperArmedDial(
-  ctx: Ctx,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  frames: number,
-  still: boolean,
-  palette: Palette,
-): void {
-  const cx = x + w / 2
-  const cy = y + h / 2
+/** How far the halo reaches past the dial at its widest, and how many beads stand round the face. */
+const DIAL_HALO_PX = 6
+const DIAL_PIC = 2 * (KEEPER_DIAL_FACE_R + DIAL_HALO_PX)
+const KEEPER_BEADS = 24
+
+interface KeeperDialArt {
+  readonly palette: Palette
+  readonly face: HTMLCanvasElement
+  readonly awake: HTMLCanvasElement
+  readonly halo: HTMLCanvasElement
+}
+/** The dial's three pictures, painted once: only this one room has it. */
+let keeperDialArt: KeeperDialArt | null = null
+
+/** One px of the dial, (dx, dy) from its middle: a clock with a pale face at rest, a lit one while it runs. */
+function keeperDialInk(dx: number, dy: number, awake: boolean, p: Palette): string | null {
   const R = KEEPER_DIAL_FACE_R
-  const glow = keeperDialGlow(frames, still)
-  const from = Math.floor(cy - R - 5)
-  const to = Math.ceil(cy + R + 5)
-  const left = Math.floor(cx - R - 5)
-  const right = Math.ceil(cx + R + 5)
-  for (let py = from; py <= to; py += 1) {
-    for (let px = left; px <= right; px += 1) {
-      const dx = px + 0.5 - cx
-      const dy = py + 0.5 - cy
-      const r = Math.hypot(dx, dy)
-      if (r > R) {
-        // The halo outside the dial: a ring that widens and brightens at the top of each pulse.
-        const reach = R + 1 + 3 * glow
-        if (r <= reach) {
-          ctx.globalAlpha = (0.2 + 0.5 * glow) * (1 - (r - R - 1) / Math.max(0.001, reach - R - 1 + 0.5))
-          ctx.fillStyle = palette.brassLight
-          ctx.fillRect(px, py, 1, 1)
-        }
-        continue
+  const r = Math.hypot(dx, dy)
+  if (r > R) return null
+  if (r > R - 1.2) return p.outline
+  if (r > R - 3.6) return dx + dy < -6 ? p.brassLight : dx + dy > 9 ? p.brassDark : p.brass
+  if (r > R - 4.6) return p.outline
+  if (r <= 1.8) return awake ? p.white : p.brass
+  const turns = (Math.atan2(dx, -dy) / (Math.PI * 2)) * 12
+  const quarter = ((Math.round(turns) % 3) + 3) % 3 === 0
+  if (Math.abs(turns - Math.round(turns)) < (quarter ? 0.24 : 0.16) && r > (quarter ? R - 7.6 : R - 6.4)) return p.outline
+  // Its two hands at rest, twelve and a quarter past. Awake it has one, which is drawn as it turns.
+  if (!awake && ((Math.abs(dx) < 1.2 && dy <= 0 && dy > -8) || (Math.abs(dy) < 1.2 && dx >= 0 && dx < 6.5))) return p.outline
+  if (awake) return r > R - 8 ? p.echo : p.echoRim
+  return dx + dy > 8 ? p.cloudShade : p.cream
+}
+
+function bakeKeeperDial(palette: Palette): KeeperDialArt {
+  const mid = DIAL_PIC / 2
+  const [face, awake] = [false, true].map((on) => {
+    const { canvas, ctx } = makeCanvas(DIAL_PIC, DIAL_PIC)
+    for (let y = 0; y < DIAL_PIC; y++) {
+      for (let x = 0; x < DIAL_PIC; x++) {
+        const ink = keeperDialInk(x + 0.5 - mid, y + 0.5 - mid, on, palette)
+        if (ink === null) continue
+        ctx.fillStyle = ink
+        ctx.fillRect(x, y, 1, 1)
       }
-      ctx.globalAlpha = 1
-      let ink: string
-      if (r > R - 1.4) ink = palette.outline
-      else if (r > R - 3.4) ink = dx + dy < 0 ? palette.brassLight : palette.brass
-      else if (r > R - 4.4) ink = palette.outline
-      else ink = palette.cream
-      if (r <= R - 4.4) {
-        // Hour ticks: twelve short marks, the four quarters longer.
-        const turns = (Math.atan2(dx, -dy) / (Math.PI * 2)) * 12
-        const near = Math.abs(turns - Math.round(turns))
-        const quarter = ((Math.round(turns) % 3) + 3) % 3 === 0
-        if (near < (quarter ? 0.22 : 0.16) && r > (quarter ? R - 7 : R - 6)) ink = palette.brassDark
-        // Two bold hands: the hour up to twelve, the minute right to a quarter past.
-        const hour = Math.abs(dx) < 1.5 && dy <= 1 && dy > -7
-        const minute = Math.abs(dy) < 1.5 && dx >= -1 && dx < R - 4
-        if (hour || minute) ink = palette.outline
-        const pin = Math.hypot(dx, dy) <= 1.6
-        if (pin) ink = glow > 0.5 ? palette.white : palette.brassLight
-      }
-      ctx.fillStyle = ink
-      ctx.fillRect(px, py, 1, 1)
     }
+    return canvas
+  })
+  const { canvas: halo, ctx } = makeCanvas(DIAL_PIC, DIAL_PIC)
+  const g = ctx.createRadialGradient(mid, mid, KEEPER_DIAL_FACE_R - 2, mid, mid, mid)
+  g.addColorStop(0, palette.brassLight)
+  g.addColorStop(0.4, fade(palette.brassLight, 0.6))
+  g.addColorStop(1, fade(palette.brassLight, 0))
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, DIAL_PIC, DIAL_PIC)
+  return { palette, face, awake, halo }
+}
+
+/**
+ * The Keeper's dial: a clock 32 px wide round the 16 x 16 box that Pip touches, hung from the roof. At rest it breathes
+ * with `keeperDialGlow`, so that it never passes for scenery; touched, its face is lit, its hand goes once round and
+ * the beads behind the hand go out. Drawing only: the box and the touch do not move.
+ */
+function drawKeeperDial(ctx: Ctx, k: KeeperClockView, frames: number, still: boolean, palette: Palette): void {
+  if (keeperDialArt === null || keeperDialArt.palette !== palette) keeperDialArt = bakeKeeperDial(palette)
+  const art = keeperDialArt
+  const cx = k.dial.x + k.dial.w / 2
+  const cy = k.dial.y + k.dial.h / 2
+  const x = cx - DIAL_PIC / 2
+  const y = cy - DIAL_PIC / 2
+  // The iron rod it hangs from.
+  const roof = KEEPER_WALL_TOP_Y
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(cx - 2, roof, 4, cy - 12 - roof)
+  ctx.fillStyle = palette.steel
+  ctx.fillRect(cx - 1, roof, 2, cy - 12 - roof)
+  ctx.fillStyle = palette.steelLight
+  for (let at = roof + 8; at < cy - 18; at += 12) ctx.fillRect(cx - 1, at, 2, 2)
+  const running = k.left > 0
+  if (!running) {
+    ctx.globalAlpha = k.armed ? 0.25 + 0.6 * keeperDialGlow(frames, still) : 0.15
+    ctx.drawImage(art.halo, x, y)
+    ctx.globalAlpha = 1
+    ctx.drawImage(art.face, x, y)
+    return
   }
-  ctx.globalAlpha = 1
+  ctx.drawImage(art.awake, x, y)
+  const gone = 1 - k.left / k.total
+  ctx.fillStyle = alarm(k.left) ? palette.refuse : palette.outline
+  for (let r = 1; r < 10; r++) ctx.fillRect(Math.round(cx + Math.sin(gone * Math.PI * 2) * r) - 1, Math.round(cy - Math.cos(gone * Math.PI * 2) * r) - 1, 2, 2)
+  const lit = blinkOff(k.left, still) ? 0 : Math.ceil((k.left * KEEPER_BEADS) / k.total)
+  for (let i = 0; i < KEEPER_BEADS; i++) {
+    const a = ((i + 0.5) / KEEPER_BEADS) * Math.PI * 2
+    const bx = Math.round(cx + Math.sin(a) * (KEEPER_DIAL_FACE_R + 3))
+    const by = Math.round(cy - Math.cos(a) * (KEEPER_DIAL_FACE_R + 3))
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(bx - 2, by - 2, 4, 4)
+    ctx.fillStyle = i >= KEEPER_BEADS - lit ? (alarm(k.left) ? palette.refuse : palette.echoRim) : palette.brassDark
+    ctx.fillRect(bx - 1, by - 1, 2, 2)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -974,7 +1004,7 @@ export class RoomArt {
   /** The doors' wires; false when this room keeps the plain ones. A boss's own clock (the Keeper's round 3) draws here too. */
   drawWires(ctx: Ctx, state: WorldState, still: boolean): boolean {
     if (state.keeperClock !== undefined) {
-      drawKeeperClock(ctx, this.view, state.keeperClock, this.frame, state.frames, still, this.palette)
+      drawKeeperClock(ctx, this.view, state.keeperClock, state.frames, still, this.palette)
       return true
     }
     if (this.kit.clockDoors !== true) return false

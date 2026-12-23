@@ -434,10 +434,23 @@ export interface KeeperLook {
   readonly beckon: boolean
   /** What is over the light on his back. */
   readonly dome: 'lit' | 'dark' | 'shut' | 'cracked' | 'gone'
+  /** Seconds left on the open shutter, a lamp for each, or -1 in a round that has none. */
+  readonly lamps: number
+  /** The wall he pushes: whether it stands, and its left edge. */
+  readonly wall: boolean
+  readonly wallX: number
+  /** How high the two walls of the cage stand, 0 for none; they stand 24 px either side of `hammerX`. */
+  readonly cage: number
   /** Where the hammer hangs, its middle and its upper edge, and whether it is there. */
   readonly hammer: boolean
   readonly hammerX: number
   readonly hammerY: number
+  /**
+   * Frames since the hammer began to fall on a cage that has nobody in it any more, or -1, and the left edge of the
+   * box he will stand in when it is stuck: he is on his way there before the blow lands.
+   */
+  readonly dive: number
+  readonly diveX: number
   /** Frames into the end, or -1. */
   readonly ending: number
 }

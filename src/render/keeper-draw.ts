@@ -2,20 +2,22 @@
 // pose, turns round, and, being a mole, goes from place to place under the floor. What is remembered between two
 // frames is only how far he has got, counted in the run's own frames, so a pause holds him.
 
-import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
+import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_CAGE_HALF, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_FLOOR_Y, KEEPER_HAMMER_DOWN_F, KEEPER_HAMMER_DOWN_Y, KEEPER_HAMMER_W, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_POSE_KEYS, KEEPER_RIG_H, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
-import { keeperPose, smooth } from './art/keeper-poses.ts'
+import { KEEPER_CHAIN_X, keeperPose, smooth } from './art/keeper-poses.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { fade } from './prism-scene.ts'
 import type { FixtureSprite, WorldState } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
 
-/** Down into the floor, and up out of it again somewhere else; up faster when his back is a target at once. */
+/**
+ * Down into the floor, and up out of it again somewhere else. Where his back is a target he does not come up slowly:
+ * a dome that can be hit is seen, lit and in its place, from the same frame on.
+ */
 export const KEEPER_SINK_F = 12
 export const KEEPER_RISE_F = 20
-const KEEPER_RISE_STUCK_F = 8
 /** All of him, crown included, is under the floor at this depth. */
 const DEEP = 104
 /** A leap longer than this is a way under the floor. He never walks so far in one frame. */
@@ -28,7 +30,20 @@ const LOST_F = 20
 const GLOW_R = 46
 
 /** Which of the fight's sprites are parts of him, and drawn with him. */
-const PARTS: ReadonlySet<string> = new Set(['keeper-dome-lit', 'keeper-dome-dark', 'keeper-dome-cracked', 'keeper-shutter'])
+const PARTS: ReadonlySet<string> = new Set([
+  'keeper-dome-lit', 'keeper-dome-dark', 'keeper-dome-cracked', 'keeper-shutter', 'keeper-shutter-lamp-lit', 'keeper-shutter-lamp-dark',
+])
+
+/** How high the rose light stands over floor that is about to hurt. */
+const ROSE_PX = 34
+/** The cave's roof: chains and lamps hang from here. */
+const ROOF_Y = KEEPER_WALL_TOP_Y
+/** Frames a wall takes to come down in splinters, the shutter to roll back, and the dust of a blow to settle. */
+const FALL_F = 26
+const OPEN_F = 7
+const DUST_F = 22
+/** A chain's link, and how fast it runs through his paws: once hand over hand, as he hauls. */
+const LINK = 6
 
 export class KeeperPainter {
   private readonly pose: { -readonly [K in keyof KeeperPose]: KeeperPose[K] } = { ...KEEPER_STAND }
@@ -39,9 +54,15 @@ export class KeeperPainter {
   /** Where he went down, which way he looked, and when. */
   private readonly left = { x: 0, dir: 1 as -1 | 1, at: -1000 }
   private flipAt = -1
+  /** The dome as it was last drawn: what is over it, its left and upper edge. */
+  readonly shown = { dome: 'gone' as KeeperDomeLook, x: 0, y: 0 }
+  /** What stood last frame, and when and where it came down. */
+  private readonly stood = { wall: false, wallX: 0, cage: 0, cageX: 0, shut: false, hammerY: 0 }
+  private readonly fell = { wallAt: -1000, wallX: 0, cageAt: -1000, cageX: 0, openAt: -1000, blowAt: -1000, blowX: 0 }
   private readonly inks: Uint32Array
   private sheet: { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx; readonly image: ImageData; readonly data: Uint32Array } | null = null
   private halo: HTMLCanvasElement | null = null
+  private rose: HTMLCanvasElement | null = null
 
   private readonly palette: Palette
 
@@ -57,12 +78,36 @@ export class KeeperPainter {
   /** Draw one of his sprites; false when it is not his to draw. */
   draw(ctx: Ctx, s: FixtureSprite, look: KeeperLook, state: WorldState): boolean {
     if (PARTS.has(s.name)) return true
-    if (s.name !== 'keeper-body') return false
     const still = state.juice.reducedMotion
     const clock = state.frames + Math.max(0, look.ending)
-    this.move(look, clock, still)
-    this.paint(ctx, look, clock, still)
-    return true
+    switch (s.name) {
+      case 'keeper-body':
+        this.move(look, clock, still)
+        this.paint(ctx, look, clock, still)
+        this.debris(ctx, clock)
+        return true
+      case 'keeper-hammer':
+        this.chain(ctx, look.hammerX, ROOF_Y, look.hammerY + 2, look.hammerY)
+        return false
+      case 'keeper-lamp-lit':
+      case 'keeper-lamp-dark':
+        this.hanger(ctx, s, s.name === 'keeper-lamp-lit')
+        return false
+      case 'keeper-ring':
+        this.floorLight(ctx, s, s.alpha ?? 1)
+        return false
+      case 'keeper-corner-glow':
+      case 'keeper-corner-glow-wide':
+        // It grows for as long as the claw is up, and never flickers.
+        this.floorLight(ctx, s, 0.5 + 0.5 * smooth(look.strike, 0, 70))
+        return false
+      case 'keeper-shards':
+      case 'keeper-shards-wide':
+        this.floorLight(ctx, s, 1)
+        return false
+      default:
+        return false
+    }
   }
 
   /** Bring him to this frame, one step for each frame since the last picture. */
@@ -75,15 +120,22 @@ export class KeeperPainter {
       this.dir = look.dir
       this.flipAt = -1
       this.left.at = -1000
+      this.fell.wallAt = this.fell.cageAt = this.fell.openAt = this.fell.blowAt = -1000
+      this.remember(look)
       this.clock = clock
       return
     }
     this.clock = clock
     if (steps === 0) return
+    this.watch(look, clock)
     if (Math.abs(look.bodyX - this.x) > STRIDE * steps) {
       this.left.x = this.x
       this.left.dir = this.dir
       this.left.at = clock
+      this.dir = look.dir
+      this.flipAt = -1
+    } else if (look.dome === 'lit') {
+      // A target is never drawn the wrong way round.
       this.dir = look.dir
       this.flipAt = -1
     } else if (look.dir !== this.dir) {
@@ -110,23 +162,65 @@ export class KeeperPainter {
     }
   }
 
-  private paint(ctx: Ctx, look: KeeperLook, clock: number, still: boolean): void {
-    const gone = clock - this.left.at
-    const rise = look.phase === 'stuck' ? KEEPER_RISE_STUCK_F : KEEPER_RISE_F
-    const x = Math.round(look.bodyX)
-    if (gone < KEEPER_SINK_F) {
-      this.put(ctx, this.left.x, this.left.dir, 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0)
-      this.earth(ctx, this.left.x + KEEPER_BODY_W / 2, gone)
+  /** What has come down, opened or struck since the last picture. */
+  private watch(look: KeeperLook, clock: number): void {
+    const { stood, fell } = this
+    if (stood.wall && !look.wall) {
+      fell.wallAt = clock
+      fell.wallX = stood.wallX
     }
-    const up = gone < rise ? DEEP * (1 - gone / rise) ** 1.8 : 0
-    if (look.dome === 'lit') this.light(ctx, x, clock, still, gone < rise ? gone / rise : 1)
-    this.put(ctx, x, this.dir, look.dome, up, 0)
-    if (gone < rise + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone)
+    // The walls of a cage that failed sink by themselves; one that goes at a stroke was broken.
+    if (stood.cage > KEEPER_WALL_H / 2 && look.cage === 0) {
+      fell.cageAt = clock
+      fell.cageX = stood.cageX
+    }
+    if (stood.shut && look.dome === 'lit') fell.openAt = clock
+    if (look.hammer && look.hammerY >= KEEPER_HAMMER_DOWN_Y && stood.hammerY > 0 && stood.hammerY < KEEPER_HAMMER_DOWN_Y - 6) {
+      fell.blowAt = clock
+      fell.blowX = look.hammerX
+    }
+    this.remember(look)
   }
 
-  private put(ctx: Ctx, bodyX: number, dir: -1 | 1, dome: KeeperDomeLook, sink: number, shed: number): void {
+  private remember(look: KeeperLook): void {
+    this.stood.wall = look.wall
+    this.stood.wallX = look.wallX
+    this.stood.cage = look.cage
+    this.stood.cageX = look.hammerX
+    this.stood.shut = look.dome === 'shut'
+    this.stood.hammerY = look.hammer ? look.hammerY : 0
+  }
+
+  private paint(ctx: Ctx, look: KeeperLook, clock: number, still: boolean): void {
+    const gone = clock - this.left.at
+    const x = Math.round(look.bodyX)
+    const target = look.dome === 'lit'
+    // On his way to the hammer he is under the floor when the blow falls.
+    const dive = look.dive >= 0 && !still ? look.dive / KEEPER_HAMMER_DOWN_F : 0
+    if (gone < KEEPER_SINK_F && !target) {
+      this.put(ctx, this.left.x, this.left.dir, 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0, -1, 0)
+      this.earth(ctx, this.left.x + KEEPER_BODY_W / 2, gone)
+    }
+    const up = target ? 0 : gone < KEEPER_RISE_F ? DEEP * (1 - gone / KEEPER_RISE_F) ** 1.8 : DEEP * dive
+    if (target) this.light(ctx, x, clock, still, 1)
+    if (look.phase === 'hammer-up' || (look.phase === 'interlude' && look.hammer && look.t < 150)) {
+      // The chain he hauls on comes down out of the roof beside him.
+      const at = this.dir > 0 ? x + KEEPER_CHAIN_X : x + KEEPER_BODY_W - KEEPER_CHAIN_X
+      this.chain(ctx, at, ROOF_Y, KEEPER_FLOOR_Y - 8, -look.hammerY)
+    }
+    if (look.phase === 'stuck') this.haft(ctx, look)
+    const cover = clock - this.fell.openAt < OPEN_F ? 1 - (clock - this.fell.openAt) / OPEN_F : 0
+    this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps, cover)
+    if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
+    if (dive > 0) {
+      this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
+      this.earth(ctx, look.diveX + KEEPER_BODY_W / 2, look.dive)
+    }
+  }
+
+  private put(ctx: Ctx, bodyX: number, dir: -1 | 1, dome: KeeperDomeLook, sink: number, shed: number, lamps: number, cover: number): void {
     const s = (this.sheet ??= this.makeSheet())
-    const px = drawKeeperRig(this.pose, dome, sink, shed)
+    const px = drawKeeperRig(this.pose, dome, sink, shed, lamps, cover)
     const { data } = s
     for (let y = 0; y < KEEPER_RIG_H; y++) {
       const row = y * KEEPER_RIG_W
@@ -135,6 +229,109 @@ export class KeeperPainter {
     s.ctx.putImageData(s.image, 0, 0)
     const at = dir > 0 ? bodyX - KEEPER_RIG_X : bodyX + KEEPER_BODY_W + KEEPER_RIG_X - KEEPER_RIG_W
     ctx.drawImage(s.canvas, Math.round(at), KEEPER_BODY_TOP_Y - KEEPER_RIG_Y)
+    this.shown.dome = dome
+    this.shown.x = (dir > 0 ? bodyX + KEEPER_DOME_BACK_PX : bodyX + KEEPER_BODY_W - KEEPER_DOME_BACK_PX) - KEEPER_DOME_HALF_W
+    this.shown.y = KEEPER_DOME_Y + Math.round(sink)
+  }
+
+  private fill(ctx: Ctx, ink: string, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = ink
+    ctx.fillRect(Math.round(x), Math.round(y), w, h)
+  }
+
+  /** A chain from `y0` down to `y1`. `run` is how far its links have run through. */
+  private chain(ctx: Ctx, x: number, y0: number, y1: number, run: number): void {
+    const p = this.palette
+    const mid = Math.round(x)
+    const from = y0 + (((Math.round(run) % (2 * LINK)) + 2 * LINK) % (2 * LINK)) - 2 * LINK
+    for (let y = from, i = 0; y < y1; y += LINK, i++) {
+      const top = Math.max(y, y0)
+      const low = Math.min(y + LINK + 1, y1)
+      if (low <= top) continue
+      // Links seen flat and links seen on edge, by turns.
+      const flat = i % 2 === 0
+      this.fill(ctx, p.outline, mid - (flat ? 3 : 1), top, flat ? 6 : 3, low - top)
+      this.fill(ctx, p.steelLight, mid - (flat ? 2 : 0), top, flat ? 4 : 1, Math.max(0, low - top - 1))
+      if (flat && low - top > 4) this.fill(ctx, p.outline, mid - 1, top + 2, 2, low - top - 4)
+    }
+  }
+
+  /** The hammer's haft, from the head out to his paws. */
+  private haft(ctx: Ctx, look: KeeperLook): void {
+    const p = this.palette
+    const out = this.dir > 0 ? -1 : 1
+    const from = look.hammerX + (out * KEEPER_HAMMER_W) / 2
+    const long = 26
+    const x = out > 0 ? from : from - long
+    const y = look.hammerY + 9
+    this.fill(ctx, p.outline, x, y - 1, long, 7)
+    this.fill(ctx, p.timber, x, y, long, 5)
+    this.fill(ctx, p.timberLight, x, y, long, 1)
+    this.fill(ctx, p.timberDark, x, y + 4, long, 1)
+    for (let i = 4; i < long; i += 7) this.fill(ctx, p.timberDark, x + i, y + 2, 3, 1)
+  }
+
+  /** What a hit lamp hangs from: a stub of iron in the roof. */
+  private hanger(ctx: Ctx, s: FixtureSprite, lit: boolean): void {
+    const mid = Math.round(s.x + s.w / 2)
+    if (lit) {
+      const halo = (this.halo ??= this.makeHalo())
+      ctx.globalAlpha = 0.6
+      ctx.drawImage(halo, mid - 13, s.y + 5 - 13, 26, 26)
+      ctx.globalAlpha = 1
+    }
+    this.fill(ctx, this.palette.outline, mid - 2, ROOF_Y, 4, s.y - ROOF_Y)
+    this.fill(ctx, this.palette.steelLight, mid - 1, ROOF_Y, 2, s.y - ROOF_Y)
+  }
+
+  /** Rose light standing over a stretch of floor that is about to hurt, or does. */
+  private floorLight(ctx: Ctx, s: FixtureSprite, much: number): void {
+    if (this.rose === null) {
+      const { canvas, ctx: c } = canvasOf(1, ROSE_PX)
+      const g = c.createLinearGradient(0, 0, 0, ROSE_PX)
+      g.addColorStop(0, fade(this.palette.glowRose, 0))
+      g.addColorStop(1, fade(this.palette.glowRose, 0.7))
+      c.fillStyle = g
+      c.fillRect(0, 0, 1, ROSE_PX)
+      this.rose = canvas
+    }
+    ctx.globalAlpha = much
+    ctx.drawImage(this.rose, s.x, KEEPER_FLOOR_Y - ROSE_PX, s.w, ROSE_PX)
+    ctx.globalAlpha = 1
+  }
+
+  /** Splinters of a wall that has come down, and the dust of the hammer. */
+  private debris(ctx: Ctx, clock: number): void {
+    const { fell } = this
+    this.splinters(ctx, fell.wallX, clock - fell.wallAt)
+    this.splinters(ctx, fell.cageX - KEEPER_CAGE_HALF - KEEPER_WALL_W, clock - fell.cageAt)
+    this.splinters(ctx, fell.cageX + KEEPER_CAGE_HALF, clock - fell.cageAt)
+    const f = clock - fell.blowAt
+    if (f >= DUST_F) return
+    const t = f / DUST_F
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? -1 : 1
+      const out = KEEPER_HAMMER_W / 2 + (8 + (i >> 1) * 7) * (1 - (1 - t) ** 2)
+      const size = 5 - Math.floor(t * 4)
+      ctx.globalAlpha = 0.9 * (1 - t)
+      this.fill(ctx, i % 3 === 0 ? PRISM_PAINT.stem : PRISM_PAINT.agate, fell.blowX + side * out - size / 2, KEEPER_FLOOR_Y - size - t * (4 + (i % 4) * 6), size, size)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  private splinters(ctx: Ctx, x: number, f: number): void {
+    if (f < 0 || f >= FALL_F) return
+    const p = this.palette
+    for (let i = 0; i < 24; i++) {
+      // Each piece falls from where it was in the wall, a little outward, and is gone on the floor.
+      const y0 = KEEPER_WALL_TOP_Y + ((i * 53) % KEEPER_WALL_H)
+      const y = y0 + 0.24 * f * f
+      const h = 4 + (i % 4) * 2
+      if (y + h > KEEPER_FLOOR_Y) continue
+      const px = x + ((i * 7) % 13) + (((i * 5) % 7) - 3) * 0.16 * f
+      this.fill(ctx, p.outline, px - 1, y - 1, 5, h + 2)
+      this.fill(ctx, i % 3 === 0 ? p.grassLip : i % 3 === 1 ? p.grassLit : p.earthPale, px, y, 3, h)
+    }
   }
 
   /** The light he hoards shines out of his back: slow as breath. */

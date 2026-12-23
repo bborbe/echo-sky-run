@@ -1,13 +1,12 @@
-// The Prism Keeper, rounds 1 and 2, in plain shapes: honest blocks the size of the hit boxes, so the
-// drawing and the fight cannot disagree. The body is 56 x 88 and faces RIGHT in the mask (mirrored
-// when he pushes left); the dome is 36 x 16 and sits on his low back; the wall is 16 x 128, exactly
-// its box; the shards are 48 x 16, exactly the floor they hurt over. Round 2's ring is 80 x 8 on the
-// floor (the cage's outer width, brighter where the two walls will stand); each cage wall is 16 wide
-// and exactly as high as its box at every step of the 12-frame rise; the hammer head is 48 x 24, as
-// wide as the gap between the walls; the glowing mushroom is 16 x 16 and 16 x 8 when flattened. No
-// artwork beyond that. His crystal crown sits on his head in every pose.
+// The Prism Keeper's things, as masks: the dome on his back and its shutter, the crystal wall he pushes, the walls
+// of his cage, the ring, the hammer, the shards, the lamps, and what the end needs. He himself is made of a pose
+// (`keeper-rig.ts`). Every mask is exactly as large as the box it stands for: what looks solid is solid.
+//
+// The picture language is World 3's own: cut crystal in iron is a wall (3-2, 3-4), brass belongs to a clock, rose
+// on the floor is about to hurt, and gold on his back is the place to hit.
 
 import { KEEPER_CAGE_RISE_F, keeperCageHeight } from '../../boss/keeper.ts'
+import { slabInk } from './closing.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
 
 export const KEEPER_KEYS: Keys = {
@@ -30,6 +29,16 @@ export const KEEPER_KEYS: Keys = {
   e: 'echo',
   E: 'echoRim',
   D: 'echoDeep',
+  L: 'grassLip',
+  G: 'grassLit',
+  g: 'earthPale',
+  m: 'steelMid',
+  n: 'grass',
+  N: 'earthLight',
+  q: 'roseDark',
+  u: 'violetDark',
+  h: 'cloudShade',
+  x: 'refuse',
 }
 
 function blank(w: number, h: number): string[][] {
@@ -86,24 +95,22 @@ function dome(lit: boolean): Mask {
 export const KEEPER_DOME_LIT: Mask = dome(true)
 export const KEEPER_DOME_DARK: Mask = dome(false)
 
-/** A crystal bar 16 wide and `h` tall, the same crystal as the wall. */
-function crystalBar(h: number): Mask {
-  const g = blank(16, h)
-  if (h > 0) {
-    rect(g, 0, 0, 15, h - 1, 'D')
-    rect(g, 1, 0, 14, h - 1, 'e')
-    rect(g, 4, 0, 11, h - 1, 'E')
-    rect(g, 7, 0, 8, h - 1, 'e')
-    for (let y = 6; y + 3 < h; y += 16) {
-      rect(g, 1, y, 5, y + 1, 'v')
-      rect(g, 5, y + 2, 10, y + 3, 'V')
-      rect(g, 10, y, 14, y + 1, 'v')
-    }
-  }
-  return mask(g)
+/** The slab's stone in inks: 3-2's wall is painted in the rock's own colours, which a mask cannot name. */
+const SLAB: Readonly<Record<string, string>> = {
+  outline: 'o', lip: 'L', slabLit: 'G', crust: 'V', slab: 'g', crustDark: 'n', steelPale: 'p', steelLight: 'l', steelMid: 'm', steel: 's',
 }
 
-/** The wall: 16 x 128, exactly its box, a plain crystal bar from floor to ceiling. */
+/**
+ * The upper `h` px of a wall 128 high: the cut crystal in iron that sweeps through 3-2 and 3-4, here in his hands.
+ * One that comes up out of the floor shows its head first, and shows a bright edge there.
+ */
+function crystalBar(h: number): Mask {
+  return Array.from({ length: h }, (_, y) =>
+    Array.from({ length: 16 }, (_, x) => (h < 128 && y < 3 ? (y === 0 || x === 0 || x === 15 ? 'o' : 'L') : SLAB[slabInk(x, 127 - y)] ?? 'g')).join(''),
+  )
+}
+
+/** The wall: 16 x 128, exactly its box. */
 export const KEEPER_WALL: Mask = crystalBar(128)
 
 /** The cage wall at each of the 12 rising steps: 16 wide, exactly the height of its box. */
@@ -111,111 +118,160 @@ export const KEEPER_CAGE_WALLS: readonly Mask[] = Array.from({ length: KEEPER_CA
   crystalBar(keeperCageHeight(i + 1)),
 )
 
+/**
+ * What is left of the cage once the hammer has gone through it: splinters round two broken roots, 80 x 14 on the
+ * floor. Dull, crooked, open to the sides and lower than Small Pip, with no bright edge on top: nothing here is a
+ * wall or a step.
+ */
+export const KEEPER_CAGE_BROKEN_W = 80
+export const KEEPER_CAGE_BROKEN_H = 14
+export const KEEPER_CAGE_BROKEN: Mask = (() => {
+  const g = blank(KEEPER_CAGE_BROKEN_W, KEEPER_CAGE_BROKEN_H)
+  const floor = KEEPER_CAGE_BROKEN_H - 1
+  // Each splinter: its foot's middle, how high, how wide, and how far its tip leans over.
+  const bits: readonly (readonly [number, number, number, number])[] = [
+    [3, 6, 4, -3], [12, 7, 5, 5], [7, 12, 6, 1], [19, 3, 5, 3], [27, 2, 4, -1], [36, 3, 5, 2], [45, 2, 5, -2], [54, 3, 4, -1], [61, 4, 5, -3], [68, 8, 5, -5], [73, 11, 6, 0], [77, 5, 4, 2],
+  ]
+  for (const [x, h, w, lean] of bits) {
+    for (let up = 0; up < h; up++) {
+      const t = up / h
+      const mid = x + lean * t
+      const half = (w / 2) * (1 - t)
+      for (let i = Math.round(mid - half); i <= Math.round(mid + half); i++) if (i >= 0 && i < 80) g[floor - up][i] = i < mid - 0.5 ? 'm' : i < mid + 1 ? 'g' : 'n'
+    }
+  }
+  return outlined(mask(g))
+})()
+
 /** One animation per rising step, each a single frame: the catalogue keeps one size per animation. */
 export const KEEPER_CAGE_WALL_NAMES: readonly string[] = Array.from(
   { length: KEEPER_CAGE_RISE_F },
   (_, i) => `keeper-cage-wall-${i + 1}`,
 )
 
-/** The ring on the floor, 80 x 8: the cage's outer width, brighter where the two walls will stand. */
+/** The ring on the floor, 80 x 8: the cage's outer width. Where the two walls will stand, crystal is already budding. */
 export const KEEPER_RING: Mask = (() => {
   const g = blank(80, 8)
   for (let x = 0; x < 80; x++) {
     const post = x < 16 || x >= 64
     if (post) {
-      g[0][x] = 'r'
-      g[1][x] = 'R'
-      for (let y = 2; y < 8; y++) g[y][x] = y % 2 === 0 ? 'R' : 'r'
-    } else {
-      const on = Math.floor(x / 4) % 2 === 0
-      g[0][x] = on ? 'R' : '.'
-      g[1][x] = 'R'
-      g[2][x] = on ? 'r' : 'R'
-      g[3][x] = 'R'
-      g[4][x] = on ? 'R' : 'r'
-      g[5][x] = 'R'
-      g[6][x] = 'r'
+      const bud = Math.abs(((x % 16) % 5.4) - 2.2)
+      for (let y = 0; y < 8; y++) if (y >= bud * 1.6) g[y][x] = y < bud * 1.6 + 1.2 ? 'w' : (x % 16) % 5.4 < 2.2 ? 'r' : 'R'
       g[7][x] = 'R'
+    } else {
+      // Between them a band of light with a mark every eight px, all pointing to the middle.
+      const d = x < 40 ? x - 16 : 63 - x
+      g[7][x] = 'R'
+      g[6][x] = 'r'
+      g[5][x] = 'R'
+      if (d % 8 < 4) g[4][x] = 'r'
+      if (d % 8 < 3) g[3][x] = 'R'
+      if (d % 8 > 0 && d % 8 < 2) g[2][x] = 'r'
     }
   }
   return mask(g)
 })()
 
-/** The hammer's head: 48 x 24, as wide as the gap between the cage walls. */
+/** The hammer's head: 48 x 24, as wide as the gap between the cage walls. A block of basalt bound in iron. */
 export const KEEPER_HAMMER: Mask = (() => {
   const g = blank(48, 24)
-  rect(g, 0, 0, 47, 23, 'd')
-  rect(g, 1, 1, 46, 3, 'b')
-  rect(g, 2, 2, 44, 2, 'y')
-  rect(g, 1, 4, 46, 21, 's')
-  rect(g, 3, 6, 7, 19, 'l')
-  rect(g, 1, 22, 46, 23, 'd')
-  rect(g, 14, 8, 33, 10, 'p')
-  rect(g, 14, 14, 33, 16, 'd')
+  rect(g, 0, 0, 47, 23, 'g')
+  // The stone, in facets.
+  for (let y = 3; y < 19; y++) for (let x = 7; x < 41; x++) g[y][x] = x + y < 22 ? 'G' : x - y > 26 ? 'n' : y > 13 ? 'n' : 'g'
+  for (let i = 0; i < 9; i++) g[6 + i][22 + ((i * 3) % 5 > 2 ? 1 : 0)] = 'o'
+  // Two iron hoops and a crown of teeth below.
+  for (const x of [2, 38]) {
+    rect(g, x, 1, x + 7, 20, 'm')
+    rect(g, x, 1, x + 1, 20, 'p')
+    rect(g, x + 6, 1, x + 7, 20, 's')
+    rect(g, x - 1, 1, x - 1, 20, 'o')
+    rect(g, x + 8, 1, x + 8, 20, 'o')
+    for (const y of [4, 15]) rect(g, x + 3, y, x + 4, y + 1, 'o')
+  }
+  rect(g, 1, 1, 46, 1, 'p')
+  rect(g, 1, 2, 46, 2, 'm')
+  rect(g, 0, 18, 47, 18, 'o')
+  for (let x = 1; x < 47; x++) {
+    const t = (x - 1) % 6
+    for (let y = 19; y < 23; y++) g[y][x] = y - 19 <= Math.min(t, 5 - t) + 1 ? (t < 3 ? 'p' : 's') : 'o'
+  }
+  // His mark on the stone: a claw.
+  for (const x of [27, 31, 35]) {
+    rect(g, x, 5, x, 9, 'r')
+    rect(g, x - 1, 9, x - 1, 11, 'R')
+  }
   return mask(g)
 })()
 
-/** The glowing mushroom he cages between the rounds: 16 x 16, lit and untouched. */
-export const KEEPER_MUSHROOM: Mask = (() => {
-  const g = blank(16, 16)
-  rect(g, 5, 0, 10, 1, 'r')
-  rect(g, 3, 2, 12, 3, 'R')
-  rect(g, 1, 4, 14, 8, 'R')
-  rect(g, 2, 5, 5, 7, 'r')
-  rect(g, 10, 5, 13, 7, 'V')
-  rect(g, 7, 2, 8, 4, 'w')
-  rect(g, 6, 9, 9, 15, 'c')
-  rect(g, 7, 10, 8, 13, 'w')
-  return mask(g)
-})()
+/** The glowcap he cages between the rounds: 16 x 16, lit and untouched. */
+export const KEEPER_MUSHROOM: Mask = [
+  '.....rrrrrr.....',
+  '...rrrrrrRRRR...',
+  '..rrrwwrRRRRRR..',
+  '.rrrrwwRRRrrRRq.',
+  '.rrrrrRRRRrrRRq.',
+  'rrwwrRRRRRRRRRqq',
+  'rrwwRRRwwRRRRqqq',
+  'RRRRRRRwwRRRqqqq',
+  '.qcccccccccchhq.',
+  '...qhhcchhhhq...',
+  '......cchh......',
+  '......cchh......',
+  '......cchh......',
+  '.....ccchhh.....',
+  '.....ccchhh.....',
+  '....cccchhhh....',
+]
 
-/** The flattened mushroom: 16 x 8, squashed under the hammer. */
-export const KEEPER_MUSHROOM_FLAT: Mask = (() => {
-  const g = blank(16, 8)
-  rect(g, 0, 3, 15, 5, 'R')
-  rect(g, 1, 3, 5, 4, 'r')
-  rect(g, 10, 3, 14, 4, 'V')
-  rect(g, 4, 6, 11, 7, 'c')
-  rect(g, 2, 1, 6, 2, 'R')
-  rect(g, 9, 1, 13, 2, 'R')
-  return mask(g)
-})()
+/** The glowcap under the hammer: 16 x 8, and out. */
+export const KEEPER_MUSHROOM_FLAT: Mask = [
+  '................',
+  '..R..........q..',
+  '.....rRRRRq.....',
+  '..rrrRRRRRRRqq..',
+  'rrwwrRRRqRRRRqqq',
+  'RRRRRRqqRRwwRqqq',
+  '.qcchqcchhcchqq.',
+  '..hh..chh...hh..',
+]
 
-/** A lamp for the hits, 10 x 10: amber and lit, or cold and dark. */
-export const KEEPER_LAMP_LIT: Mask = (() => {
-  const g = blank(10, 10)
-  rect(g, 3, 0, 6, 0, 'y')
-  rect(g, 1, 1, 8, 2, 'y')
-  rect(g, 0, 3, 9, 6, 'b')
-  rect(g, 1, 7, 8, 8, 'b')
-  rect(g, 3, 9, 6, 9, 'B')
-  rect(g, 2, 2, 7, 6, 'a')
-  rect(g, 3, 2, 4, 3, 'w')
-  return mask(g)
-})()
+/** A lamp for the hits, 10 x 10: a drop of light in an iron claw, or an empty one. */
+function hitLamp(lit: boolean): Mask {
+  const [edge, glass, heart, shine] = lit ? ['b', 'a', 'y', 'w'] : ['s', 'd', 'k', 'l']
+  return Array.from({ length: 10 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) => {
+      const dx = x - 4.5
+      const dy = y - 5
+      if (y < 2) return Math.abs(dx) < 3 ? (y === 0 ? 'o' : lit ? 'p' : 'l') : '.'
+      const r = Math.hypot(dx, dy * (dy > 0 ? 0.95 : 1.05))
+      if (r > 5) return '.'
+      if (r > 4) return 'o'
+      if (dx < -0.8 && dx > -2.8 && dy < -0.2 && dy > -2.4) return shine
+      return r > 3.2 ? edge : r > 2 ? glass : heart
+    }).join(''),
+  )
+}
+export const KEEPER_LAMP_LIT: Mask = hitLamp(true)
+export const KEEPER_LAMP_DARK: Mask = hitLamp(false)
 
-export const KEEPER_LAMP_DARK: Mask = (() => {
-  const g = blank(10, 10)
-  rect(g, 3, 0, 6, 0, 'l')
-  rect(g, 1, 1, 8, 2, 'l')
-  rect(g, 0, 3, 9, 6, 's')
-  rect(g, 1, 7, 8, 8, 's')
-  rect(g, 3, 9, 6, 9, 'd')
-  rect(g, 2, 2, 7, 6, 'd')
-  rect(g, 3, 3, 4, 4, 'p')
-  return mask(g)
-})()
-
-/** The shards on the corner floor: 48 x 16 in round 1, 96 x 16 in round 3's wider corner, the exact box that hurts. */
+/** The shards: 48 x 16 in round 1's corner, 96 x 16 in round 3's, crystal beside crystal over the whole box that hurts. */
 function shardsMask(w: number): Mask {
   const g = blank(w, 16)
-  for (let i = 0; i < Math.floor(w / 8); i++) {
-    const x = 2 + i * 8
-    rect(g, x + 2, 0, x + 5, 3, 'r')
-    rect(g, x + 1, 4, x + 6, 9, 'R')
-    rect(g, x, 10, x + 7, 15, 'R')
-    rect(g, x + 2, 5, x + 3, 10, 'r')
-    rect(g, x + 2, 1, x + 3, 2, 'w')
+  // The low ones behind first, then the row whose tips reach the top of the box.
+  for (const [step, from, high, half, tones] of [[8, 0, 10, 4, 'RqR'], [8, 4, 16, 3.6, 'rRq']] as const) {
+    for (let x = from; x <= w; x += step) {
+      const lean = ((x * 7) % 5) - 2
+      for (let up = 0; up < high; up++) {
+        const t = up / high
+        const mid = x + lean * 0.5 * t
+        const wide = up < high * 0.55 ? half : (half * (high - up)) / (high * 0.45)
+        for (let i = Math.ceil(mid - wide); i < mid + wide; i++) {
+          if (i < 0 || i >= w) continue
+          g[15 - up][i] = up === high - 1 ? 'w' : i < mid - wide * 0.3 ? tones[0] : i < mid + wide * 0.4 ? tones[1] : tones[2]
+        }
+      }
+      if (high === 16) for (let up = 4; up < 12; up++) if (x - 2 >= 0 && x - 2 < w) g[15 - up][x - 2] = 'w'
+    }
   }
   return mask(g)
 }
@@ -236,32 +292,26 @@ function glowMask(w: number): Mask {
 export const KEEPER_CORNER_GLOW: Mask = glowMask(48)
 export const KEEPER_CORNER_GLOW_WIDE: Mask = glowMask(96)
 
-// --- round 3 and the end, in plain shapes only (no painted art, no new sounds).
-/** The brass shutter over the dome: 36 x 16, the dome's own box, slat over slat like 3-2's door. */
-export const KEEPER_SHUTTER: Mask = (() => {
-  const g = blank(36, 16)
-  rect(g, 0, 0, 35, 15, 'b')
-  for (let y = 1; y < 15; y++) {
-    for (let x = 1; x < 35; x++) g[y][x] = y % 4 === 0 ? 'y' : y % 4 === 3 ? 'B' : 'b'
-  }
-  rect(g, 0, 0, 35, 0, 'B')
-  rect(g, 0, 15, 35, 15, 'B')
-  rect(g, 0, 0, 0, 15, 'B')
-  rect(g, 35, 0, 35, 15, 'B')
-  rect(g, 16, 0, 19, 15, 'B')
-  rect(g, 17, 1, 18, 14, 'y')
-  return mask(g)
-})()
+/** The brass shutter over the dome: 36 x 16, slats like 3-2's door, rolled over the glass and shaped like it. */
+export const KEEPER_SHUTTER: Mask = outlined(
+  KEEPER_DOME_DARK.map((row, y) =>
+    row
+      .split('')
+      .map((ch, x) => (ch === '.' ? ch : x === 17 || x === 18 ? 'B' : y % 4 === 1 ? 'y' : y % 4 === 0 ? 'B' : x > 24 ? 'B' : 'b'))
+      .join(''),
+  ),
+)
 
-/** One lamp on the shutter, 4 x 3: a lit one for each second the shutter stays open, and its dark socket. */
-export const KEEPER_SHUTTER_LAMP_LIT: Mask = ['oabb', 'ayyw', 'oBbo'] as const
-export const KEEPER_SHUTTER_LAMP_DARK: Mask = ['oBbo', 'oBbo', 'oooo'] as const
+/** One lamp under the shutter, 4 x 3: lit for each second it stays open, as on 3-2's lintel, and its dark socket. */
+export const KEEPER_SHUTTER_LAMP_LIT: Mask = ['oEEo', 'EwwE', 'oEEo']
+export const KEEPER_SHUTTER_LAMP_DARK: Mask = ['oooo', 'oddo', 'oooo']
 
 /** The dome cracked by the last hit: the dark dome with a dark crack running through it. */
 export const KEEPER_DOME_CRACKED: Mask = (() => {
   const g = blank(36, 16)
   const base = KEEPER_DOME_DARK
   for (let y = 0; y < 16; y++) for (let x = 0; x < 36; x++) g[y][x] = base[y][x]
+  // Cracked, and the light gone out of it.
   const crack: readonly [number, number][] = [
     [17, 0], [18, 1], [16, 2], [17, 3], [15, 4], [16, 5], [18, 6], [19, 7], [17, 8], [16, 9], [14, 10], [15, 11], [13, 12], [14, 13], [12, 14], [13, 15],
     [19, 4], [20, 5], [21, 6], [22, 7],

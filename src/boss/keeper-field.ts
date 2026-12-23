@@ -32,6 +32,8 @@ import {
   keeperStrike,
   keeperStrikeAnnounce,
   keeperStrikeThrow,
+  keeperStuckSide,
+  keeperPipInCage,
   resetKeeperState,
   respawnKeeper,
   startKeeperRound2,
@@ -42,10 +44,12 @@ import {
   KEEPER_BODY_TOP_Y,
   KEEPER_BODY_W,
   KEEPER_CAGE_RISE_F,
+  KEEPER_CAGE_HALF,
   KEEPER_DIAL_H,
   KEEPER_DIAL_W,
   KEEPER_DIAL_X,
   KEEPER_DIAL_Y,
+  KEEPER_DOME_BACK_PX,
   KEEPER_DOME_HALF_W,
   KEEPER_DOME_Y,
   KEEPER_ENDING_BOW_F,
@@ -75,6 +79,7 @@ import {
   KEEPER_SHARD_H,
   KEEPER_SHUTTER_LAMPS,
   KEEPER_SHUTTER_OPEN_F,
+  KEEPER_STUCK_DOME_DX,
   KEEPER_STUCK_F,
   KEEPER_WALL_H,
   KEEPER_WALL_TOP_Y,
@@ -207,6 +212,11 @@ export function keeperBodyFrame(state: KeeperState, reducedMotion = false): numb
   }
 }
 
+/** The left edge of his box once the hammer is stuck in the cage round `ringX`: the rules' own place, for the drawing. */
+export function keeperStuckBodyX(ringX: number): number {
+  return keeperStuckSide(ringX) > 0 ? ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W : ringX - KEEPER_STUCK_DOME_DX - KEEPER_DOME_BACK_PX
+}
+
 /** Build the Keeper for a level. Allocates once, at level load; the step allocates nothing. */
 export function createKeeperField(): KeeperField {
   return buildKeeper(createKeeperState(), null)
@@ -256,8 +266,10 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   // landing are noted here, because the rules only count them.
   const look: { -readonly [K in keyof KeeperLook]: KeeperLook[K] } = {
     phase: state.phase, t: 0, round: 1, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
-    over: false, beckon: false, dome: 'lit', hammer: false, hammerX: 0, hammerY: 0, ending: -1,
+    over: false, beckon: false, dome: 'lit', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
   }
+  // Whether Pip is out of a cage that closed on him: then the blow will leave the hammer stuck.
+  let escaped = false
   const noted = { phase: state.phase as string, phaseAt: state.frames, hits: state.hitsLanded, hitAt: -1, knocks: state.knocks, knockAt: -1, bumps: 0, bumpAt: -1 }
 
   /** Note what has begun since the last step: only the drawing asks. */
@@ -294,9 +306,15 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     look.beckon = keeperBeckoning(state)
     look.ending = state.phase === 'done' ? Math.max(0, state.endingFrame) : -1
     look.dome = look.ending >= 0 ? 'cracked' : keeperDomeLit(state) ? 'lit' : state.round === 3 ? 'shut' : 'dark'
+    look.lamps = state.round === 3 && look.ending < 0 ? keeperShutterLamps(state) : -1
+    look.wall = state.wallOn && state.round !== 2
+    look.wallX = state.wallX
+    look.cage = state.cageOn ? state.cageH : 0
     look.hammer = hammer
     look.hammerX = state.ringX
     look.hammerY = state.hammerY
+    look.dive = state.phase === 'hammer-down' && escaped ? state.hammerFrame : -1
+    look.diveX = keeperStuckBodyX(state.ringX)
     return look
   }
 
@@ -419,7 +437,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         n = put(pool, n, 'keeper-shutter', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
       }
       if (state.round === 3 && state.phase !== 'done') {
-        // One lamp on the shutter for each second it stays open, going out from the left.
+        // One lamp on the collar under the shutter for each second it stays open, going out from the left.
         const lit = keeperShutterLamps(state)
         for (let i = 0; i < KEEPER_SHUTTER_LAMPS; i += 1) {
           n = put(
@@ -427,7 +445,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
             n,
             i < lit ? 'keeper-shutter-lamp-lit' : 'keeper-shutter-lamp-dark',
             domeX + 4 + i * 8,
-            KEEPER_DOME_Y + 2,
+            KEEPER_DOME_Y + 17,
             KEEPER_SHUTTER_LAMP_W,
             KEEPER_SHUTTER_LAMP_H,
           )
@@ -555,6 +573,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       syncWall(state.wallGrew, prevX)
       syncCage()
       note()
+      escaped = state.cageCaught && !keeperPipInCage(state, px, py, pw, ph)
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       // The fight advances in the wall phase; nothing is left for the end of the step.

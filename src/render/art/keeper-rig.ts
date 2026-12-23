@@ -10,7 +10,7 @@
 
 import type { InkName } from './palette.ts'
 import type { Mask } from './mask.ts'
-import { KEEPER_DOME_CRACKED, KEEPER_DOME_DARK, KEEPER_DOME_LIT, KEEPER_KEYS, KEEPER_SHUTTER } from './keeper.ts'
+import { KEEPER_DOME_CRACKED, KEEPER_DOME_DARK, KEEPER_DOME_LIT, KEEPER_KEYS, KEEPER_SHUTTER, KEEPER_SHUTTER_LAMP_DARK, KEEPER_SHUTTER_LAMP_LIT } from './keeper.ts'
 
 /** The picture's size, and where his box's corner lies in it. */
 export const KEEPER_RIG_W = 116
@@ -476,9 +476,11 @@ function head(s: Sheet, p: KeeperPose, crowned: boolean, helmed: boolean): void 
 }
 
 /** The dome in the collar of his back plate, and the four basalt claws that hold it there. */
-function dome(s: Sheet, look: KeeperDomeLook, collar: boolean): void {
+function dome(s: Sheet, look: KeeperDomeLook, collar: boolean, lamps: number, cover: number): void {
   if (look !== 'gone') {
     s.stamp(look === 'lit' ? KEEPER_DOME_LIT : look === 'shut' ? KEEPER_SHUTTER : look === 'cracked' ? KEEPER_DOME_CRACKED : KEEPER_DOME_DARK, -4, 35)
+    // The shutter on its way back into his shell.
+    if (look === 'lit' && cover > 0) s.stamp(KEEPER_SHUTTER.map((row) => row.slice(0, Math.round(36 * cover))), -4, 35)
     s.done(false)
   }
   if (!collar) return
@@ -495,7 +497,12 @@ function dome(s: Sheet, look: KeeperDomeLook, collar: boolean): void {
     s.rim('grassLip', -1)
     s.done()
   }
-  for (const x of [6, 14, 22]) {
+  // Rivets in it, or the four lamps of the shutter's clock.
+  for (let i = 0; i < 4 && lamps >= 0; i++) {
+    s.stamp(i < lamps ? KEEPER_SHUTTER_LAMP_LIT : KEEPER_SHUTTER_LAMP_DARK, i * 8, 52)
+    s.done()
+  }
+  for (const x of lamps >= 0 ? [] : [6, 14, 22]) {
     s.poly('steelPale', x - 1, 53, x + 1, 53, x + 1, 55, x - 1, 55)
     s.done(false)
   }
@@ -573,9 +580,10 @@ const sheet = new Sheet()
 
 /**
  * Him in pose `p`, as ink indices on a `KEEPER_RIG_W` x `KEEPER_RIG_H` sheet that is written over by the next call.
- * `sink` is how far he is in the floor; `shed` how many pieces of the armour are off.
+ * `sink` is how far he is in the floor; `shed` how many pieces of the armour are off; `lamps` how many of the shutter's
+ * four are lit, -1 without a shutter; `cover` how much of a lit dome the opening shutter still hides.
  */
-export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0, shed = 0): Uint8Array {
+export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0, shed = 0, lamps = -1, cover = 0): Uint8Array {
   const s = sheet
   s.clear()
   s.straight()
@@ -587,7 +595,7 @@ export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0,
   foot(s, 40 + p.f2, p.u2, false)
   torso(s, p, shed)
   foot(s, 12 + p.f1, p.u1, true)
-  dome(s, domeLook, shed < 5)
+  dome(s, domeLook, shed < 5, lamps, cover)
   head(s, p, shed < 2, shed < 4)
   arm(s, 38 + l * 0.8, 50 + d * 0.8, p.ax, p.ay, true)
   if (shed < 1) shoulder(s, 38 + l * 0.8, 49 + d * 0.8)
