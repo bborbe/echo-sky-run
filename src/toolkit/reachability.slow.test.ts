@@ -17,6 +17,8 @@ import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { OLD_LEVEL_1_2_CEILING, OLD_LEVEL_1_2_LEDGE, OLD_LEVEL_1_2_SPEC } from '../levels/fixtures/old-level1-2.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
+import { flagRules } from '../levels/level-rules.ts'
+import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { replay, solve, stateKey, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
@@ -127,14 +129,23 @@ describe('Echo necessity', () => {
   it('records the old 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
     const result = solve({ rows: OLD_LEVEL_1_1_ROWS, target: GOAL, echo: false, strip: true, caps: SMALL_CAP, rules: {} })
     expect(result.verdict).toBe('inconclusive')
-    expect(result.cap).toBe('states')
-    expect(result.reason).toContain('states cap')
+    // The old 1-1's flag can be passed at another height and a later death lifts Pip back to it, so
+    // the cap named is the death (or the state cap when the search stops before reaching that death).
+    expect(['states', 'deaths']).toContain(result.cap)
+    expect(result.reason).toMatch(/states cap|death/)
   })
 })
 
 describe('the three-valued contract', () => {
   it('reports a walled-off goal as unreachable, by exhausting the space', () => {
     const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
+    expect(result.verdict).toBe('unreachable')
+    expect(result.stats.engine).toBe('exact')
+    expect(result.reason).toContain('exhausted')
+  })
+
+  it('reports the same walled-off goal unreachable with the warp rule on: a warp cannot cross a wall', () => {
+    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: { warp: true } })
     expect(result.verdict).toBe('unreachable')
     expect(result.stats.engine).toBe('exact')
     expect(result.reason).toContain('exhausted')
@@ -150,7 +161,9 @@ describe('the three-valued contract', () => {
       rules: LEVEL_1_1_SPEC.rules,
     })
     expect(result.verdict).toBe('inconclusive')
-    expect(result.cap).toBe('states')
+    // Same old 1-1: the search meets a death that lifts Pip to the flag, so the cap is `deaths`.
+    expect(['states', 'deaths']).toContain(result.cap)
+    expect(result.reason).toMatch(/states cap|death/)
     expect(result.frames).toBeNull()
     expect(result.inputs).toBeNull()
   })
@@ -212,5 +225,27 @@ describe('held-out: the verdict follows the geometry', () => {
 
     const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP, rules: {} })
     expect(after.verdict).not.toBe('reachable')
+  })
+})
+
+describe('the warp on a level that needs it', () => {
+  it('test-mirror-slime needs its warp: reachable with the room’s rules, capped without them', () => {
+    const rules = flagRules(SLIME_META)
+    const withWarp = solve({ rows: SLIME_ROWS, target: GOAL, echo: true, strip: false, rules })
+    expect(withWarp.verdict).toBe('reachable')
+    const sim = createSim(parseLevel(SLIME_ROWS), undefined, rules)
+    let warps = 0
+    for (const input of withWarp.inputs ?? []) {
+      const fired = sim.warpFired
+      stepSim(sim, input)
+      if (sim.warpFired && !fired && !sim.warpRefused) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBeGreaterThan(0)
+
+    const without = solve({ rows: SLIME_ROWS, target: GOAL, echo: true, strip: false, caps: { maxStates: 150 }, rules: {} })
+    expect(without.verdict).toBe('inconclusive')
+    expect(['states', 'deaths']).toContain(without.cap)
+    expect(without.reason).toMatch(/states cap|death/)
   })
 })

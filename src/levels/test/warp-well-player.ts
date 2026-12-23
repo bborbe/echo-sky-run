@@ -1,7 +1,7 @@
 // A player for the room `test-warp-well`, for its tests: it reads only where Pip is, so it can take over
 // from anywhere. With `warp` it leaves a ghost in the chamber and holds the Echo key once it has the coin;
 // without, it never touches the Echo and climbs the chimney. It never sprints.
-import { WARP_HOLD_F } from '../../echo/echo.ts'
+import { EchoHold } from '../../echo/echo.ts'
 import type { SimInput, SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { CELLS, FLOOR_ROW, holeOf } from './test-warp-well.level.ts'
@@ -19,7 +19,8 @@ export class WellPlayer {
   private readonly tapF: number
   private airF = 0
   private grabbedF = 0
-  private held = 0
+  private readonly echoHold = new EchoHold()
+  private echoWasDown = false
   private jumpLeft = 0
   private lastX = 0
   private stillF = 0
@@ -81,11 +82,12 @@ export class WellPlayer {
     if (pressed) this.jumpLeft = 28
     else if (p.grounded && this.jumpLeft < 26) this.jumpLeft = 0
     else this.jumpLeft -= 1
-    const echoPressed = echo && this.held === 0
-    this.held = echo ? this.held + 1 : 0
+    const echoPressed = echo && !this.echoWasDown
+    this.echoWasDown = echo
+    const echoHeldF = this.echoHold.frames(echo, echoPressed, sim.frames)
     return {
       left: dir < 0, right: dir > 0, jump: this.jumpLeft > 0, jumpPressed: pressed, sprint: false,
-      echoPressed, echoHeldF: Math.min(this.held, WARP_HOLD_F + 1),
+      echoPressed, echoHeldF,
     }
   }
 }

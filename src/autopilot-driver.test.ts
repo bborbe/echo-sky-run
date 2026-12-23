@@ -11,7 +11,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { createAutopilotDriver } from './autopilot-driver.ts'
+import { WARP_HOLD_F } from './echo/echo.ts'
 import { createSim, stepSim } from './game/sim.ts'
+import { parseLevel } from './physics/tilemap.ts'
 import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from './levels/fixtures/old-level1-1.ts'
 import { TILE } from './physics/constants.ts'
 import { autopilotDecision } from './toolkit/autopilot.ts'
@@ -98,7 +100,7 @@ describe('the autopilot driver', () => {
 
     // On a fresh sim the real decision says "walk right, do not jump". A driver replaying a baked
     // array would keep saying that; one that asks the decision follows the stub.
-    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: true, echoPressed: true, echoReason: 'spot', echoUsed: true })
+    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: true, echoPressed: true, echoHeld: true, echoReason: 'spot', echoUsed: true })
     const input = driver.input(sim)
 
     expect(input.jumpPressed).toBe(true)
@@ -109,7 +111,7 @@ describe('the autopilot driver', () => {
   it('starts a new run with the Echo unplaced', () => {
     const sim = createSim(profileMap(LEVEL_1_1))
     const driver = createAutopilotDriver(LEVEL_1_1.echoAtX)
-    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: false, echoPressed: true, echoReason: 'spot', echoUsed: true })
+    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: false, echoPressed: true, echoHeld: true, echoReason: 'spot', echoUsed: true })
     driver.input(sim)
     expect(driver.echoPlaced).toBe(true)
 
@@ -124,5 +126,69 @@ describe('the autopilot driver', () => {
     const source = readFileSync(new URL('./autopilot-driver.ts', import.meta.url), 'utf8')
 
     expect(source).not.toMatch(/LEVEL_1_1/)
+  })
+})
+
+/** A wall to jump at (the Echo is placed mid-air), a floor, a spawn and a goal. */
+const WARP_ROWS: readonly string[] = [
+  '########################',
+  '#......................#',
+  '#......................#',
+  '#......................#',
+  '#.....#................#',
+  '#S....#.............F..#',
+  '########################',
+]
+
+describe('the autopilot driver holds the Echo key on a warp level', () => {
+  it('warps back to the Echo it left at the place spot when the run reaches the hold spot', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    const driver = createAutopilotDriver({ place: 4 * TILE, holdAtX: [10 * TILE] })
+    let warps = 0
+    let heldMax = 0
+    for (let frame = 0; frame < 600 && !sim.goalReached && sim.deaths === 0; frame++) {
+      const before = sim.field.echoes.length
+      const input = driver.input(sim)
+      heldMax = Math.max(heldMax, input.echoHeldF ?? 0)
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+    expect(heldMax).toBe(WARP_HOLD_F)
+    // A warp level carries the count on every frame, zero while the key is up.
+    expect(driver.input(sim).echoHeldF).toBe(0)
+  })
+
+  it('releases a placing press before the hold when the hold spot is already reached', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    const driver = createAutopilotDriver({ place: 64, holdAtX: [64] })
+    const presses: number[] = []
+    const held: number[] = []
+    let warps = 0
+    for (let frame = 0; frame < 600 && !sim.goalReached && sim.deaths === 0; frame++) {
+      const before = sim.field.echoes.length
+      const input = driver.input(sim)
+      if (input.echoPressed) presses.push(frame)
+      held.push(input.echoHeldF ?? 0)
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+    // Two presses: the placement and the hold, with a release frame between them.
+    expect(presses.length).toBe(2)
+    expect(held.slice(presses[0]!, presses[1]!).some((h) => h === 0)).toBe(true)
+    expect(held.slice(presses[1]!, presses[1]! + WARP_HOLD_F)).toEqual(Array.from({ length: WARP_HOLD_F }, (_, i) => i + 1))
+  })
+
+  it('carries no echoHeldF on a level without the warp', () => {
+    const sim = createSim(parseLevel(LEVEL_1_1.rows), undefined, {})
+    const driver = createAutopilotDriver(LEVEL_1_1.echoAtX)
+    for (let frame = 0; frame < 60 && !sim.goalReached && sim.deaths === 0; frame++) {
+      const input = driver.input(sim)
+      expect('echoHeldF' in input).toBe(false)
+      stepSim(sim, input)
+    }
   })
 })

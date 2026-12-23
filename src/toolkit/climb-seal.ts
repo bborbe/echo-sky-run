@@ -1,262 +1,140 @@
 /**
- * A static proof that a target cannot be reached without an Echo, when the barrier is HEIGHT rather
- * than a door.
+ * The static proofs' shared flood, and the no-Echo proof for a target that is too HIGH to reach.
  *
- * `proveDoorSealed` answers one geometry: a target walled off behind an Echo door. This answers the
- * other one: a target above a climb the engine cannot make without the Echo's mid-air platform.
+ * A proof does not model what Pip can do: it assumes he can do more. If the target stays out of reach
+ * even for this Pip, the real one cannot get there either, and no detail of the engine has to be
+ * right for that. This Pip moves on tile cells: any distance sideways, any fall, and `CLIMB_TILES` up
+ * from the last floor (more than the best real jump). Every door cell is floor, a windmill's or a
+ * piston's surroundings can be climbed freely, and every checkpoint whose column he touches is claimed
+ * — at any height, or, for an at-height flag, near the band the game claims it in. A death puts him
+ * there, and the flood goes on from it.
  *
- * ## The invariant
- *
- * Without an Echo, Pip can only move between places he can STAND — "footholds": a solid or one-way
- * tile with open space above. Every hop starts on one foothold and ends on another, and the engine
- * bounds both dimensions of that hop:
- *
- *   - the RISE it can gain is bounded by the strongest jump the engine can produce. That is measured
- *     here, not copied: `measureHop` drives `stepPlayer` on a flat map and records the peak, so a
- *     retuned jump moves the bound with it instead of silently outrunning a hard-coded number.
- *   - the HORIZONTAL distance it covers depends on the rise it must make: a jump that climbs more
- *     carries less far. `reachAt` reads that curve from the same measurement rather than assuming
- *     one flat reach, which is what keeps a tall step from being treated as a wide one.
- *
- * The set of footholds reachable from the spawn without an Echo is therefore the closure of one
- * relation: `A → B` when B is higher than A by at most the measured rise AND within the measured
- * horizontal reach for that rise, or when B is at or below A (a drop is always available).
- *
- * ## Why the closure is an OVER-approximation
- *
- * The relation ignores everything that makes a real hop harder: ceilings, walls, trajectory
- * clearance, the runway needed to reach sprint speed (it assumes full sprint at every takeoff), and
- * the exact landing point (it treats the whole foothold tile as reachable). It admits more hops than
- * the engine does, never fewer. That is the direction soundness needs: if a target is outside the
- * closure, no Echo-free input sequence reaches it.
- *
- * ## When it refuses
- *
- * A prop (windmill, piston) or a mount (Nimbus) is a lift this closure does not model. If the closure
- * reaches a foothold inside one of those devices' influence, the device might carry Pip past the
- * barrier, so the proof cannot rule the target out — it returns null and the search's `inconclusive`
- * stands. It also returns null whenever the target is inside the closure, and when the map has no
- * spawn. It never proves `reachable`; that stays the search's job.
+ * "Assumes too much" only holds for things the model knows. So a proof is given only when every tile
+ * and every rule of the level is on the short lists below; anything else — an enemy, a new device, the
+ * warp, a well, cargo, a boss — means no proof, and the search's `inconclusive` stands.
  */
 
-import { STOMP_BOUNCE } from '../game/enemies.ts'
-import { COYOTE_F, METER_MAX, PLAYER_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
-import { createPlayer, stepPlayer } from '../physics/player.ts'
-import {
-  findPistonSpawns,
-  findTile,
-  findTiles,
-  findWindmillSpawns,
-  GOAL,
-  isOneWay,
-  isRigging,
-  isSolid,
-  NIMBUS,
-  parseLevel,
-  SPAWN,
-  tileAt,
-  type TileMap,
-} from '../physics/tilemap.ts'
+import type { SimRules } from '../game/sim.ts'
+import { SUPER_H, TILE } from '../physics/constants.ts'
+import { findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
-/** A wide, flat floor for measuring one hop: one empty row above one solid row. */
-const FLAT_COLS = 400
-/** The frames a measured hop may take before the measurement gives up. */
-const MEASURE_FRAMES = 600
+/** Cells Pip climbs from a floor. The best real jump lifts his feet under 5.4 (`climb-seal.test.ts`). */
+export const CLIMB_TILES = 6
 
-/**
- * How far around a prop or mount a reachable foothold makes the proof refuse, in tiles. The windmill
- * reaches four tiles and a piston extends three; twelve leaves room for the boarding hop on top of
- * that, so the refusal is never the thing that makes the proof wrong.
- */
-const DEVICE_INFLUENCE_TILES = 12
+/** Terrain, flags, signs, switches, doors, coins, belts, wind, windmills and pistons. */
+const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
+/** Rules that only change the Echo, which these proofs never use. */
+const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey'])
 
-/** One frame of a measured hop: how far it has risen, and how far it has travelled sideways. */
-interface HopSample {
-  readonly rise: number
-  readonly dx: number
+/** True when the flood is known to cover everything in this level, with `also` the caller's own tiles. */
+export function covered(map: TileMap, rules: SimRules, also = ''): boolean {
+  if (Object.entries(rules).some(([rule, value]) => Boolean(value) && !COVERED_RULES.has(rule))) return false
+  return map.tiles.every((row) => [...row].every((ch) => COVERED_TILES.has(ch) || also.includes(ch)))
 }
 
-interface Hop {
-  /** The peak rise this hop reaches, in px. */
-  readonly maxRisePx: number
-  readonly samples: readonly HopSample[]
-}
-
-/** Drive one hop through the real `stepPlayer` and record its whole arc. */
-function measureHop(vx: number, vy: number, holdJump: boolean): Hop {
-  const map = parseLevel(['.'.repeat(FLAT_COLS), '#'.repeat(FLAT_COLS)])
-  const player = createPlayer(TILE, TILE - PLAYER_H)
-  player.vx = vx
-  player.meter = METER_MAX
-  player.vy = vy
-  player.grounded = vy === 0
-  const startX = player.x
-  const startY = player.y
-
-  let maxRisePx = 0
-  const samples: HopSample[] = []
-  for (let frame = 0; frame < MEASURE_FRAMES; frame++) {
-    stepPlayer(player, { left: false, right: true, jump: holdJump, jumpPressed: frame === 0, sprint: true }, map)
-    const rise = startY - player.y
-    if (rise > maxRisePx) maxRisePx = rise
-    samples.push({ rise, dx: player.x - startX })
-    if (frame > 0 && player.grounded) break
-  }
-  return { maxRisePx, samples }
-}
-
-interface Bounds {
-  /** The strongest Echo-free rise the engine can produce, in px. */
-  readonly maxRisePx: number
-  /** Every hop measured: the sprint jump, and a stomp bounce (weaker, kept for completeness). */
-  readonly hops: readonly Hop[]
-}
-
-let cachedBounds: Bounds | null = null
-
-function bounds(): Bounds {
-  if (cachedBounds === null) {
-    const hops = [measureHop(SPRINT_MAX, 0, true), measureHop(SPRINT_MAX, -STOMP_BOUNCE, false)]
-    const maxRisePx = Math.max(...hops.map((hop) => hop.maxRisePx))
-    cachedBounds = { maxRisePx, hops }
-  }
-  return cachedBounds
-}
-
-/** The farthest sideways a hop carries while still at least `risePx` up; -1 when it cannot get there. */
-function reachAt(hopList: readonly Hop[], risePx: number): number {
-  let best = -1
-  for (const hop of hopList) {
-    for (const sample of hop.samples) if (sample.rise >= risePx - 1e-9) best = Math.max(best, sample.dx)
-  }
-  return best
-}
-
-/** The farthest sideways any measured hop carries, at any rise. */
-function maxReach(hopList: readonly Hop[]): number {
-  let best = 0
-  for (const hop of hopList) for (const sample of hop.samples) best = Math.max(best, sample.dx)
-  return best
-}
-
-interface Foothold {
+export interface Cell {
   readonly col: number
   readonly row: number
 }
 
-/** Every cell Pip could stand on: a solid or one-way tile with open space above it. */
-function footholds(map: TileMap): Foothold[] {
-  const out: Foothold[] = []
-  for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      const ch = tileAt(map, col, row)
-      if (!isSolid(ch) && !isOneWay(ch)) continue
-      if (isSolid(tileAt(map, col, row - 1))) continue
-      out.push({ col, row })
-    }
+export const cellKey = (col: number, row: number): string => `${col},${row}`
+
+/** The cells a box covers. */
+export function cellsOf(box: { x: number; y: number; w: number; h: number }): Cell[] {
+  const cells: Cell[] = []
+  for (let row = Math.floor(box.y / TILE); row <= Math.floor((box.y + box.h - 1e-9) / TILE); row++) {
+    for (let col = Math.floor(box.x / TILE); col <= Math.floor((box.x + box.w - 1e-9) / TILE); col++) cells.push({ col, row })
   }
-  return out
+  return cells
 }
 
 /**
- * The footholds reachable from the spawn without an Echo.
- *
- * `coyotePx` widens the horizontal reach by the frames of coyote time at sprint speed: the engine lets
- * Pip jump a few frames after leaving a ledge, which shifts the arc sideways without raising it.
+ * The cells that touch the target: the goal flag three tiles tall, as it is drawn, and one row under
+ * every target, because a grown Pip's head is a cell above the one his feet are counted in. None for a
+ * target wholly inside solid tiles: nobody gets in there, so "sealed" would say nothing about the Echo.
  */
-function closure(map: TileMap, start: Foothold, hopList: readonly Hop[], coyotePx: number): Map<string, Foothold> {
-  const all = footholds(map)
-  const reached = new Map<string, Foothold>()
-  const queue: Foothold[] = []
-  const push = (f: Foothold): void => {
-    const key = `${f.col},${f.row}`
-    if (reached.has(key)) return
-    reached.set(key, f)
-    queue.push(f)
-  }
-  push(start)
-
-  while (queue.length > 0) {
-    const from = queue.pop() as Foothold
-    for (const to of all) {
-      const key = `${to.col},${to.row}`
-      if (reached.has(key)) continue
-      const rise = from.row - to.row
-      if (rise <= 0) {
-        // A drop: always available, and sideways drift while falling only helps.
-        push(to)
-        continue
-      }
-      const reach = reachAt(hopList, rise * TILE)
-      if (reach < 0) continue
-      if (Math.abs(from.col - to.col) * TILE <= reach + coyotePx) push(to)
-    }
-  }
-  return reached
+export function targetCells(map: TileMap, target: ReachTarget): Cell[] {
+  const goal = findTile(map, GOAL)
+  if (target.kind === 'goal' && goal === null) return []
+  const box = target.kind === 'goal' ? { x: goal!.x, y: goal!.y - 2 * TILE, w: TILE, h: 3 * TILE } : target
+  if (cellsOf(box).every((cell) => isSolid(tileAt(map, cell.col, cell.row)))) return []
+  return cellsOf({ x: box.x, y: box.y, w: box.w, h: box.h + TILE })
 }
 
-/** True when any reachable foothold sits inside a prop's or mount's influence. */
-function deviceInReach(map: TileMap, reached: Map<string, Foothold>): boolean {
-  const devices = [
-    ...findWindmillSpawns(map).map((p) => ({ x: p.x, y: p.y })),
-    ...findPistonSpawns(map).map((p) => ({ x: p.x, y: p.y })),
-    ...findTiles(map, NIMBUS).map((p) => ({ x: p.x, y: p.y })),
-  ]
-  for (const device of devices) {
-    const col = Math.floor(device.x / TILE)
-    const row = Math.floor(device.y / TILE)
-    for (const f of reached.values()) {
-      if (Math.abs(f.col - col) <= DEVICE_INFLUENCE_TILES && Math.abs(f.row - row) <= DEVICE_INFLUENCE_TILES) {
-        return true
+/** Cells around a windmill or a piston, which the flood climbs freely. */
+function deviceCells(map: TileMap): Set<string> {
+  const free = new Set<string>()
+  const around = (ch: string, side: number, up: number, down: number): void => {
+    for (const at of findTiles(map, ch)) {
+      for (let row = at.y / TILE - up; row <= at.y / TILE + down; row++) {
+        for (let col = at.x / TILE - side; col <= at.x / TILE + side; col++) free.add(cellKey(col, row))
       }
     }
   }
-  return false
-}
-
-interface Box {
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-}
-
-function targetBox(map: TileMap, target: ReachTarget): Box | null {
-  if (target.kind === 'goal') {
-    const goal = findTile(map, GOAL)
-    return goal === null ? null : { x: goal.x, y: goal.y, w: TILE, h: TILE }
-  }
-  return { x: target.x, y: target.y, w: target.w, h: target.h }
+  // A tread circles 4 tiles out from the hub; a piston's head stands at most 5 rows over its tile.
+  around('m', 6, 4, 4)
+  for (const piston of 'pPqQ') around(piston, 2, 5, 0)
+  return free
 }
 
 /**
- * Could a player standing on `f` touch `box`, either directly or with one Echo-free hop?
- *
- * Deliberately generous: the vertical window is the full measured rise above his head, and the
- * horizontal window is the full measured reach either side. Generosity here only makes the proof
- * refuse more often; it can never make it prove a reachable target unreachable.
+ * Every cell the generous Pip can be in, from the spawn and from every checkpoint he can claim.
+ * `climb` is `Infinity` for no gravity at all; `shut` are door cells he cannot pass. The map is taken
+ * one column wider on each side and one row higher; below it is death.
  */
-function touches(f: Foothold, box: Box, maxRisePx: number, reachPx: number): boolean {
-  const fx = f.col * TILE
-  const fy = f.row * TILE
-  const tallest = Math.max(PLAYER_H, SUPER_H)
-  if (fx + PLAYER_H < box.x - reachPx) return false
-  if (fx > box.x + box.w + reachPx) return false
-  // The box's underside must not be higher than his head plus one hop.
-  if (box.y + box.h < fy - tallest - maxRisePx) return false
-  // Nor may the box sit so far below the foothold that he could never drop into it.
-  if (box.y > fy + maxRisePx) return false
-  return true
+export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = new Set()): Set<string> {
+  const doors = new Set<string>()
+  for (const ch of 'Dd') {
+    for (const at of findTiles(map, ch)) {
+      for (const cell of cellsOf({ x: at.x, y: at.y - 2 * TILE, w: TILE, h: 3 * TILE })) doors.add(cellKey(cell.col, cell.row))
+    }
+  }
+  const free = deviceCells(map)
+  const floor = (col: number, row: number): boolean => {
+    const below = tileAt(map, col, row + 1)
+    return isSolid(below) || isOneWay(below) || doors.has(cellKey(col, row + 1)) || free.has(cellKey(col, row))
+  }
+  /** The most climb left that each reached cell has been entered with. */
+  const best = new Map<string, number>()
+  const stack: (Cell & { left: number })[] = []
+  const enter = (col: number, row: number, left: number): void => {
+    if (col < -1 || col > map.cols || row < -1 || row >= map.rows) return
+    const key = cellKey(col, row)
+    if (shut.has(key) || isSolid(tileAt(map, col, row))) return
+    const now = floor(col, row) ? climb : left
+    if (now <= (best.get(key) ?? -1)) return
+    best.set(key, now)
+    stack.push({ col, row, left: now })
+  }
+  const start = (at: { x: number; y: number }): void => enter(at.x / TILE, at.y / TILE, climb)
+
+  const spawn = findTile(map, SPAWN)
+  if (spawn !== null) start(spawn)
+  const unclaimed = new Set(findCheckpoints(map))
+  while (stack.length > 0) {
+    const { col, row, left } = stack.pop() as Cell & { left: number }
+    enter(col - 1, row, left)
+    enter(col + 1, row, left)
+    // A falling Pip cannot rise again; with no gravity (`Infinity`) there is no falling.
+    enter(col, row + 1, climb === Infinity ? climb : 0)
+    if (left > 0) enter(col, row - 1, left - 1)
+    for (const flag of unclaimed) {
+      if (flag.x / TILE !== col) continue
+      // An at-height flag claims with the feet in (ceiling, flag floor] (`claimsCheckpoint`); the band
+      // is taken wider by a grown Pip and one tile each way.
+      const slack = SUPER_H + TILE
+      if (flag.atHeight && ((row + 1) * TILE <= flag.ceiling - slack || row * TILE >= flag.y + TILE + slack)) continue
+      unclaimed.delete(flag)
+      start(flag)
+    }
+  }
+  return new Set(best.keys())
 }
 
 export interface ClimbSealProof {
-  /** The highest row (smallest number) the Echo-free climb reaches. */
+  /** The highest row (smallest number) the generous Pip reaches. */
   readonly barrierRow: number
-  /** The strongest Echo-free hop measured, in px. */
-  readonly maxRisePx: number
-  /** How many footholds the climb reached. */
-  readonly footholdsReached: number
   readonly reason: string
 }
 
@@ -264,39 +142,16 @@ export interface ClimbSealProof {
  * Prove that `target` cannot be reached without the Echo, or return null when the proof does not
  * apply. It only ever proves `unreachable`; it never claims `reachable`.
  */
-export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealProof | null {
-  // The closure counts only footholds and jump hops; a net lets Pip climb past the barrier, so a
-  // map with any rigging is outside what this proof can stand behind.
-  for (const row of map.tiles) if ([...row].some((ch) => isRigging(ch))) return null
-  const spawn = findTile(map, SPAWN)
-  if (spawn === null) return null
-  const start: Foothold = { col: Math.floor(spawn.x / TILE), row: Math.floor(spawn.y / TILE) + 1 }
-
-  const { maxRisePx, hops } = bounds()
-  const coyotePx = COYOTE_F * SPRINT_MAX
-  const reached = closure(map, start, hops, coyotePx)
-  if (deviceInReach(map, reached)) return null
-
-  const box = targetBox(map, target)
-  if (box === null) return null
-
-  const reachPx = maxReach(hops) + coyotePx
-  for (const f of reached.values()) {
-    if (touches(f, box, maxRisePx, reachPx)) return null
-  }
-
-  let barrierRow = map.rows
-  for (const f of reached.values()) if (f.row < barrierRow) barrierRow = f.row
-
-  const targetRow = Math.floor(box.y / TILE)
+export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRules): ClimbSealProof | null {
+  const cells = targetCells(map, target)
+  if (!covered(map, rules) || findTile(map, SPAWN) === null || cells.length === 0) return null
+  const reached = flood(map, CLIMB_TILES)
+  if (cells.some((cell) => reached.has(cellKey(cell.col, cell.row)))) return null
+  const barrierRow = Math.min(...[...reached].map((key) => Number(key.split(',')[1])))
   return {
     barrierRow,
-    maxRisePx,
-    footholdsReached: reached.size,
     reason:
-      `static proof: without an Echo the climb from the spawn closes at row ${barrierRow}, and the target ` +
-      `at row ${targetRow} is above it — the strongest Echo-free hop gains ${maxRisePx.toFixed(1)} px ` +
-      `(measured through stepPlayer), and no chain of such hops from the ${reached.size} reachable ` +
-      'footholds spans the gap',
+      `static proof: without an Echo a Pip who drifts any distance and climbs ${CLIMB_TILES} tiles from every floor, ` +
+      `with every checkpoint he can touch claimed, gets no higher than row ${barrierRow} and never to the target`,
   }
 }
