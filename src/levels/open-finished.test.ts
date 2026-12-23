@@ -14,7 +14,7 @@ function boot(stored: unknown) {
 describe('a finished level opens what stands behind it today, on load', () => {
   it('opens 2-3 on a save that finished 2-2 before 2-3 existed, and nothing further', () => {
     const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2'], bestTimes: { '2-1': 60, '2-2': 70 }, baronDefeated: true })
-    expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '3-1', '4-1', '2-3'])
+    expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '4-1', '2-3'])
   })
 
   it('opens 2-4 on a save that finished 2-3 before 2-4 existed', () => {
@@ -59,10 +59,17 @@ describe('a finished level opens what stands behind it today, on load', () => {
     ['a time on the old fight', { bestTimes: { '1-B': 90 } }],
     ['a time on the fight of today', { bestTimes: { [timesKey('1-B')]: 90 } }],
     ['the skip', { skipped: ['1-B'] }],
-  ])('World 2, World 3 and World 4 open only behind the Baron: %s', (_name, won) => {
+  ])('World 2 and World 4 open only behind the Baron: %s', (_name, won) => {
     const before = { version: 5, bestSeconds: null, unlockedLevels: WORLD1, bestTimes: { '1-4': 50 } }
     expect(boot(before).unlockedLevels).toEqual(WORLD1)
-    expect(boot({ ...before, ...won }).unlockedLevels).toEqual([...WORLD1, '2-1', '3-1', '4-1'])
+    expect(boot({ ...before, ...won }).unlockedLevels).toEqual([...WORLD1, '2-1', '4-1'])
+  })
+
+  it('World 3 opens behind the Ferrier, also when he was beaten before his berth was rebuilt', () => {
+    for (const key of ['2-B', timesKey('2-B')]) {
+      const save = boot({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], bestTimes: { [key]: 90 } })
+      expect(save.unlockedLevels).toEqual(['1-1', '2-B', '3-1'])
+    }
   })
 
   it.each([
