@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.44.1
 
 - fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
 
