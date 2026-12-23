@@ -2199,7 +2199,7 @@ export class WorldPainter {
     this.drawCargo(ctx, camY, state, true)
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
@@ -3625,7 +3625,7 @@ export class WorldPainter {
           this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
           continue
         }
-        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK)) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue

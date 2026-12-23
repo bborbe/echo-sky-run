@@ -5,6 +5,7 @@
 // wheel turns with it, and the box beside the wheel counts down to the turn and shows the way it blows next.
 
 import { FAN_CLOCK, fanCycleAt, fanDirection, fanTravel, type FanClock } from '../game/forces.ts'
+import type { OxPaint } from '../boss/ox.ts'
 import type { FanSignal, TempestKit } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { FAN_LEFT, FAN_RIGHT, UPDRAFT, WIND_LEFT, WIND_RIGHT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
@@ -133,7 +134,7 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
  * One cell of moving air. False when the tile is none, and the caller draws it as every plain room does; the other
  * forces are machines and are drawn before this pass (`tempest-machines.ts`). Air above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
  */
-export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number, fanClock: FanClock = FAN_CLOCK): boolean {
+export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint): boolean {
   const draught = ch === WIND_LEFT || ch === WIND_RIGHT
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT && !draught) return false
   if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
@@ -152,6 +153,18 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
     return true
   }
   const dir = ch === FAN_RIGHT ? 1 : -1
+  if (paint !== undefined) {
+    // The Stormwright's room: the streaks ease with the ox's own drawn travel, so a jump of his
+    // clock never makes them jump — they slow down, stop and start the other way.
+    const { now } = fanSays(frames, dir, fanClock)
+    haze(ctx, cell, now === 0 ? 0.5 : 1)
+    const row = Math.floor(cell.floor / TILE)
+    const travel = paint.travel + paint.way * 8
+    AIR_LANES.forEach((lane, i) =>
+      drawStreak(ctx, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, paint.way, paint.strength, paint.turning ? TURN_INK : AIR_INK),
+    )
+    return true
+  }
   const { now, way, turning } = fanLook(frames, dir, fanClock)
   haze(ctx, cell, now === 0 ? 0.5 : 1)
   const row = Math.floor(cell.floor / TILE)
@@ -227,7 +240,7 @@ export class TempestArt {
   }
 
   /** All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced motion. */
-  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK): void {
+  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint): void {
     const frames = still ? 0 : clock
     const seen = (x: number, reach: number): boolean => x + reach >= camX && x - reach <= camX + viewW
     this.drawLight(ctx, map, seen, frames)
@@ -254,7 +267,9 @@ export class TempestArt {
       const x = Math.round(w.col * TILE)
       if (!seen(x, w.reach)) continue
       const art = this.wheelArt(w.reach)
-      const step = Math.floor(still ? 0 : wheelTravel(clock, startOf(w), fanClock) * 0.9)
+      // A room with its own drawn travel (the Stormwright's) turns its wheels by that, so a jump of
+      // the clock never snaps them round.
+      const step = Math.floor(still ? 0 : (paint !== undefined ? paint.travel : wheelTravel(clock, startOf(w), fanClock)) * 0.9)
       ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
     }
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still, fanClock)

@@ -37,9 +37,11 @@ export const IDLE: SimInput = { left: false, right: false, jump: false, jumpPres
 export const OX_SPAWN_X = 176 + PLAYER_W / 2
 
 /** A fresh sim in the room, at a start place and a moment of the ox's clock. */
-export function oxSim(options: { x?: number; h?: number; clock?: number; keepSpawn?: boolean } = {}): SimState {
+export function oxSim(options: { x?: number; h?: number; clock?: number; keepSpawn?: boolean; round?: 1 | 2 | 3 } = {}): SimState {
   const rules = simRulesFor('test-stormwright')
   const sim = createSim(OX_MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, rules)
+  // A later round, as `?phase=` starts it (the field's `setPhase`).
+  if (options.round !== undefined && options.round > 1) oxField(sim).setPhase?.(options.round - 1)
   // The room exactly as the game builds it: the spawn on the grate, the clock at 0.
   if (options.keepSpawn === true) return sim
   const clock = options.clock ?? 0
@@ -85,6 +87,8 @@ export interface OxPlayOptions {
   readonly record?: SimInput[]
   /** Start from the room exactly as the game builds it (the spawn, the clock at 0), with no setup. */
   readonly keepSpawn?: boolean
+  /** The round to start in (1 when absent). */
+  readonly round?: 1 | 2 | 3
 }
 
 export interface OxPlayResult {
@@ -94,6 +98,8 @@ export interface OxPlayResult {
   readonly frames: number
   readonly tries: number
   readonly stuck: boolean
+  /** The frame the winning hit landed, -1 when the round was not won. */
+  readonly winFrame: number
   readonly waits: readonly number[]
 }
 
@@ -115,11 +121,13 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   const mode = options.mode ?? 'normal'
   const limit = options.limit ?? 3600
   const rnd = options.rnd ?? seeded(4242)
-  const sim = oxSim({ x: options.x, h: options.h, clock: options.clock, keepSpawn: options.keepSpawn })
+  const round = options.round ?? 1
+  const sim = oxSim({ x: options.x, h: options.h, clock: options.clock, keepSpawn: options.keepSpawn, round })
   const state = oxField(sim).state
   let t = 0
   let tries = 0
   let stuck = false
+  let winFrame = -1
   const waits: number[] = []
   const mid = (): number => sim.player.x + PLAYER_W / 2
   const feet = (): number => sim.player.y + sim.player.h
@@ -128,6 +136,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     stepSim(sim, input)
     options.record?.push(input)
     t += 1
+    if (winFrame < 0 && state.hits >= OX_HITS_TO_WIN) winFrame = t
   }
   const toward = (x: number): Partial<SimInput> => {
     const d = x - mid()
@@ -169,7 +178,14 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       const there = Math.abs(mid() - home) < 6 && sim.player.grounded
       const want = side < 0 ? 0 : side === 0 ? -1 : 1
       const tt = state.frames % OX_HALF_F
-      const sign = want === 0 ? tt >= OX_BLOW_F - OX_LEVER_F : oxLastWind(state.frames) === -want && tt >= OX_BLOW_F - OX_LEVER_F
+      // Round 3: any moment of the wind's own way works — cast while it blows the other way and he
+      // turns it. Rounds 1 and 2: wait for the lever to start swinging to the side he wants.
+      const sign =
+        want === 0
+          ? round === 3 || tt >= OX_BLOW_F - OX_LEVER_F
+          : round === 3
+            ? oxLastWind(state.frames) === -want
+            : oxLastWind(state.frames) === -want && tt >= OX_BLOW_F - OX_LEVER_F
       // The bad-side player's first cast goes into the wrong wind: it blows away from the side he aims at.
       const wrong = wrongCast && (target === 0 ? oxWind(state.frames) === 1 : oxWind(state.frames) === -1)
       const now = wrong ? true : sign
@@ -202,7 +218,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     }
     for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
   }
-  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, waits }
+  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, winFrame, waits }
 }
 
 // --- Random keys: a search, not a proof ------------------------------------------------------------

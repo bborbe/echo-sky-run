@@ -90,6 +90,36 @@ describe('the scripted player in the real room', () => {
   }, 120000)
 })
 
+describe('round 3: the duel, start with the wrong wind', () => {
+  it('wins round 3 in 64 of 64 runs at each height and reaction: four places, eight clock moments, two cast heights, small and big', () => {
+    // Recorded 2026-12-24, 64 runs per row (the winning hit's frame):
+    //   h14 react 36 f (0.6 s): won 64, first try 64, hit frames min 581 med 620 max 655, tries 2..2, waits 24..183
+    //   h14 react 60 f (1.0 s): won 64, first try 53, hit frames min 663 med 694 max 1375, tries 2..4, waits 49..188
+    //   h26 react 36 f:          won 64, first try 64, hit frames min 581 med 620 max 655, tries 2..2, waits 24..183
+    //   h26 react 60 f:          won 64, first try 53, hit frames min 663 med 693 max 1067, tries 2..3, waits 49..188
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        let won = 0
+        let n = 0
+        let stuck = 0
+        for (const x of PLACES) {
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, round: 3, rnd: seeded(4242 + n) })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+            }
+          }
+        }
+        expect(n).toBe(64)
+        expect(won, `h${h} react ${react}`).toBe(64)
+        expect(stuck, `h${h} react ${react}`).toBe(0)
+      }
+    }
+  }, 120000)
+})
+
 describe('random keys: a search, not a proof', () => {
   it('without an Echo: 1,500 runs of 15 s, no hit, never above 93 px', () => {
     // Recorded 2026-12-23, seed 4242: one hit 0, round won 0, highest feet 93 px.

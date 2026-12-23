@@ -114,8 +114,13 @@ export const OX_BUMP_VY = -2
 
 export type OxBumpReason = 'shut' | 'dark'
 
+/** 1: the wind, 2: the floor, 3: the duel. */
+export type OxRound = 1 | 2 | 3
+
 export interface OxState {
-  /** Hits landed in the fight: 0, 1, then 2 to win. */
+  /** The round under way. */
+  round: OxRound
+  /** Hits landed in this round: 0, 1, then 2 to win it. */
   hits: number
   /** Each generator still lit: a hit makes its side dark for the round. */
   lit: [boolean, boolean]
@@ -127,17 +132,35 @@ export interface OxState {
   hitAge: number
   /** Frames since the last clang, -1 when there has been none. */
   clangAge: number
+  /** How fast the drawn streaks go, -1..1 px a frame: it eases towards the rule's wind. */
+  paintSpeed: number
+  /** How far the drawn streaks have travelled, px. */
+  paintTravel: number
 }
 
 export function createOxState(): OxState {
-  return { hits: 0, lit: [true, true], clangs: 0, lastBump: null, frames: 0, hitAge: -1, clangAge: -1 }
+  return {
+    round: 1,
+    hits: 0,
+    lit: [true, true],
+    clangs: 0,
+    lastBump: null,
+    frames: 0,
+    hitAge: -1,
+    clangAge: -1,
+    paintSpeed: 0,
+    paintTravel: 0,
+  }
 }
 
 export function oxDefeated(s: OxState): boolean {
   return s.hits >= OX_HITS_TO_WIN
 }
 
-/** One frame of his clock and of the pose timers. */
+/** The streaks' drawn speed changes by at most this much a frame: they slow to a stop, then start the other way. */
+export const OX_PAINT_RAMP = 0.1
+
+/** One frame of his clock, the pose timers and the drawn streaks. */
 export function advanceOx(s: OxState): void {
   s.frames = (s.frames + 1) % OX_CYCLE_F
   if (s.hitAge >= 0) {
@@ -148,6 +171,43 @@ export function advanceOx(s: OxState): void {
     s.clangAge += 1
     if (s.clangAge >= OX_HIT_POSE_F) s.clangAge = -1
   }
+  // The drawn streaks ease towards the rule's wind and never jump, even when the clock does: they
+  // slow down, stop and start the other way. The way they point follows the rule's wind.
+  const target = oxWind(s.frames)
+  const delta = Math.max(-OX_PAINT_RAMP, Math.min(OX_PAINT_RAMP, target - s.paintSpeed))
+  s.paintSpeed += delta
+  s.paintTravel += s.paintSpeed
+}
+
+/**
+ * Round 3: the ox answers a cast. When Pip leaves an Echo while the wind blows, he stares, snorts,
+ * hauls the lever: the blow stops at once, 30 f of still, then the wind blows the OTHER way than it
+ * did last. A cast in the still time is not noticed — he is already turning, and the still ends with
+ * the other wind. Returns true when he turned the clock (the caller moves the fan clock's offset to
+ * match the new frame).
+ */
+export function oxCastTurn(s: OxState): boolean {
+  if (s.round !== 3) return false
+  const w = oxWind(s.frames)
+  if (w === 0) return false
+  // The last frame before the 30 f still that precedes the other wind: 119 before the left wind
+  // (starts at 150), 269 before the right wind (starts at 300 = 0).
+  s.frames = w === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1
+  return true
+}
+
+/** Start a round from its beginning: both generators lit, the clock at wind right, the streaks still. */
+export function oxStartRound(s: OxState, round: OxRound): void {
+  s.round = round
+  s.hits = 0
+  s.lit[0] = true
+  s.lit[1] = true
+  s.frames = 0
+  s.hitAge = -1
+  s.clangAge = -1
+  s.lastBump = null
+  s.paintSpeed = 0
+  s.paintTravel = 0
 }
 
 /**
@@ -209,15 +269,32 @@ export function respawnOx(s: OxState): void {
   s.hitAge = -1
   s.clangAge = -1
   s.lastBump = null
+  s.paintSpeed = 0
+  s.paintTravel = 0
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
 
+/** The drawn wind of the fans' air in his room: what the streaks point, where they are and how strong they read. */
+export interface OxPaint {
+  /** Where the streaks are along their way, px: smooth even when the clock jumps. */
+  readonly travel: number
+  /** The way they point: the wind's way, the way they are still drifting, or the way it blows next. */
+  readonly way: 1 | -1
+  /** 1 while the wind blows; dimmed while they slow and stop; bright again as they turn to the next wind. */
+  readonly strength: number
+  /** True once they have stopped and already point the way the air goes next. */
+  readonly turning: boolean
+}
+
 /** Everything the plain-shape drawing of the ox reads, as of this frame. */
 export interface OxView {
+  readonly round: OxRound
   /** Frames into his clock, 0 to `OX_CYCLE_F`. */
   readonly frames: number
   readonly hits: number
+  /** The drawn streaks of the fans' air. */
+  readonly paint: OxPaint
   /** The lamps lit in the floor under the grate: one per hit so far. */
   readonly lamps: number
   readonly lit: readonly [boolean, boolean]
@@ -239,6 +316,16 @@ export interface OxView {
   readonly defeated: boolean
 }
 
+/** The drawn streaks of the fans' air on this state: smooth, whatever the clock did. */
+export function oxPaint(s: OxState): OxPaint {
+  const wind = oxWind(s.frames)
+  const moving = Math.abs(s.paintSpeed) > 0.02
+  const way: 1 | -1 = moving ? (s.paintSpeed > 0 ? 1 : -1) : wind !== 0 ? wind : (-oxLastWind(s.frames) as 1 | -1)
+  const stopped = wind === 0 && Math.abs(s.paintSpeed) <= 0.02
+  const strength = wind !== 0 ? 1 : stopped ? 0.95 : 0.9
+  return { travel: s.paintTravel, way, strength, turning: stopped }
+}
+
 /** The view of the fight at this frame. */
 export function oxView(s: OxState): OxView {
   // A side that has been hit this round is dark: its lid stays down, with no glow and no arrow,
@@ -246,7 +333,9 @@ export function oxView(s: OxState): OxView {
   const open: [boolean, boolean] = [s.lit[0] && oxLidOpen(s.frames, 0), s.lit[1] && oxLidOpen(s.frames, 1)]
   const glow: [boolean, boolean] = [s.lit[0] && oxLidGlow(s.frames, 0), s.lit[1] && oxLidGlow(s.frames, 1)]
   return {
+    round: s.round,
     frames: s.frames,
+    paint: oxPaint(s),
     hits: s.hits,
     lamps: Math.min(s.hits, OX_LAMPS),
     lit: [s.lit[0], s.lit[1]],

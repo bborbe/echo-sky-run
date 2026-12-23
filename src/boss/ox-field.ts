@@ -7,7 +7,7 @@
 // death puts the offset where the round's clock starts at 0 again (wind right); the sim's own frame
 // count is never reset.
 
-import type { BossBump, BossHook, BossStatus } from '../game/sim.ts'
+import type { BossBump, BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
 import type { FanClock } from '../game/forces.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -24,10 +24,13 @@ import {
   OX_ROOF,
   OX_STILL_F,
   oxBump,
+  oxCastTurn,
   oxDefeated,
+  oxStartRound,
   oxStrike,
   oxView,
   respawnOx,
+  type OxRound,
   type OxState,
 } from './ox.ts'
 
@@ -58,13 +61,39 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   let feetBefore = Number.NaN
   const push = { vx: 0, vy: 0 }
   const roof: Box = { x: OX_ROOF.x, y: OX_ROOF.y, w: OX_ROOF.w, h: OX_ROOF.h }
+  /** The Echoes alive last step, so a new one — a cast — is told from an old one that expired. */
+  const seenEchoes: BossEcho[] = []
+  let seenCount = 0
 
   return {
     state,
     fanClock: clock,
     sealsGoal: true,
-    step(): void {
+    step(echoes: readonly BossEcho[]): void {
       advanceOx(state)
+      // Round 3: the ox answers a cast. A new Echo while the wind blows turns it, through the same
+      // clock the rule and the picture read: the offset moves to the new frame.
+      let fresh = false
+      if (echoes.length > 0) {
+        const newest = echoes[echoes.length - 1]
+        fresh = true
+        for (let i = 0; i < seenCount; i++) if (seenEchoes[i] === newest) fresh = false
+      }
+      seenCount = 0
+      for (let i = 0; i < echoes.length; i++) seenEchoes[seenCount++] = echoes[i]
+      if (fresh && state.round === 3) {
+        const before = state.frames
+        if (oxCastTurn(state)) clock.offset = wrap(clock.offset + state.frames - before)
+      }
+    },
+    setPhase(index: number): void {
+      const round: OxRound = index >= 2 ? 3 : index === 1 ? 2 : 1
+      clock.offset = wrap(clock.offset - state.frames)
+      oxStartRound(state, round)
+      state.clangs = 0
+      seenCount = 0
+      feetBefore = Number.NaN
+      feetNow = Number.NaN
     },
     hits(px: number, py: number, _pw: number, ph: number): boolean {
       feetBefore = feetNow
@@ -87,6 +116,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       // The clock starts the round over at 0 (wind right) without touching the sim's own frame count.
       clock.offset = wrap(clock.offset - state.frames)
       respawnOx(state)
+      seenCount = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
@@ -98,13 +128,13 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     key(): string {
       const s = state
-      return [s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, clock.offset].join(':')
+      return [s.round, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, clock.offset].join(':')
     },
     status(): BossStatus {
       const hit = state.hitAge === 0
       const clang = state.clangAge === 0
       return {
-        phase: Math.min(state.hits, OX_HITS_TO_WIN),
+        phase: state.round - 1,
         hp: OX_HITS_TO_WIN - state.hits,
         telegraph: null,
         frames: state.frames,

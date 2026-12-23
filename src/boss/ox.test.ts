@@ -22,7 +22,10 @@ import {
   OX_MIDDLE_X,
   OX_ROOF,
   OX_STILL_F,
+  advanceOx,
   createOxState,
+  oxCastTurn,
+  oxLastWind,
   oxLever,
   oxLidCoasting,
   oxBump,
@@ -504,4 +507,143 @@ describe('a death with one hit already earned', () => {
     expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
   })
 
+})
+
+describe('round 3: the duel, start with the wrong wind', () => {
+  it('a cast while the wind blows turns it through the clock: 30 f still, then the other way — on every frame of his clock', () => {
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const s = createOxState()
+      s.round = 3
+      s.frames = f
+      const last = oxLastWind(f)
+      const blew = oxWind(f) !== 0
+      const turned = oxCastTurn(s)
+      expect(turned, `frame ${f}`).toBe(blew)
+      if (blew) expect(s.frames, `frame ${f}`).toBe(oxWind(f) === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1)
+      else expect(s.frames, `frame ${f}`).toBe(f)
+      // The frames after the cast: the wind is still, then it blows the other way than it did last.
+      const winds: number[] = []
+      for (let i = 0; i < 80; i++) {
+        advanceOx(s)
+        winds.push(oxWind(s.frames))
+      }
+      const firstBlow = winds.findIndex((w) => w !== 0)
+      expect(firstBlow, `frame ${f}`).toBeGreaterThanOrEqual(0)
+      expect(winds[firstBlow], `frame ${f}`).toBe(-last)
+      for (let i = 0; i < firstBlow; i++) expect(winds[i], `frame ${f} i${i}`).toBe(0)
+      // A cast into the wind costs 30 f of still; a cast in the still time is not noticed: the
+      // natural turn comes with the other wind anyway.
+      if (blew) expect(firstBlow, `frame ${f}`).toBe(30)
+      else expect(firstBlow, `frame ${f}`).toBe(OX_HALF_F - (f % OX_HALF_F) - 1)
+    }
+  })
+
+  it('a second cast while he is still turning changes nothing; once the new wind blows, the next cast turns it again', () => {
+    const s = createOxState()
+    s.round = 3
+    s.frames = 10
+    expect(oxCastTurn(s)).toBe(true)
+    expect(s.frames).toBe(119)
+    for (let i = 0; i < 11; i++) advanceOx(s)
+    expect(s.frames).toBe(130)
+    expect(oxCastTurn(s)).toBe(false)
+    expect(s.frames).toBe(130)
+    while (s.frames !== 150) advanceOx(s)
+    expect(oxWind(s.frames)).toBe(-1)
+    expect(oxCastTurn(s)).toBe(true)
+    expect(s.frames).toBe(269)
+    for (let i = 0; i < 31; i++) advanceOx(s)
+    expect(s.frames).toBe(0)
+    expect(oxWind(s.frames)).toBe(1)
+  })
+
+  it('in the real room a cast turns the wind through his clock; the drawn streaks slow down, stop and start the other way', () => {
+    const sim = oxSim({ x: 176, h: 14, clock: 0, round: 3 })
+    const boss = oxField(sim)
+    const state = boss.state
+    const step = (inp: Partial<SimInput> = {}): void => {
+      stepSim(sim, { ...IDLE, ...inp })
+    }
+    while (state.frames < 30) step()
+    expect(boss.status().ox?.wind).toBe(1)
+    const offsetBefore = boss.fanClock?.offset ?? 0
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
+    step({ echoPressed: true })
+    expect(sim.field.echoes.length).toBeGreaterThan(0)
+    expect(boss.fanClock?.offset).not.toBe(offsetBefore)
+    expect(state.frames).toBe(119)
+    const speeds: number[] = []
+    const ways: number[] = []
+    const winds: number[] = []
+    let prev = boss.status().ox!.paint.travel
+    for (let i = 0; i < 130; i++) {
+      step()
+      const ox = boss.status().ox!
+      speeds.push(ox.paint.travel - prev)
+      prev = ox.paint.travel
+      ways.push(ox.paint.way)
+      winds.push(ox.wind ?? 0)
+    }
+    // The rule: 30 f still, then the left wind.
+    expect(winds.slice(0, 30).every((w) => w === 0)).toBe(true)
+    expect(winds.slice(30, 60).every((w) => w === -1)).toBe(true)
+    // The drawn streaks never jump: at most 1 px a frame, slowing to a stop, then the other way.
+    for (const d of speeds) expect(Math.abs(d)).toBeLessThanOrEqual(1 + 1e-9)
+    const firstStop = speeds.findIndex((d) => Math.abs(d) < 0.02)
+    expect(firstStop).toBeGreaterThan(0)
+    expect(speeds.slice(0, firstStop).every((d) => d > 0)).toBe(true)
+    expect(speeds[firstStop - 1]).toBeLessThan(speeds[0])
+    const firstBack = speeds.findIndex((d) => d < -0.02)
+    expect(firstBack).toBeGreaterThan(firstStop)
+    expect(speeds[firstBack]).toBeGreaterThan(-1 - 1e-9)
+    expect(ways[0]).toBe(1)
+    expect(ways[firstBack]).toBe(-1)
+  })
+
+  it('after a hit the fans run on his clock until the next cast', () => {
+    const sim = oxSim({ x: 234, h: 14, clock: 200, round: 3 })
+    const boss = oxField(sim)
+    const state = boss.state
+    let t = 0
+    const step = (inp: Partial<SimInput> = {}): void => {
+      stepSim(sim, { ...IDLE, ...inp })
+      t += 1
+    }
+    const mid = (): number => sim.player.x + PLAYER_W / 2
+    const feet = (): number => sim.player.y + sim.player.h
+    const toward = (x: number): Partial<SimInput> => {
+      const d = x - mid()
+      const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09)
+      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+    }
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    step({ echoPressed: true })
+    for (let i = 0; i < 20 && !sim.player.onPlatform; i++) step()
+    expect(sim.player.onPlatform).toBe(true)
+    for (let i = 0; i < 240; i++) {
+      if (Math.abs(OX_GEN_X[1] - mid()) < 40 && feet() < 97 && oxLidOpen(state.frames, 1)) {
+        for (let k = 0; k < 70; k++) {
+          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[1]) })
+          if (state.hits > 0) break
+          if (k > 5 && sim.player.grounded) break
+        }
+        break
+      }
+      step()
+      if (!sim.player.onPlatform) break
+    }
+    expect(state.hits).toBe(1)
+    expect(state.lit).toEqual([true, false])
+    expect(t).toBeGreaterThan(0)
+    // No further cast: the wind runs on his own clock (120/30/120/30), the offset unmoved.
+    const offset = boss.fanClock?.offset ?? 0
+    let frames = state.frames
+    for (let i = 0; i < 200; i++) {
+      step()
+      frames = (frames + 1) % OX_CYCLE_F
+      expect(state.frames).toBe(frames)
+      expect(boss.status().ox?.wind, `frame ${i}`).toBe(oxWind(frames))
+      expect(boss.fanClock?.offset).toBe(offset)
+    }
+  })
 })
