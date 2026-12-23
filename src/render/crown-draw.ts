@@ -26,15 +26,64 @@ export const BODY = 0.7
 export const BLINK = { edge: 0.85, platform: 0.8, body: 0.25 } as const
 
 const REACH = RIM.length
+/** Far beyond any squared distance in a grid, and small enough that adding a square keeps it exact. */
+const FAR = 1e9
+
+/** The 1D squared distance transform of `f` into `d`: `d[q]` is the least `(q - p)² + f[p]`. */
+function distance1d(f: Float64Array, n: number, d: Float64Array, v: Int32Array, z: Float64Array): void {
+  let k = 0
+  v[0] = 0
+  z[0] = -Infinity
+  z[1] = Infinity
+  for (let q = 1; q < n; q++) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
+    while (s <= z[k]) {
+      k--
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
+    }
+    k++
+    v[k] = q
+    z[k] = s
+    z[k + 1] = Infinity
+  }
+  k = 0
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++
+    const dx = q - v[k]
+    d[q] = dx * dx + f[v[k]]
+  }
+}
 
 /** The rim round any shape: strengths by pixel, `null` where there is none. The grid is `grow` px larger on every side. */
 export function rimAround(shape: readonly (readonly boolean[])[], grow = REACH): readonly (readonly (number | null)[])[] {
-  const at = (x: number, y: number): boolean => shape[y - grow]?.[x - grow] === true
-  return Array.from({ length: shape.length + grow * 2 }, (_, y) =>
-    Array.from({ length: shape[0].length + grow * 2 }, (_, x) => {
-      let near = Infinity
-      for (let j = -REACH; j <= REACH; j++) for (let i = -REACH; i <= REACH; i++) if (at(x + i, y + j)) near = Math.min(near, Math.hypot(i, j))
-      return RIM[Math.max(0, Math.round(near) - 1)] ?? null
+  const h = shape.length + grow * 2
+  const w = shape[0].length + grow * 2
+  // The exact squared distance to the nearest shape pixel, row by row and then column by column.
+  const sq = new Float64Array(w * h)
+  for (let y = 0; y < h; y++) {
+    const row = shape[y - grow]
+    for (let x = 0; x < w; x++) sq[y * w + x] = row?.[x - grow] === true ? 0 : FAR
+  }
+  const n = Math.max(w, h)
+  const line = new Float64Array(n)
+  const out = new Float64Array(n)
+  const v = new Int32Array(n)
+  const z = new Float64Array(n + 1)
+  for (let y = 0; y < h; y++) {
+    const from = y * w
+    line.set(sq.subarray(from, from + w))
+    distance1d(line, w, out, v, z)
+    sq.set(out.subarray(0, w), from)
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) line[y] = sq[y * w + x]
+    distance1d(line, h, out, v, z)
+    for (let y = 0; y < h; y++) sq[y * w + x] = out[y]
+  }
+  return Array.from({ length: h }, (_, y) =>
+    Array.from({ length: w }, (_, x) => {
+      const d = sq[y * w + x]
+      return d >= FAR / 2 ? null : (RIM[Math.max(0, Math.round(Math.sqrt(d)) - 1)] ?? null)
     }),
   )
 }

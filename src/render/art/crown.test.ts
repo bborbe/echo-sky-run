@@ -7,7 +7,7 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { FLOOR, PLACES } from '../../levels/test/test-crown.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { BLINK, RIM, rimOf } from '../crown-draw.ts'
+import { BLINK, RIM, rimAround, rimOf } from '../crown-draw.ts'
 import { PALACE_FRONTS, PALACE_W } from '../crown-palace.ts'
 import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
@@ -16,9 +16,10 @@ import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
 import { WorldPainter, bakeSprites, kitGrid, type WorldState } from '../world.ts'
 import { CROWN_INKS } from './crown-machines.ts'
 import { BOARD_H, BRACKET_H, isCrown, isCrownDecorIndex, pitsOf } from './crown.ts'
-import { ECHO_PLATFORM, ghostMask } from './fx.ts'
+import { ECHO_PLATFORM, RING_SIZE, ghostMask } from './fx.ts'
+import { flipMask, type Mask } from './mask.ts'
 import { CROWN_PAINT, CROWN_TERRAIN, CROWN_THEME, INK, paletteFor } from './palette.ts'
-import { PIP_SMALL } from './pip.ts'
+import { PIP_SMALL, PIP_SUPER } from './pip.ts'
 
 const ID = 'test-crown'
 function kit(): CrownKit {
@@ -60,6 +61,59 @@ describe('the Echo before the evening sky', () => {
     expect(rows[RIM.length - 1][Math.floor(middle)]).toBeGreaterThanOrEqual(RIM[1])
     for (const row of [rows[0], rows[rows.length - 1]]) for (const alpha of row) expect(alpha ?? 0).toBeLessThanOrEqual(RIM[RIM.length - 1])
     for (let i = 1; i < RIM.length; i++) expect(RIM[i]).toBeLessThan(RIM[i - 1])
+  })
+})
+
+describe('the rim is stamped as it was searched', () => {
+  // The reference is the first rim, which searched a 19 × 19 window round every pixel. The rim is now stamped from the
+  // distance to the shape, and must give the same pixel for every pose, side and frame.
+  const before = (shape: readonly (readonly boolean[])[], grow = 9): readonly (readonly (number | null)[])[] => {
+    const at = (x: number, y: number): boolean => shape[y - grow]?.[x - grow] === true
+    return Array.from({ length: shape.length + grow * 2 }, (_, y) =>
+      Array.from({ length: shape[0].length + grow * 2 }, (_, x) => {
+        let near = Infinity
+        for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) if (at(x + i, y + j)) near = Math.min(near, Math.hypot(i, j))
+        return RIM[Math.max(0, Math.round(near) - 1)] ?? null
+      }),
+    )
+  }
+  const rimOfBefore = (ghost: Mask): { readonly rows: readonly (readonly (number | null)[])[]; readonly foot: number } => {
+    const reach = RIM.length
+    const w = ECHO_PLATFORM[0].length + reach * 2
+    const foot = reach + RING_SIZE + ghost.length
+    const h = foot + ECHO_PLATFORM.length + reach
+    const shape = Array.from({ length: h }, () => Array.from({ length: w }, () => false))
+    const put = (mask: Mask, x: number, y: number): void => mask.forEach((row, j) => [...row].forEach((ch, i) => ch !== '.' && (shape[y + j][x + i] = true)))
+    put(ECHO_PLATFORM, reach, foot)
+    put(ghost, Math.round((w - ghost[0].length) / 2), foot - ghost.length + 1)
+    const c = (RING_SIZE - 1) / 2
+    const left = Math.round((w - RING_SIZE) / 2)
+    for (let j = 0; j < RING_SIZE; j++) for (let i = 0; i < RING_SIZE; i++) if (Math.hypot(i - c, j - c) <= c + 0.4) shape[reach + j][left + i] = true
+    return { rows: before(shape, 0), foot }
+  }
+  const cases: readonly (readonly [string, Mask])[] = [
+    ['small idle 0', ghostMask(PIP_SMALL.idle[0])],
+    ['small idle 1', ghostMask(PIP_SMALL.idle[1])],
+    ['small idle 0, turned', ghostMask(flipMask(PIP_SMALL.idle[0]))],
+    ['small run 0', ghostMask(PIP_SMALL.run[0])],
+    ['small run 3, turned', ghostMask(flipMask(PIP_SMALL.run[3]))],
+    ['small jump 0', ghostMask(PIP_SMALL.jump[0])],
+    ['small skid 0, turned', ghostMask(flipMask(PIP_SMALL.skid[0]))],
+    ['super idle 0', ghostMask(PIP_SUPER.idle[0])],
+    ['super run 1, turned', ghostMask(flipMask(PIP_SUPER.run[1]))],
+    ['super land 0', ghostMask(PIP_SUPER.land[0])],
+  ]
+
+  it.each(cases)('%s: the rim is pixel for pixel the searched one', (_, ghost) => {
+    expect(rimOf(ghost)).toEqual(rimOfBefore(ghost))
+  })
+
+  it('stamps a shape grown on every side, as the lamp’s glass is', () => {
+    const size = 21
+    const disc = Array.from({ length: size }, (_, j) => Array.from({ length: size }, (_, i) => Math.hypot(i - size / 2 + 0.5, j - size / 2 + 0.5) <= 9.6))
+    expect(rimAround(disc)).toEqual(before(disc))
+    // An empty shape has no rim at all.
+    expect(rimAround(Array.from({ length: 4 }, () => [false, false, false]))).toEqual(before(Array.from({ length: 4 }, () => [false, false, false])))
   })
 })
 
