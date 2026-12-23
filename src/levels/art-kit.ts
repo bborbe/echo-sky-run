@@ -12,8 +12,11 @@
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/** Every kit the renderer can draw: World 1's, Brasswater Harbour's and Prism Hollow's. */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow'
+/**
+ * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's, and for now two looks for
+ * Tempest Works. One of those two goes once the operator has chosen.
+ */
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-storm' | 'tempest-night'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -607,8 +610,74 @@ export interface HarbourKit {
   readonly decor?: readonly HarbourDecor[]
 }
 
+/** An opening in a hall's back wall that the painted sky shows through, in tiles. `arch` rounds its top. */
+export interface HallWindow {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+  readonly height: number
+  readonly arch?: boolean
+}
+
+/**
+ * The inside of a building: its back wall, drawn in the open cells of the region alone. By day it is an open iron
+ * frame, by night a tiled wall with windows. `posts` are the columns, in tiles, of its uprights.
+ */
+export interface TempestHall extends TileRegion {
+  readonly posts?: readonly number[]
+  readonly windows?: readonly HallWindow[]
+}
+
+/** One piece of Tempest Works decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
+export type TempestDecor =
+  /** A pressure gauge on a pipe out of the floor, `height` px to the middle of its dial. */
+  | { readonly kind: 'gauge'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A warning lamp on a post. */
+  | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A warning lamp on a back wall: its middle. */
+  | { readonly kind: 'walllamp'; readonly col: number; readonly row: number }
+  /** A pipe along its corner points, with a flange at each. `leaks` are the columns where a level stretch of it drips. */
+  | { readonly kind: 'pipe'; readonly points: readonly TilePoint[]; readonly leaks?: readonly number[] }
+
+/** A closed, lit window in the face of a solid wall. It has a frame and bars, so it is no way in. */
+export type LitPane = Omit<HallWindow, 'arch'>
+
+/** The wheel of a fan, set into solid wall: its hub in tiles, its reach in px. It turns with the air the fan moves. */
+export interface FanWheel {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/**
+ * The box that says what the fan does next: an arrow for each way and a row of lamps that fills up until it turns.
+ * `col` and `row` are its upper left corner, on solid wall.
+ */
+export interface FanSignal {
+  readonly col: number
+  readonly row: number
+}
+
+/** Light that falls down a shaft from its open top. */
+export type LightShaft = TileRegion
+
+/**
+ * World 4's look, Tempest Works, in the two versions the operator chooses from: `tempest-storm` stands outside by
+ * day under a breaking storm, `tempest-night` is the tiled inside of the works at night. Both place the same parts.
+ */
+export interface TempestKit {
+  readonly name: 'tempest-storm' | 'tempest-night'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly halls?: readonly TempestHall[]
+  readonly panes?: readonly LitPane[]
+  readonly wheels?: readonly FanWheel[]
+  readonly signals?: readonly FanSignal[]
+  readonly light?: LightShaft
+  readonly decor?: readonly TempestDecor[]
+}
+
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit | PrismKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {

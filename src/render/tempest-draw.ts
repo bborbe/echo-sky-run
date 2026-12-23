@@ -1,0 +1,455 @@
+// What moves in Tempest Works: the air, the fans and what they say, the lamps, the light in the last shaft, and
+// the board at the start. Everything here reads the simulation's own frame count and changes nothing.
+//
+// The air is the level's subject, so it is told three times over: the streaks show where it goes now, the fan's
+// wheel turns with it, and the box beside the wheel counts down to the turn and shows the way it blows next.
+
+import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel } from '../game/forces.ts'
+import type { FanSignal, TempestKit } from '../levels/art-kit.ts'
+import { TILE } from '../physics/constants.ts'
+import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
+import type { Palette } from './art/palette.ts'
+import type { EnemyLight, PrismLight } from './art/prism.ts'
+import { TEMPEST_PAINT, TEMPEST_TERRAIN } from './art/tempest.ts'
+import type { BoardArt, BoardPaint, PropCell } from './world.ts'
+
+type Ctx = CanvasRenderingContext2D
+
+function canvasOf(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w))
+  canvas.height = Math.max(1, Math.round(h))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  return [canvas, ctx]
+}
+
+// ---------------------------------------------------------------------------------------------------
+// What the fan does, and does next
+// ---------------------------------------------------------------------------------------------------
+
+const HALF_F = FAN_BLOW_F + FAN_STILL_F
+/** For so many frames before a fan blows again its hanging streaks already point the new way, as in every other look. */
+export const TURN_SHOWN_F = 15
+
+export interface FanSays {
+  /** The way it blows, 1 right, -1 left, 0 while it is still. */
+  readonly now: -1 | 0 | 1
+  /** The way it blows after the next turn. */
+  readonly next: -1 | 1
+  /** How much of the time until that turn is gone, 0 to 1. */
+  readonly due: number
+}
+
+/** What a fan that starts to the right (`dir` 1) or to the left says on `frame`. */
+export function fanSays(frame: number, dir: 1 | -1 = 1): FanSays {
+  const t = ((frame % HALF_F) + HALF_F) % HALF_F
+  return { now: fanDirection(frame, dir), next: fanDirection(frame - t + HALF_F, dir) as -1 | 1, due: t / HALF_F }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The air
+// ---------------------------------------------------------------------------------------------------
+
+/** One piece of a streak: from and to behind its tip, and from and to across its line; its strength. */
+type Piece = readonly [from: number, to: number, lo: number, hi: number, alpha: number]
+interface AirLook {
+  readonly pieces: readonly Piece[]
+  readonly pale: string
+  readonly dark: string
+  /** How strong the dark rim round a streak is. */
+  readonly rim: number
+  /** The haze that fills the whole stream, so its edges show. */
+  readonly haze: string
+  readonly hazeAlpha: number
+}
+
+/** By day: a broad white arrow with a long tail, dark-rimmed, for a pale sky. */
+const ARROW: readonly Piece[] = [
+  [0, 1, -1, 1, 1], [1, 2, -2, 2, 1], [2, 4, -3, 3, 1], [4, 10, -1, 1, 1], [10, 15, -1, 1, 0.6], [15, 20, 0, 1, 0.4],
+]
+/** By night: a pair of chevrons made of light, and the sparks they leave behind. */
+const CHEVRON = (at: number, alpha: number): Piece[] =>
+  [0, 1, 2, 3].flatMap((k): Piece[] => [[at + k, at + k + 3, -1 - k, -k, alpha], [at + k, at + k + 3, k, k + 1, alpha]])
+const CHEVRONS: readonly Piece[] = [...CHEVRON(0, 1), ...CHEVRON(6, 0.85), [15, 17, -1, 1, 0.6], [20, 21, -1, 1, 0.4]]
+
+const AIR: Readonly<Record<TempestKit['name'], AirLook>> = {
+  'tempest-storm': { pieces: ARROW, pale: '#FFFFFF', dark: TEMPEST_TERRAIN['tempest-storm'].bodyDeep, rim: 0.8, haze: '#FFFFFF', hazeAlpha: 0.14 },
+  'tempest-night': { pieces: CHEVRONS, pale: '#F4FFFB', dark: TEMPEST_TERRAIN['tempest-night'].hole, rim: 0.55, haze: '#8FE0D4', hazeAlpha: 0.1 },
+}
+/** The hazard orange of streaks that have turned round and are about to go. */
+export const TURN_INK = '#FFA243'
+
+const AIR_PERIOD = 2 * TILE
+const AIR_LANES = [4, 12] as const
+
+/** The share of one lane's streaks that lies in this cell, so a streak runs on over a field's cells and never out of it. */
+function drawStreak(ctx: Ctx, look: AirLook, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, ink: string): void {
+  const top = cell.floor - TILE
+  const start = upright ? top : cell.x
+  const side = upright ? cell.x : top
+  const at = (((tip - start) % AIR_PERIOD) + AIR_PERIOD) % AIR_PERIOD
+  for (let pass = 0; pass < 2; pass++) {
+    const grow = pass === 0 ? 1 : 0
+    ctx.fillStyle = pass === 0 ? look.dark : ink
+    for (const [from, to, lo, hi, alpha] of look.pieces) {
+      ctx.globalAlpha = strength * alpha * (pass === 0 ? look.rim : 1)
+      const near = Math.max(0, lane + lo - grow)
+      const far = Math.min(TILE, lane + hi + grow)
+      for (let lap = -AIR_PERIOD; lap <= AIR_PERIOD; lap += AIR_PERIOD) {
+        const low = Math.max(0, at + lap + (dir > 0 ? 1 - to : from) - grow)
+        const high = Math.min(TILE, at + lap + (dir > 0 ? 1 - from : to) + grow)
+        if (high <= low) continue
+        if (upright) ctx.fillRect(side + near, start + low, far - near, high - low)
+        else ctx.fillRect(start + low, side + near, high - low, far - near)
+      }
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** One cell of moving air. False when the tile is none, and the caller draws it as ever. */
+export function drawTempestAir(ctx: Ctx, kit: TempestKit, ch: string, cell: PropCell, frames: number): boolean {
+  if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT) return false
+  const look = AIR[kit.name]
+  if (ch === UPDRAFT) {
+    haze(ctx, look, cell, 1)
+    const col = Math.floor(cell.x / TILE)
+    AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, true, lane, col * 13 + i * 19 - frames, -1, 0.95, look.pale))
+    return true
+  }
+  const dir = ch === FAN_RIGHT ? 1 : -1
+  const { now, next, due } = fanSays(frames, dir)
+  const turning = due * HALF_F >= HALF_F - TURN_SHOWN_F
+  const way = now !== 0 ? now : turning ? next : (-next as 1 | -1)
+  haze(ctx, look, cell, now === 0 ? 0.5 : 1)
+  const row = Math.floor(cell.floor / TILE)
+  const travel = fanTravel(frames, dir) + way * 8
+  const strength = now !== 0 ? 0.95 : turning ? 0.9 : 0.4
+  AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, false, lane, row * 13 + i * 19 + travel, way, strength, turning ? TURN_INK : look.pale))
+  return true
+}
+
+function haze(ctx: Ctx, look: AirLook, cell: PropCell, strength: number): void {
+  ctx.globalAlpha = look.hazeAlpha * strength
+  ctx.fillStyle = look.haze
+  ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
+  ctx.globalAlpha = 1
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The machinery and the light
+// ---------------------------------------------------------------------------------------------------
+
+const BLADES = 6
+/** Steps of a wheel from one blade's place to the next one's. */
+const WHEEL_STEPS = 12
+/** How far a wheel runs on, in px of air, while its fan comes to rest. */
+const COAST_PX = 7
+
+/** The px of air a wheel has turned for: it runs with the air, coasts to a stop, and starts back from there. */
+export function wheelTravel(frame: number): number {
+  const { now, due, next } = fanSays(frame)
+  const gone = now !== 0 ? 0 : (due * HALF_F - FAN_BLOW_F) / FAN_STILL_F
+  const rest = COAST_PX * (1 - (1 - gone) ** 2)
+  // `next` is the way back: after the first half the coast is there to stay until the second half's takes it away.
+  return fanTravel(frame, 1) + (next < 0 ? (now === 0 ? rest : 0) : COAST_PX - (now === 0 ? rest : 0))
+}
+
+/** How wide and high the signal box is, in px. */
+export const SIGNAL_W = 46
+export const SIGNAL_H = 22
+const SIGNAL_LAMPS = 6
+
+/** What the two looks draw over their baked grid. One for each painter of a Tempest Works level. */
+export class TempestArt {
+  private readonly kit: TempestKit
+  private readonly night: boolean
+  private readonly palette: Palette
+  private readonly wheels = new Map<number, readonly HTMLCanvasElement[]>()
+  private readonly glows = new Map<string, HTMLCanvasElement>()
+  private beam: HTMLCanvasElement | null = null
+
+  constructor(kit: TempestKit, palette: Palette) {
+    this.kit = kit
+    this.night = kit.name === 'tempest-night'
+    this.palette = palette
+  }
+
+  /** All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced motion. */
+  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean): void {
+    const frames = still ? 0 : clock
+    const seen = (x: number, reach: number): boolean => x + reach >= camX && x - reach <= camX + viewW
+    this.drawLight(ctx, map, seen, frames)
+    for (const d of this.kit.decor ?? []) {
+      if (d.kind === 'pipe') {
+        for (const col of d.leaks ?? []) if (seen(col * TILE, 8)) this.drawLeak(ctx, map, d.points, col, frames)
+        continue
+      }
+      if (d.kind === 'gauge') continue
+      const x = Math.round(d.col * TILE)
+      const y = d.kind === 'lamp' ? d.floorRow * TILE - d.height - 4 : Math.round(d.row * TILE) - 3
+      const r = this.night ? 52 : 18
+      if (!seen(x, r)) continue
+      ctx.globalAlpha = (this.night ? 0.5 : 0.6) * (0.85 + 0.15 * Math.sin(frames / 37 + x))
+      ctx.drawImage(this.glow(TEMPEST_PAINT[this.kit.name].lamp, r), x - r, y - r)
+      ctx.globalAlpha = 1
+    }
+    for (const w of this.kit.wheels ?? []) {
+      const x = Math.round(w.col * TILE)
+      if (!seen(x, w.reach)) continue
+      const art = this.wheelArt(w.reach)
+      const step = Math.floor(still ? 0 : wheelTravel(clock) * 0.9)
+      ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
+    }
+    for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still)
+  }
+
+  /** The halo behind an Echo: by night the back wall hides the one on the painted canvas. */
+  drawHalo(ctx: Ctx, x: number, y: number): void {
+    if (!this.night) return
+    const r = 30
+    ctx.globalAlpha = 0.55
+    ctx.drawImage(this.glow(this.palette.echo, r), Math.round(x) - r, Math.round(y) - r)
+    ctx.globalAlpha = 1
+  }
+
+  /** The pale rim an enemy carries in the dark hall; by day its own dark edge is enough. */
+  enemyLight(enemy: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): EnemyLight | undefined {
+    if (!this.night) return undefined
+    return { x: Math.round(enemy.x + enemy.w / 2), y: Math.round(enemy.y + enemy.h / 2), r: 24, colour: TEMPEST_PAINT['tempest-night'].water, rim: TEMPEST_TERRAIN['tempest-night'].trimLit }
+  }
+
+  private glow(colour: string, r: number): HTMLCanvasElement {
+    const key = `${colour}${r}`
+    let img = this.glows.get(key)
+    if (img === undefined) {
+      const light: PrismLight = { x: 0, y: 0, r, colour }
+      const [canvas, ctx] = canvasOf(light.r * 2, light.r * 2)
+      const g = ctx.createRadialGradient(r, r, 1, r, r, r)
+      g.addColorStop(0, `${colour}C8`)
+      g.addColorStop(0.4, `${colour}50`)
+      g.addColorStop(1, `${colour}00`)
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, r * 2, r * 2)
+      img = canvas
+      this.glows.set(key, img)
+    }
+    return img
+  }
+
+  /** The light in the shaft: brightest at its open top, with slanting beams, and only in the open cells. */
+  private drawLight(ctx: Ctx, map: TileMap, seen: (x: number, reach: number) => boolean, frames: number): void {
+    const s = this.kit.light
+    if (s === undefined) return
+    const x = s.fromCol * TILE
+    const y = s.fromRow * TILE
+    const w = (s.toCol + 1) * TILE - x
+    const h = (s.toRow + 1) * TILE - y
+    if (!seen(x + w / 2, w / 2)) return
+    if (this.beam === null) {
+      const [canvas, c] = canvasOf(w, h)
+      const ray = TEMPEST_PAINT[this.kit.name].ray
+      const fall = c.createLinearGradient(0, 0, 0, h)
+      fall.addColorStop(0, `${ray}B0`)
+      fall.addColorStop(0.55, `${ray}48`)
+      fall.addColorStop(1, `${ray}00`)
+      c.fillStyle = fall
+      c.fillRect(0, 0, w, h)
+      for (const [at, wide, lean] of [[0.1, 0.12, 0.1], [0.34, 0.2, 0.14], [0.68, 0.1, 0.18], [0.86, 0.14, 0.2]] as const) {
+        c.beginPath()
+        c.moveTo(w * at, 0)
+        c.lineTo(w * (at + wide), 0)
+        c.lineTo(w * (at + wide * 1.5 - lean), h)
+        c.lineTo(w * (at - wide * 0.3 - lean), h)
+        c.closePath()
+        c.fill()
+      }
+      for (let row = s.fromRow; row <= s.toRow; row++) {
+        for (let col = s.fromCol; col <= s.toCol; col++) {
+          if (isSolid(tileAt(map, col, row))) c.clearRect(col * TILE - x, row * TILE - y, TILE, TILE)
+        }
+      }
+      this.beam = canvas
+    }
+    ctx.globalAlpha = (this.night ? 0.6 : 0.85) * (0.92 + 0.08 * Math.sin(frames / 60))
+    ctx.drawImage(this.beam, x, y)
+    ctx.globalAlpha = 1
+  }
+
+  /** A drop that swells under a leaking pipe, falls, and breaks on the floor below it. */
+  private drawLeak(ctx: Ctx, map: TileMap, points: readonly (readonly [number, number])[], col: number, frames: number): void {
+    const over = points.findIndex(([c, r], i) => i > 0 && r === points[i - 1][1] && Math.min(c, points[i - 1][0]) <= col && Math.max(c, points[i - 1][0]) >= col)
+    if (over < 0) return
+    const x = Math.round(col * TILE)
+    const top = Math.round(points[over][1] * TILE) + 4
+    let row = Math.floor(top / TILE)
+    while (row < map.rows && !isSolid(tileAt(map, Math.floor(col), row))) row++
+    const floor = row * TILE
+    ctx.fillStyle = TEMPEST_PAINT[this.kit.name].drip
+    const t = (frames + Math.floor(col * 37)) % 130
+    if (t < 60) {
+      ctx.fillRect(x, top, 2, 1 + Math.floor(t / 20))
+      return
+    }
+    const y = top + ((t - 60) ** 2) * 0.09
+    if (y < floor - 4) ctx.fillRect(x, Math.round(y), 2, 4)
+    else {
+      const since = t - 60 - Math.sqrt(Math.max(0, floor - 4 - top) / 0.09)
+      if (since > 10) return
+      const out = 2 + Math.floor(since / 2)
+      ctx.fillRect(x - out, floor - 2 - Math.floor(since / 3), 2, 1)
+      ctx.fillRect(x + out, floor - 2 - Math.floor(since / 3), 2, 1)
+    }
+  }
+
+  private wheelArt(reach: number): readonly HTMLCanvasElement[] {
+    let art = this.wheels.get(reach)
+    if (art === undefined) {
+      const T = TEMPEST_TERRAIN[this.kit.name]
+      art = Array.from({ length: WHEEL_STEPS }, (_, step) => {
+        const [canvas, ctx] = canvasOf(reach * 2 + 1, reach * 2 + 1)
+        const hub = Math.max(4, reach * 0.24)
+        for (let y = -reach; y <= reach; y++) {
+          for (let x = -reach; x <= reach; x++) {
+            const d = Math.hypot(x, y)
+            if (d > reach - 2) continue
+            // Swept blades: the turn lags towards the rim, so the wheel shows which way it goes even in a still.
+            const turn = ((Math.atan2(y, x) / (Math.PI * 2)) * BLADES - step / WHEEL_STEPS + (d / reach) * 0.55 + BLADES * 2) % 1
+            const ink = d < hub - 2 ? T.trimLit : d < hub ? T.trimDark : turn < 0.1 ? T.trimLit : turn < 0.4 ? T.trim : turn < 0.5 ? T.bodyDeep : null
+            if (ink === null) continue
+            ctx.fillStyle = d > reach - 7 && d > hub && turn < 0.4 ? T.hazard : ink
+            ctx.fillRect(x + reach, y + reach, 1, 1)
+          }
+        }
+        // The guard in front of it.
+        ctx.fillStyle = T.trimDark
+        ctx.fillRect(1, reach, reach * 2 - 1, 1)
+        ctx.fillRect(reach, 1, 1, reach * 2 - 1)
+        return canvas
+      })
+      this.wheels.set(reach, art)
+    }
+    return art
+  }
+
+  /**
+   * The signal box. While the fan blows, the arrow that way shines white and the row of lamps under both fills up.
+   * When the row is full the fan turns; from the moment the air stands still the other arrow flashes orange.
+   */
+  private drawSignal(ctx: Ctx, s: FanSignal, clock: number, still: boolean): void {
+    const T = TEMPEST_TERRAIN[this.kit.name]
+    const P = TEMPEST_PAINT[this.kit.name]
+    const x = Math.round(s.col * TILE)
+    const y = Math.round(s.row * TILE)
+    const { now, next, due } = fanSays(clock)
+    const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(x + rx, y + ry, w, h)
+    }
+    rect(this.palette.outline, 0, 0, SIGNAL_W, SIGNAL_H)
+    rect(T.trimLit, 1, 1, SIGNAL_W - 2, SIGNAL_H - 2)
+    rect(T.trim, 2, 2, SIGNAL_W - 3, SIGNAL_H - 3)
+    rect(T.bore, 3, 3, SIGNAL_W - 6, SIGNAL_H - 6)
+    const flash = still || Math.floor(clock / 5) % 2 === 0
+    for (const way of [-1, 1] as const) {
+      const lit = now === way ? '#FFFFFF' : now === 0 && next === way && flash ? TURN_INK : T.bodyDeep
+      const tip = way < 0 ? 5 : SIGNAL_W - 6
+      if (lit !== T.bodyDeep) {
+        ctx.globalAlpha = 0.6
+        ctx.drawImage(this.glow(lit === TURN_INK ? P.lamp : P.drip, 14), x + tip - way * 7 - 14, y + 9 - 14)
+        ctx.globalAlpha = 1
+      }
+      for (let k = 0; k < 5; k++) rect(lit, way < 0 ? tip + k : tip - k, 9 - k, 1, 2 * k + 1)
+      rect(lit, way < 0 ? tip + 5 : tip - 13, 8, 9, 3)
+    }
+    // The countdown, from the middle of the box's foot outwards in time.
+    const full = Math.min(SIGNAL_LAMPS, Math.floor(due * SIGNAL_LAMPS) + 1)
+    for (let i = 0; i < SIGNAL_LAMPS; i++) {
+      const colour = i >= full ? T.bodyDeep : i >= SIGNAL_LAMPS - 2 ? TURN_INK : T.glass
+      rect(colour, 5 + i * 6, SIGNAL_H - 7, 5, 3)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The board at the start
+// ---------------------------------------------------------------------------------------------------
+
+/** The board ends where the first updraft begins, so the real thing goes on beside its picture. */
+export const RISE_BOARD_W = 78
+export const RISE_BOARD_H = 60
+const RISE_POST = 9
+const RISE_F = 170
+
+/** How far up the Echo in the picture is, 0 to 1, on `frame` of a showing. It waits, rises, and stays up a while. */
+export function riseAt(frame: number): number {
+  return Math.max(0, Math.min(1, ((frame % RISE_F) - 36) / 90))
+}
+
+/**
+ * What the level is about, without a word: Pip jumps and the Echo's key goes down; in the moving air beside it the
+ * Echo rises with him on it. `frame` is null under reduced motion: the picture then stands half way up.
+ */
+export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: BoardArt, key: string, frame: number | null, P: BoardPaint): void {
+  const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x, y, w, h)
+  }
+  const W = RISE_BOARD_W
+  const H = RISE_BOARD_H
+  const x = cell.x + TILE / 2 - W / 2
+  const y = cell.floor - RISE_POST - H
+  for (const px of [x + 10, x + W - 14]) {
+    rect(P.post, px, y - 3, 4, H + RISE_POST + 3)
+    rect(P.postLit, px, y - 3, 1, H + RISE_POST + 3)
+  }
+  rect(P.post, x, y, W, H)
+  rect(P.postLit, x, y, W, 1)
+  rect(P.face, x + 3, y + 3, W - 6, H - 6)
+  // Left: Pip in the air, and the key to press there. It goes down as the Echo appears.
+  const t = frame === null ? RISE_F / 2 : frame % RISE_F
+  const pressed = frame !== null && t >= 14 && t < 30
+  const floor = y + H - 5
+  ctx.drawImage(art.leap, x + 17 - Math.round(art.leap.width / 2), y + 10)
+  rect(P.arrow, x + 16, y + 29, 2, 3)
+  for (let i = 0; i < 3; i++) rect(P.arrow, x + 14 + i, y + 32 + i, 6 - i * 2, 1)
+  const keyW = Math.max(17, textWidth(key) + 8)
+  const kx = x + 17 - Math.floor(keyW / 2)
+  const ky = floor - 17 + (pressed ? 2 : 0)
+  rect('#4A5878', kx, ky, keyW, floor - ky)
+  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
+  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
+  for (const ch of key) {
+    ctx.drawImage(art.glyph(ch), gx, ky + 4)
+    gx += GLYPH_W + GLYPH_GAP
+  }
+  // Right: the updraft in the level's own streaks, and the Echo going up in it.
+  const ax = x + 33
+  const aw = 40
+  const ay = y + 5
+  const ah = H - 10
+  rect(P.seam, ax, ay, aw, ah)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(ax, ay, aw, ah)
+  ctx.clip()
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 4; j++) {
+      AIR_LANES.forEach((lane, k) => {
+        drawStreak(ctx, AIR[kit.name], { x: ax - 4 + i * TILE, floor: ay + (j + 1) * TILE, wave: 0 }, true, lane, ay + i * 13 + k * 19 - (frame ?? 0), -1, 0.95, AIR[kit.name].pale)
+      })
+    }
+  }
+  const up = frame === null ? 0.5 : riseAt(t)
+  const foot = Math.round(ay + ah - 7 - up * (ah - 7 - art.ride.height - 2))
+  const mid = ax + aw / 2
+  if (frame === null || t >= 14) {
+    ctx.drawImage(art.platform, Math.round(mid - art.platform.width / 2), foot)
+    if (t < 26 && frame !== null) ctx.drawImage(art.leap, Math.round(mid - art.leap.width / 2), foot - art.leap.height - 6)
+    else ctx.drawImage(art.ride, Math.round(mid - art.ride.width / 2), foot - art.ride.height + 1)
+  } else ctx.drawImage(art.leap, Math.round(mid - art.leap.width / 2), foot - art.leap.height - Math.round(t / 2))
+  ctx.restore()
+}
