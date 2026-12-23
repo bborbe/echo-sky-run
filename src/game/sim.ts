@@ -205,7 +205,7 @@ export interface BossEcho extends Box {
 
 /**
  * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
- * Baron, `src/boss/ferrier-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
+ * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
  * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
  * fight.
  */

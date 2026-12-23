@@ -265,8 +265,8 @@ describe('world 2 music', () => {
     // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
     // 2-2 and its room play the same tune slower, under its own name.
     const slower = (id: string): boolean => id === '2-2' || id === 'test-2-2'
-    // The Ferrier's room has a boss piece made from it.
-    const boss = (id: string): boolean => id === 'test-ferrier'
+    // The Ferrier's room and its test room have a boss piece made from it.
+    const boss = (id: string): boolean => id === '2-B' || id === 'test-ferrier'
     for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id) && !boss(it.id))
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }

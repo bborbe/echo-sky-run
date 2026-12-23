@@ -3,7 +3,8 @@
 // middle of his Echo and holds the way he wants to go.
 
 import { createFerryField } from '../../boss/ferry-field.ts'
-import { FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_LAMP_PX, ferryPhase } from '../../boss/ferry.ts'
+import { carefulPlayer } from '../../boss/ferry.autopilot.ts'
+import { FERRY_DECK_Y, FERRY_FLAG_COLS } from '../../boss/ferry.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -186,73 +187,7 @@ export function takeOffs(base: Omit<Crossing, 'late' | 'echoAt' | 'hopAt' | 'ste
   return out
 }
 
-/** The state a player of the whole room keeps between two frames. */
-interface Player {
-  launch: number
-  hopped: boolean
-  /** He has seen the crate or the barrel go by and runs for the boiler. */
-  go: boolean
-}
-
-/**
- * A careful player of the whole room, one input per call: he waits at the stern until what is thrown has gone
- * by, then runs and jumps on the lamp. In round 2 he leaves his Echo without the run key, in round 3 with it.
- */
-export function carefulPlayer(sim: SimState): () => SimInput {
-  const ferry = sim.cargo.cargo[CARGO_INDEX.ferry]
-  const box = sim.cargo.cargo[CARGO_INDEX.container]
-  const fight = sim.boss as ReturnType<typeof createFerryField>
-  const m: Player = { launch: -1, hopped: false, go: false }
-  let tries = 0
-  const towards = (off: number): Partial<SimInput> => ({ right: off > 2, left: off < -2 })
-  return () => {
-    // A death and a finished round both put him at a flag, to start afresh.
-    if (sim.deaths + fight.state.round !== tries) {
-      tries = sim.deaths + fight.state.round
-      Object.assign(m, { launch: -1, hopped: false, go: false })
-    }
-    const p = sim.player
-    const round = fight.state.round
-    const deck = p.x - ferry.x
-    const act = (i: Partial<SimInput>): SimInput => ({ ...IDLE, ...i })
-    if (sim.cargoRiding === CARGO_INDEX.ferry) {
-      m.launch = -1
-      const phase = ferryPhase(fight.state)
-      if (!m.go) {
-        m.go = phase === 'wreck' || (phase === 'rest' && fight.state.attackF > 0)
-        return act(m.go ? { right: true } : towards(24 - deck - p.vx * 12))
-      }
-      return act({ right: true, jump: deck > 100, jumpPressed: deck > 100 })
-    }
-    if (m.go) return act({ ...towards(FERRY_LAMP_PX - 6 - deck - (p.vx - (ferry.x - ferry.prevX)) * 4), jump: p.vy < 0 })
-    if (round === 0) {
-      if (sim.cargoRiding !== CARGO_INDEX.container) return act({ right: true })
-      // He stands in the container's middle until it lies at her stern.
-      return act(box.callState === 2 ? { right: true } : towards(box.x + 42 - p.x - p.vx * 10))
-    }
-    if (ferry.passing || fight.state.flightF >= 0) return act({})
-    const edge = ((round === 1 ? FERRIER_ROOM.pierB[1] : FERRIER_ROOM.pierC[1]) + 1) * TILE
-    const sprint = round === 2
-    if (m.launch < 0) {
-      if (!p.grounded || p.x + PLAYER_W < edge) return act({ right: true, sprint })
-      m.launch = sim.frames
-      return act({ right: true, sprint, jump: true, jumpPressed: true })
-    }
-    const t = sim.frames - m.launch
-    if (t < 30) return act({ right: true, sprint, jump: t < 26 })
-    if (t === 30) return act({ right: true, sprint, echoPressed: true })
-    const echo = sim.field.echoes.at(-1)
-    if (!m.hopped && echo !== undefined) {
-      if (p.grounded && ferry.x - p.x < 24) {
-        m.hopped = true
-        return act({ right: true, sprint, jump: true, jumpPressed: true })
-      }
-      // On the Echo he lets go of the keys: it grips, and he rides.
-      return p.grounded ? act({ sprint }) : act(towards(echo.x + 10 - p.x + ((echo.vx ?? 0) - p.vx) * 8))
-    }
-    return act(towards(30 - deck - (p.vx - (ferry.x - ferry.prevX)) * 6))
-  }
-}
+export { carefulPlayer }
 
 /** The careful player's run from the spawn, or from a round's flag. `each` sees every step. */
 export function playRoom(round: 0 | 1 | 2 = 0, options: { standing?: boolean; limit?: number; each?: (sim: SimState) => void } = {}): { sim: SimState; inputs: SimInput[] } {

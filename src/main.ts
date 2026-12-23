@@ -23,6 +23,7 @@ import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -613,17 +614,14 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 }
 
 /**
- * World 2's fixture: the Ferrier's hull, its hatch and bell, and the Drift Relay's marker post at fixed
- * spots, so the screenshot review and readability check can measure art the shipped build does not
- * place yet — the same seam `world1-new` uses, and the reason it exists.
+ * World 2's fixture: the Drift Relay's marker post at a fixed spot, so the screenshot review and
+ * readability check can measure art the shipped build does not place yet — the same seam
+ * `world1-new` uses, and the reason it exists.
  */
 function world2FixtureSprites(): readonly FixtureSprite[] {
   return [
     // Inside the camera's view at the fixture spawn (Pip at x = 300): a sprite left of the view is
     // clamped to zero width by the readability check and silently not measured.
-    { name: 'ferrier-hull', x: 160, y: 120, w: 64, h: 32 },
-    { name: 'ferrier-hatch', x: 160, y: 88, w: 24, h: 16 },
-    { name: 'ferrier-bell', x: 196, y: 84, w: 24, h: 20 },
     { name: 'setpiece-drift-post', x: 236, y: 152, w: 16, h: 24 },
   ]
 }
@@ -1692,7 +1690,10 @@ function frame(now: number): void {
   const fistsEndingRunning =
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
-    show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
+    // World 1's finale runs its own ending screen; every other world's last level shows its results
+    // with the world-clear block, so beating the Ferrier does not play World 1's ending.
+    const worldEnding = isLastLevelOfWorld(currentLevel) && levelSet(currentLevel) === 'WORLD 1'
+    show(worldEnding ? 'ending' : 'results')
     if (loopAutopilot) scheduleLoopRestart()
   }
 
@@ -2122,12 +2123,19 @@ const api: EchoSkyRunTestApi = {
    * fight frame by frame.
    */
   winBoss: () => {
-    const field = sim.boss as FistsField | null
-    if (field === null || field.beginEnding === undefined) return false
-    field.entranceStep?.(true)
-    const autopilot = createFistsAutopilot(sim, field)
-    while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
-    return sim.goalReached && field.defeated()
+    const boss = sim.boss
+    if (boss === null || boss.beginEnding === undefined) return false
+    boss.entranceStep?.(true)
+    if (boss.status().cue === undefined) {
+      const field = boss as FistsField
+      const autopilot = createFistsAutopilot(sim, field)
+      while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
+      return sim.goalReached && field.defeated()
+    }
+    // The ferry: the careful player wins her three rounds through the same step.
+    const player = carefulPlayer(sim)
+    for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
+    return sim.goalReached && boss.defeated()
   },
   doors: () =>
     sim.switches.doors.map((door) => ({

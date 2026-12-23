@@ -584,8 +584,8 @@ describe('the secret switch unlocks the secret level', () => {
 })
 
 describe('the world 2 map area', () => {
-  it('draws 2-1 to 2-4, exactly the levels on its path, with no branch level', () => {
-    expect(WORLD2_PATH).toEqual(['2-1', '2-2', '2-3', '2-4'])
+  it('draws 2-1 to 2-4 and 2-B, exactly the levels on its path, with no branch level', () => {
+    expect(WORLD2_PATH).toEqual(['2-1', '2-2', '2-3', '2-4', '2-B'])
     // The drawn set is the path verbatim: world 2 has no branch node, so a node set that grew past
     // the path would be a node nothing can walk to.
     expect(WORLD2_NODE_IDS).toEqual(WORLD2_PATH)
@@ -599,26 +599,28 @@ describe('the world 2 map area', () => {
     }
   })
 
-  it('draws 2-1 to 2-3 open and the rest of world 2 unbuilt while no other 2-n level module ships', () => {
+  it('draws 2-1 to 2-3 and 2-B open and 2-4 unbuilt while its module has not shipped', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['2-1', 'open'],
       ['2-2', 'open'],
       ['2-3', 'open'],
       ['2-4', 'unbuilt'],
+      ['2-B', 'open'],
     ])
   })
 
   it('locks all of world 2 on a save that holds none of it', () => {
     const nodes = mapNodes(() => false, () => true, WORLD2_AREA)
-    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked'])
+    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked', 'locked'])
   })
 
   it('walks world 2 as its own path, so a clear unlocks the next level there', () => {
     expect(nextLevelId('2-1')).toBe('2-2')
     expect(nextLevelId('2-2')).toBe('2-3')
     expect(nextLevelId('2-3')).toBe('2-4')
-    expect(nextLevelId('2-4')).toBeNull()
+    expect(nextLevelId('2-4')).toBe('2-B')
+    expect(nextLevelId('2-B')).toBeNull()
     // A world's path never advances another's, and the secret branch has no successor in either.
     expect(nextLevelId('1-4')).toBe('1-B')
     expect(nextLevelId('1-B')).toBeNull()
@@ -641,16 +643,17 @@ describe('the world 2 map area', () => {
     expect(isUnlocked(completeLevel(saveWith(['2-1', '2-2']), '2-2', 42.3), '2-3')).toBe(true)
   })
 
-  it('lays world 2 out on its own four spots, with three connectors and no overlap', () => {
+  it('lays world 2 out on its own five spots, with four connectors and no overlap', () => {
     const nodes = mapNodes(() => true, () => true, WORLD2_AREA)
     const layout = layoutMap(nodes, {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD2_AREA)
-    expect(layout.nodes).toHaveLength(4)
+    expect(layout.nodes).toHaveLength(5)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['2-1', '2-2'],
       ['2-2', '2-3'],
       ['2-3', '2-4'],
+      ['2-4', '2-B'],
     ])
-    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
   })
 
   it('keeps world 1 laying out exactly as before, now that the area is a parameter', () => {

@@ -204,8 +204,11 @@ describe('the test rooms', () => {
     expect([rows.length, rows[0]?.length]).toEqual([24, 196])
     const cells = rows.join('')
     for (const [ch, count] of [['S', 1], ['C', 3], ['n', 1], ['F', 1]] as const) expect(cells.split(ch).length - 1, ch).toBe(count)
-    // Level 2-B keeps the first Ferrier until the new one is finished.
-    expect(findLevel('2-B')?.bossId).toBe('ferrier')
+    // Level 2-B is the same room and the same ferry, with its own hint line.
+    expect(findLevel('2-B')?.bossId).toBe('ferry')
+    expect(findLevel('2-B')?.rows).toEqual(rows)
+    expect(findLevel('2-B')?.hint).toBe('a slow Echo glides under the load; hold the run key as you leave it with C, and it catches the ferry')
+    expect([findLevel('2-B')?.echoMomentum, findLevel('2-B')?.echoByRunKey, findLevel('2-B')?.music]).toEqual([true, true, 'ferrier'])
   })
 
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {

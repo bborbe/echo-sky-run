@@ -64,7 +64,7 @@ describe.each(TRACKS)('the Ferrier’s music: $name', ({ chase, bpm, level, musi
 describe('who plays it', () => {
   it('is the Ferrier’s room alone, and its last round turns to the chase', () => {
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music).startsWith('ferrier'))
-    expect(asking.map((it) => [it.id, it.music])).toEqual([['test-ferrier', 'ferrier']])
+    expect(asking.map((it) => [it.id, it.music])).toEqual([['2-B', 'ferrier'], ['test-ferrier', 'ferrier']])
     expect([0, 1, 2, undefined].map((round) => roundTrack('ferrier', round))).toEqual(['ferrier', 'ferrier', 'ferrier-chase', 'ferrier'])
     // Nobody else's track changes with a round, the Baron's third one included.
     for (const track of MUSIC_TRACKS) if (track !== 'ferrier') expect(roundTrack(track, 2)).toBe(track)

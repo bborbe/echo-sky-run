@@ -231,7 +231,7 @@ describe('a test room keeps every rule it declares', () => {
       echoLimit: 2,
       goggles: { maxEchoes: 2, lifeF: 360 },
       boss: true,
-      bossId: 'ferrier',
+      bossId: 'ferry',
     }
     expect(testRoomEntry({ LEVEL_META, LEVEL_ROWS: ['S.F'] })).toEqual({ ...LEVEL_META, rows: ['S.F'] })
   })

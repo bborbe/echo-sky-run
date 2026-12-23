@@ -12,6 +12,7 @@
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
+import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -41,14 +42,16 @@ const WORLD1_SPOTS: readonly MapSpot[] = [
 ]
 
 /**
- * World 2's four spots: the same climb, with the branch corner left empty because world 2 has no
- * branch level — its secret exit is a door inside a level, not a node on the map.
+ * World 2's spots: the same climb as world 1's, with the branch corner left empty because world 2 has
+ * no branch level — its secret exit is a door inside a level, not a node on the map. The fifth is the
+ * Ferrier's berth, on the left below 2-3 as 1-B sits below 1-3.
  */
 const WORLD2_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
 ]
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
@@ -61,8 +64,8 @@ export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL
  */
 export const SECRET_LEVEL_ID = '1-S'
 
-/** World 2's path, in play order — the momentum world's four levels. */
-export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4']
+/** World 2's path, in play order — the momentum world's levels, ending at the Ferrier's berth. */
+export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4', LEVEL_2_B_ID]
 
 /**
  * The nodes World 1's map draws: the linear path, then the secret branch. The branch is appended
@@ -115,7 +118,7 @@ export const WORLD1_AREA: MapArea = {
   ],
 }
 
-/** World 2's area: the momentum world's four levels, in a straight climb with no branch. */
+/** World 2's area: the momentum world's levels, in a straight climb with no branch. */
 export const WORLD2_AREA: MapArea = {
   world: '2',
   heading: 'WORLD 2',
