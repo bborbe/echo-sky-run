@@ -204,13 +204,15 @@ describe('the level catalogue', () => {
     expect(findLevel('1-1')?.hint).toBeUndefined()
   })
 
-  it('gives World 4 no end while 4-2 to 4-4 are not built: 4-1 ends on its results', () => {
-    expect(isLastLevelOfWorld('4-1')).toBe(false)
-    expect(clearOutcome('4-1')).toBe('results')
+  it('gives World 4 no end while 4-3 and 4-4 are not built: 4-1 and 4-2 end on their results', () => {
+    for (const id of ['4-1', '4-2']) {
+      expect(isLastLevelOfWorld(id), id).toBe(false)
+      expect(clearOutcome(id), id).toBe('results')
+    }
     // Also without the old boss, which is unlisted and reached by link only.
     const withoutBoss = LEVEL_CATALOGUE.filter((level) => level.id !== '4-B')
-    expect(isLastLevelOfWorld('4-1', withoutBoss)).toBe(false)
-    expect(clearOutcome('4-1', withoutBoss)).toBe('results')
+    expect(isLastLevelOfWorld('4-2', withoutBoss)).toBe(false)
+    expect(clearOutcome('4-2', withoutBoss)).toBe('results')
   })
 
   it('does not call 3-2 the end of World 3 while its path still has unbuilt levels', () => {

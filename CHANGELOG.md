@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: level 4-2, The Spillway, behind 4-1 in the level list: the accepted room `?level=test-4-2` in the Tempest Works look with "Thunder Shift", its own medal times, routes and replay, and a board at the start that shows the ghost going down the stream to the switch while Pip runs along the bank
 - feat: test room `test-4-2` "THE SPILLWAY", the plain layout of level 4-2: streams that carry an Echo to a switch Pip cannot reach, three Spark-Eels, and a stream that ends over a pit where the fan takes over
 
 ## v0.42.0

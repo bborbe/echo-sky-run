@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { EEL_PERIOD_F, EEL_REACH_TILES } from '../game/forces.ts'
+import { createSim } from '../game/sim.ts'
+import { echoHoldsSwitch, switchOf } from '../game/switches.ts'
+import { TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { findLevel, tileGroups } from './catalogue.ts'
+import { EEL_1, EEL_2, FLAG_COLS, GATES, LAST, LEVEL_4_2_ROWS, LEVEL_META, STREAM } from './level4-2.level.ts'
+import { LEVEL_4_2_COIN_ROUTE, LEVEL_4_2_PROFILE, LEVEL_4_2_ROUTE, runLevel42FastRoute, runLevel42Route } from './level4-2.route.ts'
+import { relicsKey, timesKey } from './revisions.ts'
+import { createRouteDriver, runScriptedRoute } from './scripted-route.ts'
+import { showsSignText } from './sign-text.ts'
+import { simRulesFor } from './sim-rules.ts'
+import { LEVEL_ROWS as ROOM_ROWS } from './test/test-4-2.level.ts'
+import { Pilot, race } from './test/test-4-2-player.ts'
+
+/** The level's map with some of its characters taken out. */
+const without = (chars: string): readonly string[] => LEVEL_4_2_ROWS.map((row) => [...row].map((ch) => (chars.includes(ch) ? '.' : ch)).join(''))
+const run = (route: typeof LEVEL_4_2_ROUTE, rows: readonly string[] = LEVEL_4_2_ROWS): ReturnType<typeof runScriptedRoute> =>
+  runScriptedRoute(route, { rows, rules: LEVEL_4_2_PROFILE.rules })
+
+describe('level 4-2, The Spillway', () => {
+  it('is the accepted room, tile for tile, with the look and the music of World 4', () => {
+    // The room's own tests, `test/test-4-2.test.ts` and its searches, hold for the level because the map is the same.
+    expect(LEVEL_4_2_ROWS).toEqual(ROOM_ROWS)
+    expect(LEVEL_META.artKit.name).toBe('tempest-works')
+    expect(LEVEL_META.music).toBe('world-4')
+    expect(simRulesFor('4-2')).toEqual({})
+    expect(simRulesFor('4-2')).toEqual(simRulesFor('test-4-2'))
+  })
+
+  it('is in the catalogue under World 4, and on the level list behind 4-1', () => {
+    const level = findLevel('4-2')!
+    expect([level.name, level.set, level.role]).toEqual(['THE SPILLWAY', 'WORLD 4', 'develop'])
+    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2'])
+    expect(level.rows).toEqual(LEVEL_4_2_ROWS)
+    const count = (ch: string): number => LEVEL_4_2_ROWS.join('').split(ch).length - 1
+    expect([...'SFicCxZsDn'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['x', 1], ['Z', 3], ['s', 2], ['D', 2], ['n', 0]])
+  })
+
+  it('says at its sign what the picture cannot: he leaves the ghost while he swims', () => {
+    expect(showsSignText('4-2')).toBe(true)
+    expect(LEVEL_META.hint).toContain('stream carries your ghost')
+  })
+
+  it('counts its times and coins from the first layout on: no older level had the id', () => {
+    expect([timesKey('4-2'), relicsKey('4-2')]).toEqual(['4-2', '4-2'])
+  })
+
+  it('gives all three Relic Coins in one run', () => {
+    const clear = run(LEVEL_4_2_COIN_ROUTE)
+    expect([clear.won, clear.deaths, clear.coinsCollected]).toEqual([true, 0, 3])
+  })
+
+  it('is cleared small, and without a coin', () => {
+    // No flag, so nothing makes him Super; no coins to take.
+    for (const rows of [without('C'), without('c'), without('Cc')]) {
+      const clear = run(LEVEL_4_2_ROUTE, rows)
+      expect([clear.won, clear.deaths]).toEqual([true, 0])
+    }
+    expect(runLevel42FastRoute().coinsCollected).toBe(0)
+  })
+
+  it('takes the careful player over 30 s and the fast one over 25', () => {
+    expect(runLevel42Route().frames / 60).toBeGreaterThan(30)
+    expect(runLevel42FastRoute().frames / 60).toBeGreaterThan(25)
+  })
+
+  it('keeps every flag out of the eels’ water, so nobody comes back into a shock', () => {
+    for (const { eel } of [EEL_1, EEL_2, LAST]) {
+      for (const col of FLAG_COLS) expect(Math.abs(col - eel)).toBeGreaterThan(EEL_REACH_TILES + 4)
+    }
+  })
+
+  it('opens each gate for the Echo on its own switch, and for nothing else on the way', () => {
+    const sim = createSim(parseLevel(LEVEL_4_2_ROWS), undefined, LEVEL_4_2_PROFILE.rules)
+    const driver = createRouteDriver(LEVEL_4_2_ROUTE)
+    const p = new Pilot(false, sim)
+    const opened = new Set<number>()
+    while (!sim.goalReached) {
+      p.step(driver.input(sim))
+      for (const door of sim.switches.doors) {
+        if (!door.open) continue
+        opened.add(door.x / TILE)
+        const inside = sim.player.x < door.x + door.w && sim.player.x + 12 > door.x
+        expect(inside || echoHoldsSwitch({ switches: [switchOf(sim.switches, door)!], doors: [] }, sim.field.echoes)).toBe(true)
+      }
+    }
+    expect([...opened]).toEqual([...GATES])
+  })
+
+  it('destroys an Echo that is sent into the shock, and lets him try again from the bank', () => {
+    const p = new Pilot(false, createSim(parseLevel(LEVEL_4_2_ROWS), undefined, LEVEL_4_2_PROFILE.rules))
+    p.sim.player.x = (LAST.from - 2) * TILE
+    p.sim.player.y = STREAM * TILE - p.sim.player.h
+    expect(() => race(p, { call: 100 })).toThrow()
+    expect(p.sim.field.echoes).toHaveLength(0)
+    p.until('the bank', () => p.onSolid && p.col < LAST.from, () => ({ left: true }), 900)
+    p.until('the clock', () => p.sim.frames % EEL_PERIOD_F === 0)
+    race(p)
+    expect([p.col > GATES[1], p.sim.deaths]).toEqual([true, 0])
+  })
+})

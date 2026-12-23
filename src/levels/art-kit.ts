@@ -777,6 +777,8 @@ export interface TempestKit {
   readonly wheels?: readonly FanWheel[]
   readonly signals?: readonly FanSignal[]
   readonly light?: LightShaft
+  /** The picture at the level's sign. Absent is the ride up in the wind; `stream` is the ghost that drifts to a switch. */
+  readonly board?: 'stream'
   readonly decor?: readonly TempestDecor[]
 }
 
