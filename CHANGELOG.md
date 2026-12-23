@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: World 3 is in the level list: `WORLD3_PATH` / `WORLD3_AREA` (3-1 to 3-4) join `MAP_AREAS` in `map.ts`, though `?map=1` still draws World 1 only, as it does for World 2. 3-1 opens when the Clockwork Baron is beaten or skipped, alongside 2-1, on new clears and on old saves through `openEarnedWorlds`; `openedBy` now returns every level a clear opens. A world whose path still has unbuilt levels has no last level yet, so clearing 3-2 shows the normal results screen, not the ending; once 3-4 ships with no boss it becomes World 3's last level and takes the ending.
 
+## v0.40.1
+
 - feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
 - feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
 - fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
