@@ -245,6 +245,21 @@ describe('the belt’s pull', () => {
     }
   })
 
+  it('stands where the simulation pulls: beside a post that cuts the line, never across it', () => {
+    // The belt's row is full; a solid post stands on it under the Echo's left half.
+    const sim = simOf(['S.........', '..........', '..........', '...#......', '>>>>>>>>>>'])
+    const echo: Echo = { x: 3 * TILE, y: 2 * TILE, prevX: 3 * TILE, prevY: 2 * TILE, w: 32, h: 4, life: 200 }
+    sim.field.echoes.push(echo)
+    stepSim(sim, { ...NO_INPUT, echoPressed: false })
+    expect(echo.pullY).toBe(4 * TILE)
+    const px = new Pixels(160, 5 * TILE)
+    art.machines.drawPull(px.ctx as unknown as CanvasRenderingContext2D, echo, stateOf(sim, 9, false))
+    const row = 3 * TILE + 8
+    const drawn = Array.from({ length: 160 }, (_, x) => x).filter((x) => px.at(x, row) !== NONE)
+    expect(drawn.length).toBeGreaterThan(8)
+    expect(drawn[0]).toBeGreaterThanOrEqual(4 * TILE)
+  })
+
   it('is no arrow: the same from both sides, in bows that climb', () => {
     const px = band(PULLED, 11)
     for (const row of cut(px, 40, 24, 24, 48)) expect([...row].reverse()).toEqual(row)
