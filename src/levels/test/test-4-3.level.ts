@@ -21,9 +21,12 @@
 //
 // The heights of 6: a held jump leaves the Echo up to 60 pixels over the belt, so its top is at most 64 up. The block
 // begins at 80 and ends at 96: Super he does not fit under it on an Echo from the ordinary part of a jump, and its top
-// is two to three tiles above the Echo. A sprinter's jump rises 85 pixels, so neither the block nor the exit, both 96
-// up, is reached from the belt. The wall over the window goes on for two tiles behind the block, so that nobody jumps
-// from there to the exit: he bumps his head and comes down.
+// is two to three tiles above the Echo. A sprinter's jump rises 85 pixels, so neither the block nor the exit, 96 and
+// 112 up, is reached from the belt. The wall over the window goes on for two tiles behind the block, so that nobody
+// jumps from there to the exit: he bumps his head and comes down.
+//
+// The run-up of 6: five tiles of belt before the block. The belt adds its speed to a jump from it, and whoever took off
+// closer was under the block before his head was high enough to meet it, and rode through below.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
 // '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, '=' a board to jump up through.
@@ -42,12 +45,12 @@ export const PISTON_COL = 81
 export const LEDGE_COL = 86
 export const LEDGE = GROUND - 11
 /** Step 6: its belt, the block, the wall that hangs over it with the window between, and the exit. */
-export const LONE_BELT = [92, 100] as const
-export const BLOCK = [95, 97] as const
+export const LONE_BELT = [91, 100] as const
+export const BLOCK = [96, 98] as const
 export const BLOCK_ROW = LEDGE - 6
-export const HANGING = [97, 99] as const
+export const HANGING = [98, 100] as const
 export const EXIT = 103
-export const EXIT_ROW = LEDGE - 6
+export const EXIT_ROW = LEDGE - 7
 /** Step 7: the floor, the belt with its holes, the wall at the end of the ride and the saw on its top. */
 export const ROW_A = 22
 export const BELT_A = [129, 133] as const
@@ -97,7 +100,7 @@ function buildRows(): readonly string[] {
   fill(LEDGE_COL, LEDGE_COL + 2, LEDGE, LEDGE, '<')
   // A lip he jumps up through: the ledge begins a tile before its wall, so an Echo has room there.
   put('=', LEDGE_COL - 1, LEDGE)
-  put('C', 91, LEDGE - 1)
+  put('C', 90, LEDGE - 1)
 
   // Step 6: the belt, the block, the wall over it, and the exit with room below it.
   fill(LONE_BELT[0], LONE_BELT[1], LEDGE, LEDGE, '>')
@@ -105,12 +108,12 @@ function buildRows(): readonly string[] {
   fill(HANGING[0], HANGING[1], 0, BLOCK_ROW - 3)
   fill(EXIT, 105, EXIT_ROW)
   fill(105, 105, EXIT_ROW, ROWS - 1)
-  put('c', EXIT + 1, EXIT_ROW - 5)
+  put('c', EXIT, EXIT_ROW - 4)
 
   // Down again on belts, with nothing in the way.
   for (let i = 0; i < 4; i++) {
-    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 1 + 2 * i, ROWS - 1)
-    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 1 + 2 * i, EXIT_ROW + 1 + 2 * i, '>')
+    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 2 + 2 * i, ROWS - 1)
+    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 2 + 2 * i, EXIT_ROW + 2 + 2 * i, '>')
   }
 
   // Step 7: calm ground, with the flag where belt, wall and saw are all in the picture.
@@ -134,6 +137,7 @@ const arches = (cols: readonly number[], row: number, tiles: number, height: num
 /** The halls of the works. Behind the block of step 6 and the saws the wall stays plain, so that nothing there looks like a part of them. */
 const ART_KIT: TempestKit = {
   name: 'tempest-works',
+  board: 'belt',
   horizon: { sink: 0.1 },
   halls: [
     {

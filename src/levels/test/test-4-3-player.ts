@@ -263,7 +263,7 @@ export interface Under {
 
 /** Step 6: ride to the block, hop onto it, walk through, and down onto the Echo as it comes out; up to the exit. */
 export function overBlock(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, wait = 0, look = 0, coin = false }: Under = {}): void {
-  if (p.run || p.col > from) p.walkTo(LONE_BELT[0] - 2)
+  if (p.run || p.col > from) p.walkTo(LONE_BELT[0] - 1.4)
   const echo = calmly(p, () => mount(p, from, echoAt))
   const edge = BLOCK[0] * TILE - PLAYER_W
   p.until('the block', () => p.sim.player.x > edge - 2, () => p.steer(echo.x + 10), 200)

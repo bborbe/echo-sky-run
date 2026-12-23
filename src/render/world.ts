@@ -150,9 +150,11 @@ import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
+import { drawBeltBoard } from './belt-board.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
-import { MACHINE_TILES } from './tempest-machines.ts'
+import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
+import { paintBeltPull } from './belt-pull.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -772,37 +774,6 @@ const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
 
 const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   drawFanStreaks(ctx, cell, state, palette, -1)
-}
-
-/** From one spark of a belt's pull to the next up its lane: at a pixel a frame a spot lights up 2.5 times a second. */
-const PULL_SPARK_GAP = 24
-
-/**
- * The belt's pull: a band of warm light from the belt up to the Echo it carries, with sparks rising in it. The
- * wind is pale streaks that lie along the way they blow; this stands upright, glows and hangs on one Echo. The
- * simulation says where it runs (`Echo.pullY`), so it shows exactly while an Echo is pulled. With reduced
- * motion the sparks stand still.
- */
-export function drawBeltPull(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState, palette: Palette): void {
-  if (echo.pullY === undefined || echo.pullFrom === undefined || echo.pullTo === undefined) return
-  const prevX = echo.prevX ?? echo.x
-  const slide = Math.round(prevX + (echo.x - prevX) * state.alpha) - Math.round(echo.x)
-  const left = Math.round(Math.max(echo.pullFrom, echo.x)) + slide
-  const right = Math.round(Math.min(echo.pullTo, echo.x + echo.w)) + slide
-  const top = Math.round(echo.y + echo.h)
-  const height = echo.pullY - top
-  if (right <= left || height <= 0) return
-  ctx.fillStyle = palette.amber
-  ctx.globalAlpha = 0.2
-  ctx.fillRect(left, top, right - left, height)
-  ctx.globalAlpha = 0.85
-  const rise = state.juice.reducedMotion ? 0 : state.frames
-  for (let lane = 0; left + 2 + lane * 7 + 2 <= right; lane++) {
-    // Up from the belt, each lane a third of the way behind the one beside it.
-    const first = (rise + (lane % 3) * (PULL_SPARK_GAP / 3)) % PULL_SPARK_GAP
-    for (let up = first; up + 2 <= height; up += PULL_SPARK_GAP) ctx.fillRect(left + 2 + lane * 7, echo.pullY - up - 2, 2, 2)
-  }
-  ctx.globalAlpha = 1
 }
 
 /** Neighbouring saw cells are one blade, so no cell is painted by itself: `SawPictures` lays the blades over the props. */
@@ -2271,8 +2242,7 @@ export class WorldPainter {
     this.drawNimbus(ctx, state)
     if (!juice.dying()) {
       for (const echo of state.echoes) {
-        if (this.tempest !== null) this.tempest.machines.drawPull(ctx, echo, state)
-        else drawBeltPull(ctx, echo, state, this.palette)
+        paintBeltPull(ctx, echo, state, this.tempest === null ? this.palette.copper : TEMPEST_PULL)
       }
       for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     }
@@ -3725,6 +3695,10 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+      return
+    }
+    if (isTempest(kit) && kit.board === 'belt') {
+      drawBeltBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
       return
     }
     if (isTempest(kit)) {

@@ -781,6 +781,8 @@ export interface TempestKit {
   readonly signals?: readonly FanSignal[]
   readonly light?: LightShaft
   readonly decor?: readonly TempestDecor[]
+  /** The picture at the level's sign. Absent is the ride up in the wind; `belt` is the ghost that a belt carries along. */
+  readonly board?: 'belt'
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
