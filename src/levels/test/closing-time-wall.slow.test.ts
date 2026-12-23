@@ -12,6 +12,9 @@ describe('the way past the wall without the warp, searched wide', () => {
     ['Small', SMALL_H],
     ['Super', SUPER_H],
   ])('is not found by the real sim with a ghost, as %s Pip', (_, height) => {
-    expect(searchWithGhost(LEVEL_ROWS, POCKET, height, 600, 150)).toMatchObject({ inside: false, past: false })
+    const found = searchWithGhost(LEVEL_ROWS, POCKET, height, 600, 150)
+    expect(found).toMatchObject({ inside: false, past: false })
+    // The wide search looks at a hundred thousand states, not a handful.
+    expect(found.states).toBeGreaterThanOrEqual(100_000)
   }, 120_000)
 })

@@ -114,6 +114,20 @@ const POSES = [
   { name: '2-3-nets', query: '?level=2-3&x=1616&y=610' },
   { name: '2-3-moment', query: '?level=2-3&x=2128&y=514' },
   { name: '2-3-ship', query: '?level=2-3&x=2560&y=178' },
+  // 3-1's readability judgements: the spawn under the first step, the sign over the pit, the shallow well with its
+  // light, the beetle stretch and its coin ledge, and the deep well.
+  { name: '3-1', query: '?level=3-1' },
+  { name: '3-1-sign', query: '?level=3-1&x=560&y=34' },
+  { name: '3-1-shallow-well', query: '?level=3-1&x=912&y=112' },
+  { name: '3-1-beetles', query: '?level=3-1&x=1280&y=112' },
+  { name: '3-1-deep-well', query: '?level=3-1&x=1968&y=112' },
+  // 3-2's readability judgements: the spawn and first switch, the walkway and its sign, the first look at the bat's
+  // cave, the Glow-Bat's wall, and the sweeping crystal wall.
+  { name: '3-2', query: '?level=3-2' },
+  { name: '3-2-walkway', query: '?level=3-2&x=544&y=112' },
+  { name: '3-2-look', query: '?level=3-2&x=800&y=112' },
+  { name: '3-2-bat', query: '?level=3-2&x=1232&y=112' },
+  { name: '3-2-wall', query: '?level=3-2&x=1568&y=48' },
   // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
   // tall shaft from its foot.
   { name: '4-1', query: '?level=4-1' },
