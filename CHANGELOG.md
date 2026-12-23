@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: test room `test-cathedral` "SHATTERED CATHEDRAL", the plain layout of level 3-4: two pistons up a tower, one warp that passes a moving wall and pulls a Mirror-Slime out of the way, one ghost for two Glow-Bats, and the cathedral's door, with a scripted player and the proofs that no step is passed without its idea.
+- feat: test room `test-cathedral` "SHATTERED CATHEDRAL", the plain layout of level 3-4: two pistons up a tower, one warp that passes a moving wall and pulls a Mirror-Slime out of the way, one ghost for two Glow-Bats, and the cathedral's door, with a scripted player and tests of what each step needs. The tower can also be climbed without its pistons, by a practised player with a full meter and a jump right after a warp.
 
 ## v0.40.0
 

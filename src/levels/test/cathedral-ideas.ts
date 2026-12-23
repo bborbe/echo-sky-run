@@ -15,7 +15,7 @@ const slimeAwake = (sim: SimState): boolean => sim.enemies.enemies.some((e) => e
 const TWO_BATS = only(/G/).map((row, r) => (r === C.batRow - 1 ? `${row.slice(0, C.bat)}.${row.slice(C.bat + 1)}` : row))
 
 export const WITHOUT = {
-  /** The tower with no piston in it. */
+  /** The tower with no piston in it. There is a way with the warp and a full meter: see `cathedral-room.test.ts`. */
   pistons: { rows: only(/x/), floor: C.floor1, from: 1, to: C.towerLast, height: SMALL_H, warp: true, idea: never, past: (sim) => sim.player.x > (C.towerLast + 1) * TILE },
   /** The wall, with no warp. */
   wall: { rows: only(/j/), floor: C.floor2, from: C.pocket, to: C.pocket, height: SMALL_H, warp: false, idea: never, past: (sim) => sim.player.y > C.corridorFloor * TILE && sim.player.x >= sim.walls[0].x + sim.walls[0].w - 1e-6 },

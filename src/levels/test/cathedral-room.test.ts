@@ -1,12 +1,12 @@
 // The room of 3-4, played and measured through the real fixed step. The long searches are in `cathedral.slow.test.ts`.
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { GLOW_BAT_RANGE, MIRROR_SLIME_RANGE, RESPAWN_CLEAR_PX, type Enemy } from '../../game/enemies.ts'
+import { GLOW_BAT_RANGE, MIRROR_SLIME_RANGE, RESPAWN_CLEAR_PX, STOMP_TOLERANCE, WINDUP_F, WINDUP_RANGE_PX, type Enemy } from '../../game/enemies.ts'
 import { createSim, stepSim, warpReady, type SimState } from '../../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F } from '../../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F, movingWallX } from '../../game/walls.ts'
 import { ECHO_W } from '../../echo/echo.ts'
-import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
+import { ACCEL, CORNER_CORRECTION_PX, METER_MAX, PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
@@ -111,12 +111,78 @@ describe('the room of 3-4 Shattered Cathedral', () => {
 })
 
 describe('step 1, the pistons', () => {
-  it('cannot be climbed without them: two sprint jumps and a ghost end below the way out', () => {
+  it('cannot be climbed without them and without the warp: two sprint jumps and a ghost end below the way out', () => {
     // A sprint jump rises 85.2 px, one ghost hangs at a time, and the air charge comes back on rock alone.
     const base = (C.floor1 - C.piston1.row - 1) * TILE
     expect(base + 2 * 85.2).toBeLessThan((C.floor1 - C.corridorFloor) * TILE - 32)
   })
+
+  // Known and left as it is: a warp keeps the coyote frames of the floor Pip left, so he can jump once more where he
+  // arrives. With a full meter that is a third sprint jump, and enough. This records the way, it does not ask for it.
+  it('can be climbed without them with the warp and a full meter: a jump on arrival, and a second ghost on top of it', () => {
+    const sim = stand(196, C.floor1)
+    sim.player.meter = METER_MAX
+    let jumped = false
+    let echoF = 0
+    let rode = false
+    const plan: readonly (readonly [string, number])[] = [
+      ['j', 30], ['jc', 1], ['', 4], ['r', 30], ['', 40], ['c', 14], ['j', 18], ['jc', 1], ['', 10], ['jr', 34], ['r', 12],
+    ]
+    for (const [keys, frames] of plan) for (let f = 0; f < frames; f++) {
+      const jump = keys.includes('j')
+      echoF = keys.includes('c') ? echoF + 1 : 0
+      stepSim(sim, { left: false, right: keys.includes('r'), jump, jumpPressed: jump && !jumped, sprint: true, echoPressed: echoF === 1, echoHeldF: echoF })
+      jumped = jump
+      const feet = sim.player.y + sim.player.h
+      rode ||= sim.player.grounded && sim.player.onPlatform && !sim.field.echoes.some((e) => Math.abs(e.y - feet) < 0.01)
+    }
+    expect(sim.deaths).toBe(0)
+    expect(rode).toBe(false)
+    expect(sim.player.y + sim.player.h).toBe(C.corridorFloor * TILE)
+    expect(sim.player.x).toBeGreaterThan(C.towerLast * TILE)
+  })
 })
+
+/**
+ * The arithmetic behind "nobody gets past a creature that fills the way". Pip's box is tried at every whole pixel. Past
+ * `gate` he is through, and over the last of his own width before it he touches one of them wherever he is. That hurts
+ * once he has been within its range for `WINDUP_F` frames, and nothing moves him faster than the sprint, but for one
+ * nudge at a ceiling's corner.
+ */
+function fills(creatures: readonly { x: number; y: number }[], gate: number, from: number, h: number) {
+  const rock = (x: number, y: number): boolean => LEVEL_ROWS[Math.floor(y / TILE)][Math.floor(x / TILE)] === '#'
+  const free = (x: number, y: number): boolean => {
+    for (const px of [x, x + PLAYER_W - 1]) for (let py = y; py < y + h; py += 1) if (rock(px, py)) return false
+    return true
+  }
+  const near = (x: number, y: number, e: { x: number; y: number }, r: number): boolean =>
+    x + PLAYER_W > e.x - r && x < e.x + TILE + r && y + h > e.y - r && y < e.y + TILE + r
+  let untouched = 0
+  let stompable = 0
+  let outside = 0
+  for (let x = from; x < gate; x++) {
+    for (let y = (C.floor2 - 9) * TILE; y <= C.floor2 * TILE - h; y++) {
+      if (!free(x, y)) continue
+      const touched = creatures.filter((e) => near(x, y, e, 0))
+      if (x > gate - PLAYER_W && touched.length === 0) untouched++
+      const under = creatures.filter((e) => x + PLAYER_W > e.x && x < e.x + TILE && y + h >= e.y && y + h <= e.y + STOMP_TOLERANCE)
+      // On top of one of them, and not in another at the same time.
+      if (under.length > 0 && touched.every((e) => under.includes(e))) stompable++
+      if (creatures.some((e) => !near(x, y, e, WINDUP_RANGE_PX))) outside = Math.max(outside, x)
+    }
+  }
+  return { untouched, stompable, framesInRange: (gate - outside - 1 - CORNER_CORRECTION_PX) / SPRINT_MAX }
+}
+
+/** Frames from a standstill, as after a warp, until Pip has moved `px`. */
+function framesFromRest(px: number): number {
+  let f = 0
+  for (let v = 0, x = 0; x < px; f++) {
+    v = Math.min(v + ACCEL, SPRINT_MAX)
+    x += v
+  }
+  return f
+}
 
 describe('step 2, the wall and the slime', () => {
   const site = wallSite(LEVEL_ROWS)
@@ -135,6 +201,15 @@ describe('step 2, the wall and the slime', () => {
 
   it('lets the slime hear a warp from anywhere in the pocket and the lane', () => {
     expect(slimeX - (C.pocket * TILE + PLAYER_W / 2)).toBeLessThan(MIRROR_SLIME_RANGE - 8)
+  })
+
+  it('lets nobody through the gap while the slime is at home, not even after a warp it did not hear', () => {
+    const { untouched, stompable, framesInRange } = fills([{ x: C.slime * TILE, y: (C.floor2 - 1) * TILE }], (C.slime + 1) * TILE, C.pocket * TILE, SMALL_H)
+    expect(untouched).toBe(0)
+    expect(stompable).toBe(0)
+    expect(framesInRange).toBeGreaterThan(WINDUP_F)
+    // A ghost right before it, and the warning not yet begun.
+    expect(framesFromRest(PLAYER_W + TILE)).toBeGreaterThan(WINDUP_F)
   })
 
   it('has no way back up the hole, from where the slime would not hear', () => {
@@ -211,6 +286,23 @@ describe('step 3, the two bats', () => {
     }
   })
 
+  it.each([
+    ['Small', SMALL_H],
+    ['Super', SUPER_H],
+  ])('lets no %s Pip through unhurt while both bats hang there', (_, h) => {
+    const at = [1, 2].map((up) => ({ x: C.roomLast * TILE, y: (C.ledge - up) * TILE }))
+    const gate = (C.roomLast + 1) * TILE
+    const { untouched, stompable, framesInRange } = fills(at, gate, C.roomFirst * TILE, h)
+    expect(untouched).toBe(0)
+    expect(stompable).toBe(0)
+    expect(framesInRange).toBeGreaterThan(WINDUP_F)
+    // One bat alone would leave room: the count sees it.
+    if (h === SMALL_H) expect(fills(at.slice(1), gate, C.roomFirst * TILE, h).untouched).toBeGreaterThan(0)
+    // A ghost that wakes neither hangs further off than their reach. At most 72 px of that is height.
+    const arrival = at[0].x + TILE / 2 - Math.sqrt(GLOW_BAT_RANGE ** 2 - 72 ** 2) - PLAYER_W / 2
+    expect(framesFromRest(gate - arrival)).toBeGreaterThan(WINDUP_F)
+  })
+
   /** Ghost at `col`, back under the ledge, and up into the door `go` frames after the ghost. */
   function through(col: number, go: number): boolean {
     const sim = stand(col * TILE, C.floor2)
@@ -241,7 +333,8 @@ describe('step 4, the doorway', () => {
   const query = { door: { col: C.door, row: C.hallFloor - 1 }, switch: { col: C.hole, row: C.switchRow }, midAir: true }
 
   it('cannot be passed on foot from the switch while the shutters are open', () => {
-    // At least half a second more than they stand open, on a bound that gives Pip far more than he has.
+    // At least half a second more than they stand open, on a bound that gives Pip far more than he has,
+    // but for one thing: it knows no bounce off the bat.
     expect(footBound(query, LEVEL_ROWS, []).frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 30)
   })
 

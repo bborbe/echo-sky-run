@@ -4,6 +4,7 @@
 // No new rule: every step joins two things the player knows. Four steps, left to right:
 //
 //   1  two pistons up a tower, half a cycle apart: ride the first, jump to the second while it is low. No warp.
+//      (With a full meter a jump right after a warp gets up there without them: a known way, for the practised.)
 //   2  a moving wall in a low lane, and a Mirror-Slime in the gap behind it. He leaves his ghost at the lane's
 //      right end, waits in the pocket until the wall has gone over it, and warps: the same warp takes him past
 //      the wall and pulls the slime out of the gap, over his head and into the pocket.

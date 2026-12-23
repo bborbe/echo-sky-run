@@ -1,4 +1,5 @@
-// The long proofs of 3-4's room: no way past a step without its idea, and no place in it that is a trap.
+// The long searches in 3-4's room: ways past a step without its idea, and places that are a trap. A search that finds
+// nothing proves nothing: it merges states a few pixels apart. What is proven is in `cathedral-room.test.ts`, by arithmetic.
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
@@ -14,16 +15,16 @@ import { CATHEDRAL, LEVEL_ROWS } from './test-cathedral.level.ts'
 const C = CATHEDRAL
 const MAP = parseLevel(LEVEL_ROWS)
 
-describe('the way past a step without its idea, searched to the end', () => {
+describe('a way past a step without its idea', () => {
   it.each([
     ['the two bats, as Small Pip', WITHOUT.bats],
     ['the two bats, as Super Pip', asSuper(WITHOUT.bats)],
     ['the slime in the gap', WITHOUT.slime],
-  ])('does not exist at %s, without a ghost', (_, step) => {
+  ])('is not found at %s, without a ghost, by a search that runs out of states at its coarse key', (_, step) => {
     expect(searchPast(step)).toMatchObject({ past: false, finished: true })
   }, 120_000)
 
-  // Not proven: with ghosts there are too many states. The cap is what the nightly run has time for.
+  // With ghosts there are too many states. The cap is what the nightly run has time for.
   it.each([
     ['the two bats', WITHOUT.bats],
     ['the slime in the gap', WITHOUT.slime],

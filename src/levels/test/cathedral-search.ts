@@ -1,8 +1,9 @@
 // Two ways to look for a way past a step of `test-cathedral` (3-4) without its idea.
 //
 // `searchPast` follows every state of the real sim, breadth first, until nothing new turns up or `cap` is reached.
-// States closer than a few pixels count as one and keys are held 4 frames, so "finished" means no way at that
-// grain; a search that is not finished proves nothing.
+// It is no proof, finished or not. States within 3 px and 0.75 px a frame of each other count as one, and the later one
+// is dropped, so a way that needs more exact keys than that can be lost; keys change every 4 frames only. "Finished"
+// says that it ran out of states at this key.
 //
 // `runPast` plays what players do who miss the idea: as far as they can to one side, wait, back again with or without
 // the run key, a jump at every place on the way, a ghost left on the way out or none.
