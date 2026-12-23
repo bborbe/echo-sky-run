@@ -1261,7 +1261,10 @@ try {
   // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
   const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await halfPage.addInitScript(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: [SHIPPED_TILES[0], SHIPPED_TILES[1]] })),
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ unlockedLevels: [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]] }),
+    ),
   )
   await halfPage.goto(URL, { waitUntil: 'load' })
   await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -1275,16 +1278,13 @@ try {
     const sx = innerWidth / canvas.width
     const sy = innerHeight / canvas.height
     const row = api.menuRows().rows[1]
+    const other = api.menuRows().rows[0]
     return {
       scroll: api.tileScroll(),
       index: api.menu().index,
       row,
       point: { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy },
-      hiddenPoint: { x: (row.x + row.w / 2) * sx, y: (row.y - 3) * sy },
-      hiddenOfOther: (() => {
-        const other = api.menuRows().rows[2]
-        return { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy }
-      })(),
+      hiddenOfOther: { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy },
     }
   })
   await halfPage.mouse.click(halfState.hiddenOfOther.x, halfState.hiddenOfOther.y)
@@ -1307,7 +1307,7 @@ try {
     halfState.row.h > 0 &&
       halfState.row.h < 26 &&
       halfHiddenClick.screen === 'tiles' &&
-      halfHiddenClick.index === 1 &&
+      halfHiddenClick.index === 2 &&
       halfHover.index === 1 &&
       Math.abs(halfHover.offset - halfState.scroll.offset) < 0.01 &&
       halfStarted === SHIPPED_TILES[1],
@@ -1420,7 +1420,7 @@ try {
       fourCtrl.log.every((e) => e.prevented === false) &&
       fourEnd.prevented === true &&
       fourEnd.lines.join() === '▼' &&
-      fourLines.offset > 0 &&
+      fourLines.offset > 10 &&
       fourLines.prevented === true &&
       signsClear(fourTopSignsAfter) &&
       fourTopSignsAfter.up === 0 &&
