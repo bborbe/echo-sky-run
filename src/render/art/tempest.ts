@@ -10,7 +10,7 @@
 import type { ArtKit, HallWindow, LitPane, TempestDecor, TempestHall, TempestKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
-import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
+import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import { NIGHT_PAINT, NIGHT_TERRAIN, STORM_PAINT, STORM_TERRAIN, type Palette } from './palette.ts'
 
@@ -170,7 +170,7 @@ function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Fl
         else pen.dot(x, y, edge === 1 ? (lit ? 'trimLit' : bottom < side ? 'trimDark' : 'trim') : bottom < side ? 'trimDark' : 'trim')
         continue
       }
-      const depth = air[y * map.cols * TILE + x]
+      const depth = air[y * map.cols * TILE + Math.max(0, Math.min(map.cols * TILE - 1, x))]
       pen.dot(x, y, night ? glaze(x, y, depth) : steel(x, y, depth))
     }
   }
@@ -404,16 +404,16 @@ function drawDecor(pen: Pen, d: TempestDecor): void {
 }
 
 /** The level's whole static play layer: halls and decoration first, so a solid's own edge is always on top. */
-export function tempestGrid(map: TileMap, kit: TempestKit): KitGrid {
+export function tempestGrid(map: TileMap, kit: TempestKit, pad: Pad = NO_PAD): KitGrid {
   const night = kit.name === 'tempest-night'
-  const pen: Pen = new KitPen(map.cols * TILE, map.rows * TILE, INDEX)
+  const pen: Pen = new KitPen((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
   for (const hall of kit.halls ?? []) drawHall(pen, map, hall, night)
   for (const d of kit.decor ?? []) if (d.kind === 'pipe') drawDecor(pen, d)
   for (const d of kit.decor ?? []) if (d.kind !== 'pipe') drawDecor(pen, d)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      const ch = tileAt(map, col, row)
+    for (let col = -pad.left; col < map.cols + pad.right; col++) {
+      const ch = tileAt(map, edgeColOf(col, map.cols), row)
       if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, map, col, row, air, night)
     }
   }

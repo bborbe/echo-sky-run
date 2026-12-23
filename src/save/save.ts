@@ -55,8 +55,9 @@ export interface Save {
    */
   readonly skipped?: readonly string[]
   /**
-   * True once the Clockwork Baron has been beaten — the 9th hit landed. Set by the boss level's own
-   * completion, and the flag the ending reads. Absent (the default) means the fight is not won.
+   * True once the Clockwork Baron has been beaten — the last hit landed (the old fight's ninth, the
+   * FISTS fight's sixth). Set by the boss level's own completion, and the flag the ending reads.
+   * Absent (the default) means the fight is not won.
    */
   readonly baronDefeated?: boolean
   /**

@@ -13,7 +13,7 @@
 import type { ArchSpan, ChainRun, Decor, MeadowKit, TileRegion, Watercourse, WaterWheel } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
-import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
+import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { brickInk, drawMillDecor, isMillDecor } from './mill.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
@@ -201,10 +201,13 @@ function drawSolidCell(
   const right = open(col + 1, row)
   const upLeft = !up && !left && open(col - 1, row - 1)
   const upRight = !up && !right && open(col + 1, row - 1)
-  const roof = kit.roofs?.find((r) => inRegion([r], col, row))
-  const isGlass = inRegion(kit.glass ?? [], col, row)
-  const isBrick = inRegion(kit.brick ?? [], col, row)
-  const isStone = !isBrick && inRegion(kit.stone ?? [], col, row)
+  // A column outside the map continues the edge column's material; its own pixels keep their
+  // coordinates, so the masonry runs on instead of repeating the edge column.
+  const material = edgeColOf(col, map.cols)
+  const roof = kit.roofs?.find((r) => inRegion([r], material, row))
+  const isGlass = inRegion(kit.glass ?? [], material, row)
+  const isBrick = inRegion(kit.brick ?? [], material, row)
+  const isStone = !isBrick && inRegion(kit.stone ?? [], material, row)
 
   for (let ly = 0; ly < TILE; ly++) {
     for (let lx = 0; lx < TILE; lx++) {
@@ -274,7 +277,7 @@ function drawSolidCell(
       if (side === 0 || bottom === 0) pen.dot(x, y, 'earthDeep')
       else if (fromLeft <= 2) pen.dot(x, y, 'earthLight')
       else if (fromRight <= 2 || bottom <= 3) pen.dot(x, y, 'earthDark')
-      else pen.dot(x, y, soil(x, y, air[y * map.cols * TILE + x]))
+      else pen.dot(x, y, soil(x, y, air[y * map.cols * TILE + Math.max(0, Math.min(map.cols * TILE - 1, x))]))
     }
   }
   if (up && !isStone && !isBrick && !isGlass && roof === undefined) drawBlades(pen, col, row, left, right)
@@ -737,8 +740,8 @@ function drawDecor(pen: Pen, d: Decor): void {
 }
 
 /** The level's whole static play layer: decoration first, so the ground's own edge is always on top. */
-export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
-  const pen = new KitPen<MeadowInk>(map.cols * TILE, map.rows * TILE, INDEX)
+export function meadowGrid(map: TileMap, kit: MeadowKit, pad: Pad = NO_PAD): MeadowGrid {
+  const pen = new KitPen<MeadowInk>((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
   for (const f of kit.fronts ?? []) drawFront(pen, f)
   for (const l of kit.laundry ?? []) drawLaundry(pen, l)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
@@ -749,8 +752,8 @@ export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
   for (const course of kit.water ?? []) drawWatercourse(pen, course)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      const ch = tileAt(map, col, row)
+    for (let col = -pad.left; col < map.cols + pad.right; col++) {
+      const ch = tileAt(map, edgeColOf(col, map.cols), row)
       if (ch === QUESTION) continue
       if (isSolid(ch)) drawSolidCell(pen, map, col, row, kit, air)
       else if (isOneWay(ch)) drawPlank(pen, col, row)
