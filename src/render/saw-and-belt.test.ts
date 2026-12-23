@@ -50,7 +50,7 @@ describe('the saw', () => {
     const seen = new Set<string>()
     for (let f = 0; f < 3 * SAW_PERIOD_F; f++) {
       sim.player.x = SAW_COL * TILE + 2
-      sim.player.y = SAW_TOP * TILE + 20
+      sim.player.y = SAW_TOP * TILE + 4
       sim.player.vy = 0
       stepSim(sim, { ...NO_INPUT, echoPressed: false })
       for (const reducedMotion of [false, true]) {
@@ -68,7 +68,7 @@ describe('the saw', () => {
 
   it('runs every blade of a map on the one clock its picture reads', () => {
     const saws = findForceZones(MAP).filter((zone) => zone.kind === 'saw-blade')
-    expect(saws).toHaveLength(6)
+    expect(saws).toHaveLength(2)
     for (const zone of saws) {
       for (let f = 0; f < 2 * SAW_PERIOD_F; f++) expect(sawState(f) === 'out').toBe(sawCutting(zone, f))
     }

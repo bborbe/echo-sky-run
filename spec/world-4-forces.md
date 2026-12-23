@@ -51,4 +51,6 @@ blocked-spot refusal belong to [[Echo Sky Run Warps Pip Back to the Newest Echo]
 route rather than replacing one. Water at 0.5 px/f lifts Pip a tile in 32 frames, the pace a flooded
 shaft needs. A conveyor at 1 px/f is four-fifths of a walk, so it can be walked against. A saw blade
 cuts for a quarter of its cycle, so it can be passed for 135 frames (2.25 s), and tells of its cut 0.75 s ahead.
-All blades of a level run on one clock.
+All blades of a level run on one clock. Neighbouring saw cells are one round blade that comes out of the floor, the
+wall or the ceiling they lie on (`src/game/saw-blade.ts`). It hits with that circle, less two pixels, not with its
+cells. A blade stands out of its surface no further than it is long along it, and is at most three tiles long.
