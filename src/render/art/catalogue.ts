@@ -99,6 +99,7 @@ import {
   spawnRingMask,
   timerRingMask,
 } from './fx.ts'
+import { CAVE_FLAG_CLAIMED, CAVE_FLAG_KEYS, CAVE_FLAG_OPEN } from './cave-flag.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
 import {
   CLOCK_DOOR_FRAME,
@@ -253,6 +254,9 @@ const DRAWN: readonly Animation[] = [
   { name: 'mushroom', kind: 'prop', keys: MUSHROOM_KEYS, frames: [MUSHROOM], moves: false },
   { name: 'checkpoint-open', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_OPEN, moves: true },
   { name: 'checkpoint-claimed', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_CLAIMED, moves: true },
+  // World 3's own checkpoint flag: limp and dull, or flying and bright.
+  { name: 'cave-flag-open', kind: 'prop', keys: CAVE_FLAG_KEYS, frames: [CAVE_FLAG_OPEN], moves: false },
+  { name: 'cave-flag-claimed', kind: 'prop', keys: CAVE_FLAG_KEYS, frames: CAVE_FLAG_CLAIMED, moves: true },
   { name: 'goal-flag', kind: 'prop', keys: FLAG_KEYS, frames: GOAL_FLAG, moves: true },
   { name: 'sign', kind: 'prop', keys: SIGN_KEYS, frames: [SIGN], moves: false },
   { name: 'hint-mark', kind: 'prop', keys: HINT_MARK_KEYS, frames: [HINT_MARK], moves: false },
