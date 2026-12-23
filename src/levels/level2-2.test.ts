@@ -222,9 +222,20 @@ describe('the calls of the moment', () => {
     expect(ride(sim, SLOW_RIDE)).not.toBeNull()
   })
 
+  // The stack is up from about frame 40 to 180 after the hop and home again soon after 220.
+  it.each([false, true])('lets the same launch through at any time after a hop, the stack still up or coming down (Super: %s)', (tall) => {
+    const sim = onRaisedLift(CARGO_INDEX.lift, { tall })
+    const missed: number[] = []
+    for (let t = 0; t < 330; t++) {
+      if (t >= 60 && t % 6 === 0 && ride(cloneSim(sim), SLOW_RIDE) === null) missed.push(t)
+      stepSim(sim, { ...IDLE, jump: t < 12, jumpPressed: t === 0 })
+    }
+    expect(missed).toEqual([])
+  })
+
   it.each([0, 1, 60, 300, 1200])('lets Pip wait %i frames on the raised lift and still make the moment with the same keys', (wait) => {
     for (const tall of [false, true]) {
-      const frames = ride(onRaisedLift(CARGO_INDEX.lift, { wait }), SLOW_RIDE)
+      const frames = ride(onRaisedLift(CARGO_INDEX.lift, { wait, tall }), SLOW_RIDE)
       expect(frames, `tall ${tall}`).not.toBeNull()
       expect(frames, `tall ${tall}`).toBeLessThanOrEqual(RIDE_LIMIT_F)
     }
