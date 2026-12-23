@@ -5,8 +5,8 @@
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../../game/sim.ts'
 import { EEL_PERIOD_F, FAN_PERIOD_F } from '../../game/forces.ts'
 import { NO_INPUT } from '../../physics/player.ts'
-import { TILE } from '../../physics/constants.ts'
-import { parseLevel } from '../../physics/tilemap.ts'
+import { SUPER_H, TILE } from '../../physics/constants.ts'
+import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
@@ -337,4 +337,46 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   }
   log('7 race', p)
   p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 161, left: p.col > 161, sprint: run }), 300)
+}
+
+/** Pip at a place, small or Super. */
+export function standing(col: number, row: number, tall = false, run = false): Pilot {
+  const p = new Pilot(run)
+  const { player } = p.sim
+  if (tall) {
+    p.sim.power = 'super'
+    player.h = SUPER_H
+  }
+  player.x = col * TILE
+  player.y = row * TILE - player.h
+  return p
+}
+
+/** A cell he can stand on or swim in. */
+export interface Place {
+  readonly col: number
+  readonly row: number
+  readonly water: boolean
+}
+
+export function allPlaces(): Place[] {
+  const places: Place[] = []
+  for (let row = 2; row < MAP.rows; row++) {
+    for (let col = 1; col < MAP.cols - 1; col++) {
+      const ch = tileAt(MAP, col, row)
+      const free = !isSolid(tileAt(MAP, col, row - 1)) && !isSolid(tileAt(MAP, col, row - 2))
+      const water = '~}{Z'.includes(ch)
+      // Not inside a shut gate, and not in the water under the grating's wall: nobody sinks, so nobody gets there.
+      if (!free || col === GATES[0] || col === GATES[1] || (col === EEL_1.end && row > WALK)) continue
+      if (water || isSolid(ch) || ch === '=') places.push({ col, row, water })
+    }
+  }
+  return places
+}
+
+/** Whether he gets from a place to the flag without losing a life. */
+export function leadsOn({ col, row, water }: Place, tall: boolean): boolean {
+  const p = standing(col + 0.1, water ? row + 0.2 : row, tall)
+  playOn(p, { run: false, coins: false })
+  return p.sim.goalReached && p.sim.deaths === 0
 }

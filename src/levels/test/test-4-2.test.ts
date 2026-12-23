@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { EEL_PERIOD_F, FAN_PERIOD_F } from '../../game/forces.ts'
 import { createSim } from '../../game/sim.ts'
 import { echoHoldsSwitch } from '../../game/switches.ts'
-import { SUPER_H, TILE } from '../../physics/constants.ts'
-import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { TILE } from '../../physics/constants.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
 import { VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEVEL_ROWS, LOFT, PIT_WATER, POOL, STREAM, WALK } from './test-4-2.level.ts'
-import { MAP, Pilot, RULES, brink, dive, grating, playOn, playRoom, pool, race, rideOut, swim, type Way } from './test-4-2-player.ts'
+import { Pilot, RULES, allPlaces, brink, dive, grating, leadsOn, playOn, playRoom, pool, race, rideOut, standing, swim, type Way } from './test-4-2-player.ts'
 
 // Level 4-2's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-2.slow.test.ts`.
@@ -17,19 +17,6 @@ import { MAP, Pilot, RULES, brink, dive, grating, playOn, playRoom, pool, race, 
 /** The 3-second rule: from leaving a needed Echo to the last landing, or to the gate. */
 const LIMIT_F = 180
 const CAREFUL: Way = { run: false, coins: false }
-
-/** Pip at a place, small or Super. */
-function standing(col: number, row: number, tall = false, run = false): Pilot {
-  const p = new Pilot(run)
-  const { player } = p.sim
-  if (tall) {
-    p.sim.power = 'super'
-    player.h = SUPER_H
-  }
-  player.x = col * TILE
-  player.y = row * TILE - player.h
-  return p
-}
 
 /** Whether a try leads where it should, unhurt: the scripted players throw when it does not. */
 function works(p: Pilot, go: (p: Pilot) => void): boolean {
@@ -212,17 +199,7 @@ describe('an Echo pressed while leaning on a wall', () => {
 })
 
 describe('the places to stand', () => {
-  const places: { col: number; row: number; water: boolean }[] = []
-  for (let row = 2; row < MAP.rows; row++) {
-    for (let col = 1; col < MAP.cols - 1; col++) {
-      const ch = tileAt(MAP, col, row)
-      const free = !isSolid(tileAt(MAP, col, row - 1)) && !isSolid(tileAt(MAP, col, row - 2))
-      const water = '~}{Z'.includes(ch)
-      // Not inside a shut gate, and not in the water under the grating's wall: nobody sinks, so nobody gets there.
-      if (!free || col === GATES[0] || col === GATES[1] || (col === EEL_1.end && row > WALK)) continue
-      if (water || isSolid(ch) || ch === '=') places.push({ col, row, water })
-    }
-  }
+  const places = allPlaces()
 
   it('leaves at least nine free rows over each of them', () => {
     const top = Math.min(...places.filter(({ water }) => !water).map(({ row }) => row))
@@ -230,16 +207,11 @@ describe('the places to stand', () => {
     expect(top).toBeGreaterThanOrEqual(9)
   })
 
-  it('leads from each of them, and from inside every stream, to the flag', () => {
-    const some = places.filter(({ col, row }) => (col + row) % 3 === 0)
-    for (const row of [GROUND, GROUND - 6, DECK, LOFT, STREAM, WALK, PIT_WATER]) expect(some.map((place) => place.row)).toContain(row)
-    for (const { col, row, water } of some) {
-      for (const tall of [false, true]) {
-        const p = standing(col + 0.1, water ? row + 0.2 : row, tall)
-        playOn(p, CAREFUL)
-        expect([p.sim.goalReached, p.sim.deaths], `from ${col},${row}`).toEqual([true, 0])
-      }
-    }
+  // Every one of them is tried in the slow file.
+  it('leads from a sample of them, and from inside every stream, to the flag', () => {
+    const some = places.filter(({ col, row }) => (col * 3 + row) % 23 === 0)
+    for (const from of some) expect(leadsOn(from, from.col % 2 === 0), `from ${from.col},${from.row}`).toBe(true)
+    for (const { from } of [FIRST, POOL, EEL_1, EEL_2, BRINK, LAST]) expect(some.some(({ col, water }) => water && col >= from && col < from + 18)).toBe(true)
   })
 })
 

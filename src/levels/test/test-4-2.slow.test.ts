@@ -4,7 +4,7 @@ import { overlaps } from '../../game/enemies.ts'
 import type { SimState } from '../../game/sim.ts'
 import { METER_MAX, PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { BRINK, DECK, FIRST, GATES, GROUND, LAST, STREAM } from './test-4-2.level.ts'
-import { Pilot } from './test-4-2-player.ts'
+import { Pilot, allPlaces, leadsOn } from './test-4-2-player.ts'
 import { hunt, type Hunt } from './test-4-2-search.ts'
 
 // What must not be possible in level 4-2's grey room, tried by a search over key presses with a full
@@ -85,5 +85,13 @@ describe('4-2 cannot be cheated', () => {
       expect(saved(false, tall)).toBe(0)
       expect(saved(true, tall)).toBeLessThan(15)
     }
+  })
+})
+
+describe('no dead end', () => {
+  it('leads from every place he can stand on or swim in to the flag, small and Super', () => {
+    const places = allPlaces()
+    expect(places.length).toBeGreaterThan(300)
+    for (const from of places) for (const tall of [false, true]) expect(leadsOn(from, tall), `from ${from.col},${from.row}`).toBe(true)
   })
 })
