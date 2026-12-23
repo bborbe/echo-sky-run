@@ -50,6 +50,7 @@ export const LEVEL_3_3_SPEC: LevelSpec = {
     'Step 4 can be passed without a ghost with keys right to the frame (`reflections-guard.ts`), so it is not claimed as an Echo beat.',
     'Step 2 cannot be passed while both slimes are in the tunnel, and step 5 cannot be passed with the ghost in the slime\'s place (`reflections-tunnel.ts`, `reflections-hole.ts`, `reflections-bound.ts`), as far as those searches tell.',
     'The goal needs the Echo: steps 2 and 5 each need it.',
+    'The reachability search is inconclusive at its cap for the goal and both beats (deaths cap): the goal line passes only by replaying the level\'s own scripted route, and no beat or Echo margin is claimed as a proof.',
   ],
   // Six searches, each capped at 20 000 states as in 3-1 and 3-2, where one ran past ten minutes at the
   // default cap: a beat the search cannot finish reads unverified (inconclusive), never a proof.
