@@ -297,6 +297,19 @@ describe('the hint of a later round follows what the player has done', () => {
 })
 
 describe('the way out it shows is one', () => {
+  it('leaves a Pip alone who stands on the very edge of a low Echo, where the charge cannot hurt him', () => {
+    const { sim, field } = room(3, 96)
+    hold(sim, 96, () => field.state.stage === 'charge-announce')
+    leaveEcho(sim, 96, 20)
+    stepSim(sim, NO_INPUT)
+    expect(field.state.targetEcho).not.toBeNull()
+    for (const off of [-21, -17, 0, 17, 21]) {
+      expect(fistsFleeWay(field.state, 96 + off, FISTS_FLOOR_Y - 20), `${off} px off its middle`).toBe(0)
+    }
+    // A step further towards the Baron he is off it, and has to go.
+    expect(fistsFleeWay(field.state, 96 + 23, FISTS_FLOOR_Y - 20)).not.toBe(0)
+  })
+
   it('round 2: from anywhere in the clap, 25 frames late, along the lit key — also next to a wall', () => {
     let fled = 0
     for (let echoAt = 32; echoAt <= 352; echoAt += 16) {

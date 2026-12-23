@@ -368,6 +368,26 @@ describe('board, plate and bubble follow the round', () => {
   })
 })
 
+describe('a bubble from before a hit', () => {
+  it('is gone with the hit, also when that ends the round', () => {
+    const { sim, field } = room(1)
+    hit(sim, field)
+    hold(sim, 40, () => fistsLampLit(field.state))
+    fall(sim, FISTS_CENTER_X, 100 + 24)
+    stepSim(sim, NO_INPUT)
+    expect(find(field, 'fists-bubble-clonk')).toBeDefined()
+    hold(sim, 40, () => field.state.bumpCooldown === 0)
+    expect(find(field, 'fists-bubble-clonk')).toBeDefined()
+    hit(sim, field)
+    expect(field.state.round).toBe(2)
+    for (let i = 0; i < 100; i += 1) {
+      expect(sprites(field).filter((s) => s.name.startsWith('fists-bubble')), `frame ${i}`).toEqual([])
+      put(sim, 40)
+      stepSim(sim, NO_INPUT)
+    }
+  })
+})
+
 describe('what the boards and bubbles say', () => {
   /** The boxes of one colour's connected pieces, each piece 2 × 2 px: the dots of a jump. */
   function dotsUnder(name: string, xs: readonly [number, number]): { x: number; y: number }[] {

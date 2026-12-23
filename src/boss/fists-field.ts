@@ -513,6 +513,8 @@ export function createFistsField(): FistsField {
           show.changeAge = 0
         }
         show.hitAge = 0
+        // What a wrong landing before it said is answered, and may be the last round's lesson.
+        show.bumpAge = -1
         // `hits` ran before the lamp went dark, so this step's hint is out of date.
         hintAfterHit(hint)
       }

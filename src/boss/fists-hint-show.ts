@@ -346,7 +346,8 @@ export function fistsFleeWay(state: FistsState, mid: number, feet: number): -1 |
     if (state.targetEcho === null) return back
     const echoX = state.targetEcho.x + state.targetEcho.w / 2
     // On the Echo, or about to come down on it: there he is safe, and all he has to do is wait.
-    const over = feet < state.targetEcho.y + 1 && Math.abs(mid - echoX) < state.targetEcho.w / 2
+    const over = fistsOnEcho(state.targetEcho, mid - PIP_HALF_W, feet, 2 * PIP_HALF_W) ||
+      (feet < state.targetEcho.y + 1 && Math.abs(mid - echoX) < state.targetEcho.w / 2)
     if (over && lastsUntilTheCharge(state, state.targetEcho)) return 0
     // Above his lowered head, or behind the Echo he will trip on.
     if (!over && FISTS_FLOOR_Y - feet > FISTS_CHARGE_H + 4) return 0

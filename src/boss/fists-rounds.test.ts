@@ -1123,7 +1123,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(none.tries).toBeGreaterThanOrEqual(120)
     expect(none.hits).toBe(0)
     expect(one.tries).toBe(none.tries)
-    expect(one.hits).toBeGreaterThan(30)
+    expect(one.hits).toBe(one.tries)
   }, 30_000)
 
   // He waits on the Echo each time, however low it hangs.
@@ -1134,7 +1134,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(none.tries).toBeGreaterThanOrEqual(120)
     expect(none.hits).toBe(0)
     expect(one.tries).toBe(none.tries)
-    expect(one.hits).toBeGreaterThan(130)
+    expect(one.hits).toBe(one.tries)
   }, 30_000)
 })
 
