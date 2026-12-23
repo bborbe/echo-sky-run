@@ -32,10 +32,13 @@ function drawn(frame: number | null): { sprites: Drawn[]; rects: Drawn[] } {
 }
 
 describe('the leap board', () => {
-  it('is in this room alone, and the board at its sign stays', () => {
+  it('is in this room and shipped 3-3 alone, and the board at its sign stays', () => {
     expect(BOARDS).toHaveLength(1)
     expect(LEVEL_META.artKit.board).toBe('warp')
-    for (const level of LEVEL_CATALOGUE) expect(artKitFor(level.id) ?? {}).not.toHaveProperty('leapBoards')
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '3-3') expect(artKitFor(level.id), level.id).toEqual(LEVEL_META.artKit)
+      else expect(artKitFor(level.id) ?? {}, level.id).not.toHaveProperty('leapBoards')
+    }
   })
 
   it('hangs on solid rock beside the pit, whole in the picture of a Pip who stands in it', () => {
