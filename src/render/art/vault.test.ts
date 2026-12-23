@@ -9,7 +9,7 @@ import { VIEW_H } from '../camera.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { MEADOW_LAYERS, VALLEY } from '../meadow-scene.ts'
 import { worldStateOf } from '../preview.ts'
-import { WorldPainter } from '../world.ts'
+import { WorldPainter, bakeSprites } from '../world.ts'
 import { isDecorIndex, meadowColours, meadowGrid, type MeadowGrid } from './meadow.ts'
 import { INK, MEADOW_PAINT, paletteFor } from './palette.ts'
 import { DIAL_STEPS, dialHandInk } from './vault.ts'
@@ -170,12 +170,17 @@ describe('the indoor clock', () => {
 describe('the clock room with reduced motion', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  /** How wide the pictures of the cogs and the dials' hands are: every other picture is of no interest here. */
+  const WIDTHS = [...(TOWER.kit.cogs ?? []), ...(TOWER.kit.dials ?? [])].map((c) => c.reach * 2 + 1)
+  /** The sprites, baked with the first painter: no cog and no hand is among them. */
+  let sprites: ReturnType<typeof bakeSprites> | undefined
+
   /** Where and what the painter draws over the baked room at `frames`, as the marks each picture was painted with. */
   function machinery(frames: number, reducedMotion: boolean): string[] {
     const canvas = (): { width: number; height: number; marks: string; getContext: () => unknown } => {
       const c = { width: 0, height: 0, marks: '', getContext: (): unknown => ctx }
       const ctx = new Proxy({} as Record<string, unknown>, {
-        get: (own, key) => own[key as string] ?? (key === 'fillRect' ? (...at: number[]) => void (c.marks += `${at.join()};`) : () => ({ data: [] })),
+        get: (own, key) => own[key as string] ?? (key === 'fillRect' ? (...at: number[]) => void (WIDTHS.includes(c.width) && (c.marks += `${at.join()};`)) : () => ({ data: [] })),
         set: (own, key, value) => ((own[key as string] = value), true),
       })
       return c
@@ -187,20 +192,22 @@ describe('the clock room with reduced motion', () => {
       set: (own, key, value) => ((own[key as string] = value), true),
     })
     const sim = createSim(TOWER.map)
-    const painter = new WorldPainter(paletteFor('1-B'), TOWER.kit)
+    const palette = paletteFor('1-B')
+    sprites ??= bakeSprites(palette)
+    const painter = new WorldPainter(palette, TOWER.kit, sprites)
     const state = worldStateOf(sim, sim.player.x, sim.player.y)
     state.juice.reducedMotion = reducedMotion
     for (let f = Math.max(0, frames - 30); f <= frames; f += 5) {
       drawn.length = 0
       painter.draw(screen as unknown as CanvasRenderingContext2D, 400, 0, 0, { ...state, frames: f })
     }
-    const widths = [...(TOWER.kit.cogs ?? []), ...(TOWER.kit.dials ?? [])].map((c) => c.reach * 2 + 1)
-    return drawn.filter((d) => widths.includes(Number(d.split(' ')[0])))
+    return drawn.filter((d) => WIDTHS.includes(Number(d.split(' ')[0])))
   }
 
   it('stops the cogs and the hands, which turn without it', () => {
-    expect(machinery(0, true)).toHaveLength(3)
-    expect(machinery(615, true)).toEqual(machinery(0, true))
+    const rest = machinery(0, true)
+    expect(rest).toHaveLength(3)
+    expect(machinery(615, true)).toEqual(rest)
     const [still, moving] = [machinery(0, false), machinery(615, false)]
     for (let i = 0; i < 3; i++) expect(moving[i], `piece ${i}`).not.toBe(still[i])
   })
