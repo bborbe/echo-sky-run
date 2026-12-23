@@ -616,10 +616,16 @@ describe('the room', () => {
     expect(KIT.bareShore).toBe(true)
   })
 
-  it('keeps off every level and room but this one', () => {
-    const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
+  it('keeps off every level and room but this one and shipped 3-4, which is the room as a level', () => {
+    const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID && e.id !== '3-4').map((e) => [e.id, e.artKit])
     expect(others.length).toBeGreaterThan(20)
     for (const [id, kit] of others) expect((kit as PrismKit | undefined)?.cathedral, id).toBeUndefined()
+    // Shipped 3-4 wears the room's own kit, rows, palette and sounds: the same lifts, pass board, bats' window and last door.
+    const shipped = LEVEL_CATALOGUE.find((level) => level.id === '3-4')
+    expect(shipped?.artKit).toBe(KIT)
+    expect(shipped?.rows).toBe(LEVEL_ROWS)
+    expect(paletteFor('3-4')).toEqual(PALETTE)
+    expect(roomSoundsOf(shipped?.artKit)).toBe(roomSoundsOf(KIT))
     // Without it the room has the shared lift and no picture of its own.
     const plain = new WorldPainter(PALETTE, { ...KIT, cathedral: undefined }, sprites)
     const seen = look(room(), 12, 20, {}, plain)

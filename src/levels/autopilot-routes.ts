@@ -24,6 +24,7 @@ import { createLevel24RouteDriver, level24RouteInputs, runLevel24Route } from '.
 import { createLevel31RouteDriver, level31RouteInputs, runLevel31Route } from './level3-1.route.ts'
 import { createLevel32RouteDriver, level32RouteInputs, runLevel32Route } from './level3-2.route.ts'
 import { createLevel33RouteDriver, level33RouteInputs, runLevel33Route } from './level3-3.route.ts'
+import { createLevel34RouteDriver, level34RouteInputs, runLevel34Route } from './level3-4.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
 import { createLevel41RouteDriver, level41RouteInputs, runLevel41Route } from './level4-1.route.ts'
@@ -59,6 +60,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '3-1': { driver: createLevel31RouteDriver, run: runLevel31Route, inputs: () => level31RouteInputs() },
   '3-2': { driver: createLevel32RouteDriver, run: runLevel32Route, inputs: () => level32RouteInputs() },
   '3-3': { driver: createLevel33RouteDriver, run: runLevel33Route, inputs: () => level33RouteInputs() },
+  '3-4': { driver: createLevel34RouteDriver, run: runLevel34Route, inputs: () => level34RouteInputs() },
   '4-1': { driver: createLevel41RouteDriver, run: runLevel41Route, inputs: () => level41RouteInputs() },
 }
 
