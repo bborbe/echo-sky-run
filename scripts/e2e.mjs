@@ -2624,9 +2624,10 @@ try {
   // ground spot the respawn, so he dies exactly once.
   //
   // Playwright drives this page's clock, 16 ms and so at most one fixed step per picture. On the real clock a
-  // slow picture holds several steps, and the check read 18 to 20 on a game that answers after 17 every time.
+  // slow picture holds several steps, and the check read 16 to 20 on a game that answers after 17 every time.
   const deathPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   deathPage.on('pageerror', (err) => errors.push(`death: ${err}`))
+  deathPage.on('console', (msg) => msg.type() === 'error' && errors.push(`death: ${msg.text()}`))
   await deathPage.clock.install({ time: 0 })
   await deathPage.goto(`${URL}?level=1-1&x=600&y=306`, { waitUntil: 'load' })
   await deathPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
