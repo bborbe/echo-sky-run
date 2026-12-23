@@ -710,11 +710,95 @@ export const TEMPEST_TERRAIN = {
   trimDark: '#245257',
 } as const
 
+/**
+ * World 5, Crown of Hours: the last minutes before sunset. There is no blue in the sky, so the Echo is the one cool
+ * thing in the picture, and it stays a middle tone behind the play height, so he is also the brightest.
+ */
+export const CROWN_THEME: LevelTheme = {
+  ink: {
+    outline: '#1A1330',
+    grassLip: '#FFF7E2',
+    grass: '#38346C',
+    grassLit: '#F6E6C6',
+    earth: '#2B2858',
+    earthDark: '#1A183B',
+    earthLight: '#4A4580',
+    earthPale: '#E2C9A4',
+    pebble: '#D79B35',
+    brass: '#D79B35',
+    brassDark: '#93602A',
+    brassLight: '#FFD873',
+    steel: '#443D7C',
+    steelLight: '#6A62A4',
+    steelMid: '#5A5488',
+    steelPale: '#C9BFD6',
+    steelDeep: '#2E2A5C',
+    leaf: '#4A4580',
+    leafDark: '#2B2858',
+  },
+  sky: {
+    top: '#A27FA4',
+    mid: '#CF9E9C',
+    horizon: '#E9BE94',
+    sunGlow: '#F7D08E',
+    cloud: '#F6D9B4',
+    farIsland: '#B98CA0',
+    farIslandShade: '#A97E98',
+    hill: '#D3A49C',
+    hillShade: '#C69696',
+    ruin: '#DDB08C',
+    bush: '#CC9C98',
+    bushShade: '#BE8E94',
+    haze: '#E3B79E',
+  },
+}
+
+/** Crown of Hours' scenery paint: warm all through, and nothing in it as bright as the Echo's glass but the sun's own light. */
+export const CROWN_PAINT = {
+  sun: '#FFE3A2',
+  sunCore: '#FFF0C6',
+  ray: '#F8D9A4',
+  dial: '#E8BC86',
+  dialLit: '#F6D79C',
+  dialShade: '#C68F5E',
+  dialMark: '#A9703F',
+  hand: '#B47A44',
+  barLit: '#F3CDA2',
+  barShade: '#BE8C98',
+  cloudRim: '#F9DDB4',
+  cloudLit: '#E9BEA2',
+  cloud: '#D9AA9C',
+  cloudShade: '#C79696',
+  cloudDeep: '#B88794',
+  isleLit: '#CDA08E',
+  isle: '#B78A98',
+  isleShade: '#A07590',
+
+  /** The piece of night an Echo brings with him. */
+  night: '#2A2C6A',
+} as const
+
+/** Crown of Hours' solids: dark lacquer under an ivory ledge. `lip` is the one bright line: it marks what Pip can stand on. */
+export const CROWN_TERRAIN = {
+  lip: '#FFF7E2',
+  lipShade: '#E2C9A4',
+  gold: '#D79B35',
+  goldLit: '#FFD873',
+  goldDark: '#93602A',
+  goldDeep: '#5E3B2A',
+  shine: '#4A4580',
+  body: '#38346C',
+  bodyDark: '#2B2858',
+  bodyDeep: '#221F49',
+  bodyNight: '#1A183B',
+} as const
+
 const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
   'prism-hollow': PRISM_THEME,
   'tempest-works': TEMPEST_THEME,
+  'crown-of-hours': CROWN_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */

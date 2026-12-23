@@ -58,6 +58,7 @@
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
  * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
  * `test-tempest` every machine of World 4 in it, on one short walk.
+ * `test-crown` is World 5's art kit, Crown of Hours, on one walk longer than any of its levels.
  * `test-4-3` is level 4-3's layout in the same kit: belts, saws, a piston, and an Echo that a belt pulls on below a block.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */

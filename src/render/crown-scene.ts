@@ -1,0 +1,140 @@
+// The sky over the Crown of Hours: always five minutes before sunset. The sun stands on the horizon and never goes down;
+// it is the middle of half a dial, whose one hand does not move. Clouds drift and the light breathes, nothing else.
+//
+// The Echo is pale glass, so nothing behind the play height is as pale as he is: the clouds there are a warm middle tone,
+// and only thin rims, the sun and the sky's own light are brighter. There is no blue in any of it.
+
+import { CROWN_PAINT as P } from './art/palette.ts'
+import { VIEW_H } from './camera.ts'
+import { HAZE_TOP } from './parallax.ts'
+import { blob, poly, rect, rng, type Ctx, type SceneLayer } from './scene-brush.ts'
+import { shine } from './tempest-landmarks.ts'
+
+const SUN_W = 1200
+const BAR_W = 900
+const ISLE_W = 1100
+const SEA_W = 1000
+const NEAR_W = 1300
+const DRY = { fadeFrom: HAZE_TOP - 22, fadeTo: HAZE_TOP } as const
+
+/** The sun hardly moves over a whole level: 200 tiles carry it 64 px across the view. */
+export const CROWN_SUN = { x: 252, y: 126, r: 33 } as const
+/** The half dial round it: its outer reach, and how wide its band is. */
+export const DIAL = { r: 108, band: 19 } as const
+
+const at = (angle: number, r: number): readonly [number, number] => [CROWN_SUN.x + Math.sin(angle) * r, CROWN_SUN.y - Math.cos(angle) * r]
+function arc(c: Ctx, colour: string, w: number, r: number): void {
+  c.strokeStyle = colour
+  c.lineWidth = w
+  c.beginPath()
+  c.arc(CROWN_SUN.x, CROWN_SUN.y, r, Math.PI * 0.92, Math.PI * 2.08)
+  c.stroke()
+}
+
+function paintSun(c: Ctx): void {
+  const { x, y, r } = CROWN_SUN
+  shine(c, P.sun, x, y, 150, 0.85)
+  // The band, lit from its middle, with a dark line on both sides.
+  const middle = DIAL.r - DIAL.band / 2
+  arc(c, P.dialMark, DIAL.band + 2.4, middle)
+  arc(c, P.dialShade, DIAL.band, middle)
+  arc(c, P.dial, DIAL.band - 5, middle)
+  arc(c, P.dialLit, 1.8, DIAL.r - 1.6)
+  arc(c, P.dialLit, 1.2, DIAL.r - DIAL.band + 1.2)
+  for (let m = -30; m <= 30; m++) {
+    const a = (m / 30) * Math.PI
+    if (Math.abs(a) > Math.PI * 0.56) continue
+    const hour = m % 5 === 0
+    c.strokeStyle = P.dialMark
+    c.lineWidth = hour ? 4 : 1
+    c.beginPath()
+    c.moveTo(...at(a, DIAL.r - (hour ? 4.6 : 5)))
+    c.lineTo(...at(a, DIAL.r - (hour ? 14 : 8.4)))
+    c.stroke()
+  }
+  // The hand stands five minutes before the full hour.
+  const a = -Math.PI / 6
+  const side = (r0: number, w: number): readonly [number, number] => [at(a, r0)[0] + Math.cos(a) * w, at(a, r0)[1] + Math.sin(a) * w]
+  poly(c, P.hand, side(r, -1.4), side(58, -1.6), side(66, -5), side(84, 0), side(66, 5), side(58, 1.6), side(r, 1.4))
+  blob(c, P.sun, x, y, r)
+  blob(c, P.sunCore, x, y, r - 4)
+}
+
+/** Long thin bars of evening cloud, high up. */
+function paintBars(c: Ctx): void {
+  const r = rng(8)
+  for (let i = 0; i < 30; i++) {
+    const x = r() * BAR_W
+    const y = 14 + r() * 84
+    const w = 18 + r() * 40
+    c.globalAlpha = 0.5
+    blob(c, P.barShade, x + 3, y + 1.6, w, 1.5)
+    c.globalAlpha = 0.7
+    blob(c, P.barLit, x, y, w, 1.3)
+  }
+  c.globalAlpha = 1
+}
+
+/** A bank of cloud, row over row: a thin bright rim, a lit shoulder, and a body that is a calm middle tone. */
+export function bank(c: Ctx, width: number, seed: number, rows: readonly (readonly [y: number, size: number, n: number])[], tones: readonly [string, string, string, string]): void {
+  const r = rng(seed)
+  const [rim, lit, body, shade] = tones
+  for (const [y, size, n] of rows) {
+    const puffs = Array.from({ length: n }, (_, i) => ({ x: ((i + 0.8 * r()) / n) * width, y: y + (r() - 0.5) * size * 0.8, r: size * (0.65 + 0.7 * r()) }))
+    for (const p of puffs) blob(c, rim, p.x, p.y - 0.9, p.r * 1.5, p.r * 0.86)
+    for (const p of puffs) blob(c, lit, p.x + 0.8, p.y + 0.6, p.r * 1.48, p.r * 0.85)
+    for (const p of puffs) blob(c, body, p.x + 2, p.y + size * 0.26, p.r * 1.42, p.r * 0.84)
+    for (const p of puffs) blob(c, shade, p.x + 3, p.y + size * 0.62, p.r * 1.36, p.r * 0.8)
+    rect(c, shade, 0, y + size * 0.6, width, VIEW_H - y)
+  }
+}
+
+function paintSea(c: Ctx): void {
+  bank(c, SEA_W, 31, [[128, 11, 26], [138, 13, 22]], [P.cloudRim, P.cloudLit, P.cloud, P.cloudShade])
+}
+function paintNear(c: Ctx): void {
+  bank(c, NEAR_W, 12, [[151, 14, 26], [165, 15, 24]], [P.cloudLit, P.cloud, P.cloudShade, P.cloudDeep])
+}
+
+/** A far island: a flat top, and rock that ends in a point. */
+function isle(c: Ctx, x: number, y: number, w: number): void {
+  poly(c, P.isle, [x - w, y], [x + w, y], [x + w * 0.62, y + w * 0.34], [x + w * 0.2, y + w * 0.5], [x - w * 0.06, y + w * 0.86], [x - w * 0.36, y + w * 0.46], [x - w * 0.74, y + w * 0.28])
+  poly(c, P.isleShade, [x + w * 0.1, y], [x + w, y], [x + w * 0.62, y + w * 0.34], [x + w * 0.2, y + w * 0.5], [x - w * 0.06, y + w * 0.86])
+  rect(c, P.isleLit, x - w, y - 1.6, w * 2, 2.2)
+}
+function paintIsles(c: Ctx): void {
+  for (const [x, y, w] of [[60, 66, 25], [152, 38, 15], [380, 52, 20], [505, 92, 17], [640, 44, 24], [770, 80, 18], [905, 56, 22], [1020, 96, 15]] as const) isle(c, x, y, w)
+}
+
+/** Sunlight lying in the haze. */
+export function paintCrownLight(c: Ctx, viewW: number): void {
+  shine(c, P.sun, viewW * 0.55, 146, viewW * 0.6, 0.35, 24)
+}
+
+/** The kit's strips, far to near. */
+export const CROWN_LAYERS: readonly SceneLayer[] = [
+  { name: 'sun', factor: 0.02, width: SUN_W, blur: 0.5, fixed: true, ...DRY, paint: paintSun },
+  { name: 'clouds', factor: 0.05, width: BAR_W, blur: 0.8, ...DRY, drift: 0.02, paint: paintBars },
+  { name: 'isles', factor: 0.09, width: ISLE_W, blur: 0.6, ...DRY, paint: paintIsles },
+  { name: 'sea', factor: 0.13, width: SEA_W, blur: 0.5, ...DRY, drift: 0.015, paint: paintSea },
+  { name: 'near', factor: 0.3, width: NEAR_W, blur: 0.4, ...DRY, drift: 0.02, paint: paintNear },
+]
+
+/** The sun's rays, wide and faint, each breathing at its own pace. Frame 0 is what reduced motion shows. */
+export function drawCrownLive(c: Ctx, layer: string, frames: number): void {
+  if (layer !== 'sun') return
+  c.save()
+  c.fillStyle = P.ray
+  for (let i = -5; i <= 5; i++) {
+    const a = (i / 5.4) * Math.PI * 0.5
+    c.globalAlpha = 0.13 + 0.05 * Math.sin(frames / 90 + i * 1.9)
+    c.beginPath()
+    c.moveTo(...at(a - 0.03, DIAL.r + 3))
+    c.lineTo(...at(a - 0.055, 300))
+    c.lineTo(...at(a + 0.055, 300))
+    c.lineTo(...at(a + 0.03, DIAL.r + 3))
+    c.closePath()
+    c.fill()
+  }
+  c.restore()
+}

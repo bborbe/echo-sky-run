@@ -13,9 +13,9 @@ import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 /**
- * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's and Tempest Works'.
+ * Every kit the renderer can draw, one per world.
  */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works'
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works' | 'crown-of-hours'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -807,8 +807,17 @@ export interface TempestKit {
   readonly decor?: readonly TempestDecor[]
 }
 
+/**
+ * World 5's look, Crown of Hours: a palace of time over the clouds, always five minutes before sunset. The sun stands
+ * still in the middle of half a dial, the sky is light and warm, and the ground is dark blue lacquer with gold.
+ */
+export interface CrownKit {
+  readonly name: 'crown-of-hours'
+  readonly horizon?: Pick<Horizon, 'sink'>
+}
+
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {
