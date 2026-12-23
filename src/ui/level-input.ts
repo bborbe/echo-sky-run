@@ -54,17 +54,18 @@ export function releaseKey(held: Set<string>, code: string): void {
  * codes; `jump` reads the jump action and the latched press edge, unchanged from before climbing.
  *
  * `climbing` is Pip's current state (the shell passes `sim.player.climb`). While he holds on to a
- * net, a jump press from a key that is ALSO bound to up (ArrowUp, KeyW) must not throw him off — a
- * keyboard player releases and presses up again to keep climbing. It is suppressed as a jump press
- * there. When jump has no key of its own (every jump key is also an up key), that shared key jumps
- * off only while left or right is held, so a direction-less press still just climbs, and drops him with
- * down. With a jump key of its own, rolling from down to up never drops him: only that key does.
+ * net, a jump press from a key that is ALSO bound to up (ArrowUp, KeyW) jumps off only when it can
+ * mean nothing else: with left or right held, or where up cannot climb any further (`atTop`, asked
+ * only then). Otherwise it is suppressed as a jump press — a keyboard player releases and presses up
+ * again to keep climbing. With down held it never throws him off, so rolling from down to up keeps
+ * hold; only when jump has no key of its own (every jump key is also an up key) does it drop him there.
  */
 export function readLevelInput(
   held: ReadonlySet<string>,
   bindings: Bindings,
   edge: KeyEdge,
   climbing = false,
+  atTop: () => boolean = () => false,
 ): SimInput {
   const left = isHeld(held, bindings, 'left')
   const right = isHeld(held, bindings, 'right')
@@ -72,7 +73,7 @@ export function readLevelInput(
   let jumpPressed = edge.jump
   if (climbing && edge.jump && edge.jumpShared === true) {
     const dedicatedJump = bindings.jump.some((code) => !bindings.up.includes(code))
-    if (dedicatedJump || (!down && !left && !right)) jumpPressed = false
+    jumpPressed = down ? !dedicatedJump : left !== right || atTop()
   }
   return {
     left,

@@ -116,4 +116,6 @@ export const LEVEL_META = {
   hero: LEVEL_2_S_HERO,
   // Every beat is uncrossable with world 1's static Echo.
   echoMomentum: true,
+  // No way in today's World 2 leads here: it is reached by link only, and the tile view does not offer it.
+  unlisted: true,
 } as const

@@ -111,6 +111,8 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /** He held on to a rope net when the key was pressed: no Echo there either, and jumping off is the fix. */
+  readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
   readonly echoLimitRefused?: boolean
   /**
@@ -501,9 +503,9 @@ export class Juice {
       this.refusedText = OUT_OF_ECHOES_TEXT
     } else if (f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
-      // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
+      // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded) {
+      if (f.grounded || f.onNet === true) {
         this.refusedCue = ECHO_REFUSED_F
         // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
         // press must never show that.
