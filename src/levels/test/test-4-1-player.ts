@@ -9,8 +9,8 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { FAN_PERIOD_F } from '../../game/forces.ts'
-import { FAN_ROW, FAR_BANK, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
+import { FAN_BLOW_F, FAN_PERIOD_F, FAN_STILL_F } from '../../game/forces.ts'
+import { FAR_BANK, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, LOOP, RIGHT_LEDGE, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -167,7 +167,6 @@ export interface Crossing {
   readonly toCol: number
 }
 export const HALL: Crossing = { col: 76.6, air: HALL_AIR, bank: HALL_BANK, toCol: 83.5 }
-export const GAP: Crossing = { col: 96.6, air: FAN_ROW, bank: FAR_BANK, toCol: 103.5 }
 
 /** The frame of the fan's cycle at which he jumps: the air has almost stopped blowing at him. */
 export const FAN_CALL = 220
@@ -188,6 +187,39 @@ export function cross(p: Pilot, { col, air, bank, toCol }: Crossing, { call = FA
   p.until('the far side', () => p.feet <= offRow * TILE, () => ({ right: p.feet < (air - 1) * TILE }), 240)
   if (hop) p.jump(toCol, { hold: 30 })
   p.stepTo(toCol)
+}
+
+/** The frame of the fan's cycle at which he jumps out over the pit in step 5: it has begun to blow away from him. */
+export const LOOP_CALL = 27
+export interface Loop {
+  readonly call?: number
+  /** Frames from the jump to the Echo's press. */
+  readonly echoAt?: number
+}
+
+/** Step 5: out with the fan, up, and stand still until it turns and brings him back over the ledge. */
+export function loop(p: Pilot, { call = LOOP_CALL, echoAt = 28 }: Loop = {}): void {
+  p.walkTo(96.6)
+  p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
+  p.jump(LOOP.wind, { hold: 30, echoAt })
+  const { field, player } = p.sim
+  const echo = (): number => field.echoes.at(-1)?.x ?? Infinity
+  const aloft = (): boolean => p.feet < (LOOP.ledge + 0.5) * TILE
+  // Until the Echo is as good as over the ledge, or the air stops short of it.
+  const still = (): boolean => p.sim.frames % FAN_PERIOD_F >= 2 * FAN_BLOW_F + FAN_STILL_F
+  p.until('the way back', () => aloft() && echo() < (LOOP.edge + 4) * TILE && (echo() < (LOOP.edge + 2.2) * TILE || still()), () => ({}), 240)
+  p.until('the Echo’s end', () => player.x <= echo() - 4 || p.onSolid, () => ({ left: true }), 60)
+  if (!p.onSolid) p.jump(LOOP.edge - 2, { hold: 12 })
+  if (!p.onSolid || p.feet > LOOP.ledge * TILE) throw new Error('loop: he missed the ledge')
+}
+
+/** From the ledge onto the block at its end, and from there onto the roof. */
+function climbOut(p: Pilot): void {
+  if (p.feet === LOOP.ledge * TILE) {
+    p.walkTo(94)
+    p.jump(91.8, { hold: 30 })
+  }
+  p.jump(97, { hold: 30 })
 }
 
 /** Watch until the way ahead is clear, then go: `go` is first tried on a copy, and it must cost neither a hit nor a life. */
@@ -272,7 +304,9 @@ export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
     if (ahead(68)) p.pass(68)
     cross(p, HALL, { hop })
   }
-  if (ahead(98)) cross(p, GAP, { hop })
+  if (ahead(88)) p.pass(88)
+  if (ahead(98) && p.feet > LOOP.ledge * TILE) loop(p)
+  if (ahead(98) && p.feet > FAR_BANK * TILE) climbOut(p)
   if (ahead(122)) pastWing(p)
   const below = ahead(138) || p.feet > SHAFT_TOP * TILE
   if (below && coins) {

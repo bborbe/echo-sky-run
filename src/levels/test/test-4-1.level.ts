@@ -9,18 +9,22 @@
 //   4. a hall with a solid floor: an updraft lifts the Echo into the fan's air, the fan carries it across, and
 //      a second updraft lifts it to the bank. At the wrong moment the fan takes it the other way. Every fall
 //      lands on the floor, where he walks back and tries again.
-//   5. the same over a gap, the one place where a fall costs a life. It starts over solid ground, and the fan
-//      can be watched from there.
+//   5. a pit, the one place where a fall costs a life, and a ledge above the place he starts from. The fan
+//      carries the Echo out over the pit and into an updraft. At the top it presses him against the far wall,
+//      and he has to stay on until it turns and brings him back, over the ledge. In the hall the turn was the
+//      mistake; here it is the way. He can watch the fan from the edge, where it does not push him.
 //   6. a Gust-Wing over a calm stretch, under a gate that keeps it there.
 //   7. the tall shaft: its foot is wide and has a ceiling with one opening, so the Echo has to be left below
-//      it. Then eleven tiles on one Echo, past two windows, and a few steps to the flag. The tall window holds
-//      the third coin.
+//      it. Then eleven tiles on one Echo, past a tall window with the third coin, and a few steps to the flag.
 //
-// Why steps 4 and 5 have the two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
+// Why step 4 has two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
 // beats a walker with two jumps by about as much, so no width of a plain gap lets a walker over on the fan
 // and keeps a sprinter without it out. A height does: the far wind starts higher than a jump can leave an
 // Echo (six tiles), and the far bank stands higher than a jump from the first Echo reaches. One way round is known: climb
 // back onto a low first Echo with a fresh charge, and leave a second one in the far wind out of a jump.
+//
+// Step 5's ledge is nine tiles up: more than two jumps of a walker with an Echo as a step between them. A
+// sprinter can climb there that way, with two quick jumps out over the pit.
 //
 // The wind fills each shaft from wall to wall. An Echo that hung still in one would be a step for a second
 // jump. The way in to steps 3 and 7 is low for the same reason, and the wind reaches into it.
@@ -35,10 +39,11 @@ export const GROUND = 36
 /** Step 3's two ledges. */
 export const LEFT_LEDGE = GROUND - 7
 export const RIGHT_LEDGE = GROUND - 16
-/** Step 5: the ledge, the lower row of the fan's air over the gap, and the far bank. */
-export const FAN_GROUND = 30
-export const FAN_ROW = FAN_GROUND - 7
-export const FAR_BANK = FAN_GROUND - 13
+/** Step 5: its start, and the far bank above it. */
+export const FAN_GROUND = 32
+export const FAR_BANK = 17
+/** The ledge above the start: its row and last column. And the first of the updraft's three columns, over the pit. */
+export const LOOP = { ledge: FAR_BANK + 6, edge: 95, wind: 101 } as const
 /** Step 4: the lower row of the hall's fan, and the bank at its far side. */
 export const HALL_AIR = GROUND - 7
 export const HALL_BANK = GROUND - 13
@@ -104,14 +109,23 @@ function buildRows(): readonly string[] {
   fill(80, 81, HALL_BANK - 2, HALL_AIR, '^')
   fill(82, 85, HALL_BANK, ROWS - 1)
   fill(86, 87, HALL_BANK + 4, ROWS - 1)
-  fill(88, 97, FAN_GROUND, ROWS - 1)
+  fill(88, 88, HALL_BANK + 7, ROWS - 1)
+  fill(89, 97, FAN_GROUND, ROWS - 1)
 
-  // Step 5: up to the fan's air, across the gap with it, and up again on the far side.
-  put('C', 90, FAN_GROUND - 1)
-  fill(95, 97, FAN_ROW + 1, FAN_GROUND - 1, '^')
-  fill(91, 99, FAN_ROW - 1, FAN_ROW, 'E')
-  fill(100, 101, FAR_BANK - 2, FAN_ROW, '^')
-  fill(102, 125, FAR_BANK, ROWS - 1)
+  // Step 5: out over the pit with the fan, up, and back with it to a ledge above the start.
+  put('C', 91, FAN_GROUND - 1)
+  fill(98, 125, FAN_GROUND, ROWS - 1, '.')
+  // The wall that keeps him from walking onto the ledge, and the way in under it.
+  fill(89, 90, 0, FAN_GROUND - 6)
+  fill(91, LOOP.edge, LOOP.ledge, LOOP.ledge + 1)
+  // The lower air begins at the ledge's end, so it does not push who waits there.
+  fill(98, LOOP.wind - 1, LOOP.ledge + 2, FAN_GROUND - 1, 'E')
+  fill(LOOP.wind, LOOP.wind + 2, LOOP.ledge, FAN_GROUND + 1, '^')
+  fill(LOOP.edge - 2, LOOP.wind + 2, LOOP.ledge - 2, LOOP.ledge - 1, 'E')
+  // The far bank runs on over it as its roof. From the ledge he climbs onto it.
+  fill(95, LOOP.wind + 3, FAR_BANK, LOOP.ledge - 4)
+  fill(LOOP.wind + 3, 125, FAR_BANK, ROWS - 1)
+  fill(91, 92, LOOP.ledge - 3, LOOP.ledge - 1)
 
   // Step 6: a Gust-Wing over a calm stretch.
   put('C', 107, FAR_BANK - 1)
@@ -135,10 +149,9 @@ function buildRows(): readonly string[] {
   fill(130, 141, SHAFT_FOOT - 5, SHAFT_FOOT - 1, '^')
   fill(134, 137, SHAFT_TOP - 2, SHAFT_FOOT - 6, '^')
   fill(140, 141, SHAFT_FOOT - 1)
-  // Two windows in the left wall. The tall one holds a coin; its sill is out of a jump's reach from the foot.
+  // A tall window in the left wall holds a coin. Its sill is out of a jump's reach from the foot.
   fill(131, 133, WINDOW_SILL - 4, WINDOW_SILL - 1, '.')
   put('c', 131, WINDOW_SILL - 1)
-  fill(132, 133, SHAFT_TOP - 4, SHAFT_TOP - 2, '.')
   put('F', 146, SHAFT_TOP - 1)
   return grid.map((row) => row.join(''))
 }

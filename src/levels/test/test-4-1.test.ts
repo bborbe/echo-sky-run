@@ -7,7 +7,7 @@ import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
-import { FAN_CALL, GAP, HALL, LIFTS, MAP, Pilot, RULES, cross, lift, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
+import { FAN_CALL, HALL, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-1.slow.test.ts`.
@@ -102,10 +102,10 @@ describe('a late player', () => {
     }
   })
 
-  it.each([['step 4', HALL, 74, GROUND], ['step 5', GAP, 93, FAN_GROUND]] as const)('%s: may start on any of 80 frames of the fan’s cycle, far more than a third of a second', (_, way, col, row) => {
+  it('step 4: may start on any of 80 frames of the fan’s cycle, far more than a third of a second', () => {
     for (const tall of [false, true]) {
       const calls: number[] = []
-      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => cross(standing(col, row, tall), way, { call }))) calls.push(call)
+      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => cross(standing(74, GROUND, tall), HALL, { call }))) calls.push(call)
       expect(calls.length * 4).toBeGreaterThanOrEqual(80)
       expect(calls.at(-1)! - calls[0]).toBe((calls.length - 1) * 4)
       expect(calls).toContain(FAN_CALL)
@@ -125,36 +125,31 @@ describe('a late player', () => {
     }
   })
 
-  it('step 5: whoever chose the wrong moment steps back onto the ledge, whatever the fan does', () => {
-    for (let call = 0; call < FAN_PERIOD_F; call += 5) {
-      for (const stays of [0, 30, 60]) {
-        const p = standing(96.6, FAN_GROUND)
-        p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
-        p.jump(96.6, { hold: 30, echoAt: 28 })
-        p.wait(stays)
-        // Once the Echo has carried him over the gap it is the far wind's.
-        if (p.sim.player.x > 97.5 * TILE) continue
-        p.stepTo(95)
-        expect([p.sim.deaths, p.feet], `call ${call}, stays ${stays}`).toEqual([0, FAN_GROUND * TILE])
+  it('step 5: may start on any of 90 frames in a row, and press on any of 12 frames of the jump', () => {
+    for (const tall of [false, true]) {
+      // From the end of the still air on, over the turn of the clock.
+      for (const echoAt of [24, 28, 32, 36]) {
+        for (let call = -57; call <= 33; call += 6) {
+          const p = standing(93, FAN_GROUND, tall)
+          loop(p, { call: (call + FAN_PERIOD_F) % FAN_PERIOD_F, echoAt })
+          expect(p.sim.deaths).toBe(0)
+        }
       }
     }
   })
 
-  it('step 5: standing still on the Echo costs a life only for a fifth of the cycle, and never at once', () => {
-    let lost = 0
-    for (let call = 0; call < FAN_PERIOD_F; call += 5) {
-      const p = standing(96.6, FAN_GROUND)
-      p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
-      p.jump(96.6, { hold: 30, echoAt: 28 })
-      let up = false
-      for (let f = 0; f < 500 && p.sim.deaths === 0; f++) {
-        p.step()
-        up ||= p.sim.player.onPlatform && p.feet <= FAR_BANK * TILE
-        if (p.sim.deaths > 0) expect(f).toBeGreaterThan(180)
-      }
-      if (p.sim.deaths > 0 && !up) lost += 5
+  it('step 5: fits in 180 frames from the Echo to the ledge, on any of 18 frames of the cycle', () => {
+    for (let call = LOOP_CALL - 6; call <= LOOP_CALL + 12; call += 3) {
+      const p = standing(93, FAN_GROUND)
+      loop(p, { call })
+      expect(p.echoes[0].toSolid, `call ${call}`).toBeLessThanOrEqual(LIMIT_F)
     }
-    expect(lost).toBeLessThanOrEqual(FAN_PERIOD_F / 5)
+  })
+
+  it('step 5: he may watch the fan from the edge as long as he likes, and it does not push him off', () => {
+    const p = standing(97, FAN_GROUND)
+    p.wait(2 * FAN_PERIOD_F)
+    expect([p.sim.deaths, p.sim.player.x]).toEqual([0, 97 * TILE])
   })
 })
 
@@ -234,15 +229,14 @@ describe('the places to stand', () => {
   }
 
   it('leaves at least nine free rows over each of them', () => {
-    // The upper window of the shaft is the highest.
-    expect(Math.min(...places.map(({ row }) => row))).toBe(SHAFT_TOP - 1)
-    expect(SHAFT_TOP - 1).toBeGreaterThanOrEqual(9)
+    expect(Math.min(...places.map(({ row }) => row))).toBe(SHAFT_TOP)
+    expect(SHAFT_TOP).toBeGreaterThanOrEqual(9)
   })
 
   it('leads from each of them to the flag', () => {
     const some = places.filter(({ col }) => col % 3 === 0)
     // Every floor is among them: the slab, the ledges, the steps down, the far bank and the windows.
-    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, SHAFT_TOP - 1, WINDOW_SILL]) {
+    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL]) {
       expect(some.map((place) => place.row)).toContain(row)
     }
     for (const { col, row } of some) {
