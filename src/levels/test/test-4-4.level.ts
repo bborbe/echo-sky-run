@@ -1,7 +1,7 @@
 // Test room "EYE OF THE STORM" — the plain layout of level 4-4, World 4's exam. Loaded from `?level=test-4-4`.
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 147
+const COLS = 143
 const ROWS = 42
 /** Step 1: the floor of the first shaft, and the ledge at its top. */
 export const FOOT = 39
@@ -17,13 +17,15 @@ export const RIM = 14
 
 export const SHAFT = { from: 13, end: 18, saw: 31, sawEnd: 16 } as const
 export const BELT = { from: 29, end: 35, door: 37, first: 25 } as const
-export const YARD = { from: 38, end: 63 } as const
+export const YARD = { from: 38, end: 63, in: 43, out: 61 } as const
 export const PIT = { from: 71, end: 80 } as const
 export const TUBE = { from: 86, end: 88 } as const
 export const STREAM = { from: 90, end: 100, eel: 95 } as const
-export const GATE = 90
+export const GATE = 89
+/** The hole that leads from the gallery back to the bank. */
+export const DROP = 83
 export const ROOF_SHAFT = { from: 111, end: 116 } as const
-export const FLOOD = { from: 122, bar: 125, eel: 128, end: 132, far: 137 } as const
+export const FLOOD = { from: 122, bar: 126, eel: 128, end: 131, far: 136 } as const
 
 function buildRows(): readonly string[] {
   // The works are one block, and every room is cut out of it.
@@ -63,16 +65,20 @@ function buildRows(): readonly string[] {
   room(BELT.door, BELT.door + 1, FLOOR - 3, FLOOR)
   put('T', BELT.door, FLOOR - 1)
 
-  // Step 3: a yard with a Chaser-Bot between two kerbs, and a Gust-Wing over it.
+  // Step 3: a yard with a Chaser-Bot on a belt that runs back, and a Gust-Wing over it. Kerbs and low gates keep both in.
   room(YARD.from, YARD.end, FLOOR - 9, FLOOR)
-  put('#', 43, FLOOR - 1)
-  put('#', 59, FLOOR - 1)
-  put('r', 51, FLOOR - 1)
-  put('w', 53, FLOOR - 4)
+  put('C', 39, FLOOR - 1)
+  for (const col of [YARD.in, YARD.out]) {
+    put('#', col, FLOOR - 1)
+    fill(col, col + 1, FLOOR - 9, FLOOR - 6, '#')
+  }
+  fill(YARD.in + 3, YARD.out - 2, FLOOR, FLOOR, '<')
+  put('r', 53, FLOOR - 1)
+  put('w', 55, FLOOR - 7)
 
   // Step 4: a pit under a low roof, crossed on the fan, with a timed door at its far end.
   room(YARD.end, PIT.from, FLOOR - 3, FLOOR)
-  put('C', 64, FLOOR - 1)
+  put('C', 65, FLOOR - 1)
   fill(PIT.from, PIT.end, FLOOR - 3, ROWS - 1, '.')
   fill(PIT.from, PIT.end, FLOOR - 3, FLOOR + 4, 'E')
   room(PIT.end - 7, PIT.end - 4, FLOOR - 6, FLOOR - 3)
@@ -81,11 +87,14 @@ function buildRows(): readonly string[] {
   put('W', PIT.end, FLOOR - 1)
 
   // Step 5: a stream with an eel and a switch at its end, and a flooded tube up to the gate.
-  put('C', 83, FLOOR - 1)
+  put('C', 82, FLOOR - 1)
   fill(STREAM.from, STREAM.end, FLOOR, FLOOR + 1, '}')
   put('Z', STREAM.eel, FLOOR + 1)
   put('s', STREAM.end - 1, FLOOR - 1)
-  room(TUBE.from - 2, GATE, HALL - 5, HALL)
+  room(DROP, GATE, HALL - 5, HALL)
+  // Nobody sinks in the tube, so whoever comes up too early leaves over a block and down a hole.
+  room(DROP, DROP + 1, HALL, FLOOR)
+  fill(DROP + 1, DROP + 2, HALL - 2, HALL - 1, '#')
   fill(TUBE.from, TUBE.end, HALL, FLOOR - 1, '~')
   room(GATE, GATE + 1, HALL - 3, HALL)
   put('D', GATE, HALL - 1)
@@ -102,12 +111,14 @@ function buildRows(): readonly string[] {
   fill(ROOF_SHAFT.end - 2, ROOF_SHAFT.end, HALL - 1, HALL - 1, '#')
   room(98, COLS - 1, 0, RIM)
   // The gatehouse over the rim: nobody jumps out over the flood.
-  fill(119, FLOOD.from + 2, 0, RIM - 3, '#')
+  fill(119, FLOOD.from + 3, 0, RIM - 3, '#')
+  // And a second one over the eel, so nobody leaps from the bar straight to the flag.
+  fill(FLOOD.bar + 2, FLOOD.end, 0, RIM - 3, '#')
   put('C', 117, RIM - 1)
   fill(FLOOD.from, FLOOD.end, RIM, RIM + 1, '}')
   put('Z', FLOOD.eel, RIM + 1)
   fill(FLOOD.end, FLOOD.far, RIM, ROWS - 1, '.')
-  put('F', 143, RIM - 1)
+  put('F', 138, RIM - 1)
   return grid.map((row) => row.join(''))
 }
 
@@ -126,5 +137,5 @@ export const LEVEL_META = {
   name: 'EYE OF THE STORM',
   music: 'world-4',
   cargo: CARGO,
-  hint: 'LET YOUR ECHO PASS THE BLADES WHILE THEY ARE IN, AND STAND ON ITS RIGHT END',
+  hint: 'THE BLADES CUT YOUR ECHO: PASS THEM WHILE THEY ARE IN',
 } as const
