@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: three versions of World 5's music to choose from, "Grand Escapement", "Quick Hands" and "Five to Sunset": waltzes of 30 s over a ticking clock, each with the opening notes of all four earlier worlds' tunes. No level plays them yet.
 - feat: the level selection scrolls for any number of rows. It shows only as many rows at once as leave a band at the bottom free for Pip in the preview level, so the list no longer covers him; the band's row count comes from the layout, not a guess. The list follows the keyboard or gamepad selection, the mouse wheel scrolls it without moving the page, and echo-blue pixel signs flank the first visible world name and sit centred between the last visible row and the hint, clear of text and tiles. The list opens on the newest open level the save names (the first tile for an old save without the list), scrolled into view with its preview playing. Hover and click hit the tile drawn where it is while scrolled and never a tile scrolled out of view; only the rows and tiles inside the window are drawn and only a tile in view runs its live preview. `?tileRows=6` is a test-only address parameter that adds the not-yet-shipped World 5 and bonus-world rows; the shipped list is unchanged.
 
 ## v0.44.1
