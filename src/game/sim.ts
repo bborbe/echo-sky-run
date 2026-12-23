@@ -539,6 +539,12 @@ export interface SimState {
    * Echo he left. A room without a lamp keeps `home` and never reads it.
    */
   lampGhost: 'home' | 'carried' | 'out'
+  /**
+   * True once Pip has been clear of the lamp since he left the Echo. A dark lamp touched while the
+   * ghost is out ends the Echo at once and he carries the ghost again — but only after this is set,
+   * so an Echo left beside the lamp is not taken back in the same breath.
+   */
+  lampClear: boolean
   /** Frames left on the just-spent lamp's flash, for the renderer's lamp animation. */
   echoLampFlashF: number
   /** Frames since the last room restart's relight animation began, -1 when not animating. */
@@ -875,6 +881,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     echoesLeft: rules.echoLimit ?? roomStartSupply(rules.echoRooms, 0),
     echoRoom: 0,
     lampGhost: 'home',
+    lampClear: true,
     echoLampFlashF: 0,
     echoRelightF: -1,
     roomRestarts: 0,
@@ -913,6 +920,7 @@ export function respawnPlayer(sim: SimState): void {
   if (sim.rules.echoRooms !== undefined) {
     sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
     sim.lampGhost = 'home'
+    sim.lampClear = true
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
   } else {
@@ -1059,6 +1067,9 @@ function fillBeetleSolids(sim: SimState, out: Box[]): void {
 
 /** The solid cargo in one Echo's way, refilled per Echo. */
 const ECHO_SOLIDS: Box[] = []
+
+/** The closed Echo doors this frame: the only solids a sliding shell is stopped by, refilled per step. */
+const SHELL_DOORS: Box[] = []
 
 /** No one-way tops: the piston's ride is moved through tiles and solids only. */
 const NO_BOXES: readonly Box[] = []
@@ -1779,11 +1790,32 @@ function touchesLamp(sim: SimState): boolean {
   return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
 }
 
-/** Home -> carried: touching the lamp gives Pip the one ghost. Carried -> out is the Echo placement. */
+/**
+ * Home -> carried: touching the lamp gives Pip the one ghost. Carried -> out is the Echo placement.
+ * Out -> carried: once Pip has been clear of the lamp, touching the dark lamp ends the Echo at once
+ * and he carries the ghost again — the walk he makes anyway is the wait. The lamp stays dark and the
+ * beetle folds in the same moment, because the state is no longer `out`.
+ */
 function touchLamp(sim: SimState): void {
-  if (sim.lampGhost !== 'home' || !touchesLamp(sim)) return
-  sim.lampGhost = 'carried'
-  sim.echoesLeft = 1
+  const lamp = currentRoomLamp(sim)
+  if (lamp === undefined) return
+  const touching = touchesLamp(sim)
+  if (sim.lampGhost === 'home') {
+    if (!touching) return
+    sim.lampGhost = 'carried'
+    sim.echoesLeft = 1
+    return
+  }
+  if (sim.lampGhost === 'out') {
+    if (!touching) {
+      sim.lampClear = true
+      return
+    }
+    if (!sim.lampClear) return
+    sim.field.echoes.length = 0
+    sim.lampGhost = 'carried'
+    sim.echoesLeft = 1
+  }
 }
 
 /** Out -> home on the first frame without a living Echo; a lamp room never restarts. */
@@ -1843,7 +1875,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
-        if (currentRoomLamp(sim) !== undefined) sim.lampGhost = 'out'
+        if (currentRoomLamp(sim) !== undefined) {
+          sim.lampGhost = 'out'
+          // An Echo left beside the lamp is not taken back in the same breath: he must be clear once.
+          sim.lampClear = !touchesLamp(sim)
+        }
         if (sim.rules.echoRooms !== undefined) sim.echoLampFlashF = ECHO_LAMP_FLASH_F
       }
       if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
@@ -1858,6 +1894,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // The door state is the switch result from the previous step — the state the
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
+  // A sliding shell is stopped by a shut Echo door (and nothing else dynamic: a raised beetle is
+  // solid to Pip, not to a shell, which kills it).
+  closedDoors(sim.switches, SHELL_DOORS)
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
@@ -2012,6 +2051,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.cargo.cargo,
     sim.rules.gullGuards === true,
     lampsOut,
+    SHELL_DOORS,
   )
   sim.stomped = events.stomped
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
@@ -2168,6 +2208,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
         sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
         sim.lampGhost = 'home'
+        sim.lampClear = true
         sim.restartHold = 0
         sim.echoLampFlashF = 0
         sim.echoRelightF = -1

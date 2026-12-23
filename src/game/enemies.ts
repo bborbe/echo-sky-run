@@ -1148,6 +1148,9 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
  *
  * `warpFrom` is Pip's box on the frame a warp succeeded (the spot he warped away from), or null on
  * every other frame — a refused warp passes null too, so only a real warp moves a slime.
+ *
+ * `solids` are the frame's closed Echo doors: a sliding shell is stopped by them and turns round,
+ * exactly as off a wall. No other enemy reads them.
  */
 export function stepEnemies(
   field: EnemyField,
@@ -1160,6 +1163,7 @@ export function stepEnemies(
   decks: readonly Box[] = NO_SUPPORTS,
   gullGuards = false,
   lampsOut = false,
+  solids: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1264,7 +1268,15 @@ export function stepEnemies(
 
     e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
     const stepping = e.kind === 'crate-crab' ? crabStep : e.vx
-    const moved = moveBox(enemyBox(e), stepping, e.vy, map, e.kind === 'crate-crab' ? supports : NO_SUPPORTS)
+    // A sliding shell is a projectile and a shut gate stops it: it bounces back like off a wall.
+    const moved = moveBox(
+      enemyBox(e),
+      stepping,
+      e.vy,
+      map,
+      e.kind === 'crate-crab' ? supports : NO_SUPPORTS,
+      e.mode === 'sliding' ? solids : NO_SUPPORTS,
+    )
     e.x = moved.x
     e.y = moved.y
 

@@ -61,11 +61,12 @@ export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches
 }
 
 /**
- * True when Pip, an Echo or a resting Mirror-Slime overlaps this switch. An Echo is a valid press
- * because it is in the Echo list until it expires; once `tickEchoes` drops it the press is gone. A
- * Mirror-Slime presses while it sits there — resting or announcing its leap — and not while it is
- * mid-leap or squashed flat. No other enemy presses a switch, so every existing level behaves as
- * before.
+ * True when Pip, an Echo, a resting Mirror-Slime or a raised Royal Beetle overlaps this switch. An
+ * Echo is a valid press because it is in the Echo list until it expires; once `tickEchoes` drops it
+ * the press is gone. A Mirror-Slime presses while it sits there — resting or announcing its leap —
+ * and not while it is mid-leap or squashed flat. A Royal Beetle presses only raised (spiked): folded,
+ * it walks under a switch set for its raised height. No other enemy presses a switch, so every
+ * existing level behaves as before.
  *
  * One rule, shared by `stepSwitches` and the renderer's lit read, so the plate can never show
  * pressed while the door it holds was stepped from a different answer.
@@ -92,9 +93,13 @@ export function switchPressed(
   }
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
-    if (e.kind !== 'mirror-slime') continue
-    if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
-    if (overlaps(e, sw)) return true
+    if (e.kind === 'mirror-slime') {
+      if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
+      if (overlaps(e, sw)) return true
+      continue
+    }
+    // A raised Royal Beetle presses a switch it touches; folded, it walks under one.
+    if (e.kind === 'royal-beetle' && (e.royalState ?? 'walk') === 'spiked' && overlaps(e, sw)) return true
   }
   return false
 }

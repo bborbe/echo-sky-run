@@ -682,6 +682,7 @@ function newSim(): SimState {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
       next.lampGhost = 'home'
+      next.lampClear = true
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
       next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
       next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
@@ -804,7 +805,7 @@ function advance(input: SimInput): void {
   const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
+  if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
   if (sim.lampGhost === 'home' && lampBefore === 'out') {
     audio.play('lamp-home')
     const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
