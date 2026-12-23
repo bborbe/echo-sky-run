@@ -51,6 +51,19 @@ describe('test-4-3', () => {
     expect(p.sim.frames / 60).toBeLessThan(30)
   })
 
+  it('claims its four flags one after the other, and it is step 6’s that makes him Super', () => {
+    // The flag at the middle of the map does that, so the room's length decides which one it is.
+    const p = new Pilot()
+    const seen: (readonly [number, string])[] = []
+    p.watch = () => {
+      const { respawn, power } = p.sim
+      const at = Math.floor(respawn.x / TILE)
+      if (seen.at(-1)?.[0] !== at) seen.push([at, power])
+    }
+    playOn(p, CAREFUL)
+    expect(seen.slice(1)).toEqual([[35, 'small'], [60, 'small'], [78, 'super'], [103, 'super']])
+  })
+
   it('gives all three Relic Coins in one run, and none to who goes straight on', () => {
     const p = playRoom({ ...CAREFUL, coins: true })
     expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture, p.sim.relicCoins.collected]).toEqual([true, 0, 0, 3])
