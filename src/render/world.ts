@@ -299,6 +299,13 @@ export interface WorldState {
    * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
    */
   readonly fistsEntrance?: boolean
+  /** The ribbon that entrance hangs up; the Baron's when absent. */
+  readonly ribbon?: string
+  /** True while the boss's ending plays, with the fight over. */
+  readonly bossShows?: boolean
+  /** Where the view is while a boss shows himself far from Pip (`BossStatus.viewAt`), and how far it is over there. */
+  readonly viewAt?: number
+  readonly viewShare?: number
   /**
    * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
@@ -1779,7 +1786,7 @@ export class WorldPainter {
     this.spawnRings = sprites.spawnRings
     const piles = isHarbour(kit) ? kit.decor?.find((d) => d.kind === 'piles') : undefined
     this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
-    this.ferry = { frame: this.frameLookup, palette, clock: null, dusk: 0, pipX: 0, pipY: 0, top: 0 }
+    this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
@@ -3354,7 +3361,9 @@ export class WorldPainter {
   /** What the Ferrier's pictures need to know of the frame: his clock, where Pip is, and the view's top. */
   private ferryLook(state: WorldState, camY: number): FerryLook {
     const look = this.ferry
-    look.clock = state.juice.reducedMotion ? null : state.frames
+    // Held for his entrance or over, the fight's clock stands still, and he breathes on by the rendered one.
+    look.tick = state.tick
+    look.clock = state.juice.reducedMotion ? null : state.fistsEntrance === true || state.bossShows === true ? state.tick : state.frames
     look.dusk = state.dusk ?? 0
     look.pipX = state.player.x + PLAYER_W / 2
     look.pipY = state.player.y + state.player.h / 2
@@ -3435,7 +3444,7 @@ export class WorldPainter {
     camY: number,
   ): void {
     if (state.fistsEntrance !== true) return
-    const img = this.frame('fists-ribbon', 0, 1)
+    const img = this.frame(state.ribbon ?? 'fists-ribbon', 0, 1)
     ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
     const skip = this.frame('fists-skip', 0, 1)
     const sx = Math.round(camX + viewW - skip.width - 6)

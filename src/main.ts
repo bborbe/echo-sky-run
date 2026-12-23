@@ -18,12 +18,14 @@ import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
+import { FERRY_DECK_Y } from './boss/ferry.ts'
+import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
 import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -660,6 +662,8 @@ function newSim(): SimState {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
     next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
+    // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
+    if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
   }
   if (echoSpot !== null) {
     // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
@@ -703,6 +707,21 @@ let fistsFallSkipped = false
 /** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
 const fistsPip = createFistsWinner()
 
+/** The ferry's ending has Pip in its hands: the last burst throws him to the stern, and there he cheers. */
+function carryThroughEnding(boss: BossHook): void {
+  const at = boss.endingPip?.() ?? null
+  if (at === null) return
+  const pip = sim.player
+  prevX = pip.x
+  prevY = pip.y
+  pip.x = at.x
+  pip.y = at.feet - pip.h
+  pip.vx = 0
+  pip.vy = pip.y - prevY
+  pip.grounded = pip.vy === 0
+  animator.update({ vx: 0, vy: pip.vy, grounded: pip.grounded, inputDir: 1, climbing: false, cheering: at.cheers })
+}
+
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
@@ -713,10 +732,11 @@ function advance(input: SimInput): void {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
-      if ((entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
+      const fists = entrance.bossX !== undefined
+      if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
       sim.boss.entranceStep?.(skip)
       const after = sim.boss.status()
-      if (!skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
+      if (fists && !skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
         juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
       }
       worldHeld = true
@@ -729,7 +749,13 @@ function advance(input: SimInput): void {
     fistsFallSkipped = false
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
-    const bossX = fall.bossX ?? sim.player.x
+    if (fall.bossX === undefined) {
+      carryThroughEnding(sim.boss)
+      if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
+      juice.tick()
+      return
+    }
+    const bossX = fall.bossX
     const cue = fistsFallCue(fallFrame)
     if (cue !== null) audio.play(cue)
     if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
@@ -1730,6 +1756,10 @@ function frame(now: number): void {
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
     fistsEntrance: bossStatus?.entrance === true,
+    ribbon: bossStatus?.ribbon,
+    bossShows: (bossStatus?.endingFrame ?? -1) >= 0,
+    viewAt: bossStatus?.viewAt,
+    viewShare: bossStatus?.viewShare,
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight,

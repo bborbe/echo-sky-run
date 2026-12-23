@@ -386,7 +386,7 @@ export class SoundWatcher {
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).
-    if (!this.goal && sim.goalReached && sim.boss?.beginEnding === undefined) out.push('goal')
+    if (!this.goal && sim.goalReached && (sim.boss?.beginEnding === undefined || sim.boss.status().bossX === undefined)) out.push('goal')
     return out
   }
 }

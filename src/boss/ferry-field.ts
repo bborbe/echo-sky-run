@@ -32,7 +32,17 @@ import {
   respawnFerry,
   type FerryState,
 } from './ferry.ts'
-import { FERRY_FACE_END_PX, createFerryShow, stepFerryShow, writeFerry } from './ferry-show.ts'
+import {
+  FERRY_FACE_END_PX,
+  createFerryShow,
+  ferryDrift,
+  ferryEndingPip,
+  ferryViewAt,
+  stepFerryEnding,
+  stepFerryEntrance,
+  stepFerryShow,
+  writeFerry,
+} from './ferry-show.ts'
 
 export interface FerryField extends BossHook {
   readonly state: FerryState
@@ -61,6 +71,9 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
   /** Pip's feet on the latest step and the one before: a fast fall cannot skip the lamp. */
   let feetNow = from?.feet ?? Number.NaN
   let feetBefore = Number.NaN
+  let pipX = 0
+  let reducedMotion = false
+  const pip = { x: 0, feet: 0, cheers: false }
   let ferry: Cargo | null = null
   const carry: { x: number; feet: number } = { x: 0, feet: 0 }
   const push = { vx: 0, vy: 0 }
@@ -123,6 +136,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
     hits(px: number, py: number, pw: number, ph: number): boolean {
       feetBefore = feetNow
       feetNow = py + ph
+      pipX = px
       return ferryHitsPlayer(state, px, py, pw, ph, hazard)
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
@@ -131,8 +145,30 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
     bump(px: number, py: number, pw: number, ph: number, falling: boolean): BossBump | null {
       return ferryBump(state, px, py, pw, ph, falling, feetBefore, push) ? push : null
     },
+    entranceStep(skip: boolean): void {
+      stepFerryEntrance(show, skip)
+    },
+    beginEnding(): void {
+      if (show.endingF >= 0) return
+      show.endingF = 0
+      show.wonX = pipX
+      show.wonFeet = feetNow
+    },
+    stepEnding(skip = false): boolean {
+      return stepFerryEnding(show, skip)
+    },
+    endingPip(): BossCarry & { readonly cheers: boolean } {
+      ferryEndingPip(state, show, reducedMotion, pip)
+      return pip
+    },
+    setReducedMotion(on: boolean): void {
+      reducedMotion = on
+    },
     respawn(): void {
       respawnFerry(state)
+      // After a death the fight starts at once.
+      show.entranceF = -1
+      show.pan = 0
       feetNow = Number.NaN
       feetBefore = Number.NaN
       if (ferry !== null) {
@@ -166,7 +202,13 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         window: phase === 'warn' ? 'windup' : phase === 'live' ? 'active' : phase === 'wreck' ? 'recovery' : null,
         sprites: writeFerry(state, show, ferry?.passing === true, ferry?.sailed ?? 0),
         dusk: show.dusk,
-        viewRight: state.aboard ? state.x + FERRY_FACE_END_PX : undefined,
+        viewRight: state.aboard || show.endingF >= 0 ? state.x + ferryDrift(show) + FERRY_FACE_END_PX : undefined,
+        entrance: show.entranceF >= 0,
+        entranceFrame: Math.max(0, show.entranceF),
+        endingFrame: show.endingF,
+        viewAt: ferryViewAt(state),
+        viewShare: show.pan,
+        ribbon: 'ferry-ribbon',
         clangs: state.clangs,
         clonks: state.clonks,
         lastBump: state.lastBump,

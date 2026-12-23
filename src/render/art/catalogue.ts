@@ -187,6 +187,7 @@ import {
   FISTS_SKIP,
 } from './fists-room.ts'
 import {
+  FERRY_BANK,
   FERRY_BARREL,
   FERRY_BOILER,
   FERRY_CAP,
@@ -203,8 +204,12 @@ import {
   FERRY_LIDS,
   FERRY_PUFF,
   FERRY_PUPIL,
+  FERRY_RIBBON,
   FERRY_SHADOW,
   FERRY_SOOT,
+  FERRY_SURRENDER,
+  FERRY_TOOT,
+  FERRY_WHISTLE,
   FERRY_WRECK,
 } from './ferry.ts'
 
@@ -444,6 +449,11 @@ const DRAWN: readonly Animation[] = [
   { name: 'ferry-barrel', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_BARREL, moves: true },
   { name: 'ferry-hatch', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_HATCH, moves: true },
   { name: 'ferry-soot', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_SOOT, moves: true },
+  { name: 'ferry-ribbon', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_RIBBON], moves: false },
+  { name: 'ferry-whistle', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_WHISTLE], moves: false },
+  { name: 'ferry-toot', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_TOOT], moves: false },
+  { name: 'ferry-surrender', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_SURRENDER, moves: true },
+  { name: 'ferry-bank', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_BANK], moves: false },
   { name: 'ferry-puff', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUFF, moves: true },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.

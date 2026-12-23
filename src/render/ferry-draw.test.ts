@@ -204,7 +204,7 @@ describe('the painter', () => {
       drawImage: (img: unknown, x: number, y: number) => void draws.push({ name: names.get(img) ?? '?', x, y }),
     } as unknown as CanvasRenderingContext2D
   })
-  const look = (part: Partial<FerryLook> = {}): FerryLook => ({ frame, palette: INK, clock: 60, dusk: 0, pipX: 0, pipY: 0, top: 0, ...part })
+  const look = (part: Partial<FerryLook> = {}): FerryLook => ({ frame, palette: INK, clock: 60, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0, ...part })
   const head = { name: 'ferry-house', x: 100, y: FERRY_DECK_Y - FERRY_HOUSE_H, w: FERRY_HOUSE_W, h: FERRY_HOUSE_H, frame: 0 }
   const paint = (s: FixtureSprite, l: FerryLook): typeof draws => {
     draws.length = 0

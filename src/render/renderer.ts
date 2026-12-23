@@ -372,7 +372,11 @@ export class Renderer {
     const shake = juice.shakeOffset()
     const warpAge = warp === undefined || warp.trip.age < 0 ? VIEW_CATCH_UP_F : warp.trip.age + state.alpha
     const caught = viewShare(warpAge)
-    const camX = Math.round(view.x + (this.camera.x - view.x) * caught) - shake.x
+    // A boss who shows himself far from Pip has the view for his entrance, and gives it back.
+    const share = state.viewShare ?? 0
+    const there = Math.max(0, Math.min((state.viewAt ?? 0) - this.viewW / 2, state.map.cols * TILE - this.viewW))
+    const homeX = share > 0 ? this.camera.x + (there - this.camera.x) * share : this.camera.x
+    const camX = Math.round(view.x + (homeX - view.x) * caught) - shake.x
     const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 

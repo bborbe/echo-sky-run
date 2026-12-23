@@ -108,10 +108,56 @@ const SLACK_PX = 240
 /** The evening comes in the second steam flight and takes this long. */
 const DUSK_F = 170
 
+// --- The entrance ------------------------------------------------------------------------------------
+
+/** Frames of the entrance. The view is on him, and goes back to Pip from `FERRY_PAN_F` on. */
+export const FERRY_ENTRANCE_F = 96
+const FERRY_PAN_F = 64
+/** The whistle comes up from behind his cap, and blows. */
+const WHISTLE_UP_F = 6
+const TOOT_F = 16
+const TOOT_END_F = 48
+const WHISTLE_PX = 26
+/** After a skip the view is back at Pip in this many frames, while he may already run. */
+const PAN_BACK_F = 14
+/** What the view is centred on, in px from her stern: his face and the boiler, with room for the ribbon. */
+const VIEW_AT_PX = 150
+
+// --- The ending --------------------------------------------------------------------------------------
+
+/** Frames of the ending; the results come after it. */
+export const FERRY_ENDING_F = 108
+/** He drifts on without steam, runs aground, the cap drops over his eyes, and up goes the white flag. */
+export const FERRY_AGROUND_F = 46
+const DRIFT_PX = 26
+const CAP_DROP_F = 8
+const FLAG_F = 62
+const FLAG_UP_F = 14
+const FLAG_PX = 30
+/** The bank he runs onto: its left end from her stern, once he lies on it, and how long it takes to show. */
+const BANK_PX = 96
+const BANK_F = 34
+const BANK_UP_PX = 20
+/** Pip comes down at the stern, this far from it, as he strands; then he cheers. */
+const LANDS_PX = 34
+const BLOWN_UP_PX = 74
+const CHEER_F = 70
+const CHEER_EVERY_F = 18
+const CHEER_PX = 9
+/** A key pressed sooner than this belongs to the winning jump and shortens nothing. */
+const ENDING_KEY_F = 20
+
 /** What is shown beyond the rules' state, and the lists it is written to: one object per fight, reused every frame. */
 export interface FerryShow {
   /** 0 by day, 1 in the golden evening of the last round. */
   dusk: number
+  /** Frames into the entrance, -1 once it is over; and how far the view is over at him, 0 to 1. */
+  entranceF: number
+  pan: number
+  /** Frames into the ending, -1 before it; and where the winning stomp was: Pip's left edge and his feet. */
+  endingF: number
+  wonX: number
+  wonFeet: number
   readonly pool: MutableSprite[]
   readonly visible: MutableSprite[]
   readonly box: BoxOut
@@ -120,7 +166,12 @@ export interface FerryShow {
 export function createFerryShow(): FerryShow {
   return {
     dusk: 0,
-    pool: Array.from({ length: 36 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 })),
+    entranceF: 0,
+    pan: 1,
+    endingF: -1,
+    wonX: 0,
+    wonFeet: 0,
+    pool: Array.from({ length: 40 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 })),
     visible: [],
     box: { x: 0, y: 0, w: 0, h: 0 },
   }
@@ -129,6 +180,59 @@ export function createFerryShow(): FerryShow {
 /** The show's own step, after the rules' one. */
 export function stepFerryShow(s: FerryState, show: FerryShow): void {
   if (s.round >= FERRY_ROUNDS - 1) show.dusk = Math.min(1, show.dusk + 1 / DUSK_F)
+  if (show.pan > 0) show.pan = Math.max(0, show.pan - 1 / PAN_BACK_F)
+  // Whoever steps the fight without a shell that holds it (a test, a tool) plays without the entrance.
+  show.entranceF = -1
+}
+
+function smooth(t: number): number {
+  const u = Math.max(0, Math.min(1, t))
+  return u * u * (3 - 2 * u)
+}
+
+/** One frame of the entrance; `skip` ends it. */
+export function stepFerryEntrance(show: FerryShow, skip: boolean): void {
+  if (show.entranceF < 0) return
+  show.entranceF += 1
+  if (skip || show.entranceF >= FERRY_ENTRANCE_F) {
+    // Skipped before its first frame was seen, there is no way back to show.
+    if (!skip || show.entranceF === 1) show.pan = 0
+    show.entranceF = -1
+    return
+  }
+  show.pan = 1 - smooth((show.entranceF - FERRY_PAN_F) / (FERRY_ENTRANCE_F - FERRY_PAN_F))
+}
+
+/** Where the view looks while `pan` is over 0. */
+export function ferryViewAt(s: FerryState): number {
+  return s.x + VIEW_AT_PX
+}
+
+/** One frame of the ending: true while it still shows. `skip` goes to the stranding, or from there to the end. */
+export function stepFerryEnding(show: FerryShow, skip: boolean): boolean {
+  if (show.endingF < 0) return false
+  const next = show.endingF + 1
+  show.endingF = !skip || next < ENDING_KEY_F ? next : next < FERRY_AGROUND_F ? FERRY_AGROUND_F : FERRY_ENDING_F
+  return show.endingF < FERRY_ENDING_F
+}
+
+/** How far he has drifted on since the last burst. */
+export function ferryDrift(show: FerryShow): number {
+  if (show.endingF < 0) return 0
+  const t = Math.min(1, show.endingF / FERRY_AGROUND_F)
+  return Math.round(DRIFT_PX * (1 - (1 - t) ** 2))
+}
+
+/** Pip in the ending: the burst throws him up and back to the stern, and there he hops for joy. Written into `out`. */
+export function ferryEndingPip(s: FerryState, show: FerryShow, still: boolean, out: { x: number; feet: number; cheers: boolean }): void {
+  const f = show.endingF
+  const t = Math.min(1, f / FERRY_AGROUND_F)
+  const toX = s.x + LANDS_PX + ferryDrift(show)
+  out.x = show.wonX + (toX - show.wonX) * t
+  out.feet = show.wonFeet + (FERRY_DECK_Y - show.wonFeet) * t - 4 * BLOWN_UP_PX * t * (1 - t)
+  const hop = ((f - CHEER_F) % CHEER_EVERY_F) / CHEER_EVERY_F
+  out.cheers = f >= CHEER_F && (still || hop < 0.75)
+  if (f >= CHEER_F && !still) out.feet -= Math.round(4 * CHEER_PX * Math.min(1, hop / 0.75) * (1 - Math.min(1, hop / 0.75)))
 }
 
 /** A place on the steam flight, for its trail. */
@@ -147,16 +251,18 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
   // On her way she sinks a little from view and pales: she steams by on the far side of the pier.
   const far = !passing ? 0 : s.flightF >= 0 ? Math.min(1, s.flightF / FAR_F) : 1
   const low = Math.round(FAR_SINK_PX * far)
+  const ending = show.endingF
+  const drift = ferryDrift(show)
   let n = 0
   const put = (name: string, x: number, y: number, w: number, h: number, frame = 0): void => {
     const p = pool[n]
     p.name = name
-    p.x = x
+    p.x = x + drift
     p.y = y + low
     p.w = w
     p.h = h
     p.frame = frame
-    p.dx = s.dx
+    p.dx = ending < 0 ? s.dx : 0
     p.ax = undefined
     p.ay = undefined
     p.behind = passing
@@ -187,14 +293,25 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
     else if (sailed < FERRY_PUFF_PX + FERRY_COUGH_PX) put('ferry-cough', s.x + FERRY_HOUSE_PX, FERRY_DECK_Y - FERRY_HOUSE_H, FERRY_HOUSE_W, 0, Math.floor((sailed - FERRY_PUFF_PX) * 2))
   }
 
-  const mood = ferryMood(s)
+  // The mood of the fight; in the entrance he blows his whistle, and at the end he is hit until he strands.
+  const f = show.entranceF
+  const toots = f >= TOOT_F && f < TOOT_END_F
+  const mood = toots ? 'strain' : ending >= 0 && ending < FERRY_AGROUND_F ? 'hit' : ferryMood(s)
   const houseX = s.x + FERRY_HOUSE_PX
   const houseY = FERRY_DECK_Y - FERRY_HOUSE_H
   for (let i = 0; i < FERRY_ROUNDS; i++) put(i < s.hitsLanded ? 'ferry-lamp-out' : 'ferry-lamp-on', s.x + FERRY_BOILER_PX + 7 + 13 * i, FERRY_DECK_Y + 11, 8, 8)
+  if (f >= WHISTLE_UP_F && f < TOOT_END_F + 8) {
+    const up = Math.min(1, (f - WHISTLE_UP_F) / 6, (TOOT_END_F + 8 - f) / 6)
+    put('ferry-whistle', houseX + 17, houseY + 4 - Math.round(WHISTLE_PX * up), 14, 30)
+  }
+  if (toots) put('ferry-toot', houseX + 24, houseY + 4 - WHISTLE_PX, 0, 0, f - TOOT_F)
+  if (ending >= FLAG_F) put('ferry-surrender', houseX + 28, houseY + 8 - Math.round(FLAG_PX * smooth((ending - FLAG_F) / FLAG_UP_F)), 26, 36)
   put('ferry-house', houseX, houseY, FERRY_HOUSE_W, FERRY_HOUSE_H, FERRY_MOOD_FRAME[mood])
-  const hop = s.flightF >= 0 && s.flightF < CAP_HOP_F ? s.flightF / CAP_HOP_F : 0
-  put('ferry-cap', houseX, houseY + (mood === 'beaten' ? CAP_DOWN_PX : -Math.round(4 * CAP_HOP_PX * hop * (1 - hop))), FERRY_HOUSE_W, 25, FERRY_MOOD_FRAME[mood])
-  const boiler = ferryBoiler(s)
+  const burstF = ending >= 0 ? ending : s.flightF
+  const hop = burstF >= 0 && burstF < CAP_HOP_F ? burstF / CAP_HOP_F : 0
+  const capDown = ending < 0 ? 1 : Math.min(1, (ending - FERRY_AGROUND_F) / CAP_DROP_F)
+  put('ferry-cap', houseX, houseY + (mood === 'beaten' ? Math.round(CAP_DOWN_PX * capDown) : -Math.round(4 * CAP_HOP_PX * hop * (1 - hop))), FERRY_HOUSE_W, 25, FERRY_MOOD_FRAME[mood])
+  const boiler = ending >= 0 && ending < BURSTING_F ? 'bursting' : ferryBoiler(s)
   put('ferry-boiler', s.x + FERRY_BOILER_PX, FERRY_DECK_Y - FERRY_BOILER_H, FERRY_BOILER_W, FERRY_BOILER_H, FERRY_BOILER_FRAME[boiler])
   const whole = boiler === 'open' || boiler === 'shut'
   if (lit) put('fists-lamp-glow', lampX - 14, lampY - 8, 28, 24)
@@ -203,7 +320,7 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
   if (lit) put('fists-arrow', lampX - 3, lampY - 13, 7, 5)
 
   // The two hatches show from her berth on in the rounds that use them, and not yet on the way there.
-  if (s.round >= 1 && !passing && s.flightF < 0 && !ferryDefeated(s)) {
+  if (s.round >= 1 && !passing && s.flightF < 0) {
     // The one before the boiler rattles, then stands open; the other opens for what rolls towards it.
     const since = attack === 'barrel' ? s.attackF : -1
     const up = FERRY_BARREL_WARN_F - BARREL_UP_F
@@ -242,6 +359,12 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
     }
   }
   if (far > 0) put('ferry-far', s.x, FERRY_DECK_Y, 0, 0, Math.round(far * 100))
+  if (ending >= 0) {
+    // The bank lies there in the shallow water: it shows as he comes, and does not move with him.
+    const up = Math.min(1, ending / BANK_F)
+    put('ferry-bank', s.x + DRIFT_PX + BANK_PX - drift, FERRY_DECK_Y + 14 + Math.round(BANK_UP_PX * (1 - smooth(up))), 0, 0)
+    if (ending < BURST_CLOUD_F) put('ferry-burst', show.wonX + PLAYER_W / 2 - drift, FERRY_DECK_Y - FERRY_BOILER_H, 0, 0, ending)
+  }
   // What hangs in the air stays where it is while she steams on, and in front of everything.
   if (s.flightF >= 0) {
     for (let f = s.flightF - (s.flightF % TRAIL_EVERY_F); f > 0 && s.flightF - f < TRAIL_F; f -= TRAIL_EVERY_F) {

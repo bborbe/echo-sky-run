@@ -15,6 +15,8 @@ export interface FerryLook {
   readonly palette: Palette
   /** The sim's frame count, or null under reduced motion: then everything holds still. */
   readonly clock: number | null
+  /** The same for what goes on moving while the fight is held: the rendered frames. */
+  readonly tick: number
   /** How far the golden evening has come, 0 to 1. */
   readonly dusk: number
   /** Pip's middle, for his eyes. */
@@ -240,6 +242,19 @@ export function drawFerry(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: nu
     case 'ferry-cast':
       drawCastOff(ctx, x, y, s.w, frame, look)
       return
+    case 'ferry-toot': {
+      // The whistle's steam shoots up, and what it says stands beside it.
+      for (let i = 0; i < 7; i++) {
+        const t = (((clock === null ? 12 : frame) + i * 4) % 28) / 28
+        puff(ctx, look, x + ((i % 3) - 1) * 9 * t + 5 * t, y + 2 - 34 * t, t, 1, 4)
+      }
+      const jolt = clock === null ? 0 : frame % 6 < 3 ? 0 : 1
+      ctx.drawImage(look.frame('ferry-toot', 0, 1), x - 84 - jolt, y - 14 - jolt)
+      return
+    }
+    case 'ferry-surrender':
+      ctx.drawImage(look.frame('ferry-surrender', clock === null ? 0 : Math.floor(look.tick / 9) % 3, 1), x, y)
+      return
     case 'ferry-cough':
       drawCough(ctx, x, y, s.w, frame, look)
       return
@@ -291,6 +306,8 @@ export function drawFerry(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: nu
     case 'ferry-lamp-out':
     case 'ferry-wreck':
     case 'ferry-hatch':
+    case 'ferry-whistle':
+    case 'ferry-bank':
       ctx.drawImage(look.frame(s.name, frame, 1), x, y)
       return
     case 'ferry-line': {

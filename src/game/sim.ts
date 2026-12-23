@@ -290,6 +290,8 @@ export interface BossHook {
   beginEnding?(): void
   /** FISTS: advance the clear ending one fixed step; true while it still shows. `skip` shortens it (a new key). */
   stepEnding?(skip?: boolean): boolean
+  /** Where Pip is in that ending, for a boss that carries him in it, and whether he cheers. FISTS has him walk by himself. */
+  endingPip?(): (BossCarry & { readonly cheers: boolean }) | null
   /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
   setReducedMotion?(on: boolean): void
   /**
@@ -382,6 +384,11 @@ export interface BossStatus {
   readonly dusk?: number
   /** An x in level px that the view keeps in the picture to Pip's right this frame: the end of the boss's face. */
   readonly viewRight?: number
+  /** An entrance far from Pip: the x the view is centred on, and how far it is over there, 0 (at Pip) to 1. */
+  readonly viewAt?: number
+  readonly viewShare?: number
+  /** The catalogue name of the ribbon the entrance hangs up; the Baron's when absent. */
+  readonly ribbon?: string
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */

@@ -585,3 +585,112 @@ const PUFF_R = [3, 5, 7, 9, 11] as const
 export const FERRY_PUFF: readonly Mask[] = PUFF_R.map((r, i) => puffOf(r, i, 'w', 'g'))
 /** The same out of an engine that coughs. */
 export const FERRY_SOOT: readonly Mask[] = PUFF_R.map((r, i) => puffOf(r, i, 'S', 's'))
+
+// ---------------------------------------------------------------------------------------------------
+// The entrance and the ending
+// ---------------------------------------------------------------------------------------------------
+
+/** Letters of the overlay font, `scale` px to a pixel, from (x, y) on. Returns where the next one would start. */
+function letters(g: Grid, text: string, x: number, y: number, scale: number, ch: string): number {
+  for (const letter of text) {
+    ;(FONT[letter] ?? []).forEach((row, v) =>
+      [...row].forEach((bit, u) => bit === '#' && put(g, x + u * scale, y + v * scale, x + u * scale + scale - 1, y + v * scale + scale - 1, ch)),
+    )
+    x += (GLYPH_W + GLYPH_GAP) * scale
+  }
+  return x
+}
+
+/** His name on a ribbon: a navy pennant with gold braid, where the Baron's is red. */
+export const FERRY_RIBBON: Mask = (() => {
+  const text = 'THE FERRIER'
+  const inner = text.length * (GLYPH_W + GLYPH_GAP) * 2 + 18
+  const w = inner + 28
+  const g = blank(w, 26)
+  for (let y = 4; y <= 23; y++) {
+    const cut = Math.round(7 * (1 - Math.abs(y - 13.5) / 10))
+    put(g, Math.max(0, cut), y, 16, y, 'N')
+    put(g, w - 17, y, w - 1 - Math.max(0, cut), y, 'N')
+  }
+  put(g, 14, 0, w - 15, 23, 'n')
+  put(g, 14, 2, w - 15, 2, 'y')
+  put(g, 14, 21, w - 15, 21, 'b')
+  put(g, 14, 22, w - 15, 23, 'N')
+  letters(g, text, 24, 5, 2, 'w')
+  return mask(g)
+})()
+
+/** The brass whistle behind his cap. */
+export const FERRY_WHISTLE: Mask = (() => {
+  const g = blank(14, 30)
+  ellipse(g, 7, 3.5, 3, 3.5, 'b')
+  put(g, 2, 5, 11, 15, 'b')
+  put(g, 3, 5, 4, 15, 'y')
+  put(g, 10, 5, 11, 15, 'd')
+  put(g, 1, 16, 12, 18, 'p')
+  put(g, 2, 19, 11, 22, 'b')
+  put(g, 3, 19, 4, 22, 'y')
+  put(g, 4, 23, 9, 29, 'd')
+  put(g, 5, 23, 6, 29, 'b')
+  return mask(g)
+})()
+
+/** What it says: TOOT! in a jagged bubble with its tail to the whistle on the right. */
+export const FERRY_TOOT: Mask = (() => {
+  const g = blank(76, 34)
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2
+    ellipse(g, 36 + Math.cos(a) * 27, 15 + Math.sin(a) * 9.5, i % 2 === 0 ? 7 : 5, i % 2 === 0 ? 5.5 : 4, 'w')
+  }
+  ellipse(g, 36, 15, 30, 11, 'w')
+  bar(g, 58, 18, 74, 25, 4, 'w')
+  const x = letters(g, 'TOOT', 9, 8, 2, 'n')
+  put(g, x + 1, 8, x + 3, 16, 'r')
+  put(g, x + 1, 19, x + 3, 21, 'r')
+  // Its edge is part of the picture: a bubble lies over everything.
+  const edged = g.map((row) => [...row])
+  for (let y = 0; y < g.length; y++) {
+    for (let u = 0; u < g[0].length; u++) {
+      if (g[y][u] !== 'w') continue
+      const near = [g[y - 1]?.[u], g[y + 1]?.[u], g[y][u - 1], g[y][u + 1]]
+      if (near.some((ch) => ch === undefined || ch === '.')) edged[y][u] = 'o'
+    }
+  }
+  return mask(edged)
+})()
+
+/** The white flag, in three waves: his last shirt, with its buttons. */
+export const FERRY_SURRENDER: readonly Mask[] = [0, 1, 2].map((step) => {
+  const g = blank(26, 36)
+  put(g, 0, 0, 2, 35, 'T')
+  put(g, 1, 0, 1, 35, 't')
+  for (let x = 3; x < 25; x++) {
+    const y = 3 + Math.round(1.7 * Math.sin((x + step * 6) / 3.2) * Math.min(1, x / 7))
+    put(g, x, y, x, y + 14, 'w')
+    put(g, x, y + 11, x, y + 13, 'g')
+    if (x % 7 === 4) put(g, x, y + 4, x, y + 10, 'c')
+  }
+  return mask(g)
+})
+
+/** The sandbank he strands on: wet sand with a lit back, foam along it. Scenery, so it has no dark edge. */
+export const FERRY_BANK: Mask = (() => {
+  const w = 190
+  const h = 22
+  const g = blank(w, h)
+  for (let x = 0; x < w; x++) {
+    const t = x / (w - 1)
+    const top = h - 3 - Math.round(15 * Math.sin(Math.PI * t) ** 0.7 + 1.2 * Math.sin(x / 9))
+    for (let y = Math.max(0, top); y < h; y++) {
+      const d = y - top
+      g[y][x] = d < 2 ? 'h' : d < 5 ? 'e' : (x * 3 + y * 7) % 23 === 0 ? 't' : d < 9 ? 'e' : 'L'
+    }
+    if (x % 9 < 6) g[h - 2][x] = 'w'
+    if (x % 13 < 7) g[h - 1][x] = 'w'
+  }
+  // A starfish has been waiting for just this.
+  for (const [u, v] of [[0, -3], [0, -2], [0, -1], [-3, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, -1], [-1, 1], [1, 1], [-2, 2], [2, 2]] as const) {
+    g[13 + v][158 + u] = 'r'
+  }
+  return mask(g)
+})()
