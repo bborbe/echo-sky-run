@@ -55,10 +55,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
  * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
  */
-export type BossId = 'baron' | 'ferrier' | 'stormwright'
+export type BossId = 'baron' | 'ferrier' | 'stormwright' | 'fists'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright']
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright', 'fists']
 
 export interface LevelMeta {
   readonly id: string
