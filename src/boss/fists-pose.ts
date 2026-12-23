@@ -6,7 +6,9 @@
 // two boxes a crouch or a bounce of a few frames makes the change believable without moving a box.
 
 import type { FistsPhase, FistsState } from './fists.ts'
-import { FISTS_CHARGE_W, FISTS_OPEN_ANNOUNCE_F, FISTS_OPEN_CLOCK_F } from './fists.ts'
+import { FISTS_CHARGE_W, FISTS_CROUCH_DY, FISTS_CROUCH_F, FISTS_LEAN_DY, FISTS_OPEN_ANNOUNCE_F, FISTS_OPEN_CLOCK_F } from './fists.ts'
+
+export { FISTS_CROUCH_DY, FISTS_CROUCH_F, FISTS_LEAN_DY }
 
 /** The poses of `fists-body`, by frame. The first three are round 1's. */
 export const FISTS_POSE = {
@@ -33,8 +35,6 @@ export const FISTS_POSE = {
 
 /** Where the head is in a pose, from its place on the standing body (facing left). */
 export const FISTS_LEAN_DX = -5
-export const FISTS_LEAN_DY = 7
-export const FISTS_CROUCH_DY = 26
 export const FISTS_LYING_DY = 50
 /** With less floor than this between the clap's middle and a wall there is no way out on that side. */
 export const FISTS_AWAY_ROOM_PX = 84
@@ -48,8 +48,6 @@ export const FISTS_TAIL_DX = 10
 
 /** The last frames of an opening, in which the fists tremble: it is about to end. */
 export const FISTS_RUNNING_OUT_F = 60
-/** Frames before the charge in which he goes down on his knees for the start. */
-export const FISTS_CROUCH_F = 12
 /** Frames he stays pressed against the wall he ran into before he shakes himself. */
 export const FISTS_PRESSED_F = 6
 /** How far over the floor he is drawn on the first frames after he tripped: he falls and bounces once. Not under reduced motion. */

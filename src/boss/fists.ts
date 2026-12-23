@@ -125,6 +125,10 @@ export const FISTS_CHARGE_SPEED = 4
 /** Round 3: the charge's harmful box, his lowered body on the floor. */
 export const FISTS_CHARGE_W = 56
 export const FISTS_CHARGE_H = 40
+/** Round 3: how far head and lamp come down while he announces the charge: he leans, then crouches in the last frames. */
+export const FISTS_LEAN_DY = 7
+export const FISTS_CROUCH_DY = 26
+export const FISTS_CROUCH_F = 12
 /** Round 3: frames he shakes at the wall after a charge that hit nothing. */
 export const FISTS_CRASH_F = 30
 /** Round 3: how fast he walks back to the middle. */
@@ -980,6 +984,12 @@ export function fistsBandAt(
   return prevFeetY <= bottomY && feet >= topY
 }
 
+/** How far his head is below its standing place: only while he announces the charge. */
+function headDown(state: FistsState): number {
+  if (state.stage !== 'charge-announce') return 0
+  return state.stageFrame >= FISTS_OPEN_ANNOUNCE_F - FISTS_CROUCH_F ? FISTS_CROUCH_DY : FISTS_LEAN_DY
+}
+
 /** The lamp band in the round's own place: round 3 lying, the lamp is 53 down to 45 over the floor. */
 function fistsLampBandNow(
   state: FistsState,
@@ -995,7 +1005,8 @@ function fistsLampBandNow(
   }
   // Charging, his lowered head has no lamp on top; anywhere else it stands over his own middle.
   if (state.stage === 'charge') return false
-  return fistsBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LAMP_TOP_Y, FISTS_LAMP_BOTTOM_Y)
+  const down = headDown(state)
+  return fistsBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LAMP_TOP_Y + down, FISTS_LAMP_BOTTOM_Y + down)
 }
 
 /** True when the falling Pip's box overlaps the torso, or the head and hat. */
@@ -1017,7 +1028,7 @@ function fistsBodyOverlapNow(state: FistsState, px: number, py: number, pw: numb
   const tx = state.bossX - FISTS_TORSO_W / 2
   if (overlaps(px, py, pw, ph, tx, FISTS_TORSO_Y, FISTS_TORSO_W, FISTS_TORSO_H)) return true
   const hx = state.bossX - FISTS_HEAD_W / 2
-  return overlaps(px, py, pw, ph, hx, FISTS_HEAD_Y, FISTS_HEAD_W, FISTS_HEAD_H)
+  return overlaps(px, py, pw, ph, hx, FISTS_HEAD_Y + headDown(state), FISTS_HEAD_W, FISTS_HEAD_H)
 }
 
 /**

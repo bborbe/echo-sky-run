@@ -396,6 +396,23 @@ describe('round 3, close up', () => {
     expect(drop('charge', 'him')).toBe(0)
   })
 
+  it('while he leans and crouches for the charge, the lamp clangs where it is drawn and the air over it does nothing', () => {
+    for (const frame of [10, 40, 70]) {
+      const { sim, field } = room(2, true)
+      const state = field.state
+      hold(sim, 40, () => state.stage === 'charge-announce' && state.stageFrame === frame)
+      const drawn = field.status().sprites?.find((s) => s.name === 'fists-lamp-dark')?.y ?? Number.NaN
+      expect(FISTS_FLOOR_Y - drawn, `frame ${frame}`).toBeLessThan(103)
+      // His feet stay over the lamp after the next step, then they come down into it.
+      fall(sim, state.bossX, FISTS_FLOOR_Y - drawn + 4)
+      stepSim(sim, NO_INPUT)
+      expect([state.clangs, state.clonks], `over the lamp, frame ${frame}`).toEqual([0, 0])
+      stepSim(sim, NO_INPUT)
+      stepSim(sim, NO_INPUT)
+      expect([state.clangs, state.clonks], `on the lamp, frame ${frame}`).toEqual([1, 0])
+    }
+  })
+
   it('the frame he trips on still hurts, the next no longer', () => {
     // His front reaches x 100 on the frame he meets the Echo there; before, it stood at 104.
     const { sim, field } = room(2, true)

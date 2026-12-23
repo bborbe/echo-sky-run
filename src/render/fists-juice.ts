@@ -10,7 +10,12 @@ import type { Juice } from './juice.ts'
 export function fistsJuice(juice: Juice, before: BossStatus, after: BossStatus): void {
   if (after.clangs === undefined) return
   const x = after.bossX ?? FISTS_CENTER_X
-  if (after.clangs > (before.clangs ?? 0)) juice.fistsClang(x, FISTS_LAMP_Y)
+  if (after.clangs > (before.clangs ?? 0)) {
+    // Where the lamp is drawn: he leans and crouches before the charge.
+    let y = FISTS_LAMP_Y
+    for (const s of after.sprites ?? []) if (s.name === 'fists-lamp-dark') y = s.y
+    juice.fistsClang(x, y)
+  }
   if ((after.clonks ?? 0) > (before.clonks ?? 0)) juice.fistsClonk(x, FISTS_FLOOR_Y - (after.telegraph === 'lying' ? 30 : 60))
   // A foot down, in the run-up and on the run: dust behind it.
   if ((after.steps ?? 0) > (before.steps ?? 0)) juice.fistsStep(x, FISTS_FLOOR_Y)
