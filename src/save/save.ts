@@ -12,7 +12,7 @@
  */
 
 import { sectionKey } from '../game/splits.ts'
-import { isTimeOfLevel, timesKey } from '../levels/revisions.ts'
+import { isTimeOfLevel, relicsKey, timesKey } from '../levels/revisions.ts'
 
 export const SAVE_KEY = 'echo-sky-run.v1'
 
@@ -41,7 +41,10 @@ export interface Save {
    * so an explicit empty list means nothing is unlocked.
    */
   readonly unlockedLevels?: readonly string[]
-  /** Relic Coins collected per level; a level with no entry has collected none. */
+  /**
+   * Relic Coins collected per level, under `relicsKey(id)`; a level with no entry has collected none. Read a
+   * level's count with `relicsFor`, never by indexing this map with an id.
+   */
   readonly relics?: LevelCounts
   /**
    * The fastest clear per level, in seconds, under `timesKey(id)`: the level id, plus its layout
@@ -343,7 +346,12 @@ export function sectionBests(save: Save, id: string, count: number): (number | n
 
 /** The Relic Coins collected on a level; a level with no entry has none. */
 export function relicsFor(save: Save, id: string): number {
-  return save.relics?.[id] ?? 0
+  return save.relics?.[relicsKey(id)] ?? 0
+}
+
+/** The Relic Coin counts of `ids`, by level id: what the overworld map draws. */
+export function relicCountsFor(save: Save, ids: readonly string[]): LevelCounts {
+  return Object.fromEntries(ids.map((id) => [id, relicsFor(save, id)]))
 }
 
 /**
@@ -356,10 +364,11 @@ export function relicsFor(save: Save, id: string): number {
 export function recordRelics(save: Save, id: string, collected: number): Save {
   if (id === '' || !Number.isFinite(collected)) return save
   const relics = save.relics ?? {}
-  const current = relics[id] ?? 0
+  const key = relicsKey(id)
+  const current = relics[key] ?? 0
   const next = Math.max(current, Math.floor(collected))
   if (next <= current) return save
-  return { ...save, relics: { ...relics, [id]: next } }
+  return { ...save, relics: { ...relics, [key]: next } }
 }
 
 /** The secret exits found on a level; a level with no entry has found none. */
