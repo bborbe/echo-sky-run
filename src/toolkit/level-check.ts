@@ -16,7 +16,7 @@
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
-import { echoHoldsSwitch } from '../game/switches.ts'
+import { echoHoldsSwitch, echoPressesSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
@@ -140,6 +140,11 @@ export interface EchoPlacement {
   readonly remainingLife: number
   /** `remainingLife` as a share of the Echo's full life. */
   readonly margin: number
+  /**
+   * True when this Echo held a switch while it lived. Its job is done when Pip is clear of the gate, not
+   * when it expires, and `echoTimingMargin` cannot see that: a level reads it where it crosses the gate.
+   */
+  readonly heldSwitch: boolean
 }
 
 /**
@@ -185,16 +190,20 @@ export function echoTimingMargin(
 ): EchoPlacement[] {
   const sim = createSim(map, undefined, rules)
   const life = rules.echoLifeF ?? ECHO_LIFE_F
-  const placements: { placeFrame: number; x: number; y: number; firstLanding: number }[] = []
-  const seen = new Set<object>()
+  const placements: { placeFrame: number; x: number; y: number; firstLanding: number; heldSwitch: boolean }[] = []
+  const byEcho = new Map<object, number>()
   let frame = 0
   for (const input of inputs) {
     stepSim(sim, input)
     frame += 1
     for (const echo of sim.field.echoes) {
-      if (seen.has(echo)) continue
-      seen.add(echo)
-      placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1 })
+      const known = byEcho.get(echo)
+      if (known !== undefined) {
+        if (!placements[known]!.heldSwitch && echoPressesSwitch(sim.switches, echo)) placements[known]!.heldSwitch = true
+        continue
+      }
+      byEcho.set(echo, placements.length)
+      placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1, heldSwitch: echoPressesSwitch(sim.switches, echo) })
     }
     const player = sim.player
     const onOwnGround = player.grounded && !player.onPlatform
@@ -209,7 +218,7 @@ export function echoTimingMargin(
   return placements.map((p) => {
     const endFrame = chained && p.firstLanding >= 0 ? p.firstLanding : finish
     const remaining = Math.max(0, life - (endFrame - p.placeFrame))
-    return { placeFrame: p.placeFrame, endFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / life }
+    return { placeFrame: p.placeFrame, endFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / life, heldSwitch: p.heldSwitch }
   })
 }
 
@@ -282,14 +291,23 @@ export function echoMarginLine(spec: LevelSpec, completions: readonly Completion
     }
     const placements = echoTimingMargin(stripped, inputs, true, spec.rules)
     if (placements.length === 0) return { check, status: 'unverified', detail: "the level's own route places no Echo, so there is no margin to read" }
-    const own = readMargins("the level's own route", placements)
+    // An Echo that holds a switch is still doing work until it expires, so `echoTimingMargin` reads it as
+    // 0 % on any route that runs on past its gate. Its job is done when Pip is clear of the gate, which the
+    // level's own tests read (as 1-2's and 1-4's do); the margin here is over the Echoes that are steps.
+    const steps = placements.filter((p) => !p.heldSwitch)
+    const holders = placements.length - steps.length
+    if (steps.length === 0) {
+      return { check, status: 'unverified', detail: "the level's own route places only switch-holding Echoes, whose time is read where the gate is crossed" }
+    }
+    const own = readMargins("the level's own route", steps)
     const beside = searched === null ? '' : `; no verdict: the search's path would read ${(searched.worst.margin * 100).toFixed(0)}%, ${searched.text}`
+    const held = holders === 0 ? '' : holders === 1 ? '; 1 Echo holds a switch and is timed at the gate' : `; ${holders} Echoes hold a switch and are timed at the gate`
     return {
       check,
       status: own.worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
       detail:
         `${(own.worst.margin * 100).toFixed(0)}% of ${life} f left at the end of the Echo-dependent sequence ` +
-        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${own.text})${beside}`,
+        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${own.text})${held}${beside}`,
     }
   }
 

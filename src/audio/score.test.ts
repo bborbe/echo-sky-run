@@ -263,12 +263,13 @@ describe('world 2 music', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
     const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
     // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
-    // 2-2's room plays the same tune slower, under its own name.
-    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && it.id !== 'test-2-2')
+    // 2-2 and its room play the same tune slower, under its own name.
+    const slower = (id: string): boolean => id === '2-2' || id === 'test-2-2'
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id))
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
-      const own = it.id === 'test-2-2' ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? 'world-1')
+      const own = slower(it.id) ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? 'world-1')
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
@@ -328,10 +329,10 @@ describe('level 2-2’s music', () => {
     expect(ratio).toBeLessThan(1.15)
   })
 
-  it('is played by 2-2’s room, and by no other level or room', () => {
+  it('is played by level 2-2 and its room, and by no other level or room', () => {
     expect(MUSIC_TRACKS).toContain('heavy-lifting')
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'heavy-lifting')
-    expect(asking.map((it) => it.id)).toEqual(['test-2-2'])
+    expect(asking.map((it) => it.id)).toEqual(['2-2', 'test-2-2'])
     expect(musicTrackFor('test-2-1', findTestRoom('test-2-1')?.music)).toBe('world-2')
   })
 })

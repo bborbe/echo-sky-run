@@ -96,6 +96,15 @@ const POSES = [
   { name: '2-1-launch', query: '?level=2-1&x=2816&y=322' },
   { name: '2-1-shallows', query: '?level=2-1&x=3120&y=418' },
   { name: '2-1-ship', query: '?level=2-1&x=3392&y=242' },
+  // 2-2's readability judgements: the spawn with the first lift, the shuttle over the water, the pen with its crab,
+  // the switch and gate, the winch house over the yard, and the moment: the lift, the stack and the far dock.
+  { name: '2-2', query: '?level=2-2' },
+  { name: '2-2-water', query: '?level=2-2&x=848&y=592' },
+  { name: '2-2-pen', query: '?level=2-2&x=1184&y=592' },
+  { name: '2-2-switch', query: '?level=2-2&x=1456&y=544' },
+  { name: '2-2-yard', query: '?level=2-2&x=1760&y=592' },
+  { name: '2-2-moment', query: '?level=2-2&x=2432&y=528' },
+  { name: '2-2-far-dock', query: '?level=2-2&x=2656&y=416' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

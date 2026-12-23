@@ -54,9 +54,11 @@ export interface RouteWaypoint {
   readonly sprint?: boolean
   /**
    * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
-   * jump go as he leaves the Echo and stands on it; the next move starts from there.
+   * jump go as he leaves the Echo and stands on it; the next move starts from there. `cargo`: he has
+   * come down on a piece of moving cargo; `platform`: he has come down on any platform, an Echo or
+   * cargo (`grounded` never fires there, it asks for no platform).
    */
-  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'goal'
+  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'cargo' | 'platform' | 'goal'
 }
 
 interface MutableInput { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; sprint: boolean; echoPressed: boolean }
@@ -199,6 +201,8 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   else if (wp.end === 'bounced') done = st.onPlatSeen && !p.onPlatform && !p.grounded
   else if (wp.end === 'standing') done = st.echoDone
   else if (wp.end === 'grounded') done = st.jumpStarted && st.airFrames > 1 && p.grounded && !p.onPlatform
+  else if (wp.end === 'cargo') done = st.jumpStarted && st.airFrames > 1 && p.grounded && sim.cargoRiding >= 0
+  else if (wp.end === 'platform') done = st.jumpStarted && st.airFrames > 1 && p.grounded && p.onPlatform
   else if (wp.end === 'stop') done = Math.abs(p.x - (wp.x ?? p.x)) <= 0.6 && Math.abs(p.vx) < 0.1
   if (done) nextWaypoint(st)
   return input
