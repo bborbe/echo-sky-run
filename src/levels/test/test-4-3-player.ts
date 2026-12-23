@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BED_A, BELT_B, BOARD, BOARD_ROW, CORRIDOR, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, SHAFT, SHAFT_TOP, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, WALL_A } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -29,6 +29,8 @@ export class Pilot {
   readonly camera = new Camera()
   readonly echoes: EchoUse[] = []
   outOfPicture = 0
+  /** Called after every step. */
+  watch?: () => void
   /** Hold the run key whenever he moves. */
   run: boolean
 
@@ -63,6 +65,7 @@ export class Pilot {
     }
     const last = this.echoes.at(-1)
     if (last !== undefined && last.toSolid === null && this.onSolid) last.toSolid = this.sim.frames - last.at
+    this.watch?.()
     this.camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded)
     if (p.y < this.camera.y || p.y + p.h > this.camera.y + VIEW_H) this.outOfPicture += 1
   }
@@ -234,113 +237,100 @@ export function secondCoin(p: Pilot): void {
   onPiston(p)
 }
 
-/** Step 6: an Echo over the belt, off it at once, and below the blades to the shaft it comes to rest across. */
-export function sendAlone(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, late = 0 }: { from?: number; echoAt?: number; late?: number } = {}): void {
-  // No room for a sprint here: whoever comes running stops at the flag.
+/** Without the run key: the way up to these belts is short. */
+function calmly<T>(p: Pilot, go: () => T): T {
   const { run } = p
   p.run = false
-  if (run || p.col > LONE_BELT[0] - 0.6) p.walkTo(LONE_BELT[0] - 2.6)
-  const echo = mount(p, from, echoAt)
-  // He has seen it carry him: back off it, and it goes on without him.
-  for (let f = 0; f < late; f++) p.step(p.steer(echo.x + 10))
-  if (p.sim.power === 'small') {
-    // Small he fits between the Echo and the wall, and rides through on it.
-    p.until('the shaft', () => echo.x === (SHAFT - 1) * TILE, () => p.steer(echo.x + 10), 240)
-    p.jump(SHAFT + 3, { hold: 40 })
-    p.run = run
+  const got = go()
+  p.run = run
+  return got
+}
+
+/** Whether his Echo has come out behind the block, far enough for him to step on it. */
+const cameOut = (p: Pilot): boolean => p.sim.field.echoes.some((e) => e.x + e.w > (BLOCK[1] + 1) * TILE + 14)
+
+export interface Under {
+  /** Where he jumps off, and how many frames later he leaves the Echo. */
+  readonly from?: number
+  readonly echoAt?: number
+  /** How long he stands at the block before he hops onto it. */
+  readonly wait?: number
+  /** Frames he looks on from the block once the Echo has come out. */
+  readonly look?: number
+  /** He also takes the coin over the exit. */
+  readonly coin?: boolean
+}
+
+/** Step 6: ride to the block, hop onto it, walk through, and down onto the Echo as it comes out; up to the exit. */
+export function overBlock(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, wait = 0, look = 0, coin = false }: Under = {}): void {
+  if (p.run || p.col > from) p.walkTo(LONE_BELT[0] - 2)
+  const echo = calmly(p, () => mount(p, from, echoAt))
+  const edge = BLOCK[0] * TILE - PLAYER_W
+  p.until('the block', () => p.sim.player.x > edge - 2, () => p.steer(echo.x + 10), 200)
+  p.step({ right: true })
+  p.step({ right: true })
+  if (p.sim.player.x > edge) {
+    // The Echo hangs low, or he is small: he rides through below the block.
+    upFromEcho(p)
+    if (coin) p.jump(EXIT + 1, { hold: 40 })
     return
   }
-  p.until('off the Echo', () => p.onSolid, () => ({ left: true }), 90)
-  p.until('the far wall', () => p.onSolid && p.sim.player.x === (SHAFT + 1) * TILE - PLAYER_W, () => ({ right: true }), 300)
-  p.until('the Echo', () => p.sim.field.echoes.some((e) => e.x === (SHAFT - 1) * TILE), () => ({ right: true }), 120)
-  p.jump(SHAFT + 3, { hold: 40 })
-  if (!p.sim.player.onPlatform) throw new Error('shaft: not on the Echo')
-  p.jump(SHAFT + 3, { hold: 40 })
-  if (p.feet !== SHAFT_TOP * TILE) throw new Error('shaft: not out')
-  p.run = run
+  for (let f = 0; f < wait; f++) p.step({ right: true })
+  p.until('on the block', () => p.onSolid && p.feet === BLOCK_ROW * TILE, jumping(p, { right: true }), 90)
+  p.until('the Echo comes out', () => cameOut(p), () => p.steer((BLOCK[1] + 0.2) * TILE), 200)
+  p.wait(look)
+  p.until('down on the Echo', () => p.sim.player.onPlatform, () => ({ right: true }), 90)
+  upFromEcho(p)
+  if (coin) p.jump(EXIT + 1, { hold: 40 })
 }
 
-/** Off an Echo over a tall blade's place onto the bank behind it, as soon as that costs nothing. */
-function hopUp(p: Pilot, wallCol: number, bank: number, keys?: () => Partial<SimInput>): void {
-  p.whenClear('the tall blade', (q) => {
-    if (!q.sim.player.onPlatform) throw new Error('not on the Echo')
-    q.jump(wallCol + 3, { hold: 40 })
-    if (!q.onSolid || q.feet !== bank * TILE) throw new Error('not on the bank')
-    if (q.col < wallCol + 1.2) q.pass(wallCol + 1.2, 60)
-  }, 240, keys)
+/** From the Echo in the open up to the exit. */
+function upFromEcho(p: Pilot): void {
+  p.until('under the open sky', () => p.col >= EXIT - 2.5, () => (p.sim.player.onPlatform ? p.steer(((p.sim.field.echoes.at(-1)?.x ?? 0) + 14)) : {}), 120)
+  p.jump(EXIT + 1, { hold: 40 })
+  if (p.feet !== EXIT_ROW * TILE) throw new Error('not on the exit')
 }
 
-/** Step 7a: an Echo over the blades, a ride to the wall, and up. */
-export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.9, echoAt = 20 } = {}): void {
-  if (p.col > fromCol) p.walkTo(ROW_A_START)
-  const echo = mount(p, fromCol, echoAt)
-  hopUp(p, WALL_A, BANK_A, () => p.steer(echo.x + 10))
-}
-const ROW_A_START = 126.5
-
-/** Hold still on the Echo `echo` where it takes him, until `go` works out; what is tried must cost nothing. */
-function rideUntil(p: Pilot, what: string, echo: Echo, go: (q: Pilot) => void): void {
-  p.whenClear(what, go, 240, () => p.steer(echo.x + 10))
+/** Who has fallen, or walked below, is carried to the belt's end and leaves a fresh Echo there. */
+export function fromBelow(p: Pilot): void {
+  p.until('the belt’s end', () => p.onSolid && p.feet === LEDGE * TILE && p.col >= EXIT - 2, () => ({ right: p.col < EXIT - 2 }), 300)
+  p.walkTo(EXIT - 1.5)
+  p.jump(EXIT - 1.5, { hold: 40, echoAt: 24 })
+  if (!p.sim.player.onPlatform) throw new Error('the end: he missed his Echo')
+  p.jump(EXIT + 1, { hold: 40 })
+  if (p.feet !== EXIT_ROW * TILE) throw new Error('the end: not on the exit')
 }
 
-/** Step 7b's first hop: over the blade, holding right as far as the board, or all the way into the post. */
-export function overFirst(p: Pilot, held = false): void {
-  for (let t = 0; t < 120; t++) {
-    p.step({ right: held || p.col < BOARD[0], jump: t < 40, jumpPressed: t === 0 })
-    if (t > 3 && p.sim.player.grounded) break
-  }
-  for (let f = 0; f < 15; f++) p.step({ right: held })
-  if (!p.onSolid || p.feet !== BOARD_ROW * TILE) throw new Error('row b: not on the board')
+/** Step 7: an Echo over the holes, a ride to the wall, and over the saw's slot as soon as that costs nothing. */
+export function lastRide(p: Pilot, { from = BELT_A[0] - 0.6, echoAt = 24 } = {}): void {
+  if (p.run || p.col > from) p.walkTo(BELT_A[0] - 3)
+  offAtWall(p, calmly(p, () => mount(p, from, echoAt)))
 }
 
-/** Over the post and down on the Echo that has come out below. */
-export function downAgain(p: Pilot, held = false): void {
-  const echo = p.sim.field.echoes[0]
-  if (echo === undefined) throw new Error('row b: the Echo is gone')
-  for (let t = 0; t < 90; t++) {
-    p.step({ right: held || p.sim.player.x < Math.max((BOARD[1] + 1) * TILE - 2, echo.x + 4), left: !held && p.sim.player.x > Math.max((BOARD[1] + 1) * TILE, echo.x + 20), jump: t < 8, jumpPressed: t === 0 })
-    if (p.sim.player.onPlatform && p.feet > BOARD_ROW * TILE) break
-  }
-  p.wait(4)
-  if (!p.sim.player.onPlatform) throw new Error('row b: not on the Echo again')
+/** Who has come down on the belt and not in a hole leaves a fresh Echo at the foot of the wall. */
+export function lastFromBelow(p: Pilot): void {
+  if (p.col < WALL_A - 2) p.until('the foot of the wall', () => p.onSolid && p.col >= WALL_A - 2, jumping(p, { right: true }), 200)
+  p.walkTo(WALL_A - 1.5)
+  p.jump(WALL_A - 1.5, { hold: 40, echoAt: 24 })
+  const echo = p.sim.field.echoes.at(-1)
+  if (echo === undefined) throw new Error('the wall: he missed his Echo')
+  offAtWall(p, echo)
 }
 
-/** Off the Echo over the tall blade to the last bank. */
-export function overLast(p: Pilot): void {
-  for (let t = 0; t < 120; t++) {
-    p.step({ right: true, sprint: p.run, jump: t < 40, jumpPressed: t === 0 })
-    if (t > 3 && p.sim.player.grounded) break
-  }
-  if (!p.onSolid || p.feet !== LAST_ROW * TILE || p.col < LAST_BANK - 0.75) throw new Error('row b: not across')
-}
-
-/** To the post, where he watches the Echo go by below. */
-const atPost = (p: Pilot): Partial<SimInput> => p.steer((BOARD[1] - 1) * TILE)
-
-/** Step 7b: both saws on one Echo. */
-export function rowB(p: Pilot, { echoAt = 20, held = false, coin = false } = {}): void {
-  if (p.col > BELT_B[0] - 0.9) p.walkTo(BELT_B[0] - 4)
-  const echo = mount(p, BELT_B[0] - 0.9, echoAt)
-  rideUntil(p, 'the first saw', echo, (q) => overFirst(q, held))
-  if (coin) {
-    if (p.sim.power === 'small') p.jump(BOARD[1] + 0.1, { hold: 12 })
-    p.jump(BOARD[1] - 1, { hold: 40 })
-  }
-  p.whenClear('the Echo below', (q) => downAgain(q, held), 240, () => atPost(p))
-  rideUntil(p, 'the second saw', echo, overLast)
-}
-
-/** Who has missed the Echo leaves a fresh one in the air over the board and gets across from it. */
-export function rowBAgain(p: Pilot, echoAt = 20): void {
-  if (p.col > BOARD[0] + 0.4) p.walkTo(BOARD[0] + 0.2)
-  const echo = mount(p, BOARD[0] + 0.3, echoAt)
-  rideUntil(p, 'the second saw', echo, overLast)
+/** Wait on the Echo at the wall until the saw is in, and over its slot. */
+function offAtWall(p: Pilot, echo: Echo): void {
+  p.whenClear('the last saw', (q) => {
+    q.until('the wall', () => q.sim.player.x === WALL_A * TILE - PLAYER_W, () => ({ right: true }), 40)
+    q.jump(WALL_A + 3.2, { hold: 40 })
+    if (!q.onSolid || q.feet !== BANK_A * TILE) throw new Error('not on the bank')
+    if (q.col < WALL_A + 2) q.pass(WALL_A + 2, 60)
+  }, 240, () => p.steer(echo.x + 10))
 }
 
 export interface Way {
   readonly run: boolean
   readonly coins: boolean
-  /** Skip what nobody needs: the ride from the plate. */
+  /** No detours. */
   readonly direct: boolean
 }
 
@@ -356,10 +346,13 @@ export function playOn(p: Pilot, { coins, direct }: Way): void {
     if (coins) secondCoin(p)
     rise(p)
   }
-  if (ahead(SHAFT + 0.8)) sendAlone(p)
-  if (ahead(WALL_A)) rowA(p)
-  if (ahead(BOARD[0] - 0.75)) rowB(p, { coin: coins })
-  else if (ahead(LAST_BANK - 0.75)) rowBAgain(p)
+  if (ahead(EXIT - 0.75) || (ahead(105) && p.feet === LEDGE * TILE)) {
+    if (p.onSolid && p.feet === BLOCK_ROW * TILE) p.until('down from the block', () => p.onSolid && p.feet > BLOCK_ROW * TILE, () => ({ right: true }), 200)
+    if (ahead(BLOCK[0] - 1)) overBlock(p, { coin: coins })
+    else fromBelow(p)
+  }
+  if (ahead(BELT_A[0] - 0.7)) lastRide(p)
+  else if (ahead(WALL_A - 0.7)) lastFromBelow(p)
   p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: p.run }), 300)
 }
 

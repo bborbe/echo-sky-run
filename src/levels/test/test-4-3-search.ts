@@ -2,6 +2,7 @@
  * A cheat for `test-4-3`: a seeded random search over key presses through the real step. It keeps every new
  * place he gets to and goes on from there, always with a full meter, so a sprint is a sprint from the start.
  */
+import { SAW_PERIOD_F } from '../../game/forces.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { METER_MAX, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -20,8 +21,6 @@ export interface Hunt {
   readonly echoes?: number
   /** Tiles taken out of the room. */
   readonly without?: string
-  /** Give up a try as soon as an Echo reaches into this column. */
-  readonly noEchoAt?: number
   readonly steps: number
   /** He never sprints. */
   readonly walks?: boolean
@@ -35,12 +34,12 @@ interface Node {
 }
 
 /** The frames he needed, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', noEchoAt, steps, walks = false, start: first = 12345 }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', steps, walks = false, start: first = 12345 }: Hunt): number | null {
   // The bot stays out: it would only stop him.
   const rows = LEVEL_ROWS.map((row) => [...row].map((ch) => (`r${without}`.includes(ch) ? '.' : ch)).join(''))
   // The clock that counts in this stretch: the piston's, or the saws'.
   const near = rows.map((row) => row.slice(cols[0], cols[1])).join('')
-  const clock = near.includes('p') ? 120 : near.includes('z') ? 90 : 1
+  const clock = near.includes('p') ? 120 : near.includes('z') ? SAW_PERIOD_F : 1
   const key = ({ sim, left }: Node): string => {
     const p = sim.player
     const e = sim.field.echoes.at(-1)
@@ -79,7 +78,6 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', noEcho
         if (echoPressed && sim.field.echoes.length > alive) left -= 1
         const p = sim.player
         if (sim.deaths > 0 || p.x < cols[0] * TILE || p.x > cols[1] * TILE) break tries
-        if (noEchoAt !== undefined && sim.field.echoes.some((e) => e.x + e.w > noEchoAt * TILE)) break tries
         if (p.x > goal[0] * TILE - 12 && p.grounded && !p.onPlatform && p.y + p.h === goal[1] * TILE) return sim.frames
       }
       const next: Node = { sim: cloneSim(sim), left }

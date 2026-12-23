@@ -4,41 +4,31 @@
 //   1. a belt over three dips. An Echo left in the air above it is pulled along, with Pip on it. Nothing can hurt.
 //      The first coin hangs over the ride, out of a jump's reach.
 //   2. a belt that runs against him, up to a ledge.
-//   3. one saw in a low corridor, the first of the level: wait, and walk through while it is in.
+//   3. one saw in the floor of a low corridor, the first of the level: wait, and walk through while it is in.
 //   4. a Chaser-Bot on a wide floor.
 //   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston and the
 //      ledge's first tiles are belts that run back. The second coin hangs on the piston's other side.
-//   6. the Echo goes on alone. A belt runs in under a hanging wall, and a row of blades hangs in the passage. The
-//      Echo he leaves over the belt slides on between the blades and the wall, where he would hit his head; he
-//      walks below, under the blades. It comes to rest across a shaft one tile wide, too narrow to leave one
-//      himself, and is his step up and out. He sees all of it from the flag. The blades keep him from walking
-//      through without an Echo; they are three tiles long, because two let a sprinter over them while they are in.
-//   7. the saw rows. The belt pulls his Echo over a bed of blades where nobody walks.
-//      a) one saw: the ride ends at a wall no jump gets up, with a tall blade on its edge. He waits on the Echo
-//         until the blade is in, and hops up.
-//      b) two saws on one Echo. The first blade begins a tile above the Echo, which slides under it; he hops the
-//         blade and lands on a board behind it, as high as the blade. A post at the board's end holds him if he keeps running. The Echo
-//         comes out below, he hops over the post onto it, and off it over the second, tall blade to the flag.
-//         Who misses it leaves a fresh Echo in the air over the board and gets across from there. The third coin
-//         hangs high over the board, for a jump while he waits there; small he needs the post for it.
+//   6. he jumps an obstacle, and his Echo slides on below it. A wall hangs over the belt, with a window in it. Its sill
+//      is a block at the height of his body: he rides up to it on his Echo, hops onto it and goes through the window.
+//      Meanwhile the Echo passes below, comes out in the open on the other side and rests where the belt ends: the
+//      step up to the exit, which nobody reaches without one. The third coin hangs over the exit and shows the way.
+//      Nothing hurts. Who falls is carried to the belt's end, where he can leave a fresh Echo and go up from it.
+//   7. a ride and a saw. The belt has two holes over a pit. The Echo carries him over them and rests at a wall no jump
+//      gets up. A saw comes out of the wall's top: he waits on the Echo until it is in, and hops over its slot.
 //
 // The rule behind it is the belt's pull (`spec/world-4-forces.md`): a belt carries an Echo that hangs up to four
-// tiles above it. An Echo that lies on a belt lifts Pip four pixels only, and needs 47 frames to pass a blade that
-// is in for 45. So in 7 it hangs, and the blades it has to pass begin above it.
+// tiles above it, and leaves it where the belt ends.
 //
-// The bank before 7b lies a tile lower than its belt. A jump from it leaves the Echo at most 48 pixels over the
-// belt, a tile below the first blade; from the belt's own height it would touch the blade at the top of the jump.
-//
-// Why the passage of 6 is five tiles high: a jump leaves the Echo up to 64.2 pixels over the belt, a hair above four
-// tiles, so under a lower wall the top of the jump would be the one wrong moment. Super, as the flag makes him, he
-// does not fit between the Echo and the wall, but for the first and the last frame of the press; small he does. The
-// blades and the lip before them hang 32 to 48 pixels up. Pip walks below them in any size. The lip stops an Echo
-// left too low before the blades, so that a wrong press costs him nothing but the time, and he stays Super.
+// The heights of 6: a held jump leaves the Echo up to 60 pixels over the belt, so its top is at most 64 up. The block
+// begins at 80 and ends at 96: Super he does not fit under it on an Echo from the ordinary part of a jump, and its top
+// is two to three tiles above the Echo. A sprinter's jump rises 85 pixels, so neither the block nor the exit, both 96
+// up, is reached from the belt. The wall over the window goes on for two tiles behind the block, so that nobody jumps
+// from there to the exit: he bumps his head and comes down.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
 // '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, '=' a board to jump up through.
 
-const COLS = 177
+const COLS = 152
 const ROWS = 34
 /** The floor of steps 1, 2, 4 and 5. */
 export const GROUND = 30
@@ -49,29 +39,20 @@ export const CORRIDOR_SAW = [42, 43] as const
 export const PISTON_COL = 81
 export const LEDGE_COL = 86
 export const LEDGE = GROUND - 11
-/** Step 6: its belt, the hanging wall over the belt's end with the blades below it, the shaft and the floor above. */
-export const LONE_BELT = [94, 100] as const
-export const PASSAGE = [97, 100] as const
-export const PASSAGE_ROOF = LEDGE - 6
-export const PASSAGE_SAWS = LEDGE - 3
-export const SHAFT = 101
-export const SHAFT_TOP = LEDGE - 7
-/** Step 7: the floor of the first row, and the bank at its end. */
+/** Step 6: its belt, the block, the wall that hangs over it with the window between, and the exit. */
+export const LONE_BELT = [92, 100] as const
+export const BLOCK = [95, 97] as const
+export const BLOCK_ROW = LEDGE - 6
+export const HANGING = [97, 99] as const
+export const EXIT = 103
+export const EXIT_ROW = LEDGE - 6
+/** Step 7: the floor, the belt with its holes, the wall at the end of the ride and the saw on its top. */
 export const ROW_A = 22
+export const BELT_A = [129, 133] as const
+export const HOLES_A = [130, 132] as const
+export const WALL_A = 136
 export const BANK_A = ROW_A - 6
-/** The first bed of blades, and the column of the wall behind it. */
-export const BED_A = [131, 138] as const
-export const WALL_A = 139
-/** The second row: its belt, which is the last bank's floor too, its bed, its two saws, the board and the last bank. */
-export const ROW_B = BANK_A - 1
-export const BELT_B = [147, 164] as const
-export const BED_B = [149, 164] as const
-export const SAWS_B = [153, 164] as const
-export const BOARD = [154, 157] as const
-export const BOARD_ROW = ROW_B - 5
-/** The last bank stands a tile over the belt, so that he sees its floor from the board. */
-export const LAST_BANK = 165
-export const LAST_ROW = ROW_B - 1
+export const SAW_A = [WALL_A, WALL_A + 1] as const
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -99,7 +80,7 @@ function buildRows(): readonly string[] {
   fill(32, 50, CORRIDOR, GROUND - 1)
   put('C', 35, CORRIDOR - 1)
   fill(39, 46, 0, CORRIDOR - 4)
-  fill(CORRIDOR_SAW[0], CORRIDOR_SAW[1], CORRIDOR - 3, CORRIDOR - 1, 'z')
+  fill(CORRIDOR_SAW[0], CORRIDOR_SAW[1], CORRIDOR - 2, CORRIDOR - 1, 'z')
 
   // Step 4: a wide floor. The kerb keeps the bot from the piston.
   put('r', 63, GROUND - 1)
@@ -110,49 +91,34 @@ function buildRows(): readonly string[] {
   put('p', PISTON_COL, GROUND - 1)
   // It hangs free: from a shelf there a sprint would reach the ledge without an Echo.
   put('c', 78, GROUND - 9)
-  fill(LEDGE_COL, SHAFT, LEDGE, ROWS - 1)
+  fill(LEDGE_COL, 105, LEDGE, ROWS - 1)
   fill(LEDGE_COL, LEDGE_COL + 2, LEDGE, LEDGE, '<')
   // A lip he jumps up through: the ledge begins a tile before its wall, so an Echo has room there.
   put('=', LEDGE_COL - 1, LEDGE)
-  put('C', 90, LEDGE - 1)
+  put('C', 91, LEDGE - 1)
 
-  // Step 6: the belt under the hanging wall (it begins a tile behind the lip, so that he can leave the Echo further
-  // on and the ride is shorter), the blades in the passage, the shaft and the floor at its top.
+  // Step 6: the belt, the block, the wall over it, and the exit with room below it.
   fill(LONE_BELT[0], LONE_BELT[1], LEDGE, LEDGE, '>')
-  fill(PASSAGE[0] + 1, PASSAGE[1], 0, PASSAGE_ROOF)
-  fill(PASSAGE[0] + 1, PASSAGE[1], PASSAGE_SAWS, PASSAGE_SAWS, 'z')
-  // The lip: an Echo left too low bumps into it with Pip on it, and he does not ride into the blades.
-  put('#', PASSAGE[0], PASSAGE_SAWS)
-  fill(SHAFT + 1, 105, SHAFT_TOP, ROWS - 1)
+  fill(BLOCK[0], BLOCK[1], BLOCK_ROW)
+  fill(HANGING[0], HANGING[1], 0, BLOCK_ROW - 3)
+  fill(EXIT, 105, EXIT_ROW)
+  fill(105, 105, EXIT_ROW, ROWS - 1)
+  put('c', EXIT + 1, EXIT_ROW - 5)
 
   // Down again on belts, with nothing in the way.
   for (let i = 0; i < 4; i++) {
-    fill(106 + 3 * i, 108 + 3 * i, SHAFT_TOP + 2 + 2 * i, ROWS - 1)
-    fill(106 + 3 * i, 108 + 3 * i, SHAFT_TOP + 2 + 2 * i, SHAFT_TOP + 2 + 2 * i, '>')
+    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 1 + 2 * i, ROWS - 1)
+    fill(106 + 3 * i, 108 + 3 * i, EXIT_ROW + 1 + 2 * i, EXIT_ROW + 1 + 2 * i, '>')
   }
 
-  // Step 7a: calm ground, with the flag where bed, wall and tall blade are all in the picture, the belt into the blades, and the wall with the tall one.
-  fill(118, 138, ROW_A, ROWS - 1)
+  // Step 7: calm ground, with the flag where belt, wall and saw are all in the picture.
+  fill(118, WALL_A - 1, ROW_A, ROWS - 1)
   put('C', 126, ROW_A - 1)
-  fill(129, 138, ROW_A, ROW_A, '>')
-  fill(BED_A[0], BED_A[1], ROW_A - 2, ROW_A - 1, 'z')
-  fill(WALL_A, BELT_B[0] - 1, BANK_A, ROWS - 1)
-  fill(WALL_A, WALL_A, BANK_A - 5, BANK_A - 1, 'z')
-
-  // Step 7b: the belt a tile above the bank, the bed, the first saw with its board and post, and the second saw.
-  put('C', 142, BANK_A - 1)
-  fill(BELT_B[0], COLS - 2, ROW_B, ROWS - 1)
-  fill(BELT_B[0], BELT_B[1], ROW_B, ROW_B, '>')
-  fill(BED_B[0], BED_B[1], ROW_B - 1, ROW_B - 1, 'z')
-  // The board is as high as the blade's top, five tiles over the belt: whoever steps into the bed while the blades
-  // are in jumps four, and does not get up there.
-  put('z', SAWS_B[0], BOARD_ROW)
-  fill(BOARD[0], BOARD[1], BOARD_ROW, BOARD_ROW, '=')
-  put('#', BOARD[1], BOARD_ROW - 1)
-  put('c', BOARD[1] - 1, BOARD_ROW - 6)
-  fill(SAWS_B[1], SAWS_B[1], ROW_B - 5, ROW_B - 1, 'z')
-  fill(LAST_BANK, COLS - 2, LAST_ROW)
-  put('F', 173, LAST_ROW - 1)
+  fill(BELT_A[0], BELT_A[1], ROW_A, ROW_A, '>')
+  for (const col of HOLES_A) fill(col, col, ROW_A, ROWS - 1, '.')
+  fill(WALL_A, COLS - 2, BANK_A, ROWS - 1)
+  fill(SAW_A[0], SAW_A[1], BANK_A - 2, BANK_A - 1, 'z')
+  put('F', 146, BANK_A - 1)
   return grid.map((row) => row.join(''))
 }
 
