@@ -661,6 +661,8 @@ export interface FanWheel {
   readonly col: number
   readonly row: number
   readonly reach: number
+  /** The way its fan blows first, as its tiles say: `E` right, `e` left. Absent is right. */
+  readonly starts?: 'right' | 'left'
 }
 
 /**
@@ -670,6 +672,8 @@ export interface FanWheel {
 export interface FanSignal {
   readonly col: number
   readonly row: number
+  /** The way its fan blows first, as its tiles say: `E` right, `e` left. Absent is right. */
+  readonly starts?: 'right' | 'left'
 }
 
 /** Light that falls down a shaft from its open top. */

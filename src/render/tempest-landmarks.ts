@@ -1,11 +1,8 @@
 // The landmarks of Tempest Works: turbine stacks, lightning collectors and the overflowing
-// spillway. A look hands in its own colours and says where each one stands.
+// spillway. The scene says where each one stands.
 
 import { blob, poly, rect, rng, shade, type Ctx } from './scene-brush.ts'
-import type { TEMPEST_PAINT } from './art/palette.ts'
-
-/** The scenery colours of a look, by name. */
-export type TempestTones = Readonly<Record<keyof typeof TEMPEST_PAINT, string>>
+import { TEMPEST_PAINT as T } from './art/palette.ts'
 
 /** The intake fan in a stack's face, in its strip's own pixels. */
 export interface Turbine {
@@ -60,9 +57,9 @@ export function plume(c: Ctx, tone: string, x: number, y: number, s: number, see
 
 /**
  * A turbine stack: a waisted tower `h` px tall and `w` wide at its foot, banded in warning orange under its crown,
- * with a round intake in its face. Returns that intake, whose fan turns.
+ * with a round intake in its face. The intake's fan is `turbineFan`'s.
  */
-export function stack(c: Ctx, T: TempestTones, x: number, base: number, h: number, w: number, far = false): Turbine {
+export function stack(c: Ctx, x: number, base: number, h: number, w: number, far = false): void {
   const [lit, mid, dark] = far ? [T.farLit, T.far, T.farShade] : [T.stackLit, T.stack, T.stackShade]
   const half = (t: number): number => (w / 2) * (1 - 0.5 * Math.sin(Math.min(1, t * 1.08) * Math.PI * 0.62) + 0.16 * Math.max(0, t - 0.72) * 3)
   const body = (from: number, to: number): void => {
@@ -91,11 +88,10 @@ export function stack(c: Ctx, T: TempestTones, x: number, base: number, h: numbe
   blob(c, dark, t.x, t.y, t.r + 3)
   blob(c, lit, t.x - 0.8, t.y - 0.8, t.r + 2)
   blob(c, T.stackDeep, t.x, t.y, t.r)
-  return t
 }
 
 /** The fan in an intake at `turn` radians. */
-export function turbineFan(c: Ctx, T: TempestTones, t: Turbine, turn: number): void {
+export function turbineFan(c: Ctx, t: Turbine, turn: number): void {
   c.save()
   c.translate(t.x, t.y)
   c.rotate(turn)
@@ -114,7 +110,7 @@ export function turbineFan(c: Ctx, T: TempestTones, t: Turbine, turn: number): v
 }
 
 /** A lightning collector: a lattice mast, ringed insulators, and a great ball on top. */
-export function collector(c: Ctx, T: TempestTones, x: number, base: number, h: number, s: number, far = false): void {
+export function collector(c: Ctx, x: number, base: number, h: number, s: number, far = false): void {
   const [lit, mid, dark] = far ? [T.farLit, T.far, T.farShade] : [T.stackLit, T.stackShade, T.stackDeep]
   const top = base - h
   const wide = (y: number): number => (2 + ((y - top) / h) * 13) * s
@@ -168,7 +164,7 @@ export function chuteBoxes(x: number, y: number, w: number, h: number, chutes: n
   return Array.from({ length: chutes }, (_, i) => ({ x: x + step * i + step * 0.14, top: y + 3, bottom: y + h, w: step * 0.72 }))
 }
 
-export function spillway(c: Ctx, T: TempestTones, x: number, y: number, w: number, h: number, chutes: number): void {
+export function spillway(c: Ctx, x: number, y: number, w: number, h: number, chutes: number): void {
   const foot = y + h
   // The wall leans back; its crest is a walkway.
   poly(c, shade(c, 0, y, 0, foot, T.damLit, T.dam, T.damShade), [x - 18, y], [x + w + 18, y], [x + w + 40, foot], [x - 40, foot])
@@ -202,7 +198,7 @@ export function spillway(c: Ctx, T: TempestTones, x: number, y: number, w: numbe
 }
 
 /** The streaks that run down one chute, twice its height, so the slide loops. */
-export function paintChuteStreaks(c: Ctx, T: TempestTones, f: Chute): void {
+export function paintChuteStreaks(c: Ctx, f: Chute): void {
   const h = f.bottom - f.top
   const r = rng(Math.round(f.x) + 3)
   for (let i = 0; i < f.w * 0.9; i++) {

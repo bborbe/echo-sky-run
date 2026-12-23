@@ -53,7 +53,7 @@ const BAND = 15
 
 /** One tone darker, for tiles far from the open air. */
 const DARKER: Partial<Record<TerrainInk, TerrainInk>> = {
-  trim: 'bodyLit', bodyLit: 'body', body: 'bodyDark', bodyDark: 'bodyDeep', bodyDeep: 'bodyDeep', panelLit: 'panel', panel: 'panelDark', panelDark: 'bodyDeep', rivet: 'bodyDark',
+  trim: 'bodyLit', bodyLit: 'body', body: 'bodyDark', bodyDark: 'bodyDeep', bodyDeep: 'bodyDeep', panelLit: 'panel', panel: 'panelDark', panelDark: 'bodyDeep',
 }
 function darken(ink: TerrainInk, steps: number): TerrainInk {
   let out = ink

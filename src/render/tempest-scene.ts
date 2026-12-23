@@ -39,14 +39,12 @@ function clouds(c: Ctx, width: number, seed: number, rows: readonly (readonly [y
 export const MOON = { x: 266, y: 48, r: 26 } as const
 export const MOON_LAYER = 'moon'
 function paintMoon(c: Ctx): void {
-  {
-    const { x } = MOON
-    shine(c, P.cloudLit, x, MOON.y, 124, 0.75)
-    blob(c, P.ray, x, MOON.y, MOON.r)
-    c.globalAlpha = 0.5
-    for (const [u, v, s] of [[-8, -6, 5], [6, 5, 6.2], [-4, 11, 3.2], [10, -8, 3]] as const) blob(c, P.cloudLit, x + u, MOON.y + v, s, s * 0.85)
-    c.globalAlpha = 1
-  }
+  const { x, y, r } = MOON
+  shine(c, P.cloudLit, x, y, 124, 0.75)
+  blob(c, P.ray, x, y, r)
+  c.globalAlpha = 0.5
+  for (const [u, v, s] of [[-8, -6, 5], [6, 5, 6.2], [-4, 11, 3.2], [10, -8, 3]] as const) blob(c, P.cloudLit, x + u, y + v, s, s * 0.85)
+  c.globalAlpha = 1
 }
 
 function paintClouds(c: Ctx): void {
@@ -54,8 +52,8 @@ function paintClouds(c: Ctx): void {
 }
 
 function paintFar(c: Ctx): void {
-  for (const [x, h, w] of [[70, 84, 36], [122, 64, 28], [430, 90, 40], [486, 66, 30], [806, 86, 38], [856, 62, 28]] as const) stack(c, P, x, 164, h, w, true)
-  for (const [x, h, s] of [[236, 76, 0.55], [330, 60, 0.45], [640, 78, 0.55], [720, 62, 0.45]] as const) collector(c, P, x, 164, h, s, true)
+  for (const [x, h, w] of [[70, 84, 36], [122, 64, 28], [430, 90, 40], [486, 66, 30], [806, 86, 38], [856, 62, 28]] as const) stack(c, x, 164, h, w, true)
+  for (const [x, h, s] of [[236, 76, 0.55], [330, 60, 0.45], [640, 78, 0.55], [720, 62, 0.45]] as const) collector(c, x, 164, h, s, true)
   c.fillStyle = P.farShade
   const land = ridge(FAR_W, 156, [2, 4, 1], [5, 2, 0.3])
   c.beginPath()
@@ -72,10 +70,10 @@ const STACKS = [[60, 164, 138, 62], [470, 164, 142, 66], [556, 164, 104, 50], [1
 export const TEMPEST_TURBINES: readonly Turbine[] = STACKS.map(([x, base, h, w]) => ({ x, y: base - h * 0.4, r: w * 0.23 }))
 
 function paintWorks(c: Ctx): void {
-  for (const [x, y, w, h, n] of DAMS) spillway(c, P, x, y, w, h, n)
+  for (const [x, y, w, h, n] of DAMS) spillway(c, x, y, w, h, n)
   STACKS.forEach(([x, base, h, w], i) => {
     plume(c, P.cloudMid, x, base - h, w / 60, i * 7 + 2)
-    stack(c, P, x, base, h, w)
+    stack(c, x, base, h, w)
     // Lit windows, two by two, up its side.
     for (let k = 0; k < 4; k++) for (const u of [-5, 2]) rect(c, P.lampLit, x + u, base - h * (0.58 + k * 0.055), 2.6, 3.4)
   })
@@ -93,7 +91,7 @@ function paintMasts(c: Ctx): void {
     const to = nx > x ? nx : nx + MASTS_W
     for (const lift of [0, 6]) cable(c, P.stackShade, x, MAST_BASE - h + lift * s, to, MAST_BASE - nh + lift * ns, 13 + (to - x) * 0.03)
   }
-  for (const [x, h, s] of MASTS) collector(c, P, x, MAST_BASE, h, s)
+  for (const [x, h, s] of MASTS) collector(c, x, MAST_BASE, h, s)
 }
 
 /** The roof strip: only a level that stands outside has it. */
@@ -193,7 +191,7 @@ const FAN_TURN_F = 540
 export function drawTempestLive(c: Ctx, layer: string, frames: number): void {
   if (layer === 'works') {
     for (const [i, t] of TEMPEST_TURBINES.entries()) {
-      turbineFan(c, P, t, (frames / FAN_TURN_F) * Math.PI * 2)
+      turbineFan(c, t, (frames / FAN_TURN_F) * Math.PI * 2)
       const [x, base, h] = STACKS[i]
       const beat = 0.65 + 0.35 * Math.sin(frames / 40 + i * 1.7)
       shine(c, P.lamp, x, base - h - 6, 15, 0.8 * beat)
@@ -210,5 +208,5 @@ export function drawTempestLive(c: Ctx, layer: string, frames: number): void {
 }
 
 export function paintTempestChute(c: Ctx, chute: { x: number; top: number; bottom: number; w: number }): void {
-  paintChuteStreaks(c, P, chute)
+  paintChuteStreaks(c, chute)
 }

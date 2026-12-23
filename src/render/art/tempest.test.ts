@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { FAN_BLOW_F, FAN_PERIOD_F, FAN_STILL_F, fanDirection } from '../../game/forces.ts'
 import { createSim, stepSim } from '../../game/sim.ts'
 import { artKitFor, type TempestDecor, type TempestKit } from '../../levels/art-kit.ts'
-import { findTestRoom } from '../../levels/test-rooms.ts'
+import { LEVEL_CATALOGUE } from '../../levels/catalogue.ts'
+import { rowsFor } from '../../levels/resolve.ts'
+import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { LEVEL_ROWS as ROOF_ROWS } from '../../levels/test/test-tempest-roof.level.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { TILE } from '../../physics/constants.ts'
-import { FAN_RIGHT, UPDRAFT, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { ARROW, AIR_INK, SIGNAL_H, SIGNAL_W, TURN_INK, TempestArt, drawTempestForce, fanSays, riseAt, wheelTravel } from '../tempest-draw.ts'
 import { ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive } from '../tempest-scene.ts'
@@ -61,6 +63,20 @@ function recorder(): { readonly ctx: CanvasRenderingContext2D; readonly rects: D
   return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, strokes: () => strokes }
 }
 
+/** Canvases that keep what is painted on them, by canvas, for as long as the test runs. */
+function stubCanvas(): ReadonlyMap<unknown, readonly Dab[]> {
+  const made = new Map<unknown, readonly Dab[]>()
+  ;(globalThis as unknown as { document: unknown }).document = {
+    createElement: () => {
+      const { ctx, rects } = recorder()
+      const canvas = { width: 0, height: 0, getContext: () => ctx }
+      made.set(canvas, rects)
+      return canvas
+    },
+  }
+  return made
+}
+
 describe.each(ROOMS)('%s', (id) => {
   const kit = kitOf(id)
   const { map, grid, colours } = BAKED.get(id)!
@@ -85,12 +101,15 @@ describe.each(ROOMS)('%s', (id) => {
   })
 
   it('paints nothing in the open that has a solid’s colour, so no picture passes for a place to stand', () => {
+    // Collected first: one check for every pixel of a room takes seconds.
+    const wrong: string[] = []
     for (let y = 0; y < grid.h; y++) {
       for (let x = 0; x < grid.w; x++) {
         const v = at(x, y)
-        if (v !== 0 && !solidAt(x, y)) expect(isTempestDecorIndex(v), `solid ink in the open at ${x},${y}`).toBe(true)
+        if (v !== 0 && !isTempestDecorIndex(v) && !solidAt(x, y)) wrong.push(`${x},${y}`)
       }
     }
+    expect(wrong.slice(0, 5)).toEqual([])
   })
 
   it('marks the top of every floor with the bright line', () => {
@@ -318,6 +337,168 @@ describe('the fan’s signal and wheel', () => {
   })
 })
 
+describe('the signal box, as it is drawn', () => {
+  const DIRS = [['right', 1], ['left', -1]] as const
+  const HALF = FAN_BLOW_F + FAN_STILL_F
+  const BOX = { col: 5, row: 3 }
+
+  interface Box { readonly white: number[]; readonly orange: number[]; readonly lamps: number }
+  /** What the box shows on `frame`: the ways of its white and its orange arrows, and how many of its lamps are lit. */
+  function box(starts: 'right' | 'left' | undefined, frame: number, still = false): Box {
+    stubCanvas()
+    const { ctx, rects } = recorder()
+    new TempestArt({ name: 'tempest-works', signals: [{ ...BOX, starts }] }, INKS).draw(ctx, BAKED.get('test-4-1')!.map, 398, 0, frame, still)
+    const x0 = BOX.col * TILE
+    const foot = BOX.row * TILE + SIGNAL_H - 7
+    /** An arrow points from its tall column, the head's back, to its tip, one pixel high. */
+    const ways = (ink: string): number[] => {
+      const head = rects.filter((r) => r.ink === ink && r.w === 1 && r.y < foot)
+      const tips = head.filter((r) => r.h === 1)
+      const found = tips.map((tip) => {
+        const back = head.filter((r) => r.h === 9 && Math.abs(r.x - tip.x) < 6)
+        expect(back, 'an arrow has one head').toHaveLength(1)
+        const way = Math.sign(tip.x - back[0].x)
+        // It lies on the side it points to.
+        expect(Math.sign(tip.x - (x0 + SIGNAL_W / 2))).toBe(way)
+        return way
+      })
+      return found
+    }
+    const lamps = rects.filter((r) => r.y === foot && r.h === 3 && r.w === 5)
+    expect(lamps).toHaveLength(6)
+    // The row fills from its first lamp on, without a gap.
+    const lit = lamps.map((r) => r.ink !== TEMPEST_TERRAIN.bodyDeep)
+    expect(lit.lastIndexOf(true) + 1).toBe(lit.filter(Boolean).length)
+    return { white: ways('#FFFFFF'), orange: ways(TURN_INK), lamps: lit.filter(Boolean).length }
+  }
+
+  it.each(DIRS)('beside a fan that starts to the %s: a white arrow the way it blows, none while it stands', (starts, dir) => {
+    for (let f = 0; f < FAN_PERIOD_F; f++) {
+      const now = fanDirection(f, dir)
+      expect(box(starts, f).white, `frame ${f}`).toEqual(now === 0 ? [] : [now])
+    }
+    if (dir === 1) for (const f of [0, 130]) expect(box(undefined, f)).toEqual(box(starts, f))
+  })
+
+  it.each(DIRS)('beside a fan that starts to the %s: an orange arrow the way it blows next, only while it stands', (starts, dir) => {
+    for (const half of [0, HALF]) {
+      const next = fanDirection(half + HALF, dir)
+      for (let t = 0; t < FAN_BLOW_F; t++) expect(box(starts, half + t).orange, `frame ${half + t}`).toEqual([])
+      for (let t = FAN_BLOW_F; t < HALF; t++) {
+        expect([[], [next]], `frame ${half + t}`).toContainEqual(box(starts, half + t).orange)
+        expect(box(starts, half + t, true).orange, `reduced motion, frame ${half + t}`).toEqual([next])
+      }
+      // It is there at once, and there as the fan sets off.
+      for (const t of [FAN_BLOW_F, HALF - 1]) expect(box(starts, half + t).orange, `frame ${half + t}`).toEqual([next])
+    }
+  })
+
+  it('flashes three times in any second at most', () => {
+    const lit = Array.from({ length: 2 * FAN_PERIOD_F }, (_, f) => box('right', f).orange.length > 0)
+    const starts = lit.flatMap((on, f) => (on && f > 0 && !lit[f - 1] ? [f] : []))
+    expect(starts.length).toBeGreaterThan(3)
+    for (const f of starts) expect(starts.filter((g) => g >= f && g < f + 60).length, `from frame ${f}`).toBeLessThanOrEqual(3)
+    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1], `flash at ${starts[i]}`).toBeGreaterThanOrEqual(20)
+  })
+
+  it('fills its row of lamps until the turn, and starts anew after it', () => {
+    for (const still of [false, true]) {
+      for (const half of [0, HALF]) {
+        const row = Array.from({ length: HALF }, (_, t) => box('right', half + t, still).lamps)
+        expect([row[0], row[HALF - 1]]).toEqual([1, 6])
+        for (let t = 1; t < HALF; t++) expect([0, 1], `frame ${half + t}`).toContain(row[t] - row[t - 1])
+      }
+    }
+  })
+})
+
+describe('the fan’s wheel, as it is drawn', () => {
+  /** How far round the drawn wheel stands, as a share of the way from one of its six blades to the next, clockwise. */
+  function stand(starts: 'right' | 'left' | undefined, frame: number, still = false): number {
+    const made = stubCanvas()
+    const drawn: unknown[] = []
+    const { ctx } = recorder()
+    const watched = new Proxy(ctx, { get: (o, k) => (k === 'drawImage' ? (img: unknown): void => void drawn.push(img) : (Reflect.get(o, k) as unknown)), set: (o, k, v) => Reflect.set(o, k, v) })
+    const reach = 20
+    new TempestArt({ name: 'tempest-works', wheels: [{ col: 5, row: 3, reach, starts }] }, INKS).draw(watched, BAKED.get('test-4-1')!.map, 398, 0, frame, still)
+    expect(drawn).toHaveLength(1)
+    // From the picture itself: where the orange tips of its blades are.
+    let sin = 0
+    let cos = 0
+    for (const r of made.get(drawn[0])!) {
+      if (r.ink !== TEMPEST_TERRAIN.hazard) continue
+      const angle = Math.atan2(r.y - reach, r.x - reach) * 6
+      sin += Math.sin(angle)
+      cos += Math.cos(angle)
+    }
+    expect(Math.hypot(sin, cos)).toBeGreaterThan(20)
+    return Math.atan2(sin, cos) / (Math.PI * 2)
+  }
+  /** The shorter way from one stand to the next. */
+  const turned = (from: number, to: number): number => ((((to - from + 0.5) % 1) + 1) % 1) - 0.5
+
+  it.each([['right', 1], ['left', -1]] as const)('beside a fan that starts to the %s: clockwise while the air goes right, back while it goes left', (starts, dir) => {
+    for (const half of [0, FAN_BLOW_F + FAN_STILL_F]) {
+      const way = fanDirection(half, dir)
+      for (let t = 4; t < FAN_BLOW_F - 4; t += 9) {
+        const step = turned(stand(starts, half + t), stand(starts, half + t + 4))
+        expect(Math.sign(step), `frame ${half + t}`).toBe(way)
+        expect(Math.abs(step), `frame ${half + t}`).toBeGreaterThan(0.15)
+      }
+    }
+    expect(stand(undefined, 30)).toBe(stand('right', 30))
+  })
+
+  it('stands still under reduced motion', () => {
+    const first = stand('right', 0, true)
+    for (const f of [7, 40, 95, 118, 150, 200, 239]) for (const starts of ['right', 'left'] as const) expect(stand(starts, f, true), `frame ${f}`).toBe(first)
+  })
+})
+
+describe('a wheel and a signal know their fan', () => {
+  /** The ways the fans nearest to a place start, 1 right and -1 left. */
+  function nearest(rows: readonly string[], col: number, row: number): number {
+    let best = Infinity
+    let way = 0
+    rows.forEach((line, r) => [...line].forEach((ch, c) => {
+      const d = Math.hypot(c + 0.5 - col, r + 0.5 - row)
+      if ((ch !== FAN_RIGHT && ch !== FAN_LEFT) || d >= best) return
+      best = d
+      way = ch === FAN_RIGHT ? 1 : -1
+    }))
+    return way
+  }
+  const wrong = (rows: readonly string[], kit: TempestKit): string[] =>
+    [...(kit.wheels ?? []), ...(kit.signals ?? [])]
+      .filter((part) => (part.starts === 'left' ? -1 : 1) !== nearest(rows, part.col, part.row))
+      .map((part) => `${part.col},${part.row}`)
+
+  it('in every level and room of the kit: each starts the way the fan nearest to it does', () => {
+    const rooms = [...LEVEL_CATALOGUE.map((l) => ({ id: l.id, artKit: l.artKit, rows: rowsFor(l.id) ?? [] })), ...TEST_ROOMS].filter((r) => isTempest(r.artKit))
+    expect(rooms.map((r) => r.id)).toEqual(expect.arrayContaining([...ROOMS]))
+    for (const room of rooms) expect(wrong(room.rows, room.artKit as TempestKit), room.id).toEqual([])
+  })
+
+  it('would name one that does not', () => {
+    const rows = ['....', '.ee.', '####']
+    expect(wrong(rows, { name: 'tempest-works', signals: [{ col: 1, row: 2 }] })).toEqual(['1,2'])
+    expect(wrong(rows, { name: 'tempest-works', signals: [{ col: 1, row: 2, starts: 'left' }] })).toEqual([])
+  })
+})
+
+describe('the air above and below the view', () => {
+  it('is not painted, and the air in it is', () => {
+    const painted = (floor: number, top?: number): number => {
+      const { ctx, rects } = recorder()
+      expect(drawTempestForce(ctx, UPDRAFT, { x: 0, floor, wave: 0 }, 10, top)).toBe(true)
+      return rects.length
+    }
+    for (const floor of [400, 400 + 224 + TILE]) expect(painted(floor, 400), `${floor}`).toBe(0)
+    for (const floor of [401, 416, 400 + 224, 400 + 224 + TILE - 1]) expect(painted(floor, 400), `${floor}`).toBeGreaterThan(0)
+    expect(painted(16)).toBeGreaterThan(0)
+  })
+})
+
 describe('the weather and reduced motion', () => {
   it('strikes seldom and briefly', () => {
     let seen = 0
@@ -341,7 +522,7 @@ describe('the weather and reduced motion', () => {
 
   /** Every rectangle and strength the moving parts of a room paint on `frame`. */
   function painted(id: (typeof ROOMS)[number], frame: number, still: boolean): string {
-    ;(globalThis as unknown as { document: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }) }
+    stubCanvas()
     const { map } = BAKED.get(id)!
     const { ctx, rects } = recorder()
     const alphas: number[] = []
@@ -358,6 +539,12 @@ describe('the weather and reduced motion', () => {
     }
     // The signal itself still tells: blowing, half way, and standing still differ.
     expect(new Set([2, 50, FAN_BLOW_F + 11].map((f) => painted(id, f, true))).size).toBe(3)
+  })
+
+  it.each(ROOMS)('%s: leaves no drop hanging in the air with reduced motion', (id) => {
+    const drops = (frame: number, still: boolean): number => (JSON.parse(painted(id, frame, still)) as [Dab[], number[]])[0].filter((r) => r.ink === P.drip).length
+    expect(Array.from({ length: 13 }, (_, i) => drops(i * 10, false)).some((n) => n > 0)).toBe(true)
+    for (const f of [0, 20, 70, 100]) expect(drops(f, true), `frame ${f}`).toBe(0)
   })
 
   it('lets the Echo on the board wait, rise and stay up', () => {
