@@ -331,6 +331,8 @@ export interface BossStatus {
   readonly entranceFrame?: number
   /** FISTS: frames into the clear ending, -1 when it is not playing. */
   readonly endingFrame?: number
+  /** FISTS: the lamp is lit, so a landing on it is a hit. Absent on every other boss. */
+  readonly lampLit?: boolean
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }

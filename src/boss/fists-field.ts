@@ -494,6 +494,7 @@ export function createFistsField(): FistsField {
         entranceFrame: show.entranceFrame >= 0 ? show.entranceFrame : 0,
         endingFrame: show.endingFrame,
         ownHitSound: true,
+        lampLit: fistsLampLit(state),
       }
     },
     defeated(): boolean {

@@ -96,7 +96,7 @@ export class SoundWatcher {
   private fistsClangs = 0
   private fistsClonks = 0
   private fistsPhase: string | null = null
-  private fistsLampDark = 0
+  private fistsLampLit = false
   private fistsHp = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
@@ -138,7 +138,7 @@ export class SoundWatcher {
       this.fistsClangs = boss.clangs ?? 0
       this.fistsClonks = boss.clonks ?? 0
       this.fistsPhase = boss.telegraph
-      this.fistsLampDark = boss.invulnFrames
+      this.fistsLampLit = boss.lampLit === true
       this.fistsHp = boss.hp
     }
   }
@@ -270,7 +270,7 @@ export class SoundWatcher {
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
         if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
         if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
-        if (this.fistsLampDark > 0 && boss.invulnFrames === 0 && boss.hp > 0 && this.fistsHp > 0) out.push('fists-lamp-on')
+        if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
       }
     }
 
