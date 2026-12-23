@@ -18,7 +18,7 @@ import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
-import { fistsFallCue } from './boss/fists-fall.ts'
+import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
@@ -662,8 +662,8 @@ let fistsEndingStarted = false
 let fistsEndingDone = false
 /** FISTS: a key was pressed while he falls; the next step shortens the fall. */
 let fistsFallSkipped = false
-/** Pip falls on while the Baron does, with every key up. */
-const FALLING_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false } as const
+/** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
+const fistsPip = createFistsWinner()
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
@@ -689,12 +689,19 @@ function advance(input: SimInput): void {
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
-    const cue = fistsFallCue(sim.boss.status().endingFrame ?? -1)
+    const fall = sim.boss.status()
+    const fallFrame = fall.endingFrame ?? -1
+    const bossX = fall.bossX ?? sim.player.x
+    const cue = fistsFallCue(fallFrame)
     if (cue !== null) audio.play(cue)
-    // The run is over, but Pip still comes down from the winning jump.
-    prevX = sim.player.x
-    prevY = sim.player.y
-    stepPlayer(sim.player, FALLING_INPUT, map)
+    if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
+    // The run is over, but Pip still comes down from the winning jump, and he has something to cheer about.
+    const pip = sim.player
+    prevX = pip.x
+    prevY = pip.y
+    fistsWinner(fallFrame, bossX, pip.x + PLAYER_W / 2, pip.vx, pip.grounded, settings.reducedMotion, fistsPip)
+    stepPlayer(pip, fistsPip.input, map)
+    animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: fistsPip.look, climbing: false, cheering: fistsPip.cheers })
     juice.tick()
     return
   }

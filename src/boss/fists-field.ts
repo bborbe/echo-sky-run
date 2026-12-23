@@ -66,12 +66,24 @@ import {
   type FistsState,
 } from './fists.ts'
 import { fistsEntranceDone, fistsEntranceDropDy } from './fists-entrance.ts'
-import { createFistsFall, fistsFall, fistsFallSkip, FISTS_ENDING_F, type FistsFall } from './fists-fall.ts'
+import {
+  createFistsFall,
+  fistsBurstTime,
+  fistsFall,
+  fistsFallSkip,
+  fistsLampAt,
+  fistsPartAt,
+  FISTS_ENDING_F,
+  FISTS_PARTS,
+  type FistsFall,
+  type FistsFlight,
+} from './fists-fall.ts'
 import { FistsMoves } from './fists-hint.ts'
 import { createHint, FISTS_MARK_Y, hintAfterHit, restartHint, stepHint, writeHint, type Hint } from './fists-hint-show.ts'
 import {
   createFistsPose,
   fistsPose,
+  fistsShake,
   fistsShoulders,
   FISTS_AWAY_ROOM_PX,
   FISTS_CHANGE_F,
@@ -166,6 +178,10 @@ const FISTS_FIST_PASS_F = 12
 /** Frames a bang is up. */
 const FISTS_BANG_F = 8
 const FISTS_STAR_S = 9
+const FISTS_SPRING_W = 9
+const FISTS_SPRING_H = 13
+/** Frames the steam blows when his works go off. */
+const FISTS_STEAM_BLOWS_F = 28
 /** The stars over a lying head, and the parts of the ring over a caught Echo: they go out with the opening. */
 const STARS = 4
 const OPENING_PARTS = 8
@@ -523,15 +539,18 @@ interface Stage {
   reducedMotion: boolean
 }
 
-/** The board, the plate with a lamp for every hit still to win, and the frame around this round's pair. */
-function writeRoom(state: FistsState, show: Show, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
+/**
+ * The board, the plate with a lamp for every hit still to win, and the frame around this round's pair. Won, all
+ * lamps are lit once more and go out from the left: `lampsAgain` are left.
+ */
+function writeRoom(state: FistsState, show: Show, lampsAgain: number, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
   const board = state.round === 1 ? 'fists-board' : state.round === 2 ? 'fists-board-2' : 'fists-board-3'
   n = put(sprites, n, board, FISTS_BOARD_X, FISTS_BOARD_Y, FISTS_BOARD_W, FISTS_BOARD_H)
   n = put(sprites, n, 'fists-plate', FISTS_PLATE_X, FISTS_PLATE_Y, FISTS_PLATE_W, FISTS_PLATE_H)
   for (let i = 0; i < FISTS_HITS_TOTAL; i += 1) {
     const round = Math.floor(i / FISTS_HITS_PER_ROUND) + 1
     const landed = round < state.round || (round === state.round && (i % FISTS_HITS_PER_ROUND) < FISTS_HITS_PER_ROUND - state.hp)
-    if (landed) continue
+    if (landed && i < FISTS_HITS_TOTAL - lampsAgain) continue
     const x = FISTS_PLATE_X + FISTS_PLATE_PAIR_X[round - 1] + FISTS_PLATE_SLOT_DX[i % FISTS_HITS_PER_ROUND]
     n = put(sprites, n, 'fists-pip-on', x, FISTS_PIP_Y, FISTS_PIP_W, FISTS_PIP_H)
   }
@@ -612,7 +631,7 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
     pose.headDx = 0
     pose.headDy = fall.headDy
     pose.tail = fall.tail
-    pose.dx = 0
+    pose.dx = fall.rumbles ? fistsShake(show.endingFrame, reducedMotion) : 0
     pose.dy = 0
     pose.low = fall.tail >= 0 ? 'lying' : 'no'
     pose.flip = pose.low === 'lying' && pose.facing > 0
@@ -637,7 +656,7 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   }
 
   // The room's fixed pictures, shown once he has landed.
-  if (!entrance) n = writeRoom(state, show, reducedMotion, sprites, n)
+  if (!entrance) n = writeRoom(state, show, ending ? fall.lamps : 0, reducedMotion, sprites, n)
 
   // The two fists wherever their round has them.
   fistsShownBox(state, -1, scratch)
@@ -685,12 +704,16 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   const headX = middle + pose.headDx - FISTS_CENTER_X
   const hat = show.hitAge >= 0 ? 'fists-hat-squashed' : 'fists-hat'
   if (pose.hat) {
-    n = put(sprites, n, hat, FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
+    const hatUp = ending && !reducedMotion ? fall.hatUp : 0
+    n = put(sprites, n, hat, FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy - hatUp, FISTS_HAT_W, FISTS_HAT_H)
     const lampY = FISTS_LAMP_Y + pose.headDy + (pose.low === 'lying' ? 0 : dy)
     // In its last second the lamp flickers; under reduced motion it goes low once and stays so.
     const goesOut = lit && opening && (reducedMotion || (f >> 3) % 2 === 0)
     if (lit && !goesOut) n = put(sprites, n, 'fists-lamp-glow', FISTS_GLOW_X + headX, lampY - 8, FISTS_GLOW_W, FISTS_GLOW_H)
-    n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H, lit ? (goesOut ? 1 : 0) : undefined)
+    // Popped off, the lamp is on its own way, and the spring that threw it sticks out of the hat.
+    if (ending && fall.burst >= 0) {
+      n = put(sprites, n, 'fists-spring', FISTS_CENTER_X - FISTS_SPRING_W / 2 + headX, lampY + FISTS_LAMP_H - FISTS_SPRING_H - hatUp, FISTS_SPRING_W, FISTS_SPRING_H)
+    } else n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H, lit ? (goesOut ? 1 : 0) : undefined)
     if (lit && state.round === 1) {
       n = put(sprites, n, 'fists-arrow', FISTS_ARROW_X + headX, lampY - 13, FISTS_ARROW_W, FISTS_ARROW_H)
     } else if (lit) {
@@ -737,6 +760,7 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
     // The floor's marks lie over the hint, which never hides them.
     if (state.hp > 0) n = writeMarks(state, phase, reducedMotion, sprites, n)
   }
+  if (ending && fall.burst >= 0) n = writeBurst(state, fall.burst, reducedMotion, sprites, n)
   // Stars around the hat while the hit pose is up.
   if (show.hitAge >= 0 && (state.hp > 0 || ending)) {
     n = put(sprites, n, 'fists-stars', FISTS_STARS_X - FISTS_CENTER_X + middle, FISTS_STARS_Y + pose.headDy, FISTS_STARS_W, FISTS_STARS_H)
@@ -811,6 +835,31 @@ function writeEffects(
     }
   }
   return n
+}
+
+/** The flying thing's place: never allocated per frame. */
+const FLIGHT: FistsFlight = { x: 0, y: 0, rests: false }
+
+/** His works go off: the bang and steam, everything that flies out of him, and the lamp. */
+function writeBurst(state: FistsState, burst: number, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
+  const t = fistsBurstTime(burst, reducedMotion)
+  if (t < FISTS_STEAM_BLOWS_F) {
+    const puff = Math.min(2, Math.floor(t / 7))
+    n = put(sprites, n, 'fists-steam', state.bossX - 18 - FISTS_STEAM_W, FISTS_STEAM_Y, FISTS_STEAM_W, FISTS_STEAM_H, puff)
+    n = put(sprites, n, 'fists-steam', state.bossX + 18, FISTS_STEAM_Y, FISTS_STEAM_W, FISTS_STEAM_H, puff, true)
+  }
+  if (burst < FISTS_BANG_F) n = putBang(sprites, n, state.bossX, FISTS_LAMP_Y)
+  for (let i = 0; i < FISTS_PARTS.length; i += 1) {
+    const p = FISTS_PARTS[i]
+    fistsPartAt(p, t, state.bossX, FLIGHT)
+    // The stars go out where they come down; brass and steel stay on the floor.
+    if (p.name === 'fists-star' && FLIGHT.y + p.h >= FISTS_FLOOR_Y) continue
+    const turn = p.name === 'fists-gear' && !FLIGHT.rests ? Math.floor(t / 4) % 2 : 0
+    n = put(sprites, n, p.name, FLIGHT.x, FLIGHT.y, p.w, p.h, turn, p.vx > 0)
+  }
+  // The lamp burns until it lies still.
+  fistsLampAt(t, state.bossX, FISTS_LAMP_W, FLIGHT)
+  return put(sprites, n, FLIGHT.rests ? 'fists-lamp-dark' : 'fists-lamp-lit', FLIGHT.x, FLIGHT.y, FISTS_LAMP_W, FISTS_LAMP_H)
 }
 
 /** How many of `parts` are left on frame `f` of an opening. The last one stays while it waits for Pip. */

@@ -55,7 +55,8 @@ export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as 
 /**
  * The Clockwork Baron's FISTS. Round 1: the hit, the two wrong landings, the fist, the lamp, the entrance.
  * Round 2: the clap, the fists stuck on the Echo and coming loose. Round 3: his steps, the trip and the
- * wall. The change between rounds. The fall: the fists drop, he winds down, the hat falls.
+ * wall. The change between rounds. The fall: the fists drop, his works go off, he
+ * winds down, the hat falls.
  */
 export const FISTS_EVENTS = [
   'fists-hit',
@@ -75,6 +76,7 @@ export const FISTS_EVENTS = [
   'fists-change',
   'fists-drop',
   'fists-hat-fall',
+  'fists-win',
 ] as const
 
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
@@ -155,6 +157,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'fists-change': 'fists-change',
   'fists-drop': 'fists-drop',
   'fists-hat-fall': 'fists-hat-fall',
+  'fists-win': 'fists-win',
   warp: 'warp',
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
@@ -638,6 +641,24 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'triangle', at: 0, dur: 0.24, freq: 392, freqEnd: 384, gain: 0.2, attack: 0.001, decay: 0.24, sustain: 0 },
     { wave: 'sine', at: 0.13, dur: 0.16, freq: 118, freqEnd: 50, gain: 0.44, attack: 0.001, decay: 0.16, sustain: 0 },
     { wave: 'triangle', at: 0.13, dur: 0.26, freq: 349, freqEnd: 342, gain: 0.18, attack: 0.001, decay: 0.26, sustain: 0 },
+  ],
+  // His works go off, and the fight is won: a boing off the hat, then a run up the chord into a held F major,
+  // brass and music box, with a drum under both ends.
+  'fists-win': [
+    { wave: 'triangle', at: 0, dur: 0.22, freq: 190, freqEnd: 620, gain: 0.3, attack: 0.002, decay: 0.2, sustain: 0.2, vibratoRate: 24, vibratoDepth: 1.6 },
+    { wave: 'sine', at: 0, dur: 0.16, freq: 120, freqEnd: 44, gain: 0.4, attack: 0.001, decay: 0.16, sustain: 0 },
+    brass(0.14, 72, 0.08, 0.2),
+    brass(0.24, 72, 0.08, 0.2),
+    brass(0.34, 77, 0.12, 0.22),
+    brass(0.48, 81, 0.12, 0.22),
+    brass(0.62, 79, 0.08, 0.2),
+    brass(0.72, 81, 0.6, 0.13, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    brass(0.72, 84, 0.6, 0.13, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    brass(0.72, 89, 0.6, 0.11, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    { wave: 'sine', at: 0.72, dur: 0.16, freq: 110, freqEnd: 45, gain: 0.4, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'sine', at: 0.8, dur: 0.26, freq: hz(96), gain: 0.08, decay: 0.26, sustain: 0 },
+    { wave: 'sine', at: 0.9, dur: 0.26, freq: hz(101), gain: 0.08, decay: 0.26, sustain: 0 },
+    { wave: 'sine', at: 1, dur: 0.3, freq: hz(105), gain: 0.07, decay: 0.3, sustain: 0 },
   ],
   // The hat over his face: felt, air, and one last small tick of the clock.
   'fists-hat-fall': [

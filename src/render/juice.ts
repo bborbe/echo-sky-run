@@ -313,6 +313,15 @@ export class Juice {
     this.shakePeak = Math.max(this.shakePeak, FISTS_SLAM_SHAKE_F)
   }
 
+  /** FISTS: beaten, his works go off — the longest shake, sparks from the hat and dust at his feet. */
+  fistsBurst(x: number, floorY: number): void {
+    this.shake = Math.max(this.shake, BARON_SHAKE_F)
+    this.shakePeak = Math.max(this.shakePeak, BARON_SHAKE_F)
+    this.fistsClang(x, floorY - 100)
+    this.dust(x - 14, floorY - 3, -0.8)
+    this.dust(x + 14, floorY - 3, 0.8)
+  }
+
   /** FISTS: a CLANG on the dark lamp — metal sparks flying off the lamp. */
   fistsClang(x: number, y: number): void {
     for (let i = 0; i < 8; i++) {

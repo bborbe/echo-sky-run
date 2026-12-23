@@ -7,6 +7,7 @@ import type { BoxOut } from '../game/props.ts'
 import { createSim, stepSim, type BossSprite, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
+import { createPlayer, stepPlayer } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { animation } from '../render/art/catalogue.ts'
 import { flipMask, opaqueAt, opaqueBounds, type Mask } from '../render/art/mask.ts'
@@ -32,7 +33,9 @@ import {
 import type { FistsField } from './fists-field.ts'
 import {
   FISTS_ENDING_F,
+  createFistsWinner,
   FISTS_FALL_ASLEEP_F,
+  FISTS_FALL_BURST_F,
   FISTS_FALL_DROP_F,
   FISTS_FALL_HAT_F,
   FISTS_FALL_HAT_ON_F,
@@ -43,6 +46,8 @@ import {
   FISTS_FALL_STAND_F,
   FISTS_FALL_WIND_F,
   fistsFallCue,
+  fistsLampAt,
+  fistsWinner,
 } from './fists-fall.ts'
 import { FISTS_CHANGE_F, FISTS_POSE, FISTS_RUNNING_OUT_F } from './fists-pose.ts'
 
@@ -543,9 +548,9 @@ describe('every event of rounds 2 and 3 has its own sound and picture', () => {
 })
 
 describe('the fall', () => {
-  function won(): FistsField {
+  function won(echoAt = 140): FistsField {
     const { sim, field } = room(3)
-    open(sim, field, 140, 340)
+    open(sim, field, echoAt, echoAt < FISTS_CENTER_X ? 340 : 40)
     field.state.hp = 1
     hit(sim, field)
     expect(field.state.hp).toBe(0)
@@ -593,7 +598,119 @@ describe('the fall', () => {
     expect(find(field, 'fists-lamp-lit')).toBeUndefined()
   })
 
-  it('has its three sounds in order, lasts under five seconds and then is over', () => {
+  it('his works go off: the lamp pops, springs, gears and stars fly and come to rest, the plate goes out in a row', () => {
+    for (const middle of [60, 140, 244, 330]) {
+      const field = won(middle)
+      const lamps = (): number[] => {
+        const at = find(field, 'fists-plate') as BossSprite
+        return sprites(field).filter((s) => s.name === 'fists-pip-on').map((s) => s.x - at.x)
+      }
+      to(field, FISTS_FALL_BURST_F - 1)
+      expect(lamps()).toEqual([])
+      for (const name of ['fists-spring', 'fists-gear', 'fists-star']) expect(count(field, name)).toBe(0)
+      const hatLamp = find(field, 'fists-lamp-dark') as BossSprite
+      to(field, FISTS_FALL_BURST_F)
+      const all = [30, 42, 63, 75, 96, 108]
+      expect(lamps()).toEqual(all)
+      expect(find(field, 'fists-bang')).toBeDefined()
+      const gone: number[] = []
+      let top = Number.POSITIVE_INFINITY
+      let burning = 0
+      let left = lamps()
+      let before = new Map<number, BossSprite>()
+      while ((field.status().endingFrame ?? 0) < FISTS_FALL_ASLEEP_F) {
+        const flying = sprites(field).filter((s) => /^fists-(spring|gear|star)$/.test(s.name) || (s.name.startsWith('fists-lamp') && s.name !== 'fists-lamp-glow'))
+        for (const s of flying) {
+          expect(s.x, s.name).toBeGreaterThanOrEqual(FISTS_ROOM_LEFT)
+          expect(s.x + s.w, s.name).toBeLessThanOrEqual(FISTS_ROOM_RIGHT)
+          expect(s.y + s.h, s.name).toBeLessThanOrEqual(FISTS_FLOOR_Y)
+        }
+        // Nothing jumps: the springs and gears keep their order in the list.
+        const now = new Map(flying.filter((s) => s.name !== 'fists-star').map((s, i) => [i, { ...s }]))
+        for (const [i, s] of now) {
+          const was = before.get(i)
+          if (was !== undefined) expect(Math.hypot(s.x - was.x, s.y - was.y), `${s.name} ${i}`).toBeLessThan(12)
+        }
+        before = now
+        const lamp = find(field, 'fists-lamp-lit')
+        if (lamp !== undefined) {
+          burning += 1
+          top = Math.min(top, lamp.y)
+        }
+        const lit = lamps()
+        if (lit.length < left.length) gone.push(...left.filter((x) => !lit.includes(x)))
+        left = lit
+        field.stepEnding?.()
+      }
+      expect(top).toBeLessThan(hatLamp.y - 30)
+      expect(burning).toBeGreaterThan(40)
+      // From the left to the right, one at a time.
+      expect(gone).toEqual(all)
+      // At the end three springs beside the one on the hat, four gears and the dark lamp lie on the floor.
+      const lie = (name: string): number => sprites(field).filter((s) => s.name === name && s.y + s.h === FISTS_FLOOR_Y).length
+      expect([lie('fists-spring'), lie('fists-gear'), lie('fists-lamp-dark'), lie('fists-star')]).toEqual([3, 4, 1, 0])
+      expect(count(field, 'fists-spring')).toBe(4)
+    }
+  })
+
+  it('under reduced motion the same story in still pictures: nothing shakes, and what flies changes its place once', () => {
+    const field = won()
+    field.setReducedMotion(true)
+    const places = new Set<string>()
+    const bodies = new Set<number>()
+    to(field, FISTS_FALL_BURST_F - 1)
+    const hat = find(field, 'fists-hat')?.y
+    to(field, FISTS_FALL_BURST_F + 8)
+    expect(find(field, 'fists-hat')?.y).toBe(hat)
+    while ((field.status().endingFrame ?? 0) < FISTS_ENDING_F - 1) {
+      field.stepEnding?.()
+      bodies.add(find(field, 'fists-body')?.x ?? Number.NaN)
+      if ((field.status().endingFrame ?? 0) < FISTS_FALL_BURST_F) continue
+      places.add(sprites(field).filter((s) => s.name === 'fists-gear' || s.name.startsWith('fists-lamp')).map((s) => [s.name, s.x, s.y, s.frame].join(' ')).join())
+    }
+    expect(bodies.size).toBe(1)
+    expect(places.size).toBe(2)
+    // With motion he shakes before it, and there are many places.
+    const moving = won()
+    const shaken = new Set<number>()
+    while ((moving.status().endingFrame ?? 0) < FISTS_FALL_BURST_F) {
+      moving.stepEnding?.()
+      shaken.add(find(moving, 'fists-body')?.x ?? Number.NaN)
+    }
+    expect(shaken.size).toBe(3)
+  })
+
+  it('Pip steps aside to the side with room, looks at him, and hops when he goes off; with reduced motion he raises his arms', () => {
+    const map = parseLevel(LEVEL_ROWS)
+    for (const reduced of [false, true]) {
+      for (const bossX of [60, 160, 192, 324]) {
+        const pip = createPlayer(bossX - 6, 120, 14)
+        const winner = createFistsWinner()
+        let hops = 0
+        let cheered = 0
+        for (let f = 1; f < FISTS_ENDING_F; f += 1) {
+          fistsWinner(f, bossX, pip.x + 6, pip.vx, pip.grounded, reduced, winner)
+          if (winner.input.jumpPressed) hops += 1
+          if (winner.cheers) cheered += 1
+          stepPlayer(pip, winner.input, map)
+          if (f < FISTS_FALL_BURST_F) expect([hops, cheered]).toEqual([0, 0])
+          if (f < FISTS_FALL_BURST_F - 5) continue
+          expect(Math.abs(Math.abs(pip.x + 6 - bossX) - 84), `Baron at ${bossX}, frame ${f}`).toBeLessThan(6)
+          expect(winner.look).toBe(pip.x + 6 < bossX ? 1 : -1)
+        }
+        if (reduced) expect(hops).toBe(0)
+        else expect(hops).toBeGreaterThanOrEqual(4)
+        expect(cheered > 0).toBe(reduced)
+        // The lamp does not come down on him.
+        const lamp = { x: 0, y: 0, rests: false }
+        fistsLampAt(200, bossX, 12, lamp)
+        expect(Math.abs(lamp.x - pip.x)).toBeGreaterThan(60)
+        expect(pip.grounded).toBe(true)
+      }
+    }
+  })
+
+  it('has its four sounds in order, lasts under five seconds and then is over', () => {
     const field = won()
     const heard: string[] = []
     let steps = 0
@@ -602,29 +719,34 @@ describe('the fall', () => {
       const cue = fistsFallCue(field.status().endingFrame ?? -1)
       if (cue !== null) heard.push(cue)
     }
-    expect(heard).toEqual(['fists-drop', 'fists-defeat', 'fists-hat-fall'])
+    expect(heard).toEqual(['fists-drop', 'fists-win', 'fists-defeat', 'fists-hat-fall'])
     expect(steps).toBe(FISTS_ENDING_F - 1)
     expect(steps).toBeLessThan(300)
     expect(FISTS_FALL_WIND_F).toBeLessThan(FISTS_FALL_HAT_ON_F)
   })
 
-  it('a key takes it to the hat, a second one to its end; one held over from the winning jump does nothing', () => {
+  it('a key takes it to the burst, a second one to its end; one held over from the winning jump does nothing, nor one in the burst', () => {
     const field = won()
     field.stepEnding?.(true)
     expect(field.status().endingFrame).toBe(1)
     to(field, FISTS_FALL_KEY_F)
     expect(field.stepEnding?.(true)).toBe(true)
-    expect(field.status().endingFrame).toBe(FISTS_FALL_HAT_F)
+    expect(field.status().endingFrame).toBe(FISTS_FALL_BURST_F)
+    expect(field.stepEnding?.(true)).toBe(true)
+    expect(field.status().endingFrame).toBe(FISTS_FALL_BURST_F + 1)
+    to(field, FISTS_FALL_BURST_F + FISTS_FALL_KEY_F)
     expect(field.stepEnding?.(true)).toBe(false)
   })
 
-  it('keeps the plate dark, shows no mark, no hint and no bubble, and turns the key slower and slower', () => {
+  it('keeps the plate dark but for the burst, shows no mark, no hint and no bubble, and turns the key slower and slower', () => {
     const field = won()
     const changes: number[] = []
     let before = find(field, 'fists-key')?.frame
     while (field.stepEnding?.()) {
       const names = sprites(field).map((s) => s.name)
-      expect(names.filter((n) => /^fists-(ring|hint|cap|bubble|pip-on|arrow)/.test(n))).toEqual([])
+      expect(names.filter((n) => /^fists-(ring|hint|cap|bubble|arrow)/.test(n))).toEqual([])
+      const f = field.status().endingFrame ?? 0
+      if (f < FISTS_FALL_BURST_F || f >= FISTS_FALL_WIND_F) expect(names).not.toContain('fists-pip-on')
       const now = find(field, 'fists-key')?.frame
       if (now !== before) changes.push(field.status().endingFrame ?? 0)
       before = now

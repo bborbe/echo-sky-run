@@ -7,17 +7,17 @@ const rendered = new Map(RECIPE_IDS.map((id) => [id, renderSound(RECIPES[id], EF
 const prints = new Map(RECIPE_IDS.map((id) => [id, fingerprint(rendered.get(id)!, EFFECT_SAMPLE_RATE)]))
 
 describe('effect recipes, measured from their rendered samples', () => {
-  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the seventeen FISTS sounds, the two of world 3, the two of a glow seed, the four harbour sounds, the sound of a guarded way and spin, coin and switch', () => {
+  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the eighteen FISTS sounds, the two of world 3, the two of a glow seed, the four harbour sounds, the sound of a guarded way and spin, coin and switch', () => {
     expect(GAME_EVENTS).toHaveLength(17)
     expect(WORLD1_EVENTS).toHaveLength(9)
     expect(BARON_EVENTS).toHaveLength(3)
-    expect(FISTS_EVENTS).toHaveLength(17)
+    expect(FISTS_EVENTS).toHaveLength(18)
     expect(WORLD3_EVENTS).toHaveLength(2)
     expect(SEED_EVENTS).toHaveLength(2)
     expect(HARBOUR_EVENTS).toHaveLength(4)
     expect(WAY_EVENTS).toHaveLength(1)
     expect([...LATER_RECIPES]).toEqual(['spin', 'coin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(57)
+    expect(RECIPE_IDS).toHaveLength(58)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
@@ -29,7 +29,8 @@ describe('effect recipes, measured from their rendered samples', () => {
 
   it.each(RECIPE_IDS)('%s lasts at least 40 ms and within its cap', (id) => {
     const { length } = prints.get(id)!
-    const cap = id === 'goal' ? 2.5 : 0.8
+    // The two fanfares are as long as a phrase.
+    const cap = id === 'goal' || id === 'fists-win' ? 2.5 : 0.8
     expect(length).toBeGreaterThanOrEqual(0.04)
     expect(length).toBeLessThanOrEqual(cap)
   })
@@ -59,7 +60,7 @@ describe('effect recipes, measured from their rendered samples', () => {
 
   it('maps every event to a distinct recipe (the Echo switch reuses `switch`)', () => {
     const targets = [...GAME_EVENTS, ...WORLD1_EVENTS, ...FISTS_EVENTS, ...WORLD3_EVENTS, ...SEED_EVENTS, ...HARBOUR_EVENTS, ...WAY_EVENTS].map((e) => EVENT_RECIPE[e])
-    expect(new Set(targets).size).toBe(52)
+    expect(new Set(targets).size).toBe(53)
     for (const later of LATER_RECIPES) {
       if (later === 'switch') expect(targets).toContain('switch')
       else expect(targets).not.toContain(later)

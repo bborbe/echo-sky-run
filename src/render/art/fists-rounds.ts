@@ -251,6 +251,36 @@ export const FISTS_STAR: Mask = [
   'ooo...ooo',
 ]
 
+/** A spring out of him, 9 × 13: steel coils with a brass foot. */
+export const FISTS_SPRING: Mask = [
+  '..ooooo..',
+  '.oSSSSSo.',
+  'oSwSSSsso',
+  '.ooosSSo.',
+  '.oSSSsoo.',
+  'oSwSsooo.',
+  'oSSSSSSo.',
+  '.ooosSSSo',
+  '.ooSSSsso',
+  'oSwSSsoo.',
+  'oSSsoooo.',
+  'obbbbbbdo',
+  '.ooooooo.',
+]
+
+/** A small brass gear, 13 × 13, in two turns. */
+export const FISTS_GEAR: readonly Mask[] = [0, 1].map((turn) => {
+  const g = blank(13, 13)
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + turn / 2) / 8) * Math.PI * 2
+    ellipse(g, 6.5 + Math.cos(a) * 4.6, 6.5 + Math.sin(a) * 4.6, 1.5, 1.5, 'b')
+  }
+  ellipse(g, 6.5, 6.5, 4.4, 4.4, 'b')
+  shade(g, 'b', 'y', 'd', 2)
+  ellipse(g, 6.5, 6.5, 1.6, 1.6, 'o')
+  return outlined(mask(g))
+})
+
 /** Three streaks behind something fast that goes left, 26 × 22. */
 export const FISTS_SPEED: Mask = (() => {
   const g = blank(26, 22)
