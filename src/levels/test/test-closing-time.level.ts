@@ -9,7 +9,9 @@
 //   2  the switch lies down a one-tile hole beside the door, too deep to climb back: the ghost has to be
 //      left beside the door before Pip goes. The way back on foot goes round by a long passage and stairs.
 //   3  a Glow-Bat hangs in front of a low wall, in the way of the jump, and there is no door: the ghost
-//      is bait, left where Pip is not.
+//      is bait, left where Pip is not. Before it, a first look: a step six rows high takes a ghost as a
+//      step, and a second Glow-Bat in a pocket in the wall above the way in dives at that ghost and
+//      cannot reach Pip — its whole dive stays inside the rock pocket (cols 46-47, rows 6-9).
 //   4  a wall of crystal sweeps back and forth along a ledge, from floor to ceiling, and there is no door:
 //      the ghost is left in its path, and once it has gone over the ghost, Pip warps to the other side.
 //   5  the switch hangs over a bottomless drop at the far end of a long run: leap for it and warp back
@@ -49,9 +51,15 @@ export const CLOSING = {
   chute2: 38,
   door2: 44,
   lower2Row: FLOOR_ROW + 9,
-  // Step 3.
+  // Step 3: the first look, then the low wall and the bat in front of it.
   checkpoint3: 49,
-  // The low wall, and the bat in front of it.
+  // The pocket the look bat lives in (cols lookBat..lookBat+1, rows lookBatRow..lookBatRow+3), sealed
+  // by rock: its lip is the column lookBat+2, rows lookBatRow..F-4. The step up that asks for a ghost
+  // stands at step3First..step3Last, six rows high.
+  lookBat: 46,
+  lookBatRow: 6,
+  step3First: 52,
+  step3Last: 53,
   wallFirst: 61,
   wallLast: 62,
   bat: 60,
@@ -127,8 +135,16 @@ function buildRows(): readonly string[] {
   open(C.stair2First, C.stair2Last, F - 6, C.lower2Row - 3)
   for (const row of [F - 6, F - 3, F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
 
-  // ---- step 3: a low wall across the way, the bat hanging in front of it, in the way of the jump
+  // ---- step 3: the first look, then a low wall across the way, the bat hanging in front of it, in the way of the jump
   open(C.door2 + 4, C.wallFirst - 1, F - 10, F - 1)
+  // The first look: a Glow-Bat in a pocket in the wall above the way in, and a step six rows high beside
+  // it, more than a sprint jump reaches, so the way up asks for a ghost. The pocket is sealed by rock:
+  // the lip at lookBat+2 rows lookBatRow..F-4 and the pocket's own rows keep the bat's 16 px box inside
+  // cols lookBat..lookBat+1, rows lookBatRow..lookBatRow+3, where Pip cannot come.
+  open(C.lookBat, C.lookBat + 1, C.lookBatRow, C.lookBatRow + 3)
+  fill('#', C.lookBat + 2, C.lookBat + 2, C.lookBatRow, F - 4)
+  put('G', C.lookBat, C.lookBatRow)
+  fill('#', C.step3First, C.step3Last, F - 6, F - 1)
   // Two rows of room over the wall, rock above: there is no way round it.
   open(C.wallFirst, C.wallLast, F - 5, F - 4)
   put('C', C.checkpoint3, F - 1)

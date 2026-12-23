@@ -18,6 +18,9 @@ export interface ClosingTimeOptions {
   /** Where Pip jumps for the ghost that baits the Glow-Bat, and when in that jump C is tapped. */
   readonly batGhost?: number
   readonly batTap?: number
+  /** Where Pip jumps for the ghost that is his step up onto step 3's ledge, and when in that jump C is tapped. */
+  readonly stepGhost?: number
+  readonly stepTap?: number
   /** Frames Pip waits after the bat has come down, before he climbs. */
   readonly batDelay?: number
   /** Frames into each of those jumps when the Echo key is tapped. */
@@ -56,6 +59,8 @@ export class ClosingTimePlayer {
   private readonly ghost5: number
   private readonly batGhost: number
   private readonly batTap: number
+  private readonly stepGhost: number
+  private readonly stepTap: number
   private readonly batDelay: number
   private readonly taps: Record<'step2' | 'step4' | 'step5', number>
   private readonly hold = new EchoHold()
@@ -76,6 +81,8 @@ export class ClosingTimePlayer {
     this.ghost5 = options.ghost5 ?? 107
     this.batGhost = options.batGhost ?? 55.2
     this.batTap = options.batTap ?? 24
+    this.stepGhost = options.stepGhost ?? 49.8
+    this.stepTap = options.stepTap ?? 16
     this.batDelay = options.batDelay ?? this.reactF
     this.taps = { step2: options.tap2 ?? 14, step4: options.tap4 ?? 14, step5: options.tap5 ?? 14 }
   }
@@ -223,10 +230,20 @@ export class ClosingTimePlayer {
     yield* this.ghost(sim, 'step2', this.ghost2)
     yield* this.switchAndWarp(sim, 'step2', C.door2, () => this.steer(sim, C.chute2))
 
-    // Step 3: bait the bat down, then climb past its place.
+    // Step 3: the first look. The ledge is six rows high, so the ghost is the step up: jump at its face,
+    // leave the ghost at the top of the jump, land on it and jump again onto the ledge. The Glow-Bat in
+    // the wall dives at that ghost and cannot reach Pip. Then the bait bat: bait it down, and climb past.
     this.step = 'step3'
-    const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat')!
+    const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat' && e.baseX === C.bat * TILE)!
+    yield* this.stopAt(sim, this.stepGhost * TILE)
+    yield* this.wait(sim, () => sim.field.echoes.length === 0)
+    yield* this.jump(sim, 0, { tapAt: this.stepTap })
+    yield* this.jump(sim, 1)
+    yield* this.go(sim, 1, () => p().x > (C.step3Last + 1) * TILE && p().grounded && feet() >= FLOOR_ROW * TILE)
     yield* this.stopAt(sim, this.batGhost * TILE)
+    // One Echo at a time: the step's ghost has to be gone before the bait can be left. The jump starts
+    // just before it goes, so the tap lands on the first frame it is gone.
+    yield* this.wait(sim, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= this.batTap - 1)
     yield* this.jump(sim, 0, { tapAt: this.batTap })
     yield* this.stopAt(sim, C.wallFirst * TILE - PW - 4)
     yield* this.wait(sim, () => bat.batState === 'recover' || bat.dead)
