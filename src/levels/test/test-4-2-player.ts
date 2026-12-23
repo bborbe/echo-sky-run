@@ -308,7 +308,8 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   if (p.col < 57) overCrab(p)
   log('3 crab', p)
   if (p.col < GATES[0]) {
-    if (p.col >= POOL.from - 1) backTo(p, POOL.from)
+    // Off the walk, the ledge or out of the pool, down to the bank.
+    if (p.col >= POOL.from - 4) p.until('the pool’s bank', () => p.onSolid && p.row >= DECK && p.col < POOL.from, () => ({ left: true }), 900)
     pool(p)
   }
   log('4 pool', p)

@@ -9,7 +9,7 @@ import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEVEL_ROWS, LOFT, PIT_WATER, POOL, STREAM, WALK } from './test-4-2.level.ts'
-import { Pilot, RULES, allPlaces, brink, dive, grating, leadsOn, playOn, playRoom, pool, race, rideOut, standing, swim, type Way } from './test-4-2-player.ts'
+import { Pilot, RULES, allPlaces, dive, grating, leadsOn, playOn, playRoom, pool, race, rideOut, standing, swim, type Way } from './test-4-2-player.ts'
 
 // Level 4-2's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-2.slow.test.ts`.
@@ -96,9 +96,41 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
     }
   })
 
-  it('step 6: may set out on any of 80 frames in a row of the fan’s cycle', () => {
-    const good = frames(0, FAN_PERIOD_F, 4, (call) => works(standing(122, STREAM, tall), (p) => brink(p, { call })))
-    expect(good.length * 4).toBeGreaterThanOrEqual(80)
+  it('step 4: nothing hangs over the place where he jumps off the Echo, and the ledge catches him', () => {
+    for (let into = 0.7; into <= 2; into += 0.2) {
+      for (let wait = 5; wait <= 33; wait += 7) {
+        const p = standing(POOL.from + into, DECK, tall)
+        p.float(POOL.from + into, DECK)
+        p.wait(wait)
+        for (let t = 0; t < 90 && !(t > 3 && p.sim.player.grounded); t++) {
+          p.step({ left: true, jump: t < 30, jumpPressed: t === 0 })
+          expect(p.sim.player.hitCeiling).toBe(false)
+        }
+        expect([p.onSolid, p.row], `${into} in, after ${wait}`).toEqual([true, DECK - 2])
+      }
+    }
+  })
+
+  /** Step 6 as a new player does it: leave the Echo at frame `at` of the fan's cycle, stand still, and hop when the air rests or the bank is there. */
+  function stands(at: number, into: number): boolean {
+    const p = standing(BRINK.from + into, STREAM, tall)
+    p.sim.frames = (at + FAN_PERIOD_F - 3) % FAN_PERIOD_F
+    p.wait(3)
+    p.echo()
+    const [echo] = p.sim.field.echoes
+    const over = (): boolean => echo.x > BRINK.end * TILE && (p.sim.frames % FAN_PERIOD_F === 100 || p.col > BRINK.far - 1)
+    while (p.sim.field.echoes.length > 0 && !over()) p.step()
+    for (let t = 0; t < 90 && !p.onSolid && p.row < STREAM + 1; t++) p.step({ right: true, jump: t < 20, jumpPressed: t === 0 })
+    return p.onSolid && p.row === STREAM && p.col > BRINK.far - 1
+  }
+
+  it('step 6: gets over without a key but the last hop, from 150 frames before the fan turns his way to 25 after', () => {
+    // Frame 0 is the first one it blows towards the far bank.
+    for (const into of [0.8, 1.6]) {
+      for (let at = -150; at <= 25; at += 5) expect(stands(at, into), `${into} in, at ${at}`).toBe(true)
+    }
+    // Later than that he is blown back to the brink, over the stream.
+    for (let at = 45; at <= 65; at += 10) expect(stands(at, 0.8), `at ${at}`).toBe(false)
   })
 
   it('step 7: may set out on any of 110 frames in a row of the eel’s clock, from before the shock is over', () => {

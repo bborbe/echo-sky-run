@@ -8,7 +8,7 @@
 //      coin, on the end of the roof, is one jump back.
 //   3. a Crate-Crab between two posts, on dry ground.
 //   4. a pool under a walk. The stream takes the Echo in under the walk and an updraft lifts it into a pocket
-//      with the switch. He hops back onto a ledge, from there up onto the walk and along to the gate. Nothing
+//      with the switch. He hops up onto a ledge, from there onto the walk and along to the gate. Nothing
 //      can hurt.
 //   5. a stream with a grating over it that only a jump from an Echo in the water reaches. The Echo drifts on
 //      below him into the first eel's water, where a shock destroys it. Then through the second eel's water
@@ -25,12 +25,13 @@
 // Why the last stream is seven tiles wide before its walk: with less he could swim past the eel, leave the
 // Echo under the switch, swim back and still be at the gate in time. Now only a perfect sprinter can.
 //
-// Why the pit is eight wide: an Echo left while falling into it is a step to jump out from. Without a sprint
-// that is too short.
+// Why a draught blows back in the pit: an Echo left while falling is a step to jump out from. Seven tiles, which
+// the fan crosses with time to spare, are then still too many for all but a perfect walker and one sprinter in
+// ten. The fan's air begins over the stream, so an Echo that comes late loses no time on the water.
 //
 // One character per tile: '.' empty, '#' solid, '=' grating or ledge, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
 // Relic Coin, 'x' Crate-Crab, '~' still water, '}' and '{' water that flows right and left, 'Z' Spark-Eel, '^'
-// updraft, 'E' fan that starts to the right, 's' Echo switch, 'D' its gate.
+// updraft, 'B' wind to the left, 'E' fan that starts to the right, 's' Echo switch, 'D' its gate.
 
 const COLS = 165
 const ROWS = 34
@@ -49,10 +50,10 @@ export const PIT_WATER = STREAM + 6
 
 /** Each stream's first column and the first one behind it, its eel's column, and where the walk over it begins. */
 export const FIRST = { from: 27, end: 41 } as const
-export const POOL = { from: 64, end: 71, walk: 67 } as const
+export const POOL = { from: 62, end: 71, walk: 67 } as const
 export const EEL_1 = { from: 84, end: 102, eel: 97, walk: 91 } as const
 export const EEL_2 = { from: 108, end: 116, eel: 112 } as const
-export const BRINK = { from: 124, end: 129, far: 137 } as const
+export const BRINK = { from: 127, end: 130, far: 137 } as const
 export const LAST = { from: 142, end: 156, eel: 152, walk: 149 } as const
 /** The gates' columns. */
 export const GATES = [71, 156] as const
@@ -103,7 +104,8 @@ function buildRows(): readonly string[] {
   put('x', 52, DECK - 1)
 
   // Step 4: a pool under the walk. The Echo goes in under it, he goes back and up.
-  fill(61, POOL.from + 1, DECK - 2, DECK - 2, '=')
+  // The ledge reaches out over the water, and nothing solid hangs over the place where he jumps off.
+  fill(POOL.from - 2, POOL.walk - 1, DECK - 2, DECK - 2, '=')
   fill(POOL.from, POOL.end, DECK, DECK + 1, '}')
   fill(POOL.from, POOL.end, DECK + 2, ROWS - 1)
   fill(POOL.walk, POOL.end, LOFT)
@@ -130,8 +132,13 @@ function buildRows(): readonly string[] {
   put('C', 121, STREAM - 1)
   fill(BRINK.from, BRINK.end, STREAM, STREAM, '}')
   fill(BRINK.from, BRINK.end, STREAM + 1, ROWS - 1)
-  fill(BRINK.from, BRINK.far, 0, STREAM - 4)
-  fill(BRINK.end, BRINK.far, STREAM - 3, STREAM - 1, 'E')
+  // Low over the stream and the pit, so nobody jumps in from the bank, and higher where he hops off.
+  fill(BRINK.from - 3, BRINK.far - 3, 0, STREAM - 3)
+  fill(BRINK.far - 3, BRINK.far, 0, STREAM - 6)
+  fill(BRINK.from, BRINK.far, STREAM - 2, STREAM - 1, 'E')
+  fill(BRINK.far - 3, BRINK.far, STREAM - 5, STREAM - 3, 'E')
+  // Below the Echo's path a draught blows back: only who falls feels it.
+  fill(BRINK.end, BRINK.far, STREAM, PIT_WATER - 1, 'B')
   fill(BRINK.end, BRINK.far, PIT_WATER + 2, ROWS - 1)
   // The pit's own stream runs back under the bank, and still water lifts him to it.
   fill(120, BRINK.end, PIT_WATER - 2, PIT_WATER - 1, '.')
