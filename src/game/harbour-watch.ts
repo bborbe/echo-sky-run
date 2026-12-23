@@ -1,9 +1,11 @@
 // What Brasswater Harbour hears and shows of a run, read off the simulation after each fixed step: which
-// bell buoy Pip or his Echo has just passed, and whether he stands in the shallows. It only looks. The
-// simulation does not know the buoys exist, so a run with them is the run without them, frame for frame.
+// bell buoy Pip or his Echo has just passed, which cargo signal has just lit up, and whether he stands in the
+// shallows. It only looks. The simulation does not know the buoys and signals exist, so a run with them is the
+// run without them, frame for frame.
 
-import type { BuoyLine, Shallows } from '../levels/art-kit.ts'
+import type { BuoyLine, CargoSignal, CargoSpray, Shallows } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { cargoFarF, type Cargo } from './cargo.ts'
 import type { SimState } from './sim.ts'
 
 /** The notes of a buoy row, in semitones over its first bell: one higher each time, in the harbour track's own key. */
@@ -20,9 +22,28 @@ const LEAP_PX = 12
 /** A landing in the water at this speed or faster is heard. */
 const SPLASH_MIN_VY = 1.5
 
+/** A signal further away than this is not heard: about the edge of the picture. */
+export const SIGNAL_EARSHOT_PX = 240
+/** A signal's note over the buoys' first bell: brighter than any of a short row. */
+export const SIGNAL_NOTE = 12
+
+/** How many frames a signal has been lit on `frame`, 0 as it lights up; -1 while it is dark. */
+export function signalLitF(signal: CargoSignal, cargo: readonly Cargo[], frame: number): number {
+  const c = cargo[signal.cargo]
+  // A signal with no piece behind it, or one on a ship, has no clock: it stays dark rather than
+  // throwing from the per-frame draw path.
+  if (c === undefined || c.spec.look === 'ship') return -1
+  const spec = c.spec
+  // A called piece lights from its own state: a rider-called one while Pip stands on it at its far end.
+  if (spec.calls !== undefined) return c.callFarF < 0 ? -1 : Math.max(-1, c.callFarF - (signal.afterF ?? 0))
+  return Math.max(-1, cargoFarF(spec.path, frame) - (signal.afterF ?? 0))
+}
+
 export interface HarbourParts {
   readonly buoys?: BuoyLine
+  readonly signals?: readonly CargoSignal[]
   readonly shallows?: readonly Shallows[]
+  readonly sprays?: readonly CargoSpray[]
 }
 
 export class HarbourWatch {
@@ -30,13 +51,22 @@ export class HarbourWatch {
   readonly rungAt: number[]
   /** How far over the first bell's note the buoy rang that this step passed; null when none did. */
   rang: number | null = null
+  /** A signal within earshot lit up on this step. */
+  signalled = false
   /** Pip stands on the sand in the shallows. */
   wading = false
   /** He came down into the water on this step. */
   splashed = false
+  /** He stepped into the curtain of spray under a lifted container on this step. */
+  sprayed = false
+  /** A sprayed container started up off its berth on this step, the water pouring off its underside. */
+  poured = false
 
   private readonly at: readonly number[]
   private readonly shallows: readonly Shallows[]
+  private readonly signals: readonly CargoSignal[]
+  private readonly sprays: readonly CargoSpray[]
+  private readonly inSpray: boolean[]
   private rings = 0
   private deaths: number
   private pipX: number
@@ -46,6 +76,9 @@ export class HarbourWatch {
   constructor(parts: HarbourParts, sim: SimState) {
     this.at = (parts.buoys?.cols ?? []).map((col) => (col + 0.5) * TILE)
     this.shallows = parts.shallows ?? []
+    this.signals = parts.signals ?? []
+    this.sprays = parts.sprays ?? []
+    this.inSpray = this.sprays.map(() => false)
     this.rungAt = this.at.map(() => -1)
     this.deaths = sim.deaths
     this.pipX = sim.player.x + PLAYER_W / 2
@@ -68,6 +101,26 @@ export class HarbourWatch {
     } else if (this.at.length > 0) {
       this.pass(from, x, sim.frames)
       for (const e of sim.field.echoes) this.pass((e.prevX ?? e.x) + e.w / 2, e.x + e.w / 2, sim.frames)
+    }
+
+    this.signalled = false
+    for (const s of this.signals) {
+      if (Math.abs(s.col * TILE - x) <= SIGNAL_EARSHOT_PX && signalLitF(s, sim.cargo.cargo, sim.frames) === 0) this.signalled = true
+    }
+
+    this.poured = false
+    this.sprayed = false
+    for (let i = 0; i < this.sprays.length; i++) {
+      const c = sim.cargo.cargo[this.sprays[i].cargo]
+      if (c === undefined || c.spec.look === 'ship') continue
+      const home = c.spec.row * TILE
+      if (c.prevY === home && c.y !== home) this.poured = true
+      const bottom = c.y + c.h
+      const floor = (c.spec.row + c.spec.rows) * TILE
+      const inside =
+        c.y !== home && bottom < floor && p.x + PLAYER_W > c.x && p.x < c.x + c.w && p.y + p.h > bottom && p.y < floor
+      if (inside && !this.inSpray[i]) this.sprayed = true
+      this.inSpray[i] = inside
     }
 
     this.wading = false

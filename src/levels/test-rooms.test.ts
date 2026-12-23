@@ -113,8 +113,8 @@ describe('the test rooms', () => {
   })
 
   it('gives no other room the momentum flag', () => {
-    // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and level 2-1 are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-harbour-joined']
+    // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and levels 2-1 and 2-2 are about riding one.
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-harbour-joined']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()
@@ -168,6 +168,32 @@ describe('the test rooms', () => {
       expect(row.startsWith('#')).toBe(true)
       expect(row.endsWith('#')).toBe(true)
     }
+  })
+
+  it('resolves the FISTS room from its debug id: the 1-B arena without pistons, the FISTS boss', () => {
+    const room = findTestRoom('test-fists')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-fists')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-fists did not resolve')
+    expect(resolution.id).toBe('test-fists')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.boss).toBe(true)
+    expect(room?.bossId).toBe('fists')
+    const rows = room?.rows ?? []
+    const cells = rows.join('')
+    expect(rows).toHaveLength(14)
+    for (const row of rows) {
+      expect(row).toHaveLength(24)
+      expect(row.startsWith('#')).toBe(true)
+      expect(row.endsWith('#')).toBe(true)
+    }
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('C').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    // No pistons: the room is the fight's arena, nothing else.
+    expect(cells.includes('p')).toBe(false)
+    expect(cells.includes('q')).toBe(false)
   })
 
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {

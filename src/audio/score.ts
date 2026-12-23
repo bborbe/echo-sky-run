@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The tracks the game can play: world 1's loop, World 2's, World 3's, the Baron's, the ending. */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'world-3', 'boss', 'ending'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, World 3's, the Baron's, the ending. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'world-3', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -745,28 +745,33 @@ function accordionNote(voices: Voice[], at: number, dur: number, midi: number, g
   })
 }
 
-/** Every voice of the world 2 loop, positioned in seconds from its start. */
-export function world2ScoreVoices(): Voice[] {
+/**
+ * Every voice of the world 2 loop, positioned in seconds from its start. At a slower `bpm` the notes,
+ * the bass and the chord stabs last as much longer as the beat does; drum, brush and bell do not.
+ */
+export function world2ScoreVoices(bpm = WORLD2_BPM): Voice[] {
   const voices: Voice[] = []
+  const eighthSeconds = 60 / bpm / 3
+  const stretch = WORLD2_BPM / bpm
 
   let eighth = 0
   for (const bar of WORLD2_MELODY) {
     for (const [note, len] of bar) {
-      if (note !== null) accordionNote(voices, eighth * WORLD2_EIGHTH, len * WORLD2_EIGHTH * 0.92, note, 0.1)
+      if (note !== null) accordionNote(voices, eighth * eighthSeconds, len * eighthSeconds * 0.92, note, 0.1)
       eighth += len
     }
   }
 
   for (let bar = 0; bar < WORLD2_BARS; bar++) {
     const chord = WORLD2_CHORDS[WORLD2_HARMONY[bar]]
-    const barAt = bar * WORLD2_EIGHTHS_PER_BAR * WORLD2_EIGHTH
+    const barAt = bar * WORLD2_EIGHTHS_PER_BAR * eighthSeconds
     for (let e = 0; e < WORLD2_EIGHTHS_PER_BAR; e++) {
-      const at = barAt + e * WORLD2_EIGHTH
+      const at = barAt + e * eighthSeconds
       // Oom-pah bass: the root on the first beat, the fifth on the second.
       if (e === 0 || e === 3) {
         const bass = e === 0 ? chord.bass : chord.bass + 7
-        voices.push({ wave: 'triangle', at, dur: 0.45, freq: hz(bass), gain: 0.2, attack: 0.006, decay: 0.25, sustain: 0.55, release: 0.08 })
-        voices.push({ wave: 'saw', at, dur: 0.45, freq: hz(bass), gain: 0.045, detune: 5, attack: 0.006, decay: 0.25, sustain: 0.5, release: 0.08, lowpass: 420 })
+        voices.push({ wave: 'triangle', at, dur: 0.45 * stretch, freq: hz(bass), gain: 0.2, attack: 0.006, decay: 0.25 * stretch, sustain: 0.55, release: 0.08 })
+        voices.push({ wave: 'saw', at, dur: 0.45 * stretch, freq: hz(bass), gain: 0.045, detune: 5, attack: 0.006, decay: 0.25 * stretch, sustain: 0.5, release: 0.08, lowpass: 420 })
       }
       // Accordion chord stabs on the off-beats.
       if (e === 2 || e === 5) {
@@ -774,12 +779,12 @@ export function world2ScoreVoices(): Voice[] {
           voices.push({
             wave: 'saw',
             at,
-            dur: 0.14,
+            dur: 0.14 * stretch,
             freq: hz(tone),
             gain: 0.026,
             detune: 11,
             attack: 0.012,
-            decay: 0.08,
+            decay: 0.08 * stretch,
             sustain: 0.5,
             release: 0.07,
             lowpass: 1500,
@@ -832,4 +837,26 @@ function foldedLoop(voices: readonly Voice[], loopSeconds: number, sampleRate: n
 /** The world 2 loop: one pass, its tail folded in, scaled to `MUSIC_PEAK`. */
 export function renderWorld2Music(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return foldedLoop(world2ScoreVoices(), WORLD2_LOOP_SECONDS, sampleRate)
+}
+
+// --- level 2-2's music, "Heavy Lifting": world 2's theme, only slower. Same notes on the same players.
+export const HEAVY_LIFTING_BPM = 82
+export const HEAVY_LIFTING_LOOP_SECONDS = WORLD2_BARS * WORLD2_EIGHTHS_PER_BAR * (60 / HEAVY_LIFTING_BPM / 3)
+/** A fixed scale from the raw mix, set to sound as loud as world 2's track. */
+const HEAVY_LIFTING_LEVEL = 1.615
+const ROUND_OFF_KNEE = 0.6
+
+/** Round a sample off above the knee, so that it never passes `MUSIC_PEAK`. */
+export function roundOff(x: number): number {
+  const a = Math.abs(x)
+  if (a <= ROUND_OFF_KNEE) return x
+  const span = MUSIC_PEAK - ROUND_OFF_KNEE
+  return Math.sign(x) * (ROUND_OFF_KNEE + span * Math.tanh((a - ROUND_OFF_KNEE) / span))
+}
+
+/** Level 2-2's loop: one pass, its tail folded in, at a fixed level with its peaks rounded off. */
+export function renderHeavyLiftingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
+  const raw = renderLoopPasses(world2ScoreVoices(HEAVY_LIFTING_BPM), HEAVY_LIFTING_LOOP_SECONDS, sampleRate, 1)
+  const folded = foldTail(raw, Math.round(HEAVY_LIFTING_LOOP_SECONDS * sampleRate))
+  return Float32Array.from(folded, (x) => roundOff(x * HEAVY_LIFTING_LEVEL))
 }
