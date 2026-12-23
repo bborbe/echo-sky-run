@@ -366,6 +366,7 @@ function switchCovering(state: WorldState, cell: PropCell): EchoSwitch | undefin
   return undefined
 }
 
+
 /**
  * The piston or windmill the sim placed on this cell. The sim feet-anchors a prop, so its top-left
  * is the cell's bottom edge minus its own height; matching on that keeps the drawn prop and the sim
@@ -454,7 +455,7 @@ export const SWITCH_SINK_PX = 4
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchCovering(state, cell)
-  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
+  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
@@ -1857,7 +1858,7 @@ const DRAW_KIT_GEAR: PropPainter = (ctx, cell, _frame, state, palette = INK) => 
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   if (sw === undefined) return
   const gears = gearsFor(palette)
-  const img = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies) ? gears[1 + (Math.floor(state.frames / 3) % GEAR_STEPS)] : gears[0]
+  const img = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined) ? gears[1 + (Math.floor(state.frames / 3) % GEAR_STEPS)] : gears[0]
   ctx.drawImage(img, sw.x + sw.w / 2 - GEAR_R, sw.y + sw.h / 2 - GEAR_R)
 }
 
@@ -1879,7 +1880,7 @@ function harbourSwitchPlate(lit: boolean): HTMLCanvasElement {
 const DRAW_HARBOUR_SWITCH: PropPainter = (ctx, cell, _frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   if (sw === undefined) return
-  const pressed = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
+  const pressed = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
   const img = harbourSwitchPlate(pressed)
   const x = Math.round(sw.x + sw.w / 2 - SWITCH_PLATE_W / 2)
   const y = cell.floor - SWITCH_PLATE_H

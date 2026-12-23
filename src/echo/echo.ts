@@ -56,6 +56,12 @@ export interface Echo {
   prevY?: number
   readonly w: number
   readonly h: number
+  /**
+   * The height of the ghost's body standing on the plank: Pip's own height when he left it (14 small,
+   * 26 grown). In a level that declares `echoRooms` the whole ghost presses a switch — the plank and
+   * this body above it — so a ghost seen covering a switch presses it. Absent on a hand-built fixture.
+   */
+  readonly ghostH?: number
   /** Frames of life left. Reaching 0 removes the Echo. */
   life: number
   /**
@@ -181,7 +187,7 @@ export function placeEcho(
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const box = echoBoxAt(player)
-  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
+  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)
   field.airCharges -= 1
