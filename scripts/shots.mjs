@@ -112,6 +112,13 @@ const POSES = [
   { name: '3-1-shallow-well', query: '?level=3-1&x=912&y=112' },
   { name: '3-1-beetles', query: '?level=3-1&x=1280&y=112' },
   { name: '3-1-deep-well', query: '?level=3-1&x=1968&y=112' },
+  // 3-2's readability judgements: the spawn and first switch, the walkway and its sign, the first look at the bat's
+  // cave, the Glow-Bat's wall, and the sweeping crystal wall.
+  { name: '3-2', query: '?level=3-2' },
+  { name: '3-2-walkway', query: '?level=3-2&x=544&y=112' },
+  { name: '3-2-look', query: '?level=3-2&x=800&y=112' },
+  { name: '3-2-bat', query: '?level=3-2&x=1232&y=112' },
+  { name: '3-2-wall', query: '?level=3-2&x=1568&y=48' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

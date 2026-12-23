@@ -20,6 +20,7 @@ import { createLevel14RouteDriver, level14RouteInputs, runLevel14Route } from '.
 import { createLevel21RouteDriver, level21RouteInputs, runLevel21Route } from './level2-1.route.ts'
 import { createLevel22RouteDriver, level22RouteInputs, runLevel22Route } from './level2-2.route.ts'
 import { createLevel31RouteDriver, level31RouteInputs, runLevel31Route } from './level3-1.route.ts'
+import { createLevel32RouteDriver, level32RouteInputs, runLevel32Route } from './level3-2.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
 import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
@@ -53,6 +54,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '2-1': { driver: createLevel21RouteDriver, run: runLevel21Route, inputs: () => level21RouteInputs() },
   '2-2': { driver: createLevel22RouteDriver, run: runLevel22Route, inputs: () => level22RouteInputs() },
   '3-1': { driver: createLevel31RouteDriver, run: runLevel31Route, inputs: () => level31RouteInputs() },
+  '3-2': { driver: createLevel32RouteDriver, run: runLevel32Route, inputs: () => level32RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

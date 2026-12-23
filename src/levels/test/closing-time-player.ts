@@ -29,6 +29,11 @@ export interface ClosingTimeOptions {
   readonly tap2?: number
   readonly tap4?: number
   readonly tap5?: number
+  /**
+   * Take every Relic Coin too: down the hole and up the stairs for the pocket's coin on the way to door 2,
+   * and a jump for the coin on the shelf past the wall. Absent keeps the room's own clear, which leaves them.
+   */
+  readonly coins?: boolean
 }
 
 export type StepName = 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
@@ -66,6 +71,7 @@ export class ClosingTimePlayer {
   private readonly lookDelay: number
   private readonly batDelay: number
   private readonly taps: Record<'step2' | 'step4' | 'step5', number>
+  private readonly coins: boolean
   private readonly hold = new EchoHold()
   private jumpWasDown = false
   private echoWasDown = false
@@ -89,6 +95,7 @@ export class ClosingTimePlayer {
     this.lookDelay = options.lookDelay ?? 0
     this.batDelay = options.batDelay ?? this.reactF
     this.taps = { step2: options.tap2 ?? 14, step4: options.tap4 ?? 14, step5: options.tap5 ?? 14 }
+    this.coins = options.coins === true
   }
 
   input(sim: SimState): SimInput {
@@ -152,6 +159,21 @@ export class ClosingTimePlayer {
 
   private *wait(sim: SimState, until: () => boolean): Generator<SimInput, void, void> {
     while (!until()) yield this.frame(sim, {})
+  }
+
+  /** Down the hole beside the walkway's end to the pocket's Relic Coin, then back up the stairs to the walkway. */
+  private *step2Coin(sim: SimState): Generator<SimInput, void, void> {
+    const p = () => sim.player
+    const feet = () => sim.player.y + sim.player.h
+    const C = CLOSING
+    // Walk off the floor's edge into the hole at col 38, and drop to the passage under the stairs.
+    yield* this.go(sim, -1, () => p().x <= C.chute2 * TILE + 2)
+    yield* this.wait(sim, () => p().grounded && feet() >= C.lower2Row * TILE)
+    yield* this.stopAt(sim, C.coin1 * TILE)
+    // Back to the stairs and up the one-way slabs to the walkway.
+    yield* this.stopAt(sim, 21 * TILE)
+    while (!(p().grounded && feet() <= (FLOOR_ROW - 6) * TILE)) yield* this.jump(sim, 1)
+    yield* this.go(sim, 1, () => p().x > (C.walkLast + 1) * TILE && p().grounded && feet() >= FLOOR_ROW * TILE)
   }
 
   /** The first look: the ghost in the shaft, from it up to the ledge on the left, about, and over the cave. */
@@ -253,6 +275,7 @@ export class ClosingTimePlayer {
     yield* this.jump(sim, 1)
     if (feet() > (FLOOR_ROW - 6) * TILE) yield* this.jump(sim, 1)
     yield* this.go(sim, 1, () => p().x > (C.walkLast + 1) * TILE && p().grounded && feet() >= FLOOR_ROW * TILE)
+    if (this.coins) yield* this.step2Coin(sim)
     yield* this.ghost(sim, 'step2', this.ghost2)
     yield* this.switchAndWarp(sim, 'step2', C.door2, () => this.steer(sim, C.chute2))
 
@@ -260,12 +283,15 @@ export class ClosingTimePlayer {
     yield* this.look(sim)
 
     // Step 3: bait the bat down, then climb past its place.
-    const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat' && e.baseX === C.bat * TILE)!
+    // The enemy-free map a golden replay is recorded on has no bat: there is nothing to wait for there.
+    const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat' && e.baseX === C.bat * TILE)
     yield* this.stopAt(sim, this.batGhost * TILE)
     yield* this.jump(sim, 0, { tapAt: this.batTap })
     yield* this.stopAt(sim, C.wallFirst * TILE - PW - 4)
-    yield* this.wait(sim, () => bat.batState === 'recover' || bat.dead)
-    for (let f = 0; f < this.batDelay; f++) yield this.frame(sim, {})
+    if (bat !== undefined) {
+      yield* this.wait(sim, () => bat.batState === 'recover' || bat.dead)
+      for (let f = 0; f < this.batDelay; f++) yield this.frame(sim, {})
+    }
     yield* this.jump(sim, 1)
     yield* this.go(sim, 1, () => p().x > C.checkpoint4 * TILE && p().grounded)
   }
@@ -288,6 +314,10 @@ export class ClosingTimePlayer {
     while (this.warps === before) yield* this.cross(sim)
     yield* this.go(sim, 1, () => p().x > (C.sweepLast + 1) * TILE)
     this.times.step4!.throughAt = sim.frames
+    if (this.coins) {
+      yield* this.stopAt(sim, C.coinShelf * TILE)
+      yield* this.jump(sim, 0)
+    }
 
     // Step 5: off the ledge to the door, then back into the dark and over the edge.
     this.step = 'step5'
