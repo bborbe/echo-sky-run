@@ -149,6 +149,9 @@ export const KEEPER_SHUTTER_LAMP_H = 3
 /** The ring's drawn size: the cage's outer width, 8 px tall on the floor. */
 export const KEEPER_RING_W = 80
 export const KEEPER_RING_H = 8
+/** What the hammer leaves of the empty cage: as wide as the cage was, lower than Small Pip. */
+export const KEEPER_CAGE_BROKEN_W = 80
+export const KEEPER_CAGE_BROKEN_H = 14
 /** The cage wall's drawn height per rise step (frame index 0..11 = step 1..12). */
 export const KEEPER_CAGE_WALL_H: readonly number[] = Array.from({ length: KEEPER_CAGE_RISE_F }, (_, i) =>
   keeperCageHeight(i + 1),
@@ -317,7 +320,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     look.lamps = state.round === 3 && look.ending < 0 ? keeperShutterLamps(state) : -1
     look.wall = state.wallOn && state.round !== 2
     look.wallX = state.wallX
-    look.cage = state.cageOn ? state.cageH : 0
+    // Gone at a stroke once the hammer is stuck in it: the drawing lets the walls come down in splinters.
+    look.cage = state.cageOn && state.phase !== 'stuck' ? state.cageH : 0
     look.hammer = hammer
     look.hammerX = state.ringX
     look.hammerY = state.hammerY
@@ -339,18 +343,24 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   function syncCage(): void {
     const lx = keeperCageLeftX(state.ringX)
     const rx = keeperCageRightX(state.ringX)
-    const solid = state.cageOn && state.cageH > 0 && state.phase !== 'interlude'
+    // The blow on the empty cage breaks it: from the stuck frame both walls are solid to nobody
+    // (Pip, a ghost or the warp). The demo cage of the interlude is never solid either. While the
+    // hammer is still coming the walls are as solid as before.
+    const broken = state.phase === 'stuck'
+    const solid = state.cageOn && state.cageH > 0 && state.phase !== 'interlude' && !broken
+    // A broken wall's box is a zero-size point parked off the room, so it overlaps nothing.
+    const boxY = broken ? -1000 : KEEPER_FLOOR_Y - state.cageH
     cageL.x = lx
     cageL.prevX = state.cageGrewL !== 0 ? lx : cageL.prevX
     cageL.box.x = lx
-    cageL.box.y = KEEPER_FLOOR_Y - state.cageH
+    cageL.box.y = boxY
     cageL.box.w = solid ? KEEPER_WALL_W : 0
     cageL.box.h = solid ? state.cageH : 0
     cageL.grew = solid ? state.cageGrewL : 0
     cageR.x = rx
     cageR.prevX = state.cageGrewR !== 0 ? rx : cageR.prevX
     cageR.box.x = rx
-    cageR.box.y = KEEPER_FLOOR_Y - state.cageH
+    cageR.box.y = boxY
     cageR.box.w = solid ? KEEPER_WALL_W : 0
     cageR.box.h = solid ? state.cageH : 0
     cageR.grew = solid ? state.cageGrewR : 0
@@ -371,13 +381,18 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       if (state.ringFade) pool[n - 1].alpha = 0.35
     }
     if (state.cageOn && state.cageH > 0) {
-      const frame = keeperCageWallFrame(state)
-      const h = KEEPER_CAGE_WALL_H[frame]
       const lx = keeperCageLeftX(state.ringX)
       const rx = keeperCageRightX(state.ringX)
-      const name = `keeper-cage-wall-${frame + 1}`
-      n = put(pool, n, name, lx, KEEPER_FLOOR_Y - h, KEEPER_WALL_W, h)
-      n = put(pool, n, name, rx, KEEPER_FLOOR_Y - h, KEEPER_WALL_W, h)
+      if (state.phase === 'stuck') {
+        // The broken cage: splinters on the floor where the walls stood, one picture for both.
+        n = put(pool, n, 'keeper-cage-broken', state.ringX - KEEPER_CAGE_BROKEN_W / 2, KEEPER_FLOOR_Y - KEEPER_CAGE_BROKEN_H, KEEPER_CAGE_BROKEN_W, KEEPER_CAGE_BROKEN_H)
+      } else {
+        const frame = keeperCageWallFrame(state)
+        const h = KEEPER_CAGE_WALL_H[frame]
+        const name = `keeper-cage-wall-${frame + 1}`
+        n = put(pool, n, name, lx, KEEPER_FLOOR_Y - h, KEEPER_WALL_W, h)
+        n = put(pool, n, name, rx, KEEPER_FLOOR_Y - h, KEEPER_WALL_W, h)
+      }
     }
     const hammerVisible =
       state.round === 2 &&

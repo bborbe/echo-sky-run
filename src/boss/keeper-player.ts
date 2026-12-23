@@ -166,11 +166,14 @@ export class KeeperPlayer {
   readonly placeInPlace: boolean
   /** The jump frame the ghost is left on: 22 is the top of a standing jump, lower is under the dome. */
   readonly echoAirF: number
+  /** Round 2: walk towards the room's middle after the ghost instead of away from it. */
+  readonly walkTowardMiddle: boolean
 
-  constructor(react: number, placeInPlace = true, echoAirF = KEEPER_ECHO_AIR_F) {
+  constructor(react: number, placeInPlace = true, echoAirF = KEEPER_ECHO_AIR_F, walkTowardMiddle = false) {
     this.react = react
     this.placeInPlace = placeInPlace
     this.echoAirF = echoAirF
+    this.walkTowardMiddle = walkTowardMiddle
   }
 
   private resetSweep(): void {
@@ -413,9 +416,10 @@ export class KeeperPlayer {
         const press = this.r2Jump === this.echoAirF
         if (press) {
           this.r2GhostX = v.px + v.pw / 2
-          // Walk away from the room's middle: the stuck dome opens on the side of the room's middle,
-          // which is the ghost's side once he has warped back to it.
-          this.r2WalkDir = this.r2GhostX < 192 ? -1 : 1
+          // Walk away from the room's middle (or towards it): the stuck dome opens on the side of the
+          // room's middle. After the empty blow the cage walls break, so both ways reach it.
+          const away = this.r2GhostX < 192 ? -1 : 1
+          this.r2WalkDir = this.walkTowardMiddle ? (-away as -1 | 1) : away
         }
         const hold = this.r2Jump <= this.echoAirF
         return keys({ jump: hold, jumpPressed: false, echoPressed: press, echoHeld: press })

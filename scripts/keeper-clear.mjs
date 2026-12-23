@@ -353,17 +353,51 @@ const clear = { goal: r.state.goalReached, frames: clearFrames, seconds: clearFr
 console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(','), 'steps:', steps)
 
 // ---- the end: the level stays on screen through the bow and the open exit; the results come after.
+// A key press during the end does not skip it (keys keep controlling Pip), and Pip moves: the idle
+// player's Pip steps left clear of the mole's spot, and a held right key moves him right.
 {
   let lastLevelEndingFrame = -1
   let resultsAt = -1
   let resultsEndingFrame = -1
+  let prevEndingFrame = -1
+  let maxEndingJump = 0
+  let keyTapped = false
+  let rightHeld = false
+  let xIdleStart = -1
+  let xIdleEnd = -1
+  let xBeforeRight = -1
+  let xAfterRight = -1
   for (let i = 0; i < 600 && resultsAt < 0; i++) {
+    const pre = await read()
+    const preF = pre.endingFrame
+    if (pre.screen === 'level' && preF >= 4 && !keyTapped) {
+      // A fresh key press while the end plays: must not skip the scene.
+      await page.keyboard.down('ArrowRight')
+      await page.keyboard.up('ArrowRight')
+      keyTapped = true
+    }
+    if (pre.screen === 'level' && preF >= 60 && !rightHeld) {
+      await page.keyboard.down('ArrowRight')
+      rightHeld = true
+    }
+    if (pre.screen === 'level' && preF >= 85 && rightHeld) {
+      await page.keyboard.up('ArrowRight')
+      rightHeld = false
+    }
     await page.clock.runFor(16)
     const st = await read()
     const f = st.endingFrame
     if (EVERY > 0 && st.screen === 'level' && i % 8 === 0) await shot(`${OUT_DIR}/all`, `g${String(f).padStart(4, '0')}-end`)
     if (st.screen === 'level') {
+      if (prevEndingFrame >= 0 && f > prevEndingFrame) maxEndingJump = Math.max(maxEndingJump, f - prevEndingFrame)
+      if (f >= 0) prevEndingFrame = Math.max(prevEndingFrame, f)
       lastLevelEndingFrame = Math.max(lastLevelEndingFrame, f)
+      // Idle: the end scene's own left step runs from ending frame 18 to 38.
+      if (f >= 17 && f <= 19 && xIdleStart < 0) xIdleStart = st.state.x
+      if (f >= 44 && f <= 46 && xIdleEnd < 0) xIdleEnd = st.state.x
+      // Held right from frame 60 to 85: the player keeps control of Pip through the end.
+      if (f >= 59 && f <= 61 && xBeforeRight < 0) xBeforeRight = st.state.x
+      if (f >= 84 && f <= 86 && xAfterRight < 0) xAfterRight = st.state.x
       if (f >= 2 && f < 16 && !shots.has('end-cracked')) {
         shots.add('end-cracked')
         await shot(R3_DIR, 'end-cracked')
@@ -393,7 +427,29 @@ console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(
       resultsEndingFrame = f
     }
   }
-  console.log('browser end:', JSON.stringify({ lastLevelEndingFrame, resultsAt, resultsEndingFrame, goalAt: clearFrames }))
+  if (rightHeld) await page.keyboard.up('ArrowRight')
+  console.log(
+    'browser end:',
+    JSON.stringify({
+      lastLevelEndingFrame,
+      resultsAt,
+      resultsEndingFrame,
+      goalAt: clearFrames,
+      maxEndingJump,
+      xIdleStart,
+      xIdleEnd,
+      xBeforeRight,
+      xAfterRight,
+    }),
+  )
+  const endFailures = []
+  if (!keyTapped) endFailures.push('no key was pressed during the end')
+  if (maxEndingJump > 2) endFailures.push(`a key press skipped the end: ending frame jumped ${maxEndingJump} in one step`)
+  if (lastLevelEndingFrame < 330) endFailures.push(`the end was cut short at frame ${lastLevelEndingFrame}`)
+  if (resultsEndingFrame < 340) endFailures.push(`the results came at ending frame ${resultsEndingFrame}`)
+  if (!(xIdleEnd < xIdleStart - 4)) endFailures.push(`Pip did not step left in the end scene: x ${xIdleStart} -> ${xIdleEnd}`)
+  if (!(xAfterRight > xBeforeRight + 2)) endFailures.push(`Pip did not move right on the held key in the end scene: x ${xBeforeRight} -> ${xAfterRight}`)
+  if (endFailures.length > 0) throw new Error(`keeper end check failed: ${endFailures.join('; ')}`)
 }
 
 /** The scripted round-2 approach in the browser, with the KeeperPlayer's own keys, up to the locked ring. */

@@ -33,7 +33,11 @@
 // him, the cage bursts and the dome stays covered. A cage that closed on nothing: he scratches his head
 // and tries again after 60 frames. A warp before the walls are up starts the ring again and needs a new
 // ghost. A ghost too close to the ring makes the ring fade until they are apart or the ghost is gone.
-// The dome is dark all through round 2 until the hammer is stuck. Two hits end round 2 and the fight.
+// The dome is dark all through round 2 until the hammer is stuck. The blow on an empty cage breaks the
+// cage: from that frame both walls are low broken stumps, solid to nobody, until the opening closes.
+// Two hits end round 2 and round 3 begins.
+
+import { ECHO_LIFE_F } from '../echo/echo.ts'
 
 /** The floor's top edge. */
 export const KEEPER_FLOOR_Y = 192
@@ -151,6 +155,12 @@ export const KEEPER_ECHO_HALF_W = 16
 export const KEEPER_RING_GHOST_FAR = KEEPER_CAGE_HALF + KEEPER_WALL_W + KEEPER_ECHO_HALF_W
 /** Where the stuck dome sits, from the ring's middle, on the side towards the room's middle. */
 export const KEEPER_STUCK_DOME_DX = 82
+/**
+ * Frames of life the ghost must still have when the ring starts: the normal clock leaves the ghost
+ * gone at 240 with the ring at 40, so 200 f. A ghost with less left cannot outlive the cage and the
+ * ring does not start on it; he waits for a new ghost.
+ */
+export const KEEPER_RING_MIN_LIFE_F = ECHO_LIFE_F - KEEPER_RING_WAIT_F
 
 // --- round 3: the clock. He pulls a brass shutter over the dome, stands at the right end and throws
 // the wall to the left; it stops 6 tiles (96 px) before the left rock. Pip touches the clock dial to
@@ -245,6 +255,8 @@ export interface KeeperEcho {
   readonly x: number
   readonly y: number
   readonly w: number
+  /** Frames of life left, when the sim supplies it. */
+  readonly life?: number
 }
 
 export interface KeeperState {
@@ -312,6 +324,8 @@ export interface KeeperState {
   cageCaught: boolean
   /** The cage walls have been checked for who they closed on. */
   caughtChecked: boolean
+  /** Frames of life left on the ghost refused as too old for the ring, or -1 when none was refused. */
+  rejectedLife: number
   /** The hammer head's top edge this frame. */
   hammerY: number
   hammerFrame: number
@@ -529,6 +543,7 @@ function freshState(): KeeperState {
     cageGrewR: 0,
     cageCaught: false,
     caughtChecked: false,
+    rejectedLife: -1,
     hammerY: KEEPER_HAMMER_DOWN_Y,
     hammerFrame: 0,
     hammerStuck: false,
@@ -581,6 +596,7 @@ function clearRound2(state: KeeperState): void {
   state.cageGrewR = 0
   state.cageCaught = false
   state.caughtChecked = false
+  state.rejectedLife = -1
   state.hammerY = KEEPER_HAMMER_DOWN_Y
   state.hammerFrame = 0
   state.hammerStuck = false
@@ -769,6 +785,33 @@ function ringAgain(state: KeeperState): void {
   state.phaseFrame = 0
 }
 
+/** Frames of life left on the tracked ghost; the 240 f clock when the echo carries none. */
+function ghostLifeLeft(state: KeeperState, echoes: readonly KeeperEcho[]): number {
+  if (state.ghostX < 0) return 0
+  for (let i = 0; i < echoes.length; i += 1) {
+    const e = echoes[i]
+    if (Math.abs(e.x + 16 - state.ghostX) < 0.01 && Math.abs(e.y - state.ghostY) < 0.01) {
+      return e.life !== undefined ? e.life : ECHO_LIFE_F - state.ghostAge
+    }
+  }
+  return 0
+}
+
+/**
+ * The ghost cannot outlive the normal cage clock: the ring does not start on it. He waits for a new
+ * ghost, as he does without one; the refused ghost is remembered by its place and life so it is not
+ * adopted again while it lingers.
+ */
+function waitForNewGhost(state: KeeperState, lifeLeft: number): void {
+  state.ringOn = false
+  state.ringFade = false
+  state.ringFrame = 0
+  state.phase = 'cage-wait'
+  state.phaseFrame = 0
+  state.waitFrame = 0
+  state.rejectedLife = lifeLeft
+}
+
 /** One step of the interlude: the mushroom, the ring, the cage and the hammer, and nothing hurts. */
 function stepInterlude(state: KeeperState): void {
   const f = state.interludeFrame
@@ -813,13 +856,27 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
   const mid = px + pw / 2
   switch (state.phase) {
     case 'cage-wait': {
-      if (echoes.length === 0) {
+      const newest = echoes.length === 0 ? null : echoes[echoes.length - 1]
+      const rejected =
+        newest !== null &&
+        state.rejectedLife >= 0 &&
+        Math.abs(newest.x + 16 - state.ghostX) < 0.01 &&
+        Math.abs(newest.y - state.ghostY) < 0.01 &&
+        (newest.life === undefined || newest.life <= state.rejectedLife)
+      if (newest === null || rejected) {
+        if (newest === null && state.rejectedLife >= 0) {
+          // The refused ghost is gone: forget it and wait for a new one.
+          state.ghostX = -1
+          state.ghostY = 0
+          state.ghostAge = 0
+          state.rejectedLife = -1
+        }
         state.waitFrame += 1
         break
       }
       {
         state.waitFrame = 0
-        const newest = echoes[echoes.length - 1]
+        state.rejectedLife = -1
         state.ghostX = newest.x + 16
         state.ghostY = newest.y
         state.ghostAge = 0
@@ -838,8 +895,17 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
       }
       state.ghostAge += 1
       if (state.ghostAge < KEEPER_RING_WAIT_F) break
-      if (!state.ringOn) state.ringsStarted += 1
-      state.ringOn = true
+      if (!state.ringOn) {
+        // The ring starts only on a ghost that will live as long as in the normal case (200 f left:
+        // ring at 40 f after the ghost, hammer at 238, ghost gone at 240). An older ghost waits.
+        const life = ghostLifeLeft(state, echoes)
+        if (life < KEEPER_RING_MIN_LIFE_F) {
+          waitForNewGhost(state, life)
+          break
+        }
+        state.ringsStarted += 1
+        state.ringOn = true
+      }
       state.ringX = clampRing(mid)
       if (state.ghostAge >= KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F) {
         if (Math.abs(state.ringX - state.ghostX) >= KEEPER_RING_GHOST_FAR) {
@@ -871,12 +937,17 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
       }
       state.ghostAge += 1
       if (Math.abs(mid - state.ghostX) >= KEEPER_RING_GHOST_FAR) {
-        // Apart again: the ring starts over.
+        // Apart again: the ring starts over only if the ghost still has the normal 200 f to live;
+        // otherwise he waits for a new ghost, as he does without one.
+        const life = ghostLifeLeft(state, echoes)
+        if (life < KEEPER_RING_MIN_LIFE_F) {
+          waitForNewGhost(state, life)
+          break
+        }
         state.phase = 'ring-follow'
         state.phaseFrame = 0
         state.ringFade = false
         state.ringOn = true
-        state.ghostAge = KEEPER_RING_WAIT_F
         state.ringX = clampRing(mid)
       }
       break
@@ -1426,20 +1497,18 @@ export function respawnKeeper(state: KeeperState): void {
     state.clockAnnounces += 1
     return
   }
+  // Round 1 always starts again at his start at the right end, facing left, as at the beginning:
+  // never where the sweep stood (the middle of the room), which could leave Pip inside the wall or
+  // in front of the dome with no new warp needed. The earned hit stays; after one the push is past
+  // the first push's free knock.
   state.phase = 'push-announce'
   state.wallOn = true
-  if (state.hp >= KEEPER_HITS_PER_ROUND) {
-    state.dir = -1
-    state.bodyX = KEEPER_ROOM_RIGHT - KEEPER_BODY_W
-    state.wallX = state.bodyX - KEEPER_WALL_W
-    state.startBodyX = state.bodyX
-    state.startWallX = state.wallX
-    state.pushes = 0
-  } else {
-    state.bodyX = state.startBodyX
-    state.wallX = state.startWallX
-    state.pushes = Math.max(2, state.pushes)
-  }
+  state.dir = -1
+  state.bodyX = KEEPER_ROOM_RIGHT - KEEPER_BODY_W
+  state.wallX = state.bodyX - KEEPER_WALL_W
+  state.startBodyX = state.bodyX
+  state.startWallX = state.wallX
+  state.pushes = state.hp >= KEEPER_HITS_PER_ROUND ? 0 : Math.max(2, state.pushes)
 }
 
 /** The last hit of round 3 wins the fight; an earlier round alone does not. */
