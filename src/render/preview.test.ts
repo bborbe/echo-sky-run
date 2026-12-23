@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
-import { BUOY_COLS, LEVEL_META, LEVEL_ROWS, MOMENT } from '../levels/level2-1.level.ts'
+import { BUOY_COLS, LEVEL_ROWS, MOMENT } from '../levels/level2-1.level.ts'
 import { LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE } from '../levels/level2-1.route.ts'
 import { createRouteDriver } from '../levels/scripted-route.ts'
 import { TILE } from '../physics/constants.ts'
@@ -21,6 +21,7 @@ import {
   worldStateOf,
 } from './preview.ts'
 import { stillBackdrop } from './renderer.ts'
+import { tilePreviewBand } from './menu-layout.ts'
 import { viewSettles } from './view-rest.ts'
 
 /** A window wide enough to frame a level; the e2e measures the real one. */
@@ -159,16 +160,17 @@ describe('the still hides the goal of a level whose boss hides it', () => {
 describe("the live preview's camera", () => {
   const viewW = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
 
-  it("shows on every frame of 2-1's careful route the same y as the game's camera, updated the same way", () => {
+  it("keeps Pip in the free band below the list on every frame of 2-1's careful route, with the game's horizontal camera", () => {
     const map = parseLevel(LEVEL_ROWS)
     const sim = createSim(map, undefined, LEVEL_2_1_PROFILE.rules)
     const driver = createRouteDriver(LEVEL_2_1_ROUTE)
     const preview = new PreviewCamera()
     const game = new Camera()
+    const band = tilePreviewBand()
     game.setViewWidth(viewW)
     let frames = 0
     let moved = 0
-    let lastY = 0
+    let lastX = 0
     for (let f = 0; f < 4000 && !sim.goalReached; f++) {
       const px = sim.player.x
       const py = sim.player.y
@@ -176,21 +178,27 @@ describe("the live preview's camera", () => {
       preview.update('2-1', worldStateOf(sim, px, py), viewW, 1)
       const p = sim.player
       game.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1)
-      expect(preview.y, `frame ${f}`).toBe(Math.round(game.y))
-      if (f > 0 && preview.y !== lastY) moved++
-      lastY = preview.y
+      // Horizontally the preview is still the game's own camera.
+      expect(preview.x, `frame ${f}`).toBe(Math.round(game.x))
+      // Vertically Pip's box stays wholly inside the band the tile list leaves free.
+      const top = p.y - preview.y
+      expect(top, `frame ${f} top`).toBeGreaterThanOrEqual(band.top)
+      expect(top + p.h, `frame ${f} bottom`).toBeLessThanOrEqual(band.bottom)
+      if (f > 0 && preview.x !== lastX) moved++
+      lastX = preview.x
       frames++
     }
     expect(frames).toBeGreaterThan(1500)
     expect(moved).toBeGreaterThan(0)
   })
 
-  it('stands still on the last ride of 2-1, with the waterline and the buoys in the picture', () => {
+  it('holds Pip in the free band and the buoys in the picture on the last ride of 2-1', () => {
     const map = parseLevel(LEVEL_ROWS)
     const sim = createSim(map, undefined, LEVEL_2_1_PROFILE.rules)
     const driver = createRouteDriver(LEVEL_2_1_ROUTE)
     const preview = new PreviewCamera()
-    const seen = { frames: 0, water: 0, buoys: Infinity, step: 0 }
+    const band = tilePreviewBand()
+    const seen = { frames: 0, inBand: 0, buoys: Infinity, step: 0 }
     let lastY = 0
     for (let f = 0; f < 4000 && !sim.goalReached; f++) {
       const px = sim.player.x
@@ -203,14 +211,15 @@ describe("the live preview's camera", () => {
       if (!p.onPlatform || p.x < (MOMENT.edgeCol + 1) * TILE || p.x > MOMENT.landCol * TILE) continue
       if (f > 0) seen.step = Math.max(seen.step, Math.abs(preview.y - before))
       seen.frames++
-      if (LEVEL_META.artKit.buoys!.waterY <= preview.y + VIEW_H) seen.water++
+      const top = p.y - preview.y
+      if (top >= band.top && top + p.h <= band.bottom) seen.inBand++
       seen.buoys = Math.min(
         seen.buoys,
         BUOY_COLS.filter((c) => c * TILE >= preview.x && (c + 1) * TILE <= preview.x + viewW).length,
       )
     }
     expect(seen.frames).toBeGreaterThan(90)
-    expect(seen.water).toBe(seen.frames)
+    expect(seen.inBand).toBe(seen.frames)
     expect(seen.buoys).toBeGreaterThanOrEqual(2)
     expect(seen.step).toBe(0)
   })
@@ -247,46 +256,14 @@ describe("the live preview's camera", () => {
     freshOne.update('1-1', oneState, viewW, 1)
     expect({ x: preview.x, y: preview.y }).toEqual({ x: freshOne.x, y: freshOne.y })
 
-    // The tile view closes and opens again: the next preview starts the camera over.
-    const routeRun = (closeAt: number | null): { ys: number[]; closedY: number | null } => {
-      const s = createSim(map, undefined, LEVEL_2_1_PROFILE.rules)
-      const d = createRouteDriver(LEVEL_2_1_ROUTE)
-      const cam = new PreviewCamera()
-      const ys: number[] = []
-      let closedY: number | null = null
-      for (let f = 0; f < 400 && !s.goalReached; f++) {
-        const px = s.player.x
-        const py = s.player.y
-        stepSim(s, d.input(s))
-        if (closeAt === f) cam.close()
-        cam.update('2-1', worldStateOf(s, px, py), viewW, 1)
-        if (closeAt === f) closedY = cam.y
-        ys.push(cam.y)
-      }
-      return { ys, closedY }
-    }
-    const freshYs: number[] = []
-    {
-      const s = createSim(map, undefined, LEVEL_2_1_PROFILE.rules)
-      const d = createRouteDriver(LEVEL_2_1_ROUTE)
-      for (let f = 0; f < 400 && !s.goalReached; f++) {
-        const px = s.player.x
-        const py = s.player.y
-        stepSim(s, d.input(s))
-        const fresh = new PreviewCamera()
-        fresh.update('2-1', worldStateOf(s, px, py), viewW, 1)
-        freshYs.push(fresh.y)
-      }
-    }
-    const plain = routeRun(null).ys
-    let closeAt = -1
-    for (let f = 20; f < Math.min(plain.length, freshYs.length); f++) {
-      if (plain[f] !== freshYs[f]) {
-        closeAt = f
-        break
-      }
-    }
-    expect(closeAt, 'a frame where a camera starting over differs').toBeGreaterThan(20)
-    expect(routeRun(closeAt).closedY).toBe(freshYs[closeAt])
+    // The tile view closes and opens again: the next preview starts the camera over, matching a
+    // fresh camera's framing for the same state.
+    run(120)
+    const closedState = worldStateOf(sim, sim.player.x, sim.player.y)
+    preview.close()
+    preview.update('2-1', closedState, viewW, 1)
+    const freshClosed = new PreviewCamera()
+    freshClosed.update('2-1', closedState, viewW, 1)
+    expect({ x: preview.x, y: preview.y }).toEqual({ x: freshClosed.x, y: freshClosed.y })
   })
 })

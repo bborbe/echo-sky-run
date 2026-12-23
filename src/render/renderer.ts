@@ -7,13 +7,34 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { Background, preloadScenery, type NearMill } from './background.ts'
 import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
-import { SMALL_W, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
-import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
+import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
+import {
+  LABEL_Y,
+  LOCKED_THUMB_ALPHA,
+  PANEL_PAD_BOTTOM,
+  PANEL_PAD_TOP,
+  SELECT_FRAME,
+  SELECT_LINE,
+  SET_HEADING_H,
+  THUMB_H,
+  THUMB_W,
+  THUMB_X,
+  THUMB_Y,
+  TILES_BOX_ALPHA,
+  TILE_GAP,
+  TILE_H,
+  TILE_PANEL_TOP,
+  TILE_ROW_PITCH,
+  TILE_W,
+  tilePanelHeight,
+  tileViewportHeight,
+} from './menu-layout.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
@@ -91,6 +112,8 @@ export interface MenuView {
   readonly world?: string
   /** The tile view's sets, in drawing order. Absent on every other screen. */
   readonly groups?: readonly MenuGroupView[]
+  /** The tile view's vertical scroll, in logical pixels, kept by the shell so the wheel can move it. */
+  readonly tileScroll?: number
   /**
    * The overworld map, when the tile screen is showing the map (`?map=1`) rather than the catalogue
    * grid. The nodes come from the save, so an unlock or a new best time shows on the next frame.
@@ -161,30 +184,12 @@ export function worldClearLine(world: string | undefined): string | null {
 
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
 const ROW_H = 12
-const PANEL_PAD_TOP = 9
-const PANEL_PAD_BOTTOM = 9
 
-/** The tile view's tile boxes: a wide crop of the level's hero spot over its label. */
-const TILE_W = 44
-const TILE_H = 26
-const TILE_GAP = 6
-/** The selected tile's frame outside its own rim, and the dark line around that frame. */
-const SELECT_FRAME = 2
-const SELECT_LINE = 1
-/** Both leave the selected tile's frame two pixels of air, to the heading above it and to the next one. */
-const TILE_ROW_H = TILE_H + SELECT_FRAME + SELECT_LINE + 2
-const SET_HEADING_H = 12
-/** How solid the tile view's box is: the level that plays behind it shows through. Every other box is solid. */
-const TILES_BOX_ALPHA = 0.8
-/** The thumbnail's box inside a tile's rim, and the label line beneath it. */
-const THUMB_X = 2
-const THUMB_Y = 2
-const THUMB_W = TILE_W - 4
-const THUMB_H = 15
-/** The label's top edge: one pixel under the thumbnail, two above the rim. */
-const LABEL_Y = THUMB_Y + THUMB_H
-/** How far a locked tile's thumbnail fades into the panel: darker, so the tile reads unstartable. */
-const LOCKED_THUMB_ALPHA = 0.45
+/** The scroll signs above and below the rows, drawn with the menu's own pixel font. */
+const SCROLL_UP_SIGN = '▲'
+const SCROLL_DOWN_SIGN = '▼'
+/** A tile scrolled out of view: zero height, so the mouse can never hit it. */
+const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
 
 /** One tile as drawn this frame — the browser check reads the thumbnail's own pixels from it. */
 export interface TileRect {
@@ -433,6 +438,12 @@ export class Renderer {
       this.livePreviewCamera.update(levelId ?? '', live, this.viewW, dt)
       const camX = this.livePreviewCamera.x
       const camY = this.livePreviewCamera.y
+      const pip = live.player
+      this.previewPip.x = pip.x - camX
+      this.previewPip.y = pip.y - camY
+      this.previewPip.w = PLAYER_W
+      this.previewPip.h = pip.h
+      this.previewPipLive = true
       this.lastPreview = { level: levelId, ready: true }
       const painterLevel = levelId ?? this.lastLevel
       this.useSky(painterLevel)
@@ -444,6 +455,7 @@ export class Renderer {
       this.drawMenu(view)
       return true
     }
+    this.previewPipLive = false
     const frame = levelId === null ? null : this.previews.frameFor(levelId, this.viewW)
     this.lastPreview = { level: levelId, ready: frame !== null }
     if (frame === null) return false
@@ -465,6 +477,11 @@ export class Renderer {
   /** What the tile view is previewing — for the browser check. */
   previewInfo(): { level: string | null; ready: boolean } {
     return this.lastPreview
+  }
+
+  /** Pip's box in the live preview, in view pixels, or null when no live run is drawn. */
+  previewPipBox(): { x: number; y: number; w: number; h: number } | null {
+    return this.previewPipLive ? { ...this.previewPip } : null
   }
 
   /** One line of pixel text, its top-left on whole pixels, every glyph pixel a palette ink. */
@@ -519,8 +536,6 @@ export class Renderer {
   menuRows: { screen: GameScreen; rows: RowBox[] } = { screen: 'level', rows: [] }
   /** The overlay panel's box, for the browser check's text probe. Null when no overlay is up. */
   overlayBox: { x: number; y: number; w: number; h: number } | null = null
-  /** The tile view's vertical scroll, kept between frames so a focused row already in view does not jump. */
-  private tileScroll = 0
   /** The lines the overlay drew this frame, for the browser check. */
   readonly overlayLines: string[] = []
   /** The ending sprites drawn last frame, for the browser/unit check. */
@@ -529,6 +544,12 @@ export class Renderer {
   private readonly endingArtCache = new Map<string, HTMLCanvasElement>()
   /** The tiles drawn this frame, for the browser check's thumbnail probe. */
   readonly tileRects: TileRect[] = []
+  /** Scratch boxes reused every frame, so culling the scrolled tile list allocates nothing new. */
+  private readonly tileClip = { x: 0, y: 0, w: 0, h: 0 }
+  private readonly tileRowBox = { x: 0, y: 0, w: 0, h: 0 }
+  /** Pip's box in the live preview, in view pixels, for the browser check that keeps the list off him. */
+  private readonly previewPip = { x: 0, y: 0, w: 0, h: 0 }
+  private previewPipLive = false
 
   /** The tile view's tiles as drawn last frame — the browser check reads each thumbnail's pixels. */
   tileBoxes(): readonly TileRect[] {
@@ -680,8 +701,9 @@ export class Renderer {
   /**
    * The level-select tile view: one box per catalogue level, grouped under its set heading. The
    * focused box carries a thick echo-blue frame, and the box behind the tiles lets the level show through.
-   * A catalogue taller than the panel scrolls so the focused row is never off-screen; the scroll is
-   * kept between frames, so a row already in view does not make the panel jump.
+   * A catalogue taller than the panel scrolls so the focused row is never off-screen; the shell owns
+   * the offset, so the wheel can move the list and a focus move can follow the selection. Only the
+   * rows and tiles inside the viewport are drawn, so the cost does not grow with the catalogue.
    */
   private drawTiles(view: MenuView): void {
     const groups = view.groups ?? []
@@ -694,13 +716,11 @@ export class Renderer {
     const contentW = Math.max(textWidth(heading), textWidth(hint), rowW)
     const w = Math.min(this.viewW - 16, contentW + 24)
 
-    const rowHeights = groups.map(() => SET_HEADING_H + TILE_ROW_H)
-    const naturalH =
-      PANEL_PAD_TOP + 10 + 4 + rowHeights.reduce((sum, n) => sum + n, 0) + 8 + 7 + PANEL_PAD_BOTTOM
-    // Four worlds just fit with two pixels of air at the edges; one more and the rows scroll.
-    const h = Math.min(VIEW_H - 4, naturalH)
+    // The panel shows only as many rows at once as leave the bottom band free for the preview's
+    // Pip, so a taller catalogue scrolls instead of covering him.
+    const h = tilePanelHeight(groups.length)
     const x = Math.round((this.viewW - w) / 2)
-    const y = Math.round((VIEW_H - h) / 2)
+    const y = TILE_PANEL_TOP
     this.panel(x, y, w, h, TILES_BOX_ALPHA)
     this.overlayBox = { x, y, w, h }
     const cx = x + w / 2
@@ -708,16 +728,18 @@ export class Renderer {
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
 
     // The rows scroll between the heading and the footer hint. The clip keeps a tall catalogue from
-    // spilling past the panel while `scrollToRow` keeps the focused row in view.
+    // spilling past the panel; the shell keeps the selected row in view when focus moves.
     const rowsTop = y + PANEL_PAD_TOP + 10 + 4
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
-    const viewport = Math.max(0, hintY - 8 - rowsTop)
-    const focusedRow = rowOfIndex(
-      groups.map((group) => group.items.length),
-      view.index,
-    )
-    const offset = scrollToRow(rowHeights, focusedRow, viewport, this.tileScroll)
-    this.tileScroll = offset
+    const viewport = tileViewportHeight(groups.length)
+    const maxOffset = Math.max(0, groups.length * TILE_ROW_PITCH - viewport)
+    const offset = Math.max(0, Math.min(view.tileScroll ?? 0, maxOffset))
+    const clip = this.tileClip
+    clip.x = x + 1
+    clip.y = rowsTop
+    clip.w = w - 2
+    clip.h = viewport
+    const viewBottom = rowsTop + viewport
 
     const ctx = this.ctx
     ctx.save()
@@ -727,19 +749,44 @@ export class Renderer {
     let cy = rowsTop - offset
     let index = 0
     for (const group of groups) {
-      this.centred(group.set, cx, cy, 'echo')
-      const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP
-      let tx = Math.round(cx - rowWidth / 2)
-      for (const item of group.items) {
-        this.tile(item, index === view.index, tx, cy + SET_HEADING_H)
-        const box = { x: tx, y: cy + SET_HEADING_H, w: TILE_W, h: TILE_H }
-        this.menuRows.rows.push(clipRow(box, { x: x + 1, y: rowsTop, w: w - 2, h: viewport }))
-        index += 1
-        tx += TILE_W + TILE_GAP
+      const rowTop = cy
+      const rowBottom = cy + TILE_ROW_PITCH
+      if (rowBottom > rowsTop && rowTop < viewBottom) {
+        this.centred(group.set, cx, rowTop, 'echo')
+        const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP
+        let tx = Math.round(cx - rowWidth / 2)
+        const tileTop = rowTop + SET_HEADING_H
+        const tileBottom = tileTop + TILE_H
+        const tileVisible = tileBottom > rowsTop && tileTop < viewBottom
+        for (const item of group.items) {
+          if (tileVisible) {
+            this.tile(item, index === view.index, tx, tileTop)
+            const box = this.tileRowBox
+            box.x = tx
+            box.y = tileTop
+            box.w = TILE_W
+            box.h = TILE_H
+            this.menuRows.rows.push(clipRow(box, clip))
+          } else {
+            this.menuRows.rows.push(ZERO_ROW)
+          }
+          index += 1
+          tx += TILE_W + TILE_GAP
+        }
+      } else {
+        for (let i = 0; i < group.items.length; i++) this.menuRows.rows.push(ZERO_ROW)
+        index += group.items.length
       }
-      cy += SET_HEADING_H + TILE_ROW_H
+      cy += TILE_ROW_PITCH
     }
     ctx.restore()
+
+    // A small sign above and below the rows when more of the list lies that way, using the menu's
+    // own pixel font and inks. Four rows or fewer never overflow, so no sign is drawn there.
+    if (maxOffset > 0) {
+      if (offset > 0) this.centred(SCROLL_UP_SIGN, cx, y + PANEL_PAD_TOP + 7, 'brassLight')
+      if (offset < maxOffset) this.centred(SCROLL_DOWN_SIGN, cx, hintY - 7, 'brassLight')
+    }
 
     this.centred(hint, cx, hintY, 'echo')
   }
