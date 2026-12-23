@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest'
+import { medalTimesFor } from './medal-times.ts'
+import { LEVEL_3_1_MEDAL_TIMES } from './level3-1.times.ts'
+import { LEVEL_3_2_MEDAL_TIMES } from './level3-2.times.ts'
+import { LEVEL_3_3_MEDAL_TIMES } from './level3-3.times.ts'
+import { LEVEL_3_4_MEDAL_TIMES } from './level3-4.times.ts'
+
+// The results screen asks this list. A level missing in it shows no medal line, and no other test notices.
+describe('the medal table the results screen reads', () => {
+  it.each([
+    ['3-1', LEVEL_3_1_MEDAL_TIMES],
+    ['3-2', LEVEL_3_2_MEDAL_TIMES],
+    ['3-3', LEVEL_3_3_MEDAL_TIMES],
+    ['3-4', LEVEL_3_4_MEDAL_TIMES],
+  ])('has the times of %s', (id, times) => {
+    expect(medalTimesFor(id)).toBe(times)
+  })
+
+  it('answers null for a level without calibrated times', () => {
+    expect(medalTimesFor('no-such-level')).toBeNull()
+  })
+})
