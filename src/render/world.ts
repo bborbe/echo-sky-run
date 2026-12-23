@@ -34,7 +34,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -151,6 +151,7 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
+import { SawPictures, plainSaw } from './saw-picture.ts'
 import { MACHINE_TILES } from './tempest-machines.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -544,8 +545,8 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
  * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
  * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
- * a solid belt with travelling arrowheads, and a saw blade a slit or a turning disc. Art beyond this
- * placeholder is world 4's art task.
+ * a solid belt with travelling arrowheads. The saws are `saw-picture.ts`. Art beyond this placeholder
+ * is world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -804,61 +805,8 @@ export function drawBeltPull(ctx: CanvasRenderingContext2D, echo: Echo, state: W
   ctx.globalAlpha = 1
 }
 
-/** How long a saw announces its cut: the lamp is on and the tips of its teeth show. */
-export const SAW_WARN_F = 20
-
-/** What a saw shows on `frame`: out exactly while it cuts (`sawCutting`; every blade of a level runs on one clock). */
-export function sawLook(frame: number): 'out' | 'in' | 'warning' {
-  const t = ((frame % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  if (t < SAW_CUT_F) return 'out'
-  return t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
-}
-
-/**
- * One cell of a saw. Gone in, it is a dark slit and a lamp that is off. Before it cuts, the lamp lights up and
- * the tips of the teeth show. Cutting, the whole blade is out, with a bright edge, turning. A tall saw is a
- * column of these cells: the slit and the blade run through, and the lamp sits at the top.
- */
-const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
-  const top = cell.floor - TILE
-  const cx = cell.x + TILE / 2
-  const cy = top + TILE / 2
-  const look = sawLook(state.frames)
-  ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(cx - 2, top, 4, TILE)
-  ctx.fillStyle = palette.outline
-  ctx.fillRect(cx - 1, top, 2, TILE)
-  if (look === 'warning') {
-    // Pale tips on a dark edge, so they show against a bright sky as well.
-    for (let y = 1; y < TILE; y += 5) {
-      ctx.fillRect(cx - 5, top + y, 10, 4)
-      ctx.fillStyle = palette.steelPale
-      ctx.fillRect(cx - 4, top + y + 1, 2, 2)
-      ctx.fillRect(cx + 2, top + y + 1, 2, 2)
-      ctx.fillStyle = palette.outline
-    }
-  }
-  if (look === 'out') {
-    // A round plate as wide as the cell, which is what cuts: a bright rim, a dark face.
-    ctx.fillStyle = palette.steelPale
-    ctx.fillRect(cx - 8, cy - 4, 16, 8)
-    ctx.fillRect(cx - 6, cy - 6, 12, 12)
-    ctx.fillRect(cx - 4, cy - 8, 8, 16)
-    ctx.fillStyle = palette.steelDeep
-    ctx.fillRect(cx - 6, cy - 3, 12, 6)
-    ctx.fillRect(cx - 4, cy - 5, 8, 10)
-    // Four notches in the rim, one turn in one cycle: no spot of it flickers.
-    const turn = state.juice.reducedMotion ? 0.4 : (state.frames / SAW_PERIOD_F) * Math.PI * 2
-    ctx.fillStyle = palette.outline
-    for (let i = 0; i < 4; i++) {
-      const at = turn + (i * Math.PI) / 2
-      ctx.fillRect(Math.round(cx + Math.cos(at) * 6) - 1, Math.round(cy + Math.sin(at) * 6) - 1, 3, 3)
-    }
-  }
-  if (tileAt(state.map, Math.floor(cell.x / TILE), Math.floor(top / TILE) - 1) === SAW_BLADE) return
-  ctx.fillStyle = look === 'in' ? palette.brassDark : palette.amber
-  ctx.fillRect(cx - 2, top + (look === 'out' ? 6 : 1), 4, 4)
-}
+/** Neighbouring saw cells are one blade, so no cell is painted by itself: `SawPictures` lays the blades over the props. */
+const DRAW_SAW_BLADE: PropPainter = () => {}
 
 /**
  * Flowing water: the still water's translucent fill and rim, with the wind's own air-streak arrows
@@ -2205,6 +2153,8 @@ export class WorldPainter {
   private viewTop = 0
   /** The moving parts of a Tempest Works level; null in every other kit. */
   private readonly tempest: TempestArt | null
+  /** The saws of every other level; Tempest Works draws its own. */
+  private readonly saws: SawPictures
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -2218,6 +2168,7 @@ export class WorldPainter {
     this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
+    this.saws = new SawPictures(plainSaw(palette))
   }
 
   /**
@@ -2296,6 +2247,7 @@ export class WorldPainter {
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
+    if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
       this.drawDepartures(ctx, viewW, camX, this.kit, state)

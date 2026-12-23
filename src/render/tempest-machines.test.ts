@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Echo } from '../echo/echo.ts'
-import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones, sawCutting } from '../game/forces.ts'
+import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorOpen } from '../game/timed-door.ts'
 import { LEVEL_ROWS, PLACES } from '../levels/test/test-tempest.level.ts'
@@ -14,7 +14,8 @@ import { TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
-import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines, sawSays } from './tempest-machines.ts'
+import { findSaws } from './saw-blade.ts'
+import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines } from './tempest-machines.ts'
 import type { WorldState } from './world.ts'
 
 /** What lies behind everything: a colour no machine has. */
@@ -270,48 +271,6 @@ describe('the belt’s pull', () => {
   })
 })
 
-describe('the saw', () => {
-  const ROWS = ['S........', '....z....', '....z....', '....z....', '#########']
-  const X = 4 * TILE
-  /** How far the drawing of one tile reaches to either side, in px from the tile's edge. */
-  const spare = (px: Pixels, row: number): number => {
-    const box = cut(px, X, row * TILE, TILE, TILE)
-    const cols = box[0].map((_, i) => box.some((r) => r[i] !== '#280028'))
-    return cols.indexOf(true)
-  }
-
-  it('fills its tiles from edge to edge exactly while it cuts, with a hard bright edge', () => {
-    const sim = simOf(ROWS)
-    const zones = findForceZones(sim.map).filter((z) => z.kind === 'saw-blade')
-    for (let f = 0; f < SAW_PERIOD_F; f++) {
-      const px = look(sim, f)
-      for (let row = 1; row <= 3; row++) {
-        const cuts = zones.some((z) => sawCutting(z, f))
-        expect(spare(px, row) === 0, `frame ${f}, row ${row}`).toBe(cuts)
-        const teeth = cut(px, X, row * TILE, TILE, TILE).flat().filter((hex) => hex === T.panelLit).length
-        expect(teeth > 12, `teeth on ${f}`).toBe(cuts)
-      }
-    }
-  })
-
-  it('says it is coming for twenty frames: a lamp and the tips of its teeth', () => {
-    const sim = simOf(ROWS)
-    for (let f = SAW_CUT_F; f < SAW_PERIOD_F; f++) {
-      const px = look(sim, f)
-      const warns = f >= SAW_PERIOD_F - 20
-      expect(sawSays(f)).toBe(warns ? 'warning' : 'in')
-      expect(cut(px, X + 5, TILE + 4, 6, 4).flat().includes(T.hazard), `lamp on ${f}`).toBe(warns)
-      expect(cut(px, X, 2 * TILE, 4, TILE).flat().includes(T.trimLit), `tips on ${f}`).toBe(warns)
-    }
-  })
-
-  it('leaves its slot in sight while the blade is in', () => {
-    const px = look(simOf(ROWS), SAW_CUT_F + 5)
-    for (let y = 2 * TILE; y < 3 * TILE; y++) expect([px.at(X + 7, y), px.at(X + 8, y)]).toEqual([T.hole, T.hole])
-    expect(cut(px, X, TILE, TILE, 4).flat()).toContain(T.hazard)
-  })
-})
-
 describe('the Spark-Eel', () => {
   const ROWS = ['S............', '}}}}}}}}}}}}}', '}}}}}}Z}}}}}}', '#############']
   const FROM = 4 * TILE
@@ -447,7 +406,6 @@ describe('no flashing', () => {
   it.each([
     ['a stream and its skin', STREAM, [16, 2 * TILE, 48, 20]],
     ['a belt', ['S.........', '..........', '>>>>>>>>>>'], [16, 2 * TILE, 40, TILE]],
-    ['a saw', ['S....', '..z..', '..z..', '#####'], [2 * TILE, TILE, TILE, 2 * TILE]],
   ] as const)('%s: no spot goes bright more than three times in a second', (_, rows, box) => {
     expect(flashes(simOf(rows), box, 200)).toBeLessThanOrEqual(3)
   })
@@ -458,7 +416,8 @@ describe('the showcase room', () => {
 
   it('has every machine once, and draws only what is in view', () => {
     const found = findMachines(MAP)
-    expect([found.eels.length, new Set(found.belts.map((b) => b.dir)).size, found.saws.length]).toEqual([1, 2, 3])
+    expect([found.eels.length, new Set(found.belts.map((b) => b.dir)).size]).toEqual([1, 2])
+    expect(findSaws(MAP).map((s) => [s.side, s.fault])).toEqual([['ceiling', null], ['floor', null]])
     const sim = createSim(MAP, undefined, {})
     let most = 0
     for (let cam = 0; cam <= MAP.cols * TILE - 398; cam += 100) {
@@ -500,8 +459,10 @@ describe('the showcase room', () => {
     const jumpTo = (to: number): void => until(`jump to ${to}`, () => col() >= to && sim.player.grounded, (t) => ({ right: true, jump: t < 30, jumpPressed: t === 0 }))
     walk(57)
     jumpTo(60)
-    walk(PLACES.saw - 3)
-    until('the saw', () => sim.frames % SAW_PERIOD_F === SAW_CUT_F, () => ({}))
+    walk(PLACES.saw[0] - 1.5)
+    until('the saws', () => sim.frames % SAW_PERIOD_F === SAW_CUT_F, () => ({}))
+    walk(PLACES.hanging[0])
+    jumpTo(PLACES.hanging[1] + 1)
     walk(PLACES.hold - 2.5)
     until('stand', () => sim.player.vx === 0, () => ({}))
     until('the Echo', () => sim.field.echoes.length > 0, (t) => ({ jump: t < 3, jumpPressed: t === 0, echoPressed: t === 3 }))
@@ -514,6 +475,6 @@ describe('the showcase room', () => {
     expect(sim.deaths).toBe(0)
     expect(sim.frames / 60).toBeLessThan(30)
     expect(sim.frames / 60).toBeGreaterThan(20)
-    expect(isSolid(tileAt(MAP, PLACES.saw, 17))).toBe(false)
+    expect(isSolid(tileAt(MAP, PLACES.saw[1], 17))).toBe(false)
   })
 })

@@ -9,7 +9,7 @@
 
 import type { Echo } from '../echo/echo.ts'
 import type { Cargo } from '../game/cargo.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, EEL_CALM_F, EEL_PERIOD_F, FLOW_ECHO_DRIFT_PX_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, eelStretchCells, flowDirection, type EelPhase } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, EEL_CALM_F, EEL_PERIOD_F, FLOW_ECHO_DRIFT_PX_F, eelPhase, eelStretchCells, flowDirection, type EelPhase } from '../game/forces.ts'
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorCycle, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
@@ -19,6 +19,7 @@ import {
 } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
+import { SawPictures, TEMPEST_SAW } from './saw-picture.ts'
 import type { WorldState } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -77,7 +78,6 @@ export interface MachineMap {
   /** The flowing water that shows its marks: all but an eel's stretch, which has enough to say of its own. */
   readonly marked: readonly Run[]
   readonly belts: readonly Run[]
-  readonly saws: readonly { readonly col: number; readonly row: number; readonly top: boolean }[]
   readonly eels: readonly Eel[]
 }
 
@@ -101,7 +101,6 @@ export function findMachines(map: TileMap): MachineMap {
   const still: Run[] = []
   const flow: Run[] = []
   const belts: Run[] = []
-  const saws: { col: number; row: number; top: boolean }[] = []
   const eels: Eel[] = []
   /** What runs together in one row: a letter for each kind, or null. */
   const kind = (col: number, row: number): string | null => {
@@ -118,7 +117,6 @@ export function findMachines(map: TileMap): MachineMap {
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
-      if (ch === SAW_BLADE) saws.push({ col, row, top: row === 0 || tileAt(map, col, row - 1) !== SAW_BLADE })
       if (ch === SPARK_EEL) eels.push({ col, row, dir: flowDirection(map, col, row), cells: eelStretchCells(map, col, row) })
     }
     for (let col = 0; col < map.cols; ) {
@@ -146,7 +144,7 @@ export function findMachines(map: TileMap): MachineMap {
     }
     return parts
   })
-  return { still, flow, marked, belts, saws, eels }
+  return { still, flow, marked, belts, eels }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -172,13 +170,6 @@ function paintPlate(ctx: Ctx, sign: number, held: boolean): void {
 // ---------------------------------------------------------------------------------------------------
 // What a machine says about its next step
 // ---------------------------------------------------------------------------------------------------
-
-/** How long a saw announces its cut, as the plain picture does. */
-export const SAW_SHOWN_F = 20
-export function sawSays(frame: number): 'out' | 'in' | 'warning' {
-  const t = ((frame % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  return t < SAW_CUT_F ? 'out' : t < SAW_PERIOD_F - SAW_SHOWN_F ? 'in' : 'warning'
-}
 
 /** The lamps in a door's jambs, and in the posts at the ends of an eel's stretch. */
 export const DOOR_LAMPS = 6
@@ -257,6 +248,7 @@ export class TempestMachines {
   private readonly maps = new WeakMap<TileMap, { readonly found: MachineMap; readonly picture: StillPicture | null }>()
   private readonly strips = new Map<string, HTMLCanvasElement>()
   private readonly pictures = new Map<string, HTMLCanvasElement>()
+  private readonly saws = new SawPictures(TEMPEST_SAW)
 
   /** All machines, over the walls and behind coins, flags, enemies, Echoes and Pip. */
   draw(ctx: Ctx, state: WorldState, viewW: number, camX: number, camY: number): void {
@@ -267,6 +259,7 @@ export class TempestMachines {
       const found = findMachines(map)
       kept = { found, picture: this.paintStill(map, found) }
       this.paintAhead(found, state)
+      this.saws.of(map)
       this.maps.set(map, kept)
     }
     const { found, picture } = kept
@@ -286,17 +279,7 @@ export class TempestMachines {
     for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3, run, 0, run.dir * flown, viewW, camX, camY)
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) this.slide(ctx, run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
-    const saw = sawSays(frames)
-    if (saw !== 'in') {
-      // From tooth to tooth in 36 frames, so with its coming and going no spot changes more than three times a second.
-      const step = saw === 'warning' || still ? 0 : Math.floor(frames / 6) % SAW_STEPS
-      for (const s of found.saws) {
-        const [x, y] = [s.col * TILE, s.row * TILE]
-        if (!seen(x - 1, y - 1, TILE + 2, TILE + 2)) continue
-        ctx.drawImage(this.sawPicture(saw, step), x, y)
-      }
-      for (const s of found.saws) if (s.top && seen(s.col * TILE, s.row * TILE, TILE, TILE)) this.drawSawLamp(ctx, s.col, s.row, saw)
-    }
+    this.saws.draw(ctx, map, frames, still, seen)
     this.drawSwitches(ctx, state, seen)
     for (const door of state.timedDoors ?? []) if (seen(door.x, door.y, door.w, door.h)) this.drawTimedDoor(ctx, state, door)
   }
@@ -313,10 +296,6 @@ export class TempestMachines {
         for (let sway = 0; sway < (phase === 'calm' ? EEL_FRAMES : 1); sway++) this.eelPicture(phase, eel.dir, sway)
       }
     }
-    if (found.saws.length > 0) {
-      this.sawPicture('warning', 0)
-      for (let step = 0; step < SAW_STEPS; step++) this.sawPicture('out', step)
-    }
     for (let i = 0; i < Math.min(PAIR_SIGNS.length, state.switches.switches.length); i++) for (const held of [false, true]) this.platePicture(i, held)
     if ((state.timedDoors ?? []).length > 0) this.shutterFoot(TILE - 2 * JAMB)
     for (const run of found.marked) this.strip(run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7)
@@ -325,9 +304,9 @@ export class TempestMachines {
     for (const run of found.belts) this.strip(run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9)
   }
 
-  /** Pools, belts, slots and the posts of an eel's stretch. Null when a map has none of them. */
+  /** Pools, belts and the posts of an eel's stretch. Null when a map has none of them. */
   private paintStill(map: TileMap, found: MachineMap): StillPicture | null {
-    const runs = [...found.still, ...found.flow, ...found.belts, ...found.saws.map((s) => ({ row: s.row, fromCol: s.col, toCol: s.col }))]
+    const runs = [...found.still, ...found.flow, ...found.belts]
     if (runs.length === 0) return null
     const [left, top] = [Math.min(...runs.map((r) => r.fromCol)) * TILE, Math.min(...runs.map((r) => r.row)) * TILE]
     const [right, foot] = [(Math.max(...runs.map((r) => r.toCol)) + 1) * TILE, (Math.max(...runs.map((r) => r.row)) + 1) * TILE]
@@ -347,7 +326,6 @@ export class TempestMachines {
     }
     for (const eel of found.eels) this.paintStretch(ctx, eel)
     for (const run of found.belts) this.paintBelt(ctx, run)
-    for (const s of found.saws) this.paintSlot(ctx, map, s.col, s.row)
     return { canvas, x: left, y: top }
   }
 
@@ -363,26 +341,6 @@ export class TempestMachines {
     for (const end of [x, x + w - 3]) {
       rect(ctx, T.trimLit, end, y + 2, 3, 11)
       rect(ctx, T.trimDark, end + 1, y + 6, 1, 3)
-    }
-  }
-
-  /** The slot a blade comes out of: a dark slit in a steel strip with striped ends, plain to see while the blade is in. */
-  private paintSlot(ctx: Ctx, map: TileMap, col: number, row: number): void {
-    const [x, y] = [col * TILE, row * TILE]
-    const saw = (r: number): boolean => r >= 0 && r < map.rows && tileAt(map, col, r) === SAW_BLADE
-    rect(ctx, OUTLINE, x + 3, y, 10, TILE)
-    rect(ctx, P.pipeLit, x + 4, y, 1, TILE)
-    rect(ctx, P.pipe, x + 5, y, 6, TILE)
-    rect(ctx, P.pipeDark, x + 11, y, 1, TILE)
-    rect(ctx, T.hole, x + 7, y, 2, TILE)
-    for (const [end, at] of [[saw(row - 1), y], [saw(row + 1), y + TILE - 4]] as const) {
-      if (end) continue
-      rect(ctx, OUTLINE, x + 1, at, 14, 4)
-      for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) if (Math.floor((i + j) / 2) % 2 === 0) rect(ctx, T.hazard, x + 2 + i, at + 1 + j, 1, 1)
-    }
-    if (!saw(row - 1)) {
-      rect(ctx, OUTLINE, x + 4, y + 3, 8, 6)
-      rect(ctx, T.bodyDeep, x + 5, y + 4, 6, 4)
     }
   }
 
@@ -511,59 +469,6 @@ export class TempestMachines {
       this.pictures.set(key, picture)
     }
     return picture
-  }
-
-  // -------------------------------------------------------------------------------------------------
-  // The saw
-  // -------------------------------------------------------------------------------------------------
-
-  /** One tile of a blade: whole and toothed to the tile's edge while it cuts, only the tips of its teeth before. */
-  private sawPicture(look: 'out' | 'warning', step: number): HTMLCanvasElement {
-    const key = `saw ${look} ${step}`
-    let picture = this.pictures.get(key)
-    if (picture === undefined) {
-      const [canvas, ctx] = canvasOf(TILE, TILE)
-      if (look === 'warning') {
-        // Three tips on either side of the slot, dark-edged: small, and pointing out.
-        for (let y = 1; y < TILE; y += 5) {
-          for (const side of [-1, 1]) {
-            const at = (k: number): number => (side < 0 ? 4 - k : 11 + k)
-            for (let k = 0; k < 3; k++) rect(ctx, OUTLINE, at(k), y + k, 1, 5 - k * 2 > 0 ? 5 - k * 2 : 1)
-            for (let k = 0; k < 2; k++) rect(ctx, T.trimLit, at(k), y + 1 + k, 1, 3 - k * 2)
-          }
-        }
-      } else {
-        const c = (TILE - 1) / 2
-        for (let y = 0; y < TILE; y++) {
-          for (let x = 0; x < TILE; x++) {
-            const [dx, dy] = [x - c, y - c]
-            const d = Math.hypot(dx, dy)
-            // Eight hooked teeth: each rises slowly and breaks off.
-            const turn = ((((Math.atan2(dy, dx) / (Math.PI * 2)) * SAW_TEETH - step / SAW_STEPS) % 1) + 1) % 1
-            const rim = 8.6 - turn * 2.4
-            if (d > rim) continue
-            rect(ctx, d > rim - 1.1 ? OUTLINE : d > 5 ? T.panelLit : d > 4 ? T.trimDark : d > 2.4 ? T.trim : d > 1.2 ? T.bodyDeep : T.trimLit, x, y, 1, 1)
-          }
-        }
-      }
-      picture = canvas
-      this.pictures.set(key, picture)
-    }
-    return picture
-  }
-
-  /** A saw's lamp: orange from the first of its warning to the last of its cut, then in the hub of its topmost blade. */
-  private drawSawLamp(ctx: Ctx, col: number, row: number, look: 'out' | 'warning'): void {
-    if (look === 'out') {
-      const [cx, cy] = [col * TILE + 8, row * TILE + 8]
-      for (const [dy, half] of [[-3, 1], [-2, 2], [-1, 3], [0, 3], [1, 2], [2, 1]]) rect(ctx, T.hazard, cx - half, cy + dy, half * 2, 1)
-      rect(ctx, P.lampLit, cx - 1, cy - 2, 2, 1)
-      return
-    }
-    const [x, y] = [col * TILE + 5, row * TILE + 4]
-    rect(ctx, OUTLINE, x - 1, y - 1, 8, 6)
-    rect(ctx, T.hazard, x, y, 6, 4)
-    rect(ctx, P.lampLit, x + 1, y + 1, 2, 1)
   }
 
   // -------------------------------------------------------------------------------------------------
@@ -754,9 +659,6 @@ const JAMB = 4
 /** From one bow of the pull to the next, and how far a bow's ends hang back. */
 const PULL_GAP = 24
 const BOW = 5
-const SAW_TEETH = 8
-/** Pictures from one tooth's place to the next one's. */
-const SAW_STEPS = 6
 /** Pictures of its sway while it dozes; it holds still otherwise. */
 const EEL_FRAMES = 4
 /** The charged water repeats over this many tiles. */
