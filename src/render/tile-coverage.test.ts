@@ -134,7 +134,7 @@ describe('the level tile alphabet', () => {
 
   it('names the level and the character when a level carries an unhandled tile', () => {
     // Known-positive control: the same check, on a level that does carry one, must fire and name it.
-    expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Z..F', '#########'] }])).toEqual(["9-9 uses 'Z'"])
+    expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Y..F', '#########'] }])).toEqual(["9-9 uses 'Y'"])
   })
 
   it('covers the Echo switch, the Echo door, Nimbus and the level props by name, not by accident', () => {

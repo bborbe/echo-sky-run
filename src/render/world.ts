@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { fanDirection, fanTravel } from '../game/forces.ts'
+import { fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -48,6 +48,8 @@ import {
   ECHO_SWITCH,
   FAN_LEFT,
   FAN_RIGHT,
+  FLOW_LEFT,
+  FLOW_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -68,6 +70,7 @@ import {
   SECRET_SWITCH,
   SIGN,
   SPAWN,
+  SPARK_EEL,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   SWITCH_TIMED_DOOR,
@@ -522,8 +525,10 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
 
 /**
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
- * travelling streaks in its direction, a water cell a translucent fill, a conveyor a solid belt with
- * moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is world 4's art task.
+ * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
+ * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
+ * a solid belt with moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is
+ * world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -613,6 +618,122 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
   const ty = cy + Math.sin(tooth * Math.PI * 2) * 5
   ctx.fillStyle = palette.outline
   ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3)
+}
+
+/**
+ * The flowing water's current arrows: the shape of the 4-1 room's wind streaks — an arrow head, a
+ * short body and a tail that fades — in a painter of their own so the two branches do not meet. Each
+ * piece is `[from, to, halfWidth, alpha]`, measured back from the arrow's tip in px.
+ */
+const CURRENT_ARROW = [
+  [0, 1, 0, 1],
+  [1, 2, 1, 1],
+  [2, 3, 2, 1],
+  [3, 6, 0, 1],
+  [6, 9, 0, 0.6],
+  [9, 13, 0, 0.3],
+] as const
+/** World px between one arrow's tip and the next. */
+const CURRENT_ARROW_PERIOD = 24
+/** The two lanes the arrows run in, measured down from the top of the cell. */
+const CURRENT_LANES = [4, 11] as const
+
+/**
+ * Flowing water: the still water's translucent fill and rim, with arrows that travel with the
+ * current — one px a frame, the current's own 1 px/f — pointing the way the water flows. The phase
+ * belongs to the world, not to the cell, so the arrows run on across the stream's tiles.
+ */
+function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const top = cell.floor - TILE
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = palette.echo
+  ctx.fillRect(cell.x, top, TILE, TILE)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = palette.echoRim
+  ctx.fillRect(cell.x, top, TILE, 1)
+  ctx.fillStyle = palette.echoRim
+  const travel = dir * state.frames
+  // The first arrow whose tip can reach this cell; its neighbours cover the cell's edges.
+  const first = Math.floor((cell.x - travel) / CURRENT_ARROW_PERIOD) * CURRENT_ARROW_PERIOD + travel
+  for (let i = 0; i < CURRENT_LANES.length; i++) {
+    const across = top + CURRENT_LANES[i]
+    for (let k = -1; k <= 1; k++) {
+      const tip = first + k * CURRENT_ARROW_PERIOD
+      for (const [from, to, side, alpha] of CURRENT_ARROW) {
+        const a = dir > 0 ? tip - to : tip + from
+        const b = dir > 0 ? tip - from : tip + to
+        const x0 = Math.max(cell.x, a)
+        const x1 = Math.min(cell.x + TILE, b)
+        if (x1 <= x0) continue
+        ctx.globalAlpha = alpha
+        ctx.fillRect(x0, across - side, x1 - x0, 2 * side + 1)
+      }
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+const DRAW_FLOW_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FLOW_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, -1)
+}
+
+/**
+ * A Spark-Eel and its stretch: the water from two tiles before it to two tiles behind it, at the
+ * full depth of the stream, tinted dark in the calm, flickering in the announcement and bright
+ * white-blue in the shock — the same `eelPhase` the sim reads. The eel itself is a long body with
+ * eyes, its head toward the way the stream flows.
+ */
+const DRAW_SPARK_EEL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const col = Math.floor(cell.x / TILE)
+  const row = Math.floor((cell.floor - 1) / TILE)
+  const phase = eelPhase(state.frames)
+  const cells = eelStretchCells(state.map, col, row)
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (phase === 'shock') {
+      ctx.globalAlpha = 0.8
+      ctx.fillStyle = palette.white
+      ctx.fillRect(c.x, c.y, c.w, c.h)
+      ctx.globalAlpha = 0.5
+      ctx.fillStyle = palette.echo
+      ctx.fillRect(c.x, c.y, c.w, c.h)
+    } else if (phase === 'announcement') {
+      // A steady flicker: two frames lit, two dimmed, so the announcement reads as a warning.
+      ctx.globalAlpha = state.frames % 4 < 2 ? 0.55 : 0.2
+      ctx.fillStyle = palette.echo
+      ctx.fillRect(c.x, c.y, c.w, c.h)
+    } else {
+      ctx.globalAlpha = 0.4
+      ctx.fillStyle = palette.steelDeep
+      ctx.fillRect(c.x, c.y, c.w, c.h)
+    }
+  }
+  ctx.globalAlpha = 1
+  // The eel: a long dark body with a pale belly and a head with two eyes, facing the current.
+  const dir = flowDirection(state.map, col, row)
+  const cy = cell.floor - TILE / 2
+  const left = dir > 0 ? cell.x + 1 : cell.x + TILE - 15
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(left, cy - 2, 14, 5)
+  ctx.fillStyle = palette.steelDeep
+  ctx.fillRect(left + 1, cy - 1, 12, 3)
+  const headX = dir > 0 ? left + 9 : left
+  ctx.fillStyle = palette.echoEdge
+  ctx.fillRect(headX, cy - 3, 5, 7)
+  ctx.fillStyle = palette.echoDeep
+  ctx.fillRect(headX + 1, cy - 2, 3, 5)
+  // Two eyes on the head, each a white dot with a dark pupil.
+  const eyeX = headX + 1
+  for (let e = 0; e < 2; e++) {
+    ctx.fillStyle = palette.white
+    ctx.fillRect(eyeX + e * 2, cy - 2, 2, 2)
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(eyeX + e * 2, cy - 2, 1, 1)
+  }
 }
 
 /** The timed door: shut reads as a solid bar; open leaves only its jambs, matching the sim's box. */
@@ -1269,6 +1390,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [WIND_RIGHT, DRAW_WIND],
   [WIND_LEFT, DRAW_WIND],
   [WATER, DRAW_WATER],
+  [FLOW_RIGHT, DRAW_FLOW_RIGHT],
+  [FLOW_LEFT, DRAW_FLOW_LEFT],
+  [SPARK_EEL, DRAW_SPARK_EEL],
   [CONVEYOR_RIGHT, DRAW_CONVEYOR],
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
