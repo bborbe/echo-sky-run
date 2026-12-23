@@ -6,8 +6,8 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { FAN_GROUND, FAR_BANK, GROUND, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
-import { GAP_CALL, LIFTS, MAP, Pilot, RULES, crossGap, lift, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
+import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
+import { FAN_CALL, GAP, HALL, LIFTS, MAP, Pilot, RULES, cross, lift, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-1.slow.test.ts`.
@@ -52,13 +52,13 @@ describe('test-4-1', () => {
     expect([...'SFicCtw?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['t', 1], ['w', 1], ['?', 0]])
   })
 
-  it.each([['careful, never running', CAREFUL, 45], ['fast', FAST, 35]] as const)('is cleared by a %s player', (_, way, seconds) => {
+  it.each([['careful, never running', CAREFUL, 50], ['fast', FAST, 45]] as const)('is cleared by a %s player', (_, way, seconds) => {
     const p = playRoom(way)
     expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture]).toEqual([true, 0, 0])
-    expect(p.sim.frames / 60).toBeGreaterThan(20)
+    expect(p.sim.frames / 60).toBeGreaterThan(30)
     expect(p.sim.frames / 60).toBeLessThan(seconds)
-    // The two rides of step 3, the gap and the tall shaft, and the first ride for who takes it.
-    expect(p.echoes).toHaveLength(way.direct ? 4 : 5)
+    // The two rides of step 3, the hall, the gap and the tall shaft, and the first ride for who takes it.
+    expect(p.echoes).toHaveLength(way.direct ? 5 : 6)
     for (const { toSolid } of p.echoes) expect(toSolid).toBeLessThanOrEqual(LIMIT_F)
   })
 
@@ -102,13 +102,26 @@ describe('a late player', () => {
     }
   })
 
-  it('step 5: may start on any of 80 frames of the fan’s cycle, far more than a third of a second', () => {
+  it.each([['step 4', HALL, 74, GROUND], ['step 5', GAP, 93, FAN_GROUND]] as const)('%s: may start on any of 80 frames of the fan’s cycle, far more than a third of a second', (_, way, col, row) => {
     for (const tall of [false, true]) {
       const calls: number[] = []
-      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => crossGap(standing(93, FAN_GROUND, tall), { call }))) calls.push(call)
+      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => cross(standing(col, row, tall), way, { call }))) calls.push(call)
       expect(calls.length * 4).toBeGreaterThanOrEqual(80)
       expect(calls.at(-1)! - calls[0]).toBe((calls.length - 1) * 4)
-      expect(calls).toContain(GAP_CALL)
+      expect(calls).toContain(FAN_CALL)
+    }
+  })
+
+  it('step 4: whatever the moment, nothing hurts, and he comes down on the hall’s floor or its bank', () => {
+    for (let call = 0; call < FAN_PERIOD_F; call += 5) {
+      const p = standing(76.6, GROUND)
+      p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
+      p.jump(76.6, { hold: 30, echoAt: 28 })
+      p.wait(500)
+      expect([p.sim.deaths, p.onSolid, p.feet], `call ${call}`).toEqual([0, true, GROUND * TILE])
+      if (call % 40 !== 0) continue
+      playOn(p, { ...CAREFUL, direct: true })
+      expect([p.sim.goalReached, p.sim.deaths]).toEqual([true, 0])
     }
   })
 
@@ -162,7 +175,7 @@ describe('the places to stand', () => {
   it('leads from each of them to the flag', () => {
     const some = places.filter(({ col }) => col % 3 === 0)
     // Every floor is among them: the slab, the ledges, the steps down, the far bank and the windows.
-    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, SHAFT_FOOT - 6, SHAFT_FOOT - 9]) {
+    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, SHAFT_FOOT - 6, SHAFT_FOOT - 9]) {
       expect(some.map((place) => place.row)).toContain(row)
     }
     for (const { col, row } of some) {

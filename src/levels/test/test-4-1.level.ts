@@ -6,14 +6,16 @@
 //   2. a Steam-Turtle in a low pen.
 //   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
 //      fall lands on the floor below. The second coin hangs over the end of the wind.
-//   4. a fan over solid ground: an Echo drifts out and comes back.
-//   5. the gap: an updraft lifts the Echo into the fan's air, the fan carries it across, and a second updraft
-//      lifts it up the far side. The start is over solid ground, and the fan can be watched from there.
+//   4. a hall with a solid floor: an updraft lifts the Echo into the fan's air, the fan carries it across, and
+//      a second updraft lifts it to the bank. At the wrong moment the fan takes it the other way. Every fall
+//      lands on the floor, where he walks back and tries again.
+//   5. the same over a gap, the one place where a fall costs a life. It starts over solid ground, and the fan
+//      can be watched from there.
 //   6. a Gust-Wing over a calm stretch, under a gate that keeps it there.
 //   7. the tall shaft: eleven tiles on one Echo, past two windows, then a few steps to the flag. The lower
 //      window holds the third coin.
 //
-// Why step 5 has the two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
+// Why steps 4 and 5 have the two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
 // beats a walker with two jumps by about as much, so no width of a plain gap lets a walker over on the fan
 // and keeps a sprinter without it out. A height does: the far wind starts higher than a jump can leave an
 // Echo (six tiles), and the far bank stands higher than a jump from the first Echo reaches. One way round is known: climb
@@ -32,10 +34,13 @@ export const GROUND = 36
 /** Step 3's two ledges. */
 export const LEFT_LEDGE = GROUND - 7
 export const RIGHT_LEDGE = GROUND - 16
-/** Steps 4 and 5: the fan's ground, the row its air crosses the gap in, and the far bank. */
+/** Step 5: the ledge, the lower row of the fan's air over the gap, and the far bank. */
 export const FAN_GROUND = 30
 export const FAN_ROW = FAN_GROUND - 7
 export const FAR_BANK = FAN_GROUND - 13
+/** Step 4: the lower row of the hall's fan, and the bank at its far side. */
+export const HALL_AIR = GROUND - 7
+export const HALL_BANK = GROUND - 13
 /** Step 7: the foot of the tall shaft and its top. */
 export const SHAFT_FOOT = 21
 export const SHAFT_TOP = SHAFT_FOOT - 11
@@ -78,13 +83,21 @@ function buildRows(): readonly string[] {
   put('c', 45, RIGHT_LEDGE - 7)
   put('C', 27, GROUND - 1)
 
-  // Down again, three steps.
-  fill(55, 58, 23, ROWS - 1)
-  fill(59, 62, 26, ROWS - 1)
-  fill(63, 97, FAN_GROUND, ROWS - 1)
+  // Down again, three steps, to the hall.
+  fill(55, 57, RIGHT_LEDGE + 4, ROWS - 1)
+  fill(58, 60, RIGHT_LEDGE + 8, ROWS - 1)
+  fill(61, 63, RIGHT_LEDGE + 12, ROWS - 1)
+  fill(64, 81, GROUND, ROWS - 1)
+  // The hall is entered under a wall, so nobody jumps in at the height of its bank.
+  fill(65, 66, 0, GROUND - 6)
 
-  // Step 4: a fan over solid ground.
-  fill(70, 82, FAN_GROUND - 5, FAN_GROUND - 1, 'E')
+  // Step 4: up, across with the fan and up again, over solid ground.
+  fill(75, 77, HALL_AIR + 1, GROUND - 1, '^')
+  fill(67, 79, HALL_AIR - 1, HALL_AIR, 'E')
+  fill(80, 81, HALL_BANK - 2, HALL_AIR, '^')
+  fill(82, 85, HALL_BANK, ROWS - 1)
+  fill(86, 87, HALL_BANK + 4, ROWS - 1)
+  fill(88, 97, FAN_GROUND, ROWS - 1)
 
   // Step 5: up to the fan's air, across the gap with it, and up again on the far side.
   put('C', 90, FAN_GROUND - 1)

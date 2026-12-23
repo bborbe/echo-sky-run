@@ -10,7 +10,7 @@ import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
-import { FAN_ROW, FAR_BANK, GROUND, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
+import { FAN_ROW, FAR_BANK, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -156,25 +156,38 @@ export function lift(p: Pilot, { col, hold, echoAt, offRow, toCol, hop }: Lift):
   p.stepTo(toCol)
 }
 
-/** The frame of the fan's cycle at which he jumps in step 5: the air has almost stopped blowing at him. */
-export const GAP_CALL = 220
-export interface Gap {
+/** A ride on the fan: up beside the start, across with the fan, up again and off. */
+export interface Crossing {
+  /** The first updraft's right half, where he jumps. */
+  readonly col: number
+  /** The lower row of the fan's air. */
+  readonly air: number
+  /** The far bank, and where he comes to stand on it. */
+  readonly bank: number
+  readonly toCol: number
+}
+export const HALL: Crossing = { col: 76.6, air: HALL_AIR, bank: HALL_BANK, toCol: 83.5 }
+export const GAP: Crossing = { col: 96.6, air: FAN_ROW, bank: FAR_BANK, toCol: 103.5 }
+
+/** The frame of the fan's cycle at which he jumps: the air has almost stopped blowing at him. */
+export const FAN_CALL = 220
+export interface Crossed {
   readonly call?: number
   readonly echoAt?: number
-  /** The row at which he leaves the Echo on the far side, and whether with a jump. */
-  readonly offRow?: number
+  /** Off the rising Echo with a jump, before it is up. */
   readonly hop?: boolean
 }
 
-/** Step 5: wait for the fan, up beside the ledge, across with the fan, up again and off. */
-export function crossGap(p: Pilot, { call = GAP_CALL, echoAt = 28, offRow = FAR_BANK, hop = false }: Gap = {}): void {
-  p.walkTo(96.6)
+/** Wait for the fan, then ride it across. */
+export function cross(p: Pilot, { col, air, bank, toCol }: Crossing, { call = FAN_CALL, echoAt = 28, hop = false }: Crossed = {}): void {
+  p.walkTo(col)
   p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
-  p.jump(96.6, { hold: 30, echoAt })
+  p.jump(col, { hold: 30, echoAt })
   // Once the second wind has them he leans on the far wall, and walks off at its top.
-  p.until('the far side', () => p.feet <= offRow * TILE, () => ({ right: p.feet < (FAN_ROW - 1) * TILE }), 240)
-  if (hop) p.jump(103.5, { hold: 30 })
-  p.stepTo(103.5)
+  const offRow = hop ? bank + 2 : bank
+  p.until('the far side', () => p.feet <= offRow * TILE, () => ({ right: p.feet < (air - 1) * TILE }), 240)
+  if (hop) p.jump(toCol, { hold: 30 })
+  p.stepTo(toCol)
 }
 
 /** Watch until the way ahead is clear, then go: `go` is first tried on a copy, and it must cost neither a hit nor a life. */
@@ -255,8 +268,11 @@ export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
     p.jump(col, { hold: 30 })
     p.stepTo(toCol)
   } else if (inTower) lift(p, { ...LIFTS.upper, hop })
-  if (ahead(88)) p.pass(88)
-  if (ahead(98)) crossGap(p, { hop, offRow: hop ? FAR_BANK + 2 : FAR_BANK })
+  if (ahead(82)) {
+    if (ahead(68)) p.pass(68)
+    cross(p, HALL, { hop })
+  }
+  if (ahead(98)) cross(p, GAP, { hop })
   if (ahead(122)) pastWing(p)
   if (ahead(134) && coins) {
     lift(p, { ...LIFTS.shaft, offRow: SHAFT_FOOT - 6.5, toCol: 128.2 })
