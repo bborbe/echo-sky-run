@@ -11,6 +11,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
+
+## v0.40.1
+
 - feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
 - feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
 - fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
@@ -22,6 +25,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
+
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.
 - feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
 
