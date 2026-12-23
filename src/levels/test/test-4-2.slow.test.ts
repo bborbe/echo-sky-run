@@ -22,7 +22,8 @@ const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed'>, steps = STEPS): boolean
   [false, true].some((tall) => [1, 2].some((seed) => hunt({ ...h, tall, seed, steps }) !== null))
 
 const POOL_ROOM = { from: [59, DECK], cols: [57, 78] } as const
-const LAST_ROOM = { from: [142, STREAM], cols: [BRINK.far + 2, 164] } as const
+/** From the ledge behind the pit, the highest place he can set out from. */
+const LAST_ROOM = { from: [BRINK.far + 0.2, LEDGE], cols: [BRINK.far, 164] } as const
 
 describe('4-2 cannot be cheated', () => {
   it.each([['step 4', POOL_ROOM, 0], ['step 7', LAST_ROOM, 1]] as const)('%s: no switch on foot or by swimming, no gate without an Echo', (_, room, n) => {
@@ -50,7 +51,8 @@ describe('4-2 cannot be cheated', () => {
 
   it('step 6: not without an Echo', () => {
     const room = { from: [122, STREAM], cols: [116, 143], goal: standsBy(BRINK.far, LEDGE) } as const
-    expect(found({ ...room, echoes: 0 })).toBe(false)
+    // The bank to the ledge at a full sprint, with the fan at every point of its clock.
+    expect(found({ ...room, echoes: 0 }, 4 * STEPS)).toBe(false)
     expect(found(room)).toBe(true)
   })
 

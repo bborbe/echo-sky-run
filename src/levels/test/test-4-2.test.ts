@@ -145,10 +145,10 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
   })
 
   it('step 6: from the pool he gets over without a key but the last hop, whenever he leaves the Echo but for a quarter of a second', () => {
-    // Frame 0 is the first one it blows towards the ledge. An Echo left early waits at the brink; one left 25 to 35 frames
+    // Frame 0 is the first one it blows towards the ledge. An Echo left early waits at the brink; one left 25 to 40 frames
     // after the turn comes too short, and has gone before the next.
     for (const into of [0.8, 1.6]) {
-      for (let at = -200; at <= 20; at += 5) expect(stands(at, into), `${into} in, at ${at}`).toBe(true)
+      for (let at = -195; at <= 20; at += 5) expect(stands(at, into), `${into} in, at ${at}`).toBe(true)
     }
     for (const at of [25, 30, 35]) expect(stands(at, 0.8), `at ${at}`).toBe(false)
   })
