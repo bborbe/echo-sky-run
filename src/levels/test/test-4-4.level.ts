@@ -18,7 +18,7 @@ export const RIM = 14
 export const SHAFT = { from: 13, end: 18, saw: 31, sawEnd: 16 } as const
 export const BELT = { from: 29, end: 35, door: 37, first: 25 } as const
 export const YARD = { from: 38, end: 63, in: 43, out: 61 } as const
-export const PIT = { from: 71, end: 80 } as const
+export const PIT = { from: 72, end: 80 } as const
 export const TUBE = { from: 86, end: 88 } as const
 export const STREAM = { from: 90, end: 100, eel: 95 } as const
 export const GATE = 89
@@ -81,8 +81,8 @@ function buildRows(): readonly string[] {
   put('C', 65, FLOOR - 1)
   fill(PIT.from, PIT.end, FLOOR - 3, ROWS - 1, '.')
   fill(PIT.from, PIT.end, FLOOR - 3, FLOOR + 4, 'E')
-  room(PIT.end - 7, PIT.end - 4, FLOOR - 6, FLOOR - 3)
-  put('c', PIT.end - 5, FLOOR - 5)
+  room(PIT.end - 6, PIT.end - 3, FLOOR - 6, FLOOR - 3)
+  put('c', PIT.end - 4, FLOOR - 5)
   room(PIT.end, STREAM.end, FLOOR - 3, FLOOR)
   put('W', PIT.end, FLOOR - 1)
 

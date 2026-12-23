@@ -163,7 +163,7 @@ export interface Rise {
   /** Off into the pocket for the coin, and up on a second Echo. */
   readonly coin?: boolean
 }
-export function shaft(p: Pilot, { call = 84, echoAt = 20, at = 16.1, lean = 20, coin = false }: Rise = {}): void {
+export function shaft(p: Pilot, { call = 84, echoAt = 20, at = 16.1, lean = 28, coin = false }: Rise = {}): void {
   p.walkTo(at)
   clock(p, 'the saw', SAW_PERIOD_F, call)
   p.jump(at, { hold: 30, echoAt })
@@ -224,7 +224,7 @@ export function yardGo(q: Pilot, decoy: boolean): void {
 }
 
 /** Step 4: out on the fan, and through the door at its far end. */
-export function fan(p: Pilot, { call = 210, echoAt = 21, hold = 14, off = 85, coin = false, under = 5.6 }: { call?: number; echoAt?: number; hold?: number; off?: number; coin?: boolean; under?: number } = {}): void {
+export function fan(p: Pilot, { call = 210, echoAt = 21, hold = 14, off = 85, coin = false, under = 5.2 }: { call?: number; echoAt?: number; hold?: number; off?: number; coin?: boolean; under?: number } = {}): void {
   p.walkTo(PIT.from - 1.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
   p.pass(PIT.from - 0.6)
@@ -239,7 +239,8 @@ export function fan(p: Pilot, { call = 210, echoAt = 21, hold = 14, off = 85, co
     if (relicCoins.collected === before) throw new Error('fan: he missed the coin')
   }
   p.until('the end of the ride', () => p.sim.frames % FAN_PERIOD_F >= off && p.sim.frames % FAN_PERIOD_F < 120, () => p.steer(p.echoCol + 1.2), 240)
-  p.jump(PIT.end + 1.5, { hold: 20 })
+  // Close under the roof a jump ends on the Echo again, a step further on.
+  for (let n = 0; n < 4 && !p.onSolid; n++) p.jump(PIT.end + 1.5)
   if (!p.onSolid || p.col < PIT.end) throw new Error('fan: not through the door')
   p.echoDone()
 }
