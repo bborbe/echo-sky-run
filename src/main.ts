@@ -8,7 +8,7 @@ import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.t
 import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { musicTrackFor, type MusicTrack } from './audio/score.ts'
+import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
@@ -652,6 +652,8 @@ function trackOfLevel(id: string): MusicTrack {
 /** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
+  // The last round's track is rendered ahead, so that the change falls on the burst and not into silence.
+  audio.requestTrack(roundTrack(trackOfLevel(currentLevel), 2))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
@@ -735,6 +737,7 @@ function advance(input: SimInput): void {
       if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
       sim.boss.entranceStep?.(skip)
       const after = sim.boss.status()
+      if (after.entrance === true && after.cue) audio.play(after.cue)
       if (fists && !skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
         juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
       }
@@ -750,6 +753,7 @@ function advance(input: SimInput): void {
     const fallFrame = fall.endingFrame ?? -1
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
+      if (fall.cue) audio.play(fall.cue)
       if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
       juice.tick()
       return
@@ -1595,9 +1599,9 @@ function frame(now: number): void {
 
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screen carries its own track; every other screen keeps the
-  // level's own music, and only a new run rewinds it.
+  // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : trackOfLevel(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : roundTrack(trackOfLevel(currentLevel), sim.boss?.status().phase))
   // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
   // frames stop at the comparison.
   if (screen === 'tiles' && selected !== askedRow) {

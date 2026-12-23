@@ -2,6 +2,7 @@
 // `ferry.ts`, the field that joins them to the level `ferry-field.ts`, the pictures `src/render/art/ferry.ts`,
 // and what only moves for show (blinks, puffs, foam) `src/render/ferry-draw.ts`.
 
+import type { SoundEvent } from '../audio/recipes.ts'
 import type { BoxOut } from '../game/props.ts'
 import type { BossSprite } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
@@ -16,6 +17,7 @@ import {
   FERRY_BOILER_PX,
   FERRY_BOILER_W,
   FERRY_COUGH_PX,
+  FERRY_CRATE_FALL_F,
   FERRY_CRATE_H,
   FERRY_CRATE_UP_PX,
   FERRY_CRATE_WARN_F,
@@ -115,7 +117,7 @@ export const FERRY_ENTRANCE_F = 96
 const FERRY_PAN_F = 64
 /** The whistle comes up from behind his cap, and blows. */
 const WHISTLE_UP_F = 6
-const TOOT_F = 16
+export const FERRY_TOOT_F = 16
 const TOOT_END_F = 48
 const WHISTLE_PX = 26
 /** After a skip the view is back at Pip in this many frames, while he may already run. */
@@ -131,7 +133,8 @@ export const FERRY_ENDING_F = 108
 export const FERRY_AGROUND_F = 46
 const DRIFT_PX = 26
 const CAP_DROP_F = 8
-const FLAG_F = 62
+export const FERRY_CAP_DOWN_F = FERRY_AGROUND_F + CAP_DROP_F
+export const FERRY_FLAG_F = 62
 const FLAG_UP_F = 14
 const FLAG_PX = 30
 /** The bank he runs onto: its left end from her stern, once he lies on it, and how long it takes to show. */
@@ -201,6 +204,28 @@ export function stepFerryEntrance(show: FerryShow, skip: boolean): void {
     return
   }
   show.pan = 1 - smooth((show.entranceF - FERRY_PAN_F) / (FERRY_ENTRANCE_F - FERRY_PAN_F))
+}
+
+/** The frame of a crate's attack on which it stands on the deck. */
+export const FERRY_CRATE_LANDS_F = FERRY_CRATE_WARN_F + FERRY_CRATE_FALL_F - 1
+
+/**
+ * The sound this frame begins with, or null. Each hangs on one frame of the fight, the entrance or the ending;
+ * `castsOff` is the frame on which she leaves her last berth.
+ */
+export function ferryCue(s: FerryState, show: FerryShow, castsOff: boolean): SoundEvent | null {
+  if (show.entranceF >= 0) return show.entranceF === FERRY_TOOT_F ? 'ferry-toot' : null
+  if (show.endingF >= 0) {
+    if (show.endingF === FERRY_AGROUND_F) return 'ferry-aground'
+    if (show.endingF === FERRY_CAP_DOWN_F) return 'ferry-cap'
+    return show.endingF === FERRY_FLAG_F ? 'ferry-flag' : null
+  }
+  if (ferryDefeated(s)) return 'ferry-beaten'
+  if (s.flightF === 0) return 'ferry-burst'
+  const attack = ferryAttack(s)
+  if (attack === 'crate') return s.attackF === 0 ? 'ferry-crate-warn' : s.attackF === FERRY_CRATE_LANDS_F ? 'ferry-crate-crash' : null
+  if (attack === 'barrel') return s.attackF === 0 ? 'ferry-barrel-warn' : s.attackF === FERRY_BARREL_WARN_F ? 'ferry-barrel-roll' : null
+  return castsOff ? 'ferry-cast-off' : null
 }
 
 /** Where the view looks while `pan` is over 0. */
@@ -295,7 +320,7 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
 
   // The mood of the fight; in the entrance he blows his whistle, and at the end he is hit until he strands.
   const f = show.entranceF
-  const toots = f >= TOOT_F && f < TOOT_END_F
+  const toots = f >= FERRY_TOOT_F && f < TOOT_END_F
   const mood = toots ? 'strain' : ending >= 0 && ending < FERRY_AGROUND_F ? 'hit' : ferryMood(s)
   const houseX = s.x + FERRY_HOUSE_PX
   const houseY = FERRY_DECK_Y - FERRY_HOUSE_H
@@ -304,8 +329,8 @@ export function writeFerry(s: FerryState, show: FerryShow, passing: boolean, sai
     const up = Math.min(1, (f - WHISTLE_UP_F) / 6, (TOOT_END_F + 8 - f) / 6)
     put('ferry-whistle', houseX + 17, houseY + 4 - Math.round(WHISTLE_PX * up), 14, 30)
   }
-  if (toots) put('ferry-toot', houseX + 24, houseY + 4 - WHISTLE_PX, 0, 0, f - TOOT_F)
-  if (ending >= FLAG_F) put('ferry-surrender', houseX + 28, houseY + 8 - Math.round(FLAG_PX * smooth((ending - FLAG_F) / FLAG_UP_F)), 26, 36)
+  if (toots) put('ferry-toot', houseX + 24, houseY + 4 - WHISTLE_PX, 0, 0, f - FERRY_TOOT_F)
+  if (ending >= FERRY_FLAG_F) put('ferry-surrender', houseX + 28, houseY + 8 - Math.round(FLAG_PX * smooth((ending - FERRY_FLAG_F) / FLAG_UP_F)), 26, 36)
   put('ferry-house', houseX, houseY, FERRY_HOUSE_W, FERRY_HOUSE_H, FERRY_MOOD_FRAME[mood])
   const burstF = ending >= 0 ? ending : s.flightF
   const hop = burstF >= 0 && burstF < CAP_HOP_F ? burstF / CAP_HOP_F : 0

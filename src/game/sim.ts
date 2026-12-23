@@ -111,6 +111,7 @@ import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, typ
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
+import type { SoundEvent } from '../audio/recipes.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -393,6 +394,11 @@ export interface BossStatus {
   readonly dusk?: number
   /** An x in level px that the view keeps in the picture to Pip's right this frame: the end of the boss's face. */
   readonly viewRight?: number
+  /**
+   * The sound this very frame begins with, for a boss that names its own (the ferry): null on a frame without
+   * one. Absent, the sound watcher reads the FISTS stages instead.
+   */
+  readonly cue?: SoundEvent | null
   /** An entrance far from Pip: the x the view is centred on, and how far it is over there, 0 (at Pip) to 1. */
   readonly viewAt?: number
   readonly viewShare?: number

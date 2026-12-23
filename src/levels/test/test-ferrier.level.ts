@@ -142,7 +142,7 @@ export const LEVEL_META = {
   echoByRunKey: true,
   cargo: CARGO,
   artKit: ART_KIT,
-  music: 'world-2',
+  music: 'ferrier',
   boss: true,
   bossId: 'ferry',
 } as const

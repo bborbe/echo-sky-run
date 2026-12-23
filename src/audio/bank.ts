@@ -13,6 +13,7 @@ import {
   renderWorld2Music,
   type MusicTrack,
 } from './score.ts'
+import { renderFerrierChaseMusic, renderFerrierMusic } from './ferrier-score.ts'
 import { renderSound } from './synth.ts'
 
 export const EFFECT_SAMPLE_RATE = 32000
@@ -43,6 +44,8 @@ export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>>
   'world-2': () => renderWorld2Music(),
   'heavy-lifting': () => renderHeavyLiftingMusic(),
   'world-3': () => renderPrismMusic(),
+  ferrier: () => renderFerrierMusic(),
+  'ferrier-chase': () => renderFerrierChaseMusic(),
 }
 
 export function isExtraTrack(track: MusicTrack): track is ExtraMusicTrack {

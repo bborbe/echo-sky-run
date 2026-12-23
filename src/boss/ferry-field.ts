@@ -35,6 +35,7 @@ import {
 import {
   FERRY_FACE_END_PX,
   createFerryShow,
+  ferryCue,
   ferryDrift,
   ferryEndingPip,
   ferryViewAt,
@@ -73,6 +74,9 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
   let feetBefore = Number.NaN
   let pipX = 0
   let reducedMotion = false
+  /** How far out of her berth she was before the latest step, unknown before the first; and whether it cast her off. */
+  let sailedBefore = Number.NaN
+  let castsOff = false
   const pip = { x: 0, feet: 0, cheers: false }
   let ferry: Cargo | null = null
   const carry: { x: number; feet: number } = { x: 0, feet: 0 }
@@ -115,6 +119,8 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         state.x = ferry.x
         state.dx = ferry.x - ferry.prevX
         state.mooredF = ferry.passing ? 0 : state.mooredF + 1
+        castsOff = !ferry.passing && ferry.sailed > 0 && sailedBefore === 0
+        sailedBefore = ferry.sailed
       }
       advanceFerry(state)
       stepFerryShow(state, show)
@@ -213,6 +219,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         clonks: state.clonks,
         lastBump: state.lastBump,
         ownHitSound: true,
+        cue: ferryCue(state, show, castsOff),
         cueX: state.x + (phase === 'live' ? FERRY_CRATE_PX + FERRY_CRATE_W / 2 : FERRY_LAMP_PX),
         cueY: phase === 'live' ? FERRY_DECK_Y : FERRY_DECK_Y - FERRY_BOILER_H,
       }
