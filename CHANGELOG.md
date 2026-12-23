@@ -16,6 +16,16 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: World 3 is in the level list: `WORLD3_PATH` / `WORLD3_AREA` (3-1 to 3-4) join `MAP_AREAS` in `map.ts`, though `?map=1` still draws World 1 only, as it does for World 2. 3-1 opens when the Clockwork Baron is beaten or skipped, alongside 2-1, on new clears and on old saves through `openEarnedWorlds`; `openedBy` now returns every level a clear opens. A world whose path still has unbuilt levels has no last level yet, so clearing 3-2 shows the normal results screen, not the ending; once 3-4 ships with no boss it becomes World 3's last level and takes the ending.
 
+- feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
+- feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
+- fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
+
+## v0.40.0
+
+- fix: the static no-Echo proofs (climb seal and door seal) now refuse the cases where the real sim reaches the target: a door reaching above the map that Pip jumps over; Pip growing or a piston lifting him into a shut door from under it, and growing down into it from over it; a flag claimed a frame under the bottom row; a second jump from a one-way top (one tile more climb); a switch within a belt, wind, fan, windmill-tread, corner-slip or Super-jump reach of its door; and no proof on a map with two pistons within 2 columns and 7 rows. A second jump off a windmill tread or a piston head is a known gap and stays uncovered.
+
+- test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.

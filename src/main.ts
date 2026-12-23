@@ -47,6 +47,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -250,8 +251,9 @@ if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
   storeSave(bootStorage, save)
 }
-// A player who beat the Baron before he opened World 2 finds it open.
-const earned = openEarnedWorlds(save)
+// A player who beat the Baron before he opened World 2 finds it open, and a level added behind one they
+// had already finished is open too.
+const earned = openBehindFinished(openEarnedWorlds(save))
 if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)

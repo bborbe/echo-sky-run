@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { fanDirection, fanTravel } from '../game/forces.ts'
+import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -544,42 +544,79 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   }
 }
 
+/** A lane of air holds one streak every two tiles. */
+const AIR_PERIOD = 2 * TILE
+/** The two lanes of a cell, across the way the air goes. */
+const AIR_LANES = [4, 11] as const
 /**
- * An updraft: plain streaks rising through the cell, one pixel a frame, so the air visibly moves up.
- * No art kit — just the air's motion.
+ * One streak from its tip backwards: how far behind the tip a piece starts and ends, how far it reaches to
+ * each side, and how strong it is. An arrow head, a short body and a tail that fades.
  */
-const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+const AIR_STREAK = [
+  [0, 1, 0, 1],
+  [1, 2, 1, 1],
+  [2, 3, 2, 1],
+  [3, 6, 0, 1],
+  [6, 9, 0, 0.6],
+  [9, 13, 0, 0.3],
+] as const
+
+/**
+ * The piece of one lane's streak that lies in this cell. `tip` is where its tip is along the air's way, in
+ * world px, and `dir` which way it points. Each cell draws only its own share, so a streak runs on over the
+ * cells of a field without a jump and never sticks out of it. Pale air alone is lost against the pale sky:
+ * a dark line runs along each streak, and the two together read on any ground.
+ */
+function drawAirStreak(ctx: CanvasRenderingContext2D, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, palette: Palette): void {
   const top = cell.floor - TILE
-  const col = Math.floor(cell.x / TILE)
-  ctx.globalAlpha = 0.55
-  ctx.fillStyle = palette.cream
-  for (let i = 0; i < 3; i++) {
-    const x = cell.x + 3 + i * 5
-    const base = (i * 5 + col * 3) % TILE
-    const y = top + ((((base - state.frames) % TILE) + TILE) % TILE)
-    ctx.fillRect(x, y, 1, 4)
+  const start = upright ? top : cell.x
+  const across = (upright ? cell.x : top) + lane
+  const at = (((tip - start) % AIR_PERIOD) + AIR_PERIOD) % AIR_PERIOD
+  for (let ink = 0; ink < 2; ink++) {
+    ctx.fillStyle = ink === 0 ? palette.steelDeep : palette.cream
+    for (const [from, to, side, alpha] of AIR_STREAK) {
+      ctx.globalAlpha = strength * alpha * (ink === 0 ? 0.7 : 1)
+      for (let lap = -AIR_PERIOD; lap <= AIR_PERIOD; lap += AIR_PERIOD) {
+        const low = Math.max(0, at + lap + (dir > 0 ? 1 - to : from))
+        const high = Math.min(TILE, at + lap + (dir > 0 ? 1 - from : to))
+        if (high <= low) continue
+        // The dark line lies one px beside the pale streak.
+        const v = across - side + (ink === 0 ? 1 : 0)
+        if (upright) ctx.fillRect(v, start + low, 2 * side + 1, high - low)
+        else ctx.fillRect(start + low, v, high - low, 2 * side + 1)
+      }
+    }
   }
   ctx.globalAlpha = 1
 }
 
+/** An updraft: streaks that rise one pixel a frame, as fast as the Echo they carry. */
+const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const col = Math.floor(cell.x / TILE)
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames, -1, 0.9, palette)
+  }
+}
+
+/** For so many frames before a fan blows again its hanging streaks already point the new way. */
+const FAN_TURN_F = 15
+
 /**
- * A fan: horizontal streaks that travel with the air (`fanTravel`) and hang still in the fan's still
- * time, dimmed there so the pause reads as a pause. `E` starts to the right, `e` to the left.
+ * A fan: streaks that travel with the air (`fanTravel`) and point where it goes. In the fan's still time they
+ * hang, dimmed, and in the last part of it they have turned round and brighten: that is the way it blows next.
  */
 function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
-  const blowing = fanDirection(state.frames, dir) !== 0
-  const travel = fanTravel(state.frames, dir)
-  ctx.globalAlpha = blowing ? 0.55 : 0.3
-  ctx.fillStyle = palette.cream
-  for (let i = 0; i < 2; i++) {
-    const row = cell.floor - TILE + 4 + i * 6
-    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
-    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
-    const base = i * 7
-    const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
-    ctx.fillRect(x, row, 6, 1)
+  const half = FAN_BLOW_F + FAN_STILL_F
+  const t = ((state.frames % half) + half) % half
+  const turning = t >= half - FAN_TURN_F
+  const way = fanDirection(turning ? state.frames - t + half : state.frames - t, dir) as 1 | -1
+  const strength = t < FAN_BLOW_F ? 0.9 : turning ? 0.65 : 0.4
+  // The phase belongs to the world and the row, not to the cell. A streak turns round about its middle.
+  const row = Math.floor(cell.floor / TILE)
+  const travel = fanTravel(state.frames, dir) + way * 6
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, way, strength, palette)
   }
-  ctx.globalAlpha = 1
 }
 
 const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
