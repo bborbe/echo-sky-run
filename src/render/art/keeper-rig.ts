@@ -476,11 +476,9 @@ function head(s: Sheet, p: KeeperPose, crowned: boolean, helmed: boolean): void 
 }
 
 /** The dome in the collar of his back plate, and the four basalt claws that hold it there. */
-function dome(s: Sheet, look: KeeperDomeLook, collar: boolean, lamps: number, cover: number): void {
+function dome(s: Sheet, look: KeeperDomeLook, collar: boolean, lamps: number): void {
   if (look !== 'gone') {
     s.stamp(look === 'lit' ? KEEPER_DOME_LIT : look === 'shut' ? KEEPER_SHUTTER : look === 'cracked' ? KEEPER_DOME_CRACKED : KEEPER_DOME_DARK, -4, 35)
-    // The shutter on its way back into his shell.
-    if (look === 'lit' && cover > 0) s.stamp(KEEPER_SHUTTER.map((row) => row.slice(0, Math.round(36 * cover))), -4, 35)
     s.done(false)
   }
   if (!collar) return
@@ -589,9 +587,9 @@ const sheet = new Sheet()
 /**
  * Him in pose `p`, as ink indices on a `KEEPER_RIG_W` x `KEEPER_RIG_H` sheet that is written over by the next call.
  * `sink` is how far he is in the floor; `shed` how many pieces of the armour are off; `lamps` how many of the shutter's
- * four are lit, -1 without a shutter; `cover` how much of a lit dome the opening shutter still hides.
+ * four are lit, -1 without a shutter.
  */
-export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0, shed = 0, lamps = -1, cover = 0): Uint8Array {
+export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0, shed = 0, lamps = -1): Uint8Array {
   const s = sheet
   s.clear()
   s.straight()
@@ -603,7 +601,7 @@ export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0,
   foot(s, 40 + p.f2, p.u2, false)
   torso(s, p, shed)
   foot(s, 12 + p.f1, p.u1, true)
-  dome(s, domeLook, shed < 5, lamps, cover)
+  dome(s, domeLook, shed < 5, lamps)
   if (shed < 4) head(s, p, shed < 2, true)
   if (shed < 7) arm(s, 38 + l * 0.8, 50 + d * 0.8, p.ax, p.ay, true)
   if (shed < 1) shoulder(s, 38 + l * 0.8, 49 + d * 0.8)

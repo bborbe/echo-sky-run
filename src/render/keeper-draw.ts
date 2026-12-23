@@ -45,9 +45,9 @@ const SWEEP_PX = 72
 const ROSE_PX = 34
 /** The cave's roof: chains and lamps hang from here. */
 const ROOF_Y = KEEPER_WALL_TOP_Y
-/** Frames a wall takes to come down in splinters, the shutter to roll back, and the dust of a blow to settle. */
+/** Frames a wall takes to come down in splinters, the light to break out of an opened shutter, and the dust of a blow to settle. */
 const FALL_F = 26
-const OPEN_F = 7
+const OPEN_F = 20
 const DUST_F = 22
 /** A chain's link, and how fast it runs through his paws: once hand over hand, as he hauls. */
 const LINK = 6
@@ -223,20 +223,22 @@ export class KeeperPainter {
     // On his way to the hammer he is under the floor when the blow falls.
     const dive = look.dive >= 0 && !still ? look.dive / KEEPER_HAMMER_DOWN_F : 0
     if (gone < KEEPER_SINK_F && !target) {
-      this.put(ctx, this.left.x, this.left.dir, 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0, -1, 0)
+      this.put(ctx, this.left.x, this.left.dir, 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0, -1)
       this.earth(ctx, this.left.x + KEEPER_BODY_W / 2, gone)
     }
     const up = target ? 0 : gone < KEEPER_RISE_F ? DEEP * (1 - gone / KEEPER_RISE_F) ** 1.8 : DEEP * dive
-    if (target) this.light(ctx, x, clock, still, 1)
+    if (target) {
+      this.light(ctx, x, clock, still, 1)
+      this.burst(ctx, x, clock - this.fell.openAt)
+    }
     if (look.phase === 'hammer-up' || (look.phase === 'interlude' && look.hammer && look.t < 150)) {
       // The chain he hauls on comes down out of the roof beside him.
       const at = this.dir > 0 ? x + KEEPER_CHAIN_X : x + KEEPER_BODY_W - KEEPER_CHAIN_X
       this.chain(ctx, at, ROOF_Y, KEEPER_FLOOR_Y - 8, -look.hammerY)
     }
     if (look.phase === 'stuck') this.haft(ctx, look)
-    const cover = clock - this.fell.openAt < OPEN_F ? 1 - (clock - this.fell.openAt) / OPEN_F : 0
     if (look.ending >= 0) this.end(ctx, x, look.ending)
-    else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps, cover)
+    else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps)
     if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
     if (dive > 0) {
       this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
@@ -264,7 +266,7 @@ export class KeeperPainter {
       ctx.drawImage(this.beam, mid - BEAM_PX, ROOF_Y, 2 * BEAM_PX, KEEPER_DOME_Y + 6 - ROOF_Y)
       ctx.globalAlpha = 1
     }
-    this.put(ctx, x, this.dir, shed >= 5 ? 'gone' : 'cracked', 70 * gone, shed, -1, 0)
+    this.put(ctx, x, this.dir, shed >= 5 ? 'gone' : 'cracked', 70 * gone, shed, -1)
     if (shed < 4) return
     // Out of the great head's place he looks down, then jumps.
     const seat = KEEPER_BODY_TOP_Y + 18
@@ -311,9 +313,9 @@ export class KeeperPainter {
     ctx.globalAlpha = 1
   }
 
-  private put(ctx: Ctx, bodyX: number, dir: -1 | 1, dome: KeeperDomeLook, sink: number, shed: number, lamps: number, cover: number): void {
+  private put(ctx: Ctx, bodyX: number, dir: -1 | 1, dome: KeeperDomeLook, sink: number, shed: number, lamps: number): void {
     const s = (this.sheet ??= this.makeSheet())
-    const px = drawKeeperRig(this.pose, dome, sink, shed, lamps, cover)
+    const px = drawKeeperRig(this.pose, dome, sink, shed, lamps)
     const { data } = s
     for (let y = 0; y < KEEPER_RIG_H; y++) {
       const row = y * KEEPER_RIG_W
@@ -433,6 +435,24 @@ export class KeeperPainter {
     ctx.globalAlpha = much * (0.8 + (still ? 0 : 0.12 * Math.sin(clock / 28)))
     const mid = this.dir > 0 ? x + 14 : x + KEEPER_BODY_W - 14
     ctx.drawImage(halo, mid - GLOW_R, KEEPER_BODY_TOP_Y + 43 - GLOW_R)
+    ctx.globalAlpha = 1
+  }
+
+  /** The shutter is open, all of it at once, and what it held in breaks out: seven rays, once. */
+  private burst(ctx: Ctx, x: number, f: number): void {
+    if (f < 0 || f >= OPEN_F) return
+    const mid = this.dir > 0 ? x + KEEPER_DOME_BACK_PX : x + KEEPER_BODY_W - KEEPER_DOME_BACK_PX
+    const t = f / OPEN_F
+    ctx.globalAlpha = 1 - t * t
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * (0.08 + (0.84 * i) / 6)
+      const from = 17 + 16 * t
+      const long = 5 + 12 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5)
+      for (let r = from; r < from + long; r += 1.5) {
+        const wide = i % 2 === 0 ? 3 : 2
+        this.fill(ctx, r < from + long * 0.6 ? this.palette.brassLight : PRISM_PAINT.amber, mid + Math.cos(a) * r * 1.25 - wide / 2, KEEPER_DOME_Y + 10 - Math.sin(a) * r - wide / 2, wide, wide)
+      }
+    }
     ctx.globalAlpha = 1
   }
 

@@ -21,9 +21,9 @@ import { createServer } from 'node:net'
 import { chromium } from 'playwright'
 import { KeeperPlayer } from '../src/boss/keeper-player.ts'
 
-// `KEEPER_SHOTS` names another folder. With it every tenth frame of the run is kept as well, in `all/`, to choose from.
+// `KEEPER_SHOTS` names another folder. With it every tenth frame of the run (or `KEEPER_EVERY`) is kept as well, in `all/`.
 const OUT_DIR = process.env.KEEPER_SHOTS ?? '/tmp/world-3-keeper-shots'
-const EVERY = process.env.KEEPER_SHOTS === undefined ? 0 : 10
+const EVERY = process.env.KEEPER_SHOTS === undefined ? 0 : Number(process.env.KEEPER_EVERY ?? 10)
 const R2_DIR = `${OUT_DIR}/round2`
 const R3_DIR = `${OUT_DIR}/round3`
 mkdirSync(OUT_DIR, { recursive: true })
@@ -322,6 +322,11 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   if (r.shutterLeft >= 230 && r.state.echoes > 0 && r.lamps >= 4 && !shots.has('dial-rung')) {
     shots.add('dial-rung')
     await shot(R3_DIR, 'dial-rung')
+  }
+  // And a moment later: the light has broken out, the dome is simply open.
+  if (r.shutterLeft > 0 && r.shutterLeft <= 210 && !shots.has('shutter-open')) {
+    shots.add('shutter-open')
+    await shot(R3_DIR, 'shutter-open')
   }
   // Warped back behind the wall while the shutter is still open.
   if (r.shutterLeft > 0 && r.shutterLeft < 200 && r.state.echoes === 0 && r.phase === 'clock-watch' && !shots.has('behind-wall')) {

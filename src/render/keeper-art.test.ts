@@ -106,6 +106,8 @@ describe('the Prism Keeper himself', () => {
     }
     expect(gold('lit')).toBeGreaterThan(250)
     expect(gold('dark')).toBeLessThan(5)
+    // A shut dome is as dull as a dark one.
+    expect(gold('shut')).toBeLessThan(5)
     expect(gold('cracked')).toBeLessThan(5)
   })
 

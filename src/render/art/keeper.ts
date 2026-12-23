@@ -292,12 +292,21 @@ function glowMask(w: number): Mask {
 export const KEEPER_CORNER_GLOW: Mask = glowMask(48)
 export const KEEPER_CORNER_GLOW_WIDE: Mask = glowMask(96)
 
-/** The brass shutter over the dome: 36 x 16, slats like 3-2's door, rolled over the glass and shaped like it. */
+/**
+ * The shutter over the dome: 36 x 16, dull iron slats rolled over the glass and shaped like it, riveted down the
+ * middle. Nothing on it is gold or bright: gold on his back means "hit here".
+ */
 export const KEEPER_SHUTTER: Mask = outlined(
   KEEPER_DOME_DARK.map((row, y) =>
     row
       .split('')
-      .map((ch, x) => (ch === '.' ? ch : x === 17 || x === 18 ? 'B' : y % 4 === 1 ? 'y' : y % 4 === 0 ? 'B' : x > 24 ? 'B' : 'b'))
+      .map((ch, x) => {
+        if (ch === '.') return ch
+        if (x > 15 && x < 20) return x === 16 || x === 19 ? 'o' : y % 4 === 2 ? 's' : 'k'
+        if (y % 4 === 0) return 'o'
+        if (y % 4 === 1) return x > 26 ? 'N' : 'n'
+        return (x === 6 || x === 29) && y % 4 === 2 ? 's' : 'N'
+      })
       .join(''),
   ),
 )
