@@ -135,6 +135,9 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawDoorWires } from './door-wire.ts'
+import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
+import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -484,22 +487,15 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 
 /**
  * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ * at this frame, with a post at each end of the track. The other cells of the track draw nothing.
  */
-const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   const walls = state.walls
   if (walls === undefined) return
   for (const wall of walls) {
     if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
-    const x = Math.round(movingWallX(wall, state.frames))
-    ctx.fillStyle = palette?.outline ?? INK.outline
-    ctx.fillRect(x, wall.y, wall.w, wall.h)
-    ctx.fillStyle = palette?.earth ?? INK.earth
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
-    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
-    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
-    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+    drawWallPosts(ctx, wall)
+    drawCrystalWall(ctx, wall, Math.round(movingWallX(wall, state.frames)))
   }
 }
 
@@ -893,7 +889,7 @@ export interface BoardArt {
 }
 
 /** The board's own paint, from the kit it stands in. */
-interface BoardPaint {
+export interface BoardPaint {
   readonly post: string
   readonly postLit: string
   readonly face: string
@@ -1093,6 +1089,14 @@ export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number
     }
   }
   return false
+}
+
+/** The right edge of the last sign's board that stands at or left of `x` plus its own width. */
+function signBoardRight(map: TileMap, x: number, boardW: number): number {
+  for (let col = Math.min(map.cols - 1, Math.floor((x + boardW) / TILE)); col >= 0; col--) {
+    for (let row = 0; row < map.rows; row++) if (tileAt(map, col, row) === SIGN) return col * TILE + TILE / 2 + boardW / 2
+  }
+  return x
 }
 
 /**
@@ -1747,6 +1751,8 @@ export class WorldPainter {
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
+  /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
+  private readonly room: RoomArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1755,6 +1761,7 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
   /**
@@ -1794,9 +1801,12 @@ export class WorldPainter {
     const kitFrames = juice.reducedMotion ? 0 : state.frames
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    this.room?.look(camX, camY, viewW, VIEW_H)
+    this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
     this.drawLevel(ctx, state.map)
+    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
@@ -1830,7 +1840,10 @@ export class WorldPainter {
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
-    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
+    for (const enemy of state.enemies) {
+      this.drawEnemy(ctx, enemy, state)
+      this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
+    }
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     this.drawAims(ctx, state)
@@ -2968,6 +2981,7 @@ export class WorldPainter {
     // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
     const kit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const meadow = kit !== undefined
+    const slabs = only === undefined && this.room?.drawWalls(ctx, state, state.juice.reducedMotion) === true
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
@@ -2976,6 +2990,8 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === MOVING_WALL && slabs) continue
+        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, wave, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
@@ -2998,6 +3014,14 @@ export class WorldPainter {
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
+    }
+    if (only !== undefined || slabs || state.walls === undefined) return
+    // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
+    // still drawn.
+    for (const wall of state.walls) {
+      const col = wall.minX / TILE
+      if (col >= first && col <= last) continue
+      DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
   }
 
@@ -3057,6 +3081,11 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'warp') {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       drawWarpBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], this.palette)
+      return
+    }
+    if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
+      const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+      this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
@@ -3746,9 +3775,15 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
-    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
-    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
+    const board = this.kit?.name === 'prism-hollow' ? this.kit.board : undefined
+    const boardW = board === 'door' ? DOOR_BOARD_W : WARP_BOARD_W
+    // Right of the door board lie a doorway and a hole to keep clear as well, so there the box moves aside first.
+    if (board === 'door' && boxHitsSign(state.map, box, boardW)) {
+      box.x = Math.min(Math.max(box.x, signBoardRight(state.map, box.x, boardW) + 2), Math.round(camX + viewW - box.w - 2))
+    }
+    // The board is the lesson itself: a box over Pip's head would hide it, so the box drops under his feet
+    // instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)
