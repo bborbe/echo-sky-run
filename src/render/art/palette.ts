@@ -655,8 +655,8 @@ export const TEMPEST_PAINT = {
   drip: '#A8DCE0',
 
   // the spillway's water, and who lives in it
-  pool: '#23596B',
-  poolDeep: '#1A4356',
+  pool: '#2B6A8F',
+  poolDeep: '#21557A',
   foam: '#BFE4DB',
   eel: '#B4DC78',
   eelDark: '#6B9A50',

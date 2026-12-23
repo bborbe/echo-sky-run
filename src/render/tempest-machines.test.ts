@@ -156,14 +156,18 @@ describe('water', () => {
     const px = look(simOf(rows), frame, still)
     return Array.from({ length: TILE - 3 }, (_, j) => Array.from({ length: 160 }, (_, x) => x).filter((x) => px.at(x, 2 * TILE + 3 + j) === P.foam))
   }
-  /** The way the chevrons point: how much further along their middle row reaches than their outer ones. */
+  /** The way the foam leans: from the top of each curl, its back reaches further than its front. */
   const points = (rows: readonly string[], frame: number, still = false): number => {
-    const m = marks(rows, frame, still).filter((row) => row.length > 0)
-    expect(m).toHaveLength(7)
-    // Tips and arm ends of the same chevron lie within a few pixels of each other.
-    let sum = 0
-    for (const end of m[0]) for (const mid of m[3]) if (Math.abs(mid - end) <= 3) sum += Math.sign(mid - end)
-    return Math.sign(sum)
+    const m = marks(rows, frame, still).slice(3, 10)
+    expect(m.filter((row) => row.length > 0)).toHaveLength(7)
+    const tops = m[0].filter((x) => !m[0].includes(x - 1) && m[0].includes(x + 5)).map((x) => x + 2.5).filter((x) => x > 34 && x < 126)
+    expect(tops.length).toBeGreaterThan(0)
+    const leans = tops.map((top) => {
+      const near = m.flat().filter((x) => Math.abs(x - top) < 24)
+      return Math.sign(top - Math.min(...near) - (Math.max(...near) - top))
+    })
+    expect(new Set(leans).size).toBe(1)
+    return leans[0]
   }
 
   it('says which way it flows in a still picture, by shape, and nothing where it stands', () => {
@@ -364,7 +368,7 @@ describe('switches, gates and timed doors', () => {
     const inks: string[] = []
     for (let y = 4 * TILE - 1; y >= TILE; y--) {
       const hex = px.at(x + 1, y)
-      if (hex !== T.hole && hex !== T.bodyDeep && (y === 4 * TILE - 1 || px.at(x + 1, y + 1) !== hex)) inks.push(hex)
+      if (hex !== T.hole && hex !== T.bodyDeep && hex !== '#0A1822' && (y === 4 * TILE - 1 || px.at(x + 1, y + 1) !== hex)) inks.push(hex)
     }
     return inks
   }
@@ -389,6 +393,27 @@ describe('switches, gates and timed doors', () => {
       before = lamps
     }
     expect(before).toBe(1)
+  })
+
+  it('fills bars across the whole shutter until it opens, and glows and lifts in the last second', () => {
+    const sim = simOf(ROWS)
+    const door = sim.timedDoors.find((d) => d.switched !== true)!
+    /** How many pixels of the shut door are lit, and how bright they are in all. */
+    const lit = (f: number, still = false): { n: number; light: number } => {
+      const all = cut(look(sim, f, still), door.x, door.y, door.w, door.h).flat().filter((hex) => hex === T.glass || hex === T.glassLit)
+      return { n: all.length, light: all.reduce((sum, hex) => sum + luminance(hex), 0) }
+    }
+    const gap = (f: number): number => Array.from({ length: 12 }, (_, i) => door.y + door.h - 1 - i).filter((y) => look(sim, f).at(door.x + 8, y) === '#280028').length
+    const [early, half, late] = [TIMED_DOOR_OPEN_F + 5, 150, TIMED_DOOR_PERIOD_F - 4]
+    expect(lit(early).n).toBe(0)
+    expect(lit(half).n).toBeGreaterThan(150)
+    expect(lit(late).n).toBeGreaterThan(lit(half).n * 1.5)
+    expect([gap(early), gap(half)]).toEqual([0, 0])
+    expect(gap(late)).toBeGreaterThanOrEqual(5)
+    // One sees it without colour and with reduced motion as well.
+    expect(lit(late, true).light).toBeGreaterThan(lit(half, true).light * 1.8)
+    expect(contrast(T.glass, T.panelDark)).toBeGreaterThan(1.3)
+    expect(flashes(sim, [door.x, door.y, door.w, door.h], TIMED_DOOR_PERIOD_F + 60)).toBeLessThanOrEqual(3)
   })
 
   it('counts a switch-started door down from the touch, and shows no lamp while it is shut', () => {

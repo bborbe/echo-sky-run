@@ -6,8 +6,8 @@
 // belt each way, a low passage with a saw from its floor and one from its ceiling, a switch that an Echo has to hold for its gate, a door on its own clock, and a
 // switch he touches himself for a door that stays open for three seconds. Nothing needs more than small Pip and one Echo.
 //
-// One character per tile: '.' empty, '#' solid, '=' grating, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
-// Coin, '^' updraft, 'E' fan that starts to the right, '}' water that flows right, '~' still water, 'Z' Spark-Eel,
+// One character per tile: '.' empty, '#' solid, '=' grating, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign,
+// '^' updraft, 'E' fan that starts to the right, '}' water that flows right, '~' still water, 'Z' Spark-Eel,
 // '>' and '<' belts, 'z' saw, 's' Echo switch, 'D' its gate, 'T' timed door, 'K' switch-started door.
 import type { HallWindow, TempestKit } from '../art-kit.ts'
 
@@ -43,7 +43,6 @@ function buildRows(): readonly string[] {
   put('Z', P.eel, FLOOR + 1)
   fill(60, 70, FLOOR - 3, FLOOR - 3, '=')
   fill(P.pool[0], P.pool[1], FLOOR, FLOOR + 2, '~')
-  put('c', 81, FLOOR + 1)
 
   // Two belts, and a low passage with two saws, room to stand between them. Under the one that hangs he hops over a block.
   fill(P.right[0], P.right[1], FLOOR, FLOOR, '>')

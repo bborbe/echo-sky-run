@@ -1,8 +1,9 @@
 // The machines of Tempest Works: water and its Spark-Eel, belts and their pull, saws, switches, gates and timed doors.
 //
-// Everything a machine does it says beforehand, and it says it by shape first: what flows wears chevrons of foam, what
-// runs wears chevrons of a road sign, what pulls stands upright as a stack of bows, and only the wind has arrows. A row
-// of lamps always means the same: it fills up until something happens. Orange warns, white is electric.
+// Everything a machine does it says beforehand, and it says it by shape first: what flows carries curls of foam that
+// lean its way, what runs wears chevrons of a road sign, what pulls stands upright as a stack of bows, and only the
+// wind has arrows. A row of lamps always means the same: it fills up until something happens. Orange warns, white is
+// electric.
 //
 // It all reads the simulation's own clocks (`forces.ts`, `switches.ts`, `timed-door.ts`) and changes nothing. What
 // stands still is painted once for a map; what moves is a few pictures laid over it.
@@ -179,13 +180,18 @@ export interface DoorSays {
   readonly open: boolean
   /** How many of its lamps are lit: while it is open, the time that is left; while it is shut, how near its opening is. */
   readonly lamps: number
+  /** 0 until the last second before a door on its own clock opens, then up to 1. */
+  readonly soon: number
 }
+/** How long before it opens a shut door says so loudly. */
+export const DOOR_SOON_F = 60
 export function doorSays(door: TimedDoor, frame: number): DoorSays {
   const open = timedDoorOpen(door, frame)
-  if (door.switched === true) return { open, lamps: open ? Math.min(DOOR_LAMPS, Math.ceil(((door.openUntil - frame) / SWITCH_TIMED_DOOR_OPEN_F) * DOOR_LAMPS)) : 0 }
+  if (door.switched === true) return { open, soon: 0, lamps: open ? Math.min(DOOR_LAMPS, Math.ceil(((door.openUntil - frame) / SWITCH_TIMED_DOOR_OPEN_F) * DOOR_LAMPS)) : 0 }
   const t = timedDoorCycle(door, frame)
-  if (open) return { open, lamps: Math.ceil(((TIMED_DOOR_OPEN_F - t) / TIMED_DOOR_OPEN_F) * DOOR_LAMPS) }
-  return { open, lamps: Math.floor(((t - TIMED_DOOR_OPEN_F) / (TIMED_DOOR_PERIOD_F - TIMED_DOOR_OPEN_F)) * DOOR_LAMPS) }
+  if (open) return { open, soon: 0, lamps: Math.ceil(((TIMED_DOOR_OPEN_F - t) / TIMED_DOOR_OPEN_F) * DOOR_LAMPS) }
+  const soon = Math.max(0, 1 - (TIMED_DOOR_PERIOD_F - t) / DOOR_SOON_F)
+  return { open, soon, lamps: Math.floor(((t - TIMED_DOOR_OPEN_F) / (TIMED_DOOR_PERIOD_F - TIMED_DOOR_OPEN_F)) * DOOR_LAMPS) }
 }
 
 /** Frames of one blink of an eel's announcement: two fit in, the shock is the third change to bright. */
@@ -212,21 +218,31 @@ export function eelSays(frame: number, still: boolean): EelSays {
 const FLOW_GAP = 64
 const BELT_GAP = 24
 const WAVE_GAP = 32
+/** From one crest of a current to the next. */
+const CREST_GAP = 64
 /** How long a sliding picture is, over its period: longer runs take a second one. */
 const STRIP = 512
 
-/** Two chevrons of foam and the wake they draw, for a current to the right. A row of it has three marks at most, so no spot blinks faster than three times a second. */
+/**
+ * Foam in a current to the right: a long thin back that rises to a curl, which leans over its steep front. Water has no
+ * signs in it; chevrons belong to the belts.
+ */
 const FLOW_MARK = [
-  '................###....###....',
-  '.................###....###...',
-  '..................###....###..',
-  '.############......###....###.',
-  '..................###....###..',
-  '.................###....###...',
-  '................###....###....',
+  '..................######................',
+  '.............#############..............',
+  '........########......######............',
+  '....######...............####...........',
+  '..###.....................###...........',
+  '#....########.............##............',
+  '........................##..............',
 ]
-/** A wave that breaks to the right: a long back, a steep front with its lip over it. */
-const FLOW_WAVE = ['.................#####..........', '............###########.........', '################################']
+/** The skin of a current to the right: one line, with crests that lean the way it runs and break at the front. */
+const FLOW_WAVE = [
+  '................########........................................',
+  '...........###############......................................',
+  '......################..###...................#######...........',
+  '################################################################',
+]
 /** The skin of standing water: flat, with a glint here and there. */
 const STILL_WAVE = ['................................', '....#######...........####......', '################################']
 /** A belt's chevron: a road sign, broad and full. */
@@ -276,7 +292,7 @@ export class TempestMachines {
     for (const run of found.still) if (run.surface === true) this.slide(ctx, 'still-wave', WAVE_GAP, 3, run, 0, 0, viewW, camX, camY)
     const flown = FLOW_ECHO_DRIFT_PX_F * moved
     for (const run of found.marked) this.slide(ctx, run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7, run, 6, run.dir * flown + run.row * 25, viewW, camX, camY)
-    for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3, run, 0, run.dir * flown, viewW, camX, camY)
+    for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length, run, -1, run.dir * flown, viewW, camX, camY)
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) this.slide(ctx, run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
     this.saws.draw(ctx, map, frames, still, seen)
@@ -299,7 +315,7 @@ export class TempestMachines {
     for (let i = 0; i < Math.min(PAIR_SIGNS.length, state.switches.switches.length); i++) for (const held of [false, true]) this.platePicture(i, held)
     if ((state.timedDoors ?? []).length > 0) this.shutterFoot(TILE - 2 * JAMB)
     for (const run of found.marked) this.strip(run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7)
-    for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3)
+    for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length)
     if (found.still.some((run) => run.surface === true)) this.strip('still-wave', WAVE_GAP, 3)
     for (const run of found.belts) this.strip(run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9)
   }
@@ -417,7 +433,7 @@ export class TempestMachines {
     for (const post of postsOf(eel)) {
       const n = Math.min(POST_LAMPS, Math.floor((post.h - 2) / 4))
       const lit = Math.round((lamps / POST_LAMPS) * n)
-      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? T.bodyDeep : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glass, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
+      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? P.pipeDark : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glassLit, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
     }
     // It lives in the middle of its stretch, and hangs there against the current. It never leaves the water.
     const sway = phase !== 'calm' || still ? 0 : Math.floor(state.frames / 20) % EEL_FRAMES
@@ -528,27 +544,36 @@ export class TempestMachines {
 
   /**
    * A timed door: a roller shutter between two rows of lamps. While it is open they count down what is left, the last
-   * two in orange, and it shuts as the last goes out. A door on its own clock fills them again, dimmer, until it opens.
+   * two in orange, and it shuts as the last goes out. A door on its own clock fills them again while it is shut, in bars
+   * across the whole shutter; in the last second they glow and the shutter begins to lift.
    */
   private drawTimedDoor(ctx: Ctx, state: WorldState, door: TimedDoor): void {
     const { x, y, w, h } = door
-    const { open, lamps } = doorSays(door, state.frames)
+    const { open, lamps, soon } = doorSays(door, state.frames)
+    const step = (h - 4) / DOOR_LAMPS
+    const filling = soon > 0 ? T.glassLit : T.glass
     this.drawJambs(ctx, x, y, w, h)
     if (open) {
       rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, 4)
       rect(ctx, T.trim, x + JAMB, y, w - 2 * JAMB, 2)
     } else {
-      rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, h)
-      for (let j = 0; j < h - 7; j += 4) {
+      const lift = Math.round(soon * SHUTTER_LIFT)
+      rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, h - lift)
+      for (let j = 0; j < h - 7 - lift; j += 4) {
         rect(ctx, T.panelDark, x + JAMB, y + j, w - 2 * JAMB, 2)
         rect(ctx, T.trimDark, x + JAMB, y + j + 2, w - 2 * JAMB, 1)
       }
-      ctx.drawImage(this.shutterFoot(w - 2 * JAMB), x + JAMB, y + h - 6)
+      ctx.drawImage(this.shutterFoot(w - 2 * JAMB), x + JAMB, y + h - 6 - lift)
+      for (let i = 0; i < lamps; i++) {
+        const at = Math.round(y + h - 3 - (i + 1) * step) + 2 - lift
+        rect(ctx, OUTLINE, x + 1, at - 1, w - 2, Math.floor(step))
+        rect(ctx, filling, x + 1, at, w - 2, Math.floor(step) - 2)
+      }
     }
-    const step = (h - 4) / DOOR_LAMPS
     for (let i = 0; i < DOOR_LAMPS; i++) {
       const lit = i < lamps
-      const ink = !lit ? T.hole : !open ? P.pipeLit : lamps <= 2 ? T.hazard : T.glassLit
+      if (lit && !open) continue
+      const ink = !lit ? T.hole : lamps <= 2 ? T.hazard : T.glassLit
       const at = Math.round(y + h - 3 - (i + 1) * step) + 2
       for (const side of [x + 1, x + w - JAMB + 1]) rect(ctx, ink, side, at, JAMB - 2, Math.floor(step) - 2)
     }
@@ -659,6 +684,8 @@ const JAMB = 4
 /** From one bow of the pull to the next, and how far a bow's ends hang back. */
 const PULL_GAP = 24
 const BOW = 5
+/** How far a shutter has lifted when its door opens. */
+const SHUTTER_LIFT = 6
 /** Pictures of its sway while it dozes; it holds still otherwise. */
 const EEL_FRAMES = 4
 /** The charged water repeats over this many tiles. */
