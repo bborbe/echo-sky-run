@@ -242,6 +242,11 @@ export interface PrismKit {
    */
   readonly board?: 'warp'
   /**
+   * Picture boards on the rock that show how a Mirror-Slime is fetched out of the way, each by its top-left corner in
+   * tiles. They stand beside the board at the sign, not in its place. Absent: none.
+   */
+  readonly leapBoards?: readonly { readonly col: number; readonly row: number }[]
+  /**
    * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
    * Absent: every lit well keeps the base rose look, as every older room draws it.
    */

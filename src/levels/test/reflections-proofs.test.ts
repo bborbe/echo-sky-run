@@ -228,6 +228,46 @@ describe('step 3, the bridge', () => {
     expect(over(-100, 0, SMALL_H)).toBe('hurt')
   })
 
+  // The first corridor under it was dug so high that the floor before the gate had a hole at its right end.
+  it('leads on through the gate alone: with it shut, no open cell joins the bridge to the corridor below', () => {
+    const { col, row } = C.gate3
+    const shut = (c: number, r: number): boolean => isSolid(tileAt(MAP, c, r)) || (c === col && r > row - 3 && r <= row)
+    const reach = (blocked: (c: number, r: number) => boolean): Set<string> => {
+      const seen = new Set<string>([`${C.bridgeLast + 1},${C.slabRow}`])
+      for (const cell of seen) {
+        const [c, r] = cell.split(',').map(Number)
+        for (const [cc, rr] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) if (!blocked(cc, rr)) seen.add(`${cc},${rr}`)
+      }
+      return seen
+    }
+    const below = `${C.bridgeLast},${C.floor4 - 1}`
+    expect(reach((c, r) => isSolid(tileAt(MAP, c, r))).has(below)).toBe(true)
+    expect(reach(shut).has(below)).toBe(false)
+  })
+
+  it.each(SIZES)('keeps a %s Pip who stomped the slime before the gate, whichever side he tries, and lets him through once it is back', (_, height) => {
+    for (const side of [-1, 1]) {
+      for (const every of [0, 50]) {
+        const sim = room()
+        const slime = slimeAt(sim, C.slime3)
+        const gate = sim.switches.doors.find((d) => d.x === C.gate3.col * TILE)!
+        slime.slimeState = 'squashed'
+        put(sim, C.bridgeLast * TILE, C.floor3 * TILE, height)
+        const at = `side ${side} jump every ${every}`
+        for (let f = 0; f < 170; f++) {
+          const jump = every > 0 && f % every < 28
+          stepSim(sim, { ...STILL, left: side < 0, right: side > 0, sprint: true, jump, jumpPressed: jump && f % every === 0 })
+          expect(gate.open, at).toBe(false)
+          expect(sim.player.y + height, at).toBeLessThanOrEqual(C.floor3 * TILE)
+          expect(sim.player.x, at).toBeGreaterThan(gate.x)
+        }
+        for (let f = 0; f < 600 && sim.player.y + height < C.floor4 * TILE; f++) stepSim(sim, { ...STILL, left: gate.open })
+        expect(sim.deaths + sim.invuln, at).toBe(0)
+        expect(sim.player.y + height, at).toBe(C.floor4 * TILE)
+      }
+    }
+  })
+
   it('leaves him a whole tile clear of the slime on both sides of it, on the bridge and before the gate', () => {
     for (const [col, floor] of [[C.bridgeFirst, C.slabRow], [C.bridgeLast, C.slabRow], [C.bridgeLast, C.floor3]] as const) {
       const sim = room()

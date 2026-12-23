@@ -45,7 +45,7 @@ export const LEVEL_ROWS: readonly string[] = [
   '#############################################.........==###.............###...##########......#################', // 17
   '#############################################...........###..r..######..###...##########...##................##', // 18
   '#############################################....D......######==######..###===###M######...##................##', // 19
-  '#############################################...######.......#..######..###...##########...##.D........F.....##', // 20
+  '#############################################...########.....#..######..###...##########...##.D........F.....##', // 20
   '#############################################...######.......#..######..###...##########...####################', // 21
   '#############################################................#==######.....===.............####################', // 22
   '#############################################............##.....######.....................####################', // 23
@@ -117,8 +117,9 @@ const PLATES: readonly PlateSpec[] = [REFLECTIONS.plate3, REFLECTIONS.plate5]
 
 export const SIGN_TEXT = 'THE SLIME GOES WHERE YOU WERE'
 
-/** The dark cave as it is, with no decoration of its own yet. The board shows the drop and the way back. */
-const ART_KIT: PrismKit = { name: 'prism-hollow', board: 'warp', superSign: true }
+/** The dark cave as it is, with no decoration of its own yet. The board at
+ * the sign shows the drop and the way back; the one on the rock beside step 2's pit, how its slimes are fetched. */
+const ART_KIT: PrismKit = { name: 'prism-hollow', board: 'warp', leapBoards: [{ col: 22.5, row: 12.6 }], superSign: true }
 
 /** The room's id and name, its rules, its sign text, and the dark cave look and music of World 3. */
 export const LEVEL_META = {

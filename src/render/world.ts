@@ -129,6 +129,7 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPlates } from './plate-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
@@ -1550,6 +1551,7 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private leapBoard: LeapBoardArt | null = null
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
   /** All that is ever painted of the kit's guarded way, measured on first use. */
@@ -1645,7 +1647,10 @@ export class WorldPainter {
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
-    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    if (isPrism(this.kit)) {
+      this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+      this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
+    }
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
@@ -2832,6 +2837,25 @@ export class WorldPainter {
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
 
+  /** The leap boards, painted from the sprites of the room itself. */
+  private drawLeapBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly LeapBoardSpec[] | undefined, state: WorldState): void {
+    if (boards === undefined) return
+    this.leapBoard ??= {
+      walk: this.frame('pip-small-run', 0, -1),
+      stand: this.frame('pip-small-idle', 0, 1),
+      ghost: this.ghost('jump', 0, 1, false, false),
+      platform: this.frame('echo-platform', 0, 1),
+      slime: this.frame('mirror-slime-rest', 0, 1),
+      leap: this.frame('mirror-slime-leap', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+    }
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + LEAP_BOARD_W > camX) drawLeapBoard(ctx, spec, this.leapBoard, state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
+  }
+
   /** The kit's ruse boards, painted from the very sprites they are about. */
   private drawRuseBoards(ctx: CanvasRenderingContext2D, kit: MeadowKit): void {
     if (kit.ruseBoards === undefined) return
@@ -3414,6 +3438,8 @@ export class WorldPainter {
     if (boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
+    // A leap board hangs at Pip's own height, so there the box goes to its side.
+    if (isPrism(this.kit)) box.x = clearOfLeapBoards(this.kit.leapBoards, box) ?? box.x
     ctx.globalAlpha = Math.min(1, up / 6)
     ctx.fillStyle = this.palette.echo
     ctx.fillRect(box.x, box.y, box.w, box.h)
