@@ -67,6 +67,9 @@ export const FISTS_EVENTS = [
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
 export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 
+/** A glow seed's own two sounds: its taking, and the gate that wears its picture opening for it. */
+export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
+
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
@@ -79,6 +82,7 @@ export type SoundEvent =
   | (typeof BARON_EVENTS)[number]
   | (typeof FISTS_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
+  | (typeof SEED_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -131,6 +135,8 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'fists-defeat': 'fists-defeat',
   warp: 'warp',
   'well-wake': 'well-wake',
+  'seed-taken': 'seed-taken',
+  'seed-gate': 'seed-gate',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -331,6 +337,23 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     chip(0.14, 91, 0.26, 0.2, { release: 0.14 }),
     { wave: 'sine', at: 0.1, dur: 0.54, freq: 46, freqEnd: 74, gain: 0.42, attack: 0.15, sustain: 0.8, release: 0.12, vibratoRate: 9, vibratoDepth: 1 },
     { wave: 'noise', at: 0.12, dur: 0.5, freq: 0, gain: 0.16, attack: 0.2, sustain: 0.7, release: 0.12, lowpass: 320, seed: 37 },
+  ],
+  // A glow seed taken: a sprout's three soft notes rising a fifth, a leafy shimmer over them — glassy
+  // and green, never the gold chip of a Relic Coin and never the well's low rumble.
+  'seed-taken': [
+    { wave: 'triangle', at: 0, dur: 0.12, freq: hz(74), gain: 0.34, attack: 0.004, decay: 0.1, sustain: 0.25, release: 0.05 },
+    { wave: 'triangle', at: 0.07, dur: 0.14, freq: hz(81), gain: 0.32, attack: 0.004, decay: 0.12, sustain: 0.25, release: 0.06 },
+    { wave: 'triangle', at: 0.15, dur: 0.3, freq: hz(88), gain: 0.34, attack: 0.004, decay: 0.28, sustain: 0, release: 0.12 },
+    { wave: 'sine', at: 0.15, dur: 0.28, freq: hz(100), gain: 0.12, attack: 0.003, decay: 0.28, sustain: 0 },
+    { wave: 'noise', at: 0.02, dur: 0.3, freq: 4200, freqEnd: 6400, gain: 0.14, attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.08, lowpass: 7000, seed: 61 },
+  ],
+  // The seed's gate opens: the crystal lock clicks and a bright two-note glass bell climbs with it.
+  'seed-gate': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 1500, freqEnd: 1100, gain: 0.24, duty: 0.3, decay: 0.03, sustain: 0, lowpass: 5000 },
+    { wave: 'sine', at: 0.04, dur: 0.5, freq: hz(84), gain: 0.3, attack: 0.003, decay: 0.5, sustain: 0 },
+    { wave: 'sine', at: 0.04, dur: 0.4, freq: hz(91), gain: 0.2, attack: 0.003, decay: 0.4, sustain: 0 },
+    { wave: 'triangle', at: 0.04, dur: 0.34, freq: hz(72), freqEnd: hz(84), gain: 0.24, attack: 0.02, sustain: 0.5, release: 0.1 },
+    { wave: 'sine', at: 0.12, dur: 0.18, freq: hz(96), gain: 0.12, attack: 0.002, decay: 0.18, sustain: 0 },
   ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
@@ -585,6 +608,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-defeat',
   ...FISTS_EVENTS,
   ...WORLD3_EVENTS,
+  ...SEED_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,
