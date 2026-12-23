@@ -15,7 +15,7 @@ import {
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
 import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
-import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
+import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
   type CheckpointCell,
@@ -928,6 +928,12 @@ function echoSpeed(sim: SimState, runHeld: boolean): number {
 
 /** The Echo that carried Pip in the force pass this frame, or null — read by `stepMomentumEchoes`. */
 let FORCE_CARRIER: Echo | null = null
+/**
+ * The Echo Pip stood on before this frame's force pass, or null. A momentum Echo raised by an updraft
+ * leaves his feet behind in the force pass, so `stepMomentumEchoes` reads this to know he jumped
+ * from it, exactly as it does without a force. Cleared when a warp moves him.
+ */
+let STANDING_BEFORE: Echo | null = null
 /** How far the force pass carried Pip sideways this frame, in px — joined to the momentum carry. */
 let FORCE_CARRIED_DX = 0
 /** On the jump frame, the sideways drift the force pass offers, and Pip's own speed before the step. */
@@ -937,14 +943,34 @@ let FORCE_JUMP_VX = 0
 const PIP_SOLIDS: Box[] = []
 /** One reused rider scratch for the force pass, so the carry allocates nothing. */
 const RIDER: ForceRider = {
-  p: { x: 0, y: 0, vx: 0, h: 0, grounded: false, climb: false },
+  p: { x: 0, y: 0, vx: 0, vy: 0, h: 0, grounded: false, climb: false },
   jumping: false,
+  jumpHeld: false,
   onCargo: false,
   solids: NO_BOXES,
   carrier: null,
+  caught: null,
   dx: 0,
   jumpDx: 0,
   jumpVx: 0,
+}
+
+/**
+ * The Echo Pip stands on right now, before any force moves anything, or null. Read before
+ * `stepEchoForces` for the jump rule of `stepMomentumEchoes`, whose Echo a rising updraft moves out
+ * from under his feet.
+ */
+function echoUnderFoot(sim: SimState): Echo | null {
+  const p = sim.player
+  if (!p.grounded || sim.cargoRiding >= 0 || p.climb) return null
+  const echoes = sim.field.echoes
+  const feet = p.y + p.h
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    if (Math.abs(feet - e.y) > RIDE_EPS) continue
+    if (p.x + PLAYER_W > e.x + EPS && p.x < e.x + e.w - EPS) return e
+  }
+  return null
 }
 
 /**
@@ -958,7 +984,7 @@ const RIDER: ForceRider = {
  * Echo as it stops a moving one: judged per Echo, so a container that has come down over one does not
  * throw it out at its side.
  */
-function stepEchoForces(sim: SimState, jumping: boolean): void {
+function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): void {
   FORCE_CARRIER = null
   FORCE_CARRIED_DX = 0
   FORCE_JUMP_DX = 0
@@ -968,8 +994,10 @@ function stepEchoForces(sim: SimState, jumping: boolean): void {
   const p = sim.player
   RIDER.p = p
   RIDER.jumping = jumping
+  RIDER.jumpHeld = jumpHeld
   RIDER.onCargo = sim.cargoRiding >= 0
   RIDER.carrier = null
+  RIDER.caught = null
   RIDER.dx = 0
   RIDER.jumpDx = 0
   RIDER.jumpVx = 0
@@ -1061,8 +1089,10 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
       p.x < beforeX + e.w - EPS
     if (jumping) {
       // A jump takes the Echo's motion with him: without it a straight-up jump from a moving Echo
-      // falls behind it at once, and the carry would move him twice on the frame he leaves.
-      if (standing) p.vx = vx
+      // falls behind it at once, and the carry would move him twice on the frame he leaves. In an
+      // updraft the force pass has already raised the Echo off his feet, so the standing it saw
+      // before that pass is the one that counts.
+      if (standing || STANDING_BEFORE === e) p.vx = vx
       continue
     }
     if (dx === 0 || !standing) continue
@@ -1625,7 +1655,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
-  stepEchoForces(sim, input.jumpPressed)
+  STANDING_BEFORE = echoUnderFoot(sim)
+  stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
@@ -1668,6 +1699,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.climb = false
         sim.player.climbLock = false
         sim.player.letGo = false
+        // He left the Echo he stood on, and the place he arrives at carries him by nothing: no
+        // pre-warp standing, sideways carry or jump drift follows him through the warp.
+        STANDING_BEFORE = null
+        FORCE_CARRIER = null
+        FORCE_CARRIED_DX = 0
+        FORCE_JUMP_DX = 0
+        FORCE_JUMP_VX = 0
       }
     }
   }

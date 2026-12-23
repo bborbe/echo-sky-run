@@ -574,12 +574,13 @@ const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
 function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
   const blowing = fanDirection(state.frames, dir) !== 0
   const travel = fanTravel(state.frames, dir)
-  const col = Math.floor(cell.x / TILE)
   ctx.globalAlpha = blowing ? 0.55 : 0.3
   ctx.fillStyle = palette.cream
   for (let i = 0; i < 2; i++) {
     const row = cell.floor - TILE + 4 + i * 6
-    const base = (col * 5 + i * 7) % TILE
+    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
+    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
+    const base = i * 7
     const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
     ctx.fillRect(x, row, 6, 1)
   }
@@ -3178,10 +3179,12 @@ export class WorldPainter {
     if (rope.on) {
       look.tension = warp.tension
       look.life = rope.life
-      // The rope ends at the Echo's drawn height, blended exactly as `drawEcho` blends it, or it
-      // comes loose from a rising platform.
+      // The rope ends at the Echo's drawn spot, blended exactly as `drawEcho` blends it, or it comes
+      // loose from a rising or drifting platform. At rest prevX and prevY equal x and y, so nothing
+      // moves.
+      const ropeX = rope.prevX + (rope.x - rope.prevX) * state.alpha
       const ropeY = rope.prevY + (rope.y - rope.prevY) * state.alpha
-      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, ropeY, look)
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, ropeX, ropeY, look)
     }
     if (trip.age < 0) return
     const spent = this.spentEcho

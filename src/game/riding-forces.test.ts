@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
+import { PLATFORM_FRICTION } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
@@ -7,6 +8,7 @@ import {
   FAN_PERIOD_F,
   FAN_STILL_F,
   UPDRAFT_ECHO_RISE_PX_F,
+  UPDRAFT_PIP_PX_F,
   fanDirection,
 } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -235,7 +237,17 @@ describe('a ceiling, a wall and a shut door stop both', () => {
     step(sim, { jump: true, jumpPressed: true })
     expect(sim.player.hitCeiling).toBe(true)
     expect(sim.player.y).toBeGreaterThanOrEqual(underside - 0.001)
-    expect(echo.y).toBeCloseTo(stoppedY - 1, 6)
+    // The ceiling leaves him no room above: the Echo stops at his feet instead of rising through
+    // them, and he lands back on it and never drops through.
+    let landed = false
+    for (let f = 0; f < 60 && !landed; f++) {
+      step(sim, { jump: f < 2 })
+      expect(sim.player.y + sim.player.h, `frame ${f} feet`).toBeLessThanOrEqual(echo.y + 1e-6)
+      landed = sim.player.grounded && sim.player.onPlatform
+    }
+    expect(landed).toBe(true)
+    expect(sim.player.y + sim.player.h).toBeCloseTo(echo.y, 6)
+    expect(echo.y).toBeCloseTo(stoppedY, 6)
   })
 
   it('beside a wall the Echo stops with him and he is not pushed into it', () => {
@@ -351,6 +363,43 @@ describe('stacked and doubled Echoes', () => {
     expect(first.x).toBeCloseTo(second.x - 16, 6)
     expect(sim.player.x - startX).toBeCloseTo(10, 6)
   })
+
+  it('two momentum Echoes level under his feet in a fan move him once, not twice', () => {
+    const sim = createSim(FAN_MAP, undefined, { momentumEcho: true })
+    settle(sim)
+    for (let f = 0; f < 25; f++) step(sim, { right: true })
+    step(sim, { right: true, jump: true, jumpPressed: true })
+    step(sim, { right: true, jump: true, echoPressed: true })
+    for (let f = 0; f < 3; f++) step(sim, { right: true, jump: true })
+    for (let f = 0; f < 120; f++) {
+      if (sim.player.grounded && sim.player.onPlatform && sim.field.echoes.length > 0) break
+      step(sim, { right: true })
+    }
+    const first = sim.field.echoes[0]
+    expect(first.vx ?? 0, 'the first Echo has its own speed').toBeGreaterThan(1)
+    sim.field.echoes.push({
+      x: first.x + 16,
+      y: first.y,
+      prevX: first.x + 16,
+      prevY: first.y,
+      w: ECHO_W,
+      h: ECHO_H,
+      life: ECHO_LIFE_F,
+      vx: first.vx,
+    })
+    const second = sim.field.echoes[1]
+    // Let his own landing speed clear (the Echo's grip stops him in a frame or two), so the move
+    // measured below is the Echoes' carry alone.
+    for (let f = 0; f < 4 && sim.player.vx !== 0; f++) step(sim)
+    expect(sim.player.vx).toBe(0)
+    const startX = sim.player.x
+    const startFirst = first.x
+    for (let f = 0; f < 10; f++) step(sim)
+    const moved = first.x - startFirst
+    expect(moved).toBeGreaterThan(1)
+    expect(second.x - first.x).toBeCloseTo(16, 6)
+    expect(sim.player.x - startX, 'carried by one Echo, not both').toBeCloseTo(moved, 6)
+  })
 })
 
 describe('an Echo with its own speed in an updraft', () => {
@@ -394,6 +443,9 @@ describe('the jump frame', () => {
     step(sim, { jump: true, jumpPressed: true })
     expect(sim.player.vy).toBe(plainVy)
     expect(sim.player.y).toBeLessThan(beforeY - 4)
+    // Not carried: his jump frame moves him by his own speed plus the updraft's 0.25 px/f on an
+    // airborne Pip, and not one pixel more from the Echo's rise.
+    expect(sim.player.y).toBeCloseTo(beforeY + sim.player.vy - UPDRAFT_PIP_PX_F, 6)
     expect(echo.y).toBeCloseTo(echoY - 1, 6)
     expect(sim.player.y + sim.player.h).toBeLessThan(echo.y)
   })
@@ -403,8 +455,11 @@ describe('the jump frame', () => {
     const echo = rideFanEcho(sim)!
     // Fan is blowing right here; a standing Pip is slower than 1 px/f and takes the drift.
     expect(fanDirection(sim.frames + 1, 1)).toBe(1)
+    const beforeX = sim.player.x
     step(sim, { jump: true, jumpPressed: true })
     expect(sim.player.vx).toBeCloseTo(1, 6)
+    // Not carried by the Echo: only the fan's own push on an airborne Pip moves him sideways.
+    expect(sim.player.x - beforeX).toBeCloseTo(0.25, 6)
     expect(echo.y).toBeCloseTo(sim.player.y + sim.player.h - sim.player.vy, 0)
 
     const fast = createSim(FAN_MAP)
@@ -413,7 +468,8 @@ describe('the jump frame', () => {
     expect(fast.player.vx).toBeGreaterThan(1)
     const speed = fast.player.vx
     step(fast, { right: true, jump: true, jumpPressed: true })
-    expect(fast.player.vx).toBeGreaterThanOrEqual(speed)
+    // A faster Pip keeps his own speed — not the fan's 1 px/f drift.
+    expect(fast.player.vx).toBeCloseTo(speed, 6)
     expect(fastEcho).toBeDefined()
   })
 })
@@ -689,7 +745,12 @@ describe('a momentum Echo keeps today’s jump rule', () => {
     }
     const echo = sim.field.echoes[0]
     expect(echo.vx ?? 0).toBeGreaterThan(1)
-    step(sim, { right: true, jump: true, jumpPressed: true })
+    // Stop on the Echo: the grip clears his own speed, so only the Echo's own speed can carry him
+    // into the jump. Without the rule his vx stays 0.
+    for (let f = 0; f < 10; f++) step(sim)
+    expect(sim.player.vx).toBeCloseTo(0, 6)
+    step(sim, { jump: true, jumpPressed: true })
+    expect(sim.player.vx).toBeCloseTo((echo.vx ?? 0) - PLATFORM_FRICTION, 6)
     expect(sim.player.vx).toBeGreaterThan(0.5)
   })
 })

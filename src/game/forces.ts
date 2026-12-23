@@ -6,7 +6,7 @@
 // Pure and DOM-free: a zone's effect is a function of the box and the frame, so the fixed step stays
 // deterministic. No shipped level places a force tile, so every golden replay is unaffected.
 
-import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
+import { EPS, GRAVITY_FALL, GRAVITY_HELD, PLAYER_W, TILE } from '../physics/constants.ts'
 import { moveBox, type Box } from '../physics/collision.ts'
 import type { Echo } from '../echo/echo.ts'
 import {
@@ -200,15 +200,23 @@ const RIDE_EPS = 0.01
  * by the sim, so only one Echo carries Pip and the horizontal carry joins the momentum Echo's own.
  */
 export interface ForceRider {
-  p: { x: number; y: number; vx: number; h: number; grounded: boolean; climb: boolean }
+  p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean; climb: boolean }
   /** True on the frame Pip jumps: he is not carried. */
   jumping: boolean
+  /** True while the jump key is held this frame: the step's gravity, for the catch's rise test. */
+  jumpHeld: boolean
   /** True while Pip belongs to cargo: no Echo carries him, and he does not stop one. */
   onCargo: boolean
   /** The solid boxes that stop Pip this frame (dynamic solids and solid cargo). */
   solids: readonly Box[]
   /** The Echo that carried Pip this frame, or null. */
   carrier: Echo | null
+  /**
+   * The Echo whose rise lifted Pip onto it this frame, or null. It counts as standing on that Echo
+   * for the rest of the frame, so a second move of the same Echo (a fan beside an updraft) carries
+   * him sideways too, though `grounded` is not set until his own step runs.
+   */
+  caught: Echo | null
   /** Total horizontal distance forces carried Pip this frame. */
   dx: number
   /** On the jump frame, the horizontal drift a sideways force offers (0 when none). */
@@ -229,8 +237,9 @@ const CARRY_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
  * If a ceiling, a wall or a shut door stops Pip, the Echo stops with him at the distance he could go;
  * he is never squeezed or pushed through anything. On the frame he jumps he is not carried, but a
  * sideways force hands him its drift when his own speed is slower than it. An Echo a force did not
- * move carries nobody and touches nothing. The previous height is stamped wherever `y` is written,
- * so the painter blends a rising Echo exactly as it blends a moving one.
+ * move carries nobody and touches nothing. A rising Echo that would pass through the feet of a Pip
+ * not yet standing on it catches him instead (`catchRisingPip`), and in the jump frame stops at his
+ * feet when a ceiling leaves him no room above.
  */
 function moveEcho(
   echo: Echo,
@@ -248,8 +257,8 @@ function moveEcho(
     ride !== undefined &&
     p !== undefined &&
     !ride.onCargo &&
-    p.grounded &&
     !p.climb &&
+    (p.grounded || ride.caught === echo) &&
     Math.abs(p.y + p.h - echo.y) <= RIDE_EPS &&
     p.x + PLAYER_W > echo.x + EPS &&
     p.x < echo.x + echo.w - EPS
@@ -264,19 +273,18 @@ function moveEcho(
         ride.jumpVx = p.vx
       }
       const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
-      echo.prevX = beforeX
-      echo.prevY = beforeY
       echo.x = moved.x
       echo.y = moved.y
       if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
+      // The Echo still rises into him on the jump frame. With a ceiling above there is no room to be
+      // lifted, so it stops at his feet rather than passing through them.
+      if (moved.y < beforeY) catchRisingPip(echo, beforeY, ride, p, map, true)
       return
     }
     const echoMoved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
     const eDx = echoMoved.x - beforeX
     const eDy = echoMoved.y - beforeY
     if (eDx === 0 && eDy === 0) {
-      echo.prevX = beforeX
-      echo.prevY = beforeY
       if (echo.vx !== undefined && (echoMoved.hitLeft || echoMoved.hitRight)) echo.vx = 0
       return
     }
@@ -288,8 +296,6 @@ function moveEcho(
     const pDx = pMoved.x - p.x
     const pDy = pMoved.y - p.y
     const finalMoved = moveBox(echo, pDx, pDy, map, NO_BOXES, solids)
-    echo.prevX = beforeX
-    echo.prevY = beforeY
     echo.x = finalMoved.x
     echo.y = finalMoved.y
     if (echo.vx !== undefined && (finalMoved.hitLeft || finalMoved.hitRight)) echo.vx = 0
@@ -304,11 +310,54 @@ function moveEcho(
     return
   }
   const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
-  echo.prevX = beforeX
-  echo.prevY = beforeY
   echo.x = moved.x
   echo.y = moved.y
   if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
+  if (moved.y < beforeY && ride !== undefined && p !== undefined) {
+    catchRisingPip(echo, beforeY, ride, p, map, ride.jumping)
+  }
+}
+
+/**
+ * Catch a Pip the Echo's rise has just passed through: its top went from at or below his feet (or
+ * level) to above them, and he is not rising faster than the Echo. He is lifted onto it unless a
+ * ceiling blocks him, and then the Echo stops at his feet instead — he is never dropped through it.
+ * A Pip already lower than the top before the move is not pulled up, a Pip on cargo or climbing is
+ * never caught, and once one Echo has carried him this frame another does not. On the jump frame
+ * (`jumpOnly`) the catch only stops the Echo under a ceiling: with room above it is an ordinary jump
+ * and he is not carried.
+ */
+function catchRisingPip(
+  echo: Echo,
+  beforeY: number,
+  ride: ForceRider,
+  p: ForceRider['p'],
+  map: TileMap,
+  jumpOnly: boolean,
+): void {
+  if (ride.onCargo || p.climb) return
+  if (ride.carrier !== null && ride.carrier !== echo) return
+  if (p.x + PLAYER_W <= echo.x + EPS || p.x >= echo.x + echo.w - EPS) return
+  const feet = p.y + p.h
+  if (feet > beforeY + RIDE_EPS || feet <= echo.y + RIDE_EPS) return
+  // Rising faster than the Echo, he leaves it behind on his own. Judged by the height he gains this
+  // frame — the step's own gravity included — so a Pip just past the top of his jump, whose speed at
+  // the start of the frame is still above the Echo's rise but who slows below it, is caught.
+  const gravity = p.vy < 0 && ride.jumpHeld ? GRAVITY_HELD : GRAVITY_FALL
+  if (p.vy + gravity < echo.y - beforeY) return
+  CARRY_BOX.x = p.x
+  CARRY_BOX.y = p.y
+  CARRY_BOX.h = p.h
+  const lifted = moveBox(CARRY_BOX, 0, echo.y - feet, map, NO_BOXES, ride.solids)
+  if (lifted.hitTop) {
+    // A ceiling blocks the lift: the Echo stops at his feet and he stays where he is.
+    echo.y = feet
+    return
+  }
+  if (jumpOnly) return
+  p.y = echo.y - p.h
+  ride.carrier = echo
+  ride.caught = echo
 }
 
 /**
