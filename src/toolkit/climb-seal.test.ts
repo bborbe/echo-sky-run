@@ -276,6 +276,11 @@ describe('the proofs refuse the tiles and rules that move Pip and they do not mo
     for (const tile of '^Ee') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
   })
 
+  it('refuses wind, flowing water and a Spark-Eel too, where the control without them is proved sealed', () => {
+    expect(proveClimbSealed(parseLevel(tileRoom('.')), GOAL, {})).not.toBeNull()
+    for (const tile of 'AB}{Zz') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
+  })
+
   it('refuses the other movers it does not model: rigging, water, moving wall, timed doors', () => {
     for (const tile of 'R~jTUVWK') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
   })

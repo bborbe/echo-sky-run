@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { FLOW_LEFT, FLOW_RIGHT, SPARK_EEL } from '../physics/tilemap.ts'
 import { KNOWN_TILES } from './level-check.ts'
 
 /**
@@ -22,5 +23,9 @@ describe('the level-check tile vocabulary', () => {
       }
     }
     expect([...unknown.entries()].map(([ch, ids]) => `${ch} in ${ids.join(', ')}`)).toEqual([])
+  })
+
+  it('knows World 4’s flowing water and Spark-Eel tiles', () => {
+    for (const tile of [FLOW_RIGHT, FLOW_LEFT, SPARK_EEL]) expect(KNOWN_TILES.has(tile), tile).toBe(true)
   })
 })

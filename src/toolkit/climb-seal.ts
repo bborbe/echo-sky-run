@@ -51,6 +51,13 @@ const SKY_ROWS = DOOR_TILES_H + 1
 
 /** Terrain, flags, signs, switches, doors, coins, belts, wind, windmills and pistons. */
 const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
+/**
+ * World 4's force tiles, which the flood does not model: water, flowing water and an updraft lift
+ * Pip (a column of either rises without limit), a Spark-Eel's cell is water too, and a fan or wind
+ * carries him sideways across a gap. A map with any of them may be climbed in a way the flood never
+ * sees, so it gets no climb proof.
+ */
+const FORCE_TILES = new Set('~}{^ZEezAB')
 /** Rules that only change the Echo, which these proofs never use. */
 const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey'])
 
@@ -196,6 +203,7 @@ export interface ClimbSealProof {
 export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRules): ClimbSealProof | null {
   const cells = targetCells(map, target)
   if (!covered(map, rules) || findTile(map, SPAWN) === null || cells.length === 0) return null
+  if (map.tiles.some((row) => [...row].some((ch) => FORCE_TILES.has(ch)))) return null
   const reached = flood(map, CLIMB_TILES)
   if (cells.some((cell) => reached.has(cellKey(cell.col, cell.row)))) return null
   const barrierRow = Math.min(...[...reached].map((key) => Number(key.split(',')[1])))
