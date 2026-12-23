@@ -28,6 +28,7 @@ import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { CathedralPainter, drawBatFlight, drawOpenLift } from './cathedral-draw.ts'
 import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
+import { KeeperCave } from './keeper-cave.ts'
 import { KEEPER_WALL_TOP_Y } from '../boss/keeper.ts'
 import type { KeeperClockView } from '../game/sim.ts'
 import {
@@ -871,10 +872,13 @@ export class RoomArt {
   /** The view of the frame being drawn. Refilled, never replaced. */
   private readonly view: View = { x: 0, y: 0, w: 0, h: 0 }
 
+  private readonly cave: KeeperCave | null
+
   constructor(kit: PrismKit, palette: Palette, frame: FrameLookup) {
     this.kit = kit
     this.palette = palette
     this.frame = frame
+    this.cave = kit.keeperCave === true ? new KeeperCave(palette) : null
     this.cathedral = kit.cathedral === undefined ? null : new CathedralPainter(kit.cathedral, palette, this.changes)
   }
 
@@ -891,6 +895,7 @@ export class RoomArt {
     this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
     this.airs = [...(this.kit.airs ?? []).map(bakeAir), ...(this.kit.ghostSpots ?? []).map(bakeSpot)]
     this.cathedral?.bake()
+    this.cave?.bake()
     if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
     if (this.kit.weightGates === true) this.plateGlow = paintGlow(PRISM_PAINT.cyanLit, PRISM_PAINT.cyan, PLATE_GLOW_R)
     if (this.kit.gemCoins === true) this.gemGlow = paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
@@ -904,6 +909,7 @@ export class RoomArt {
       for (const door of state.switches.doors) this.changes.since(door, door.open, state.frames)
     }
     this.cathedral?.drawBehind(ctx, this.view, state, still)
+    this.cave?.draw(ctx, state.keeperLook, state.frames, still)
     for (const a of this.airs) if (onScreen(this.view, a.x, a.y, a.w, a.h)) ctx.drawImage(a.art, a.x, a.y)
     for (const s of this.shafts) {
       if (!onScreen(this.view, s.x, s.y, s.w, s.h)) continue

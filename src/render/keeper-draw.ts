@@ -2,11 +2,14 @@
 // pose, turns round, and, being a mole, goes from place to place under the floor. What is remembered between two
 // frames is only how far he has got, counted in the run's own frames, so a pause holds him.
 
-import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_CAGE_HALF, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_FLOOR_Y, KEEPER_HAMMER_DOWN_F, KEEPER_HAMMER_DOWN_Y, KEEPER_HAMMER_W, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
+import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_CAGE_HALF, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_EXIT_F, KEEPER_ENDING_FALL_EVERY_F, KEEPER_ENDING_FALL_F, KEEPER_ENDING_MOLE_F, KEEPER_ENDING_PIECES, KEEPER_FLOOR_Y, KEEPER_HAMMER_DOWN_F, KEEPER_HAMMER_DOWN_Y, KEEPER_HAMMER_W, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_POSE_KEYS, KEEPER_RIG_H, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
 import { KEEPER_CHAIN_X, keeperPose, smooth } from './art/keeper-poses.ts'
+import { KEEPER_KEYS, KEEPER_MOLE } from './art/keeper.ts'
+import { flipMask } from './art/mask.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
+import { paint } from './atlas.ts'
 import { fade } from './prism-scene.ts'
 import type { FixtureSprite, WorldState } from './world.ts'
 
@@ -34,6 +37,10 @@ const PARTS: ReadonlySet<string> = new Set([
   'keeper-dome-lit', 'keeper-dome-dark', 'keeper-dome-cracked', 'keeper-shutter', 'keeper-shutter-lamp-lit', 'keeper-shutter-lamp-dark',
 ])
 
+/** Half the width of the light that goes up out of the broken dome. */
+const BEAM_PX = 26
+/** How wide the light is that runs through the cave at the end. */
+const SWEEP_PX = 72
 /** How high the rose light stands over floor that is about to hurt. */
 const ROSE_PX = 34
 /** The cave's roof: chains and lamps hang from here. */
@@ -63,6 +70,9 @@ export class KeeperPainter {
   private sheet: { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx; readonly image: ImageData; readonly data: Uint32Array } | null = null
   private halo: HTMLCanvasElement | null = null
   private rose: HTMLCanvasElement | null = null
+  private band: HTMLCanvasElement | null = null
+  private beam: HTMLCanvasElement | null = null
+  private small: HTMLCanvasElement | null = null
 
   private readonly palette: Palette
 
@@ -104,6 +114,21 @@ export class KeeperPainter {
       case 'keeper-shards':
       case 'keeper-shards-wide':
         this.floorLight(ctx, s, 1)
+        return false
+      case 'keeper-light':
+        this.sweep(ctx, s)
+        return true
+      case 'keeper-mole':
+      case 'keeper-mole-bow': {
+        // A little light of his own, so that everybody sees who it was.
+        const halo = (this.halo ??= this.makeHalo())
+        ctx.globalAlpha = 0.7
+        ctx.drawImage(halo, s.x + s.w / 2 - 26, s.y + s.h / 2 - 26, 52, 52)
+        ctx.globalAlpha = 1
+        return false
+      }
+      case 'keeper-exit-open':
+        this.daylight(ctx, s, look.ending)
         return false
       default:
         return false
@@ -210,12 +235,80 @@ export class KeeperPainter {
     }
     if (look.phase === 'stuck') this.haft(ctx, look)
     const cover = clock - this.fell.openAt < OPEN_F ? 1 - (clock - this.fell.openAt) / OPEN_F : 0
-    this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps, cover)
+    if (look.ending >= 0) this.end(ctx, x, look.ending)
+    else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps, cover)
     if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
     if (dive > 0) {
       this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
       this.earth(ctx, look.diveX + KEEPER_BODY_W / 2, look.dive)
     }
+  }
+
+  /** The end of him: piece by piece the armour goes, and somebody small climbs down out of what it hung on. */
+  private end(ctx: Ctx, x: number, f: number): void {
+    const shed = f < KEEPER_ENDING_FALL_F ? 0 : Math.min(KEEPER_ENDING_PIECES, 1 + Math.floor((f - KEEPER_ENDING_FALL_F) / KEEPER_ENDING_FALL_EVERY_F))
+    const gone = smooth(f, KEEPER_ENDING_MOLE_F - 24, KEEPER_ENDING_MOLE_F)
+    // The light goes up out of the broken dome, and thins as the cave takes it.
+    const ray = smooth(f, 1, 10) * (1 - smooth(f, 44, 90))
+    if (ray > 0) {
+      const mid = this.dir > 0 ? x + KEEPER_DOME_BACK_PX : x + KEEPER_BODY_W - KEEPER_DOME_BACK_PX
+      if (this.beam === null) {
+        const { canvas, ctx: c } = canvasOf(2 * BEAM_PX, 1)
+        const g = c.createLinearGradient(0, 0, 2 * BEAM_PX, 0)
+        for (const [at, ink, much] of [[0, PRISM_PAINT.amber, 0], [0.25, PRISM_PAINT.amberLit, 0.35], [0.42, this.palette.white, 0.9], [0.58, this.palette.white, 0.9], [0.75, PRISM_PAINT.amberLit, 0.35], [1, PRISM_PAINT.amber, 0]] as const) g.addColorStop(at, fade(ink, much))
+        c.fillStyle = g
+        c.fillRect(0, 0, 2 * BEAM_PX, 1)
+        this.beam = canvas
+      }
+      ctx.globalAlpha = ray
+      ctx.drawImage(this.beam, mid - BEAM_PX, ROOF_Y, 2 * BEAM_PX, KEEPER_DOME_Y + 6 - ROOF_Y)
+      ctx.globalAlpha = 1
+    }
+    this.put(ctx, x, this.dir, shed >= 5 ? 'gone' : 'cracked', 70 * gone, shed, -1, 0)
+    if (shed < 4) return
+    // Out of the great head's place he looks down, then jumps.
+    const seat = KEEPER_BODY_TOP_Y + 18
+    const jump = Math.max(0, Math.min(1, (f - 96) / (KEEPER_ENDING_MOLE_F - 96)))
+    const floor = KEEPER_FLOOR_Y - 16
+    const y = seat + (floor - seat) * jump ** 2 - 14 * Math.sin(jump * Math.PI)
+    const at = this.dir > 0 ? x + 34 : x + KEEPER_BODY_W - 34 - 16
+    ctx.drawImage(this.mole(), Math.round(at + (x + 24 - at) * jump), Math.round(y))
+  }
+
+  /** The small mole with his glasses on, looking left, where Pip is. */
+  private mole(): HTMLCanvasElement {
+    return (this.small ??= paint(flipMask(KEEPER_MOLE[0]), KEEPER_KEYS, this.palette))
+  }
+
+  /** The light on its way through the cave: every colour, soft at both sides. */
+  private sweep(ctx: Ctx, s: FixtureSprite): void {
+    if (this.band === null) {
+      const { canvas, ctx: c } = canvasOf(SWEEP_PX, 1)
+      const p = this.palette
+      const g = c.createLinearGradient(0, 0, SWEEP_PX, 0)
+      const inks = [PRISM_PAINT.violet, PRISM_PAINT.cyan, p.leaf, p.brassLight, PRISM_PAINT.amber, PRISM_PAINT.rose]
+      g.addColorStop(0, fade(inks[0], 0))
+      inks.forEach((ink, i) => g.addColorStop(0.12 + i * 0.1, fade(ink, 0.55)))
+      g.addColorStop(0.72, fade(p.white, 0.85))
+      g.addColorStop(1, fade(p.white, 0))
+      c.fillStyle = g
+      c.fillRect(0, 0, SWEEP_PX, 1)
+      this.band = canvas
+    }
+    const right = Math.min(KEEPER_ROOM_RIGHT, Math.round(s.x + s.w / 2 + SWEEP_PX * 0.28))
+    const left = Math.max(KEEPER_ROOM_LEFT, right - SWEEP_PX)
+    ctx.drawImage(this.band, SWEEP_PX - (right - left), 0, right - left, 1, left, s.y, right - left, s.h)
+  }
+
+  /** Day comes in at the open door and lies on the floor before it. */
+  private daylight(ctx: Ctx, s: FixtureSprite, f: number): void {
+    const much = smooth(f, KEEPER_ENDING_EXIT_F, KEEPER_ENDING_EXIT_F + 24)
+    const halo = (this.halo ??= this.makeHalo())
+    ctx.globalAlpha = 0.9 * much
+    ctx.drawImage(halo, s.x + s.w / 2 - 44, s.y + s.h / 2 - 44, 88, 88)
+    ctx.globalAlpha = 0.5 * much
+    for (let i = 0; i < 3; i++) this.fill(ctx, PRISM_PAINT.amberLit, s.x - 14 - i * 8, KEEPER_FLOOR_Y - 1 - (2 - i), 16 + i * 8, 1)
+    ctx.globalAlpha = 1
   }
 
   private put(ctx: Ctx, bodyX: number, dir: -1 | 1, dome: KeeperDomeLook, sink: number, shed: number, lamps: number, cover: number): void {

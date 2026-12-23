@@ -24,7 +24,7 @@ const FLOOR = 88
 export const KEEPER_RIG_INKS = [
   'outline', 'grassLip', 'grassLit', 'earthPale', 'grass', 'earthLight', 'earth', 'violet', 'violetDark', 'violetLight',
   'rose', 'roseLight', 'roseDark', 'brass', 'brassLight', 'brassDark', 'cream', 'white', 'amber', 'panel',
-  'steel', 'steelLight', 'steelPale', 'steelDeep', 'echoRim', 'glowRose', 'cloudShade', 'timber', 'timberDark',
+  'steel', 'steelLight', 'steelPale', 'steelDeep', 'echoRim', 'glowRose', 'cloudShade', 'timber', 'timberDark', 'timberLight',
 ] as const satisfies readonly InkName[]
 type RigInk = (typeof KEEPER_RIG_INKS)[number]
 const INDEX = Object.fromEntries(KEEPER_RIG_INKS.map((n, i) => [n, i + 1])) as Record<RigInk, number>
@@ -508,9 +508,6 @@ function dome(s: Sheet, look: KeeperDomeLook, collar: boolean, lamps: number, co
   }
 }
 
-/** How much of his armour has fallen off at the end, piece by piece: 0 all on, 8 nothing left. */
-export const KEEPER_SHED_ORDER = ['shoulder', 'crown', 'plate-low', 'helm', 'collar', 'plate-high', 'chest', 'rest'] as const
-
 /** The shell on his back: its middle and its reach. The dome sits in the top of it, where all its plates meet. */
 const SHELL = { x: 18, y: 63, rx: 28, ry: 23 } as const
 const PLATES = 5
@@ -542,12 +539,23 @@ function shellInk(x: number, y: number, shed: number): RigInk | null {
 function torso(s: Sheet, p: KeeperPose, shed: number): void {
   const l = p.lean
   const d = p.duck
-  // Fur under it all: a belly, a chest and a bull's neck up to the head.
-  s.disc(30, 66, 22, 19, 'violet')
-  s.poly('violet', 22, 56, 26 + l * 0.6, 34 + d, 40 + l, 24 + d, 53 + l, 34 + d, 56 + l * 0.6, 50 + d * 0.6, 53, 70, 30, 80)
-  s.on = true
-  s.disc(38, 80, 26, 14, 'violetDark')
-  s.done()
+  if (shed >= 3) {
+    // Where the shell is off there is no mole that size: only a frame of timber with a seat on it.
+    for (const [x0, y0, x1, y1] of [[10, 84, 40, 58], [40, 84, 10, 58], [10, 52, 10, 86], [40, 34, 40, 86], [4, 57, 48, 57], [4, 78, 48, 78], [30, 34, 50, 34], [16, 57, 38, 36]] as const) {
+      s.limb(x0, y0, 1.8, x1, y1, 1.8, 'timber')
+      s.on = true
+      s.rim('timberLight', -1)
+      s.rim('timberDark', 1)
+      s.done()
+    }
+  } else {
+    // Fur under it all: a belly, a chest and a bull's neck up to the head.
+    s.disc(30, 66, 22, 19, 'violet')
+    s.poly('violet', 22, 56, 26 + l * 0.6, 34 + d, 40 + l, 24 + d, 53 + l, 34 + d, 56 + l * 0.6, 50 + d * 0.6, 53, 70, 30, 80)
+    s.on = true
+    s.disc(38, 80, 26, 14, 'violetDark')
+    s.done()
+  }
   if (shed < 7) {
     // The breastplate, with a crystal set in it.
     s.poly('earthPale', 36 + l * 0.8, 40 + d, 52 + l * 0.9, 40 + d, 57 + l * 0.6, 50 + d * 0.6, 55 + l * 0.2, 64, 47, 74, 34, 74)
@@ -589,17 +597,17 @@ export function drawKeeperRig(p: KeeperPose, domeLook: KeeperDomeLook, sink = 0,
   s.straight()
   const l = p.lean
   const d = p.duck
-  arm(s, 47 + l * 0.8, 47 + d * 0.8, p.bx, p.by, false)
+  if (shed < 6) arm(s, 47 + l * 0.8, 47 + d * 0.8, p.bx, p.by, false)
   // Held up high, it is what one should look at.
-  paw(s, p.bx, p.by, p.ba, p.by < 8)
+  if (shed < 6) paw(s, p.bx, p.by, p.ba, p.by < 8)
   foot(s, 40 + p.f2, p.u2, false)
   torso(s, p, shed)
   foot(s, 12 + p.f1, p.u1, true)
   dome(s, domeLook, shed < 5, lamps, cover)
-  head(s, p, shed < 2, shed < 4)
-  arm(s, 38 + l * 0.8, 50 + d * 0.8, p.ax, p.ay, true)
+  if (shed < 4) head(s, p, shed < 2, true)
+  if (shed < 7) arm(s, 38 + l * 0.8, 50 + d * 0.8, p.ax, p.ay, true)
   if (shed < 1) shoulder(s, 38 + l * 0.8, 49 + d * 0.8)
-  paw(s, p.ax, p.ay, p.aa, true)
+  if (shed < 7) paw(s, p.ax, p.ay, p.aa, true)
   s.floor(Math.round(sink))
   return s.px
 }

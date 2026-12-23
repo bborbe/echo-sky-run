@@ -733,6 +733,8 @@ describe('only a room that asks gets any of it', () => {
 
   it('is asked for by this room and by shipped 3-2, in part by 3-3 and 3-4, and by nothing else of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
+    // The Prism Keeper's cave is his alone.
+    for (const [id, kit] of others) expect((kit as PrismKit | undefined)?.keeperCave, `${id} keeperCave`).toBe(id === 'test-keeper' ? true : undefined)
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
     // Shipped 3-2 is the room as a level: the same kit, every ask of it.

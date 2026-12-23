@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
+import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_F, KEEPER_FLOOR_Y, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT } from '../boss/keeper.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
 import { keeperPose } from './art/keeper-poses.ts'
+import { keeperLightAt } from './keeper-cave.ts'
 
 // He himself: a picture made of a pose. What matters is that he is one creature with a closed line round him, that
 // the dome is where Pip lands whatever he does, that a lit dome is the only gold on his back, that the moments of
 // the fight can be told apart, and that he moves between them.
 
 const LOOK: KeeperLook = {
-  phase: 'cage-wait', t: 0, round: 1, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, beckon: false,
+  phase: 'cage-wait', t: 0, round: 1, hits: 0, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, beckon: false,
   dome: 'dark', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
 }
 const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
@@ -143,5 +144,40 @@ describe('the Prism Keeper himself', () => {
 
   it('goes under the floor whole', () => {
     expect(picture(poseAt({}), 'dark', 104).some((ink) => ink > 0)).toBe(false)
+  })
+
+  it('loses his armour piece by piece at the end, until only the timber is left', () => {
+    let before = Infinity
+    for (const shed of [0, 3, 5, 6, 7, 8]) {
+      const n = Uint8Array.from(drawKeeperRig(poseAt({ phase: 'done', ending: 60 }), shed >= 5 ? 'gone' : 'cracked', 0, shed)).filter((ink) => ink > 0).length
+      expect(n, `${shed} pieces off`).toBeLessThan(before)
+      before = n
+    }
+    expect(before).toBeGreaterThan(200)
+  })
+})
+
+describe('his cave', () => {
+  it('is dark until the last hit, and the light then goes through it once, from left to right, without a jump', () => {
+    expect(keeperLightAt(-1)).toBe(0)
+    let last = 0
+    for (let f = 0; f <= KEEPER_ENDING_F; f++) {
+      const now = keeperLightAt(f)
+      expect(now - last).toBeGreaterThanOrEqual(0)
+      expect(now - last).toBeLessThan(8)
+      last = now
+    }
+    expect(last).toBe(KEEPER_ROOM_RIGHT - KEEPER_ROOM_LEFT)
+  })
+
+  it('no lamp of his flashes: the glasses catch the light at most three times in two seconds', () => {
+    let changes = 0
+    let was = poseAt({ phase: 'hammer-up', t: 0 }).flash
+    for (let t = 1; t <= 120; t++) {
+      const now = poseAt({ phase: 'hammer-up', t }).flash
+      if (now !== was) changes++
+      was = now
+    }
+    expect(changes / 2).toBeLessThanOrEqual(3)
   })
 })

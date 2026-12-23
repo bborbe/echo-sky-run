@@ -45,7 +45,7 @@ import {
   KEEPER_WALL_W,
   type KeeperState,
 } from './keeper.ts'
-import { keeperEndingCue, keeperEndingInput, keeperBodyFrame, KEEPER_MOLE_DX, KEEPER_MOLE_W, type KeeperField } from './keeper-field.ts'
+import { keeperEndingCue, keeperEndingInput, keeperBodyFrame, KEEPER_ARMOR_H, KEEPER_MOLE_DX, KEEPER_MOLE_W, type KeeperField } from './keeper-field.ts'
 import { KeeperPlayer, type KeeperKeys, type KeeperView } from './keeper-player.ts'
 import { animation } from '../render/art/catalogue.ts'
 import { maskSize } from '../render/art/mask.ts'
@@ -569,8 +569,8 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
       if (f < KEEPER_ENDING_CRACK_F) sawCrack = sprites.some((sp) => sp.name === 'keeper-dome-cracked')
       const light = sprites.find((sp) => sp.name === 'keeper-light')
       if (light !== undefined) lightX.push(light.x)
-      if (sprites.some((sp) => sp.name === 'keeper-armor' && sp.y < KEEPER_FLOOR_Y - 10)) sawArmorFalling = true
-      if (sprites.filter((sp) => sp.name === 'keeper-armor' && sp.y === KEEPER_FLOOR_Y - 10).length === 8) sawArmorGrounded = true
+      if (sprites.some((sp) => sp.name === 'keeper-armor' && sp.y < KEEPER_FLOOR_Y - KEEPER_ARMOR_H)) sawArmorFalling = true
+      if (sprites.filter((sp) => sp.name === 'keeper-armor' && sp.y === KEEPER_FLOOR_Y - KEEPER_ARMOR_H).length === 8) sawArmorGrounded = true
       if (f >= KEEPER_ENDING_MOLE_F && f < KEEPER_ENDING_BOW_F) {
         sawMole = sprites.some((sp) => sp.name === 'keeper-mole')
         expect(sprites.some((sp) => sp.name === 'keeper-body')).toBe(false)
@@ -619,7 +619,7 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
       const f = field.status().endingFrame ?? -1
       stepPlayer(sim.player, keeperEndingInput(f), map)
       const sprites = field.status().sprites ?? []
-      const armourOnFloor = sprites.filter((sp) => sp.name === 'keeper-armor' && sp.y === KEEPER_FLOOR_Y - 10).length === 8
+      const armourOnFloor = sprites.filter((sp) => sp.name === 'keeper-armor' && sp.y === KEEPER_FLOOR_Y - KEEPER_ARMOR_H).length === 8
       if (armourOnFloor && armourOffAt < 0) armourOffAt = f
       const mole = sprites.find((sp) => sp.name === 'keeper-mole' || sp.name === 'keeper-mole-bow')
       if (mole !== undefined) expect(mole.x).toBe(field.state.bodyX + KEEPER_MOLE_DX + (f >= KEEPER_ENDING_EXIT_F ? 4 : 0))

@@ -421,6 +421,8 @@ export interface KeeperLook {
   readonly phase: string
   readonly t: number
   readonly round: number
+  /** Hits landed in the whole fight. */
+  readonly hits: number
   /** Which way he faces, and the left edge of his 56 x 88 box. */
   readonly dir: -1 | 1
   readonly bodyX: number

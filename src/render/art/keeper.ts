@@ -321,90 +321,115 @@ export const KEEPER_DOME_CRACKED: Mask = (() => {
   return mask(g)
 })()
 
-/** The light that runs from left to right: a band as tall as the cave, 12 px wide, in every colour of the rainbow. */
-export const KEEPER_LIGHT: Mask = (() => {
-  const g = blank(12, 128)
-  const inks = ['R', 'R', 'a', 'a', 'y', 'w', 'w', 'E', 'E', 'v', 'v', 'V']
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 12; x++) g[y][x] = inks[x]
-  }
-  return mask(g)
-})()
+/** The light that runs from left to right: where it is, as the fight counts it. It is painted soft (`keeper-draw.ts`). */
+export const KEEPER_LIGHT: Mask = Array.from({ length: 128 }, () => 'RRaayyEEvvVV')
 
-/** One piece of his armour falling off: 12 x 10 of steel. */
-export const KEEPER_ARMOR: Mask = (() => {
-  const g = blank(12, 10)
-  rect(g, 0, 0, 11, 9, 's')
-  rect(g, 1, 1, 10, 1, 'l')
-  rect(g, 1, 2, 2, 8, 'l')
-  rect(g, 0, 9, 11, 9, 'd')
-  rect(g, 0, 0, 11, 0, 'o')
-  rect(g, 0, 0, 0, 9, 'o')
-  rect(g, 11, 0, 11, 9, 'o')
-  rect(g, 5, 3, 6, 7, 'd')
-  return mask(g)
-})()
-
-/** The small mole, 12 x 14, no bigger than Pip: a dark hunched body, a pink snout, his brass glasses. */
-export const KEEPER_MOLE: Mask = (() => {
-  const g = blank(12, 14)
-  rect(g, 1, 5, 10, 13, 's')
-  rect(g, 2, 6, 9, 12, 'l')
-  rect(g, 2, 11, 10, 13, 'd')
-  rect(g, 0, 9, 2, 13, 'd')
-  rect(g, 7, 8, 11, 12, 'R')
-  rect(g, 9, 9, 11, 11, 'r')
-  rect(g, 3, 3, 8, 7, 's')
-  rect(g, 4, 4, 5, 5, 'y')
-  rect(g, 6, 4, 7, 5, 'y')
-  rect(g, 4, 4, 4, 4, 'w')
-  rect(g, 6, 4, 6, 4, 'w')
-  rect(g, 2, 2, 9, 2, 'd')
-  return mask(g)
-})()
-
-/** The small mole bowing: 12 x 14, bent forward, his head low and his back up. */
-export const KEEPER_MOLE_BOW: Mask = (() => {
-  const g = blank(12, 14)
-  rect(g, 1, 7, 10, 13, 's')
-  rect(g, 2, 8, 8, 12, 'l')
-  rect(g, 2, 11, 10, 13, 'd')
-  rect(g, 0, 10, 2, 13, 'd')
-  rect(g, 6, 10, 11, 13, 'R')
-  rect(g, 8, 11, 11, 12, 'r')
-  rect(g, 7, 7, 11, 11, 's')
-  rect(g, 8, 8, 9, 9, 'y')
-  rect(g, 10, 8, 11, 9, 'y')
-  return mask(g)
-})()
-
-/** The exit sealed until the end: a brass bar 16 x 45 over the goal flag's cell, slats like the shutter. */
-export const KEEPER_EXIT_SEAL: Mask = (() => {
-  const g = blank(16, 45)
-  for (let y = 0; y < 45; y++) {
-    for (let x = 0; x < 16; x++) {
-      const edge = x === 0 || x === 15 || y === 0 || y === 44
-      g[y][x] = edge ? 'o' : y % 6 === 1 ? 'y' : y % 6 === 5 ? 'B' : 'b'
+/** A plate of his armour, 18 x 14, from the points of its outline: light above, shade below. */
+function plate(points: readonly (readonly [number, number])[], extra: (g: string[][]) => void = () => {}): Mask {
+  const g = blank(18, 14)
+  for (let y = 0; y < 14; y++) {
+    for (let x = 0; x < 18; x++) {
+      let inside = false
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [ax, ay] = points[i]
+        const [bx, by] = points[j]
+        if (ay > y + 0.5 !== by > y + 0.5 && x + 0.5 < ((bx - ax) * (y + 0.5 - ay)) / (by - ay) + ax) inside = !inside
+      }
+      if (inside) g[y][x] = x + 2 * y < 16 ? 'G' : x + 2 * y < 30 ? 'g' : 'n'
     }
   }
-  rect(g, 3, 18, 12, 26, 'o')
-  rect(g, 4, 19, 11, 25, 'B')
-  rect(g, 7, 21, 8, 23, 'y')
+  extra(g)
   return mask(g)
-})()
+}
+const SHELL: readonly (readonly [number, number])[] = [[1, 4], [5, 0], [13, 0], [17, 5], [15, 13], [4, 14], [0, 10]]
+const SHARD: readonly (readonly [number, number])[] = [[0, 6], [8, 1], [18, 3], [16, 11], [7, 14], [1, 12]]
 
-/** The exit open: the same 16 x 45 doorway, lit from inside. */
-export const KEEPER_EXIT_OPEN: Mask = (() => {
-  const g = blank(16, 45)
-  for (let y = 0; y < 45; y++) {
-    for (let x = 0; x < 16; x++) {
-      const edge = x === 0 || x === 15 || y === 0 || y === 44
-      const inner = x === 1 || x === 14 || y === 1 || y === 43
-      g[y][x] = edge ? 'o' : inner ? 'y' : x >= 4 && x <= 11 && y >= 10 && y <= 34 ? 'w' : x >= 2 && x <= 13 && y >= 4 && y <= 40 ? 'e' : 'E'
+/** The pieces that fall off him at the end, in the order they fall: shoulder, crown, shell, face, collar, shell, breast, shell. */
+export const KEEPER_ARMOR: readonly Mask[] = [
+  plate([[1, 6], [4, 1], [13, 0], [17, 5], [16, 12], [9, 14], [2, 12]], (g) => rect(g, 2, 10, 15, 11, 'p')),
+  plate([[0, 9], [18, 9], [16, 14], [2, 14]], (g) => {
+    for (const [x, h, a, b] of [[2, 5, 'V', 'v'], [6, 9, 'r', 'R'], [10, 8, 'V', 'v'], [14, 6, 'r', 'R']] as const) {
+      for (let up = 0; up < h; up++) rect(g, x + Math.floor(up / 4), 10 - up, x + 2 - Math.floor(up / 6), 10 - up, up < 2 ? b : a)
     }
-  }
-  return mask(g)
-})()
+    rect(g, 1, 11, 16, 12, 'l')
+    rect(g, 1, 11, 16, 11, 'p')
+  }),
+  plate(SHELL, (g) => rect(g, 8, 3, 9, 12, 'o')),
+  plate([[1, 3], [6, 0], [14, 0], [18, 6], [15, 13], [3, 14], [0, 9]], (g) => {
+    // The great face was a mask, and the great glasses were windows.
+    for (const x of [2, 10]) {
+      rect(g, x, 3, x + 5, 8, 'b')
+      rect(g, x, 3, x + 5, 3, 'y')
+      rect(g, x + 1, 4, x + 4, 7, 'E')
+      rect(g, x + 1, 4, x + 2, 4, 'w')
+    }
+    rect(g, 7, 9, 11, 12, 'R')
+    rect(g, 8, 9, 9, 10, 'r')
+  }),
+  plate([[0, 3], [18, 3], [17, 10], [9, 12], [1, 10]], (g) => {
+    for (const x of [3, 9, 14]) rect(g, x, 6, x, 6, 'p')
+  }),
+  plate(SHARD, (g) => rect(g, 5, 5, 6, 12, 'o')),
+  plate([[2, 1], [15, 0], [17, 6], [11, 14], [6, 14], [1, 7]], (g) => rect(g, 9, 2, 9, 12, 'L')),
+  plate(SHARD),
+]
+
+/**
+ * The small mole, 16 x 16, no bigger than Pip, looking right: with his glasses on; taking them off; seeing colours for
+ * the first time; and glad of them.
+ */
+export const KEEPER_MOLE: readonly Mask[] = [
+  [
+    '....ooooo.......', '...oVLLVVoo.....', '..oVLVVVVVVo....', '..oVVVVVVVVVo...', '.oVyyyyyyyyyo...', '.oVywwyywwyyoo..', '.oVywoyywoyyrro.', '.oVyyyyGyyyLrRo.',
+    '.oVVVGGLLLLLoo..', '.oLVVVGooowGo...', '.oLVVVVGwwGo....', '.oVVRroVVVRro...', '.oVVRRoVVVRRo...', '.ovVVVVVVVVvo...', '.oorrRoorrRoo...', '..oooo.oooo.....',
+  ],
+  [
+    '....ooooo.......', '...oVLLVVoo.....', '..oVLVVVVVVo....', '..oVVVVVVVVVo...', '.oVVVVVVVVVVo...', '.oVVoooVoooVoo..', '.oVVVVVVVVVVrro.', '.oVyyyyyyyyyrRo.',
+    '.oVywwyywwyRro..', '.oLyyyyyyyyRRo..', '.oLVVVVGGGGoo...', '.oVVRroVVVVo....', '.oVVRRoVVVVo....', '.ovVVVVVVVVvo...', '.oorrRoorrRoo...', '..oooo.oooo.....',
+  ],
+  [
+    '....ooooo.......', '...oVLLVVoo.....', '..oVLVVVVVVo....', '..oVwwwVwwwo....', '.oVVwwoVwwoo....', '.oVVwooVwooo....', '.oVVwwwVwwwrro..', '.oVVVVGGLLLrRo..',
+    '.oVVVGLLLLLoo...', '.oLVVGokkkoo....', '.oLVVVokRko.....', '.oVVVVVoooo.ooo.', '.oRrVVVVVRrobbbo', '.oRRVVVVVRRoywyo', '.ovVrRoVrRvobbbo', '..oooooooooo.oo.',
+  ],
+  [
+    '....ooooo.......', '...oVLLVVoo.....', '..oVLVVVVVVo....', '..oVVVVVVVVVo...', '.oVVoooVoooVo...', '.oVoVVVoVVVoVo..', '.oVVVVVVVVVrro..', '.oVVrVGGLLLrRo..',
+    '.oVVVGoLLLoLo...', '.oLVVGLoooLo....', '.oLVVVGGwGo.....', '.oVVVVVVVVo.ooo.', '.oRrVVVVVVoobbbo', '.oRRVVVVVVooywyo', '.ovVrRoVrRvobbbo', '..oooooooooo.oo.',
+  ],
+]
+
+/** The small mole bowing, as deep as he can. */
+export const KEEPER_MOLE_BOW: Mask = [
+  '................', '................', '................', '................', '................', '...oooooo.......', '..oVLLVVVoo.....', '.oVLVVVVVVVoo...',
+  '.oVVVVVVVVVVVo..', '.oVVVVVVVVooooo.', '.ovVVVVVVVVVVVo.', '.ovVVVVoVVGGLLo.', '.ovVVVoRroGLLrro', '.ovVVVoRRooooRRo', '.oorrRoorrRo.oo.', '..oooo.oooo.....',
+]
+
+/** One px of the exit's brass arch, 16 x 45: its frame, or null inside. */
+function archInk(x: number, y: number): string | null {
+  const dx = x - 7.5
+  const r = Math.hypot(dx, Math.max(0, 7.5 - y))
+  if (r > 8.2) return '.'
+  if (r > 7.2 || y === 44) return 'o'
+  if (r > 5.4) return dx < 0 ? 'y' : 'b'
+  return r > 4.6 ? 'o' : null
+}
+
+/** The exit while he has the light: a round-topped brass door, shut, with a clock's seal on it. */
+export const KEEPER_EXIT_SEAL: Mask = Array.from({ length: 45 }, (_, y) =>
+  Array.from({ length: 16 }, (_, x) => {
+    const arch = archInk(x, y)
+    if (arch !== null) return arch
+    const r = Math.hypot(x - 7.5, y - 22.5)
+    if (r < 1.2) return 'y'
+    if (r < 3.4) return 'k'
+    if (r < 4.8) return 'o'
+    return y % 5 === 1 ? 'y' : y % 5 === 0 ? 'B' : 'b'
+  }).join(''),
+)
+
+/** The exit open: the same arch, and daylight in it. */
+export const KEEPER_EXIT_OPEN: Mask = Array.from({ length: 45 }, (_, y) =>
+  Array.from({ length: 16 }, (_, x) => archInk(x, y) ?? (Math.hypot(x - 7.5, Math.max(0, 11 - y)) < 2.6 ? 'w' : y < 34 ? 'c' : 'y')).join(''),
+)
 
 /** The bubble that shows the dial after a clang on the shut dome: 28 x 24, white with a dark edge, the dial inside. */
 export const KEEPER_BUBBLE_DIAL: Mask = (() => {

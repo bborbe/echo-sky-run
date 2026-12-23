@@ -39,6 +39,8 @@ const ART_KIT: PrismKit = {
   // No giant glowcaps on the painted shore: in round 2 the red arrow above the dome sat right over a
   // bright pink one and read as half hidden.
   bareShore: true,
+  // Dark while he has the light, and every colour of the rainbow when he has not.
+  keeperCave: true,
   decor: [
     { kind: 'chain', col: 4, row: 3, length: 26, lamp: 'cyan' },
     { kind: 'chain', col: 19, row: 3, length: 22, lamp: 'violet' },

@@ -123,15 +123,22 @@ export const KEEPER_GLOW_H = 4
 /** Round 3's light: a strip as tall as the cave, 12 px wide, sweeping from the left rock to the right. */
 export const KEEPER_LIGHT_W = 12
 export const KEEPER_LIGHT_H = 128
-/** One piece of armour falling off at the end: 12 x 10. */
-export const KEEPER_ARMOR_W = 12
-export const KEEPER_ARMOR_H = 10
+/** One piece of armour falling off at the end: 18 x 14. */
+export const KEEPER_ARMOR_W = 18
+export const KEEPER_ARMOR_H = 14
 /** Where each armour piece starts on his body, relative to his left edge and his top. */
-export const KEEPER_ARMOR_DX: readonly number[] = [6, 20, 34, 46, 10, 26, 40, 48]
-export const KEEPER_ARMOR_DY: readonly number[] = [12, 26, 40, 54, 62, 74, 34, 68]
+export const KEEPER_ARMOR_DX: readonly number[] = [8, 2, 30, -2, 22, 14, -8, 26]
+export const KEEPER_ARMOR_DY: readonly number[] = [40, 0, 66, 12, 46, 60, 44, 70]
 /** The small mole's drawn size, no bigger than Pip, and where he stands. */
-export const KEEPER_MOLE_W = 12
-export const KEEPER_MOLE_H = 14
+export const KEEPER_MOLE_W = 16
+export const KEEPER_MOLE_H = 16
+/** He takes his glasses off, sees, and when the way out is open is glad, looking back at it all by turns. */
+function keeperMoleFrame(f: number): number {
+  if (f < KEEPER_ENDING_MOLE_F + 6) return 0
+  if (f < KEEPER_ENDING_MOLE_F + 14) return 1
+  if (f < KEEPER_ENDING_EXIT_F + 24) return 2
+  return Math.floor((f - KEEPER_ENDING_EXIT_F) / 24) % 2 === 1 ? 3 : 2
+}
 export const KEEPER_MOLE_DX = 24
 /** The bubble that shows the dial after a clang on the shut dome, and where it sits above his head. */
 export const KEEPER_BUBBLE_W = 28
@@ -265,7 +272,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   // What the drawing is told, one object written anew for each status. The frames of the last hit, knock and wrong
   // landing are noted here, because the rules only count them.
   const look: { -readonly [K in keyof KeeperLook]: KeeperLook[K] } = {
-    phase: state.phase, t: 0, round: 1, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
+    phase: state.phase, t: 0, round: 1, hits: 0, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
     over: false, beckon: false, dome: 'lit', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
   }
   // Whether Pip is out of a cage that closed on him: then the blow will leave the hammer stuck.
@@ -296,6 +303,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     // The interlude and the wait for a ghost keep a clock of their own.
     look.t = state.phase === 'interlude' ? state.interludeFrame : state.phase === 'cage-wait' ? Math.max(0, state.waitFrame - KEEPER_BECKON_AFTER_F) : f - noted.phaseAt
     look.round = state.round
+    look.hits = state.hitsLanded
     look.dir = state.dir
     look.bodyX = state.bodyX
     look.strike = state.strikeFrame
@@ -386,9 +394,18 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     }
     const domeX = keeperDomeCenterX(state) - KEEPER_DOME_HALF_W
     if (ending >= 0) {
-      // The end, in plain shapes: the dome cracks, light runs from left to right, the armour falls off
+      // The end: the dome cracks, light runs from left to right, the armour falls off
       // piece by piece, a small mole stands, bows and pushes the exit open. The body first, as in the
       // fight, so the cracked dome and the falling armour are seen in front of it.
+      n = put(
+        pool,
+        n,
+        ending < KEEPER_ENDING_EXIT_F ? 'keeper-exit-seal' : 'keeper-exit-open',
+        KEEPER_EXIT_X,
+        KEEPER_EXIT_Y,
+        KEEPER_EXIT_W,
+        KEEPER_EXIT_H,
+      )
       if (ending < KEEPER_ENDING_MOLE_F) {
         n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, 4, state.dir < 0)
       }
@@ -406,23 +423,19 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         const t = ending - start
         const y0 = KEEPER_BODY_TOP_Y + KEEPER_ARMOR_DY[i]
         const y = Math.min(KEEPER_FLOOR_Y - KEEPER_ARMOR_H, y0 + 0.25 * t * t)
-        n = put(pool, n, 'keeper-armor', state.bodyX + KEEPER_ARMOR_DX[i], Math.round(y), KEEPER_ARMOR_W, KEEPER_ARMOR_H)
+        n = put(pool, n, 'keeper-armor', state.bodyX + KEEPER_ARMOR_DX[i], Math.round(y), KEEPER_ARMOR_W, KEEPER_ARMOR_H, i)
+        // On the floor it turns to light, and leaves the stage to whoever was in it.
+        const melt = (ending - KEEPER_ENDING_MOLE_F + 12) / 20
+        if (melt > 0) pool[n - 1].alpha = Math.max(0, 1 - melt)
       }
       if (ending >= KEEPER_ENDING_MOLE_F) {
         const pushing = ending >= KEEPER_ENDING_EXIT_F
         const frame = ending >= KEEPER_ENDING_BOW_F && ending < KEEPER_ENDING_EXIT_F ? 'keeper-mole-bow' : 'keeper-mole'
         const mx = state.bodyX + KEEPER_MOLE_DX + (pushing ? 4 : 0)
-        n = put(pool, n, frame, mx, KEEPER_FLOOR_Y - KEEPER_MOLE_H, KEEPER_MOLE_W, KEEPER_MOLE_H)
+        // Glad, he hops.
+        const hop = frame === 'keeper-mole' && keeperMoleFrame(ending) === 3 ? Math.round(5 * Math.sin((((ending - KEEPER_ENDING_EXIT_F) % 24) / 24) * Math.PI)) : 0
+        n = put(pool, n, frame, mx, KEEPER_FLOOR_Y - KEEPER_MOLE_H - hop, KEEPER_MOLE_W, KEEPER_MOLE_H, frame === 'keeper-mole' ? keeperMoleFrame(ending) : undefined, !pushing || ending >= KEEPER_ENDING_EXIT_F + 24)
       }
-      n = put(
-        pool,
-        n,
-        ending < KEEPER_ENDING_EXIT_F ? 'keeper-exit-seal' : 'keeper-exit-open',
-        KEEPER_EXIT_X,
-        KEEPER_EXIT_Y,
-        KEEPER_EXIT_W,
-        KEEPER_EXIT_H,
-      )
     } else {
       n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
       n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
