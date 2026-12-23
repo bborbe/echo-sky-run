@@ -114,6 +114,10 @@ export function enemyFreeRows(rows: readonly string[]): string[] {
  *
  * `play` replaces the general autopilot for a level that has its own scripted route (1-1 to 1-4).
  *
+ * `rows` overrides the map the run is recorded on. The default is the enemy-free map; 3-3 passes its own
+ * populated rows, because its Mirror-Slimes are the level's mechanism: with them stripped, step 5's plate
+ * cannot be held while Pip goes round to the gate, so the level cannot be cleared at all.
+ *
  * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
  * golden replay to freeze, and a fixture written from a losing run would pin a broken state.
  */
@@ -121,8 +125,8 @@ export function recordLevelRun(
   profile: LevelToolkitProfile,
   play: (rows: readonly string[], record: SimInput[]) => AutopilotRun = (rows, record) =>
     runAutopilot({ ...profile, rows }, { record }),
+  rows: readonly string[] = enemyFreeRows(profile.rows),
 ): RecordedRun {
-  const rows = enemyFreeRows(profile.rows)
   const inputs: SimInput[] = []
   const run = play(rows, inputs)
   if (!run.won || run.deaths > 0) {

@@ -149,10 +149,10 @@ describe('preview frames', () => {
 })
 
 describe('the still hides the goal of a level whose boss hides it', () => {
-  it('1-B draws no goal pole; 2-B and 4-B keep theirs, as in the game', () => {
+  it('1-B and 2-B draw no goal pole; 4-B keeps its own, as in the game', () => {
     const byId = (id: string) => LEVEL_CATALOGUE.find((level) => level.id === id)!
     expect(previewSource(byId('1-B')).state.hideGoal).toBe(true)
-    expect(previewSource(byId('2-B')).state.hideGoal).toBe(false)
+    expect(previewSource(byId('2-B')).state.hideGoal).toBe(true)
     expect(previewSource(byId('4-B')).state.hideGoal).toBe(false)
   })
 })

@@ -218,7 +218,7 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 and 3-2, and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1, 3-2 and 3-3, and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
@@ -227,11 +227,12 @@ describe('world 3 music', () => {
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
-      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2'].includes(level.id))
+      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3'].includes(level.id))
     }
-    // Shipped 3-1 and 3-2 play the same track as their rooms.
+    // Shipped 3-1, 3-2 and 3-3 play the same track as their rooms.
     expect(musicTrackFor('3-1', findLevel('3-1')?.music)).toBe(musicTrackFor('test-leave-a-light', findTestRoom('test-leave-a-light')?.music))
     expect(musicTrackFor('3-2', findLevel('3-2')?.music)).toBe(musicTrackFor('test-closing-time', findTestRoom('test-closing-time')?.music))
+    expect(musicTrackFor('3-3', findLevel('3-3')?.music)).toBe(musicTrackFor('test-reflections', findTestRoom('test-reflections')?.music))
   })
 })
 
@@ -281,21 +282,22 @@ describe('world 2 music', () => {
     expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
   })
 
-  it('is asked for by every level and room drawn as the harbour, and by nothing else', () => {
+  it('is asked for by every level and room drawn as the harbour but the Ferrier’s, and by nothing else', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
     const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
     // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
     // 2-2 and its room play the same tune slower, under its own name.
     const slower = (id: string): boolean => id === '2-2' || id === 'test-2-2'
-    // 2-4 and its room have a piece of their own on that tune.
+    // The Ferrier's room and its test room have a boss piece made from it; 2-4 and its room have a piece of their own.
+    const boss = (id: string): boolean => id === '2-B' || id === 'test-ferrier'
     const departure = (id: string): boolean => id === '2-4' || id === 'test-2-4'
-    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id) && !departure(it.id))
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id) && !boss(it.id) && !departure(it.id))
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
       // World 4 has its music before its art; which ids may ask for it is held by World 4's own test below.
       const noKit = it.music === 'world-4' ? 'world-4' : 'world-1'
-      const own = slower(it.id) ? 'heavy-lifting' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
+      const own = slower(it.id) ? 'heavy-lifting' : boss(it.id) ? 'ferrier' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')

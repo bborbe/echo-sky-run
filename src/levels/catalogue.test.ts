@@ -206,6 +206,12 @@ describe('the level catalogue', () => {
     expect(findLevel('1-1')?.hint).toBeUndefined()
   })
 
+  it('keeps the old Drift Relay out of the level selection: no way in World 2 leads there', () => {
+    expect(findLevel('2-S')?.unlisted).toBe(true)
+    const world2 = tileGroups().find((group) => group.set === 'WORLD 2')
+    expect(world2?.items.map((item) => item.level)).toEqual(['2-1', '2-2', '2-3', '2-4', '2-B'])
+  })
+
   it('gives World 4 no end while 4-2 to 4-4 are not built: 4-1 ends on its results', () => {
     expect(isLastLevelOfWorld('4-1')).toBe(false)
     expect(clearOutcome('4-1')).toBe('results')
@@ -215,15 +221,18 @@ describe('the level catalogue', () => {
     expect(clearOutcome('4-1', withoutBoss)).toBe('results')
   })
 
-  it('does not call 3-2 the end of World 3 while its path still has unbuilt levels', () => {
-    // Clearing 3-2 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
+  it('does not call 3-2 or 3-3 the end of World 3 while its path still has unbuilt levels', () => {
+    // Clearing 3-2 or 3-3 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
     expect(isLastLevelOfWorld('3-2')).toBe(false)
     expect(isLastLevelOfWorld('3-1')).toBe(false)
+    expect(isLastLevelOfWorld('3-3')).toBe(false)
     expect(clearOutcome('3-2')).toBe('results')
     expect(clearOutcome('3-1')).toBe('results')
-    // Worlds 1 and 2 still end on their exams.
+    expect(clearOutcome('3-3')).toBe('results')
+    // Worlds 1 and 2 still end on their exams; the ending itself is World 1's finale alone.
+    expect([isLastLevelOfWorld('1-B'), isLastLevelOfWorld('2-B')]).toEqual([true, true])
     expect(clearOutcome('1-B')).toBe('ending')
-    expect(clearOutcome('2-B')).toBe('ending')
+    expect(clearOutcome('2-B')).toBe('results')
     expect(clearOutcome('2-4')).toBe('results')
     const entry = (id: string, role: LevelEntry['role']): LevelEntry => ({
       id, name: id, set: 'WORLD 3', role, hero: { x: 8, y: 16 }, rows: ['#S#'],
@@ -232,11 +241,11 @@ describe('the level catalogue', () => {
     const partial = [entry('3-1', 'intro'), entry('3-2', 'develop'), entry('3-3', 'twist')]
     expect(isLastLevelOfWorld('3-3', partial)).toBe(false)
     // Once the whole path is built and there is no boss, the path's last level is the world's last, but it
-    // keeps its results (time, medal, RETRY): only a boss leads to the ending.
+    // keeps its results (time, medal, RETRY), and so does a boss after it.
     const full = [...partial, entry('3-4', 'develop')]
     expect(isLastLevelOfWorld('3-4', full)).toBe(true)
     expect(clearOutcome('3-4', full)).toBe('results')
-    expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('ending')
+    expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('results')
     expect(isLastLevelOfWorld('3-2', full)).toBe(false)
     expect(isLastLevelOfWorld('3-3', full)).toBe(false)
   })

@@ -8,7 +8,7 @@ import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.t
 import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { musicTrackFor, type MusicTrack } from './audio/score.ts'
+import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
@@ -17,13 +17,16 @@ import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
+import { FERRY_DECK_Y } from './boss/ferry.ts'
+import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
 import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -46,12 +49,13 @@ import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
+import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
-import { stepPlayer } from './physics/player.ts'
+import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
@@ -660,17 +664,14 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 }
 
 /**
- * World 2's fixture: the Ferrier's hull, its hatch and bell, and the Drift Relay's marker post at fixed
- * spots, so the screenshot review and readability check can measure art the shipped build does not
- * place yet — the same seam `world1-new` uses, and the reason it exists.
+ * World 2's fixture: the Drift Relay's marker post at a fixed spot, so the screenshot review and
+ * readability check can measure art the shipped build does not place yet — the same seam
+ * `world1-new` uses, and the reason it exists.
  */
 function world2FixtureSprites(): readonly FixtureSprite[] {
   return [
     // Inside the camera's view at the fixture spawn (Pip at x = 300): a sprite left of the view is
     // clamped to zero width by the readability check and silently not measured.
-    { name: 'ferrier-hull', x: 160, y: 120, w: 64, h: 32 },
-    { name: 'ferrier-hatch', x: 160, y: 88, w: 24, h: 16 },
-    { name: 'ferrier-bell', x: 196, y: 84, w: 24, h: 20 },
     { name: 'setpiece-drift-post', x: 236, y: 152, w: 16, h: 24 },
   ]
 }
@@ -701,6 +702,8 @@ function trackOfLevel(id: string): MusicTrack {
 /** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
+  // The last round's track is rendered ahead, so that the change falls on the burst and not into silence.
+  audio.requestTrack(roundTrack(trackOfLevel(currentLevel), 2))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
@@ -710,7 +713,11 @@ function newSim(): SimState {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
     next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
+    // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
+    if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
   }
+  // A frozen still never takes a step, so the fight is placed in the spawn's round before it is drawn.
+  if (frozenAtLoad) next.boss?.prime?.(next.cargo, next.player.x)
   if (echoSpot !== null) {
     // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
     placeEcho(next.field, { x: echoSpot.x, y: echoSpot.y - next.player.h, w: PLAYER_W, h: next.player.h }, map)
@@ -753,6 +760,21 @@ let fistsFallSkipped = false
 /** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
 const fistsPip = createFistsWinner()
 
+/** The ferry's ending has Pip in its hands: the last burst throws him to the stern, and there he cheers. */
+function carryThroughEnding(boss: BossHook): void {
+  const at = boss.endingPip?.() ?? null
+  if (at === null) return
+  const pip = sim.player
+  prevX = pip.x
+  prevY = pip.y
+  pip.x = at.x
+  pip.y = at.feet - pip.h
+  pip.vx = 0
+  pip.vy = pip.y - prevY
+  pip.grounded = pip.vy === 0
+  animator.update({ vx: 0, vy: pip.vy, grounded: pip.grounded, inputDir: 1, climbing: false, cheering: at.cheers })
+}
+
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
@@ -763,10 +785,12 @@ function advance(input: SimInput): void {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
-      if ((entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
+      const fists = entrance.bossX !== undefined
+      if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
       sim.boss.entranceStep?.(skip)
       const after = sim.boss.status()
-      if (!skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
+      if (after.entrance === true && after.cue) audio.play(after.cue)
+      if (fists && !skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
         juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
       }
       worldHeld = true
@@ -779,7 +803,14 @@ function advance(input: SimInput): void {
     fistsFallSkipped = false
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
-    const bossX = fall.bossX ?? sim.player.x
+    if (fall.bossX === undefined) {
+      carryThroughEnding(sim.boss)
+      if (fall.cue) audio.play(fall.cue)
+      if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
+      juice.tick()
+      return
+    }
+    const bossX = fall.bossX
     const cue = fistsFallCue(fallFrame)
     if (cue !== null) audio.play(cue)
     if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
@@ -868,6 +899,8 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
+  if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
   if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
@@ -899,7 +932,8 @@ function advance(input: SimInput): void {
     echoPlaced: placed,
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
-    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
+    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
@@ -924,6 +958,12 @@ function advance(input: SimInput): void {
   if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
     fistsEndingStarted = true
     sim.boss.beginEnding()
+    // The sim is frozen while the ending plays, so an Echo still alive keeps the last `prevX`/`prevY`
+    // it had: stamp them to its own place so it does not shiver between two spots.
+    for (const echo of sim.field.echoes) {
+      echo.prevX = echo.x
+      echo.prevY = echo.y
+    }
   }
 }
 
@@ -1026,6 +1066,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
+  renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
@@ -1057,7 +1098,7 @@ const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
   return {
-    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb, () => atRiggingTop(sim.player, map)),
     echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
@@ -1646,9 +1687,9 @@ function frame(now: number): void {
 
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screen carries its own track; every other screen keeps the
-  // level's own music, and only a new run rewinds it.
+  // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : trackOfLevel(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : roundTrack(trackOfLevel(currentLevel), sim.boss?.status().phase))
   // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
   // frames stop at the comparison.
   if (screen === 'tiles' && selected !== askedRow) {
@@ -1699,7 +1740,8 @@ function frame(now: number): void {
         currentLevel,
         finish,
       )
-      if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
+      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
         storeSave(storage(), save)
@@ -1805,7 +1847,14 @@ function frame(now: number): void {
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
     fistsEntrance: bossStatus?.entrance === true,
+    ribbon: bossStatus?.ribbon,
+    bossShows: (bossStatus?.endingFrame ?? -1) >= 0,
+    viewAt: bossStatus?.viewAt,
+    viewShare: bossStatus?.viewShare,
     hideGoal: sim.boss?.hidesGoal === true,
+    keepY: sim.boss?.keepsInView,
+    keepRight: bossStatus?.viewRight,
+    dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
@@ -2188,12 +2237,19 @@ const api: EchoSkyRunTestApi = {
    * fight frame by frame.
    */
   winBoss: () => {
-    const field = sim.boss as FistsField | null
-    if (field === null || field.beginEnding === undefined) return false
-    field.entranceStep?.(true)
-    const autopilot = createFistsAutopilot(sim, field)
-    while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
-    return sim.goalReached && field.defeated()
+    const boss = sim.boss
+    if (boss === null || boss.beginEnding === undefined) return false
+    boss.entranceStep?.(true)
+    if (boss.status().cue === undefined) {
+      const field = boss as FistsField
+      const autopilot = createFistsAutopilot(sim, field)
+      while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
+      return sim.goalReached && field.defeated()
+    }
+    // The ferry: the careful player wins her three rounds through the same step.
+    const player = carefulPlayer(sim)
+    for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
+    return sim.goalReached && boss.defeated()
   },
   doors: () =>
     sim.switches.doors.map((door) => ({

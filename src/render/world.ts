@@ -15,6 +15,7 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
+import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -95,7 +96,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
   BLAST_F, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
@@ -122,7 +123,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -294,11 +295,24 @@ export interface WorldState {
    * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
    */
   readonly fistsEntrance?: boolean
+  /** The ribbon that entrance hangs up; the Baron's when absent. */
+  readonly ribbon?: string
+  /** True while the boss's ending plays, with the fight over. */
+  readonly bossShows?: boolean
+  /** Where the view is while a boss shows himself far from Pip (`BossStatus.viewAt`), and how far it is over there. */
+  readonly viewAt?: number
+  readonly viewShare?: number
   /**
    * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
    */
   readonly hideGoal?: boolean
+  /** How far the golden evening has come (`BossStatus.dusk`); absent means day. */
+  readonly dusk?: number
+  /** A line in level px that the view keeps in the picture (`Camera.update`). */
+  readonly keepY?: number
+  /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
+  readonly keepRight?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -315,6 +329,9 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** As in `BossSprite`: its motion in the last step, and whether it goes behind the level. */
+  readonly dx?: number
+  readonly behind?: boolean
   /** How opaque it is drawn, 1 when absent. */
   readonly alpha?: number
 }
@@ -2062,6 +2079,10 @@ export class WorldPainter {
    * nothing here.
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
+  private readonly moved = { name: '', x: 0, y: 0, w: 0, h: 0 } as { -readonly [K in keyof FixtureSprite]: FixtureSprite[K] }
+  /** The first row under the foam of the piers' piles, for a kit with piers. */
+  private readonly waterline: number | null
+  private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
   /**
@@ -2086,6 +2107,9 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    const piles = isHarbour(kit) ? kit.decor?.find((d) => d.kind === 'piles') : undefined
+    this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
+    this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
   }
@@ -2132,6 +2156,9 @@ export class WorldPainter {
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
+    // A ferry on her way to another berth passes behind the piers and walls, boiler and all.
+    this.drawCargo(ctx, camY, state, true)
+    this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
     this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
@@ -2161,7 +2188,7 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
-    this.drawCargo(ctx, camY, state)
+    this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
       this.drawDepartures(ctx, viewW, camX, this.kit, state)
       this.drawBeamsOver(ctx, viewW, camX, this.kit, state.map)
@@ -2173,7 +2200,8 @@ export class WorldPainter {
       }
     }
     this.drawBlocks(ctx, state)
-    this.drawBossSprites(ctx, state)
+    this.drawBossSprites(ctx, camY, state, false)
+    if (state.dusk !== undefined && state.dusk > 0) this.drawDuskLight(ctx, viewW, camX, camY, state.dusk)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) {
@@ -2448,11 +2476,20 @@ export class WorldPainter {
 
   /**
    * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
-   * a rider and his deck never shiver against each other.
+   * a rider and his deck never shiver against each other. `passing` picks the ships between two berths or the rest.
    */
-  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, passing: boolean): void {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
+      if (c.passing !== passing) continue
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
+        // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
+        if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        continue
+      }
       let art = this.cargoArt.get(c.spec)
       const build = this.buildOf(state.cargo.indexOf(c))
       if (art === undefined) {
@@ -2465,14 +2502,43 @@ export class WorldPainter {
         this.putGrid(actx, grid, harbourColours(this.palette))
         this.cargoArt.set(c.spec, art)
       }
-      const alpha = state.cargoAlpha ?? state.alpha
-      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - (build === undefined ? SLING_H : SHIP_FIT[build].over)
-      ctx.fillStyle = HARBOUR_PAINT.iron
-      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      const y = deck - (build === undefined ? SLING_H : SHIP_FIT[build].over)
+      if (c.spec.look !== 'ship' && c.spec.finish === 'ferry') this.drawCargoChain(ctx, x + Math.round(c.w / 2), camY, y)
+      else if (c.spec.look !== 'ship' && y > camY) {
+        ctx.fillStyle = HARBOUR_PAINT.iron
+        ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      }
       ctx.drawImage(art, x, y)
       this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
     }
+  }
+
+  /** The ferry line's cargo hangs on a chain: links seen flat and edge on by turns, counted up from the hook. */
+  private drawCargoChain(ctx: CanvasRenderingContext2D, x: number, top: number, hook: number): void {
+    for (let y = hook - 5, i = 0; y > top - 6; y -= 5, i++) {
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (i % 2 === 1) ctx.fillRect(x - 1, y, 2, 6)
+      else {
+        ctx.fillRect(x - 3, y, 6, 6)
+        ctx.fillStyle = HARBOUR_PAINT.ironLit
+        ctx.fillRect(x - 3, y, 2, 5)
+        ctx.clearRect(x - 1, y + 2, 2, 2)
+      }
+    }
+  }
+
+  /** The low sun on all that stands in the level so far: docks, cargo and ferry, but not Pip and his Echo. */
+  private drawDuskLight(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, dusk: number): void {
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.globalAlpha = 0.17 * dusk
+    ctx.fillStyle = DUSK_LIGHT
+    ctx.fillRect(camX, camY, viewW, VIEW_H)
+    // What is baked under the piers' waterline is their reflection in the water of the day.
+    ctx.globalAlpha = 0.8 * dusk
+    ctx.fillStyle = DUSK_WATER
+    if (this.waterline !== null) ctx.fillRect(camX, this.waterline, viewW, camY + VIEW_H - this.waterline)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /** How the ship at place `index` of the cargo is built; undefined for a plain one and for every other piece. */
@@ -3748,9 +3814,17 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean): void {
     if (state.bossSprites === undefined) return
-    for (const s of state.bossSprites) {
+    for (const sprite of state.bossSprites) {
+      if ((sprite.behind === true) !== behind) continue
+      // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
+      const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
+      if (sprite.name.startsWith('ferry-')) {
+        drawFerry(ctx, sprite, Math.round(sprite.x - back), this.ferryLook(state, camY))
+        continue
+      }
+      const s = back === 0 ? sprite : this.shifted(sprite, back)
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue
@@ -3791,6 +3865,35 @@ export class WorldPainter {
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
       if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
+  }
+
+  /** `sprite` moved back by `back` px, in the painter's one scratch copy: nothing allocated per frame. */
+  private shifted(sprite: FixtureSprite, back: number): FixtureSprite {
+    const s = this.moved
+    s.name = sprite.name
+    s.x = sprite.x - back
+    s.y = sprite.y
+    s.w = sprite.w
+    s.h = sprite.h
+    s.frame = sprite.frame
+    s.flip = sprite.flip
+    s.alpha = sprite.alpha
+    s.ax = sprite.ax
+    s.ay = sprite.ay
+    return s
+  }
+
+  /** What the Ferrier's pictures need to know of the frame: his clock, where Pip is, and the view's top. */
+  private ferryLook(state: WorldState, camY: number): FerryLook {
+    const look = this.ferry
+    // Held for his entrance or over, the fight's clock stands still, and he breathes on by the rendered one.
+    look.tick = state.tick
+    look.clock = state.juice.reducedMotion ? null : state.fistsEntrance === true || state.bossShows === true ? state.tick : state.frames
+    look.dusk = state.dusk ?? 0
+    look.pipX = state.player.x + PLAYER_W / 2
+    look.pipY = state.player.y + state.player.h / 2
+    look.top = camY
+    return look
   }
 
   /**
@@ -3866,7 +3969,7 @@ export class WorldPainter {
     camY: number,
   ): void {
     if (state.fistsEntrance !== true) return
-    const img = this.frame('fists-ribbon', 0, 1)
+    const img = this.frame(state.ribbon ?? 'fists-ribbon', 0, 1)
     ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
     const skip = this.frame('fists-skip', 0, 1)
     const sx = Math.round(camX + viewW - skip.width - 6)

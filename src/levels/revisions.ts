@@ -17,6 +17,8 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '1-4': 2,
   // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.
   '1-B': 2,
+  // The ferry replaced the old Ferrier fight: its times are not comparable.
+  '2-B': 2,
   // Updraft replaced Gale Crossing.
   '4-1': 2,
 }
