@@ -301,6 +301,18 @@ export class Juice {
     this.dust(x + 11, floorY - 4, 0.8)
   }
 
+  /** FISTS: one of his feet comes down in the charge — a puff on each side, no shake. */
+  fistsStep(x: number, floorY: number): void {
+    this.dust(x - 9, floorY - 3, -0.5)
+    this.dust(x + 9, floorY - 3, 0.5)
+  }
+
+  /** FISTS: fist on fist in the air — a short shake and nothing on the floor. */
+  fistsThud(): void {
+    this.shake = Math.max(this.shake, FISTS_SLAM_SHAKE_F)
+    this.shakePeak = Math.max(this.shakePeak, FISTS_SLAM_SHAKE_F)
+  }
+
   /** FISTS: a CLANG on the dark lamp — metal sparks flying off the lamp. */
   fistsClang(x: number, y: number): void {
     for (let i = 0; i < 8; i++) {

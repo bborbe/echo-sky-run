@@ -16,8 +16,9 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
-import { FISTS_CENTER_X, FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y, FISTS_LAMP_Y } from './boss/fists.ts'
+import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
+import { fistsFallCue } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
@@ -46,7 +47,9 @@ import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHa
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
+import { stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
+import { fistsJuice } from './render/fists-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -644,6 +647,10 @@ const stompFacts: StompFact[] = []
 /** FISTS: the short clear ending has begun, and it has finished. Reset with the run. */
 let fistsEndingStarted = false
 let fistsEndingDone = false
+/** FISTS: a key was pressed while he falls; the next step shortens the fall. */
+let fistsFallSkipped = false
+/** Pip falls on while the Baron does, with every key up. */
+const FALLING_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false } as const
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
@@ -667,7 +674,14 @@ function advance(input: SimInput): void {
   }
   // FISTS: the short clear ending after the winning hit, before the results screen.
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
-    if (!sim.boss.stepEnding()) fistsEndingDone = true
+    if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
+    fistsFallSkipped = false
+    const cue = fistsFallCue(sim.boss.status().endingFrame ?? -1)
+    if (cue !== null) audio.play(cue)
+    // The run is over, but Pip still comes down from the winning jump.
+    prevX = sim.player.x
+    prevY = sim.player.y
+    stepPlayer(sim.player, FALLING_INPUT, map)
     juice.tick()
     return
   }
@@ -717,15 +731,7 @@ function advance(input: SimInput): void {
   const bossAfter = sim.boss === null ? null : sim.boss.status()
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
-  if (bossAfter !== null && bossBefore !== null && bossAfter.clangs !== undefined) {
-    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(FISTS_CENTER_X, FISTS_LAMP_Y)
-    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(FISTS_CENTER_X, FISTS_FLOOR_Y - 60)
-    if (bossAfter.telegraph === 'slam' && bossBefore.telegraph !== 'slam') {
-      let ringX = FISTS_CENTER_X
-      for (const s of bossAfter.sprites ?? []) if (s.name === 'fists-ring') ringX = s.x + s.w / 2
-      juice.fistsSlam(ringX, FISTS_FLOOR_Y)
-    }
-  }
+  if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -808,7 +814,6 @@ function advance(input: SimInput): void {
   if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
     fistsEndingStarted = true
     sim.boss.beginEnding()
-    audio.play('fists-defeat')
   }
 }
 
@@ -892,6 +897,7 @@ function resetGame(): void {
   signShown = false
   fistsEndingStarted = false
   fistsEndingDone = false
+  fistsFallSkipped = false
   sectionBounds = sectionBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
@@ -1268,6 +1274,7 @@ window.addEventListener('keydown', (event) => {
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
+      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone,
     },
     event.code,
     {
@@ -1296,6 +1303,10 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
       if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
+      return
+    case 'skip-fall':
+      event.preventDefault()
+      fistsFallSkipped = true
       return
     case 'controls':
       event.preventDefault()
