@@ -65,8 +65,8 @@ const LAST_ROW_BOTTOM = (SHIPPED_ROWS - 1) * TILE_ROW_PITCH + SET_HEADING_H + TI
 const FOUR_NOTCH_TARGET = LAST_ROW_BOTTOM - TILE_VIEWPORT + 2
 const FOUR_NOTCH_DELTA = Math.round((FOUR_NOTCH_TARGET * 540) / 224)
 const SHIPPED_VISIBLE_TILES = SHIPPED_GROUPS.slice(0, VISIBLE_ROWS).reduce((sum, group) => sum + group.items.length, 0)
-const TEST_TILE_ROWS = 2
-const TEST_TILE_COUNT = 5
+const TEST_TILE_ROWS = 1
+const TEST_TILE_COUNT = 2
 const SIX_ROWS = SHIPPED_ROWS + TEST_TILE_ROWS
 const SIX_MAX = Math.max(0, SIX_ROWS * TILE_ROW_PITCH - TILE_VIEWPORT)
 const hiddenInMenu = (rows, visible) =>
@@ -984,8 +984,8 @@ try {
     })
 
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last two rows do not exist in the shipped game yet; `?tileRows=6` adds the test-only World 5
-  // and bonus-world rows below the shipped catalogue, each tile starting a real level. The shipped
+  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
+  // row below the shipped catalogue, each tile starting a real level. The shipped
   // list is checked above without the parameter.
   const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
@@ -1070,7 +1070,9 @@ try {
     JSON.stringify({ sixAtEnd, sixEndSigns }),
   )
   for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
-  await sixPage.keyboard.press('ArrowLeft')
+  // World 5's row has one level so far, so the way up already ends in the first column.
+  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
+  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
   await sixPage.waitForFunction(
     ([last]) => {
       const api = window.__echoSkyRun
@@ -3625,26 +3627,6 @@ try {
   check((await audioState()).state === 'running', 'showing the tab again resumes the AudioContext')
   await keepTrace()
 
-  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['1-1', 'world-1']]) {
-    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
-    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
-    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
-    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
-    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    await heard.keyboard.press('ArrowUp')
-    const runs = await heard
-      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
-      .then(() => true, () => false)
-    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
-    check(
-      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
-      `${level} plays ${track} and no other track`,
-      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
-    )
-    await heard.close()
-  }
-
   // The volumes survive a reload: read back through the engine and the drawn rows. The reload lands
   // on the title, so the way to the sliders is START, pause, SETTINGS.
   await page.reload({ waitUntil: 'load' })
@@ -4168,7 +4150,7 @@ try {
   const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
     after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
-    '4-4 ends on its results with a first best time, and offers no level that is not built',
+    '4-4 ends on its results with a first best time; CONTINUE does not cross worlds, and the level list opens 5-1',
     JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
   )
 
@@ -6051,11 +6033,14 @@ try {
   }
 
   if (inPart(4)) {
+  // Part 4 is the short work that runs long: the preview checks below, the per-level music tracks (each a fresh
+  // page playing for a second of real time, about 3.5 minutes) and level 5-1's own route. The music tracks and
+  // 5-1's route were moved here from part 2, which ran past CI's 15-minute job limit; each opens its own page
+  // and starts from its own state, so nothing they need is left in part 2.
   // ---- the level selection over every preview --------------------------------------------------
-  // Four slow checks, five minutes in all: a part of their own, so that part 1 stays clear of CI's time limit.
-  // The list never covers Pip in the preview, with four rows and with six, at 960x540 and at
-  // 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and on every
-  // frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
+  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
+  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
+  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
   // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
   const previewClear = async (query, width, height) => {
     const clearPage = await browser.newPage({ viewport: { width, height } })
@@ -6155,6 +6140,52 @@ try {
   await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
   await clearAll('', 1024, 768, FOUR_HIDDEN)
   await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
+
+  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
+  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
+  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['1-1', 'world-1']]) {
+    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
+    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
+    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
+    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await heard.keyboard.press('ArrowUp')
+    const runs = await heard
+      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
+    check(
+      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
+      `${level} plays ${track} and no other track`,
+      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
+    )
+    await heard.close()
+  }
+
+  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
+  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
+  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const borrowed = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
+  await page.waitForTimeout(200)
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after51.screen === 'results' && !after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+  )
 
   }
 

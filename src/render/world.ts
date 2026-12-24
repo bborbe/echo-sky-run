@@ -34,7 +34,7 @@ import {
 } from '../game/props.ts'
 import { beetleReach, DOOR_H, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
-import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
 import { KeeperPainter } from './keeper-draw.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
@@ -160,7 +160,8 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
-import { BLINK, BODY, CrownArt } from './crown-draw.ts'
+import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
+import { liveLamp } from './crown-machines.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
@@ -248,6 +249,8 @@ export interface WorldState {
   readonly glassCases?: readonly GlassCase[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
+  /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
+  readonly lampTake?: { readonly room: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** The Prism Keeper's round 3 clock: its dial, shutter and wire. Absent on every other room. */
@@ -354,6 +357,8 @@ export interface WorldState {
   readonly keepY?: number
   /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
   readonly keepRight?: number
+  /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
+  readonly keepRightMargin?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -494,6 +499,8 @@ const DRAW_GOAL: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
+/** A box that touches nothing, for asking a switch whether an Echo alone presses it. */
+const NOBODY = { x: -1e6, y: -1e6, w: 0, h: 0 } as const
 /** How bright an idle switch plate reads — the art ships one frame, so lit-versus-idle is the alpha. */
 const SWITCH_IDLE_ALPHA = 0.8
 /** How far a pressed plate sinks into the floor: the plate keeps its footprint and loses this height. */
@@ -2300,7 +2307,7 @@ export class WorldPainter {
       }
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
-    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
+    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
@@ -2599,6 +2606,17 @@ export class WorldPainter {
     const rooms = state.echoRooms
     if (rooms === undefined) return
     const current = state.echoRoom ?? 0
+    if (this.crown !== null) {
+      const { lampFly, lampTake, player, juice } = state
+      const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }
+      const now = { room: current, ghost: state.lampGhost, fly: lampFly, take, still: juice.reducedMotion }
+      rooms.forEach((room, i) => {
+        if (room.lamp === undefined) return
+        const box = lampBox(room.lamp)
+        this.crown?.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, now), juice.reducedMotion ? 0 : state.frames)
+      })
+      return
+    }
     for (let i = 0; i < rooms.length; i++) {
       const lamp = rooms[i]!.lamp
       if (lamp === undefined) continue
@@ -4079,10 +4097,17 @@ export class WorldPainter {
   private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
     const clock = state.juice.reducedMotion ? 0 : state.frames
     if (ch === DOOR || ch === LATCHED_DOOR) {
-      crown.machines.drawDoor(ctx, state.map, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
+      const door = doorAt(state, x, floor - DOOR_H)
+      // A bumped switch twitches its gate as well: a hint whose gate it is, and no way through.
+      const sw = door === undefined ? null : switchOf(state.switches, door)
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, door ?? { x, y: floor - DOOR_H, open: false }, sw !== null && switchNudged(sw, state.enemies))
+    } else if (ch === SWITCH_TIMED_DOOR) {
+      const door = state.timedDoors?.find((d) => d.x === x && d.y === floor - DOOR_H)
+      crown.machines.drawClockGate(ctx, x, floor - DOOR_H, door === undefined ? 0 : (door.openUntil - state.frames) / SWITCH_TIMED_DOOR_OPEN_F)
     } else if (ch === ECHO_SWITCH) {
       const sw = switchAt(state, x, floor - TILE)
-      crown.machines.drawSwitch(ctx, x, floor - TILE, sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies))
+      const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
+      crown.machines.drawSwitch(ctx, x, floor - TILE, pressed, sw !== undefined && switchNudged(sw, state.enemies))
     } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false
@@ -4542,6 +4567,10 @@ export class WorldPainter {
     const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : this.tempest?.enemyLight(enemy)
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
+    if (this.crown !== null && enemy.kind === 'royal-beetle') {
+      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState ?? 'walk', enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
+      return
+    }
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -5045,6 +5074,8 @@ export class WorldPainter {
       const frames = (superForm ? PIP_SUPER : PIP_SMALL)[pose]
       const i = ((frame % frames.length) + frames.length) % frames.length
       this.crown.drawRim(ctx, `${superForm}-${pose}-${i}-${facing}`, () => ghostMask(facing === 1 ? frames[i] : flipMask(frames[i])), x + echo.w / 2, y)
+      // The switch he holds lies over his rim and behind him, lit: he covers it, and it must be seen that he is on it.
+      for (const sw of state.switches.switches) if (switchPressed(sw, NOBODY, [echo], [], state.echoRooms !== undefined)) this.crown.machines.drawSwitch(ctx, sw.x, sw.y, true)
       ctx.globalAlpha = hidden ? BLINK.body : BODY
       ctx.drawImage(ghost, gx, gy)
     }

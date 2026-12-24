@@ -22,10 +22,14 @@ export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4', LEVEL
 /** World 4's path, in play order — Tempest Works' four levels. */
 export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4']
 
+/** World 5's path, in play order — the Crown of Hours' four levels. */
+export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4']
+
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {
   'WORLD 1': WORLD1_PATH,
   'WORLD 2': WORLD2_PATH,
   'WORLD 3': WORLD3_PATH,
   'WORLD 4': WORLD4_PATH,
+  'WORLD 5': WORLD5_PATH,
 }

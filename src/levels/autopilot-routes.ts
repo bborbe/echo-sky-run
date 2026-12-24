@@ -31,6 +31,7 @@ import { createLevel41RouteDriver, level41RouteInputs, runLevel41Route } from '.
 import { createLevel42RouteDriver, level42RouteInputs, runLevel42Route } from './level4-2.route.ts'
 import { createLevel43RouteDriver, level43RouteInputs, runLevel43Route } from './level4-3.route.ts'
 import { createLevel44RouteDriver, level44RouteInputs, runLevel44Route } from './level4-4.route.ts'
+import { createLevel51RouteDriver, level51RouteInputs, runLevel51Route } from './level5-1.route.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -50,7 +51,7 @@ export interface LevelRoute {
   readonly inputs: () => readonly SimInput[]
 }
 
-/** The levels the rightward autopilot cannot play: their way turns round, rides a moving Echo, climbs nets, rides Echoes onto ships, (World 3) warps back to a ghost, or (World 4) waits for a fan, an eel, a saw and a lift, or a timed door. */
+/** The levels the rightward autopilot cannot play: their way turns round, rides a moving Echo, climbs nets, rides Echoes onto ships, (World 3) warps back to a ghost, or (World 4) waits for a fan, an eel, a saw and a lift, or a timed door, or (World 5) turns round with one borrowed ghost per room. */
 const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '1-1': { driver: createLevel11RouteDriver, run: runLevel11Route, inputs: () => level11RouteInputs() },
   '1-2': { driver: createLevel12RouteDriver, run: runLevel12Route, inputs: () => level12RouteInputs() },
@@ -68,6 +69,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '4-2': { driver: createLevel42RouteDriver, run: runLevel42Route, inputs: () => level42RouteInputs() },
   '4-3': { driver: createLevel43RouteDriver, run: runLevel43Route, inputs: () => level43RouteInputs() },
   '4-4': { driver: createLevel44RouteDriver, run: runLevel44Route, inputs: () => level44RouteInputs() },
+  '5-1': { driver: createLevel51RouteDriver, run: runLevel51Route, inputs: () => level51RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */
