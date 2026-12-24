@@ -777,7 +777,9 @@ try {
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
   const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
-  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1'] })))
+  // 3-2 is unlocked so the QUIT double-click check has its positive control: a click that leaked onto the tile
+  // under QUIT would start 3-2 and leave the tile view.
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1', '3-2'] })))
   await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
   await mousePage.goto(URL, { waitUntil: 'load' })
   await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5195,6 +5197,74 @@ try {
   check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
   const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
   check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
+  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
+  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
+  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
+  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
+  // then does the results screen come. The run's real save write must hold a best time for 3-B and
+  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
+  // so the checks below can only pass if the win itself wrote them.
+  const TO_KEEPER = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
+    baronDefeated: true,
+  }
+  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
+  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const keeperWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    const entranceBefore = game.boss()?.entrance === true
+    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    game.skipEntrance()
+    const won = game.winKeeper()
+    return {
+      won,
+      entranceBefore,
+      level: game.boss()?.endingKind,
+      seed41: seed?.unlockedLevels?.includes('4-1') === true,
+      seedBest: seed?.bestTimes?.['3-B'] ?? null,
+    }
+  })
+  check(
+    keeperWin.won === true && keeperWin.entranceBefore === true,
+    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
+    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
+  )
+  const keeperResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
+    .then(() => true, () => false)
+  const keeperScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    keeperResults && keeperScreen.screen === 'results',
+    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
+    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
+  )
+  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
+      keeperSave.unlockedLevels?.includes('4-1') === true &&
+      keeperWin.seed41 === false &&
+      keeperWin.seedBest === null,
+    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
+    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
+  )
+  const afterKeeperReload = await openLevels(null)
+  check(
+    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
+    'level 3-B: 4-1 is still open after a reload',
+    JSON.stringify({ open: afterKeeperReload }),
+  )
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
