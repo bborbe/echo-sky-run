@@ -36,7 +36,7 @@ function painter(kit: TempestKit): (frame: number, still: boolean, pipX: number,
       createLinearGradient: () => ({ addColorStop: () => {} }),
     }
     const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}), set: (o, k, v) => Reflect.set(o, k, v) }) as unknown as Ctx
-    art.draw(ctx, map, map.cols * TILE, 0, frame, still, pipX, viewTop)
+    art.draw(ctx, map, map.cols * TILE, 0, frame, still, undefined, undefined, pipX, viewTop)
     return rects
   }
 }

@@ -59,10 +59,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
  * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
  */
-export type BossId = 'fists' | 'ferry' | 'stormwright'
+export type BossId = 'fists' | 'ferry' | 'stormwright' | 'ox'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'ox']
 
 export interface LevelMeta {
   readonly id: string
@@ -147,6 +147,12 @@ export interface LevelMeta {
    * the level that declares it rather than leaking into 1-1 to 1-4.
    */
   readonly goggles?: EchoGoggles
+  /**
+   * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
+   * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
+   * clears, the ground stays the reason. Absent keeps every other level on the shipped refusal.
+   */
+  readonly wallSignOnGround?: boolean
   /**
    * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the boss
    * lives on the level that declares it rather than on an id branch in the loader.
