@@ -22,6 +22,7 @@ import {
   keeperCageHoldHint,
   keeperPipCaged,
   keeperCagePicture,
+  keeperEchoBar,
   keeperFreeBlow,
   keeperImpatient,
   keeperImpatientFrame,
@@ -767,6 +768,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     echoKey(warpReady: boolean, chargeReady: boolean): void {
       state.warpRefused = !warpReady
       state.chargeReady = chargeReady
+    },
+    echoBar() {
+      return keeperEchoBar(state)
     },
     cageHint(): boolean | null {
       return keeperPipCaged(state) ? keeperCageHoldHint(state) : null

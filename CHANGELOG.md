@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: in the Prism Keeper's round 3 no ghost can be left over his dome (the refused spot shows its red X as at a wall), so a warp from the dial is never the hit by itself: Pip has to jump onto the open dome
+
 - fix: a warp that lands the winning hit on the Prism Keeper is drawn to its end: Pip no longer hangs as a white shape on the rope through the end scene and behind the results
 
 - feat: the Prism Keeper's hints after a new player's test: the picture beside the cage is 64 x 46 and drawn with Pip's own sprites — him between the two violet walls, his ghost outside on its platform; in round 3 the bubble with the dial is up over his head from the start until the dial has rung once, and again while he waits with no wall for Pip to come back in front of him; the HOLD C label goes when the hammer would land before a hold is done

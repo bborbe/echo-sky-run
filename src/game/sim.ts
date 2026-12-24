@@ -3,6 +3,7 @@ import {
   canWarp,
   consumeWarp,
   createEchoField,
+  echoBoxAt,
   echoLifeFor,
   echoPlatforms,
   placeEcho,
@@ -233,6 +234,18 @@ export interface BossEcho extends Box {
  * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
  * fight.
  */
+/** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
+export function echoBarredBy(sim: SimState, player: Box): Box | null {
+  const bar = sim.boss?.echoBar?.() ?? null
+  if (bar === null) return null
+  const box = echoBoxAt(player)
+  const x = Math.max(box.x, bar.x)
+  const y = Math.max(box.y, bar.y)
+  const w = Math.min(box.x + box.w, bar.x + bar.w) - x
+  const h = Math.min(box.y + box.h, bar.y + bar.h) - y
+  return w > 0 && h > 0 ? { x, y, w, h } : null
+}
+
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
@@ -373,6 +386,8 @@ export interface BossHook {
    * warp to it would be accepted, and `chargeReady`, true while the air charge can leave an Echo.
    */
   echoKey?(warpReady: boolean, chargeReady: boolean): void
+  /** Where no Echo can be left now, as if it were rock, or null. Read on the press. */
+  echoBar?(): Box | null
   /**
    * The HOLD C label in a cage the boss has shut around Pip: true when a hold begun now warps him out of it,
    * false when it does not, null while he is in none (then the warp's own first hint decides).
@@ -2258,7 +2273,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.placingHold = false
       if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
     } else {
-      sim.placingHold = placeEcho(
+      sim.placingHold = echoBarredBy(sim, playerBox(sim.player)) === null && placeEcho(
         sim.field,
         playerBox(sim.player),
         map,
