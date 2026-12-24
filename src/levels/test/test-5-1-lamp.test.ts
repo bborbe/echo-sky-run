@@ -465,6 +465,7 @@ describe('the ghost lamp rule with the faster fetch', () => {
     guard = 0
     while (sim.player.x > (C.cage3bLast + 1) * TILE && guard++ < 600) stepSim(sim, key(-1, false, false, true))
     expect(sim.player.x, 'through gate 123 into room 3b').toBeLessThan(C.gate3b * TILE)
+    expect(gate().open, 'gate 123 shut behind him').toBe(false)
     expect(sim.echoRoom).toBe(4)
     // Jump left up onto the cage's roof and over it, down to the floor at lamp 3b (col 109).
     stepSim(sim, key(-1, true, true, true))
