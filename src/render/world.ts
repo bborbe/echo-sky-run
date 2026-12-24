@@ -8,6 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
@@ -60,6 +61,7 @@ import {
   HOOK_GULL_ON_NET,
   LATCHED_DOOR,
   MIRROR_SLIME,
+  ROYAL_BEETLE,
   MOVING_WALL,
   NIMBUS,
   PISTON,
@@ -95,7 +97,7 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
-import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
@@ -123,7 +125,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -137,6 +139,7 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
+import { crownColours, crownGrid, isCrown } from './art/crown.ts'
 import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
@@ -152,6 +155,7 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
+import { BLINK, BODY, CrownArt } from './crown-draw.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
@@ -227,6 +231,16 @@ export interface WorldState {
    */
   readonly echoesLeft?: number
   readonly echoLimit?: number
+  /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
+  readonly echoRooms?: readonly EchoRoomRule[]
+  /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
+  readonly echoFlashF?: number
+  readonly echoRelightF?: number
+  /** The one ghost's lamp state, shared by every lamp of the rooms reached so far. */
+  readonly lampGhost?: 'home' | 'carried' | 'out'
+  readonly echoRoom?: number
+  /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
+  readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
@@ -380,6 +394,7 @@ function switchAt(state: WorldState, x: number, y: number): EchoSwitch | undefin
   return undefined
 }
 
+
 /**
  * The piston or windmill the sim placed on this cell. The sim feet-anchors a prop, so its top-left
  * is the cell's bottom edge minus its own height; matching on that keeps the drawn prop and the sim
@@ -473,7 +488,7 @@ export const SWITCH_SINK_PX = 4
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
-  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
+  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
@@ -501,9 +516,45 @@ export const DOOR_JAMB_PX = 3
  */
 const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const door = doorAt(state, cell.x, cell.floor - DOOR_H)
-  const img = frame('echo-door', 0, 1)
   const x = door?.x ?? cell.x
   const y = door?.y ?? cell.floor - DOOR_H
+  // Three Echo doors side by side in a floor (the same y, the same height, flush) are one hatch:
+  // the leftmost door draws the 48 x 48 hatch, shut or open, and the others draw nothing.
+  if (door !== undefined) {
+    const doors = state.switches.doors
+    let left = door
+    let count = 1
+    for (let moved = true; moved; ) {
+      moved = false
+      for (let i = 0; i < doors.length; i++) {
+        const o = doors[i]
+        if (o.y !== left.y || o.h !== left.h) continue
+        if (o.x + o.w === left.x) {
+          left = o
+          count += 1
+          moved = true
+        }
+      }
+    }
+    for (let moved = true; moved; ) {
+      moved = false
+      for (let i = 0; i < doors.length; i++) {
+        const o = doors[i]
+        if (o.y !== left.y || o.h !== left.h) continue
+        if (o.x === left.x + count * o.w) {
+          count += 1
+          moved = true
+        }
+      }
+    }
+    if (count === 3) {
+      if (door !== left) return
+      const hatch = frame(door.open ? 'hatch-open' : 'hatch-shut', 0, 1)
+      ctx.drawImage(hatch, left.x, door.y)
+      return
+    }
+  }
+  const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
     ctx.drawImage(img, x, y)
     return
@@ -1162,6 +1213,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: TEMPEST_TERRAIN.trim,
     arrow: TEMPEST_PAINT.lampDeep,
   },
+  'crown-of-hours': {
+    post: CROWN_TERRAIN.bodyDark,
+    postLit: CROWN_TERRAIN.gold,
+    face: CROWN_TERRAIN.lip,
+    seam: CROWN_TERRAIN.lipShade,
+    keySide: CROWN_TERRAIN.shine,
+    arrow: CROWN_PAINT.dialMark,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -1719,6 +1778,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [HOOK_GULL_ON_NET, 'enemy'],
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
+  [ROYAL_BEETLE, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1873,7 +1933,7 @@ const DRAW_KIT_GEAR: PropPainter = (ctx, cell, _frame, state, palette = INK) => 
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   if (sw === undefined) return
   const gears = gearsFor(palette)
-  const img = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies) ? gears[1 + (Math.floor(state.frames / 3) % GEAR_STEPS)] : gears[0]
+  const img = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined) ? gears[1 + (Math.floor(state.frames / 3) % GEAR_STEPS)] : gears[0]
   ctx.drawImage(img, sw.x + sw.w / 2 - GEAR_R, sw.y + sw.h / 2 - GEAR_R)
 }
 
@@ -1895,7 +1955,7 @@ function harbourSwitchPlate(lit: boolean): HTMLCanvasElement {
 const DRAW_HARBOUR_SWITCH: PropPainter = (ctx, cell, _frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   if (sw === undefined) return
-  const pressed = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
+  const pressed = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
   const img = harbourSwitchPlate(pressed)
   const x = Math.round(sw.x + sw.w / 2 - SWITCH_PLATE_W / 2)
   const y = cell.floor - SWITCH_PLATE_H
@@ -1974,7 +2034,9 @@ export function kitGrid(
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
       : isTempest(kit)
         ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
-        : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+        : isCrown(kit)
+          ? { grid: crownGrid(map, kit, pad), colours: crownColours(palette) }
+          : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -2099,6 +2161,7 @@ export class WorldPainter {
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
+  private readonly edgeGhosts = new Map<string, Baked>()
   private readonly runGhosts = new Map<string, Baked>()
   private readonly rings: readonly HTMLCanvasElement[]
   private readonly spawnRings: readonly HTMLCanvasElement[]
@@ -2133,6 +2196,8 @@ export class WorldPainter {
   private viewTop = 0
   /** The moving parts of a Tempest Works level; null in every other kit. */
   private readonly tempest: TempestArt | null
+  /** What a Crown of Hours level adds to the shared look; null in every other kit. */
+  private readonly crown: CrownArt | null
   /** The saws of every other level; Tempest Works draws its own. */
   private readonly saws: SawPictures
 
@@ -2148,6 +2213,7 @@ export class WorldPainter {
     this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
+    this.crown = isCrown(kit) ? new CrownArt(kit) : null
     this.saws = new SawPictures(plainSaw(palette))
   }
 
@@ -2197,7 +2263,9 @@ export class WorldPainter {
     this.drawCargo(ctx, camY, state, true)
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
+    this.crown?.drawPits(ctx, state.map, viewW, camX)
+    this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, px, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
@@ -2234,6 +2302,9 @@ export class WorldPainter {
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
+    this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
+    this.drawEchoRoomSigns(ctx, state)
+    this.drawEchoRoomLampsWorld(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -2288,7 +2359,301 @@ export class WorldPainter {
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
     if (state.goggles === true) this.drawGogglesBadge(ctx)
-    if (state.echoLimit !== undefined && state.echoesLeft !== undefined) this.drawEchoLimitBadge(ctx, state.echoesLeft)
+    if (state.echoRooms !== undefined) {
+      if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
+        this.drawEchoRoomLamps(
+          ctx,
+          state.echoesLeft,
+          state.echoLimit,
+          state.echoFlashF ?? 0,
+          state.echoRelightF ?? -1,
+          state.lampGhost,
+        )
+      }
+    } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
+      this.drawEchoLimitBadge(ctx, state.echoesLeft)
+    }
+  }
+
+  /** A ghost of Pip in the corner and on the signs: 11 x 10 logical px, 3 px apart. */
+  private static readonly GHOST_W = 11
+  private static readonly GHOST_H = 10
+  private static readonly GHOST_GAP = 3
+  /** The corner plate's distance from the screen edge and its padding around the ghosts. */
+  private static readonly PLATE_X = 6
+  private static readonly PLATE_Y = 6
+  private static readonly PLATE_PAD = 3
+
+  /**
+   * Pip's head with ears as a little ghost, in the Echo's light blue: `o` outline (the eyes too), `e`
+   * fill, `r` the bright rim. The same shape filled or as an outline says "one Echo left" or
+   * "spent" without relying on colour.
+   */
+  private static readonly ECHO_GHOST: readonly string[] = [
+    '..oo...oo..',
+    '.orre.orre.',
+    '.oeeeeeeeo.',
+    'oeeeeeeeeeo',
+    'oreeeeeeeeo',
+    'oeooeeeooeo',
+    'oeooeeeooeo',
+    'oeeeeeeeeeo',
+    '.oeeeeeeeo.',
+    '..ooooooo..',
+  ]
+
+  /**
+   * One Echo ghost. `full` is filled in the Echo's light blue with dark eyes; `spent` is only the
+   * closed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
+   */
+  private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash'): void {
+    const mask = WorldPainter.ECHO_GHOST
+    const solid = (col: number, row: number): boolean =>
+      row >= 0 && row < mask.length && col >= 0 && col < mask[row]!.length && mask[row]![col] !== '.'
+    for (let row = 0; row < mask.length; row++) {
+      const line = mask[row]!
+      for (let col = 0; col < line.length; col++) {
+        const ch = line[col]!
+        if (ch === '.') continue
+        if (look === 'flash') {
+          ctx.fillStyle = this.palette.white
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        if (look === 'spent') {
+          const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
+          if (!edge) continue
+          ctx.fillStyle = this.palette.echoDeep
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        ctx.fillStyle = ch === 'o' ? this.palette.echoEdge : ch === 'r' ? this.palette.echoRim : this.palette.echo
+        ctx.fillRect(x + col, y + row, 1, 1)
+      }
+    }
+  }
+
+  /** Mini Pip, 6 x 7 px, standing: ears, orange head, brass goggles and a cream muzzle. */
+  private drawMiniPip(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    rect('outline', 0, 1, 6, 6)
+    rect('outline', 0, 0, 2, 2)
+    rect('outline', 4, 0, 2, 2)
+    rect('fur', 1, 2, 4, 4)
+    rect('fur', 0, 1, 1, 1)
+    rect('fur', 5, 1, 1, 1)
+    rect('brass', 1, 3, 4, 1)
+    rect('lens', 2, 3, 1, 1)
+    rect('lens', 4, 3, 1, 1)
+    rect('cream', 2, 5, 2, 1)
+  }
+
+  /** The Echo's blue platform, 12 x 3 px, with a bright top rim. */
+  private drawMiniPlatform(ctx: CanvasRenderingContext2D, x: number, y: number, w = 12): void {
+    ctx.fillStyle = this.palette.echoEdge
+    ctx.fillRect(x, y, w, 3)
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(x + 1, y, w - 2, 2)
+    ctx.fillStyle = this.palette.echoRim
+    ctx.fillRect(x + 1, y, w - 2, 1)
+  }
+
+  /**
+   * What the Echo does in a room, as a 24 x 10 picture on the sign's board:
+   *   stands — the blue platform with Pip standing on it;
+   *   moves  — the platform with two speed lines and an arrowhead to the right;
+   *   warps  — Pip, a dotted curve, the platform;
+   *   rises  — the platform with two arrowheads up.
+   */
+  private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    if (picture === 'stands') {
+      this.drawMiniPlatform(ctx, x + 6, y + 7)
+      this.drawMiniPip(ctx, x + 9, y + 1)
+    } else if (picture === 'moves') {
+      this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
+      // Two speed lines trailing behind, and a clear arrowhead pointing right.
+      rect('echoRim', 0, 3, 4, 1)
+      rect('echoRim', 0, 6, 5, 1)
+      rect('echoRim', 15, 2, 2, 7)
+      rect('echoRim', 15, 3, 3, 5)
+      rect('echoRim', 15, 4, 4, 3)
+      rect('echoRim', 15, 5, 6, 1)
+    } else if (picture === 'warps') {
+      this.drawMiniPip(ctx, x + 1, y + 1)
+      this.drawMiniPlatform(ctx, x + 12, y + 7)
+      // The dotted curve from Pip back to the platform.
+      for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else {
+      this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
+      // Two clear arrowheads up, standing on the platform.
+      for (const px of [9, 15]) {
+        rect('echoRim', px, 0, 1, 1)
+        rect('echoRim', px - 1, 1, 3, 1)
+        rect('echoRim', px - 2, 2, 5, 1)
+        rect('echoRim', px, 3, 1, 5)
+      }
+    }
+  }
+
+  /**
+   * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
+   * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
+   * what the Echo does there. No words. The board widens for more than three ghosts.
+   */
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule): void {
+    const ghosts = room.echoes ?? 0
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
+    const boardW = Math.max(44, rowW + 8)
+    const boardH = 28
+    const postH = 6
+    const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
+    const ground = (room.sign.row + 1) * TILE
+    const bottom = ground - postH
+    const top = bottom - boardH
+    // The post, bottom on the ground, and the board on top of it.
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(left + Math.floor(boardW / 2) - 2, bottom, 4, postH)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(left + Math.floor(boardW / 2) - 1, bottom, 2, postH)
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(left, top, boardW, boardH)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
+    // The ghosts on top, centred; the picture below them (centred when the room has no ghosts).
+    if (ghosts > 0) {
+      const gx = left + Math.round((boardW - rowW) / 2)
+      for (let i = 0; i < ghosts; i++) this.drawEchoGhost(ctx, gx + i * (ghostW + gap), top + 3, 'full')
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 15, room.picture)
+    } else {
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 9, room.picture)
+    }
+  }
+
+  /** Every room's sign, drawn in the world at its declared tile; a lamp room's sign is not drawn. */
+  private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const rooms = state.echoRooms
+    if (rooms === undefined) return
+    for (const room of rooms) if (room.lamp === undefined) this.drawEchoSign(ctx, room)
+  }
+
+  /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */
+  private drawEchoRoomLampsWorld(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const rooms = state.echoRooms
+    if (rooms === undefined) return
+    const current = state.echoRoom ?? 0
+    for (let i = 0; i < rooms.length; i++) {
+      const lamp = rooms[i]!.lamp
+      if (lamp === undefined) continue
+      const box = lampBox(lamp)
+      const cx = box.x + TILE / 2
+      const ground = box.y + box.h
+      const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
+      // Every lamp of the rooms reached so far shares the one ghost: lit only while it is home.
+      // Lamps of later rooms have not been reached yet and stay lit as drawn before.
+      const home = i > current || state.lampGhost === undefined || state.lampGhost === 'home'
+      const glowing = home && !flyActive
+      const bob = glowing ? Math.round(Math.sin((state.frames / 24) * Math.PI * 2)) : 0
+      const headY = ground - 24 + bob
+      // Post and base, two tiles high.
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(cx - 3, ground - 18, 6, 18)
+      ctx.fillRect(box.x + 2, ground - 2, TILE - 4, 2)
+      ctx.fillStyle = this.palette.brass
+      ctx.fillRect(cx - 1, ground - 18, 2, 16)
+      // Glass head.
+      ctx.fillStyle = this.palette.outline
+      ctx.beginPath()
+      ctx.arc(cx, headY, 8, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = glowing ? this.palette.echoDeep : this.palette.panel
+      ctx.beginPath()
+      ctx.arc(cx, headY, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = glowing ? this.palette.echoRim : this.palette.steelDeep
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(cx, headY, 7, 0, Math.PI * 2)
+      ctx.stroke()
+      if (glowing) {
+        ctx.globalAlpha = 0.22
+        ctx.fillStyle = this.palette.echo
+        ctx.beginPath()
+        ctx.arc(cx, headY, 11, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.globalAlpha = 1
+        this.drawEchoGhost(ctx, cx - 5, headY - 5, 'full')
+      } else {
+        ctx.globalAlpha = 0.35
+        this.drawEchoGhost(ctx, cx - 5, headY - 5, 'spent')
+        ctx.globalAlpha = 1
+      }
+    }
+    const fly = state.lampFly
+    if (fly !== undefined && fly.t < 1) {
+      const t = Math.max(0, fly.t)
+      const x = fly.fromX + (fly.toX - fly.fromX) * t
+      const y = fly.fromY + (fly.toY - fly.fromY) * t
+      ctx.globalAlpha = 0.3
+      ctx.fillStyle = this.palette.echo
+      ctx.beginPath()
+      ctx.arc(x, y, 6, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.fillStyle = this.palette.echoRim
+      ctx.beginPath()
+      ctx.arc(x, y, 3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  /**
+   * World 5's per-room Echo supply in the corner: one ghost per Echo of the room, filled for each
+   * Echo left and an outline for each one spent, on a dark plate 6 px from the screen edge with
+   * 3 px of padding. A ghost that is spent flashes white for its 20 frames and then turns into the
+   * outline; after a room restart the ghosts fill again one after the other within 30 frames.
+   */
+  private drawEchoRoomLamps(
+    ctx: CanvasRenderingContext2D,
+    left: number,
+    limit: number,
+    flashF: number,
+    relightF: number,
+    lampGhost?: 'home' | 'carried' | 'out',
+  ): void {
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const pad = WorldPainter.PLATE_PAD
+    const px = WorldPainter.PLATE_X
+    const py = WorldPainter.PLATE_Y
+    const w = pad * 2 + limit * ghostW + Math.max(0, limit - 1) * gap
+    const h = pad * 2 + WorldPainter.GHOST_H
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(px - 1, py - 1, w + 2, h + 2)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(px, py, w, h)
+    const lit = relightF >= 0 && relightF < ECHO_LAMP_RELIGHT_F ? lampsLitWhileRelighting(limit, relightF) : left
+    for (let i = 0; i < limit; i++) {
+      const gx = px + pad + i * (ghostW + gap)
+      const gy = py + pad
+      if (lampGhost !== undefined) {
+        // A lamp room: the little ghost while Pip carries it, the outline while he does not.
+        if (lampGhost === 'carried' && i === 0) this.drawEchoGhost(ctx, gx, gy, 'full')
+        else this.drawEchoGhost(ctx, gx, gy, 'spent')
+      } else if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
+      else if (relightF < 0 && flashF > 0 && i === left) this.drawEchoGhost(ctx, gx, gy, 'flash')
+      else this.drawEchoGhost(ctx, gx, gy, 'spent')
+    }
   }
 
   /**
@@ -2781,7 +3146,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit) || isTempest(kit)) return
+    if (isPrism(kit) || isTempest(kit) || isCrown(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -3614,6 +3979,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (this.crown !== null && this.drawCrownProp(ctx, this.crown, ch, col * TILE, (row + 1) * TILE, state)) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
           this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
@@ -3653,6 +4019,20 @@ export class WorldPainter {
       if (col >= first && col <= last) continue
       DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
+  }
+
+  /** A machine of the Crown of Hours in a cell; false for a tile it has no picture of its own for. */
+  private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
+    const clock = state.juice.reducedMotion ? 0 : state.frames
+    if (ch === DOOR || ch === LATCHED_DOOR) {
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
+    } else if (ch === ECHO_SWITCH) {
+      const sw = switchAt(state, x, floor - TILE)
+      crown.machines.drawSwitch(ctx, x, floor - TILE, sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies))
+    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
+    else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
+    else return false
+    return true
   }
 
   /**
@@ -4125,6 +4505,12 @@ export class WorldPainter {
         const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
         ctx.drawImage(aura, ao.x, ao.y)
       }
+    } else if (enemy.kind === 'royal-beetle') {
+      // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up.
+      const state = enemy.royalState ?? 'walk'
+      if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
+      else if (state === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
+      else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {
@@ -4293,6 +4679,22 @@ export class WorldPainter {
       const mask: Mask = ghostMask(frames[i])
       baked = bake([flash ? mask.map((row) => row.replace(/[ckr]/g, 'w')) : mask], ECHO_KEYS, this.palette)
       cache.set(key, baked)
+    }
+    return facing === 1 ? baked.right[0] : baked.left[0]
+  }
+
+  /** The bright line just inside a ghost's edge: what is left to see of him between two blinks. */
+  private ghostEdge(pose: PipPose, frame: number, facing: -1 | 1, superForm: boolean): HTMLCanvasElement {
+    const frames = (superForm ? PIP_SUPER : PIP_SMALL)[pose]
+    const i = ((frame % frames.length) + frames.length) % frames.length
+    const key = `${superForm ? 'super' : 'small'}-${pose}-${i}`
+    let baked = this.edgeGhosts.get(key)
+    if (!baked) {
+      const mask = ghostMask(frames[i])
+      const edge = (x: number, y: number): boolean => (mask[y]?.[x] ?? 'e') === 'e'
+      const line = mask.map((row, y) => [...row].map((ch, x) => (ch !== CLEAR && ch !== 'e' && (edge(x - 1, y) || edge(x + 1, y) || edge(x, y - 1) || edge(x, y + 1)) ? 'r' : CLEAR)).join(''))
+      baked = bake([line], ECHO_KEYS, this.palette)
+      this.edgeGhosts.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
   }
@@ -4565,9 +4967,21 @@ export class WorldPainter {
     const gy = y - ghost.height + 1
 
     this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
+    if (this.crown !== null) {
+      const { pose, frame, facing, superForm } = g
+      const frames = (superForm ? PIP_SUPER : PIP_SMALL)[pose]
+      const i = ((frame % frames.length) + frames.length) % frames.length
+      this.crown.drawRim(ctx, `${superForm}-${pose}-${i}-${facing}`, () => ghostMask(facing === 1 ? frames[i] : flipMask(frames[i])), x + echo.w / 2, y)
+      ctx.globalAlpha = hidden ? BLINK.body : BODY
+      ctx.drawImage(ghost, gx, gy)
+    }
     ctx.globalAlpha = hidden ? 0.25 : blinking ? 0.5 : 0.75
     ctx.drawImage(ghost, gx, gy)
-    ctx.globalAlpha = hidden ? 0.45 : 1
+    if (this.crown !== null && blinking) {
+      ctx.globalAlpha = BLINK.edge
+      ctx.drawImage(this.ghostEdge(g.pose, g.frame, g.facing, g.superForm), gx, gy)
+    }
+    ctx.globalAlpha = hidden ? (this.crown === null ? 0.45 : BLINK.platform) : 1
     ctx.drawImage(this.frame(hidden ? 'echo-fading' : 'echo-platform', hidden ? 1 : 0, 1), x, y)
     ctx.globalAlpha = 1
     if (this.tempest !== null && line !== null && y + echo.h > line) {

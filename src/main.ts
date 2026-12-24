@@ -27,6 +27,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -177,7 +178,8 @@ if (resolution.kind === 'unknown') {
 let settings: Settings = loadSettings(storage())
 
 /**
- * Sound. The bank renders in a worker from page load; the context starts on the first key or click.
+ * Sound. The bank renders in a worker from page load; the context is created right after the first
+ * picture and unlocked on the first key, click or tap.
  * `?vol=0` mutes the master for agent-driven browsers, `?audiolog=1` keeps the trace the browser
  * check reads.
  */
@@ -722,6 +724,16 @@ function newSim(): SimState {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
     next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
+    // A debug start in a later room plays by that room's Echo supply: every flag at or left of the
+    // spawn counts as passed, and the room and its supply follow it.
+    if (next.rules.echoRooms !== undefined) {
+      next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
+      next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
+      next.lampGhost = 'home'
+      next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
+      next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
+      next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
+    }
     // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
     if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
   }
@@ -837,6 +849,11 @@ function advance(input: SimInput): void {
   // the flag does nothing, so it is not recorded.
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
+  const lampBefore = sim.lampGhost
+  const roomBefore = sim.echoRoom
+  const echoBefore = sim.field.echoes[0]
+  const echoBeforeX = echoBefore?.x ?? 0
+  const echoBeforeY = echoBefore?.y ?? 0
   const wasGrounded = before.grounded
   const wasClimbing = before.climb
   const prevVy = before.vy
@@ -864,6 +881,18 @@ function advance(input: SimInput): void {
   const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
+  if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
+  if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
+    audio.play('lamp-home')
+    const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
+    if (lamp !== undefined) {
+      const box = lampBox(lamp)
+      lampFly = { fromX: echoBeforeX + PLAYER_W / 2, fromY: echoBeforeY + 8, toX: box.x + TILE / 2, toY: box.y + box.h - 24, frames: 0 }
+    }
+  } else if (lampFly !== null) {
+    lampFly.frames += 1
+    if (lampFly.frames >= 24) lampFly = null
+  }
   for (const sound of sounds.after(sim, input)) audio.play(sound)
   if (sim.frames !== framesBefore) {
     harbour?.step(sim)
@@ -1000,6 +1029,8 @@ let sim: SimState = newSim()
 let harbour: HarbourWatch | null = newHarbourWatch()
 let prevX = sim.player.x
 let prevY = sim.player.y
+/** Display only: the small blue light flying from a faded Echo back to its lamp. */
+let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
@@ -1045,6 +1076,7 @@ function resetGame(): void {
   echoHold.reset()
   prevX = sim.player.x
   prevY = sim.player.y
+  lampFly = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -1823,8 +1855,19 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
-    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
-    echoLimit: sim.rules.echoLimit,
+    echoesLeft:
+      sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : undefined,
+    echoLimit:
+      sim.rules.echoLimit !== undefined ? sim.rules.echoLimit : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom),
+    echoRooms: sim.rules.echoRooms,
+    echoFlashF: sim.echoLampFlashF,
+    echoRelightF: sim.echoRelightF,
+    lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
+    echoRoom: sim.echoRoom,
+    lampFly:
+      lampFly === null
+        ? undefined
+        : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
@@ -1898,6 +1941,11 @@ function frame(now: number): void {
 
 requestAnimationFrame(frame)
 
+// The first AudioContext of a page is slow to create (a few hundred ms on a loaded laptop). Create it
+// once the first picture is on screen, so the picture is not late and the first key, click or tap only
+// resumes the context. A gesture before this runs prepares it in the handler instead.
+requestAnimationFrame(() => setTimeout(() => audio.prepare(), 0))
+
 function snapshot() {
   return {
     x: sim.player.x,
@@ -1917,8 +1965,14 @@ function snapshot() {
     frames: sim.frames,
     deaths: sim.deaths,
     /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
-    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : null,
-    echoLimit: sim.rules.echoLimit ?? null,
+    echoesLeft:
+      sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : null,
+    echoLimit:
+      sim.rules.echoLimit !== undefined
+        ? sim.rules.echoLimit
+        : (roomEchoLimit(sim.rules.echoRooms, sim.echoRoom) ?? null),
+    echoRoom: sim.echoRoom,
+    lampGhost: sim.lampGhost,
     roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,

@@ -1,0 +1,144 @@
+// World 5's Echo supply per room: a level declares one entry per room (level start to the first
+// checkpoint, checkpoint to checkpoint, last checkpoint to the goal). Each entry says how many Echoes
+// the room allows (or none), what picture its sign shows, where the sign stands, and the tile boxes
+// where the room counts as won.
+//
+// A room without a lamp restarts after the grace once its supply is spent, no Echo is alive and Pip
+// is outside a won place. A room may declare a ghost lamp (`lamp`) instead: it starts with no Echo in
+// hand (supply 0); touching the lamp of this room or an earlier one gives the one ghost, leaving it
+// as an Echo spends it, and when the Echo fades the ghost is home in the lamp again. There is one
+// ghost for every lamp of the rooms reached so far: all those lamps stay dark while it is carried or
+// out. Such a room never restarts automatically. Claiming a flag fades a living Echo at once and
+// starts the next room with its own supply (a lamp room's lamp lit).
+//
+// Pure and DOM-free: the sim reads these rules, the renderer draws the sign and the lamps, and the
+// toolkit checks the rooms against the level's geometry.
+
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+
+/** What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour. */
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises'
+
+/** A box of tiles: its top-left cell and its size in tiles. */
+export interface EchoTileBox {
+  readonly col: number
+  readonly row: number
+  readonly cols: number
+  readonly rows: number
+}
+
+/** A lamp's foot tile: the lamp stands on it, and its glass and ghost sit two tiles above it. */
+export interface EchoLamp {
+  readonly col: number
+  readonly row: number
+}
+
+/** One room's Echo rule. */
+export interface EchoRoomRule {
+  /** Echoes the room allows, or null for a room without a limit. */
+  readonly echoes: number | null
+  /** The picture on the room's sign for what the Echo does here. */
+  readonly picture: EchoPicture
+  /**
+   * The tile the room's sign stands on (bottom on the ground). Put it two tiles before the checkpoint
+   * that begins the room (or, for the first room, within the first screen), so the sign is read
+   * before the room begins.
+   */
+  readonly sign: { readonly col: number; readonly row: number }
+  /** Tile boxes where the room counts as won: with no Echoes left the room never restarts there. */
+  readonly won: readonly EchoTileBox[]
+  /**
+   * The ghost lamp's foot tile. A room with a lamp starts with no ghost in hand (supply 0); touching
+   * the lamp of this room or an earlier one gives the one ghost, leaving it as an Echo spends it, and
+   * when the Echo fades the ghost is home in the lamp again. Every lamp of the rooms reached so far is
+   * dark while the ghost is carried or out. Such a room never restarts automatically.
+   */
+  readonly lamp?: EchoLamp
+}
+
+/** The lamp's box in pixels: one tile wide, two tiles high above its foot. */
+export function lampBox(lamp: EchoLamp): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  return { x: lamp.col * TILE, y: (lamp.row - 2) * TILE, w: TILE, h: 2 * TILE }
+}
+
+/** The room's lamp, or undefined when the room has none. */
+export function roomLamp(rooms: readonly EchoRoomRule[] | undefined, index: number): EchoLamp | undefined {
+  return rooms?.[index]?.lamp
+}
+
+/** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
+export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  return rooms?.[index]?.lamp !== undefined ? 0 : roomEchoSupply(rooms, index)
+}
+
+/** True when a player's box occupies any tile of `box` (the tile under his feet counts). */
+export function inTileBox(box: EchoTileBox, x: number, y: number, h: number): boolean {
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + PLAYER_W - 0.01) / TILE)
+  const r0 = Math.floor(y / TILE)
+  // The tile under his feet counts: standing on a floor inside a box is standing in the box.
+  const r1 = Math.floor((y + h + 0.01) / TILE)
+  return c1 >= box.col && c0 < box.col + box.cols && r1 >= box.row && r0 < box.row + box.rows
+}
+
+/**
+ * True when Pip stands in one of the room's won places. Only his lowest 14 px count, whatever his
+ * height: a grown Pip's head reaching into a won box above him does not put him in it.
+ */
+export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number): boolean {
+  const top = y + h - 14
+  for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, top, 14)) return true
+  return false
+}
+
+/** The Echo limit of room `index`, or undefined for a room without one (and for any other rule set). */
+export function roomEchoLimit(rooms: readonly EchoRoomRule[] | undefined, index: number): number | undefined {
+  const room = rooms?.[index]
+  return room === undefined || room.echoes === null ? undefined : room.echoes
+}
+
+/** The room's supply as the sim stores it: its limit, or 0 for a room without one. */
+export function roomEchoSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  return roomEchoLimit(rooms, index) ?? 0
+}
+
+/**
+ * The room a debug start at `x` belongs to: every checkpoint flag at or left of `x` counts as passed.
+ * Used by the debug spawn URL so a start in a later room plays by that room's rule.
+ */
+export function echoRoomAtColumn(
+  rooms: readonly EchoRoomRule[],
+  checkpoints: readonly { readonly x: number }[],
+  x: number,
+): number {
+  let passed = 0
+  for (const flag of checkpoints) if (flag.x <= x + PLAYER_W) passed += 1
+  return Math.min(passed, rooms.length - 1)
+}
+
+/** Frames the just-spent lamp stays lit as a flash. */
+export const ECHO_LAMP_FLASH_F = 20
+/** Frames the room restart's lamps take to light up again, one after the other. */
+export const ECHO_LAMP_RELIGHT_F = 30
+
+/**
+ * How many lamps are lit `relightF` frames after a room restart: they light one after the other and
+ * all are lit by frame `ECHO_LAMP_RELIGHT_F`.
+ */
+export function lampsLitWhileRelighting(limit: number, relightF: number): number {
+  if (relightF < 0 || relightF >= ECHO_LAMP_RELIGHT_F) return limit
+  if (relightF <= 0) return 0
+  return Math.min(limit, Math.ceil((relightF * limit) / ECHO_LAMP_RELIGHT_F))
+}
+
+/** True when the lamp's ghost comes home in this step and the ghost's flight should be drawn and heard:
+ * it was out and is home again in the same room. A flag claim fades the Echo and lights the next
+ * room's lamp, so it is not a return to the lamp the Echo was left in. */
+export function ghostCameHome(
+  lampBefore: 'home' | 'carried' | 'out',
+  lampAfter: 'home' | 'carried' | 'out',
+  roomBefore: number,
+  roomAfter: number,
+): boolean {
+  return lampBefore === 'out' && lampAfter === 'home' && roomBefore === roomAfter
+}

@@ -179,6 +179,7 @@ export class SoundWatcher {
   private fistsRound = 0
   private fistsSteps = 0
   private fistsClaps = 0
+  private spikedBeetles = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -205,6 +206,10 @@ export class SoundWatcher {
     let sliding = 0
     for (const e of sim.enemies.enemies) if (e.mode === 'sliding' && !e.dead) sliding += 1
     this.sliding = sliding
+
+    let spiked = 0
+    for (const e of sim.enemies.enemies) if (e.kind === 'royal-beetle' && !e.dead && e.royalState === 'spiked') spiked += 1
+    this.spikedBeetles = spiked
 
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
@@ -453,6 +458,14 @@ export class SoundWatcher {
         out.push('hook-gull-dive')
       }
     }
+
+    // The Royal Beetle's spikes push out with one click; one voice per frame, like the crabs.
+    let spiked = 0
+    for (let i = 0; i < sim.enemies.enemies.length; i++) {
+      const e = sim.enemies.enemies[i]
+      if (e.kind === 'royal-beetle' && !e.dead && e.royalState === 'spiked') spiked += 1
+    }
+    if (spiked > this.spikedBeetles) out.push('royal-beetle-spikes')
 
     // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
     // A press speaks once, and a door speaks on either transition (open or close) — one voice per
