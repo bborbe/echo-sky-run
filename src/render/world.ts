@@ -32,7 +32,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
@@ -151,6 +151,7 @@ import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
+import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
@@ -239,6 +240,8 @@ export interface WorldState {
   /** The one ghost's lamp state, shared by every lamp of the rooms reached so far. */
   readonly lampGhost?: 'home' | 'carried' | 'out'
   readonly echoRoom?: number
+  /** The level's closed glass cases, drawn over the solid tiles that make them. */
+  readonly glassCases?: readonly GlassCase[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
@@ -478,6 +481,13 @@ const DRAW_GOAL: PropPainter = (ctx, cell, frame) => {
 const SWITCH_IDLE_ALPHA = 0.8
 /** How far a pressed plate sinks into the floor: the plate keeps its footprint and loses this height. */
 export const SWITCH_SINK_PX = 4
+/** How far a switch jumps, and its gate lifts, when something bumps it without pressing it (`switchNudged`). */
+export const SWITCH_NUDGE_PX = 2
+export const DOOR_NUDGE_PX = 4
+/** How far a Royal Beetle's back rises on its legs when it stretches up at a switch. */
+export const BEETLE_STRETCH_PX = 5
+/** The rows of legs at the bottom of his walking frame. */
+const BEETLE_LEGS_PX = 6
 
 /**
  * The Echo switch: a plate you stand on, and it visibly goes down while Pip or an Echo stands on it.
@@ -489,15 +499,16 @@ export const SWITCH_SINK_PX = 4
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
+  const nudged = sw !== undefined && !pressed && switchNudged(sw, state.enemies)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
-  ctx.globalAlpha = pressed ? 1 : SWITCH_IDLE_ALPHA
+  ctx.globalAlpha = pressed || nudged ? 1 : SWITCH_IDLE_ALPHA
   if (pressed) {
     const sunk = img.height - SWITCH_SINK_PX
     ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
   } else {
-    ctx.drawImage(img, x, y)
+    ctx.drawImage(img, x, nudged ? y - SWITCH_NUDGE_PX : y)
   }
   ctx.globalAlpha = 1
 }
@@ -556,7 +567,9 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   }
   const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
-    ctx.drawImage(img, x, y)
+    // A bumped switch lifts its gate a little and lets it fall back: a hint, and no way through.
+    const sw = door === undefined ? null : switchOf(state.switches, door)
+    ctx.drawImage(img, x, sw !== null && switchNudged(sw, state.enemies) ? y - DOOR_NUDGE_PX : y)
     return
   }
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
@@ -2302,6 +2315,7 @@ export class WorldPainter {
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
+    for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
@@ -2327,6 +2341,7 @@ export class WorldPainter {
       this.drawEnemy(ctx, enemy, state)
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
     }
+    for (const c of state.glassCases ?? []) drawCasePane(ctx, c, this.palette)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) {
       for (const echo of state.echoes) {
@@ -2540,6 +2555,13 @@ export class WorldPainter {
     } else {
       this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 9, room.picture)
     }
+  }
+
+  /** How many px this Royal Beetle stretches up right now, at whichever switch hangs over his back. */
+  private beetleStretch(enemy: Enemy, state: WorldState): number {
+    let reach = 0
+    for (const sw of state.switches.switches) reach = Math.max(reach, beetleReach(sw, enemy))
+    return Math.round(Math.min(1, reach * 1.5) * BEETLE_STRETCH_PX)
   }
 
   /** Every room's sign, drawn in the world at its declared tile; a lamp room's sign is not drawn. */
@@ -4571,7 +4593,16 @@ export class WorldPainter {
     const o = spriteOrigin(enemy, img.width, img.height)
     if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     if (o.y + img.height > seaLine) this.drawInSea(ctx, img, o.x, o.y, Math.round(seaLine), tick)
-    else ctx.drawImage(img, o.x, o.y)
+    else {
+      const lift = enemy.kind === 'royal-beetle' ? this.beetleStretch(enemy, state) : 0
+      if (lift > 0) {
+        // Stretched: his shell rises whole and only his legs grow, so he strains and is no bigger.
+        const legs = BEETLE_LEGS_PX
+        const shell = img.height - legs
+        ctx.drawImage(img, 0, 0, img.width, shell, o.x, o.y - lift, img.width, shell)
+        ctx.drawImage(img, 0, shell, img.width, legs, o.x, o.y + shell - lift, img.width, legs + lift)
+      } else ctx.drawImage(img, o.x, o.y)
+    }
     // Down in the cave a Spike-Beetle wears its crown of bright thorns: its top is not for landing on.
     if (lit !== undefined && enemy.kind === 'spike-beetle') {
       const crown = this.frame('spike-beetle-crown', 0, 1)

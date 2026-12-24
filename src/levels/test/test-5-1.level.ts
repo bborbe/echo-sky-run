@@ -9,8 +9,9 @@
 //                              Flag C1.
 //   2 BEETLE FIRST cols 80..105 switch, a low tunnel with a Royal Beetle, gate. Won: past the gate.
 //                              Flag C2.
-//   3 MAKE IT BIG  cols 104..128 a glass cage one row lower with a Royal Beetle, a switch 16 px over
-//                              its floor that only the raised beetle presses, and the gate it holds.
+//   3 MAKE IT BIG  cols 104..128 a closed glass case one row lower with a Royal Beetle and a switch 16 px
+//                              over its floor that only the raised beetle presses, and the gate it
+//                              holds. Folded, he bumps it: the switch jolts, the gate twitches.
 //                              Won: behind the gate. Flag C3.
 //   4 TWO JUMPS    cols 127..148 a switch 9 tiles up, a ledge 6 tiles up, a switch-started door K on
 //                              it, and the drop behind the flag. Won: on the ledge past the door. Flag C4.
@@ -247,6 +248,11 @@ export const LEVEL_ROWS = buildRows()
 export const LEVEL_META = {
   id: 'test-5-1',
   name: 'BORROWED TIME',
+  // Step 1's beetle behind its window, and step 3b's case with the beetle and the switch only he can press.
+  glassCases: [
+    { col: ROOM_5_1_COLS.cageFirst, row: ROOM_5_1_COLS.cageRowFirst, cols: 4, rows: 3, framed: false },
+    { col: ROOM_5_1_COLS.cage3bFirst, row: ROOM_5_1_COLS.cage3bRoofRow, cols: 7, rows: 4, framed: true },
+  ],
   echoRooms: [
     {
       echoes: 1,

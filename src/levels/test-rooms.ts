@@ -68,6 +68,7 @@
 import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
+import type { GlassCase } from '../render/glass-case.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
@@ -78,6 +79,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
+  readonly glassCases?: readonly GlassCase[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

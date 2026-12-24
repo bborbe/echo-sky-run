@@ -1865,6 +1865,7 @@ function frame(now: number): void {
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
     echoRoom: sim.echoRoom,
+    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     lampFly:
       lampFly === null
         ? undefined

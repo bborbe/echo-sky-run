@@ -117,6 +117,28 @@ export function switchPressed(
   return false
 }
 
+/** How near a folded Royal Beetle's middle must be to a switch's middle for him to stretch up at it, in px. */
+export const BEETLE_REACH_PX = 10
+/** How far he must have stretched (0..1) before the switch jolts. */
+export const BEETLE_BUMP_AT = 0.5
+
+/**
+ * How far a folded Royal Beetle stretches up at a switch that hangs right over his back, 0 (not at all) to
+ * 1 (right under it). Drawing and sound only, never a press: it shows whose switch it is, and that he is
+ * too low for it until his spikes come up.
+ */
+export function beetleReach(sw: EchoSwitch, e: Enemy): number {
+  if (e.kind !== 'royal-beetle' || e.dead || (e.royalState ?? 'walk') !== 'walk') return 0
+  if (Math.abs(sw.y + sw.h - e.y) > 1) return 0
+  return Math.max(0, 1 - Math.abs(e.x + e.w / 2 - (sw.x + sw.w / 2)) / BEETLE_REACH_PX)
+}
+
+/** True while a folded Royal Beetle bumps the switch from below: it jolts and its gate twitches, and stays shut. */
+export function switchNudged(sw: EchoSwitch, enemies: readonly Enemy[] = NO_ENEMIES): boolean {
+  for (let i = 0; i < enemies.length; i++) if (beetleReach(sw, enemies[i]) >= BEETLE_BUMP_AT) return true
+  return false
+}
+
 /** The switch a door answers: the nearest, measured horizontally from centre to centre. */
 export function switchOf(field: SwitchField, door: Pick<Door, 'x' | 'w'>): EchoSwitch | null {
   let nearest: EchoSwitch | null = null

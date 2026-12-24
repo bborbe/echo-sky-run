@@ -24,7 +24,9 @@ import {
   wasteRun,
   type SelfShutRow,
 } from './test-5-1-long.runs.ts'
+import { SoundWatcher } from '../../audio/events.ts'
 import { stepSim } from '../../game/sim.ts'
+import { switchNudged } from '../../game/switches.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
 
 const cps = findCheckpoints(map)
@@ -260,6 +262,46 @@ describe('a death in a lamp room puts the room back as it began', () => {
     expect(beetle, 'the royal beetle is the same one').toBe(beetle0)
     expect([beetle.dead, beetle.royalState, beetle.h], 'the royal beetle folded where it stood').toEqual([false, 'walk', 16])
     expect(beetle.x, 'the royal beetle kept its place, it was not sent back').toBeGreaterThanOrEqual(home.beetle.x)
+  })
+})
+
+describe('3b “Make it big” shows whose switch it is before the first ghost', () => {
+  it('the folded beetle bumps the switch again and again, with a sound each time, and the gate stays shut', () => {
+    const sim = startRoom(3, false)
+    const sw = sim.switches.switches.find((s) => s.x === C.switch3b.col * TILE && s.y === C.switch3b.row * TILE)!
+    const gate = sim.switches.doors.find((d) => d.x === C.gate3b * TILE)!
+    const sounds = new SoundWatcher()
+    let bumps = 0
+    let heard = 0
+    let first = -1
+    let was = false
+    for (let f = 0; f < 900; f++) {
+      sounds.before(sim, STILL)
+      stepSim(sim, STILL)
+      if (sounds.after(sim, STILL).includes('switch-bump')) heard += 1
+      const now = switchNudged(sw, sim.enemies.enemies)
+      if (now && !was) bumps += 1
+      if (now && first < 0) first = f
+      was = now
+      expect(gate.open, `frame ${f}: a bump opens nothing`).toBe(false)
+    }
+    expect(first, 'the first bump comes within 4 s of standing at the flag').toBeLessThan(240)
+    expect(bumps, 'a bump about every 5 s or sooner').toBeGreaterThanOrEqual(4)
+    expect(heard, 'one sound per bump').toBe(bumps)
+  })
+
+  it('raised, he presses it: no bump is left and the gate is open', () => {
+    const sim = startRoom(3, false)
+    const sw = sim.switches.switches.find((s) => s.x === C.switch3b.col * TILE && s.y === C.switch3b.row * TILE)!
+    const gate = sim.switches.doors.find((d) => d.x === C.gate3b * TILE)!
+    const b = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && Math.abs(e.x - sw.x) < 6 * TILE)!
+    b.x = sw.x
+    sim.lampGhost = 'out'
+    sim.field.echoes.push({ x: sim.player.x, y: sim.player.y - 60, w: 32, h: 4, life: 200 } as never)
+    for (let i = 0; i < 40; i++) stepSim(sim, STILL)
+    expect(b.royalState).toBe('spiked')
+    expect(switchNudged(sw, sim.enemies.enemies)).toBe(false)
+    expect(gate.open).toBe(true)
   })
 })
 
