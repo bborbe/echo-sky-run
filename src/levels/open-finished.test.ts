@@ -314,6 +314,31 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(openBehindFinished(sections)).toBe(sections)
   })
 
+  it('inserts 4-B before 5-1 in the unlock list so the tile list still opens on 5-1', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-1'], baronDefeated: true })
+    // 2-1 opens behind the Baron; 4-B sits before 5-1, not after it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-1', '2-1'])
+  })
+
+  it('moves 4-B before 5-1 when a preview save holds it after 5-1', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-1', '4-B'], baronDefeated: true })
+    // 2-1 opens behind the Baron; 4-B is moved from after 5-1 to before it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-1', '2-1'])
+  })
+
+  it('inserts 4-B before the first World 5 entry on a save that cleared 5-1 through its link', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-2'], bestTimes: { [timesKey('5-1')]: 55 }, baronDefeated: true })
+    // The loop adds 5-1 itself; 4-B still stands before 5-2, and 5-1 stays last so the tile list opens on it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-2', '2-1', '5-1'])
+    expect(save.unlockedLevels?.at(-1)).toBe('5-1')
+  })
+
+  it('inserts 4-B before the World 5 entries that 5-1 being skipped opens', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1'], skipped: ['5-1'], baronDefeated: true })
+    expect(save.unlockedLevels).toEqual(['1-1', '2-1', '4-B', '5-1', '5-2'])
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
   it('returns the same save when nothing is missing, so nothing is written', () => {
     for (const save of [EMPTY_SAVE, freshSave(), boot({ version: 5, bestSeconds: 40, unlockedLevels: ['1-1'] })]) {
       expect(openBehindFinished(save)).toBe(save)
