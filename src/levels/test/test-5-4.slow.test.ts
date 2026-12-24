@@ -54,6 +54,18 @@ describe('the intended way through THE ELEVENTH HOUR', () => {
     expect(run.total).toBeLessThan(4200)
   })
 
+  it('plays all six rooms in one scripted run, small through step 3 and grown from the midpoint flag, frames per room and in total', () => {
+    const run = fullRun(false)
+    expect(run.goal, 'the run reaches the goal').toBe(true)
+    expect(run.deaths, 'no death in the whole run').toBe(0)
+    expect(run.frames, 'one frame count per room').toHaveLength(6)
+    console.log(`THE ELEVENTH HOUR whole run: ${run.total} f = ${(run.total / 60).toFixed(1)} s; per room ${run.frames.join(', ')}`)
+    expect(run.total).toBe(run.frames.reduce((n, f) => n + f, 0))
+    // Page: raw sum about 40 s plus waiting about 4 s; times the human factor 1.9 about 83 s for a normal clear.
+    expect(run.total).toBeGreaterThan(2400)
+    expect(run.total).toBeLessThan(4200)
+  })
+
   it('measures the page’s ranges: step 1 ghost to far bank 41-81 f, step 5 the gate open 40-60 f', () => {
     for (const grown of [false, true]) {
       const step1 = clearRoom0({ grown })
