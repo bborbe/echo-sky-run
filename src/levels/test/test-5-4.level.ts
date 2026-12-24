@@ -5,8 +5,11 @@
 // The sketches are the page's own, placed at their join points:
 //   step 1  cols 0..46    spawn (3,37), windmill m (15,36), coin (16,28), pit cols 10..41, pillar col 24
 //                         with the Royal Beetle y (24,35), far bank cols 42..46 top row 36, flag (44,35)
-//   step 2  cols 42..78   chamber cols 46..58 floor row 36, hall cols 59..75 floor row 37, Chaser u (60,36),
-//                         net R cols 63..64 rows 28..35, deck cols 65..78 top row 28, flag (67,27)
+//   step 2  cols 42..78   chamber cols 46..58 floor row 36 with a two-tile threshold cols 59..60 at the same
+//                         row, hall cols 59..75 floor row 37, Chaser u (61,36), net R cols 63..64 rows 28..35,
+//                         deck cols 65..78 top row 28, flag (67,27). The threshold (cols 59..60 row 36 solid) puts
+//                         the Chaser's floor left edge at col 61, two tiles further right than the chamber's end
+//                         (col 59 before), so Pip has two more tiles to land and stop before he touches him.
 //   step 3  cols 65..101  floor row 28, slime M (72,24) on shelf cols 71..73 row 25, coin (71,24), plate s
 //                         (84,27), gate D (94,27), wall col 94 rows 20..24, wall cols 99..101 rows 26..27;
 //                         the ring on the floor cols 76..79 where the slime's first leap reaches, the slime's
@@ -39,6 +42,8 @@ const INSERT_COLS = 41
 /** 3b's sketch row 9 sits at map row 15: sketch row 18 (its floor) is the old bank row 24. */
 const SKETCH_3B_ROW = 6
 const SKETCH_3B_COL = 104
+/** Step 2's moving ghost speed cap: three quarters of a sprint (SPRINT_MAX is 3.0 px/f). */
+const STEP2_ECHO_RUN_SPEED = 2.25
 
 /** Where the steps sit in the joined map. */
 export const ROOM_5_4_COLS = {
@@ -60,10 +65,13 @@ export const ROOM_5_4_COLS = {
   chamberFirst: 46,
   chamberLast: 58,
   chamberFloorRow: 36,
+  /** The two-tile threshold at the chamber's floor row that carries the chamber floor into the doorway. */
+  thresholdFirst: 59,
+  thresholdLast: 60,
   hallFirst: 59,
   hallLast: 75,
   hallFloorRow: 37,
-  chaser2: { col: 60, row: 36 },
+  chaser2: { col: 61, row: 36 },
   netFirst: 63,
   netLast: 64,
   netRowFirst: 28,
@@ -322,6 +330,12 @@ function buildRows(): readonly string[] {
   // Step 2's flag on the deck is claimed on the deck or the net above the hall, never from the hall floor
   // underneath: an `f` flag, so the net climb is the way out of the room (5-4 § 4: won on the net and deck).
   g[27]![67] = 'f'
+  // Step 2's landing: the chamber floor runs two tiles further right into the doorway (row 36, cols 59..60),
+  // so the Chaser's floor starts at col 61 instead of col 59: two more tiles to land and brake on. His start
+  // cell moves with it, from (60,36) to (61,36) — the first hall-floor cell right of the threshold.
+  g[36]![59] = '#'
+  g[36]![60] = '#'
+  g[36]![61] = 'u'
   return g.map((row) => row.join(''))
 }
 
@@ -349,11 +363,14 @@ export const LEVEL_META = {
       enemiesReturn: true,
     },
     {
-      // Step 2 after him: the ghost moves out ahead and the Chaser follows it.
+      // Step 2 after him: the ghost moves out ahead and the Chaser follows it. It goes at three quarters
+      // of a sprint (2.25 px/f, `echoRunSpeed`): a slightly slower ghost, so the doorway and the net stay
+      // in reach of the timing (with the two-tile threshold: about two thirds of the jump/leave runs out).
       echoes: 1,
       picture: 'moves',
       momentumEcho: true,
       echoByRunKey: true,
+      echoRunSpeed: STEP2_ECHO_RUN_SPEED,
       sign: ROOM_5_4_COLS.sign1,
       won: [{ col: ROOM_5_4_COLS.netFirst, row: 0, cols: 4, rows: 34 }],
       lamp: ROOM_5_4_COLS.lamp1,

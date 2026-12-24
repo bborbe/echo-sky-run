@@ -140,6 +140,41 @@ describe('the ghost’s behaviour per room (5-4 § 6 point 1)', () => {
     expect(held.vx).toBeGreaterThan(WALK_MAX)
   })
 
+  it('a room caps the run-key Echo’s speed: a slower ghost at three quarters of a sprint, and never above SPRINT_MAX', () => {
+    // A flat map with its checkpoint at col 36: 120 frames of sprint stay in room 0 (the P-meter fills
+    // after 56 frames at RUN_MAX, so Pip reaches SPRINT_MAX before the jump).
+    const rows = flatRows()
+    rows[7]![2] = 'S'
+    rows[7]![36] = 'C'
+    rows[7]![38] = 'F'
+    const LONG = parseLevel(rows.map((r) => r.join('')))
+    // Sprint 120 frames, jump and press Echo in the air; optionally let the run key go two frames first.
+    const atSprint = (rooms: readonly EchoRoomRule[], hold: boolean) => {
+      const sim = createSim(LONG, NO_ASSISTS, { echoRooms: rooms })
+      for (let f = 0; f < 120; f++) stepSim(sim, SPRINT_RIGHT)
+      if (!hold) for (let f = 0; f < 2; f++) stepSim(sim, RIGHT)
+      stepSim(sim, { ...RIGHT, sprint: hold, jump: true, jumpPressed: true })
+      const vxAtPress = sim.player.vx
+      stepSim(sim, { ...RIGHT, sprint: hold, jump: true, echoPressed: true })
+      return { vxAtPress, vx: sim.field.echoes[0]?.vx, room: sim.echoRoom }
+    }
+    // 5-4 step 2: the run key held places a ghost at 2.25 px/f, slower than Pip's sprint.
+    const slow = atSprint(flatRooms({ momentumEcho: true, echoByRunKey: true, echoRunSpeed: 2.25 }), true)
+    expect(slow.room).toBe(0)
+    expect(slow.vxAtPress).toBeCloseTo(SPRINT_MAX, 5)
+    expect(slow.vx).toBeCloseTo(2.25, 5)
+    // The run key let go still goes at a walk at most.
+    const walk = atSprint(flatRooms({ momentumEcho: true, echoByRunKey: true, echoRunSpeed: 2.25 }), false)
+    expect(walk.vxAtPress).toBeGreaterThan(WALK_MAX)
+    expect(walk.vx).toBeCloseTo(WALK_MAX, 5)
+    // A cap above a sprint is clamped: the ghost is never faster than SPRINT_MAX.
+    const capped = atSprint(flatRooms({ momentumEcho: true, echoByRunKey: true, echoRunSpeed: 9 }), true)
+    expect(capped.vx).toBeCloseTo(SPRINT_MAX, 5)
+    // Without the run-key rule the room's cap does not slow a plain momentum Echo.
+    const plain = atSprint(flatRooms({ momentumEcho: true, echoRunSpeed: 2.25 }), true)
+    expect(plain.vx).toBeCloseTo(Math.min(SPRINT_MAX, plain.vxAtPress), 5)
+  })
+
   it('a room declares the warp: it works from the flag that starts the room and not before or after', () => {
     // Level without the warp; room 0 declares it, room 1 turns it off.
     const sim = createSim(FLAT, NO_ASSISTS, { echoRooms: flatRooms({ warp: true }, { warp: false }) })

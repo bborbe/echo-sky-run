@@ -14,7 +14,7 @@
 // Pure and DOM-free: the sim reads these rules, the renderer draws the sign and the lamps, and the
 // toolkit checks the rooms against the level's geometry.
 
-import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 
 /**
  * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
@@ -82,6 +82,12 @@ export interface EchoRoomRule {
    */
   readonly echoByRunKey?: boolean
   /**
+   * The cap on a momentum Echo's speed in this room when the run key is held, in px per frame: a
+   * slightly slower ghost (5-4 step 2: 2.25, three quarters of a sprint). Never more than `SPRINT_MAX`.
+   * Absent keeps the shipped `SPRINT_MAX` cap. Read by `echoSpeed` together with `echoByRunKey`.
+   */
+  readonly echoRunSpeed?: number
+  /**
    * World 3's warp in this room: holding the Echo key returns Pip to the newest live Echo and consumes
    * it. Absent falls back to the level's `warp`.
    */
@@ -105,6 +111,15 @@ export function roomMomentumEcho(
   level: boolean | undefined,
 ): boolean {
   return rooms?.[index]?.momentumEcho ?? level === true
+}
+
+/**
+ * The room's run-key Echo speed cap, in px per frame: its `echoRunSpeed` when it declares one, else
+ * `SPRINT_MAX`; never above `SPRINT_MAX`.
+ */
+export function roomEchoRunSpeed(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  const cap = rooms?.[index]?.echoRunSpeed
+  return cap !== undefined && cap > 0 ? Math.min(cap, SPRINT_MAX) : SPRINT_MAX
 }
 
 /** The room's run-key rule for the momentum Echo: the room's own value when declared, else the level's. */

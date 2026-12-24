@@ -41,6 +41,16 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     // The ghost's behaviour per room: moving with the run key in step 2, the warp in step 3 and 3b.
     expect(LEVEL_META.echoRooms.map((r) => ('momentumEcho' in r ? r.momentumEcho : false))).toEqual([false, true, false, false, false, false, false])
     expect(LEVEL_META.echoRooms.map((r) => ('echoByRunKey' in r ? r.echoByRunKey : false))).toEqual([false, true, false, false, false, false, false])
+    // Step 2's moving ghost is slightly slower than a sprint: 2.25 px/f (three quarters of SPRINT_MAX).
+    expect(LEVEL_META.echoRooms.map((r) => ('echoRunSpeed' in r ? r.echoRunSpeed : undefined))).toEqual([
+      undefined,
+      2.25,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
     expect(LEVEL_META.echoRooms.map((r) => ('warp' in r ? r.warp : false))).toEqual([false, false, true, true, true, false, false])
     // Enemies return in the rooms of the beetles and the slime (steps 1, 3 and 3b).
     expect(LEVEL_META.echoRooms.map((r) => ('enemiesReturn' in r ? r.enemiesReturn : false))).toEqual([true, false, true, false, true, false, false])
@@ -129,8 +139,14 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     expect(findTiles(map, 'Z').map((t) => [t.x / TILE, t.y / TILE])).toEqual([[156, 25]])
     expect(findTiles(map, 'u').map((t) => [t.x / TILE, t.y / TILE])).toEqual([
       [120, 23],
-      [60, 36],
+      [61, 36],
     ])
+    // Step 2's landing: the chamber floor runs two tiles into the doorway (row 36, cols 59..60), so the
+    // Chaser's floor left edge is col 61 (x 976), two tiles further right than the chamber's end.
+    expect([tileAt(map, 59, 36), tileAt(map, 60, 36)]).toEqual(['#', '#'])
+    expect([tileAt(map, 59, 35), tileAt(map, 60, 35), tileAt(map, 59, 34), tileAt(map, 60, 34)]).toEqual(['.', '.', '.', '.'])
+    const chaser2 = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && e.chaserRoom === 1)
+    expect([chaser2?.chaserFloorLeft, chaser2?.chaserFloorRight]).toEqual([61 * TILE, 76 * TILE])
     // The crown plank is one-way, the gate walls stand over the gates, the walls over the gates run to the map's top.
     for (let col = 187; col <= 189; col++) expect(isOneWay(tileAt(map, col, 10))).toBe(true)
     for (let row = 0; row <= 17; row++) expect(isSolid(tileAt(map, 163, row))).toBe(true)

@@ -15,7 +15,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
-import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -125,6 +125,7 @@ import {
   lampBox,
   roomEchoByRunKey,
   roomEchoLimit,
+  roomEchoRunSpeed,
   roomLamps,
   roomMomentumEcho,
   roomStartSupply,
@@ -1506,14 +1507,15 @@ const RIDE_EPS = 0.01
  * The speed a momentum Echo placed now sets off with: Pip's own. In a level with cargo it is his over the
  * ground — on a deck that is the deck's plus his own — and never faster than a sprint. In a level where the run key picks it
  * (`echoByRunKey`), an Echo placed without the key goes at a walk at most, whatever Pip's speed is; a
- * standing Pip's Echo stands.
+ * standing Pip's Echo stands. A room may cap the held-key speed below a sprint with its `echoRunSpeed`
+ * (5-4 step 2's slightly slower ghost).
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
   const byRunKey = simRoomEchoByRunKey(sim)
   if (!byRunKey && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
-  const limit = byRunKey && !runHeld ? WALK_MAX : SPRINT_MAX
+  const limit = byRunKey && !runHeld ? WALK_MAX : roomEchoRunSpeed(sim.rules.echoRooms, sim.echoRoom)
   return Math.max(-limit, Math.min(limit, speed))
 }
 

@@ -78,7 +78,12 @@ describe('the intended way through THE ELEVENTH HOUR', () => {
 })
 
 describe('the page’s measured numbers (5-4 § 3, § 11)', () => {
-  it('step 2: the fast ghost left 2 to 20 f after a jump from cols 47-53 gets about half the runs out', () => {
+  it('step 2: the moving ghost (2.25 px/f) left 2 to 20 f after a jump from cols 47-53 gets about two thirds of the runs out', () => {
+    // Was 37/70 small and 41/70 grown with the ghost at a sprint and the Chaser's floor at col 59. The
+    // two-tile threshold (chamber floor to col 60, Chaser's floor from col 61) and the ghost's 2.25 px/f
+    // cap give 48/70 and 46/70: about 50 of 70. The rest are runs that leave no ghost in the air (a jump
+    // before the lamp, an Echo press on the ground), one placed on the lamp, the echo at lintel height
+    // (delay 8) hitting the lintel, and the last columns' late jumps.
     for (const grown of [false, true]) {
       let ok = 0
       let total = 0
@@ -90,8 +95,8 @@ describe('the page’s measured numbers (5-4 § 3, § 11)', () => {
         }
       }
       console.log(`THE ELEVENTH HOUR step 2 (${grown ? 'grown' : 'small'}): ${ok} of ${total} runs get out`)
-      expect(ok / total, `step 2 grown ${grown}: about half get out`).toBeGreaterThanOrEqual(0.3)
-      expect(ok / total).toBeLessThanOrEqual(0.75)
+      expect(ok / total, `step 2 grown ${grown}: about two thirds get out`).toBeGreaterThanOrEqual(0.6)
+      expect(ok / total).toBeLessThanOrEqual(0.85)
     }
   })
 
