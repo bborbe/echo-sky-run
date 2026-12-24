@@ -1161,6 +1161,9 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
  *
  * `warpFrom` is Pip's box on the frame a warp succeeded (the spot he warped away from), or null on
  * every other frame — a refused warp passes null too, so only a real warp moves a slime.
+ *
+ * `solids` are the frame's closed Echo doors: a sliding shell is stopped by them and turns round,
+ * exactly as off a wall. No other enemy reads them.
  */
 export function stepEnemies(
   field: EnemyField,
@@ -1173,6 +1176,7 @@ export function stepEnemies(
   decks: readonly Box[] = NO_SUPPORTS,
   gullGuards = false,
   lampsOut = false,
+  solids: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1277,7 +1281,15 @@ export function stepEnemies(
 
     e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
     const stepping = e.kind === 'crate-crab' ? crabStep : e.vx
-    const moved = moveBox(enemyBox(e), stepping, e.vy, map, e.kind === 'crate-crab' ? supports : NO_SUPPORTS)
+    // A sliding shell is a projectile and a shut gate stops it: it bounces back like off a wall.
+    const moved = moveBox(
+      enemyBox(e),
+      stepping,
+      e.vy,
+      map,
+      e.kind === 'crate-crab' ? supports : NO_SUPPORTS,
+      e.mode === 'sliding' ? solids : NO_SUPPORTS,
+    )
     e.x = moved.x
     e.y = moved.y
 
@@ -1456,12 +1468,32 @@ export function touchShell(field: EnemyField, player: Box, facing: -1 | 1, carry
   return false
 }
 
-/** Let go of the carried shell: it keeps sliding the way Pip faces. */
-export function dropShell(field: EnemyField, facing: -1 | 1): void {
+/** Move a box that starts inside solid ground or a shut gate out of it by the shortest nudge: down, left, right, up. */
+function nudgeOutOfSolid(e: Enemy, map: TileMap, gates: readonly Box[]): void {
+  const { x, y, w, h } = e
+  const blocked = (atX: number, atY: number): boolean => {
+    const box = { x: atX, y: atY, w, h }
+    return overlapsSolid(box, map) || gates.some((gate) => overlaps(box, gate))
+  }
+  if (!blocked(x, y)) return
+  for (let d = 1; d <= h + TILE; d++) if (!blocked(x, y + d)) { e.y = y + d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!blocked(x - d, y)) { e.x = x - d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!blocked(x + d, y)) { e.x = x + d; return }
+  for (let d = 1; d <= h + TILE; d++) if (!blocked(x, y - d)) { e.y = y - d; return }
+}
+
+/**
+ * Let go of the carried shell: it keeps sliding the way Pip faces. A shell held above Pip's head can
+ * be inside a low ceiling when he jumps, and a shell is wider than Pip, so it is a few pixels inside a
+ * shut gate he stands against. With the map to check against, a dropped shell is moved out of solid
+ * ground and out of the shut `gates` before it starts sliding; in open space it starts where it was carried.
+ */
+export function dropShell(field: EnemyField, facing: -1 | 1, map?: TileMap, gates: readonly Box[] = []): void {
   const e = field.carried
   if (e === null) return
   e.mode = 'sliding'
   e.vx = facing * SHELL_SPEED
   e.ownThrow = true
   field.carried = null
+  if (map !== undefined) nudgeOutOfSolid(e, map, gates)
 }

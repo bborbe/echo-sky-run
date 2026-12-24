@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
+import { overlapsSolid } from '../physics/collision.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
   chaserTarget,
@@ -178,6 +179,33 @@ describe('shell', () => {
     expect(field.carried).toBeNull()
     expect(field.enemies[0].mode).toBe('sliding')
     expect(field.enemies[0].vx).toBe(-SHELL_SPEED)
+  })
+
+  it('a shell dropped in open space with the map starts where it was carried, as before', () => {
+    const t = turtleOnFloor(32)
+    const field = fieldWith(t)
+    stepEnemies(field, playerAbove(32, t.y, 2), 1, FLOOR)
+    touchShell(field, playerAt(32), 1, true)
+    const moved = playerAt(48)
+    stepEnemies(field, moved, 0, FLOOR)
+    dropShell(field, 1, FLOOR)
+    expect(field.enemies[0].x).toBe(moved.x)
+    expect(field.enemies[0].y).toBe(moved.y - SHELL_H)
+  })
+
+  it('a shell let go while its spot is inside a low ceiling is moved out of solid ground', () => {
+    // A ceiling on row 0 leaves one tile of air over the floor: the shell held over Pip's head is in it.
+    const CEILING = parseLevel(['##########', '..........', '##########'])
+    const t = turtleOnFloor(32)
+    const field = fieldWith(t)
+    stepEnemies(field, playerAbove(32, t.y, 2), 1, FLOOR)
+    touchShell(field, playerAt(32), 1, true)
+    stepEnemies(field, playerAt(32), 0, FLOOR)
+    expect(overlapsSolid(enemyBox(field.enemies[0]), CEILING), 'the carried spot is in the ceiling').toBe(true)
+    dropShell(field, 1, CEILING)
+    const shell = field.enemies[0]
+    expect(overlapsSolid(enemyBox(shell), CEILING)).toBe(false)
+    expect(shell.y).toBe(16)
   })
 
   it('a sliding shell kills a walker it runs into', () => {
