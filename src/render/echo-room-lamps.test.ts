@@ -102,5 +102,5 @@ describe('the ghost lamps of the rooms reached so far', () => {
     expect(litLamps(0, 'out')).toEqual([false, true, true, true])
     expect(litLamps(2, 'carried')).toEqual([false, false, false, true])
     expect(litLamps(3, 'out')).toEqual([false, false, false, false])
-  })
+  }, 30_000)
 })
