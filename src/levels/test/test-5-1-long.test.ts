@@ -14,6 +14,7 @@ import {
   map,
   playRoom,
   room3d,
+  room3dOtherWay,
   selfShutProbe,
   shortJump3c,
   startRoom,
@@ -191,6 +192,16 @@ describe('nobody shuts a gate on himself with the faster fetch on the intended w
     expect(early.lampTouchedWhileOut).toBe(false)
     // eslint-disable-next-line no-console
     console.log(`BORROWED TIME short jump (3c): echo frame 6 -> cleared ${short.cleared}, door opened ${short.doorOpened}; echo frame 12 -> cleared ${early.cleared}, door opened ${early.doorOpened}`)
+  })
+})
+
+describe('3d “The shell” also by the player’s other way', () => {
+  it('waits in the first notch until the ghost is gone, stomps the beetle and clears the room with no death', () => {
+    const r = room3dOtherWay()
+    expect(r.deaths, r.reason).toBe(0)
+    expect(r.cleared, r.reason).toBe(true)
+    // eslint-disable-next-line no-console
+    console.log(`3d other way: ${r.frames} f (${(r.frames / 60).toFixed(1)} s)`)
   })
 })
 

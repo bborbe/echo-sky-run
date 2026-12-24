@@ -876,4 +876,148 @@ export function shortJump3c(echoFrame: number): { cleared: boolean; lampTouchedW
   return { cleared: sim.echoRoom > 4, lampTouchedWhileOut: lampTouched, doorOpened: sim.timedDoors[0].openUntil >= 0 }
 }
 
+/**
+ * The player's other way through 3d "The shell", without the shell: fetch the ghost at the lamp,
+ * leave it on the switch, run through the open gate d into the first notch, wait there until the
+ * ghost is gone and the beetle's spikes have folded, stomp the beetle from the notch, climb out and
+ * walk back through the latched gate d to the lamp, fetch the ghost again, leave it on the switch
+ * and run through both gates, across the pit and up to the flag.
+ */
+export function room3dOtherWay(): { cleared: boolean; deaths: number; frames: number; reason: string } {
+  const sim = startRoom(5, false)
+  const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
+  const switchX = C.switch3d.col * TILE + 4
+  const lampX = C.lamp3d.col * TILE
+  const notchX = C.notch3dFirst * TILE
+  const wallX = C.lowWall3d * TILE
+  const penFloor = C.penFloorRow * TILE
+  let phase = 0
+  let jf = 0
+  let f = 0
+  const settleTo = (x: number): SimInput | null => {
+    const p = sim.player
+    if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
+    const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
+    return Math.abs(stop - x) < 2 ? key(0) : key(stop < x ? 1 : -1)
+  }
+  while (f < 3000 && sim.echoRoom === 5 && sim.deaths === 0) {
+    const p = sim.player
+    let input = key(0)
+    if (phase === 0) {
+      // walk right off the ledge into the pen, then jump the low wall
+      if (p.grounded && p.y + p.h >= penFloor - 0.5 && p.x > wallX - 40 && p.x < wallX - 8) {
+        input = key(1, true, true, false)
+        jf = 1
+        phase = 1
+      } else input = key(1)
+    } else if (phase === 1) {
+      if (!p.grounded) {
+        jf++
+        input = key(1, p.vy < 0, false, false)
+      } else if (p.y + p.h >= 18 * TILE - 0.5) phase = 2
+      else input = key(1)
+    } else if (phase === 2) {
+      // fetch the ghost at the lamp, then settle under the switch
+      if (sim.lampGhost !== 'carried') input = key(p.x + 6 > lampX + 8 ? -1 : 1)
+      else {
+        const m = settleTo(switchX)
+        if (m === null) {
+          phase = 3
+          jf = 0
+        } else input = m
+      }
+    } else if (phase === 3) {
+      // jump straight up and leave the Echo on the switch
+      if (jf === 0) {
+        input = key(0, true, true, false)
+        jf = 1
+      } else if (sim.lampGhost !== 'out') {
+        const feet = p.y + p.h
+        input = key(0, true, false, false, feet > 220 && feet < 240)
+        jf++
+      } else {
+        input = key(0, true, false, false)
+        phase = 4
+        jf = 0
+      }
+    } else if (phase === 4) {
+      // run through the open gate d into the first notch
+      if (!p.grounded) input = key(0, false, false, false)
+      else if (p.x < notchX + 1) input = key(1)
+      else {
+        input = key(0)
+        phase = 5
+      }
+    } else if (phase === 5) {
+      // wait in the notch until the Echo is gone and the beetle's spikes have folded
+      if (p.x > notchX + 3) input = key(-1)
+      else if (sim.lampGhost !== 'home' || beetle.royalState !== 'walk') input = key(0)
+      else {
+        phase = 6
+        jf = 0
+      }
+    } else if (phase === 6) {
+      // stomp the beetle as it walks past the notch
+      if (beetle.dead) {
+        phase = 7
+        jf = 0
+      } else if (p.grounded && p.x <= notchX + 3) {
+        if (beetle.x <= notchX + 22 && beetle.vx < 0) {
+          input = key(1, true, true, false)
+          jf = 1
+        } else input = key(0)
+      } else if (!p.grounded) input = key(1, p.vy < 0, false, false)
+      else input = key(0)
+    } else if (phase === 7) {
+      // climb out of the notch, walk back out through the latched gate d to the lamp, fetch the ghost
+      if (sim.lampGhost !== 'carried') {
+        if (p.grounded && p.y > 280) input = key(-1, true, true, false)
+        else if (!p.grounded) input = key(-1, p.vy < 0, false, false)
+        else input = key(-1)
+      } else {
+        phase = 8
+        jf = 0
+      }
+    } else if (phase === 8) {
+      // carry the ghost to the switch
+      if (p.x < switchX - 2) input = key(1)
+      else {
+        const m = settleTo(switchX)
+        if (m === null) {
+          phase = 9
+          jf = 0
+        } else input = m
+      }
+    } else if (phase === 9) {
+      // leave the Echo on the switch again
+      if (jf === 0) {
+        input = key(0, true, true, false)
+        jf = 1
+      } else if (sim.lampGhost !== 'out') {
+        const feet = p.y + p.h
+        input = key(0, true, false, false, feet > 220 && feet < 240)
+        jf++
+      } else {
+        input = key(0, true, false, false)
+        phase = 10
+      }
+    } else if (phase === 10) {
+      // jump out of the notch, run through both gates, across the pit and up to the flag
+      if (p.grounded && p.y > 280) input = key(1, true, true, true)
+      else if (!p.grounded) input = key(1, p.vy < 0, false, true)
+      else if (p.x >= C.pit3dFirst * TILE - 14) input = key(1, true, true, true)
+      else input = key(1, false, false, true)
+    }
+    stepSim(sim, input)
+    f++
+  }
+  const cleared = sim.echoRoom > 5 && sim.deaths === 0
+  const reason = cleared
+    ? 'cleared'
+    : sim.deaths > 0
+      ? `died in phase ${phase} at x ${sim.player.x.toFixed(1)}`
+      : `stuck in phase ${phase} at x ${sim.player.x.toFixed(1)} y ${sim.player.y.toFixed(1)}`
+  return { cleared, deaths: sim.deaths, frames: f, reason }
+}
+
 export { createSim, stepSim, NO_ASSISTS, cloneSim }
