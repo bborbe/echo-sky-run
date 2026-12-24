@@ -54,6 +54,7 @@
  * `test-4-2` is level 4-2's layout, plain: streams that carry an Echo to a switch, three eels, and a fan over a pit.
  * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
  * chase on a fast one.
+ * `test-keeper` is level 3-B's room, the Prism Keeper's three rounds: the wall, the cage, the clock.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
  * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and

@@ -3,7 +3,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
-import { keeperDomeCenterX, keeperDomeLit, keeperShutterLeft, KEEPER_BODY_TOP_Y, KEEPER_DOME_Y, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
+import { keeperDomeCenterX, keeperDomeLit, keeperShutterLeft, KEEPER_BODY_TOP_Y, KEEPER_DIAL_X, KEEPER_DIAL_Y, KEEPER_DOME_Y, KEEPER_FLOOR_Y, KEEPER_SHUTTER_OPEN_F } from '../boss/keeper.ts'
 import type { KeeperField } from '../boss/keeper-field.ts'
 import { KeeperPlayer, type KeeperView } from '../boss/keeper-player.ts'
 import { SoundWatcher } from './events.ts'
@@ -84,11 +84,15 @@ describe('the Prism Keeper’s sounds', () => {
     expect(count('fists-wall')).toBe(field.state.knocks + field.state.wallStops)
     expect(count('fists-stuck')).toBe(0)
     // Round 2's cage, in the sounds the game already has: the ring's telegraph, the walls' step, the
-    // hammer's wind-up, the hammer stuck (slam) and the change into round 2 — once per event.
+    // hammer's wind-up, the hammer stuck in the empty cage (the lamp coming on, good for Pip), the
+    // hammer on Pip (the heavy slam, bad) and the change into round 2 — once per event.
     expect(count('baron-telegraph')).toBe(field.state.ringsStarted + field.state.clockAnnounces)
     expect(count('fists-step')).toBe(field.state.cagesStarted)
     expect(count('fists-fist-up')).toBe(field.state.hammersStarted)
-    expect(count('fists-slam')).toBe(field.state.stucks + field.state.bursts)
+    expect(count('fists-lamp-on')).toBe(field.state.stucks)
+    expect(count('fists-slam')).toBe(field.state.bursts)
+    expect(field.state.stucks).toBeGreaterThan(0)
+    expect(field.state.bursts).toBe(0)
     expect(count('fists-change')).toBe(field.state.roundsStarted)
     expect(count('baron-telegraph')).toBeGreaterThanOrEqual(2)
     // Round 3's clock, once per event: the dial rung a door opening, the shutter closing the timed
@@ -107,10 +111,12 @@ describe('the Prism Keeper’s sounds', () => {
       'fists-step',
       'fists-fist-up',
       'fists-slam',
+      'fists-lamp-on',
       'fists-stuck',
       'fists-change',
       'echo-door',
       'door-shut',
+      'clock-tick',
     ]
     for (const e of keeperSounds) expect(existing.has(e), e).toBe(true)
     const onlyHis = heard.filter((e) => keeperSounds.includes(e))
@@ -136,7 +142,9 @@ describe('the Prism Keeper’s sounds', () => {
     expect(r2).toContain('baron-telegraph')
     expect(r2).toContain('fists-step')
     expect(r2).toContain('fists-fist-up')
+    // The hammer falls on Pip: the heavy slam, never the lamp's reward.
     expect(r2).toContain('fists-slam')
+    expect(r2).not.toContain('fists-lamp-on')
     expect(sim.deaths).toBe(0)
     expect(field.state.bursts).toBe(1)
     expect(field.state.cageBlows).toBe(1)
@@ -157,6 +165,40 @@ describe('the Prism Keeper’s sounds', () => {
     expect(heard.filter((e) => e === 'fists-wall')).toHaveLength(1)
     expect(heard.filter((e) => e === 'death')).toHaveLength(1)
     expect(heard.filter((e) => e === 'fists-hit' || e === 'fists-clang' || e === 'fists-clonk')).toHaveLength(0)
+  })
+
+  it('the open shutter ticks once a second while it is open, and the dial’s own door and shut stay as they were', () => {
+    const { sim, field } = makeSim('small', 176)
+    field.setPhase?.(2)
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[] = []
+    // Pip on the dial for one step: the dial rings and the shutter opens for 240 frames.
+    sim.player.x = KEEPER_DIAL_X + 2
+    sim.player.y = KEEPER_DIAL_Y - 2
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    watcher.before(sim, STILL)
+    stepSim(sim, STILL)
+    heard.push(...watcher.after(sim, STILL))
+    expect(field.state.dialRings).toBe(1)
+    expect(heard).toContain('echo-door')
+    expect(heard).not.toContain('clock-tick')
+    // Off the dial: the shutter runs its 240 frames and ticks once a second while it is open.
+    sim.player.x = 200
+    sim.player.y = KEEPER_FLOOR_Y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+    for (let i = 0; i < KEEPER_SHUTTER_OPEN_F + 2; i++) {
+      watcher.before(sim, STILL)
+      stepSim(sim, STILL)
+      heard.push(...watcher.after(sim, STILL))
+    }
+    expect(heard.filter((e) => e === 'clock-tick')).toHaveLength(3)
+    expect(heard.filter((e) => e === 'door-shut')).toHaveLength(1)
+    expect(field.state.shutterCloses).toBe(1)
+    expect(heard.filter((e) => e === 'echo-door')).toHaveLength(1)
   })
 
   it('clang on the dark dome and clonk on his head, arms or armour, each once', () => {

@@ -181,6 +181,7 @@ import {
   KEEPER_EXIT_SEAL,
   KEEPER_EXIT_OPEN,
   KEEPER_WALL,
+  KEEPER_RIBBON,
 } from './keeper.ts'
 import {
   FISTS_ARROW,
@@ -528,6 +529,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'keeper-dome-mark', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_DOME_MARK], moves: false },
   { name: 'keeper-dome-target', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_DOME_TARGET], moves: false },
   { name: 'keeper-wall', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_WALL], moves: false },
+  { name: 'keeper-ribbon', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_RIBBON], moves: false },
   { name: 'keeper-lamp-plate', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_PLATE], moves: false },
   { name: 'keeper-hit-tag', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_HIT_TAG], moves: false },
   { name: 'keeper-lamp-frame', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_FRAME], moves: false },

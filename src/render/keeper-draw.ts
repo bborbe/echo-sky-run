@@ -4,6 +4,7 @@
 
 import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_CAGE_HALF, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_EXIT_F, KEEPER_ENDING_FALL_EVERY_F, KEEPER_ENDING_FALL_F, KEEPER_ENDING_MOLE_F, KEEPER_ENDING_PIECES, KEEPER_FLOOR_Y, KEEPER_HAMMER_DOWN_F, KEEPER_HAMMER_DOWN_Y, KEEPER_HAMMER_W, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
 import { KEEPER_HIT_CUE_F, KEEPER_LAMP_H, KEEPER_LAMP_W, KEEPER_LAMP_Y, keeperLampOutX } from '../boss/keeper-field.ts'
+import { KEEPER_ENTRANCE_SHAKE_F, keeperEntranceSink } from '../boss/keeper-entrance.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_POSE_KEYS, KEEPER_RIG_H, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
 import { KEEPER_CHAIN_X, keeperPose, smooth } from './art/keeper-poses.ts'
@@ -105,6 +106,10 @@ export class KeeperPainter {
     const clock = state.frames + Math.max(0, look.ending)
     switch (s.name) {
       case 'keeper-body':
+        if (look.entrance >= 0) {
+          this.entrance(ctx, look, state)
+          return true
+        }
         this.move(look, clock, still)
         this.paint(ctx, look, clock, still)
         this.debris(ctx, clock)
@@ -270,6 +275,50 @@ export class KeeperPainter {
       this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
       this.earth(ctx, look.diveX + KEEPER_BODY_W / 2, look.dive)
     }
+  }
+
+  /**
+   * His entrance: the floor at his home place shakes and dust rises (0-30), he comes up out of it (30-45,
+   * drawn with the dive's own sink, hidden under the floor's edge), settles (45-60) and stands in the
+   * push-announce's planted pose while his wall grows (60-75) and his name goes up (60-96). Only existing
+   * drawings: the earth heap and clods of the floor thrown up, the dust puffs of his scurry, his own body.
+   */
+  private entrance(ctx: Ctx, look: KeeperLook, state: WorldState): void {
+    const f = look.entrance
+    const still = state.juice.reducedMotion
+    // The pose runs on the entrance's own frames, and the fight's first frame continues from where it stands.
+    keeperPose(look, f, still, this.goal)
+    Object.assign(this.pose, this.goal)
+    this.x = look.bodyX
+    this.dir = look.dir
+    this.clock = state.frames
+    const cx = Math.round(look.bodyX + KEEPER_BODY_W / 2)
+    if (f < KEEPER_ENTRANCE_SHAKE_F) {
+      // The floor shakes (a pixel either way, held still with motion reduced) and dust rises off it.
+      const jitter = still ? 0 : f % 4 < 2 ? 1 : -1
+      this.earth(ctx, cx + jitter, 13)
+      this.dustUp(ctx, cx, f, still)
+      return
+    }
+    this.put(ctx, Math.round(look.bodyX), this.dir, look.dome, keeperEntranceSink(f), 0, -1)
+    const e = f - KEEPER_ENTRANCE_SHAKE_F
+    if (e < 26) this.earth(ctx, cx, e)
+  }
+
+  /** The dust that rises while the floor at his home place shakes: the same puffs his scurry kicks up. */
+  private dustUp(ctx: Ctx, x: number, f: number, still: boolean): void {
+    for (let k = 0; k < 8; k++) {
+      const age = (f % 3) + k * 3
+      if (age >= 24) continue
+      const size = 2 + Math.floor(age / 6)
+      const side = k % 2 === 0 ? -1 : 1
+      const drift = still ? 0 : side * Math.floor(age / 4)
+      const px = x + side * (4 + k * 2) + drift - size / 2
+      const py = KEEPER_FLOOR_Y - 1 - size - Math.floor(age / 2)
+      ctx.globalAlpha = 0.9 * (1 - age / 24)
+      this.fill(ctx, k % 2 === 0 ? PRISM_PAINT.stem : PRISM_PAINT.chainLit, px, py, size, size)
+    }
+    ctx.globalAlpha = 1
   }
 
   /** The end of him: piece by piece the armour goes, and somebody small climbs down out of what it hung on. */

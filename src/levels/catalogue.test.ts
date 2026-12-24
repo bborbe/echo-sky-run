@@ -232,17 +232,19 @@ describe('the level catalogue', () => {
     expect(clearOutcome('5-1')).toBe('results')
   })
 
-  it('makes 3-4 the end of World 3 now its whole path is built, and every World 3 clear still shows results, not the ending', () => {
-    // Clearing 3-1 to 3-4 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
+  it('makes 3-B the end of World 3 now its boss is there, and every World 3 clear still shows results, not the ending', () => {
+    // Clearing 3-1 to 3-4 and 3-B must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
     expect(isLastLevelOfWorld('3-1')).toBe(false)
     expect(isLastLevelOfWorld('3-2')).toBe(false)
     expect(isLastLevelOfWorld('3-3')).toBe(false)
-    expect(isLastLevelOfWorld('3-4')).toBe(true)
+    expect(isLastLevelOfWorld('3-4')).toBe(false)
+    expect(isLastLevelOfWorld('3-B')).toBe(true)
     expect(clearOutcome('3-1')).toBe('results')
     expect(clearOutcome('3-2')).toBe('results')
     expect(clearOutcome('3-3')).toBe('results')
     expect(clearOutcome('3-4')).toBe('results')
-    // Worlds 1 and 2 still end on their exams; the ending itself is World 1's finale alone.
+    expect(clearOutcome('3-B')).toBe('results')
+    // Worlds 1, 2 and 3 end on their exams; the ending itself is World 1's finale alone.
     expect([isLastLevelOfWorld('1-B'), isLastLevelOfWorld('2-B')]).toEqual([true, true])
     expect(clearOutcome('1-B')).toBe('ending')
     expect(clearOutcome('2-B')).toBe('results')
@@ -250,15 +252,17 @@ describe('the level catalogue', () => {
     const entry = (id: string, role: LevelEntry['role']): LevelEntry => ({
       id, name: id, set: 'WORLD 3', role, hero: { x: 8, y: 16 }, rows: ['#S#'],
     })
-    // A path with an unbuilt level has no last level yet: 3-3 built but 3-4 not is still unfinished.
-    const partial = [entry('3-1', 'intro'), entry('3-2', 'develop'), entry('3-3', 'twist')]
+    // A path with an unbuilt level has no last level yet: 3-4 built but 3-B not is still unfinished.
+    const partial = [entry('3-1', 'intro'), entry('3-2', 'develop'), entry('3-3', 'twist'), entry('3-4', 'twist')]
     expect(isLastLevelOfWorld('3-3', partial)).toBe(false)
+    expect(isLastLevelOfWorld('3-4', partial)).toBe(false)
     // Once the whole path is built and there is no boss, the path's last level is the world's last, but it
     // keeps its results (time, medal, RETRY), and so does a boss after it.
-    const full = [...partial, entry('3-4', 'develop')]
-    expect(isLastLevelOfWorld('3-4', full)).toBe(true)
-    expect(clearOutcome('3-4', full)).toBe('results')
-    expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('results')
+    const full = [...partial, entry('3-B', 'develop')]
+    expect(isLastLevelOfWorld('3-B', full)).toBe(true)
+    expect(clearOutcome('3-B', full)).toBe('results')
+    expect(isLastLevelOfWorld('3-4', full)).toBe(false)
+    expect(clearOutcome('3-B', [...partial, entry('3-B', 'exam')])).toBe('results')
     expect(isLastLevelOfWorld('3-2', full)).toBe(false)
     expect(isLastLevelOfWorld('3-3', full)).toBe(false)
   })
