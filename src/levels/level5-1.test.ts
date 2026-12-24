@@ -116,7 +116,8 @@ describe('the looks of level 5-1', () => {
     expect(plain.x + 398, 'the plain view hides it').toBeLessThan(C.farFirst * TILE)
     for (const viewW of [398, 358]) {
       const view = viewAt(viewW, x)
-      expect(view.right, `view width ${viewW}: at least one tile of the far bank`).toBeGreaterThanOrEqual((C.farFirst + 1) * TILE)
+      // 16:9 keeps the two tiles this test always asked for; 16:10 is one tile narrower, and one tile is the floor.
+      expect(view.right, `view width ${viewW}: the far bank`).toBeGreaterThanOrEqual((C.farFirst + (viewW === 398 ? 2 : 1)) * TILE)
       expect(x - view.left, `view width ${viewW}: Pip stays in the picture`).toBeGreaterThanOrEqual(CAMERA_LOOK_MARGIN_X)
     }
     expect(viewAt(398, C.pitFirst * TILE).right, 'at the lip on 16:9').toBeGreaterThanOrEqual(LEVEL_META.looks[0].showCol * TILE)
