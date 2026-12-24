@@ -25,6 +25,7 @@ import {
   OX_LEVER_F,
   OX_LOOK_F,
   OX_MIDDLE_X,
+  OX_PULL_F,
   OX_RIDE_TOP_Y,
   OX_SLAM_BLOW_F,
   OX_SLAM_HALF_W,
@@ -781,7 +782,9 @@ export interface OxCueResult {
  * The cue-driven player: the scripted route's play (wait near the middle, cast, ride, leap, walk
  * back) with a dodge that knows no beat schedule — it reacts only to the visible cues of the picture
  * (see `oxCueDodgeStep`), `react` frames in all after a cue's first frame, and sees the room `eye`
- * frames late. Used by the fairness proofs in `ox-lag.slow.test.ts`.
+ * frames late. The route reads the delayed view too — the wind, the lever, the Echo's place and
+ * motion, what the ox is doing, and the player's own count of ticks since it saw the wind change —
+ * and never `view.frames`, the round's clock. Used by the fairness proofs in `ox-lag.slow.test.ts`.
  */
 export function playOxCue(options: OxCueOptions = {}): OxCueResult {
   const round0 = options.round ?? 1
@@ -825,20 +828,23 @@ export function playOxCue(options: OxCueOptions = {}): OxCueResult {
   const dodge = newOxCueDodge()
   const k = { d: 0, run: false, jump: false, was: false, echo: false, lock: false, phase: 'start' }
   let react = react0
+  // The player's own clock on the wind it has seen: the tick the seen view last changed the wind.
+  // Nothing here reads the wind's phase on the round's clock (`view.frames`).
+  let seenWind = hist[0].view.wind
+  let seenWindAt = 0
   const tick = (): void => {
     const s = seen()
     const c = cur()
     const keys = oxCueDodgeStep(s.view, { mid: c.mid, feet: c.feet, grounded: c.g, onEcho: c.p, vy: c.vy }, dodge, react, eye, headsUp)
     // In the air over an Echo in round 3 (a hop, or stepping off it): stay over it. Where it is now
-    // is its seen place `eye` frames on: it drifts with the wind; a haul's still lasts 30 f and a
-    // still after a wind lasts until the half's end, and then the wind blows the other way. A route
+    // is its seen place `eye` frames on: it drifts with the seen wind, and while the pull pose
+    // shows, the wind after the haul blows the other way once the pull's 30 f are over. A route
     // steering of its own (the cast, the leap) keeps the keys.
     let d = k.lock ? k.d : keys.steer !== 0 ? keys.steer : k.d
     if (s.view.wind !== 0) lastBlowWind = s.view.wind
     if (!k.lock && keys.steer === 0 && s.view.round === 3 && s.view.following && !c.p && !c.g) {
       let drift: number = s.view.wind
-      if (s.view.pull >= 0) drift = s.view.pull >= 30 - eye ? -lastBlowWind : 0
-      else if (s.view.wind === 0 && 150 - (s.view.frames % 150) <= eye) drift = -lastBlowWind
+      if (s.view.pull >= 0) drift = s.view.pull >= OX_PULL_F - eye ? -lastBlowWind : 0
       const exNow = s.view.echoX + drift * eye
       if (Math.abs(exNow - c.mid) < 48) d = Math.abs(exNow - c.mid) > 2 ? Math.sign(exNow - c.mid) : 0
     }
@@ -852,6 +858,11 @@ export function playOxCue(options: OxCueOptions = {}): OxCueResult {
     k.echo = false
     t += 1
     snap()
+    const seenNow = seen().view.wind
+    if (seenNow !== seenWind) {
+      seenWind = seenNow
+      seenWindAt = t
+    }
   }
   // The start place, then wait out the clock there with the cue dodge (the route's own start).
   if (options.x !== undefined || options.h !== undefined) {
@@ -866,6 +877,8 @@ export function playOxCue(options: OxCueOptions = {}): OxCueResult {
     p.grounded = true
     hist.length = 0
     snap()
+    seenWind = hist[0].view.wind
+    seenWindAt = 0
   }
   const steerNow = (x: number, slack: number): number => {
     const c = cur()
@@ -889,6 +902,8 @@ export function playOxCue(options: OxCueOptions = {}): OxCueResult {
     tick()
   }
   if (options.still === true) {
+    // The stationary control draws the same reaction jitter as the route, one draw per run.
+    react = jitter ? around(react0, 7) : react0
     while (t < limit && sim.deaths === 0) {
       k.jump = false
       k.d = 0
@@ -916,21 +931,24 @@ export function playOxCue(options: OxCueOptions = {}): OxCueResult {
       const airborne = dodge.hold > 0 || dodge.hopAir >= 0
       const there = Math.abs(cur().mid - home) < 6 && (cur().g || airborne)
       const want = side < 0 ? 0 : side === 0 ? -1 : 1
-      const tt = s.view.frames % OX_HALF_F
       const wind = s.view.wind
       if (wind !== 0) blowing = wind
+      // The player's own count of the wind it has seen: ticks since the seen view first showed the
+      // wind blowing this way. The lever stands at the wind's side for the blow's first half and
+      // swings across in the second; `windAge` is the player's own observation, not the clock's phase.
+      const windAge = t - seenWindAt
       const going = wind > 0 && s.view.lever < 0.98 ? -1 : wind < 0 && s.view.lever > -0.98 ? 1 : 0
       const now =
         want === 0
-          ? r === 3 || tt >= OX_BLOW_F - OX_LEVER_F
+          ? r === 3 || s.view.lever < 0.98
           : r === 3 && move !== 'old'
-            ? (wind === 0 && blowing === want) || (wind === -want && tt < OX_R3_CAST_F)
+            ? (wind === 0 && blowing === want) || (wind === -want && windAge < OX_R3_CAST_F)
             : going !== 0 && going === want
       if (now && sign < 0) sign = t
       if (!now) sign = -1
       // Round 3's wrong-wind window: the Echo must be left early enough to reach its ride height
       // with OX_LOOK_F blowing frames to spare, so the ox looks at it in this wind (not the next).
-      const fits = want === 0 || r !== 3 || move === 'old' || wind === 0 || tt + hold + 1 <= OX_R3_CAST_F
+      const fits = want === 0 || r !== 3 || move === 'old' || wind === 0 || windAge + hold + 1 <= OX_R3_CAST_F
       if (there && sign >= 0 && t - sign >= wait - eye && fits) break
       // His own place and speed are felt at once: only the room is seen `eye` frames late. On an
       // Echo while a floor beat is up, he stays on it: the band is on the floor and the Echo is above it.
