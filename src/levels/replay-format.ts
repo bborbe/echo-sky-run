@@ -115,6 +115,26 @@ export function readSegment(segment: string): ReplaySegment | null {
 export const MAX_REPLAY_FRAMES = 60 * 60 * 60
 
 /**
+ * The number of frames an encoded stream expands to, or throws on a bad segment or a stream longer
+ * than `maxFrames` (`MAX_REPLAY_FRAMES` by default). Reads the segments without allocating the
+ * per-frame input array, so a stored run can be checked against a best time before it is expanded.
+ */
+export function encodedFrameCount(encoded: string, maxFrames: number = MAX_REPLAY_FRAMES): number {
+  let frames = 0
+  for (const run of encoded.split(',')) {
+    if (run === '') continue
+    const segment = readSegment(run)
+    const value = segment === null ? -1 : ALPHABET.indexOf(segment.symbol)
+    if (segment === null || value < 0) throw new Error(`bad replay segment: ${run}`)
+    frames += segment.count
+    if (!Number.isSafeInteger(frames) || frames > maxFrames) {
+      throw new Error(`replay longer than ${maxFrames} frames`)
+    }
+  }
+  return frames
+}
+
+/**
  * Expand an encoded sequence back into one `SimInput` per frame. A held frame gets its count back: 1 on
  * a press, one more on every held frame after it.
  */
