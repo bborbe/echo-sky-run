@@ -4782,11 +4782,16 @@ export class WorldPainter {
       else if (enemy.batState === 'dive') img = this.frame('glow-bat-dive', Math.floor(tick / 4), toward)
       else if (enemy.batState === 'recover') img = this.frame('glow-bat-recover', 0, toward)
       else img = this.frame('glow-bat-hover', Math.floor(tick / 8), 1)
-      // The announce and the dive carry a pulsing halo behind the sprite, so the telegraph reads.
-      if (enemy.batState === 'announce' || enemy.batState === 'dive') {
-        const aura = this.frame('glow-bat-aura', Math.floor(tick / 4), 1)
+      // The announce and the dive carry a pulsing halo behind the sprite, so the telegraph reads; the
+      // hover wears a fainter, slower halo of the same kind, so the bat reads as a glowing creature and
+      // not a spike hanging off the ceiling. The recover pause stays dim, as its drooped pose says.
+      if (enemy.batState !== 'recover') {
+        const loud = enemy.batState === 'announce' || enemy.batState === 'dive'
+        const aura = this.frame('glow-bat-aura', Math.floor(tick / (loud ? 4 : 8)), 1)
         const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
+        ctx.globalAlpha = loud ? 1 : 0.55
         ctx.drawImage(aura, ao.x, ao.y)
+        ctx.globalAlpha = 1
       }
     } else if (enemy.kind === 'royal-beetle') {
       // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up.
