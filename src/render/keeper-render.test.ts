@@ -82,6 +82,8 @@ const STILL = { left: false, right: false, jump: false, jumpPressed: false, spri
 function makeSim(tier: 'small' | 'super' = 'small', x0 = 176) {
   const sim = createSim(parseLevel(LEVEL_ROWS), undefined, simRulesFor('test-keeper'))
   const field = sim.boss as KeeperField
+  // The fight at frame 0: the shell's verb, as any key does, skips the entrance.
+  field.entranceStep?.(true)
   sim.player.x = x0
   sim.player.y = KEEPER_FLOOR_Y - sim.player.h
   sim.power = tier

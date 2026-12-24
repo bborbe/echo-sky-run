@@ -86,10 +86,19 @@ export function roomLamps(rooms: readonly EchoRoomRule[] | undefined, index: num
   const room = rooms?.[index]
   if (room === undefined) return NO_LAMPS
   if (room.lamps !== undefined) return room.lamps
-  return room.lamp !== undefined ? [room.lamp] : NO_LAMPS
+  if (room.lamp === undefined) return NO_LAMPS
+  // A single-lamp room hands out the same one-element list every time: the per-step path reads this
+  // for the current room, and a fresh array each call would allocate on every fixed step.
+  let cached = SINGLE_LAMP.get(room)
+  if (cached === undefined) {
+    cached = [room.lamp]
+    SINGLE_LAMP.set(room, cached)
+  }
+  return cached
 }
 
 const NO_LAMPS: readonly EchoLamp[] = []
+const SINGLE_LAMP = new WeakMap<EchoRoomRule, readonly EchoLamp[]>()
 
 /** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
 export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {

@@ -243,6 +243,42 @@ function crystalBar(h: number): Mask {
 /** The wall: 16 x 128, exactly its box. */
 export const KEEPER_WALL: Mask = crystalBar(128)
 
+/**
+ * His name on the entrance ribbon: 270 × 26, the Baron's own banner with its tails, in the violet of his
+ * cave and in the game's own pixel font. The ribbon is drawn in view space at the top of the picture.
+ */
+export const KEEPER_RIBBON: Mask = (() => {
+  const g = blank(270, 26)
+  // Tails: darker violet, a swallowtail notch cut at each outer end.
+  for (let y = 3; y <= 22; y++) {
+    const cut = Math.round(5 * (1 - Math.abs(y - 12.5) / 9.5))
+    rect(g, Math.max(0, cut), y, 14, y, 'u')
+    rect(g, 255, y, 269 - Math.max(0, cut), y, 'u')
+  }
+  // Banner face.
+  rect(g, 12, 1, 257, 23, 'v')
+  rect(g, 13, 22, 256, 23, 'u')
+  rect(g, 13, 1, 256, 1, 'V')
+  // The name, two pixels per font pixel, in cream-white.
+  const text = 'THE PRISM KEEPER'
+  const scale = 2
+  const advance = (GLYPH_W + GLYPH_GAP) * scale
+  const width = text.length * advance - GLYPH_GAP * scale
+  const x0 = Math.round((270 - width) / 2)
+  const y0 = 5
+  let gx = x0
+  for (const ch of text) {
+    const glyph = FONT[ch] ?? FONT[' ']
+    for (let y = 0; y < glyph.length; y++) {
+      for (let x = 0; x < glyph[y].length; x++) {
+        if (glyph[y][x] === '#') rect(g, gx + x * scale, y0 + y * scale, gx + x * scale + scale - 1, y0 + y * scale + scale - 1, 'w')
+      }
+    }
+    gx += advance
+  }
+  return mask(g)
+})()
+
 /** The cage wall at each of the 12 rising steps: 16 wide, exactly the height of its box. */
 export const KEEPER_CAGE_WALLS: readonly Mask[] = Array.from({ length: KEEPER_CAGE_RISE_F }, (_, i) =>
   crystalBar(keeperCageHeight(i + 1)),

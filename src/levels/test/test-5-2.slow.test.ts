@@ -374,6 +374,8 @@ const ROOM_LAMP: readonly ({ readonly col: number; readonly row: number } | unde
   C.lamp4b,
 ]
 const ALL_LAMPS = ROOM_LAMP.filter((l): l is { readonly col: number; readonly row: number } => l !== undefined)
+/** The room each entry of `ALL_LAMPS` belongs to. */
+const ALL_LAMP_ROOMS = ROOM_LAMP.flatMap((lamp, room) => (lamp === undefined ? [] : [room]))
 
 /** Random keys for `frames`: any exit, death or restart ends the run at once. */
 function randomKeys(sim: SimState, room: number, seed: number, frames: number): Outcome | null {
@@ -405,13 +407,32 @@ function returnPolicy(sim: SimState, room: number): Outcome {
   const boxes = ALL_LAMPS.map((l) => lampBox(l))
   const deaths = sim.deaths
   const restarts = sim.roomRestarts
+  /**
+   * True when lamp `lampRoom` gives a ghost here: the current room's own lamp by its per-lamp state, or
+   * an earlier room's lamp (sharing the current room's first lamp). A room with no lamp of its own
+   * (the crossing) has nothing to give, even at an earlier room's lamp. The ghost must be home or
+   * carried — a lamp whose ghost is out is dark and gives nothing until it is home or recalled.
+   * Touching a home lamp moves its ghost to carried in the same step, so a lamp that gave its ghost
+   * reads carried at the lamp box.
+   */
+  const lampGives = (lampRoom: number): boolean => {
+    if (ROOM_LAMP[sim.echoRoom] === undefined) return false
+    if (lampRoom === sim.echoRoom) {
+      const state = sim.lampGhosts?.[0] ?? sim.lampGhost
+      return state === 'home' || state === 'carried'
+    }
+    if (lampRoom < sim.echoRoom) return sim.lampGhost === 'home' || sim.lampGhost === 'carried'
+    return false
+  }
   const reached = (): Outcome | null => {
     if (sim.goalReached || sim.echoRoom > room) return 'exit'
     if (sim.deaths > deaths || sim.roomRestarts > restarts) return 'died'
     const p = sim.player
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i]!
-      if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return 'lamp'
+      if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h && lampGives(ALL_LAMP_ROOMS[i]!)) {
+        return 'lamp'
+      }
     }
     return null
   }
@@ -746,7 +767,7 @@ describe('the intended way through step 3', () => {
     }
   })
 
-  it('springing 50 f after the bump: 12 of 48 fail (page: 6 of 48)', () => {
+  it('springing 50 or 54 f after the bump: 12 of 48 fail (page: 6 of 48)', () => {
     let fail = 0
     for (const jumpX of JUMP3) {
       for (const echoAt of [8, 12, 16, 20, 24, 28, 32, 36]) {
@@ -1037,20 +1058,52 @@ describe('step 1 needs the ghost', () => {
     expect(sim.echoRoom, 'still room 0').toBe(0)
   })
 
-  it('no sequence of keys without the ghost reaches past the door (a frame-by-frame search)', () => {
-    // Every input, three directions, jump held or pressed, walk or run, never pressing the Echo key.
+  it('no sequence of keys without the ghost reaches past the door in a rounded-state search or 2,000 random runs', () => {
+    // What this shows, and what it does not: a frame-by-frame breadth-first search over rounded states
+    // (Pip's x, y, vx and vy rounded to whole numbers; the booleans, doors and clock kept) finds no way
+    // past the door without the Echo key, and neither do 2,000 random key sequences from the room start
+    // that never press it. The rounded key can merge two distinct exact states into one, so this is a
+    // strong search, not an exhaustive proof: a branch that differs only below the rounding may be
+    // dropped (for example two states whose next neutral step lands on 242.5625 and 242.4375, rounding
+    // to 243 and 242, and so opening the forced door in one branch and not the other).
+    //
+    // The door is opened at worst: without a ghost the only thing besides Pip that can press the plate
+    // is the Chaser, and he presses only while he stands still on it (`chaserWay === 0` and his 16 px
+    // box over the plate at x 224..240, so e.x in (208, 240)). In his hunt he stands still only when
+    // |delta| < ROYAL_CHASER_ARRIVE_PX — his centre under Pip's, so e.x = player.x - 2 — or at an end of
+    // his floor (x 128 or 400), and neither floor end overlaps the plate. So on every frame the real
+    // door is open, player.x is within 0.01 px of e.x + 2 with e.x in (208, 240), i.e. in (210, 242) —
+    // rounded x in [210, 242]. (He is in 'hunt' throughout: 'home' is at x 320, 'stand' only follows a
+    // death, and 'turn' needs a ghost as prey.) The search therefore opens the door on every frame whose
+    // keyed (rounded) Pip x is in [210, 242], whether or not the Chaser is there — at least as often as
+    // the real Chaser can, and a function of the keyed Pip x alone, so two states the key merges agree
+    // on the door every frame. The Chaser is therefore not in the key at all (the old 1 px
+    // `Math.round(e.x)` merged distinct Chaser positions on either side of the plate's edge), and he
+    // cannot reach Pip otherwise: the trench is sealed by the one-way grating, and the search stops on
+    // any death. The runtime guard below checks on every explored step that the real door never opened
+    // away from the range (the overlap hold at switches.ts:217 needs Pip at the door, already past it).
+    //
+    // The key is finite (no frame counter is keyed while there are no timed doors), so the frontier
+    // empties at frame 575 and the search runs to exhaustion rather than a frame cap.
     const sim = createSim(map, NO_ASSISTS, rules)
     const door = sim.switches.doors[0]!
-    const id = (s: SimState): string =>
-      `${Math.round(s.player.x)},${Math.round(s.player.y)},${Math.round(s.player.vx)},${Math.round(s.player.vy)},` +
-      `${s.player.grounded ? 1 : 0},${s.player.coyote > 0 ? 1 : 0},${s.player.jumpBuffer > 0 ? 1 : 0},${door.open ? 1 : 0}`
+    const id = (s: SimState): string => {
+      // The doors, the timed doors and their clock are the rest of what the next step reads; the
+      // Chaser is deliberately absent (see above), so no two Chaser positions are merged.
+      const doors = s.switches.doors.map((d) => `${d.open ? 1 : 0}${d.latched ? 1 : 0}`).join('')
+      const timed = s.timedDoors.map((d) => `${d.openUntil < 0 ? -1 : d.openUntil - s.frames},${d.armed ? 1 : 0}`).join(';')
+      const clock = s.timedDoors.length > 0 ? s.frames : 0
+      return (
+        `${Math.round(s.player.x)},${Math.round(s.player.y)},${Math.round(s.player.vx)},${Math.round(s.player.vy)},` +
+        `${s.player.grounded ? 1 : 0},${s.player.coyote > 0 ? 1 : 0},${s.player.jumpBuffer > 0 ? 1 : 0},${s.echoRoom},` +
+        `${doors}|${timed}|${clock}`
+      )
+    }
     const seen = new Set<string>([id(sim)])
     let layer: SimState[] = [sim]
-    let frames = 0
     let found = false
-    while (layer.length > 0 && frames < 130 && !found) {
+    while (layer.length > 0 && !found) {
       const next: SimState[] = []
-      frames++
       for (const s of layer) {
         for (const dir of [1, 0, -1] as const) {
           for (const held of [false, true]) {
@@ -1058,6 +1111,13 @@ describe('step 1 needs the ghost', () => {
               for (const sprint of [false, true]) {
                 const c = cloneSim(s)
                 stepSim(c, key(dir, held, pressed, sprint, false))
+                const rx = Math.round(c.player.x)
+                const openByRange = rx >= 210 && rx <= 242
+                if (c.switches.doors[0]!.open && !openByRange) {
+                  throw new Error(`the Chaser opened the door away from the plate range: player x ${c.player.x}`)
+                }
+                // The over-approximated door: open on every frame Pip's keyed x is in the plate range.
+                c.switches.doors[0]!.open = openByRange
                 if (c.deaths > 0 || c.echoRoom > 0 || c.player.x + PLAYER_W > door.x) {
                   found = true
                   break
@@ -1077,8 +1137,42 @@ describe('step 1 needs the ghost', () => {
       }
       layer = next
     }
-    expect(found, 'no key sequence without a ghost gets past the door').toBe(false)
+    expect(found, 'no key sequence without a ghost gets past the door in the search').toBe(false)
     expect(seen.size, 'the search explored a real state space').toBeGreaterThan(5000)
+
+    // 2,000 random key sequences from the room start, never pressing the Echo key: random directions,
+    // jumps and sprint, 600 frames each. None gets past the door, and the runs do reach it.
+    let farthest = 0
+    let past = 0
+    let died = 0
+    for (let i = 0; i < 2000; i++) {
+      const r = createSim(map, NO_ASSISTS, rules)
+      const rnd = seeded(13000 + i)
+      let dir: -1 | 0 | 1 = 0
+      let jumpHold = 0
+      for (let f = 0; f < 600; f++) {
+        if (rnd() < 0.25) dir = rnd() < 0.4 ? 1 : rnd() < 0.6 ? -1 : 0
+        let pressed = false
+        if (jumpHold > 0) jumpHold -= 1
+        else if (r.player.grounded && rnd() < 0.05) {
+          pressed = true
+          jumpHold = 8 + Math.floor(rnd() * 8)
+        }
+        stepSim(r, key(dir, jumpHold > 0, pressed, rnd() < 0.35, false))
+        farthest = Math.max(farthest, r.player.x + PLAYER_W)
+        if (r.player.x + PLAYER_W > door.x || r.echoRoom > 0) {
+          past += 1
+          break
+        }
+        if (r.deaths > 0) {
+          died += 1
+          break
+        }
+      }
+    }
+    expect(past, 'no random run without a ghost gets past the door').toBe(0)
+    expect(died, 'no random run without a ghost dies').toBe(0)
+    expect(farthest, 'the random runs reached the shut door').toBeGreaterThan(door.x - 2)
   })
 
   it('the last ghost holds him when left within 15 px of the plate’s middle (the boundary measured at 16 px)', () => {

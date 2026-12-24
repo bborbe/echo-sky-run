@@ -3006,11 +3006,16 @@ export class WorldPainter {
       const { lampFly, lampTake, player, juice } = state
       const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }
       const now = { room: current, ghost: state.lampGhost, fly: lampFly, take, still: juice.reducedMotion }
-      rooms.forEach((room, i) => {
-        if (room.lamp === undefined) return
-        const box = lampBox(room.lamp)
-        this.crown?.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, now), juice.reducedMotion ? 0 : state.frames)
-      })
+      for (let i = 0; i < rooms.length; i++) {
+        const lamps = roomLamps(rooms, i)
+        for (let j = 0; j < lamps.length; j++) {
+          const box = lampBox(lamps[j]!)
+          // A lamp of the current room shows its own ghost; the lamps of earlier rooms share the first one.
+          const ghost = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
+          const lampNow = ghost === now.ghost ? now : { ...now, ghost }
+          this.crown.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, lampNow), juice.reducedMotion ? 0 : state.frames)
+        }
+      }
       return
     }
     for (let i = 0; i < rooms.length; i++) {

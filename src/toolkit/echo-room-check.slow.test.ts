@@ -152,6 +152,20 @@ describe('the per-room Echo check, slow cases', () => {
     expect(declaring.map((entry) => entry.id)).toContain('test-echo-rooms')
     for (const entry of declaring) {
       const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules })
+      if (entry.id === 'test-5-2') {
+        // The check plays the map without its moving cargo (and without its enemies), so the rooms whose
+        // standing places are the containers and the lift cannot be asked about: the first two rooms
+        // pass and the rest are inconclusive for the cargo, never a silent pass. The room's own slow
+        // test proves the crossing and the lift with the cargo moving.
+        expect(report.verdict, report.reason ?? '').toBe('inconclusive')
+        expect(report.reason).toBe('the room holds cargo at col 93, a place to stand on that is not a tile')
+        expect(report.rooms.slice(0, 2).map((r) => r.verdict)).toEqual(['pass', 'pass'])
+        for (const room of report.rooms.slice(2)) {
+          expect(room.verdict, `test-5-2 room ${room.room}: ${room.reason ?? ''}`).toBe('inconclusive')
+          expect(room.reason).toBe('the room holds cargo at col 93, a place to stand on that is not a tile')
+        }
+        continue
+      }
       expect(report.verdict, `${entry.id}: ${report.reason ?? ''}`).toBe('pass')
     }
   }, 1_800_000)
