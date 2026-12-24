@@ -14,7 +14,9 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { UpdraftSpec } from '../game/forces.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
+import type { PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -123,6 +125,12 @@ export interface LevelMeta {
   readonly oneEcho?: boolean
   /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
   readonly wells?: readonly GlowWellSpec[]
+  /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
+  readonly updrafts?: readonly UpdraftSpec[]
+  /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
+  readonly smoothPendulums?: readonly PendulumCell[]
+  /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
+  readonly throwStrips?: readonly ThrowStrip[]
   /** Echo switches that share their cell with something else (`SimRules.plates`). */
   readonly plates?: readonly PlateSpec[]
   /**

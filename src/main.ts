@@ -2121,6 +2121,7 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
+    pendulums: sim.pendulums,
     echoesLeft:
       sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : undefined,
     echoLimit:
@@ -2132,6 +2133,8 @@ function frame(now: number): void {
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
+    openings: findTestRoom(currentLevel)?.openings,
+    throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
     lampFly:
       lampFly === null
         ? undefined

@@ -307,6 +307,36 @@ export interface ForceField {
   readonly zones: readonly ForceZone[]
 }
 
+/**
+ * An updraft area a level declares beside its tiles (5-3 § 6 point 4): a rectangle of cells whose wind
+ * holds whatever else the map has there — the one-way plank `a`, a Glow-Bat `G` — so the column has no
+ * hole in it. Read as one updraft zone over the whole rectangle, in level px.
+ */
+export interface UpdraftSpec {
+  readonly col: number
+  readonly row: number
+  readonly cols: number
+  readonly rows: number
+}
+
+/** The force zones for a level's declared updraft areas, one per rectangle. */
+export function updraftZones(specs: readonly UpdraftSpec[]): ForceZone[] {
+  const zones: ForceZone[] = []
+  for (const spec of specs) {
+    if (spec.cols < 1 || spec.rows < 1) continue
+    zones.push({
+      kind: 'updraft',
+      dir: 1,
+      phase: 0,
+      x: spec.col * TILE,
+      y: spec.row * TILE,
+      w: spec.cols * TILE,
+      h: spec.rows * TILE,
+    })
+  }
+  return zones
+}
+
 /** Every force character and what it is. The conveyor characters are solid — a belt is a floor. */
 const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
   [WIND_RIGHT, 'wind', 1],

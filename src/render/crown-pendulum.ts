@@ -3,6 +3,7 @@
 // It swings by the level's clock alone, and the numbers are those of its rules (5-3 § 5), repeated here until the rules
 // are on this branch. It throws and does not hurt, so nothing on it is pointed or steel: a round, heavy, golden weight.
 
+import { PENDULUM } from '../game/pendulum.ts'
 import { TILE } from '../physics/constants.ts'
 import { CROWN_INKS } from './art/crown-machines.ts'
 import type { Mask } from './art/mask.ts'
@@ -10,10 +11,9 @@ import { CROWN_DECOR, CROWN_TERRAIN } from './art/palette.ts'
 import { Sketch } from './art/sketch.ts'
 import { canvasOf } from './crown-machines.ts'
 
-type Ctx = CanvasRenderingContext2D
+export { PENDULUM }
 
-/** The length from pivot to bob, half its swing in degrees, the frames of one swing there and back, and the bob's box. */
-export const PENDULUM = { rod: 128, half: 50, period: 160, box: 32 } as const
+type Ctx = CanvasRenderingContext2D
 
 /** Where the bob's middle is at a frame, from the pivot, and how far it hangs to the side, in radians. Left end at 0. */
 export function pendulumAt(frame: number): { readonly x: number; readonly y: number; readonly turn: number } {

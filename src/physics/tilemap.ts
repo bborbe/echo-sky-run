@@ -38,6 +38,15 @@ export const ROYAL_BEETLE = 'y'
 export const ROYAL_CHASER = 'u'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
+/** World 5's pendulum pivot in the air: not solid, and the pendulum hangs from the cell's centre. */
+export const PENDULUM_PIVOT = 'o'
+/** World 5's pendulum pivot inside a wall: the cell stays solid, and the pendulum hangs from its centre. */
+export const PENDULUM_PIVOT_IN_WALL = 'O'
+/**
+ * A one-way plank inside an updraft (5-3 § 6 point 4): the same one-way top as `=`, in a cell a level's
+ * `updrafts` rule gives the wind to, so the wind has no hole where the plank is.
+ */
+export const PLANK = 'a'
 /** The midpoint checkpoint flag. */
 export const CHECKPOINT = 'C'
 /**
@@ -202,12 +211,12 @@ export function tileAt(map: TileMap, col: number, row: number): string {
  * is solid too: a belt is a floor, and `src/game/forces.ts` carries whoever stands on it.
  */
 export function isSolid(ch: string): boolean {
-  return ch === SOLID || ch === QUESTION || ch === CONVEYOR_RIGHT || ch === CONVEYOR_LEFT
+  return ch === SOLID || ch === QUESTION || ch === CONVEYOR_RIGHT || ch === CONVEYOR_LEFT || ch === PENDULUM_PIVOT_IN_WALL
 }
 
 /** A one-way tile blocks only a fall from above; it is ignored when rising or moving sideways. */
 export function isOneWay(ch: string): boolean {
-  return ch === ONEWAY
+  return ch === ONEWAY || ch === PLANK
 }
 
 /** A rigging tile: climbable, never solid. */
@@ -375,6 +384,20 @@ export function findHintStoneSpawns(map: TileMap): { x: number; y: number }[] {
 /** Where the level's Echo switches sit. One tile square, so the cell's top-left is the switch. */
 export function findSwitchSpawns(map: TileMap): { x: number; y: number }[] {
   return findTiles(map, ECHO_SWITCH)
+}
+
+/**
+ * Where the level's pendulums hang from: every `o` (in the air) and `O` (in a wall) cell, left to
+ * right. The pivot is the centre of the cell.
+ */
+export function findPendulumSpawns(map: TileMap): { col: number; row: number; x: number; y: number }[] {
+  const found: { col: number; row: number; x: number; y: number }[] = []
+  for (const ch of [PENDULUM_PIVOT, PENDULUM_PIVOT_IN_WALL]) {
+    for (const cell of findTiles(map, ch)) {
+      found.push({ col: cell.x / TILE, row: cell.y / TILE, x: cell.x + TILE / 2, y: cell.y + TILE / 2 })
+    }
+  }
+  return found.sort((a, b) => a.x - b.x || a.y - b.y)
 }
 
 /**
