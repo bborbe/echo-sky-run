@@ -19,7 +19,7 @@
 import { moveBox, overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
-import { roomEchoSupply } from '../game/echo-rooms.ts'
+import { roomStartSupply } from '../game/echo-rooms.ts'
 import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Runs and length. Sixteen runs of 40 s reaches the late stretch on a lucky line. */
@@ -116,7 +116,7 @@ function beginAt(sim: SimState, n: number, spots: NonNullable<FuzzOptions['spots
   if (sim.rules.echoRooms !== undefined) {
     const claimed = Math.min(n, sim.checkpoints.length)
     sim.echoRoom = Math.min(claimed, sim.rules.echoRooms.length - 1)
-    sim.echoesLeft = roomEchoSupply(sim.rules.echoRooms, sim.echoRoom)
+    sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
   }
 }
 
