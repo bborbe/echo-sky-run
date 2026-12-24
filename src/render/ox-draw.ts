@@ -652,6 +652,8 @@ export function oxPose(view: OxView, reducedMotion = false): OxPose {
     POSE.grip = 1
   }
   if (view.pausing && view.roundsWon === 2) readyForRound3(view.pause, small, reducedMotion)
+  // The floor beat: his angry brows and bared teeth from the wind-up to the blow, in every round.
+  if (view.slam !== 'none') POSE.mood = 'strain'
   if (view.hitAge >= 0) {
     POSE.mood = 'wince'
     POSE.hy = reducedMotion ? 1 : 3
@@ -819,10 +821,11 @@ const BLOW_Y = OX_FLOOR_Y - 9
 /** The heads-up fist: lifted this far above and this far out from his shoulder, clear of his face. */
 const HEADS_UP_UP = 34
 const HEADS_UP_OUT = 10
-/** Reduced motion: the arm drifts this far towards the place and lifts this much in the wind-up; the blow drops only this far. */
+/** Reduced motion: the arm drifts this far towards its raised side and lifts this much in the wind-up, then lands on the blow. */
 const REDUCED_SIDE = 0.12
 const REDUCED_LIFT = 12
-const REDUCED_DROP = 10
+/** How near the middle the raised fist still stands beside his head, clear of his face and ears (x 132 left, 252 right). */
+const RAISED_BESIDE_X = 132
 
 /** Where his slam arm's hand is on this view (the same object every time). */
 export interface OxSlamHand {
@@ -910,20 +913,23 @@ export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): O
     y0 = grip.y
   }
   const rx = view.slamPlace
+  // The raised fist is lifted beside his head (clear of his face and ears): at the place when that lies beside
+  // him, else beside his head on the nearer side — and it comes down to the place on the blow.
+  const raisedX = side === 0 ? Math.min(rx, RAISED_BESIDE_X) : Math.max(rx, OX_ROOM_W - RAISED_BESIDE_X)
   if (view.slam === 'blow') {
-    HAND.hx = reducedMotion ? even(x0 + (rx - x0) * REDUCED_SIDE) : even(rx)
-    HAND.hy = reducedMotion ? even(y0 - REDUCED_LIFT + REDUCED_DROP) : BLOW_Y
+    HAND.hx = even(rx)
+    HAND.hy = BLOW_Y
     return HAND
   }
   const p = Math.min(1, Math.max(0, beatFrame(view)) / RISE_F)
   const e = 1 - (1 - p) * (1 - p)
   if (reducedMotion) {
-    // Close to the starting pose: a small drift towards the place and a little lift, no jump at the onset.
-    HAND.hx = even(x0 + (rx - x0) * REDUCED_SIDE * e)
+    // Close to the starting pose: a small drift towards the raised side and a little lift, no jump at the onset.
+    HAND.hx = even(x0 + (raisedX - x0) * REDUCED_SIDE * e)
     HAND.hy = even(y0 - REDUCED_LIFT * e)
     return HAND
   }
-  HAND.hx = even(x0 + (rx - x0) * e)
+  HAND.hx = even(x0 + (raisedX - x0) * e)
   HAND.hy = even(y0 + (RAISED_Y - y0) * e)
   return HAND
 }

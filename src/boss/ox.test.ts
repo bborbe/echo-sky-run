@@ -2654,7 +2654,8 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
     expect(wRects.some((r) => r.ink === SLAM_HATCH)).toBe(true)
     expect(wRects.some((r) => r.ink === SLAM_EDGE && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2 && r.h === 2)).toBe(true)
     const wHand = oxSlamHand(oxView(w), 192)
-    expect(Math.abs(wHand.hx - 160)).toBeLessThanOrEqual(2)
+    // At the middle place the raised fist is lifted beside his head (x 132, the nearer side), clear of his face.
+    expect(Math.abs(wHand.hx - 132)).toBeLessThanOrEqual(2)
     expect(wHand.hy).toBeLessThan(OX_SLAM_TOP_Y - 20)
     // Blow: the bright shock across the same band with its white-hot core; no shadow band left.
     const b = createOxState()
