@@ -1402,8 +1402,9 @@ export const ROYAL_BEETLE_SPIKED: Mask = [
 
 // ---- World 5's Royal Chaser (level 5-2 § 5) -----------------------------------------------------
 // A plain look for the crowned helmet: 18 x 40 around a 16 x 36 box, feet on the box's floor. The
-// eyes are the one thing that says who he is after: two amber eyes on Pip, a cyan visor band on the
-// ghost. A turn has three frames (left, front, right) the renderer spreads over the 18 frames he
+// helmet says who he is after, big enough to read from the edge of the view: after Pip a black visor with
+// two large red eyes, after a ghost the ghost's own light: the whole visor and the clock in his chest shine
+// light blue and there are no eyes. A turn has three frames (left, front, right) the renderer spreads over the 18 frames he
 // stands and turns.
 export const ROYAL_CHASER_KEYS: Keys = {
   o: 'outline',
@@ -1413,8 +1414,10 @@ export const ROYAL_CHASER_KEYS: Keys = {
   w: 'white',
   s: 'steelDeep',
   S: 'steelMid',
-  e: 'amber',
+  e: 'refuse',
   g: 'echo',
+  G: 'echoRim',
+  d: 'echoDeep',
 }
 
 /** One plain Royal Chaser frame. `view` is the way the mask is drawn (the atlas mirrors the right). */
@@ -1469,8 +1472,8 @@ function chaserPlain(o: {
   for (let y = 18; y <= 24; y++) {
     for (let x = cx - 3; x <= cx + 3; x++) {
       const d = Math.hypot(x - cx, y - 21)
-      if (d < 2.2) put(x, y, 'w')
-      else if (d < 3.2) put(x, y, y < 21 ? 'h' : 'c')
+      if (d < 2.2) put(x, y, o.eyes === 'ghost' ? 'g' : 'w')
+      else if (d < 3.2) put(x, y, o.eyes === 'ghost' ? 'd' : y < 21 ? 'h' : 'c')
     }
   }
   put(cx, 20, 's')
@@ -1479,7 +1482,15 @@ function chaserPlain(o: {
   // The collar.
   const cd = lean(14)
   for (let x = 4; x <= 14; x++) put(x + cd, 14, x % 2 === 0 ? 'h' : 'b')
-  // The helmet: a barrel with a dark slit; front is the middle of a turn.
+  // The visor, six rows high: black with two red eyes, or full of the ghost's light.
+  const visor = (x: number, w: number, eyes: readonly number[]): void => {
+    rect(x, 5, w, 6, o.eyes === 'ghost' ? 'd' : 'o')
+    if (o.eyes === 'ghost') {
+      rect(x + 1, 6, w - 2, 4, 'g')
+      rect(x + 1, 6, w - 2, 1, 'G')
+    } else for (const ex of eyes) rect(ex, 6, 3, 4, 'e')
+  }
+  // The helmet: a barrel with a wide visor; front is the middle of a turn.
   const hd = lean(8) + (o.arm === 'up' ? -1 : 0)
   if (o.view === 'front') {
     for (let y = 3; y <= 13; y++) {
@@ -1489,12 +1500,7 @@ function chaserPlain(o: {
         put(x + hd, y, y <= 4 ? 'h' : Math.abs(u) >= half ? (u < 0 ? 'c' : 'b') : u < 0 ? 'h' : 'b')
       }
     }
-    rect(4 + hd, 7, 10, 3, 's')
-    rect(4 + hd, 7, 10, 1, 'S')
-    if (o.eyes === 'pip') {
-      rect(6 + hd, 8, 2, 2, 'e')
-      rect(10 + hd, 8, 2, 2, 'e')
-    } else rect(5 + hd, 8, 8, 2, 'g')
+    visor(4 + hd, 10, [5 + hd, 10 + hd])
     for (const x of [5, 9, 13]) rect(x + hd - 1, 0, 2, 3, 'h')
     rect(4 + hd, 3, 10, 1, 'b')
     if (o.arm === 'down') {
@@ -1519,19 +1525,7 @@ function chaserPlain(o: {
         put(x + hd, y, y <= 4 ? 'h' : x < 9 - half + 2 ? 'c' : x > 9 + half - 2 ? 'b' : y % 2 === 0 ? 'h' : 'b')
       }
     }
-    const sx = faceRight ? 7 : 3
-    rect(sx + hd, 7, 8, 3, 's')
-    rect(sx + hd, 7, 8, 1, 'S')
-    if (o.eyes === 'pip') {
-      if (faceRight) {
-        rect(11 + hd, 8, 2, 2, 'e')
-        rect(8 + hd, 8, 2, 2, 'e')
-      } else {
-        rect(5 + hd, 8, 2, 2, 'e')
-        rect(8 + hd, 8, 2, 2, 'e')
-      }
-    } else if (faceRight) rect(8 + hd, 8, 6, 2, 'g')
-    else rect(4 + hd, 8, 6, 2, 'g')
+    visor((faceRight ? 6 : 3) + hd, 9, faceRight ? [7 + hd, 11 + hd] : [4 + hd, 8 + hd])
     for (const x of [5, 9, 13]) rect(x + hd - 1, 0, 2, 3, 'h')
     rect(4 + hd, 3, 10, 1, 'b')
     const ax = faceRight ? 13 : 2
@@ -1566,7 +1560,7 @@ export const ROYAL_CHASER_TURN: readonly Mask[] = [
 export const ROYAL_CHASER_REACH: Mask = chaserPlain({ eyes: 'pip', step: 0, view: 'left', arm: 'reach', lean: 0 })
 /** Royal Chaser looking up at prey over his head, both hands raised. */
 export const ROYAL_CHASER_LOOKUP: Mask = chaserPlain({ eyes: 'pip', step: 0, view: 'front', arm: 'up', lean: 0 })
-/** Royal Chaser standing, the cyan visor band on the ghost. */
+/** Royal Chaser standing, his visor full of the ghost's light. */
 export const ROYAL_CHASER_GHOST_STAND: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'down', lean: 0 })
 /** Royal Chaser rolling after the ghost: two frames, the visor on the ghost. */
 export const ROYAL_CHASER_GHOST_ROLL: readonly Mask[] = [

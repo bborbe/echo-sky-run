@@ -32,14 +32,17 @@
 //                                      deadly 16-tile pit cols 179..194, the Hook-Gull at (193,11), the
 //                                      far wall cols 195..203 with its top row 15 (6 tiles up), open
 //                                      above. Flag C at col 200 on the wall top. Won: cols 195..199.
-//   4 MINUTE HAND         cols 198..267 step 4's sketch: its columns shift +91 and its rows +3. The
+//   4 MINUTE HAND         cols 198..267 step 4's sketch, two rooms over one floor with one Chaser and one
+//                                      lamp each: the ride to the island, then the throw from it. The
 //                                      shoulder cols 198..217 (top row 15) with its sign at 198 and lamp
 //                                      at 203, deadly 14-tile pit cols 218..231, the post col 232 (top
-//                                      row 16), the Chaser's lane cols 233..247 (floor row 21) with the
-//                                      Relic Coin at 238 and the Chaser at 242, the island cols 243..247
-//                                      (rows 15..17) with the second lamp at 244, the wall col 248..267
-//                                      up to row 0, the exit step col 248 (floor row 20). Goal F at col
-//                                      261. Won: cols 248..267.
+//                                      row 16), the Chaser's lane cols 233..247 (floor row 20) with the
+//                                      Relic Coin at 236 and the Chaser at 242, the island cols 241..247
+//                                      (rows 15..16) with the second lamp at 244 and its flag f at 246
+//                                      (claimed from the island only, not from the lane under it), the
+//                                      wall col 248..267
+//                                      up to row 0, the exit step col 248 (floor row 19). Goal F at col
+//                                      261. Won: the island's top; then cols 248..267.
 //
 // Map: 268 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
@@ -138,14 +141,17 @@ export const ROOM_5_2_COLS = {
   post4: 232,
   lane4First: 233,
   lane4Last: 247,
-  chaser4: { col: 242, row: 20 },
-  coin4: { col: 238, row: 20 },
-  islandFirst: 243,
+  chaser4: { col: 242, row: 19 },
+  coin4: { col: 236, row: 19 },
+  islandFirst: 241,
   islandLast: 247,
   islandTopRow: 15,
   wall4: 248,
-  exitFloorRow: 20,
-  goal4: { col: 261, row: 19 },
+  exitFloorRow: 19,
+  /** The island's own flag: it ends the ride and begins the throw. */
+  checkpoint4: { col: 246, row: 14 },
+  sign4b: { col: 245, row: 14 },
+  goal4: { col: 261, row: 18 },
   rightWall: COLS - 1,
 } as const
 
@@ -233,13 +239,13 @@ const SKETCH_4: Readonly<Record<number, string>> = {
   8: '..................................................####################',
   9: '..................................................####################',
   10: '..................................................####################',
-  11: '..C...............................................####################',
-  12: '####################.........................#########################',
-  13: '####################..............#..........#########################',
-  14: '####################..............#..........#########################',
-  15: '####################..............#..................................#',
-  16: '####################..............#............................F.....#',
-  17: '####################..............#.....c...u.....####################',
+  11: '..C.............................................f.####################',
+  12: '####################.......................###########################',
+  13: '####################..............#........###########################',
+  14: '####################..............#..................................#',
+  15: '####################..............#............................F.....#',
+  16: '####################..............#...c.....u.....####################',
+  17: '####################..............####################################',
   18: '####################..............####################################',
   19: '####################..............####################################',
   20: '####################..............####################################',
@@ -395,16 +401,23 @@ export const LEVEL_META = {
       lamp: { col: ROOM_5_2_COLS.lamp3.col, row: ROOM_5_2_COLS.lamp3.row },
     },
     {
-      echoes: 2,
+      // The ride: over the pit and the lane to the island, with the Chaser running along below.
+      echoes: 1,
       picture: 'moves',
       sign: { col: ROOM_5_2_COLS.sign4.col, row: ROOM_5_2_COLS.sign4.row },
+      // Won on the island's top (his feet at row 15), not in the lane under it.
+      won: [{ col: ROOM_5_2_COLS.islandFirst, row: 0, cols: ROOM_5_2_COLS.wall4 - ROOM_5_2_COLS.islandFirst, rows: ROOM_5_2_COLS.islandTopRow + 1 }],
+      lamp: { col: ROOM_5_2_COLS.lamp4a.col, row: ROOM_5_2_COLS.lamp4a.row },
+    },
+    {
+      // The throw: the same Chaser, still awake, and the island's own lamp.
+      echoes: 1,
+      picture: 'moves',
+      keepsChaser: true,
+      sign: { col: ROOM_5_2_COLS.sign4b.col, row: ROOM_5_2_COLS.sign4b.row },
       // Won past the wall on the exit side: old 157,0,20,28 = map cols 248..267.
       won: [{ col: ROOM_5_2_COLS.wall4, row: 0, cols: 20, rows: ROWS }],
-      // Two lamps, one ghost each (5-2 page § 9): (112,11) on the shoulder and (153,11) on the island.
-      lamps: [
-        { col: ROOM_5_2_COLS.lamp4a.col, row: ROOM_5_2_COLS.lamp4a.row },
-        { col: ROOM_5_2_COLS.lamp4b.col, row: ROOM_5_2_COLS.lamp4b.row },
-      ],
+      lamp: { col: ROOM_5_2_COLS.lamp4b.col, row: ROOM_5_2_COLS.lamp4b.row },
     },
   ],
 } as const

@@ -819,7 +819,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   const checkpoints = findCheckpoints(map)
   // The Royal Chasers' floors (level 5-2 § 5 rule 2) and the room that holds each start cell
   // (rule 3), found once at load: a run of solid tiles (and a lift resting flush with the floor) up
-  // to the first wall, edge or one-tile step, and the number of flags at or left of the start.
+  // to the first wall, edge or one-tile step, and the number of flags at or left of the start. Rooms
+  // after it that keep him (`keepsChaser`) are his as well.
   const cargo = createCargoField(rules.cargo)
   for (const e of enemies.enemies) {
     if (e.kind !== 'royal-chaser') continue
@@ -831,6 +832,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     let passed = 0
     for (const flag of checkpoints) if (flag.x <= e.baseX + PLAYER_W) passed += 1
     e.chaserRoom = Math.min(passed, checkpoints.length)
+    e.chaserLastRoom = e.chaserRoom
+    while (rules.echoRooms?.[e.chaserLastRoom + 1]?.keepsChaser === true) e.chaserLastRoom += 1
   }
   // World 5's per-room Echo rules: one entry per room, which is one more than the checkpoints. A
   // list of the wrong length is a level declaration error, not a silent default.

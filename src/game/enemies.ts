@@ -309,6 +309,8 @@ export interface Enemy {
   chaserFloorHomeRight?: number
   /** Royal Chaser: the room index that holds his start cell; awake only while Pip is in it (rule 3). */
   chaserRoom?: number
+  /** Royal Chaser: the last room he is awake in; `chaserRoom` itself unless later rooms keep him (`keepsChaser`). */
+  chaserLastRoom?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -1305,10 +1307,13 @@ function stepRoyalChaser(
   lampsOut: boolean,
   room: number,
 ): void {
-  // Rule 3: awake only while Pip is in the room that holds his start cell; otherwise at his start.
+  // Rule 3: awake only while Pip is in the room that holds his start cell, or in a later one that keeps
+  // him; otherwise at his start.
   // A Chaser whose floor is no longer the one found at load (a lift carried him down, 5-2 step 2b)
   // never leaves that floor (rule 2), so he stays down there: whoever falls in meets him.
-  if ((e.chaserRoom ?? 0) !== room) {
+  const firstRoom = e.chaserRoom ?? 0
+  const lastRoom = e.chaserLastRoom ?? firstRoom
+  if (room < firstRoom || room > lastRoom) {
     const offHomeFloor = e.chaserFloorLeft !== e.chaserFloorHomeLeft || e.chaserFloorRight !== e.chaserFloorHomeRight
     if (!offHomeFloor) {
       e.x = e.baseX
@@ -1324,8 +1329,9 @@ function stepRoyalChaser(
     return
   }
   const state = e.chaserState ?? 'home'
-  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost.
-  const ghost = lampsOut && echoes.length > 0 ? echoes[echoes.length - 1] : null
+  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost. In a room before his
+  // last one the lamp of the next still burns before his eyes, so there it is always Pip.
+  const ghost = lampsOut && room === lastRoom && echoes.length > 0 ? echoes[echoes.length - 1] : null
   const prey: RoyalChaserPrey = ghost !== null ? 'ghost' : 'pip'
   const target: Box = ghost ?? player
   const targetCentre = target.x + target.w / 2
