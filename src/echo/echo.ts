@@ -84,6 +84,18 @@ export interface Echo {
   pullY?: number
   pullFrom?: number
   pullTo?: number
+  /**
+   * World 5's pendulum (`src/game/pendulum.ts`): the side of the bob the ghost hangs on while the bob
+   * carries it (+1 right, -1 left). Cleared the frame the bob sets it down at the turning point.
+   */
+  pendulumSide?: 1 | -1
+  /** The pivot, in level px, of the pendulum that carries (or hung) this ghost. */
+  pendulumPivotX?: number
+  pendulumPivotY?: number
+  /** Frame of the swing (mod 160) at which the bob sets this ghost down. */
+  pendulumReleaseAt?: number
+  /** True once a pendulum has taken this ghost: a ghost is taken once. */
+  pendulumTaken?: boolean
 }
 
 export interface EchoField {

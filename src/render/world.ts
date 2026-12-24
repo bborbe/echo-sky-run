@@ -8,6 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
+import { PENDULUM, pendulumAt, type Pendulum } from '../game/pendulum.ts'
 import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
@@ -218,6 +219,8 @@ export interface WorldState {
   readonly warp?: WarpFx
   /** The level's glow wells. Absent or empty on every level without one. */
   readonly wells?: readonly GlowWell[]
+  /** World 5's pendulums, by their `o`/`O` pivots. Absent on every level without one. */
+  readonly pendulums?: readonly Pendulum[]
   readonly enemies: readonly Enemy[]
   readonly mushrooms: readonly Mushroom[]
   /** ? blocks already emptied, keyed "col,row". */
@@ -2343,6 +2346,7 @@ export class WorldPainter {
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
+    this.drawPendulums(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -2594,6 +2598,58 @@ export class WorldPainter {
     const rooms = state.echoRooms
     if (rooms === undefined) return
     for (let i = 0; i < rooms.length; i++) if (roomLamps(rooms, i).length === 0) this.drawEchoSign(ctx, rooms[i]!)
+  }
+
+  /**
+   * World 5's pendulums, in the plain look: an iron rod from the pivot to the bob, a round brass bob with
+   * a dark outline, and the pivot as a brass disc. Drawn over the tiles and behind Pip and the Echoes, so
+   * a carried ghost hangs visibly in front of the bob.
+   */
+  private drawPendulums(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const list = state.pendulums
+    if (list === undefined || list.length === 0) return
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]!
+      const at = pendulumAt(state.frames)
+      const cx = p.x + at.x
+      const cy = p.y + at.y
+      // Rod: a dark bar with a thin steel highlight.
+      ctx.strokeStyle = this.palette.outline
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+      ctx.lineTo(cx, cy)
+      ctx.stroke()
+      ctx.strokeStyle = this.palette.steelLight
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+      ctx.lineTo(cx, cy)
+      ctx.stroke()
+      // Pivot: a brass disc.
+      ctx.fillStyle = this.palette.outline
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = this.palette.brass
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = this.palette.brassLight
+      ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 2, 2)
+      // Bob: a round brass weight with a dark outline and a small highlight.
+      ctx.fillStyle = this.palette.outline
+      ctx.beginPath()
+      ctx.arc(cx, cy, PENDULUM.box / 2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = this.palette.brass
+      ctx.beginPath()
+      ctx.arc(cx, cy, PENDULUM.box / 2 - 2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = this.palette.brassLight
+      ctx.fillRect(Math.round(cx) - 6, Math.round(cy) - 7, 3, 3)
+      ctx.fillRect(Math.round(cx) - 9, Math.round(cy) - 3, 2, 2)
+    }
   }
 
   /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */

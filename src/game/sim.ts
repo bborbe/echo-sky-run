@@ -24,6 +24,7 @@ import {
   findLatchedDoorSpawns,
   findHintStoneSpawns,
   findNimbusSpawns,
+  findPendulumSpawns,
   findPistonSpawns,
   findSecretSwitchSpawns,
   findSwitchSpawns,
@@ -125,6 +126,20 @@ import {
   type EchoRoomRule,
 } from './echo-rooms.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
+import {
+  PENDULUM_BLOW_GAP_F,
+  PENDULUM_BLOW_VX,
+  PENDULUM_BLOW_VY,
+  pendulumBobInto,
+  pendulumDirection,
+  pendulumHangX,
+  pendulumHangY,
+  pendulumOverlaps,
+  pendulumReleaseAt,
+  pendulumSideFor,
+  type Pendulum,
+  type PendulumBox,
+} from './pendulum.ts'
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
@@ -696,6 +711,12 @@ export interface SimState {
   stomped: readonly Enemy[]
   /** The level's boss, or null. Read by the step's damage path and by a death's respawn. */
   readonly boss: BossHook | null
+  /** World 5's pendulums, by their `o`/`O` pivot cells at load, left to right. Empty on every other level. */
+  readonly pendulums: readonly Pendulum[]
+  /** True while Pip is rising from a pendulum's throw: keys do nothing, the Echo key works. */
+  thrown: boolean
+  /** Frames until a pendulum may blow Pip again: 40 after a blow, 40 after a warp. */
+  blowCooldownF: number
 }
 
 /** No stomps yet: the value before the first step. */
@@ -1042,6 +1063,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     score: 0,
     stomped: NO_STOMPS,
     boss: rules.boss ?? null,
+    pendulums: findPendulumSpawns(map),
+    thrown: false,
+    blowCooldownF: 0,
   }
 }
 
@@ -1097,6 +1121,9 @@ export function respawnPlayer(sim: SimState): void {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
   }
   sim.restartHold = 0
+  // A death ends a throw and clears the blow's cooldown; the swing itself goes on with the level's clock.
+  sim.thrown = false
+  sim.blowCooldownF = 0
   for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
   for (let i = 0; i < sim.walls.length; i++) {
     const wall = sim.walls[i]
@@ -1993,11 +2020,135 @@ export function currentRoomEchoLimit(sim: SimState): number | undefined {
     : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom)
 }
 
+/** True while a pendulum's bob is carrying a ghost: the warp is refused while it holds it (5-3 § 5 rule 6). */
+export function pendulumHoldsGhost(sim: SimState): boolean {
+  const echoes = sim.field.echoes
+  for (let i = 0; i < echoes.length; i++) if (echoes[i].pendulumSide !== undefined) return true
+  return false
+}
+
 /** True while the level has the warp and a hold would be accepted now: the rope, the hint and the sounds read it. */
 export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
-  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
+  return (
+    sim.rules.warp === true &&
+    !pendulumHoldsGhost(sim) &&
+    canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
+  )
+}
+
+/** One scratch bob box and one scratch step input, so the pendulum's per-frame path allocates nothing. */
+const PENDULUM_BOB: PendulumBox = { x: 0, y: 0, w: 0, h: 0 }
+const THROWN_INPUT: {
+  left: boolean
+  right: boolean
+  jump: boolean
+  jumpPressed: boolean
+  sprint: boolean
+  echoPressed: boolean
+  echoHeldF?: number
+} = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeldF: 0 }
+
+/** The pendulum of `sim.pendulums` whose pivot is (x, y), or undefined. */
+function pendulumAtPivot(sim: SimState, x: number, y: number): Pendulum | undefined {
+  for (let i = 0; i < sim.pendulums.length; i++) {
+    const p = sim.pendulums[i]
+    if (p.x === x && p.y === y) return p
+  }
+  return undefined
+}
+
+/**
+ * World 5's pendulum step, before the Echo tops are built (as `stepEchoForces`):
+ *
+ *  - a ghost the bob touches is taken along: it hangs 4 px in front of the bob, on the side away from
+ *    where it was picked up, its top at the bob's centre; one ghost at a time, each ghost once;
+ *  - a carried ghost is moved with the bob every frame, through tiles, and set down at the turning
+ *    point on the other side of the pivot, where it stays hanging.
+ */
+function stepPendulums(sim: SimState): void {
+  const list = sim.pendulums
+  if (list.length === 0) return
+  const echoes = sim.field.echoes
+  const frame = sim.frames
+  const swing = ((frame % 160) + 160) % 160
+  // Carried ghosts follow their bob, and are set down at the far turning point.
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    const side = e.pendulumSide
+    if (side === undefined) continue
+    const pivot = pendulumAtPivot(sim, e.pendulumPivotX ?? 0, e.pendulumPivotY ?? 0)
+    if (pivot === undefined) {
+      e.pendulumSide = undefined
+      continue
+    }
+    pendulumBobInto(pivot.x, pivot.y, frame, PENDULUM_BOB)
+    e.x = pendulumHangX(PENDULUM_BOB.x, side)
+    e.y = pendulumHangY(PENDULUM_BOB.y)
+    // Set down on the frame of the turning point on the other side of the pivot; it stays there.
+    if (swing === e.pendulumReleaseAt) e.pendulumSide = undefined
+  }
+  // A bob that touches a ghost takes it (one ghost at a time, and a ghost is taken once).
+  for (let p = 0; p < list.length; p++) {
+    const pivot = list[p]
+    let carries = false
+    for (let i = 0; i < echoes.length; i++) {
+      if (echoes[i].pendulumSide !== undefined && echoes[i].pendulumPivotX === pivot.x && echoes[i].pendulumPivotY === pivot.y) {
+        carries = true
+        break
+      }
+    }
+    if (carries) continue
+    pendulumBobInto(pivot.x, pivot.y, frame, PENDULUM_BOB)
+    for (let i = 0; i < echoes.length; i++) {
+      const e = echoes[i]
+      if (e.pendulumTaken === true || e.pendulumSide !== undefined) continue
+      if (!pendulumOverlaps(e, PENDULUM_BOB)) continue
+      const side = pendulumSideFor(e, pivot.x)
+      e.pendulumTaken = true
+      e.pendulumSide = side
+      e.pendulumPivotX = pivot.x
+      e.pendulumPivotY = pivot.y
+      e.pendulumReleaseAt = pendulumReleaseAt(side)
+      e.x = pendulumHangX(PENDULUM_BOB.x, side)
+      e.y = pendulumHangY(PENDULUM_BOB.y)
+      break
+    }
+  }
+}
+
+/**
+ * World 5's pendulum blow, after Pip's step: a bob that overlaps Pip throws him, never hurts him.
+ * Sideways `vx = 2` along the way the bob is going; upward `vy = -8` if he stood (166 px high with the
+ * jump key held), `0` if he was in the air and only knocked aside. No second blow for 40 f after a
+ * blow, nor for 40 f after a warp.
+ */
+function stepPendulumBlow(sim: SimState): void {
+  const list = sim.pendulums
+  if (list.length === 0 || sim.blowCooldownF > 0) return
+  const player = sim.player
+  const pbox = playerBox(player)
+  for (let i = 0; i < list.length; i++) {
+    const pivot = list[i]
+    pendulumBobInto(pivot.x, pivot.y, sim.frames, PENDULUM_BOB)
+    if (!pendulumOverlaps(pbox, PENDULUM_BOB)) continue
+    const stood = player.grounded
+    player.vx = PENDULUM_BLOW_VX * pendulumDirection(sim.frames)
+    player.vy = stood ? PENDULUM_BLOW_VY : 0
+    player.grounded = false
+    player.onPlatform = false
+    player.coyote = 0
+    player.jumpBuffer = 0
+    if (player.climb) {
+      player.climb = false
+      player.climbLock = true
+      player.letGo = true
+    }
+    sim.thrown = stood
+    sim.blowCooldownF = PENDULUM_BLOW_GAP_F
+    return
+  }
 }
 
 /** Every lamp of the current room, in its lamp order. */
@@ -2223,6 +2374,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.echoLimitBlocked = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
+  if (sim.blowCooldownF > 0) sim.blowCooldownF -= 1
 
   if (sim.boss !== null && sim.boss.steer !== undefined) {
     const place = sim.boss.steer(sim.cargo, sim.player)
@@ -2308,6 +2460,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
+  // World 5's pendulum: a carried ghost moves with its bob, through tiles, before the Echo tops are built.
+  stepPendulums(sim)
   STANDING_BEFORE = echoUnderFoot(sim)
   stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
@@ -2340,7 +2494,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
       WARP_FROM.h = sim.player.h
-      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.warpSolids, sim.warpWalls, sim.pistonHeads)
+      // A bob holding a ghost refuses the warp until the frame it lets go (5-3 § 5 rule 6).
+      const arrival = pendulumHoldsGhost(sim) ? null : consumeWarp(sim.field, map, sim.player.h, sim.warpSolids, sim.warpWalls, sim.pistonHeads)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
@@ -2350,6 +2505,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.vx = 0
         sim.player.vy = 0
         sim.player.grounded = false
+        // A warp ends a throw and keeps the pendulum from blowing him for 40 f (5-3 § 5 rule 3).
+        sim.thrown = false
+        sim.blowCooldownF = PENDULUM_BLOW_GAP_F
         // He left the deck he stood on, so nothing may carry him from the place he arrives at.
         sim.cargoRiding = -1
         sim.player.climb = false
@@ -2389,7 +2547,24 @@ export function stepSim(sim: SimState, input: SimInput): void {
     zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null ||
     zoneOfKind(playerBox(sim.player), sim.forceZones, 'flowing-water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
-  stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
+  // Rising from a pendulum's throw, the keys do nothing and the Echo key works; the jump key's hold
+  // still picks the gravity, as in any jump (5-3 § 5 rule 3).
+  const thrownRising = sim.thrown && sim.player.vy < 0
+  let stepInput: SimInput = input
+  if (thrownRising) {
+    THROWN_INPUT.left = false
+    THROWN_INPUT.right = false
+    THROWN_INPUT.jump = input.jump
+    THROWN_INPUT.jumpPressed = false
+    THROWN_INPUT.sprint = false
+    THROWN_INPUT.echoPressed = input.echoPressed
+    THROWN_INPUT.echoHeldF = input.echoHeldF
+    stepInput = THROWN_INPUT
+  }
+  stepPlayer(sim.player, stepInput, map, sim.platforms, fallCap, sim.solidBoxes, thrownRising)
+  if (sim.thrown && (sim.player.vy >= 0 || sim.player.grounded)) sim.thrown = false
+  // The blow comes after Pip's step: the bob throws him, never hurts him.
+  stepPendulumBlow(sim)
   touchLamp(sim)
   // A jump from a fan-driven Echo takes the drift when Pip was slower than it, and keeps his own
   // speed when faster — applied after his step, whose Echo grip friction would otherwise clear it.

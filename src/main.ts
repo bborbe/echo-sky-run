@@ -1877,6 +1877,7 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
+    pendulums: sim.pendulums,
     echoesLeft:
       sim.rules.echoLimit !== undefined || sim.rules.echoRooms !== undefined ? sim.echoesLeft : undefined,
     echoLimit:

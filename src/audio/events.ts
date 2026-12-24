@@ -8,6 +8,7 @@
 import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
+import { pendulumTurning } from '../game/pendulum.ts'
 import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
 import { switchNudged, switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
@@ -499,6 +500,16 @@ export class SoundWatcher {
     }
 
     this.roomSounds(sim, died, out)
+
+    // World 5's pendulum ticks at each turning point (5-3 § 5 rule 8), one voice per frame, heard when
+    // a pendulum hangs within earshot of Pip. It borrows the door clock's tick, the level's own tick.
+    if (!died && sim.pendulums.length > 0 && pendulumTurning(sim.frames)) {
+      for (let i = 0; i < sim.pendulums.length; i++) {
+        if (Math.abs(sim.pendulums[i].x - px) > PISTON_EARSHOT_PX) continue
+        out.push('clock-tick')
+        break
+      }
+    }
 
     // Once for each Echo: the bot may turn after Pip and come back to the same one.
     const holder = this.wayHeld(sim)

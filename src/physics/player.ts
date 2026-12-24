@@ -408,6 +408,9 @@ export function jumpsThisFrame(s: PlayerState, input: PlayerInput): boolean {
  * after.
  *
  * `solids` are boxes that block from every side — the level's closed Echo doors.
+ *
+ * `thrownRising` is World 5's pendulum throw: while he is rising from a blow the keys do nothing — he
+ * keeps the speed the blow gave him, and only the jump key's hold picks the gravity, as in any jump.
  */
 export function stepPlayer(
   s: PlayerState,
@@ -416,16 +419,17 @@ export function stepPlayer(
   platforms: readonly Box[] = [],
   fallCap: number = MAX_FALL,
   solids: readonly Box[] = [],
+  thrownRising = false,
 ): PlayerState {
   // Rigging first: it owns the frame while Pip holds on, and a release hands the frame to the normal
   // step below. A jump off or drop must not arm the jump buffer — the press was spent leaving.
-  const rig = stepRigging(s, input, map, platforms, solids)
+  const rig = thrownRising ? 0 : stepRigging(s, input, map, platforms, solids)
   if (rig === 1) {
     s.jumpBuffer = 0
     s.hitCeiling = false
     return s
   }
-  if (rig === 0 && input.jumpPressed) {
+  if (!thrownRising && rig === 0 && input.jumpPressed) {
     s.jumpBuffer = JUMP_BUFFER_F
     s.letGo = false
   }
@@ -443,7 +447,9 @@ export function stepPlayer(
   // of sliding off the end of it.
   const friction = s.onPlatform ? PLATFORM_FRICTION : FRICTION
 
-  if (dir !== 0) {
+  if (thrownRising) {
+    // Rising from a pendulum's throw he keeps the speed the blow gave him: no key, no friction.
+  } else if (dir !== 0) {
     s.vx += dir * ACCEL
     if (Math.abs(s.vx) > maxSpeed) s.vx = Math.sign(s.vx) * maxSpeed
   } else if (Math.abs(s.vx) <= friction) {
@@ -453,12 +459,12 @@ export function stepPlayer(
   }
 
   // --- the P-meter fills only while running at max speed
-  if (Math.abs(s.vx) >= RUN_MAX) {
+  if (!thrownRising && Math.abs(s.vx) >= RUN_MAX) {
     s.meter = Math.min(METER_MAX, s.meter + METER_GAIN)
   }
 
   // --- jump: a buffered press fires on the ground or inside the coyote window
-  if (jumpsThisFrame(s, input)) {
+  if (!thrownRising && jumpsThisFrame(s, input)) {
     s.vy = -(sprinting ? JUMP_V_SPRINT : JUMP_V)
     s.grounded = false
     s.coyote = 0
