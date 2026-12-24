@@ -444,6 +444,64 @@ describe('the ghost lamp rule', () => {
     expect(ghostCameHome('out', 'out', 1, 1)).toBe(false)
   })
 
+  it('8: after flag 0, dropping back to room 0 floor takes lamp 0 and reaches room 1 again', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
+    expect(sim.echoRoom).toBe(1)
+    // Walk back left off the ledge and drop to room 0's floor.
+    let guard = 0
+    while ((sim.player.x > 19 * TILE || sim.player.y < 17 * TILE) && guard++ < 1200) stepSim(sim, key(-1))
+    expect(sim.player.x, 'dropped to the left of the ledge').toBeLessThan(20 * TILE)
+    expect(sim.player.y, 'standing on room 0 floor').toBeGreaterThanOrEqual(17 * TILE)
+    expect(sim.echoRoom).toBe(1)
+    // Walk to room 0's lamp: it gives the ghost even under room 1's rules.
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 600) stepSim(sim, key(-1))
+    expect(sim.lampGhost, 'lamp 0 gave the ghost').toBe('carried')
+    // Climb the ledge with the ghost, then walk to room 1's lamp and take it.
+    runMoves(sim, [
+      settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5), wait(400),
+      settle(290), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(1), wait(30),
+    ])
+    expect(sim.player.x, 'back on the ledge').toBeGreaterThanOrEqual(20 * TILE)
+    expect(sim.player.y, 'on the ledge top').toBeLessThan(12 * TILE)
+    guard = 0
+    while (sim.player.x < C.lamp1.col * TILE && guard++ < 900) stepSim(sim, key(1))
+    expect(sim.player.x, 'reached room 1').toBeGreaterThanOrEqual(C.lamp1.col * TILE)
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 200) stepSim(sim, key(1))
+    expect(sim.lampGhost, 'took room 1 lamp').toBe('carried')
+    expect(sim.echoRoom).toBe(1)
+  })
+
+  it('9: the ghost comes home while Pip stands in an earlier room', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
+    let guard = 0
+    while ((sim.player.x > 19 * TILE || sim.player.y < 17 * TILE) && guard++ < 1200) stepSim(sim, key(-1))
+    expect(sim.echoRoom).toBe(1)
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 600) stepSim(sim, key(-1))
+    expect(sim.lampGhost).toBe('carried')
+    leaveEcho(sim)
+    expect(sim.lampGhost).toBe('out')
+    expect(sim.echoRoom).toBe(1)
+    let cameHome = false
+    let prevLamp = sim.lampGhost
+    let prevRoom = sim.echoRoom
+    guard = 0
+    while (sim.field.echoes.length > 0 && guard++ < 400) {
+      stepSim(sim, STILL)
+      if (ghostCameHome(prevLamp, sim.lampGhost, prevRoom, sim.echoRoom)) cameHome = true
+      prevLamp = sim.lampGhost
+      prevRoom = sim.echoRoom
+    }
+    expect(sim.lampGhost, 'ghost home again').toBe('home')
+    expect(sim.echoRoom).toBe(1)
+    expect(sim.player.x, 'still in the earlier room').toBeLessThan(C.checkpoint0 * TILE)
+    expect(cameHome, 'the home flight played while in the earlier room').toBe(true)
+  })
+
   it('6: the whole room is cleared by one script, all three coins, no death', () => {
     const sim = createSim(map, NO_ASSISTS, rules)
     play(sim, lampPlan(), { cap: 4000, stop: (s) => s.goalReached || s.deaths > 0 })

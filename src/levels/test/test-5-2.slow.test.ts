@@ -972,13 +972,17 @@ describe('the intended way through step 4 (the moment)', () => {
     }
   })
 
-  it('wrong idea: the last ghost thrown to the right stops at the wall over the exit and pins him there', () => {
+  it('wrong idea: the last ghost thrown to the right stops at the wall over the exit and pins him there; it costs only the wait', () => {
     for (const grown of [false, true]) {
       const sim = toRoom4(grown)
+      const restarts = sim.roomRestarts
       play(sim, room4Plan({ wrong: 'right' }), { cap: 1200, stop: (s) => s.goalReached || s.deaths > 0 })
       expect(sim.goalReached, `grown ${grown}: not through`).toBe(false)
       console.log(`step 4 ghost thrown right (${grown ? 'grown' : 'small'}): deaths ${sim.deaths}, x ${sim.player.x.toFixed(0)}`)
-      expect(sim.deaths, `grown ${grown}: caught`).toBeGreaterThan(0)
+      // He stands on the island again with both ghosts home: a lamp room never restarts by itself.
+      expect([sim.deaths, sim.roomRestarts - restarts], `grown ${grown}: no death, no restart`).toEqual([0, 0])
+      expect(sim.lampGhosts, `grown ${grown}: both ghosts are home again`).toEqual(['home', 'home'])
+      expect(sim.player.x, `grown ${grown}: before the wall`).toBeLessThan(C.wall4 * TILE)
     }
   })
 

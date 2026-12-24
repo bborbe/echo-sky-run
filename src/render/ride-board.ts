@@ -1,5 +1,7 @@
 // The board before the pit of 4-2, without a word: he jumps off the bank, leaves the ghost in the air, stands on it while
-// the arrow points his way, and jumps on from its end.
+// the arrow points his way, and jumps on from its end. Its showing is the fan's own cycle, so the arrow turns in step
+// with the fan that blows over the pit.
+import { FAN_BLOW_F, FAN_PERIOD_F, FAN_STILL_F, fanDirection } from '../game/forces.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { TILE } from '../physics/constants.ts'
@@ -19,15 +21,16 @@ const BANK = { w: 20, y: 38 } as const
 const POOL_END = 38
 const LEDGE = { x: 82, y: 30 } as const
 
-/** One showing, in frames: the jump, the key, the wait, the ride, the jump on, and a while to look at it. */
-export const RIDE_F = 230
+/** One showing, in frames: the fan's own cycle, so the arrow turns with the fan. */
+export const RIDE_F = FAN_PERIOD_F
+/** The showing starts as the fan starts to blow left: the jump, the key and the wait come first, then the fan turns his way. */
+const SHIFT = FAN_BLOW_F + FAN_STILL_F
 const JUMP = [16, 40] as const
 const PRESS = [38, 54] as const
-const TURNS = 64
-const RIDE = [68, 128] as const
-const ON = [134, 158] as const
+const RIDE = [SHIFT, 180] as const
+const ON = [184, 208] as const
 /** What reduced motion shows: he half way, on the ghost. */
-export const RIDE_STILL_F = 98
+export const RIDE_STILL_F = 150
 
 const share = (t: number, [from, to]: readonly [number, number]): number => Math.max(0, Math.min(1, (t - from) / (to - from)))
 /** From one place to another in a jump that rises `up` px over the straight line. */
@@ -52,12 +55,14 @@ export interface RidePicture {
 
 /** The picture on `frame` of the level; null is the still one. */
 export function ridePicture(frame: number | null): RidePicture {
-  const t = frame === null ? RIDE_STILL_F : frame % RIDE_F
+  // The showing's own frame: the fan is at `frame` of its cycle, and the showing starts `SHIFT` frames into it.
+  const t = frame === null ? RIDE_STILL_F : (frame + SHIFT) % RIDE_F
   const ghost = GHOST.from + (GHOST.to - GHOST.from) * share(t, RIDE)
   const pip = t < JUMP[1] ? leap(share(t, JUMP), START, [GHOST.from, GHOST.y], 6) : t < ON[0] ? ([ghost, GHOST.y] as const) : leap(share(t, ON), [GHOST.to, GHOST.y], END, 10)
   return {
     pressed: frame !== null && t >= PRESS[0] && t < PRESS[1],
-    right: t >= TURNS,
+    // The arrow points his way exactly while the fan blows right, and the other way while it blows left.
+    right: frame === null ? true : fanDirection(frame, 1) === 1,
     ghost: t >= JUMP[1] ? ghost : null,
     pip,
     inAir: (t > JUMP[0] && t < JUMP[1]) || (t > ON[0] && t < ON[1]),
@@ -90,9 +95,11 @@ export function drawRideOverBoard(ctx: Ctx, x: number, floor: number, art: Board
   rect(paint.post, left + LEDGE.x, top + LEDGE.y, W - LEDGE.x, H - LEDGE.y)
 
   // The way the air blows, white with a dark edge both ways, as the wind itself is drawn: orange says there that it turns.
+  // While the fan is still, no arrow is drawn: the showing is the fan's own cycle.
   const ax = left + 58
   const ay = top + 8
-  for (const [ink, edge] of [[T.hole, 1], [AIR_INK, 0]] as const) {
+  const blowing = frame === null || fanDirection(frame, 1) !== 0
+  for (const [ink, edge] of blowing ? ([[T.hole, 1], [AIR_INK, 0]] as const) : []) {
     rect(ink, ax - edge, ay - 1 - edge, 18 + 2 * edge, 3 + 2 * edge)
     for (let i = 0; i < 5; i++) rect(ink, (now.right ? ax + 18 + i : ax - 1 - i) - edge, ay - 4 + i - edge, 1 + 2 * edge, 9 - 2 * i + 2 * edge)
   }

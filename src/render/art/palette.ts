@@ -710,11 +710,152 @@ export const TEMPEST_TERRAIN = {
   trimDark: '#245257',
 } as const
 
+/**
+ * World 5, Crown of Hours: the last minutes before sunset. There is no blue in the sky, so the Echo is the one cool
+ * thing in the picture, and it stays a middle tone behind the play height, so he is also the brightest.
+ */
+export const CROWN_THEME: LevelTheme = {
+  ink: {
+    outline: '#1A1330',
+    grassLip: '#FFF7E2',
+    grass: '#38346C',
+    grassLit: '#F6E6C6',
+    earth: '#2B2858',
+    earthDark: '#1A183B',
+    earthLight: '#4A4580',
+    earthPale: '#E2C9A4',
+    pebble: '#D79B35',
+    brass: '#D79B35',
+    brassDark: '#93602A',
+    brassLight: '#FFD873',
+    steel: '#443D7C',
+    steelLight: '#6A62A4',
+    steelMid: '#5A5488',
+    steelPale: '#C9BFD6',
+    steelDeep: '#2E2A5C',
+    leaf: '#4A4580',
+    leafDark: '#2B2858',
+  },
+  sky: {
+    top: '#AC87A6',
+    mid: '#DDAEA0',
+    horizon: '#F6D6A8',
+    sunGlow: '#F7D08E',
+    cloud: '#F6D9B4',
+    farIsland: '#B98CA0',
+    farIslandShade: '#A97E98',
+    hill: '#D3A49C',
+    hillShade: '#C69696',
+    ruin: '#DDB08C',
+    bush: '#CC9C98',
+    bushShade: '#BE8E94',
+    haze: '#EBC4A6',
+  },
+}
+
+/** Crown of Hours' scenery paint: warm all through, and nothing in it as bright as the Echo's glass but the sun's own light. */
+export const CROWN_PAINT = {
+  sun: '#FFE3A2',
+  sunCore: '#FFF4D2',
+  ray: '#FFE7B8',
+  dial: '#EFC690',
+  dialLit: '#FCE0A8',
+  dialShade: '#C68F5E',
+  dialMark: '#A9703F',
+  hand: '#B47A44',
+  barLit: '#F3CDA2',
+  barShade: '#BE8C98',
+  cloudRim: '#FFEFD0',
+  cloudLit: '#F3CFB0',
+  cloud: '#DDB09E',
+  cloudShade: '#CE9E9A',
+  cloudDeep: '#BE8E98',
+  isleLit: '#CDA08E',
+  isle: '#B78A98',
+  isleShade: '#A07590',
+  meadow: '#B4B07E',
+  shore: '#C8AE9A',
+  crystal: '#B692B4',
+  crystalLit: '#D0AEC8',
+  works: '#A48E98',
+  worksLit: '#C2ACA8',
+  wall: '#F6DDBC',
+  sail: '#C46468',
+  lamp: '#FFF2CC',
+
+  // under the clouds: the evening sinks into dusk, so a pit is deep at first sight
+  deepLit: '#B58295',
+  deep: '#8F6385',
+  deeper: '#6A4A74',
+  deepest: '#4A3560',
+
+  // the palace, seen through the haze
+  stone: '#D2A09E',
+  stoneLit: '#F3CDAE',
+  stoneShade: '#B4849A',
+  stoneDeep: '#99708E',
+  pane: '#FFE9B4',
+  roof: '#D79A5A',
+  roofLit: '#F6CC84',
+  roofShade: '#A8704C',
+  velvet: '#A82E48',
+  velvetLit: '#C64E5C',
+  face: '#FFF1D2',
+  numeral: '#6E4866',
+
+  /** The dusk that fills a pit. */
+  pit: '#2E2148',
+
+  /** The piece of night an Echo brings with him. */
+  night: '#2A2C6A',
+} as const
+
+/** Inside the palace: rose stone in evening light, ivory frames, velvet and gold. None of it is as dark as a solid's edge. */
+export const CROWN_DECOR = {
+  wall: '#D2AB9E',
+  wallLit: '#E6C4A8',
+  wallSeam: '#C49A94',
+  panel: '#B78C8E',
+  panelLit: '#CFA598',
+  panelSeam: '#A2788A',
+  post: '#CBA196',
+  postLit: '#F0D4B2',
+  postShade: '#AB8088',
+  frame: '#F3DCBA',
+  frameShade: '#B98F92',
+  mullion: '#85607A',
+  gilt: '#DDA850',
+  giltLit: '#FBDB92',
+  giltShade: '#AA7844',
+  velvet: '#9C2540',
+  velvetLit: '#BE4456',
+  velvetShade: '#741A34',
+  ivory: '#FBEBCB',
+  ink: '#6E4866',
+  sand: '#E9BE6E',
+} as const
+
+/** Crown of Hours' solids: dark lacquer under an ivory ledge. `lip` is the one bright line: it marks what Pip can stand on. */
+export const CROWN_TERRAIN = {
+  lip: '#FFF7E2',
+  lipShade: '#E2C9A4',
+  gold: '#D79B35',
+  goldLit: '#FFD873',
+  goldDark: '#93602A',
+  goldDeep: '#5E3B2A',
+  shine: '#4A4580',
+  body: '#38346C',
+  bodyDark: '#2B2858',
+  bodyDeep: '#221F49',
+  bodyNight: '#1A183B',
+} as const
+
 const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
   'prism-hollow': PRISM_THEME,
   'tempest-works': TEMPEST_THEME,
+  'crown-of-hours': CROWN_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */

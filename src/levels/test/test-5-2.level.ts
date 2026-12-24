@@ -1,6 +1,5 @@
-// Test room "MINUTE HAND" — level 5-2's plain room, the first three rooms: step 1 "The shadow",
-// step 1b "As slow as my ghost" and step 2 "Keep it lit", joined as the 5-2 page says (§ 3). Loaded
-// from `?level=test-5-2`. Plain look, no scenery.
+// Test room "MINUTE HAND" — level 5-2's plain room, its six rooms joined as the 5-2 page says
+// (§ 3). Loaded from `?level=test-5-2`. Plain look, no scenery.
 //
 //   0 THE SHADOW          cols 0..31   spawn, Relic Coin 8 rows up, ghost lamp at col 5, a grating
 //                                      (cols 8..25) over a 3-row trench with the plate (col 14) and
@@ -42,7 +41,7 @@
 //                                      up to row 0, the exit step col 248 (floor row 20). Goal F at col
 //                                      261. Won: cols 248..267.
 //
-// Map: 130 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
+// Map: 268 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
 // the old map (= map 86,21); `EchoLamp.row` is the solid floor row, as in test-5-1, and the lamp box
 // stands in the two cells above it.
@@ -341,7 +340,7 @@ export const LEVEL_META = {
   id: 'test-5-2',
   name: 'MINUTE HAND',
   // Every room has World 2's moving Echo, the run key picks its speed, and the gull rule of the
-  // full level stays declared (no gull stands in these three rooms).
+  // full level is declared (step 3's Hook-Gull guards the wall).
   echoMomentum: true,
   echoByRunKey: true,
   gullGuards: true,

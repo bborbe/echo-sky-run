@@ -118,6 +118,7 @@ import {
   roomEchoLimit,
   roomLamps,
   roomStartSupply,
+  type EchoLamp,
   type EchoRoomRule,
 } from './echo-rooms.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
@@ -1934,27 +1935,34 @@ function resetLampGhosts(sim: SimState): void {
 }
 
 /** True when Pip's box touches the lamp's glass and post (one tile wide, two tiles high above its foot). */
-function touchesLampBox(lamp: { readonly col: number; readonly row: number }, p: { readonly x: number; readonly y: number; readonly h: number }): boolean {
+function touchesLampBox(lamp: EchoLamp, p: { readonly x: number; readonly y: number; readonly h: number }): boolean {
   const box = lampBox(lamp)
   return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
 }
 
-/** True when Pip touches any of the current room's lamps. */
-function touchesLamp(sim: SimState): boolean {
-  const lamps = currentRoomLamps(sim)
-  for (let i = 0; i < lamps.length; i++) if (touchesLampBox(lamps[i]!, sim.player)) return true
+/** True when Pip touches a lamp of an earlier room: he can walk back into one after its flag. */
+function touchesEarlierLamp(sim: SimState): boolean {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return false
+  for (let i = 0; i < sim.echoRoom && i < rooms.length; i++) {
+    const { lamp, lamps } = rooms[i]!
+    if (lamp !== undefined && touchesLampBox(lamp, sim.player)) return true
+    if (lamps === undefined) continue
+    for (let j = 0; j < lamps.length; j++) if (touchesLampBox(lamps[j]!, sim.player)) return true
+  }
   return false
 }
 
 /**
  * Home -> carried: touching a lamp gives Pip its ghost (one per lamp, so a two-lamp room can give two;
- * a lamp already carried or out gives nothing). Carried -> out is the Echo placement.
+ * a lamp already carried or out gives nothing). The lamps of earlier rooms share the ghost of the
+ * current room's first lamp. Carried -> out is the Echo placement.
  */
 function touchLamp(sim: SimState): void {
-  if (!touchesLamp(sim)) return
   const lamps = currentRoomLamps(sim)
   for (let i = 0; i < lamps.length; i++) {
-    if (sim.lampGhosts[i] !== 'home' || !touchesLampBox(lamps[i]!, sim.player)) continue
+    if (sim.lampGhosts[i] !== 'home') continue
+    if (!touchesLampBox(lamps[i]!, sim.player) && !(i === 0 && touchesEarlierLamp(sim))) continue
     sim.lampGhosts[i] = 'carried'
     sim.echoesLeft += 1
   }
@@ -2536,7 +2544,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (
       limited &&
       room !== undefined &&
-      room.lamp === undefined &&
+      currentRoomLamps(sim).length === 0 &&
       !sim.goalReached &&
       sim.echoesLeft <= 0 &&
       sim.field.echoes.length === 0 &&

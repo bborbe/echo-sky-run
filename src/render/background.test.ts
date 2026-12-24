@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artKitFor, type ArtKitName } from '../levels/art-kit.ts'
 import { skyFor } from './art/palette.ts'
 import { BG_SCALE, Background, KIT_SCENES, paintedSpan, preloadScenery } from './background.ts'
+import { CROWN_LAYERS } from './crown-scene.ts'
 import { HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import { MEADOW_LAYERS, SUN, VALLEY, paintMorning } from './meadow-scene.ts'
 import { PRISM_BARE_SHORE, PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
@@ -21,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'brasswater-harbour': HARBOUR_LAYERS, 'prism-hollow': PRISM_LAYERS, 'tempest-works': TEMPEST_LAYERS } as const
+const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'brasswater-harbour': HARBOUR_LAYERS, 'prism-hollow': PRISM_LAYERS, 'tempest-works': TEMPEST_LAYERS, 'crown-of-hours': CROWN_LAYERS } as const
 
 describe('each art kit gets its own background scene', () => {
   it.each([
@@ -29,6 +30,7 @@ describe('each art kit gets its own background scene', () => {
     ['test-harbour', 'brasswater-harbour', 'windmill-meadows'],
     ['test-prism-hollow', 'prism-hollow', 'windmill-meadows'],
     ['test-tempest-roof', 'tempest-works', 'prism-hollow'],
+    ['test-crown', 'crown-of-hours', 'tempest-works'],
   ] as const)('%s paints the %s strips and none of %s', (level, own: ArtKitName, other: ArtKitName) => {
     vi.stubGlobal('document', { createElement: blankCanvas })
     const spies = (kit: ArtKitName) => SCENES[kit].map((layer) => vi.spyOn(layer, 'paint').mockImplementation(() => undefined))

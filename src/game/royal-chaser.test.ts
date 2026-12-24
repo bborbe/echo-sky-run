@@ -256,6 +256,34 @@ describe('the turn and the chase (rule 5)', () => {
     expect(at - c!.x).toBeCloseTo(ROYAL_CHASER_SPEED, 5)
   })
 
+  it('starts the 18 frames again when the target changes back while he turns, and never turns twice', () => {
+    const rows = flatMap({ spawn: 2, chasers: [30], shelf: { from: 1, to: 38 } })
+    const sim = simOf(rows, { echoRooms: [room(1, 5)] })
+    const [c] = chasers(sim)
+    placePip(sim, 10 * TILE, { shelf: true })
+    for (let i = 0; i < 10; i++) stepSim(sim, STILL)
+    const at = c!.x
+    // A ghost that lives only 6 more frames: he begins to turn to it, and it is gone.
+    sim.field.echoes.push({ x: 6 * TILE - 10, y: SHELF_ROW * TILE, w: 32, h: 4, life: 6, maxLife: 240 })
+    setLamp(sim, 'out')
+    sim.echoesLeft = 0
+    for (let i = 0; i < 40 && sim.field.echoes.length > 0; i++) stepSim(sim, STILL)
+    expect(c!.chaserState).toBe('turn')
+    let still = 0
+    while (c!.x === at && still < 60) {
+      stepSim(sim, STILL)
+      still += 1
+    }
+    expect(still, 'he stands about 18 frames from the change back').toBeLessThanOrEqual(ROYAL_CHASER_TURN_F + 2)
+    // From the first step on he keeps rolling after Pip.
+    for (let i = 0; i < 20; i++) {
+      const last = c!.x
+      stepSim(sim, STILL)
+      expect(c!.chaserState, `frame ${i} after setting off`).toBe('hunt')
+      expect(last - c!.x).toBeCloseTo(ROYAL_CHASER_SPEED, 5)
+    }
+  })
+
   it('moves at most 3 px a frame and comes to rest right under the ghost', () => {
     const rows = flatMap({ spawn: 2, chasers: [5], shelf: { from: 1, to: 38 } })
     const rules = { echoRooms: [room(1, 5)] }

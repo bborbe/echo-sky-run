@@ -35,7 +35,7 @@ import { PISTON_STEP_PX, WINDMILL_CYCLE_F, WINDMILL_RADIUS } from '../game/props
 import { createSim, type SimRules } from '../game/sim.ts'
 import { CORNER_CORRECTION_PX, JUMP_V_SPRINT, PLAYER_H, PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { findCheckpoints, findTile, SPAWN, type TileMap } from '../physics/tilemap.ts'
-import { cellKey, cellsOf, covered, flood, targetCells } from './climb-seal.ts'
+import { cellKey, cellsOf, covered, flood, targetCells, type Cell } from './climb-seal.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /**
@@ -118,7 +118,7 @@ function gap(a: Box, b: Box): { dx: number; dy: number } {
   }
 }
 
-export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
+export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules, from?: Cell): DoorSealProof | null {
   if (!covered(map, rules, DOOR_ALSO)) return null
   const { doors, switches } = createSim(map, undefined, rules).switches
   const spawn = findTile(map, SPAWN)
@@ -133,7 +133,13 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
     groups.push([door, ...beside.flat()])
   }
 
-  const starts = new Set([spawn, ...findCheckpoints(map)].map((at) => cellKey(at.x / TILE, at.y / TILE)))
+  // Started from a particular standing spot, the proof starts there alone (the spawn's own way in
+  // says nothing about this spot); a checkpoint the flood touches still claims as it goes.
+  const starts = new Set(
+    from === undefined
+      ? [spawn, ...findCheckpoints(map)].map((at) => cellKey(at.x / TILE, at.y / TILE))
+      : [cellKey(from.col, from.row)],
+  )
   const cellsIn = (group: (typeof doors)[number][]): string[] => group.flatMap(cellsOf).map((c) => cellKey(c.col, c.row))
   let shut = groups.filter(
     (group) =>
@@ -143,7 +149,7 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
       ),
   )
   for (;;) {
-    const reached = flood(map, Infinity, new Set(shut.flatMap(cellsIn)))
+    const reached = flood(map, Infinity, new Set(shut.flatMap(cellsIn)), from === undefined ? [] : [from], from === undefined)
     const rightmost = Math.max(...[...reached].map((key) => Number(key.split(',')[0])))
     const openFromRight = (door: (typeof doors)[number]): boolean => {
       const own = cellsOf(door)

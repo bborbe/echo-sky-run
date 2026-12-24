@@ -23,6 +23,13 @@ export interface LeaveALightOptions {
    * an Echo in it and a second jump off that Echo. Absent keeps the room's own clear, which leaves it.
    */
   readonly coins?: boolean
+  /**
+   * Take over from wherever Pip stands, as the trap sweep starts him at every standing spot: the step
+   * follows where he is (height as well as column), and a spot on the path past the hop point, or on an
+   * overhang with its gate still shut, is walked back or off to the place the room's own route starts
+   * from. Off, the room's own clear runs as recorded.
+   */
+  readonly anywhere?: boolean
 }
 
 type Step = 'step0' | 'cell0' | 'cell1' | 'step3' | 'cell2' | 'cell3' | 'run'
@@ -74,6 +81,7 @@ export class LeaveALightPlayer {
   private readonly tapF: number
   private readonly climbPauseF: number
   private readonly coins: boolean
+  private readonly anywhere: boolean
   private coinCollectedAt = 0
 
   private step: Step = 'step0'
@@ -110,6 +118,18 @@ export class LeaveALightPlayer {
     this.tapF = options.tapF ?? 8
     this.climbPauseF = options.climbPauseF ?? 0
     this.coins = options.coins === true
+    this.anywhere = options.anywhere === true
+  }
+
+  /** The step the place belongs to, for a player taking over in the middle: the detour under the beetle stretch is well 2's. */
+  private stepAt(cx: number, feet: number): Step {
+    if (cx < CELLS[0].first * TILE) return 'step0'
+    if (cx < CELLS[1].first * TILE) return 'cell0'
+    if (cx < (CELLS[1].pathEnd + 1) * TILE) return 'cell1'
+    if (cx < CELLS[2].first * TILE) return feet <= 12 * TILE ? 'step3' : 'cell2'
+    if (cx < CELLS[3].first * TILE) return 'cell2'
+    if (cx < (CELLS[3].pathEnd + 1) * TILE) return 'cell3'
+    return 'run'
   }
 
   input(sim: SimState): SimInput {
@@ -130,8 +150,10 @@ export class LeaveALightPlayer {
     if (sim.field.echoes.length > this.echoCount) this.placedAt.push({ frame: sim.frames, step: this.step })
     this.echoCount = sim.field.echoes.length
 
-    // Advance the step as Pip passes each boundary, left to right.
-    if (this.step === 'step0' && cx >= CELLS[0].first * TILE) this.step = 'cell0'
+    // Advance the step as Pip passes each boundary, left to right. A player taking over from the middle
+    // reads it from where he is instead, so a place below the beetle stretch is still well 2's.
+    if (this.anywhere) this.step = this.stepAt(cx, feet)
+    else if (this.step === 'step0' && cx >= CELLS[0].first * TILE) this.step = 'cell0'
     else if (this.step === 'cell0' && cx >= CELLS[1].first * TILE) this.step = 'cell1'
     else if (this.step === 'cell1' && cx >= (CELLS[1].pathEnd + 1) * TILE) this.step = 'step3'
     else if (this.step === 'step3' && cx >= CELLS[2].first * TILE) this.step = 'cell2'
@@ -141,7 +163,7 @@ export class LeaveALightPlayer {
     let action: Action = {}
     if (this.step === 'step0') action = this.step0(sim, feet)
     else if (this.step === 'step3') action = this.step3(sim, feet)
-    else if (this.step === 'run') action = { right: true }
+    else if (this.step === 'run') action = this.anywhere && p.x > sim.goal.x ? { left: true } : { right: true }
     else {
       const i = this.step === 'cell0' ? 0 : this.step === 'cell1' ? 1 : this.step === 'cell2' ? 2 : 3
       action = this.cell(sim, i, cx, feet)
@@ -338,6 +360,23 @@ export class LeaveALightPlayer {
 
     if (!taken) {
       if (inWell) {
+        // Well 2 (the detour well): above its bottom floor the treasure is reached only the way the
+        // room's route goes on — up the detour to the path, right off the path into the shaft's hole
+        // and down; off the overhang with its gate still shut, the way is off the overhang's left edge.
+        if (this.anywhere && cell.detour === true && feet < 440) {
+          if (onPath) return { left: true }
+          if (feet <= FLOOR_FEET + 1 && p.x < 119 * TILE) return { right: true }
+          if (p.x < 115 * TILE && feet > FLOOR_FEET + 1) return this.detour(sim, feet)
+        }
+        // On a chimney's slabs with the treasure still down: climb the chimney to the path, where the
+        // room's own route leaves the ghost and drops in. (A Super Pip cannot walk into the chamber
+        // from its top slab: the rock over the mouth is at his head.)
+        if (this.anywhere && cell.detour !== true && p.grounded && cell.slabs.some((row) => Math.abs(feet - row * TILE) < 1)) {
+          const mid = ((cell.chimney[0] + cell.chimney[1] + 1) / 2) * TILE
+          const s = stopAt(p, mid - PLAYER_W / 2)
+          if (!s.stopped) return s
+          return { wantJump: true }
+        }
         // Steer to where he would come to rest, so a fall does not swing to and fro over the treasure.
         const tx = (cell.treasure.col + 0.5) * TILE
         const rest = cx + (Math.sign(p.vx) * p.vx * p.vx) / (2 * ACCEL)
@@ -363,6 +402,9 @@ export class LeaveALightPlayer {
         else if (this.jumpingLeft) this.jumpingCell = -1
         return { right: true }
       }
+      // Taking over past the hop point, a hop from here would leave the ghost over the hole: walk back
+      // to the point the room's own route hops from, and hop there.
+      if (this.anywhere && p.grounded && sim.field.echoes.length === 0 && cx > threshold + 4) return { left: true }
       if (sim.field.echoes.length > 0) {
         // An older Echo is still up (one Echo at a time): wait for it to fade before the drop.
         return { right: cx < threshold }

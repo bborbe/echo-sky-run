@@ -150,6 +150,8 @@ export type ReachTarget =
   | { readonly kind: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
   /** The claim of checkpoint `room`'s flag: `echoRoom` has moved past it (the room's own rule). */
   | { readonly kind: 'claim'; readonly room: number }
+  /** A death: Pip dies and starts again at the room's flag. `sim.deaths > 0` since the search began. */
+  | { readonly kind: 'death' }
 
 export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
 
@@ -598,9 +600,12 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
         e.kind === 'royal-chaser'
           ? `:${e.chaserState ?? 'home'}:${e.chaserTimer ?? 0}:${e.chaserPrey ?? 'pip'}:${e.chaserWay ?? 0}:${e.chaserDir ?? -1}`
           : ''
+      // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
+      // that flag set has a different future from one without it; an unset flag adds nothing to the key.
+      const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}${own}`
       )
     })
     .join(';')
@@ -840,12 +845,15 @@ function targetPoint(root: SimState, target: ReachTarget): { readonly x: number;
     const flag = root.checkpoints[target.room]
     return { x: flag?.x ?? root.goal.x, y: flag?.y ?? root.goal.y }
   }
+  // A death can happen anywhere; order by the place the search started from.
+  if (target.kind === 'death') return { x: root.player.x, y: root.player.y }
   return { x: target.x, y: target.y }
 }
 
 export function reachedTarget(sim: SimState, target: ReachTarget): boolean {
   if (target.kind === 'goal') return sim.goalReached
   if (target.kind === 'claim') return sim.echoRoom > target.room
+  if (target.kind === 'death') return sim.deaths > 0
   const p = sim.player
   return (
     p.x + PLAYER_W > target.x && p.x < target.x + target.w && p.y + p.h > target.y && p.y < target.y + target.h
@@ -869,7 +877,7 @@ export function replay(
     if (reachedTarget(sim, target)) return { won: true, frames }
     stepSim(sim, input)
     frames += 1
-    if (sim.goalReached) return { won: true, frames }
+    if (target.kind !== 'death' && sim.goalReached) return { won: true, frames }
   }
   return { won: reachedTarget(sim, target), frames }
 }
@@ -1111,7 +1119,16 @@ function walkOutAll(
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
-    if (stepDies(sim, input, inputs, track, ctx)) break
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      // A death is a completion when the question is whether Pip can die from here.
+      if (target.kind === 'death' && reachedTarget(sim, target)) {
+        while (next < RUN_FRAMES.length) {
+          results[next] = { inputs: inputs.slice(), state: cloneSim(sim) }
+          next += 1
+        }
+      }
+      break
+    }
     const hit = reachedTarget(sim, target)
     const grounded = sim.player.grounded
     while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
@@ -1150,7 +1167,10 @@ function jumpOut(
       ? inputOf(dir, jump, jumpPressed, sprint, echoPressed, echoPressed ? 1 : 0)
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
     const input = up ? { ...keys, up: true } : keys
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
@@ -1186,7 +1206,10 @@ function holdOut(
     const hold = holdAt(frame, holdStart)
     const move = hold.down ? holdDir : dir
     const input = inputOf(move, jump, jumpHold !== null && frame === 0, sprint, hold.pressed, hold.heldF)
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // Only after the hold has fired and been released: a state returned mid-hold would still have
     // the key down, and a foothold is a state with the key up.
@@ -1235,7 +1258,10 @@ function climbOut(
       down: !up,
       echoPressed: false,
     }
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (sim.player.climb) climbed = true
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     if (sim.player.grounded) {
@@ -1740,9 +1766,12 @@ export function exhaust(
     const died = child.deaths > sim.deaths
     trackRespawn(child, track, died)
     if (died) {
-      if (track.lifted) liftMatters = true
-      if (survivingSignature(child) !== track.sig) deathMatters = true
-      return
+      // A death is a completion when the question is whether Pip can die from here.
+      if (target.kind !== 'death' || !reachedTarget(child, target)) {
+        if (track.lifted) liftMatters = true
+        if (survivingSignature(child) !== track.sig) deathMatters = true
+        return
+      }
     }
     const key = keyOf(child, held)
     if (visited.has(key)) return
@@ -1845,7 +1874,7 @@ export function solve(options: ReachOptions): ReachResult {
   // A no-Echo question can be answered by a static proof before either search runs: the generous
   // flood either keeps the target out of reach for certain, or it does not. A search that started on
   // a particular standing spot proves it only with the flood started from that spot too.
-  if (!options.echo) {
+  if (!options.echo && options.target.kind !== 'death') {
     const startCell =
       options.start === undefined
         ? undefined
@@ -1856,7 +1885,8 @@ export function solve(options: ReachOptions): ReachResult {
     const proof =
       options.start === undefined
         ? (proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules))
-        : proveClimbSealed(map, options.target, options.rules, startCell)
+        : (proveDoorSealed(map, options.target, options.rules, startCell) ??
+          proveClimbSealed(map, options.target, options.rules, startCell))
     if (proof !== null) {
       return {
         verdict: 'unreachable',

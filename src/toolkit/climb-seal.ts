@@ -17,6 +17,7 @@
 import { PISTON_EXTEND_PX, PISTON_H, PISTON_W } from '../game/props.ts'
 import type { SimRules } from '../game/sim.ts'
 import { SUPER_H, TILE } from '../physics/constants.ts'
+import { jumpDxMax, jumpEnvelope } from '../physics/jump-envelope.ts'
 import { DOOR_TILES_H, findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
@@ -104,6 +105,7 @@ export function cellsOf(box: { x: number; y: number; w: number; h: number }): Ce
  * target wholly inside solid tiles: nobody gets in there, so "sealed" would say nothing about the Echo.
  */
 export function targetCells(map: TileMap, target: ReachTarget): Cell[] {
+  if (target.kind === 'death') return []
   if (target.kind === 'claim') {
     const flag = findCheckpoints(map)[target.room]
     if (flag === undefined) return []
@@ -236,4 +238,161 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRu
       `static proof: without an Echo a Pip who drifts any distance and climbs ${CLIMB_TILES} tiles from every floor, ` +
       `with every checkpoint he can touch claimed, gets no higher than row ${barrierRow} and never to the target`,
   }
+}
+
+/** True when the flood's generous Pip covers every tile and rule of the map (no forces, devices, nets). */
+export function floodCovers(map: TileMap, rules: SimRules): boolean {
+  if (!covered(map, rules)) return false
+  return !map.tiles.some((row) => [...row].some((ch) => FORCE_TILES.has(ch)))
+}
+
+/**
+ * Prove that Pip cannot die without the Echo: the generous flood from `from` (or from the spawn and
+ * every checkpoint it can claim, when `from` is absent) never reaches a free cell in the map's bottom
+ * row, so he cannot fall out of the map. Enemies are stripped from the map the caller passes, as the
+ * geometry checks do. Returns false when the proof does not apply (a tile or rule the flood does not
+ * model).
+ */
+export function proveDeathUnreachable(map: TileMap, rules: SimRules, from?: Cell): boolean {
+  if (!floodCovers(map, rules)) return false
+  const reached = flood(map, CLIMB_TILES, new Set(), from === undefined ? [] : [from], from === undefined)
+  for (const key of reached) {
+    if (Number(key.split(',')[1]) === map.rows - 1) return false
+  }
+  return true
+}
+
+/** Tiles the jump proof does not model: forces and devices that move Pip beyond a jump. */
+const JUMP_UNCOVERED_TILES = new Set('><AB~}{^ZEezmpPqQ')
+
+/** True when the jump proof covers every tile and rule of the map: no forces, devices or nets. */
+export function jumpProofCovers(map: TileMap, rules: SimRules): boolean {
+  if (!covered(map, rules)) return false
+  return map.tiles.every((row) => [...row].every((ch) => !JUMP_UNCOVERED_TILES.has(ch)))
+}
+
+/** A surface Pip can stand on: its top row and whether the top is a one-way plank. */
+export interface JumpFoothold {
+  readonly col: number
+  readonly row: number
+  readonly oneWay: boolean
+}
+
+/** The extra height, in px, a second jump off a one-way top gives over an open-floor jump. */
+const ONEWAY_EXTRA_PX = 110.31 - 85.3125
+
+/**
+ * Every surface Pip can stand on in the jump proof: solid and one-way tops with an open cell above,
+ * and the tops of shut doors and hatches (a door's box is three tiles tall).
+ */
+export function jumpFootholds(map: TileMap): JumpFoothold[] {
+  const out: JumpFoothold[] = []
+  for (let col = 0; col < map.cols; col++) {
+    for (let row = 1; row < map.rows; row++) {
+      const top = tileAt(map, col, row)
+      if (!isSolid(top) && !isOneWay(top)) continue
+      if (isSolid(tileAt(map, col, row - 1)) || isOneWay(tileAt(map, col, row - 1))) continue
+      out.push({ col, row, oneWay: isOneWay(top) })
+    }
+  }
+  for (const ch of 'Dd') {
+    for (const at of findTiles(map, ch)) {
+      const col = at.x / TILE
+      const row = at.y / TILE - (DOOR_TILES_H - 1)
+      if (row < 1 || row >= map.rows || col < 0 || col >= map.cols) continue
+      if (isSolid(tileAt(map, col, row - 1))) continue
+      out.push({ col, row, oneWay: false })
+    }
+  }
+  return out
+}
+
+/**
+ * The foothold keys (`col,row`) the generous jump model reaches from the surface at `from`. It
+ * over-approximates: every standing surface is a foothold, walls and doors are ignored, and a jump
+ * goes as high as the measured sprint jump (plus the one-way second jump) and as far as `jumpDxMax`
+ * allows at that height. Any real Echo-free move is one of its moves.
+ */
+export function jumpReachable(map: TileMap, from: { readonly col: number; readonly row: number }): Set<string> {
+  const footholds = jumpFootholds(map)
+  const index = new Map<string, number>()
+  for (let i = 0; i < footholds.length; i++) index.set(cellKey(footholds[i]!.col, footholds[i]!.row), i)
+  const startAt = index.get(cellKey(from.col, from.row))
+  if (startAt === undefined) return new Set()
+  const apex = jumpEnvelope().apexPx
+  const canReach = (a: JumpFoothold, toCol: number, toRow: number): boolean => {
+    const dx = Math.abs(toCol - a.col) * TILE
+    const gain = (a.row - toRow) * TILE
+    const extra = a.oneWay ? ONEWAY_EXTRA_PX : 0
+    if (gain > apex + extra) return false
+    const maxDx = jumpDxMax(Math.min(gain, gain - extra))
+    return maxDx >= 0 && dx <= maxDx
+  }
+  const reached = new Set<number>([startAt])
+  const queue = [startAt]
+  while (queue.length > 0) {
+    const at = queue.pop()!
+    const a = footholds[at]!
+    for (let j = 0; j < footholds.length; j++) {
+      if (reached.has(j)) continue
+      const b = footholds[j]!
+      if (!canReach(a, b.col, b.row)) continue
+      reached.add(j)
+      queue.push(j)
+    }
+  }
+  const out = new Set<string>()
+  for (const at of reached) out.add(cellKey(footholds[at]!.col, footholds[at]!.row))
+  return out
+}
+
+/**
+ * Prove that `target` cannot be touched by an Echo-free jump or fall from the standing surface at
+ * `from` (its top row `from.row`). True only when the generous jump model of `jumpReachable` cannot
+ * reach any target cell; false when it can, or when the map holds something the model does not cover.
+ */
+export function proveJumpSealed(
+  map: TileMap,
+  rules: SimRules,
+  target: ReachTarget,
+  from: { readonly col: number; readonly row: number },
+): boolean {
+  if (!jumpProofCovers(map, rules)) return false
+  const cells = targetCells(map, target).filter((cell) => !isSolid(tileAt(map, cell.col, cell.row)))
+  if (cells.length === 0) return false
+  const footholds = jumpFootholds(map)
+  const index = new Map<string, number>()
+  for (let i = 0; i < footholds.length; i++) index.set(cellKey(footholds[i]!.col, footholds[i]!.row), i)
+  const startAt = index.get(cellKey(from.col, from.row))
+  if (startAt === undefined) return false
+  const apex = jumpEnvelope().apexPx
+  const canReach = (a: JumpFoothold, toCol: number, toRow: number): boolean => {
+    const dx = Math.abs(toCol - a.col) * TILE
+    const gain = (a.row - toRow) * TILE
+    const extra = a.oneWay ? ONEWAY_EXTRA_PX : 0
+    if (gain > apex + extra) return false
+    const maxDx = jumpDxMax(Math.min(gain, gain - extra))
+    return maxDx >= 0 && dx <= maxDx
+  }
+  const reached = new Set<number>([startAt])
+  const queue = [startAt]
+  while (queue.length > 0) {
+    const at = queue.pop()!
+    const a = footholds[at]!
+    for (let j = 0; j < footholds.length; j++) {
+      if (reached.has(j)) continue
+      const b = footholds[j]!
+      if (!canReach(a, b.col, b.row)) continue
+      reached.add(j)
+      queue.push(j)
+    }
+  }
+  for (const at of reached) {
+    const a = footholds[at]!
+    for (const cell of cells) {
+      // A body cell `cell.row` has its feet at the bottom of that cell, (cell.row + 1) * TILE.
+      if (canReach(a, cell.col, cell.row + 1)) return false
+    }
+  }
+  return true
 }

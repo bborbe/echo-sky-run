@@ -543,6 +543,59 @@ describe('the rules the review found missing', () => {
     expect(sim.deaths).toBe(0)
   })
 
+  it('refuses a lamp room with more than one Echo and a lamp outside the map', () => {
+    const { map } = flatMap({ width: 20 })
+    const withLamp = (echoes: number, lamp: { readonly col: number; readonly row: number }): EchoRoomRule => ({
+      echoes,
+      picture: 'stands',
+      sign: { col: 1, row: 1 },
+      won: [],
+      lamp,
+    })
+    expect(() => createSim(map, undefined, { echoRooms: [withLamp(2, { col: 3, row: 8 })] })).toThrow(
+      /a room with 1 lamp\(s\) must declare echoes 1/,
+    )
+    for (const lamp of [
+      { col: -1, row: 8 },
+      { col: 20, row: 8 },
+      { col: 3, row: 1 },
+      { col: 3, row: 10 },
+      { col: 3.5, row: 8 },
+    ]) {
+      expect(() => createSim(map, undefined, { echoRooms: [withLamp(1, lamp)] }), JSON.stringify(lamp)).toThrow(
+        /lamp foot must be a whole tile on the map/,
+      )
+    }
+    expect(() => createSim(map, undefined, { echoRooms: [withLamp(1, { col: 3, row: 8 })] })).not.toThrow()
+  })
+
+  it('in a two-lamp room an earlier room\'s lamp gives the first ghost only, and the second lamp keeps its own', () => {
+    const { map } = flatMap({ checkpoints: [14] })
+    const lampRoom = (lamps: readonly { readonly col: number; readonly row: number }[]): EchoRoomRule => ({
+      echoes: lamps.length,
+      picture: 'stands',
+      sign: { col: 1, row: 1 },
+      won: [],
+      ...(lamps.length === 1 ? { lamp: lamps[0] } : { lamps }),
+    })
+    const sim = createSim(map, undefined, {
+      echoRooms: [lampRoom([{ col: 8, row: 8 }]), lampRoom([{ col: 20, row: 8 }, { col: 26, row: 8 }])],
+    })
+    const LEFT: SimInput = { ...STILL, left: true }
+    const walk = (input: SimInput, done: () => boolean): void => {
+      for (let i = 0; i < 600 && !done(); i++) stepSim(sim, input)
+      expect(done()).toBe(true)
+    }
+    walk(RIGHT, () => sim.echoRoom === 1)
+    expect([sim.lampGhosts, sim.echoesLeft], 'the flag starts the room with both ghosts home').toEqual([['home', 'home'], 0])
+    walk(LEFT, () => sim.player.x < 7 * TILE)
+    expect([sim.lampGhosts, sim.echoesLeft], 'the earlier lamp gives one ghost').toEqual([['carried', 'home'], 1])
+    walk(RIGHT, () => sim.player.x > 22 * TILE)
+    expect([sim.lampGhosts, sim.echoesLeft], 'the first lamp has no second ghost to give').toEqual([['carried', 'home'], 1])
+    walk(RIGHT, () => sim.player.x > 28 * TILE)
+    expect([sim.lampGhosts, sim.echoesLeft], 'the second lamp gives its own').toEqual([['carried', 'carried'], 2])
+  })
+
   it('refuses bad numbers and bad won boxes when the sim is built', () => {
     const { map } = flatMap({ width: 20 })
     for (const echoes of [0, -1, 1.5, Number.NaN]) {
