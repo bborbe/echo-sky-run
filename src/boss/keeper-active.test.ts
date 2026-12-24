@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import {
   createKeeperState,
   keeperCageHoldHint,
@@ -16,6 +17,7 @@ import {
   KEEPER_BURST_F,
   KEEPER_CAGE_RISE_F,
   KEEPER_FLOOR_Y,
+  KEEPER_FOLLOW_GHOST_F,
   KEEPER_FOLLOW_LOCK_F,
   KEEPER_GHOST_END_GAP_F,
   KEEPER_GHOST_MIN_AGE_F,
@@ -129,7 +131,7 @@ describe('rule 2: when the ring locks', () => {
     expect(upAt).toBe(riseAt + KEEPER_CAGE_RISE_F)
     expect(impactAt).toBe(upAt + KEEPER_HAMMER_UP_F + KEEPER_HAMMER_DOWN_F)
     expect(impactAt - placedAt).toBe(238)
-    expect(KEEPER_GHOST_MIN_LIFE_F).toBe(160)
+    expect(KEEPER_GHOST_MIN_LIFE_F).toBe(107)
     expect(s.stayFrames).toBe(KEEPER_RING_STAY_F)
     expect(s.lessonCages).toBe(0)
   })
@@ -161,7 +163,7 @@ describe('rule 2: when the ring locks', () => {
     expect(second - endAt).toBe(40)
   })
 
-  it('a ghost that cannot serve: the ring keeps following, he is impatient, never locks on it; it ends, then the lock waits 40 f', () => {
+  it('a ghost that cannot serve: he is impatient and never locks on it; after 140 f of following the ring locks without it; if it ends before, the lock waits 40 f', () => {
     // Too near: Pip stands on the ghost's middle.
     const s = createKeeperState()
     startKeeperRound2(s)
@@ -173,18 +175,20 @@ describe('rule 2: when the ring locks', () => {
       if (f >= KEEPER_GHOST_MIN_AGE_F) expect(keeperImpatient(s), `f ${f}`).toBe(true)
     }
     expect(Math.abs(s.ringX - s.ghostX)).toBeLessThan(KEEPER_RING_GHOST_FAR)
-    // The ghost ends: 40 f later the ring locks without a ghost (no sooner than 100 f of following).
+    // It stays: on the 140th frame of following the ring locks without it.
     let lockedAt = -1
     for (let f = 120; f < 400 && lockedAt < 0; f += 1) {
-      stepKeeper(s, near.px, near.py, near.pw, near.ph, [])
+      stepKeeper(s, near.px, near.py, near.pw, near.ph, GHOST_192)
       if (s.phase === 'ring-stay') lockedAt = f
     }
-    expect(lockedAt - 120).toBe(40)
+    expect(KEEPER_FOLLOW_GHOST_F).toBe(140)
+    expect(lockedAt).toBe(KEEPER_FOLLOW_GHOST_F - 1)
+    expect(s.ringLockedOnGhost).toBe(false)
 
-    // Too old: a ghost with 150 f left is never locked on, however far it is.
+    // Too old: a ghost with 90 f left is never locked on, however far it is. It ends: the lock waits 40 f.
     const t = createKeeperState()
     startKeeperRound2(t)
-    let life = 150
+    let life = 90
     let endAt = -1
     let lockAt = -1
     for (let f = 0; f < 400 && lockAt < 0; f += 1) {
@@ -344,13 +348,15 @@ describe('rule 5: hints where he looks', () => {
     for (let f = 0; f < 300; f += 1) {
       stepKeeper(g, PIP_MID.px, PIP_MID.py, PIP_MID.pw, PIP_MID.ph, GHOST_192)
       if (g.phase === 'hammer-up' || g.phase === 'hammer-down') {
-        expect(keeperCageHoldHint(g)).toBe(true)
+        // To the last frame a hold can still be begun on: the ghost has to outlive it.
+        const hold = keeperCageHoldHint(g)
+        expect(hold).toBe(g.ghostLife > WARP_HOLD_F)
         expect(keeperCagePicture(g)).toBe(false)
-        holdFrames += 1
+        if (hold) holdFrames += 1
       }
       if (g.phase === 'burst') break
     }
-    expect(holdFrames).toBeGreaterThan(0)
+    expect(holdFrames).toBe(ECHO_LIFE_F - KEEPER_GHOST_MIN_AGE_F - KEEPER_RING_STAY_F - KEEPER_CAGE_RISE_F - WARP_HOLD_F)
 
     // A ghost inside the cage helps nobody: the picture, not HOLD C, and the blow on Pip is not free-stuck.
     const i = createKeeperState()

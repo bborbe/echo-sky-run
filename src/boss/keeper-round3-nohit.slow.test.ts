@@ -43,6 +43,8 @@ describe('round 3 without a warp and without the dial: no hit on the dome', () =
     let hitsWithoutWarp = 0
     let hitsWithoutDial = 0
     let hits = 0
+    let airborne = 0
+    let steps = 0
     for (let k = 0; k < 20000; k++) {
       const tier = rnd() < 0.5 ? 'small' : 'super'
       const { sim, field } = fresh(24 + rnd() * 320, tier)
@@ -57,7 +59,9 @@ describe('round 3 without a warp and without the dial: no hit on the dome', () =
       for (let i = 0; i < 900; i++) {
         if (i % 5 === 0) {
           const d = rnd()
-          input = { left: d < 0.35, right: d > 0.45, jump: rnd() < 0.55, jumpPressed: false, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
+          // The key goes down: that frame is the press, and only a press starts a jump.
+          const jump = rnd() < 0.55
+          input = { left: d < 0.35, right: d > 0.45, jump, jumpPressed: jump && !input.jump, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
         }
         let echoPressed = false
         if (allowWarp && holdLeft > 0) {
@@ -72,6 +76,8 @@ describe('round 3 without a warp and without the dial: no hit on the dome', () =
         const hitsBefore = field.state.hitsLanded
         stepSim(sim, { ...input, echoPressed, echoHeldF: heldF })
         input = { ...input, jumpPressed: false }
+        steps += 1
+        if (!sim.player.grounded) airborne += 1
         if (sim.warpFired && !sim.warpRefused) lastWarp = sim.frames
         if (field.state.dialRings > prevRings) {
           lastRing = sim.frames
@@ -89,8 +95,9 @@ describe('round 3 without a warp and without the dial: no hit on the dome', () =
     }
     console.log(
       `round 3 random keys: 10000 runs with no warp (hits ${noWarpHits}); 20000 runs: ${hits} hits, ` +
-        `${hitsWithWarp} after a warp since the last hit, ${hitsWithoutWarp} without one, ${hitsWithoutDial} without the dial rung since the last hit`,
+        `${hitsWithWarp} after a warp since the last hit, ${hitsWithoutWarp} without one, ${hitsWithoutDial} without the dial rung since the last hit; in the air ${Math.round((100 * airborne) / steps)}% of the time`,
     )
+    expect(airborne / steps).toBeGreaterThan(0.5)
     expect(noWarpHits).toBe(0)
     expect(hitsWithoutWarp).toBe(0)
     expect(hitsWithoutDial).toBe(0)

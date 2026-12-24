@@ -851,7 +851,6 @@ function advance(input: SimInput): void {
   // A landed Baron hit: its clang, and the juice the facts below carry. FISTS raises its own bright
   // hit cue through the sound watcher, so the Baron's is skipped for a boss that owns its hit sound.
   const bossAfter = sim.boss === null ? null : sim.boss.status()
-  warpFx.cageHint = bossAfter?.cageHint === true
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
   if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
@@ -917,9 +916,7 @@ function advance(input: SimInput): void {
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
-    // JUMP THEN C only while C can leave a ghost: the ring follows with none out and the air charge is
-    // there to leave one (after a warp he must land first).
-    ghostHint: bossAfter?.ghostHint === true && sim.field.airCharges > 0,
+    ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an

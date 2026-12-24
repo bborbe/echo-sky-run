@@ -100,7 +100,9 @@ describe('after the first hit, a second hit costs a warp', () => {
       for (let i = 0; i < 320 && field.state.hitsLanded < 2; i++) {
         if (i % 5 === 0) {
           const d = rnd()
-          input = { left: d < 0.35, right: d > 0.45, jump: rnd() < 0.55, jumpPressed: false, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
+          // The key goes down: that frame is the press, and only a press starts a jump.
+          const jump = rnd() < 0.55
+          input = { left: d < 0.35, right: d > 0.45, jump, jumpPressed: jump && !input.jump, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
         }
         let echoPressed = false
         if (allowWarp && holdLeft > 0) {

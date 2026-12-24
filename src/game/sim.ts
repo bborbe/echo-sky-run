@@ -350,6 +350,16 @@ export interface BossHook {
    * Optional, so every boss without it keeps the plain hit.
    */
   freeHit?(px: number, py: number, pw: number, ph: number): boolean
+  /**
+   * Told at the end of each step what the Echo key can do now: `warpReady`, true with no Echo out or when a
+   * warp to it would be accepted, and `chargeReady`, true while the air charge can leave an Echo.
+   */
+  echoKey?(warpReady: boolean, chargeReady: boolean): void
+  /**
+   * The HOLD C label in a cage the boss has shut around Pip: true when a hold begun now warps him out of it,
+   * false when it does not, null while he is in none (then the warp's own first hint decides).
+   */
+  cageHint?(): boolean | null
 }
 
 /** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
@@ -510,10 +520,8 @@ export interface BossStatus {
   readonly claps?: number
   /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
   readonly knocks?: number
-  /** KEEPER: round 2's ring follows with no ghost out: the bubble shows the ghost sign and JUMP THEN C. */
+  /** KEEPER: round 2's ring follows with no ghost out and C can leave one: the bubble shows the ghost sign and JUMP THEN C. */
   readonly ghostHint?: boolean
-  /** KEEPER: round 2's cage stands around Pip with a ghost outside it: show the HOLD C label. */
-  readonly cageHint?: boolean
   /** KEEPER: round 3's dial, shutter and wire, for the drawing. Absent on every other boss. */
   readonly keeperClock?: KeeperClockView
   /** KEEPER: how he looks this frame, for the drawing. Absent on every other boss. */
@@ -2322,6 +2330,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
   const deckRefills = sim.cargoRiding >= 0 && sim.field.echoes.length < DECK_ECHOES
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || deckRefills)
+  sim.boss?.echoKey?.(sim.field.echoes.length === 0 || warpReady(sim), sim.field.airCharges > 0)
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
   // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).

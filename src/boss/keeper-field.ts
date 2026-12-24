@@ -20,6 +20,7 @@ import {
   keeperDomeLit,
   keeperGhostHint,
   keeperCageHoldHint,
+  keeperPipCaged,
   keeperCagePicture,
   keeperFreeBlow,
   keeperImpatient,
@@ -291,7 +292,8 @@ const EPS = 1e-9
 /**
  * A ghost inside the cage or under a rising wall helps nobody, and neither Pip nor the ghost is ever
  * inside a wall. A rising cage wall pushes a ghost it overlaps into the cage, as it pushes Pip; a
- * ghost left overlapping a standing wall is pushed out of it to the side its middle is on.
+ * ghost left overlapping a standing wall is pushed out of it to the side its middle is on, or into the
+ * cage when there is no room for it between the wall and the rock.
  */
 function pushGhostsOutOfCage(state: KeeperState, echoes: readonly BossEcho[]): void {
   if (state.round !== 2 || !state.cageOn || state.cageH <= 0 || state.phase === 'interlude' || state.phase === 'stuck') return
@@ -305,11 +307,11 @@ function pushGhostsOutOfCage(state: KeeperState, echoes: readonly BossEcho[]): v
     const wasTracked = state.ghostX >= 0 && Math.abs(e.x + e.w / 2 - state.ghostX) < 0.01 && Math.abs(e.y - state.ghostY) < 0.01
     let moved = false
     if (e.x + e.w > lx + EPS && e.x < lx + KEEPER_WALL_W - EPS) {
-      const inside = rising || e.x + e.w / 2 >= lx + KEEPER_WALL_W / 2
+      const inside = rising || e.x + e.w / 2 >= lx + KEEPER_WALL_W / 2 || lx - e.w < KEEPER_ROOM_LEFT
       ;(e as { x: number }).x = inside ? lx + KEEPER_WALL_W : lx - e.w
       moved = true
     } else if (e.x + e.w > rx + EPS && e.x < rx + KEEPER_WALL_W - EPS) {
-      const inside = rising || e.x + e.w / 2 <= rx + KEEPER_WALL_W / 2
+      const inside = rising || e.x + e.w / 2 <= rx + KEEPER_WALL_W / 2 || rx + KEEPER_WALL_W + e.w > KEEPER_ROOM_RIGHT
       ;(e as { x: number }).x = inside ? rx - e.w : rx + KEEPER_WALL_W
       moved = true
     }
@@ -699,8 +701,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       clonks: state.clonks,
       knocks: state.knocks,
       lastBump: state.lastBump,
-      ghostHint: keeperGhostHint(state),
-      cageHint: keeperCageHoldHint(state),
+      ghostHint: keeperGhostHint(state) && state.chargeReady,
       ownHitSound: true,
       bossX: state.bodyX,
       rings: state.ringsStarted,
@@ -762,6 +763,13 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       // The fight advances in the wall phase; nothing is left for the end of the step.
+    },
+    echoKey(warpReady: boolean, chargeReady: boolean): void {
+      state.warpRefused = !warpReady
+      state.chargeReady = chargeReady
+    },
+    cageHint(): boolean | null {
+      return keeperPipCaged(state) ? keeperCageHoldHint(state) : null
     },
     hits(px: number, py: number, pw: number, ph: number): boolean {
       prevFeetY = lastFeetY
