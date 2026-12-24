@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the picture no longer stops at the first key press after loading. The audio context, whose first creation on a page took a few hundred ms, is now created right after the first picture is on screen and stays silent and locked until the first key, click or tap only resumes it; sounds and music before that input behave as before
+
 ## v0.46.0
 
 - feat: World 5's look, Crown of Hours, in the unlisted room `?level=test-crown`: an evening sky with a standing sun in half a dial, five palace fronts, dark blue lacquer ground inlaid with gold under an ivory ledge, pits that sink into dusk, a sunlit hall, and an Echo who wears a rim of night, so that he is found at once before the light sky, also while he fades. Gate, hatch, switch, checkpoint and goal have pictures of their own there. The ghost lamp, the Royal Beetle, the Royal Chaser and the pendulum play in it as pictures until their rules are there. Its hatch is solid over its whole 48 px, takes its open state door by door, and is told from upright gates by the open air above its doors; the strip's end lamps have no dark outline; with reduced motion the shown lamps rest and the rolling Chaser stands without dust. No level uses the look yet, and no other world changes.
@@ -17,8 +21,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: level 4-4, Eye of the Storm, behind 4-3 in the level list: the accepted room `?level=test-4-4` as a shipped level with the same map, forces and clocks, its own medal times (author 2949, gold 3932, silver 4915, bronze 5898 frames), careful, fast and all-coins routes, golden replay and three Relic Coins, in the Tempest Works look with "Thunder Shift". While he rides the flood, lightning lights the whole works: scenery only, it hurts nobody and stays calm under reduced motion. The level opens on a save that finished or skipped 4-3, and no older level held the id 4-4. The arrow on 4-2's fan-pit board now turns in step with the fan (the board's showing is the fan's own 240-frame cycle, with no arrow while the fan is still); `medal-times.test.ts` lists 4-1 to 4-4; `spec/world-4-forces.md` says seven forces, as its table has.
 
 - fix: a shell Pip has just thrown or kicked cannot hurt him until it has once been clear of him sideways, whatever the height, so throwing it while running left, falling, or tapping the run key at full sprint no longer kills him 19 frames later; once it is clear sideways it hurts as before, also coming back off a wall
-
-- fix: the picture no longer stops at the first key press after loading. The audio context, whose first creation on a page took a few hundred ms, is now created right after the first picture is on screen and stays silent and locked until the first key, click or tap only resumes it; sounds and music before that input behave as before
 
 ## v0.45.0
 
