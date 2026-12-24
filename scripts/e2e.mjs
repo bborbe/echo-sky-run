@@ -5,7 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
-//   E2E_PART  run one of the four parts only: 1, 2, 3 or 4 (default: all of them)
+//   E2E_PART  run one of the five parts only: 1, 2, 3, 4 or 5 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -37,7 +37,7 @@ const BEST_1_3 = timesKey('1-3')
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
 // picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
 // it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
-const PARTS = 4
+const PARTS = 5
 const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
 if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
@@ -268,6 +268,10 @@ const openFrozen = async (query) => {
 
 // The seam rule on a level that ships: taller than the screen, so screen row = world row - cameraY,
 // and drawn with the meadow kit. That kit rounds each outer corner of the ground by exactly three
+const openAudioPage = async (query = '') => {
+  await page.goto(`${URL}?audiolog=1${query}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+}
 // pixels (`drawSolidCell` in src/render/art/meadow.ts); those are the only ones let through here, and
 // only where both sides of the corner are open. Every other pixel of a solid tile must be opaque.
 const flightSeams = async (query) => {
@@ -356,6 +360,7 @@ const runFlicker = async (query, row, fromCol, toCol) => {
 try {
   // The parts are not indented, so that a branch which adds a check still merges cleanly.
   if (inPart(1)) {
+  // Part 1: the tile view and its menus (title, live preview, hero crops, level selection, mouse, six rows) and the 1-1 run with its results and share checks.
   const response = await page.goto(URL, { waitUntil: 'load' })
   check(response?.status() === 200, 'page returns 200', `status=${response?.status()}`)
 
@@ -2151,6 +2156,10 @@ try {
     JSON.stringify(atTitle),
   )
 
+  }
+
+  if (inPart(2)) {
+  // Part 2: the results medal, CONTINUE, the unlock, the canvas, debug overlay, pause menu, controller, fullscreen, death respawns, feel budgets, debug spawn and style C; then the level selection over every preview and level 5-1's own route.
   // ---- the results screen: the medal and the per-section time lost -------------------------
   // Two clears, one on each side of a threshold, driven through the same seam the level run above
   // used. A fresh save isolates the deltas: the first clear writes the section bests and the second
@@ -3645,9 +3654,136 @@ try {
     JSON.stringify(squash),
   )
 
+  // ---- the level selection over every preview --------------------------------------------------
+  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
+  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
+  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
+  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
+  const previewClear = async (query, width, height) => {
+    const clearPage = await browser.newPage({ viewport: { width, height } })
+    await clearPage.addInitScript(() => {
+      window.__now = 1000
+      window.__q = []
+      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
+      window.cancelAnimationFrame = () => {}
+      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
+      window.__drive = (n) => {
+        for (let i = 0; i < n; i++) {
+          window.__now += 1000 / 60
+          const q = window.__q
+          window.__q = []
+          for (const cb of q) cb(window.__now)
+        }
+      }
+    })
+    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
+    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
+    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+    const results = []
+    const checkedLevels = new Set()
+    for (let i = 0; i < count; i++) {
+      if (i > 0) await clearPage.keyboard.press('ArrowRight')
+      await clearPage.evaluate(() => window.__drive(2))
+      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
+      if (level !== null && checkedLevels.has(level)) continue
+      if (level !== null) checkedLevels.add(level)
+      results.push(
+        await clearPage.evaluate((n) => {
+          const api = window.__echoSkyRun
+          const item = api.menu().items[api.menu().index]
+          let overlaps = 0
+          let missing = 0
+          let out = 0
+          let played = 0
+          let minGap = Infinity
+          let hidden = 0
+          let stopped = 0
+          let frozen = 0
+          let jump = 0
+          let before = null
+          for (let f = 0; f < n; f++) {
+            if (f === 300) {
+              before = api.previewPipBox()
+              const sc = api.tileScroll()
+              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
+              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
+              const deltaY = ((target - sc.offset) * innerHeight) / 224
+              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+            }
+            window.__drive(1)
+            const box = api.overlayBox()
+            const pip = api.previewPipBox()
+            const run = api.previewRun()
+            if (run.frames > 0) played++
+            if (!box || !pip) {
+              missing++
+              continue
+            }
+            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
+            if (pip.y < 0 || pip.y + pip.h > 224) out++
+            minGap = Math.min(minGap, pip.y - (box.y + box.h))
+            if (f === 300 && !api.tileScroll().selectedVisible) {
+              hidden++
+              if (run.activeRuns === 0) stopped++
+              if (before && pip) {
+                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
+                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
+              }
+            }
+          }
+          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
+        }, 305),
+      )
+    }
+    await clearPage.close()
+    return results
+  }
+  const clearAll = async (query, width, height, hiddenExpected) => {
+    const rows = await previewClear(query, width, height)
+    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
+    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
+    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
+    check(
+      rows.length === SHIPPED_TILES.length &&
+        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
+        hidden === hiddenExpected &&
+        stopped === hiddenExpected &&
+        frozen === hiddenExpected,
+      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
+      JSON.stringify({ hidden, stopped, frozen, rows }),
+    )
+  }
+  await clearAll('', 960, 540, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
+  await clearAll('', 1024, 768, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
+  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
+  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
+  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const borrowed = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
+  await page.waitForTimeout(200)
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+  )
   }
 
-  if (inPart(2)) {
+  if (inPart(3)) {
+  // Part 3: the sound checks, the overworld map and the per-level routes (4-1..4-4, 1-2, 2-1..3-4).
   // ---- sound (spec § 9 Sound, goal SC3) ------------------------------------------------------
   // Every page below loads with ?audiolog=1. The traces are pooled across pages: the union must hold
   // all 17 events 1-1 can raise, each started on the effects bus (played: true) with its own recipe.
@@ -3664,10 +3800,6 @@ try {
   const keepTrace = async () => {
     const a = await audioState()
     if (a.log) trace.push(...a.log)
-  }
-  const openAudioPage = async (query = '') => {
-    await page.goto(`${URL}?audiolog=1${query}`, { waitUntil: 'load' })
-    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   }
   /** Poll a bus level in the page for up to `ms`; returns the max, or the min when `want` is 'min'. */
   const busLevel = (bus, ms, want = 'max') =>
@@ -4593,6 +4725,10 @@ try {
   })
   check(run34.won && run34.echoesPlaced === 3, 'level 3-4 is cleared on three Echoes', JSON.stringify(run34))
 
+  }
+
+  if (inPart(4)) {
+  // Part 4: the Echo refusal cue and the real C-key checks, the windmill ride, 1-3, 1-S, 1-4's pictures, the 1-4 CONTINUE, 1-B, the Baron, the Stormwright, 3-B, the windmill gym, the music tracks and level 5-2's own route.
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
   // (the Echo box sits inside the floor tile), so the cue must read as a refusal and name the fix.
@@ -4977,9 +5113,6 @@ try {
     JSON.stringify(squareRun),
   )
 
-  }
-
-  if (inPart(3)) {
   // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
   // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
   // bridges. The driver holds the sprint and offers the sprint placements in order, exactly as
@@ -5238,6 +5371,296 @@ try {
     JSON.stringify(oxAdvance.after),
   )
 
+  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
+  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
+  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
+  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
+  // then does the results screen come. The run's real save write must hold a best time for 3-B and
+  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
+  // so the checks below can only pass if the win itself wrote them.
+  const TO_KEEPER = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
+    baronDefeated: true,
+  }
+  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
+  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const keeperWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    const entranceBefore = game.boss()?.entrance === true
+    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    game.skipEntrance()
+    const won = game.winKeeper()
+    return {
+      won,
+      entranceBefore,
+      level: game.boss()?.endingKind,
+      seed41: seed?.unlockedLevels?.includes('4-1') === true,
+      seedBest: seed?.bestTimes?.['3-B'] ?? null,
+    }
+  })
+  check(
+    keeperWin.won === true && keeperWin.entranceBefore === true,
+    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
+    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
+  )
+  const keeperResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
+    .then(() => true, () => false)
+  const keeperScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    keeperResults && keeperScreen.screen === 'results',
+    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
+    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
+  )
+  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
+      keeperSave.unlockedLevels?.includes('4-1') === true &&
+      keeperWin.seed41 === false &&
+      keeperWin.seedBest === null,
+    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
+    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
+  )
+  const afterKeeperReload = await openLevels(null)
+  check(
+    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
+    'level 3-B: 4-1 is still open after a reload',
+    JSON.stringify({ open: afterKeeperReload }),
+  )
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
+  // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
+  // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
+  // operator plays, so a build-only fault cannot hide behind a green vitest run. Every seam case
+  // loads `?freeze=1`, so the frame loop cannot advance the simulation before the check's first
+  // step, and drives `step()` — the same fixed step the loop uses.
+  const GYM = new globalThis.URL('?level=test-windmill-gym&freeze=1', URL).toString()
+  const GYM_SHOT = '/tmp/echo-sky-run-windmill-gym.png'
+
+  const gymLoad = async (query) => {
+    await page.goto(`${GYM}${query}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  }
+  const gymRun = (steps, input = {}) =>
+    page.evaluate(
+      ({ steps, input }) => {
+        const api = window.__echoSkyRun
+        const pip = () => api.elements().find((e) => e.name === 'pip')
+        let minFeet = Infinity
+        let maxFeet = -Infinity
+        let maxRight = -Infinity
+        let seated = false
+        let through = false
+        const trace = []
+        for (let i = 0; i < steps; i++) {
+          const s = api.step(input)
+          const p = pip()
+          const feet = p.y + p.h
+          minFeet = Math.min(minFeet, feet)
+          maxFeet = Math.max(maxFeet, feet)
+          maxRight = Math.max(maxRight, p.x + p.w)
+          const echo = api.elements().find((e) => e.name === 'echo-platform')
+          if (echo) {
+            const over = p.x + p.w > echo.x + 0.5 && p.x < echo.x + echo.w - 0.5
+            if (over) {
+              if (feet > echo.y + 0.5) through = true
+              if (Math.abs(feet - echo.y) <= 0.5) seated = true
+            }
+          }
+          trace.push([s.x, s.y])
+        }
+        const s = api.state()
+        return {
+          minFeet, maxFeet, maxRight, seated, through, trace,
+          deaths: s.deaths, power: s.power, invuln: s.invuln, x: s.x, y: s.y, frames: s.frames,
+        }
+      },
+      { steps, input },
+    )
+
+  await gymLoad('&debug=1')
+  const gymBoot = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    level: window.__echoSkyRun.debug().fields.level,
+    visible: window.__echoSkyRun.debug().visible,
+  }))
+  check(
+    gymBoot.screen === 'level' && gymBoot.level === 'test-windmill-gym' && gymBoot.visible,
+    'the windmill gym loads from ?level=test-windmill-gym and the overlay names it',
+    JSON.stringify(gymBoot),
+  )
+
+  // The Echo gym — `src/game/test-echo-gym.test.ts` pins the physics, and this proves the same room
+  // at the URL the operator plays, so a build-only fault cannot hide behind a green vitest run. This
+  // is SC1's observable: the room loads and the overlay names it.
+  await page.goto(new globalThis.URL('?level=test-echo-gym&freeze=1&debug=1', URL).toString(), { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const echoGymBoot = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    level: window.__echoSkyRun.debug().fields.level,
+    visible: window.__echoSkyRun.debug().visible,
+  }))
+  check(
+    echoGymBoot.screen === 'level' && echoGymBoot.level === 'test-echo-gym' && echoGymBoot.visible,
+    'the Echo gym loads from ?level=test-echo-gym and the overlay names it',
+    JSON.stringify(echoGymBoot),
+  )
+
+  // Real keys: the shipped input path reaches the room. Loaded unfrozen, since a frozen page never
+  // runs the frame loop the keys feed.
+  await page.goto(new globalThis.URL('?level=test-windmill-gym', URL).toString(), { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const gymKeyX = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.keyboard.down('ArrowRight')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('ArrowRight')
+  const gymKeyX2 = await page.evaluate(() => window.__echoSkyRun.state().x)
+  check(gymKeyX2 > gymKeyX + 2, 'real ArrowRight keys move Pip in the gym', `x ${gymKeyX.toFixed(1)} -> ${gymKeyX2.toFixed(1)}`)
+
+  // 1 — ride a tread up and over the crest (station 1, tread 2 at frame 0).
+  await gymLoad('&x=34&y=74')
+  const gymUp = await gymRun(300)
+  check(
+    gymUp.minFeet <= 24.5 && gymUp.maxFeet >= 151.5 && gymUp.deaths === 0,
+    'a tread carries Pip up to the crest, around the arc and back down, with no death',
+    JSON.stringify({ minFeet: gymUp.minFeet, maxFeet: gymUp.maxFeet, deaths: gymUp.deaths }),
+  )
+  await page.screenshot({ path: GYM_SHOT })
+
+  // 3 — ride down onto the wall top (station 2, the 1-3 mill wall).
+  await gymLoad('&x=258&y=74')
+  const gymDown = await gymRun(300)
+  check(
+    Math.abs(gymDown.y + 14 - 32) <= 0.5 && gymDown.deaths === 0,
+    'the descending tread sets him on the wall top, not through it',
+    JSON.stringify({ feet: gymDown.y + 14, deaths: gymDown.deaths }),
+  )
+
+  // 4 — step off at the bottom onto the walkway (station 1).
+  await gymLoad('&x=34&y=74')
+  const gymBottom = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const pip = () => api.elements().find((e) => e.name === 'pip')
+    for (let i = 0; i < 225; i++) api.step({})
+    const atBottom = pip().y + pip().h
+    for (let i = 0; i < 40; i++) api.step({ right: true })
+    const p = pip()
+    return { atBottom, feet: p.y + p.h, grounded: api.state().grounded, deaths: api.state().deaths }
+  })
+  check(
+    Math.abs(gymBottom.atBottom - 152) <= 0.5 &&
+      Math.abs(gymBottom.feet - 160) <= 0.5 &&
+      gymBottom.grounded &&
+      gymBottom.deaths === 0,
+    'walking off the low tread lands him on the walkway floor',
+    JSON.stringify(gymBottom),
+  )
+
+  // 5 — stand on the hub: it is scenery, so he falls through to the walkway.
+  await gymLoad('&x=98&y=66')
+  const gymHub = await gymRun(60)
+  check(
+    Math.abs(gymHub.y + 14 - 160) <= 0.5,
+    'the hub is scenery: a player standing on it falls through to the floor',
+    JSON.stringify({ feet: gymHub.y + 14 }),
+  )
+
+  // 6 — a tread carries Pip into the crest wall (station 3).
+  await gymLoad('&x=514&y=74')
+  const gymWall = await gymRun(300)
+  check(
+    gymWall.maxRight <= 592.5 && gymWall.deaths === 0,
+    'the crest wall stops him and he never enters it',
+    JSON.stringify({ maxRight: gymWall.maxRight, deaths: gymWall.deaths }),
+  )
+
+  // 7 — an Echo on a tread: the descending tread seats him on it, never through it.
+  await gymLoad('&x=770&y=74&echo=888,88')
+  const gymEcho = await gymRun(300)
+  check(
+    gymEcho.seated && !gymEcho.through && gymEcho.deaths === 0,
+    'the descending tread sets the rider on the Echo top, never through its one-way top',
+    JSON.stringify({ seated: gymEcho.seated, through: gymEcho.through, deaths: gymEcho.deaths }),
+  )
+
+  // 8 — the blade path: a full revolution takes no hit (the wheel is a lift since 2ae085d).
+  await gymLoad('&x=98&y=146')
+  const gymBlade = await gymRun(300)
+  check(
+    gymBlade.deaths === 0 && gymBlade.power === 'small' && gymBlade.invuln === 0,
+    'standing in the blade path for a full cycle takes no hit',
+    JSON.stringify({ deaths: gymBlade.deaths, power: gymBlade.power, invuln: gymBlade.invuln }),
+  )
+
+  // 9 — the 300-frame cycle is deterministic across a repeat run.
+  await gymLoad('&x=34&y=74')
+  const gymCycleA = await gymRun(300)
+  await gymLoad('&x=34&y=74')
+  const gymCycleB = await gymRun(300)
+  check(
+    JSON.stringify(gymCycleA.trace) === JSON.stringify(gymCycleB.trace),
+    'the 300-frame cycle repeats exactly',
+    `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
+  )
+  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
+  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
+  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
+    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
+    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
+    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
+    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await heard.keyboard.press('ArrowUp')
+    const runs = await heard
+      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
+    check(
+      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
+      `${level} plays ${track} and no other track`,
+      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
+    )
+    await heard.close()
+  }
+  // ---- level 5-2 on its own route -------------------------------------------------------------
+  // World 5's second level: one ghost per lamp room, the crossing on the containers, the lift under the Chaser, and the
+  // ride and the throw on the island.
+  await page.goto(`${URL}?level=5-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const minute = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
+  await page.waitForTimeout(200)
+  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
+    '5-2 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
+  )
+  }
+
+  if (inPart(5)) {
+  // Part 5: the ox ending and 4-B results, the Ferrier, the Baron's World 2 opening, the decoy rehearsal, the death recorder, the latching Echo door, the per-section review artifacts (needs the full build: artifacts/sections) and the world 3 warp.
   // ---- beating the ox plays his ending, then the results with WORLD 4 COMPLETE ------------------
   // The fight is won through the real step with the scripted player; his ending plays, a key skips
   // it, and the finish lands on the results panel with the world-clear block and 4-B's time saved.
@@ -5447,74 +5870,6 @@ try {
   check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
   const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
   check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
-  // The checks after this one go on with the save they had.
-  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
-
-  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
-  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
-  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
-  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
-  // then does the results screen come. The run's real save write must hold a best time for 3-B and
-  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
-  // so the checks below can only pass if the win itself wrote them.
-  const TO_KEEPER = {
-    version: 5,
-    bestSeconds: null,
-    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
-    baronDefeated: true,
-  }
-  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
-  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const keeperWin = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    const entranceBefore = game.boss()?.entrance === true
-    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
-    game.skipEntrance()
-    const won = game.winKeeper()
-    return {
-      won,
-      entranceBefore,
-      level: game.boss()?.endingKind,
-      seed41: seed?.unlockedLevels?.includes('4-1') === true,
-      seedBest: seed?.bestTimes?.['3-B'] ?? null,
-    }
-  })
-  check(
-    keeperWin.won === true && keeperWin.entranceBefore === true,
-    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
-    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
-  )
-  const keeperResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
-    .then(() => true, () => false)
-  const keeperScreen = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    menu: window.__echoSkyRun.menu(),
-    lines: window.__echoSkyRun.overlayLines(),
-  }))
-  check(
-    keeperResults && keeperScreen.screen === 'results',
-    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
-    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
-  )
-  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
-  check(
-    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
-      keeperSave.unlockedLevels?.includes('4-1') === true &&
-      keeperWin.seed41 === false &&
-      keeperWin.seedBest === null,
-    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
-    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
-  )
-  const afterKeeperReload = await openLevels(null)
-  check(
-    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
-    'level 3-B: 4-1 is still open after a reload',
-    JSON.stringify({ open: afterKeeperReload }),
-  )
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
@@ -5753,181 +6108,6 @@ try {
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
-
-  // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
-  // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
-  // operator plays, so a build-only fault cannot hide behind a green vitest run. Every seam case
-  // loads `?freeze=1`, so the frame loop cannot advance the simulation before the check's first
-  // step, and drives `step()` — the same fixed step the loop uses.
-  const GYM = new globalThis.URL('?level=test-windmill-gym&freeze=1', URL).toString()
-  const GYM_SHOT = '/tmp/echo-sky-run-windmill-gym.png'
-
-  const gymLoad = async (query) => {
-    await page.goto(`${GYM}${query}`, { waitUntil: 'load' })
-    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  }
-  const gymRun = (steps, input = {}) =>
-    page.evaluate(
-      ({ steps, input }) => {
-        const api = window.__echoSkyRun
-        const pip = () => api.elements().find((e) => e.name === 'pip')
-        let minFeet = Infinity
-        let maxFeet = -Infinity
-        let maxRight = -Infinity
-        let seated = false
-        let through = false
-        const trace = []
-        for (let i = 0; i < steps; i++) {
-          const s = api.step(input)
-          const p = pip()
-          const feet = p.y + p.h
-          minFeet = Math.min(minFeet, feet)
-          maxFeet = Math.max(maxFeet, feet)
-          maxRight = Math.max(maxRight, p.x + p.w)
-          const echo = api.elements().find((e) => e.name === 'echo-platform')
-          if (echo) {
-            const over = p.x + p.w > echo.x + 0.5 && p.x < echo.x + echo.w - 0.5
-            if (over) {
-              if (feet > echo.y + 0.5) through = true
-              if (Math.abs(feet - echo.y) <= 0.5) seated = true
-            }
-          }
-          trace.push([s.x, s.y])
-        }
-        const s = api.state()
-        return {
-          minFeet, maxFeet, maxRight, seated, through, trace,
-          deaths: s.deaths, power: s.power, invuln: s.invuln, x: s.x, y: s.y, frames: s.frames,
-        }
-      },
-      { steps, input },
-    )
-
-  await gymLoad('&debug=1')
-  const gymBoot = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    level: window.__echoSkyRun.debug().fields.level,
-    visible: window.__echoSkyRun.debug().visible,
-  }))
-  check(
-    gymBoot.screen === 'level' && gymBoot.level === 'test-windmill-gym' && gymBoot.visible,
-    'the windmill gym loads from ?level=test-windmill-gym and the overlay names it',
-    JSON.stringify(gymBoot),
-  )
-
-  // The Echo gym — `src/game/test-echo-gym.test.ts` pins the physics, and this proves the same room
-  // at the URL the operator plays, so a build-only fault cannot hide behind a green vitest run. This
-  // is SC1's observable: the room loads and the overlay names it.
-  await page.goto(new globalThis.URL('?level=test-echo-gym&freeze=1&debug=1', URL).toString(), { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const echoGymBoot = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    level: window.__echoSkyRun.debug().fields.level,
-    visible: window.__echoSkyRun.debug().visible,
-  }))
-  check(
-    echoGymBoot.screen === 'level' && echoGymBoot.level === 'test-echo-gym' && echoGymBoot.visible,
-    'the Echo gym loads from ?level=test-echo-gym and the overlay names it',
-    JSON.stringify(echoGymBoot),
-  )
-
-  // Real keys: the shipped input path reaches the room. Loaded unfrozen, since a frozen page never
-  // runs the frame loop the keys feed.
-  await page.goto(new globalThis.URL('?level=test-windmill-gym', URL).toString(), { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const gymKeyX = await page.evaluate(() => window.__echoSkyRun.state().x)
-  await page.keyboard.down('ArrowRight')
-  await page.waitForTimeout(400)
-  await page.keyboard.up('ArrowRight')
-  const gymKeyX2 = await page.evaluate(() => window.__echoSkyRun.state().x)
-  check(gymKeyX2 > gymKeyX + 2, 'real ArrowRight keys move Pip in the gym', `x ${gymKeyX.toFixed(1)} -> ${gymKeyX2.toFixed(1)}`)
-
-  // 1 — ride a tread up and over the crest (station 1, tread 2 at frame 0).
-  await gymLoad('&x=34&y=74')
-  const gymUp = await gymRun(300)
-  check(
-    gymUp.minFeet <= 24.5 && gymUp.maxFeet >= 151.5 && gymUp.deaths === 0,
-    'a tread carries Pip up to the crest, around the arc and back down, with no death',
-    JSON.stringify({ minFeet: gymUp.minFeet, maxFeet: gymUp.maxFeet, deaths: gymUp.deaths }),
-  )
-  await page.screenshot({ path: GYM_SHOT })
-
-  // 3 — ride down onto the wall top (station 2, the 1-3 mill wall).
-  await gymLoad('&x=258&y=74')
-  const gymDown = await gymRun(300)
-  check(
-    Math.abs(gymDown.y + 14 - 32) <= 0.5 && gymDown.deaths === 0,
-    'the descending tread sets him on the wall top, not through it',
-    JSON.stringify({ feet: gymDown.y + 14, deaths: gymDown.deaths }),
-  )
-
-  // 4 — step off at the bottom onto the walkway (station 1).
-  await gymLoad('&x=34&y=74')
-  const gymBottom = await page.evaluate(() => {
-    const api = window.__echoSkyRun
-    const pip = () => api.elements().find((e) => e.name === 'pip')
-    for (let i = 0; i < 225; i++) api.step({})
-    const atBottom = pip().y + pip().h
-    for (let i = 0; i < 40; i++) api.step({ right: true })
-    const p = pip()
-    return { atBottom, feet: p.y + p.h, grounded: api.state().grounded, deaths: api.state().deaths }
-  })
-  check(
-    Math.abs(gymBottom.atBottom - 152) <= 0.5 &&
-      Math.abs(gymBottom.feet - 160) <= 0.5 &&
-      gymBottom.grounded &&
-      gymBottom.deaths === 0,
-    'walking off the low tread lands him on the walkway floor',
-    JSON.stringify(gymBottom),
-  )
-
-  // 5 — stand on the hub: it is scenery, so he falls through to the walkway.
-  await gymLoad('&x=98&y=66')
-  const gymHub = await gymRun(60)
-  check(
-    Math.abs(gymHub.y + 14 - 160) <= 0.5,
-    'the hub is scenery: a player standing on it falls through to the floor',
-    JSON.stringify({ feet: gymHub.y + 14 }),
-  )
-
-  // 6 — a tread carries Pip into the crest wall (station 3).
-  await gymLoad('&x=514&y=74')
-  const gymWall = await gymRun(300)
-  check(
-    gymWall.maxRight <= 592.5 && gymWall.deaths === 0,
-    'the crest wall stops him and he never enters it',
-    JSON.stringify({ maxRight: gymWall.maxRight, deaths: gymWall.deaths }),
-  )
-
-  // 7 — an Echo on a tread: the descending tread seats him on it, never through it.
-  await gymLoad('&x=770&y=74&echo=888,88')
-  const gymEcho = await gymRun(300)
-  check(
-    gymEcho.seated && !gymEcho.through && gymEcho.deaths === 0,
-    'the descending tread sets the rider on the Echo top, never through its one-way top',
-    JSON.stringify({ seated: gymEcho.seated, through: gymEcho.through, deaths: gymEcho.deaths }),
-  )
-
-  // 8 — the blade path: a full revolution takes no hit (the wheel is a lift since 2ae085d).
-  await gymLoad('&x=98&y=146')
-  const gymBlade = await gymRun(300)
-  check(
-    gymBlade.deaths === 0 && gymBlade.power === 'small' && gymBlade.invuln === 0,
-    'standing in the blade path for a full cycle takes no hit',
-    JSON.stringify({ deaths: gymBlade.deaths, power: gymBlade.power, invuln: gymBlade.invuln }),
-  )
-
-  // 9 — the 300-frame cycle is deterministic across a repeat run.
-  await gymLoad('&x=34&y=74')
-  const gymCycleA = await gymRun(300)
-  await gymLoad('&x=34&y=74')
-  const gymCycleB = await gymRun(300)
-  check(
-    JSON.stringify(gymCycleA.trace) === JSON.stringify(gymCycleB.trace),
-    'the 300-frame cycle repeats exactly',
-    `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
-  )
-
   // ---- the latching Echo door, on the old 1-2 (spec § 5) -------------------------------------
   // No shipped level has a door that latches; 1-2's own gates are read during its clear above.
   // The corridor door follows the Echo's life: shut with nothing on the plate, open on the frame a
@@ -6352,187 +6532,6 @@ try {
 
   }
 
-  if (inPart(4)) {
-  // Part 4 is the short work that runs long: the preview checks below, the per-level music tracks (each a fresh
-  // page playing for a second of real time, about 3.5 minutes) and level 5-1's own route. The music tracks and
-  // 5-1's route were moved here from part 2, which ran past CI's 15-minute job limit; each opens its own page
-  // and starts from its own state, so nothing they need is left in part 2.
-  // ---- the level selection over every preview --------------------------------------------------
-  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
-  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
-  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
-  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
-  const previewClear = async (query, width, height) => {
-    const clearPage = await browser.newPage({ viewport: { width, height } })
-    await clearPage.addInitScript(() => {
-      window.__now = 1000
-      window.__q = []
-      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
-      window.cancelAnimationFrame = () => {}
-      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
-      window.__drive = (n) => {
-        for (let i = 0; i < n; i++) {
-          window.__now += 1000 / 60
-          const q = window.__q
-          window.__q = []
-          for (const cb of q) cb(window.__now)
-        }
-      }
-    })
-    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
-    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
-    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
-    const results = []
-    const checkedLevels = new Set()
-    for (let i = 0; i < count; i++) {
-      if (i > 0) await clearPage.keyboard.press('ArrowRight')
-      await clearPage.evaluate(() => window.__drive(2))
-      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
-      if (level !== null && checkedLevels.has(level)) continue
-      if (level !== null) checkedLevels.add(level)
-      results.push(
-        await clearPage.evaluate((n) => {
-          const api = window.__echoSkyRun
-          const item = api.menu().items[api.menu().index]
-          let overlaps = 0
-          let missing = 0
-          let out = 0
-          let played = 0
-          let minGap = Infinity
-          let hidden = 0
-          let stopped = 0
-          let frozen = 0
-          let jump = 0
-          let before = null
-          for (let f = 0; f < n; f++) {
-            if (f === 300) {
-              before = api.previewPipBox()
-              const sc = api.tileScroll()
-              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
-              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
-              const deltaY = ((target - sc.offset) * innerHeight) / 224
-              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
-            }
-            window.__drive(1)
-            const box = api.overlayBox()
-            const pip = api.previewPipBox()
-            const run = api.previewRun()
-            if (run.frames > 0) played++
-            if (!box || !pip) {
-              missing++
-              continue
-            }
-            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
-            if (pip.y < 0 || pip.y + pip.h > 224) out++
-            minGap = Math.min(minGap, pip.y - (box.y + box.h))
-            if (f === 300 && !api.tileScroll().selectedVisible) {
-              hidden++
-              if (run.activeRuns === 0) stopped++
-              if (before && pip) {
-                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
-                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
-              }
-            }
-          }
-          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
-        }, 305),
-      )
-    }
-    await clearPage.close()
-    return results
-  }
-  const clearAll = async (query, width, height, hiddenExpected) => {
-    const rows = await previewClear(query, width, height)
-    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
-    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
-    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
-    check(
-      rows.length === SHIPPED_TILES.length &&
-        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
-        hidden === hiddenExpected &&
-        stopped === hiddenExpected &&
-        frozen === hiddenExpected,
-      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
-      JSON.stringify({ hidden, stopped, frozen, rows }),
-    )
-  }
-  await clearAll('', 960, 540, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
-  await clearAll('', 1024, 768, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
-
-  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
-  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
-  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
-    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
-    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
-    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
-    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
-    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    await heard.keyboard.press('ArrowUp')
-    const runs = await heard
-      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
-      .then(() => true, () => false)
-    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
-    check(
-      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
-      `${level} plays ${track} and no other track`,
-      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
-    )
-    await heard.close()
-  }
-
-  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
-  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
-  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const borrowed = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.reset()
-    const inputs = game.routeInputs()
-    for (let i = 0; i < inputs.length; i++) {
-      const next = game.step(inputs[i])
-      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
-    }
-    return { won: false, timedOut: true, steps: inputs.length }
-  })
-  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
-  await page.waitForTimeout(200)
-  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
-  check(
-    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
-    '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
-    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
-  )
-
-  // ---- level 5-2 on its own route -------------------------------------------------------------
-  // World 5's second level: one ghost per lamp room, the crossing on the containers, the lift under the Chaser, and the
-  // ride and the throw on the island.
-  await page.goto(`${URL}?level=5-2`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const minute = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.reset()
-    const inputs = game.routeInputs()
-    for (let i = 0; i < inputs.length; i++) {
-      const next = game.step(inputs[i])
-      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
-    }
-    return { won: false, timedOut: true, steps: inputs.length }
-  })
-  check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
-  await page.waitForTimeout(200)
-  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
-  check(
-    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
-    '5-2 ends on its results with a first best time, and offers no level that is not built',
-    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
-  )
-
-  }
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {

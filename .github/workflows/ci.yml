@@ -40,14 +40,14 @@ jobs:
       - name: Build
         run: npm run build
 
-  # The browser check, in four parts side by side; scripts/e2e.mjs says which checks belong to which part.
+  # The browser check, in five parts side by side; scripts/e2e.mjs says which checks belong to which part.
   e2e-part:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,7 +63,15 @@ jobs:
       - name: Install the browser
         run: npx playwright install chromium
       - name: Build
-        run: npm run build
+        # Only part 5 reads the per-section review artifacts (`artifacts/sections`, written by `npm run fun`,
+        # about 4.5 minutes of the job); the other parts build the app alone, which keeps each part well inside
+        # its 15-minute limit.
+        run: |
+          if [ "${{ matrix.part }}" = "5" ]; then
+            npm run build
+          else
+            npx tsc && npx vite build
+          fi
       - name: Play level 1-1 in a real browser
         run: |
           npx vite preview --port 4187 --strictPort &
@@ -77,9 +85,9 @@ jobs:
             exit 1
           fi
           E2E_URL=http://localhost:4187/echo-sky-run/ SHOT_PATH=echo-sky-run-1-1.png E2E_PART=${{ matrix.part }} npm run e2e
-      # Part 1 is the one that takes it.
+      # Part 2 is the one that takes it (the canvas check that writes SHOT_PATH sits there).
       - name: Upload the screenshot
-        if: always() && matrix.part == 1
+        if: always() && matrix.part == 2
         uses: actions/upload-artifact@v4
         with:
           name: e2e-screenshot
