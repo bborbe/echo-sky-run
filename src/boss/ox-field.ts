@@ -70,6 +70,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   let feetNow = Number.NaN
   let feetBefore = Number.NaN
   const push = { vx: 0, vy: 0 }
+  /** Echoes already alive when the running round began: cast in the round before, never watched. */
+  const stale: BossEcho[] = []
   /** His entrance and his ending: only shown, never read by a rule. A copied fight is under way. */
   const show: OxShow = { entranceF: from === undefined ? 0 : -1, endingF: -1, wonX: 0, wonFeet: 0 }
   const winner = { x: 0, feet: 0, cheers: false }
@@ -99,18 +101,27 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       const roundBefore = state.round
       const framesBefore = state.frames
       advanceOx(state)
-      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore - 1)
+      if (state.round !== roundBefore) {
+        clock.offset = wrap(clock.offset - framesBefore - 1)
+        // A round starts: every Echo still alive was cast in the round before. He does not watch it —
+        // not looked at, not followed, never answered — until a new one is cast in this round.
+        stale.length = 0
+        for (let i = 0; i < echoes.length; i++) stale.push(echoes[i])
+      }
       // Round 3: the ox watches the newest Echo — his eyes and head follow it from the cast on, and
       // when it has risen into the fan wind he looks at it and hauls the lever. A haul turns the wind
       // through the same clock the rule and the picture read: the offset moves to the new frame.
+      // Only an Echo cast in the running round counts: a leftover from the round before is ignored.
       let alive = false
       let echoX = 0
       let echoY = 0
       if (echoes.length > 0) {
         const newest = echoes[echoes.length - 1]
-        alive = true
-        echoX = newest.x + newest.w / 2
-        echoY = newest.y
+        if (!stale.includes(newest)) {
+          alive = true
+          echoX = newest.x + newest.w / 2
+          echoY = newest.y
+        }
       }
       const before = state.frames
       if (oxWatch(state, alive, echoX, echoY)) clock.offset = wrap(clock.offset + state.frames - before)
@@ -120,6 +131,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       show.entranceF = -1
       clock.offset = wrap(clock.offset - state.frames)
       oxStartRound(state, round)
+      stale.length = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
@@ -170,6 +182,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       show.entranceF = -1
       clock.offset = wrap(clock.offset - state.frames)
       respawnOx(state)
+      stale.length = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },

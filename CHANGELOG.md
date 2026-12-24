@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: in round 3 the Stormwright watches only an Echo cast in the running round: an Echo left over from round 2 is not followed, not looked at and never answered, so he no longer hauls the lever for nobody
+
 - feat: the Stormwright's entrance: the hall lies dim and he sleeps over his lever, one eye opens, he sits up, pulls his hat straight and hauls the lever, and lamps, fans and wind come on. It takes 3.2 s under his name on a ribbon, any key ends it, it plays once per visit, and round 1 starts exactly as before.
 
 - feat: the updraft's arrows leave the Stormwright's face free: in front of it only the two outer lanes run on up to the fans' air.

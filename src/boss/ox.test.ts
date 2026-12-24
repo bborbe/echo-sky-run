@@ -1309,6 +1309,37 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
       expect(boss.fanClock?.offset).toBe(offset)
     }
   })
+
+  it('an Echo left over from round 2 is not looked at, not followed and never answered: only a cast in the running round counts', () => {
+    // A quick leap in round 2: the scripted player's last cast is still up in the wind when the
+    // pause runs out and round 3 begins.
+    const r = playOx({ x: 64, h: 14, clock: 0, air: 20, react: 18, round: 2 })
+    expect(r.won).toBe(true)
+    const sim = r.sim
+    const boss = oxField(sim)
+    const state = boss.state
+    expect(state.roundsWon).toBe(2)
+    for (let i = 0; i < OX_PAUSE_F + 2 && state.round !== 3; i++) stepSim(sim, IDLE)
+    expect(state.round).toBe(3)
+    const leftover = sim.field.echoes.at(-1)
+    expect(leftover).toBeDefined()
+    expect(leftover!.life).toBeGreaterThan(OX_LOOK_F)
+    expect(leftover!.y).toBeLessThanOrEqual(OX_RIDE_TOP_Y)
+    // The ox does not follow or look at it, and the wind runs on his own clock: no haul, offset unmoved.
+    const offset = boss.fanClock?.offset ?? 0
+    let frames = state.frames
+    for (let i = 0; i < 120 && leftover!.life > 0; i++) {
+      stepSim(sim, IDLE)
+      frames = (frames + 1) % OX_CYCLE_F
+      expect(state.frames, `frame ${i}`).toBe(frames)
+      expect(boss.status().ox?.wind, `frame ${i}`).toBe(oxWind(frames))
+      expect(boss.status().ox?.following, `frame ${i}`).toBe(false)
+      expect(boss.status().ox?.looking, `frame ${i}`).toBe(false)
+      expect(boss.status().ox?.pull, `frame ${i}`).toBe(-1)
+      expect(boss.fanClock?.offset).toBe(offset)
+    }
+    expect(state.answered).toBe(false)
+  })
 })
 
 describe('the ox acts by himself in every round', () => {
