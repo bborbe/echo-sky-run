@@ -408,6 +408,11 @@ export function jumpsThisFrame(s: PlayerState, input: PlayerInput): boolean {
  * after.
  *
  * `solids` are boxes that block from every side — the level's closed Echo doors.
+ *
+ * `thrownRising` is World 5's pendulum throw: while he is rising from a blow left and right steer or
+ * brake at once, with neither pressed he coasts on the arc the blow gave him (no friction), a jump
+ * press does nothing, and the rise always uses the held-jump gravity — the blow's full height does
+ * not depend on holding Jump.
  */
 export function stepPlayer(
   s: PlayerState,
@@ -416,16 +421,17 @@ export function stepPlayer(
   platforms: readonly Box[] = [],
   fallCap: number = MAX_FALL,
   solids: readonly Box[] = [],
+  thrownRising = false,
 ): PlayerState {
   // Rigging first: it owns the frame while Pip holds on, and a release hands the frame to the normal
   // step below. A jump off or drop must not arm the jump buffer — the press was spent leaving.
-  const rig = stepRigging(s, input, map, platforms, solids)
+  const rig = thrownRising ? 0 : stepRigging(s, input, map, platforms, solids)
   if (rig === 1) {
     s.jumpBuffer = 0
     s.hitCeiling = false
     return s
   }
-  if (rig === 0 && input.jumpPressed) {
+  if (!thrownRising && rig === 0 && input.jumpPressed) {
     s.jumpBuffer = JUMP_BUFFER_F
     s.letGo = false
   }
@@ -443,7 +449,14 @@ export function stepPlayer(
   // of sliding off the end of it.
   const friction = s.onPlatform ? PLATFORM_FRICTION : FRICTION
 
-  if (dir !== 0) {
+  if (thrownRising) {
+    // Rising from a pendulum's throw: left and right steer or brake at once; with neither pressed he
+    // coasts on the arc the blow gave him — no friction, so a neutral launch keeps its designed flight.
+    if (dir !== 0) {
+      s.vx += dir * ACCEL
+      if (Math.abs(s.vx) > maxSpeed) s.vx = Math.sign(s.vx) * maxSpeed
+    }
+  } else if (dir !== 0) {
     s.vx += dir * ACCEL
     if (Math.abs(s.vx) > maxSpeed) s.vx = Math.sign(s.vx) * maxSpeed
   } else if (Math.abs(s.vx) <= friction) {
@@ -453,20 +466,21 @@ export function stepPlayer(
   }
 
   // --- the P-meter fills only while running at max speed
-  if (Math.abs(s.vx) >= RUN_MAX) {
+  if (!thrownRising && Math.abs(s.vx) >= RUN_MAX) {
     s.meter = Math.min(METER_MAX, s.meter + METER_GAIN)
   }
 
   // --- jump: a buffered press fires on the ground or inside the coyote window
-  if (jumpsThisFrame(s, input)) {
+  if (!thrownRising && jumpsThisFrame(s, input)) {
     s.vy = -(sprinting ? JUMP_V_SPRINT : JUMP_V)
     s.grounded = false
     s.coyote = 0
     s.jumpBuffer = 0
   }
 
-  // --- gravity: holding jump while rising halves it, which is the whole variable jump
-  const gravity = s.vy < 0 && input.jump ? GRAVITY_HELD : GRAVITY_FALL
+  // --- gravity: holding jump while rising halves it, which is the whole variable jump; a pendulum's
+  // throw always rises on the held gravity, so its full height comes without any key held.
+  const gravity = s.vy < 0 && (input.jump || thrownRising) ? GRAVITY_HELD : GRAVITY_FALL
   s.vy = Math.min(s.vy + gravity, MAX_FALL, fallCap)
 
   // --- move, resolving each axis against the tile grid

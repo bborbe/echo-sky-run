@@ -228,6 +228,8 @@ describe('a test room keeps every rule it declares', () => {
       warp: true,
       oneEcho: true,
       wells: [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }],
+      updrafts: [{ col: 0, row: 0, cols: 1, rows: 1 }],
+      smoothPendulums: [{ col: 1, row: 0 }],
       plates: [{ col: 2, row: 0 }],
       echoLimit: 2,
       echoRooms: [
