@@ -30,7 +30,7 @@ import {
   OX_ROOM_W,
 } from '../boss/ox.ts'
 import { PIP_SMALL } from './art/pip.ts'
-import { OX_EYES, OX_EYES_OPEN, OX_NOSE, oxArms, oxBody, oxFreeArms, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
+import { OX_EYES, OX_EYES_OPEN, OX_INK, OX_NOSE, oxArms, oxBody, oxFreeArms, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
 import { OxSheet } from './art/ox-sheet.ts'
 import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
@@ -147,6 +147,11 @@ export function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side:
   // generator keeps its lid down. It is never a floor to land on: the landing surface is the body's
   // top edge at y 62.
   if (open) {
+    // Two hinges hold it up.
+    ctx.fillStyle = OX_INK.line
+    ctx.fillRect(left + 3, top - 3, 5, 3)
+    ctx.fillRect(left + OX_GEN_REACH * 2 - 8, top - 3, 5, 3)
+    ctx.fillRect(left - 1, top - 17, OX_GEN_REACH * 2 + 2, 16)
     ctx.fillStyle = BRASS_DARK
     ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 14)
     ctx.fillStyle = BRASS_LIGHT
@@ -171,10 +176,25 @@ export function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side:
   // The top edge at y 62 is the brightest, clearest line: the surface a landing keeps.
   ctx.fillStyle = lit ? TOP_LINE : DARK_TOP
   ctx.fillRect(left, top, OX_GEN_REACH * 2, 2)
-  if (lit) {
-    ctx.fillStyle = BRASS_LIGHT
-    ctx.fillRect(left + 4, top + 3, OX_GEN_REACH * 2 - 8, 1)
-  }
+  // Its housing: a dark foot and sides, a shaded belly, rivets, and the round window of the coil in the middle.
+  const w = OX_GEN_REACH * 2
+  ctx.fillStyle = OX_INK.line
+  ctx.fillRect(left, top + 11, w, 1)
+  ctx.fillRect(left, top + 2, 1, 10)
+  ctx.fillRect(left + w - 1, top + 2, 1, 10)
+  ctx.fillStyle = lit ? BRASS_DARK : '#262723'
+  ctx.fillRect(left + 1, top + 8, w - 2, 3)
+  ctx.fillStyle = lit ? BRASS_LIGHT : '#55554C'
+  ctx.fillRect(left + 1, top + 3, w - 2, 1)
+  for (const at of [3, 7, w - 9, w - 5]) ctx.fillRect(left + at, top + 6, 2, 2)
+  ctx.fillStyle = OX_INK.line
+  ctx.fillRect(x - 6, top + 4, 12, 7)
+  ctx.fillRect(x - 4, top + 3, 8, 8)
+  ctx.fillStyle = !lit ? '#1B2A33' : open ? GLOW : '#A4531F'
+  ctx.fillRect(x - 5, top + 5, 10, 5)
+  ctx.fillRect(x - 3, top + 4, 6, 6)
+  ctx.fillStyle = !lit ? '#33424B' : open ? '#FFF8DC' : '#D98A44'
+  for (let k = -4; k <= 2; k += 3) ctx.fillRect(x + k, top + 5, 1, 4)
   // The warm glow while it is open (steady under the wind, flickering as it coasts).
   if (view.glow[side]) {
     ctx.fillStyle = GLOW

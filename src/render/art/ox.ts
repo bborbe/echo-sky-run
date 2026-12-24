@@ -71,13 +71,6 @@ export function oxBody(): OxSheet {
     s.poly(K.collarDark, at(25), 113, at(21), 113, at(-1), 170, at(1), 176)
     s.close()
   }
-  // two brass clasps under it
-  for (const y of [189, 200]) {
-    s.rect(188, y, 8, 5, K.brass)
-    s.on = true
-    s.rect(188, y, 8, 1, K.brassLit).rect(188, y + 4, 8, 1, K.brassDark)
-    s.close()
-  }
   return s
 }
 
