@@ -15,6 +15,7 @@ import { findTestRoom } from '../levels/test-rooms.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
+  OX_BLADE_PERIOD_F,
   OX_BLOW_F,
   OX_CYCLE_F,
   OX_FLOOR_Y,
@@ -23,9 +24,20 @@ import {
   OX_HITS_TO_WIN,
   OX_LEVER_F,
   OX_MIDDLE_X,
+  OX_RIDE_TOP_Y,
+  OX_SLAM_BLOW_F,
+  OX_SLAM_HALF_W,
+  OX_SLAM_R1_WINDUP,
+  OX_SLAM_R2_WINDUP,
+  OX_SLAM_R3_WINDUP,
+  OX_SLAM_WINDUP_F,
+  OX_STRIP_X0,
+  OX_STRIP_X1,
   oxLidOpen,
   oxLastWind,
+  oxView,
   oxWind,
+  type OxView,
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
 
@@ -38,6 +50,191 @@ export const IDLE: SimInput = { left: false, right: false, jump: false, jumpPres
 /** The spawn's middle x: on the grate (tile col 11, x 176, plus half his width), where a death puts him back. */
 export const OX_SPAWN_X = 176 + PLAYER_W / 2
 
+// --- Seeing the attack: the player's own clock and its dodge ---------------------------------------
+
+/**
+ * What the dodge decision reads: only the fields of the view the picture reads (`oxView`), plus the
+ * player's own body. It never touches the boss's state, so a test can hand it a plain object with
+ * exactly these keys.
+ */
+export type OxDodgeView = Pick<
+  OxView,
+  'round' | 'pausing' | 'defeated' | 'frames' | 'headsUp' | 'slam' | 'slamPlace' | 'strip' | 'looking' | 'pull' | 'wind' | 'answered' | 'echoX'
+>
+
+/** The player's own count of the round's frames, read off the view's clock: it never jumps with a haul. */
+export interface OxSight {
+  round: 1 | 2 | 3
+  elapsed: number
+  lastFrames: number
+  started: boolean
+}
+
+/** Start counting the round's frames from the view's clock (the round's own frame at the start). */
+export function oxSightStart(view: OxDodgeView): OxSight {
+  return { round: view.round, elapsed: view.frames, lastFrames: view.frames, started: true }
+}
+
+/** One frame of the count: +1 each frame the round runs, reset on a new round or a respawn. */
+export function oxSightStep(s: OxSight, view: OxDodgeView): void {
+  if (view.pausing || view.defeated) {
+    s.round = view.round
+    s.lastFrames = view.frames
+    return
+  }
+  if (view.round !== s.round) {
+    s.round = view.round
+    s.elapsed = view.frames
+    s.lastFrames = view.frames
+    return
+  }
+  if (view.frames === 0 && s.lastFrames !== OX_CYCLE_F - 1) {
+    // A death (or the start of a round) put the clock back to the round's first frame.
+    s.elapsed = 0
+    s.lastFrames = 0
+    return
+  }
+  s.elapsed += 1
+  s.lastFrames = view.frames
+}
+
+/** The floor beat's first wind-up and its period, in the round's own elapsed frames. */
+export const OX_BEAT = {
+  1: { first: OX_SLAM_R1_WINDUP, period: OX_CYCLE_F },
+  2: { first: OX_SLAM_R2_WINDUP, period: OX_BLADE_PERIOD_F },
+  3: { first: OX_SLAM_R3_WINDUP, period: OX_HALF_F },
+} as const
+
+/** The first frame of the floor beat's blow at or after `elapsed`, in the round's own frames. */
+export function oxNextBlow(round: 1 | 2 | 3, elapsed: number): number {
+  const { first, period } = OX_BEAT[round]
+  const b0 = first + OX_SLAM_WINDUP_F
+  if (elapsed <= b0) return b0
+  return b0 + Math.ceil((elapsed - b0) / period) * period
+}
+
+/** The player's body, as the dodge reads it. */
+export interface OxBody {
+  /** His middle x. */
+  mid: number
+  /** His feet y. */
+  feet: number
+  /** True when he stands on the floor. */
+  grounded: boolean
+  /** True when he rides an Echo. */
+  onEcho: boolean
+  /** The Echo's top y while riding (the floor when not). */
+  echoTop: number
+  /** His vertical speed, px/f: falling when above 0. */
+  vy: number
+}
+
+/** What the dodge remembers between frames. */
+export interface OxDodge {
+  /** Frames left to hold the jump of a dodge (floor jump or hop over the strip). */
+  hold: number
+  /** True on the frame the dodge presses jump. */
+  press: boolean
+  /** Frames the look at the Echo we ride has been running, -1 before it starts. */
+  lookF: number
+  /** The floor beat the last dodge was for (its blow start), so one beat is dodged once. */
+  beat: number
+  /** A direction to walk while falling out of the band's way: -1 left, 0 none, 1 right. */
+  steer: -1 | 0 | 1
+  /** Frames left of a hop over the strip while in the air, -1 when not hopping. */
+  hop: number
+  /** True from a floor dodge's jump press until he lands again. */
+  air: boolean
+}
+
+export function newOxDodge(): OxDodge {
+  return { hold: 0, press: false, lookF: -1, beat: -1, steer: 0, hop: -1, air: false }
+}
+
+/** Frames the hop holds jump: enough to clear the strip, released before the landing so it does not jump again. */
+export const OX_HOP_HOLD_F = 30
+/** Frames a hop stays counted as in the air at most. */
+export const OX_HOP_AIR_F = 70
+/** The dodge presses jump this many frames before the blow's first frame. */
+export const OX_DODGE_LEAD_F = 10
+
+/**
+ * One frame of the dodge: decides whether to jump (hold) this frame, from the view and the player's
+ * own count of the round's frames.
+ *
+ * The beats are regular and on the round's own clock (round 1 every 300 f, round 2 every 180 f on the
+ * blade clock, round 3 every 150 f on the half wind), so the player counts the round's frames and
+ * anticipates the blow: it jumps OX_DODGE_LEAD_F frames before a floor blow when it stands on the
+ * floor (the held jump is above y 194 for the blow's 6 frames), and hops over the strip when it
+ * rides an Echo in round 3 and the ox starts looking at it (the steam blows 43 f after the look's
+ * first frame). The view's own attack fields (headsUp, slam, slamPlace, strip) confirm what it
+ * sees; the place of a floor band is the player's own middle at the wind-up, which the view shows
+ * as `slamPlace` from the wind-up's first frame. `react` is the player's reaction to a cue: a cue it
+ * has not anticipated (the look's stare) is acted on only `react` frames after it is seen.
+ */
+export function oxDodgeStep(view: OxDodgeView, sight: OxSight, body: OxBody, d: OxDodge, react: number): void {
+  d.press = false
+  d.steer = 0
+  if (body.grounded && d.hold === 0) d.air = false
+  if (d.hold > 0) d.hold -= 1
+  if (d.hop >= 0) {
+    d.hop -= 1
+    if (body.onEcho && d.hop < OX_HOP_AIR_F - 4) d.hop = -1
+  }
+  if (view.pausing || view.defeated) {
+    d.lookF = -1
+    return
+  }
+  const e = sight.elapsed
+  // --- the floor slam: jump on the floor, ahead of the blow (the round's beat is regular).
+  if (body.grounded && !body.onEcho) {
+    const b = oxNextBlow(view.round, e)
+    // A player who lands inside the last 10 frames before the blow still jumps: a press 3 f before
+    // the blow lifts his feet above y 194 by its first frame.
+    if (b !== d.beat && e >= b - OX_DODGE_LEAD_F && e <= b - 3) {
+      d.beat = b
+      d.press = true
+      d.air = true
+      d.hold = Math.max(1, b + OX_SLAM_BLOW_F + 1 - e)
+      return
+    }
+  }
+  // --- falling into a band that is already up: steer out of its x range while in the air.
+  if (view.slam !== 'none' && !body.grounded && !body.onEcho && body.vy > 0 && body.feet > 110) {
+    const x0 = view.slamPlace - OX_SLAM_HALF_W
+    const x1 = view.slamPlace + OX_SLAM_HALF_W
+    if (body.mid > x0 - 12 && body.mid < x1 + 12) d.steer = body.mid < view.slamPlace ? -1 : 1
+  }
+  // --- round 3's steam strip: the ox looks at the Echo we ride, then hauls and the steam blows 43 f
+  // after the look's first frame. Anticipate the look from the Echo at ride height and the wind; the
+  // stare in the view confirms it, acted on after `react` when that still fits before the blow.
+  if (view.round === 3 && body.onEcho) {
+    const up = body.echoTop <= OX_RIDE_TOP_Y && view.wind !== 0 && !view.answered
+    const seenLook = view.looking && !view.answered
+    if (d.lookF < 0 && (up || seenLook)) {
+      // The look's first frame: the blow follows at look + 20 (the look) + 23 (the pull's 24th frame).
+      // Anticipated (up) it is counted from that frame; a look only seen in the view is acted on
+      // after the reaction time.
+      d.lookF = up ? 0 : Math.min(43 - OX_DODGE_LEAD_F, react)
+    }
+    if (d.lookF >= 0) {
+      // The blow's first frame is 43 f after the look's first: hop so the feet are above y 76 then.
+      if (d.lookF === 43 - OX_DODGE_LEAD_F && body.feet > OX_RIDE_TOP_Y - 2) {
+        // Only when the Echo will still be inside the strip's x range at the blow.
+        const mid = view.echoX + view.wind * 43
+        if (mid + 16 > OX_STRIP_X0 && mid - 16 < OX_STRIP_X1) {
+          d.press = true
+          d.hold = OX_HOP_HOLD_F
+          d.hop = OX_HOP_AIR_F
+        }
+      }
+      d.lookF += 1
+    }
+  } else {
+    d.lookF = -1
+  }
+}
+
 /** A fresh sim in the room, at a start place and a moment of the ox's clock. */
 export function oxSim(options: { x?: number; h?: number; clock?: number; keepSpawn?: boolean; round?: 1 | 2 | 3 } = {}): SimState {
   const rules = simRulesFor('test-stormwright')
@@ -47,8 +244,19 @@ export function oxSim(options: { x?: number; h?: number; clock?: number; keepSpa
   // The room exactly as the game builds it: the spawn on the grate, the clock at 0.
   if (options.keepSpawn === true) return sim
   const clock = options.clock ?? 0
-  // Wait out the clock at the spawn, where nothing moves him, then stand him at the start place.
-  for (let i = 0; i < clock; i++) stepSim(sim, IDLE)
+  // Wait out the clock at the spawn, then stand him at the start place. The spawn is on the floor
+  // the fist slams, so the wait dodges the beat like any floor player (keys only, no reaction time).
+  if (clock > 0) {
+    const sight = oxSightStart(oxView(oxField(sim).state))
+    const dodge = newOxDodge()
+    for (let i = 0; i < clock; i++) {
+      const view = oxView(oxField(sim).state)
+      oxSightStep(sight, view)
+      const p = sim.player
+      oxDodgeStep(view, sight, { mid: p.x + PLAYER_W / 2, feet: p.y + p.h, grounded: p.grounded, onEcho: p.onPlatform, echoTop: p.y + p.h, vy: p.vy }, dodge, 0)
+      stepSim(sim, dodge.hold > 0 || dodge.press ? { ...IDLE, jump: true, jumpPressed: dodge.press } : IDLE)
+    }
+  }
   const h = options.h ?? 14
   const p = sim.player
   p.h = h
@@ -155,11 +363,21 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   const totalHits = (): number => state.roundsWon * OX_HITS_TO_WIN + state.hits
   const mid = (): number => sim.player.x + PLAYER_W / 2
   const feet = (): number => sim.player.y + sim.player.h
+  // The attack: the player's own count of the round's frames and its dodge, fed only by the view.
+  let view = oxView(state)
+  const sight = oxSightStart(view)
+  const dodge = newOxDodge()
   const step = (inp: Partial<SimInput>): void => {
-    const input: SimInput = { ...IDLE, ...inp }
+    const p = sim.player
+    oxDodgeStep(view, sight, { mid: p.x + PLAYER_W / 2, feet: p.y + p.h, grounded: p.grounded, onEcho: p.onPlatform, echoTop: p.y + p.h, vy: p.vy }, dodge, react)
+    const dodgeKeys: Partial<SimInput> = dodge.hold > 0 || dodge.press ? { jump: true, jumpPressed: dodge.press } : {}
+    const steered: Partial<SimInput> = dodge.steer === 0 ? {} : { left: dodge.steer < 0, right: dodge.steer > 0 }
+    const input: SimInput = { ...IDLE, ...dodgeKeys, ...inp, ...steered, jump: inp.jump === true || dodgeKeys.jump === true, jumpPressed: inp.jumpPressed === true || dodgeKeys.jumpPressed === true }
     stepSim(sim, input)
     options.record?.push(input)
     t += 1
+    view = oxView(state)
+    oxSightStep(sight, view)
     if (winFrame < 0 && state.roundsWon >= targetWon) winFrame = t
     if (sim.deaths > deathsSeen) {
       deathsSeen = sim.deaths
@@ -201,8 +419,12 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   while (state.roundsWon < targetWon && t < limit) {
     // The side to aim at: the one still lit; with neither hit yet, round 3 picks the side of the room
     // he is on (the new move waits for the wrong wind for it), rounds 1 and 2 take either at the leap.
-    const side: -1 | 0 | 1 = state.hits === 0 ? (state.round === 3 ? (mid() < OX_MIDDLE_X ? 0 : 1) : -1) : state.lit[0] ? 0 : 1
-    const aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
+    // The wait can span the pause into the next round: when the round changes, the side is picked
+    // again for the round that is now running (round 3's side comes from where he stands then).
+    const pickSide = (): -1 | 0 | 1 => (state.hits === 0 ? (state.round === 3 ? (mid() < OX_MIDDLE_X ? 0 : 1) : -1) : state.lit[0] ? 0 : 1)
+    let side: -1 | 0 | 1 = pickSide()
+    let aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
+    const round0 = state.round
     let seen = -1
     const t0 = t
     // Reaction jitter, as the model's: 36 or 60 frames, ±12.
@@ -211,6 +433,10 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     while (t - t0 < 900) {
       // The round can change during a wait (the pause between two rounds runs out), so read it fresh.
       const r = state.round
+      if (r !== round0 && r === 3 && side < 0) {
+        side = pickSide()
+        aim = side >= 0 ? side : wrongCast ? target : -1
+      }
       // Round 2: the grate and the strip beside it are the safe place, so he waits closer to the grate.
       const near = r === 2 ? 22 : 42
       const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - near : OX_MIDDLE_X + near
@@ -219,7 +445,8 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
         step(Math.abs(mid() - home) < 6 && sim.player.grounded ? {} : steer(home))
         continue
       }
-      const there = Math.abs(mid() - home) < 6 && sim.player.grounded
+      // A dodge jump over the floor beat counts as standing: the cast's own jump can be the dodge.
+      const there = Math.abs(mid() - home) < 6 && (sim.player.grounded || dodge.air)
       const want = side < 0 ? 0 : side === 0 ? -1 : 1
       const tt = state.frames % OX_HALF_F
       // Rounds 1 and 2: wait for the lever to start swinging to the side he wants. Round 3: ride up
@@ -250,7 +477,8 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       continue
     }
     let ready = -1
-    for (let onEcho = 0; onEcho < 600 && sim.player.onPlatform; onEcho++) {
+    // The ride holds while he stands on the Echo and while he hops over the steam and lands back on it.
+    for (let onEcho = 0; onEcho < 600 && (sim.player.onPlatform || dodge.hop >= 0); onEcho++) {
       const s: 0 | 1 = aim === -1 ? (mid() < OX_MIDDLE_X ? 0 : 1) : aim
       const near = Math.abs(OX_GEN_X[s] - mid()) < 76 && feet() < 97
       if (near && state.lit[s] && oxLidOpen(state.frames, s)) {
@@ -260,7 +488,9 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
         leap(s)
         break
       }
-      step({})
+      // A hop over the strip: stay over the Echo while in the air (plain steering: the Echo's drift
+      // is already in his speed, so no braking).
+      step(sim.player.onPlatform ? {} : steer(view.echoX))
     }
     for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
   }

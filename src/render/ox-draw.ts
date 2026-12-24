@@ -28,6 +28,13 @@ import {
   OX_PULL_F,
   OX_RIDE_TOP_Y,
   OX_ROOM_W,
+  OX_SLAM_H,
+  OX_SLAM_HALF_W,
+  OX_SLAM_TOP_Y,
+  OX_STRIP_X0,
+  OX_STRIP_X1,
+  OX_STRIP_Y0,
+  OX_STRIP_Y1,
 } from '../boss/ox.ts'
 import { PIP_SMALL } from './art/pip.ts'
 import { OX_EYES, OX_EYES_OPEN, OX_INK, OX_NOSE, oxArms, oxBody, oxFreeArms, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
@@ -64,6 +71,11 @@ const LAMP_LIT = '#FFD27A'
 /** The steam of round 3's haul. */
 const STEAM = '#E8E4DC'
 const STEAM_SHADE = '#AFC3C8'
+/** The aimed fist slam, in plain shapes: the shade of the wind-up's band, the bright shock of the blow. */
+const SLAM_SHADE = '#0B2530'
+const SLAM_FIST = KNOB
+const SLAM_SHOCK = TOP_LINE
+const SLAM_EDGE = ARROW
 
 /** A triangle of one ink. */
 function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
@@ -764,6 +776,69 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
 }
 
 /**
+ * The aimed fist slam in plain shapes, from the view: round 1's heads-up (a small block beside him),
+ * the wind-up's shadow band on the floor and raised fist above the place, the bright shock band on
+ * the blow, and round 3's steam strip — an outline from the look to the blow, filled bright on the
+ * blow. In front of the ox and behind Pip; the shapes stay with reduced motion (nothing flashes).
+ */
+export function drawOxSlam(ctx: CanvasRenderingContext2D, view: OxView): void {
+  if (view.headsUp) {
+    const x = OX_MIDDLE_X + 30
+    const y = 110
+    ctx.fillStyle = SLAM_SHADE
+    ctx.fillRect(x - 2, y - 2, 14, 14)
+    ctx.fillStyle = SLAM_FIST
+    ctx.fillRect(x, y, 10, 10)
+  }
+  if (view.slam !== 'none') {
+    const x0 = view.slamPlace - OX_SLAM_HALF_W
+    const w = OX_SLAM_HALF_W * 2
+    if (view.slam === 'windup') {
+      // The shadow on the floor over the whole band, with its warn edge.
+      ctx.globalAlpha = 0.55
+      ctx.fillStyle = SLAM_SHADE
+      ctx.fillRect(x0, OX_SLAM_TOP_Y, w, OX_SLAM_H)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = SLAM_EDGE
+      ctx.fillRect(x0, OX_SLAM_TOP_Y, w, 2)
+      // The raised fist above the place: a plain block with a dark rim.
+      const fx = view.slamPlace - 10
+      const fy = 104
+      ctx.fillStyle = SLAM_SHADE
+      ctx.fillRect(fx - 2, fy - 2, 24, 22)
+      ctx.fillStyle = SLAM_FIST
+      ctx.fillRect(fx, fy, 20, 18)
+    } else {
+      // The blow: the whole band flashes bright.
+      ctx.fillStyle = SLAM_SHOCK
+      ctx.fillRect(x0, OX_SLAM_TOP_Y, w, OX_SLAM_H)
+      ctx.fillStyle = SLAM_EDGE
+      ctx.fillRect(x0, OX_SLAM_TOP_Y, w, 2)
+      ctx.fillRect(x0, OX_SLAM_TOP_Y + OX_SLAM_H - 2, w, 2)
+    }
+  }
+  if (view.strip !== 'none') {
+    const w = OX_STRIP_X1 - OX_STRIP_X0
+    const h = OX_STRIP_Y1 - OX_STRIP_Y0
+    if (view.strip === 'warn') {
+      // The strip's outline, from the look's first frame to the blow.
+      ctx.fillStyle = SLAM_EDGE
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y0, w, 2)
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y1 - 2, w, 2)
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y0, 2, h)
+      ctx.fillRect(OX_STRIP_X1 - 2, OX_STRIP_Y0, 2, h)
+    } else {
+      // The blow: the strip filled bright.
+      ctx.fillStyle = SLAM_SHOCK
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y0, w, h)
+      ctx.fillStyle = SLAM_EDGE
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y0, w, 2)
+      ctx.fillRect(OX_STRIP_X0, OX_STRIP_Y1 - 2, w, 2)
+    }
+  }
+}
+
+/**
  * The ox, his horns, the generators, the lever and the lamps, behind the play. `pipX`/`pipY` are Pip's
  * middle: his eyes follow. `reducedMotion` keeps the big moves small and the hat on. `runKey` is the run key's name,
  * shown on the round 2 sign near the belts.
@@ -826,4 +901,7 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
       ctx.fillRect(Math.floor((a + b) / 2) - 3, OX_FLOOR_Y - 8, 6, 6)
     }
   }
+
+  // --- the aimed fist slam: heads-up, shadow and fist, shock band, and round 3's steam strip
+  drawOxSlam(ctx, view)
 }

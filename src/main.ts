@@ -62,6 +62,7 @@ import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
+import { oxJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -928,6 +929,7 @@ function advance(input: SimInput): void {
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
   if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
+  if (bossAfter !== null && bossBefore !== null) oxJuice(juice, bossBefore, bossAfter)
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
