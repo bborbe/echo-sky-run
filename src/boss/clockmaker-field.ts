@@ -9,9 +9,8 @@ import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
   CM4_LEVER_POST,
   CM_FLOOR_Y,
-  CM_ROOM1,
-  CM_ROOM4,
   clockmakerBeat,
+  clockmakerRoomSpec,
   clockmakerHit,
   clockmakerKeyStrike,
   clockmakerStomp,
@@ -31,18 +30,13 @@ export interface ClockmakerField extends BossHook {
   barrier(): Box | null
 }
 
-/** The room's spec by id (only the rooms the model has built so far). */
-function roomSpec(room: ClockmakerRoomId): typeof CM_ROOM1 | typeof CM_ROOM4 {
-  return room === 1 ? CM_ROOM1 : CM_ROOM4
-}
-
 /**
  * Build the fight for one room of one sim. Allocates once; the step reuses its scratch objects.
  * `from` copies another field, so a copied sim fights on alone.
  */
 export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly state: ClockmakerState }): ClockmakerField {
   const state: ClockmakerState = from === undefined ? createClockmakerState(room) : { ...from.state, birds: from.state.birds.map((b) => ({ ...b })) }
-  const pendulumClock = { frame: 0 }
+  const pendulumClock = { frame: room === 3 ? 38 : 0 }
   // The force pass runs before this step's `stepClockmaker`, so the wind it applies is the wind the
   // last step set (one frame behind the clock's own frame). The model measures the real sim, so the
   // numbers in the tests are the sim's own.
@@ -52,7 +46,7 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
   }
   let feetNow = Number.NaN
   let feetBefore = Number.NaN
-  const spec = roomSpec(room)
+  const spec = clockmakerRoomSpec(room)
   return {
     state,
     get view(): ClockmakerView {
@@ -66,11 +60,14 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
     sealsGoal: true,
     step(echoes: readonly BossEcho[]): void {
       stepClockmaker(state, echoes)
-      pendulumClock.frame = state.cycleF + 38
+      // The next step's pendulum clock: the cycle frame it will be at plus the room 3 phase (38), so
+      // the bob's low passes fall at cycle frames 162, 242, 322 and 402.
+      pendulumClock.frame = state.cycleF + 1 + 38
     },
     hits(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): boolean {
       feetBefore = feetNow
       feetNow = py + ph
+      state.pipX = px + pw / 2
       void echoes
       // The lever is read in `step` (the echoes as the step left them); the hit test reads the model.
       const hit = clockmakerHit(state, px, py, pw, ph, Math.abs(py + ph - CM_FLOOR_Y) < 0.01)

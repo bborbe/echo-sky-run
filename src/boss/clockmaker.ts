@@ -101,6 +101,78 @@ export const CM_ROOM1: ClockmakerRoomSpec = {
   restBeat: 2,
 }
 
+/** Room 2, The tray: 34 columns, a pit of 18 tiles between two banks of 8. Cart and tray 1.25 px/f. */
+export const CM_ROOM2: ClockmakerRoomSpec = {
+  room: 2,
+  cols: 34,
+  rows: 14,
+  spawn: { col: 2, row: 11 },
+  lamp: { col: 3, row: 12 },
+  sign: { col: 4, row: 11 },
+  // The cart is not a fixed place: bossX is the near bank's mark (its x at frame 240).
+  bossX: 8 * TILE,
+  key: { x: 8 * TILE + 135, y: CM_FLOOR_Y - 64, w: 45, h: 12 },
+  keyHeight: 64,
+  mark: { x: 8 * TILE, y: CM_FLOOR_Y - 64, w: 32, h: 4 },
+  barrier: { x: 32 * TILE, y: CM_FLOOR_Y - 80, w: TILE, h: 80 },
+  goal: { col: 32, row: 11 },
+  restBeat: 0,
+}
+
+/** Room 2: the cart and the tray glide at this speed, px/f (rule: the ghost's walk speed). */
+export const CM2_CART_SPEED = 1.25
+/** The near bank's mark: the pit's near edge (col 8), where the cart passes at frame 240. */
+export const CM2_MARK_X = 8 * TILE
+/** The pit's far edge: the far bank begins at col 26. */
+export const CM2_FAR_X = 26 * TILE
+/** The cart's and tray's top, and the ghost's place: the top of a normal jump, px above the floor. */
+export const CM2_HEIGHT = 64
+/** The gear roll, px/f (G). */
+export const CM2_GEAR_SPEED = 2
+/** The gear's box: 12 x 12 px on the bank. */
+export const CM2_GEAR_SIZE = 12
+/** The blow beats: 1, 2 and 3. */
+export const CM2_BLOW_BEATS = [1, 2, 3] as const
+/** The cart's x at a cycle frame: on beat 4 it rolls back toward the near bank, reaches the mark at
+ * frame 240, turns, and glides out beside the ghost. One cycle 480 f. */
+export function cm2CartX(cycleF: number): number {
+  const f = clockmakerCycleF(cycleF)
+  const leg = (CM2_FAR_X - CM2_MARK_X) / CM2_CART_SPEED // 230.4 f
+  if (f >= 240) {
+    const u = f - 240
+    return u <= leg ? CM2_MARK_X + u * CM2_CART_SPEED : CM2_FAR_X
+  }
+  // Left leg: pauses 9.6 f at the far bank, then rolls back to the mark at frame 240.
+  const u = f - 9.6
+  return u <= 0 ? CM2_FAR_X : CM2_FAR_X - Math.min(leg, u) * CM2_CART_SPEED
+}
+
+/** The tray's x: beside the cart, at its height and speed. */
+export function cm2TrayX(cycleF: number): number {
+  return cm2CartX(cycleF)
+}
+
+/** Room 3, The parcel: 28 columns, the 5-3 pendulum with its phase chosen for the 162 and 322 sweeps. */
+export const CM_ROOM3: ClockmakerRoomSpec = {
+  room: 3,
+  cols: 28,
+  rows: 14,
+  // The flag stands on the strip, under the pendulum: standing still is swept on beat 3.
+  spawn: { col: 13, row: 11 },
+  lamp: { col: 12, row: 12 },
+  sign: { col: 15, row: 11 },
+  // The boss stands under the left set-down place (pivot x 232 - 150 = 82).
+  bossX: 82,
+  // The key hangs 3 tiles (48 px) under the ghost's set-down place (y 122.28 + 48 = 170.28).
+  key: { x: 70, y: 170, w: 24, h: 12 },
+  keyHeight: 22,
+  // The mark: the strip under the pivot, where the bob's low pass takes the ghost.
+  mark: { x: 216, y: 152, w: 32, h: 24 },
+  barrier: { x: 26 * TILE, y: CM_FLOOR_Y - 80, w: TILE, h: 80 },
+  goal: { col: 26, row: 11 },
+  restBeat: 0,
+}
+
 /** Room 4, The bellows: 30 columns, flat floor, the near edge a drop 48 px behind the standing line. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
@@ -176,6 +248,13 @@ export interface CmBird {
   alive: boolean
 }
 
+/** A gear rolling along a bank (room 2): its left edge, its direction, and whether it lives. */
+export interface CmGear {
+  x: number
+  dir: -1 | 1
+  alive: boolean
+}
+
 export interface ClockmakerState {
   readonly room: ClockmakerRoomId
   /** The current step's cycle frame, 0 to 479. */
@@ -194,6 +273,14 @@ export interface ClockmakerState {
   windSpeed: number
   /** Room 4: the tin birds in the air. */
   birds: CmBird[]
+  /** Room 2: the gears rolling along the banks. */
+  gears: CmGear[]
+  /** Room 2: the cycle frame the last gear was launched at, -1 when none this cycle. */
+  lastGearF: number
+  /** The player's x at the last step (aims the room 2 gears and the tells that follow him). */
+  pipX: number
+  /** Room 3: true while the late sweep at 322 hurts (the room's exception; toggled for the measurement). */
+  sweepLateHurts: boolean
   /** Room 4: the cycle frame the last bird was launched at, -1 when none this cycle. */
   lastLaunchF: number
   /** Room 1: true once he has shown the stool on beat 4; stays until the key goes in. */
@@ -217,6 +304,10 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     leverHeldF: 0,
     windSpeed: 0,
     birds: [],
+    gears: [],
+    lastGearF: -1,
+    pipX: 0,
+    sweepLateHurts: true,
     lastLaunchF: -1,
     outlineShown: false,
     prevFeet: Number.NaN,
@@ -236,6 +327,8 @@ export function respawnClockmaker(s: ClockmakerState): void {
   s.windSpeed = 0
   s.birds.length = 0
   s.lastLaunchF = -1
+  s.gears.length = 0
+  s.lastGearF = -1
   s.prevFeet = Number.NaN
   s.hitBy = null
   s.stompedNow = false
@@ -300,14 +393,16 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
       const before = s.cycleF
       s.cycleF = (s.cycleF + 1) % CM_CYCLE_F
       if (s.cycleF === 0 || s.cycleF < before) {
-        // A new cycle: the tin birds of the last one are gone.
+        // A new cycle: the tin birds and the gears of the last one are gone.
         s.birds.length = 0
         s.lastLaunchF = -1
+        s.gears.length = 0
+        s.lastGearF = -1
       }
     }
   }
   // Room 1: the stool show leaves its outline on beat 4; it stays until the key goes in.
-  if (s.room === 1 && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
+  if ((s.room === 1 || s.room === 2) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
   // Room 4: the wind, the birds and the lever.
   if (s.room === 4) {
     const wind = s.leverHeld ? 0 : cm4WindAt(s.cycleF)
@@ -331,6 +426,32 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
     let live = 0
     for (let i = 0; i < s.birds.length; i++) if (s.birds[i]!.alive) s.birds[live++] = s.birds[i]!
     s.birds.length = live
+  }
+  // Room 2: a gear is launched at frame 42 of each of beats 1 to 3, aimed at the lane in front of Pip
+  // on the bank he stands on; it rolls at him at 2 px/f. Over the pit no gear is dropped.
+  if (s.room === 2) {
+    const beat = clockmakerBeat(s.cycleF)
+    const inBeat = s.cycleF % CM_BEAT_F
+    if (inBeat === CM_BLOW_AT && beat >= 1 && beat <= 3 && s.lastGearF !== s.cycleF) {
+      s.lastGearF = s.cycleF
+      const px = s.pipX
+      if (px < CM2_MARK_X) {
+        s.gears.push({ x: Math.min(CM2_MARK_X - 16, px + 24), dir: -1, alive: true })
+      } else if (px > CM2_FAR_X) {
+        s.gears.push({ x: Math.max(CM2_FAR_X + 16, px - 24), dir: 1, alive: true })
+      }
+    }
+    for (let i = 0; i < s.gears.length; i++) {
+      const g = s.gears[i]!
+      if (!g.alive) continue
+      g.x += g.dir * CM2_GEAR_SPEED
+      // Off the bank: it reaches the wall or falls into the pit.
+      if (g.dir < 0 && g.x < 16) g.alive = false
+      if (g.dir > 0 && g.x > 33 * TILE - 16) g.alive = false
+    }
+    let live = 0
+    for (let i = 0; i < s.gears.length; i++) if (s.gears[i]!.alive) s.gears[live++] = s.gears[i]!
+    s.gears.length = live
   }
 }
 
@@ -372,9 +493,20 @@ export interface CmMark {
 }
 
 /** The tells present at a cycle frame: one per blow whose 42 f wind-up covers that frame. */
-export function clockmakerTells(room: ClockmakerRoomId, cycleF: number): CmMark[] {
+export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0): CmMark[] {
   const f = clockmakerCycleF(cycleF)
   const out: CmMark[] = []
+  if (room === 2) {
+    // A gear-shaped shadow on the bank where it will land, following Pip's column.
+    const onNear = pipX < CM2_MARK_X
+    const onFar = pipX > CM2_FAR_X
+    const x = onNear ? Math.max(16, Math.min(CM2_MARK_X - 16, pipX)) : onFar ? Math.max(CM2_FAR_X, Math.min(33 * TILE - 32, pipX)) : CM2_MARK_X - 16
+    for (const w of clockmakerBlowWindows(2)) {
+      if (f >= w.tellFrom && f <= w.tellTo) {
+        out.push({ kind: 'tell', box: { x, y: CM_FLOOR_Y - 6, w: 16, h: 6 }, beat: w.beat })
+      }
+    }
+  }
   if (room === 1) {
     for (const w of clockmakerBlowWindows(1)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
@@ -397,6 +529,7 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number): CmMark[
 export function clockmakerOutline(s: ClockmakerState): CmMark | null {
   if (!s.outlineShown || s.roomWon) return null
   if (s.room === 1) return { kind: 'outline', box: CM_ROOM1.mark, beat: 0 }
+  if (s.room === 2) return { kind: 'outline', box: CM_ROOM2.mark, beat: 0 }
   if (s.room === 4) return { kind: 'outline', box: CM_ROOM4.mark, beat: 0 }
   return null
 }
@@ -454,6 +587,14 @@ export function clockmakerHit(
     }
     return null
   }
+  if (s.room === 2) {
+    // A gear rolling along the bank.
+    for (const g of s.gears) {
+      if (!g.alive) continue
+      if (px + pw > g.x && px < g.x + CM2_GEAR_SIZE && feet > CM_FLOOR_Y - CM2_GEAR_SIZE && py < CM_FLOOR_Y) return 'gear'
+    }
+    return null
+  }
   if (s.room === 4) {
     // A tin bird riding the wind.
     for (const b of s.birds) {
@@ -466,6 +607,14 @@ export function clockmakerHit(
 }
 
 /** True when the falling player's feet cross the key's top and his box overlaps the key. */
+/** The room's spec, for the places the rules read (the key, the barrier, the mark). */
+export function clockmakerRoomSpec(room: ClockmakerRoomId): ClockmakerRoomSpec {
+  if (room === 1) return CM_ROOM1
+  if (room === 2) return CM_ROOM2
+  if (room === 4) return CM_ROOM4
+  return CM_ROOM3
+}
+
 export function clockmakerKeyStrike(
   s: ClockmakerState,
   px: number,
@@ -477,7 +626,7 @@ export function clockmakerKeyStrike(
 ): boolean {
   if (s.roomWon || !clockmakerKeyOpen(s.cycleF)) return false
   if (!falling) return false
-  const key = s.room === 1 ? CM_ROOM1.key : CM_ROOM4.key
+  const key = clockmakerRoomSpec(s.room).key
   const feet = py + ph
   if (!(prevFeet <= key.y + 4 && feet >= key.y)) return false
   return px + pw > key.x && px < key.x + key.w
@@ -508,6 +657,10 @@ export interface ClockmakerView {
   readonly stoolTop: number
   readonly waves: readonly CmWave[]
   readonly birds: readonly CmBird[]
+  /** Room 2: the cart's and tray's x this frame, and the gears rolling on the banks. */
+  readonly cartX: number
+  readonly trayX: number
+  readonly gears: readonly CmGear[]
   readonly barrier: Box | null
   readonly tellMarks: readonly CmMark[]
   /** True on the show frames of beat 4. */
@@ -518,7 +671,7 @@ export interface ClockmakerView {
 
 export function clockmakerView(s: ClockmakerState): ClockmakerView {
   const beat = clockmakerBeat(s.cycleF)
-  const spec = s.room === 1 ? CM_ROOM1 : CM_ROOM4
+  const spec = clockmakerRoomSpec(s.room)
   return {
     room: s.room,
     cycleF: s.cycleF,
@@ -534,8 +687,11 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     stoolTop: cm1StoolTop(s),
     waves: s.room === 1 ? cm1Waves(s.cycleF) : [],
     birds: s.birds,
+    cartX: s.room === 2 ? cm2CartX(s.cycleF) : 0,
+    trayX: s.room === 2 ? cm2TrayX(s.cycleF) : 0,
+    gears: s.gears,
     barrier: s.roomWon ? null : spec.barrier,
-    tellMarks: clockmakerTells(s.room, s.cycleF),
+    tellMarks: clockmakerTells(s.room, s.cycleF, s.pipX),
     showing: s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM,
     leverClick: s.room === 4 && s.cycleF >= CM4_CLICK_F && s.cycleF < CM_KEY_FROM,
   }

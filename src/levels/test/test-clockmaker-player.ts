@@ -326,6 +326,123 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
   }
 }
 
+/**
+ * Room 2's scripted player. He takes the lamp beside the flag, walks to the near bank's edge (the
+ * mark), jumps over the gears that roll at him, and at `actAt` (cycle frame, in cycle `actCycle`)
+ * jumps right and leaves the ghost at the mark at the cart's height (a normal jump's top, ~64 px),
+ * without the run key held so the ghost glides at 1.25 px/f. He lands on the ghost, rides it, and
+ * jumps onto the key as soon as the ghost is under it (108-144 f after it starts).
+ */
+export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+  const placeAt = o.actAt ?? CM_KEY_FROM
+  const actCycle = o.actCycle ?? 0
+  const waitX = 72
+  const edgeX = 7 * TILE - 8 // 104: Pip's left edge at the bank's edge
+  let mode: 'toWait' | 'wait' | 'toEdge' | 'placing' | 'onGhost' | 'hopping' = 'toWait'
+  let jumpF = -1
+  let hold = 0
+  let cycle = 0
+  let lastCycleF = 0
+  let placed = false
+  let lastEchoes = 0
+  return (sim, f) => {
+    const p = sim.player
+    const v = clockmakerField(sim).view
+    if (v.cycleF < lastCycleF) cycle += 1
+    lastCycleF = v.cycleF
+    const echoes = sim.field.echoes.length
+    if (echoes > lastEchoes) {
+      placed = true
+      mode = 'onGhost'
+      jumpF = -1
+    }
+    lastEchoes = echoes
+    if (echoes === 0 && placed) {
+      placed = false
+      mode = 'wait'
+      jumpF = -1
+    }
+    const groundedFloor = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01
+    const gearNear = () => {
+      for (const g of v.gears) if (g.alive && g.x + 12 > p.x - 4 && g.x < p.x + 34) return true
+      return false
+    }
+    if (mode !== 'placing' && mode !== 'hopping' && groundedFloor && jumpF < 0 && gearNear()) {
+      jumpF = f
+      hold = 12
+      return key(0, true, true)
+    }
+    if (jumpF >= 0 && mode !== 'placing' && mode !== 'hopping') {
+      const j = f - jumpF
+      if (p.grounded && j > 2) jumpF = -1
+      else return key(0, j < hold, j === 0)
+    }
+    if (mode === 'toWait') {
+      if (sim.lampGhost !== 'carried') return key(1)
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      return Math.abs(p.x - waitX) < 2 && p.vx === 0 ? ((mode = 'wait'), key(0)) : Math.abs(stop - waitX) < 2 ? key(0) : key(stop < waitX ? 1 : -1)
+    }
+    if (mode === 'toEdge') {
+      // Run right to the edge without braking, and jump there: the ghost is left at the mark (x 128).
+      if (p.x >= edgeX) {
+        mode = 'placing'
+        jumpF = f
+        hold = 30
+        return key(1, true, true)
+      }
+      return key(1)
+    }
+    if (mode === 'wait') {
+      if (!placed && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= placeAt - 50) {
+        mode = 'toEdge'
+        return key(1)
+      }
+      if (Math.abs(p.x - waitX) < 2) return key(0)
+      return key(p.x < waitX ? 1 : -1)
+    }
+    if (mode === 'placing') {
+      const j = f - jumpF
+      const h = feetHeight(sim)
+      // The mark: the top of a normal jump, 60-68 px above the floor; run key NOT held so the ghost
+      // glides at a walk (1.25 px/f).
+      if (h >= 60 && h <= 68 && v.cycleF >= placeAt - 2 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
+        mode = 'onGhost'
+        return key(1, true, false, false, true)
+      }
+      if (p.grounded && j > 4) {
+        mode = 'wait'
+        jumpF = -1
+      }
+      return key(1, j < hold)
+    }
+    if (mode === 'onGhost') {
+      // Ride the ghost; as soon as the ghost is under the key (ghost x >= 248, key 263..308), step off
+      // its left edge and fall the 2 px onto the key.
+      const e = sim.field.echoes[0]
+      if (e === undefined) return key(0)
+      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 248) {
+        mode = 'hopping'
+        jumpF = f
+      }
+      return key(0)
+    }
+    if (mode === 'hopping') {
+      // Walk off the ghost's left edge onto the key; no jump needed: the key is at the ghost's height.
+      if (p.grounded && p.onPlatform) {
+        if (!v.keyOpen) mode = 'wait'
+        return key(-1)
+      }
+      if (p.grounded && !p.onPlatform) {
+        // Landed on the key (or back on a bank): if not won, go back to the wait spot.
+        if (!v.roomWon) mode = 'wait'
+        return key(0)
+      }
+      return key(-1)
+    }
+    return key(0)
+  }
+}
+
 /** A plain standing run: Pip does nothing at all. Returns the room's state after `frames` frames. */
 export function standingRun(room: ClockmakerRoomId, grown: boolean, frames = 3 * 480): SimState {
   const sim = startClockmakerRoom(room, grown)
