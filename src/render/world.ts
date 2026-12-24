@@ -172,7 +172,7 @@ import { SawPictures, plainSaw } from './saw-picture.ts'
 import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
 import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
 import { paintBeltPull } from './belt-pull.ts'
-import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
+import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
@@ -2375,6 +2375,7 @@ export class WorldPainter {
     }
     if (state.wells !== undefined) {
       for (const well of state.wells) {
+        drawSeedLink(ctx, well, state.map, this.palette)
         drawTreasure(ctx, well, this.palette, kitFrames)
         drawWellGate(ctx, well, this.palette, kitFrames)
       }
