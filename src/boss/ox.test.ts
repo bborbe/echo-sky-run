@@ -16,7 +16,7 @@ import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import { SoundWatcher } from '../audio/events.ts'
 import { oxSounds } from '../audio/ox-sounds.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
-import { Juice } from '../render/juice.ts'
+import { DEATH_HOLD_F, Juice, SHAKE_F, type StepFacts } from '../render/juice.ts'
 import { fistsJuice } from '../render/fists-juice.ts'
 import {
   OX_BELT_PIP_PX_F,
@@ -96,7 +96,7 @@ import {
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
 import { OX_SPAWN_X, IDLE, newOxDodge, oxDodgeStep, oxField, oxSim, oxSightStart, oxSightStep, oxWindWait, playOx, seeded } from './ox-player.ts'
-import { oxJuice } from '../render/ox-juice.ts'
+import { oxHoldTick, oxJuice, oxStepJuice } from '../render/ox-juice.ts'
 import { OX_SLAM_SHAKE_F } from '../render/juice.ts'
 
 const ROOM = findTestRoom('test-stormwright')
@@ -853,35 +853,61 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(oxWind(s.frames)).toBe(1)
   })
 
-  it('point 4: an Echo that arrives with fewer than OX_LOOK_F blowing frames left is not looked at; the next wind that blows on it is answered', () => {
+  it('point 4: an Echo arriving with fewer than OX_LOOK_F blowing frames left gets no look; that wind\'s end is his answer, the same Echo gets no look on the next wind, and the floor beat stays', () => {
     const s = createOxState()
     s.round = 3
     s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F, so no look and no haul
     let hauled = false
     let looked = false
+    let outlined = false
     for (let f = 0; f < 44; f++) {
       if (watch(s, true)) hauled = true
       if (oxView(s).looking) looked = true
+      if (oxView(s).strip !== 'none') outlined = true
     }
     expect(hauled).toBe(false)
     expect(looked).toBe(false)
-    expect(s.answered).toBe(false)
+    expect(outlined).toBe(false)
+    expect(s.answered).toBe(true) // the wind's end is his answer
     expect(s.pullF).toBe(-1)
     expect(s.frames).toBe(149) // the still's last frame: the clock ran on untouched
     expect(oxWind(s.frames)).toBe(0)
-    // The next wind that blows on the Echo up there (frames 150..269) is answered: the look starts
-    // at its first frame and the haul comes OX_LOOK_F frames later.
-    let haul = -1
-    for (let f = 0; f < 60 && haul < 0; f++) if (watch(s, true)) haul = f
-    expect(s.frames).toBe(OX_HALF_F + OX_BLOW_F - 1)
-    expect(haul).toBe(OX_LOOK_F - 1) // the look starts at frame 150; the haul on its 20th frame, 169
-    expect(s.answered).toBe(true)
-    expect(s.shut).toBe(0) // the left wind turned: the left box shuts
+    // The next wind blows on the same Echo (frames 150..269) and gets no look, no strip outline and no
+    // haul: the same Echo was answered by the first wind's end.
+    let windupAt = -1
+    for (let f = 0; f < 120; f++) {
+      if (watch(s, true)) hauled = true
+      if (oxView(s).looking) looked = true
+      if (oxView(s).strip !== 'none') outlined = true
+      if (oxView(s).slam === 'windup' && windupAt < 0) windupAt = s.elapsedF
+      expect(s.answered).toBe(true)
+    }
+    expect(hauled).toBe(false)
+    expect(looked).toBe(false)
+    expect(outlined).toBe(false)
+    expect(s.pullF).toBe(-1)
+    expect(s.frames).toBe(269) // the left wind ran its course, no haul turned it
+    expect(oxWind(s.frames)).toBe(-1)
+    // The floor beat stays: its wind-up latched at elapsed 160 (frame 265), its blow at elapsed 204..209.
+    expect(s.elapsedF).toBe(164)
+    expect(windupAt).toBe(OX_SLAM_R3_WINDUP)
+    let blowFrames = 0
+    for (let f = 0; f < 60; f++) {
+      if (watch(s, true)) hauled = true
+      if (oxView(s).looking) looked = true
+      if (oxView(s).slam === 'blow') blowFrames += 1
+      expect(s.answered).toBe(true)
+    }
+    expect(hauled).toBe(false)
+    expect(looked).toBe(false)
+    expect(blowFrames).toBe(OX_SLAM_BLOW_F)
+    expect(s.slamF).toBe(-1) // the beat ran its course and cleared
   })
 
-  it('an Echo arriving with fewer than OX_LOOK_F blowing frames left gets no look, no strip outline, no stare sound and no haul; a new Echo on a later wind is answered', () => {
-    // Arrive on the last blowing frame (119) and on the frames before it: 1..19 blowing frames left.
-    for (const arrive of [100, 101, 110, 118, 119]) {
+  it('an Echo arriving with fewer than OX_LOOK_F blowing frames left gets no look, no strip outline, no stare sound and no haul; an Echo first seen in the still time waits for the wind and is answered', () => {
+    // Arrive before the last blowing frame: the first watched frame is 101..119, with 19..1 blowing
+    // frames left. (An Echo first watched at 120 is in the still time and waits for the wind, below.)
+    for (const arrive of [100, 101, 110, 118]) {
       const s = createOxState()
       s.round = 3
       s.frames = arrive
@@ -899,7 +925,7 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
         expect(now.pull, `arrive ${arrive} f ${f}`).toBe(-1)
         expect(s.lookWind, `arrive ${arrive} f ${f}`).toBe(0)
         expect(s.lookSpan, `arrive ${arrive} f ${f}`).toBe(0)
-        expect(s.answered, `arrive ${arrive} f ${f}`).toBe(false)
+        expect(s.answered, `arrive ${arrive} f ${f}`).toBe(true) // the wind's end is his answer
       }
       expect(s.frames, `arrive ${arrive}`).toBe(OX_HALF_F - 1) // the still's last frame: the next wind has not begun
       expect(heard, `arrive ${arrive}`).not.toContain('ox-stare')
@@ -923,10 +949,10 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(oxWatch(edge, true, 192, OX_RIDE_TOP_Y)).toBe(true)
     expect(edge.frames).toBe(OX_BLOW_F - 1)
     expect(edge.pullF).toBe(0)
-    // A new Echo on a later wind is answered as before: the look spans OX_LOOK_F and hauls at its end.
+    // An Echo first seen in the still time waits for the wind: the look spans OX_LOOK_F and hauls at its end.
     const s = createOxState()
     s.round = 3
-    s.frames = 119 // the last blowing frame, too late for a look
+    s.frames = 119 // the last blowing frame; the first watch is in the still (frame 120), so it waits
     advanceOx(s)
     expect(oxWatch(s, true, 192, OX_RIDE_TOP_Y)).toBe(false)
     for (let f = 0; f < OX_STILL_F - 1; f++) {
@@ -1339,7 +1365,7 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
       oxWatch(s, true, 192, OX_RIDE_TOP_Y)
     }
     expect(s.shut).toBe(-1)
-    expect(s.answered).toBe(false)
+    expect(s.answered).toBe(true) // the wind's end is his answer
     s.frames = 160 // the right wind ended at 120; its lid coasts open until 195
     expect(oxLidOpen(s.frames, 1)).toBe(true)
     expect(oxView(s).open[1]).toBe(true)
@@ -2814,6 +2840,128 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
     const fresh = oxSim({ keepSpawn: true, round: 1 })
     expect(oxField(fresh).state.impact).toBe(0)
     expect(oxView(oxField(fresh).state).slam).toBe('none')
+  })
+
+  it('the browser path: a lethal blow shows for one step, its picture is gone on the first held tick, and the hold keeps the blow\'s shake, not the death shake', () => {
+    // The facts the shell builds for one fixed step (the fields `juice.observe` reads).
+    const shellFacts = (s: ReturnType<typeof oxSim>, died: boolean, box: { x: number; y: number; w: number; h: number }): StepFacts => ({
+      inputDir: 0,
+      grounded: s.player.grounded,
+      wasGrounded: s.player.grounded,
+      prevVy: 0,
+      vx: s.player.vx,
+      vy: s.player.vy,
+      player: { x: s.player.x, y: s.player.y, w: PLAYER_W, h: s.player.h },
+      stomps: [],
+      died,
+      deathBox: box,
+      deathSuper: false,
+      bigHit: false,
+      baronHit: false,
+      echoPlaced: null,
+      echoRefused: false,
+      blockHit: null,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      superForm: false,
+    })
+    // --- the floor band: an idle small Pip at the spawn, killed by the first blow (elapsed 354).
+    const floorDeath = (reducedMotion: boolean): { juice: Juice; boss: OxField; deathStep: number; held: number } => {
+      const sim = oxSim({ keepSpawn: true, round: 1 })
+      const boss = oxField(sim)
+      const juice = new Juice()
+      juice.reducedMotion = reducedMotion
+      let before = boss.status()
+      let deathStep = -1
+      for (let t = 1; t <= 360 && deathStep < 0; t++) {
+        const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+        const deathsBefore = sim.deaths
+        stepSim(sim, IDLE)
+        const after = boss.status()
+        const died = sim.deaths > deathsBefore
+        oxStepJuice(juice, before, after, shellFacts(sim, died, box))
+        if (died) {
+          deathStep = t
+          // The killing blow is still in the picture on the step he dies: the bright band at its place.
+          expect(after.ox?.slam, 'death step picture').toBe('blow')
+          expect(after.ox?.slamPlace).toBe(OX_SPAWN_X)
+          // The floor impact shake, not the standard death shake: raised by oxJuice, ticked once this step.
+          expect(juice.shake, 'death step shake').toBe(OX_SLAM_SHAKE_F - 1)
+          expect(juice.shake).not.toBe(SHAKE_F)
+          expect(juice.dying()).toBe(true)
+          expect(juice.holding()).toBe(true)
+          expect(juice.deathHold).toBe(DEATH_HOLD_F)
+        }
+        before = after
+      }
+      expect(deathStep).toBe(354)
+      // The hold: the picture is gone from the first held tick on, the death pose and the hold stay.
+      let held = 0
+      while (juice.holding()) {
+        oxHoldTick(juice, sim.boss)
+        held += 1
+        const view = boss.status().ox
+        expect(view?.slam, `held ${held} picture`).toBe('none')
+        expect(view?.slamPlace).toBe(0)
+        expect(view?.strip).toBe('none')
+        expect(juice.shake, `held ${held} shake`).toBeLessThanOrEqual(OX_SLAM_SHAKE_F - 1)
+        if (reducedMotion) expect(juice.shakeOffset(), `held ${held} offset`).toEqual({ x: 0, y: 0 })
+        if (held < DEATH_HOLD_F) expect(juice.dying(), `held ${held} death pose`).toBe(true)
+      }
+      expect(held).toBe(DEATH_HOLD_F)
+      expect(juice.shake).toBe(0)
+      return { juice, boss, deathStep, held }
+    }
+    floorDeath(false)
+    floorDeath(true)
+    // The control: a death that is not the ox's blow still shakes with the standard death shake.
+    const plain = new Juice()
+    plain.observe({ ...shellFacts(oxSim({ keepSpawn: true, round: 1 }), true, { x: 100, y: 190, w: PLAYER_W, h: 14 }) })
+    expect(plain.shake).toBe(SHAKE_F)
+
+    // --- the steam strip: a small Pip riding an Echo at ride height in round 3 is hit by the haul's steam.
+    const r3 = oxSim({ keepSpawn: true, round: 3 })
+    const b3 = oxField(r3)
+    const j3 = new Juice()
+    let before3 = b3.status()
+    let death3 = -1
+    for (let t = 1; t <= 1200 && death3 < 0; t++) {
+      const v = oxView(b3.state)
+      const p = r3.player
+      let inp: Partial<SimInput> = {}
+      if (t <= 14) inp = { jump: true, jumpPressed: t === 1 }
+      else if (t === 15) inp = { echoPressed: true }
+      else if (!p.onPlatform && v.following) {
+        const d = v.echoX - (p.x + PLAYER_W / 2)
+        inp = d > 3 ? { right: true } : d < -3 ? { left: true } : {}
+      }
+      const input: SimInput = { ...IDLE, ...inp }
+      const box = { x: r3.player.x, y: r3.player.y, w: PLAYER_W, h: r3.player.h }
+      const deathsBefore = r3.deaths
+      stepSim(r3, input)
+      const after = b3.status()
+      const died = r3.deaths > deathsBefore
+      oxStepJuice(j3, before3, after, shellFacts(r3, died, box))
+      if (died) {
+        death3 = t
+        // The strip is still in the picture on the step he dies; the air blow never shakes, lethal or not.
+        expect(after.ox?.strip).toBe('blow')
+        expect(after.ox?.slam).toBe('none')
+        expect(j3.shake, 'strip death shake').toBe(0)
+        expect(j3.dying()).toBe(true)
+      }
+      before3 = after
+    }
+    expect(death3).toBeGreaterThan(0)
+    let held3 = 0
+    while (j3.holding()) {
+      oxHoldTick(j3, r3.boss)
+      held3 += 1
+      expect(b3.status().ox?.strip, `strip held ${held3}`).toBe('none')
+      expect(j3.shake).toBe(0)
+    }
+    expect(held3).toBe(DEATH_HOLD_F)
   })
 
   it('the shake happens on the floor blows only, small, and never with reduced motion', () => {
