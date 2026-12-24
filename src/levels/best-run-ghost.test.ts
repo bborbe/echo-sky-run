@@ -11,7 +11,7 @@ import {
   recordLevelBest,
   storeSave,
 } from '../save/save.ts'
-import { BEST_GHOST_LABEL, bestRunTrace, onlyRequestedGhosts } from './best-run-ghost.ts'
+import { BEST_GHOST_LABEL, bestRunTrace, onlyRequestedGhosts, validateStoredRun } from './best-run-ghost.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
 import { level11FastRouteInputs, level11RouteInputs } from './level1-1.route.ts'
 import { profileRules } from './level-rules.ts'
@@ -115,9 +115,14 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(bestRunTrace(save, '1-1', MAP, RULES)).toBeNull()
   })
 
-  it('releases without BEST for a huge malformed replay', () => {
+  it('releases without BEST for a huge malformed replay, and reports budget exhaustion as retryable', () => {
     const huge = storedBestSave(100_000_000 / 60, '100000000x0')
     expect(bestRunTrace(huge, '1-1', MAP, RULES, 20)).toBeNull()
+    const timeout = validateStoredRun('100000000x0', 100_000_000 / 60, MAP, RULES, 20)
+    expect(timeout).toEqual({ trace: null, timedOut: true })
+
+    const idle = validateStoredRun('600x0', 600 / 60, MAP, RULES)
+    expect(idle).toEqual({ trace: null, timedOut: false })
   })
 
   it('shows no ghost when the stored inputs do not finish at the stored best time', () => {

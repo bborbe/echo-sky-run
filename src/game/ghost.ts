@@ -19,8 +19,6 @@ export interface GhostTrace {
   readonly spawn?: GhostFrame
   /** The frame the replayed inputs reached the flag, when the builder was asked to record it. */
   readonly goalFrames?: number
-  /** The full run's frame count when `frames` is still being built lazily. */
-  readonly totalFrames?: number
 }
 
 /** What a ghost trace may need beyond the inputs: the run's start and finish. */
@@ -83,7 +81,7 @@ export function ghostFrameIndexAt(trace: GhostTrace, frame: number): number {
  * live run holds that frame instead of vanishing. Null only for an empty trace.
  */
 export function ghostFrameAt(trace: GhostTrace, frame: number): GhostFrame | null {
-  if (trace.frames.length === 0) return null
+  if (trace.frames.length === 0) return trace.spawn ?? null
   if (trace.spawn !== undefined && frame <= 0) return trace.spawn
   return trace.frames[ghostFrameIndexAt(trace, frame)]
 }
