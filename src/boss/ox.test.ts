@@ -35,7 +35,9 @@ import {
   OX_HITS_TO_WIN,
   OX_LEVER_F,
   OX_LAMPS,
+  OX_LOOK_F,
   OX_MIDDLE_X,
+  OX_PULL_F,
   OX_PAUSE_F,
   OX_RIDE_TOP_Y,
   OX_ROOF,
@@ -46,8 +48,6 @@ import {
   oxBeltsOutAt,
   oxBeltsStoppedAt,
   oxBeltDirAt,
-  oxCastTurn,
-  oxLastWind,
   oxLever,
   oxLidCoasting,
   oxBump,
@@ -56,8 +56,11 @@ import {
   oxLidOpen,
   oxStrike,
   oxView,
+  oxWatch,
   oxWind,
+  type OxState,
 } from './ox.ts'
+import type { OxField } from './ox-field.ts'
 import { OX_SPAWN_X, IDLE, oxField, oxSim, oxWindWait, playOx, seeded } from './ox-player.ts'
 
 const ROOM = findTestRoom('test-stormwright')
@@ -652,55 +655,110 @@ describe('a death with one hit already earned', () => {
 
 })
 
-describe('round 3: the duel, start with the wrong wind', () => {
-  it('a cast while the wind blows turns it through the clock: 30 f still, then the other way — on every frame of his clock', () => {
-    for (let f = 0; f < OX_CYCLE_F; f++) {
+describe('round 3: the duel, he answers the ride, not the cast', () => {
+  /** One frame of the duel: his clock advances, then he watches the newest Echo. True on a haul. */
+  const watch = (s: OxState, alive: boolean, y = OX_RIDE_TOP_Y, x = OX_MIDDLE_X): boolean => {
+    advanceOx(s)
+    return oxWatch(s, alive, x, y)
+  }
+
+  it('point 1: a cast alone changes nothing — an Echo below the ride height is not looked at and the clock runs on', () => {
+    for (const y of [OX_RIDE_TOP_Y + 1, 150, 200]) {
       const s = createOxState()
       s.round = 3
-      s.frames = f
-      const last = oxLastWind(f)
-      const blew = oxWind(f) !== 0
-      const turned = oxCastTurn(s)
-      expect(turned, `frame ${f}`).toBe(blew)
-      if (blew) expect(s.frames, `frame ${f}`).toBe(oxWind(f) === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1)
-      else expect(s.frames, `frame ${f}`).toBe(f)
-      // The frames after the cast: the wind is still, then it blows the other way than it did last.
-      const winds: number[] = []
-      for (let i = 0; i < 80; i++) {
-        advanceOx(s)
-        winds.push(oxWind(s.frames))
+      for (let f = 0; f < OX_CYCLE_F; f++) {
+        const before = s.frames
+        expect(watch(s, true, y), `y ${y} frame ${f}`).toBe(false)
+        expect(s.frames, `y ${y} frame ${f}`).toBe((before + 1) % OX_CYCLE_F)
+        expect(oxView(s).looking, `y ${y} frame ${f}`).toBe(false)
+        expect(oxView(s).pull, `y ${y} frame ${f}`).toBe(-1)
       }
-      const firstBlow = winds.findIndex((w) => w !== 0)
-      expect(firstBlow, `frame ${f}`).toBeGreaterThanOrEqual(0)
-      expect(winds[firstBlow], `frame ${f}`).toBe(-last)
-      for (let i = 0; i < firstBlow; i++) expect(winds[i], `frame ${f} i${i}`).toBe(0)
-      // A cast into the wind costs 30 f of still; a cast in the still time is not noticed: the
-      // natural turn comes with the other wind anyway.
-      if (blew) expect(firstBlow, `frame ${f}`).toBe(30)
-      else expect(firstBlow, `frame ${f}`).toBe(OX_HALF_F - (f % OX_HALF_F) - 1)
+      expect(s.answered, `y ${y}`).toBe(false)
     }
   })
 
-  it('a second cast while he is still turning changes nothing; once the new wind blows, the next cast turns it again', () => {
+  it('point 2: he looks at an Echo up in the fan wind for OX_LOOK_F frames and hauls: the blow ends at once, 30 f still, then the other wind', () => {
+    for (const w of [1, -1] as const) {
+      const s = createOxState()
+      s.round = 3
+      s.frames = w === 1 ? 0 : OX_HALF_F
+      let haulAt = -1
+      for (let f = 0; f < 80 && haulAt < 0; f++) if (watch(s, true)) haulAt = f
+      expect(haulAt, `wind ${w}`).toBe(OX_LOOK_F - 1)
+      expect(s.frames, `wind ${w}`).toBe(w === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1)
+      expect(s.pullF, `wind ${w}`).toBe(0)
+      const winds: number[] = []
+      for (let i = 0; i < OX_STILL_F + 1; i++) {
+        advanceOx(s)
+        winds.push(oxWind(s.frames))
+      }
+      expect(winds.slice(0, OX_STILL_F).every((x) => x === 0), `wind ${w} still`).toBe(true)
+      expect(winds[OX_STILL_F], `wind ${w} other way`).toBe(-w)
+    }
+  })
+
+  it('point 3: the wind he turns is the first one that blows on the Echo up there; an Echo that arrives in the still time waits for the wind', () => {
     const s = createOxState()
     s.round = 3
-    s.frames = 10
-    expect(oxCastTurn(s)).toBe(true)
-    expect(s.frames).toBe(119)
-    for (let i = 0; i < 11; i++) advanceOx(s)
-    expect(s.frames).toBe(130)
-    expect(oxCastTurn(s)).toBe(false)
-    expect(s.frames).toBe(130)
-    while (s.frames !== 150) advanceOx(s)
-    expect(oxWind(s.frames)).toBe(-1)
-    expect(oxCastTurn(s)).toBe(true)
-    expect(s.frames).toBe(269)
-    for (let i = 0; i < 31; i++) advanceOx(s)
-    expect(s.frames).toBe(0)
+    s.frames = 120 // the still time after the right wind
+    for (let f = 0; f < OX_STILL_F; f++) expect(watch(s, true), `still ${f}`).toBe(false)
+    expect(s.frames).toBe(OX_HALF_F) // the left wind starts
+    expect(oxView(s).looking).toBe(true)
+    expect(oxView(s).look).toBe(1)
+    let haul = -1
+    for (let f = 0; f < 60 && haul < 0; f++) if (watch(s, true)) haul = f
+    expect(haul).toBe(OX_LOOK_F - 2)
+    expect(s.frames).toBe(OX_HALF_F + OX_BLOW_F - 1)
+    // The left wind was the first that blew on it; it is turned to the right.
+    advanceOx(s)
+    while (oxWind(s.frames) === 0) advanceOx(s)
     expect(oxWind(s.frames)).toBe(1)
   })
 
-  it('in the real room a cast turns the wind through his clock; the drawn streaks slow down, stop and start the other way', () => {
+  it('point 4: a blow that ends by itself while he looks is his answer — no haul, no pull, and never twice for the same Echo', () => {
+    const s = createOxState()
+    s.round = 3
+    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F
+    let hauled = false
+    for (let f = 0; f < 60; f++) if (watch(s, true)) hauled = true
+    expect(hauled).toBe(false)
+    expect(s.answered).toBe(true)
+    expect(s.pullF).toBe(-1)
+    expect(s.frames).toBe(165) // the clock ran on untouched
+    expect(oxWind(s.frames)).toBe(-1)
+    // The Echo is still up there for the next blow: no second turn, the clock runs on.
+    for (let f = 0; f < 400; f++) {
+      const before = s.frames
+      expect(watch(s, true), `frame ${f}`).toBe(false)
+      expect(s.frames, `frame ${f}`).toBe((before + 1) % OX_CYCLE_F)
+    }
+  })
+
+  it('point 5: once per Echo — a new Echo gets a new answer, and without an Echo up there the fans run on his clock', () => {
+    const s = createOxState()
+    s.round = 3
+    // No Echo up there: a whole cycle on his own clock, untouched.
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const before = s.frames
+      expect(watch(s, false), `no echo ${f}`).toBe(false)
+      expect(s.frames, `no echo ${f}`).toBe((before + 1) % OX_CYCLE_F)
+    }
+    // One Echo up there: one haul, and no second turn while it stays up for a whole cycle.
+    let hauls = 0
+    for (let f = 0; f < OX_CYCLE_F; f++) if (watch(s, true)) hauls += 1
+    expect(hauls).toBe(1)
+    // It leaves; a new one rises below the ride height and then reaches it: a new answer.
+    watch(s, false)
+    expect(s.answered).toBe(false)
+    watch(s, true, OX_RIDE_TOP_Y + 1)
+    expect(s.answered).toBe(false)
+    s.frames = 0 // a fresh blow of the right wind, with the new Echo up there
+    let again = 0
+    for (let f = 0; f < OX_CYCLE_F; f++) if (watch(s, true)) again += 1
+    expect(again).toBe(1)
+  })
+
+  it('in the real room a cast alone changes nothing; the Echo rises into the fan wind, he looks, hauls, and the streaks slow down, stop and start the other way', () => {
     const sim = oxSim({ x: 176, h: 14, clock: 0, round: 3 })
     const boss = oxField(sim)
     const state = boss.state
@@ -708,13 +766,28 @@ describe('round 3: the duel, start with the wrong wind', () => {
       stepSim(sim, { ...IDLE, ...inp })
     }
     while (state.frames < 30) step()
-    expect(boss.status().ox?.wind).toBe(1)
-    const offsetBefore = boss.fanClock?.offset ?? 0
     for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
     step({ echoPressed: true })
     expect(sim.field.echoes.length).toBeGreaterThan(0)
-    expect(boss.fanClock?.offset).not.toBe(offsetBefore)
-    expect(state.frames).toBe(119)
+    // A cast alone changes nothing: the clock and the fan clock run on while the Echo rises.
+    expect(boss.fanClock?.offset).toBe(0)
+    expect(boss.status().ox?.following).toBe(true)
+    expect(boss.status().ox?.looking).toBe(false)
+    let lookAt = -1
+    let haulAt = -1
+    for (let i = 0; i < 200 && haulAt < 0; i++) {
+      step()
+      const ox = boss.status().ox!
+      if (ox.looking && lookAt < 0) lookAt = i
+      if (ox.pull >= 0 && haulAt < 0) haulAt = i
+    }
+    expect(lookAt).toBeGreaterThan(0)
+    expect(haulAt - lookAt + 1).toBe(OX_LOOK_F)
+    expect(boss.fanClock?.offset).not.toBe(0)
+    expect(state.frames).toBe(OX_BLOW_F - 1)
+    expect(boss.status().ox?.pull).toBe(0)
+    // The rule: 30 f still, then the left wind; the drawn streaks never jump: they slow to a stop,
+    // then the other way.
     const speeds: number[] = []
     const ways: number[] = []
     const winds: number[] = []
@@ -727,10 +800,8 @@ describe('round 3: the duel, start with the wrong wind', () => {
       ways.push(ox.paint.way)
       winds.push(ox.wind ?? 0)
     }
-    // The rule: 30 f still, then the left wind.
-    expect(winds.slice(0, 30).every((w) => w === 0)).toBe(true)
-    expect(winds.slice(30, 60).every((w) => w === -1)).toBe(true)
-    // The drawn streaks never jump: at most 1 px a frame, slowing to a stop, then the other way.
+    expect(winds.slice(0, OX_STILL_F).every((w) => w === 0)).toBe(true)
+    expect(winds.slice(OX_STILL_F, OX_STILL_F + 30).every((w) => w === -1)).toBe(true)
     for (const d of speeds) expect(Math.abs(d)).toBeLessThanOrEqual(1 + 1e-9)
     const firstStop = speeds.findIndex((d) => Math.abs(d) < 0.02)
     expect(firstStop).toBeGreaterThan(0)
@@ -743,51 +814,249 @@ describe('round 3: the duel, start with the wrong wind', () => {
     expect(ways[firstBack]).toBe(-1)
   })
 
-  it('after a hit the fans run on his clock until the next cast', () => {
-    const sim = oxSim({ x: 234, h: 14, clock: 200, round: 3 })
+  it('while he looks he leans in and the lever travels across without a jump, standing on the other side at the end of the look', () => {
+    const s = createOxState()
+    s.round = 3
+    const levers: number[] = []
+    const leans: number[] = []
+    // Echo up at frame 0 (right wind): look frames 1..OX_LOOK_F, haul at OX_LOOK_F.
+    for (let f = 0; f < OX_LOOK_F + 4; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+      const v = oxView(s)
+      levers.push(v.lever)
+      leans.push(v.lean)
+    }
+    expect(levers[0]).toBeLessThan(1)
+    for (let i = 1; i < OX_LOOK_F; i++) expect(levers[i], `lever ${i}`).toBeLessThan(levers[i - 1])
+    // No jump of the lever in one frame, the haul included.
+    for (let i = 1; i < levers.length; i++) expect(Math.abs(levers[i] - levers[i - 1]), `step ${i}`).toBeLessThan(0.11)
+    // At the end of the look it stands on the other side, and the next frame is the still's own lever.
+    expect(levers[OX_LOOK_F - 1]).toBeCloseTo(oxLever(OX_BLOW_F - 1), 6)
+    expect(levers[OX_LOOK_F]).toBe(-1)
+    // He leans in while he looks and straightens when the look is over.
+    expect(leans[0]).toBeGreaterThan(0)
+    expect(leans[OX_LOOK_F - 2]).toBeGreaterThan(leans[0])
+    expect(leans[OX_LOOK_F - 1]).toBe(0)
+  })
+
+  it('the pull pose — both hands on the lever and a short puff of steam — shows only when he hauls, from the rule state', () => {
+    const s = createOxState()
+    s.round = 3
+    const pulls: number[] = []
+    for (let f = 0; f < OX_LOOK_F + OX_PULL_F + 4; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+      pulls.push(oxView(s).pull)
+    }
+    expect(pulls.slice(0, OX_LOOK_F - 1).every((p) => p === -1)).toBe(true)
+    expect(pulls[OX_LOOK_F - 1]).toBe(0)
+    expect(pulls[OX_LOOK_F]).toBe(1)
+    expect(pulls[OX_LOOK_F + OX_PULL_F - 2]).toBe(OX_PULL_F - 1)
+    expect(pulls[OX_LOOK_F + OX_PULL_F - 1]).toBe(-1)
+    const drawn = (state: OxState): { ink: string; x: number; y: number; w: number; h: number }[] => {
+      const rects: { ink: string; x: number; y: number; w: number; h: number }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      return rects
+    }
+    // At the haul: both hands on the lever and the steam puff are drawn.
+    const haul = createOxState()
+    haul.round = 3
+    for (let f = 0; f < OX_LOOK_F; f++) {
+      advanceOx(haul)
+      oxWatch(haul, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(oxView(haul).pull).toBe(0)
+    const haulRects = drawn(haul)
+    expect(haulRects.some((r) => r.ink === '#7A5A4A'), 'hands').toBe(true)
+    expect(haulRects.some((r) => r.ink === '#E8E4DC'), 'steam').toBe(true)
+    // On the usual clock — and while he only looks — there is no pull pose.
+    const clock = createOxState()
+    clock.round = 3
+    clock.frames = 10
+    const clockRects = drawn(clock)
+    expect(clockRects.some((r) => r.ink === '#7A5A4A')).toBe(false)
+    expect(clockRects.some((r) => r.ink === '#E8E4DC')).toBe(false)
+    const look = createOxState()
+    look.round = 3
+    look.lookWind = 1
+    look.lookF = 10
+    look.lookFrom = 1
+    look.lookSpan = OX_LOOK_F
+    look.echoAlive = true
+    look.echoX = 192
+    look.echoY = OX_RIDE_TOP_Y
+    look.frames = 10
+    const lookRects = drawn(look)
+    expect(lookRects.some((r) => r.ink === '#7A5A4A')).toBe(false)
+    expect(lookRects.some((r) => r.ink === '#E8E4DC')).toBe(false)
+  })
+
+  it('from the cast on his eyes and head follow the Echo in round 3; in rounds 1 and 2 they do not', () => {
+    const castView = (round: 1 | 3) => {
+      const sim = oxSim({ x: 176, h: 14, clock: 0, round })
+      const boss = oxField(sim)
+      for (let i = 0; i < 14; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+      stepSim(sim, { ...IDLE, echoPressed: true })
+      for (let i = 0; i < 3; i++) stepSim(sim, IDLE)
+      return { view: boss.status().ox!, echo: sim.field.echoes[0]! }
+    }
+    const r3 = castView(3)
+    expect(r3.view.following).toBe(true)
+    expect(r3.view.echoX).toBeCloseTo(r3.echo.x + r3.echo.w / 2, 6)
+    expect(r3.view.echoY).toBeCloseTo(r3.echo.y, 6)
+    const r1 = castView(1)
+    expect(r1.view.following).toBe(false)
+    // Drawn: the pupils and the head go towards the Echo in round 3 and towards Pip in round 1.
+    const drawn = (state: OxState, pipX: number, pipY: number): { ink: string; x: number; y: number; w: number; h: number }[] => {
+      const rects: { ink: string; x: number; y: number; w: number; h: number }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), pipX, pipY)
+      return rects
+    }
+    const r3State = createOxState()
+    r3State.round = 3
+    r3State.echoAlive = true
+    r3State.echoX = 40
+    r3State.echoY = 90
+    const r1State = createOxState()
+    r1State.round = 1
+    const pupils = (rs: { ink: string; x: number; y: number; w: number; h: number }[]): number => {
+      const ps = rs.filter((r) => r.ink === '#1B1720' && r.w === 4 && r.h === 4)
+      return ps.reduce((a, p) => a + p.x, 0) / Math.max(1, ps.length)
+    }
+    const r3Pupils = pupils(drawn(r3State, 340, 100))
+    const r1Pupils = pupils(drawn(r1State, 340, 100))
+    expect(r3Pupils, 'round 3 eyes follow the Echo on the left').toBeLessThan(r1Pupils)
+    const faces = (rs: { ink: string; x: number; y: number; w: number; h: number }[]): number[] =>
+      rs.filter((r) => r.ink === '#4A3F50' && r.w === 56 && r.h === 64).map((r) => r.x)
+    expect(faces(drawn(r3State, 340, 100))).toContain(160)
+    expect(faces(drawn(r1State, 340, 100))).toContain(164)
+  })
+
+  it('a death in the middle of his look clears it: the clock restarts at 0, the look is gone, and a new Echo gets a new answer', () => {
+    const sim = oxSim({ x: 176, h: 14, clock: 0, round: 3 })
     const boss = oxField(sim)
     const state = boss.state
-    let t = 0
     const step = (inp: Partial<SimInput> = {}): void => {
       stepSim(sim, { ...IDLE, ...inp })
-      t += 1
     }
-    const mid = (): number => sim.player.x + PLAYER_W / 2
-    const feet = (): number => sim.player.y + sim.player.h
-    const toward = (x: number): Partial<SimInput> => {
-      const d = x - mid()
-      const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09)
-      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
-    }
-    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    while (state.frames < 30) step()
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
     step({ echoPressed: true })
-    for (let i = 0; i < 20 && !sim.player.onPlatform; i++) step()
-    expect(sim.player.onPlatform).toBe(true)
-    for (let i = 0; i < 240; i++) {
-      if (Math.abs(OX_GEN_X[1] - mid()) < 40 && feet() < 97 && oxLidOpen(state.frames, 1)) {
-        for (let k = 0; k < 70; k++) {
-          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[1]) })
-          if (state.hits > 0) break
-          if (k > 5 && sim.player.grounded) break
-        }
-        break
-      }
+    let looking = false
+    for (let i = 0; i < 120 && !looking; i++) {
       step()
-      if (!sim.player.onPlatform) break
+      looking = boss.status().ox?.looking === true
     }
-    expect(state.hits).toBe(1)
-    expect(state.lit).toEqual([true, false])
-    expect(t).toBeGreaterThan(0)
-    // No further cast: the wind runs on his own clock (120/30/120/30), the offset unmoved.
-    const offset = boss.fanClock?.offset ?? 0
-    let frames = state.frames
-    for (let i = 0; i < 200; i++) {
+    expect(looking).toBe(true)
+    expect(state.lookF).toBeGreaterThan(0)
+    expect(state.answered).toBe(false)
+    respawnPlayer(sim)
+    expect(state.frames).toBe(0)
+    expect(state.lookWind).toBe(0)
+    expect(state.lookF).toBe(0)
+    expect(state.answered).toBe(false)
+    expect(state.pullF).toBe(-1)
+    expect(state.echoAlive).toBe(false)
+    expect(boss.status().ox?.looking).toBe(false)
+    step()
+    expect(state.frames).toBe(1)
+    expect(boss.status().ox?.wind).toBe(1)
+    expect(fanDirection(sim.frames, 1, boss.fanClock!)).toBe(1)
+    // The fans run on his clock now: the offset does not move while no Echo is up.
+    const off = boss.fanClock?.offset ?? 0
+    for (let i = 0; i < 60; i++) {
       step()
-      frames = (frames + 1) % OX_CYCLE_F
-      expect(state.frames).toBe(frames)
-      expect(boss.status().ox?.wind, `frame ${i}`).toBe(oxWind(frames))
-      expect(boss.fanClock?.offset).toBe(offset)
+      expect(boss.fanClock?.offset).toBe(off)
+      expect(boss.status().ox?.looking).toBe(false)
     }
+  })
+
+  it('copy() during his look keeps the look: the copy hauls on the same frame and the keys match frame by frame', () => {
+    const sim = oxSim({ x: 176, h: 14, clock: 0, round: 3 })
+    const boss = oxField(sim)
+    const state = boss.state
+    const step = (inp: Partial<SimInput> = {}): void => {
+      stepSim(sim, { ...IDLE, ...inp })
+    }
+    while (state.frames < 30) step()
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
+    step({ echoPressed: true })
+    let looking = false
+    for (let i = 0; i < 120 && !looking; i++) {
+      step()
+      looking = boss.status().ox?.looking === true
+    }
+    expect(looking).toBe(true)
+    const copy = boss.copy!() as OxField
+    expect(copy.key()).toBe(boss.key())
+    let hauled = -1
+    let copyHauled = -1
+    for (let i = 0; i < 60 && (hauled < 0 || copyHauled < 0); i++) {
+      boss.step(sim.field.echoes, sim.props.props)
+      copy.step(sim.field.echoes, sim.props.props)
+      expect(copy.key(), `frame ${i}`).toBe(boss.key())
+      if (hauled < 0 && boss.status().ox?.pull === 0) hauled = i
+      if (copyHauled < 0 && copy.status().ox?.pull === 0) copyHauled = i
+    }
+    expect(hauled).toBeGreaterThanOrEqual(0)
+    expect(copyHauled).toBe(hauled)
+    expect(copy.state.frames).toBe(OX_BLOW_F - 1)
+    expect(copy.state.answered).toBe(true)
+  })
+
+  it('the answer state is in key(): the look, the pull and the Echo followed each change it', () => {
+    const sim = oxSim({ x: 176, h: 14, clock: 0, round: 3 })
+    const boss = oxField(sim)
+    const k = boss.key()
+    const tweak = (fn: (s: OxState) => void): string => {
+      const c = boss.copy!() as OxField
+      fn(c.state)
+      return c.key()
+    }
+    expect(tweak((s) => { s.lookF += 1 })).not.toBe(k)
+    expect(tweak((s) => { s.lookWind = 1 })).not.toBe(k)
+    expect(tweak((s) => { s.answered = true })).not.toBe(k)
+    expect(tweak((s) => { s.pullF = 0 })).not.toBe(k)
+    expect(tweak((s) => { s.echoAlive = true; s.echoX = 5; s.echoY = 90 })).not.toBe(k)
+  })
+
+  it('an Echo that never gets into the fan wind is never answered: the fans run on his clock for its whole life', () => {
+    const s = createOxState()
+    s.round = 3
+    // The Echo lives its 240 f below the ride height: it never rises into the fan wind.
+    for (let f = 0; f < 240; f++) {
+      const before = s.frames
+      expect(watch(s, true, OX_RIDE_TOP_Y + 1), `frame ${f}`).toBe(false)
+      expect(s.frames, `frame ${f}`).toBe((before + 1) % OX_CYCLE_F)
+      expect(oxView(s).looking, `frame ${f}`).toBe(false)
+      expect(oxView(s).pull, `frame ${f}`).toBe(-1)
+    }
+    expect(s.answered).toBe(false)
   })
 })
 
@@ -1445,23 +1714,18 @@ describe('the whole fight: three rounds, six lamps', () => {
 })
 
 describe('the longest wait for the right wind after a miss', () => {
-  it('is 210 f (3.5 s) in rounds 1 and 2 and 150 f (2.5 s) in round 3; with 1 s of reaction 270 f and 210 f', () => {
+  it('is 210 f (3.5 s) in every round — round 3 waits for the wrong wind and rides up into it — with 1 s of reaction 270 f', () => {
     const max = (round: 1 | 2 | 3, side: -1 | 0 | 1, react: number): number => {
       let m = 0
       for (let f = 0; f < OX_CYCLE_F; f++) m = Math.max(m, oxWindWait(round, side, f, react))
       return m
     }
-    for (const round of [1, 2] as const) {
+    for (const round of [1, 2, 3] as const) {
       for (const side of [0, 1] as const) {
         expect(max(round, side, 0), `round ${round} side ${side}`).toBe(210)
         expect(max(round, side, 36), `round ${round} side ${side} react 36`).toBe(246)
         expect(max(round, side, 60), `round ${round} side ${side} react 60`).toBe(270)
       }
-    }
-    for (const side of [0, 1] as const) {
-      expect(max(3, side, 0), `round 3 side ${side}`).toBe(150)
-      expect(max(3, side, 36), `round 3 side ${side} react 36`).toBe(186)
-      expect(max(3, side, 60), `round 3 side ${side} react 60`).toBe(210)
     }
   })
 })

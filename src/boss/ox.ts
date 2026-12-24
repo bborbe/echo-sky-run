@@ -7,6 +7,15 @@
 // open on the side the wind blows at and stay up 45 f after the turn, flickering then. A landing on an
 // open, lit generator is a hit; on a shut or dark one a clang and a push towards the middle, unhurt.
 // Two hits win round 1 — and, for now, the fight.
+//
+// Round 3, the duel: he answers the ride, not the cast. A cast alone changes nothing. When an Echo has
+// risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`), he looks at it for `OX_LOOK_F` frames
+// and then hauls the lever: the blow ends at once, 30 f still, then the wind blows the other way,
+// through the same clock as his own turn (`oxCastTurn`, with the fan clock's offset). The wind he
+// turns is the first one that blows on the Echo up there; if the Echo arrives in the still time he
+// waits for the wind. If that blow ends by itself while he is still looking, that end is his answer
+// and he never turns twice for the same Echo. Once per Echo: without an Echo up there the fans run on
+// his clock, as in the other rounds.
 
 import { SAW_CUT_F, SAW_WARN_F, UPDRAFT_ECHO_RISE_PX_F, fanDirection, sawState, type FanClock } from '../game/forces.ts'
 
@@ -165,6 +174,15 @@ export const OX_HINT_LEAP_DRIFT = 6
 export const OX_HINT_JUMP_HOLD_F = 28
 /** The Echo's top when it stops rising in the updraft: the updraft's top row (y 96) less the Echo's 4 px height. */
 export const OX_RIDE_TOP_Y = 92
+/**
+ * Round 3: how long the ox looks at an Echo up in the fan wind before he hauls the lever, f. The
+ * lever travels across during the look (no jump), and the pull pose shows at the haul; 20 f (1/3 s)
+ * is long enough to read and leaves the scripted player 24 f of Echo life after a 1 s reaction on
+ * every grid run (the 30 f look left 4 f, the 24 f look 16 f).
+ */
+export const OX_LOOK_F = 20
+/** Round 3: how long the pull pose (both hands on the lever, the short puff of steam) shows, f. */
+export const OX_PULL_F = 16
 /** In round 2 a hit and a clang both throw Pip this fast towards the middle, px/f. */
 export const OX_THROW_VX = 3
 /** The clang's upward push in round 2. */
@@ -220,6 +238,23 @@ export interface OxState {
   paintTravel: number
   /** Frames since the round started (round 2's belts: stopped for the first `OX_BELT_STOP_F`). */
   beltF: number
+  /** Round 3: true while an Echo is in the room for his eyes and head to follow. */
+  echoAlive: boolean
+  /** Round 3: the followed Echo's middle x and top y. */
+  echoX: number
+  echoY: number
+  /** Round 3: the wind he is looking at (+1 right, -1 left), 0 when he is not looking. */
+  lookWind: -1 | 0 | 1
+  /** Round 3: frames he has looked at that wind so far, 0 when he is not looking. */
+  lookF: number
+  /** Round 3: the lever's place when the look began, for the travel across during the look. */
+  lookFrom: number
+  /** Round 3: frames the look's lever travel takes: the look, or the blow's frames left if fewer. */
+  lookSpan: number
+  /** Round 3: true once he has answered the Echo up there — he hauled, or its blow ended by itself. */
+  answered: boolean
+  /** Round 3: frames into the pull pose, -1 when none. */
+  pullF: number
 }
 
 export function createOxState(): OxState {
@@ -241,7 +276,29 @@ export function createOxState(): OxState {
     paintSpeed: 0,
     paintTravel: 0,
     beltF: 0,
+    echoAlive: false,
+    echoX: 0,
+    echoY: 0,
+    lookWind: 0,
+    lookF: 0,
+    lookFrom: 0,
+    lookSpan: 0,
+    answered: false,
+    pullF: -1,
   }
+}
+
+/** Clear his memory of the Echo: a death, a new round and `?phase=` all start from this. */
+function clearEcho(s: OxState): void {
+  s.echoAlive = false
+  s.echoX = 0
+  s.echoY = 0
+  s.lookWind = 0
+  s.lookF = 0
+  s.lookFrom = 0
+  s.lookSpan = 0
+  s.answered = false
+  s.pullF = -1
 }
 
 /** Three rounds won: the fight is over. */
@@ -272,6 +329,10 @@ export function advanceOx(s: OxState): void {
   if (s.clangAge >= 0) {
     s.clangAge += 1
     if (s.clangAge >= OX_HIT_POSE_F) s.clangAge = -1
+  }
+  if (s.pullF >= 0) {
+    s.pullF += 1
+    if (s.pullF >= OX_PULL_F) s.pullF = -1
   }
   // The drawn streaks ease towards the rule's wind and never jump, even when the clock does: they
   // slow down, stop and start the other way. Once the fight is won the fans run down to nothing.
@@ -325,6 +386,7 @@ export function oxBeginRound(s: OxState, round: OxRound): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  clearEcho(s)
 }
 
 /**
@@ -397,11 +459,10 @@ export function oxBladeHits(s: OxState, px: number, py: number, pw: number, ph: 
 }
 
 /**
- * Round 3: the ox answers a cast. When Pip leaves an Echo while the wind blows, he stares, snorts,
- * hauls the lever: the blow stops at once, 30 f of still, then the wind blows the OTHER way than it
- * did last. A cast in the still time is not noticed — he is already turning, and the still ends with
- * the other wind. Returns true when he turned the clock (the caller moves the fan clock's offset to
- * match the new frame).
+ * Round 3: haul the lever while the wind blows — the blow stops at once, 30 f of still, then the wind
+ * blows the OTHER way than it does now. Returns true when he turned the clock (the caller moves the
+ * fan clock's offset to match the new frame). He only hauls through `oxWatch`; the blow that blows
+ * when the haul happens is the one he turns.
  */
 export function oxCastTurn(s: OxState): boolean {
   if (s.round !== 3) return false
@@ -411,6 +472,80 @@ export function oxCastTurn(s: OxState): boolean {
   // (starts at 150), 269 before the right wind (starts at 300 = 0).
   s.frames = w === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1
   return true
+}
+
+/**
+ * Round 3: the ox watches the Echo his eyes follow. `alive` is true while an Echo is in the room,
+ * `echoX` its middle x and `echoY` its top edge. A cast alone changes nothing: only an Echo that has
+ * risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`) is looked at. He looks at it for
+ * `OX_LOOK_F` frames of the first wind that blows on it — waiting in the still time — and then hauls
+ * the lever (`oxCastTurn`). If that blow ends by itself while he is still looking, that end is his
+ * answer and he does not haul. Once per Echo: when no Echo is up there, or a new Echo is still
+ * below the ride height, he forgets the old answer and the fans run on his clock. Returns true when
+ * he hauled (the caller moves the fan clock's offset to match the new frame). Nothing is allocated.
+ */
+export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number): boolean {
+  if (s.round !== 3 || oxDefeated(s) || s.pauseF >= 0) {
+    s.echoAlive = false
+    s.lookWind = 0
+    s.lookF = 0
+    s.lookFrom = 0
+    s.lookSpan = 0
+    s.answered = false
+    return false
+  }
+  s.echoAlive = alive
+  if (alive) {
+    s.echoX = echoX
+    s.echoY = echoY
+  }
+  const up = alive && echoY <= OX_RIDE_TOP_Y
+  if (!up) {
+    // No Echo up in the fan wind: the fans run on his clock, and a new Echo gets a new answer.
+    s.answered = false
+    s.lookWind = 0
+    s.lookF = 0
+    s.lookFrom = 0
+    s.lookSpan = 0
+    return false
+  }
+  if (s.answered) return false
+  const w = oxWind(s.frames)
+  if (s.lookWind === 0) {
+    // The first wind that blows on the Echo up there begins the look; in the still time he waits.
+    if (w === 0) return false
+    s.lookWind = w
+    s.lookF = 1
+    s.lookFrom = oxLever(s.frames)
+    // The frames left in this blow, this one included: both blows are the first 120 f of a half.
+    const left = OX_BLOW_F - (s.frames % OX_HALF_F)
+    s.lookSpan = Math.min(OX_LOOK_F, left)
+    return false
+  }
+  if (w !== s.lookWind) {
+    // The blow ended by itself while he was still looking: that end is his answer.
+    s.answered = true
+    s.lookWind = 0
+    s.lookF = 0
+    s.lookFrom = 0
+    s.lookSpan = 0
+    return false
+  }
+  s.lookF += 1
+  if (s.lookF < OX_LOOK_F) return false
+  // The look is over: he hauls the lever and the blow ends at once.
+  s.answered = true
+  s.pullF = 0
+  s.lookWind = 0
+  s.lookF = 0
+  s.lookFrom = 0
+  s.lookSpan = 0
+  return oxCastTurn(s)
+}
+
+/** The lever's place at the end of a look at `w`: the last blowing frame before the still. */
+function lookTarget(w: 1 | -1): number {
+  return oxLever(w === 1 ? OX_BLOW_F - 1 : OX_HALF_F + OX_BLOW_F - 1)
 }
 
 /** Jump straight to a round (the debug `?phase=`): the rounds before it count as won, nothing else. */
@@ -506,6 +641,7 @@ export function respawnOx(s: OxState): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  clearEcho(s)
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
@@ -547,10 +683,28 @@ export interface OxView {
   readonly glow: readonly [boolean, boolean]
   /** The red arrow shows this frame: open and lit. */
   readonly arrow: readonly [boolean, boolean]
-  /** The lever's place: +1 right, -1 left, between while it swings. */
+  /**
+   * The lever's place: +1 right, -1 left, between while it swings — and, in round 3, travelling
+   * across during the look so it stands on the other side at the end of it, never jumping.
+   */
   readonly lever: number
   /** The way the air goes this frame: +1 right, -1 left, 0 still (and 0 once the fight is won). */
   readonly wind: -1 | 0 | 1
+  /** Round 3: true while an Echo is in the room: his eyes and head follow it from the cast on. */
+  readonly following: boolean
+  /** Round 3: the followed Echo's middle x and top y (0 outside round 3 or without an Echo). */
+  readonly echoX: number
+  readonly echoY: number
+  /** Round 3: true while he looks at the Echo up in the fan wind. */
+  readonly looking: boolean
+  /** Round 3: frames into the look so far, 0 when he is not looking. */
+  readonly look: number
+  /** Round 3: -1..1, how far he leans in towards the Echo while looking (0 when not looking). */
+  readonly lean: number
+  /** Round 3: frames into the pull pose (both hands on the lever, the steam puff), -1 when none. */
+  readonly pull: number
+  /** Round 3: true once he has answered the Echo up there (he hauled, or its blow ended by itself). */
+  readonly answered: boolean
   /** Round 2: the belts stand still (the first 60 f). */
   readonly beltsStopped: boolean
   /** Round 2: the belts run outwards, away from the grate. */
@@ -596,6 +750,11 @@ export function oxView(s: OxState): OxView {
   const open: [boolean, boolean] = [awake && s.lit[0] && oxLidOpen(s.frames, 0), awake && s.lit[1] && oxLidOpen(s.frames, 1)]
   const glow: [boolean, boolean] = [awake && s.lit[0] && oxLidGlow(s.frames, 0), awake && s.lit[1] && oxLidGlow(s.frames, 1)]
   const hint = s.round === 1 && awake && s.hintAt >= 0 && s.hintAt < OX_HINT_F ? s.hintAt : -1
+  const looking = awake && s.lookWind !== 0 && s.lookSpan > 0
+  const lean = looking ? (s.lookF / s.lookSpan) * (s.echoX < OX_MIDDLE_X ? -1 : 1) : 0
+  const lever = looking
+    ? s.lookFrom + (lookTarget(s.lookWind as 1 | -1) - s.lookFrom) * (s.lookF / s.lookSpan)
+    : oxLever(s.frames)
   return {
     round: s.round,
     roundsWon: s.roundsWon,
@@ -610,8 +769,16 @@ export function oxView(s: OxState): OxView {
     open,
     glow,
     arrow: [open[0], open[1]],
-    lever: oxLever(s.frames),
+    lever,
     wind: oxWindNow(s),
+    following: awake && s.round === 3 && s.echoAlive,
+    echoX: s.echoX,
+    echoY: s.echoY,
+    looking,
+    look: looking ? s.lookF : 0,
+    lean,
+    pull: awake ? s.pullF : -1,
+    answered: s.answered,
     beltsStopped: oxBeltsStopped(s),
     beltsOut: oxBeltsOut(s),
     beltsFlipped: oxBeltsFlipped(s),

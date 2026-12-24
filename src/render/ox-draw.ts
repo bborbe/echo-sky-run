@@ -61,6 +61,9 @@ const LEVER_DARK = '#5A626E'
 const KNOB = '#F07A2A'
 const LAMP_DARK = '#5C4B26'
 const LAMP_LIT = '#FFD27A'
+/** Round 3's pull pose: both hands on the lever, and the short puff of steam at his snout. */
+const HAND = '#7A5A4A'
+const STEAM = '#E8E4DC'
 
 /** A triangle of one ink. */
 function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
@@ -418,27 +421,35 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   ctx.fillRect(132, 100, 6, 20)
   ctx.fillRect(246, 100, 6, 20)
 
-  // --- head: dim, so Pip and the Echo read in front of it
+  // --- head: dim, so Pip and the Echo read in front of it. In round 3 his head and eyes follow the
+  // Echo from the cast on (the rule's own state, `view.following`); in rounds 1 and 2 they follow
+  // Pip. While he looks at the Echo up in the fan wind he leans in towards it (`view.lean`).
+  const followX = view.following ? view.echoX : pipX
+  const followY = view.following ? view.echoY : pipY
+  const hx = (view.following ? Math.max(-4, Math.min(4, Math.round((view.echoX - OX_MIDDLE_X) / 14))) : 0) + Math.round(view.lean * 4)
+  const hy = view.looking ? -1 : 0
   ctx.fillStyle = FACE
-  ctx.fillRect(164, 84, 56, 64)
+  ctx.fillRect(164 + hx, 84 + hy, 56, 64)
   ctx.fillStyle = FACE_LIGHT
-  ctx.fillRect(166, 86, 52, 6)
+  ctx.fillRect(166 + hx, 86 + hy, 52, 6)
   // ears
   ctx.fillStyle = FACE
-  ctx.fillRect(152, 104, 12, 10)
-  ctx.fillRect(220, 104, 12, 10)
+  ctx.fillRect(152 + hx, 104 + hy, 12, 10)
+  ctx.fillRect(220 + hx, 104 + hy, 12, 10)
   // the hat, jumping on a hit; on the hit he squeezes his eyes shut and opens his mouth (the yelp)
   const yelping = view.hitAge >= 0
   const jump = yelping && !reducedMotion ? Math.round(14 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
   ctx.fillStyle = HAT
-  ctx.fillRect(168, 62 - jump, 48, 18)
+  ctx.fillRect(168 + hx, 62 + hy - jump, 48, 18)
   ctx.fillStyle = HAT_DARK
-  ctx.fillRect(168, 76 - jump, 48, 4)
-  ctx.fillRect(158, 78 - jump, 68, 6)
+  ctx.fillRect(168 + hx, 76 + hy - jump, 48, 4)
+  ctx.fillRect(158 + hx, 78 + hy - jump, 68, 6)
 
-  // --- eyes follow Pip (shut in a yelp on a hit)
+  // --- eyes follow the Echo in round 3 and Pip in the other rounds (shut in a yelp on a hit)
   const eyes: readonly (readonly [number, number])[] = [[178, 100], [206, 100]]
-  for (const [ex, ey] of eyes) {
+  for (const [ex0, ey0] of eyes) {
+    const ex = ex0 + hx
+    const ey = ey0 + hy
     if (yelping) {
       ctx.fillStyle = EYE
       ctx.fillRect(ex, ey + 3, 10, 5)
@@ -448,8 +459,8 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
     }
     ctx.fillStyle = EYE
     ctx.fillRect(ex, ey, 10, 11)
-    const dx = Math.max(-1, Math.min(1, (pipX - (ex + 5)) / 48))
-    const dy = Math.max(-1, Math.min(1, (pipY - (ey + 5)) / 60))
+    const dx = Math.max(-1, Math.min(1, (followX - (ex + 5)) / 48))
+    const dy = Math.max(-1, Math.min(1, (followY - (ey + 5)) / 60))
     const px = Math.round(ex + 3 + dx * 3)
     const py = Math.round(ey + 3 + dy * 3)
     ctx.fillStyle = PUPIL
@@ -457,17 +468,17 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   }
   // snout, low and dim; the mouth opens on a hit
   ctx.fillStyle = SNOUT
-  ctx.fillRect(176, 124, 32, 20)
+  ctx.fillRect(176 + hx, 124 + hy, 32, 20)
   ctx.fillStyle = FACE
-  ctx.fillRect(182, 130, 4, 4)
-  ctx.fillRect(198, 130, 4, 4)
+  ctx.fillRect(182 + hx, 130 + hy, 4, 4)
+  ctx.fillRect(198 + hx, 130 + hy, 4, 4)
   if (yelping) {
     ctx.fillStyle = '#1B1720'
-    ctx.fillRect(184, 137, 16, 7)
+    ctx.fillRect(184 + hx, 137 + hy, 16, 7)
     ctx.fillStyle = HAT_DARK
-    ctx.fillRect(188, 142, 8, 2)
+    ctx.fillRect(188 + hx, 142 + hy, 8, 2)
   } else {
-    ctx.fillRect(180, 140, 24, 3)
+    ctx.fillRect(180 + hx, 140 + hy, 24, 3)
   }
 
   // --- the lever: a rod from his hand, its knob swinging across 60 f before the wind stops
@@ -511,6 +522,26 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   ctx.fillRect(knobX - 6, knobY - 6, 12, 12)
   ctx.fillStyle = '#FFB050'
   ctx.fillRect(knobX - 4, knobY - 4, 4, 4)
+
+  // --- round 3's pull pose, only when he hauls the lever as his answer: both hands on the lever
+  // (gripping either side of the knob) and a short puff of steam at his snout, both from `view.pull`
+  if (view.pull >= 0) {
+    ctx.fillStyle = HAND
+    ctx.fillRect(knobX - 14, knobY - 4, 8, 6)
+    ctx.fillRect(knobX + 6, knobY - 4, 8, 6)
+    ctx.fillStyle = FACE_LIGHT
+    ctx.fillRect(knobX - 13, knobY - 3, 6, 2)
+    ctx.fillRect(knobX + 7, knobY - 3, 6, 2)
+    // the steam puff: three pale puffs rising from his snout and fading
+    ctx.fillStyle = STEAM
+    for (let i = 0; i < 3; i++) {
+      const a = view.pull - i * 2
+      if (a < 0 || a > 10) continue
+      ctx.globalAlpha = 0.9 * (1 - a / 11)
+      ctx.fillRect(198 + hx + i * 3 + Math.floor(a / 4), 130 + hy - a, 4 + (a >> 2), 3)
+    }
+    ctx.globalAlpha = 1
+  }
 
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)

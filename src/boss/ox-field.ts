@@ -30,12 +30,12 @@ import {
   OX_ROOF,
   OX_STILL_F,
   oxBump,
-  oxCastTurn,
   oxDefeated,
   oxEchoRise,
   oxStartRound,
   oxStrike,
   oxView,
+  oxWatch,
   respawnOx,
   type OxRound,
   type OxState,
@@ -45,6 +45,8 @@ export interface OxField extends BossHook {
   readonly state: OxState
   /** The round's clock as a fan clock, for the sim's forces and the picture. */
   readonly fanClock: FanClock
+  /** What of the fight decides the next steps, for the solver's state key. */
+  key(): string
 }
 
 /** The clock object the sim and the picture share: its offset moves on a death, nothing else does. */
@@ -79,10 +81,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     // The updraft lifts an Echo faster in his room, in every round; other rooms keep the world's 1 px/f.
     echoRise: (): number | undefined => oxEchoRise(state),
   }
-  /** The Echoes alive last step, so a new one — a cast — is told from an old one that expired. */
-  const seenEchoes: BossEcho[] = []
-  let seenCount = 0
-
   return {
     state,
     fanClock: clock,
@@ -95,26 +93,25 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       const framesBefore = state.frames
       advanceOx(state)
       if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore)
-      // Round 3: the ox answers a cast. A new Echo while the wind blows turns it, through the same
-      // clock the rule and the picture read: the offset moves to the new frame.
-      let fresh = false
+      // Round 3: the ox watches the newest Echo — his eyes and head follow it from the cast on, and
+      // when it has risen into the fan wind he looks at it and hauls the lever. A haul turns the wind
+      // through the same clock the rule and the picture read: the offset moves to the new frame.
+      let alive = false
+      let echoX = 0
+      let echoY = 0
       if (echoes.length > 0) {
         const newest = echoes[echoes.length - 1]
-        fresh = true
-        for (let i = 0; i < seenCount; i++) if (seenEchoes[i] === newest) fresh = false
+        alive = true
+        echoX = newest.x + newest.w / 2
+        echoY = newest.y
       }
-      seenCount = 0
-      for (let i = 0; i < echoes.length; i++) seenEchoes[seenCount++] = echoes[i]
-      if (fresh && state.round === 3 && state.pauseF < 0 && !oxDefeated(state)) {
-        const before = state.frames
-        if (oxCastTurn(state)) clock.offset = wrap(clock.offset + state.frames - before)
-      }
+      const before = state.frames
+      if (oxWatch(state, alive, echoX, echoY)) clock.offset = wrap(clock.offset + state.frames - before)
     },
     setPhase(index: number): void {
       const round: OxRound = index >= 2 ? 3 : index === 1 ? 2 : 1
       clock.offset = wrap(clock.offset - state.frames)
       oxStartRound(state, round)
-      seenCount = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
@@ -147,7 +144,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       // The clock starts the round over at 0 (wind right) without touching the sim's own frame count.
       clock.offset = wrap(clock.offset - state.frames)
       respawnOx(state)
-      seenCount = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
@@ -159,7 +155,12 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     key(): string {
       const s = state
-      return [s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, s.hintAt, s.hitSide, s.clangSide, clock.offset].join(':')
+      return [
+        s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, s.hintAt,
+        s.hitSide, s.clangSide, clock.offset,
+        // Round 3's answer state: his look at the Echo up there, the pull pose and the Echo followed.
+        s.echoAlive ? 1 : 0, s.echoX, s.echoY, s.lookWind, s.lookF, s.lookFrom, s.lookSpan, s.answered ? 1 : 0, s.pullF,
+      ].join(':')
     },
     status(): BossStatus {
       const hit = state.hitAge === 0

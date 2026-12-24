@@ -91,7 +91,17 @@ export interface OxPlayOptions {
   readonly round?: 1 | 2 | 3
   /** Play the whole fight (rounds 1, 2 and 3) instead of stopping when this round is won. */
   readonly fight?: boolean
+  /** Round 3 with round 1's sign (his old move), for the test that the old move does not win it. */
+  readonly round1Sign?: boolean
 }
+
+/**
+ * Round 3: the scripted player casts in the last 60 f of the wind that blows away from the side he
+ * aims at (`-want`), or in the still time just before it — a 90 f window, so the longest wait for the
+ * right wind is 210 f, as round 1's. The Echo then rises into the fan wind on that blow and the ox
+ * turns it to the way he wants.
+ */
+export const OX_R3_CAST_F = 60
 
 export interface OxPlayResult {
   readonly sim: SimState
@@ -187,7 +197,9 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   let wrongCast = mode === 'bad-side'
   const target = options.target ?? 1
   while (state.roundsWon < targetWon && t < limit) {
-    const side = state.hits === 0 ? -1 : state.lit[0] ? 0 : 1
+    // The side to aim at: the one still lit; with neither hit yet, round 3 picks the side of the room
+    // he is on (the new move waits for the wrong wind for it), rounds 1 and 2 take either at the leap.
+    const side: -1 | 0 | 1 = state.hits === 0 ? (state.round === 3 ? (mid() < OX_MIDDLE_X ? 0 : 1) : -1) : state.lit[0] ? 0 : 1
     const aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
     let seen = -1
     const t0 = t
@@ -208,13 +220,15 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       const there = Math.abs(mid() - home) < 6 && sim.player.grounded
       const want = side < 0 ? 0 : side === 0 ? -1 : 1
       const tt = state.frames % OX_HALF_F
-      // Round 3: any moment of the wind's own way works — cast while it blows the other way and he
-      // turns it. Rounds 1 and 2: wait for the lever to start swinging to the side he wants.
+      // Rounds 1 and 2: wait for the lever to start swinging to the side he wants. Round 3: ride up
+      // into the wrong wind — the wind that blows away from the side he aims at, early enough that
+      // the Echo rises into it, or the still just before it — and the ox turns it to the way he wants.
+      // Round 1's sign in round 3 (`round1Sign`) is the old move: cast late in the wrong wind.
       const sign =
         want === 0
           ? r === 3 || tt >= OX_BLOW_F - OX_LEVER_F
-          : r === 3
-            ? oxLastWind(state.frames) === -want
+          : r === 3 && options.round1Sign !== true
+            ? (oxWind(state.frames) === 0 && oxLastWind(state.frames) === want) || (oxWind(state.frames) === -want && tt < OX_R3_CAST_F)
             : oxLastWind(state.frames) === -want && tt >= OX_BLOW_F - OX_LEVER_F
       // The bad-side player's first cast goes into the wrong wind: it blows away from the side he aims at.
       const wrong = wrongCast && (target === 0 ? oxWind(state.frames) === 1 : oxWind(state.frames) === -1)
@@ -276,7 +290,7 @@ export function oxWindWait(round: 1 | 2 | 3, side: -1 | 0 | 1, frame: number, re
       want === 0
         ? round === 3 || tt >= OX_BLOW_F - OX_LEVER_F
         : round === 3
-          ? oxLastWind(f) === -want
+          ? (oxWind(f) === 0 && oxLastWind(f) === want) || (oxWind(f) === -want && tt < OX_R3_CAST_F)
           : oxLastWind(f) === -want && tt >= OX_BLOW_F - OX_LEVER_F
     if (now) return d + react
   }
