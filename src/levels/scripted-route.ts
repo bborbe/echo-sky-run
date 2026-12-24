@@ -18,7 +18,7 @@ import { EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { Camera, logicalViewWidth, lookRight, type CameraLook } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
 
 export type RouteDirection = 'left' | 'right' | 'none'
@@ -301,6 +301,8 @@ export interface ScriptedRunOptions {
   readonly record?: SimInput[]
   /** Hold the sprint key from the first move on: a fast route's pace. A single move can also ask for it (`RouteWaypoint.sprint`). */
   readonly sprint?: boolean
+  /** The level's `looks`, so the run's take-offs are seen in the view the game shows. */
+  readonly looks?: readonly CameraLook[]
   /** The assists the run plays with. Defaults to none. */
   readonly assists?: Assists
 }
@@ -338,7 +340,7 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
 
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo))
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, lookRight(options.looks, p.x))
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     // A leap off a net is a take-off, and catching one is a landing.

@@ -66,6 +66,7 @@
  * its own room with one Echo, a caged Royal Beetle in step 1 and one in step 3's tunnel, and a tall switch in step 4.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
@@ -81,6 +82,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
+  readonly looks?: readonly CameraLook[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

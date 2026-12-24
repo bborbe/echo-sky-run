@@ -65,8 +65,8 @@ const LAST_ROW_BOTTOM = (SHIPPED_ROWS - 1) * TILE_ROW_PITCH + SET_HEADING_H + TI
 const FOUR_NOTCH_TARGET = LAST_ROW_BOTTOM - TILE_VIEWPORT + 2
 const FOUR_NOTCH_DELTA = Math.round((FOUR_NOTCH_TARGET * 540) / 224)
 const SHIPPED_VISIBLE_TILES = SHIPPED_GROUPS.slice(0, VISIBLE_ROWS).reduce((sum, group) => sum + group.items.length, 0)
-const TEST_TILE_ROWS = 2
-const TEST_TILE_COUNT = 5
+const TEST_TILE_ROWS = 1
+const TEST_TILE_COUNT = 2
 const SIX_ROWS = SHIPPED_ROWS + TEST_TILE_ROWS
 const SIX_MAX = Math.max(0, SIX_ROWS * TILE_ROW_PITCH - TILE_VIEWPORT)
 const hiddenInMenu = (rows, visible) =>
@@ -983,8 +983,8 @@ try {
     })
 
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last two rows do not exist in the shipped game yet; `?tileRows=6` adds the test-only World 5
-  // and bonus-world rows below the shipped catalogue, each tile starting a real level. The shipped
+  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
+  // row below the shipped catalogue, each tile starting a real level. The shipped
   // list is checked above without the parameter.
   const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
@@ -4169,6 +4169,30 @@ try {
     after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
     '4-4 ends on its results with a first best time, and offers no level that is not built',
     JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
+  )
+
+  // ---- level 5-1 on its own route ----------------------------------------------------------
+  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
+  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const borrowed = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
+  await page.waitForTimeout(200)
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after51.screen === 'results' && !after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------

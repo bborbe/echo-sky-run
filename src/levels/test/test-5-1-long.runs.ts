@@ -11,6 +11,7 @@ import { createPlayer } from '../../physics/player.ts'
 import { findCheckpoints, parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { flagRules } from '../level-rules.ts'
+import { jump, key, roomScript, runTo, settle, wait, type Move, type Script } from '../level5-1.route.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from './test-5-1.level.ts'
 
 export const TILE = 16
@@ -23,43 +24,12 @@ function step(s: SimState, input: SimInput): void {
   WATCH?.(s)
 }
 export const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
-export const key = (dir: -1 | 0 | 1, jump = false, pressed = false, sprint = false, echo = false): SimInput => ({
-  left: dir < 0,
-  right: dir > 0,
-  jump,
-  jumpPressed: pressed,
-  sprint,
-  echoPressed: echo,
-})
-
 export const rules = flagRules(LEVEL_META as never)
 export const map = parseLevel(LEVEL_ROWS)
 export const checkpoints = findCheckpoints(map)
 export const roomRule = (room: number): EchoRoomRule => LEVEL_META.echoRooms[room] as EchoRoomRule
 
-export type Move = (sim: SimState, f: number) => SimInput | null
-export const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
-export const runTo = (x: number, dir: -1 | 1, sprint: boolean): Move => (s) =>
-  (dir > 0 ? s.player.x >= x : s.player.x <= x) ? null : key(dir, false, false, sprint)
-export const settle = (x: number): Move => (s) => {
-  const p = s.player
-  if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
-  const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
-  return Math.abs(stop - x) < 2 ? key(0) : key(stop < x ? 1 : -1)
-}
-export const jump = (
-  dir: -1 | 0 | 1,
-  o: { hold?: number; echoAt?: number; sprint?: boolean; dirFrom?: number; dirTo?: number } = {},
-): Move => {
-  let left = false
-  return (s, f) => {
-    if (f > 0 && !s.player.grounded) left = true
-    if (left && s.player.grounded) return null
-    if (f > 200) return null
-    const d = f >= (o.dirFrom ?? 0) && f < (o.dirTo ?? 1e9) ? dir : 0
-    return key(d, f < (o.hold ?? 1e9), f === 0, o.sprint ?? false, f === o.echoAt)
-  }
-}
+export { jump, key, runTo, settle, wait, type Move }
 export function play(
   sim: SimState,
   plan: readonly Move[],
@@ -107,52 +77,22 @@ export function startRoom(room: number, grown = false): SimState {
   return sim
 }
 
-/** The stop for a room script: the room has advanced (or the goal is reached). */
-const past = (room: number) => (s: SimState): boolean => (room >= 6 ? s.goalReached || s.deaths > 0 : s.echoRoom > room || s.deaths > 0)
-
-// --- Room 0 "One lamp" (cols 0..30): fetch, the coin over the start, fetch again, the ledge, C0.
-function room0(sim: SimState, hesitate = 0): void {
-  play(
-    sim,
-    [
-      runTo(236, 1, false),
-      settle(194),
-      jump(0, { echoAt: 24, hold: 24 }),
-      jump(0),
-      wait(3),
-      runTo(236, 1, false),
-      wait(hesitate),
-      settle(290),
-      jump(0, { echoAt: 24, hold: 24 }),
-      jump(1),
-      runTo(540, 1, false),
-    ],
-    { cap: 2000, stop: past(0) },
-  )
+/** Play a script on a sim through the real `stepSim`; gives back what the script does. */
+function drive<Result>(sim: SimState, script: Script<Result>): Result {
+  for (;;) {
+    const next = script.next()
+    if (next.done === true) return next.value
+    step(sim, next.value)
+  }
 }
-
-// --- Room 1 "The bait" (cols 32..79): fetch at the lamp (col 35), the plank, over the wall, the pit.
-function room1(sim: SimState, hesitate = 0): void {
-  const L = 512
-  play(
-    sim,
-    [
-      runTo(730, 1, false),
-      settle(150 + L),
-      wait(hesitate),
-      jump(0),
-      runTo(150 + L, 1, true),
-      runTo(192 + L, 1, true),
-      jump(1, { sprint: true }),
-      jump(1, { sprint: true, echoAt: 43, hold: 30, dirTo: 44 }),
-      jump(1, { sprint: true, hold: 34 }),
-      wait(5),
-      runTo(80 * TILE + 4, 1, true),
-      wait(5),
-    ],
-    { cap: 2000, stop: past(1) },
-  )
-}
+const room0 = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 0, { hesitate }))
+const room1 = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 1, { hesitate }))
+const room2 = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 2, { hesitate }))
+const room3b = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 3, { hesitate }))
+const room3c = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 4, { hesitate }))
+const room6 = (sim: SimState, hesitate = 0): void => void drive(sim, roomScript(sim, 6, { hesitate }))
+export const room3d = (sim: SimState, hesitate = 0, fresh = true, waste = false, stop?: (s: SimState) => boolean, doorJump = false): boolean =>
+  drive(sim, roomScript(sim, 5, { hesitate, fresh, waste, stop, doorJump })) === true
 
 /**
  * The best sprint jump over step 2's pit: Pip's right edge where his feet fall back to the floor's
@@ -215,388 +155,6 @@ export function step2GhostWay(): { echoX: number; echoY: number; landed: number;
   }
   const coin = sim.relicCoins.coins.find((c) => c.x === C.coin2.col * TILE && c.y === C.coin2.row * TILE)!.collected
   return { echoX, echoY, landed, margin: landed + PLAYER_W - C.farFirst * TILE, coin }
-}
-
-// --- Room 2 "Beetle first" (cols 80..105): stomp the beetle, the Echo on the switch, the tunnel, C2.
-function room2(sim: SimState, hesitate = 0): void {
-  const S3 = C.step3 * TILE
-  const home: Move = (() => {
-    let at = -99
-    return (s, n) => {
-      const p = s.player
-      if (p.x >= S3 + 290) return null
-      if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at > 8) at = n
-      return key(1, n - at < 6, n === at, false)
-    }
-  })()
-  const stompBeetle: Move = (() => {
-    let at = -99
-    let jumping = false
-    return (s, n) => {
-      const b = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3 && e.x < S3 + 400)
-      if (b === undefined || b.dead) return null
-      const p = s.player
-      if (!jumping && p.grounded && b.x < 1478 && b.vx > 0 && n - at > 20) {
-        at = n
-        jumping = true
-      }
-      if (jumping) {
-        if (n - at < 3) return key(1, true, n === at, false)
-        if (p.grounded && n - at > 3) {
-          jumping = false
-          return null
-        }
-        return key(1)
-      }
-      return key(0)
-    }
-  })()
-  play(
-    sim,
-    [
-      runTo(1450, 1, false),
-      stompBeetle,
-      wait(8),
-      runTo(S3 + 140, -1, false),
-      settle(S3 + 104),
-      wait(hesitate),
-      jump(0, { echoAt: 16, hold: 16 }),
-      wait(20),
-      home,
-      runTo(106 * TILE + 4, 1, true),
-      wait(5),
-    ],
-    { cap: 2000, stop: past(2) },
-  )
-}
-
-// --- Room 3 "Make it big" (cols 104..128): leave the Echo as the beetle walks to the switch, run over
-// the cage to the gate. The Echo is left when the beetle walks right near the cage's left wall, so
-// the gate is open when Pip arrives (and 0.6 s later still in time).
-function room3b(sim: SimState, hesitate = 0): void {
-  const b = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 105 * TILE && e.x < 130 * TILE)!
-  const lampX = C.lamp3b.col * TILE
-  const roofY = C.cage3bRoofRow * TILE
-  const takeoff = 109 * TILE
-  let phase = 0
-  let jf = 0
-  let waited = 0
-  let f = 0
-  const settleTo = (x: number): SimInput | null => {
-    const p = sim.player
-    if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
-    const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
-    return Math.abs(stop - x) < 2 ? key(0) : key(stop < x ? 1 : -1)
-  }
-  while (f < 2500 && sim.echoRoom === 3 && sim.deaths === 0) {
-    const p = sim.player
-    let input = key(0)
-    if (phase === 0) {
-      if (p.x + 6 >= lampX) phase = 1
-      else input = key(1)
-    }
-    if (phase === 1) {
-      const m = settleTo(takeoff)
-      if (m === null) phase = 2
-      else input = m
-    }
-    if (phase === 2) {
-      if (!(b.vx > 0 && b.x <= 1812)) input = key(0)
-      else if (waited < hesitate) {
-        waited++
-        input = key(0)
-      } else if (jf === 0) {
-        input = key(1, true, true)
-        jf = 1
-      } else if (jf <= 6) {
-        input = key(1, true, false, false, jf === 3)
-        jf++
-      } else {
-        input = key(1, true)
-        phase = 3
-      }
-    }
-    if (phase === 3) {
-      if (p.grounded) phase = p.y < roofY - 4 ? 6 : 4
-      else input = key(1, true)
-    }
-    if (phase === 4) {
-      if (p.x >= takeoff && p.grounded) {
-        input = key(1, true, true, false)
-        phase = 5
-      } else input = key(1, false, false, false)
-    }
-    if (phase === 5) {
-      if (p.grounded) phase = p.y < roofY - 4 ? 6 : 4
-      else input = key(1, p.vy < 0, false, false)
-    }
-    if (phase === 6) input = key(1, false, false, true)
-    step(sim, input)
-    f++
-  }
-}
-
-// --- Room 4 "Two jumps" (cols 127..148): the Echo under the switch, jump to the switch, land on the
-// Echo, jump to the ledge, through K, C4.
-function room3c(sim: SimState, hesitate = 0): void {
-  const lampX = C.lamp3c.col * TILE
-  const switchX = C.switch3c.col * TILE + 4
-  const ledgeY = 12 * TILE
-  let phase = 0
-  let jf = 0
-  let waited = 0
-  let touched = false
-  let f = 0
-  const settleTo = (x: number): SimInput | null => {
-    const p = sim.player
-    if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
-    const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
-    return Math.abs(stop - x) < 2 ? key(0) : key(stop < x ? 1 : -1)
-  }
-  while (f < 1500 && sim.echoRoom === 4 && sim.deaths === 0) {
-    const p = sim.player
-    let input = key(0)
-    if (phase === 0) {
-      if (p.x + 6 >= lampX) phase = 1
-      else input = key(1)
-    }
-    if (phase === 1) {
-      const m = settleTo(switchX)
-      if (m === null) phase = 2
-      else input = m
-    }
-    if (phase === 2) {
-      if (waited < hesitate) {
-        waited++
-        input = key(0)
-      } else if (jf === 0) {
-        input = key(0, true, true)
-        jf = 1
-      } else if (jf <= 20) {
-        input = key(0, true, false, false, jf === 20)
-        jf++
-      } else {
-        input = key(0, true)
-        phase = 3
-      }
-    }
-    if (phase === 3) {
-      if (p.grounded) {
-        phase = 4
-        jf = 0
-      } else input = key(0, true)
-    }
-    if (phase === 4) {
-      if (jf === 0) {
-        input = key(0, true, true)
-        jf = 1
-      } else if (!touched) {
-        input = key(0, true)
-        if (sim.timedDoors[0].openUntil >= 0) touched = true
-      } else if (!p.grounded) input = key(0, p.vy < 0)
-      else {
-        phase = 5
-        jf = 0
-      }
-    }
-    if (phase === 5) {
-      if (jf === 0) {
-        input = key(1, true, true)
-        jf = 1
-      } else if (!p.grounded) input = key(1, true)
-      else if (p.y < ledgeY - 2) phase = 6
-      else {
-        phase = 5
-        jf = 0
-      }
-    }
-    if (phase === 6) input = key(1, false, false, false)
-    step(sim, input)
-    f++
-  }
-}
-
-// --- Room 5 "The shell" (cols 148..182): stomp a fresh turtle, carry the shell over the low wall,
-// fetch the ghost, leave the Echo on the switch, carry the shell through gate d, let it go, follow
-// it through gate D, cross the pit, C5.
-//
-// `fresh`: wait on the block for the turtle to come under it and drop onto it (a fresh stomp); when
-// the room is entered already running off the block (`fresh` false), stomp the turtle on the floor.
-// `waste`: leave the Echo at the lamp once, step clear and fetch it back, before the real Echo.
-export function room3d(
-  sim: SimState,
-  hesitate = 0,
-  fresh = true,
-  waste = false,
-  stop?: (s: SimState) => boolean,
-  doorJump = false,
-): boolean {
-  const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
-  const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
-  const switchX = C.switch3d.col * TILE + 4
-  const wallX = C.lowWall3d * TILE
-  const lampX = C.lamp3d.col * TILE
-  const gateDD3dX = C.gateDD3d * TILE
-  const penFloor = C.penFloorRow * TILE
-  let phase = 0
-  let jf = 0
-  let waited = 0
-  let released = -1
-  let wasted = false
-  let jumpedInDoor = false
-  let f = 0
-  const settleTo = (x: number, sprint = false): SimInput | null => {
-    const p = sim.player
-    if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
-    const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
-    return Math.abs(stop - x) < 2 ? key(0, false, false, sprint) : key(stop < x ? 1 : -1, false, false, sprint)
-  }
-  while (f < 2500 && sim.echoRoom === 5 && sim.deaths === 0 && !(stop?.(sim) ?? false)) {
-    const p = sim.player
-    let input = key(0)
-    if (phase === 0) {
-      const win = fresh && ((turtle.vx < 0 && turtle.x >= 2450 && turtle.x <= 2466) || (turtle.vx > 0 && turtle.x >= 2412 && turtle.x <= 2444))
-      if (win) {
-        input = key(1)
-        phase = 1
-      } else if (!fresh) {
-        input = key(1)
-        phase = 1
-      } else input = key(0)
-    } else if (phase === 1) {
-      if (turtle.mode !== 'walk') phase = 2
-      else if (p.grounded && p.y + p.h >= penFloor - 0.5) {
-        const dx = turtle.x - p.x
-        if (Math.abs(dx) < 24) input = key(dx > 0 ? 1 : -1, true, true, false)
-        else input = key(dx > 0 ? 1 : -1, false, false, false)
-      } else input = key(p.x < turtle.x ? 1 : -1, p.vy < 0, false, false)
-    } else if (phase === 2) {
-      if (sim.enemies.carried === null) {
-        input = key(turtle.x > p.x ? 1 : -1, false, false, true)
-      } else if (sim.lampGhost !== 'carried') {
-        if (p.grounded && p.x < wallX - 8) {
-          input = key(0, true, true, true)
-          jf = 1
-        } else if (!p.grounded) {
-          jf++
-          input = key(jf >= 12 && jf <= 22 ? 1 : 0, p.vy < 0, false, true)
-        } else input = key(1, false, false, true)
-      } else if (waste && !wasted) {
-        // Waste the ghost at the lamp: jump straight up and leave the Echo there, step clear, fetch.
-        input = key(0, false, false, true)
-        wasted = true
-        phase = 25
-        jf = 0
-      } else if (p.x < switchX - 4) {
-        input = key(1, false, false, true)
-      } else {
-        const m = settleTo(switchX, true)
-        if (m === null) {
-          input = key(0, false, false, true)
-          phase = 3
-          jf = 0
-        } else input = m
-      }
-    } else if (phase === 25) {
-      // Waste at the lamp: jump, leave the Echo on frame 6 (still touching the lamp), land.
-      if (jf === 0) {
-        input = key(0, true, true, true)
-        jf = 1
-      } else if (jf <= 6) {
-        input = key(0, true, false, true, jf === 6)
-        jf++
-      } else if (!p.grounded) input = key(0, true, false, true)
-      else {
-        input = key(0, false, false, true)
-        phase = 26
-        jf = 0
-      }
-    } else if (phase === 26) {
-      // Step clear of the lamp, then walk back to it: the dark lamp takes the ghost back.
-      if (p.x < lampX + 2 * TILE - 2) input = key(1, false, false, true)
-      else {
-        input = key(0, false, false, true)
-        phase = 27
-        jf = 0
-      }
-    } else if (phase === 27) {
-      if (sim.lampGhost === 'carried') {
-        input = key(0, false, false, true)
-        phase = 2
-      } else input = key(-1, false, false, true)
-    } else if (phase === 3) {
-      if (waited < hesitate) {
-        waited++
-        input = key(0, false, false, true)
-      } else if (jf === 0) {
-        input = key(0, true, true, true)
-        jf = 1
-      } else if (sim.lampGhost !== 'out') {
-        const feet = p.y + p.h
-        input = key(0, true, false, true, feet > 220 && feet < 240)
-        jf++
-      } else {
-        input = key(0, true, false, true)
-        phase = 4
-      }
-    } else if (phase === 4) {
-      if (p.x < (C.gateD3d + 1) * TILE - 8) input = key(1, false, false, true)
-      else if (doorJump && !jumpedInDoor && p.grounded) {
-        // The player's way in the doorway: jump under the ceiling and let go in the air.
-        input = key(0, true, true, true)
-        jumpedInDoor = true
-        jf = 0
-      } else if (doorJump && !p.grounded && jf < 8) {
-        jf++
-        input = key(0, true, false, true)
-      } else if (!doorJump && !p.grounded) input = key(0, false, false, true)
-      else {
-        input = key(0, false, false, false)
-        released = f
-        phase = 5
-      }
-    } else if (phase === 5) {
-      if (!beetle.dead && f - released < 50) input = key(0, false, false, false)
-      else if (p.x < gateDD3dX - 20 && p.grounded) {
-        input = key(1, true, true, true)
-        phase = 6
-      } else input = key(1, p.vy < 0, false, true)
-    } else if (phase === 6) {
-      const nearNotch =
-        (p.x >= C.notch3dFirst * TILE - 16 && p.x <= C.notch3dFirst * TILE + 4) ||
-        (p.x >= C.notch3dLast * TILE - 16 && p.x <= C.notch3dLast * TILE + 4)
-      if (p.x < gateDD3dX + 8 && p.grounded && nearNotch) input = key(1, true, true, true)
-      else if (p.x >= C.pit3dFirst * TILE - 12 && p.grounded) input = key(1, true, true, true)
-      else input = key(1, p.vy < 0, false, true)
-    }
-    step(sim, input)
-    f++
-  }
-  return wasted
-}
-
-// --- Room 6 "The gallery" (cols 183..215): fetch at the lamp (188), the Echo on the switch, the
-// gallery, the nook coin, the hatch, the chamber.
-function room6(sim: SimState, hesitate = 0): void {
-  const B4 = C.step4 * TILE
-  const HATCH = C.hatchFirst - C.step4
-  play(
-    sim,
-    [
-      settle(150 + B4),
-      wait(hesitate),
-      jump(0, { echoAt: 12, hold: 12, sprint: true }),
-      jump(1, { sprint: true }),
-      runTo(B4 + (HATCH - 1) * 16, 1, true),
-      jump(1, { sprint: true, dirTo: 40, hold: 14 }),
-      runTo(B4 + (HATCH + 4) * 16 - 8, 1, true),
-      runTo(B4 + (HATCH + 3) * 16 + 2, -1, true),
-      wait(10),
-      runTo(1e9, 1, true),
-      wait(10),
-    ],
-    { cap: 2000, stop: past(6) },
-  )
 }
 
 /** Play one room's own script on a running sim (the room scripts themselves). */

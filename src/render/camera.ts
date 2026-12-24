@@ -41,6 +41,21 @@ export const CAMERA_KEEP_MARGIN_Y = 16
 /** How near Pip may come to the left edge of a view that is held over to the right (`keepRight`). */
 export const CAMERA_KEEP_MARGIN_X = 40
 
+/**
+ * A place from which the player must see further to the right than the plain view shows: a jump whose landing would
+ * otherwise lie outside the picture. From `fromCol` on, the view is held over until the left edge of `showCol` is in it.
+ */
+export interface CameraLook {
+  readonly fromCol: number
+  readonly showCol: number
+}
+
+/** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
+export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
+  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+  return look === undefined ? undefined : look.showCol * TILE
+}
+
 /** The share of the way over to `keepRight`, and back, that the view covers per 60 Hz frame. */
 export const CAMERA_EASE_X = 0.09
 /** And never faster than this many px per frame: a little over a sprint. */
@@ -147,7 +162,7 @@ export class Camera {
    * to keep him `CAMERA_KEEP_MARGIN_Y` under its top. Absent, nothing changes.
    *
    * `keepRight` is an x that is to be in the picture to his right: the end of the boss's face while Pip waits on
-   * his deck. The view glides over as far as it must, never so far that Pip comes nearer than
+   * his deck, or the far side of a wide pit (`lookRight`). The view glides over as far as it must, never so far that Pip comes nearer than
    * `CAMERA_KEEP_MARGIN_X` to its left edge, and glides back once it is gone. Absent, nothing changes.
    */
   update(
