@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Stormwright attacks: an aimed fist slam in every round — a shadow band on the floor at Pip's place with a raised fist for 44 f, then a 6 f low shock 96 px wide that is jumped over or stepped out of (round 1 every 300 f with a fist-closing heads-up 40 f before, round 2 every 180 f between the blades, round 3 every 150 f, skipped while he looks or hauls at an Echo); and in round 3 the steam of his haul is live across the ride at x 128-256, y 76-96 in the pull's last 6 frames, marked from the start of his look. Plain shapes, the existing fist-up and slam sounds, a small shake of the picture that is off with reduced motion
+
 - fix: in round 3 the Stormwright watches only an Echo cast in the running round: an Echo left over from round 2 is not followed, not looked at and never answered, so he no longer hauls the lever for nobody
 
 - feat: the Stormwright's entrance: the hall lies dim and he sleeps over his lever, one eye opens, he sits up, pulls his hat straight and hauls the lever, and lamps, fans and wind come on. It takes 3.2 s under his name on a ribbon, any key ends it, it plays once per visit, and round 1 starts exactly as before.
