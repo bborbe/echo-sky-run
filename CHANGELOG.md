@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: World 3's Echo time on the careful clear pinned per level, every ghost used inside its 240 f life with the spare frames named (smallest 64 f, 3-3's Chaser-Bot bait); and the open points of its rules staged on the shipped 3-3 and 3-4 maps — a piston crushes a Mirror-Slime for good, a gate shuts on one, a leap crosses rock and the moving wall, a Glow-Bat dives through the shut door, and a very low ghost warped back to during the bat pause kills and restarts at the flag — each with Pip still finishing; and the trap sweeps of 3-1, 3-2 and 3-3 on their shipped maps: every standing place a player can reach (sealed rock pockets left out), Small and Super, with 3-1's beetles at five moments of their patrol and its wells' gates and lights at their clocks, 3-2's moving wall at four clocks and its Glow-Bats at home and away, 3-3's glow seed, Mirror-Slimes at home, flat or strayed and its Chaser-Bot at home or at either end of its lane — from each place the scripted player (now able to take over from anywhere) finishes, random keys finish, or he can die and the scripted player finishes from the flag he comes back to — no trap found on any of the three, and each planted-trap control (3-1's sealed first well and 3-2's sealed step 3 room) found by its sweep
+
 - fix: the picture no longer stops at the first key press after loading. The audio context, whose first creation on a page took a few hundred ms, is now created right after the first picture is on screen and stays silent and locked until the first key, click or tap only resumes it; sounds and music before that input behave as before
 
 ## v0.46.0
