@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGhostTrace, ghostFrameAt } from '../game/ghost.ts'
+import { ghostFrameAt } from '../game/ghost.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
@@ -79,16 +79,33 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(BEST_GHOST_LABEL).toBe('BEST')
   })
 
-  it('rejects a different run of the same length, so only the stored inputs produce the trace', () => {
+  it('replays the stored altered inputs as their own trace, not the original run', () => {
     const loaded = storedBestSave()
     const stored = decodeInputs(bestRunFor(loaded, '1-1')!)
     const altered = stored.map((input, index) =>
       index >= 300 && index < 310 ? { ...input, right: false } : input,
     )
-    const good = bestRunTrace(loaded, '1-1', MAP, RULES)!
-    const other = buildGhostTrace(MAP, altered, RULES)
-    expect(other.frames).toHaveLength(good.frames.length)
-    expect(other.frames.some((frame, index) => frame.x !== good.frames[index].x || frame.y !== good.frames[index].y)).toBe(true)
+    const alteredSave = storedBestSave(SECONDS, encodeInputs(altered))
+    const alteredTrace = bestRunTrace(alteredSave, '1-1', MAP, RULES)
+    expect(alteredTrace).not.toBeNull()
+    const sim = createSim(MAP, undefined, RULES)
+    const baseline: { x: number; y: number }[] = [{ x: sim.player.x, y: sim.player.y }]
+    for (const input of altered) {
+      stepSim(sim, input)
+      baseline.push({ x: sim.player.x, y: sim.player.y })
+    }
+    expect(alteredTrace!.frames).toHaveLength(altered.length)
+    for (let tick = 1; tick <= altered.length; tick++) {
+      const at = ghostFrameAt(alteredTrace!, tick)!
+      expect(at.x, `tick ${tick} x`).toBe(baseline[tick].x)
+      expect(at.y, `tick ${tick} y`).toBe(baseline[tick].y)
+    }
+    const originalTrace = bestRunTrace(loaded, '1-1', MAP, RULES)!
+    expect(
+      alteredTrace!.frames.some(
+        (frame, index) => frame.x !== originalTrace.frames[index].x || frame.y !== originalTrace.frames[index].y,
+      ),
+    ).toBe(true)
   })
 
   it('rejects inputs that reach the flag before the claimed finish', () => {
@@ -96,6 +113,11 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     const padded = [...INPUTS, ...Array.from({ length: 5 }, () => idle)]
     const save = storedBestSave(padded.length / 60, encodeInputs(padded))
     expect(bestRunTrace(save, '1-1', MAP, RULES)).toBeNull()
+  })
+
+  it('releases without BEST for a huge malformed replay', () => {
+    const huge = storedBestSave(100_000_000 / 60, '100000000x0')
+    expect(bestRunTrace(huge, '1-1', MAP, RULES)).toBeNull()
   })
 
   it('shows no ghost when the stored inputs do not finish at the stored best time', () => {

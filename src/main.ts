@@ -42,6 +42,7 @@ import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import {
   BEST_GHOST_LABEL,
   bestRunTrace,
+  MAX_GHOST_FRAMES,
   onlyRequestedGhosts,
   type BestRunGhostRequest,
   type BestRunGhostResponse,
@@ -470,19 +471,29 @@ let bestGhost: GhostView | null = null
 let bestGhostReady = true
 let bestGhostPending: { id: number; key: string } | null = null
 let bestGhostRequestId = 0
+let bestGhostTimer: number | null = null
+const GHOST_VALIDATION_TIMEOUT_MS = 2000
+
+function clearBestGhostTimer(): void {
+  if (bestGhostTimer !== null) {
+    clearTimeout(bestGhostTimer)
+    bestGhostTimer = null
+  }
+}
 
 if (bestGhostWorker !== null) {
   bestGhostWorker.onmessage = (event: MessageEvent<BestRunGhostResponse>) => {
     if (bestGhostPending === null || event.data.id !== bestGhostPending.id) return
+    clearBestGhostTimer()
     bestGhostPending = null
     bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
     bestGhostReady = true
-    // The results screen keeps its old world: the cached ghost is picked up by the retry's reset.
-    if (screen !== 'results') refreshGhostViews()
+    refreshGhostViews()
   }
-  // A worker that cannot start must not strand a long stored run with no ghost: mark it unavailable
-  // and fall back to the main-thread validation for that one request.
+  // A worker that cannot start must not strand a stored run with no ghost: mark it unavailable and
+  // fall back to the main-thread validation for that one request.
   bestGhostWorker.onerror = () => {
+    clearBestGhostTimer()
     bestGhostWorker = null
     if (bestGhostPending === null) return
     bestGhostPending = null
@@ -503,6 +514,7 @@ function bestGhostViewNow(): GhostView | null {
   if (requestedOnlyGhosts) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
+    clearBestGhostTimer()
     bestGhostKey = null
     bestGhost = null
     bestGhostReady = true
@@ -511,6 +523,7 @@ function bestGhostViewNow(): GhostView | null {
   }
   const key = `${currentLevel}\u0000${encoded}`
   if (key !== bestGhostKey) {
+    clearBestGhostTimer()
     bestGhostKey = key
     bestGhost = null
     bestGhostReady = false
@@ -522,7 +535,7 @@ function bestGhostViewNow(): GhostView | null {
     } catch {
       frames = 0
     }
-    if (bestTime !== null && frames > 0) {
+    if (bestTime !== null && frames > 0 && frames <= MAX_GHOST_FRAMES) {
       if (bestGhostWorker !== null) {
         const id = ++bestGhostRequestId
         const request: BestRunGhostRequest = {
@@ -535,6 +548,14 @@ function bestGhostViewNow(): GhostView | null {
         try {
           bestGhostPending = { id, key }
           bestGhostWorker.postMessage(request)
+          bestGhostTimer = window.setTimeout(() => {
+            bestGhostTimer = null
+            if (bestGhostPending === null || bestGhostPending.id !== id) return
+            bestGhostPending = null
+            bestGhost = null
+            bestGhostReady = true
+            refreshGhostViews()
+          }, GHOST_VALIDATION_TIMEOUT_MS)
         } catch {
           bestGhostPending = null
           const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))

@@ -2200,6 +2200,11 @@ try {
     'the first clear stores its run inputs as the best run',
     JSON.stringify({ storedFrames: slowStored.frames, runFrames: slowRun.frames }),
   )
+  await page.waitForFunction(
+    () => window.__echoSkyRun.ghosts().some((ghost) => ghost.label === 'BEST'),
+    null,
+    { timeout: 5000 },
+  )
 
   // The second clear on the same fresh save: the level's fast route, a sprint, so every section gains time.
   const fastRun = await clearLevel(0, level11FastRouteInputs())

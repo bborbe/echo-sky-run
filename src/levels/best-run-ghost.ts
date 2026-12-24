@@ -23,13 +23,19 @@ export interface BestRunGhostResponse {
 }
 
 /**
- * True when the address asks for particular ghosts (`?ghosts=`, `?ghost=1`, `?challenge=`). Those
- * pages draw only the ghosts they ask for: the player's BEST ghost stays off beside them.
+ * True when the address asks for particular ghosts (`?ghosts=`, `?challenge=`). Those pages draw
+ * only the ghosts they ask for: the player's BEST ghost stays off beside them.
  */
 export function onlyRequestedGhosts(search: string): boolean {
   const params = new URLSearchParams(search)
   return params.has('ghosts') || params.has('challenge')
 }
+
+/**
+ * The longest stored run the ghost validation will expand and replay. A longer or malformed save
+ * releases the attempt without BEST rather than spending unbounded time or memory on it.
+ */
+export const MAX_GHOST_FRAMES = 300000
 
 /**
  * Build a stored run's ghost trace and prove it reproduces the stored best time: the inputs must
@@ -41,7 +47,14 @@ export function traceStoredRun(encoded: string, bestTime: number, map: TileMap, 
     const expectedFrames = Math.round(bestTime * 60)
     // The save writer stores `frames / 60`; the same conversion must come back, so a time off by a
     // fraction of a frame cannot pass as the replay's finish.
-    if (expectedFrames <= 0 || !Number.isSafeInteger(expectedFrames) || expectedFrames / 60 !== bestTime) return null
+    if (
+      expectedFrames <= 0 ||
+      expectedFrames > MAX_GHOST_FRAMES ||
+      !Number.isSafeInteger(expectedFrames) ||
+      expectedFrames / 60 !== bestTime
+    ) {
+      return null
+    }
     if (encodedFrameCount(encoded, expectedFrames) !== expectedFrames) return null
     const inputs = decodeInputs(encoded, expectedFrames)
     if (inputs.length !== expectedFrames) return null
