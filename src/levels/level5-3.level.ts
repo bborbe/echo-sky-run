@@ -47,13 +47,21 @@ const ART_KIT: CrownKit = {
   name: 'crown-of-hours',
   horizon: { sink: 0.06 },
   halls: [
+    // Step 4's chamber: a pillar ends the wall at its open left side (the corridor), and the window sits on it.
     {
-      fromCol: C.chamber4First, toCol: C.tunnelLast, fromRow: C.shaftRowFirst, toRow: 49,
+      fromCol: C.chamber4First, toCol: C.chamber4Last, fromRow: 41, toRow: 49,
+      posts: [C.chamber4First + 0.4],
       windows: [arch(C.chamber4First + 1.2, 42, 2.4, 4.4)],
     },
+    // The shaft and the tunnel, and the tunnel's back wall runs on behind 4b's deck to the fence at col 136,
+    // where the solid fence pillar ends it; the piece under the deck (cols 127..135) comes with it.
     {
-      fromCol: C.deck4bFirst, toCol: C.hall4bFloorRow + 6, fromRow: 38, toRow: 45,
-      windows: [arch(C.ledge4bFirst + 1.6, 37.4, 2.4, 4.6), arch(C.ledge4bFirst + 6.6, 37.4, 2.4, 4.6)],
+      fromCol: C.shaftFirst, toCol: C.deck4bLast - 1, fromRow: C.shaftRowFirst, toRow: 49,
+    },
+    // The under-deck hall's last tile: a pillar under the deck ends it at its open side to the strip.
+    {
+      fromCol: C.deck4bLast, toCol: C.deck4bLast, fromRow: 40, toRow: 43,
+      posts: [C.deck4bLast + 0.4],
     },
   ],
   decor: [

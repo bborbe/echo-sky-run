@@ -2371,6 +2371,9 @@ export class WorldPainter {
     // The Stormwright's ox sits behind the play and behind the wind: the streaks of the air rows are
     // painted over him by `drawProps` next, and Pip and the Echo over both.
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
+    // A glow seed's link wire lies on the floor and climbs the wall behind what stands on it: the board,
+    // the flag and the lamp are drawn over it by drawProps next.
+    if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette)
     this.drawProps(ctx, viewW, camX, state)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
@@ -2391,7 +2394,6 @@ export class WorldPainter {
     }
     if (state.wells !== undefined) {
       for (const well of state.wells) {
-        drawSeedLink(ctx, well, state.map, this.palette)
         drawTreasure(ctx, well, this.palette, kitFrames)
         drawWellGate(ctx, well, this.palette, kitFrames)
       }
