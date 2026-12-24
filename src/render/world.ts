@@ -2793,18 +2793,9 @@ export class WorldPainter {
       if (enemy.kind !== 'royal-chaser' || enemy.dead) continue
       if ((enemy.chaserRoom ?? 0) !== cue.chaserRoom) continue
       const ex = Math.round(enemy.x + enemy.w / 2)
-      // Lift the "!" onto the top of the solid deck above him, as his gaze is lifted, so the player
-      // on the deck sees him looking up at the ghost.
-      const col = Math.floor(ex / TILE)
-      const topRow = Math.floor(enemy.y / TILE)
-      let markY = enemy.y - 13
-      for (let r = topRow - 1; r >= 0; r--) {
-        if (!isSolid(tileAt(state.map, col, r))) continue
-        let runTop = r
-        if (runTop > 0 && isSolid(tileAt(state.map, col, runTop - 1))) runTop--
-        if (topRow - runTop <= 6) markY = runTop * TILE - 17
-        break
-      }
+      // The "!" stands right above the Chaser's crown, below the hall's ceiling (the deck's underside), so the
+      // player sees it over him, not on the deck above.
+      const markY = enemy.y - 13
       ctx.fillStyle = this.palette.outline
       ctx.fillRect(ex - 2, markY - 1, 4, 12)
       ctx.fillStyle = this.palette.echoRim

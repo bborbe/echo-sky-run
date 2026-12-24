@@ -24,6 +24,7 @@ import {
   room2Plan,
   room3Plan,
   room4Plan,
+  room4ThrowPlan,
   room5Plan,
   room6Plan,
   room7CoinPlan,
@@ -59,16 +60,21 @@ const goal = (s: SimState): boolean => s.goalReached || s.deaths > 0
 export interface Level53Options {
   /** Take all three Relic Coins on the way. */
   readonly coins?: boolean
+  /** The expert's line: 3b part 2 (room 4) is taken the thrown way (452 f against the intended 501 f). Room 6's swing
+   * wait absorbs the 49 f of phase, so the whole run's total matches the careful route's; against the normal clear
+   * (silver, 6341 f) it is 0.53. */
+  readonly fast?: boolean
 }
 
 /** From the spawn to the goal: every room's plan in order, the eight rooms of THE PENDULUM. */
 function* wholeLevel(sim: SimState, o: Level53Options): Script {
   const coins = o.coins === true
+  const fast = o.fast === true
   yield* follow(sim, coins ? room0CoinPlan() : room0Plan(), past(0))
   yield* follow(sim, room1Plan(), past(1))
   yield* follow(sim, coins ? room2CoinPlan() : room2Plan(), past(2))
   yield* follow(sim, room3Plan(), past(3))
-  yield* follow(sim, room4Plan(), past(4))
+  yield* follow(sim, fast ? room4ThrowPlan() : room4Plan(), past(4))
   yield* follow(sim, room5Plan(), past(5))
   yield* follow(sim, room6Plan(), past(6))
   yield* follow(sim, coins ? room7CoinPlan() : room7Plan(), goal)
@@ -119,6 +125,14 @@ export function createLevel53CoinDriver(): AutopilotDriver {
   return level53Driver({ coins: true })
 }
 
+/** A stateful driver for one fast run. */
+export function createLevel53FastRouteDriver(): AutopilotDriver {
+  return level53Driver({ fast: true })
+}
+
+/** The fast route's measured clear, in frames. */
+export const LEVEL_5_3_FAST_FRAMES = 3357
+
 /** Play 5-3 to the goal through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel53Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(level53Driver({}), { rows: LEVEL_5_3_ROWS, rules: LEVEL_5_3_PROFILE.rules, looks: LEVEL_META.looks, ...options })
@@ -127,6 +141,11 @@ export function runLevel53Route(options: Partial<ScriptedRunOptions> = {}): Auto
 /** Play 5-3 with all three Relic Coins in one run. */
 export function runLevel53CoinRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(level53Driver({ coins: true }), { rows: LEVEL_5_3_ROWS, rules: LEVEL_5_3_PROFILE.rules, looks: LEVEL_META.looks, ...options })
+}
+
+/** Play 5-3 along the expert's line: 3b part 2 is thrown through the window instead of carried and warped. */
+export function runLevel53FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runWithDriver(level53Driver({ fast: true }), { rows: LEVEL_5_3_ROWS, rules: LEVEL_5_3_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** The route's per-frame input stream, recorded through the real step, for replays and the browser. */

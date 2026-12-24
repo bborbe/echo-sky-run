@@ -623,11 +623,11 @@ export function clearRoom5(o: { grown?: boolean } = {}): RoomResult {
  * ghost over cols 127..129, wait until the Chaser is held under it, drop through the hole, run to the
  * strip and be thrown right onto the ledge, then walk to the flag at (161,33).
  */
-export function room6Plan(o: { leaveSwing?: number } = {}): Move[] {
+export function room6Plan(o: { leaveSwing?: number; waitSwing?: number } = {}): Move[] {
   return [
     runTo(C.lamp4b.col * TILE + 12, 1, false),
     settle(128 * TILE + 8),
-    waitSwing(o.leaveSwing ?? 102),
+    waitSwing(o.waitSwing ?? 102),
     jump(0, { hold: 26, echoAt: 24 }),
     (s) => (s.player.grounded ? null : key(0)),
     waitChaserAt(2070),
