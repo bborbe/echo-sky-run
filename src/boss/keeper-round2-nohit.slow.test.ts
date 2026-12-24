@@ -7,7 +7,7 @@ import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
 import { cloneSim } from '../toolkit/reachability.ts'
 import type { KeeperField } from './keeper-field.ts'
-import { keeperFreeBlow } from './keeper.ts'
+import { keeperFreeBlow, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT } from './keeper.ts'
 
 // Round 2 without a warp: nobody lands a hit on the stuck dome unless he warped out of the cage
 // first. 20,000 random-key runs with fixed seeds (10,000 with no warp at all, 10,000 with warps
@@ -44,6 +44,9 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
     let hitsWithWarp = 0
     let hitsWithoutWarp = 0
     let insideWall = 0
+    let insideRock = 0
+    let airborne = 0
+    let steps = 0
     let unannounced = 0
     let badFreeBlow = 0
     let blows = 0
@@ -66,7 +69,9 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
       for (let i = 0; i < 700; i++) {
         if (i % 5 === 0) {
           const d = rnd()
-          input = { left: d < 0.35, right: d > 0.45, jump: rnd() < 0.55, jumpPressed: false, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
+          // The key goes down: that frame is the press, and only a press starts a jump.
+          const jump = rnd() < 0.55
+          input = { left: d < 0.35, right: d > 0.45, jump, jumpPressed: jump && !input.jump, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
         }
         let echoPressed = false
         if (allowWarp && holdLeft > 0) {
@@ -94,6 +99,10 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
           if (overlap(pb, w.box)) insideWall += 1
           for (const e of sim.field.echoes) if (overlap(e, w.box)) insideWall += 1
         }
+        // Nor in the rock at either end of the room.
+        for (const b of [pb, ...sim.field.echoes]) if (b.x < KEEPER_ROOM_LEFT - 1e-9 || b.x + b.w > KEEPER_ROOM_RIGHT + 1e-9) insideRock += 1
+        steps += 1
+        if (!sim.player.grounded) airborne += 1
         // Never hurt unannounced: a hurt (death or a lost tier) only from a hazard that announced itself:
         // the hammer after its 92 f rise, or the shards after the claw's 75 f.
         const diedThisFrame = sim.deaths > prevDeaths
@@ -132,12 +141,16 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
     }
     console.log(
       `round 2 random keys: 10000 runs with no warp (hits ${noWarpHits}); ${warpRuns} with warps allowed: ` +
-        `hits ${hitsWithWarp} after a warp, ${hitsWithoutWarp} without one; inside a wall ${insideWall}; ` +
+        `hits ${hitsWithWarp} after a warp, ${hitsWithoutWarp} without one; inside a wall ${insideWall}, in the rock ${insideRock}; in the air ${Math.round((100 * airborne) / steps)}% of the time; ` +
         `hurt unannounced ${unannounced}; blows ${blows} of which free ${freeBlows}, wrong free-blow order ${badFreeBlow}`,
     )
     expect(noWarpHits).toBe(0)
     expect(hitsWithoutWarp).toBe(0)
+    // The players do jump, and some of them do warp out and land on the dome: the zeros are not empty.
+    expect(airborne / steps).toBeGreaterThan(0.5)
+    expect(hitsWithWarp).toBeGreaterThan(0)
     expect(insideWall).toBe(0)
+    expect(insideRock).toBe(0)
     expect(unannounced).toBe(0)
     expect(badFreeBlow).toBe(0)
     expect(freeBlows).toBeGreaterThan(0)
@@ -180,6 +193,8 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
         s.stayFrames,
         s.ringLockedOnGhost ? 1 : 0,
         s.lessonCages,
+        s.ringRestarted ? 1 : 0,
+        s.warpRefused ? 1 : 0,
         s.cageBlows,
         s.pipInCage ? 1 : 0,
         s.ghostX.toFixed(1),

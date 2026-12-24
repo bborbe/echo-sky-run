@@ -7,6 +7,8 @@ import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
 import {
+  keeperCageHoldHint,
+  keeperCagePicture,
   keeperDomeCenterX,
   keeperDomeLit,
   keeperPipInCage,
@@ -14,6 +16,9 @@ import {
   keeperStrikeAnnounce,
   keeperStuckDomeCenterX,
   KEEPER_FLOOR_Y,
+  KEEPER_FOLLOW_GHOST_F,
+  KEEPER_GHOST_MIN_AGE_F,
+  KEEPER_LESSON_STAY_F,
   KEEPER_RING_STAY_F,
   KEEPER_CAGE_RISE_F,
   KEEPER_HAMMER_UP_F,
@@ -319,7 +324,7 @@ describe('getting out of the ring on foot', () => {
 })
 
 describe('ghost inside the ring', () => {
-  it('a ghost too near keeps the ring following, never a cage, until it ends; then the lock waits 40 f; a fresh ghost serves', () => {
+  it('a ghost too near holds the lock off for 140 f of following; then the ring locks without it, and the walls push it into the cage; a fresh ghost serves', () => {
     const { sim, field } = makeSim('small', 192, true)
     const driver = new Driver(sim, field)
     // Jump in place and leave the ghost right where Pip stands, then stand still beside it.
@@ -327,36 +332,25 @@ describe('ghost inside the ring', () => {
     for (let i = 0; i < 21; i++) driver.step({ ...STILL, jump: true })
     driver.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
     expect(sim.field.echoes).toHaveLength(1)
-    let sawImpatient = false
-    for (let i = 0; i < 200; i++) {
+    while (field.state.followFrame < KEEPER_FOLLOW_GHOST_F - 1) {
       driver.step(STILL)
       expect(field.state.phase).toBe('ring-follow')
-      expect(field.state.ringOn).toBe(true)
       expect(field.state.cageOn).toBe(false)
-      if (keeperImpatient(field.state)) sawImpatient = true
+      expect(keeperImpatient(field.state)).toBe(field.state.ghostAge >= KEEPER_GHOST_MIN_AGE_F)
     }
-    expect(sawImpatient).toBe(true)
-    // Walk apart while it is still alive: it is past 80 f and too old to serve (less than 160 f to
-    // live): the ring keeps following, never locks on it.
-    let apart = false
-    for (let i = 0; i < 60 && !apart; i++) {
-      driver.step({ ...STILL, right: true, sprint: true })
-      expect(field.state.phase).toBe('ring-follow')
-      expect(field.state.cageOn).toBe(false)
-      if (field.state.ghostX >= 0 && Math.abs(field.state.ringX - field.state.ghostX) >= KEEPER_RING_GHOST_FAR) apart = true
-    }
-    expect(apart).toBe(true)
-    expect(keeperImpatient(field.state)).toBe(true)
-    // The old ghost ends: the ring locks 40 f later, with no ghost (the lesson: 14 f to the walls' rise).
-    let endAt = -1
-    let lockAt = -1
-    for (let i = 0; i < 300 && lockAt < 0; i++) {
-      driver.step(STILL)
-      if (endAt < 0 && field.state.ghostX < 0) endAt = sim.frames
-      if (field.state.phase === 'ring-stay') lockAt = sim.frames
-    }
-    expect(endAt).toBeGreaterThan(0)
-    expect(lockAt - endAt).toBe(40)
+    driver.step(STILL)
+    expect(field.state.phase).toBe('ring-stay')
+    expect(field.state.ringLockedOnGhost).toBe(false)
+    expect(field.state.stayFrames).toBe(KEEPER_LESSON_STAY_F)
+    // The cage closes round both: he is shown what is missing, a ghost outside, and the blow costs nothing.
+    while (field.state.phase !== 'hammer-up') driver.step(STILL)
+    const ghost = sim.field.echoes[0]
+    expect(ghost.x).toBeGreaterThanOrEqual(field.state.ringX - KEEPER_CAGE_HALF)
+    expect(ghost.x + ghost.w).toBeLessThanOrEqual(field.state.ringX + KEEPER_CAGE_HALF)
+    expect(keeperCagePicture(field.state)).toBe(true)
+    expect(keeperCageHoldHint(field.state)).toBe(false)
+    while (field.state.bursts === 0) driver.step(STILL)
+    expect(sim.deaths).toBe(0)
     // A fresh ghost left while the ring follows serves at its age 80.
     const second = makeSim('small', 192, true)
     const d2 = new Driver(second.sim, second.field)

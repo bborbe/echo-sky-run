@@ -557,18 +557,13 @@ describe('the Prism Keeper and his boxes', () => {
     expect(field.state.phase).toBe('ring-follow')
     expect(keeperImpatient(field.state)).toBe(true)
     const frames = new Set<number>()
-    for (let i = 0; i < 48; i += 1) {
-      stepSim(sim, { ...STILL, echoHeldF: 0 })
-      frames.add(keeperBodyFrame(field.state))
-    }
-    expect([...frames].sort()).toEqual([11, 12])
-    field.setReducedMotion?.(true)
     for (let i = 0; i < 24; i += 1) {
       stepSim(sim, { ...STILL, echoHeldF: 0 })
+      frames.add(keeperBodyFrame(field.state))
       expect(keeperBodyFrame(field.state, true)).toBe(11)
     }
-    field.setReducedMotion?.(false)
-    // The ghost ends; the ring locks 40 f later with no ghost: the lesson. The picture shows beside the
+    expect([...frames].sort()).toEqual([11, 12])
+    // After 140 f of following the ring locks without the ghost: the lesson. The picture shows beside the
     // cage, the exact size of its mask, and the first blow on him costs nothing.
     let sawPicture = false
     for (let i = 0; i < 400 && field.state.phase !== 'burst'; i += 1) {

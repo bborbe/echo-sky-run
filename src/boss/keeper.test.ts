@@ -40,6 +40,7 @@ import {
   KEEPER_TURN_F,
   KEEPER_INTERLUDE_END,
   KEEPER_RING_STAY_F,
+  KEEPER_FOLLOW_GHOST_F,
   KEEPER_GHOST_MIN_AGE_F,
   KEEPER_CAGE_RISE_F,
   KEEPER_HAMMER_UP_F,
@@ -346,7 +347,7 @@ describe('a death restarts the round he died in, never the fight, and an earned 
     expect(s.phase).toBe('ring-follow')
     expect(s.ringOn).toBe(true)
     steps(s, 50, { px: 186, py: 178, pw: 12, ph: 14 }, [{ x: 176, y: 129, w: 32 }])
-    // Pip stands on the ghost: too near to serve, so the ring keeps following, never locks.
+    // Pip stands on the ghost: too near to serve, so the ring still follows.
     expect(s.phase).toBe('ring-follow')
     s.lessonCages = 1
     s.cageBlows = 1
@@ -641,7 +642,7 @@ describe('round 2: the cage', () => {
     }
   })
 
-  it('the ring only locks with the ghost clear of the cage walls; nearer, it keeps following', () => {
+  it('the ring only locks on a ghost clear of the cage walls; nearer, it follows for 140 f and locks without it', () => {
     expect(KEEPER_RING_GHOST_FAR).toBe(24 + 16 + 16)
     const s = createKeeperState()
     startKeeperRound2(s)
@@ -650,14 +651,18 @@ describe('round 2: the cage', () => {
     for (let i = 0; i < 200 && s.phase !== 'ring-stay'; i += 1) stepKeeper(s, pip.px, pip.py, pip.pw, pip.ph, GHOST_192)
     expect(s.phase).toBe('ring-stay')
     expect(Math.abs(s.ringX - s.ghostX)).toBeGreaterThanOrEqual(KEEPER_RING_GHOST_FAR)
-    // One pixel nearer: the ghost is too near, the ring keeps following and never locks on it.
+    expect(s.ringLockedOnGhost).toBe(true)
+    // One pixel nearer: the ghost is too near, and the ring never locks on it.
     const near = createKeeperState()
     startKeeperRound2(near)
     const close = { px: 192 + 55 - 6, py: 178, pw: 12, ph: 14 }
-    for (let i = 0; i < 160; i += 1) {
+    for (let i = 1; i < KEEPER_FOLLOW_GHOST_F; i += 1) {
       stepKeeper(near, close.px, close.py, close.pw, close.ph, GHOST_192)
       expect(near.phase).toBe('ring-follow')
     }
     expect(keeperImpatient(near)).toBe(true)
+    stepKeeper(near, close.px, close.py, close.pw, close.ph, GHOST_192)
+    expect(near.phase).toBe('ring-stay')
+    expect(near.ringLockedOnGhost).toBe(false)
   })
 })
