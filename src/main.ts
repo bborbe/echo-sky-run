@@ -730,6 +730,7 @@ function newSim(): SimState {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
       next.lampGhost = 'home'
+      next.lampClear = true
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
       next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
       next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
@@ -885,7 +886,7 @@ function advance(input: SimInput): void {
   const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
+  if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
   if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
     audio.play('lamp-home')
     const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
@@ -1869,6 +1870,7 @@ function frame(now: number): void {
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
     echoRoom: sim.echoRoom,
+    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     lampFly:
       lampFly === null
         ? undefined

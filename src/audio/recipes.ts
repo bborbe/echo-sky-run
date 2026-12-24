@@ -127,8 +127,8 @@ export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'spl
 /** A guarded way's own sound: the moment its chevrons light up. */
 export const WAY_EVENTS = ['way-clear'] as const
 
-/** World 5's own sounds: the Royal Beetle's spikes pushing out with a click. */
-export const WORLD5_EVENTS = ['royal-beetle-spikes'] as const
+/** World 5's own sounds: the Royal Beetle's spikes pushing out with a click, and his back bumping a switch too high for him. */
+export const WORLD5_EVENTS = ['royal-beetle-spikes', 'switch-bump'] as const
 
 /** The ghost lamp: taking the ghost (short, upward) and its coming home (soft, two notes down). */
 export const LAMP_EVENTS = ['lamp-take', 'lamp-home'] as const
@@ -245,6 +245,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   splash: 'splash',
   'way-clear': 'way-clear',
   'royal-beetle-spikes': 'royal-beetle-spikes',
+  'switch-bump': 'switch-bump',
   'lamp-take': 'lamp-take',
   'lamp-home': 'lamp-home',
 }
@@ -956,6 +957,11 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'square', at: 0, dur: 0.03, freq: 1900, freqEnd: 900, gain: 0.3, duty: 0.2, decay: 0.03, sustain: 0, lowpass: 5200 },
     { wave: 'noise', at: 0, dur: 0.05, freq: 3200, freqEnd: 1400, gain: 0.34, decay: 0.05, sustain: 0, lowpass: 5000, seed: 151 },
     { wave: 'sine', at: 0.02, dur: 0.1, freq: 520, freqEnd: 300, gain: 0.22, attack: 0.002, decay: 0.1, sustain: 0 },
+  ],
+  // Not quite: a dull tap on the gear and the gate's leaf dropping back, quiet because it comes every few seconds.
+  'switch-bump': [
+    { wave: 'square', at: 0, dur: 0.02, freq: 700, freqEnd: 480, gain: 0.12, duty: 0.3, attack: 0.001, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'triangle', at: 0.07, dur: 0.07, freq: 210, freqEnd: 150, gain: 0.2, attack: 0.002, decay: 0.07, sustain: 0 },
   ],
   // Taking the ghost from the lamp: a short bright step up, glass and a small fifth.
   'lamp-take': [
