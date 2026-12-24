@@ -210,6 +210,77 @@ describe('a skip and a restart silence what still sounds of his', () => {
   })
 })
 
+describe('R in the ox room silences the reused fist sounds, active and queued', () => {
+  it('a restart from the ox room stops fists-fist-up and fists-slam too; from another room it leaves them', () => {
+    const sounding = new Set<SoundEvent>(['fists-fist-up'])
+    const queued = new Set<SoundEvent>(['fists-slam'])
+    const stopped: (readonly SoundEvent[])[] = []
+    const audio = {
+      play(event: SoundEvent) {
+        queued.add(event)
+      },
+      stopEvents(events: readonly SoundEvent[]) {
+        stopped.push(events)
+        for (const e of events) {
+          sounding.delete(e)
+          queued.delete(e)
+        }
+      },
+    }
+    // The Baron plays the same two: a restart from any other room leaves them alone.
+    restartOxRoom(audio, false)
+    expect(sounding.has('fists-fist-up')).toBe(true)
+    expect(queued.has('fists-slam')).toBe(true)
+    expect(stopped.at(-1)).toEqual(OX_EVENTS)
+    // From the ox's own room both are stopped, active and queued, and his own sounds with them.
+    restartOxRoom(audio, true)
+    expect(sounding.has('fists-fist-up')).toBe(false)
+    expect(queued.has('fists-slam')).toBe(false)
+    expect(stopped.at(-1)).toContain('fists-fist-up')
+    expect(stopped.at(-1)).toContain('fists-slam')
+    for (const e of OX_EVENTS) expect(stopped.at(-1)).toContain(e)
+  })
+
+  it('R during a wind-up and during a blow silences the fist sound, active and queued', () => {
+    for (const at of ['windup', 'blow'] as const) {
+      const sim = oxSim({ keepSpawn: true, round: 1 })
+      const ears = new SoundWatcher()
+      const active = new Set<SoundEvent>()
+      const queued = new Set<SoundEvent>()
+      const audio = {
+        play(event: SoundEvent) {
+          queued.add(event)
+        },
+        stopEvents(events: readonly SoundEvent[]) {
+          for (const e of events) {
+            active.delete(e)
+            queued.delete(e)
+          }
+        },
+      }
+      // Play the room (idle small Pip at the spawn) until the wind-up or the blow is heard; the same
+      // sound is both still sounding and still queued when R is pressed.
+      let heard = false
+      for (let f = 0; f < 360 && !heard; f++) {
+        ears.before(sim, IDLE)
+        stepSim(sim, IDLE)
+        const want = at === 'windup' ? 'fists-fist-up' : 'fists-slam'
+        for (const e of ears.after(sim, IDLE)) {
+          if (e === want) {
+            heard = true
+            active.add(e)
+            queued.add(e)
+          }
+        }
+      }
+      expect(heard, at).toBe(true)
+      restartOxRoom(audio, true)
+      expect([...active], at).toEqual([])
+      expect([...queued], at).toEqual([])
+    }
+  })
+})
+
 describe('a box struck and landed on again', () => {
   it('moos for the hit, and only knocks for the landing on the box that is dark now', () => {
     // Dropped on the left box while its lid still coasts open; he bounces and comes down on it again.

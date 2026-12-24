@@ -1121,6 +1121,9 @@ const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
+/** The ox's room (the Stormwright's fight): the only room that reuses the two fist sounds. */
+const oxRoom = (id: string): boolean => (findLevel(id) ?? findTestRoom(id))?.bossId === 'ox'
+
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
@@ -1162,7 +1165,8 @@ function resetGame(): void {
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
   // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
-  restartOxRoom(audio)
+  // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
+  restartOxRoom(audio, oxRoom(currentLevel))
   stepper.reset()
   animator.reset()
   juice.reset()

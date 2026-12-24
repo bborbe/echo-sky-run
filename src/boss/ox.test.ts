@@ -14,6 +14,7 @@ import { OX_INK, oxKnob } from '../render/art/ox.ts'
 import { oxHaul, oxPose } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import { SoundWatcher } from '../audio/events.ts'
+import { oxSounds } from '../audio/ox-sounds.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
 import { Juice } from '../render/juice.ts'
 import { fistsJuice } from '../render/fists-juice.ts'
@@ -852,23 +853,105 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(oxWind(s.frames)).toBe(1)
   })
 
-  it('point 4: a blow that ends by itself while he looks is his answer — no haul, no pull, and never twice for the same Echo', () => {
+  it('point 4: an Echo that arrives with fewer than OX_LOOK_F blowing frames left is not looked at; the next wind that blows on it is answered', () => {
     const s = createOxState()
     s.round = 3
-    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F
+    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F, so no look and no haul
     let hauled = false
-    for (let f = 0; f < 60; f++) if (watch(s, true)) hauled = true
-    expect(hauled).toBe(false)
-    expect(s.answered).toBe(true)
-    expect(s.pullF).toBe(-1)
-    expect(s.frames).toBe(165) // the clock ran on untouched
-    expect(oxWind(s.frames)).toBe(-1)
-    // The Echo is still up there for the next blow: no second turn, the clock runs on.
-    for (let f = 0; f < 400; f++) {
-      const before = s.frames
-      expect(watch(s, true), `frame ${f}`).toBe(false)
-      expect(s.frames, `frame ${f}`).toBe((before + 1) % OX_CYCLE_F)
+    let looked = false
+    for (let f = 0; f < 44; f++) {
+      if (watch(s, true)) hauled = true
+      if (oxView(s).looking) looked = true
     }
+    expect(hauled).toBe(false)
+    expect(looked).toBe(false)
+    expect(s.answered).toBe(false)
+    expect(s.pullF).toBe(-1)
+    expect(s.frames).toBe(149) // the still's last frame: the clock ran on untouched
+    expect(oxWind(s.frames)).toBe(0)
+    // The next wind that blows on the Echo up there (frames 150..269) is answered: the look starts
+    // at its first frame and the haul comes OX_LOOK_F frames later.
+    let haul = -1
+    for (let f = 0; f < 60 && haul < 0; f++) if (watch(s, true)) haul = f
+    expect(s.frames).toBe(OX_HALF_F + OX_BLOW_F - 1)
+    expect(haul).toBe(OX_LOOK_F - 1) // the look starts at frame 150; the haul on its 20th frame, 169
+    expect(s.answered).toBe(true)
+    expect(s.shut).toBe(0) // the left wind turned: the left box shuts
+  })
+
+  it('an Echo arriving with fewer than OX_LOOK_F blowing frames left gets no look, no strip outline, no stare sound and no haul; a new Echo on a later wind is answered', () => {
+    // Arrive on the last blowing frame (119) and on the frames before it: 1..19 blowing frames left.
+    for (const arrive of [100, 101, 110, 118, 119]) {
+      const s = createOxState()
+      s.round = 3
+      s.frames = arrive
+      const heard: SoundEvent[] = []
+      let was = oxView(s)
+      const frames = OX_BLOW_F - arrive + OX_STILL_F - 1
+      for (let f = 0; f < frames; f++) {
+        advanceOx(s)
+        expect(oxWatch(s, true, 192, OX_RIDE_TOP_Y), `arrive ${arrive} f ${f}`).toBe(false)
+        const now = oxView(s)
+        oxSounds(was, now, heard)
+        was = now
+        expect(now.looking, `arrive ${arrive} f ${f}`).toBe(false)
+        expect(now.strip, `arrive ${arrive} f ${f}`).toBe('none')
+        expect(now.pull, `arrive ${arrive} f ${f}`).toBe(-1)
+        expect(s.lookWind, `arrive ${arrive} f ${f}`).toBe(0)
+        expect(s.lookSpan, `arrive ${arrive} f ${f}`).toBe(0)
+        expect(s.answered, `arrive ${arrive} f ${f}`).toBe(false)
+      }
+      expect(s.frames, `arrive ${arrive}`).toBe(OX_HALF_F - 1) // the still's last frame: the next wind has not begun
+      expect(heard, `arrive ${arrive}`).not.toContain('ox-stare')
+      expect(heard, `arrive ${arrive}`).not.toContain('fists-slam')
+      expect(heard, `arrive ${arrive}`).not.toContain('ox-haul')
+    }
+    // Frame 100 is the last blowing frame a look can start on: 20 f left, lookSpan OX_LOOK_F, haul at 119.
+    const edge = createOxState()
+    edge.round = 3
+    edge.frames = 99
+    advanceOx(edge)
+    expect(oxWatch(edge, true, 192, OX_RIDE_TOP_Y)).toBe(false)
+    expect(edge.lookWind).toBe(1)
+    expect(edge.lookSpan).toBe(OX_LOOK_F)
+    for (let f = 0; f < OX_LOOK_F - 2; f++) {
+      advanceOx(edge)
+      expect(oxWatch(edge, true, 192, OX_RIDE_TOP_Y), `edge ${f}`).toBe(false)
+      expect(edge.lookSpan, `edge ${f}`).toBe(OX_LOOK_F)
+    }
+    advanceOx(edge)
+    expect(oxWatch(edge, true, 192, OX_RIDE_TOP_Y)).toBe(true)
+    expect(edge.frames).toBe(OX_BLOW_F - 1)
+    expect(edge.pullF).toBe(0)
+    // A new Echo on a later wind is answered as before: the look spans OX_LOOK_F and hauls at its end.
+    const s = createOxState()
+    s.round = 3
+    s.frames = 119 // the last blowing frame, too late for a look
+    advanceOx(s)
+    expect(oxWatch(s, true, 192, OX_RIDE_TOP_Y)).toBe(false)
+    for (let f = 0; f < OX_STILL_F - 1; f++) {
+      advanceOx(s)
+      expect(oxWatch(s, true, 192, OX_RIDE_TOP_Y), `still ${f}`).toBe(false)
+    }
+    expect(s.frames).toBe(OX_HALF_F - 1) // the still's last frame: no look yet
+    expect(s.lookWind).toBe(0)
+    advanceOx(s) // the left wind begins
+    expect(s.frames).toBe(OX_HALF_F)
+    expect(oxWatch(s, true, 192, OX_RIDE_TOP_Y)).toBe(false) // the look starts, lookF = 1
+    expect(s.lookWind).toBe(-1)
+    expect(s.lookSpan).toBe(OX_LOOK_F)
+    let haulAt = -1
+    for (let f = 0; f < OX_LOOK_F + 4 && haulAt < 0; f++) {
+      advanceOx(s)
+      const haul = oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+      if (s.lookWind !== 0) expect(s.lookSpan, `look ${f}`).toBe(OX_LOOK_F)
+      if (haul) haulAt = f
+    }
+    expect(haulAt).toBe(OX_LOOK_F - 2) // frames 151..169: the haul on the look's 20th frame
+    expect(s.frames).toBe(OX_HALF_F + OX_BLOW_F - 1) // the haul turned the left wind: its last frame
+    expect(s.answered).toBe(true)
+    expect(s.pullF).toBe(0)
+    expect(s.shut).toBe(0) // the left wind turned: the left box shuts
   })
 
   it('point 5: once per Echo — a new Echo gets a new answer, and without an Echo up there the fans run on his clock', () => {
@@ -1247,16 +1330,16 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
   })
 
-  it('a blow that ends by itself keeps its 45 f coast: the box stays open and a landing on it still hits', () => {
+  it('an Echo too late for a look leaves the box alone: the blow ends by itself and its 45 f coast keeps it open and hittable', () => {
     const s = createOxState()
     s.round = 3
-    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F, so the end is his answer, no haul
+    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F, so no look and no haul
     for (let f = 0; f < 60; f++) {
       advanceOx(s)
       oxWatch(s, true, 192, OX_RIDE_TOP_Y)
     }
     expect(s.shut).toBe(-1)
-    expect(s.answered).toBe(true)
+    expect(s.answered).toBe(false)
     s.frames = 160 // the right wind ended at 120; its lid coasts open until 195
     expect(oxLidOpen(s.frames, 1)).toBe(true)
     expect(oxView(s).open[1]).toBe(true)
@@ -1790,27 +1873,24 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(ox.blade).toBeNull()
   })
 
-  it('round 1: after 5 s without a hit a dashed Pip shows the ride, and again every 5 s without a hit, starting at the lever swing', () => {
+  it('round 1: from the round’s start a dashed Pip shows the ride, and again every 5 s without a hit, starting at the lever swing', () => {
     const sim = oxSim({ keepSpawn: true, round: 1 })
     const boss = oxField(sim)
     // Standing on the floor the fist slams: the wait dodges the beat, so the round runs on.
     const step = dodger(sim)
-    // Not before 5 s.
-    for (let f = 1; f < OX_HINT_AFTER_F; f++) step()
-    expect(boss.status().ox?.hint).toBe(-1)
-    step()
-    expect(boss.status().ox?.hint).toBe(-1)
-    // It starts at the lever's swing (cycle frame 60 or 210), so the ride it shows is the ride that
-    // works against this wind: the Echo rises while the old wind still blows and drifts with the new.
+    // It starts at the round's first lever swing (cycle frame 60), so the ride it shows is the ride
+    // that works against this wind: the Echo rises while the old wind still blows and drifts with
+    // the new one.
+    expect(OX_HINT_AFTER_F).toBe(0)
     let start = -1
-    for (let f = OX_HINT_AFTER_F + 1; f < OX_HINT_AFTER_F + OX_CYCLE_F; f++) {
+    for (let f = 1; f <= OX_CYCLE_F; f++) {
       step()
       if (boss.status().ox?.hint === 0) {
         start = f
         break
       }
     }
-    expect(start).toBeGreaterThan(OX_HINT_AFTER_F)
+    expect(start).toBe(OX_BLOW_F - OX_LEVER_F)
     expect([OX_BLOW_F - OX_LEVER_F, OX_HALF_F + OX_BLOW_F - OX_LEVER_F]).toContain(boss.state.frames)
     for (let f = 1; f < OX_HINT_F; f++) step()
     expect(boss.status().ox?.hint).toBe(OX_HINT_F - 1)
@@ -1820,14 +1900,14 @@ describe('the whole fight: three rounds, six lamps', () => {
     // again 300 f after that.
     for (const repeat of [1, 2]) {
       let again = -1
-      for (let f = 1; f <= OX_HINT_AFTER_F - OX_HINT_F; f++) {
+      for (let f = 1; f <= OX_CYCLE_F; f++) {
         step()
         if (boss.status().ox?.hint === 0) {
           again = f
           break
         }
       }
-      expect(again, `repeat ${repeat}`).toBe(OX_HINT_AFTER_F - OX_HINT_F)
+      expect(again, `repeat ${repeat}`).toBe(OX_CYCLE_F - OX_HINT_F)
       expect([OX_BLOW_F - OX_LEVER_F, OX_HALF_F + OX_BLOW_F - OX_LEVER_F]).toContain(boss.state.frames)
       for (let f = 0; f < OX_HINT_F; f++) step()
       expect(boss.status().ox?.hint, `repeat ${repeat} end`).toBe(-1)
@@ -1851,6 +1931,75 @@ describe('the whole fight: three rounds, six lamps', () => {
       for (let f = 0; f < 500; f++) stepSim(r2, IDLE)
       expect(b2.status().ox?.hint, `round ${round}`).toBe(-1)
     }
+  })
+
+  it('the round 1 hint shows and finishes before the first slam blow; a death resets the same way; an idle Pip still dies at the first blow', () => {
+    const FIRST_BLOW = OX_SLAM_R1_WINDUP + OX_SLAM_WINDUP_F
+    expect(FIRST_BLOW).toBe(354)
+    expect(FIRST_BLOW / 60).toBeLessThanOrEqual(6)
+    // The hint's ride followed exactly as the dashed Pip draws it (the first lever swing is the left ride).
+    const leapP = OX_HINT_WIND_P + Math.abs(OX_GEN_X[0] - -1 * OX_HINT_LEAP_DRIFT - 182)
+    const follow = (sim: ReturnType<typeof oxSim>, until: number) => {
+      const state = oxField(sim).state
+      let elapsedAtStart = -1
+      let castAt = -1
+      let hintEnd = -1
+      let hitAt = -1
+      let deathsAtCast = -1
+      for (let t = 1; t <= until; t++) {
+        const v = oxView(state)
+        let inp: Partial<SimInput> = {}
+        if (v.hint === 0 && elapsedAtStart < 0) elapsedAtStart = state.elapsedF
+        if (elapsedAtStart >= 0 && hitAt < 0) {
+          const p = t - elapsedAtStart // p = 1 on the hint's first frame
+          if (p <= OX_HINT_JUMP_F) inp = { jump: true, jumpPressed: p === 1 }
+          else if (p === OX_HINT_JUMP_F + 1) inp = { echoPressed: true }
+          else if (p >= leapP) inp = { jump: p - leapP < OX_HINT_JUMP_HOLD_F, jumpPressed: p === leapP }
+          if (p === OX_HINT_CAST_P) {
+            castAt = t
+            deathsAtCast = sim.deaths
+          }
+        }
+        stepSim(sim, { ...IDLE, ...inp })
+        if (hitAt < 0 && state.hits > 0) hitAt = t
+        const now = oxView(state)
+        if (hintEnd < 0 && elapsedAtStart >= 0 && now.hint === -1) hintEnd = t
+      }
+      return { elapsedAtStart, castAt, hintEnd, hitAt, deathsAtCast }
+    }
+    // From the round's start: the hint starts at the round's first lever swing (elapsed 60), its cast
+    // point at 117, the hint ends at 310 — all before the first blow at 354 — and the follower
+    // reaches the cast point alive and lands the ride's hit inside the hint. (The hint's ride ends
+    // on the generator; the slam is a separate attack and still hits him where he lands.)
+    const a = follow(oxSim({ keepSpawn: true, round: 1 }), FIRST_BLOW + 6)
+    expect(a.elapsedAtStart).toBe(OX_BLOW_F - OX_LEVER_F)
+    expect(a.castAt - a.elapsedAtStart).toBe(OX_HINT_CAST_P)
+    expect(a.castAt).toBeLessThan(FIRST_BLOW)
+    expect(a.deathsAtCast).toBe(0)
+    expect(a.hintEnd).toBeLessThan(FIRST_BLOW)
+    expect(a.hitAt).toBeGreaterThan(0)
+    expect(a.hitAt).toBeLessThanOrEqual(a.hintEnd) // the hit lands inside the hint (and hides it)
+    // An idle small Pip at the spawn dies at the first blow (elapsed 354, within 6 s).
+    const idle = oxSim({ keepSpawn: true, round: 1 })
+    let diedAt = -1
+    for (let t = 1; t <= FIRST_BLOW + 6 && diedAt < 0; t++) {
+      stepSim(idle, IDLE)
+      if (idle.deaths > 0) diedAt = t
+    }
+    expect(diedAt).toBe(FIRST_BLOW)
+    // After a death the hint resets to the same start: the idle Pip dies at 354, then the follower
+    // sees the hint at the first lever swing and reaches the cast point before the next blow.
+    const after = oxSim({ keepSpawn: true, round: 1 })
+    for (let t = 1; t <= FIRST_BLOW; t++) stepSim(after, IDLE)
+    expect(after.deaths).toBe(1)
+    const b = follow(after, FIRST_BLOW + 6)
+    expect(b.elapsedAtStart).toBe(OX_BLOW_F - OX_LEVER_F)
+    expect(b.castAt - b.elapsedAtStart).toBe(OX_HINT_CAST_P)
+    expect(b.castAt).toBeLessThan(FIRST_BLOW)
+    expect(b.deathsAtCast).toBe(1) // the death before the reset; no second death before the cast point
+    expect(b.hintEnd).toBeLessThan(FIRST_BLOW)
+    expect(b.hitAt).toBeGreaterThan(0)
+    expect(b.hitAt).toBeLessThanOrEqual(b.hintEnd)
   })
 
   it('draws the dashed ride in the hint colour while it shows', () => {
@@ -2524,6 +2673,147 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
       expect(v.slam === 'none').toBe(s.slamF < 0)
       if (s.slamF >= 0) expect(v.slam === 'blow').toBe(s.slamF >= OX_SLAM_WINDUP_F)
     }
+  })
+
+  it('a lethal blow keeps its picture, sound and shake for the step he dies: the band at its place, the strip, then none', () => {
+    // --- the floor band: a small Pip standing at the spawn is hit by the first blow (elapsed 354).
+    const sim = oxSim({ keepSpawn: true, round: 1 })
+    const boss = oxField(sim)
+    const ears = new SoundWatcher()
+    const juice = new Juice()
+    let before = boss.status()
+    let deathStep = -1
+    let deathEvents: SoundEvent[] = []
+    for (let t = 1; t <= 360 && deathStep < 0; t++) {
+      ears.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      const now = boss.status()
+      const events = ears.after(sim, IDLE)
+      oxJuice(juice, before, now)
+      if (sim.deaths > 0) {
+        deathStep = t
+        deathEvents = [...events]
+        // The killing blow is still in the view: the bright band at its latched place.
+        expect(now.ox?.slam).toBe('blow')
+        expect(now.ox?.slamPlace).toBe(OX_SPAWN_X)
+        expect(now.ox?.strip).toBe('none')
+        // The sound watcher raises the heavy blow once; nothing else of his.
+        expect(events.filter((e) => e === 'fists-slam')).toHaveLength(1)
+        expect(events.filter((e) => /^(fists-|ox-)/.test(e))).toEqual(['fists-slam'])
+        // The floor blow shakes the picture once.
+        expect(juice.shake).toBe(OX_SLAM_SHAKE_F)
+        // No live hitbox after the respawn: the band cannot hit again.
+        expect(oxSlamHits(boss.state, OX_SPAWN_X - 6, OX_FLOOR_Y - 14, 12, 14)).toBe(false)
+        expect(oxSlamBlowing(boss.state)).toBe(false)
+      } else {
+        expect(now.ox?.slam).not.toBe('blow')
+      }
+      before = now
+    }
+    expect(deathStep).toBe(354)
+    expect(deathEvents).toContain('fists-slam')
+    // The next step: the record is gone, no second blow sounds and the shake is not raised again.
+    const shakeBefore = juice.shake
+    ears.before(sim, IDLE)
+    stepSim(sim, IDLE)
+    const next = boss.status()
+    const nextEvents = ears.after(sim, IDLE)
+    oxJuice(juice, before, next)
+    expect(next.ox?.slam).toBe('none')
+    expect(next.ox?.slamPlace).toBe(0)
+    expect(nextEvents.filter((e) => e === 'fists-slam')).toEqual([])
+    expect(juice.shake).toBe(shakeBefore)
+    // Reduced motion: the shake counter may run, the offset stays zero.
+    const still = new Juice()
+    still.reducedMotion = true
+    const mk = (slam: 'windup' | 'blow', strip: 'none' | 'blow'): ReturnType<typeof boss.status> => {
+      const st = createOxState()
+      st.round = 3
+      return { ...boss.status(), ox: { ...oxView(st), slam, strip, slamPlace: 160 } }
+    }
+    oxJuice(still, mk('windup', 'none'), mk('blow', 'none'))
+    expect(still.shake).toBe(OX_SLAM_SHAKE_F)
+    expect(still.shakeOffset()).toEqual({ x: 0, y: 0 })
+
+    // --- the steam strip: a small Pip riding an Echo at ride height in round 3 is hit by the haul's steam.
+    const r3 = oxSim({ keepSpawn: true, round: 3 })
+    const b3 = oxField(r3)
+    const ears3 = new SoundWatcher()
+    const juice3 = new Juice()
+    let before3 = b3.status()
+    let death3 = -1
+    let stripEvents: SoundEvent[] = []
+    for (let t = 1; t <= 1200 && death3 < 0; t++) {
+      const v = oxView(b3.state)
+      const p = r3.player
+      let inp: Partial<SimInput> = {}
+      if (t <= 14) inp = { jump: true, jumpPressed: t === 1 }
+      else if (t === 15) inp = { echoPressed: true }
+      else if (!p.onPlatform && v.following) {
+        // Stay over the Echo (plain steering), never hopping: the steam hits the rider in the strip.
+        const d = v.echoX - (p.x + PLAYER_W / 2)
+        inp = d > 3 ? { right: true } : d < -3 ? { left: true } : {}
+      }
+      const input: SimInput = { ...IDLE, ...inp }
+      ears3.before(r3, input)
+      stepSim(r3, input)
+      const now = b3.status()
+      const events = ears3.after(r3, input)
+      oxJuice(juice3, before3, now)
+      if (r3.deaths > 0) {
+        death3 = t
+        stripEvents = [...events]
+        expect(now.ox?.strip).toBe('blow')
+        expect(now.ox?.slam).toBe('none')
+        expect(events.filter((e) => e === 'fists-slam')).toHaveLength(1)
+        expect(events.filter((e) => /^(fists-|ox-)/.test(e))).toEqual(['fists-slam'])
+        // The steam strip is in the air: it never shakes, lethal or not.
+        expect(juice3.shake).toBe(0)
+        // No live hitbox after the respawn.
+        expect(oxStripHits(b3.state, 186, 78, 12, 14)).toBe(false)
+      } else {
+        expect(now.ox?.strip).not.toBe('blow')
+      }
+      before3 = now
+    }
+    expect(death3).toBeGreaterThan(0)
+    expect(stripEvents).toContain('fists-slam')
+    // The next step: the strip's record is gone and nothing sounds again.
+    ears3.before(r3, IDLE)
+    stepSim(r3, IDLE)
+    const next3 = b3.status()
+    const nextEvents3 = ears3.after(r3, IDLE)
+    expect(next3.ox?.strip).toBe('none')
+    expect(nextEvents3.filter((e) => e === 'fists-slam')).toEqual([])
+
+    // setPhase, a new round, a death with no blow active and a fresh room (R) clear the record.
+    const st = createOxState()
+    st.round = 1
+    st.impact = 1
+    st.impactPlace = 160
+    expect(oxView(st).slam).toBe('blow')
+    expect(oxView(st).slamPlace).toBe(160)
+    oxStartRound(st, 2)
+    expect(st.impact).toBe(0)
+    expect(oxView(st).slam).toBe('none')
+    oxStartRound(st, 3)
+    st.impact = 2
+    expect(oxView(st).strip).toBe('blow')
+    oxStartRound(st, 3)
+    expect(st.impact).toBe(0)
+    expect(oxView(st).strip).toBe('none')
+    // A death with no blow active clears an old record (the wind-up is not a blow).
+    st.impact = 1
+    st.impactPlace = 160
+    st.slamF = 10
+    respawnOx(st)
+    expect(st.impact).toBe(0)
+    expect(st.impactPlace).toBe(0)
+    expect(oxView(st).slam).toBe('none')
+    // A fresh room (R starts a new sim) has no record.
+    const fresh = oxSim({ keepSpawn: true, round: 1 })
+    expect(oxField(fresh).state.impact).toBe(0)
+    expect(oxView(oxField(fresh).state).slam).toBe('none')
   })
 
   it('the shake happens on the floor blows only, small, and never with reduced motion', () => {
