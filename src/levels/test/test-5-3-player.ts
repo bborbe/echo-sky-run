@@ -254,6 +254,148 @@ export function clearRoom2(o: { grown?: boolean } = {}): RoomResult {
   return { ok: sim.echoRoom >= 3, deaths: sim.deaths, frames, room: sim.echoRoom, ghostToWarp: 0 }
 }
 
+/**
+ * Step 3's Echo placement sweep: stand on the strip at `stripX`, wait for the rightward pass, brake
+ * left to a stop after the blow, leave the Echo `after` frames after the blow, drop onto it, walk to
+ * its right edge and spring to the ledge. `coast` frames pass before the brake starts (0 brakes at once).
+ */
+export function room2PlacePlan(o: { stripX: number; after: number; coast?: number }): Move[] {
+  let blownAt = -1
+  let pressed = false
+  const throwAndLand: Move = (s) => {
+    if (blownAt < 0 && s.thrown) blownAt = s.frames
+    if (blownAt < 0) return key(0)
+    const at = s.frames - blownAt
+    if (!pressed && at >= o.after) {
+      pressed = true
+      return key(0, false, false, false, true)
+    }
+    if (!pressed) return at >= (o.coast ?? 0) && s.player.vx > 0 ? key(-1) : key(0)
+    const e = s.field.echoes[0]
+    if (e === undefined) return null
+    if (s.player.grounded) return s.player.x >= e.x + e.w - 12 - 0.5 ? null : key(1)
+    if (s.thrown && s.player.vx > 0) return key(-1)
+    return key(0)
+  }
+  return [
+    runTo(C.lamp2.col * TILE + 8, 1, false),
+    settle(50 * TILE + 8),
+    waitSwing(130),
+    runTo(o.stripX, 1, false),
+    throwAndLand,
+    jump(1, { hold: 28 }),
+    runTo(69 * TILE + 4, 1, true),
+    jump(1, { hold: 10 }),
+    runTo(C.checkpoint2.col * TILE - 8, 1, false),
+  ]
+}
+
+/** One placement attempt of step 3's sweep: did it clear, the frames from the blow to the Echo, and the blow's swing. */
+export function tryRoom2Place(o: { stripX: number; after: number; coast?: number; grown?: boolean }): {
+  readonly ok: boolean
+  readonly delay: number
+  readonly blowSwing: number
+} {
+  const sim = toRoom2(o.grown === true)
+  let blown = -1
+  let echoAt = -1
+  let blowSwing = -1
+  play(sim, room2PlacePlan(o), {
+    cap: 1800,
+    stop: (s) => s.echoRoom >= 3 || s.deaths > 0,
+    watch: (s) => {
+      if (blown < 0 && s.thrown) {
+        blown = s.frames
+        blowSwing = s.frames % 160
+      }
+      if (echoAt < 0 && s.field.echoes.length > 0) echoAt = s.frames
+    },
+  })
+  return { ok: sim.echoRoom >= 3 && sim.deaths === 0, delay: echoAt - blown, blowSwing }
+}
+
+/**
+ * Step 1's coin (23,35): clear the fence delivery up to the warp, jump left onto the stone (cols 17-18),
+ * and let the bob throw him right through the coin.
+ */
+export function room0CoinPlan(): Move[] {
+  return [
+    runTo(10 * TILE, 1, false),
+    waitSwing(100),
+    jump(0, { hold: 30, echoAt: 24 }),
+    waitSwing(80),
+    holdEcho(14),
+    (s) => (s.player.grounded ? null : key(0)),
+    runTo(18 * TILE + 16, -1, false),
+    (s) => (Math.abs(s.player.x - (18 * TILE + 16)) < 2 && s.player.vx === 0 ? null : key(0)),
+    waitSwing(90),
+    jump(-1, { hold: 20 }),
+    (s) => (s.player.grounded ? null : key(0)),
+    (s) => (s.thrown ? null : key(0)),
+  ]
+}
+
+/**
+ * Step 3's coin (60,33): stand on the strip, brake and leave the Echo near the crest, land on it, jump
+ * straight up for the coin, land on it again, then walk to its right edge and spring to the ledge.
+ */
+export function room2CoinPlan(): Move[] {
+  let blownAt = -1
+  let pressed = false
+  let phase = 0
+  const placeAndRise: Move = (s) => {
+    if (blownAt < 0 && s.thrown) blownAt = s.frames
+    if (blownAt < 0) return key(0)
+    const at = s.frames - blownAt
+    if (!pressed && at >= 30) {
+      pressed = true
+      return key(0, false, false, false, true)
+    }
+    if (!pressed) return s.player.vx > 0 ? key(-1) : key(0)
+    const e = s.field.echoes[0]
+    if (e === undefined) return null
+    if (phase === 0) {
+      if (s.player.grounded) {
+        phase = 1
+        return key(0, true, true)
+      }
+      return s.thrown && s.player.vx > 0 ? key(-1) : key(0)
+    }
+    if (phase === 1) {
+      if (s.player.grounded) {
+        phase = 2
+        return key(-1)
+      }
+      return key(0, true)
+    }
+    // Walk back to the Echo's left end, then run the whole platform and spring off its right edge.
+    if (phase === 2) {
+      if (s.player.x <= e.x + 2) {
+        phase = 3
+        return key(1)
+      }
+      return key(-1)
+    }
+    return s.player.x >= e.x + e.w - 12 - 0.5 ? null : key(1)
+  }
+  return [
+    runTo(C.lamp2.col * TILE + 8, 1, false),
+    settle(50 * TILE + 8),
+    waitSwing(130),
+    runTo(56 * TILE, 1, false),
+    placeAndRise,
+    jump(1, { hold: 28 }),
+    runTo(69 * TILE + 4, 1, true),
+    jump(1, { hold: 10 }),
+    runTo(C.checkpoint2.col * TILE - 8, 1, false),
+  ]
+}
+
+/** Step 5's coin (189,34): fall past the coin in the wind before leaving the last ghost, ride up, jump to the ledge. */
+export function room7CoinPlan(o: { leaveY?: number } = {}): Move[] {
+  return room7Plan({ windY: o.leaveY ?? 560 })
+}
+
 /** Hold jump until he has landed after a pendulum's blow (the blow itself is `thrown` or a knock). */
 export const flyUntilLanded = (): Move => {
   let blown = false
