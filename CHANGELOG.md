@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.51.0
 
 - test: the browser gate clears the shipped Prism Keeper level 3-B through the real step and checks that its 4-1 unlock survives a reload; the QUIT double-click fixture unlocks 3-2; the entrance's wall constant names the frame the wall is full (71)
 
