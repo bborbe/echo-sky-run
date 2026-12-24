@@ -16,8 +16,8 @@ export const KEEPER_ENTRANCE_SHAKE_F = 30
 export const KEEPER_ENTRANCE_RISE_F = 45
 /** He has settled by here: 45 to 60 he settles. */
 export const KEEPER_ENTRANCE_SETTLE_F = 60
-/** His crystal wall has grown in front of him by here: 60 to 75. */
-export const KEEPER_ENTRANCE_WALL_F = 75
+/** The first frame his crystal wall is at full height (the wall's rise window is 60 to 75). */
+export const KEEPER_ENTRANCE_WALL_F = 71
 /** The ribbon with his name goes up here, and stays to the end of the entrance: 60 to 96. */
 export const KEEPER_ENTRANCE_RIBBON_F = 60
 /** How far below his standing place he is drawn while he is wholly under the floor (the sink the dive uses). */

@@ -156,9 +156,10 @@ describe('the Prism Keeper’s entrance', () => {
     expect(keeperEntranceSink(KEEPER_ENTRANCE_RISE_F)).toBe(0)
     expect(keeperEntranceWallStep(KEEPER_ENTRANCE_SETTLE_F - 1)).toBe(0)
     expect(keeperEntranceWallStep(KEEPER_ENTRANCE_SETTLE_F)).toBe(1)
-    expect(keeperEntranceWallStep(KEEPER_ENTRANCE_SETTLE_F + KEEPER_CAGE_RISE_F - 1)).toBe(KEEPER_CAGE_RISE_F)
+    // 71 is the first frame the wall is at full height: one frame earlier it is still rising.
+    expect(KEEPER_ENTRANCE_WALL_F).toBe(KEEPER_ENTRANCE_SETTLE_F + KEEPER_CAGE_RISE_F - 1)
     expect(keeperEntranceWallStep(KEEPER_ENTRANCE_WALL_F)).toBe(KEEPER_CAGE_RISE_F)
-    expect(KEEPER_ENTRANCE_WALL_F - KEEPER_ENTRANCE_SETTLE_F).toBeGreaterThanOrEqual(KEEPER_CAGE_RISE_F)
+    expect(keeperEntranceWallStep(KEEPER_ENTRANCE_WALL_F - 1)).toBeLessThan(KEEPER_CAGE_RISE_F)
   })
 
   it('any key skips it, once per visit, never after a death and never with the ?phase= links', () => {
