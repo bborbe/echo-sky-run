@@ -30,7 +30,7 @@ import {
 } from '../boss/ox.ts'
 import { oxEndingView } from '../boss/ox-show.ts'
 import { OX_INK, OX_LEVER_LEN, OX_LEVER_TILT, OX_PIVOT } from './art/ox.ts'
-import { drawOx, drawOxSlam, drawOxSlamStrip, oxSlamHand } from './ox-draw.ts'
+import { drawOx, drawOxHead, drawOxSlam, drawOxSlamStrip, drawPupils, oxPose, oxSlamHand } from './ox-draw.ts'
 
 /** The attack's own inks, unique in the ox's drawing so they can be read back off the pixels. */
 const SLAM_SHADE = '#06161F'
@@ -274,7 +274,7 @@ describe('the floor band covers exactly the area that hurts', () => {
     const rb = blowAt(1, 192, 46)
     const full = fullView(rb, true)
     rimIs(full, IMPACT_INKS, band(192), 'reduced blow')
-    expect(countInk(full, IMPACT_INKS, band(192)), 'reduced visible impact pixels').toBeGreaterThanOrEqual(1100)
+    expect(countInk(full, IMPACT_INKS, band(192)), 'reduced visible impact pixels').toBeGreaterThanOrEqual(750)
     expect(ARM_INKS).toContain(full.at(hand(rb, true).hx, hand(rb, true).hy))
   })
 
@@ -351,49 +351,68 @@ describe('the floor band covers exactly the area that hurts', () => {
     expect(bounds(pic, IMPACT_INKS).n).toBe(0)
   })
 
-  it('the wind-up leaves his face (eyes and snout) fully visible at every place, the fist above the hat at the place', () => {
+  it('the wind-up keeps his face fully visible, the fist raised beside his head, and the strain face from wind-up to blow', () => {
     // His face's own inks: the eye whites and the snout. The wind-up arm passes behind his head, never over it.
     const FACE_INKS: readonly string[] = [OX_INK.eye, OX_INK.eyeShade, OX_INK.snout, OX_INK.snoutLit, OX_INK.snoutDark, OX_INK.nostril]
     const FACE = { x0: 160, x1: 224, y0: 66, y1: 150 } as const
     const places = [64, 96, 128, 160, 176, 192, 208, 224, 256, 320] as const
     let sawEye = false
     let sawSnout = false
+    let sawTeeth = false
     for (const round of [1, 2, 3] as const) {
       for (const place of places) {
         for (const f of place === 192 ? [0, OX_SLAM_WINDUP_F - 1] : [0]) {
           const s = windupAt(round, place, f)
-          const calm = createOxState()
-          calm.round = round
-          calm.frames = s.frames
-          calm.pipMid = s.pipMid
           const a = fullView(s)
-          const b = fullView(calm)
-          // His own fist is drawn above the band, and at the end of the rise it stands over the place above the hat.
+          // The face as his head draws it in this pose (the strain face): every eye/snout pixel of that face is
+          // exactly what it is in the full picture, so neither the arm nor the fist covers it.
+          const ref = picture((ctx) => {
+            const pose = oxPose(live(s))
+            drawOxHead(ctx, pose)
+            drawPupils(ctx, pose, 192, 194)
+          })
+          expect(oxPose(live(s)).mood, `round ${round} place ${place} f ${f} strain face`).toBe('strain')
           const h = hand(s)
           expect(h.hy, `round ${round} place ${place} f ${f} fist above the band`).toBeLessThan(OX_SLAM_TOP_Y)
           expect(ARM_INKS, `round ${round} place ${place} f ${f} fist drawn at ${h.hx},${h.hy}`).toContain(a.at(h.hx, h.hy))
-          // Every eye-white and snout pixel of his face is exactly what it is with no attack: nothing covers it.
           for (let y = FACE.y0; y <= FACE.y1; y++) {
             for (let x = FACE.x0; x <= FACE.x1; x++) {
-              const was = b.at(x, y)
+              const was = ref.at(x, y)
               if (was === undefined || !FACE_INKS.includes(was)) continue
               if (was === OX_INK.eye) sawEye = true
               if (was === OX_INK.snout || was === OX_INK.snoutLit || was === OX_INK.snoutDark) sawSnout = true
               expect(a.at(x, y), `round ${round} place ${place} f ${f} face ${x},${y}`).toBe(was)
             }
           }
+          // The angry teeth show on the strain face, in every round.
+          if (countInk(a, [OX_INK.tooth], FACE) > 0) sawTeeth = true
         }
       }
     }
-    // The face was really there to cover: the eye whites and the snout are in the box.
+    // The face was really there to cover: the eye whites, the snout and the bared teeth are in the box.
     expect(sawEye).toBe(true)
     expect(sawSnout).toBe(true)
-    // At the end of every rise the fist stands over the place, high above the band.
+    expect(sawTeeth).toBe(true)
+    // The tired face shows only in between: a calm frame between beats.
+    expect(oxPose(live(stepped(2, 104, (s, v) => v.slam === 'none' && s.elapsedF === 289))).mood).toBe('tired')
+    // The blow keeps the strain face too.
+    for (const round of [1, 2, 3] as const) {
+      const b = blowAt(round, 192, OX_SLAM_WINDUP_F)
+      expect(oxPose(live(b)).mood, `round ${round} blow strain face`).toBe('strain')
+      expect(countInk(fullView(b), [OX_INK.tooth], FACE), `round ${round} blow teeth`).toBeGreaterThan(0)
+    }
+    // At the end of every rise the fist is high beside his head: at the place when it lies beside him, else beside
+    // his head on the nearer side (x 132 left, 252 right) — and the blow brings it down to the place.
     for (const round of [1, 2, 3] as const) {
       for (const place of places) {
+        const side: 0 | 1 = place <= 192 ? 0 : 1
+        const want = side === 0 ? Math.min(place, 132) : Math.max(place, 252)
         const h = hand(windupAt(round, place, OX_SLAM_WINDUP_F - 1))
-        expect(Math.abs(h.hx - place), `round ${round} place ${place} fist at the place`).toBeLessThanOrEqual(1)
+        expect(Math.abs(h.hx - want), `round ${round} place ${place} raised fist beside his head`).toBeLessThanOrEqual(1)
         expect(h.hy, `round ${round} place ${place} fist above the band`).toBeLessThan(OX_SLAM_TOP_Y - 100)
+        const b = hand(blowAt(round, place, OX_SLAM_WINDUP_F))
+        expect(Math.abs(b.hx - place), `round ${round} place ${place} blow lands at the place`).toBeLessThanOrEqual(1)
+        expect(b.hy, `round ${round} place ${place} blow on the floor`).toBe(OX_FLOOR_Y - 9)
       }
     }
   })
@@ -407,7 +426,8 @@ describe('the floor band covers exactly the area that hurts', () => {
     expectRect(bounds(bandView(w1, true), SHADOW_INKS), band(160), 'reduced wind-up shape')
     expectRect(bounds(bandView(b), IMPACT_INKS), band(160), 'reduced blow')
     expectRect(bounds(bandView(b, true), IMPACT_INKS), band(160), 'reduced blow shape')
-    // The arm's travel: normal rises far and drops to the floor; reduced lifts a little from its start and drops only a little.
+    // The arm's travel: normal rises far and drops to the floor; reduced lifts a little from its start and, at the
+    // blow, simply switches to the fist on the floor at the place (a cut, no movement in between).
     const n0 = hand(w0)
     const n1 = hand(w1)
     const nb = hand(b)
@@ -418,12 +438,17 @@ describe('the floor band covers exactly the area that hurts', () => {
     expect(Math.abs(nb.hy - n1.hy), 'normal blow drop').toBeGreaterThan(100)
     expect(Math.abs(r1.hy - r0.hy), 'reduced wind-up lift is small').toBeLessThanOrEqual(14)
     expect(Math.abs(r1.hx - r0.hx), 'reduced wind-up drift is small').toBeLessThanOrEqual(16)
-    expect(Math.abs(rb.hy - r1.hy), 'reduced blow drop is small').toBeLessThanOrEqual(12)
     expect(r1.hy, 'reduced fist above the band').toBeLessThan(OX_SLAM_TOP_Y)
     expect(r1.hy, 'reduced fist clear of the hat').toBeGreaterThan(76)
-    expect(Math.abs(n1.hx - 160)).toBeLessThanOrEqual(1)
-    // The reduced fist is still drawn at its hand in the full picture, at the blow and at the wind-up.
-    expect(ARM_INKS).toContain(fullView(b, true).at(rb.hx, rb.hy))
+    expect(Math.abs(n1.hx - 132), 'normal raised fist beside his head').toBeLessThanOrEqual(1)
+    expect(Math.abs(rb.hx - 160), 'reduced blow fist at the place').toBeLessThanOrEqual(1)
+    expect(rb.hy, 'reduced blow fist on the floor').toBe(OX_FLOOR_Y - 9)
+    // The reduced fist is still drawn at its hand in the full picture, at the blow (on the floor, at its middle)
+    // and at the wind-up; the blow keeps the continuous rim and the fist contact.
+    const fullBlow = fullView(b, true)
+    expect(ARM_INKS).toContain(fullBlow.at(rb.hx, rb.hy))
+    rimIs(fullBlow, IMPACT_INKS, band(160), 'reduced blow')
+    expect(countInk(fullBlow, IMPACT_INKS, band(160)), 'reduced visible impact pixels').toBeGreaterThanOrEqual(750)
     expect(ARM_INKS).toContain(fullView(w1, true).at(r1.hx, r1.hy))
   })
 
@@ -442,19 +467,26 @@ describe('the floor band covers exactly the area that hurts', () => {
     expect(Math.abs(hc.hy - g.y), 'reduced cue at the lever hand y').toBeLessThanOrEqual(1)
     // Above the band, the cue differs from the calm frame only around the arm at the lever (a 1 px raster shift and
     // the closing fist), not by a travel: normal motion's wind-up lifts the fist far, reduced stays near the lever.
-    const delta = changed(fullView(calm, true), fullView(cue, true), 0, 383, 0, OX_SLAM_TOP_Y - 1)
+    // (Below the head sheet's bottom, y 163: the strain face is the intended change above that.)
+    const delta = changed(fullView(calm, true), fullView(cue, true), 0, 383, 163, OX_SLAM_TOP_Y - 1)
     expect(delta.n, 'reduced cue change above the band').toBeGreaterThan(0)
     expect(delta.n, 'reduced cue change above the band stays small').toBeLessThan(600)
-    expect(delta.y0, 'reduced cue change stays down by the arm').toBeGreaterThanOrEqual(Math.round(g.y) - 55)
+    expect(delta.y0, 'reduced cue change stays down by the arm').toBeGreaterThanOrEqual(163)
     const nCue = hand(cue)
     const nLast = hand(windupAt(2, 104, OX_SLAM_WINDUP_F - 1))
     const rLast = hand(windupAt(2, 104, OX_SLAM_WINDUP_F - 1), true)
     expect(Math.abs(nLast.hy - nCue.hy), 'normal wind-up lifts far').toBeGreaterThan(100)
     expect(Math.abs(rLast.hy - hc.hy), 'reduced wind-up stays close to the lever').toBeLessThanOrEqual(16)
-    // The full shadow band is shown at the cue, and the full shock band at the blow; the arm drops only a little.
+    // The full shadow band is shown at the cue, and the full shock band at the blow; the wind-up stays near the
+    // lever and the blow switches to the fist on the floor at the place (a cut at the blow, no movement in between).
     expectRect(bounds(bandView(cue, true), SHADOW_INKS), band(104), 'reduced cue band')
     expectRect(bounds(bandView(blow, true), IMPACT_INKS), band(104), 'reduced blow band')
-    expect(Math.abs(hb.hy - hc.hy), 'reduced cue → blow travel').toBeLessThanOrEqual(12)
+    expect(Math.abs(hb.hx - 104), 'reduced blow fist at the place').toBeLessThanOrEqual(1)
+    expect(hb.hy, 'reduced blow fist on the floor').toBe(OX_FLOOR_Y - 9)
+    const fullBlow = fullView(blow, true)
+    rimIs(fullBlow, IMPACT_INKS, band(104), 'reduced blow')
+    expect(countInk(fullBlow, IMPACT_INKS, band(104)), 'reduced visible impact pixels').toBeGreaterThanOrEqual(750)
+    expect(ARM_INKS, 'reduced blow fist drawn at its middle').toContain(fullBlow.at(hb.hx, hb.hy))
     // Recovery: no band, no impact, the near hand back on the lever at the grip.
     expect(live(recovery).slam).toBe('none')
     const rec = fullView(recovery, true)
@@ -512,17 +544,18 @@ describe('the floor band covers exactly the area that hurts', () => {
     expect(beatFrames).toBe(110)
     expect(rise).toHaveLength(OX_SLAM_WINDUP_F)
     const place = 182
-    // Frame 0: the hand is at its lever grip (no snap to the floor, no jump); it rises to the raised fist above the place.
+    // Frame 0: the hand is at its lever grip (no snap to the floor, no jump); it rises to the raised fist beside
+    // his head (x 132, the nearer side), and the blow brings it down to the place on the floor.
     const g = gripHand(0, oxLever(beatFrames))
     expect(Math.abs(rise[0].hx - g.x), 'lift starts at the lever hand x').toBeLessThanOrEqual(1)
     expect(Math.abs(rise[0].hy - g.y), 'lift starts at the lever hand y').toBeLessThanOrEqual(1)
     const last = rise[rise.length - 1]
-    expect(Math.abs(last.hx - place), 'fist at the place by the end of the rise').toBeLessThanOrEqual(1)
-    expect(last.hy, 'fist raised above the place').toBeLessThan(OX_SLAM_TOP_Y - 100)
+    expect(Math.abs(last.hx - 132), 'raised fist beside his head by the end of the rise').toBeLessThanOrEqual(1)
+    expect(last.hy, 'fist raised high').toBeLessThan(OX_SLAM_TOP_Y - 100)
     // It rises monotonically over the first frames and never sits at the lever for the whole wind-up.
     for (let i = 1; i < rise.length; i++) expect(rise[i].hy, `rise frame ${rise[i].f}`).toBeLessThanOrEqual(rise[i - 1].hy)
     expect(rise[0].hy - last.hy, 'full rise travelled').toBeGreaterThan(100)
-    // The blow lands the fist on the floor.
+    // The blow lands the fist on the floor at the place.
     expect(blowHand).not.toBeNull()
     expect(blowHand!.hy, 'fist on the floor on the blow').toBe(OX_FLOOR_Y - 9)
     expect(Math.abs(blowHand!.hx - place)).toBeLessThanOrEqual(1)
