@@ -73,8 +73,12 @@ export const LEVEL_META = {
   hero: LEVEL_5_1_HERO,
   sectionBounds: LEVEL_5_1_SECTION_BOUNDS,
   glassCases: ROOM_META.glassCases,
-  // Room 2's pit is 19 tiles wide: from its edge the view shows the bank on the far side.
-  looks: [{ fromCol: C.plankBackFirst, showCol: C.farFirst + 4 }],
+  // Room 2's pit is 19 tiles wide: from its edge the view shows the bank on the far side. Room 4's gate twitches
+  // when the caged beetle bumps the switch: from the room's flag on the view shows both, the switch and its gate.
+  looks: [
+    { fromCol: C.plankBackFirst, showCol: C.farFirst + 4 },
+    { fromCol: C.step3b, showCol: C.gate3b + 2 },
+  ],
   echoRooms: ROOM_META.echoRooms,
   music: ROOM_META.music,
   artKit: ART_KIT,
