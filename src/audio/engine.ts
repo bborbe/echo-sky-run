@@ -61,6 +61,8 @@ export interface AudioEngineOptions {
 
 export class AudioEngine {
   private ctx: AudioContext | null = null
+  /** Set by `unlock()`, inside a user gesture. The context alone does not mean sound may play. */
+  private isUnlocked = false
   private master: GainNode | null = null
   private effectsIn: AnalyserNode | null = null
   private effectsGain: GainNode | null = null
@@ -109,14 +111,14 @@ export class AudioEngine {
     this.render(options.worker)
   }
 
-  /** True once a user gesture created the context. */
+  /** True once a user gesture unlocked the context. */
   get unlocked(): boolean {
-    return this.ctx !== null
+    return this.isUnlocked
   }
 
   /** `locked` before the first gesture, then the context's own state. */
   get state(): 'locked' | AudioContextState {
-    return this.ctx === null ? 'locked' : this.ctx.state
+    return !this.isUnlocked || this.ctx === null ? 'locked' : this.ctx.state
   }
 
   /** Both banks rendered. */
@@ -129,19 +131,17 @@ export class AudioEngine {
   }
 
   /**
-   * Create the context. Call it from a trusted key or click handler, before raising that input's own
-   * sound: browsers start audio only inside a user gesture.
+   * Create the context and its nodes, once. The first context of a page is slow to create, so call it
+   * while the page loads: it starts suspended and stays silent until `unlock()`. A browser that
+   * refuses or lacks a context leaves the engine silent as before, and a later `unlock()` tries again.
    */
-  unlock(): void {
-    if (this.ctx !== null) {
-      if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume()
-      return
-    }
+  prepare(): boolean {
+    if (this.ctx !== null) return true
     let ctx: AudioContext
     try {
       ctx = new AudioContext()
     } catch {
-      return
+      return false
     }
     this.ctx = ctx
 
@@ -171,14 +171,26 @@ export class AudioEngine {
     this.musicFader.gain.value = 0
     this.musicFader.connect(this.musicAnalyser)
 
-    if (ctx.state === 'suspended') void ctx.resume()
     this.buildBuffers()
+    return true
+  }
+
+  /**
+   * Mark the engine unlocked and resume the context. Call it from a trusted key or click handler,
+   * before raising that input's own sound: browsers start audio only inside a user gesture, so the
+   * resume stays synchronous in the handler. Prepares the context first when `prepare()` has not run.
+   */
+  unlock(): void {
+    if (!this.prepare()) return
+    this.isUnlocked = true
+    const ctx = this.ctx!
+    if (ctx.state === 'suspended' && !this.hidden) void ctx.resume()
     this.flush()
   }
 
-  /** Play an event's sound now, or as soon as the context and its buffer exist, `semitones` over its own pitch. */
+  /** Play an event's sound now, or as soon as the engine is unlocked and its buffer exists, `semitones` over its own pitch. */
   play(event: SoundEvent, semitones = 0): void {
-    if (this.ctx === null || !this.effectBuffers.has(EVENT_RECIPE[event])) {
+    if (!this.isUnlocked || this.ctx === null || !this.effectBuffers.has(EVENT_RECIPE[event])) {
       if (this.pending.length >= PENDING_MAX) this.drop(this.pending.shift()!.event)
       this.pending.push({ event, semitones, at: this.now() })
       return
@@ -204,7 +216,7 @@ export class AudioEngine {
    */
   setMusic(on: boolean, track: MusicTrack = 'world-1'): void {
     const ctx = this.ctx
-    if (ctx === null || this.musicFader === null) return
+    if (ctx === null || !this.isUnlocked || this.musicFader === null) return
     const wanted =
       track === 'boss'
         ? this.bossBuffer
@@ -270,7 +282,7 @@ export class AudioEngine {
     if (this.suspendTimer !== null) clearTimeout(this.suspendTimer)
     this.suspendTimer = null
     const ctx = this.ctx
-    if (ctx === null) return
+    if (ctx === null || !this.isUnlocked) return
     if (hidden) {
       this.setMusic(false)
       this.suspendTimer = setTimeout(() => void ctx.suspend(), SUSPEND_DELAY_MS)
@@ -290,7 +302,7 @@ export class AudioEngine {
 
   /** The two bus gains as the audio graph holds them, or null before the unlock. */
   gains(): Volumes | null {
-    if (this.musicGain === null || this.effectsGain === null) return null
+    if (!this.isUnlocked || this.musicGain === null || this.effectsGain === null) return null
     return { music: this.musicGain.gain.value, effects: this.effectsGain.gain.value }
   }
 
@@ -343,7 +355,7 @@ export class AudioEngine {
 
   /** Play what waited for the unlock or the render, if it is still recent enough to belong. */
   private flush(): void {
-    if (this.ctx === null || this.effectBuffers.size === 0) return
+    if (!this.isUnlocked || this.ctx === null || this.effectBuffers.size === 0) return
     const now = this.now()
     const waiting = this.pending.splice(0)
     for (const p of waiting) {

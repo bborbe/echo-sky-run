@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a shell Pip has just thrown or kicked cannot hurt him until it has once been clear of him sideways, whatever the height, so throwing it while running left, falling, or tapping the run key at full sprint no longer kills him 19 frames later; once it is clear sideways it hurts as before, also coming back off a wall
 
+- fix: the picture no longer stops at the first key press after loading. The audio context, whose first creation on a page took a few hundred ms, is now created right after the first picture is on screen and stays silent and locked until the first key, click or tap only resumes it; sounds and music before that input behave as before
+
 ## v0.45.0
 
 - feat: the room of level 4-4 "Eye of the Storm" is playable at `?level=test-4-4`, unlisted, in the Tempest Works look: World 4's forces in pairs — a ride past a saw, a belt before a timed door, one Echo handed from updraft to wind to belt, a stream that carries Pip into an updraft, an Echo sent past the eel to the switch while Pip races back to the gate, and a ride down the flood.
