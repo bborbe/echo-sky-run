@@ -103,6 +103,19 @@ export const KEEPER_DOME_TARGET_W = 40
 export const KEEPER_DOME_TARGET_H = 20
 /** How far the arrow's tip dips into the dome's top row, so it visibly touches the dome it points at. */
 export const KEEPER_ARROW_DIP = 2
+/** The HIT tag that comes up over the dome when a hit lands: 23 x 11, in the overlay font. */
+export const KEEPER_HIT_TAG_W = 23
+export const KEEPER_HIT_TAG_H = 11
+/** How long the HIT tag stays. Shorter than round 2's recover, so it never jumps with him when he goes home. */
+export const KEEPER_HIT_CUE_F = 38
+/**
+ * The middle of the dome a hit just landed on: in round 1 he turns on the spot at once and his body comes round
+ * FLIP_F frames later, so the dome is still drawn where it was hit while the tag shows.
+ */
+export function keeperHitDomeX(state: KeeperState): number {
+  const dir: number = state.round === 1 && state.phase === 'turn' ? -state.dir : state.dir
+  return dir < 0 ? state.bodyX + KEEPER_BODY_W - KEEPER_DOME_BACK_PX : state.bodyX + KEEPER_DOME_BACK_PX
+}
 /** The target ring's breath: one slow cycle a second, never a flicker. */
 export const KEEPER_TARGET_PULSE_F = 60
 /**
@@ -577,6 +590,23 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         )
       }
     }
+    // A hit has just landed: the word comes up over the dome and drifts up a little, then fades. The dome itself
+    // flashes once in the painter; the lamp of that hit goes dark on the plate.
+    const hurt = noted.hitAt < 0 ? -1 : state.frames - noted.hitAt
+    if (hurt >= 0 && hurt < KEEPER_HIT_CUE_F) {
+      const rise = reducedMotion ? 0 : Math.min(6, Math.floor(hurt / 8))
+      n = put(
+        pool,
+        n,
+        'keeper-hit-tag',
+        keeperHitDomeX(state) - KEEPER_HIT_TAG_W / 2,
+        KEEPER_DOME_Y - KEEPER_HIT_TAG_H - 6 - rise,
+        KEEPER_HIT_TAG_W,
+        KEEPER_HIT_TAG_H,
+      )
+      pool[n - 1].alpha = Math.min(1, (KEEPER_HIT_CUE_F - hurt) / 10)
+      pool[n - 1].front = true
+    }
     // The hits' plate first, behind the lamps: his crown at its left and a socket under every lamp, so the
     // six lamps read as his own count and not as decoration on the roof.
     n = put(pool, n, 'keeper-lamp-plate', KEEPER_LAMP_PLATE_X, KEEPER_LAMP_PLATE_Y, KEEPER_LAMP_PLATE_W, KEEPER_LAMP_PLATE_H)
@@ -621,6 +651,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 
   function status(): BossStatus {
     const phase = state.phase
+    // Note what has begun since the last step first, so the draw list sees a hit on the frame it lands.
+    note()
     const sprites = writeSprites()
     const windup =
       phase === 'push-announce' ||

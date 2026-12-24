@@ -7,6 +7,7 @@
 
 import { KEEPER_CAGE_RISE_F, keeperCageHeight } from '../../boss/keeper.ts'
 import { slabInk } from './closing.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W } from './font.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
 
 export const KEEPER_KEYS: Keys = {
@@ -357,6 +358,34 @@ export const KEEPER_LAMP_PLATE: Mask = (() => {
   rect(g, 4, 15, 18, 15, 'l')
   rect(g, 4, 17, 18, 17, 'p')
   for (const x of [7, 11, 15]) rect(g, x, 16, x, 16, 'o')
+  return mask(g)
+})()
+
+/**
+ * The word that lands with a hit: 23 x 11, HIT in dark letters on a bright brass tag with a dark edge and a white
+ * top row. It is the game's own overlay font, as JUMP THEN C is, and it comes up over the dome for a moment.
+ */
+export const KEEPER_HIT_TAG: Mask = (() => {
+  const text = 'HIT'
+  const padX = 3
+  const padY = 2
+  const W = text.length * (GLYPH_W + GLYPH_GAP) - GLYPH_GAP + padX * 2
+  const H = GLYPH_H + padY * 2
+  const g = blank(W, H)
+  rect(g, 0, 0, W - 1, H - 1, 'y')
+  rect(g, 1, 1, W - 2, 1, 'w')
+  rect(g, 0, 0, W - 1, 0, 'o')
+  rect(g, 0, H - 1, W - 1, H - 1, 'o')
+  rect(g, 0, 0, 0, H - 1, 'o')
+  rect(g, W - 1, 0, W - 1, H - 1, 'o')
+  for (let i = 0; i < text.length; i++) {
+    const glyph = FONT[text[i]]
+    for (let y = 0; y < glyph.length; y++) {
+      for (let x = 0; x < glyph[y].length; x++) {
+        if (glyph[y][x] === '#') g[padY + y][padX + i * (GLYPH_W + GLYPH_GAP) + x] = 'k'
+      }
+    }
+  }
   return mask(g)
 })()
 

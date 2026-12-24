@@ -32,6 +32,7 @@ import {
 } from '../boss/keeper.ts'
 import {
   keeperBodyFrame,
+  keeperHitDomeX,
   keeperRoundLampsLeft,
   keeperTargetPulse,
   KEEPER_ARROW_DIP,
@@ -40,6 +41,9 @@ import {
   KEEPER_CAGE_WALL_H,
   KEEPER_DOME_TARGET_H,
   KEEPER_DOME_TARGET_W,
+  KEEPER_HIT_CUE_F,
+  KEEPER_HIT_TAG_H,
+  KEEPER_HIT_TAG_W,
   KEEPER_LAMP_FRAME_H,
   KEEPER_LAMP_FRAME_PAD,
   KEEPER_LAMP_FRAME_W,
@@ -392,6 +396,50 @@ describe('the Prism Keeper and his boxes', () => {
     }
     expect(sim.goalReached).toBe(true)
     expect([...seen].sort()).toEqual([1, 2, 3])
+  })
+
+  it('a hit lands with the word HIT over the dome for a moment, fading out, and is gone after', () => {
+    const { sim, field } = makeSim('small', 176)
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    let hitFrame = -1
+    let sawTag = 0
+    let maxAlpha = 0
+    let minAlpha = 1
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
+      const k = player.next(viewOf(sim, field))
+      held = k.echoHeld ? held + 1 : 0
+      const before = field.state.hitsLanded
+      stepSim(sim, { ...k, echoHeldF: held })
+      const sprites = field.status().sprites ?? []
+      const tag = sprites.find((s) => s.name === 'keeper-hit-tag')
+      if (field.state.hitsLanded > before) hitFrame = sim.frames
+      if (hitFrame >= 0 && sim.frames - hitFrame < KEEPER_HIT_CUE_F) {
+        expect(tag, `frame ${sim.frames}`).toBeDefined()
+        sawTag += 1
+        expect(tag).toMatchObject({ w: KEEPER_HIT_TAG_W, h: KEEPER_HIT_TAG_H, front: true })
+        expect(tag?.x).toBe(keeperHitDomeX(field.state) - KEEPER_HIT_TAG_W / 2)
+        maxAlpha = Math.max(maxAlpha, tag?.alpha ?? 0)
+        minAlpha = Math.min(minAlpha, tag?.alpha ?? 1)
+      } else if (hitFrame >= 0) {
+        expect(tag, `frame ${sim.frames}`).toBeUndefined()
+      }
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(sawTag).toBeGreaterThan(0)
+    expect(maxAlpha).toBe(1)
+    expect(minAlpha).toBeLessThan(0.3)
+    // In round 1 he turns on the spot at once: the tag stays over the dome that was hit, not the side he turned to.
+    const { sim: r1, field: f1 } = makeSim('small', 176)
+    const p1 = new KeeperPlayer(36, true)
+    let h1 = 0
+    for (let i = 0; i < 900 && f1.state.hitsLanded === 0; i++) {
+      const k = p1.next(viewOf(r1, f1))
+      h1 = k.echoHeld ? h1 + 1 : 0
+      stepSim(r1, { ...k, echoHeldF: h1 })
+    }
+    expect(f1.state.phase).toBe('turn')
+    expect(keeperHitDomeX(f1.state)).not.toBe(keeperDomeCenterX(f1.state))
   })
 
   it('round 2’s ring, cage walls, hammer and flattened mushroom are the exact sizes of their boxes, and the stuck dome is lit', () => {

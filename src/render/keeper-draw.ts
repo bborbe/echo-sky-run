@@ -49,6 +49,11 @@ const ROOF_Y = KEEPER_WALL_TOP_Y
 const FALL_F = 26
 const OPEN_F = 20
 const DUST_F = 22
+/**
+ * Frames a landed hit flashes on the dome: one ring and eight rays, once, then the HIT tag is all that stays. It
+ * ends before FLIP_F, while the dome is still drawn where it was hit.
+ */
+export const KEEPER_HIT_BURST_F = 12
 /** A chain's link, and how fast it runs through his paws: once hand over hand, as he hauls. */
 const LINK = 6
 
@@ -239,6 +244,8 @@ export class KeeperPainter {
     if (look.phase === 'stuck') this.haft(ctx, look)
     if (look.ending >= 0) this.end(ctx, x, look.ending)
     else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps)
+    // A hit that has just landed flashes once on the dome: a ring opening out and eight short rays.
+    if (look.hurt >= 0 && look.hurt < KEEPER_HIT_BURST_F) this.strikeBurst(ctx, look.hurt)
     if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
     if (dive > 0) {
       this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
@@ -448,6 +455,33 @@ export class KeeperPainter {
       for (let r = from; r < from + long; r += 1.5) {
         const wide = i % 2 === 0 ? 3 : 2
         this.fill(ctx, r < from + long * 0.6 ? this.palette.brassLight : PRISM_PAINT.amber, mid + Math.cos(a) * r * 1.25 - wide / 2, KEEPER_DOME_Y + 10 - Math.sin(a) * r - wide / 2, wide, wide)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** A landed hit, on the dome: one ring of light opening out and eight short rays, gone in a breath. */
+  private strikeBurst(ctx: Ctx, f: number): void {
+    // Where the dome was drawn this frame: the ring is on the dome that was hit.
+    const mid = this.shown.x + KEEPER_DOME_HALF_W
+    const cy = this.shown.y + 6
+    const t = f / KEEPER_HIT_BURST_F
+    ctx.globalAlpha = 1 - t * t
+    // The ring: a flat ellipse round the dome.
+    const rx = 18 + 14 * t
+    const ry = 8 + 8 * t
+    for (let i = 0; i < 24; i++) {
+      const a = (Math.PI * 2 * i) / 24
+      this.fill(ctx, i % 2 === 0 ? this.palette.white : PRISM_PAINT.amberLit, mid + Math.cos(a) * rx - 1, cy + Math.sin(a) * ry - 1, 2, 2)
+    }
+    // The rays, the even ones white, the odd amber.
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8 + Math.PI / 8
+      const from = 16 + 14 * t
+      const long = 5 + 4 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5)
+      for (let r = from; r < from + long; r += 1.5) {
+        const wide = i % 2 === 0 ? 2 : 1
+        this.fill(ctx, i % 2 === 0 ? this.palette.white : PRISM_PAINT.amberLit, mid + Math.cos(a) * r * 1.25 - wide / 2, cy + Math.sin(a) * r * 0.8 - wide / 2, wide, wide)
       }
     }
     ctx.globalAlpha = 1
