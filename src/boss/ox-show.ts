@@ -81,7 +81,10 @@ export function oxEndingPip(show: OxShow, out: { x: number; feet: number; cheers
 export function oxEndingView(s: OxState, f: number): OxView {
   const view = oxView(s)
   if (f < 0) return view
-  const way = view.paint.way
+  // The rundown starts from the paint of the last live frame at the sixth hit, not from the defeated
+  // view (whose streaks already point the next wind): a blow dies down in its own direction, and
+  // still air has nothing to blow, so the streaks stay dark and still.
+  const { way, strength: seed } = s.endPaint
   // The wheels coast to a stop, as far as the air's own ramp lets them.
   const run = 1 - (1 - Math.min(1, f / OX_ENDING.fansDown[1])) ** 2
   const left = 1 - run
@@ -91,7 +94,7 @@ export function oxEndingView(s: OxState, f: number): OxView {
     frames: view.frames + f,
     hitAge: s.hitAge >= 0 && f < 18 ? f : -1,
     clangAge: -1,
-    paint: { travel: view.paint.travel + (way * run) / (OX_PAINT_RAMP / 4), way, strength: 0.5 * left, turning: false, lift: left },
+    paint: { travel: view.paint.travel + (way * seed * run) / (OX_PAINT_RAMP / 4), way, strength: 0.5 * seed * left, turning: false, lift: left },
   }
 }
 

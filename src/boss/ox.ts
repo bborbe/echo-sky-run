@@ -207,6 +207,14 @@ export type OxBumpReason = 'shut' | 'dark'
 /** 1: the wind, 2: the floor, 3: the duel. */
 export type OxRound = 1 | 2 | 3
 
+/** What the ending starts its rundown from: the paint of the last live frame at the sixth hit. */
+export interface OxEndPaint {
+  /** The way the streaks were going: +1 right, -1 left. */
+  readonly way: 1 | -1
+  /** 1 while the air was blowing, 0 in still air: a still room has nothing to coast down. */
+  readonly strength: number
+}
+
 export interface OxState {
   /** The round under way. */
   round: OxRound
@@ -262,6 +270,8 @@ export interface OxState {
    * 1 right), -1 when none — it stays shut until the wind blows towards that side again.
    */
   shut: number
+  /** The live paint of the frame of the sixth hit: the ending's rundown starts from it. */
+  endPaint: OxEndPaint
 }
 
 export function createOxState(): OxState {
@@ -293,6 +303,7 @@ export function createOxState(): OxState {
     answered: false,
     pullF: -1,
     shut: -1,
+    endPaint: { way: 1, strength: 0 },
   }
 }
 
@@ -308,6 +319,7 @@ function clearEcho(s: OxState): void {
   s.answered = false
   s.pullF = -1
   s.shut = -1
+  s.endPaint = { way: 1, strength: 0 }
 }
 
 /** Three rounds won: the fight is over. */
@@ -604,7 +616,13 @@ export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: num
     s.hits = 0
     s.roundsWon += 1
     if (s.roundsWon < 3) s.pauseF = 0
-    else s.paintSpeed = 0 // the sixth hit: the fans run down
+    else {
+      // The sixth hit: the fans run down from the paint of this last live frame — the way the air was
+      // going and its strength; still air seeds none, so nothing coasts the wrong way.
+      const live = livePaint(s)
+      s.endPaint = { way: live.way, strength: oxWind(s.frames) !== 0 ? live.strength : 0 }
+      s.paintSpeed = 0
+    }
   }
   return true
 }
@@ -753,16 +771,21 @@ export function oxWindNow(s: OxState): -1 | 0 | 1 {
   return oxDefeated(s) ? 0 : oxWind(s.frames)
 }
 
-/** The drawn streaks of the fans' air on this state: smooth, whatever the clock did. */
-export function oxPaint(s: OxState): OxPaint {
-  // The sixth hit: the fans run down — the streaks hang stopped and faint.
-  if (oxDefeated(s)) return { travel: s.paintTravel, way: (-oxLastWind(s.frames)) as 1 | -1, strength: 0.15, turning: true }
-  const wind = oxWindNow(s)
+/** The live paint of the fight (the fans running): what the streaks point, how strong they read. */
+function livePaint(s: OxState): OxPaint {
+  const wind = oxWind(s.frames)
   const moving = Math.abs(s.paintSpeed) > 0.02
   const way: 1 | -1 = moving ? (s.paintSpeed > 0 ? 1 : -1) : wind !== 0 ? wind : (-oxLastWind(s.frames) as 1 | -1)
   const stopped = wind === 0 && Math.abs(s.paintSpeed) <= 0.02
   const strength = wind !== 0 ? 1 : stopped ? 0.95 : 0.9
   return { travel: s.paintTravel, way, strength, turning: stopped }
+}
+
+/** The drawn streaks of the fans' air on this state: smooth, whatever the clock did. */
+export function oxPaint(s: OxState): OxPaint {
+  // The sixth hit: the fans run down — the streaks hang stopped and faint.
+  if (oxDefeated(s)) return { travel: s.paintTravel, way: (-oxLastWind(s.frames)) as 1 | -1, strength: 0.15, turning: true }
+  return livePaint(s)
 }
 
 /** The view of the fight at this frame. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { OX_FLOOR_Y, OX_PAUSE_F, createOxState, oxView, type OxState, type OxView } from '../boss/ox.ts'
+import { OX_FLOOR_Y, OX_GEN_TOP_Y, OX_GEN_X, OX_PAUSE_F, createOxState, oxDefeated, oxStrike, oxView, type OxState, type OxView } from '../boss/ox.ts'
 import { OX_SPAWN_X, oxField, playOx } from '../boss/ox-player.ts'
-import { OX_ENDING, OX_ENDING_F, OX_ENDING_SKIP_F } from '../boss/ox-show.ts'
+import { OX_ENDING, OX_ENDING_F, OX_ENDING_SKIP_F, oxEndingView } from '../boss/ox-show.ts'
 import { drawOx, drawOxLamps, oxPose } from './ox-draw.ts'
 
 interface Dab { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ink: string }
@@ -109,6 +109,44 @@ describe('the ending of the ox’s fight', () => {
         expect(Math.max(...dabs.map((r) => r.y)), `frame ${f}`).toBeLessThan(OX_FLOOR_Y)
       }
     }
+  })
+})
+
+describe('the air as the fight ends', () => {
+  /** The sixth hit through `oxStrike`, on the right generator, at round frame `frames`. */
+  const wonAt = (frames: number, paintSpeed: number): OxState => {
+    const s = createOxState()
+    s.round = 3
+    s.roundsWon = 2
+    s.hits = 1
+    s.lit = [false, true]
+    s.frames = frames
+    s.paintSpeed = paintSpeed
+    s.paintTravel = 40
+    expect(oxStrike(s, OX_GEN_X[1] - 6, OX_GEN_TOP_Y - 14, 12, 14, true, OX_GEN_TOP_Y)).toBe(true)
+    expect(oxDefeated(s)).toBe(true)
+    return s
+  }
+
+  it('a win during a rightward blow draws rightward streaks that die down, not the other way', () => {
+    const s = wonAt(10, 1) // the right wind blows, the streaks run right
+    const first = oxEndingView(s, 1)
+    expect(first.paint.way).toBe(1)
+    expect(first.paint.strength).toBeGreaterThan(0.4)
+    const later = oxEndingView(s, 20)
+    expect(later.paint.way).toBe(1)
+    expect(later.paint.travel).toBeGreaterThan(first.paint.travel)
+    expect(later.paint.strength).toBeLessThan(first.paint.strength)
+  })
+
+  it('a win in still air draws none: no strength and no travel, as the air stood', () => {
+    const s = wonAt(130, 0) // the still time after the right wind, the streaks at rest
+    const first = oxEndingView(s, 1)
+    expect(first.paint.strength).toBe(0)
+    const later = oxEndingView(s, 20)
+    expect(later.paint.strength).toBe(0)
+    expect(later.paint.travel).toBe(first.paint.travel)
+    expect(later.paint.way).toBe(first.paint.way)
   })
 })
 
