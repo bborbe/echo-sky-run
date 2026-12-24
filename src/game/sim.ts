@@ -105,11 +105,13 @@ import {
   applyForcesToPip,
   findForceZones,
   momentumForceKinds,
+  updraftZones,
   zoneOfKind,
   type FanClock,
   type ForceControl,
   type ForceRider,
   type ForceZone,
+  type UpdraftSpec,
 } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
@@ -189,6 +191,11 @@ export interface SimRules {
   readonly warp?: boolean
   /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
   readonly wells?: readonly GlowWellSpec[]
+  /**
+   * Updraft areas declared beside the tiles (5-3 § 6 point 4): a rectangle of cells whose wind holds
+   * the plank `a` or a Glow-Bat `G` standing in it, so the column has no hole. Absent on every other level.
+   */
+  readonly updrafts?: readonly UpdraftSpec[]
   /**
    * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
    * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
@@ -1028,7 +1035,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     props,
     cargo,
     cargoRiding: -1,
-    forceZones: findForceZones(map),
+    forceZones: [...findForceZones(map), ...updraftZones(rules.updrafts ?? [])],
     timedDoors,
     walls,
     roomRegions,

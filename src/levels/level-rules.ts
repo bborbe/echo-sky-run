@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'wallSignOnGround' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'wallSignOnGround' | 'boss' | 'bossId'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -34,6 +34,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     // One Echo at a time, and World 3's glow wells.
     ...(meta.oneEcho === true ? { oneEcho: true } : {}),
     ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
+    // Updraft areas declared beside the tiles (World 5's plank and bats in the wind).
+    ...(meta.updrafts !== undefined ? { updrafts: meta.updrafts } : {}),
     // Switches placed by cell, under something that has the cell's letter.
     ...(meta.plates !== undefined ? { plates: meta.plates } : {}),
     // World 5's Echo limit per room.

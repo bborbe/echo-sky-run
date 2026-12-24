@@ -14,6 +14,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { UpdraftSpec } from '../game/forces.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
@@ -123,6 +124,8 @@ export interface LevelMeta {
   readonly oneEcho?: boolean
   /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
   readonly wells?: readonly GlowWellSpec[]
+  /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
+  readonly updrafts?: readonly UpdraftSpec[]
   /** Echo switches that share their cell with something else (`SimRules.plates`). */
   readonly plates?: readonly PlateSpec[]
   /**

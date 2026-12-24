@@ -42,6 +42,11 @@ export const QUESTION = '?'
 export const PENDULUM_PIVOT = 'o'
 /** World 5's pendulum pivot inside a wall: the cell stays solid, and the pendulum hangs from its centre. */
 export const PENDULUM_PIVOT_IN_WALL = 'O'
+/**
+ * A one-way plank inside an updraft (5-3 § 6 point 4): the same one-way top as `=`, in a cell a level's
+ * `updrafts` rule gives the wind to, so the wind has no hole where the plank is.
+ */
+export const PLANK = 'a'
 /** The midpoint checkpoint flag. */
 export const CHECKPOINT = 'C'
 /**
@@ -211,7 +216,7 @@ export function isSolid(ch: string): boolean {
 
 /** A one-way tile blocks only a fall from above; it is ignored when rising or moving sideways. */
 export function isOneWay(ch: string): boolean {
-  return ch === ONEWAY
+  return ch === ONEWAY || ch === PLANK
 }
 
 /** A rigging tile: climbable, never solid. */
