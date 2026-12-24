@@ -777,3 +777,29 @@ export const WINDMILL_TREAD: Mask = [
   'o' + 'r'.repeat(30) + 'o',
   'o'.repeat(32),
 ]
+
+/** The Echo hatch: three Echo doors side by side in a floor, drawn as one 48 x 48 hatch. */
+function hatchMask(open: boolean): Mask {
+  const W = 48
+  const g: Grid = grid(W, W)
+  rect(g, 0, 0, W, W, 'o')
+  rect(g, 1, 1, W - 2, W - 2, 'S')
+  if (!open) {
+    rect(g, 2, 2, W - 4, W - 4, 's')
+    for (const y of [6, 22, 38]) rect(g, 2, y, W - 4, 2, 'e')
+    for (const x of [15, 16, 31, 32]) rect(g, x, 2, 1, W - 4, 'S')
+    for (const x of [4, 19, 35, 43]) for (const y of [4, 43]) rect(g, x, y, 2, 2, 'c')
+  } else {
+    rect(g, 2, 2, W - 4, W - 4, 'e')
+    rect(g, 3, 3, W - 6, W - 6, 'o')
+    rect(g, 4, 4, W - 8, W - 8, CLEAR)
+    for (const [x, y] of [[1, 1], [45, 1], [1, 45], [45, 45]]) rect(g, x, y, 2, 2, 'c')
+  }
+  return g.map((row) => row.join(''))
+}
+
+/** The hatch shut: a steel lid with three leaves and their echo bands. 48 x 48. */
+export const HATCH_SHUT: Mask = hatchMask(false)
+
+/** The hatch open: only the frame stands, the middle clear to fall through. 48 x 48. */
+export const HATCH_OPEN: Mask = hatchMask(true)

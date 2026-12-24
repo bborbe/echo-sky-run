@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, the Baron's, the ending, the Ferrier's two. */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'boss', 'ending', 'ferrier', 'ferrier-chase'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, World 5's, the Baron's, the ending, the Ferrier's two. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'world-5', 'boss', 'ending', 'ferrier', 'ferrier-chase'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -433,7 +433,7 @@ export function renderEndingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array 
 /** The longest release plus echo delay in the loop, so nothing is cut when folded. */
 export const PRISM_TAIL_SECONDS = 6
 
-interface GlassBellOptions {
+export interface GlassBellOptions {
   readonly ring: number
   readonly echoes: readonly (readonly [number, number])[]
   readonly attack?: number
@@ -449,7 +449,7 @@ const GLASS_PARTIALS: readonly (readonly [number, number, number])[] = [
 ]
 
 /** One glass bell note with its echoes: each echo darker and quieter than the last. */
-function glassBell(voices: Voice[], at: number, midi: number, gain: number, options: GlassBellOptions): void {
+export function glassBell(voices: Voice[], at: number, midi: number, gain: number, options: GlassBellOptions): void {
   const taps: readonly (readonly [number, number])[] = [[0, 1], ...options.echoes]
   for (let tap = 0; tap < taps.length; tap++) {
     const [delay, level] = taps[tap]
@@ -877,7 +877,7 @@ export function renderHeavyLiftingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32
 export type Tune = readonly (readonly (readonly [number | null, number])[])[]
 
 /** Tubas and trombones: a dark, detuned saw whose filter opens with the note. */
-function lowBrass(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
+export function lowBrass(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
   voices.push({
     wave: 'saw',
     at,
@@ -895,7 +895,7 @@ function lowBrass(voices: Voice[], at: number, dur: number, midi: number, gain: 
 }
 
 /** French horns: rounder and higher than the low brass, with a slow vibrato on long notes. */
-function horn(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
+export function horn(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
   voices.push({
     wave: 'saw',
     at,
@@ -930,16 +930,16 @@ function hammer(voices: Voice[], at: number, gain: number, freq = 620): void {
   voices.push({ wave: 'noise', at, dur: 0.018, freq: 0, gain: gain * 0.4, attack: 0.001, decay: 0.018, sustain: 0, highpass: 1500, lowpass: 5000, seed: 401 })
 }
 
-function kick(voices: Voice[], at: number, gain: number): void {
+export function kick(voices: Voice[], at: number, gain: number): void {
   voices.push({ wave: 'sine', at, dur: 0.14, freq: 125, freqEnd: 44, gain, attack: 0.001, decay: 0.14, sustain: 0 })
 }
 
-function tom(voices: Voice[], at: number, freq: number, gain: number): void {
+export function tom(voices: Voice[], at: number, freq: number, gain: number): void {
   voices.push({ wave: 'sine', at, dur: 0.16, freq, freqEnd: freq * 0.6, gain, attack: 0.001, decay: 0.16, sustain: 0 })
 }
 
 /** A snare or a brush, by its length and level. */
-function rattle(voices: Voice[], at: number, dur: number, gain: number, seed: number): void {
+export function rattle(voices: Voice[], at: number, dur: number, gain: number, seed: number): void {
   voices.push({ wave: 'noise', at, dur, freq: 0, gain, attack: 0.001, decay: dur, sustain: 0, highpass: 1700, lowpass: 7000, seed })
 }
 
@@ -949,7 +949,7 @@ function gust(voices: Voice[], at: number, dur: number, gain: number, seed: numb
 }
 
 /** The bass under the band: a triangle for the weight, a dull saw so that small speakers show it. */
-function tubaBass(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
+export function tubaBass(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
   voices.push({ wave: 'triangle', at, dur, freq: hz(midi), gain, attack: 0.006, decay: 0.2, sustain: 0.55, release: 0.06 })
   voices.push({ wave: 'saw', at, dur, freq: hz(midi), gain: gain * 0.4, detune: 6, attack: 0.006, decay: 0.16, sustain: 0.5, release: 0.06, lowpass: 480 })
 }
