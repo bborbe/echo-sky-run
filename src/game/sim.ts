@@ -2096,9 +2096,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // The door state is the switch result from the previous step — the state the
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
-  // A sliding shell is stopped by a shut Echo door (and nothing else dynamic: a raised beetle is
-  // solid to Pip, not to a shell, which kills it).
-  closedDoors(sim.switches, SHELL_DOORS)
+  // In a level with `echoRooms` a sliding shell is stopped by a shut Echo door (and nothing else dynamic:
+  // a raised beetle is solid to Pip, not to a shell, which kills it). Every other level keeps the shells it
+  // was built with, which fly through.
+  if (sim.rules.echoRooms !== undefined) closedDoors(sim.switches, SHELL_DOORS)
+  else SHELL_DOORS.length = 0
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
@@ -2275,7 +2277,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPeck(sim.nimbus, playerBox(sim.player), facing, sim.enemies)
 
   // Shells: hold the run key to carry one, touch it without to kick it away, release to drop it.
-  if (sim.enemies.carried !== null && !input.sprint) dropShell(sim.enemies, facing, map)
+  // Moving a dropped shell out of a ceiling or a shut gate belongs to the `echoRooms` levels, as the gate rule does.
+  if (sim.enemies.carried !== null && !input.sprint) {
+    if (sim.rules.echoRooms !== undefined) dropShell(sim.enemies, facing, map, SHELL_DOORS)
+    else dropShell(sim.enemies, facing)
+  }
   touchShell(sim.enemies, playerBox(sim.player), facing, input.sprint)
 
   for (const _ of events.stomped) {

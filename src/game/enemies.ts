@@ -1468,27 +1468,32 @@ export function touchShell(field: EnemyField, player: Box, facing: -1 | 1, carry
   return false
 }
 
-/** Move a box that starts inside solid ground out of it by the shortest nudge: down, left, right, up. */
-function nudgeOutOfSolid(e: Enemy, map: TileMap): void {
-  if (!overlapsSolid(enemyBox(e), map)) return
+/** Move a box that starts inside solid ground or a shut gate out of it by the shortest nudge: down, left, right, up. */
+function nudgeOutOfSolid(e: Enemy, map: TileMap, gates: readonly Box[]): void {
   const { x, y, w, h } = e
-  for (let d = 1; d <= h + TILE; d++) if (!overlapsSolid({ x, y: y + d, w, h }, map)) { e.y = y + d; return }
-  for (let d = 1; d <= w + TILE; d++) if (!overlapsSolid({ x: x - d, y, w, h }, map)) { e.x = x - d; return }
-  for (let d = 1; d <= w + TILE; d++) if (!overlapsSolid({ x: x + d, y, w, h }, map)) { e.x = x + d; return }
-  for (let d = 1; d <= h + TILE; d++) if (!overlapsSolid({ x, y: y - d, w, h }, map)) { e.y = y - d; return }
+  const blocked = (atX: number, atY: number): boolean => {
+    const box = { x: atX, y: atY, w, h }
+    return overlapsSolid(box, map) || gates.some((gate) => overlaps(box, gate))
+  }
+  if (!blocked(x, y)) return
+  for (let d = 1; d <= h + TILE; d++) if (!blocked(x, y + d)) { e.y = y + d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!blocked(x - d, y)) { e.x = x - d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!blocked(x + d, y)) { e.x = x + d; return }
+  for (let d = 1; d <= h + TILE; d++) if (!blocked(x, y - d)) { e.y = y - d; return }
 }
 
 /**
  * Let go of the carried shell: it keeps sliding the way Pip faces. A shell held above Pip's head can
- * be inside a low ceiling when he jumps, so with the map to check against a dropped shell is moved
- * out of solid ground before it starts sliding; in open space it starts where it was carried.
+ * be inside a low ceiling when he jumps, and a shell is wider than Pip, so it is a few pixels inside a
+ * shut gate he stands against. With the map to check against, a dropped shell is moved out of solid
+ * ground and out of the shut `gates` before it starts sliding; in open space it starts where it was carried.
  */
-export function dropShell(field: EnemyField, facing: -1 | 1, map?: TileMap): void {
+export function dropShell(field: EnemyField, facing: -1 | 1, map?: TileMap, gates: readonly Box[] = []): void {
   const e = field.carried
   if (e === null) return
   e.mode = 'sliding'
   e.vx = facing * SHELL_SPEED
   e.ownThrow = true
   field.carried = null
-  if (map !== undefined) nudgeOutOfSolid(e, map)
+  if (map !== undefined) nudgeOutOfSolid(e, map, gates)
 }

@@ -21,8 +21,8 @@
 //   6 THE GALLERY  cols 183..215 a switch, a gallery 6 tiles up, a hatch of three Echo doors in its
 //                              floor, a Relic Coin in the nook past it. Won: the chamber.
 //
-// All floors are row 18, the map is 22 rows; the highest standing place is row 12, so 12 rows are free
-// above it. Switches and doors: each door's nearest switch is its own room's (checked in the tests).
+// All floors are row 18, the map is 22 rows; the highest standing place is the stone over step 5's switch, row 11, so 11 rows
+// are free above it. Switches and doors: each door's nearest switch is its own room's (checked in the tests).
 // The three new rooms' sketches show rows 7/10/12 down; the walls that stand above a door or a switch
 // run on to the map's top so nobody gets over them.
 

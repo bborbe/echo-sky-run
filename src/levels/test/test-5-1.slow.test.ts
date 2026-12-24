@@ -1,14 +1,16 @@
 // Level 5-1's plain room, "BORROWED TIME" (seven rooms: the four built steps and the three new rooms
-// 3b, 3c and 3d), proved through the real `stepSim` and the static door proofs:
+// 3b, 3c and 3d), proved through the real `stepSim`:
 //
-//   1. no step can be passed without an Echo (measured jump apex, the measured sprint-jump reach, the
-//      toolkit's static door proof), and every way is wide enough for grown Pip;
+//   1. what keeps each step shut without an Echo is measured on the map (the jump apex, the sprint jump's
+//      reach, the walls over the gates), and every way is wide enough for grown Pip. The toolkit's static door
+//      proof has no answer for this map; the search in `test-5-1-long.slow.test.ts` plays without the ghost;
 //   2. once the spikes are up the Royal Beetle cannot be passed in step 3's tunnel, small or grown Pip
 //      (a frame-by-frame search through the real step, with a positive control with the beetle gone);
-//   3. `checkEchoRooms` for all seven rooms — an inconclusive answer is never counted as a pass.
+//   3. `checkEchoRooms` finds no fault in any of the seven rooms. It gives no full answer for this map, so it
+//      is no proof that they are right.
 //
 // The scripted ways, the clean run, the wasted-ghost run and the self-shut search live in
-// `test-5-1-long.test.ts`; the no-ghost random search for the new rooms in `test-5-1-long.slow.test.ts`.
+// `test-5-1-long.test.ts`; the no-ghost random search in `test-5-1-long.slow.test.ts`.
 
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
@@ -346,7 +348,7 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
 })
 
 describe('checkEchoRooms for all seven rooms', () => {
-  it('passes all seven rooms; an inconclusive answer is never counted as a pass', () => {
+  it('finds no fault in any room; its answer for this map is inconclusive, so this is no proof', () => {
     const report = checkEchoRooms({ rows: LEVEL_ROWS, rules }, { caps: { maxStates: 3000, maxFrames: 400 } })
     const summary = report.rooms
       .map((r) => {
