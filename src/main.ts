@@ -16,6 +16,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
+import { keeperEndingCue, keeperEndingInput } from './boss/keeper-field.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { FERRY_DECK_Y } from './boss/ferry.ts'
 import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
@@ -26,7 +27,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -823,8 +824,26 @@ function advance(input: SimInput): void {
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
+    // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
+    warpFx.rope.on = false
+    warpFx.ageTrip()
+    if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
+    const pip = sim.player
+    prevX = pip.x
+    prevY = pip.y
+    if (fall.endingKind === 'keeper') {
+      // The Keeper's end in plain shapes: Pip comes down from the winning jump and stands; the boss
+      // draws the whole scene and its few sounds are the game's existing ones.
+      const cue = keeperEndingCue(fallFrame)
+      if (cue !== null) audio.play(cue)
+      // The player keeps control of Pip through the end scene; an idle player's Pip steps clear of the mole.
+      stepPlayer(pip, keeperEndingInput(fallFrame, input), map)
+      animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: 0, climbing: false, cheering: false })
+      juice.tick()
+      return
+    }
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
       if (fall.cue) audio.play(fall.cue)
@@ -837,9 +856,6 @@ function advance(input: SimInput): void {
     if (cue !== null) audio.play(cue)
     if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
     // The run is over, but Pip still comes down from the winning jump, and he has something to cheer about.
-    const pip = sim.player
-    prevX = pip.x
-    prevY = pip.y
     fistsWinner(fallFrame, bossX, pip.x + PLAYER_W / 2, pip.vx, pip.grounded, settings.reducedMotion, fistsPip)
     stepPlayer(pip, fistsPip.input, map)
     animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: fistsPip.look, climbing: false, cheering: fistsPip.cheers })
@@ -880,10 +896,12 @@ function advance(input: SimInput): void {
   const refusal = input.echoPressed && !roped
     ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround)
     : null
+  const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
   // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the
   // wall sign rule: the sign stands where the Echo would be left after a jump, on the wall in the way.
   const echoWallBox = refusal === 'wall' && wallSignOnGround && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) } : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) }
+    : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
@@ -978,6 +996,7 @@ function advance(input: SimInput): void {
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
+    ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     wallSignOnGround,
@@ -1489,7 +1508,8 @@ window.addEventListener('keydown', (event) => {
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
-      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone,
+      // The Keeper's end is not skipped by a key press: keys keep controlling Pip, so the scene plays out.
+      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone && sim.boss?.status().endingKind !== 'keeper',
     },
     event.code,
     {
@@ -1876,6 +1896,8 @@ function frame(now: number): void {
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     timedDoors: sim.timedDoors,
+    keeperClock: bossStatus?.keeperClock,
+    keeperLook: bossStatus?.keeperLook,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,

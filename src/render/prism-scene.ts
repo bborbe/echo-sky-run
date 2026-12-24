@@ -21,7 +21,7 @@ export interface Fall {
 export const FALL_FRAMES = 150
 
 type Point = readonly [number, number]
-type Tones = readonly [string, string, string]
+export type Tones = readonly [string, string, string]
 
 /** `#rrggbb` at an alpha, for gradients that fade to nothing without going grey. */
 export function fade(hex: string, alpha: number): string {
@@ -30,7 +30,7 @@ export function fade(hex: string, alpha: number): string {
 }
 
 /** A soft light: `hex` at its heart, nothing at its rim, squashed to `ry` where the light lies flat. */
-function glow(c: Ctx, hex: string, x: number, y: number, r: number, alpha: number, ry = r): void {
+export function glow(c: Ctx, hex: string, x: number, y: number, r: number, alpha: number, ry = r): void {
   c.save()
   c.translate(x, y)
   c.scale(1, ry / r)
@@ -44,7 +44,7 @@ function glow(c: Ctx, hex: string, x: number, y: number, r: number, alpha: numbe
 }
 
 /** One great crystal from its root at (x, y), `lean` radians off upright: three faces and a cut point. */
-function spire(c: Ctx, x: number, y: number, len: number, w: number, lean: number, tones: Tones, root: string = tones[2]): void {
+export function spire(c: Ctx, x: number, y: number, len: number, w: number, lean: number, tones: Tones, root: string = tones[2]): void {
   const [lit, mid, deep] = tones
   c.save()
   c.translate(x, y)
