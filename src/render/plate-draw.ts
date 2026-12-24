@@ -17,7 +17,7 @@ export const PLATE_HANG_PX = 8
 export const PLATE_PUSHED_PX = 4
 
 /** The ghost's outline that waits under a hanging plate: he stands in the air there, on his plank. */
-const WAITING_GHOST = [
+export const WAITING_GHOST = [
   '.oo......oo.',
   'o..o....o..o',
   'o...oooo...o',
@@ -33,7 +33,7 @@ const WAITING_GHOST = [
   '..o..oo..o..',
   '..ooo..ooo..',
 ] as const
-const PLANK_W = 32
+export const PLANK_W = 32
 
 /** A plate on its two rods, its wire along the ceiling and down to its gate, and who has to hold it. */
 function drawHanging(ctx: CanvasRenderingContext2D, field: SwitchField, sw: EchoSwitch, lit: boolean, palette: Palette): void {

@@ -2,6 +2,7 @@
 // the ground, and one thing on each that is not: light blue glass marks what belongs to the ghost, and nothing else has it.
 // Every state differs from the next in shape, so it can be read without colour.
 
+import { SLING_H } from './harbour.ts'
 import { hash } from './kit-grid.ts'
 import type { Mask } from './mask.ts'
 import { CROWN_TERRAIN, INK } from './palette.ts'
@@ -266,4 +267,73 @@ export function goalMask(step: number): Mask {
     }
   }
   return s.outline().rows
+}
+
+/** A hanging plate (`SimRules.plates`): how far its pad hangs, free and pushed, in px. */
+export const PLATE_HANG_PX = 8
+export const PLATE_PUSHED_PX = 4
+
+/**
+ * A hanging plate `w` px wide and `tiles` wide on its rods: a gold-framed lacquer pad that sinks when held. Pressed by
+ * a ghost, its glass is the ghost's own light blue; free, it is dark lacquer with a gold lip.
+ */
+export function plateMask(lit: boolean, w: number): Mask {
+  const h = lit ? PLATE_PUSHED_PX : PLATE_HANG_PX
+  const s = new Sketch(w, h + 2)
+  s.rect(0, 0, w, h + 2, 'o')
+  s.rect(1, 1, w - 2, h, lit ? 'e' : 'p')
+  s.rect(1, 1, w - 2, 1, lit ? 'R' : 'P')
+  s.rect(1, h, w - 2, 1, lit ? 'R' : 'G')
+  for (let x = 5; x < w - 5; x += 12) s.rect(x, 1 + Math.floor(h / 2), 2, 1, lit ? 'w' : 'g')
+  return s.rows
+}
+
+/**
+ * A container of the Crown: a lacquered chest under a gold sling hook and two straps, `cols` tiles wide and `rows`
+ * tall. `timber` is the gold-trimmed indigo lacquer and `teal` the silver-trimmed one, so the two crossing containers
+ * are told apart. Nothing on it is the ghost's blue: the chest is the palace's, not his.
+ */
+export function containerMask(cols: number, rows: number, finish: 'timber' | 'teal'): Mask {
+  const w = cols * 16
+  const h = rows * 16
+  const s = new Sketch(w, SLING_H + h)
+  const mid = Math.round(w / 2)
+  // The sling: a gold hook at the top, and two straps fanning to the chest's corners.
+  s.rect(mid - 4, 0, 8, 7, 'G').rect(mid - 4, 0, 8, 1, 'I').rect(mid - 1, 2, 2, 2, 'd').rect(mid - 2, 7, 4, 3, 'd')
+  for (let j = 0; j <= 24; j++) {
+    const reach = Math.round((w / 2 - 4) * (j / 24))
+    for (const side of [-1, 1] as const) {
+      const lx = mid + side * reach
+      s.rect(side < 0 ? lx - 1 : lx, 9 + j, 2, 1, j % 3 === 0 ? 'g' : 'G')
+    }
+  }
+  const face = finish === 'timber' ? 'B' : 'p'
+  const dark = finish === 'timber' ? 'b' : 'n'
+  const trim = finish === 'timber' ? 'G' : 'I'
+  const trimShade = finish === 'timber' ? 'g' : 'i'
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      const end = Math.min(v, h - 1 - v)
+      const rim = Math.min(side, end)
+      let ch: string
+      if (rim === 0) ch = 'o'
+      else if (side <= 2 && end <= 2) ch = side + end <= 1 ? 'I' : trim
+      else if (rim <= 2) ch = v <= 1 || (side <= 2 && v < h / 2) ? trim : rim === 1 ? trimShade : 'd'
+      else if (side <= 6 && end <= 6) ch = side + end === 6 ? 'I' : trim
+      else {
+        const across = Math.abs((u - 5) / (w - 11) - (h - 6 - v) / (h - 11)) * (w - 11)
+        // The timber chest carries a cross brace; the teal one two straight bands, so the two differ in shape too.
+        if (finish === 'timber' && across < 1.2) ch = trim
+        else if (finish === 'timber' && across < 2.4) ch = trimShade
+        else if (finish === 'teal' && (v === 7 || v === h - 8)) ch = trim
+        else if (finish === 'teal' && (v === 8 || v === h - 9)) ch = trimShade
+        else if ((u - 6) % 16 === 15) ch = dark
+        else if (Math.abs(u - (w - 1) / 2) <= 4 && Math.abs(v - (h - 1) / 2) <= 4) ch = v === Math.floor(h / 2) || u === Math.floor(w / 2) ? trimShade : 'd'
+        else ch = (u + v) % 11 === 0 ? trimShade : face
+      }
+      s.dot(u, SLING_H + v, ch)
+    }
+  }
+  return s.rows
 }
