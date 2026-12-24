@@ -967,14 +967,30 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
 }
 
 /**
- * Put every enemy back as the level began it: a room with `echoRooms` starts over on a death, so its
- * turtle, its shell and its beetles stand where they stood when the room began, whatever they did since.
+ * Put the room's turtles back as they began it: a room with `echoRooms` starts over on a death, so a
+ * stomped turtle is a walking turtle again and its shell is gone, whatever it did since. Each turtle is
+ * reset in place, keeping its object. A Royal Beetle is left to fold where it stands, as everywhere else:
+ * the room supply fills again on the respawn, so its spikes fold and it walks on from its own place.
  */
 function resetRoomEnemies(sim: SimState): void {
   const field = sim.enemies
-  field.enemies.length = 0
   field.carried = null
-  for (const spawn of findEnemySpawns(sim.map)) field.enemies.push(createEnemy(spawn.kind, spawn.x, spawn.y))
+  const spawns = findEnemySpawns(sim.map)
+  const done: object[] = []
+  for (const spawn of spawns) {
+    if (spawn.kind !== 'steam-turtle') continue
+    const fresh = createEnemy(spawn.kind, spawn.x, spawn.y)
+    const e = field.enemies.find((c) => c.kind === 'steam-turtle' && !done.includes(c))
+    if (e === undefined) {
+      field.enemies.push(fresh)
+      continue
+    }
+    done.push(e)
+    const target = e as unknown as Record<string, unknown>
+    const source = fresh as unknown as Record<string, unknown>
+    for (const key of Object.keys(target)) if (!(key in source)) delete target[key]
+    Object.assign(target, source)
+  }
 }
 
 /** Put Pip back at the last checkpoint, in his starting tier. */

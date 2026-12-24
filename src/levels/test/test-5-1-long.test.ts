@@ -239,7 +239,7 @@ describe('a shell dropped in the doorway of gate d', () => {
 })
 
 describe('a death in a lamp room puts the room back as it began', () => {
-  it('3d: a stomped turtle and a beaten beetle stand again where the room began', () => {
+  it('3d: a stomped turtle stands again where the room began, and the beetle folds where it stands', () => {
     const sim = startRoom(5, false)
     const turtle0 = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
     const beetle0 = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
@@ -257,7 +257,9 @@ describe('a death in a lamp room puts the room back as it began', () => {
     expect(turtle, 'the turtle is back').toBeDefined()
     expect([turtle.x, turtle.y, turtle.mode], 'the turtle walks where the room began').toEqual([home.turtle.x, home.turtle.y, 'walk'])
     expect(sim.enemies.enemies.filter((e) => e.kind === 'steam-turtle' && e.mode !== 'walk'), 'no shell is left behind').toEqual([])
-    expect([beetle.x, beetle.y, beetle.dead], 'the royal beetle is back where the room began').toEqual([home.beetle.x, home.beetle.y, false])
+    expect(beetle, 'the royal beetle is the same one').toBe(beetle0)
+    expect([beetle.dead, beetle.royalState, beetle.h], 'the royal beetle folded where it stood').toEqual([false, 'walk', 16])
+    expect(beetle.x, 'the royal beetle kept its place, it was not sent back').toBeGreaterThanOrEqual(home.beetle.x)
   })
 })
 
