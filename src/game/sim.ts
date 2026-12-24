@@ -240,9 +240,8 @@ export interface BossEcho extends Box {
 
 /**
  * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
- * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
- * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
- * fight.
+ * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/ox-field.ts` over the Stormwright's
+ * ox; the sim only ever calls these verbs, plus `status` for a reader that needs to see the fight.
  */
 /** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
 export function echoBarredBy(sim: SimState, player: Box): Box | null {

@@ -41,6 +41,7 @@ import {
   oxLastWind,
   oxView,
   oxWind,
+  type OxState,
   type OxView,
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
@@ -345,47 +346,50 @@ export function seeded(seed: number): () => number {
   }
 }
 
-/** The scripted player: waits, casts, rides, leaps, walks back, until two hits or `limit`. */
-export function playOx(options: OxPlayOptions): OxPlayResult {
+/** The scripted player's own counters, kept while it yields one input per fixed step. */
+interface OxScript {
+  t: number
+  tries: number
+  stuck: boolean
+  winFrame: number
+  deathFrames: number[]
+  deathsSeen: number
+  waits: number[]
+  targetWon: number
+}
+
+/**
+ * The scripted player's inputs, one yielded per fixed step: waits, casts, rides, leaps, walks back,
+ * until two hits or `limit`. The caller steps the sim with each input before asking for the next, so
+ * every decision reads the state the real step left.
+ */
+function* oxInputs(sim: SimState, state: OxState, st: OxScript, options: OxScriptOptions): Generator<SimInput, void, void> {
   const react = options.react ?? 36
   const air = options.air ?? 14
   const mode = options.mode ?? 'normal'
   const limit = options.limit ?? 3600
   const rnd = options.rnd ?? seeded(4242)
-  const round = options.round ?? 1
-  const sim = oxSim({ x: options.x, h: options.h, clock: options.clock, keepSpawn: options.keepSpawn, round })
-  const state = oxField(sim).state
-  let t = 0
-  let tries = 0
-  let stuck = false
-  let winFrame = -1
-  const deathFrames: number[] = []
-  let deathsSeen = 0
-  const waits: number[] = []
-  const startWon = state.roundsWon
-  const targetWon = options.fight === true ? 3 : startWon + 1
-  const totalHits = (): number => state.roundsWon * OX_HITS_TO_WIN + state.hits
+  const target = options.target ?? 1
   const mid = (): number => sim.player.x + PLAYER_W / 2
   const feet = (): number => sim.player.y + sim.player.h
   // The attack: the player's own count of the round's frames and its dodge, fed only by the view.
   let view = oxView(state)
   const sight = oxSightStart(view)
   const dodge = newOxDodge()
-  const step = (inp: Partial<SimInput>): void => {
+  function* step(inp: Partial<SimInput>): Generator<SimInput, void, void> {
     const p = sim.player
     oxDodgeStep(view, sight, { mid: p.x + PLAYER_W / 2, feet: p.y + p.h, grounded: p.grounded, onEcho: p.onPlatform, echoTop: p.y + p.h, vy: p.vy }, dodge, react)
     const dodgeKeys: Partial<SimInput> = dodge.hold > 0 || dodge.press ? { jump: true, jumpPressed: dodge.press } : {}
     const steered: Partial<SimInput> = dodge.steer === 0 ? {} : { left: dodge.steer < 0, right: dodge.steer > 0 }
     const input: SimInput = { ...IDLE, ...dodgeKeys, ...inp, ...steered, jump: inp.jump === true || dodgeKeys.jump === true, jumpPressed: inp.jumpPressed === true || dodgeKeys.jumpPressed === true }
-    stepSim(sim, input)
-    options.record?.push(input)
-    t += 1
+    yield input
+    st.t += 1
     view = oxView(state)
     oxSightStep(sight, view)
-    if (winFrame < 0 && state.roundsWon >= targetWon) winFrame = t
-    if (sim.deaths > deathsSeen) {
-      deathsSeen = sim.deaths
-      deathFrames.push(t)
+    if (st.winFrame < 0 && state.roundsWon >= st.targetWon) st.winFrame = st.t
+    if (sim.deaths > st.deathsSeen) {
+      st.deathsSeen = sim.deaths
+      st.deathFrames.push(st.t)
     }
   }
   const toward = (x: number): Partial<SimInput> => {
@@ -399,19 +403,19 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     const d = x - mid()
     return d > 3 ? { right: true } : d < -3 ? { left: true } : {}
   }
-  const cast = (): boolean => {
-    for (let i = 0; i < air; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
-    step({ echoPressed: true })
+  function* cast(): Generator<SimInput, boolean, void> {
+    for (let i = 0; i < air; i++) yield* step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    yield* step({ echoPressed: true })
     for (let i = 0; i < 20; i++) {
       if (sim.player.onPlatform) return true
-      step({})
+      yield* step({})
     }
     return sim.player.onPlatform
   }
-  const leap = (side: number): boolean => {
+  function* leap(side: number): Generator<SimInput, boolean, void> {
     const n = state.roundsWon * OX_HITS_TO_WIN + state.hits
     for (let i = 0; i < 70; i++) {
-      step({ jump: i < 28, jumpPressed: i === 0, ...toward(OX_GEN_X[side]) })
+      yield* step({ jump: i < 28, jumpPressed: i === 0, ...toward(OX_GEN_X[side]) })
       if (state.roundsWon * OX_HITS_TO_WIN + state.hits > n) return true
       if (i > 5 && sim.player.grounded) return false
     }
@@ -419,8 +423,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   }
   /** True when the first cast of a bad-side run is the wrong-wind one. */
   let wrongCast = mode === 'bad-side'
-  const target = options.target ?? 1
-  while (state.roundsWon < targetWon && t < limit) {
+  while (state.roundsWon < st.targetWon && st.t < limit) {
     // The side to aim at: the one still lit; with neither hit yet, round 3 picks the side of the room
     // he is on (the new move waits for the wrong wind for it), rounds 1 and 2 take either at the leap.
     // The wait can span the pause into the next round: when the round changes, the side is picked
@@ -430,11 +433,11 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     let aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
     const round0 = state.round
     let seen = -1
-    const t0 = t
+    const t0 = st.t
     // Reaction jitter, as the model's: 36 or 60 frames, ±12.
     let wait = react + Math.floor(rnd() * 25) - 12
     if (mode === 'late') wait = 90 - react
-    while (t - t0 < 900) {
+    while (st.t - t0 < 900) {
       // The round can change during a wait (the pause between two rounds runs out), so read it fresh.
       const r = state.round
       if (r !== round0 && r === 3 && side < 0) {
@@ -446,7 +449,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - near : OX_MIDDLE_X + near
       // Between two rounds nothing can hurt: he walks to the safe place and waits the pause out.
       if (state.pauseF >= 0) {
-        step(Math.abs(mid() - home) < 6 && sim.player.grounded ? {} : steer(home))
+        yield* step(Math.abs(mid() - home) < 6 && sim.player.grounded ? {} : steer(home))
         continue
       }
       // A dodge jump over the floor beat counts as standing: the cast's own jump can be the dodge.
@@ -469,18 +472,18 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       // The bad-side player's first cast goes into the wrong wind: it blows away from the side he aims at.
       const wrong = wrongCast && (target === 0 ? oxWind(state.frames) === 1 : oxWind(state.frames) === -1)
       const now = wrong ? true : sign
-      if (now && seen < 0) seen = t
+      if (now && seen < 0) seen = st.t
       if (!now) seen = -1
-      if (there && seen >= 0 && t - seen >= wait) break
-      step(there ? {} : r === 2 ? steer(home) : toward(home))
+      if (there && seen >= 0 && st.t - seen >= wait) break
+      yield* step(there ? {} : r === 2 ? steer(home) : toward(home))
     }
-    if (t - t0 >= 900) stuck = true
-    waits.push(t - t0)
-    tries += 1
+    if (st.t - t0 >= 900) st.stuck = true
+    st.waits.push(st.t - t0)
+    st.tries += 1
     const first = wrongCast
     wrongCast = false
-    if (!cast()) {
-      for (let i = 0; i < 60; i++) step({})
+    if (!(yield* cast())) {
+      for (let i = 0; i < 60; i++) yield* step({})
       continue
     }
     let ready = -1
@@ -489,30 +492,77 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       const s: 0 | 1 = aim === -1 ? (mid() < OX_MIDDLE_X ? 0 : 1) : aim
       const near = Math.abs(OX_GEN_X[s] - mid()) < 76 && feet() < 97
       if (near && state.lit[s] && oxLidOpen(state.frames, s)) {
-        if (ready < 0) ready = t
+        if (ready < 0) ready = st.t
       } else ready = -1
-      if (ready >= 0 && t - ready >= (first ? 0 : react)) {
-        leap(s)
+      if (ready >= 0 && st.t - ready >= (first ? 0 : react)) {
+        yield* leap(s)
         break
       }
       // A hop over the strip: stay over the Echo while in the air (plain steering: the Echo's drift
       // is already in his speed, so no braking).
-      step(sim.player.onPlatform ? {} : steer(view.echoX))
+      yield* step(sim.player.onPlatform ? {} : steer(view.echoX))
     }
-    for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
+    for (let i = 0; i < 90 && !sim.player.grounded; i++) yield* step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
+  }
+}
+
+/** The scripted player's own options, on a sim the caller already built. */
+export type OxScriptOptions = Omit<OxPlayOptions, 'x' | 'h' | 'clock' | 'keepSpawn' | 'round' | 'record'>
+
+/**
+ * A stepwise scripted player on a live sim: each call returns the next input, and the caller steps the
+ * sim with it before calling again. The browser check's `winBoss` plays the whole fight through it.
+ */
+export function oxPlayer(sim: SimState, options: OxScriptOptions = {}): () => SimInput {
+  const state = oxField(sim).state
+  const st: OxScript = {
+    t: 0,
+    tries: 0,
+    stuck: false,
+    winFrame: -1,
+    deathFrames: [],
+    deathsSeen: 0,
+    waits: [],
+    targetWon: options.fight === true ? 3 : state.roundsWon + 1,
+  }
+  const gen = oxInputs(sim, state, st, options)
+  return () => {
+    const next = gen.next()
+    return next.done === true ? IDLE : next.value
+  }
+}
+
+/** The scripted player: waits, casts, rides, leaps, walks back, until two hits or `limit`. */
+export function playOx(options: OxPlayOptions): OxPlayResult {
+  const round = options.round ?? 1
+  const sim = oxSim({ x: options.x, h: options.h, clock: options.clock, keepSpawn: options.keepSpawn, round })
+  const state = oxField(sim).state
+  const st: OxScript = {
+    t: 0,
+    tries: 0,
+    stuck: false,
+    winFrame: -1,
+    deathFrames: [],
+    deathsSeen: 0,
+    waits: [],
+    targetWon: options.fight === true ? 3 : state.roundsWon + 1,
+  }
+  for (const input of oxInputs(sim, state, st, options)) {
+    stepSim(sim, input)
+    options.record?.push(input)
   }
   return {
     sim,
-    won: state.roundsWon >= targetWon,
-    hits: totalHits(),
-    frames: t,
-    tries,
-    stuck,
-    winFrame,
+    won: state.roundsWon >= st.targetWon,
+    hits: state.roundsWon * OX_HITS_TO_WIN + state.hits,
+    frames: st.t,
+    tries: st.tries,
+    stuck: st.stuck,
+    winFrame: st.winFrame,
     deaths: sim.deaths,
-    deathFrames,
+    deathFrames: st.deathFrames,
     roundsWon: state.roundsWon,
-    waits,
+    waits: st.waits,
   }
 }
 

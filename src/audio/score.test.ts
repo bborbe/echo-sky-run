@@ -300,7 +300,7 @@ describe('world 2 music', () => {
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
       // World 4 and World 5 have their music before their art; which ids may ask for them is held by their own tests below.
-      const noKit = it.music === 'world-4' ? 'world-4' : it.music === 'world-5' ? 'world-5' : it.id === 'test-stormwright' ? 'stormwright' : 'world-1'
+      const noKit = it.music === 'world-4' ? 'world-4' : it.music === 'world-5' ? 'world-5' : it.id === '4-B' || it.id === 'test-stormwright' ? 'stormwright' : 'world-1'
       const own = slower(it.id) ? 'heavy-lifting' : boss(it.id) ? 'ferrier' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }

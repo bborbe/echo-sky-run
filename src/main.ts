@@ -28,6 +28,7 @@ import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
@@ -2431,6 +2432,12 @@ const api: EchoSkyRunTestApi = {
     const boss = sim.boss
     if (boss === null || boss.beginEnding === undefined) return false
     boss.entranceStep?.(true)
+    if (boss.status().ox !== undefined) {
+      // The ox: the scripted player wins his three rounds through the same step.
+      const player = oxPlayer(sim, { react: 36, air: 14, fight: true, limit: 6000 })
+      for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
+      return sim.goalReached && boss.defeated()
+    }
     if (boss.status().cue === undefined) {
       const field = boss as FistsField
       const autopilot = createFistsAutopilot(sim, field)

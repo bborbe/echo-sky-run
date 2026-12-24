@@ -32,8 +32,8 @@ describe('level 4-4, Eye of the Storm', () => {
 
   it('is in the catalogue under World 4, and on the level list behind 4-3', () => {
     const level = findLevel('4-4')!
-    expect([level.name, level.set, level.role]).toEqual(['EYE OF THE STORM', 'WORLD 4', 'exam'])
-    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2', '4-3', '4-4'])
+    expect([level.name, level.set, level.role]).toEqual(['EYE OF THE STORM', 'WORLD 4', 'twist'])
+    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2', '4-3', '4-4', '4-B'])
     expect(level.rows).toEqual(LEVEL_4_4_ROWS)
     const count = (ch: string): number => LEVEL_4_4_ROWS.join('').split(ch).length - 1
     expect([...'SFicCprn?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['p', 0], ['r', 0], ['n', 0], ['?', 0]])

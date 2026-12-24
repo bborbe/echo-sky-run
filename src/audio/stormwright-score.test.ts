@@ -53,9 +53,9 @@ describe('the Stormwright’s music', () => {
     }
   })
 
-  it('is his room’s alone, in all three rounds', () => {
+  it('is 4-B’s and its room’s alone, in all three rounds', () => {
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'stormwright')
-    expect(asking.map((it) => it.id)).toEqual(['test-stormwright'])
+    expect(asking.map((it) => it.id)).toEqual(['4-B', 'test-stormwright'])
     expect([0, 1, 2, undefined].map((round) => roundTrack('stormwright', round))).toEqual(Array(4).fill('stormwright'))
     expect(Object.keys(EXTRA_TRACKS)).toContain('stormwright')
   })

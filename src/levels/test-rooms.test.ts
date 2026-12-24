@@ -210,6 +210,23 @@ describe('the test rooms', () => {
     expect([findLevel('2-B')?.echoMomentum, findLevel('2-B')?.echoByRunKey, findLevel('2-B')?.music]).toEqual([true, true, 'ferrier'])
   })
 
+  it('resolves the ox’s room from its debug id: level 4-B is the same room, kit, music and fight', () => {
+    const room = findTestRoom('test-stormwright')
+    expect([room?.boss, room?.bossId, room?.wallSignOnGround, room?.music]).toEqual([true, 'ox', true, 'stormwright'])
+    expect(resolveLevel('test-stormwright').kind).toBe('test')
+    const level = findLevel('4-B')
+    expect([level?.bossId, level?.set, level?.role, level?.unlisted, level?.music, level?.wallSignOnGround]).toEqual(['ox', 'WORLD 4', 'exam', undefined, 'stormwright', true])
+    expect(level?.name).toBe("THE STORMWRIGHT'S RIG")
+    expect(level?.rows).toEqual(room?.rows)
+    expect(level?.artKit).toEqual(room?.artKit)
+    expect(level?.hero).toEqual({ x: 12 * 16, y: 12 * 16 })
+    // The arena is the ox's own: a 24 x 14 room with the grate, its updraft, the fans' air and two belts.
+    const rows = room?.rows ?? []
+    expect([rows.length, rows[0]?.length]).toEqual([14, 24])
+    const cells = rows.join('')
+    for (const [ch, count] of [['S', 1], ['F', 1], ['^', 27], ['E', 44], ['>', 8], ['<', 8]] as const) expect(cells.split(ch).length - 1, ch).toBe(count)
+  })
+
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {
     const room = findTestRoom('test-echo-gym')
     expect(room).toBeDefined()
