@@ -1,0 +1,272 @@
+// The Clockmaker model: rooms 4 and 1 so far. Fast checks of the clock, the blows, the tells, the
+// keys and the scripted clears; the slow proofs (1,500 random runs, 100 standing runs, 10 cycles x 2
+// sizes) live in the .slow.test.ts file.
+
+import { describe, expect, it } from 'vitest'
+import {
+  clockmakerField,
+  playClockmaker,
+  room1Plan,
+  room4Plan,
+  room4WindProbe,
+  startClockmakerRoom,
+  standingRun,
+  waveNear,
+  key,
+} from './test-clockmaker-player.ts'
+import {
+  CM_FLOOR_Y,
+  CM_KEY_FROM,
+  CM_KEY_TO,
+  CM_ROOM1,
+  CM_ROOM4,
+  CM1_MARK_HIGH,
+  CM1_MARK_LOW,
+  CM4_GUST_WIND,
+  CM4_STEADY_WIND,
+  clockmakerBeat,
+  clockmakerBlowWindows,
+  clockmakerKeyOpen,
+  clockmakerOutline,
+  clockmakerTells,
+  cm4WindAt,
+} from '../../boss/clockmaker.ts'
+import { stepSim } from '../../game/sim.ts'
+
+describe('the clock: 8 beats of 60 f, one cycle 8 s', () => {
+  it('ticks beat k at cycle frame 60(k-1), the key out on beats 5 to 7 (240-420), and never waits for Pip', () => {
+    const sim = startClockmakerRoom(1, false)
+    const fld = clockmakerField(sim)
+    expect([fld.state.cycleF, fld.state.stepped, clockmakerBeat(0)]).toEqual([0, false, 1])
+    // A player who dodges the waves and does not act (actAt far past the cycle): the clock runs its 480.
+    const plan = room1Plan({ actAt: 9999 })
+    const beats: number[] = []
+    for (let f = 0; f < 480; f++) {
+      const before = clockmakerBeat(fld.state.cycleF)
+      stepSim(sim, plan(sim, f) ?? key(0))
+      if (clockmakerBeat(fld.state.cycleF) !== before) beats.push(fld.state.cycleF)
+      expect(clockmakerKeyOpen(fld.state.cycleF), `cycle frame ${fld.state.cycleF}`).toBe(fld.state.cycleF >= CM_KEY_FROM && fld.state.cycleF < CM_KEY_TO)
+    }
+    expect(sim.deaths).toBe(0)
+    expect(beats).toEqual([60, 120, 180, 240, 300, 360, 420])
+    expect(fld.state.cycleF).toBe(479)
+    expect(fld.state.roomWon).toBe(false)
+  })
+
+  it('starts the cycle at beat 1 again on a death', () => {
+    const sim = startClockmakerRoom(1, false)
+    for (let f = 0; f < 300 && sim.deaths === 0; f++) stepSim(sim, key(0))
+    expect(sim.deaths).toBe(1)
+    expect(clockmakerField(sim).state.cycleF).toBe(0)
+  })
+})
+
+describe('room 1 The stool', () => {
+  it('clears small and grown with the ghost left after the show (180) and 0.6 s late (216)', () => {
+    for (const grown of [false, true]) {
+      for (const actAt of [180, 216, 240, 276]) {
+        const sim = startClockmakerRoom(1, grown)
+        const r = playClockmaker(sim, room1Plan({ actAt }), { cap: 1500 })
+        expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} actAt ${actAt}`).toEqual([true, 0])
+      }
+    }
+  })
+
+  it('measures the placement frames that win: the early ghost (42-162) and the shown one (180-276) both win', () => {
+    for (const grown of [false, true]) {
+      const won: number[] = []
+      const lost: number[] = []
+      for (let act = 0; act <= 440; act += 2) {
+        const sim = startClockmakerRoom(1, grown)
+        let placed = -1
+        // Early frames (before the show) are acted in cycle 2: he has seen the stool in cycle 1.
+        const plan = room1Plan({ actAt: act, actCycle: act < 180 ? 1 : 0 })
+        const r = playClockmaker(sim, plan, { cap: 1800, watch: (s) => {
+          if (placed < 0 && s.field.echoes.length > 0) placed = clockmakerField(s).state.cycleF
+        } })
+        if (r.won) won.push(placed)
+        else lost.push(placed)
+      }
+      console.log(`CLOCKMAKER room 1 (${grown ? 'grown' : 'small'}): placements that win ${Math.min(...won)}..${Math.max(...won)} (${won.length} of ${won.length + lost.length}); lost ${lost.join(',')}`)
+      expect(won.length).toBeGreaterThan(0)
+      for (const p of [42, 102, 162, 180, 216, 240, 276]) expect(won.some((q) => Math.abs(q - p) <= 20), `a placement near ${p} wins`).toBe(true)
+      expect(lost.every((p) => p > 384)).toBe(true)
+    }
+  })
+
+  it('standing still loses the room: small on beat 1, grown within a few blows', () => {
+    for (const grown of [false, true]) {
+      const sim = standingRun(1, grown, 3 * 480)
+      expect(clockmakerField(sim).state.roomWon, `${grown ? 'grown' : 'small'} standing still never wins`).toBe(false)
+      expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still dies`).toBeGreaterThan(0)
+    }
+  })
+
+  it('every blow has its tell for all 42 f before it lands, at the floor, and the tell goes with the blow', () => {
+    const windows = clockmakerBlowWindows(1)
+    expect(windows.map((w) => w.landF)).toEqual([42, 162])
+    expect(windows.map((w) => w.beat)).toEqual([1, 3])
+    for (const w of windows) {
+      for (let f = w.tellFrom; f <= w.tellTo; f++) {
+        const tells = clockmakerTells(1, f)
+        const tell = tells.find((t) => t.beat === w.beat)
+        expect(tell, `tell at cycle frame ${f}`).toBeDefined()
+        expect(tell!.kind).toBe('tell')
+        expect(tell!.box.h).toBeGreaterThan(0)
+        expect(tell!.box.y + tell!.box.h).toBeLessThanOrEqual(CM_FLOOR_Y)
+      }
+      expect(clockmakerTells(1, w.landF).some((t) => t.beat === w.beat), `tell gone at ${w.landF}`).toBe(false)
+    }
+    // Beat 2 rests: no blow, no tell.
+    for (let f = 60; f < 120; f++) expect(clockmakerTells(1, f)).toEqual([])
+  })
+
+  it('the stool show leaves its outline on beat 4 and it stays until the key goes in', () => {
+    const sim = startClockmakerRoom(1, false)
+    const fld = clockmakerField(sim)
+    const plan = room1Plan({ actAt: 9999 })
+    for (let f = 0; f < 200 && fld.state.cycleF < 180; f++) stepSim(sim, plan(sim, f) ?? key(0))
+    expect(sim.deaths).toBe(0)
+    expect(fld.state.cycleF).toBeGreaterThanOrEqual(180)
+    expect(clockmakerOutline(fld.state), 'the outline shows on beat 4').not.toBeNull()
+    expect(fld.view.stoolTop).toBe(CM_FLOOR_Y - 64)
+    for (let f = 0; f < 80 && fld.state.cycleF < 240; f++) stepSim(sim, plan(sim, f) ?? key(0))
+    expect(fld.view.stoolTop, 'the stool folds in at 240').toBe(-1)
+    expect(clockmakerOutline(fld.state), 'the outline stays after the stool folds in').not.toBeNull()
+    // It survives a death: he has shown it.
+    for (let f = 0; f < 400 && sim.deaths === 0; f++) stepSim(sim, key(0))
+    expect(sim.deaths).toBeGreaterThan(0)
+    expect(clockmakerOutline(fld.state)).not.toBeNull()
+  })
+
+  it('the way past stays shut until the key is stomped', () => {
+    const sim = startClockmakerRoom(1, false)
+    const fld = clockmakerField(sim)
+    expect(fld.barrier()).not.toBeNull()
+    // Walk right against the barrier for a long time: never past it, never the goal.
+    for (let f = 0; f < 600; f++) stepSim(sim, key(1, false, false, true))
+    expect(sim.goalReached).toBe(false)
+    expect(sim.player.x + 12).toBeLessThanOrEqual(CM_ROOM1.barrier.x + 0.01)
+    // The scripted clear stomps the key and the way is open (and the room won).
+    const win = startClockmakerRoom(1, false)
+    const r = playClockmaker(win, room1Plan({ actAt: 216 }), { cap: 1500 })
+    expect(r.won).toBe(true)
+    expect(clockmakerField(win).barrier()).toBeNull()
+  })
+})
+
+describe('room 4 The bellows', () => {
+  it('clears small and grown, acting after the show (216) and 0.6 s late (276), and early in the gust', () => {
+    for (const grown of [false, true]) {
+      for (const actAt of [42, 216, 276]) {
+        const sim = startClockmakerRoom(4, grown)
+        let placedAt = -1
+        let leverAt = -1
+        const r = playClockmaker(sim, room4Plan({ actAt }), { cap: 1600, watch: (s) => {
+          const fld = clockmakerField(s)
+          if (placedAt < 0 && s.field.echoes.length > 0) placedAt = fld.state.cycleF
+          if (leverAt < 0 && fld.state.leverHeld) leverAt = fld.state.cycleF
+        } })
+        expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} actAt ${actAt}`).toEqual([true, 0])
+        if (actAt === 216) {
+          const travel = leverAt - placedAt
+          console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}): ghost placed ${placedAt}, lever held ${leverAt} (${travel} f)`)
+          expect(travel, 'the ghost reaches the lever in 40 to 60 f').toBeGreaterThanOrEqual(40)
+          expect(travel).toBeLessThanOrEqual(60)
+        }
+      }
+    }
+  })
+
+  it('the steady wind holds a sprint to a loss and a walk to a faster loss; no run or jump gets through', () => {
+    console.log(`CLOCKMAKER room 4: steady wind ${CM4_STEADY_WIND} px/f (gust ${CM4_GUST_WIND}); walk 1.25, sprint 3.0`)
+    for (const grown of [false, true]) {
+      // The places he can get to from the flag against the wind: at most the flag's own column.
+      for (const startCol of [10, 11, 12, 13, 14, 15, 16]) {
+        for (const style of ['stand', 'walk', 'sprint', 'sprint-jump'] as const) {
+          const r = room4WindProbe(grown, style, startCol, 480)
+          expect(r.won, `${grown ? 'grown' : 'small'} col ${startCol} ${style}: no ghost, never the key`).toBe(false)
+          if (startCol === 16) console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}) from the flag, ${style}: max x ${r.maxX.toFixed(1)}, deaths ${r.deaths}`)
+        }
+      }
+    }
+    // From the flag itself, holding right and sprinting: never reaches the key.
+    for (const grown of [false, true]) {
+      const r = room4WindProbe(grown, 'sprint-jump', null, 900)
+      expect(r.won).toBe(false)
+      expect(r.maxX).toBeLessThan(CM_ROOM4.key.x - 32)
+    }
+  })
+
+  it('standing still loses the room on beat 1: the steady wind carries him off the near edge', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown)
+      for (let f = 0; f < 120 && sim.deaths === 0; f++) stepSim(sim, key(0))
+      expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still is carried off the near edge`).toBeGreaterThan(0)
+      expect(sim.lastDeath).toBe('pit')
+      expect(clockmakerField(sim).state.roomWon).toBe(false)
+    }
+  })
+
+  it('every blow has its tell for all 42 f before it lands, at the floor, and the tell goes with the blow', () => {
+    const windows = clockmakerBlowWindows(4)
+    expect(windows.map((w) => w.landF)).toEqual([42, 102, 162])
+    for (const w of windows) {
+      for (let f = w.tellFrom; f <= w.tellTo; f++) {
+        const tells = clockmakerTells(4, f)
+        const tell = tells.find((t) => t.beat === w.beat)
+        expect(tell, `tell at cycle frame ${f}`).toBeDefined()
+        expect(tell!.box.w).toBeGreaterThan(0)
+        expect(tell!.box.y + tell!.box.h).toBeLessThanOrEqual(CM_FLOOR_Y)
+      }
+      expect(clockmakerTells(4, w.landF).some((t) => t.beat === w.beat), `tell gone at ${w.landF}`).toBe(false)
+    }
+  })
+
+  it('the clock stands still only while the key is out: before that only the wind stops, and the key stays out while held', () => {
+    const sim = startClockmakerRoom(4, false)
+    const fld = clockmakerField(sim)
+    const plan = room4Plan({ actAt: 42, stopAtX: 300 })
+    let leverAt = -1
+    let frozeAt = -1
+    let resumeAt = -1
+    const runningWhileHeld: number[] = []
+    const seen: number[] = []
+    let placed = false
+    for (let f = 0; f < 600 && !sim.goalReached; f++) {
+      stepSim(sim, plan(sim, f) ?? key(0))
+      if (sim.field.echoes.length > 0) placed = true
+      if (placed && leverAt < 0 && fld.state.leverHeld) leverAt = fld.state.cycleF
+      if (leverAt >= 0 && frozeAt < 0 && fld.state.leverHeld && !fld.view.frozen) runningWhileHeld.push(fld.state.cycleF)
+      if (leverAt >= 0 && frozeAt < 0 && fld.view.frozen) frozeAt = fld.state.cycleF
+      if (frozeAt >= 0 && resumeAt < 0 && !fld.state.leverHeld) resumeAt = fld.state.cycleF
+      if (frozeAt >= 0 && resumeAt < 0) seen.push(fld.state.cycleF)
+    }
+    expect(runningWhileHeld.length, 'before the key is out the clock runs on with the wind off').toBeGreaterThan(5)
+    expect(leverAt).toBeGreaterThan(0)
+    expect(leverAt, 'the lever is held before the key is out').toBeLessThan(CM_KEY_FROM)
+    expect(frozeAt, 'the clock freezes at the key-out frame (240)').toBe(CM_KEY_FROM)
+    expect(seen.length).toBeGreaterThan(5)
+    for (const cf of seen) expect(cf).toBe(CM_KEY_FROM)
+    expect(resumeAt).toBeGreaterThan(CM_KEY_FROM)
+    expect(clockmakerKeyOpen(resumeAt), 'the key was out when it resumed').toBe(true)
+  })
+})
+
+describe('the fight’s time', () => {
+  it('room 1 and room 4 clear in about two cycles each', () => {
+    for (const grown of [false, true]) {
+      for (const [room, plan, cap] of [
+        [1, room1Plan({ actAt: 216 }), 1500],
+        [4, room4Plan({ actAt: 216 }), 1600],
+      ] as const) {
+        const sim = startClockmakerRoom(room, grown)
+        const r = playClockmaker(sim, plan, { cap })
+        const s = r.frames / 60
+        console.log(`CLOCKMAKER room ${room} (${grown ? 'grown' : 'small'}): ${r.frames} f = ${s.toFixed(1)} s`)
+        expect(s).toBeGreaterThan(4)
+        expect(s).toBeLessThan(16)
+      }
+    }
+  })
+})
