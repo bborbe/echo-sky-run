@@ -8,11 +8,13 @@ import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from '../levels/test/test-
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
+import { LAMP_H, LAMP_W } from './art/crown-machines.ts'
 import { Juice } from './juice.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
 type Arc = { readonly x: number; readonly y: number; readonly r: number; readonly style: string }
 const arcs: Arc[] = []
+const draws: { readonly img: unknown; readonly args: readonly unknown[] }[] = []
 let lastArc: { readonly x: number; readonly y: number; readonly r: number } | null = null
 
 function context(): CanvasRenderingContext2D {
@@ -32,6 +34,9 @@ function context(): CanvasRenderingContext2D {
     createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     fillRect: (): void => {},
+    drawImage: (img: unknown, ...args: unknown[]): void => {
+      draws.push({ img, args })
+    },
   }
   return new Proxy(target, { get: (o, key) => (key in o ? o[key as string] : (): void => {}) }) as unknown as CanvasRenderingContext2D
 }
@@ -104,4 +109,58 @@ describe('the ghost lamps of the rooms reached so far', () => {
     expect(litLamps(3, 'out')).toEqual([false, false, false, false, true, true, true])
     expect(litLamps(6, 'out')).toEqual([false, false, false, false, false, false, false])
   }, 30_000)
+
+  it('draws every lamp of a multi-lamp room in the Crown look, each with its own ghost state', () => {
+    const lamps = [
+      { col: C.lamp0.col, row: C.lamp0.row },
+      { col: C.lamp1.col, row: C.lamp1.row },
+    ]
+    const sim = createSim(map, undefined, rules)
+    const state: WorldState = {
+      map: sim.map,
+      player: sim.player,
+      prevX: sim.player.x,
+      prevY: sim.player.y,
+      echoes: sim.field.echoes,
+      enemies: [],
+      mushrooms: [],
+      switches: sim.switches,
+      nimbus: sim.nimbus,
+      props: sim.props,
+      frames: 0,
+      usedBlocks: sim.usedBlocks,
+      tick: 0,
+      alpha: 1,
+      power: sim.power,
+      invuln: 0,
+      checkpointClaimed: false,
+      respawnX: 0,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      juice: new Juice(),
+      echoesLeft: 0,
+      echoLimit: 2,
+      echoRooms: [{ echoes: 2, picture: 'stands', sign: { col: 1, row: 1 }, won: [], lamps }],
+      echoFlashF: 0,
+      echoRelightF: -1,
+      lampGhost: 'out',
+      lampGhosts: ['out', 'home'],
+      echoRoom: 0,
+    }
+    const painter = new WorldPainter(INK, { name: 'crown-of-hours' })
+    const pictureAt = (col: number): unknown => {
+      const left = col * TILE + TILE / 2 - LAMP_W / 2
+      const top = C.lamp0.row * TILE - LAMP_H
+      const found = draws.find((d) => d.args.length === 2 && d.args[0] === left && d.args[1] === top)
+      expect(found, `lamp at col ${col}`).toBeDefined()
+      return found!.img
+    }
+    draws.length = 0
+    painter.draw(context(), 256, 0, 0, state)
+    expect(pictureAt(C.lamp0.col), 'the lamp whose ghost is out').not.toBe(pictureAt(C.lamp1.col))
+    draws.length = 0
+    painter.draw(context(), 256, 0, 0, { ...state, lampGhost: 'home', lampGhosts: ['home', 'home'] })
+    expect(pictureAt(C.lamp0.col), 'both ghosts home draw the one lit picture').toBe(pictureAt(C.lamp1.col))
+  })
 })

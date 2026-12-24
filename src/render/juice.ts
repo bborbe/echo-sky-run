@@ -47,10 +47,14 @@ export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
  * refusal's is, and the cue then holds at ECHO_REFUSED_F - 4 while the hint is asked for.
  */
 export const GHOST_HINT_FADE_F = 4
-/** How long the wall sign stays up: a third of a second, long enough to see and too short to jump for. */
-export const WALL_SIGN_F = 20
+/**
+ * How long the wall sign stays up: 1.25 s at 60 Hz, long enough for a player who pressed C beside a
+ * wall to read why no ghost came. It stays where the ghost would have stood, also after Pip has
+ * landed or walked on; only a new press or a ghost that works ends it sooner.
+ */
+export const WALL_SIGN_F = 75
 /** Frames at its end over which the wall sign fades. */
-const WALL_SIGN_FADE_F = 10
+export const WALL_SIGN_FADE_F = 15
 /** Frames at its start in which the wall sign knocks against the wall. */
 const WALL_SIGN_KNOCK_F = 6
 export const BLOCK_BUMP_F = 8
@@ -116,6 +120,11 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /**
+   * The Echo key was pressed this step. Any new press ends the wall sign at once, unless the press
+   * is itself refused by the wall, which starts a fresh sign at the new spot. Absent means no press.
+   */
+  readonly echoPressed?: boolean
   /** He held on to a rope net when the key was pressed: no Echo there either, and jumping off is the fix. */
   readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
@@ -507,6 +516,10 @@ export class Juice {
       })
     }
 
+    // A new press ends the last sign at once: it either works (above), is refused by the wall again
+    // (below, a fresh sign at the new spot), or is refused for another reason and explains itself.
+    if (f.echoPressed === true) this.clearWallSign()
+
     // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
     // above the floor that he has landed from by now is told to jump instead, as every press down there is.
     // A press in the air beside a wall, or (in a room with the wall sign rule) a press on the ground
@@ -579,7 +592,8 @@ export class Juice {
    */
   wallSignLook(): WallSignLook {
     const age = WALL_SIGN_F - this.wallSignF
-    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
+    // Fade over the last WALL_SIGN_FADE_F frames of the sign's life; the extra 1 is the current frame.
+    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / (WALL_SIGN_FADE_F + 1))
     this.signLook.knock = this.reducedMotion || age >= WALL_SIGN_KNOCK_F ? 0 : age % 4 < 2 ? 1 : -1
     return this.signLook
   }

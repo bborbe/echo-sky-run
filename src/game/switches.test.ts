@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEchoField, ECHO_LIFE_F, tickEchoes } from '../echo/echo.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
-import { createDoor, createSwitch, createSwitchField, echoHoldsSwitch, stepSwitches, switchPressed } from './switches.ts'
+import { createDoor, createSwitch, createSwitchField, echoHoldsSwitch, stepSwitches, switchNudged, switchPressed } from './switches.ts'
+import { createEnemy } from './enemies.ts'
 
 const FLOOR_Y = 32
 
@@ -111,5 +112,26 @@ describe('Echo switch and door', () => {
     pipField.switches.push(createSwitch(24, FLOOR_Y - 16))
     expect(switchPressed(pipField.switches[0], playerAt(24), [])).toBe(true)
     expect(echoHoldsSwitch(pipField, [])).toBe(false)
+  })
+})
+
+describe('a Royal Chaser rolling over a plate nudges it without pressing it (5-2 rule 9)', () => {
+  it('nudges while he moves over the plate and not while he stands still on it', () => {
+    const sw = createSwitch(32, FLOOR_Y - 16)
+    const chaser = createEnemy('royal-chaser', 32, FLOOR_Y - 36)
+    chaser.chaserWay = 3
+    expect(switchNudged(sw, [chaser])).toBe(true)
+    expect(switchPressed(sw, playerAt(400), [], [chaser])).toBe(false)
+    chaser.chaserWay = 0
+    expect(switchNudged(sw, [chaser])).toBe(false)
+    expect(switchPressed(sw, playerAt(400), [], [chaser])).toBe(true)
+  })
+
+  it('does not nudge for a Chaser away from the plate or for no Chaser at all', () => {
+    const sw = createSwitch(32, FLOOR_Y - 16)
+    const chaser = createEnemy('royal-chaser', 400, FLOOR_Y - 36)
+    chaser.chaserWay = 3
+    expect(switchNudged(sw, [chaser])).toBe(false)
+    expect(switchNudged(sw, [])).toBe(false)
   })
 })

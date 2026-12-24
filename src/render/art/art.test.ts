@@ -14,6 +14,8 @@ import {
   ROYAL_BEETLE_H,
   ROYAL_BEETLE_RAISED_H,
   ROYAL_BEETLE_W,
+  ROYAL_CHASER_H,
+  ROYAL_CHASER_W,
   GUST_WING_H,
   GUST_WING_W,
   HOOK_GULL_H,
@@ -81,6 +83,10 @@ const MOVING = new Set([
   'mirror-slime-aura',
   'royal-beetle-walk',
   'royal-beetle-shake',
+  'royal-chaser-roll',
+  'royal-chaser-turn',
+  'royal-chaser-ghost-roll',
+  'royal-chaser-ghost-turn',
   'windmill-spin',
   'piston-legs',
   'piston-rotor',
@@ -267,6 +273,11 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['royal-beetle-walk', ROYAL_BEETLE_W, ROYAL_BEETLE_H],
     ['royal-beetle-shake', ROYAL_BEETLE_W, ROYAL_BEETLE_H],
     ['royal-beetle-spiked', ROYAL_BEETLE_W, ROYAL_BEETLE_RAISED_H],
+    ['royal-chaser-stand', ROYAL_CHASER_W, ROYAL_CHASER_H],
+    ['royal-chaser-roll', ROYAL_CHASER_W, ROYAL_CHASER_H],
+    ['royal-chaser-turn', ROYAL_CHASER_W, ROYAL_CHASER_H],
+    ['royal-chaser-reach', ROYAL_CHASER_W, ROYAL_CHASER_H],
+    ['royal-chaser-lookUp', ROYAL_CHASER_W, ROYAL_CHASER_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -310,6 +321,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('royal-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('royal-beetle-shake')).toEqual({ w: 18, h: 18 })
     expect(drawn('royal-beetle-spiked')).toEqual({ w: 18, h: 40 })
+    for (const name of ['royal-chaser-stand', 'royal-chaser-roll', 'royal-chaser-turn', 'royal-chaser-reach', 'royal-chaser-lookUp', 'royal-chaser-ghost-stand', 'royal-chaser-ghost-roll', 'royal-chaser-ghost-turn', 'royal-chaser-ghost-reach', 'royal-chaser-ghost-lookUp']) {
+      expect(drawn(name), name).toEqual({ w: 18, h: 40 })
+    }
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 

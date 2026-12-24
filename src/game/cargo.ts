@@ -104,7 +104,18 @@ export interface MarkCall {
   readonly afterF: number
 }
 
-export type CargoCall = RiderCall | LeavingCall | MarkCall
+/**
+ * A piece that answers the Royal Chaser's weight: once he has stood on it for `standF` frames it
+ * travels to its far end, carrying him, and stays there until a restart puts it back (5-2 step 2b).
+ * It never answers Pip, so nobody can sink himself into a shaft it opens.
+ */
+export interface ChaserCall {
+  readonly by: 'chaser'
+  /** Frames the Royal Chaser must stand on it before it starts; 0 when absent. */
+  readonly standF?: number
+}
+
+export type CargoCall = RiderCall | LeavingCall | MarkCall | ChaserCall
 
 /** A container or a pallet on its path. */
 export interface HungCargo extends CargoBox {
@@ -162,6 +173,8 @@ export interface Cargo extends Box {
   callLeftFarF: number
   /** Frames it has stood at its far end: lit frames while ridden (rider-called) or up to `MARK_LIT_F` (mark), or far-hold frames (leaving). */
   callFarF: number
+  /** Frames a Royal Chaser has stood on it, for a piece called by his weight (`by: 'chaser'`). */
+  callChaserF: number
 }
 
 export interface CargoField {
@@ -249,6 +262,7 @@ function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]
     callOffF: -1,
     callLeftFarF: -1,
     callFarF: -1,
+    callChaserF: 0,
   }
   if (spec.look === 'ship') {
     checkVoyage(spec.voyage)
@@ -279,6 +293,10 @@ function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]
       }
     } else if (call.by === 'mark') {
       if (!Number.isInteger(call.afterF) || call.afterF < 0) throw new Error('cargo: afterF must be a whole number of frames')
+    } else if (call.by === 'chaser') {
+      if (call.standF !== undefined && (!Number.isInteger(call.standF) || call.standF < 0)) {
+        throw new Error('cargo: standF must be a whole number of frames')
+      }
     } else {
       throw new Error('cargo: unknown call')
     }
@@ -377,6 +395,20 @@ function stepShip(c: Cargo, spec: Ship, playerFront: number, player: PlayerState
   c.x = berthX(c, spec) + c.sailed
 }
 
+/**
+ * True while a Royal Chaser rolls over this piece's top: the lift gives a little under his moving
+ * weight, a hint that it feels him (5-2 step 2b). Drawing only; the sim moves nothing for this.
+ */
+export function cargoGives(c: Cargo, enemies: readonly Enemy[]): boolean {
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-chaser' || (e.chaserWay ?? 0) === 0) continue
+    if (Math.abs(e.y + e.h - c.y) > RIDE_EPS) continue
+    if (e.x + e.w > c.x + EPS && e.x < c.x + c.w - EPS) return true
+  }
+  return false
+}
+
 /** True for a piece whose body blocks. */
 export function isSolidCargo(c: Cargo): boolean {
   return c.spec.look !== 'ship' && c.spec.solid === true
@@ -384,9 +416,16 @@ export function isSolidCargo(c: Cargo): boolean {
 
 /**
  * Move every piece to this frame. `playerFront` is Pip's right edge, for the ships' marks. `player` is
- * read only by pieces with `calls`, to see whether Pip stands on one. Allocates nothing.
+ * read only by pieces with `calls`, to see whether Pip stands on one. `enemies` is read only by a
+ * piece called by the Royal Chaser's weight (`by: 'chaser'`). Allocates nothing.
  */
-export function stepCargo(field: CargoField, frame: number, playerFront: number, player: PlayerState): void {
+export function stepCargo(
+  field: CargoField,
+  frame: number,
+  playerFront: number,
+  player: PlayerState,
+  enemies: readonly Enemy[] = NO_ENEMIES,
+): void {
   const cargo = field.cargo
   // Pass one: the clock-driven pieces, the ships, and the rider-called pieces they can start.
   for (let i = 0; i < cargo.length; i++) {
@@ -405,6 +444,10 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number,
     if (spec.calls.by === 'leaving') continue
     if (spec.calls.by === 'mark') {
       stepMarkCall(c, spec, spec.calls, playerFront, player)
+      continue
+    }
+    if (spec.calls.by === 'chaser') {
+      stepChaserCall(c, spec, spec.calls, enemies)
       continue
     }
     stepRiderCall(c, spec, player)
@@ -461,6 +504,44 @@ function stepRiderCall(c: Cargo, spec: HungCargo, player: PlayerState): void {
   c.callState = next === far && target === far ? 2 : target === far ? 1 : 3
   if (c.callState === 2 && ridden) c.callFarF = c.callFarF >= 0 ? c.callFarF + 1 : 0
   else c.callFarF = -1
+}
+
+/** The default enemy list, so the hot path allocates nothing. */
+const NO_ENEMIES: readonly Enemy[] = []
+
+/** True while a Royal Chaser's feet rest on this piece's top. */
+function chaserOn(c: Cargo, enemies: readonly Enemy[]): boolean {
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-chaser') continue
+    if (Math.abs(e.y + e.h - c.y) > RIDE_EPS) continue
+    if (e.x + e.w > c.x + EPS && e.x < c.x + c.w - EPS) return true
+  }
+  return false
+}
+
+/**
+ * A piece called by the Royal Chaser's weight: it counts him as rider, waits until he has stood on
+ * it for `standF` frames, sinks to its far end carrying him, and stays down until a restart
+ * (`berthShips`) puts it back. Pip's weight does nothing to it.
+ */
+function stepChaserCall(c: Cargo, spec: HungCargo, call: ChaserCall, enemies: readonly Enemy[]): void {
+  const { tiles, speed } = spec.path
+  const far = Math.sign(tiles) * Math.abs(tiles * TILE)
+  const standF = call.standF ?? 0
+  if (c.callState === 0) {
+    if (chaserOn(c, enemies)) {
+      c.callChaserF += 1
+      if (c.callChaserF >= standF) c.callState = 1
+    } else {
+      c.callChaserF = 0
+    }
+  }
+  if (c.callState === 1) {
+    const next = moveToward(offsetOf(c, spec), far, speed)
+    setOffset(c, spec, next)
+    if (next === far) c.callState = 2
+  }
 }
 
 /** A mark-called piece at its far end counts this many frames and no further, so that its state comes to rest. */
@@ -562,5 +643,6 @@ export function berthShips(field: CargoField, enemies: readonly Enemy[]): void {
     c.callOffF = -1
     c.callLeftFarF = -1
     c.callFarF = -1
+    c.callChaserF = 0
   })
 }

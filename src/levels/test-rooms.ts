@@ -65,6 +65,13 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps" grown to seven rooms in one map, each
  * with one ghost in its lamp: the ledge, the bait, the beetle's tunnel, the glass case, two jumps, the shell and the gallery.
+ * `test-5-2` is level 5-2's plain room, "MINUTE HAND", all seven rooms: step 1 (the Royal Chaser under the
+ * grating opens the gate when he stands on the plate), step 1b (a slow ghost carries Pip over the pit while the
+ * Chaser crawls along under it), step 2 (two containers over the pit and 5-1's beetle tunnel), step 2b (a lift
+ * called by the Chaser's weight sinks him for good, and the ghost is the step to the exit ledge), step 3 (a fast
+ * ghost carried to the wall under the gull, then used as a stair), step 3b (a plate that hangs in the air holds
+ * the gate behind the beetle's tunnel) and step 4 (the moment: two rooms, the ride across the clock face and the
+ * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
 import type { CameraLook } from '../render/camera.ts'
@@ -83,8 +90,6 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
-  /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
-  readonly looks?: readonly CameraLook[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.
@@ -94,6 +99,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly hintGoneAtCol?: number
   /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
   readonly hintGoneAtGhost?: TileRegion
+  /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
+  readonly looks?: readonly CameraLook[]
 }
 
 export interface TestRoomModule {

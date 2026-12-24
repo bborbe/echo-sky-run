@@ -19,6 +19,7 @@ import {
   baronHitThisStep,
   SHAKE_PX,
   WALL_SIGN_F,
+  WALL_SIGN_FADE_F,
   type StepFacts,
 } from './juice.ts'
 
@@ -289,7 +290,7 @@ describe('juice', () => {
     const WALLED = facts({ echoRefused: true, echoWall, grounded: false, wasGrounded: false })
     const AIR = facts({ grounded: false, wasGrounded: false })
 
-    it('is up on the very step of the press, stays WALL_SIGN_F steps, fades and is gone', () => {
+    it('is up on the very step of the press, stays 75 steps, fades over its last 15 and is gone', () => {
       const j = new Juice()
       expect(j.wallSign).toBeNull()
       step(j, WALLED)
@@ -301,12 +302,52 @@ describe('juice', () => {
         up++
         step(j, AIR)
       }
+      expect(WALL_SIGN_F).toBe(75)
+      expect(WALL_SIGN_FADE_F).toBe(15)
       expect(up).toBe(WALL_SIGN_F)
-      // About a third of a second at 60 steps a second.
-      expect(up / 60).toBeCloseTo(1 / 3, 1)
+      // 1.25 s at 60 steps a second — long enough to read.
+      expect(up / 60).toBeCloseTo(1.25, 2)
       expect(alphas[0]).toBe(1)
       expect(alphas.at(-1)).toBeLessThan(0.2)
       expect(alphas).toEqual([...alphas].sort((a, b) => b - a))
+      // Full strength until the last 15 frames, and those fade.
+      expect(alphas.filter((a) => a < 1)).toHaveLength(WALL_SIGN_FADE_F)
+      expect(alphas.slice(0, WALL_SIGN_F - WALL_SIGN_FADE_F).every((a) => a === 1)).toBe(true)
+    })
+
+    it('stays where the ghost would have stood after Pip lands and walks on', () => {
+      const j = new Juice()
+      step(j, WALLED)
+      // Landed on the floor, then walking on: the sign is still where the press put it.
+      for (let i = 0; i < 30; i++) step(j, facts({ grounded: true, wasGrounded: true, vx: 2, inputDir: 1 }))
+      expect(j.wallSign).toEqual(echoWall)
+      // And it still ends on its own frame count.
+      let left = 0
+      while (j.wallSign !== null && left < 100) {
+        left++
+        step(j, facts({ grounded: true, wasGrounded: true }))
+      }
+      expect(left).toBe(WALL_SIGN_F - 30)
+    })
+
+    it('ends at once on a new press that does not place a ghost, and starts fresh on one the wall refuses', () => {
+      const other = { box: { x: 200, y: 150, w: 32, h: 4 }, parts: [{ x: 200, y: 150, w: 10, h: 4 }] }
+      for (const next of [
+        facts({ echoPressed: true, echoRefused: true, grounded: false, wasGrounded: false }),
+        facts({ echoPressed: true, echoLimitRefused: true, grounded: false, wasGrounded: false }),
+      ]) {
+        const j = new Juice()
+        step(j, WALLED)
+        step(j, next)
+        expect(j.wallSign).toBeNull()
+      }
+      // A press the wall refuses again moves the sign to the new spot and restarts its count.
+      const j = new Juice()
+      step(j, WALLED)
+      for (let i = 0; i < 40; i++) step(j, AIR)
+      step(j, facts({ echoPressed: true, echoRefused: true, echoWall: other, grounded: false, wasGrounded: false }))
+      expect(j.wallSign).toEqual(other)
+      expect(j.wallSignF).toBe(WALL_SIGN_F)
     })
 
     it('stands in for the fizzle and raises no bubble', () => {
