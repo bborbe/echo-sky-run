@@ -142,6 +142,7 @@ import {
   pendulumSideFor,
   type Pendulum,
   type PendulumBox,
+  type PendulumCell,
 } from './pendulum.ts'
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
@@ -203,6 +204,11 @@ export interface SimRules {
    * every shipped level.
    */
   readonly plates?: readonly PlateSpec[]
+  /**
+   * World 5's smooth bobs (5-3 step 3): the pivot cells whose bob throws Pip but lets Echoes pass
+   * through — no carry, no drop points. Absent on every other level, where every bob carries.
+   */
+  readonly smoothPendulums?: readonly PendulumCell[]
   /**
    * World 5's Echo limit per room: how many Echoes may be placed in one room. A room is the stretch
    * between two checkpoints (or the level start and the first, or the last and the goal); passing a
@@ -1230,7 +1236,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     score: 0,
     stomped: NO_STOMPS,
     boss: rules.boss ?? null,
-    pendulums: findPendulumSpawns(map),
+    pendulums: findPendulumSpawns(map).map((p) => ({ ...p, carries: !isSmoothPendulum(p, rules.smoothPendulums) })),
     thrown: false,
     blowCooldownF: 0,
   }
@@ -2264,6 +2270,13 @@ const THROWN_INPUT: {
   echoHeldF?: number
 } = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeldF: 0 }
 
+/** True when the rules declare this pivot a smooth bob: it throws Pip but lets Echoes pass through. */
+function isSmoothPendulum(p: { readonly col: number; readonly row: number }, list: readonly PendulumCell[] | undefined): boolean {
+  if (list === undefined) return false
+  for (let i = 0; i < list.length; i++) if (list[i]!.col === p.col && list[i]!.row === p.row) return true
+  return false
+}
+
 /** The pendulum of `sim.pendulums` whose pivot is (x, y), or undefined. */
 function pendulumAtPivot(sim: SimState, x: number, y: number): Pendulum | undefined {
   for (let i = 0; i < sim.pendulums.length; i++) {
@@ -2303,9 +2316,11 @@ function stepPendulums(sim: SimState): void {
     // Set down on the frame of the turning point on the other side of the pivot; it stays there.
     if (swing === e.pendulumReleaseAt) e.pendulumSide = undefined
   }
-  // A bob that touches a ghost takes it (one ghost at a time, and a ghost is taken once).
+  // A bob that touches a ghost takes it (one ghost at a time, and a ghost is taken once); a smooth bob
+  // lets it pass through and leaves it where it is.
   for (let p = 0; p < list.length; p++) {
     const pivot = list[p]
+    if (!pivot.carries) continue
     let carries = false
     for (let i = 0; i < echoes.length; i++) {
       if (echoes[i].pendulumSide !== undefined && echoes[i].pendulumPivotX === pivot.x && echoes[i].pendulumPivotY === pivot.y) {
@@ -2334,9 +2349,10 @@ function stepPendulums(sim: SimState): void {
 
 /**
  * World 5's pendulum blow, after Pip's step: a bob that overlaps Pip throws him, never hurts him.
- * Sideways `vx = 2` along the way the bob is going; upward `vy = -8` if he stood (166 px high with the
- * jump key held), `0` if he was in the air and only knocked aside. No second blow for 40 f after a
- * blow, nor for 40 f after a warp.
+ * Sideways `vx = 2` along the way the bob is going. A standing Pip is thrown up at `vy = -8` — 166 px
+ * high whatever the keys, so holding Jump is not part of being thrown. An airborne Pip is only nudged
+ * sideways once and keeps his own vertical speed (a jump into the bob keeps its arc). No second blow
+ * for 40 f after a blow, nor for 40 f after a warp.
  */
 function stepPendulumBlow(sim: SimState): void {
   const list = sim.pendulums
@@ -2349,7 +2365,10 @@ function stepPendulumBlow(sim: SimState): void {
     if (!pendulumOverlaps(pbox, PENDULUM_BOB)) continue
     const stood = player.grounded
     player.vx = PENDULUM_BLOW_VX * pendulumDirection(sim.frames)
-    player.vy = stood ? PENDULUM_BLOW_VY : 0
+    if (stood) {
+      player.vy = PENDULUM_BLOW_VY
+      sim.thrown = true
+    }
     player.grounded = false
     player.onPlatform = false
     player.coyote = 0
@@ -2359,7 +2378,6 @@ function stepPendulumBlow(sim: SimState): void {
       player.climbLock = true
       player.letGo = true
     }
-    sim.thrown = stood
     sim.blowCooldownF = PENDULUM_BLOW_GAP_F
     return
   }
@@ -2761,16 +2779,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
     zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null ||
     zoneOfKind(playerBox(sim.player), sim.forceZones, 'flowing-water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
-  // Rising from a pendulum's throw, the keys do nothing and the Echo key works; the jump key's hold
-  // still picks the gravity, as in any jump (5-3 § 5 rule 3).
+  // Rising from a pendulum's throw, left and right steer or brake at once, with neither pressed he
+  // coasts on the blow's arc; the Echo key works, and a jump press does nothing (5-3 § 5 rule 3).
   const thrownRising = sim.thrown && sim.player.vy < 0
   let stepInput: SimInput = input
   if (thrownRising) {
-    THROWN_INPUT.left = false
-    THROWN_INPUT.right = false
-    THROWN_INPUT.jump = input.jump
+    THROWN_INPUT.left = input.left
+    THROWN_INPUT.right = input.right
+    THROWN_INPUT.jump = false
     THROWN_INPUT.jumpPressed = false
-    THROWN_INPUT.sprint = false
+    THROWN_INPUT.sprint = input.sprint
     THROWN_INPUT.echoPressed = input.echoPressed
     THROWN_INPUT.echoHeldF = input.echoHeldF
     stepInput = THROWN_INPUT

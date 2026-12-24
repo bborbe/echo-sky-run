@@ -16,6 +16,7 @@ import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec } from '../game/forces.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
+import type { PendulumCell } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -126,6 +127,8 @@ export interface LevelMeta {
   readonly wells?: readonly GlowWellSpec[]
   /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
   readonly updrafts?: readonly UpdraftSpec[]
+  /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
+  readonly smoothPendulums?: readonly PendulumCell[]
   /** Echo switches that share their cell with something else (`SimRules.plates`). */
   readonly plates?: readonly PlateSpec[]
   /**

@@ -377,6 +377,8 @@ export const LEVEL_META = {
   warp: true,
   // 3b's window over the fence: its opening is outlined so it reads as a passage before the jump.
   openings: [{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }],
+  // Step 3's bob is smooth: it throws Pip but lets Echoes pass through (no carry, no drop points).
+  smoothPendulums: [ROOM_5_3_COLS.pivot3],
   // The two updraft columns with something else in them: step 4's plank and bats, step 5's coin.
   updrafts: [
     { col: ROOM_5_3_COLS.shaftFirst, row: ROOM_5_3_COLS.shaftRowFirst, cols: 4, rows: 16 },

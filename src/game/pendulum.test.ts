@@ -20,8 +20,11 @@ import {
   pendulumAt,
   pendulumBob,
   pendulumDirection,
+  pendulumDropPoints,
+  pendulumFramesToRelease,
   pendulumHangX,
   pendulumHangY,
+  pendulumLaunchesRight,
   pendulumReleaseAt,
   pendulumSideFor,
   pendulumTurning,
@@ -198,12 +201,12 @@ describe('pendulum rule 2: the bob box', () => {
 })
 
 describe('pendulum rule 3: Pip is thrown, never hurt', () => {
-  it('throws a standing Pip right at 2 px/f and -8 px/f, 166 px high with jump held, and does not hurt him', () => {
+  it('throws a standing Pip right at 2 px/f and -8 px/f, 166 px high with no key held, and does not hurt him', () => {
     const sim = createSim(THROW_MAP, NO_ASSISTS, {})
     // He spawns under the pivot and is thrown as the bob first comes low (frame 36, going right).
     let blownAt = -1
     for (let f = 0; f < 60 && blownAt < 0; f++) {
-      stepSim(sim, { ...IDLE, jump: true })
+      stepSim(sim, IDLE)
       if (sim.thrown) blownAt = sim.frames
     }
     expect(blownAt).toBe(35)
@@ -213,10 +216,11 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
     // Power, deaths and invincibility are untouched: the blow never hurts.
     expect([sim.power, sim.deaths, sim.invuln]).toEqual(['small', 0, 0])
     const y0 = sim.player.y
-    // Hold jump and let the throw play out; the peak is 166 px above where he was thrown from.
+    // With no key held the throw still rises to 166 px above where he was thrown from: holding Jump is
+    // not part of being thrown.
     let top = y0
     for (let f = 0; f < 60 && sim.thrown; f++) {
-      stepSim(sim, { ...IDLE, jump: true })
+      stepSim(sim, IDLE)
       top = Math.min(top, sim.player.y)
     }
     expect(y0 - top).toBeCloseTo(166.7, 0)
@@ -226,39 +230,96 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
     expect(sim.power).toBe('small')
   })
 
-  it('the held jump picks the gravity: without the key the throw rises about half as high', () => {
-    const sim = createSim(THROW_MAP, NO_ASSISTS, {})
-    let blownAt = -1
-    for (let f = 0; f < 60 && blownAt < 0; f++) {
-      stepSim(sim, IDLE)
-      if (sim.thrown) blownAt = sim.frames
-    }
-    expect(blownAt).toBe(35)
-    const y0 = sim.player.y
-    let top = y0
-    for (let f = 0; f < 60 && sim.thrown; f++) {
-      stepSim(sim, IDLE)
-      top = Math.min(top, sim.player.y)
-    }
-    expect(y0 - top).toBeCloseTo(81.4, 0)
-  })
-
-  it('an airborne Pip is only knocked aside and falls: vy 0, vx 2 along the bob', () => {
+  it('an airborne Pip keeps his own vertical speed and is nudged sideways once: vx 2 along the bob, vy untouched', () => {
     const sim = createSim(SAFE_MAP, NO_ASSISTS, {})
     walkTo(sim, 194)
     // Jump into the bob near its lowest pass: he is in the air when it touches him.
     jumpAndEcho(sim, 12, 1)
     let knocked = false
+    let vyBefore = 0
     for (let f = 0; f < 40 && !knocked; f++) {
+      vyBefore = sim.player.vy
       stepSim(sim, { ...IDLE, jump: true })
       if (!sim.player.grounded && sim.player.vx === PENDULUM_BLOW_VX) {
         knocked = true
-        expect(sim.player.vy).toBe(0)
+        // The jump into the bob keeps its arc: vy is not reset to 0, only the gravity of this step applied.
+        expect(sim.player.vy).toBeLessThan(0)
+        expect(Math.abs(sim.player.vy - (vyBefore + 0.1875))).toBeLessThan(1e-9)
         expect(sim.thrown).toBe(false)
       }
     }
     expect(knocked).toBe(true)
     expect(sim.deaths).toBe(0)
+  })
+
+  it('sweeps small and grown across neutral, braking and reversing during the rise, and lands unhurt', () => {
+    for (const grown of [false, true]) {
+      for (const mode of ['neutral', 'brake', 'reverse'] as const) {
+        const sim = createSim(THROW_MAP, NO_ASSISTS, {})
+        if (grown) {
+          sim.power = 'super'
+          sim.player.h = 26
+          sim.player.y = 10 * TILE - 26
+          sim.player.grounded = true
+        }
+        for (let f = 0; f < 60 && !sim.thrown; f++) stepSim(sim, IDLE)
+        expect(sim.thrown, `${mode} grown ${grown}: thrown`).toBe(true)
+        const y0 = sim.player.y
+        let top = y0
+        let vxWhileRising = 2
+        for (let f = 0; f < 80 && sim.thrown; f++) {
+          stepSim(sim, mode === 'neutral' ? IDLE : LEFT)
+          top = Math.min(top, sim.player.y)
+          if (sim.thrown) vxWhileRising = sim.player.vx
+        }
+        // The full height is the same whatever the keys: 166.7 px.
+        expect(y0 - top, `${mode} grown ${grown}: peak`).toBeCloseTo(166.7, 0)
+        if (mode === 'neutral') expect(vxWhileRising, 'neutral keeps the blow speed').toBe(2)
+        if (mode === 'brake') expect(vxWhileRising, 'braking slows him').toBeLessThan(2)
+        if (mode === 'reverse') expect(vxWhileRising, 'reversing turns him round').toBeLessThan(0)
+        for (let f = 0; f < 120 && !sim.player.grounded; f++) stepSim(sim, IDLE)
+        expect([sim.deaths, sim.power], `${mode} grown ${grown}: unhurt`).toEqual([0, grown ? 'super' : 'small'])
+      }
+    }
+  })
+
+  it('blows on either side of a turn: the direction is the way the bob is going at the touch', () => {
+    // Floor row 9 (y 144): the bob at its end hangs 8 px over the floor, so a standing Pip is touched at a turn.
+    const TURN_ROWS = [
+      '#......................#',
+      '#......................#',
+      '#...........o..........#',
+      '#......................#',
+      '#......................#',
+      '#......................#',
+      '#......................#',
+      '#......................#',
+      '#..S...................F#',
+      '########################',
+    ]
+    const TURN_MAP = parseLevel(TURN_ROWS)
+    // A standing Pip placed in the bob's box just before a turn is thrown the incoming way; placed
+    // just after it, the leaving way.
+    for (const [x, atSwing, expectDir] of [
+      [292, 76, 1],
+      [292, 80, -1],
+      [90, 150, -1],
+      [90, 0, 1],
+    ] as const) {
+      const sim = createSim(TURN_MAP, NO_ASSISTS, {})
+      for (let f = 0; f < 300 && sim.frames % 160 !== atSwing; f++) stepSim(sim, IDLE)
+      sim.player.x = x
+      sim.player.y = 9 * TILE - sim.player.h
+      sim.player.grounded = true
+      sim.player.vx = 0
+      let blownAt = -1
+      for (let f = 0; f < 20 && blownAt < 0; f++) {
+        stepSim(sim, IDLE)
+        if (sim.thrown) blownAt = sim.frames
+      }
+      expect(blownAt, `placed at swing ${atSwing}`).toBeGreaterThan(0)
+      expect(sim.player.vx, `placed at swing ${atSwing}: blow direction`).toBe(PENDULUM_BLOW_VX * expectDir)
+    }
   })
 
   it('throws grown and invincible Pip alike', () => {
@@ -286,29 +347,37 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
     }
   })
 
-  it('while rising the keys do nothing, he keeps the speed of the blow, and the Echo key works', () => {
+  it('while rising left and right steer or brake at once, with neither pressed he coasts, the Echo key works', () => {
     const sim = createSim(THROW_MAP, NO_ASSISTS, {})
-    for (let f = 0; f < 60 && !sim.thrown; f++) stepSim(sim, { ...IDLE, jump: true })
+    for (let f = 0; f < 60 && !sim.thrown; f++) stepSim(sim, IDLE)
     expect(sim.thrown).toBe(true)
     expect(sim.player.vx).toBe(2)
+    // With no key held he coasts on the blow's arc: the speed stays 2 px/f.
     const x0 = sim.player.x
-    // Hold left and jump: he still goes right at 2 px/f and never slows.
-    stepSim(sim, { ...LEFT, jump: true })
+    stepSim(sim, IDLE)
     expect(sim.player.vx).toBe(2)
     expect(sim.player.x - x0).toBeCloseTo(2, 5)
+    // Holding left brakes at once: the speed drops by one acceleration step on the first frame.
+    const vBefore = sim.player.vx
+    stepSim(sim, LEFT)
+    expect(sim.player.vx).toBeCloseTo(vBefore - 0.09375, 9)
     // A jump press mid-air does nothing.
     stepSim(sim, { ...IDLE, jump: true, jumpPressed: true })
     expect(sim.player.vy).toBeLessThan(0)
     // The Echo key works: a ghost is placed at his feet in the air.
-    stepSim(sim, { ...IDLE, jump: true, echoPressed: true })
-    expect(sim.field.echoes).toHaveLength(1)
-    expect(sim.player.vx).toBe(2)
+    const before = sim.field.echoes.length
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(before + 1)
+    // Holding right steers back up towards the run cap.
+    const vLow = sim.player.vx
+    stepSim(sim, RIGHT)
+    expect(sim.player.vx).toBeGreaterThan(vLow)
     // Once he is falling the keys are his again: holding left turns the speed round.
-    for (let f = 0; f < 80 && sim.thrown; f++) stepSim(sim, { ...IDLE, jump: true })
+    for (let f = 0; f < 80 && sim.thrown; f++) stepSim(sim, IDLE)
     expect(sim.thrown).toBe(false)
-    const vBefore = sim.player.vx
+    const vFall = sim.player.vx
     stepSim(sim, LEFT)
-    expect(sim.player.vx).toBeLessThan(vBefore)
+    expect(sim.player.vx).toBeLessThan(vFall)
   })
 
   it('no second blow for 40 f: overlapping again inside the window does nothing, after it he is thrown', () => {
@@ -490,6 +559,37 @@ describe('pendulum rule 4 and 5: a ghost it touches is taken along, through tile
   })
 })
 
+describe('pendulum rule 4: a smooth bob lets Echoes pass through', () => {
+  it('a smooth bob never takes a ghost in its path, leaves it where it was placed, and still throws a standing Pip', () => {
+    const smooth = { smoothPendulums: [{ col: 12, row: 2 }] }
+    const sim = createSim(SAFE_MAP, NO_ASSISTS, smooth)
+    expect(sim.pendulums[0]!.carries).toBe(false)
+    walkTo(sim, 219)
+    jumpAndEcho(sim, 12, 25)
+    expect(sim.field.echoes).toHaveLength(1)
+    const x = sim.field.echoes[0]!.x
+    const y = sim.field.echoes[0]!.y
+    for (let f = 0; f < 160; f++) {
+      stepSim(sim, IDLE)
+      const e = sim.field.echoes[0]
+      if (e === undefined) break
+      expect(e.pendulumSide, `frame ${sim.frames}`).toBeUndefined()
+      expect(e.pendulumTaken, `frame ${sim.frames}`).toBeUndefined()
+      expect(e.x).toBe(x)
+      expect(e.y).toBe(y)
+    }
+    // A standing Pip under the same smooth bob is thrown all the same.
+    const thrown = createSim(THROW_MAP, NO_ASSISTS, smooth)
+    let blownAt = -1
+    for (let f = 0; f < 60 && blownAt < 0; f++) {
+      stepSim(thrown, IDLE)
+      if (thrown.thrown) blownAt = thrown.frames
+    }
+    expect(blownAt).toBe(35)
+    expect(thrown.player.vy).toBe(PENDULUM_BLOW_VY)
+  })
+})
+
 describe('pendulum rule 6: the warp is refused while the bob holds the ghost', () => {
   it('refuses a hold while carried and warps from the frame it is set down', () => {
     const sim = createSim(SAFE_MAP, NO_ASSISTS, { warp: true })
@@ -583,6 +683,37 @@ describe('pendulum rule 8: a tick at each turning point', () => {
 })
 
 describe('the pendulum helpers', () => {
+  it('gives both drop points of a carrier bob, and the frames until the next release (1..160)', () => {
+    const drops = pendulumDropPoints(PIVOT)
+    const leftBob = pendulumBob(PIVOT, 0)
+    const rightBob = pendulumBob(PIVOT, 80)
+    expect(drops.left).toEqual({ x: pendulumHangX(leftBob.x, -1), y: pendulumHangY(leftBob.y), side: -1 })
+    expect(drops.right).toEqual({ x: pendulumHangX(rightBob.x, 1), y: pendulumHangY(rightBob.y), side: 1 })
+    expect(pendulumFramesToRelease(0, 80)).toBe(80)
+    expect(pendulumFramesToRelease(79, 80)).toBe(1)
+    // Picked up on the release frame itself, the ghost waits a whole swing (the pickup follows the release).
+    expect(pendulumFramesToRelease(80, 80)).toBe(160)
+    expect(pendulumFramesToRelease(100, 0)).toBe(60)
+  })
+
+  it('lights the launch chevron only on the rightward pass that can strike a standing Pip on the strip', () => {
+    // Map A's floor is row 10 (y 160); pivot (200, 40). A 3-tile strip under the pivot: cols 10..12.
+    const lit: number[] = []
+    for (let f = 0; f < 160; f++) if (pendulumLaunchesRight(PIVOT, f, 10, 12, 10)) lit.push(f)
+    // Rightward pass only: the return pass (frames 80..159) can only throw left.
+    expect(lit.length).toBeGreaterThan(0)
+    expect(lit.every((f) => f < 80)).toBe(true)
+    // Every frame of the rightward pass in which the bob overlaps a standing Pip's band is lit, and no
+    // frame where the bob is too high to touch him or already past the strip is.
+    for (let f = 0; f < 80; f++) {
+      const bob = pendulumBob(PIVOT, f)
+      const hit = bob.x + bob.w > 10 * TILE && bob.x < 13 * TILE && bob.y + bob.h > 10 * TILE - 14 && bob.y < 10 * TILE
+      expect(pendulumLaunchesRight(PIVOT, f, 10, 12, 10), `frame ${f}`).toBe(hit)
+    }
+    expect(lit[0]).toBeGreaterThan(0)
+    expect(lit[lit.length - 1]).toBeLessThan(80)
+  })
+
   it('reads the side and the release frame from the pickup side', () => {
     expect(pendulumSideFor({ x: 100, w: 32 }, 200)).toBe(1)
     expect(pendulumSideFor({ x: 260, w: 32 }, 200)).toBe(-1)

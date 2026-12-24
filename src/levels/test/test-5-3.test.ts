@@ -27,6 +27,7 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
     expect(rules.warp).toBe(true)
     expect(rules.echoRooms).toHaveLength(8)
     expect(rules.updrafts).toEqual(LEVEL_META.updrafts)
+    expect(rules.smoothPendulums).toEqual([{ col: 56, row: 38 }])
     expect(rules.wells).toEqual(LEVEL_META.wells)
     expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
