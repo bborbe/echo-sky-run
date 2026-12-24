@@ -345,6 +345,12 @@ export const LEVEL_META = {
   echoByRunKey: true,
   gullGuards: true,
   cargo: CARGO,
+  // The three pits too wide for the plain view: from the edge Pip sees where the ghost has to take him.
+  looks: [
+    { fromCol: ROOM_5_2_COLS.pit1First - 5, showCol: ROOM_5_2_COLS.post1 + 6 },
+    { fromCol: ROOM_5_2_COLS.pit3First - 5, showCol: ROOM_5_2_COLS.wall3First + 4 },
+    { fromCol: ROOM_5_2_COLS.pit4First - 5, showCol: ROOM_5_2_COLS.post4 + 6 },
+  ],
   // The picture board's stand-in: the Royal Beetle folds while a lamp burns and rises when it goes out.
   hint: 'lit lamp: the beetle folds — dark lamp: it rises',
   echoRooms: [

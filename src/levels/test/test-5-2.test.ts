@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../../physics/constants.ts'
+import { Camera, lookRight, VIEW_H } from '../../render/camera.ts'
 import { findCheckpoints, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { createSim } from '../../game/sim.ts'
 import { switchOf } from '../../game/switches.ts'
@@ -18,6 +19,29 @@ import { flagRules } from '../level-rules.ts'
 const map = parseLevel(LEVEL_ROWS)
 
 describe('test room test-5-2 "MINUTE HAND"', () => {
+  it('shows the far side of every pit to Pip standing at its edge', () => {
+    // [the pit's first column, the floor row he stands on, the column that must be in the picture]. Room 6's island
+    // lies 25 tiles from the edge, more than one picture; from there he sees the post and the lane before it.
+    const edges = [
+      [C.pit1First, 18, C.post1 + 3],
+      [C.pit3First, 21, C.wall3First + 2],
+      [C.pit4First, 15, C.post4],
+    ] as const
+    for (const [pit, floorRow, far] of edges) {
+      const x = pit * TILE - 20
+      const cam = new Camera()
+      cam.setViewWidth(398)
+      for (let f = 0; f < 90; f++) cam.update(x, floorRow * TILE - 14, 14, map.cols * TILE, map.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x))
+      expect(cam.x + 398, `pit at col ${pit}`).toBeGreaterThanOrEqual((far + 1) * TILE)
+      expect(x - cam.x, `Pip at col ${pit}`).toBeGreaterThanOrEqual(32)
+      // The landing place's top lies in the picture as well.
+      let top = 0
+      while (!isSolid(tileAt(map, far, top))) top++
+      expect(top * TILE, `landing row ${top} at col ${far}`).toBeGreaterThan(cam.y)
+      expect(top * TILE).toBeLessThan(cam.y + VIEW_H)
+    }
+  })
+
   it('loads as a test room with six rooms, five of one Echo and the moment of two, each with its sign, lamp(s) and won place', () => {
     const room = findTestRoom('test-5-2')
     expect(room).toBeDefined()

@@ -72,6 +72,7 @@
  * ridden across the clock face, the last one thrown back for the Chaser), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
@@ -93,6 +94,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly hintGoneAtCol?: number
   /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
   readonly hintGoneAtGhost?: TileRegion
+  /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
+  readonly looks?: readonly CameraLook[]
 }
 
 export interface TestRoomModule {

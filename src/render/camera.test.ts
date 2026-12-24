@@ -7,6 +7,7 @@ import {
   CAMERA_LEAD_X,
   CAMERA_MARGIN_Y,
   CAMERA_REST_LINE_Y,
+  lookRight,
   VIEW_H,
 } from './camera.ts'
 
@@ -243,6 +244,41 @@ describe('the shift over to the right', () => {
     plain.update(px, 130, 14, W, H, 0, true, 1)
     expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
     expect(Math.abs(cam.y - y)).toBeLessThan(15)
+  })
+})
+
+describe('a level that looks further to the right', () => {
+  const looks = [{ fromCol: 20, showCol: 45 }]
+
+  it('asks for the shown column only from its first column on, and lets go at the shown one', () => {
+    expect(lookRight(looks, 20 * TILE - 1)).toBeUndefined()
+    expect(lookRight(looks, 20 * TILE)).toBe(45 * TILE)
+    expect(lookRight(looks, 45 * TILE - 1)).toBe(45 * TILE)
+    expect(lookRight(looks, 45 * TILE)).toBeUndefined()
+    expect(lookRight(undefined, 20 * TILE)).toBeUndefined()
+  })
+
+  it('shows it to a standing Pip, and never sends the view back or jumps while he sprints through', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    let x = 24 * TILE
+    for (let f = 0; f < 90; f++) cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, true, 1, undefined, lookRight(looks, x))
+    expect(cam.x + 398).toBeGreaterThanOrEqual(45 * TILE - 1)
+    expect(x - cam.x, 'Pip himself stays in the picture').toBeGreaterThanOrEqual(32)
+
+    const run = new Camera()
+    run.setViewWidth(398)
+    x = 5 * TILE
+    for (let f = 0; f < 60; f++) run.update(x, 100, 14, WORLD_W, WORLD_H, 0, true)
+    let before = run.x
+    for (; x < 60 * TILE; x += SPRINT_MAX) {
+      run.update(x, 100, 14, WORLD_W, WORLD_H, SPRINT_MAX, false, 1, undefined, lookRight(looks, x))
+      if (x > 6 * TILE) {
+        expect(run.x - before, `at x ${x}`).toBeGreaterThanOrEqual(-0.01)
+        expect(run.x - before, `at x ${x}`).toBeLessThanOrEqual(8)
+      }
+      before = run.x
+    }
   })
 })
 

@@ -8,6 +8,7 @@
  */
 import type { CargoSpec } from '../game/cargo.ts'
 import type { MusicTrack } from '../audio/score.ts'
+import type { CameraLook } from '../render/camera.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
@@ -165,6 +166,11 @@ export interface LevelMeta {
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * Places from which the view looks further to the right: a pit whose far side the plain view does not show. The
+   * camera glides over while Pip is there. Absent leaves the plain view everywhere. Picture only — the sim never reads it.
+   */
+  readonly looks?: readonly CameraLook[]
   /**
    * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
    * level on the world-1 loop (and 1-B on the boss theme), so a World 3 level opts in here.
