@@ -298,8 +298,8 @@ describe('world 2 music', () => {
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
-      // World 4 has its music before its art; which ids may ask for it is held by World 4's own test below.
-      const noKit = it.music === 'world-4' ? 'world-4' : 'world-1'
+      // World 4 and World 5 have their music before their art; which ids may ask for them is held by their own tests below.
+      const noKit = it.music === 'world-4' ? 'world-4' : it.music === 'world-5' ? 'world-5' : 'world-1'
       const own = slower(it.id) ? 'heavy-lifting' : boss(it.id) ? 'ferrier' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
@@ -479,7 +479,7 @@ describe('world 4 music', () => {
 })
 
 describe('world 5 music', () => {
-  it('is asked for as `world-5`, rendered on demand, and by no level or room yet', () => {
+  it('is asked for as `world-5`, rendered on demand, by test-5-1 and by no other level or room', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-5'))).toEqual(['world-5'])
     expect(Object.keys(EXTRA_TRACKS)).toContain('world-5')
     const track = EXTRA_TRACKS['world-5']()
@@ -487,7 +487,9 @@ describe('world 5 music', () => {
     expect(track.length).toBe(piece.length)
     for (const i of [0, 1, 12345, piece.length - 1]) expect(track[i]).toBe(piece[i])
     // A level gets it with `music: 'world-5'` in its `LEVEL_META`, as in the other worlds.
-    expect(musicTrackFor('test-5-1', 'world-5')).toBe('world-5')
-    for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) expect(musicTrackFor(it.id, it.music), it.id).not.toBe('world-5')
+    expect(findTestRoom('test-5-1')?.music).toBe('world-5')
+    expect(musicTrackFor('test-5-1', findTestRoom('test-5-1')?.music)).toBe('world-5')
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'world-5')
+    expect(asking.map((it) => it.id)).toEqual(['test-5-1'])
   })
 })

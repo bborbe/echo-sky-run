@@ -80,8 +80,9 @@ export const VERTICAL_GAP_LIMIT = SUPER_H + RISE_PX_F + ECHO_CARRY_V_PX_F
 
 /**
  * What else this proof covers, because without gravity only a door matters. None of these presses or
- * holds a switch (`switchPressed` takes the Mirror-Slime alone), opens a door, changes a solid tile or
- * carries Pip through one; a hit only shrinks or kills him. The Mirror-Slime `M` is left out.
+ * holds a switch, opens a door, changes a solid tile or carries Pip through one; a hit only shrinks or kills
+ * him. Two enemies press switches (`switchPressed`) and are left out: the Mirror-Slime `M`, and the Royal
+ * Beetle `y` with his spikes up.
  */
 const DOOR_ALSO = [
   'g', // gear-goomba: walks and turns at walls
@@ -93,7 +94,6 @@ const DOOR_ALSO = [
   'k', // hook-gull: dives at moving Echoes
   'G', // glow-bat: dives at Echoes, flies home through terrain without taking anything along
   'n', // Nimbus, not an enemy: a mount that slows the fall and pecks enemies, with Pip's collision
-  'y', // royal-beetle: walks its floor; raised, solid to Pip and hurts, but presses nothing
 ].join('')
 
 export interface DoorSealProof {

@@ -288,6 +288,20 @@ describe('the spikes stay up while the supply is empty and fold when the lamps b
     expect(b.h).toBe(16)
   })
 
+  it('goes back to its start when it stands where Pip comes back, so one death does not become many', () => {
+    const sim = simOf(flatMap(25), room(1, ALL_WON))
+    const b = beetle(sim)!
+    const home = b.x
+    // It has walked to the respawn place and touches Pip there: small Pip dies on the spot he returns to.
+    b.x = sim.player.x + PLAYER_W - 2
+    b.y = FLOOR * TILE - b.h
+    for (let i = 0; i < 60 && sim.deaths === 0; i++) stepSim(sim, STILL)
+    expect(sim.deaths).toBe(1)
+    expect(Math.abs(b.x - home), 'the beetle is back at its start').toBeLessThanOrEqual(1)
+    for (let i = 0; i < 120; i++) stepSim(sim, STILL)
+    expect(sim.deaths, 'no further death without a key pressed').toBe(1)
+  })
+
   it('folds at the next flag, which fills the room supply again', () => {
     const sim = createSim(parseLevel(flatMap(34, { checkpoint: 30 })), NO_ASSISTS, {
       echoRooms: [room(1, ALL_WON), room(1, ALL_WON)],

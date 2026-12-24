@@ -9,7 +9,7 @@ import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/e
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
-import { switchPressed } from '../game/switches.ts'
+import { switchNudged, switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
@@ -54,6 +54,19 @@ export const CLOCK_LAST: readonly number[] = [30, 20, 10]
  * immediately, before the next write.
  */
 const SWITCH_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
+
+/** How near Pip must be to a switch to hear it bumped, in px. */
+const BUMP_HEARD_PX = 200
+
+/** True while a folded Royal Beetle bumps a switch near Pip without pressing it. */
+function switchBumped(sim: SimState): boolean {
+  if (sim.rules.echoRooms === undefined) return false
+  for (let i = 0; i < sim.switches.switches.length; i++) {
+    const sw = sim.switches.switches[i]
+    if (Math.abs(sw.x - sim.player.x) < BUMP_HEARD_PX && switchNudged(sw, sim.enemies.enemies)) return true
+  }
+  return false
+}
 
 /** How many Echo switches are pressed right now — by Pip, a live Echo, or a Mirror-Slime sitting on one (resting or announcing). */
 function pressedSwitches(sim: SimState): number {
@@ -193,6 +206,7 @@ export class SoundWatcher {
   private keeperWallStops = 0
   private keeperShutterCloses = 0
   private spikedBeetles = 0
+  private bumped = false
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -223,6 +237,7 @@ export class SoundWatcher {
     let spiked = 0
     for (const e of sim.enemies.enemies) if (e.kind === 'royal-beetle' && !e.dead && e.royalState === 'spiked') spiked += 1
     this.spikedBeetles = spiked
+    this.bumped = switchBumped(sim)
 
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
@@ -491,6 +506,7 @@ export class SoundWatcher {
       if (e.kind === 'royal-beetle' && !e.dead && e.royalState === 'spiked') spiked += 1
     }
     if (spiked > this.spikedBeetles) out.push('royal-beetle-spikes')
+    if (!this.bumped && switchBumped(sim)) out.push('switch-bump')
 
     // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
     // A press speaks once, and a door speaks on either transition (open or close) — one voice per
