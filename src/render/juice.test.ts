@@ -325,6 +325,35 @@ describe('juice', () => {
       }
     })
 
+    it('leaves a grounded press at a wall corner to JUMP THEN C without the room rule', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: true }))
+      expect(j.wallSign).toBeNull()
+      expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    })
+
+    it('stands for a grounded press at a full wall in a room with the wall sign rule, with no JUMP THEN C', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: true, wallSignOnGround: true }))
+      expect(j.wallSign).toEqual(echoWall)
+      expect(j.refusedCue).toBe(0)
+      expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(false)
+    })
+
+    it('shows JUMP THEN C beside a step one tile high with the room rule too, where a jump helps', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall: null, grounded: true, wasGrounded: true, wallSignOnGround: true }))
+      expect(j.wallSign).toBeNull()
+      expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    })
+
+    it('without the room rule shows JUMP THEN C on a net beside a wall, as master does', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: false, wasGrounded: false, onNet: true }))
+      expect(j.wallSign).toEqual(echoWall)
+      expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    })
+
     it('leaves the word to JUMP THEN C when Pip has landed on the step of the press', () => {
       const j = new Juice()
       step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: false }))

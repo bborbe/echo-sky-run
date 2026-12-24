@@ -1,0 +1,583 @@
+// The Stormwright's wind fight in plain shapes: the old ox behind the play, his horns reaching to the
+// two generators, the lever that turns the fans, and the six lamps in the floor under the grate. No
+// artwork beyond rectangles and triangles — honest blocks the size of the rules' own boxes, so the
+// drawing and the fight cannot disagree.
+//
+// His face is kept dim so Pip and the Echo stand out clearly in front of him. Everything drawn here
+// comes from the fight's own view (`oxView`): the lids, the glow, the red arrow, the lever, the lamps
+// and the pose are the rules' state, never a second clock.
+
+import type { OxView } from '../boss/ox.ts'
+import {
+  OX_BLADE_BOXES,
+  OX_BLADE_H,
+  OX_BLOW_F,
+  OX_CYCLE_F,
+  OX_FLOOR_Y,
+  OX_GEN_REACH,
+  OX_GEN_TOP_Y,
+  OX_GEN_X,
+  OX_HINT_CAST_FEET_Y,
+  OX_HINT_CAST_P,
+  OX_HINT_JUMP_F,
+  OX_HINT_LEAP_DRIFT,
+  OX_HINT_WIND_P,
+  OX_LAMPS,
+  OX_LEVER_F,
+  OX_MIDDLE_X,
+  OX_RIDE_TOP_Y,
+  OX_ROOM_W,
+} from '../boss/ox.ts'
+import { PIP_SMALL } from './art/pip.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
+
+const BODY = '#1E566A'
+const BODY_DARK = '#153F4F'
+const BODY_LIGHT = '#2A7188'
+const FACE = '#4A3F50'
+const FACE_LIGHT = '#5C4F63'
+const SNOUT = '#6A5A70'
+const EYE = '#D6E2DC'
+const PUPIL = '#1B1720'
+const HAT = '#E8782A'
+const HAT_DARK = '#B8581C'
+const HORN = '#E6D6AE'
+const HORN_DARK = '#B7A47A'
+const BRASS = '#B8892E'
+const BRASS_LIGHT = '#E8C45A'
+const BRASS_DARK = '#6E4E18'
+const TOP_LINE = '#FFF3B8'
+const DARK_BODY = '#3A3A36'
+const DARK_TOP = '#8E8A7A'
+const SMOKE = '#B9B6AE'
+const BLADE = '#AEB6BF'
+const BLADE_DARK = '#5E6670'
+const WARN = '#FFB052'
+const HINT = '#9FD4E8'
+const GLOW = '#FFD27A'
+const ARROW = '#E03A2A'
+const LEVER = '#8A93A0'
+const LEVER_DARK = '#5A626E'
+const KNOB = '#F07A2A'
+const LAMP_DARK = '#5C4B26'
+const LAMP_LIT = '#FFD27A'
+/** Round 3's pull pose: both hands on the lever, and the short puff of steam on both sides of his snout. */
+const HAND = '#7A5A4A'
+const STEAM = '#E8E4DC'
+
+/** A triangle of one ink. */
+function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
+  ctx.fillStyle = ink
+  ctx.beginPath()
+  ctx.moveTo(x0, y0)
+  ctx.lineTo(x1, y1)
+  ctx.lineTo(x2, y2)
+  ctx.closePath()
+  ctx.fill()
+}
+
+/** The wisp of smoke over a dark generator: three grey puffs that drift up and fade. */
+function smoke(ctx: CanvasRenderingContext2D, x: number, top: number, frame: number): void {
+  for (let i = 0; i < 3; i++) {
+    const age = (frame + i * 9) % 27
+    const rise = Math.floor(age / 3)
+    ctx.fillStyle = SMOKE
+    ctx.globalAlpha = 0.75 * (1 - age / 27)
+    ctx.fillRect(x - 2 + ((i * 5 + age) % 7) - 3, top - 16 - rise, 4, 3)
+    ctx.fillRect(x + 1 + ((i * 5 + age) % 7) - 3, top - 14 - rise, 3, 3)
+    ctx.globalAlpha = 1
+  }
+}
+
+/** A burst of rays around a point: the hit's warm flash or the clang's cool one. */
+function burst(ctx: CanvasRenderingContext2D, cx: number, cy: number, age: number, reach0: number, ink: string, core: string): void {
+  if (age < 0 || age >= 14) return
+  const reach = reach0 + age * 2
+  const rays: readonly (readonly [number, number])[] = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+    [-0.707, -0.707],
+    [0.707, -0.707],
+    [-0.707, 0.707],
+    [0.707, 0.707],
+  ]
+  for (const [dx, dy] of rays) {
+    ctx.fillStyle = ink
+    for (let r = reach - 12; r <= reach; r += 4) {
+      if (r < 6) continue
+      ctx.fillRect(Math.round(cx + dx * r) - 2, Math.round(cy + dy * r) - 2, 4, 4)
+    }
+  }
+  ctx.fillStyle = core
+  ctx.fillRect(cx - 6, cy - 6, 12, 12)
+  ctx.fillStyle = ink
+  ctx.fillRect(cx - 3, cy - 3, 6, 6)
+}
+
+/** One generator on a horn tip, with its lid, its glow and its red arrow. `side` 0 left, 1 right. */
+function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
+  const x = OX_GEN_X[side]
+  const left = x - OX_GEN_REACH
+  const top = OX_GEN_TOP_Y
+  const lit = view.lit[side]
+  const open = view.open[side]
+  // The lid: standing wide open behind the body (a 36 px brass panel, clearly raised, with the warm
+  // inside showing) when the wind opens it; lying flush as a thin dark strip when shut. A dark
+  // generator keeps its lid down. It is never a floor to land on: the landing surface is the body's
+  // top edge at y 62.
+  if (open) {
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 14)
+    ctx.fillStyle = BRASS_LIGHT
+    ctx.fillRect(left + 2, top - 14, OX_GEN_REACH * 2 - 4, 10)
+    ctx.fillStyle = BRASS
+    ctx.fillRect(left + 4, top - 12, OX_GEN_REACH * 2 - 8, 2)
+    ctx.fillStyle = GLOW
+    ctx.globalAlpha = 0.85
+    ctx.fillRect(left + 6, top - 9, OX_GEN_REACH * 2 - 12, 5)
+    ctx.globalAlpha = 1
+  } else {
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(left + 1, top - 3, OX_GEN_REACH * 2 - 2, 3)
+    ctx.fillStyle = lit ? BRASS : DARK_TOP
+    ctx.fillRect(left + 3, top - 3, OX_GEN_REACH * 2 - 6, 1)
+  }
+  // The brass body sits on the horn tip: 36 wide, 12 high, top at y 62. Dark and unlit once hit.
+  ctx.fillStyle = BRASS_DARK
+  ctx.fillRect(left, top, OX_GEN_REACH * 2, 12)
+  ctx.fillStyle = lit ? BRASS : DARK_BODY
+  ctx.fillRect(left + 1, top + 2, OX_GEN_REACH * 2 - 2, 9)
+  // The top edge at y 62 is the brightest, clearest line: the surface a landing keeps.
+  ctx.fillStyle = lit ? TOP_LINE : DARK_TOP
+  ctx.fillRect(left, top, OX_GEN_REACH * 2, 2)
+  if (lit) {
+    ctx.fillStyle = BRASS_LIGHT
+    ctx.fillRect(left + 4, top + 3, OX_GEN_REACH * 2 - 8, 1)
+  }
+  // The warm glow while it is open (steady under the wind, flickering as it coasts).
+  if (view.glow[side]) {
+    ctx.fillStyle = GLOW
+    ctx.globalAlpha = 0.4
+    ctx.fillRect(left - 2, top - 18, OX_GEN_REACH * 2 + 4, 30)
+    ctx.globalAlpha = 0.75
+    ctx.fillRect(x - 10, top - 7, 20, 7)
+    ctx.globalAlpha = 1
+  }
+  // The red arrow above the open lid, pointing down: only while the generator is open and lit.
+  if (view.arrow[side]) {
+    ctx.fillStyle = ARROW
+    ctx.fillRect(x - 2, top - 46, 4, 8)
+    tri(ctx, ARROW, x - 6, top - 39, x + 6, top - 39, x, top - 32)
+  }
+  // Dark for the round: a wisp of smoke, so it reads as done at a glance.
+  if (!lit) smoke(ctx, x, top, view.frames)
+  // A hit: a warm burst on the generator that was hit, on top of everything it drew. A clang: a
+  // cool white burst on the one that refused the landing. Both unmistakable at a glance.
+  if (view.hitAge >= 0 && view.hitSide === side) burst(ctx, x, top - 2, view.hitAge, 18, TOP_LINE, GLOW)
+  if (view.clangAge >= 0 && view.clangSide === side) burst(ctx, x, top - 2, view.clangAge, 14, '#E8F4FF', BLADE)
+}
+
+/** The six lamps in the floor under the grate; the first `view.lamps` are lit. */
+export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
+  const w = 9
+  const gap = 3
+  const total = OX_LAMPS * w + (OX_LAMPS - 1) * gap
+  const first = OX_MIDDLE_X - Math.floor(total / 2)
+  const y = OX_FLOOR_Y + 1
+  for (let i = 0; i < OX_LAMPS; i++) {
+    const x = first + i * (w + gap)
+    const lit = i < view.lamps
+    // A lamp, not a block: a dark brass housing with a rim and a lens; the unlit lens is a dim amber
+    // glass, the lit one warm yellow with a glow and a white-hot middle.
+    ctx.fillStyle = '#14140F'
+    ctx.fillRect(x - 1, y - 1, w + 2, 8)
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(x, y, w, 6)
+    ctx.fillStyle = BRASS
+    ctx.fillRect(x, y, w, 1)
+    ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
+    ctx.fillRect(x + 1, y + 2, w - 2, 3)
+    if (lit) {
+      ctx.fillStyle = GLOW
+      ctx.globalAlpha = 0.4
+      ctx.fillRect(x - 3, y - 3, w + 6, 13)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = TOP_LINE
+      ctx.fillRect(x + 3, y + 2, 3, 2)
+    }
+  }
+}
+
+/** The dark rim behind the hint's dashes, so they read on the wind and the ox alike. */
+const HINT_RIM = '#0B2530'
+
+/**
+ * The hint's Pip: Pip's own 16 x 16 shape (`PIP_SMALL`), drawn as a dark silhouette with a cyan 2 x 2
+ * dash in every other 2 x 2 block, so it reads as the player — ears, hat, body and feet — and not as
+ * a reticle. `mid` is his middle x, `feet` his feet y (the mask's bottom row).
+ */
+function hintPip(ctx: CanvasRenderingContext2D, mid: number, feet: number, pose: 'jump' | 'idle'): void {
+  const mask = PIP_SMALL[pose][0]
+  const left = Math.round(mid) - 8
+  const top = Math.round(feet) - mask.length
+  ctx.fillStyle = HINT_RIM
+  for (let y = 0; y < mask.length; y++) {
+    for (let x = 0; x < mask[y].length; x++) {
+      if (mask[y][x] !== '.') ctx.fillRect(left + x - 1, top + y - 1, 3, 3)
+    }
+  }
+  ctx.fillStyle = HINT
+  for (let y = 0; y < mask.length; y++) {
+    for (let x = 0; x < mask[y].length; x++) {
+      if (mask[y][x] !== '.' && ((x >> 1) + (y >> 1)) % 2 === 0) ctx.fillRect(left + x, top + y, 1, 1)
+    }
+  }
+}
+
+/**
+ * The hint's Echo: the game's Echo box, 32 x 4, drawn as the game draws its platform — a dark rim, a
+ * bright top line and a cyan body — in the hint colour. Solid, unlike the dashed Pip, so the player
+ * sees which one is the Echo he stands on.
+ */
+function hintEcho(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(x - 1, y - 1, 34, 6)
+  ctx.fillStyle = HINT
+  ctx.fillRect(x, y, 32, 1)
+  ctx.fillStyle = '#E8F8FF'
+  ctx.fillRect(x + 1, y + 1, 30, 1)
+  ctx.fillStyle = HINT
+  ctx.fillRect(x + 1, y + 2, 30, 1)
+  ctx.fillRect(x, y + 3, 32, 1)
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(x, y + 1, 1, 2)
+  ctx.fillRect(x + 31, y + 1, 1, 2)
+}
+
+/** The dashed ride's start place: Pip's middle at the room's spawn on the grate (x 176..188). */
+const HINT_START_MID = 182
+
+/** A small keycap with the Echo key's C, shown beside the dashed Pip at the jump apex. */
+function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(x - 1, y - 1, 13, 13)
+  ctx.fillStyle = HINT
+  ctx.fillRect(x, y, 11, 11)
+  ctx.fillStyle = HINT_RIM
+  // a pixel C, open on the right
+  ctx.fillRect(x + 3, y + 2, 5, 2)
+  ctx.fillRect(x + 2, y + 3, 2, 5)
+  ctx.fillRect(x + 3, y + 7, 5, 2)
+}
+
+/**
+ * The dashed ride shown after 5 s without a hit in round 1, and again every 5 s without a hit: a
+ * dashed Pip (Pip's own shape) jumps at the grate to the jump apex, and there the C mark shows the
+ * cast — held long enough to copy — then an Echo, drawn as the game's 32 x 4 Echo box, appears under
+ * him and he rides it up into the fans' air, is carried by the new wind to the open generator and
+ * leaps onto it. It starts at the lever's swing, so the ride it shows is the ride that works against
+ * this wind: the Echo reaches the top while the old wind still blows, waits out the still time, then
+ * drifts with the new wind to the generator it opens, and the leap lands on it. Drawn in front of the
+ * wind and behind Pip, so nobody takes it for the real Pip or Echo.
+ */
+export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+  const p = view.hint
+  if (p < 0) return
+  const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+  const dir: 1 | -1 = startCycle === OX_BLOW_F - OX_LEVER_F ? -1 : 1
+  const genX = OX_GEN_X[dir === -1 ? 0 : 1]
+  const leapMid = genX - dir * OX_HINT_LEAP_DRIFT
+  const leapP = OX_HINT_WIND_P + Math.abs(leapMid - HINT_START_MID)
+  let feet = OX_FLOOR_Y
+  let mid = HINT_START_MID
+  let echoX = HINT_START_MID - 16
+  let echoTop = OX_HINT_CAST_FEET_Y
+  let echoShown = false
+  let showC = false
+  let pose: 'jump' | 'idle' = 'jump'
+  if (p < OX_HINT_JUMP_F) {
+    // The jump on the grate, held to the top: rises to the jump apex by the cast.
+    const t = p / OX_HINT_JUMP_F
+    feet = OX_FLOOR_Y - (OX_FLOOR_Y - OX_HINT_CAST_FEET_Y) * (1 - (1 - t) * (1 - t))
+  } else if (p < OX_HINT_CAST_P) {
+    // At the jump apex: the C mark shows the cast there, held long enough to copy.
+    feet = OX_HINT_CAST_FEET_Y
+    showC = true
+  } else {
+    echoShown = true
+    if (p < OX_HINT_WIND_P) {
+      // The Echo rises at the room's own lift to the top of the updraft, then waits for the new wind.
+      echoTop = Math.max(OX_RIDE_TOP_Y, OX_HINT_CAST_FEET_Y - (p - OX_HINT_CAST_P) * view.echoRise)
+      feet = echoTop
+      pose = 'idle'
+    } else if (p < leapP) {
+      echoTop = OX_RIDE_TOP_Y
+      echoX = HINT_START_MID - 16 + dir * (p - OX_HINT_WIND_P)
+      mid = echoX + 16
+      feet = echoTop
+      pose = 'idle'
+    } else {
+      const t = p - leapP
+      echoTop = OX_RIDE_TOP_Y
+      echoX = Math.max(16, Math.min(OX_ROOM_W - 16 - 32, HINT_START_MID - 16 + dir * (p - OX_HINT_WIND_P)))
+      // The leap: jump held, then the fall; the Echo's drift carries him on the jump frame.
+      const apex = 26.67
+      const rise = t <= apex ? 5 * t - 0.5 * 0.1875 * t * t : 66.67
+      const fall = t <= apex ? 0 : 0.5 * 0.375 * (t - apex) * (t - apex)
+      feet = Math.min(OX_GEN_TOP_Y, OX_RIDE_TOP_Y - rise + fall)
+      let dx = 0
+      for (let k = 0; k < t && k < 17; k++) dx += Math.max(0, 1 - 0.0625 * k)
+      mid = leapMid + dir * dx
+    }
+  }
+  if (echoShown) hintEcho(ctx, echoX, echoTop)
+  hintPip(ctx, mid, feet, pose)
+  if (showC) cMark(ctx, Math.round(mid) + 10, Math.round(feet) - 30)
+}
+
+/** The two wall fans the lever turns: the Tempest Works wheels of this room (col 0.6 / 22.4, row 5.0). */
+const FAN_HUBS: readonly (readonly [number, number])[] = [
+  [10, 80],
+  [358, 80],
+]
+
+/**
+ * The run-key sign, shown in round 2 above the outer half of each belt: a dark board with a cyan
+ * keycap showing the run key's name (as the hint's C keycap) and a small arrow towards the grate,
+ * the way to walk back against the outward belt. Plain shapes, drawn by the fight like the rest of
+ * the room.
+ */
+function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey: string, arrow: 1 | -1): void {
+  const capW = Math.max(17, textWidth(runKey) + 8)
+  const w = capW + 18
+  const h = 22
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2)
+  ctx.fillStyle = BODY_DARK
+  ctx.fillRect(x, y, w, h)
+  ctx.fillStyle = BODY_LIGHT
+  ctx.fillRect(x, y, w, 1)
+  // the keycap: dark rim, cyan face with a darker side, the name in the game's own 5 x 7 font
+  const kx = x + 3
+  const ky = y + 2
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(kx - 1, ky - 1, capW + 2, 19)
+  ctx.fillStyle = HINT
+  ctx.fillRect(kx, ky, capW, 17)
+  ctx.fillStyle = '#6FB8D0'
+  ctx.fillRect(kx, ky + 14, capW, 3)
+  ctx.fillStyle = HINT_RIM
+  let gx = kx + Math.floor((capW - textWidth(runKey)) / 2)
+  for (const ch of runKey) {
+    const glyph = FONT[ch]
+    if (glyph !== undefined) {
+      for (let gy = 0; gy < GLYPH_H; gy++) {
+        for (let cx = 0; cx < GLYPH_W; cx++) {
+          if (glyph[gy][cx] !== '.') ctx.fillRect(gx + cx, ky + 4 + gy, 1, 1)
+        }
+      }
+    }
+    gx += GLYPH_W + GLYPH_GAP
+  }
+  // an arrow towards the grate: the way back against the belt
+  const ax = x + capW + 6
+  const shaftX = arrow === 1 ? ax : ax + 4
+  const tipX = arrow === 1 ? ax + 9 : ax + 1
+  const baseX = arrow === 1 ? ax + 4 : ax + 6
+  ctx.fillStyle = KNOB
+  ctx.fillRect(shaftX, y + 10, 5, 2)
+  tri(ctx, KNOB, baseX, y + 6, baseX, y + 16, tipX, y + 11)
+}
+
+/**
+ * The ox, his horns, the generators, the lever and the lamps, behind the play. `pipX`/`pipY` are Pip's
+ * middle: his eyes follow. `reducedMotion` holds the hat jump still. `runKey` is the run key's name,
+ * shown on the round 2 sign near the belts.
+ */
+export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number, pipY: number, reducedMotion = false, runKey = 'SHIFT'): void {
+  // --- body: the blue oilskin, filling the middle of the room behind the play
+  ctx.fillStyle = BODY_DARK
+  ctx.fillRect(96, 140, 192, 68)
+  ctx.fillStyle = BODY
+  ctx.fillRect(100, 132, 184, 76)
+  ctx.fillStyle = BODY_LIGHT
+  ctx.fillRect(112, 136, 20, 72)
+  ctx.fillRect(252, 136, 20, 72)
+  // a quiet collar at his throat: a flat dark band, not orange, not lit and not pointing down, so
+  // nobody takes it for a nozzle or a target — the two generators up on the horns are the targets
+  ctx.fillStyle = BODY_DARK
+  ctx.fillRect(168, 132, 48, 5)
+
+  // --- horns: from the head's sides out to the generator tips
+  tri(ctx, HORN, 164, 116, OX_GEN_X[0], OX_GEN_TOP_Y + 8, OX_GEN_X[0], OX_GEN_TOP_Y + 20)
+  tri(ctx, HORN, 220, 116, OX_GEN_X[1], OX_GEN_TOP_Y + 8, OX_GEN_X[1], OX_GEN_TOP_Y + 20)
+  ctx.fillStyle = HORN_DARK
+  ctx.fillRect(OX_GEN_X[0], OX_GEN_TOP_Y + 16, 12, 4)
+  ctx.fillRect(OX_GEN_X[1] - 12, OX_GEN_TOP_Y + 16, 12, 4)
+  // the band of the horn near the head
+  ctx.fillStyle = HORN_DARK
+  ctx.fillRect(132, 100, 6, 20)
+  ctx.fillRect(246, 100, 6, 20)
+
+  // --- head: dim, so Pip and the Echo read in front of it. In round 3 his head and eyes follow the
+  // Echo from the cast on (the rule's own state, `view.following`); in rounds 1 and 2 they follow
+  // Pip. While he looks at the Echo up in the fan wind he leans in towards it (`view.lean`).
+  const followX = view.following ? view.echoX : pipX
+  const followY = view.following ? view.echoY : pipY
+  const hx = (view.following ? Math.max(-4, Math.min(4, Math.round((view.echoX - OX_MIDDLE_X) / 14))) : 0) + Math.round(view.lean * 4)
+  const hy = view.looking ? -1 : 0
+  ctx.fillStyle = FACE
+  ctx.fillRect(164 + hx, 84 + hy, 56, 64)
+  ctx.fillStyle = FACE_LIGHT
+  ctx.fillRect(166 + hx, 86 + hy, 52, 6)
+  // ears
+  ctx.fillStyle = FACE
+  ctx.fillRect(152 + hx, 104 + hy, 12, 10)
+  ctx.fillRect(220 + hx, 104 + hy, 12, 10)
+  // the hat, jumping on a hit; on the hit he squeezes his eyes shut and opens his mouth (the yelp)
+  const yelping = view.hitAge >= 0
+  const jump = yelping && !reducedMotion ? Math.round(14 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
+  ctx.fillStyle = HAT
+  ctx.fillRect(168 + hx, 62 + hy - jump, 48, 18)
+  ctx.fillStyle = HAT_DARK
+  ctx.fillRect(168 + hx, 76 + hy - jump, 48, 4)
+  ctx.fillRect(158 + hx, 78 + hy - jump, 68, 6)
+
+  // --- eyes follow the Echo in round 3 and Pip in the other rounds (shut in a yelp on a hit)
+  const eyes: readonly (readonly [number, number])[] = [[178, 100], [206, 100]]
+  for (const [ex0, ey0] of eyes) {
+    const ex = ex0 + hx
+    const ey = ey0 + hy
+    if (yelping) {
+      ctx.fillStyle = EYE
+      ctx.fillRect(ex, ey + 3, 10, 5)
+      ctx.fillStyle = PUPIL
+      ctx.fillRect(ex + 1, ey + 5, 8, 2)
+      continue
+    }
+    ctx.fillStyle = EYE
+    ctx.fillRect(ex, ey, 10, 11)
+    const dx = Math.max(-1, Math.min(1, (followX - (ex + 5)) / 48))
+    const dy = Math.max(-1, Math.min(1, (followY - (ey + 5)) / 60))
+    const px = Math.round(ex + 3 + dx * 3)
+    const py = Math.round(ey + 3 + dy * 3)
+    ctx.fillStyle = PUPIL
+    ctx.fillRect(px, py, 4, 4)
+  }
+  // snout, low and dim; the mouth opens on a hit
+  ctx.fillStyle = SNOUT
+  ctx.fillRect(176 + hx, 124 + hy, 32, 20)
+  ctx.fillStyle = FACE
+  ctx.fillRect(182 + hx, 130 + hy, 4, 4)
+  ctx.fillRect(198 + hx, 130 + hy, 4, 4)
+  if (yelping) {
+    ctx.fillStyle = '#1B1720'
+    ctx.fillRect(184 + hx, 137 + hy, 16, 7)
+    ctx.fillStyle = HAT_DARK
+    ctx.fillRect(188 + hx, 142 + hy, 8, 2)
+  } else {
+    ctx.fillRect(180 + hx, 140 + hy, 24, 3)
+  }
+
+  // --- the lever: a rod from his hand, its knob swinging across 60 f before the wind stops
+  const pivotX = 250
+  const pivotY = 198
+  const reach = 42
+  const angle = view.lever * 0.85
+  const knobX = Math.round(pivotX + Math.sin(angle) * reach)
+  const knobY = Math.round(pivotY - Math.cos(angle) * reach)
+  // --- the lever's rods: from the knob out to the hub of each wall fan, so the wind follows the lever
+  for (const [fx, fy] of FAN_HUBS) {
+    const len = Math.hypot(fx - knobX, fy - knobY)
+    const steps = Math.max(1, Math.round(len / 3))
+    ctx.fillStyle = LEVER_DARK
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 2, Math.round(knobY + (fy - knobY) * t) - 2, 4, 4)
+    }
+    ctx.fillStyle = LEVER
+    for (let i = 0; i <= steps; i += 2) {
+      const t = i / steps
+      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 1, Math.round(knobY + (fy - knobY) * t) - 1, 2, 2)
+    }
+    // the fan's hub, the same orange as the knob: the lever and the fans are one machine
+    ctx.fillStyle = HINT_RIM
+    ctx.fillRect(fx - 4, fy - 4, 8, 8)
+    ctx.fillStyle = KNOB
+    ctx.fillRect(fx - 3, fy - 3, 6, 6)
+    ctx.fillStyle = '#FFB050'
+    ctx.fillRect(fx - 2, fy - 2, 2, 2)
+  }
+  ctx.fillStyle = LEVER_DARK
+  ctx.fillRect(pivotX - 5, pivotY - 5, 10, 10)
+  // the rod, stepped in 4 px pieces
+  ctx.fillStyle = LEVER
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10
+    ctx.fillRect(Math.round(pivotX + (knobX - pivotX) * t) - 2, Math.round(pivotY + (knobY - pivotY) * t) - 2, 4, 4)
+  }
+  ctx.fillStyle = KNOB
+  ctx.fillRect(knobX - 6, knobY - 6, 12, 12)
+  ctx.fillStyle = '#FFB050'
+  ctx.fillRect(knobX - 4, knobY - 4, 4, 4)
+
+  // --- round 3's pull pose, only when he hauls the lever as his answer: both hands on the lever
+  // (gripping either side of the knob) and a short puff of steam on both sides of his snout, both
+  // from `view.pull`
+  if (view.pull >= 0) {
+    ctx.fillStyle = HAND
+    ctx.fillRect(knobX - 22, knobY - 6, 16, 12)
+    ctx.fillRect(knobX + 6, knobY - 6, 16, 12)
+    ctx.fillStyle = FACE_LIGHT
+    ctx.fillRect(knobX - 20, knobY - 4, 12, 4)
+    ctx.fillRect(knobX + 8, knobY - 4, 12, 4)
+    // the steam puff: three pale puffs on each side of the snout, rising and fading
+    ctx.fillStyle = STEAM
+    for (let i = 0; i < 3; i++) {
+      const a = view.pull - i * 3
+      if (a < 0 || a > 20) continue
+      ctx.globalAlpha = 0.9 * (1 - a / 21)
+      const rise = Math.floor(a / 2)
+      ctx.fillRect(166 + hx - i * 2 - Math.floor(a / 5), 128 + hy - rise, 8, 6)
+      ctx.fillRect(210 + hx + i * 2 + Math.floor(a / 5), 128 + hy - rise, 8, 6)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  // --- the two generators on the horn tips, in front of the horns
+  drawGenerator(ctx, view, 0)
+  drawGenerator(ctx, view, 1)
+
+  // --- round 2's run-key sign: above each belt's outer half, seen before a player is carried to the blades
+  if (view.round === 2 && !view.defeated) {
+    const signW = Math.max(17, textWidth(runKey) + 8) + 18
+    runKeySign(ctx, 20, 158, runKey, 1)
+    runKeySign(ctx, OX_ROOM_W - 20 - signW, 158, runKey, -1)
+  }
+
+  // --- round 2's blades at the belt ends: out 45 f (teeth up), warning 45 f (an amber strip on the floor)
+  if (view.blade !== null && view.blade !== 'in') {
+    const top = OX_FLOOR_Y - OX_BLADE_H
+    for (let i = 0; i < OX_BLADE_BOXES.length; i++) {
+      const [a, b] = OX_BLADE_BOXES[i]
+      if (view.blade === 'warning') {
+        ctx.fillStyle = WARN
+        ctx.fillRect(a + 2, OX_FLOOR_Y - 3, b - a - 4, 3)
+        for (let x = a + 4; x < b - 4; x += 6) ctx.fillRect(x, OX_FLOOR_Y - 6, 2, 3)
+        continue
+      }
+      // The blade: a toothed bar standing 14 px over the floor, its teeth pointing up.
+      ctx.fillStyle = BLADE_DARK
+      ctx.fillRect(a, OX_FLOOR_Y - 6, b - a, 6)
+      ctx.fillStyle = BLADE
+      ctx.fillRect(a + 1, OX_FLOOR_Y - 9, b - a - 2, 4)
+      for (let x = a + 2; x < b - 4; x += 8) {
+        tri(ctx, BLADE, x, OX_FLOOR_Y - 8, x + 4, top, x + 8, OX_FLOOR_Y - 8)
+      }
+      ctx.fillStyle = BLADE_DARK
+      ctx.fillRect(Math.floor((a + b) / 2) - 3, OX_FLOOR_Y - 8, 6, 6)
+    }
+  }
+}
