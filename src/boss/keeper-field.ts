@@ -94,6 +94,7 @@ import {
   type KeeperState,
 } from './keeper.ts'
 import { put, type MutableSprite } from './fists-sprites.ts'
+import { keeperEntranceDone, keeperEntranceWallStep } from './keeper-entrance.ts'
 
 /** The dome's drawn size: as wide as its landing band, 16 px tall from its top. */
 export const KEEPER_DOME_W = KEEPER_DOME_HALF_W * 2
@@ -370,9 +371,14 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   const look: { -readonly [K in keyof KeeperLook]: KeeperLook[K] } = {
     phase: state.phase, t: 0, round: 1, hits: 0, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
     over: false, impatient: false, pipX: 0, dome: 'lit', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
+    entrance: -1,
   }
   // Whether Pip is out of a cage that closed on him: then the blow will leave the hammer stuck.
   let escaped = false
+  // Frames into his entrance; -1 once it is over. A fresh field opens with it, a copied fight is under way.
+  let entranceFrame = copy === null ? 0 : -1
+  // Round 2's second hit has just started round 3: the live Echoes end (sim's `endsEchoes`).
+  let endedEchoes = false
   const noted = { phase: state.phase as string, phaseAt: state.frames, hits: state.hitsLanded, hitAt: -1, knocks: state.knocks, knockAt: -1, bumps: 0, bumpAt: -1 }
 
   /** Note what has begun since the last step: only the drawing asks. */
@@ -415,6 +421,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     look.impatient = keeperImpatient(state)
     look.pipX = state.pipX
     look.ending = state.phase === 'done' ? Math.max(0, state.endingFrame) : -1
+    look.entrance = entranceFrame >= 0 ? entranceFrame : -1
     look.dome = look.ending >= 0 ? 'cracked' : keeperDomeLit(state) ? 'lit' : state.round === 3 ? 'shut' : 'dark'
     look.lamps = state.round === 3 && look.ending < 0 ? keeperShutterLamps(state) : -1
     look.wall = state.wallOn && state.round !== 2
@@ -463,6 +470,26 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     cageR.box.w = solid ? KEEPER_WALL_W : 0
     cageR.box.h = solid ? state.cageH : 0
     cageR.grew = solid ? state.cageGrewR : 0
+  }
+
+  /**
+   * What the entrance draws: him, rising out of the floor at his home place, and his crystal wall growing in
+   * front of him with the wall's own rise (the cage walls' steps, 60 to 75), the wall itself once it stands.
+   * Nothing of the fight's marks, lamps or target ring yet.
+   */
+  function writeEntrance(): readonly BossSprite[] {
+    let n = 0
+    n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, 0, state.dir < 0)
+    const step = keeperEntranceWallStep(entranceFrame)
+    if (step >= KEEPER_CAGE_RISE_F) {
+      n = put(pool, n, 'keeper-wall', state.wallX, KEEPER_WALL_TOP_Y, KEEPER_WALL_W, KEEPER_WALL_H)
+    } else if (step > 0) {
+      const h = keeperCageHeight(step)
+      n = put(pool, n, `keeper-cage-wall-${step}`, state.wallX, KEEPER_FLOOR_Y - h, KEEPER_WALL_W, h)
+    }
+    for (let i = 0; i < n; i += 1) visible[i] = pool[i]
+    visible.length = n
+    return visible as readonly BossSprite[]
   }
 
   function writeSprites(): readonly BossSprite[] {
@@ -678,7 +705,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     const phase = state.phase
     // Note what has begun since the last step first, so the draw list sees a hit on the frame it lands.
     note()
-    const sprites = writeSprites()
+    const sprites = entranceFrame >= 0 ? writeEntrance() : writeSprites()
     const windup =
       phase === 'push-announce' ||
       keeperStrikeAnnounce(state) ||
@@ -716,6 +743,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       clockAnnounces: state.clockAnnounces,
       wallStops: state.wallStops,
       shutterCloses: state.shutterCloses,
+      entrance: entranceFrame >= 0,
+      entranceFrame: entranceFrame >= 0 ? entranceFrame : 0,
+      ribbon: entranceFrame >= 0 ? 'keeper-ribbon' : undefined,
       endingFrame: state.endingFrame,
       endingKind: 'keeper',
       keeperLook: lookNow(sprites.some((s) => s.name === 'keeper-hammer')),
@@ -753,6 +783,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       )
     },
     stepWall(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): void {
+      // Whoever steps the fight without a shell that holds it (a test, a tool) plays without the entrance.
+      entranceFrame = -1
       const prevX = state.wallX
       const live = echoes ?? []
       stepKeeper(state, px, py, pw, ph, live)
@@ -764,6 +796,15 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       // The fight advances in the wall phase; nothing is left for the end of the step.
+    },
+    entranceStep(skip: boolean): void {
+      if (entranceFrame < 0) return
+      if (skip) {
+        entranceFrame = -1
+        return
+      }
+      entranceFrame += 1
+      if (keeperEntranceDone(entranceFrame)) entranceFrame = -1
     },
     echoKey(warpReady: boolean, chargeReady: boolean): void {
       state.warpRefused = !warpReady
@@ -781,6 +822,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       return keeperHitsPlayer(state, px, py, pw, ph)
     },
     respawn(): void {
+      endedEchoes = false
+      // After a death the fight starts at once: no entrance.
+      entranceFrame = -1
       respawnKeeper(state)
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
@@ -788,7 +832,16 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       syncCage()
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
-      return keeperStrike(state, px, py, pw, ph, falling, prevFeetY)
+      const roundBefore = state.round
+      const hit = keeperStrike(state, px, py, pw, ph, falling, prevFeetY)
+      // Round 2's second hit starts round 3: every live Echo ends, so no ghost from round 2 lives into it.
+      if (hit && roundBefore === 2 && state.round === 3) endedEchoes = true
+      return hit
+    },
+    endsEchoes(): boolean {
+      if (!endedEchoes) return false
+      endedEchoes = false
+      return true
     },
     strikeBump() {
       return keeperStrikeThrow(state)
@@ -800,6 +853,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       return keeperBump(state, px, py, pw, ph, falling, prevFeetY)
     },
     setPhase(index: number): void {
+      endedEchoes = false
+      // A `?phase=` link starts the fight at once: no entrance.
+      entranceFrame = -1
       if (index <= 0) resetKeeperState(state)
       else if (index === 1) startKeeperRound2(state)
       else if (index === 2) startKeeperRound3(state)
