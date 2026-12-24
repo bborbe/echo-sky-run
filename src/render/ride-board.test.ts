@@ -3,6 +3,7 @@ import { BRINK, FLAG, LEVEL_4_2_ROWS, LEVEL_META, STREAM } from '../levels/level
 import { SUPER_H, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { TEMPEST_TERRAIN } from './art/palette.ts'
+import { fanDirection } from '../game/forces.ts'
 import { RIDE_F, drawRideOverBoard, rideBoardBox, ridePicture } from './ride-board.ts'
 import { AIR_INK } from './tempest-draw.ts'
 import type { BoardPaint } from './world.ts'
@@ -23,7 +24,10 @@ describe('the board before the pit of 4-2', () => {
   })
 
   it('tells it in order: the jump, the key and the ghost, the arrow turns, the ride, the jump onto the ledge', () => {
-    const all = Array.from({ length: RIDE_F }, (_, t) => ridePicture(t))
+    // In the showing's own time: it begins 120 frames into the fan's cycle, as the fan starts to blow left.
+    const SHOWING = 120
+    const at = (t: number): ReturnType<typeof ridePicture> => ridePicture((t - SHOWING + RIDE_F) % RIDE_F)
+    const all = Array.from({ length: RIDE_F }, (_, t) => at(t))
     const first = (is: (p: ReturnType<typeof ridePicture>) => boolean): number => all.findIndex(is)
     const steps = [first((p) => p.inAir), first((p) => p.pressed), first((p) => p.ghost !== null), first((p) => p.right), first((p) => p.ghost !== null && p.ghost > 38), first((p) => p.pip[0] === 90)]
     expect(steps).toEqual([...steps].sort((a, b) => a - b))
@@ -45,10 +49,13 @@ describe('the board before the pit of 4-2', () => {
       drawRideOverBoard(ctx, 0, 200, { leap: img, ride: img, ghost: img, platform: img, glyph: () => img }, 'C', frame, paint)
       return used
     }
-    expect([ridePicture(0).right, ridePicture(100).right]).toEqual([false, true])
-    expect(inks(100)).toEqual(inks(0))
-    expect(inks(100).has(AIR_INK)).toBe(true)
-    expect(inks(100).has(TEMPEST_TERRAIN.hazard)).toBe(false)
+    // The arrow points his way while the fan blows right (frames 0 to 89 of its 240), the other way while it blows left.
+    expect([ridePicture(0).right, ridePicture(150).right]).toEqual([true, false])
+    expect(inks(0)).toEqual(inks(150))
+    expect(inks(0).has(AIR_INK)).toBe(true)
+    expect(inks(0).has(TEMPEST_TERRAIN.hazard)).toBe(false)
+    // While the fan stands still (frames 90 to 119), the board draws no arrow at all.
+    expect(inks(100).has(AIR_INK)).toBe(false)
   })
 
   it('stands still with reduced motion, on the ride itself', () => {
@@ -56,5 +63,17 @@ describe('the board before the pit of 4-2', () => {
     expect(still).toMatchObject({ pressed: false, right: true, inAir: false })
     expect(still.ghost).toBeGreaterThan(40)
     expect(still.pip[0]).toBe(still.ghost)
+  })
+
+  it('turns in step with the fan: one showing is the fan’s own 240-frame cycle', () => {
+    expect(RIDE_F).toBe(240)
+    // The arrow's way is the fan's, on every frame of the cycle.
+    for (let f = 0; f < 240; f++) expect(ridePicture(f).right, `frame ${f}`).toBe(fanDirection(f, 1) === 1)
+    // And the ghost is only carried while it blows his way.
+    for (let f = 0; f < 240; f++) {
+      const a = ridePicture(f)
+      const b = ridePicture((f + 1) % 240)
+      if (b.ghost !== null && a.ghost !== null && b.ghost !== a.ghost) expect(b.right, `frame ${f + 1}`).toBe(true)
+    }
   })
 })

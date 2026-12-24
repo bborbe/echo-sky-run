@@ -2215,7 +2215,7 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map, viewW, camX)
     this.crown?.drawPits(ctx, state.map, viewW, camX)
     this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, px, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()

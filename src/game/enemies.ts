@@ -169,6 +169,15 @@ export interface Enemy {
    * so a wind-up built while it hovered never carries into the pause or the way home.
    */
   windup: number
+  /**
+   * A shell Pip has just kicked or thrown has not yet been clear of him sideways: it starts over him,
+   * so it cannot hurt him until its x range has once left his, whatever the height. A gap above his
+   * head is not clearance — falling Pip outruns the shell and it drops back into him. Cleared on the
+   * first frame the two x ranges do not overlap; from then on it hurts exactly as any other sliding
+   * shell. Optional so a hand-built fixture of another kind need not carry it; `createEnemy` always
+   * sets it.
+   */
+  ownThrow?: boolean
   /** The Gust-Wing's path centre, the Glow-Bat's home top edge and the Hook-Gull's hover height; every other enemy ignores it. */
   baseY: number
   /** The Glow-Bat's home left edge; every other enemy ignores it. */
@@ -355,6 +364,7 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     hp: kind === 'chaser-bot' ? CHASER_HP : 1,
     age: 0,
     windup: 0,
+    ownThrow: false,
     baseY: y,
     snap: 0,
     snapDir: dir,
@@ -886,6 +896,9 @@ function toShell(e: Enemy): void {
   e.h = SHELL_H
   e.mode = 'shell'
   e.vx = 0
+  // Any wind-up built while it walked is dropped with the walk, so the shell starts with an empty timer.
+  e.windup = 0
+  e.ownThrow = false
 }
 
 /** A shell is a projectile; a Chaser-Bot's plating shrugs it off (it is weak only to stomps and fire). */
@@ -1247,6 +1260,18 @@ export function stepEnemies(
     // touchShell. Only a sliding shell hurts on contact.
     if (e.mode === 'shell') continue
 
+    // A shell Pip has just kicked or thrown cannot hurt him until it has once been clear of him
+    // sideways: it starts over him and would otherwise fill its wind-up while still on him. A gap
+    // above his head is not clearance — a falling Pip outruns the shell and it drops back into him —
+    // so only its x range leaving his drops the flag, and from then on it hurts exactly as any other
+    // shell.
+    if (
+      e.mode === 'sliding' &&
+      e.ownThrow === true &&
+      (player.x + player.w <= e.x + EPS || player.x >= e.x + e.w - EPS)
+    )
+      e.ownThrow = false
+
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
     // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
     // direction, a landing on its back included (see `stomps`).
@@ -1276,7 +1301,7 @@ export function stepEnemies(
     } else {
       e.windup = 0
     }
-    if (e.windup >= WINDUP_F && overlaps(player, enemyBox(e))) hit = true
+    if (e.windup >= WINDUP_F && overlaps(player, enemyBox(e)) && !(e.mode === 'sliding' && e.ownThrow === true)) hit = true
     // The Crate-Crab's snap: the live claw box for the snap frames only. A rider who left the Echo
     // for another platform is outside it, which is how the wind-up is dodged.
     if (e.kind === 'crate-crab' && (e.snap ?? 0) > CRATE_CRAB_WINDUP_F && overlaps(player, crabSnapBox(e))) hit = true
@@ -1308,6 +1333,7 @@ export function touchShell(field: EnemyField, player: Box, facing: -1 | 1, carry
     } else {
       e.mode = 'sliding'
       e.vx = facing * SHELL_SPEED
+      e.ownThrow = true
     }
     return true
   }
@@ -1320,5 +1346,6 @@ export function dropShell(field: EnemyField, facing: -1 | 1): void {
   if (e === null) return
   e.mode = 'sliding'
   e.vx = facing * SHELL_SPEED
+  e.ownThrow = true
   field.carried = null
 }

@@ -67,6 +67,9 @@ export const FONT: Readonly<Record<string, Mask>> = {
   // four-point star rather than a diamond, so it cannot be read as a fourth Relic-Coin slot.
   '✦': ['..#..', '#####', '.###.', '#####', '..#..', '.....', '.....'],
   '✧': ['..#..', '#.#.#', '.###.', '#.#.#', '..#..', '.....', '.....'],
+  // The tile view's scroll signs: more rows above, more rows below.
+  '▲': ['.....', '..#..', '.###.', '#####', '.....', '.....', '.....'],
+  '▼': ['.....', '.....', '.....', '#####', '.###.', '..#..', '.....'],
   // The map's time unit (`42.3 s`). The font is otherwise uppercase; the suffix is the one lowercase.
   s: ['.....', '.....', '.####', '#....', '.###.', '....#', '####.'],
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
