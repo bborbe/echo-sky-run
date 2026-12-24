@@ -227,6 +227,11 @@ describe('the level catalogue', () => {
     expect(clearOutcome('4-4', withoutBoss)).toBe('results')
   })
 
+  it('gives World 5 no end while 5-2 to 5-4 are not built: 5-1 ends on its results', () => {
+    expect(isLastLevelOfWorld('5-1')).toBe(false)
+    expect(clearOutcome('5-1')).toBe('results')
+  })
+
   it('makes 3-4 the end of World 3 now its whole path is built, and every World 3 clear still shows results, not the ending', () => {
     // Clearing 3-1 to 3-4 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
     expect(isLastLevelOfWorld('3-1')).toBe(false)
@@ -263,16 +268,15 @@ describe('the test-only tile rows', () => {
   it('leaves the shipped list untouched when no extra rows are asked for', () => {
     expect(testTileGroups(0)).toEqual([])
     expect(testTileGroups(-1)).toEqual([])
-    expect(tileGroups().some((group) => group.set === 'WORLD 5' || group.set === 'BONUS WORLD')).toBe(false)
+    expect(tileGroups().some((group) => group.set === 'BONUS WORLD')).toBe(false)
   })
 
-  it('adds the not-yet-shipped rows for the scrolling check, each startable', () => {
-    const extra = testTileGroups(2)
-    expect(extra.map((group) => group.set)).toEqual(['WORLD 5', 'BONUS WORLD'])
+  it('adds the not-yet-shipped row for the scrolling check, startable', () => {
+    const extra = testTileGroups(1)
+    expect(extra.map((group) => group.set)).toEqual(['BONUS WORLD'])
     expect(extra.flatMap((group) => group.items).every((item) => item.level === '1-1' && item.locked !== true)).toBe(true)
-    expect(testTileGroups(1).map((group) => group.set)).toEqual(['WORLD 5'])
-    // Only two rows exist to add; asking for more does not invent a third.
-    expect(testTileGroups(5).length).toBe(2)
+    // Only one row exists to add; asking for more does not invent a second.
+    expect(testTileGroups(5).length).toBe(1)
   })
 })
 

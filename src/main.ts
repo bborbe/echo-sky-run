@@ -16,6 +16,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
+import { keeperEndingCue, keeperEndingInput } from './boss/keeper-field.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { FERRY_DECK_Y } from './boss/ferry.ts'
 import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
@@ -26,7 +27,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -44,8 +45,9 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
+import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -826,8 +828,26 @@ function advance(input: SimInput): void {
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
+    // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
+    warpFx.rope.on = false
+    warpFx.ageTrip()
+    if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
+    const pip = sim.player
+    prevX = pip.x
+    prevY = pip.y
+    if (fall.endingKind === 'keeper') {
+      // The Keeper's end in plain shapes: Pip comes down from the winning jump and stands; the boss
+      // draws the whole scene and its few sounds are the game's existing ones.
+      const cue = keeperEndingCue(fallFrame)
+      if (cue !== null) audio.play(cue)
+      // The player keeps control of Pip through the end scene; an idle player's Pip steps clear of the mole.
+      stepPlayer(pip, keeperEndingInput(fallFrame, input), map)
+      animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: 0, climbing: false, cheering: false })
+      juice.tick()
+      return
+    }
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
       if (fall.cue) audio.play(fall.cue)
@@ -840,9 +860,6 @@ function advance(input: SimInput): void {
     if (cue !== null) audio.play(cue)
     if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
     // The run is over, but Pip still comes down from the winning jump, and he has something to cheer about.
-    const pip = sim.player
-    prevX = pip.x
-    prevY = pip.y
     fistsWinner(fallFrame, bossX, pip.x + PLAYER_W / 2, pip.vx, pip.grounded, settings.reducedMotion, fistsPip)
     stepPlayer(pip, fistsPip.input, map)
     animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: fistsPip.look, climbing: false, cheering: fistsPip.cheers })
@@ -884,22 +901,31 @@ function advance(input: SimInput): void {
   const refusal = input.echoPressed && !roped
     ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround)
     : null
+  const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
   // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the
   // wall sign rule: the sign stands where the Echo would be left after a jump, on the wall in the way.
   const echoWallBox = refusal === 'wall' && wallSignOnGround && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) } : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) }
+    : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   let taken = false
+  let tookFromHome = false
   let cameHome = -1
   if (roomBefore === sim.echoRoom) {
     for (let i = 0; i < sim.lampGhosts.length; i++) {
       // A lamp taken back from a dark one (out -> carried) plays the same take sound as home -> carried.
-      if (lampsBefore[i] !== 'carried' && sim.lampGhosts[i] === 'carried') taken = true
+      if (lampsBefore[i] !== 'carried' && sim.lampGhosts[i] === 'carried') {
+        taken = true
+        if (lampsBefore[i] === 'home') tookFromHome = true
+      }
       if (cameHome < 0 && ghostCameHome(lampsBefore[i]!, sim.lampGhosts[i]!, roomBefore, sim.echoRoom)) cameHome = i
     }
   }
   if (taken) audio.play('lamp-take')
+  // The ghost just taken out of a lamp, on its way to Pip (from home only; a dark lamp taken back has none).
+  if (tookFromHome) lampTake = { room: lampNearest(sim.player.x), frames: 0 }
+  else if (lampTake !== null && (++lampTake.frames >= TAKE_F || !sim.lampGhosts.includes('carried'))) lampTake = null
   if (cameHome >= 0) {
     audio.play('lamp-home')
     const lamp = roomLamps(sim.rules.echoRooms, sim.echoRoom)[cameHome]
@@ -992,6 +1018,7 @@ function advance(input: SimInput): void {
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
+    ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     wallSignOnGround,
@@ -1053,6 +1080,19 @@ let prevY = sim.player.y
 /** Each lamp's ghost state before the step, refilled in place, to see which one was taken or came home. */
 const lampsBefore: ('home' | 'carried' | 'out')[] = []
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
+/** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
+let lampTake: { room: number; frames: number } | null = null
+/** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
+function lampNearest(x: number): number {
+  let nearest = 0
+  let best = Number.POSITIVE_INFINITY
+  sim.rules.echoRooms?.forEach(({ lamp }, room) => {
+    if (lamp === undefined) return
+    const away = Math.abs(lampBox(lamp).x - x)
+    if (away < best) [nearest, best] = [room, away]
+  })
+  return nearest
+}
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
@@ -1099,6 +1139,7 @@ function resetGame(): void {
   prevX = sim.player.x
   prevY = sim.player.y
   lampFly = null
+  lampTake = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -1505,7 +1546,8 @@ window.addEventListener('keydown', (event) => {
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
-      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone,
+      // The Keeper's end is not skipped by a key press: keys keep controlling Pip, so the scene plays out.
+      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone && sim.boss?.status().endingKind !== 'keeper',
     },
     event.code,
     {
@@ -1867,6 +1909,8 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -1892,7 +1936,10 @@ function frame(now: number): void {
       lampFly === null
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
+    lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
     timedDoors: sim.timedDoors,
+    keeperClock: bossStatus?.keeperClock,
+    keeperLook: bossStatus?.keeperLook,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
@@ -1946,8 +1993,9 @@ function frame(now: number): void {
     viewShare: bossStatus?.viewShare,
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
-    keepRight: bossStatus?.viewRight ?? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepRight: bossStatus?.viewRight ?? lookKeep,
     keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { BEETLE_BOX, BEETLE_H, BEETLE_SHAKE_F, BEETLE_W, GUARD_INKS, CHASER_BOX, CHASER_H, CHASER_HAND, CHASER_TURN_F, CHASER_W, ROLLER_STEPS, beetleFolded, beetleShaking, beetleSpiked, chaserMask, type ChaserPose } from './crown-guards.ts'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { BEETLE_BOX, BEETLE_H, BEETLE_LEGS, BEETLE_SHAKE_F, BEETLE_W, GUARD_INKS, CHASER_BOX, CHASER_H, CHASER_HAND, CHASER_TURN_F, CHASER_W, ROLLER_STEPS, beetleFolded, beetleShaking, beetleSpiked, chaserMask, type ChaserPose } from './crown-guards.ts'
+import { CrownGuards } from '../crown-guards.ts'
 import { rollingAt } from '../crown-shown.ts'
+import { installPixelCanvas } from '../pixel-canvas.ts'
 import { opaqueBounds, pixelDiff, type Mask } from './mask.ts'
 import { INK } from './palette.ts'
 
@@ -49,6 +51,28 @@ describe('the Royal Beetle', () => {
     // Its points are white and one px wide.
     const top = spiked[0].findIndex((row) => row.includes('T'))
     expect(spiked[0][top].replace(/[.o]/g, '')).toBe('T')
+  })
+})
+
+describe('a Royal Beetle straining up at a switch', () => {
+  beforeAll(installPixelCanvas)
+
+  it('lifts its shell whole and stretches only its legs, which stay on the floor', () => {
+    const drawn = (stretch: number): number[][] => {
+      const seen: number[][] = []
+      const ctx = { drawImage: (_: unknown, ...at: number[]) => void seen.push(at) } as unknown as CanvasRenderingContext2D
+      new CrownGuards().drawBeetle(ctx, 100, 200, 'walk', 0, false, 0, stretch)
+      return seen
+    }
+    expect(drawn(0)).toEqual([[100 - BEETLE_W / 2, 200 - BEETLE_H]])
+    const [shell, legs] = drawn(5)
+    expect(shell[3]).toBe(shell[7])
+    expect(shell[5]).toBe(200 - BEETLE_H - 5)
+    expect([legs[3], legs[7]]).toEqual([BEETLE_LEGS, BEETLE_LEGS + 5])
+    expect(legs[5]).toBe(shell[5] + shell[7])
+    expect(legs[5] + legs[7]).toBe(200)
+    // The rows that stretch are legs and gaps, not shell.
+    for (const step of [0, 1] as const) for (const row of beetleFolded(step).slice(-BEETLE_LEGS)) expect(row).toMatch(/^[.ol]+$/)
   })
 })
 
