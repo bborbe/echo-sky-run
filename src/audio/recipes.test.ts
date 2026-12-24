@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARON_EVENTS, CATHEDRAL_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FERRY_EVENTS, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LATER_RECIPES, RECIPE_IDS, RECIPES, REFLECTION_EVENTS, SEED_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS } from './recipes.ts'
+import { BARON_EVENTS, CATHEDRAL_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FERRY_EVENTS, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LAMP_EVENTS, LATER_RECIPES, RECIPE_IDS, RECIPES, REFLECTION_EVENTS, SEED_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS, WORLD5_EVENTS } from './recipes.ts'
 import { distinct, fingerprint, peak, renderSound, rms } from './synth.ts'
 import { EFFECT_SAMPLE_RATE } from './bank.ts'
 
@@ -7,7 +7,7 @@ const rendered = new Map(RECIPE_IDS.map((id) => [id, renderSound(RECIPES[id], EF
 const prints = new Map(RECIPE_IDS.map((id) => [id, fingerprint(rendered.get(id)!, EFFECT_SAMPLE_RATE)]))
 
 describe('effect recipes, measured from their rendered samples', () => {
-  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the eighteen FISTS sounds, the eleven of the Ferrier, the two of world 3, the two of a glow seed, the five of World 3’s clocks, the six of the cathedral, the four harbour sounds, the sound of a guarded way and spin, coin and switch', () => {
+  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the eighteen FISTS sounds, the eleven of the Ferrier, the two of world 3, the two of a glow seed, the five of World 3’s clocks, the seven of the mirror slime, the six of the cathedral, the four harbour sounds, the sound of a guarded way, the Royal Beetle spikes, the two lamp sounds and spin, coin and switch', () => {
     expect(GAME_EVENTS).toHaveLength(17)
     expect(WORLD1_EVENTS).toHaveLength(9)
     expect(BARON_EVENTS).toHaveLength(3)
@@ -20,8 +20,10 @@ describe('effect recipes, measured from their rendered samples', () => {
     expect(CATHEDRAL_EVENTS).toHaveLength(6)
     expect(HARBOUR_EVENTS).toHaveLength(4)
     expect(WAY_EVENTS).toHaveLength(1)
+    expect(WORLD5_EVENTS).toHaveLength(1)
+    expect(LAMP_EVENTS).toHaveLength(2)
     expect([...LATER_RECIPES]).toEqual(['spin', 'coin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(87)
+    expect(RECIPE_IDS).toHaveLength(90)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
@@ -76,8 +78,8 @@ describe('effect recipes, measured from their rendered samples', () => {
   })
 
   it('maps every event to a distinct recipe (the Echo switch reuses `switch`)', () => {
-    const targets = [...GAME_EVENTS, ...WORLD1_EVENTS, ...FISTS_EVENTS, ...FERRY_EVENTS, ...WORLD3_EVENTS, ...SEED_EVENTS, ...CLOCK_EVENTS, ...HARBOUR_EVENTS, ...WAY_EVENTS].map((e) => EVENT_RECIPE[e])
-    expect(new Set(targets).size).toBe(69)
+    const targets = [...GAME_EVENTS, ...WORLD1_EVENTS, ...FISTS_EVENTS, ...FERRY_EVENTS, ...WORLD3_EVENTS, ...SEED_EVENTS, ...CLOCK_EVENTS, ...HARBOUR_EVENTS, ...WAY_EVENTS, ...WORLD5_EVENTS].map((e) => EVENT_RECIPE[e])
+    expect(new Set(targets).size).toBe(70)
     for (const later of LATER_RECIPES) {
       if (later === 'switch') expect(targets).toContain('switch')
       else expect(targets).not.toContain(later)

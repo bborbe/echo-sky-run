@@ -3,7 +3,7 @@
 // an Echo closes on the frame that Echo expires. Pure and DOM-free.
 
 import type { Box } from '../physics/collision.ts'
-import { TILE } from '../physics/constants.ts'
+import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlaps, type Enemy } from './enemies.ts'
 
 /** The default enemy list for callers that pass none, so the hot path allocates nothing. */
@@ -14,6 +14,11 @@ export const ECHO_SWITCH_H = 16
 /** A door is three tiles tall — the art is 16×48 — so its collision box matches what is drawn. */
 export const DOOR_W = 16
 export const DOOR_H = 48
+
+/** What a switch reads of an Echo: its plank box, and the ghost body's height when it has one. */
+export interface EchoPressBox extends Box {
+  readonly ghostH?: number
+}
 
 export interface EchoSwitch {
   x: number
@@ -81,11 +86,23 @@ export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches
 export function switchPressed(
   sw: EchoSwitch,
   player: Box,
-  echoes: readonly Box[],
+  echoes: readonly EchoPressBox[],
   enemies: readonly Enemy[] = NO_ENEMIES,
+  wholeGhost = false,
 ): boolean {
   if (overlaps(player, sw)) return true
-  for (let i = 0; i < echoes.length; i++) if (overlaps(echoes[i], sw)) return true
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    if (overlaps(e, sw)) return true
+    // In a level with echoRooms the whole ghost presses: its plank and the body standing on it, as
+    // wide as Pip (centred on the plank) and as tall as Pip was when he left it. Nothing sideways.
+    if (wholeGhost && (e.ghostH ?? 0) > 0) {
+      const bx = e.x + (e.w - PLAYER_W) / 2
+      const bottom = e.y + e.h
+      const top = e.y - (e.ghostH as number)
+      if (bx + PLAYER_W > sw.x + EPS && bx < sw.x + sw.w - EPS && bottom > sw.y + EPS && top < sw.y + sw.h - EPS) return true
+    }
+  }
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.kind !== 'mirror-slime') continue
@@ -124,13 +141,14 @@ export function switchOf(field: SwitchField, door: Pick<Door, 'x' | 'w'>): EchoS
 export function stepSwitches(
   field: SwitchField,
   player: Box,
-  echoes: readonly Box[],
+  echoes: readonly EchoPressBox[],
   enemies: readonly Enemy[] = NO_ENEMIES,
+  wholeGhost = false,
 ): void {
   for (let d = 0; d < field.doors.length; d++) {
     const door = field.doors[d]
     const nearest = switchOf(field, door)
-    const pressed = nearest !== null && switchPressed(nearest, player, echoes, enemies)
+    const pressed = nearest !== null && switchPressed(nearest, player, echoes, enemies, wholeGhost)
     if (door.latches) {
       // Occupancy latch with hysteresis: set once the player is fully past the door's right edge
       // while nothing presses the switch, cleared only once the player is fully clear of its left

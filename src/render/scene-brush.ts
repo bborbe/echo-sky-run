@@ -15,6 +15,8 @@ export interface SceneLayer {
   readonly bob?: number
   /** Where the strip is not repeated, how far its own pictures go, in px: past them it is empty. */
   readonly once?: number
+  /** It never sinks with the land when the camera climbs: what stands in the sky. */
+  readonly fixed?: true
   readonly paint: (c: CanvasRenderingContext2D) => void
 }
 

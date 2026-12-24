@@ -11,6 +11,9 @@ import {
   GLOW_BAT_W,
   MIRROR_SLIME_H,
   MIRROR_SLIME_W,
+  ROYAL_BEETLE_H,
+  ROYAL_BEETLE_RAISED_H,
+  ROYAL_BEETLE_W,
   GUST_WING_H,
   GUST_WING_W,
   HOOK_GULL_H,
@@ -76,6 +79,8 @@ const MOVING = new Set([
   'mirror-slime-announce',
   'mirror-slime-leap',
   'mirror-slime-aura',
+  'royal-beetle-walk',
+  'royal-beetle-shake',
   'windmill-spin',
   'piston-legs',
   'piston-rotor',
@@ -206,8 +211,13 @@ describe('the sprite catalogue', () => {
       'mirror-slime-announce',
       'mirror-slime-leap',
       'mirror-slime-squash',
+      'royal-beetle-walk',
+      'royal-beetle-shake',
+      'royal-beetle-spiked',
       'echo-switch',
       'echo-door',
+      'hatch-shut',
+      'hatch-open',
       'piston-head',
       'piston-legs',
       'piston-lamp',
@@ -254,6 +264,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['hook-gull-dive', HOOK_GULL_W, HOOK_GULL_H],
     ['glow-bat-hover', GLOW_BAT_W, GLOW_BAT_H],
     ['mirror-slime-rest', MIRROR_SLIME_W, MIRROR_SLIME_H],
+    ['royal-beetle-walk', ROYAL_BEETLE_W, ROYAL_BEETLE_H],
+    ['royal-beetle-shake', ROYAL_BEETLE_W, ROYAL_BEETLE_H],
+    ['royal-beetle-spiked', ROYAL_BEETLE_W, ROYAL_BEETLE_RAISED_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -294,6 +307,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('mirror-slime-rest')).toEqual({ w: 18, h: 18 })
     expect(drawn('mirror-slime-announce')).toEqual({ w: 18, h: 18 })
     expect(drawn('mirror-slime-leap')).toEqual({ w: 18, h: 18 })
+    expect(drawn('royal-beetle-walk')).toEqual({ w: 18, h: 18 })
+    expect(drawn('royal-beetle-shake')).toEqual({ w: 18, h: 18 })
+    expect(drawn('royal-beetle-spiked')).toEqual({ w: 18, h: 40 })
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 
