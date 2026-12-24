@@ -2863,8 +2863,6 @@ export class WorldPainter {
       ctx.fillRect(Math.round(cx) - 9, Math.round(cy) - 3, 2, 2)
       // The way the bob is going, as a high-contrast arrow on its face (at a turn, the way it leaves).
       this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(state.frames))
-      // A smooth bob wears a crossed-out hook: it throws Pip but lets Echoes pass through.
-      if (!p.carries) this.drawNoHookBadge(ctx, Math.round(cx), Math.round(cy))
     }
   }
 
@@ -2883,22 +2881,6 @@ export class WorldPainter {
       ctx.fillStyle = pal.white
       ctx.fillRect(x, cy - 3 + r, w, 1)
     }
-  }
-
-  /** The smooth bob's badge: a small dark plate with a brass hook crossed out in red, above the bob. */
-  private drawNoHookBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
-    const pal = this.palette
-    const bx = cx - 6
-    const by = cy - 30
-    ctx.fillStyle = pal.outline
-    ctx.fillRect(bx, by, 13, 13)
-    ctx.fillStyle = pal.panel
-    ctx.fillRect(bx + 1, by + 1, 11, 11)
-    const hook = ['..##.', '..#..', '..#..', '..#..', '.##..', '##...']
-    ctx.fillStyle = pal.brassLight
-    for (let r = 0; r < hook.length; r++) for (let c = 0; c < 5; c++) if (hook[r]![c] === '#') ctx.fillRect(bx + 3 + c, by + 2 + r, 1, 1)
-    ctx.fillStyle = pal.capRed
-    for (let i = 0; i < 11; i++) ctx.fillRect(bx + 1 + i, by + 11 - i, 1, 2)
   }
 
   /** True when a ghost set down at (x, y) does not lie inside a solid tile. */
@@ -2942,9 +2924,9 @@ export class WorldPainter {
   }
 
   /**
-   * The throw picture beside one pivot: the permanent worn strip on the floor, the two fixed up-right
-   * launch chevrons on it (bright while the rightward pass can still strike a standing Pip on the
-   * strip, a dim outline on the return pass), the ledge's lip and the three guide lights up its wall.
+   * The throw picture beside one pivot: the permanent worn strip on the floor, one clear up-right arrow
+   * in the middle of the strip (bright while the rightward pass can still strike a standing Pip on the
+   * strip, dim on the return pass), the ledge's lip and the three guide lights up its wall.
    */
   private drawThrowMarks(ctx: CanvasRenderingContext2D, state: WorldState, p: Pendulum, strip: ThrowStrip): void {
     const pal = this.palette
@@ -2960,20 +2942,30 @@ export class WorldPainter {
     ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
     ctx.fillStyle = pal.brass
     for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
-    // The two fixed up-right chevrons, one near each end of the strip so a standing Pip cannot hide both.
+    // One clear up-right arrow in the middle of the strip, about as big as the fox (10 x 10 px): a solid
+    // arrowhead at the top-right corner with a thick shaft from the bottom-left. Bright while launchable,
+    // dim otherwise, with a dark shadow so it reads on the pale sky.
     const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
-    const chevron = ['....####', '.....###', '......##', '.......#', '..###...', '.###....', '##......', '##......']
-    for (const cxp of [x0 + 3, x0 + w - 11]) {
-      const cyp = floorY - 13
-      for (let r = 0; r < chevron.length; r++) {
-        for (let c = 0; c < 8; c++) {
-          if (chevron[r]![c] !== '#') continue
-          ctx.fillStyle = pal.outline
-          ctx.fillRect(cxp + c + 1, cyp + r + 1, 1, 1)
-          ctx.fillStyle = lit ? pal.echoRim : pal.steelDeep
-          ctx.fillRect(cxp + c, cyp + r, 1, 1)
-        }
-      }
+    const ax = Math.round(x0 + w / 2) - 5
+    const ay = floorY - 18
+    const head = new Set<string>()
+    for (let y = 0; y <= 6; y++) for (let x = 3; x <= 9; x++) if (x + y <= 9) head.add(`${x},${y}`)
+    const shaft = new Set<string>()
+    for (let k = 0; k <= 5; k++) {
+      shaft.add(`${k},${9 - k}`)
+      shaft.add(`${k + 1},${9 - k}`)
+    }
+    const arrow: string[] = [...new Set([...head, ...shaft])]
+    // All shadows first, then all bright pixels, so no later shadow darkens an earlier pixel.
+    ctx.fillStyle = pal.outline
+    for (const key of arrow) {
+      const [x, y] = key.split(',').map(Number) as [number, number]
+      ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
+    }
+    for (const key of arrow) {
+      const [x, y] = key.split(',').map(Number) as [number, number]
+      ctx.fillStyle = lit ? (head.has(key) ? pal.white : pal.echoRim) : pal.steelLight
+      ctx.fillRect(ax + x, ay + y, 1, 1)
     }
     // The lip: a bright top edge on the ledge's first tiles and a bright line down its left face.
     const lx = strip.lip.col * TILE

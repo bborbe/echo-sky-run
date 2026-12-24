@@ -1,8 +1,8 @@
 // The plain look's pendulum picture, drawn with a recording context so every mark is a fact:
-//   - the worn strip stays on the floor on both passes, with the launch chevrons bright only while the
+//   - the worn strip stays on the floor on both passes, with the launch arrow bright only while the
 //     rightward pass can still strike a standing Pip on it;
 //   - the guide lights stand on the ledge's wall and the lip is marked at the near top corner;
-//   - the bob wears an arrow in its travel direction, and a smooth bob wears the crossed-out hook;
+//   - the bob wears an arrow in its travel direction;
 //   - a carrier bob marks both drop points, lighting the one a carried ghost is headed for;
 //   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge).
 
@@ -132,15 +132,22 @@ describe('the plain look of the pendulum', () => {
     }
   })
 
-  it('keeps the worn strip on cols 54-57 on both passes, with the chevrons lit only while the rightward pass can strike the strip', () => {
+  it('keeps the worn strip on cols 54-57 on both passes, with the one launch arrow lit only while the rightward pass can strike the strip', () => {
     for (const frame of [40, 100]) {
       paint(frame, 800, 560)
       // The strip: a bright brass band on the floor top (y 768), the four tiles of cols 54-57.
       const band = fills.filter((f) => f.ink === 'brassLight' && f.y === 48 * TILE - 3 && f.x === 54 * TILE && f.w === 4 * TILE)
       expect(band, `frame ${frame}: the permanent 4-tile strip`).toHaveLength(1)
-      const chevrons = fillsOf('echoRim', 864, 928, 748, 766)
-      if (frame === 40) expect(chevrons.length, 'frame 40: the rightward pass lights the chevrons').toBeGreaterThan(10)
-      else expect(chevrons.length, 'frame 100: the return pass leaves the chevrons dim').toBe(0)
+      // One arrow in the middle of the strip (10 x 10 px, about the fox's size): bright when launchable, dim otherwise.
+      const lit = [...fillsOf('white', 888, 904, 746, 764), ...fillsOf('echoRim', 888, 904, 746, 764)]
+      const dim = fillsOf('steelLight', 888, 904, 746, 764)
+      if (frame === 40) {
+        expect(lit.length, 'frame 40: the rightward pass lights the launch arrow').toBeGreaterThan(20)
+        expect(dim.length, 'frame 40: the dim arrow is painted over').toBe(0)
+      } else {
+        expect(lit.length, 'frame 100: the return pass leaves the launch arrow dim').toBe(0)
+        expect(dim.length, 'frame 100: the dim arrow is still drawn').toBeGreaterThan(20)
+      }
     }
   })
 
@@ -174,16 +181,16 @@ describe('the plain look of the pendulum', () => {
     }
   })
 
-  it('points the bob arrow the way it is going and gives the smooth bob the crossed-out hook', () => {
+  it('points the bob arrow the way it is going, and no badge rides on the smooth bob', () => {
     // Step 3's bob at its lowest (frame 40): centre (904, 744).
     paint(40, 800, 560)
     const right = fillsOf('white', 900, 908, 740, 748)
     expect(right.length, 'frame 40: the arrow points right').toBeGreaterThan(0)
     // A right-pointing arrow fills more on the right of the centre than the left.
     expect(right.some((f) => f.x + f.w >= 907), 'the right arrow reaches right of centre').toBe(true)
-    // The crossed-out hook: a red slash over the badge above the bob.
-    const red = fillsOf('capRed', 896, 912, 710, 728)
-    expect(red.length, 'the crossed-out hook badge').toBeGreaterThan(3)
+    // Nothing above the bob: the smooth bob carries no crossed-out hook badge.
+    expect(fillsOf('capRed', 890, 918, 700, 730).length, 'no red badge above the bob').toBe(0)
+    expect(fillsOf('panel', 890, 918, 700, 730).length, 'no dark plate above the bob').toBe(0)
     paint(120, 800, 560)
     const left = fillsOf('white', 900, 908, 740, 748)
     expect(left.length, 'frame 120: the arrow points left').toBeGreaterThan(0)
