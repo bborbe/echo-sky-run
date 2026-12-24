@@ -184,6 +184,13 @@ const POSES = [
   { name: '4-B', query: '?level=4-B' },
   { name: '4-B-phase-2', query: '?level=4-B&phase=2' },
   { name: '4-B-phase-3', query: '?level=4-B&phase=3' },
+  // 5-1's: the spawn with the caged beetle, the bait's switch, the glass case, the shell's gates, the golden gallery and the chamber.
+  { name: '5-1', query: '?level=5-1' },
+  { name: '5-1-bait', query: '?level=5-1&x=608&y=274' },
+  { name: '5-1-case', query: '?level=5-1&x=1760&y=274' },
+  { name: '5-1-shell', query: '?level=5-1&x=2560&y=274' },
+  { name: '5-1-gallery', query: '?level=5-1&x=3184&y=178' },
+  { name: '5-1-chamber', query: '?level=5-1&x=3344&y=274' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

@@ -54,6 +54,7 @@
  * `test-4-2` is level 4-2's layout, plain: streams that carry an Echo to a switch, three eels, and a fan over a pit.
  * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
  * chase on a fast one.
+ * `test-keeper` is level 3-B's room, the Prism Keeper's three rounds: the wall, the cage, the clock.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
  * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
@@ -66,6 +67,7 @@
  * with one ghost in its lamp: the ledge, the bait, the beetle's tunnel, the glass case, two jumps, the shell and the gallery.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
@@ -81,6 +83,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
+  readonly looks?: readonly CameraLook[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

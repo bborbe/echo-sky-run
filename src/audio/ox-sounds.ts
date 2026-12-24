@@ -23,11 +23,28 @@ export function skipOxEnding(audio: OxAudio, cue: SoundEvent | null | undefined)
 }
 
 /**
- * A run restarts (R, RETRY, a new level): his still-sounding effects (a haul, a slam) and queued ones
- * are silenced; nothing of his plays until the next event of the fresh room.
+ * What restarting from the ox's own room silences: his own sounds, and the two fist sounds his fight
+ * reuses (`fists-fist-up`, `fists-slam`). The Baron plays the same two, so a restart from any other
+ * room leaves them alone.
  */
-export function restartOxRoom(audio: OxAudio): void {
-  audio.stopEvents(OX_EVENTS)
+const OX_ROOM_EVENTS: readonly SoundEvent[] = [...OX_EVENTS, 'fists-fist-up', 'fists-slam']
+
+/**
+ * A run restarts (R, RETRY, a new level): his still-sounding effects (a haul, a slam) and queued ones
+ * are silenced; nothing of his plays until the next event of the fresh room. Restarting from the ox's
+ * own room also silences the two fist sounds his fight reuses, active and queued.
+ */
+export function restartOxRoom(audio: OxAudio, fromOxRoom = false): void {
+  audio.stopEvents(fromOxRoom ? OX_ROOM_EVENTS : OX_EVENTS)
+}
+
+/**
+ * The blow that killed Pip: the respawn keeps the impact one step in the view (its band or strip),
+ * so the heavy blow still sounds once on the step he dies. Nothing else of his sounds on a death step.
+ */
+export function oxDeathSounds(was: OxView, now: OxView, out: SoundEvent[]): void {
+  if (now.slam === 'blow' && was.slam !== 'blow') out.push('fists-slam')
+  else if (now.strip === 'blow' && was.strip !== 'blow') out.push('fists-slam')
 }
 
 /** The pause before round 3, in its own frames, as `ox-draw.ts` draws it: he spits, and he takes hold. */
@@ -55,6 +72,12 @@ export function oxSounds(was: OxView, now: OxView, out: SoundEvent[]): void {
   if (now.wind !== was.wind) out.push(now.wind === 0 ? 'ox-fans-down' : 'ox-fans-up')
   if (now.looking && !was.looking) out.push('ox-stare')
   if (now.pull === 0) out.push('ox-haul')
+  // The aimed fist slam: the fist winds up as the shadow band and the raised fist appear, and lands
+  // with a heavy blow as the shock band shows — once per blow. Round 3's steam: the stare is its
+  // wind-up, and the strip's bright blow is the same heavy blow.
+  if (now.slam === 'windup' && was.slam !== 'windup') out.push('fists-fist-up')
+  if (now.slam === 'blow' && was.slam !== 'blow') out.push('fists-slam')
+  if (now.strip === 'blow' && was.strip !== 'blow') out.push('fists-slam')
   // The clock's own swing: a creak as the lever leaves its place, a clunk as it arrives.
   const t = now.frames % OX_HALF_F
   const holds = !(now.pausing && now.roundsWon === 2) && !now.looking && now.pull < 0

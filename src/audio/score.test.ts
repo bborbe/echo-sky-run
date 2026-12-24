@@ -220,18 +220,19 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 to 3-4, and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 to 3-4 and 3-B, and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-cathedral', 'test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-cathedral', 'test-closing-time', 'test-keeper', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
-      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3', '3-4'].includes(level.id))
+      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3', '3-4', '3-B'].includes(level.id))
     }
-    // Shipped 3-1 to 3-4 play the same track as their rooms.
+    // Shipped 3-1 to 3-4 and 3-B play the same track as their rooms.
+    expect(musicTrackFor('3-B', findLevel('3-B')?.music)).toBe(musicTrackFor('test-keeper', findTestRoom('test-keeper')?.music))
     expect(musicTrackFor('3-1', findLevel('3-1')?.music)).toBe(musicTrackFor('test-leave-a-light', findTestRoom('test-leave-a-light')?.music))
     expect(musicTrackFor('3-2', findLevel('3-2')?.music)).toBe(musicTrackFor('test-closing-time', findTestRoom('test-closing-time')?.music))
     expect(musicTrackFor('3-3', findLevel('3-3')?.music)).toBe(musicTrackFor('test-reflections', findTestRoom('test-reflections')?.music))
@@ -479,7 +480,7 @@ describe('world 4 music', () => {
 })
 
 describe('world 5 music', () => {
-  it('is asked for as `world-5`, rendered on demand, by test-5-1 and by no other level or room', () => {
+  it('is asked for as `world-5`, rendered on demand, by 5-1 and its room test-5-1, and by no other level or room', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-5'))).toEqual(['world-5'])
     expect(Object.keys(EXTRA_TRACKS)).toContain('world-5')
     const track = EXTRA_TRACKS['world-5']()
@@ -489,7 +490,8 @@ describe('world 5 music', () => {
     // A level gets it with `music: 'world-5'` in its `LEVEL_META`, as in the other worlds.
     expect(findTestRoom('test-5-1')?.music).toBe('world-5')
     expect(musicTrackFor('test-5-1', findTestRoom('test-5-1')?.music)).toBe('world-5')
+    expect(musicTrackFor('5-1', findLevel('5-1')?.music)).toBe('world-5')
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'world-5')
-    expect(asking.map((it) => it.id)).toEqual(['test-5-1'])
+    expect(asking.map((it) => it.id)).toEqual(['5-1', 'test-5-1'])
   })
 })

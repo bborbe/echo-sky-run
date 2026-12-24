@@ -3,6 +3,7 @@ import {
   canWarp,
   consumeWarp,
   createEchoField,
+  echoBoxAt,
   echoLifeFor,
   echoPlatforms,
   placeEcho,
@@ -242,6 +243,18 @@ export interface BossEcho extends Box {
  * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/ox-field.ts` over the Stormwright's
  * ox; the sim only ever calls these verbs, plus `status` for a reader that needs to see the fight.
  */
+/** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
+export function echoBarredBy(sim: SimState, player: Box): Box | null {
+  const bar = sim.boss?.echoBar?.() ?? null
+  if (bar === null) return null
+  const box = echoBoxAt(player)
+  const x = Math.max(box.x, bar.x)
+  const y = Math.max(box.y, bar.y)
+  const w = Math.min(box.x + box.w, bar.x + bar.w) - x
+  const h = Math.min(box.y + box.h, bar.y + bar.h) - y
+  return w > 0 && h > 0 ? { x, y, w, h } : null
+}
+
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
@@ -313,6 +326,12 @@ export interface BossHook {
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
+   * The Stormwright: clear the one-step record of a killing blow. The shell holds the world on the
+   * death, so no step clears it; the first held tick does, and the blow's picture is gone while the
+   * death pose and the hold stay. Optional: a boss without the record has nothing to clear.
+   */
+  clearImpact?(): void
+  /**
    * True once the fight is won — the 9th hit landed. The sim ends the level on this, so the boss's
    * completion is the level's completion rather than a walk to the goal tile behind it.
    */
@@ -366,6 +385,87 @@ export interface BossHook {
   strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
   /** A line in level px that the view keeps in the picture however high Pip jumps: the ferry's deck. */
   readonly keepsInView?: number
+  /**
+   * A boss that moves a wall himself (the Prism Keeper) advances that wall here, in the wall phase:
+   * before the warp and before Pip's own step, so neither ends up inside it. Optional, so every boss
+   * without one and every recorded run is unchanged.
+   */
+  stepWall?(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): void
+  /**
+   * The wall the boss moves himself this frame, or absent. It is pushed and solid to Pip exactly as a
+   * level's moving wall is, and refused to the warp.
+   */
+  readonly wall?: BossWall
+  /**
+   * More walls the boss moves himself this frame (the Prism Keeper's two cage walls). Each is stepped
+   * and refused to the warp exactly as `wall` is. Optional, so no other boss changes.
+   */
+  readonly walls?: readonly BossWall[]
+  /**
+   * Asked right after `strike` returned true: the velocity the hit gives Pip instead of the plain
+   * stomp bounce (the Prism Keeper's throw over his head). Optional, so every boss without it keeps
+   * the bounce.
+   */
+  strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
+  /**
+   * Asked when `hits` returned true this frame: true when this hit costs nothing (the Prism Keeper's
+   * first blow on Pip in round 2's cage — he is thrown and blinks, loses no tier and does not die).
+   * Optional, so every boss without it keeps the plain hit.
+   */
+  freeHit?(px: number, py: number, pw: number, ph: number): boolean
+  /**
+   * Told at the end of each step what the Echo key can do now: `warpReady`, true with no Echo out or when a
+   * warp to it would be accepted, and `chargeReady`, true while the air charge can leave an Echo.
+   */
+  echoKey?(warpReady: boolean, chargeReady: boolean): void
+  /** Where no Echo can be left now, as if it were rock, or null. Read on the press. */
+  echoBar?(): Box | null
+  /**
+   * The HOLD C label in a cage the boss has shut around Pip: true when a hold begun now warps him out of it,
+   * false when it does not, null while he is in none (then the warp's own first hint decides).
+   */
+  cageHint?(): boolean | null
+  /**
+   * True on the frame the boss has just begun a round that ends every live Echo (the Prism Keeper's round 3:
+   * a ghost left over the dome from round 2 would make the warp itself the hit). Asked once after the step's
+   * boss calls; true clears the live Echoes. Optional, so every boss without it changes nothing.
+   */
+  endsEchoes?(): boolean
+}
+
+/** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
+export interface BossWall {
+  /** The left edge this frame. */
+  x: number
+  /** The left edge last frame, for the push the wall gives the player. */
+  prevX: number
+  /** The collision box of this frame, reused so the per-frame path allocates nothing. */
+  readonly box: { x: number; y: number; w: number; h: number }
+  /** Nonzero on the frame the wall grows into place: the side (+1 right, -1 left) Pip is pushed out to. */
+  grew: -1 | 0 | 1
+}
+
+/** KEEPER: round 3's dial, shutter and wire as the drawing reads them. */
+export interface KeeperClockView {
+  readonly dial: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  /** Frames the shutter stays open from now, 0 while it is shut. */
+  readonly left: number
+  /** The full time it stays open after a touch. */
+  readonly total: number
+  /** The wire from the shutter's middle (x0, y0) to the dial's middle (x1, y1). */
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+  /** Progress (0..1) of the light that runs from the dome to the dial when the shutter first closes, or -1. */
+  readonly pulse: number
+  /** The shutter's box over the dome. */
+  readonly shutter: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  /** Lamps lit on the shutter: one for each second it stays open. */
+  readonly lamps: number
+  readonly shut: boolean
+  /**
+   * True while the dial is armed and waits for Pip's touch: the drawing pulses it brightly and shows
+   * its clock face clearly. False while he stands on it or the shutter is open from a touch.
+   */
+  readonly armed: boolean
 }
 
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
@@ -393,8 +493,59 @@ export interface BossSprite {
   readonly dx?: number
   /** True to draw it behind the level: a ferry on her way past a wall. */
   readonly behind?: boolean
+  /** True to draw it in the last pass, over Pip and the effects: the Keeper's red arrow above the dome. */
+  readonly front?: boolean
   /** How opaque it is drawn, 1 when absent (the FISTS board fades while he lies in front of it). */
   readonly alpha?: number
+}
+
+/**
+ * What the drawing of the Prism Keeper needs to know of a frame, for `src/render/keeper-draw.ts`. One object,
+ * written anew each time; nothing of the fight reads it.
+ */
+export interface KeeperLook {
+  /** The stage of the fight he is in, and the frames he has been in it. */
+  readonly phase: string
+  readonly t: number
+  readonly round: number
+  /** Hits landed in the whole fight. */
+  readonly hits: number
+  /** Which way he faces, and the left edge of his 56 x 88 box. */
+  readonly dir: -1 | 1
+  readonly bodyX: number
+  /** Frames since the claw went up, since he knocked, since the last hit, and since a wrong landing: -1 for never. */
+  readonly strike: number
+  readonly knock: number
+  readonly hurt: number
+  readonly bump: number
+  /** He looks over his shoulder at Pip; he is impatient with a ghost that cannot serve. */
+  readonly over: boolean
+  readonly impatient: boolean
+  /** Pip's middle this frame, for the eyes that follow him while the ring is driven. */
+  readonly pipX: number
+  /** What is over the light on his back. */
+  readonly dome: 'lit' | 'dark' | 'shut' | 'cracked' | 'gone'
+  /** Seconds left on the open shutter, a lamp for each, or -1 in a round that has none. */
+  readonly lamps: number
+  /** The wall he pushes: whether it stands, and its left edge. */
+  readonly wall: boolean
+  readonly wallX: number
+  /** How high the two walls of the cage stand, 0 for none; they stand 24 px either side of `hammerX`. */
+  readonly cage: number
+  /** Where the hammer hangs, its middle and its upper edge, and whether it is there. */
+  readonly hammer: boolean
+  readonly hammerX: number
+  readonly hammerY: number
+  /**
+   * Frames since the hammer began to fall on a cage that has nobody in it any more, or -1, and the left edge of the
+   * box he will stand in when it is stuck: he is on his way there before the blow lands.
+   */
+  readonly dive: number
+  readonly diveX: number
+  /** Frames into the end, or -1. */
+  readonly ending: number
+  /** Frames into his entrance, or -1 while it is not playing. */
+  readonly entrance: number
 }
 
 /**
@@ -440,6 +591,29 @@ export interface BossStatus {
   readonly steps?: number
   /** FISTS: how often a clap has been announced so far, also when a new Echo started it over. */
   readonly claps?: number
+  /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
+  readonly knocks?: number
+  /** KEEPER: round 2's ring follows with no ghost out and C can leave one: the bubble shows the ghost sign and JUMP THEN C. */
+  readonly ghostHint?: boolean
+  /** KEEPER: round 3's dial, shutter and wire, for the drawing. Absent on every other boss. */
+  readonly keeperClock?: KeeperClockView
+  /** KEEPER: how he looks this frame, for the drawing. Absent on every other boss. */
+  readonly keeperLook?: KeeperLook
+  /** KEEPER: round 3's events, each counted once: dial rung, pull, wall stopped, shutter closed. */
+  readonly dialRings?: number
+  readonly clockAnnounces?: number
+  readonly wallStops?: number
+  readonly shutterCloses?: number
+  /** The style of the clear ending a boss with `stepEnding` plays: FISTS when absent. */
+  readonly endingKind?: 'fists' | 'keeper'
+  /** KEEPER: each round-2 event counted once, for the sounds that follow them. */
+  readonly rings?: number
+  readonly cages?: number
+  readonly hammers?: number
+  readonly stucks?: number
+  readonly bursts?: number
+  readonly scratches?: number
+  readonly rounds?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
   /** Where the sparks and dust of the latest cue belong, for a boss that moves about; the Baron's middle when absent. */
@@ -1752,7 +1926,6 @@ function boxOverlaps(a: Box, b: Box): boolean {
  */
 function stepMovingWalls(sim: SimState): void {
   const walls = sim.walls
-  if (walls.length === 0) return
   const p = sim.player
   for (let i = 0; i < walls.length; i++) {
     const wall = walls[i]
@@ -1774,6 +1947,47 @@ function stepMovingWalls(sim: SimState): void {
     // Solid to the player only when he is not still inside it.
     if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
   }
+  // A boss that moves a wall himself: its wall is the same solid, in the same place in the step.
+  if (sim.boss === null || sim.boss.stepWall === undefined) return
+  sim.boss.stepWall(p.x, p.y, PLAYER_W, p.h, sim.field.echoes)
+  const bossWall = sim.boss.wall
+  if (bossWall !== undefined) stepBossWall(sim, bossWall)
+  const bossWalls = sim.boss.walls
+  if (bossWalls !== undefined) {
+    for (let i = 0; i < bossWalls.length; i++) stepBossWall(sim, bossWalls[i])
+  }
+}
+
+/**
+ * Move a boss's own wall to this frame: a wall that grows into place pushes Pip out to its front side
+ * (or the other side when the rock is there), a moving one pushes him ahead of it, and the wall is
+ * solid to him unless he is still inside it — the moving wall's rule, so it never hurts or squeezes.
+ */
+function stepBossWall(sim: SimState, wall: BossWall): void {
+  const p = sim.player
+  wall.box.x = wall.x
+  if (wall.grew !== 0 && boxOverlaps(playerBox(p), wall.box)) {
+    const right = wall.box.x + wall.box.w - p.x
+    const left = wall.box.x - (p.x + PLAYER_W)
+    const first = wall.grew > 0 ? right : left
+    const second = wall.grew > 0 ? left : right
+    const moved = moveBox(playerBox(p), first, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
+    p.y = moved.y
+    if (boxOverlaps(playerBox(p), wall.box)) {
+      const back = moveBox(playerBox(p), second, 0, sim.map, NO_BOXES, sim.solidBoxes)
+      p.x = back.x
+      p.y = back.y
+    }
+  }
+  const dx = wall.x - wall.prevX
+  if (dx !== 0 && boxOverlaps(playerBox(p), wall.box)) {
+    const moved = moveBox(playerBox(p), dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
+    p.y = moved.y
+  }
+  wall.prevX = wall.x
+  if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
 }
 
 /**
@@ -1818,6 +2032,13 @@ function fillWarpSolids(sim: SimState): void {
     head.stroke = prop.clearance ?? PISTON_EXTEND_PX
   }
   for (let i = 0; i < sim.walls.length; i++) out.push(sim.walls[i].box)
+  // The wall a boss moves himself, always refused to the warp, also while it is not solid to Pip.
+  const bossWall = sim.boss === null ? undefined : sim.boss.wall
+  if (bossWall !== undefined) out.push(bossWall.box)
+  const bossWalls = sim.boss === null ? undefined : sim.boss.walls
+  if (bossWalls !== undefined) {
+    for (let i = 0; i < bossWalls.length; i++) out.push(bossWalls[i].box)
+  }
 }
 
 /**
@@ -2096,7 +2317,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.placingHold = false
       if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
     } else {
-      sim.placingHold = placeEcho(
+      sim.placingHold = echoBarredBy(sim, playerBox(sim.player)) === null && placeEcho(
         sim.field,
         playerBox(sim.player),
         map,
@@ -2388,6 +2609,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, on
     // 1-B, the ending) exactly as a flag touch does for every other level.
     if (sim.boss.defeated()) sim.goalReached = true
+    // A round that ends every live Echo (the Prism Keeper's round 3): they end here, before this step's
+    // Echo aging and before the next frame's warp, so a ghost left over the dome cannot carry the hit.
+    if (sim.boss.endsEchoes?.() === true) sim.field.echoes.length = 0
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
@@ -2407,6 +2631,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.climbLock = true
         sim.player.letGo = true
       }
+    } else if (
+      bossHit &&
+      !events.hit &&
+      !crushedByPiston(sim) &&
+      !sim.forceHit &&
+      sim.boss?.freeHit?.(sim.player.x, sim.player.y, PLAYER_W, sim.player.h) === true
+    ) {
+      // The Prism Keeper's first blow on Pip in round 2's cage: it costs nothing. He blinks (the
+      // hit-invulnerability flicker) and keeps his tier; the boss's own bump has thrown him.
+      sim.invuln = INVULN_F
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
@@ -2436,6 +2670,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
   const deckRefills = sim.cargoRiding >= 0 && sim.field.echoes.length < DECK_ECHOES
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || deckRefills)
+  sim.boss?.echoKey?.(sim.field.echoes.length === 0 || warpReady(sim), sim.field.airCharges > 0)
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
   // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).

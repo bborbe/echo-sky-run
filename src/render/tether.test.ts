@@ -217,6 +217,21 @@ describe('the trip back', () => {
     expect(run.fx.arrived()).toBe(false)
   })
 
+  it('is seen to its end while an end scene holds the sim, so a warp that wins leaves no Pip in mid-flight', () => {
+    const run = new Run().dropFor(70)
+    for (let i = 0; i < WARP_HOLD_F; i++) run.step({}, true)
+    expect(run.fx.travelling()).toBe(true)
+    const frames = run.sim.frames
+    let arrivals = 0
+    for (let i = 0; i < 60; i++) {
+      run.fx.ageTrip()
+      if (run.fx.arrived()) arrivals += 1
+    }
+    expect(run.sim.frames).toBe(frames)
+    expect(arrivals).toBe(1)
+    expect(run.fx.trip.age).toBe(-1)
+  })
+
   it('moves Pip and the view forwards only, and ends both on him', () => {
     for (const share of [tripShare, viewShare]) {
       expect(share(0)).toBe(0)

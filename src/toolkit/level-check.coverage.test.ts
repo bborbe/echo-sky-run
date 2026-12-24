@@ -10,6 +10,7 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 const WITHOUT_SLOW_CHECK: Readonly<Record<string, string>> = {
   '1-B': 'a boss arena: no spec, the fight decides the clear',
   '2-B': 'a boss arena: no spec, the fight decides the clear',
+  '3-B': 'a boss arena: no spec, the fight decides the clear',
   '2-S': 'a set piece without a spec',
   '4-B': 'a boss arena: no spec, the fight decides the clear',
   '4-S': 'unlisted: World 4’s old set piece, reached by link only, without a spec',

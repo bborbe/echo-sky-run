@@ -240,20 +240,19 @@ describe('the whole fight in one go', () => {
   }, 300000)
 
   it('wins the whole fight from the room’s own spawn, and from the bad side and the late cast on purpose, without a hit', () => {
-    // Recorded 2026-12-24 (he answers the ride in round 3; the wind clock moved 2 f to the round's
-    // frame; in round 3 he watches only an Echo cast in the running round, so a round 2 Echo left over
-    // through the pause no longer turns the wind for the first cast): from the spawn (h14/h26,
-    // react 36): sixth hit at 2709 f (45.2 s, x1.88 = 84.9 s), 7 casts; react 60: 2432 f (40.5 s,
-    // x1.88 = 76.2 s), 6 casts. Bad side (far from the grate, first cast into the wrong wind):
-    // 2700-3000 f at react 36, 2437-2758 f at react 60, no death. Late cast: 2169 f at react 36,
-    // 2736-2737 f at react 60.
+    // Recorded 2026-12-24 (the aimed fist slam and steam strip added): the scripted player dodges
+    // the floor beat and hops over the strip, and in round 3 the side is picked again when the
+    // pause ends. From the spawn (h14/h26, react 36): sixth hit at 2434 f, 6 casts; react 60:
+    // 2541 f, 6 casts. Bad side (far from the grate, first cast into the wrong wind): 2811-2816 f
+    // at react 36, 2980-2982 f at react 60, no death. Late cast: 2533-2534 f at react 36, 2835-2838
+    // f at react 60. (Before the attack: 2709 f / 7 casts and 2432 f / 6 casts from the spawn.)
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         const spawn = playOx({ x: OX_SPAWN_X, h, clock: 0, air: 14, react, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000 })
         expect(spawn.won, `spawn h${h} react ${react}`).toBe(true)
-        expect(spawn.tries, `spawn h${h} react ${react}`).toBe(react === 36 ? 7 : 6)
+        expect(spawn.tries, `spawn h${h} react ${react}`).toBe(6)
         expect(spawn.deaths, `spawn h${h} react ${react}`).toBe(0)
-        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2709 : 2432)
+        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2434 : 2541)
         for (const [x, target] of [[40, 1], [344, 0]] as const) {
           const bad = playOx({ x, h, clock: 0, air: 14, react, mode: 'bad-side', target, fight: true, rnd: seeded(7), limit: 8000 })
           expect(bad.won, `bad side x${x} h${h} react ${react}`).toBe(true)
