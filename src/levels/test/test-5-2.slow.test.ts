@@ -21,6 +21,7 @@ import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
+import { switchNudged } from '../../game/switches.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_2_COLS as C } from './test-5-2.level.ts'
 
@@ -204,6 +205,28 @@ describe('step 1 needs the ghost', () => {
     })
     expect(opened, 'the gate never opens for a Pip who walks over col 14').toBe(false)
     expect(sim.deaths).toBe(0)
+  })
+
+  it('lost hint: while the chaser rolls over the plate the plate is nudged and the gate stays shut', () => {
+    // Rule 9: he presses only while standing still. The page's tease said walking over col 14 opens the
+    // gate; under rule 9 the plate now shows that it feels his moving weight (switchNudged), the gate
+    // lifts a few pixels and falls back, and there is no way through: the door never opens.
+    const sim = createSim(map, NO_ASSISTS, rules)
+    const plate = sim.switches.switches[0]!
+    let nudged = 0
+    let opened = false
+    let maxX = 0
+    play(sim, [runTo(300, 1, false), settle(300)], {
+      cap: 400,
+      watch: (s) => {
+        if (switchNudged(plate, s.enemies.enemies)) nudged += 1
+        if (s.switches.doors[0]!.open) opened = true
+        maxX = Math.max(maxX, s.player.x)
+      },
+    })
+    expect(nudged, 'the rolling chaser nudges the plate on his way across').toBeGreaterThan(0)
+    expect(opened, 'the gate never opens for a rolling chaser').toBe(false)
+    expect(maxX + PLAYER_W, 'the shut gate still blocks him').toBeLessThanOrEqual(sim.switches.doors[0]!.x)
   })
 
   it('without a ghost the gate cannot be passed: stopping over col 14 opens it, and walking on shuts it before he is there', () => {

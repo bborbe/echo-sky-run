@@ -14,7 +14,7 @@ import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
-import type { Cargo, CargoSpec } from '../game/cargo.ts'
+import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
 import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
@@ -32,7 +32,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { DOOR_H, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
@@ -485,16 +485,23 @@ export const SWITCH_SINK_PX = 4
  * Pressed is the same `switchPressed` read the sim steps the door from, so the plate cannot show
  * pressed while the door it holds stays shut.
  */
+/** How far a plate sinks when a Royal Chaser rolls over it (a hint only: the gate does not open). */
+export const SWITCH_NUDGE_PX = 2
+/** How far a gate lifts when a Royal Chaser rolls over its plate (a hint only: no way through). */
+export const DOOR_NUDGE_PX = 3
+
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
+  const nudged = sw !== undefined && !pressed && switchNudged(sw, state.enemies)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
-  ctx.globalAlpha = pressed ? 1 : SWITCH_IDLE_ALPHA
-  if (pressed) {
-    const sunk = img.height - SWITCH_SINK_PX
-    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
+  ctx.globalAlpha = pressed || nudged ? 1 : SWITCH_IDLE_ALPHA
+  if (pressed || nudged) {
+    const sink = pressed ? SWITCH_SINK_PX : SWITCH_NUDGE_PX
+    const sunk = img.height - sink
+    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + sink, img.width, sunk)
   } else {
     ctx.drawImage(img, x, y)
   }
@@ -555,7 +562,11 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   }
   const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
-    ctx.drawImage(img, x, y)
+    // A Royal Chaser rolling over the plate lifts the gate a few pixels and lets it fall back; the
+    // collision stays shut, so it is a hint and no way through.
+    const sw = door === undefined ? null : switchOf(state.switches, door)
+    const lift = sw !== null && switchNudged(sw, state.enemies) ? DOOR_NUDGE_PX : 0
+    ctx.drawImage(img, x, y - lift)
     return
   }
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
@@ -2883,7 +2894,9 @@ export class WorldPainter {
       if (c.passing !== passing) continue
       const alpha = state.cargoAlpha ?? state.alpha
       const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      // A lift gives a little while a Royal Chaser rolls over it: a hint that it feels him.
+      const give = c.passing ? 0 : cargoGives(c, state.enemies) ? 2 : 0
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha) + give
       if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
         // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
         if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))

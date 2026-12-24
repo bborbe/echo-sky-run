@@ -118,6 +118,20 @@ export function switchPressed(
   return false
 }
 
+/**
+ * True when a Royal Chaser is on the switch but rolling over it (rule 9: only one who stands still
+ * presses). Drawing only: the plate sinks a little and the gate lifts a few pixels and falls back, a
+ * hint that the weight is felt while the door stays shut.
+ */
+export function switchNudged(sw: EchoSwitch, enemies: readonly Enemy[] = NO_ENEMIES): boolean {
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-chaser') continue
+    if ((e.chaserWay ?? 0) !== 0 && overlaps(e, sw)) return true
+  }
+  return false
+}
+
 /** The switch a door answers: the nearest, measured horizontally from centre to centre. */
 export function switchOf(field: SwitchField, door: Pick<Door, 'x' | 'w'>): EchoSwitch | null {
   let nearest: EchoSwitch | null = null

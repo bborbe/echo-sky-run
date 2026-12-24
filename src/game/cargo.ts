@@ -377,6 +377,20 @@ function stepShip(c: Cargo, spec: Ship, playerFront: number, player: PlayerState
   c.x = berthX(c, spec) + c.sailed
 }
 
+/**
+ * True while a Royal Chaser rolls over this piece's top: the lift gives a little under his moving
+ * weight, a hint that it feels him (5-2 step 2b). Drawing only; the sim moves nothing for this.
+ */
+export function cargoGives(c: Cargo, enemies: readonly Enemy[]): boolean {
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-chaser' || (e.chaserWay ?? 0) === 0) continue
+    if (Math.abs(e.y + e.h - c.y) > RIDE_EPS) continue
+    if (e.x + e.w > c.x + EPS && e.x < c.x + c.w - EPS) return true
+  }
+  return false
+}
+
 /** True for a piece whose body blocks. */
 export function isSolidCargo(c: Cargo): boolean {
   return c.spec.look !== 'ship' && c.spec.solid === true
