@@ -27,7 +27,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -824,6 +824,10 @@ function advance(input: SimInput): void {
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
+    // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
+    warpFx.rope.on = false
+    warpFx.ageTrip()
+    if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
     const pip = sim.player
@@ -891,7 +895,9 @@ function advance(input: SimInput): void {
   const refusal = input.echoPressed && !roped
     ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
     : null
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
+  const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) }
+    : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')

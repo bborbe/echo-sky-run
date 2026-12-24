@@ -492,6 +492,17 @@ export function keeperHitPose(state: KeeperState): boolean {
   return state.phase === 'turn' && state.phaseFrame < 18
 }
 
+/**
+ * Round 3: no ghost can be left over the dome, or the warp itself would be the hit. The bar is the dome's landing
+ * width and the half of Pip's own on each side, from the ceiling to the floor. Null in every other round: in round 1
+ * falling on him from the ghost is the way.
+ */
+export function keeperEchoBar(state: KeeperState): { x: number; y: number; w: number; h: number } | null {
+  if (state.round !== 3 || state.phase === 'done') return null
+  const half = KEEPER_DOME_HALF_W + 6
+  return { x: keeperDomeCenterX(state) - half, y: KEEPER_WALL_TOP_Y, w: half * 2, h: KEEPER_WALL_H }
+}
+
 /** True when Pip stands in front of where the wall will grow, on the far side of its place. */
 export function keeperPipInFront(state: KeeperState, px: number, pw: number): boolean {
   const wx = keeperWallBeside(state.bodyX, state.dir)

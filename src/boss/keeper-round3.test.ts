@@ -343,6 +343,41 @@ describe('round 3 in the rules: the clock', () => {
     expect(s.dialBubble).toBe(0)
   })
 
+  it('the warp itself is never the hit: over the dome no ghost can be left, and from any other place beside him he must still jump', () => {
+    // Pip stands behind him, so he waits; a ghost at `mid`, `up` px over the floor, then the dial with the wall up, and C held at once.
+    const shortcut = (mid: number, up: number): { placed: boolean; hit: boolean } => {
+      const { sim, field } = makeSim('small', mid - 6)
+      const s = field.state
+      const p = sim.player
+      p.y = KEEPER_FLOOR_Y - up - p.h
+      p.grounded = false
+      stepSim(sim, { ...STILL, echoPressed: true, echoHeldF: 1 })
+      if (sim.field.echoes.length === 0) return { placed: false, hit: false }
+      p.x = ON_DIAL.px
+      p.y = ON_DIAL.py
+      p.vx = 0
+      p.vy = 0
+      p.grounded = false
+      for (let i = 1; s.dialRings === 0 && i < 10; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
+      expect(keeperShutterOpen(s)).toBe(true)
+      for (let i = 1; i <= 90; i += 1) stepSim(sim, { ...STILL, echoPressed: i === 1, echoHeldF: i })
+      return { placed: true, hit: s.hitsLanded > 4 }
+    }
+    let placed = 0
+    let refused = 0
+    for (let mid = 250; mid <= 350; mid += 2) {
+      for (const up of [40, 52, 56, 64, 80]) {
+        const r = shortcut(mid, up)
+        expect(r.hit, `ghost at ${mid}, ${up} up`).toBe(false)
+        if (r.placed) placed += 1
+        else refused += 1
+        if (mid <= 312) expect(r.placed, `ghost at ${mid}, ${up} up`).toBe(true)
+      }
+    }
+    expect(placed).toBeGreaterThan(100)
+    expect(refused).toBeGreaterThan(50)
+  })
+
   it('a hit while the shutter is open: the shutter snaps shut, the wall falls and grows again, and Pip is thrown over the Keeper to the left, in front of the wall', () => {
     const s = createKeeperState()
     startKeeperRound3(s)
