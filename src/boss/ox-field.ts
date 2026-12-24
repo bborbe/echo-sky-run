@@ -12,7 +12,7 @@ import type { Box } from '../physics/collision.ts'
 import type { FanClock, ForceControl, ForceZone } from '../game/forces.ts'
 import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { PLAYER_W } from '../physics/constants.ts'
-import { oxEndingPip, oxEndingView, stepOxEnding, type OxShow } from './ox-show.ts'
+import { oxEndingPip, oxEndingView, oxEntranceView, stepOxEnding, stepOxEntrance, type OxShow } from './ox-show.ts'
 import {
   advanceOx,
   createOxState,
@@ -69,8 +69,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   let feetNow = Number.NaN
   let feetBefore = Number.NaN
   const push = { vx: 0, vy: 0 }
-  /** His ending after the sixth hit: only shown, never read by a rule. */
-  const show: OxShow = { endingF: -1, wonX: 0, wonFeet: 0 }
+  /** His entrance and his ending: only shown, never read by a rule. A copied fight is under way. */
+  const show: OxShow = { entranceF: from === undefined ? 0 : -1, endingF: -1, wonX: 0, wonFeet: 0 }
   const winner = { x: 0, feet: 0, cheers: false }
   let pipX = 0
   const roof: Box = { x: OX_ROOF.x, y: OX_ROOF.y, w: OX_ROOF.w, h: OX_ROOF.h }
@@ -93,6 +93,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     step(echoes: readonly BossEcho[]): void {
       // A round change (the pause running out) puts the clock back to the new round's start: the
       // offset moves so that the next step reads frame 1 again, as at the round's first step.
+      // Whoever steps the fight without a shell that holds it (a test, a tool) plays without the entrance.
+      show.entranceF = -1
       const roundBefore = state.round
       const framesBefore = state.frames
       advanceOx(state)
@@ -114,6 +116,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     setPhase(index: number): void {
       const round: OxRound = index >= 2 ? 3 : index === 1 ? 2 : 1
+      show.entranceF = -1
       clock.offset = wrap(clock.offset - state.frames)
       oxStartRound(state, round)
       feetBefore = Number.NaN
@@ -145,6 +148,9 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       // Pip and a generator — horn, lid, arm, lever and fan are picture only.
       out.push(roof)
     },
+    entranceStep(skip: boolean): void {
+      stepOxEntrance(show, skip)
+    },
     beginEnding(): void {
       if (show.endingF >= 0) return
       show.endingF = 0
@@ -160,6 +166,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     respawn(): void {
       // The clock starts the round over at 0 (wind right) without touching the sim's own frame count.
+      show.entranceF = -1
       clock.offset = wrap(clock.offset - state.frames)
       respawnOx(state)
       feetBefore = Number.NaN
@@ -200,8 +207,11 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         ownHitSound: true,
         cue: hit ? 'fists-hit' : clang ? 'fists-clang' : null,
         fanClock: clock,
+        entrance: show.entranceF >= 0,
+        entranceFrame: Math.max(0, show.entranceF),
+        ribbon: 'ox-ribbon',
         endingFrame: show.endingF,
-        ox: oxEndingView(state, show.endingF),
+        ox: show.entranceF >= 0 ? oxEntranceView(state, show.entranceF) : oxEndingView(state, show.endingF),
       }
     },
   }

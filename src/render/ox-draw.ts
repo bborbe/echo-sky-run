@@ -33,6 +33,7 @@ import { PIP_SMALL } from './art/pip.ts'
 import { OX_EYES, OX_EYES_OPEN, OX_INK, OX_NOSE, oxArms, oxBody, oxFreeArms, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
 import { OxSheet } from './art/ox-sheet.ts'
 import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
+import { drawOxEntrance, drawOxNight } from './ox-entrance.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 
 const BODY_DARK = '#153F4F'
@@ -274,6 +275,7 @@ export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
     ctx.fillRect(x + 1, y + 8, w - 2, 1)
     ctx.fillRect(x + 2, y + 9, w - 4, 2)
   }
+  if (view.entrance !== undefined) drawOxNight(ctx, view.entrance)
   if (view.ending !== undefined) drawOxMorning(ctx, view.ending)
 }
 
@@ -520,7 +522,7 @@ export function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx:
 }
 
 export const PART = { body: 0, hat: 1, head: 10, puff: 30, dawn: 100, broken: 120, horn: 10_000, arms: 100_000 } as const
-export const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7 }
+export const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7, peek: 8 }
 /** The lever's places his arms are painted for, either side of the middle. */
 const LEVER_STEPS = 20
 
@@ -640,7 +642,7 @@ const PUFF_EVERY_F = 2
 const PUFFS = 8
 
 /** Steam shoots from both nostrils, out to the sides and up to where Pip rides. */
-function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean): void {
+export function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean): void {
   for (let i = 0; i < (reducedMotion ? 2 : PUFFS); i++) {
     const t = (pull - i * PUFF_EVERY_F) / PUFF_F
     if (t < 0 || t >= 1) continue
@@ -657,7 +659,7 @@ function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: 
 }
 
 /** Him, from his coat to his hat, in this pose. The lever and the arms on it come later (`drawOxArms`). */
-function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+export function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
   lay(ctx, part(PART.body, oxBody), pose.bx, pose.by)
   for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + pose.hx + 32) * 64 + pose.hy + 16, () => oxHorn(side, pose.hx, pose.hy)), 0, 0)
   lay(ctx, part(PART.head + MOOD_AT[pose.mood], () => oxHead(pose.mood)), pose.hx, pose.hy)
@@ -665,9 +667,10 @@ function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
 }
 
 /** His pupils, looking at (x, y). */
-export function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number): void {
-  if (!OX_EYES_OPEN[pose.mood]) return
+export function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number, only = -1): void {
+  if (!OX_EYES_OPEN[pose.mood] && only < 0) return
   for (const [ex, ey] of OX_EYES) {
+    if (only >= 0 && ex !== OX_EYES[only][0]) continue
     const px = Math.round(ex + pose.hx + clamp((x - ex) / 40, -1, 1) * 3)
     const py = Math.round(ey + pose.hy + 1 + clamp((y - ey) / 50, -1, 1) * 2)
     ctx.fillStyle = PUPIL
@@ -702,7 +705,7 @@ function warmArms(bare: boolean): void {
 }
 
 /** The lever with both hands on it. */
-function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
+export function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
   const step = Math.round(lever * LEVER_STEPS)
   if (pose.hands !== null) {
     drawFreeArms(ctx, step / LEVER_STEPS, false, pose.hands, pose.by, pose.bare)
@@ -767,6 +770,10 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
  */
 export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number, pipY: number, reducedMotion = false, runKey = 'SHIFT'): void {
   drawDrive(ctx, view.lever)
+  if (view.entrance !== undefined) {
+    drawOxEntrance(ctx, view, view.entrance, pipX, pipY, reducedMotion)
+    return
+  }
   if (view.ending !== undefined) {
     drawOxEnding(ctx, view, view.ending, reducedMotion)
     return

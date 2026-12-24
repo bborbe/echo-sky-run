@@ -119,10 +119,10 @@ export function oxHorn(side: number, hx: number, hy: number): OxSheet {
   return s
 }
 
-export type OxMood = 'tired' | 'blink' | 'stare' | 'strain' | 'wince' | 'yawn' | 'asleep' | 'wonder'
-export const OX_MOODS: readonly OxMood[] = ['tired', 'blink', 'stare', 'strain', 'wince', 'yawn', 'asleep', 'wonder']
+export type OxMood = 'tired' | 'blink' | 'stare' | 'strain' | 'wince' | 'yawn' | 'asleep' | 'wonder' | 'peek'
+export const OX_MOODS: readonly OxMood[] = ['tired', 'blink', 'stare', 'strain', 'wince', 'yawn', 'asleep', 'wonder', 'peek']
 /** In these moods his eyes are open and need pupils. */
-export const OX_EYES_OPEN: Readonly<Record<OxMood, boolean>> = { tired: true, blink: false, stare: true, strain: true, wince: false, yawn: false, asleep: false, wonder: true }
+export const OX_EYES_OPEN: Readonly<Record<OxMood, boolean>> = { tired: true, blink: false, stare: true, strain: true, wince: false, yawn: false, asleep: false, wonder: true, peek: false }
 
 /** His head without the hat: a broad forehead, ears that hang, a pale soft snout, and the mood on it. */
 export function oxHead(mood: OxMood): OxSheet {
@@ -198,12 +198,14 @@ export function oxHead(mood: OxMood): OxSheet {
   // the eyes
   for (const [i, [x, y]] of OX_EYES.entries()) {
     const d = i === 0 ? -1 : 1
-    if (OX_EYES_OPEN[mood]) {
+    // Peeking, he opens only the one nearer to the door.
+    const peeks = mood === 'peek' && i === 0
+    if (OX_EYES_OPEN[mood] || peeks) {
       s.disc(x, y, 7.5, 7.5, K.eye)
       s.on = true
       s.rect(x - 8, y + 5, 16, 4, K.eyeShade)
       // the lids: heavy when he is tired, pressed down inside when he stares
-      if (mood === 'tired') s.rect(x - 9, y - 9, 18, 6, K.lid)
+      if (mood === 'tired' || peeks) s.rect(x - 9, y - 9, 18, 6, K.lid)
       else if (mood !== 'wonder') s.poly(K.lid, x - d * 9, y - 1, x + d * 9, y - 7, x + d * 9, y - 12, x - d * 9, y - 12)
       s.close()
     } else if (mood === 'wince') {

@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Stormwright's entrance: the hall lies dim and he sleeps over his lever, one eye opens, he sits up, pulls his hat straight and hauls the lever, and lamps, fans and wind come on. It takes 3.2 s under his name on a ribbon, any key ends it, it plays once per visit, and round 1 starts exactly as before.
+
 - feat: the updraft's arrows leave the Stormwright's face free: in front of it only the two outer lanes run on up to the fans' air.
 
 - feat: the Stormwright's fight ends with a picture before LEVEL CLEAR: after the sixth hit the lever breaks, the fans run down, his lamps go out, and the sun comes up behind his windows; he hangs his hat on a horn, yawns and goes to sleep, and the way out opens. It takes 5.8 s, any key shortens it, and the run's time stands at the hit.

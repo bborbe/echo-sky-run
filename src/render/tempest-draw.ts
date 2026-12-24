@@ -146,7 +146,7 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
     const col = Math.floor(cell.x / TILE)
     AIR_LANES.forEach((lane, i) => {
       const strength = lift * (paint === undefined ? 1 : shaftBesideFace(cell.x + lane, cell.floor))
-      if (strength > 0) drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, strength, AIR_INK)
+      if (strength > 0) drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames + (paint?.late ?? 0), -1, strength, AIR_INK)
     })
     return true
   }

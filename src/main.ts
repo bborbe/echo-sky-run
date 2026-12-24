@@ -710,6 +710,9 @@ function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
 }
 
+/** An entrance has begun to play since the player came into this level; a restart leaves it, a choice on the map clears it. */
+let entranceSeen = false
+
 /** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
@@ -756,6 +759,8 @@ function newSim(): SimState {
   if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
     next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
   }
+  // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
+  if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
   next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
 }
@@ -806,6 +811,7 @@ function advance(input: SimInput): void {
   if (sim.boss !== null) {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
+      entranceSeen = true
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
       const fists = entrance.bossX !== undefined
       if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
@@ -1422,6 +1428,7 @@ function confirm(item: MenuItem | undefined): void {
   if (item.level !== undefined) {
     currentLevel = item.level
     focusedLevel = item.level
+    entranceSeen = false
   }
   if (outcome.restart) resetGame()
   show(outcome.screen)

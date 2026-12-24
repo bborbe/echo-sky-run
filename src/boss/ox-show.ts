@@ -32,7 +32,29 @@ export function oxShare(f: number, [from, to]: readonly [number, number]): numbe
   return t * t * (3 - 2 * t)
 }
 
+/**
+ * The entrance, before round 1: the hall lies dim and still, and he sleeps over his lever. One eye opens and sees
+ * Pip; he sits up, pulls his hat straight, takes hold and hauls, and the night shift runs again.
+ */
+export const OX_ENTRANCE_F = 190
+export const OX_ENTRANCE = {
+  /** One eye opens. */
+  peek: 40,
+  rise: [58, 82],
+  /** His hand goes to the hat, the hat sits straight, and the hand comes down to the lever. */
+  reach: [78, 90],
+  straight: [90, 97],
+  grab: [99, 114],
+  haul: [118, 138],
+  /** The generator on the right lights, then the one on the left; the hall gets bright. */
+  lights: [138, 146],
+  bright: [134, 160],
+  wind: [150, 186],
+} as const
+
 export interface OxShow {
+  /** Frames into the entrance, -1 once it is over. */
+  entranceF: number
   /** Frames into the ending, -1 before it. */
   endingF: number
   /** Where Pip was at the winning hit. */
@@ -70,5 +92,31 @@ export function oxEndingView(s: OxState, f: number): OxView {
     hitAge: s.hitAge >= 0 && f < 18 ? f : -1,
     clangAge: -1,
     paint: { travel: view.paint.travel + (way * run) / (OX_PAINT_RAMP / 4), way, strength: 0.5 * left, turning: false, lift: left },
+  }
+}
+
+/** One frame of the entrance; `skip` ends it. */
+export function stepOxEntrance(show: OxShow, skip: boolean): void {
+  if (show.entranceF < 0) return
+  show.entranceF += 1
+  if (skip || show.entranceF >= OX_ENTRANCE_F) show.entranceF = -1
+}
+
+/** Round 1's first view with the entrance running on it: at its last frame it is that view. */
+export function oxEntranceView(s: OxState, f: number): OxView {
+  const view = oxView(s)
+  if (f < 0) return view
+  const on = [f >= OX_ENTRANCE.lights[1], f >= OX_ENTRANCE.lights[0]] as const
+  const both = (of: readonly [boolean, boolean]): readonly [boolean, boolean] => [of[0] && on[0], of[1] && on[1]]
+  const wind = oxShare(f, OX_ENTRANCE.wind)
+  return {
+    ...view,
+    entrance: f,
+    lever: -1 + (view.lever + 1) * oxShare(f, OX_ENTRANCE.haul),
+    open: both(view.open),
+    glow: both(view.glow),
+    arrow: both(view.arrow),
+    // The wheels give a first turn with the haul and stand where round 1 starts them.
+    paint: { ...view.paint, travel: view.paint.travel - 26 * (1 - oxShare(f, [OX_ENTRANCE.haul[0], OX_ENTRANCE_F])), strength: view.paint.strength * wind, lift: wind, late: OX_ENTRANCE_F - f },
   }
 }

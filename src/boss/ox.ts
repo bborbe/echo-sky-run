@@ -671,6 +671,8 @@ export interface OxPaint {
   readonly turning: boolean
   /** How strong the updraft over the grate still is, 1 when absent: in his ending it dies down with the fans. */
   readonly lift?: number
+  /** Frames the updraft's streaks lie behind the room's clock: they rise in his entrance too, while that clock stands. */
+  readonly late?: number
 }
 
 /** Everything the plain-shape drawing of the ox reads, as of this frame. */
@@ -684,6 +686,8 @@ export interface OxView {
   readonly pause: number
   /** Frames into his ending after the sixth hit (`ox-show.ts`); absent while he fights. */
   readonly ending?: number
+  /** Frames into his entrance before round 1 (`ox-show.ts`); absent once he fights. */
+  readonly entrance?: number
   /** Round 1: frames into the dashed ride's hint (0 to `OX_HINT_F`), or -1 when it is not showing. */
   readonly hint: number
   /** The updraft's lift of an Echo this frame, px: the rule and the drawn arrows read the same number. */
