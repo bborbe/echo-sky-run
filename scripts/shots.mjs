@@ -179,6 +179,11 @@ const POSES = [
   { name: '4-4-lift', query: '?level=4-4&x=440&y=330' },
   { name: '4-4-stream', query: '?level=4-4&x=1320&y=360' },
   { name: '4-4-flood', query: '?level=4-4&x=1880&y=160' },
+  // The Stormwright's rig (4-B): the ox's wind fight, one capture per round, the later rounds driven by
+  // the `?phase=` debug key rather than by playing the fight to each round.
+  { name: '4-B', query: '?level=4-B' },
+  { name: '4-B-phase-2', query: '?level=4-B&phase=2' },
+  { name: '4-B-phase-3', query: '?level=4-B&phase=3' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

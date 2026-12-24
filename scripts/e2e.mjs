@@ -4166,9 +4166,20 @@ try {
   await page.waitForTimeout(200)
   const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
-    '4-4 ends on its results with a first best time, and offers no level that is not built',
+    after44.screen === 'results' && after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
+    '4-4 ends on its results with a first best time, and offers CONTINUE to the Stormwright’s rig',
     JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
+  )
+  // The CONTINUE row starts 4-B: the path's next level is the ox's fight, and the save holds it.
+  await page.keyboard.press('Space')
+  const into4B = await page
+    .waitForFunction(() => window.__echoSkyRun.debug().fields.level !== '4-4', null, { timeout: 10000 })
+    .then(() => true, () => false)
+  const rig = await page.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, boss: window.__echoSkyRun.boss() }))
+  check(
+    into4B && rig.level === '4-B' && rig.boss !== null && rig.boss.ox !== undefined,
+    'clearing 4-4 continues into the Stormwright’s rig (4-B) and boots the ox',
+    JSON.stringify({ level: rig.level, ribbon: rig.boss?.ribbon }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
@@ -5015,42 +5026,83 @@ try {
     'the fight starts in round 1',
     JSON.stringify(bossAdvance.after),
   )
-  // ---- the Stormwright's rig boots a live world 4 boss fight -------------------------------------
-  // The same accessor as the Baron's arena: the boss the level declares is the one the sim carries.
+  // ---- the Stormwright's rig (4-B) boots the ox's wind fight --------------------------------------
+  // The same accessor as the Baron's arena and the Ferrier's room: the boss the level declares is the
+  // one the sim carries, and it is the ox — his own view, his ribbon and the wind clock.
   await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const stormBoot = await page.evaluate(() => window.__echoSkyRun.boss())
-  check(stormBoot !== null, '4-B boots a live Stormwright boss', JSON.stringify(stormBoot))
-  const stormAdvance = await page.evaluate(async () => {
+  const oxBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(
+    oxBoot !== null && oxBoot.ox !== undefined && oxBoot.ribbon === 'ox-ribbon',
+    '4-B boots the ox (the Stormwright)',
+    JSON.stringify(oxBoot),
+  )
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  const oxAdvance = await page.evaluate(async () => {
     const before = window.__echoSkyRun.boss()
     await new Promise((resolve) => setTimeout(resolve, 300))
     const after = window.__echoSkyRun.boss()
     return { before, after }
   })
   check(
-    stormAdvance.after.frames > stormAdvance.before.frames,
-    'the Stormwright advances with the fixed step',
-    JSON.stringify(stormAdvance),
+    oxAdvance.after.frames > oxAdvance.before.frames,
+    'the ox advances with the fixed step',
+    JSON.stringify(oxAdvance),
   )
   check(
-    stormAdvance.after.phase === 0,
-    'the Stormwright fight starts in phase 1',
-    JSON.stringify(stormAdvance.after),
+    oxAdvance.after.phase === 0 && oxAdvance.after.ox?.round === 1,
+    'the ox fight starts in round 1',
+    JSON.stringify(oxAdvance.after),
   )
-  // The fight telegraphs before it can hurt: sample for a full attack cycle (the shortest is 90 f,
-  // the longest 180 f at 60 Hz — 4 s covers the whole cycle of the first attack).
-  const stormTelegraph = await page.evaluate(async () => {
-    for (let i = 0; i < 80; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      const b = window.__echoSkyRun.boss()
-      if (b !== null && b.telegraph !== null) return b
-    }
-    return null
+
+  // ---- beating the ox plays his ending, then the results with WORLD 4 COMPLETE ------------------
+  // The fight is won through the real step with the scripted player; his ending plays, a key skips
+  // it, and the finish lands on the results panel with the world-clear block and 4-B's time saved.
+  const savedBeforeOx = await page.evaluate(() => {
+    const old = localStorage.getItem('echo-sky-run.v1')
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '4-B'], baronDefeated: false }))
+    return old
   })
+  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const oxWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    return { won: game.winBoss() }
+  })
+  check(oxWin.won === true, 'the ox fight can be won', JSON.stringify(oxWin))
+  const oxEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.boss()?.endingFrame ?? -1 }))
+  check(oxEnding.screen === 'level' && oxEnding.ending >= 0, 'beating the ox plays his ending before the results', JSON.stringify(oxEnding))
+  await page.keyboard.press('Space')
+  const oxResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .then(() => true, () => false)
+  const oxScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
   check(
-    stormTelegraph !== null && stormTelegraph.telegraph !== null,
-    'the Stormwright telegraphs its first attack',
-    JSON.stringify(stormTelegraph),
+    oxResults && oxScreen.screen === 'results' && oxScreen.lines.includes('WORLD 4 COMPLETE') && !oxScreen.lines.includes('THE END'),
+    'beating the ox shows the results with WORLD 4 COMPLETE, not World 1’s ending',
+    JSON.stringify({ screen: oxScreen.screen, menu: oxScreen.menu, lines: oxScreen.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE') || line.includes('END')) }),
+  )
+  check(
+    JSON.stringify(oxScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the ox results screen keeps its three exits',
+    JSON.stringify(oxScreen.menu),
+  )
+  const oxSave = await page.evaluate((old) => {
+    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    if (old === null) localStorage.removeItem('echo-sky-run.v1')
+    else localStorage.setItem('echo-sky-run.v1', old)
+    return now
+  }, savedBeforeOx)
+  check(
+    oxSave?.bestTimes?.[timesKey('4-B')] > 20,
+    'the save holds 4-B’s time',
+    JSON.stringify(oxSave?.bestTimes),
   )
 
   // ---- the ending: the sixth hit plays the ending and returns to the map -------------------------

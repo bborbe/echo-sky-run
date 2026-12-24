@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Stormwright, World 4's boss, fights in level 4-B "The Stormwright's Rig" behind 4-4 on the map: the old ox turns the fans' wind, turns the floor's belts and blades, and in round 3 answers the Echo up in the fan wind, with his entrance, his ending and his own music. Beating him shows the results with WORLD 4 COMPLETE and 4-4 offers CONTINUE to him; the old Stormwright machine, its sprites and its tests are removed; 4-B has its own time key `4-B@2`, so old best times are kept as proof of the clear but not compared, and a save that cleared or skipped 4-4 finds 4-B open. The room `?level=test-stormwright` is the same room under its own id.
+
 - fix: in round 3 the Stormwright watches only an Echo cast in the running round: an Echo left over from round 2 is not followed, not looked at and never answered, so he no longer hauls the lever for nobody
 
 - feat: the Stormwright's entrance: the hall lies dim and he sleeps over his lever, one eye opens, he sits up, pulls his hat straight and hauls the lever, and lamps, fans and wind come on. It takes 3.2 s under his name on a ribbon, any key ends it, it plays once per visit, and round 1 starts exactly as before.

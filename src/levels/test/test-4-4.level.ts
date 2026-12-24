@@ -1,4 +1,4 @@
-// Test room "EYE OF THE STORM" — the layout of level 4-4, World 4's exam. Nothing in it is new. Loaded from
+// Test room "EYE OF THE STORM" — the layout of level 4-4, World 4's twist before the Stormwright's rig. Nothing in it is new. Loaded from
 // `?level=test-4-4`.
 //
 //   1. updraft and saw: one saw comes out of the shaft's right wall and cuts an Echo from the middle of the shaft.

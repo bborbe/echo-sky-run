@@ -7,6 +7,7 @@
  * imports the catalogue.
  */
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
+import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
@@ -18,8 +19,8 @@ export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4', LEVEL
 /** World 3's path, in play order — Prism Hollow's four levels. */
 export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4']
 
-/** World 4's path, in play order — Tempest Works' four levels. */
-export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4']
+/** World 4's path, in play order — Tempest Works' four levels and the Stormwright's rig. */
+export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4', LEVEL_4_B_ID]
 
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {

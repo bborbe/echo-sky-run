@@ -63,12 +63,16 @@ const WORLD3_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.19 },
 ]
 
-/** World 4's four spots: the same climb again, with no branch node. */
+/**
+ * World 4's spots: the same climb again, with no branch node. The fifth is the Stormwright's rig, on the
+ * left below 4-3 as 1-B and 2-B sit below their world's third level.
+ */
 const WORLD4_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
 ]
 
 /** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
@@ -98,7 +102,7 @@ export const WORLD2_NODE_IDS: readonly string[] = [...WORLD2_PATH]
 /** The nodes World 3's map draws: its linear path alone, with no branch level. */
 export const WORLD3_NODE_IDS: readonly string[] = [...WORLD3_PATH]
 
-/** The nodes World 4's map draws: its linear path alone. `4-S` and `4-B` are unlisted and on no path. */
+/** The nodes World 4's map draws: its linear path alone, ending at the Stormwright's rig. `4-S` is unlisted. */
 export const WORLD4_NODE_IDS: readonly string[] = [...WORLD4_PATH]
 
 /**
@@ -158,7 +162,7 @@ export const WORLD3_AREA: MapArea = {
   edges: WORLD3_PATH.slice(0, -1).map((id, i) => [id, WORLD3_PATH[i + 1]] as const),
 }
 
-/** World 4's area: Tempest Works' four levels, in a straight climb with no branch. */
+/** World 4's area: Tempest Works' levels and the Stormwright's rig, in a straight climb with no branch. */
 export const WORLD4_AREA: MapArea = {
   world: '4',
   heading: 'WORLD 4',

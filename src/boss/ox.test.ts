@@ -2,6 +2,8 @@
 // arena's solids, the generator's look, and that picture and rule agree at every frame — and round
 // 3's answer, the look at the Echo up in the fan wind, the haul, the pull pose and the copy.
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
@@ -20,7 +22,14 @@ import { fistsJuice } from '../render/fists-juice.ts'
 import {
   OX_BELT_PIP_PX_F,
   OX_BELT_STOP_F,
+  OX_BLADE_BOXES,
+  OX_BLADE_H,
+  OX_BLADE_INSET,
+  OX_BLADE_PERIOD_F,
   OX_BLOW_F,
+  OX_BUMP_VX,
+  OX_BUMP_VY,
+  OX_COAST_F,
   OX_CYCLE_F,
   OX_FIRST_BLADE_F,
   OX_HINT_AFTER_F,
@@ -31,6 +40,7 @@ import {
   OX_HINT_JUMP_HOLD_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
+  OX_HIT_POSE_F,
   OX_ECHO_RISE_PX_F,
   oxEchoRise,
   OX_FAN_CLOCK,
@@ -40,6 +50,7 @@ import {
   OX_GEN_X,
   OX_HALF_F,
   OX_HITS_TO_WIN,
+  OX_LAND_SLOP,
   OX_LEVER_F,
   OX_LAMPS,
   OX_LOOK_F,
@@ -47,9 +58,11 @@ import {
   OX_PULL_F,
   OX_PAUSE_F,
   OX_RIDE_TOP_Y,
+  OX_ROOM_W,
   OX_ROOF,
   OX_STILL_F,
   OX_THROW_VX,
+  OX_THROW_VY,
   advanceOx,
   createOxState,
   oxBeltsFlipped,
@@ -72,6 +85,7 @@ import {
   type OxState,
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
+import { OX_ENDING, OX_ENDING_F, OX_ENDING_SKIP_F, OX_ENTRANCE, OX_ENTRANCE_F } from './ox-show.ts'
 import { OX_SPAWN_X, IDLE, oxField, oxSim, oxWindWait, playOx, seeded } from './ox-player.ts'
 
 const ROOM = findTestRoom('test-stormwright')
@@ -2021,5 +2035,118 @@ describe('the longest wait for the right wind after a miss', () => {
         expect(max(round, side, 60), `round ${round} side ${side} react 60`).toBe(270)
       }
     }
+  })
+})
+
+describe('the spec mirror of the ox’s fight', () => {
+  const SPEC_PATH = resolve(import.meta.dirname, '../../spec/world-4-boss.md')
+  /** Every number the page states, mapped to the value the fight itself uses. */
+  const NUMBERS: Readonly<Record<string, number>> = {
+    OX_FLOOR_Y,
+    OX_ROOM_W,
+    OX_MIDDLE_X,
+    'OX_GEN_X[0]': OX_GEN_X[0],
+    'OX_GEN_X[1]': OX_GEN_X[1],
+    OX_GEN_TOP_Y,
+    OX_GEN_REACH,
+    'OX_ROOF.y': OX_ROOF.y,
+    'OX_ROOF.h': OX_ROOF.h,
+    OX_LAND_SLOP,
+    OX_BLOW_F,
+    OX_STILL_F,
+    OX_HALF_F,
+    OX_CYCLE_F,
+    OX_LEVER_F,
+    OX_COAST_F,
+    OX_ECHO_RISE_PX_F,
+    OX_BELT_STOP_F,
+    OX_BELT_PIP_PX_F,
+    'OX_BLADE_BOXES[0][0]': OX_BLADE_BOXES[0][0],
+    'OX_BLADE_BOXES[0][1]': OX_BLADE_BOXES[0][1],
+    'OX_BLADE_BOXES[1][0]': OX_BLADE_BOXES[1][0],
+    'OX_BLADE_BOXES[1][1]': OX_BLADE_BOXES[1][1],
+    OX_BLADE_H,
+    OX_BLADE_INSET,
+    OX_BLADE_PERIOD_F,
+    OX_FIRST_BLADE_F,
+    OX_PAUSE_F,
+    OX_HINT_AFTER_F,
+    OX_HINT_F,
+    OX_RIDE_TOP_Y,
+    OX_LOOK_F,
+    OX_PULL_F,
+    OX_THROW_VX,
+    OX_THROW_VY,
+    OX_HITS_TO_WIN,
+    OX_LAMPS,
+    OX_HIT_POSE_F,
+    OX_BUMP_VX,
+    OX_BUMP_VY,
+    OX_ENTRANCE_F,
+    'OX_ENTRANCE.peek': OX_ENTRANCE.peek,
+    'OX_ENTRANCE.rise[0]': OX_ENTRANCE.rise[0],
+    'OX_ENTRANCE.rise[1]': OX_ENTRANCE.rise[1],
+    'OX_ENTRANCE.reach[0]': OX_ENTRANCE.reach[0],
+    'OX_ENTRANCE.reach[1]': OX_ENTRANCE.reach[1],
+    'OX_ENTRANCE.straight[0]': OX_ENTRANCE.straight[0],
+    'OX_ENTRANCE.straight[1]': OX_ENTRANCE.straight[1],
+    'OX_ENTRANCE.grab[0]': OX_ENTRANCE.grab[0],
+    'OX_ENTRANCE.grab[1]': OX_ENTRANCE.grab[1],
+    'OX_ENTRANCE.haul[0]': OX_ENTRANCE.haul[0],
+    'OX_ENTRANCE.haul[1]': OX_ENTRANCE.haul[1],
+    'OX_ENTRANCE.lights[0]': OX_ENTRANCE.lights[0],
+    'OX_ENTRANCE.lights[1]': OX_ENTRANCE.lights[1],
+    'OX_ENTRANCE.bright[0]': OX_ENTRANCE.bright[0],
+    'OX_ENTRANCE.bright[1]': OX_ENTRANCE.bright[1],
+    'OX_ENTRANCE.wind[0]': OX_ENTRANCE.wind[0],
+    'OX_ENTRANCE.wind[1]': OX_ENTRANCE.wind[1],
+    OX_ENDING_F,
+    OX_ENDING_SKIP_F,
+    'OX_ENDING.snap[0]': OX_ENDING.snap[0],
+    'OX_ENDING.snap[1]': OX_ENDING.snap[1],
+    'OX_ENDING.fansDown[0]': OX_ENDING.fansDown[0],
+    'OX_ENDING.fansDown[1]': OX_ENDING.fansDown[1],
+    'OX_ENDING.lampsOut[0]': OX_ENDING.lampsOut[0],
+    'OX_ENDING.lampsOut[1]': OX_ENDING.lampsOut[1],
+    'OX_ENDING.sunrise[0]': OX_ENDING.sunrise[0],
+    'OX_ENDING.sunrise[1]': OX_ENDING.sunrise[1],
+    'OX_ENDING.reach[0]': OX_ENDING.reach[0],
+    'OX_ENDING.reach[1]': OX_ENDING.reach[1],
+    'OX_ENDING.hang[0]': OX_ENDING.hang[0],
+    'OX_ENDING.hang[1]': OX_ENDING.hang[1],
+    'OX_ENDING.back[0]': OX_ENDING.back[0],
+    'OX_ENDING.back[1]': OX_ENDING.back[1],
+    'OX_ENDING.yawn[0]': OX_ENDING.yawn[0],
+    'OX_ENDING.yawn[1]': OX_ENDING.yawn[1],
+    'OX_ENDING.lie[0]': OX_ENDING.lie[0],
+    'OX_ENDING.lie[1]': OX_ENDING.lie[1],
+    'OX_ENDING.door[0]': OX_ENDING.door[0],
+    'OX_ENDING.door[1]': OX_ENDING.door[1],
+  }
+
+  /** The rows of the page's numbers table: `| \`NAME\` | value |`. */
+  function parseNumbers(): Record<string, number> {
+    const rows: Record<string, number> = {}
+    for (const line of readFileSync(SPEC_PATH, 'utf8').split('\n')) {
+      const m = /^\|\s*`([A-Za-z0-9_.\[\]]+)`\s*\|\s*(-?\d+(?:\.\d+)?)\s*\|$/.exec(line.trim())
+      if (m !== null) rows[m[1]] = Number(m[2])
+    }
+    return rows
+  }
+
+  it('states every number the fight uses, and each one equals the value in ox.ts and ox-show.ts', () => {
+    const rows = parseNumbers()
+    expect(Object.keys(rows).sort()).toEqual(Object.keys(NUMBERS).sort())
+    for (const [name, value] of Object.entries(rows)) expect(value, name).toBe(NUMBERS[name])
+  })
+
+  it('describes the idea, the room, the three rounds, the hits, what restarts, the entrance and the ending', () => {
+    const text = readFileSync(SPEC_PATH, 'utf8')
+    for (const heading of ['## The idea', '## The room', '### Round 1', '### Round 2', '### Round 3', '## Hits', '## What restarts', '## The entrance', '## The ending', '## The numbers']) {
+      expect(text.includes(heading), heading).toBe(true)
+    }
+    // The old machine's attack table is gone.
+    expect(text).not.toContain('gale-sweep')
+    expect(text).not.toContain('STORMWRIGHT_TELEGRAPH_MIN_F')
   })
 })

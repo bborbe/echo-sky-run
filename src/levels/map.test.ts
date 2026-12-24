@@ -21,6 +21,7 @@ import {
   nextLevel,
   nextLevelId,
   openEarnedWorlds,
+  openedBy,
   relicGlyphs,
   SECRET_LEVEL_ID,
   unlockSecretLevel,
@@ -802,31 +803,33 @@ describe('the world 3 map area', () => {
 })
 
 describe('the world 4 map area', () => {
-  it('draws 4-1 to 4-4, exactly the levels on its path, without the old 4-S and 4-B', () => {
-    expect(WORLD4_PATH).toEqual(['4-1', '4-2', '4-3', '4-4'])
+  it('draws 4-1 to 4-4 and 4-B, exactly the levels on its path, without the old 4-S', () => {
+    expect(WORLD4_PATH).toEqual(['4-1', '4-2', '4-3', '4-4', '4-B'])
     expect(WORLD4_NODE_IDS).toEqual(WORLD4_PATH)
     expect(WORLD4_AREA.heading).toBe('WORLD 4')
-    for (const id of ['4-S', '4-B']) expect(areaForLevel(id), id).toBeUndefined()
+    expect(areaForLevel('4-S')).toBeUndefined()
+    expect(areaForLevel('4-B')?.world).toBe('4')
   })
 
-  it('draws 4-1 to 4-4 all open now the whole path ships', () => {
+  it('draws 4-1 to 4-4 and 4-B all open now the whole path ships', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD4_NODE_IDS), id), undefined, WORLD4_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['4-1', 'open'],
       ['4-2', 'open'],
       ['4-3', 'open'],
       ['4-4', 'open'],
+      ['4-B', 'open'],
     ])
     expect(nodes.filter((n) => n.state === 'unbuilt')).toEqual([])
   })
 
   it('locks all of world 4 on a save that holds none of it', () => {
     const nodes = mapNodes(() => false, () => true, WORLD4_AREA)
-    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked'])
+    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked', 'locked'])
   })
 
-  it('walks world 4 as its own path, and offers no CONTINUE past its last level', () => {
-    expect(['4-1', '4-2', '4-3', '4-4'].map(nextLevelId)).toEqual(['4-2', '4-3', '4-4', null])
+  it('walks world 4 as its own path, and offers no CONTINUE past the Stormwright’s rig', () => {
+    expect(['4-1', '4-2', '4-3', '4-4', '4-B'].map(nextLevelId)).toEqual(['4-2', '4-3', '4-4', '4-B', null])
     expect(areaForLevel('4-1')?.world).toBe('4')
     const after = completeLevel(saveWith(['4-1']), '4-1', 80)
     expect(isUnlocked(after, '4-2')).toBe(true)
@@ -840,19 +843,30 @@ describe('the world 4 map area', () => {
     expect(isUnlocked(after43, '4-4')).toBe(true)
     expect(continueLevel('4-3', (id) => isUnlocked(after43, id))).toBe('4-4')
     const after44 = completeLevel(after43, '4-4', 70)
-    expect(continueLevel('4-4', (id) => isUnlocked(after44, id))).toBeUndefined()
+    expect(isUnlocked(after44, '4-B')).toBe(true)
+    expect(continueLevel('4-4', (id) => isUnlocked(after44, id))).toBe('4-B')
+    // Beating the ox opens nothing: World 5 is not on the map.
+    const afterB = completeLevel(after44, '4-B', 40)
+    expect(isUnlocked(afterB, '5-1')).toBe(false)
+    expect(continueLevel('4-B', (id) => isUnlocked(afterB, id))).toBeUndefined()
+    expect(openedBy('4-B')).toEqual([])
   })
 
-  it('lays world 4 out on its own four spots, with three connectors and no overlap', () => {
+  it('lays world 4 out on its own five spots, with four connectors and no overlap', () => {
     const nodes = mapNodes(() => true, () => true, WORLD4_AREA)
     const layout = layoutMap(nodes, {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD4_AREA)
-    expect(layout.nodes).toHaveLength(4)
+    expect(layout.nodes).toHaveLength(5)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['4-1', '4-2'],
       ['4-2', '4-3'],
       ['4-3', '4-4'],
+      ['4-4', '4-B'],
     ])
-    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
+    // 4-B sits on the spot 1-B and 2-B have: left below the third level.
+    const spot = WORLD4_AREA.spots[4]
+    expect(spot).toEqual(WORLD1_AREA.spots[4])
+    expect(spot).toEqual(WORLD2_AREA.spots[4])
   })
 
   it('does not open World 4 by clearing a level of World 3', () => {
