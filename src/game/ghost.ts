@@ -19,6 +19,8 @@ export interface GhostTrace {
   readonly spawn?: GhostFrame
   /** The frame the replayed inputs reached the flag, when the builder was asked to record it. */
   readonly goalFrames?: number
+  /** The full run's frame count when `frames` is still being built lazily. */
+  readonly totalFrames?: number
 }
 
 /** What a ghost trace may need beyond the inputs: the run's start and finish. */

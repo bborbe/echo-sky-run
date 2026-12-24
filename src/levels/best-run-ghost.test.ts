@@ -117,7 +117,7 @@ describe('the stored best run replays frame-exactly (golden)', () => {
 
   it('releases without BEST for a huge malformed replay', () => {
     const huge = storedBestSave(100_000_000 / 60, '100000000x0')
-    expect(bestRunTrace(huge, '1-1', MAP, RULES)).toBeNull()
+    expect(bestRunTrace(huge, '1-1', MAP, RULES, 20)).toBeNull()
   })
 
   it('shows no ghost when the stored inputs do not finish at the stored best time', () => {

@@ -135,6 +135,28 @@ export function encodedFrameCount(encoded: string, maxFrames: number = MAX_REPLA
 }
 
 /**
+ * Yield an encoded stream's inputs one frame at a time without allocating the full input array.
+ * Throws on a bad segment or a stream longer than `maxFrames`.
+ */
+export function* iterateInputs(encoded: string, maxFrames: number = MAX_REPLAY_FRAMES): Generator<SimInput> {
+  let frames = 0
+  let heldF = 0
+  for (const run of encoded.split(',')) {
+    if (run === '') continue
+    const segment = readSegment(run)
+    const value = segment === null ? -1 : ALPHABET.indexOf(segment.symbol)
+    if (segment === null || value < 0) throw new Error(`bad replay segment: ${run}`)
+    frames += segment.count
+    if (!Number.isSafeInteger(frames) || frames > maxFrames) throw new Error(`replay longer than ${maxFrames} frames`)
+    for (let i = 0; i < segment.count; i++) {
+      const input = fromCode(value, segment.vertical)
+      heldF = !segment.held ? 0 : input.echoPressed ? 1 : heldF + 1
+      yield segment.held ? { ...input, echoHeldF: heldF } : input
+    }
+  }
+}
+
+/**
  * Expand an encoded sequence back into one `SimInput` per frame. A held frame gets its count back: 1 on
  * a press, one more on every held frame after it.
  */

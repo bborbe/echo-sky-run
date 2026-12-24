@@ -37,17 +37,17 @@ import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
+import { decodeInputs, encodeInputs, encodedFrameCount, iterateInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import {
   BEST_GHOST_LABEL,
   bestRunTrace,
-  MAX_GHOST_FRAMES,
+  DEFAULT_VALIDATION_BUDGET_MS,
   onlyRequestedGhosts,
   type BestRunGhostRequest,
   type BestRunGhostResponse,
 } from './levels/best-run-ghost.ts'
-import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
+import { buildGhostTrace, ghostFrameAt, type GhostFrame, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
@@ -464,7 +464,9 @@ try {
   bestGhostWorker = null
 }
 
-/** The encoded inputs the current BEST ghost was built from, keyed by level, so a reset rebuilds only on change. */
+const GHOST_VALIDATION_TIMEOUT_MS = DEFAULT_VALIDATION_BUDGET_MS + 500
+
+/** The stored run the current BEST ghost belongs to: level, time and encoded inputs. */
 let bestGhostKey: string | null = null
 let bestGhost: GhostView | null = null
 /** True once the current key has a result (a ghost or a rejection), so a rejected run is not rebuilt. */
@@ -472,7 +474,17 @@ let bestGhostReady = true
 let bestGhostPending: { id: number; key: string } | null = null
 let bestGhostRequestId = 0
 let bestGhostTimer: number | null = null
-const GHOST_VALIDATION_TIMEOUT_MS = 2000
+
+/** A provisional ghost stepped in lockstep with the live run while the worker validates it. */
+interface LazyGhost {
+  readonly key: string
+  readonly encoded: string
+  readonly expectedFrames: number
+  readonly sim: SimState
+  readonly iterator: Iterator<SimInput>
+  readonly trace: GhostTrace
+}
+let lazyGhost: LazyGhost | null = null
 
 function clearBestGhostTimer(): void {
   if (bestGhostTimer !== null) {
@@ -481,11 +493,76 @@ function clearBestGhostTimer(): void {
   }
 }
 
+function clearLazyGhost(): void {
+  lazyGhost = null
+}
+
+/** Hide the provisional ghost when its lockstep replay proves the stored run does not finish at the best time. */
+function dropLazyGhost(key: string): void {
+  if (lazyGhost === null || lazyGhost.key !== key) return
+  const trace = lazyGhost.trace
+  lazyGhost = null
+  if (bestGhost !== null && bestGhost.trace === trace) {
+    bestGhost = null
+    bestGhostReady = true
+    refreshGhostViews()
+  }
+}
+
+/** Step the provisional ghost up to the live run's frame, one stored input per live step. */
+function syncLazyGhost(): void {
+  const lazy = lazyGhost
+  if (lazy === null) return
+  const want = Math.min(Math.max(sim.frames, 0), lazy.expectedFrames)
+  while (lazy.trace.frames.length < want) {
+    const next = lazy.iterator.next()
+    if (next.done) {
+      dropLazyGhost(lazy.key)
+      return
+    }
+    stepSim(lazy.sim, next.value)
+    ;(lazy.trace.frames as GhostFrame[]).push({
+      x: lazy.sim.player.x,
+      y: lazy.sim.player.y,
+      facing: lazy.sim.player.vx < 0 ? -1 : 1,
+    })
+    const frame = lazy.trace.frames.length
+    if (lazy.sim.goalReached && frame < lazy.expectedFrames) {
+      dropLazyGhost(lazy.key)
+      return
+    }
+    if (frame === lazy.expectedFrames && (!lazy.sim.goalReached || lazy.sim.frames !== lazy.expectedFrames)) {
+      dropLazyGhost(lazy.key)
+      return
+    }
+  }
+}
+
+/** Restart the provisional ghost at tick 0 when a new attempt starts while validation is pending. */
+function restartLazyGhost(): void {
+  const lazy = lazyGhost
+  if (lazy === null) return
+  const rules = simRulesFor(currentLevel)
+  const sim = createSim(map, undefined, rules)
+  const spawn: GhostFrame = { x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 }
+  const trace: GhostTrace = { frames: [], spawn, totalFrames: lazy.expectedFrames }
+  lazyGhost = {
+    key: lazy.key,
+    encoded: lazy.encoded,
+    expectedFrames: lazy.expectedFrames,
+    sim,
+    iterator: iterateInputs(lazy.encoded, lazy.expectedFrames),
+    trace,
+  }
+  if (bestGhost !== null && bestGhost.trace === lazy.trace) bestGhost = { trace, label: BEST_GHOST_LABEL }
+}
+
 if (bestGhostWorker !== null) {
   bestGhostWorker.onmessage = (event: MessageEvent<BestRunGhostResponse>) => {
     if (bestGhostPending === null || event.data.id !== bestGhostPending.id) return
     clearBestGhostTimer()
     bestGhostPending = null
+    clearLazyGhost()
     bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
     bestGhostReady = true
     refreshGhostViews()
@@ -497,6 +574,7 @@ if (bestGhostWorker !== null) {
     bestGhostWorker = null
     if (bestGhostPending === null) return
     bestGhostPending = null
+    clearLazyGhost()
     const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
     bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
     bestGhostReady = true
@@ -508,40 +586,58 @@ if (bestGhostWorker !== null) {
  * The player's stored best run on this level as a ghost view, built from the save's encoded inputs
  * through the simulation's own step. Null when the page asked for specific ghosts, no best run is
  * stored, or the stored value cannot be decoded. A run whose replay does not finish at the stored
- * best time is rejected once and cached as no ghost.
+ * best time is rejected once and cached as no ghost. While the worker validates, a provisional
+ * ghost follows the stored inputs one live step at a time, so the attempt starts with BEST at tick 0.
  */
 function bestGhostViewNow(): GhostView | null {
   if (requestedOnlyGhosts) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
     clearBestGhostTimer()
+    clearLazyGhost()
     bestGhostKey = null
     bestGhost = null
     bestGhostReady = true
     bestGhostPending = null
     return null
   }
-  const key = `${currentLevel}\u0000${encoded}`
+  const bestTime = bestTimeFor(save, currentLevel)
+  const key = `${currentLevel}\u0000${String(bestTime)}\u0000${encoded}`
   if (key !== bestGhostKey) {
     clearBestGhostTimer()
+    clearLazyGhost()
     bestGhostKey = key
     bestGhost = null
     bestGhostReady = false
     bestGhostPending = null
-    const bestTime = bestTimeFor(save, currentLevel)
     let frames = 0
     try {
       frames = encodedFrameCount(encoded, Number.MAX_SAFE_INTEGER)
     } catch {
       frames = 0
     }
-    if (bestTime !== null && frames > 0 && frames <= MAX_GHOST_FRAMES) {
+    const expectedFrames = bestTime === null ? 0 : Math.round(bestTime * 60)
+    const validShape =
+      bestTime !== null &&
+      frames > 0 &&
+      Number.isSafeInteger(expectedFrames) &&
+      expectedFrames > 0 &&
+      expectedFrames === frames &&
+      expectedFrames / 60 === bestTime
+    if (validShape) {
+      const rules = simRulesFor(currentLevel)
       if (bestGhostWorker !== null) {
+        const sim = createSim(map, undefined, rules)
+        const spawn: GhostFrame = { x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 }
+        const trace: GhostTrace = { frames: [], spawn, totalFrames: expectedFrames }
+        lazyGhost = { key, encoded, expectedFrames, sim, iterator: iterateInputs(encoded, expectedFrames), trace }
+        bestGhost = { trace, label: BEST_GHOST_LABEL }
+        bestGhostReady = true
         const id = ++bestGhostRequestId
         const request: BestRunGhostRequest = {
           id,
           rows: rowsFor(currentLevel) ?? [],
-          rules: simRulesFor(currentLevel),
+          rules,
           encoded,
           bestTime,
         }
@@ -552,18 +648,21 @@ function bestGhostViewNow(): GhostView | null {
             bestGhostTimer = null
             if (bestGhostPending === null || bestGhostPending.id !== id) return
             bestGhostPending = null
+            clearLazyGhost()
             bestGhost = null
+            bestGhostKey = null // a timeout is retryable on the next refresh
             bestGhostReady = true
-            refreshGhostViews()
+            ghostViews = requestedOnlyGhosts ? urlGhostViews : urlGhostViews === undefined ? undefined : [...urlGhostViews]
           }, GHOST_VALIDATION_TIMEOUT_MS)
         } catch {
           bestGhostPending = null
-          const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+          clearLazyGhost()
+          const trace = bestRunTrace(save, currentLevel, map, rules)
           bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
           bestGhostReady = true
         }
       } else {
-        const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+        const trace = bestRunTrace(save, currentLevel, map, rules)
         bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
         bestGhostReady = true
       }
@@ -957,9 +1056,6 @@ function carryThroughEnding(boss: BossHook): void {
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
-  // While a stored best run is being validated off the main thread, the new attempt stays at tick
-  // zero so the ghost is in place when the first step runs.
-  if (bestGhostPending !== null) return
   if (anyAssist(sim.assists)) runUsedAssists = true
   // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
   if (sim.boss !== null) {
@@ -1259,7 +1355,7 @@ let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted || bestGhostPending !== null
+const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -1274,6 +1370,7 @@ let renderAlpha: number | null = null
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
+  restartLazyGhost()
   refreshGhostViews()
   harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
@@ -2028,9 +2125,9 @@ function frame(now: number): void {
         save = next
         storeSave(storage(), save)
       }
-      // Warm the next BEST ghost while the results screen is up, so a long replay is ready by RETRY
-      // and the new attempt starts at tick 0 with the ghost already in place.
-      if (currentLevel === '1-1') bestGhostViewNow()
+      // Start the next BEST ghost (provisional while the worker validates) as soon as the clear is
+      // saved, so RETRY has it from tick 0.
+      if (currentLevel === '1-1') refreshGhostViews()
     }
   }
 
@@ -2079,6 +2176,7 @@ function frame(now: number): void {
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
 
+  syncLazyGhost()
   renderer.draw({
     level: currentLevel,
     map,
@@ -2716,11 +2814,18 @@ const api: EchoSkyRunTestApi = {
           medal: runSummary.medal ?? null,
           sections: runSummary.sections.map((section) => ({ ...section })),
         },
-  ghosts: () =>
-    (ghostViews ?? []).map((view) => {
+  ghosts: () => {
+    syncLazyGhost()
+    return (ghostViews ?? []).map((view) => {
       const at = ghostFrameAt(view.trace, sim.frames)
-      return { label: view.label, frames: view.trace.frames.length, x: at?.x ?? null, y: at?.y ?? null }
-    }),
+      return {
+        label: view.label,
+        frames: view.trace.totalFrames ?? view.trace.frames.length,
+        x: at?.x ?? null,
+        y: at?.y ?? null,
+      }
+    })
+  },
   challenge: () =>
     challenge === null
       ? null
