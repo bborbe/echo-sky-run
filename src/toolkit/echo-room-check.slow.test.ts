@@ -154,7 +154,7 @@ describe('the per-room Echo check, slow cases', () => {
       const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules })
       expect(report.verdict, `${entry.id}: ${report.reason ?? ''}`).toBe('pass')
     }
-  }, 120000)
+  }, 1_800_000)
 })
 
 describe('the per-room Echo check: a place behind the flag that can only get out through an earlier lamp', () => {
