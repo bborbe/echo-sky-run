@@ -232,6 +232,7 @@ describe('the ghost lamp rule', () => {
       sim.echoRoom = room
       sim.echoesLeft = 0
       sim.lampGhost = 'home'
+      if (sim.lampGhosts.length > 0) sim.lampGhosts[0] = 'home'
       if (cp !== null) sim.respawn = { x: cp.x, y: cp.y }
       sim.checkpoint = cp ?? checkpoints[0] ?? null
       sim.nextCheckpoint = checkpoints[room] ?? null
@@ -331,6 +332,7 @@ describe('the ghost lamp rule', () => {
       run.echoRoom = 2
       run.echoesLeft = 0
       run.lampGhost = 'out'
+      if (run.lampGhosts.length > 0) run.lampGhosts[0] = 'out'
       run.respawn = { x: cp.x, y: cp.y }
       run.checkpoint = cp
       run.nextCheckpoint = findCheckpoints(map)[2] ?? null
