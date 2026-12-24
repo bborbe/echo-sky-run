@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.52.0
 
 - feat: Echo Sky Run 1-1 stores the player's best run's inputs in the save (`bestRuns` under the level's revision key `1-1@2`, written in the same step as the best time) and draws that stored run on retry and after a reload as a `BEST` ghost beside Pip, built from the stored inputs through the simulation's own step and drawn like the medal ghosts; the ghost's position at the current frame is exposed on `window.__echoSkyRun.ghosts()` (`x`, `y`); `?ghosts=` and `?challenge=` pages draw only the ghosts they ask for, a slower clear keeps the old ghost and a faster one replaces it, a restart starts the ghost at frame 0 with Pip, an assisted 1-1 clear keeps its best time but drops the stored ghost, a best run longer than five minutes (18,000 frames) keeps its best time but stores no ghost, a debug-start clear is not recorded, and an old save without the field loads as no best run
 
