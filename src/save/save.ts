@@ -199,7 +199,7 @@ function storedBestRuns(value: unknown): Readonly<Record<string, string>> | unde
   for (const [key, raw] of Object.entries(value)) {
     if (key === '' || typeof raw !== 'string' || raw === '') return undefined
     try {
-      if (encodedFrameCount(raw) === 0) return undefined
+      if (encodedFrameCount(raw, Number.MAX_SAFE_INTEGER) === 0) return undefined
     } catch {
       return undefined
     }
@@ -369,7 +369,7 @@ export function recordBestRun(save: Save, id: string, seconds: number, inputs: s
   let valid = false
   if (inputs !== '') {
     try {
-      valid = encodedFrameCount(inputs) > 0
+      valid = encodedFrameCount(inputs, Number.MAX_SAFE_INTEGER) > 0
     } catch {
       valid = false
     }

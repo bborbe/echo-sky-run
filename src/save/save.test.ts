@@ -796,27 +796,41 @@ describe("the best run's stored inputs", () => {
     expect(clearBestRun(other, '1-1').bestRuns).toEqual({ '9-1': '1x1' })
   })
 
-  it('rejects an oversized stored replay without expanding it', () => {
-    const loaded = loadSave(
+  it('keeps a valid long stored replay without expanding it, and rejects malformed segments', () => {
+    const long = loadSave(
       memoryStorage({
         [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '216001x0' } }),
       }),
     )
-    expect(loaded.bestRuns).toBeUndefined()
-    expect(bestRunFor(loaded, '1-1')).toBeNull()
-    expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
+    expect(bestRunFor(long, '1-1')).toBe('216001x0')
+    expect(bestTimeFor(long, '1-1')).toBe(13.4)
+
+    const bad = loadSave(
+      memoryStorage({
+        [SAVE_KEY]: JSON.stringify({
+          ...JSON.parse(V5),
+          bestRuns: { '1-1@2': '999999999999999999999x0' },
+        }),
+      }),
+    )
+    expect(bad.bestRuns).toBeUndefined()
+    expect(bestRunFor(bad, '1-1')).toBeNull()
+    expect(bestTimeFor(bad, '1-1')).toBe(13.4)
   })
 
-  it('refuses a run outside the replay limit and drops the old run on a faster clear', () => {
+  it('stores a valid long run and drops the old run when a faster clear is malformed', () => {
     const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 20, ENCODED), '1-1', 20)
     expect(bestRunFor(first, '1-1')).toBe(ENCODED)
 
-    // A slower out-of-range clear leaves the stored run alone.
-    expect(recordBestRun(first, '1-1', 21, '216001x0')).toBe(first)
-    // A faster one cannot store its inputs, so the stale run goes with the new best time.
-    const faster = recordBestRun(first, '1-1', 19, '216001x0')
-    expect(bestRunFor(faster, '1-1')).toBeNull()
-    expect(faster.bestRuns).toBeUndefined()
+    // A valid clear longer than the default replay guard is still stored.
+    const long = recordBestRun(first, '1-1', 19, '216001x0')
+    expect(bestRunFor(long, '1-1')).toBe('216001x0')
+    // A malformed faster clear cannot store its inputs, so the stale run goes with the new best time.
+    const malformed = recordBestRun(first, '1-1', 19, 'nonsense')
+    expect(bestRunFor(malformed, '1-1')).toBeNull()
+    expect(malformed.bestRuns).toBeUndefined()
+    // A slower malformed clear leaves the stored run alone.
+    expect(recordBestRun(first, '1-1', 21, 'nonsense')).toBe(first)
   })
 })
 

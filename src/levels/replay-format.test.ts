@@ -96,8 +96,11 @@ describe('replay format', () => {
     expect(encodedFrameCount('2x11,1x02,1x03')).toBe(4)
     expect(encodedFrameCount(`${MAX_REPLAY_FRAMES}x0`)).toBe(MAX_REPLAY_FRAMES)
     expect(() => encodedFrameCount(`${MAX_REPLAY_FRAMES + 1}x0`)).toThrow(/longer than/)
+    expect(encodedFrameCount(`${MAX_REPLAY_FRAMES + 1}x0`, MAX_REPLAY_FRAMES + 1)).toBe(MAX_REPLAY_FRAMES + 1)
     expect(() => encodedFrameCount('nonsense')).toThrow(/bad replay segment/)
     expect(() => encodedFrameCount('5x!')).toThrow(/bad replay segment/)
+    expect(decodeInputs('5x1', 5)).toHaveLength(5)
+    expect(() => decodeInputs('5x1', 4)).toThrow(/longer than/)
   })
 
   it('refuses a count no run can have, before expanding it', () => {

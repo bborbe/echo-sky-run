@@ -139,8 +139,8 @@ describe('which best-run ghost shows', () => {
 
   it('turns the BEST ghost off on a page that asks for its own ghosts', () => {
     expect(onlyRequestedGhosts('?ghosts=gold')).toBe(true)
-    expect(onlyRequestedGhosts('?ghost=1')).toBe(true)
     expect(onlyRequestedGhosts('?challenge=1-1~100~1x1')).toBe(true)
+    expect(onlyRequestedGhosts('?ghost=1')).toBe(false)
     expect(onlyRequestedGhosts('?ghost=0')).toBe(false)
     expect(onlyRequestedGhosts('?level=1-1')).toBe(false)
     expect(onlyRequestedGhosts('')).toBe(false)

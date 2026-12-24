@@ -28,7 +28,7 @@ export interface BestRunGhostResponse {
  */
 export function onlyRequestedGhosts(search: string): boolean {
   const params = new URLSearchParams(search)
-  return params.has('ghosts') || params.get('ghost') === '1' || params.has('challenge')
+  return params.has('ghosts') || params.has('challenge')
 }
 
 /**
@@ -41,9 +41,9 @@ export function traceStoredRun(encoded: string, bestTime: number, map: TileMap, 
     const expectedFrames = Math.round(bestTime * 60)
     // The save writer stores `frames / 60`; the same conversion must come back, so a time off by a
     // fraction of a frame cannot pass as the replay's finish.
-    if (expectedFrames / 60 !== bestTime) return null
-    if (encodedFrameCount(encoded) !== expectedFrames) return null
-    const inputs = decodeInputs(encoded)
+    if (expectedFrames <= 0 || !Number.isSafeInteger(expectedFrames) || expectedFrames / 60 !== bestTime) return null
+    if (encodedFrameCount(encoded, expectedFrames) !== expectedFrames) return null
+    const inputs = decodeInputs(encoded, expectedFrames)
     if (inputs.length !== expectedFrames) return null
     const trace = buildGhostTrace(map, inputs, rules, { spawn: true, goalFrames: true })
     if (trace.goalFrames !== expectedFrames) return null

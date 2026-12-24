@@ -2079,6 +2079,15 @@ try {
     '?ghosts=gold draws only the medal ghost, not BEST',
     JSON.stringify(medalOnly),
   )
+  await ghostsPage.goto(`${URL}?level=1-1&ghost=1`, { waitUntil: 'load' })
+  await ghostsPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const legacyGhosts = await ghostsPage.evaluate(() => window.__echoSkyRun.ghosts())
+  check(
+    legacyGhosts.some((ghost) => ghost.label === 'AUTHOR') &&
+      legacyGhosts.some((ghost) => ghost.label === 'BEST'),
+    '?ghost=1 keeps the AUTHOR ghost and adds BEST',
+    JSON.stringify(legacyGhosts),
+  )
   await ghostsPage.close()
 
   // A debug-start clear of 1-1 leaves the save untouched: spawning at the flag is not a run.

@@ -480,11 +480,13 @@ if (bestGhostWorker !== null) {
     bestGhostPending = null
     bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
     bestGhostReady = true
-    refreshGhostViews()
+    // The results screen keeps its old world: the cached ghost is picked up by the retry's reset.
+    if (screen !== 'results') refreshGhostViews()
   }
-  // A worker that cannot start must not strand a long stored run with no ghost: fall back to the
-  // main-thread validation for that one request.
+  // A worker that cannot start must not strand a long stored run with no ghost: mark it unavailable
+  // and fall back to the main-thread validation for that one request.
   bestGhostWorker.onerror = () => {
+    bestGhostWorker = null
     if (bestGhostPending === null) return
     bestGhostPending = null
     const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
@@ -934,6 +936,9 @@ function carryThroughEnding(boss: BossHook): void {
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  // While a stored best run is being validated off the main thread, the new attempt stays at tick
+  // zero so the ghost is in place when the first step runs.
+  if (bestGhostPending !== null) return
   if (anyAssist(sim.assists)) runUsedAssists = true
   // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
   if (sim.boss !== null) {
@@ -1233,7 +1238,7 @@ let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted
+const isHalted = (): boolean => isPaused() || frozen || seamHalted || bestGhostPending !== null
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -2002,6 +2007,9 @@ function frame(now: number): void {
         save = next
         storeSave(storage(), save)
       }
+      // Warm the next BEST ghost while the results screen is up, so a long replay is ready by RETRY
+      // and the new attempt starts at tick 0 with the ghost already in place.
+      if (currentLevel === '1-1') bestGhostViewNow()
     }
   }
 
