@@ -138,12 +138,18 @@ describe('reduced motion keeps the poses but shrinks the travel', () => {
     drawOx(target as unknown as CanvasRenderingContext2D, view, 192, 194, reducedMotion)
     return { top, inks: new Set(top.keys()) }
   }
-  /** How far the top of each ink travels over a run of frames, px: one pass per frame per motion setting. */
-  function travels(frames: readonly OxView[], reducedMotion: boolean): Map<string, number> {
+  /**
+   * How far the top of each ink travels over a run of frames, px: one pass per frame per motion
+   * setting. Every tracked ink must be drawn on every sampled frame — a frame that drops an ink
+   * would otherwise silently leave the travel calculation.
+   */
+  function travels(frames: readonly OxView[], reducedMotion: boolean, tracked: readonly string[]): Map<string, number> {
     const low = new Map<string, number>()
     const high = new Map<string, number>()
-    for (const view of frames) {
-      for (const [ink, y] of inkTops(view, reducedMotion).top) {
+    for (let f = 0; f < frames.length; f++) {
+      const top = inkTops(frames[f], reducedMotion).top
+      for (const ink of tracked) expect(top.has(ink), `frame ${f} draws ${ink}`).toBe(true)
+      for (const [ink, y] of top) {
         const lo = low.get(ink)
         if (lo === undefined || y < lo) low.set(ink, y)
         const hi = high.get(ink)
@@ -165,10 +171,10 @@ describe('reduced motion keeps the poses but shrinks the travel', () => {
   const EYE = '#F1EEDC'
 
   it('in the entrance, with reduced motion: head and body travel stay under 6 px, and the resting picture is reached', () => {
-    const still = travels(entrance, true)
+    const still = travels(entrance, true, [FACE, COAT])
     for (const ink of [FACE, COAT]) expect(still.get(ink), ink).toBeLessThanOrEqual(6)
     // Positive control: without it the head and body rise the full 50 and 34 px.
-    const moving = travels(entrance, false)
+    const moving = travels(entrance, false, [FACE, COAT])
     expect(moving.get(FACE)).toBeGreaterThan(30)
     expect(moving.get(COAT)).toBeGreaterThan(20)
     // He starts asleep (eyes shut) and ends sitting up, eyes open, as before.
@@ -177,9 +183,9 @@ describe('reduced motion keeps the poses but shrinks the travel', () => {
   })
 
   it('in the ending, with reduced motion: head and body travel stay under 6 px, and the sleeping picture is reached', () => {
-    const still = travels(ending, true)
+    const still = travels(ending, true, [FACE, COAT])
     for (const ink of [FACE, COAT]) expect(still.get(ink), ink).toBeLessThanOrEqual(6)
-    const moving = travels(ending, false)
+    const moving = travels(ending, false, [FACE, COAT])
     expect(moving.get(FACE)).toBeGreaterThan(30)
     expect(moving.get(COAT)).toBeGreaterThan(20)
     // He looks at the stump with his eyes open, and ends asleep, eyes shut, as before.
