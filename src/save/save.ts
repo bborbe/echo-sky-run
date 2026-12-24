@@ -361,10 +361,10 @@ export function bestRunFor(save: Save, id: string): string | null {
  */
 export function recordBestRun(save: Save, id: string, seconds: number, inputs: string): Save {
   if (id === '' || inputs === '') return save
-  const times = save.bestTimes ?? {}
+  // The beat check is `recordLevelBest`'s own, so the time and the run it belongs to can never
+  // disagree about which clear was faster.
+  if (recordLevelBest(save, id, seconds) === save) return save
   const key = timesKey(id)
-  const current = times[key]
-  if (current !== undefined && seconds >= current) return save
   return { ...save, bestRuns: { ...(save.bestRuns ?? {}), [key]: inputs } }
 }
 

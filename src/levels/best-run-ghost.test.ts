@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ghostFrameAt } from '../game/ghost.ts'
+import { buildGhostTrace, ghostFrameAt } from '../game/ghost.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
@@ -71,6 +71,18 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     }
     expect(ghostFrameAt(trace!, FRAMES + 60)).toBe(trace!.frames[FRAMES - 1])
     expect(BEST_GHOST_LABEL).toBe('BEST')
+  })
+
+  it('rejects a different run of the same length, so only the stored inputs produce the trace', () => {
+    const loaded = storedBestSave()
+    const stored = decodeInputs(bestRunFor(loaded, '1-1')!)
+    const altered = stored.map((input, index) =>
+      index >= 300 && index < 310 ? { ...input, right: false } : input,
+    )
+    const good = bestRunTrace(loaded, '1-1', MAP, RULES)!
+    const other = buildGhostTrace(MAP, altered, RULES)
+    expect(other.frames).toHaveLength(good.frames.length)
+    expect(other.frames.some((frame, index) => frame.x !== good.frames[index].x || frame.y !== good.frames[index].y)).toBe(true)
   })
 })
 
