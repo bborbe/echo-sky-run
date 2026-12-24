@@ -11,6 +11,7 @@ import {
   BARON_SHAKE_F,
   DEATH_HOLD_F,
   ECHO_REFUSED_F,
+  GHOST_HINT_FADE_F,
   ECHO_REFUSED_TEXT,
   HIT_STOP_STOMP_F,
   Juice,
@@ -243,15 +244,23 @@ describe('juice', () => {
     expect(j.refusedCue).toBe(0)
   })
 
-  it('the boss ghost hint is up while it is asked for and leaves the frame it stops (it does not linger like a refusal)', () => {
+  it('the boss ghost hint is up while it is asked for, fades in so it is seen, and leaves the frame it stops (it does not linger like a refusal)', () => {
     const j = new Juice()
     step(j, facts({ ghostHint: true }))
-    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ECHO_REFUSED_TEXT])
-    step(j, facts({ ghostHint: true }))
-    expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F - 1, ECHO_REFUSED_TEXT])
+    // Held while asked for, aged over its first frames: the draw fades the bubble in by ECHO_REFUSED_F - cue.
+    for (let i = 1; i < GHOST_HINT_FADE_F; i++) step(j, facts({ ghostHint: true }))
+    expect(j.refusedCue).toBe(ECHO_REFUSED_F - GHOST_HINT_FADE_F)
+    expect(ECHO_REFUSED_F - j.refusedCue).toBeGreaterThanOrEqual(3)
+    expect(j.refusedText).toBe(ECHO_REFUSED_TEXT)
+    for (let i = 0; i < 30; i++) step(j, facts({ ghostHint: true }))
+    expect(j.refusedCue).toBe(ECHO_REFUSED_F - GHOST_HINT_FADE_F)
     // The ring stops following (the cage locks, or a ghost comes out): the label is gone at once.
     step(j, facts({ ghostHint: false }))
     expect(j.refusedCue).toBe(0)
+    // Asked for again later, it fades in again.
+    step(j, facts({ ghostHint: true }))
+    expect(j.refusedCue).toBe(ECHO_REFUSED_F - 1)
   })
 
   it('is not raised by a successful placement, so the two read differently', () => {

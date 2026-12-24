@@ -72,6 +72,7 @@ import {
   KEEPER_HAMMER_H,
   KEEPER_HAMMER_W,
   KEEPER_HITS_PER_ROUND,
+  KEEPER_HOME_BODY_X,
   KEEPER_MUSHROOM_FLAT_H,
   KEEPER_MUSHROOM_H,
   KEEPER_MUSHROOM_W,
@@ -489,10 +490,17 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     } else {
       n = put(pool, n, 'keeper-mushroom', KEEPER_MUSHROOM_X - KEEPER_MUSHROOM_W / 2, KEEPER_FLOOR_Y - KEEPER_MUSHROOM_H, KEEPER_MUSHROOM_W, KEEPER_MUSHROOM_H)
     }
-    if (keeperCagePicture(state)) {
-      // The lesson in a picture beside the cage: Pip in it, his ghost outside.
+    // The lesson in a picture beside the cage: Pip in it, his ghost outside. It is up from the first frame of
+    // round 2 — beside the ring while the ring follows with no ghost out, and through the lock's stay and the
+    // walls' rise so it never blinks out before the first cage closes — and beside the cage whenever Pip is in
+    // one without a ghost that can warp him out.
+    const lockedNoGhost = (state.phase === 'ring-stay' || state.phase === 'cage-rise') && !state.ringLockedOnGhost
+    if (keeperCagePicture(state) || keeperGhostHint(state) || lockedNoGhost) {
+      // Beside the ring on the side away from him: while the ring follows he stands at home at the room's right
+      // end, and a locked ring sends him to the far rock, so the picture never sits under his body or his claw.
+      const limit = keeperGhostHint(state) ? KEEPER_HOME_BODY_X - 8 : KEEPER_ROOM_RIGHT
       const right = state.ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W + 4
-      const x = right + KEEPER_CAGE_HINT_W <= KEEPER_ROOM_RIGHT ? right : state.ringX - KEEPER_CAGE_HALF - KEEPER_WALL_W - 4 - KEEPER_CAGE_HINT_W
+      const x = right + KEEPER_CAGE_HINT_W <= limit ? right : state.ringX - KEEPER_CAGE_HALF - KEEPER_WALL_W - 4 - KEEPER_CAGE_HINT_W
       n = put(pool, n, 'keeper-cage-hint', x, KEEPER_FLOOR_Y - KEEPER_CAGE_HINT_Y, KEEPER_CAGE_HINT_W, KEEPER_CAGE_HINT_H)
     }
     const domeX = keeperDomeCenterX(state) - KEEPER_DOME_HALF_W

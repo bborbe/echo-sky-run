@@ -225,6 +225,7 @@ let stuckAt = -1
 let impactAt = -1
 let hitR3At = -1
 let backStart = -1
+let round2At = -1
 for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   const s = r.state
   const keys = player.next(viewOf(r, placedFrame, ghostX))
@@ -284,6 +285,17 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   if (r.phase === 'search' && searchStart >= 0 && r.state.frames === searchStart + 172 && !shots.has('search-coil')) {
     shots.add('search-coil')
     await shot(OUT_DIR, 'search-coil')
+  }
+  // The first frames of round 2, straight out of the interlude: the JUMP THEN C label (fading in on the
+  // first frame, opaque by the third) and the picture beside the ring are up.
+  if (r.phase === 'ring-follow' && prevPhase !== 'ring-follow' && round2At < 0) {
+    round2At = r.state.frames
+    console.log('round 2 first frame (natural):', JSON.stringify({ frames: r.state.frames, hint: r.hint, picture: r.cageHint, refusal: r.refusal }))
+  }
+  if (round2At >= 0 && r.state.frames === round2At + 27 && !shots.has('round2-first-natural')) {
+    // The interlude's cage comes down in splinters for 26 f, so the still is taken just after they settle.
+    shots.add('round2-first-natural')
+    await shot(R2_ACTIVE_DIR, 'round2-start-natural')
   }
   if (r.phase === 'back' && prevPhase !== 'back') backStart = r.state.frames
   if (r.phase === 'back' && backStart >= 0 && r.state.frames === backStart + 22 && !shots.has('back-off')) {
@@ -585,6 +597,10 @@ await openRoom('&phase=2')
   let riseAt = -1
   let blowAt = -1
   let rr = await read()
+  // The first frame of the round on the ?phase=2 link, and the third (the bubble's fade-in done).
+  console.log('round 2 first frame (link):', JSON.stringify({ frames: rr.state.frames, phase: rr.phase, hint: rr.hint, refusal: rr.refusal, picture: rr.cageHint }))
+  for (let i = 0; i < 3; i++) rr = await nextStep(rr.state.frames)
+  await shot(R2_ACTIVE_DIR, 'round2-first-frames')
   for (let i = 0; i < 320 && !shotBlow; i++) {
     const before = rr.state.frames
     rr = await nextStep(before)

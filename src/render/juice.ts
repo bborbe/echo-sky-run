@@ -42,6 +42,11 @@ export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/**
+ * Frames the boss's ghost hint takes to fade in: at three frames a bubble of age 3 is fully opaque, as a
+ * refusal's is, and the cue then holds at ECHO_REFUSED_F - 4 while the hint is asked for.
+ */
+export const GHOST_HINT_FADE_F = 4
 /** How long the wall sign stays up: a third of a second, long enough to see and too short to jump for. */
 export const WALL_SIGN_F = 20
 /** Frames at its end over which the wall sign fades. */
@@ -225,6 +230,11 @@ export class Juice {
   refusedText = ECHO_REFUSED_TEXT
   /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
   private ghostHintOn = false
+  /**
+   * Frames the boss's ghost hint has been up. The bubble fades in over its first frames like a refusal does;
+   * holding the cue at ECHO_REFUSED_F left the age at 0 and the bubble invisible for as long as it was up.
+   */
+  private ghostHintAge = 0
   /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
   wallSign: EchoWallFact | null = null
   /** Frames left on the wall sign. */
@@ -531,11 +541,18 @@ export class Juice {
     // ring stops following (the cage locks, a ghost comes out): it is not a refusal that lingers.
     const otherCue = f.echoLimitRefused === true || (f.echoRefused === true && (f.grounded || f.onNet === true)) || warpText !== null
     if (f.ghostHint === true) {
-      this.refusedCue = ECHO_REFUSED_F
+      // Held while it is asked for, and aged over its first frames so the bubble fades in and stays readable:
+      // the draw reads the age as ECHO_REFUSED_F - cue.
+      if (!this.ghostHintOn) {
+        this.ghostHintOn = true
+        this.ghostHintAge = 0
+      }
+      this.ghostHintAge += 1
+      this.refusedCue = ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge)
       this.refusedText = ECHO_REFUSED_TEXT
-      this.ghostHintOn = true
     } else if (this.ghostHintOn) {
       this.ghostHintOn = false
+      this.ghostHintAge = 0
       if (!otherCue) this.refusedCue = 0
     }
 

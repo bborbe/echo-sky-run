@@ -38,6 +38,8 @@ import {
   KEEPER_ARROW_DIP,
   KEEPER_ARROW_H,
   KEEPER_ARROW_W,
+  KEEPER_CAGE_HINT_H,
+  KEEPER_CAGE_HINT_W,
   KEEPER_CAGE_WALL_H,
   KEEPER_DOME_TARGET_H,
   KEEPER_DOME_TARGET_W,
@@ -440,6 +442,40 @@ describe('the Prism Keeper and his boxes', () => {
     }
     expect(f1.state.phase).toBe('turn')
     expect(keeperHitDomeX(f1.state)).not.toBe(keeperDomeCenterX(f1.state))
+  })
+
+  it('round 2 shows the picture beside the ring from its first frame with no ghost out, and never blinks it out before the first cage closes', () => {
+    const { sim, field } = makeSim('small', 254)
+    field.setPhase?.(1)
+    // The first frame of round 2: the ring follows with no ghost out, and the picture is already beside it.
+    expect(field.state.phase).toBe('ring-follow')
+    const first = field.status().sprites ?? []
+    const hint = first.find((s) => s.name === 'keeper-cage-hint')
+    expect(hint).toMatchObject({ w: KEEPER_CAGE_HINT_W, h: KEEPER_CAGE_HINT_H })
+    expect(hint !== undefined && (hint.x + hint.w <= field.state.ringX - 40 || hint.x >= field.state.ringX + 40)).toBe(true)
+    // Standing still, the picture is up on every frame until the first blow falls (the burst): the follow,
+    // the lock's stay, the walls' rise, the hammer up and down.
+    let frames = 0
+    let blown = false
+    for (let i = 0; i < 400 && !blown; i++) {
+      stepSim(sim, { ...STILL, echoHeldF: 0 })
+      const sprites = field.status().sprites ?? []
+      if (field.state.phase === 'burst') {
+        blown = true
+        break
+      }
+      frames += 1
+      const picture = sprites.find((s) => s.name === 'keeper-cage-hint')
+      expect(picture, `frame ${sim.frames} ${field.state.phase}`).toBeDefined()
+      // It never sits under his body: beside the ring on the side away from him.
+      const body = sprites.find((s) => s.name === 'keeper-body')
+      if (picture !== undefined && body !== undefined) {
+        const overlap = picture.x < body.x + body.w && picture.x + picture.w > body.x && picture.y < body.y + body.h && picture.y + picture.h > body.y
+        expect(overlap, `frame ${sim.frames} ${field.state.phase}`).toBe(false)
+      }
+    }
+    expect(blown).toBe(true)
+    expect(frames).toBeGreaterThan(150)
   })
 
   it('round 2’s ring, cage walls, hammer and flattened mushroom are the exact sizes of their boxes, and the stuck dome is lit', () => {
