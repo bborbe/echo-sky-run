@@ -3,11 +3,14 @@ import { ACCEL, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constant
 import {
   Camera,
   CAMERA_DEADZONE_X,
+  CAMERA_KEEP_MARGIN_X,
   CAMERA_LEAD_RAMP,
   CAMERA_LEAD_X,
+  CAMERA_LOOK_MARGIN_X,
   CAMERA_MARGIN_Y,
   CAMERA_REST_LINE_Y,
   lookRight,
+  lookTop,
   VIEW_H,
 } from './camera.ts'
 
@@ -258,6 +261,24 @@ describe('a level that looks further to the right', () => {
     expect(lookRight(undefined, 20 * TILE)).toBeUndefined()
   })
 
+  it('lets a look bring Pip 16 px from the left edge, while the boss’s keepRight keeps its 40 px', () => {
+    // A look's job is to show what the level asks the player to read before he commits; on a narrow window the
+    // boss's 40 px reserve stops it short. The look's own margin is 16 px and the boss's stays 40.
+    const x = 45 * TILE - 60
+    const far = x + 600
+    const settle = (margin?: number): Camera => {
+      const cam = new Camera()
+      cam.setViewWidth(398)
+      for (let f = 0; f < 180; f++) cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, true, 1, undefined, far, undefined, margin)
+      return cam
+    }
+    const look = settle(CAMERA_LOOK_MARGIN_X)
+    expect(x - look.x).toBeCloseTo(CAMERA_LOOK_MARGIN_X, 6)
+    expect(CAMERA_LOOK_MARGIN_X).toBeLessThan(CAMERA_KEEP_MARGIN_X)
+    // The boss's keepRight, passed with no margin, holds the same 40 px as before.
+    expect(x - settle().x).toBeCloseTo(CAMERA_KEEP_MARGIN_X, 6)
+  })
+
   it('shows it to a standing Pip, and never sends the view back or jumps while he sprints through', () => {
     const cam = new Camera()
     cam.setViewWidth(398)
@@ -279,6 +300,33 @@ describe('a level that looks further to the right', () => {
       }
       before = run.x
     }
+  })
+})
+
+describe('a level whose look also lifts the view to a row above', () => {
+  const looks = [{ fromCol: 20, showCol: 45, showRow: 10 }]
+
+  it('asks for the row only from its first column on, and lets go at the shown column', () => {
+    expect(lookTop(looks, 20 * TILE - 1)).toBeUndefined()
+    expect(lookTop(looks, 20 * TILE)).toBe(10 * TILE)
+    expect(lookTop(looks, 45 * TILE - 1)).toBe(10 * TILE)
+    expect(lookTop(looks, 45 * TILE)).toBeUndefined()
+    expect(lookTop([{ fromCol: 20, showCol: 45 }], 30 * TILE)).toBeUndefined()
+    expect(lookTop(undefined, 20 * TILE)).toBeUndefined()
+  })
+
+  it('lifts the view top to the row and eases it back once he leaves the range', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const TALL = 40 * TILE
+    const x = 24 * TILE
+    const y = 21 * TILE - 14
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1, undefined, lookRight(looks, x), lookTop(looks, x))
+    expect(cam.y, 'the view top reaches the looked row').toBeLessThanOrEqual(10 * TILE + 1)
+    expect(cam.y + VIEW_H, 'and Pip stays in the picture').toBeGreaterThan(y + 14)
+    // Out of range: the view eases back down to its rest line (feet nine tiles from the top).
+    for (let f = 0; f < 180; f++) cam.update(5 * TILE, y, 14, WORLD_W, TALL, 0, true, 1)
+    expect(cam.y).toBeCloseTo(y + 14 - 144, 0)
   })
 })
 

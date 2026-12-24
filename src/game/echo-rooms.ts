@@ -35,7 +35,7 @@ export interface EchoLamp {
 
 /** One room's Echo rule. */
 export interface EchoRoomRule {
-  /** Echoes the room allows, or null for a room without a limit. */
+  /** Echoes the room allows, null for a room without a limit, or 0 for a room that gives no Echo at all and never restarts. */
   readonly echoes: number | null
   /** The picture on the room's sign for what the Echo does here. */
   readonly picture: EchoPicture

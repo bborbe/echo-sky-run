@@ -13,7 +13,7 @@
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
-import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH } from './world-paths.ts'
+import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -71,8 +71,16 @@ const WORLD4_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.19 },
 ]
 
+/** World 5's four spots: the same climb again, with no branch node. */
+const WORLD5_SPOTS: readonly MapSpot[] = [
+  { fx: 0.2, fy: 0.8 },
+  { fx: 0.63, fy: 0.62 },
+  { fx: 0.63, fy: 0.38 },
+  { fx: 0.2, fy: 0.19 },
+]
+
 /** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
-export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH }
+export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH }
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -100,6 +108,9 @@ export const WORLD3_NODE_IDS: readonly string[] = [...WORLD3_PATH]
 
 /** The nodes World 4's map draws: its linear path alone. `4-S` and `4-B` are unlisted and on no path. */
 export const WORLD4_NODE_IDS: readonly string[] = [...WORLD4_PATH]
+
+/** The nodes World 5's map draws: its linear path alone. A level that is not built yet is drawn as such. */
+export const WORLD5_NODE_IDS: readonly string[] = [...WORLD5_PATH]
 
 /**
  * One world's map area: the path its nodes follow, the nodes drawn, where each one sits and how the
@@ -168,8 +179,18 @@ export const WORLD4_AREA: MapArea = {
   edges: WORLD4_PATH.slice(0, -1).map((id, i) => [id, WORLD4_PATH[i + 1]] as const),
 }
 
+/** World 5's area: the Crown of Hours' four levels, in a straight climb with no branch. */
+export const WORLD5_AREA: MapArea = {
+  world: '5',
+  heading: 'WORLD 5',
+  path: WORLD5_PATH,
+  nodeIds: WORLD5_NODE_IDS,
+  spots: WORLD5_SPOTS,
+  edges: WORLD5_PATH.slice(0, -1).map((id, i) => [id, WORLD5_PATH[i + 1]] as const),
+}
+
 /** Every map area, in world-select order. The world-select screen lists exactly this. */
-export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA]
+export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA, WORLD5_AREA]
 
 /** The area whose drawn nodes hold `id`, or undefined for an id no area draws. */
 export function areaForLevel(id: string, areas: readonly MapArea[] = MAP_AREAS): MapArea | undefined {
@@ -285,11 +306,12 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
  * CONTINUE into another world.
  *
  * TEMPORARY: World 4's first level opens on the Baron as well. It moves to World 3's boss, the Prism Keeper,
- * once he can be reached.
+ * once he can be reached. World 5 opens on World 4's last level in the same way, until World 4's boss can be reached.
  */
 export function openedBy(id: string): readonly string[] {
   if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD4_PATH[0]]
   if (id === LEVEL_2_B_ID) return [WORLD3_PATH[0]]
+  if (id === WORLD4_PATH[WORLD4_PATH.length - 1]) return [WORLD5_PATH[0]]
   const next = nextLevelId(id)
   return next === null ? [] : [next]
 }

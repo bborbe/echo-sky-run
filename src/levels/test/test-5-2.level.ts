@@ -1,5 +1,6 @@
 // Test room "MINUTE HAND" — level 5-2's plain room, its six steps joined as the 5-2 page says
-// (§ 3); step 4 is two rooms (the ride and the throw), so seven rooms in one map. Loaded from
+// (§ 3) and its section 10: step 2 is two rooms (the crossing on the crates, then the far bank with its
+// lamp) and step 4 is two rooms (the ride and the throw), so eight rooms in one map. Loaded from
 // `?level=test-5-2`. Plain look, no scenery.
 //
 //   0 THE SHADOW          cols 0..31   spawn, Relic Coin 8 rows up, ghost lamp at col 5, a grating
@@ -13,56 +14,68 @@
 //                                      exit step (col 67, floor row 21) under a wall to row 0, the
 //                                      corridor (rows 19..20, cols 67..84). Flag C at col 82. Won: cols
 //                                      67..84.
-//   1 KEEP IT LIT         cols 82..129 step 2's sketch: its columns shift +52 and its rows +3 (1b's
-//                                      exit floor is row 21). Dock cols 85..90 (floor row 21), lamp at
-//                                      col 86, picture board `i` at col 88, deadly pit cols 91..116 with
-//                                      two containers (cols 93 and 111, 4 wide, 6 tiles each way), dock
-//                                      cols 117..129 with the tunnel's four raised tiles (cols 120..123,
-//                                      floor row 20) and the Royal Beetle at col 122, free rows 17..19,
-//                                      solid above to row 0. Behind it the gate chamber, cols 124..134:
-//                                      a niche (cols 124..129, ceiling row 15) with the hanging plate
-//                                      (cols 126..129, row 17) that only a ghost can hold, a corridor two
-//                                      rows high, the gate D at col 133. Won: behind the gate.
+//   1 KEEP IT LIT (the crossing) cols 82..119 step 2's sketch, its columns +52 and rows +3 (1b's exit
+//                                      floor is row 21). Dock cols 85..90 (floor row 21), picture board
+//                                      `i` at col 88, deadly pit cols 91..116 with two containers (cols 93
+//                                      and 111, 5 wide, 6 tiles each way, 0.75 px/f, 45 f at each end);
+//                                      they meet one tile apart at cols 99..103 and 105..109. No lamp, no
+//                                      ghost: the way there. Flag C at col 119, the far bank's first
+//                                      quiet tiles (117..120). Won: cols 85..123.
+//   1b KEEP IT LIT (the far bank) cols 119..143 the far bank grown by 4 quiet tiles: its sign at 117,
+//                                      the flag at 119, the lamp at 121 (floor row 21), then the tunnel's
+//                                      four raised tiles (cols 124..127, floor row 20) with the Royal
+//                                      Beetle at col 126, free rows 17..19, ceiling to row 0 over cols
+//                                      125..127 (col 124 open above, so the hop from the bank clears
+//                                      it). Behind it the gate chamber, cols 128..138: a niche (cols
+//                                      128..133, ceiling row 15) with the hanging plate (cols 130..133,
+//                                      row 17) that only a ghost can hold, a corridor two rows high,
+//                                      the gate D at col 137. Won: behind the gate (cols 138..142).
 //   From here on the columns are the joined map's own: the page's columns plus G, the 11 columns the
-//   gate chamber behind step 2's tunnel adds. The sketches' columns below are map columns.
-//   2b THE BAIT IS ME     cols 139..179 2b's sketch inserted after step 2: sketch col k is map col 127 + k
-//                                      before G, so col G + 127 + k here, its rows shift +3. Deck cols
-//                                      138..161 (top row 17) with the hole at cols 143..144, the stair
-//                                      of four tiles up to it (cols 135..138), wall col 161 up to row
-//                                      0, the Chaser's lane cols 142..167 (floor row 23) with the lift
-//                                      at cols 154..155 (a chaser-called pallet over the open shaft rows
-//                                      24..28; the deck over cols 152..158 is one row thin), lamp at
-//                                      col 162, exit ledge cols 168..179 (top row 17). Flags C at
-//                                      (139,16) and (177,16). Won: cols 168..179, rows 3..16.
-//   3 TO THE WALL         cols 177..214 step 3's sketch: its columns shift +91 and its rows +3, plus
-//                                      G. Dock cols 177..189 (floor row 21), lamp at col 182, sign at
-//                                      col 175, deadly 16-tile pit cols 190..205, the Hook-Gull at
-//                                      (204,11), the far wall cols 206..214 with its top row 15 (6 tiles
-//                                      up), open above. Flag C at col 211 on the wall top. Won: cols
-//                                      206..210.
-//   4 MINUTE HAND         cols 209..278 step 4's sketch: its columns shift +91 and its rows +3, plus G.
-//                                      Two rooms over one floor with one Chaser and one lamp each: the
-//                                      ride to the island, then the throw from it. The shoulder cols
-//                                      209..228 (top row 15) with its sign at 209 and lamp at 214,
-//                                      deadly 14-tile pit cols 229..242, the post col 243 (top row 16),
-//                                      the Chaser's lane cols 244..258 (floor row 20) with the Relic
-//                                      Coin at 247 and the Chaser at 253, the island cols 252..258
-//                                      (rows 15..16) with the second lamp at 255 and its flag f at 257
+//   gate chamber behind step 2's tunnel adds, and B, the 4 the far bank grows by. The sketches'
+//   columns below are map columns.
+//   2b THE BAIT IS ME     cols 143..183 2b's sketch inserted after step 2: sketch col k is map col 127 + k
+//                                      before G and B, so col G + B + 127 + k here, its rows shift +3. Deck
+//                                      cols 142..165 (top row 17) with the hole at cols 147..148, the stair
+//                                      of four tiles up to it (cols 139..142), wall col 165 up to row 0,
+//                                      the Chaser's lane cols 146..171 (floor row 23) with the lift at cols
+//                                      158..159 (a chaser-called pallet over the open shaft rows 24..28;
+//                                      the deck over cols 156..162 is one row thin), lamp at col 166, exit
+//                                      ledge cols 172..183 (top row 17). Flags C at (143,16) and (181,16).
+//                                      Won: cols 172..183, rows 3..16.
+//   3 TO THE WALL         cols 181..218 step 3's sketch: its columns shift +91 and its rows +3, plus G
+//                                      and B. Dock cols 183..193 (floor row 21), lamp at col 186, sign at
+//                                      col 179, deadly 16-tile pit cols 194..209, the Hook-Gull at
+//                                      (208,13) (two tiles nearer the bank than the sketch's row 11), the
+//                                      far wall cols 210..218 with its top row 15 (6 tiles up), open
+//                                      above. Flag C at col 215 on the wall top. Won: cols 210..214.
+//   4 MINUTE HAND         cols 213..282 step 4's sketch: its columns shift +91 and its rows +3, plus G
+//                                      and B. Two rooms over one floor with one Chaser and one lamp each:
+//                                      the ride to the island, then the throw from it. The shoulder cols
+//                                      213..232 (top row 15) with its sign at 213 and lamp at 218,
+//                                      deadly 14-tile pit cols 233..246, the post col 247 (top row 16),
+//                                      the Chaser's lane cols 248..262 (floor row 20) with the Relic
+//                                      Coin at 251 and the Chaser at 257, the island cols 256..262
+//                                      (rows 15..16) with the second lamp at 259 and its flag f at 261
 //                                      (claimed from the island only, not from the lane under it), the
-//                                      wall cols 259..278 up to row 0, the exit step col 259 (floor
-//                                      row 19). Goal F at col 272. Won: the island's top; then cols
-//                                      259..278.
+//                                      wall cols 263..282 up to row 0, the exit step col 263 (floor
+//                                      row 19). Goal F at col 276. Won: the island's top; then cols
+//                                      263..282.
 //
-// Map: 279 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
-// Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
-// the old map (= map 86,21); `EchoLamp.row` is the solid floor row, as in test-5-1, and the lamp box
-// stands in the two cells above it.
+// Map: 283 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
+// Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17), the far bank's (121,21)
+// and the rest as § 3 and § 10 place them; `EchoLamp.row` is the solid floor row, as in test-5-1, and
+// the lamp box stands in the two cells above it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
 
 /** Columns the gate chamber behind step 2's tunnel adds. Everything after it lies this much further right. */
 const G = 11
-const COLS = 268 + G
+/**
+ * Columns step 2's far bank grows by: the quiet bank with the flag and the lamp, before the beetle's step.
+ * Everything from the tunnel on (the chamber, 2b, step 3, step 4 and the map's width) lies this much further right.
+ */
+const B = 4
+const COLS = 268 + G + B
 const ROWS = 31
 
 /** Where the steps sit in the joined map. */
@@ -93,98 +106,112 @@ export const ROOM_5_2_COLS = {
   exitStep: 67,
   checkpoint1b: { col: 82, row: 20 },
   wall1bLast: 84,
-  /** Step 2: old columns shift +52 and old rows +3. */
+  /** Step 2: old columns shift +52 and old rows +3. Its sign stands before 1b's flag, so it is the crossing room's. */
   sign2: { col: 80, row: 20 },
   dockFirst: 85,
   dockLast: 90,
-  lamp2: { col: 86, row: 21 },
   board: { col: 88, row: 20 },
   pit2First: 91,
   pit2Last: 116,
   containerA: { col: 93, row: 21 },
   containerB: { col: 111, row: 21 },
+  /**
+   * The far bank, grown by B quiet tiles: the far-bank room's sign, then the flag that ends the crossing, then
+   * the lamp that gives the tunnel's ghost, then the beetle's step. The crossing itself has no lamp and no ghost.
+   */
+  farBankFirst: 117,
+  sign2a: { col: 117, row: 20 },
+  checkpoint2a: { col: 119, row: 20 },
+  lamp2: { col: 121, row: 21 },
+  farBankLast: 123,
   dock2First: 117,
   dock2Row: 21,
-  tunnelFirst: 120,
-  tunnelLast: 123,
+  /** Everything from here on lies B columns further right than the old map. */
+  tunnelFirst: 120 + B,
+  tunnelLast: 123 + B,
+  /** The ceiling over the beetle's step begins one tile right of the step, so the hop from the bank clears it. */
+  tunnelCeilingFirst: 121 + B,
+  tunnelCeilingLastRow: 16,
   tunnelFloorRow: 20,
-  beetle2: { col: 122, row: 19 },
+  beetle2: { col: 122 + B, row: 19 },
   /**
    * The gate chamber: a niche in the ceiling, as high as a jump, with the plate hanging at its right end, then a corridor
    * two rows high to the gate. The corridor's lintel stops a ghost that flies right, so he hangs at the plate as well.
    */
-  chamberFirst: 124,
-  nicheLast: 129,
+  chamberFirst: 124 + B,
+  nicheLast: 129 + B,
   nicheCeilingRow: 15,
   lintelRow: 18,
-  plate2: { col: 126, row: 17, tiles: 4 },
-  gate2: { col: 133, row: 20 },
-  won2First: 134,
-  won2Last: G + 127,
-  stairFirst: G + 124,
+  plate2: { col: 126 + B, row: 17, tiles: 4 },
+  gate2: { col: 133 + B, row: 20 },
+  won2First: 134 + B,
+  won2Last: G + 127 + B,
+  stairFirst: G + 124 + B,
   /** Step 2b: its sketch col k is map col 127 + k; its rows shift +3. */
-  checkpoint2b: { col: G + 128, row: 16 },
-  sign2b: { col: G + 129, row: 16 },
-  deckFirst: G + 127,
-  deckLast: G + 150,
+  checkpoint2b: { col: G + 128 + B, row: 16 },
+  sign2b: { col: G + 129 + B, row: 16 },
+  deckFirst: G + 127 + B,
+  deckLast: G + 150 + B,
   deckRow: 17,
-  holeFirst: G + 132,
-  holeLast: G + 133,
-  wall2b: G + 150,
-  lane2bFirst: G + 131,
-  lane2bLast: G + 156,
+  holeFirst: G + 132 + B,
+  holeLast: G + 133 + B,
+  wall2b: G + 150 + B,
+  lane2bFirst: G + 131 + B,
+  lane2bLast: G + 156 + B,
   lane2bFloorRow: 23,
-  chaser2b: { col: G + 137, row: 22 },
-  lift: { col: G + 143, row: 23, cols: 2, tiles: 6 },
-  shaftFirst: G + 143,
-  shaftLast: G + 144,
+  chaser2b: { col: G + 137 + B, row: 22 },
+  lift: { col: G + 143 + B, row: 23, cols: 2, tiles: 6 },
+  shaftFirst: G + 143 + B,
+  shaftLast: G + 144 + B,
   /** Over the shaft the deck is one row thin, so that a jump over it has five rows to rise in. */
-  highFirst: G + 141,
-  highLast: G + 147,
-  lamp2b: { col: G + 151, row: 23 },
-  exitLedgeFirst: G + 157,
-  exitLedgeLast: G + 168,
+  highFirst: G + 141 + B,
+  highLast: G + 147 + B,
+  lamp2b: { col: G + 151 + B, row: 23 },
+  exitLedgeFirst: G + 157 + B,
+  exitLedgeLast: G + 168 + B,
   exitLedgeRow: 17,
-  checkpoint2bEnd: { col: G + 166, row: 16 },
+  checkpoint2bEnd: { col: G + 166 + B, row: 16 },
   /** Step 3: old columns shift +91 (1b's 52 and 2b's 39) and old rows +3. */
-  sign3: { col: G + 164, row: 16 },
-  lamp3: { col: G + 171, row: 21 },
-  pit3First: G + 179,
-  pit3Last: G + 194,
-  gull3: { col: G + 193, row: 11 },
-  wall3First: G + 195,
-  wall3Last: G + 203,
+  sign3: { col: G + 164 + B, row: 16 },
+  lamp3: { col: G + 171 + B, row: 21 },
+  pit3First: G + 179 + B,
+  pit3Last: G + 194 + B,
+  /** The Hook-Gull over step 3's pit (the page's (204,11) plus G and B). */
+  gull3: { col: G + 193 + B, row: 11 },
+  wall3First: G + 195 + B,
+  wall3Last: G + 203 + B,
   wall3Top: 15,
-  checkpoint3: { col: G + 200, row: 14 },
+  checkpoint3: { col: G + 200 + B, row: 14 },
   /** Step 4: old columns shift +91 and old rows +3. */
-  sign4: { col: G + 198, row: 14 },
-  lamp4a: { col: G + 203, row: 15 },
-  lamp4b: { col: G + 244, row: 15 },
-  shoulderFirst: G + 198,
-  shoulderLast: G + 217,
-  pit4First: G + 218,
-  pit4Last: G + 231,
-  post4: G + 232,
-  lane4First: G + 233,
-  lane4Last: G + 247,
-  chaser4: { col: G + 242, row: 19 },
-  coin4: { col: G + 236, row: 19 },
-  islandFirst: G + 241,
-  islandLast: G + 247,
+  sign4: { col: G + 198 + B, row: 14 },
+  lamp4a: { col: G + 203 + B, row: 15 },
+  lamp4b: { col: G + 244 + B, row: 15 },
+  shoulderFirst: G + 198 + B,
+  shoulderLast: G + 217 + B,
+  pit4First: G + 218 + B,
+  pit4Last: G + 231 + B,
+  post4: G + 232 + B,
+  lane4First: G + 233 + B,
+  lane4Last: G + 247 + B,
+  chaser4: { col: G + 242 + B, row: 19 },
+  coin4: { col: G + 236 + B, row: 19 },
+  islandFirst: G + 241 + B,
+  islandLast: G + 247 + B,
   islandTopRow: 15,
-  wall4: G + 248,
+  wall4: G + 248 + B,
   exitFloorRow: 19,
   /** The island's own flag: it ends the ride and begins the throw. */
-  checkpoint4: { col: G + 246, row: 14 },
-  sign4b: { col: G + 245, row: 14 },
-  goal4: { col: G + 261, row: 18 },
+  checkpoint4: { col: G + 246 + B, row: 14 },
+  sign4b: { col: G + 245 + B, row: 14 },
+  goal4: { col: G + 261 + B, row: 18 },
   rightWall: COLS - 1,
 } as const
 
-/** The room's moving cargo: the two containers over step 2's pit, 6 tiles each way, meeting every 252 f. */
+// The room's moving cargo: the two containers over step 2's pit. 5 tiles wide, 0.75 px/f, 45 f at each end; they meet
+// one tile apart, every 346 f, and stand still there 45 f.
 export const CARGO: readonly CargoSpec[] = [
-  { look: 'container', finish: 'timber', col: ROOM_5_2_COLS.containerA.col, row: ROOM_5_2_COLS.containerA.row, cols: 4, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 30 } },
-  { look: 'container', finish: 'teal', col: ROOM_5_2_COLS.containerB.col, row: ROOM_5_2_COLS.containerB.row, cols: 4, rows: 2, path: { axis: 'x', tiles: -6, speed: 1, holdF: 30 } },
+  { look: 'container', finish: 'timber', col: ROOM_5_2_COLS.containerA.col, row: ROOM_5_2_COLS.containerA.row, cols: 5, rows: 2, path: { axis: 'x', tiles: 6, speed: 0.75, holdF: 45 } },
+  { look: 'container', finish: 'teal', col: ROOM_5_2_COLS.containerB.col, row: ROOM_5_2_COLS.containerB.row, cols: 5, rows: 2, path: { axis: 'x', tiles: -6, speed: 0.75, holdF: 45 } },
   // Step 2b's lift: two tiles wide in the Chaser's floor, sinks 6 tiles when he has been on it for 14
   // frames, carries him down and stays down until a restart (4 px/f: 24 frames to sink). Rolling all the
   // way across takes him 16 frames, so it also sinks when Pip stands further right, up to the wall.
@@ -316,16 +343,26 @@ function buildRows(): readonly string[] {
   }
   // Step 2: old col = k + 29, shifted +52 (1b's 52 columns) = k + 81; k = 3..48 (old cols 32..77).
   // At k = 3 (col 84, the overlap with 1b's last column) step 2 wins: its open air over the dock
-  // leaves the two tiles cols 84..85 free to jump over the lamp at col 86. Old rows +3: rows 0..14
-  // are old row 12, rows 15..23 old rows 12..20, rows 24..30 old row 20.
+  // leaves the tiles cols 84..85 free to jump over the lamp-less dock. Old rows +3: rows 0..14
+  // are old row 12, rows 15..23 old rows 12..20, rows 24..30 old row 20. From the far bank on
+  // (k >= 36, old cols 117..129) the sketch lies B columns further right; the B new quiet tiles
+  // (cols 117..120) are floor row 21 down, open sky above.
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 14 ? 12 : r <= 23 ? r - 3 : 20
     const line = SKETCH_2[sr]!
     for (let k = 3; k <= 48; k++) {
+      const col = k < 36 ? 81 + k : 81 + k + B
       if (k === 3) g[r]![84] = line[k]!
-      else put(81 + k, r, line[k]!, 'step 2')
+      else put(col, r, line[k]!, 'step 2')
     }
   }
+  for (let c: number = ROOM_5_2_COLS.farBankFirst; c < ROOM_5_2_COLS.farBankFirst + B; c++) {
+    for (let r = ROOM_5_2_COLS.dock2Row; r < ROWS; r++) put(c, r, '#', 'far bank')
+  }
+  // The flag that ends the crossing and begins the far-bank room.
+  g[ROOM_5_2_COLS.checkpoint2a.row]![ROOM_5_2_COLS.checkpoint2a.col] = 'C'
+  // The ceiling over the beetle's step begins one tile right of the step: the hop from the bank clears it.
+  for (let r = 0; r <= ROOM_5_2_COLS.tunnelCeilingLastRow; r++) g[r]![ROOM_5_2_COLS.tunnelFirst] = '.'
   // The gate chamber behind the tunnel, one step below its raised floor: floor row 21, the niche with
   // five free rows (as high as a jump), the corridor with two, the gate, one tile of floor behind it.
   for (let c: number = ROOM_5_2_COLS.chamberFirst; c < ROOM_5_2_COLS.stairFirst; c++) {
@@ -334,17 +371,17 @@ function buildRows(): readonly string[] {
     for (let r = 0; r < ROWS; r++) g[r]![c] = r <= top || r >= 21 ? '#' : '.'
   }
   g[ROOM_5_2_COLS.gate2.row]![ROOM_5_2_COLS.gate2.col] = 'D'
-  // Step 2b: inserted after step 2's old col 75 (map col 127); its sketch col k is map col 127 + k,
-  // k = 1..41 (cols 128..168; its col 40 and 41 replace old cols 76 and 77, the exit block). Old rows
-  // +3: rows 0..13 are old row 11, rows 14..29 old rows 11..26, row 30 old row 26. `L` is the lift,
-  // which is cargo: the map has the open shaft there. Then the stair of four tiles up to the deck:
-  // cols 124..127, tops rows 20, 19, 18, 17.
+  // Step 2b: inserted after step 2's old col 75 (map col 127 + B); its sketch col k is map col 127 + B + k,
+  // k = 1..41 (its col 40 and 41 replace old cols 76 and 77, the exit block). Old rows +3: rows 0..13
+  // are old row 11, rows 14..29 old rows 11..26, row 30 old row 26. `L` is the lift, which is cargo: the
+  // map has the open shaft there. Then the stair of four tiles up to the deck: cols 124..127 + B, tops
+  // rows 20, 19, 18, 17.
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 13 ? 11 : r <= 29 ? r - 3 : 26
     const line = SKETCH_2B[sr]!
     for (let k = 1; k <= 41; k++) {
       const ch = line[k] === 'L' ? '.' : line[k]!
-      g[r]![G + 127 + k] = ch
+      g[r]![G + 127 + B + k] = ch
     }
   }
   for (let i = 0; i < 4; i++) {
@@ -356,14 +393,14 @@ function buildRows(): readonly string[] {
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 8 ? 6 : r <= 23 ? r - 3 : 20
     const line = SKETCH_3[sr]!
-    for (let k = 2; k <= 36; k++) put(G + 167 + k, r, line[k]!, 'step 3')
+    for (let k = 2; k <= 36; k++) put(G + 167 + B + k, r, line[k]!, 'step 3')
   }
   // Step 4: old col = k + 107, shifted +91 = k + 198; k = 2..69 (old cols 109..176). Old rows +3:
   // rows 0..10 are old row 8, rows 11..23 old rows 8..20, rows 24..30 old row 20.
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 10 ? 8 : r <= 23 ? r - 3 : 20
     const line = SKETCH_4[sr]!
-    for (let k = 2; k <= 69; k++) put(G + 198 + k, r, line[k]!, 'step 4')
+    for (let k = 2; k <= 69; k++) put(G + 198 + B + k, r, line[k]!, 'step 4')
   }
   // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
@@ -388,10 +425,14 @@ export const LEVEL_META = {
   cargo: CARGO,
   // Step 2's plate hangs in the air: Pip only brushes it in a jump, his ghost stays there.
   plates: [{ ...ROOM_5_2_COLS.plate2, hangs: true }],
-  // The three pits too wide for the plain view: from the edge Pip sees where the ghost has to take him.
+  // The pits too wide for the plain view: from the edge Pip sees where the ghost has to take him. From the
+  // far bank of step 2 he sees the beetle, the hanging plate and the gate in one picture. On step 3's bank the
+  // look also lifts the view to row 10, so the Hook-Gull at row 11 and its warning square are in the picture
+  // before its dive: its dive and its warning stay as they are.
   looks: [
     { fromCol: ROOM_5_2_COLS.pit1First - 5, showCol: ROOM_5_2_COLS.post1 + 6 },
-    { fromCol: ROOM_5_2_COLS.pit3First - 5, showCol: ROOM_5_2_COLS.wall3First + 4 },
+    { fromCol: ROOM_5_2_COLS.farBankFirst, showCol: ROOM_5_2_COLS.gate2.col + 3 },
+    { fromCol: ROOM_5_2_COLS.pit3First - 10, showCol: ROOM_5_2_COLS.wall3First + 4, showRow: 10 },
     { fromCol: ROOM_5_2_COLS.pit4First - 5, showCol: ROOM_5_2_COLS.post4 + 6 },
   ],
   // The picture board's stand-in, read just behind the lamp: what the ghost in Pip's hand is worth.
@@ -414,10 +455,17 @@ export const LEVEL_META = {
       lamp: { col: ROOM_5_2_COLS.lamp1.col, row: ROOM_5_2_COLS.lamp1.row },
     },
     {
-      echoes: 1,
+      // The crossing on the crates: the way there, not a riddle. No lamp, no ghost (`echoes: 0`), never restarts.
+      echoes: 0,
       picture: 'moves',
       sign: { col: ROOM_5_2_COLS.sign2.col, row: ROOM_5_2_COLS.sign2.row },
-      // Won behind the gate.
+      won: [{ col: ROOM_5_2_COLS.dockFirst, row: 0, cols: ROOM_5_2_COLS.farBankLast - ROOM_5_2_COLS.dockFirst + 1, rows: ROWS }],
+    },
+    {
+      // The far bank: the flag ends the crossing, the lamp gives the tunnel's ghost; won behind the gate.
+      echoes: 1,
+      picture: 'moves',
+      sign: { col: ROOM_5_2_COLS.sign2a.col, row: ROOM_5_2_COLS.sign2a.row },
       won: [{ col: ROOM_5_2_COLS.won2First, row: 0, cols: ROOM_5_2_COLS.won2Last - ROOM_5_2_COLS.won2First + 1, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp2.col, row: ROOM_5_2_COLS.lamp2.row },
     },

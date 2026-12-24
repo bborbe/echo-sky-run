@@ -598,9 +598,19 @@ describe('the rules the review found missing', () => {
 
   it('refuses bad numbers and bad won boxes when the sim is built', () => {
     const { map } = flatMap({ width: 20 })
-    for (const echoes of [0, -1, 1.5, Number.NaN]) {
-      expect(() => createSim(map, undefined, { echoRooms: [room(echoes)] }), String(echoes)).toThrow(/echoes must be null or a whole number of at least 1/)
+    for (const echoes of [-1, 1.5, Number.NaN]) {
+      expect(() => createSim(map, undefined, { echoRooms: [room(echoes)] }), String(echoes)).toThrow(/echoes must be null or a whole number of at least 0/)
     }
+    // 0 is a room that gives no Echo at all (5-2's crossing): it starts with none, refuses the Echo key and never restarts.
+    const none = createSim(map, undefined, { echoRooms: [room(0)] })
+    expect(none.echoesLeft).toBe(0)
+    expect(none.echoLimitBlocked).toBe(false)
+    for (let i = 0; i < 5; i++) stepSim(none, STILL)
+    stepSim(none, { ...STILL, echoPressed: true })
+    expect(none.field.echoes).toHaveLength(0)
+    expect(none.echoLimitRefused, 'the Echo key is refused: the room gives no Echo').toBe(true)
+    for (let i = 0; i < RESTART_GRACE_F + 60; i++) stepSim(none, STILL)
+    expect(none.roomRestarts, 'a room with no Echo at all never restarts').toBe(0)
     for (const won of [
       [{ col: 99, row: 0, cols: 1, rows: 1 }],
       [{ col: 0, row: 0, cols: 0, rows: 1 }],

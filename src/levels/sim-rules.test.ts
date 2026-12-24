@@ -76,8 +76,9 @@ describe('simRulesFor', () => {
       expect(rules.oneEcho === true, `${level.id} one Echo`).toBe(level.oneEcho === true)
       expect(rules.wells, `${level.id} wells`).toEqual(level.wells)
       expect(rules.cargo, `${level.id} cargo`).toEqual(level.cargo)
+      expect(rules.echoRooms, `${level.id} echo rooms`).toEqual(level.echoRooms)
       expect(rules.wallSignOnGround === true, `${level.id} wall sign on ground`).toBe(level.wallSignOnGround === true)
-      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined) {
+      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined && level.echoRooms === undefined) {
         expect(rules, level.id).toEqual({})
       }
     }

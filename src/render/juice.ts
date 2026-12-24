@@ -43,6 +43,11 @@ export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 /**
+ * Frames the boss's ghost hint takes to fade in: at three frames a bubble of age 3 is fully opaque, as a
+ * refusal's is, and the cue then holds at ECHO_REFUSED_F - 4 while the hint is asked for.
+ */
+export const GHOST_HINT_FADE_F = 4
+/**
  * How long the wall sign stays up: 1.25 s at 60 Hz, long enough for a player who pressed C beside a
  * wall to read why no ghost came. It stays where the ghost would have stood, also after Pip has
  * landed or walked on; only a new press or a ghost that works ends it sooner.
@@ -139,6 +144,8 @@ export interface StepFacts {
    * caller that predates the warp is unchanged.
    */
   readonly warpRefusedText?: string | null
+  /** The Prism Keeper's ring follows with no ghost out: the refusal bubble shows JUMP THEN C, no fizzle. */
+  readonly ghostHint?: boolean
   /** The ? block emptied this step, as a tile cell, or null. */
   readonly blockHit: { readonly col: number; readonly row: number } | null
   /** Pip's pose when the step ended — an Echo placed this step keeps it as its ghost. */
@@ -235,6 +242,13 @@ export class Juice {
   refusedCue = 0
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
+  /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
+  private ghostHintOn = false
+  /**
+   * Frames the boss's ghost hint has been up. The bubble fades in over its first frames like a refusal does;
+   * holding the cue at ECHO_REFUSED_F left the age at 0 and the bubble invisible for as long as it was up.
+   */
+  private ghostHintAge = 0
   /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
   wallSign: EchoWallFact | null = null
   /** Frames left on the wall sign. */
@@ -541,6 +555,26 @@ export class Juice {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F
       this.refusedText = warpText
+    }
+
+    // The Prism Keeper's ring follows with no ghost out: the same bubble, JUMP THEN C, raised while
+    // the hint is asked for and with no fizzle or sound — nothing was refused. It goes the frame the
+    // ring stops following (the cage locks, a ghost comes out): it is not a refusal that lingers.
+    const otherCue = f.echoLimitRefused === true || (f.echoRefused === true && (f.grounded || f.onNet === true)) || warpText !== null
+    if (f.ghostHint === true) {
+      // Held while it is asked for, and aged over its first frames so the bubble fades in and stays readable:
+      // the draw reads the age as ECHO_REFUSED_F - cue.
+      if (!this.ghostHintOn) {
+        this.ghostHintOn = true
+        this.ghostHintAge = 0
+      }
+      this.ghostHintAge += 1
+      this.refusedCue = ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge)
+      this.refusedText = ECHO_REFUSED_TEXT
+    } else if (this.ghostHintOn) {
+      this.ghostHintOn = false
+      this.ghostHintAge = 0
+      if (!otherCue) this.refusedCue = 0
     }
 
     if (f.blockHit !== null) {

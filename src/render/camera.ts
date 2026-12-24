@@ -42,18 +42,36 @@ export const CAMERA_KEEP_MARGIN_Y = 16
 export const CAMERA_KEEP_MARGIN_X = 40
 
 /**
+ * How near Pip may come to the left edge of a view held over by a level's `looks` (`lookRight`). A look exists to
+ * show what the level asks the player to read before he commits — the far bank of a wide pit, a switch and its
+ * gate — and on a 16:10 or narrower window the boss's 40 px reserve stops the view short of it. The boss's
+ * `keepRight` keeps its own 40 px.
+ */
+export const CAMERA_LOOK_MARGIN_X = 16
+
+/**
  * A place from which the player must see further to the right than the plain view shows: a jump whose landing would
  * otherwise lie outside the picture. From `fromCol` on, the view is held over until the left edge of `showCol` is in it.
+ * A look may also name `showRow`, a row above the plain view that must be in the picture too (5-2 step 3: the gull
+ * hovering over the pit): the view top eases up to that row while Pip is in the look's range.
  */
 export interface CameraLook {
   readonly fromCol: number
   readonly showCol: number
+  /** A row whose top must be in the picture from the look's range on; absent leaves the view's height alone. */
+  readonly showRow?: number
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
 export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
   const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
   return look === undefined ? undefined : look.showCol * TILE
+}
+
+/** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */
+export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
+  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+  return look?.showRow === undefined ? undefined : look.showRow * TILE
 }
 
 /** The share of the way over to `keepRight`, and back, that the view covers per 60 Hz frame. */
@@ -111,6 +129,8 @@ export class Camera {
   y = 0
   /** How far `x` is held over to the right of where Pip alone would have it. */
   private over = 0
+  /** How far the view top is lifted above where Pip alone would have it (`looks[].showRow`). */
+  private topLift = 0
   /** True until the first grounded update after a reset, which frames Pip on the rest line at once. */
   private unsettled = true
 
@@ -163,7 +183,8 @@ export class Camera {
    *
    * `keepRight` is an x that is to be in the picture to his right: the end of the boss's face while Pip waits on
    * his deck, or the far side of a wide pit (`lookRight`). The view glides over as far as it must, never so far that Pip comes nearer than
-   * `CAMERA_KEEP_MARGIN_X` to its left edge, and glides back once it is gone. Absent, nothing changes.
+   * `keepRightMargin` to its left edge (`CAMERA_KEEP_MARGIN_X` unless a level's look asks for
+   * `CAMERA_LOOK_MARGIN_X`), and glides back once it is gone. Absent, nothing changes.
    */
   update(
     playerX: number,
@@ -176,6 +197,8 @@ export class Camera {
     dt = 1,
     keepY?: number,
     keepRight?: number,
+    keepTop?: number,
+    keepRightMargin: number = CAMERA_KEEP_MARGIN_X,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
@@ -188,7 +211,7 @@ export class Camera {
     this.x = clamp(wantX, 0, Math.max(0, worldW - this.viewW))
     if (keepRight !== undefined || this.over !== 0) {
       const most = Math.max(0, worldW - this.viewW) - this.x
-      const over = keepRight === undefined ? 0 : clamp(Math.min(keepRight - this.viewW, playerX - CAMERA_KEEP_MARGIN_X) - this.x, 0, most)
+      const over = keepRight === undefined ? 0 : clamp(Math.min(keepRight - this.viewW, playerX - keepRightMargin) - this.x, 0, most)
       const gap = over - this.over
       const share = gap * (1 - Math.pow(1 - CAMERA_EASE_X, Math.max(dt, 0)))
       const glide = CAMERA_GLIDE_X * Math.max(dt, 0)
@@ -198,14 +221,20 @@ export class Camera {
 
     const top = playerY
     const bottom = playerY + playerH
+    const rest = bottom - CAMERA_REST_LINE_Y
     let wantY = this.y
     if (settles) {
-      const rest = bottom - CAMERA_REST_LINE_Y
       const gap = rest - wantY
       if (this.unsettled || Math.abs(gap) < 0.5) wantY = rest
       else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
       this.unsettled = false
     }
+    // A look may also lift the view to a row above it (`keepTop`): the top eases up until that row is in the picture
+    // and eases back once the look is gone.
+    const lift = keepTop !== undefined && rest > keepTop ? rest - keepTop : 0
+    const liftGap = lift - this.topLift
+    this.topLift = Math.abs(liftGap) < 0.5 ? lift : this.topLift + liftGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
+    if (this.topLift > 0) wantY -= this.topLift
     // The edge margin holds on every frame, standing or not: the ease can never leave Pip nearer an
     // edge than the margin, and in the air it is the only thing that moves the view.
     if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)

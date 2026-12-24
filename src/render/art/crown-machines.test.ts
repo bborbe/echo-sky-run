@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { parseLevel } from '../../physics/tilemap.ts'
-import { CrownMachines, hatchTiles } from '../crown-machines.ts'
+import { CROWN_GATE_NUDGE_PX, CROWN_SWITCH_NUDGE_PX, CrownMachines, hatchTiles, liveLamp, type LampsNow } from '../crown-machines.ts'
 import { lampAt, SHOW_F } from '../crown-shown.ts'
 import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
-import { CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, flagMask, goalMask, hatch, lampMask, switchMask } from './crown-machines.ts'
+import { CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, flagMask, goalMask, hatch, lampMask, switchMask } from './crown-machines.ts'
 import type { Mask } from './mask.ts'
 import { CROWN_TERRAIN, INK } from './palette.ts'
 
@@ -18,7 +18,7 @@ const letters = (mask: Mask): Set<string> => new Set(mask.join('').replace(/\./g
 
 describe('the machines of the Crown', () => {
   const all: readonly (readonly [string, Mask])[] = [
-    ['gate', GATE], ['open gate', GATE_OPEN], ['hatch', hatch(3, false)], ['open hatch', hatch(3, true)], ['switch', switchMask(false)], ['pressed switch', switchMask(true)],
+    ['gate', GATE], ['open gate', GATE_OPEN], ['hatch', hatch(3, false)], ['open hatch', hatch(3, true)], ['switch', switchMask(false)], ['bumped switch', switchMask(false, true)], ['clock gate', CLOCK_GATE], ['open clock gate', CLOCK_GATE_OPEN], ['pressed switch', switchMask(true)],
     ['lit lamp', lampMask('lit')], ['dark lamp', lampMask('dark')], ['flash', lampMask('flash')], ['flag', flagMask(false)], ['claimed flag', flagMask(true)], ['goal', goalMask(0)],
   ]
 
@@ -29,7 +29,7 @@ describe('the machines of the Crown', () => {
 
   it('gives the ghost’s light blue to what is his, and to nothing else', () => {
     const blue = (mask: Mask): boolean => ['R', 'e', 'k'].some((ch) => letters(mask).has(ch))
-    expect(all.filter(([, mask]) => !blue(mask)).map(([name]) => name)).toEqual(['dark lamp', 'flag', 'claimed flag', 'goal'])
+    expect(all.filter(([, mask]) => !blue(mask)).map(([name]) => name)).toEqual(['clock gate', 'open clock gate', 'dark lamp', 'flag', 'claimed flag', 'goal'])
     expect([CROWN_INKS.e, CROWN_INKS.R, CROWN_INKS.k]).toEqual([INK.echo, INK.echoRim, INK.echoDeep])
   })
 
@@ -37,14 +37,18 @@ describe('the machines of the Crown', () => {
     expect(apart(GATE, GATE_OPEN)).toBeGreaterThan(300)
     expect(apart(hatch(3, false), hatch(3, true))).toBeGreaterThan(500)
     expect(apart(switchMask(false), switchMask(true))).toBeGreaterThan(50)
+    expect(apart(CLOCK_GATE, CLOCK_GATE_OPEN)).toBeGreaterThan(300)
+    // A gate Pip starts himself must not be taken for one that a ghost holds.
+    expect(apart(CLOCK_GATE, GATE)).toBeGreaterThan(60)
     expect(apart(lampMask('lit'), lampMask('dark'))).toBeGreaterThan(90)
     expect(apart(flagMask(false), flagMask(true))).toBeGreaterThan(250)
   })
 
   it('draws a gate exactly on its box, and leaves its doorway free when it is open', () => {
-    for (const mask of [GATE, GATE_OPEN]) expect([mask[0].length, mask.length]).toEqual([GATE_W, GATE_H])
+    for (const mask of [GATE, GATE_OPEN, CLOCK_GATE, CLOCK_GATE_OPEN]) expect([mask[0].length, mask.length]).toEqual([GATE_W, GATE_H])
     expect(GATE.join('')).not.toContain('.')
-    for (const row of GATE_OPEN) expect(row.slice(GATE_JAMB, GATE_W - GATE_JAMB)).toBe('.'.repeat(GATE_W - GATE_JAMB * 2))
+    expect(CLOCK_GATE.join('')).not.toContain('.')
+    for (const row of [...GATE_OPEN, ...CLOCK_GATE_OPEN]) expect(row.slice(GATE_JAMB, GATE_W - GATE_JAMB)).toBe('.'.repeat(GATE_W - GATE_JAMB * 2))
   })
 
   it('makes a shut hatch a floor with the ground’s own bright line, solid over its whole box, and an open one a free shaft', () => {
@@ -146,6 +150,64 @@ describe('the machines of the Crown', () => {
         const [one] = draw(map, doors, door)
         expect([one.x, one.y, one.img.width]).toEqual([door.x, 32, GATE_W])
       }
+    })
+  })
+
+  describe('what the game tells them', () => {
+    beforeAll(installPixelCanvas)
+    const record = (paint: (machines: CrownMachines, ctx: CanvasRenderingContext2D) => void): { images: { img: HTMLCanvasElement & { px: Pixels }; at: number[] }[]; bars: number[][] } => {
+      const images: { img: HTMLCanvasElement & { px: Pixels }; at: number[] }[] = []
+      const bars: number[][] = []
+      const ctx = { fillStyle: '', globalAlpha: 1, drawImage: (img: HTMLCanvasElement & { px: Pixels }, ...at: number[]) => void images.push({ img, at }), fillRect: (...box: number[]) => void bars.push(box) }
+      paint(new CrownMachines(), ctx as unknown as CanvasRenderingContext2D)
+      return { images, bars }
+    }
+
+    it('jolts a bumped switch, which stays unpressed, and leaves a pressed one where it is', () => {
+      const [free, bumped, pressed, both] = ([[false, false], [false, true], [true, false], [true, true]] as const).map(([p, b]) => record((m, ctx) => m.drawSwitch(ctx, 32, 48, p, b)).images[0])
+      expect(bumped.at).toEqual([free.at[0], free.at[1] - CROWN_SWITCH_NUDGE_PX])
+      expect(both.at).toEqual(pressed.at)
+      // The glass in the middle is what says pressed, and a bump leaves it alone.
+      for (const [x, y] of [[9, 9], [11, 9], [9, 11]]) expect(bumped.img.px.at(x, y)).toBe(free.img.px.at(x, y))
+      expect(bumped.img.px.at(13, 9)).not.toBe(pressed.img.px.at(13, 9))
+      expect(switchMask(false, true)).not.toEqual(switchMask(false))
+    })
+
+    it('lifts a bumped gate off its floor and into the wall, and does nothing to an open one', () => {
+      const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
+      const gate = (open: boolean, bumped: boolean): number[] => record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open }], { x: 16, y: 32, open }, bumped)).images[0].at
+      const [sx, sy, sw, sh, x, y, w, h] = gate(false, true)
+      expect([sx, sy, sw, sh]).toEqual([0, CROWN_GATE_NUDGE_PX, GATE_W, GATE_H - CROWN_GATE_NUDGE_PX])
+      expect([x, y, w, h]).toEqual([16, 32, sw, sh])
+      expect(gate(false, false)).toEqual([16, 32])
+      expect(gate(true, true)).toEqual([16, 32])
+    })
+
+    it('lets the light in a clock gate sink with its time, to the foot of the slot', () => {
+      const light = (left: number): number[][] => record((m, ctx) => m.drawClockGate(ctx, 16, 32, left)).bars
+      expect(light(0)).toEqual([])
+      const [full, half, last] = [1, 0.5, 0.001].map((left) => light(left)[0][3])
+      expect([full, half, last]).toEqual([CLOCK_LIGHT_H, CLOCK_LIGHT_H / 2, 1])
+      for (const left of [1, 0.5, 0.001]) for (const [, y, , h] of light(left)) expect(y + h).toBe(32 + GATE_H - 3)
+      expect(light(1).map(([x]) => x)).toEqual([17, 16 + GATE_W - 2])
+    })
+
+    it('shows on every lamp where the one ghost is', () => {
+      const now = (over: Partial<LampsNow>): LampsNow => ({ room: 1, ghost: 'home', still: false, ...over })
+      const kinds = (n: LampsNow): string[] => [0, 1, 2].map((i) => liveLamp(i, n).kind)
+      expect(kinds(now({}))).toEqual(['lit', 'lit', 'lit'])
+      expect(kinds(now({ ghost: 'carried' }))).toEqual(['dark', 'dark', 'lit'])
+      expect(kinds(now({ ghost: 'out' }))).toEqual(['dark', 'recall', 'lit'])
+      const fly = { fromX: 10, fromY: 20, t: 0.5 }
+      expect(kinds(now({ fly }))).toEqual(['lit', 'coming', 'lit'])
+      expect(liveLamp(1, now({ fly }))).toEqual({ kind: 'coming', t: 0.5, x: 10, y: 20 })
+      const take = { room: 0, t: 0.25, toX: 5, toY: 6 }
+      expect(kinds(now({ ghost: 'carried', take }))).toEqual(['taken', 'dark', 'lit'])
+      expect(liveLamp(0, now({ ghost: 'carried', take }))).toEqual({ kind: 'taken', t: 0.25, x: 5, y: 6 })
+      // Placed at once, he is out and no longer on his way to Pip; reduced motion has no flights at all.
+      expect(kinds(now({ ghost: 'out', take }))).toEqual(['dark', 'recall', 'lit'])
+      expect(kinds(now({ fly, still: true }))).toEqual(['lit', 'lit', 'lit'])
+      expect(kinds(now({ ghost: 'carried', take, still: true }))).toEqual(['dark', 'dark', 'lit'])
     })
   })
 

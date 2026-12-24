@@ -61,10 +61,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
  * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
  */
-export type BossId = 'fists' | 'ferry' | 'stormwright' | 'ox'
+export type BossId = 'fists' | 'ferry' | 'stormwright' | 'keeper' | 'ox'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'ox']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'keeper', 'ox']
 
 export interface LevelMeta {
   readonly id: string
@@ -346,12 +346,11 @@ export function tileGroups(unlocked: (levelId: string) => boolean = () => true):
 
 /**
  * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
- * worlds that do not exist in the shipped game yet (World 5 and the hidden bonus world). Their tiles
+ * world that does not exist in the shipped game yet (the hidden bonus world). Their tiles
  * carry the first shipped level's id, so each one previews and starts a real level; nothing here
  * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
  */
 const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
-  { set: 'WORLD 5', labels: ['5-1', '5-2', '5-3'] },
   { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
 ]
 
