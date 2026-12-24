@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.49.1
 
 - fix: the Stormwright's fight after review: a clang's sparks fly at the generator that was landed on (its middle and top) and its sound plays once, the wind clock is the same clock the rule reads in every frame of all three rounds, `strikeBump` is declared as it is called, and tests now hold the round 2 throw, the pause and the three-round clock
 
