@@ -28,8 +28,9 @@ His own clock: the wind blows one way for `OX_BLOW_F` frames, is still for `OX_S
 way for `OX_BLOW_F`, is still for `OX_STILL_F` again — one half `OX_HALF_F`, one whole cycle
 `OX_CYCLE_F`. The lever starts swinging across `OX_LEVER_F` frames before the new wind. A lid stays open
 `OX_COAST_F` frames after the wind has turned away from it, and flickers while it coasts. After
-`OX_HINT_AFTER_F` frames without a hit, a dashed Pip shows the ride for `OX_HINT_F` frames, and again
-every `OX_HINT_AFTER_F` frames without a hit. A landing on an open, lit generator is a hit; on a shut or
+`OX_HINT_AFTER_F` frames without a hit (0, so the round's first lever swing), a dashed Pip shows the
+ride for `OX_HINT_F` frames, and again every `OX_HINT_AFTER_F` frames without a hit at the lever's
+swing (every 300 f). A landing on an open, lit generator is a hit; on a shut or
 dark one it is a clang and a push towards the middle (`OX_BUMP_VX`, `OX_BUMP_VY`), unhurt.
 
 ### Round 2 — the floor
@@ -120,7 +121,7 @@ stands at the sixth hit.
 | `OX_BLADE_PERIOD_F` | 180 |
 | `OX_FIRST_BLADE_F` | 239 |
 | `OX_PAUSE_F` | 90 |
-| `OX_HINT_AFTER_F` | 300 |
+| `OX_HINT_AFTER_F` | 0 |
 | `OX_HINT_F` | 250 |
 | `OX_RIDE_TOP_Y` | 92 |
 | `OX_LOOK_F` | 20 |

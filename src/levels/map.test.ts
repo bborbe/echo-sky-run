@@ -872,11 +872,11 @@ describe('the world 4 map area', () => {
     const after44 = completeLevel(after43, '4-4', 70)
     expect(isUnlocked(after44, '4-B')).toBe(true)
     expect(continueLevel('4-4', (id) => isUnlocked(after44, id))).toBe('4-B')
-    // Beating the ox opens nothing: World 5 is not on the map.
+    // Beating the ox, World 4's last level, opens World 5 (5-1) but offers no CONTINUE across worlds.
     const afterB = completeLevel(after44, '4-B', 40)
-    expect(isUnlocked(afterB, '5-1')).toBe(false)
+    expect(isUnlocked(afterB, '5-1')).toBe(true)
     expect(continueLevel('4-B', (id) => isUnlocked(afterB, id))).toBeUndefined()
-    expect(openedBy('4-B')).toEqual([])
+    expect(openedBy('4-B')).toEqual(['5-1'])
   })
 
   it('lays world 4 out on its own five spots, with four connectors and no overlap', () => {
