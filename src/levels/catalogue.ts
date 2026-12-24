@@ -16,7 +16,7 @@ import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec } from '../game/forces.ts'
 import type { EchoRoomRule, JumpStrip } from '../game/echo-rooms.ts'
-import type { PendulumCell, ThrowStrip } from '../game/pendulum.ts'
+import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -131,6 +131,8 @@ export interface LevelMeta {
   readonly smoothPendulums?: readonly PendulumCell[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** The crown's launch mark (5-4 step 5): the worn strip and arrow that light while the run can start. Drawing only. */
+  readonly launchStrips?: readonly LaunchStrip[]
   /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. Drawing only. */
   readonly jumpStrips?: readonly JumpStrip[]
   /** Echo switches that share their cell with something else (`SimRules.plates`). */

@@ -75,7 +75,7 @@
  * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { ThrowStrip } from '../game/pendulum.ts'
+import type { LaunchStrip, ThrowStrip } from '../game/pendulum.ts'
 import type { JumpStrip } from '../game/echo-rooms.ts'
 import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
@@ -100,6 +100,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** The crown's launch mark (5-4 step 5): the worn strip and arrow that light while the run can start. Drawing only. */
+  readonly launchStrips?: readonly LaunchStrip[]
   /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. Drawing only. */
   readonly jumpStrips?: readonly JumpStrip[]
   /**

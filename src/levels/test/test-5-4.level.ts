@@ -35,6 +35,7 @@
 // strip on the chamber floor at cols 47..53 and a clear right arrow over its middle (`jumpStrips`).
 
 import type { JumpStrip } from '../../game/echo-rooms.ts'
+import type { LaunchStrip } from '../../game/pendulum.ts'
 import type { PlateSpec } from '../../game/switches.ts'
 
 const OLD_COLS = 158
@@ -95,7 +96,10 @@ export const ROOM_5_4_COLS = {
   shelfRow: 25,
   coin3: { col: 71, row: 24 },
   slime3: { col: 72, row: 24 },
-  lamp2: { col: 80, row: 28 },
+  // Step 3's lamp at col 82 (was 80): the ring at cols 76..79 is the place to warp from, and a
+  // grounded warp from the ring's right part (up to col 79.75) must not touch the dark lamp and recall
+  // the ghost: at col 82 the lamp's box (1312..1328) clears the ring's right edge (1280) by two tiles.
+  lamp2: { col: 82, row: 28 },
   sign2: { col: 65, row: 27 },
   plate3: { col: 84, row: 27 },
   gate3: { col: 94, row: 27 },
@@ -441,6 +445,11 @@ export const LEVEL_META = {
   // tried and rejected: the walls would stand between the plate and the lamp at col 80, and the hop
   // over the lamp from the slot cannot reach the ring within the slime's 128 px leap.
   plates: [{ col: ROOM_5_4_COLS.plate3.col, row: ROOM_5_4_COLS.plate3.row, slimeOnly: true }] satisfies readonly PlateSpec[],
+  // Step 5's launch mark: the worn strip on the terrace at cols 179..181 (3 tiles before the lip at
+  // col 183) with a right arrow that lights while the beat allows the run to start: from the strike at
+  // the pendulum's left end for 32 f (the page: start running 0 to 32 f after the strike). Drawing only;
+  // the window is the game's own. The mark shows the moment so the last beat of the level reads.
+  launchStrips: [{ firstCol: 179, lastCol: 181, floorRow: 17, dir: 'right', windowF: 32 }] satisfies readonly LaunchStrip[],
   // Step 2's jump picture: the worn strip on the chamber floor at the jump columns (cols 47..53) and
   // one clear arrow above its middle showing the ghost's travel direction (right, the run key's way),
   // bright while Pip is in the room with the ghost in hand and dim otherwise. Drawing only.

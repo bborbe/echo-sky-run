@@ -175,6 +175,7 @@ function paint54(
     echoRoom: o.echoRoom ?? 1,
     lampGhost: o.lampGhost ?? 'carried',
     jumpStrips: LEVEL_META_54.jumpStrips,
+    launchStrips: LEVEL_META_54.launchStrips,
     echoMiss: o.echoMiss,
     lampHint: o.lampHint,
   }
@@ -376,6 +377,28 @@ describe('the plain look of the lamp hint', () => {
     paint54(2, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
     const a2 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
     expect(a0.alpha).not.toBe(a2.alpha)
+  })
+})
+
+describe('the plain look of the crown launch mark (step 5)', () => {
+  it('keeps the worn strip on cols 179..181 and lights its right arrow only in the 32 f after the strike at the left end', () => {
+    const x0 = 179 * TILE
+    const w = 3 * TILE
+    const floorY = 17 * TILE
+    const lit = (): number => [...fillsOf('white', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4), ...fillsOf('echoRim', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4)].length
+    const dim = (): number => fillsOf('steelLight', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4).length
+    for (const frame of [0, 16, 32]) {
+      paint54(frame, 2700, 100)
+      const band = fills.filter((f) => f.ink === 'brassLight' && f.y === floorY - 3 && f.x === x0 && f.w === w)
+      expect(band, `frame ${frame}: the permanent 3-tile strip`).toHaveLength(1)
+      expect(lit(), `frame ${frame}: the arrow is lit in the window`).toBeGreaterThan(20)
+      expect(dim(), `frame ${frame}: the dim arrow is painted over`).toBe(0)
+    }
+    for (const frame of [33, 40, 100, 159]) {
+      paint54(frame, 2700, 100)
+      expect(lit(), `frame ${frame}: the arrow is dim outside the window`).toBe(0)
+      expect(dim(), `frame ${frame}: the dim arrow is still drawn`).toBeGreaterThan(20)
+    }
   })
 })
 

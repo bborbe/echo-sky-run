@@ -114,7 +114,7 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     }
     expect(LEVEL_META.echoRooms[0]!.lamp).toEqual({ col: 5, row: 38 })
     expect(LEVEL_META.echoRooms[1]!.lamp).toEqual({ col: 49, row: 36 })
-    expect(LEVEL_META.echoRooms[2]!.lamp).toEqual({ col: 80, row: 28 })
+    expect(LEVEL_META.echoRooms[2]!.lamp).toEqual({ col: 82, row: 28 })
     expect('lamp' in LEVEL_META.echoRooms[3]!).toBe(false)
     expect(LEVEL_META.echoRooms[4]!.lamps).toEqual([
       { col: 105, row: 18 },

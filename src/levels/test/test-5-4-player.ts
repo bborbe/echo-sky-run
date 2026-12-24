@@ -290,8 +290,8 @@ export const room2Way = (o: Room2Options = {}): Move => {
       input = key(0, jf < 20, false, false, jf === echoDelay)
       if (s.field.echoes.length > 0 && jf > 12) phase = 2
     } else if (phase === 2) {
-      // Run back to the lamp at col 80; hop over it so its dark glass does not recall the ghost.
-      if (hopF < 0 && p.x <= 82.5 * TILE && p.grounded) {
+      // Run back to the lamp at col 82; hop over it so its dark glass does not recall the ghost.
+      if (hopF < 0 && p.x <= 84.5 * TILE && p.grounded) {
         hopF = f
         phase = 3
         holdCount = 0
@@ -303,7 +303,7 @@ export const room2Way = (o: Room2Options = {}): Move => {
       // left — half its 240 f life, where braking to a stop first took 235 f.
       const holding = p.x <= 79.75 * TILE
       if (holding) holdCount++
-      input = key(-1, f - hopF < 6, false, false, false, holding ? holdCount : 0)
+      input = key(-1, f - hopF < 10, false, false, false, holding ? holdCount : 0)
       if (s.warpFired) {
         phase = 4
         holdCount = 0

@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import {
+import { type LaunchStrip,
   PENDULUM,
   pendulumAt,
   pendulumBob,
@@ -274,6 +274,8 @@ export interface WorldState {
   readonly openings?: readonly TileRegion[]
   /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** The crown's launch mark (5-4 step 5): the worn strip and arrow lit while the run can start. Drawing only. */
+  readonly launchStrips?: readonly LaunchStrip[]
   /** The jump pictures for moving-Echo rooms: the worn strip on the floor and its one clear arrow. */
   readonly jumpStrips?: readonly JumpStrip[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
@@ -2393,6 +2395,7 @@ export class WorldPainter {
     for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawJumpStrips(ctx, state)
+    this.drawLaunchStrips(ctx, state)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
     this.drawPendulums(ctx, state)
@@ -3052,6 +3055,24 @@ export class WorldPainter {
    * (the same shaft-and-wide-head drawing as the throw strips). The strip stays on the floor; the arrow
    * is bright while it applies — Pip is in that room with the lamp's ghost in hand — and dim otherwise.
    */
+  /**
+   * The crown's launch mark: the worn strip before the lip and its right arrow, lit while the beat
+   * allows the run to start — from the strike at the left end for `windowF` frames — and dim otherwise.
+   * The window is the game's own; the mark only shows the moment (5-4 step 5).
+   */
+  private drawLaunchStrips(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const list = state.launchStrips
+    if (list === undefined || list.length === 0) return
+    const phase = ((state.frames % PENDULUM.period) + PENDULUM.period) % PENDULUM.period
+    for (const strip of list) {
+      const x0 = strip.firstCol * TILE
+      const w = (strip.lastCol - strip.firstCol + 1) * TILE
+      const floorY = strip.floorRow * TILE
+      this.drawWornStrip(ctx, x0, w, floorY)
+      drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, phase <= strip.windowF)
+    }
+  }
+
   private drawJumpStrips(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const list = state.jumpStrips
     if (list === undefined || list.length === 0) return
