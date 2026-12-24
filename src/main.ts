@@ -67,7 +67,7 @@ import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
-import { oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
+import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -777,6 +777,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** The Stormwright's killing blow, latched for one frame's draw: the hold can clear its record before the frame draws. */
+const oxFlash = newOxDeathFlash()
 /** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
 let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
@@ -1041,7 +1043,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
-  oxStepJuice(juice, bossBefore, bossAfter, facts)
+  oxStepJuice(juice, bossBefore, bossAfter, facts, oxFlash)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
   // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
@@ -1179,6 +1181,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
+  oxFlash.view = null
   renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
@@ -1960,7 +1963,7 @@ function frame(now: number): void {
     fanClock: bossStatus?.fanClock,
     beltsFlipped: bossStatus?.ox?.beltsFlipped,
     beltsStopped: bossStatus?.ox?.beltsStopped,
-    ox: bossStatus?.ox,
+    ox: oxDrawView(oxFlash, bossStatus),
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),

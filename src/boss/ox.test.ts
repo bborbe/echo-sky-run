@@ -96,7 +96,7 @@ import {
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
 import { OX_SPAWN_X, IDLE, newOxDodge, oxDodgeStep, oxField, oxSim, oxSightStart, oxSightStep, oxWindWait, playOx, seeded } from './ox-player.ts'
-import { oxHoldTick, oxJuice, oxStepJuice } from '../render/ox-juice.ts'
+import { newOxDeathFlash, oxDrawView, oxHoldTick, oxJuice, oxStepJuice } from '../render/ox-juice.ts'
 import { OX_SLAM_SHAKE_F } from '../render/juice.ts'
 
 const ROOM = findTestRoom('test-stormwright')
@@ -2981,6 +2981,103 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
       expect(j3.shake).toBe(0)
     }
     expect(held3).toBe(DEATH_HOLD_F)
+  })
+
+  it('the display order: a killing step and a held tick in one callback still draw the blow for that frame, and the next frame draws none', () => {
+    // The shell's display callback can run the killing step and a held step of the death hold before
+    // it reads the status for the frame's draw. The held tick clears the blow's record; the latch
+    // keeps the blow's picture for that one draw and the next frame draws none.
+    const factsFor = (s: ReturnType<typeof oxSim>, died: boolean, box: { x: number; y: number; w: number; h: number }): StepFacts => ({
+      inputDir: 0,
+      grounded: s.player.grounded,
+      wasGrounded: s.player.grounded,
+      prevVy: 0,
+      vx: s.player.vx,
+      vy: s.player.vy,
+      player: { x: s.player.x, y: s.player.y, w: PLAYER_W, h: s.player.h },
+      stomps: [],
+      died,
+      deathBox: box,
+      deathSuper: false,
+      bigHit: false,
+      baronHit: false,
+      echoPlaced: null,
+      echoRefused: false,
+      blockHit: null,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      superForm: false,
+    })
+    // --- the floor band: one display callback runs the killing step (354) and the first held tick.
+    const sim = oxSim({ keepSpawn: true, round: 1 })
+    const boss = oxField(sim)
+    const juice = new Juice()
+    const flash = newOxDeathFlash()
+    let before = boss.status()
+    for (let t = 1; t <= 360; t++) {
+      const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+      const deathsBefore = sim.deaths
+      stepSim(sim, IDLE)
+      const after = boss.status()
+      const died = sim.deaths > deathsBefore
+      oxStepJuice(juice, before, after, factsFor(sim, died, box), flash)
+      before = after
+      if (!died) continue
+      expect(t).toBe(354)
+      // The same callback holds one step before the frame reads its status: the record is cleared.
+      oxHoldTick(juice, sim.boss)
+      expect(boss.status().ox?.slam, 'status after the held tick').toBe('none')
+      // The frame's draw still shows the bright band at its place for this one draw.
+      const frame = oxDrawView(flash, boss.status())
+      expect(frame?.slam, 'this frame').toBe('blow')
+      expect(frame?.slamPlace).toBe(OX_SPAWN_X)
+      expect(frame?.strip).toBe('none')
+      // The next frame draws no blow.
+      const nextFrame = oxDrawView(flash, boss.status())
+      expect(nextFrame?.slam, 'next frame').toBe('none')
+      expect(nextFrame?.slamPlace).toBe(0)
+      break
+    }
+    expect(boss.state.impact).toBe(0)
+    // Without a latch, the draw of the status after the held tick would already be 'none'.
+    expect(oxDrawView(newOxDeathFlash(), boss.status())?.slam).toBe('none')
+
+    // --- the steam strip: the same display order in round 3, the strip fill for this draw only.
+    const r3 = oxSim({ keepSpawn: true, round: 3 })
+    const b3 = oxField(r3)
+    const j3 = new Juice()
+    const flash3 = newOxDeathFlash()
+    let before3 = b3.status()
+    let shown = false
+    for (let t = 1; t <= 1200 && !shown; t++) {
+      const v = oxView(b3.state)
+      const p = r3.player
+      let inp: Partial<SimInput> = {}
+      if (t <= 14) inp = { jump: true, jumpPressed: t === 1 }
+      else if (t === 15) inp = { echoPressed: true }
+      else if (!p.onPlatform && v.following) {
+        const d = v.echoX - (p.x + PLAYER_W / 2)
+        inp = d > 3 ? { right: true } : d < -3 ? { left: true } : {}
+      }
+      const input: SimInput = { ...IDLE, ...inp }
+      const box = { x: r3.player.x, y: r3.player.y, w: PLAYER_W, h: r3.player.h }
+      const deathsBefore = r3.deaths
+      stepSim(r3, input)
+      const after = b3.status()
+      const died = r3.deaths > deathsBefore
+      oxStepJuice(j3, before3, after, factsFor(r3, died, box), flash3)
+      before3 = after
+      if (!died) continue
+      shown = true
+      oxHoldTick(j3, r3.boss)
+      expect(b3.status().ox?.strip, 'strip after the held tick').toBe('none')
+      const frame = oxDrawView(flash3, b3.status())
+      expect(frame?.strip, 'this frame').toBe('blow')
+      expect(frame?.slam).toBe('none')
+      expect(oxDrawView(flash3, b3.status())?.strip, 'next frame').toBe('none')
+    }
+    expect(shown).toBe(true)
   })
 
   it('the shake happens on the floor blows only, small, and never with reduced motion', () => {
