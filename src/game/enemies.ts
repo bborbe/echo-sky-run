@@ -1468,12 +1468,27 @@ export function touchShell(field: EnemyField, player: Box, facing: -1 | 1, carry
   return false
 }
 
-/** Let go of the carried shell: it keeps sliding the way Pip faces. */
-export function dropShell(field: EnemyField, facing: -1 | 1): void {
+/** Move a box that starts inside solid ground out of it by the shortest nudge: down, left, right, up. */
+function nudgeOutOfSolid(e: Enemy, map: TileMap): void {
+  if (!overlapsSolid(enemyBox(e), map)) return
+  const { x, y, w, h } = e
+  for (let d = 1; d <= h + TILE; d++) if (!overlapsSolid({ x, y: y + d, w, h }, map)) { e.y = y + d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!overlapsSolid({ x: x - d, y, w, h }, map)) { e.x = x - d; return }
+  for (let d = 1; d <= w + TILE; d++) if (!overlapsSolid({ x: x + d, y, w, h }, map)) { e.x = x + d; return }
+  for (let d = 1; d <= h + TILE; d++) if (!overlapsSolid({ x, y: y - d, w, h }, map)) { e.y = y - d; return }
+}
+
+/**
+ * Let go of the carried shell: it keeps sliding the way Pip faces. A shell held above Pip's head can
+ * be inside a low ceiling when he jumps, so with the map to check against a dropped shell is moved
+ * out of solid ground before it starts sliding; in open space it starts where it was carried.
+ */
+export function dropShell(field: EnemyField, facing: -1 | 1, map?: TileMap): void {
   const e = field.carried
   if (e === null) return
   e.mode = 'sliding'
   e.vx = facing * SHELL_SPEED
   e.ownThrow = true
   field.carried = null
+  if (map !== undefined) nudgeOutOfSolid(e, map)
 }

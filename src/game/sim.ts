@@ -2250,7 +2250,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPeck(sim.nimbus, playerBox(sim.player), facing, sim.enemies)
 
   // Shells: hold the run key to carry one, touch it without to kick it away, release to drop it.
-  if (sim.enemies.carried !== null && !input.sprint) dropShell(sim.enemies, facing)
+  if (sim.enemies.carried !== null && !input.sprint) dropShell(sim.enemies, facing, map)
   touchShell(sim.enemies, playerBox(sim.player), facing, input.sprint)
 
   for (const _ of events.stomped) {

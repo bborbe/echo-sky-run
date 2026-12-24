@@ -365,6 +365,7 @@ export function room3d(
   fresh = true,
   waste = false,
   stop?: (s: SimState) => boolean,
+  doorJump = false,
 ): boolean {
   const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
   const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
@@ -377,6 +378,7 @@ export function room3d(
   let waited = 0
   let released = -1
   let wasted = false
+  let jumpedInDoor = false
   let f = 0
   const settleTo = (x: number, sprint = false): SimInput | null => {
     const p = sim.player
@@ -474,11 +476,20 @@ export function room3d(
       }
     } else if (phase === 4) {
       if (p.x < (C.gateD3d + 1) * TILE - 8) input = key(1, false, false, true)
-      else if (p.grounded) {
+      else if (doorJump && !jumpedInDoor && p.grounded) {
+        // The player's way in the doorway: jump under the ceiling and let go in the air.
+        input = key(0, true, true, true)
+        jumpedInDoor = true
+        jf = 0
+      } else if (doorJump && !p.grounded && jf < 8) {
+        jf++
+        input = key(0, true, false, true)
+      } else if (!doorJump && !p.grounded) input = key(0, false, false, true)
+      else {
         input = key(0, false, false, false)
         released = f
         phase = 5
-      } else input = key(0, false, false, true)
+      }
     } else if (phase === 5) {
       if (!beetle.dead && f - released < 50) input = key(0, false, false, false)
       else if (p.x < gateDD3dX - 20 && p.grounded) {

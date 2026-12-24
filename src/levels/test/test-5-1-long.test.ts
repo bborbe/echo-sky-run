@@ -22,6 +22,7 @@ import {
   type SelfShutRow,
 } from './test-5-1-long.runs.ts'
 import { stepSim } from '../../game/sim.ts'
+import { overlapsSolid } from '../../physics/collision.ts'
 
 const cps = findCheckpoints(map)
 
@@ -187,6 +188,23 @@ describe('nobody shuts a gate on himself with the faster fetch on the intended w
     expect(early.lampTouchedWhileOut).toBe(false)
     // eslint-disable-next-line no-console
     console.log(`BORROWED TIME short jump (3c): echo frame 6 -> cleared ${short.cleared}, door opened ${short.doorOpened}; echo frame 12 -> cleared ${early.cleared}, door opened ${early.doorOpened}`)
+  })
+})
+
+describe('a shell dropped in the doorway of gate d', () => {
+  it('never starts inside the wall above the gate, and the doorway drop still kills the beetle', () => {
+    const dropped = startRoom(5, false)
+    room3d(dropped, 0, false, false, (s) => s.enemies.carried === null && s.enemies.enemies.some((e) => e.kind === 'steam-turtle' && e.mode === 'sliding'), true)
+    const shell = dropped.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
+    expect(shell.mode, 'the shell was let go in the air').toBe('sliding')
+    expect(dropped.player.grounded, 'Pip let go mid-jump under the doorway ceiling').toBe(false)
+    expect(overlapsSolid({ x: shell.x, y: shell.y, w: shell.w, h: shell.h }, map), 'the shell starts inside solid ground').toBe(false)
+    // The same doorway drop played on through the room: the shell kills the beetle, no death, room 6.
+    const full = startRoom(5, false)
+    room3d(full, 0, false, false, undefined, true)
+    expect(full.deaths, 'no death on the doorway drop').toBe(0)
+    expect(full.echoRoom, 'the room is cleared').toBe(6)
+    expect(full.enemies.enemies.some((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE), 'the shell killed the beetle').toBe(false)
   })
 })
 
