@@ -250,7 +250,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       continue
     }
     let ready = -1
-    while (sim.player.onPlatform) {
+    for (let onEcho = 0; onEcho < 600 && sim.player.onPlatform; onEcho++) {
       const s: 0 | 1 = aim === -1 ? (mid() < OX_MIDDLE_X ? 0 : 1) : aim
       const near = Math.abs(OX_GEN_X[s] - mid()) < 76 && feet() < 97
       if (near && state.lit[s] && oxLidOpen(state.frames, s)) {

@@ -99,7 +99,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       const roundBefore = state.round
       const framesBefore = state.frames
       advanceOx(state)
-      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore)
+      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore - 1)
       // Round 3: the ox watches the newest Echo — his eyes and head follow it from the cast on, and
       // when it has risen into the fan wind he looks at it and hauls the lever. A haul turns the wind
       // through the same clock the rule and the picture read: the offset moves to the new frame.
@@ -133,7 +133,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
       return oxStrike(state, px, py, pw, ph, falling, feetBefore)
     },
-    strikeBump(px: number, pw: number): BossBump | null {
+    strikeBump(px: number, _py: number, pw: number, _ph: number): BossBump | null {
       // Round 2: a hit throws him towards the middle, as a clang does, so no landing leaves him
       // less than 1 s before a blade. The other rounds keep the plain stomp bounce.
       if (state.round !== 2 || state.pauseF >= 0) return null
@@ -206,6 +206,9 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         ownHitSound: true,
         // Only his entrance and his ending name their sounds here; in the fight the sound watcher reads his view (`oxSounds`).
         cue: show.entranceF >= 0 ? oxEntranceCue(show.entranceF) : oxEndingCue(show.endingF),
+        // The clang's sparks fly from the generator that was landed on: its middle and its top.
+        cueX: state.clangSide >= 0 ? OX_GEN_X[state.clangSide] : undefined,
+        cueY: state.clangSide >= 0 ? OX_GEN_TOP_Y : undefined,
         fanClock: clock,
         entrance: show.entranceF >= 0,
         entranceFrame: Math.max(0, show.entranceF),

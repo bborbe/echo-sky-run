@@ -13,6 +13,10 @@ import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
 import { OX_INK, oxKnob } from '../render/art/ox.ts'
 import { oxHaul, oxPose } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
+import { SoundWatcher } from '../audio/events.ts'
+import type { SoundEvent } from '../audio/recipes.ts'
+import { Juice } from '../render/juice.ts'
+import { fistsJuice } from '../render/fists-juice.ts'
 import {
   OX_BELT_PIP_PX_F,
   OX_BELT_STOP_F,
@@ -45,6 +49,7 @@ import {
   OX_RIDE_TOP_Y,
   OX_ROOF,
   OX_STILL_F,
+  OX_THROW_VX,
   advanceOx,
   createOxState,
   oxBeltsFlipped,
@@ -54,6 +59,7 @@ import {
   oxLever,
   oxLidCoasting,
   oxBump,
+  oxDefeated,
   oxLamps,
   oxLidGlow,
   oxLidOpen,
@@ -210,19 +216,29 @@ describe('picture and rule agree at every frame of his clock', () => {
     }
   })
 
-  it('the real room reads the same clock the rule does on every frame of a cycle', () => {
-    const sim = oxSim({ x: OX_SPAWN_X })
+  it('the real room reads the same clock the rule does on every frame of a cycle, all three rounds', () => {
+    // The scripted player wins the whole fight; replay his keys and read both clocks on every step.
+    const inputs: SimInput[] = []
+    const played = playOx({ x: OX_SPAWN_X, h: 14, clock: 0, air: 14, react: 36, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000, record: inputs })
+    expect(played.won).toBe(true)
+    const sim = oxSim({ keepSpawn: true })
     const boss = oxField(sim)
-    for (let f = 0; f < OX_CYCLE_F; f++) {
-      stepSim(sim, IDLE)
+    const rounds = new Set<number>()
+    for (let f = 0; f < inputs.length; f++) {
+      stepSim(sim, inputs[f])
       const ox = boss.status().ox
       const clock = boss.fanClock
       expect(clock, `frame ${f}`).toBeDefined()
-      expect(fanDirection(sim.frames, 1, clock!), `sim frame ${f}`).toBe(fanDirection(f + 1, 1, OX_FAN_CLOCK))
-      expect(ox?.wind, `ox frame ${f}`).toBe(fanDirection(f + 1, 1, OX_FAN_CLOCK))
-      expect(ox?.open[1], `right lid ${f}`).toBe(oxLidOpen(f + 1, 1))
-      expect(ox?.open[0], `left lid ${f}`).toBe(oxLidOpen(f + 1, 0))
+      rounds.add(boss.state.round)
+      const ruleFrame = boss.state.frames
+      expect(fanDirection(sim.frames, 1, clock!), `sim frame ${f} round ${boss.state.round}`).toBe(fanDirection(ruleFrame, 1, OX_FAN_CLOCK))
+      expect(ox?.wind, `ox frame ${f} round ${boss.state.round}`).toBe(fanDirection(ruleFrame, 1, OX_FAN_CLOCK))
+      const awake = !oxDefeated(boss.state) && boss.state.pauseF < 0
+      for (const side of [0, 1] as const) {
+        expect(ox?.open[side], `${side === 0 ? 'left' : 'right'} lid ${f} round ${boss.state.round}`).toBe(awake && boss.state.lit[side] && boss.state.shut !== side && oxLidOpen(ruleFrame, side))
+      }
     }
+    expect([...rounds].sort()).toEqual([1, 2, 3])
   })
 
   it('draws the red arrow over the open generator only, at every frame', () => {
@@ -400,6 +416,69 @@ describe('landing on a generator', () => {
     expect(state.hits).toBe(1)
     expect(state.clangs).toBe(1)
     expect(state.lastBump).toBe('dark')
+  })
+
+  it('a clang throws its sparks at the generator it landed on: its middle and its top, both sides', () => {
+    for (const side of [0, 1] as const) {
+      // The side's generator shut: right at clock 200 (wind left), left at clock 60 (wind right).
+      const clock = side === 1 ? 200 : 60
+      const sim = oxSim({ x: OX_GEN_X[side], h: 14, clock })
+      const boss = oxField(sim)
+      sim.player.x = OX_GEN_X[side] - PLAYER_W / 2
+      sim.player.y = OX_GEN_TOP_Y - 14 - 6
+      sim.player.vx = 0
+      sim.player.vy = 1
+      sim.player.grounded = false
+      const juice = new Juice()
+      let before = boss.status()
+      let clanged = false
+      for (let f = 0; f < 30 && !clanged; f++) {
+        stepSim(sim, IDLE)
+        const after = boss.status()
+        fistsJuice(juice, before, after)
+        if (after.clangs! > (before.clangs ?? 0)) {
+          clanged = true
+          expect(after.cueX, `side ${side} cueX`).toBe(OX_GEN_X[side])
+          expect(after.cueY, `side ${side} cueY`).toBe(OX_GEN_TOP_Y)
+          const sparks = juice.particles.filter((p) => p.active && p.kind === 'spark')
+          expect(sparks.length, `side ${side} sparks`).toBeGreaterThan(0)
+          for (const p of sparks) {
+            expect(Math.abs(p.x - OX_GEN_X[side]), `side ${side} spark x`).toBeLessThan(2)
+            expect(Math.abs(p.y - OX_GEN_TOP_Y), `side ${side} spark y`).toBeLessThan(2)
+          }
+        }
+        before = after
+      }
+      expect(clanged, `side ${side} clang`).toBe(true)
+    }
+  })
+
+  it('a clang sounds once and a hit sounds once in the frame it lands', () => {
+    const heard = (side: 0 | 1, clock: number): SoundEvent[][] => {
+      const sim = oxSim({ x: OX_GEN_X[side], h: 14, clock })
+      const boss = oxField(sim)
+      sim.player.x = OX_GEN_X[side] - PLAYER_W / 2
+      sim.player.y = OX_GEN_TOP_Y - 14 - 6
+      sim.player.vx = 0
+      sim.player.vy = 1
+      sim.player.grounded = false
+      const watcher = new SoundWatcher()
+      const out: SoundEvent[][] = []
+      for (let f = 0; f < 30; f++) {
+        watcher.before(sim, IDLE)
+        stepSim(sim, IDLE)
+        out.push([...watcher.after(sim, IDLE)])
+        if (boss.state.clangs > 0 || boss.state.hits > 0) break
+      }
+      expect(boss.state.clangs + boss.state.hits, `side ${side} landing`).toBe(1)
+      return out
+    }
+    const clang = heard(1, 200).flat()
+    expect(clang.filter((e) => e === 'ox-clang'), 'clang sound').toHaveLength(1)
+    expect(clang.filter((e) => e === 'ox-hit'), 'no hit sound on a clang').toHaveLength(0)
+    const hit = heard(1, 10).flat()
+    expect(hit.filter((e) => e === 'ox-hit'), 'hit sound').toHaveLength(1)
+    expect(hit.filter((e) => e === 'ox-clang'), 'no clang sound on a hit').toHaveLength(0)
   })
 
   it('only a falling crossing of the top counts: a ground-bound box or one below the top is no landing', () => {
@@ -723,7 +802,7 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(s.frames).toBe(OX_HALF_F + OX_BLOW_F - 1)
     // The left wind was the first that blew on it; it is turned to the right.
     advanceOx(s)
-    while (oxWind(s.frames) === 0) advanceOx(s)
+    for (let i = 0; i < OX_CYCLE_F && oxWind(s.frames) === 0; i++) advanceOx(s)
     expect(oxWind(s.frames)).toBe(1)
   })
 
@@ -777,7 +856,8 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     const step = (inp: Partial<SimInput> = {}): void => {
       stepSim(sim, { ...IDLE, ...inp })
     }
-    while (state.frames < 30) step()
+    for (let i = 0; i < 300 && state.frames < 30; i++) step()
+    expect(state.frames).toBeGreaterThanOrEqual(30)
     for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
     step({ echoPressed: true })
     expect(sim.field.echoes.length).toBeGreaterThan(0)
@@ -993,7 +1073,8 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     const step = (inp: Partial<SimInput> = {}): void => {
       stepSim(sim, { ...IDLE, ...inp })
     }
-    while (state.frames < 30) step()
+    for (let i = 0; i < 300 && state.frames < 30; i++) step()
+    expect(state.frames).toBeGreaterThanOrEqual(30)
     for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
     step({ echoPressed: true })
     let looking = false
@@ -1032,7 +1113,8 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     const step = (inp: Partial<SimInput> = {}): void => {
       stepSim(sim, { ...IDLE, ...inp })
     }
-    while (state.frames < 30) step()
+    for (let i = 0; i < 300 && state.frames < 30; i++) step()
+    expect(state.frames).toBeGreaterThanOrEqual(30)
     for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0 })
     step({ echoPressed: true })
     let looking = false
@@ -1098,17 +1180,19 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(s.lastBump).toBe('shut')
     expect(s.lit[1]).toBe(true)
     // Through the still, the left wind and its still it stays shut; the left box opens with the left wind.
-    while (s.frames !== OX_HALF_F) {
+    for (let i = 0; i < OX_CYCLE_F && s.frames !== OX_HALF_F; i++) {
       advanceOx(s)
       oxWatch(s, true, 192, OX_RIDE_TOP_Y)
     }
+    expect(s.frames).toBe(OX_HALF_F)
     expect(oxView(s).open[0]).toBe(true)
     expect(oxView(s).open[1]).toBe(false)
     expect(oxView(s).glow[1]).toBe(false)
-    while (s.frames !== OX_CYCLE_F - 1) {
+    for (let i = 0; i < OX_CYCLE_F && s.frames !== OX_CYCLE_F - 1; i++) {
       advanceOx(s)
       oxWatch(s, true, 192, OX_RIDE_TOP_Y)
     }
+    expect(s.frames).toBe(OX_CYCLE_F - 1)
     expect(s.shut).toBe(1) // still shut through the left still
     advanceOx(s) // frame 0/300: the wind blows right again, towards the shut side
     expect(oxWind(s.frames)).toBe(1)
@@ -1481,6 +1565,9 @@ describe('round 2: the floor, he turns the belts round', () => {
               }
             }
             expect(landedGen, `side ${side} h${h} middle ${middle} ${kind}`).toBeGreaterThanOrEqual(0)
+            // The throw's own speed right after the landing, towards the middle: the left generator
+            // throws him right and the right one left. A plain stomp bounce leaves him at rest.
+            expect(sim.player.vx, `side ${side} h${h} middle ${middle} ${kind} throw vx`).toBe(side === 0 ? OX_THROW_VX : -OX_THROW_VX)
             // No key: the throw carries him to the floor; count from the landing to his body first
             // reaching the blade's box (the belt carries him outward at 1 px/f).
             let landed = -1
@@ -1521,11 +1608,19 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(view.pausing).toBe(true)
     expect(view.open).toEqual([false, false])
     expect(view.blade).toBeNull()
-    // Nothing can hurt during the pause.
+    // Nothing can hurt during the pause — even on a generator that would otherwise take the hit:
+    // the right lid is open at frame 10 and lit, so only the pause refuses it.
     s.frames = 10
+    s.lit[1] = true
     expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(false)
+    expect(s.hits).toBe(0)
+    expect(s.lit[1]).toBe(true)
+    // And a landing that would clang — the left lid is shut at frame 60 and lit — is refused too.
+    s.frames = 60
+    s.lit[0] = true
     const push = { vx: 0, vy: 0 }
-    expect(oxBump(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56, push)).toBe(false)
+    expect(oxBump(s, OX_GEN_X[0] - 6, 62 - 14, 12, 14, true, 56, push)).toBe(false)
+    expect(s.clangs).toBe(0)
     // The pause runs out: round 2 begins from its own start, with the two lamps of round 1 still lit.
     for (let i = 0; i < OX_PAUSE_F; i++) advanceOx(s)
     expect(s.round).toBe(2)
@@ -1824,7 +1919,8 @@ describe('the whole fight: three rounds, six lamps', () => {
       }
       expect(Math.abs(top - OX_RIDE_TOP_Y), `round ${round} top`).toBeLessThanOrEqual(1)
       // Once the new wind blows, the fans' air drifts it 1 px a frame (not faster), in every round.
-      while (oxWind(sim.frames) !== -1) stepSim(sim, IDLE)
+      for (let i = 0; i < 4 * OX_CYCLE_F && oxWind(sim.frames) !== -1; i++) stepSim(sim, IDLE)
+      expect(oxWind(sim.frames), `round ${round} wind`).toBe(-1)
       const x0 = sim.field.echoes[0]!.x
       const f0 = sim.frames
       for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
