@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: a warp that lands the winning hit on the Prism Keeper is drawn to its end: Pip no longer hangs as a white shape on the rope through the end scene and behind the results
+
 - feat: the Prism Keeper's hints after a new player's test: the picture beside the cage is 64 x 46 and drawn with Pip's own sprites — him between the two violet walls, his ghost outside on its platform; in round 3 the bubble with the dial is up over his head from the start until the dial has rung once, and again while he waits with no wall for Pip to come back in front of him; the HOLD C label goes when the hammer would land before a hold is done
 
 - feat: the Prism Keeper's open dome reads as the one place to land on, and a landing as a hit: open, it is a round, glossy cushion that swells over its claws, with a red chevron on it and two more dipping towards it — the Baron's sign, in place of the rose arrow — and none of them hidden by the rope; shut, it is a bolted iron lid with the claws clamped over it. A landing treads the cushion flat and leaves it hanging empty, and its light runs up to the lamp it costs him, which breaks with HIT under it instead of over Pip and the Keeper's face; the last hit now plays out in the end scene too. Reduced motion shows the sagging dome and a ring round the dark lamp, without the flight. The fight is unchanged

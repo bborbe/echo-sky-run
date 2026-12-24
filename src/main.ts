@@ -824,6 +824,10 @@ function advance(input: SimInput): void {
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
+    // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
+    warpFx.rope.on = false
+    warpFx.ageTrip()
+    if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
     const pip = sim.player

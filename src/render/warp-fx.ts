@@ -104,12 +104,21 @@ export class WarpFx {
     return this.rope.on && this.rope.life <= ECHO_BLINK_F
   }
 
-  /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
-  step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
-    const { rope, trip } = this
+  /**
+   * One frame of the trip back. `step` counts it; a boss's end scene, which holds the sim, counts it too, or a
+   * warp that lands the winning hit would leave Pip drawn in mid-flight for good.
+   */
+  ageTrip(): void {
+    const { trip } = this
     // The trip lives its base length unless this warp carries the climbing-light cue.
     const cue = trip.well >= 0 ? WAKE_END_F : 0
     if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F, cue)) trip.age = -1
+  }
+
+  /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
+  step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
+    const { rope, trip } = this
+    this.ageTrip()
 
     if (sim.deaths !== this.deaths) {
       this.deaths = sim.deaths
