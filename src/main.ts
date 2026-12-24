@@ -37,9 +37,10 @@ import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs } from './levels/replay-format.ts'
+import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
-import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
+import { BEST_GHOST_LABEL, bestRunTrace, onlyRequestedGhosts } from './levels/best-run-ghost.ts'
+import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
@@ -81,7 +82,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordBestRun, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -437,11 +438,54 @@ function buildMedalGhostViews(): readonly GhostView[] | undefined {
 }
 
 /**
- * The ghosts the level races. A valid challenge takes precedence: its ghost is the shared run, so
- * the player races exactly the run the link carries.
+ * The ghosts the address asks for: a valid challenge takes precedence, so the player races exactly
+ * the run the link carries, and the medal tiers come from `?ghosts=`.
  */
-const ghostViews: readonly GhostView[] | undefined =
+const urlGhostViews: readonly GhostView[] | undefined =
   challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
+/** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
+const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
+
+/** The encoded inputs the current BEST ghost was built from, keyed by level, so a reset rebuilds only on change. */
+let bestGhostKey: string | null = null
+let bestGhost: GhostView | null = null
+
+/**
+ * The player's stored best run on this level as a ghost view, built from the save's encoded inputs
+ * through the simulation's own step. Null when the page asked for specific ghosts, no best run is
+ * stored, or the stored value cannot be decoded.
+ */
+function bestGhostViewNow(): GhostView | null {
+  if (requestedOnlyGhosts) return null
+  const encoded = bestRunFor(save, currentLevel)
+  if (encoded === null) {
+    bestGhostKey = null
+    bestGhost = null
+    return null
+  }
+  const key = `${currentLevel}\u0000${encoded}`
+  if (key === bestGhostKey && bestGhost !== null) return bestGhost
+  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+  bestGhostKey = key
+  bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+  return bestGhost
+}
+
+/**
+ * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
+ * a plain page. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ */
+let ghostViews: readonly GhostView[] | undefined = urlGhostViews
+
+function refreshGhostViews(): void {
+  if (urlGhostViews !== undefined) {
+    ghostViews = urlGhostViews
+    return
+  }
+  const best = bestGhostViewNow()
+  ghostViews = best === null ? undefined : [best]
+}
+refreshGhostViews()
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -1118,6 +1162,7 @@ let renderAlpha: number | null = null
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
+  refreshGhostViews()
   harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
@@ -1838,10 +1883,16 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
+      // 1-1 stores its best run's inputs beside the best time, so a retry can race it as a ghost.
+      // `recordBestRun` applies the same faster-than-the-stored-best rule as `recordLevelBest`.
+      let base = save
+      if (currentLevel === '1-1' && finishedInputs !== null && finishedInputs.length > 0) {
+        base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+      }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // and the Baron's defeat.
+      // the best run's inputs (1-1 only), and the Baron's defeat.
       let next = completeLevel(
-        recordRelics(recordSectionBests(save, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
         currentLevel,
         finish,
       )
@@ -2205,8 +2256,8 @@ interface EchoSkyRunTestApi {
     medal: string | null
     sections: { label: string; seconds: number; delta: number | null }[]
   } | null
-  /** The ghosts racing the level: each one's name tag and the frame count of its trace. */
-  ghosts(): { label: string; frames: number }[]
+  /** The ghosts racing the level: each one's name tag, its frame count, and its x and y at the current frame. */
+  ghosts(): { label: string; frames: number; x: number | null; y: number | null }[]
   /** The challenge the page loaded and whether it verified, or null when the URL carried none. */
   challenge(): { level: string; frames: number; inputs: string; valid: boolean } | null
   /** The last challenge URL the results SHARE button produced. */
@@ -2536,7 +2587,11 @@ const api: EchoSkyRunTestApi = {
           medal: runSummary.medal ?? null,
           sections: runSummary.sections.map((section) => ({ ...section })),
         },
-  ghosts: () => (ghostViews ?? []).map((view) => ({ label: view.label, frames: view.trace.frames.length })),
+  ghosts: () =>
+    (ghostViews ?? []).map((view) => {
+      const at = ghostFrameAt(view.trace, sim.frames)
+      return { label: view.label, frames: view.trace.frames.length, x: at?.x ?? null, y: at?.y ?? null }
+    }),
   challenge: () =>
     challenge === null
       ? null

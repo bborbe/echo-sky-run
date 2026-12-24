@@ -14,6 +14,11 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
+import { LEVEL_1_1_ROWS, LEVEL_META } from '../src/levels/level1-1.level.ts'
+import { profileRules } from '../src/levels/level-rules.ts'
+import { decodeInputs } from '../src/levels/replay-format.ts'
+import { createSim, stepSim } from '../src/game/sim.ts'
+import { parseLevel } from '../src/physics/tilemap.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
@@ -1748,6 +1753,7 @@ try {
   const run = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
+    const ghostsBefore = game.ghosts()
     // No pause here: a seam step already halts the frame loop, and pausing would leave the screen on
     // the pause menu, so the goal could never hand the run to the results screen.
 
@@ -1775,7 +1781,7 @@ try {
       previousEchoes = next.echoes
       note()
       if (next.goalReached) {
-        return { won: true, frames: i + 1, echoesPlaced, x: next.x, transitions: summarize() }
+        return { won: true, frames: i + 1, echoesPlaced, x: next.x, transitions: summarize(), ghostsBefore }
       }
       // A pit now respawns Pip at the checkpoint rather than letting him leave the world, so a
       // death — not a runaway y — is what says the run failed.
@@ -1785,6 +1791,11 @@ try {
   })
 
   check(run.won, 'level 1-1 is cleared', JSON.stringify(run))
+  check(
+    run.ghostsBefore?.length === 0,
+    'a first visit with no stored best run draws no ghost',
+    JSON.stringify(run.ghostsBefore),
+  )
 
   // The overlay's readout is only worth a screenshot if the numbers move with the game. A field that
   // held one value across a whole clear is a constant wearing a field name.
@@ -1827,6 +1838,22 @@ try {
     typeof stored?.bestTimes?.[BEST_1_1] === 'number' && stored.bestTimes[BEST_1_1] > 0 && stored.bestSeconds === null,
     'the best time is stored under echo-sky-run.v1, on the rebuilt 1-1\'s own key',
     JSON.stringify(stored),
+  )
+  const storedBestInputs = (() => {
+    try {
+      return typeof stored?.bestRuns?.[BEST_1_1] === 'string' ? decodeInputs(stored.bestRuns[BEST_1_1]) : null
+    } catch {
+      return null
+    }
+  })()
+  check(
+    storedBestInputs !== null && storedBestInputs.length === run.frames,
+    "the best run's inputs are stored under echo-sky-run.v1 on the same key, decoding to the run",
+    JSON.stringify({
+      bestRuns: Object.keys(stored?.bestRuns ?? {}),
+      frames: storedBestInputs === null ? null : storedBestInputs.length,
+      runFrames: run.frames,
+    }),
   )
 
   // Play gate 1: "the quali of the text is not very good readable". The tally is a pixel font on an
@@ -1938,8 +1965,8 @@ try {
     JSON.stringify(race),
   )
   check(
-    race.ghosts.length === 1 && race.ghosts[0].frames === race.challenge?.frames,
-    'the ghost is the shared run: its trace length equals the link frame count',
+    race.ghosts.length === 1 && race.ghosts[0].label === 'RIVAL' && race.ghosts[0].frames === race.challenge?.frames,
+    'the ghost is the shared run: RIVAL only, its trace length equals the link frame count',
     JSON.stringify({ ghosts: race.ghosts, frames: race.challenge?.frames }),
   )
   await challengePage.waitForFunction(() => window.__echoSkyRun.state().frames > 10, null, { timeout: 4000 })
@@ -1951,19 +1978,97 @@ try {
   // Return the results selection to RETRY (it was moved down to SHARE) for the RETRY check below.
   await page.keyboard.press('ArrowUp')
 
-  // RETRY starts a fresh run: the timer goes back to its start, not the run it just finished.
+  // RETRY starts a fresh run: the timer goes back to its start, not the run it just finished, and
+  // the stored best run is drawn as the BEST ghost at the frame the replayed run stood on.
   await page.keyboard.press('Space')
   const retried = await page.evaluate(() => {
     const api = window.__echoSkyRun
     const screen = api.screen()
     api.pause()
-    return { screen, frames: api.state().frames }
+    return { screen, frames: api.state().frames, ghosts: api.ghosts() }
   })
   check(
     retried.screen === 'level' && retried.frames < 30,
     'RETRY starts a fresh run with the timer back at its start',
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
+  const ghostIndex = Math.min(Math.max(retried.frames, 0), (storedBestInputs?.length ?? 1) - 1)
+  const ghostExpected = (() => {
+    if (storedBestInputs === null) return null
+    const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
+    for (let i = 0; i <= ghostIndex; i++) stepSim(sim, storedBestInputs[i])
+    return { x: sim.player.x, y: sim.player.y }
+  })()
+  const bestGhost = retried.ghosts.find((ghost) => ghost.label === 'BEST')
+  check(
+    bestGhost !== undefined && bestGhost.frames === run.frames && bestGhost.x !== null && bestGhost.y !== null,
+    'RETRY draws the stored best run as a BEST ghost',
+    JSON.stringify({ ghosts: retried.ghosts, frames: run.frames }),
+  )
+  check(
+    ghostExpected !== null &&
+      bestGhost !== undefined &&
+      bestGhost.x === ghostExpected.x &&
+      bestGhost.y === ghostExpected.y,
+    "the BEST ghost stands at the replayed run's position on the retry frame",
+    JSON.stringify({ ghost: bestGhost, expected: ghostExpected, frames: retried.frames }),
+  )
+
+  // A restart puts the ghost back at frame 0 with Pip: the stored run's first frame.
+  const restarted = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    api.pause()
+    return { frames: api.state().frames, ghosts: api.ghosts() }
+  })
+  const startExpected = (() => {
+    if (storedBestInputs === null) return null
+    const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
+    stepSim(sim, storedBestInputs[0])
+    return { x: sim.player.x, y: sim.player.y }
+  })()
+  const restartedGhost = restarted.ghosts.find((ghost) => ghost.label === 'BEST')
+  check(
+    restarted.frames === 0 &&
+      restartedGhost !== undefined &&
+      startExpected !== null &&
+      restartedGhost.x === startExpected.x &&
+      restartedGhost.y === startExpected.y,
+    'a restart puts the BEST ghost back at the start with Pip',
+    JSON.stringify({ restarted, expected: startExpected }),
+  )
+
+  // A reload keeps the stored best run as the BEST ghost on a plain page.
+  const bestPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const bestErrors = []
+  bestPage.on('console', (msg) => {
+    if (msg.type() === 'error') bestErrors.push(msg.text())
+  })
+  bestPage.on('pageerror', (err) => bestErrors.push(String(err)))
+  await bestPage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
+  await bestPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await bestPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const reloaded = await bestPage.evaluate(() => window.__echoSkyRun.ghosts())
+  check(
+    reloaded.length === 1 && reloaded[0].label === 'BEST' && reloaded[0].frames === run.frames,
+    'a reload keeps the stored best run as the BEST ghost',
+    JSON.stringify(reloaded),
+  )
+  await bestPage.close()
+  check(bestErrors.length === 0, 'the best-run ghost page loads with no console errors', bestErrors.slice(0, 3).join(' | '))
+
+  // A page that asks for its own ghosts shows only those: ?ghosts=gold keeps BEST off.
+  const ghostsPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await ghostsPage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
+  await ghostsPage.goto(`${URL}?level=1-1&ghosts=gold`, { waitUntil: 'load' })
+  await ghostsPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const medalOnly = await ghostsPage.evaluate(() => window.__echoSkyRun.ghosts())
+  check(
+    medalOnly.length === 1 && medalOnly[0].label === 'GOLD' && !medalOnly.some((ghost) => ghost.label === 'BEST'),
+    '?ghosts=gold draws only the medal ghost, not BEST',
+    JSON.stringify(medalOnly),
+  )
+  await ghostsPage.close()
 
   // MENU returns to the tile view, from the results. CONTINUE → RETRY → SHARE → MENU is three rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
@@ -2000,6 +2105,17 @@ try {
     return null
   }
 
+  const storedBestRunFrames = async () => {
+    const raw = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+    const encoded = raw?.bestRuns?.[BEST_1_1]
+    if (typeof encoded !== 'string') return { raw, frames: null }
+    try {
+      return { raw, frames: decodeInputs(encoded).length }
+    } catch {
+      return { raw, frames: null }
+    }
+  }
+
   const slowRun = await clearLevel(400)
   await resultsOpen(page)
   const slowResults = await readResults()
@@ -2016,6 +2132,12 @@ try {
     everySectionTimed(slowSections) && slowSections.every((line) => line.endsWith(' --')),
     'the first clear splits the run into four sections, each with its time and no best to compare yet',
     JSON.stringify(slowSections),
+  )
+  const slowStored = await storedBestRunFrames()
+  check(
+    slowStored.frames === slowRun.frames,
+    'the first clear stores its run inputs as the best run',
+    JSON.stringify({ storedFrames: slowStored.frames, runFrames: slowRun.frames }),
   )
 
   // The second clear on the same fresh save: the level's fast route, a sprint, so every section gains time.
@@ -2035,6 +2157,12 @@ try {
     everySectionGained(fastSections),
     'every section line carries the time gained against the stored best',
     JSON.stringify(fastSections),
+  )
+  const fastStored = await storedBestRunFrames()
+  check(
+    fastStored.frames === fastRun.frames && fastRun.frames < slowRun.frames,
+    'a faster clear replaces the stored best run, so a slower one keeps the old ghost',
+    JSON.stringify({ storedFrames: fastStored.frames, fast: fastRun.frames, slow: slowRun.frames }),
   )
   check(
     medalFor(slowRun.frames) !== medalFor(fastRun.frames),

@@ -37,3 +37,13 @@ export function buildGhostTrace(map: TileMap, inputs: readonly SimInput[], rules
   }
   return { frames }
 }
+
+/**
+ * The frame a ghost draws at `frame`: clamped to the trace's last frame once it has finished, so a
+ * ghost that reached the goal before the live run holds that frame instead of vanishing. Null only
+ * for an empty trace.
+ */
+export function ghostFrameAt(trace: GhostTrace, frame: number): GhostFrame | null {
+  if (trace.frames.length === 0) return null
+  return trace.frames[Math.min(Math.max(frame, 0), trace.frames.length - 1)]
+}
