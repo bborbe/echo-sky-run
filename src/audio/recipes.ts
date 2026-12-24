@@ -991,8 +991,8 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
   ],
   // The haul: the heavy lever slams over, iron groans, and the steam shoots out high above the music.
   'ox-haul': [
-    { wave: 'sine', at: 0, dur: 0.3, freq: 170, freqEnd: 44, gain: 0.42, attack: 0.001, decay: 0.3, sustain: 0 },
-    { wave: 'saw', at: 0, dur: 0.2, freq: 330, freqEnd: 120, gain: 0.36, attack: 0.004, decay: 0.2, sustain: 0.2, release: 0.04, lowpass: 1500, detune: 30 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: 170, freqEnd: 44, gain: 0.36, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'saw', at: 0, dur: 0.2, freq: 330, freqEnd: 120, gain: 0.3, attack: 0.004, decay: 0.2, sustain: 0.2, release: 0.04, lowpass: 1500, detune: 30 },
     { wave: 'square', at: 0.1, dur: 0.07, freq: 640, freqEnd: 430, gain: 0.22, duty: 0.3, attack: 0.001, decay: 0.07, sustain: 0, lowpass: 3200 },
     { wave: 'noise', at: 0.05, dur: 0.5, freq: 0, gain: 0.85, attack: 0.02, decay: 0.45, sustain: 0.2, release: 0.18, highpass: 2400, lowpass: 9500, seed: 409 },
   ],
@@ -1003,7 +1003,7 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
   ],
   // And arrives: a soft clunk in its slot.
   'ox-clunk': [
-    { wave: 'triangle', at: 0, dur: 0.11, freq: 205, freqEnd: 118, gain: 0.17, attack: 0.003, decay: 0.11, sustain: 0 },
+    { wave: 'triangle', at: 0, dur: 0.11, freq: 205, freqEnd: 118, gain: 0.15, attack: 0.003, decay: 0.11, sustain: 0 },
     { wave: 'noise', at: 0, dur: 0.05, freq: 0, gain: 0.1, attack: 0.003, decay: 0.05, sustain: 0, lowpass: 1100, seed: 419 },
   ],
   // A hit: the box caves in, sparks fly, and he is surprised: "moo-OOF".
