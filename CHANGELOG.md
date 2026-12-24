@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.53.0
 
 - feat: the Stormwright attacks: an aimed fist slam in every round — a shadow band on the floor at Pip's place with a raised fist for 44 f, then a 6 f low shock 96 px wide that is jumped over or stepped out of (round 1 every 300 f with a fist-closing heads-up 40 f before, round 2 every 180 f between the blades, round 3 every 150 f, skipped while he looks or hauls at an Echo); and in round 3 the steam of his haul is live across the ride at x 128-256, y 76-96 in the pull's last 6 frames, marked from the start of his look. Plain shapes, the existing fist-up and slam sounds, a small shake of the picture that is off with reduced motion
 
