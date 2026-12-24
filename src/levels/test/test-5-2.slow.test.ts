@@ -1062,9 +1062,25 @@ describe('step 1 needs the ghost', () => {
     // Every input, three directions, jump held or pressed, walk or run, never pressing the Echo key.
     const sim = createSim(map, NO_ASSISTS, rules)
     const door = sim.switches.doors[0]!
-    const id = (s: SimState): string =>
-      `${Math.round(s.player.x)},${Math.round(s.player.y)},${Math.round(s.player.vx)},${Math.round(s.player.vy)},` +
-      `${s.player.grounded ? 1 : 0},${s.player.coyote > 0 ? 1 : 0},${s.player.jumpBuffer > 0 ? 1 : 0},${door.open ? 1 : 0}`
+    const id = (s: SimState): string => {
+      // The Chaser's own state decides whether he stands still on the plate (and so whether the door
+      // opens); the doors, the timed doors and their clock are the rest of what the next step reads.
+      const chasers = s.enemies.enemies
+        .filter((e) => e.kind === 'royal-chaser')
+        .map(
+          (e) =>
+            `${Math.round(e.x)},${e.chaserState ?? ''},${e.chaserTimer ?? 0},${(e.chaserWay ?? 0) === 0 ? 0 : 1},${e.chaserPrey ?? ''},${e.chaserRoom ?? 0}`,
+        )
+        .join(';')
+      const doors = s.switches.doors.map((d) => `${d.open ? 1 : 0}${d.latched ? 1 : 0}`).join('')
+      const timed = s.timedDoors.map((d) => `${d.openUntil < 0 ? -1 : d.openUntil - s.frames},${d.armed ? 1 : 0}`).join(';')
+      const clock = s.timedDoors.length > 0 ? s.frames : 0
+      return (
+        `${Math.round(s.player.x)},${Math.round(s.player.y)},${Math.round(s.player.vx)},${Math.round(s.player.vy)},` +
+        `${s.player.grounded ? 1 : 0},${s.player.coyote > 0 ? 1 : 0},${s.player.jumpBuffer > 0 ? 1 : 0},${s.echoRoom},` +
+        `${chasers}|${doors}|${timed}|${clock}`
+      )
+    }
     const seen = new Set<string>([id(sim)])
     let layer: SimState[] = [sim]
     let frames = 0
