@@ -187,11 +187,13 @@ describe('nobody shuts a gate on himself with the faster fetch on the intended w
     expect(gateRooms).toEqual([2, 5, 6])
   })
 
-  it('room 4 "Two jumps" with a short first jump does not shut the door on himself: it just misses the switch', () => {
+  it('room 4 "Two jumps" with a short first jump never takes the ghost back by accident: too short misses the switch, a little longer clears the room', () => {
     const short = shortJump3c(6)
     expect(short.lampTouchedWhileOut, 'a short jump never touches the lamp while the ghost is out').toBe(false)
+    expect([short.doorOpened, short.cleared], 'echo frame 6').toEqual([false, false])
     const early = shortJump3c(12)
     expect(early.lampTouchedWhileOut).toBe(false)
+    expect([early.doorOpened, early.cleared], 'echo frame 12').toEqual([true, true])
     // eslint-disable-next-line no-console
     console.log(`BORROWED TIME short jump (3c): echo frame 6 -> cleared ${short.cleared}, door opened ${short.doorOpened}; echo frame 12 -> cleared ${early.cleared}, door opened ${early.doorOpened}`)
   })
@@ -241,7 +243,7 @@ describe('a shell dropped in the doorway of gate d', () => {
 })
 
 describe('a death in a lamp room puts the room back as it began', () => {
-  it('3d: a stomped turtle stands again where the room began, and the beetle folds where it stands', () => {
+  it('3d: a stomped turtle stands again where the room began, and the beetle, far from the flag, keeps its place', () => {
     const sim = startRoom(5, false)
     const turtle0 = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
     const beetle0 = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
@@ -252,16 +254,21 @@ describe('a death in a lamp room puts the room back as it began', () => {
     expect(sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')?.mode, 'the turtle was stomped into a shell').toBe('shell')
     for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, STILL)
     let guard = 0
-    while (sim.deaths === 0 && guard++ < 400) stepSim(sim, key(-1))
+    let beetleBefore = beetle0.x
+    while (sim.deaths === 0 && guard++ < 400) {
+      beetleBefore = beetle0.x
+      stepSim(sim, key(-1))
+    }
     expect(sim.deaths, 'the returning shell killed Pip').toBe(1)
+    expect(Math.abs(beetleBefore - home.beetle.x), 'he had walked away from his start').toBeGreaterThan(8)
     const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
     const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
     expect(turtle, 'the turtle is back').toBeDefined()
     expect([turtle.x, turtle.y, turtle.mode], 'the turtle walks where the room began').toEqual([home.turtle.x, home.turtle.y, 'walk'])
     expect(sim.enemies.enemies.filter((e) => e.kind === 'steam-turtle' && e.mode !== 'walk'), 'no shell is left behind').toEqual([])
     expect(beetle, 'the royal beetle is the same one').toBe(beetle0)
-    expect([beetle.dead, beetle.royalState, beetle.h], 'the royal beetle folded where it stood').toEqual([false, 'walk', 16])
-    expect(beetle.x, 'the royal beetle kept its place, it was not sent back').toBeGreaterThanOrEqual(home.beetle.x)
+    expect([beetle.dead, beetle.royalState, beetle.h], 'the royal beetle walks on').toEqual([false, 'walk', 16])
+    expect(Math.abs(beetle.x - beetleBefore), 'the royal beetle kept its place, it was not sent back').toBeLessThanOrEqual(4)
   })
 })
 

@@ -1,7 +1,8 @@
-// The no-ghost search for the three new rooms of `test-5-1`: random keys, never the Echo key, cannot
-// leave 3b "Make it big", 3c "Two jumps" or 3d "The shell" (the gate, the switch-started door and the
-// two gates stay shut without an Echo to press or reach their switches). 800 runs of 600 frames per
-// room, the page's count, with a fixed seed so the search is the same every time.
+// The no-ghost search for the seven rooms of `test-5-1`: random keys, never the Echo key, cannot leave any of
+// them. 800 runs of 900 frames per room, half of them grown, with a fixed seed so the search is the same every
+// time. The control plays the same keys with the Echo key as well. It leaves rooms 1, 4, 5 and 7; rooms 2, 3 and 6
+// ask for more than random keys give, so for those three the search alone says little, and their walls, gates and
+// pit are measured in `test-5-1.slow.test.ts` and `test-5-1-long.test.ts`.
 
 import { describe, expect, it } from 'vitest'
 import { stepSim } from '../../game/sim.ts'
@@ -20,46 +21,43 @@ function rng(seed: number): () => number {
 }
 
 const RUNS = 800
-const FRAMES = 600
+const FRAMES = 900
 
-describe('without a ghost no new room can be left', () => {
-  for (const [room, name] of [
-    [3, '3b Make it big'],
-    [4, '3c Two jumps'],
-    [5, '3d The shell'],
-  ] as const) {
-    it(`${name}: 0 of ${RUNS} random-key runs leaves the room (no Echo key)`, () => {
-      let left = 0
-      let moved = 0
-      for (let run = 0; run < RUNS; run++) {
-        const sim = startRoom(room, false)
-        const startX = sim.player.x
-        const rand = rng(0x5eed + run * 7919 + room * 104729)
-        let dir: -1 | 0 | 1 = 0
-        let jumpLeft = 0
-        let jumpHeld = false
-        let sprint = false
-        for (let f = 0; f < FRAMES; f++) {
-          if (rand() < 0.08) dir = rand() < 0.5 ? 1 : rand() < 0.5 ? -1 : 0
-          if (rand() < 0.05) sprint = rand() < 0.5
-          if (jumpLeft <= 0 && rand() < 0.06) {
-            jumpLeft = 4 + Math.floor(rand() * 20)
-            jumpHeld = true
-          }
-          const pressed = jumpLeft > 0 && jumpHeld
-          const input = key(dir, jumpLeft > 0, pressed, sprint, false)
-          if (jumpLeft > 0) jumpLeft--
-          stepSim(sim, input)
-          if (Math.abs(sim.player.x - startX) > 3 * 16) moved++
-          if (sim.echoRoom > room) {
-            left++
-            break
-          }
-        }
+/** How many random-key runs leave `room`, with or without the Echo key; stops at the first when `firstOnly`. */
+function runsThatLeave(room: number, echoKey: boolean, firstOnly = false): number {
+  let left = 0
+  for (let run = 0; run < RUNS; run++) {
+    const sim = startRoom(room, run % 2 === 1)
+    const rand = rng(run * 7919 + room * 104729 + 7)
+    let dir: -1 | 0 | 1 = 0
+    let jumpLeft = 0
+    let sprint = false
+    for (let f = 0; f < FRAMES; f++) {
+      if (rand() < 0.08) dir = rand() < 0.55 ? 1 : rand() < 0.5 ? -1 : 0
+      if (rand() < 0.05) sprint = rand() < 0.5
+      let pressed = false
+      if (jumpLeft <= 0 && rand() < 0.06) {
+        jumpLeft = 4 + Math.floor(rand() * 20)
+        pressed = true
       }
-      expect(left, `${name}: runs that left the room without an Echo`).toBe(0)
-      expect(moved, 'the random keys moved Pip (the search was not idle)').toBeGreaterThan(0)
-    })
+      stepSim(sim, key(dir, jumpLeft > 0, pressed, sprint, echoKey && rand() < 0.04))
+      jumpLeft--
+      if (sim.echoRoom > room || sim.goalReached) {
+        left++
+        break
+      }
+    }
+    if (firstOnly && left > 0) break
   }
-})
+  return left
+}
 
+describe('without a ghost no room can be left', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6])(`room %i of 0 to 6: 0 of ${RUNS} random-key runs leaves it`, (room) => {
+    expect(runsThatLeave(room, false)).toBe(0)
+  })
+
+  it.each([0, 3, 4, 6])('control: with the Echo key the same keys do leave room %i', (room) => {
+    expect(runsThatLeave(room, true, true)).toBeGreaterThan(0)
+  })
+})

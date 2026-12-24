@@ -4,7 +4,7 @@
 // this test does not depend on the wind-up being cleared in `toShell`.
 
 import { describe, expect, it } from 'vitest'
-import { TILE } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { NO_ASSISTS } from './assists.ts'
 import { WINDUP_F } from './enemies.ts'
@@ -181,5 +181,42 @@ describe('a shut gate stops a sliding shell and turns it round', () => {
     }
     expect(crossed, 'the shell went through the open gate').toBe(true)
     expect(shell.vx).toBeGreaterThan(0)
+  })
+
+  it('a shell let go against the shut gate stays on its side, whichever way he faces and however late he lets go', () => {
+    const doorX = DOOR_COL * TILE
+    for (const facing of [-1, 1] as const) {
+      for (let turnedF = 0; turnedF <= 8; turnedF++) {
+        const sim = simOf()
+        stompTurtle(sim)
+        const shell = shellOf(sim)
+        // Pick the shell up with the run key held and carry it against the shut gate.
+        let guard = 0
+        while (shell.mode !== 'carried' && guard++ < 300) stepSim(sim, key(sim.player.x < shell.x ? 1 : -1, false, false, true))
+        expect(shell.mode, 'he carries the shell').toBe('carried')
+        for (let i = 0; i < 200; i++) stepSim(sim, key(1, false, false, true))
+        expect(sim.player.x + PLAYER_W, 'he stands against the gate').toBeCloseTo(doorX, 3)
+        for (let i = 0; i < turnedF; i++) stepSim(sim, key(facing, false, false, true))
+        stepSim(sim, key(facing))
+        expect(shell.mode, 'he let it go').toBe('sliding')
+        for (let i = 0; i < 60; i++) {
+          expect(shell.x + shell.w, `facing ${facing}, ${turnedF} f after turning, frame ${i}`).toBeLessThanOrEqual(doorX + 0.01)
+          stepSim(sim, STILL)
+        }
+        expect(sim.switches.doors[0]!.open).toBe(false)
+      }
+    }
+  })
+})
+
+describe('a level without `echoRooms` keeps the shells it was built with', () => {
+  it('there a shell still flies through a shut gate, as it always did', () => {
+    const sim = createSim(parseLevel(map()), NO_ASSISTS)
+    stompTurtle(sim)
+    kickShellRight(sim)
+    const shell = shellOf(sim)
+    for (let i = 0; i < 60; i++) stepSim(sim, STILL)
+    expect(sim.switches.doors[0]!.open).toBe(false)
+    expect(shell.x).toBeGreaterThan(DOOR_COL * TILE + TILE)
   })
 })

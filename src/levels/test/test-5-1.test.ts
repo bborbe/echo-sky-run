@@ -67,7 +67,7 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
 
   it('keeps at least nine free rows above every standing place', () => {
     expect(highestStandingRow()).toBeGreaterThanOrEqual(CAMERA_REST_LINE_Y / TILE)
-    // The highest standing place is the top of 3c's ledge block at row 11 (the flag C4 stands there):
+    // The highest standing place is the stone over 3d's switch, row 11 (3c's ledge with the flag C4 is row 12):
     // eleven free rows above it. The 3b gate wall,
     // the pillar over K and the 3d gate wall run to the map's top, so nothing stands on them.
     expect(highestStandingRow()).toBe(11)
