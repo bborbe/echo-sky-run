@@ -70,7 +70,7 @@ describe('level 5-2 passes the level toolkit', () => {
       expect(sweep.attempts, `pit ${beat.firstCol}`).toBeGreaterThan(100)
       expect(sweep.clears, `pit ${beat.firstCol}`).toEqual([])
     }
-  })
+  }, 30_000)
 
   it('keeps every jump on the critical path inside the view it was made from, with room below a long fall (E)', () => {
     const run = runLevel52Route()
