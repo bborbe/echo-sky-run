@@ -27,7 +27,17 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     expect(rules.updrafts).toBeUndefined()
     expect(rules.wells).toBeUndefined()
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, null, 2, 1, 1])
-    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stands', 'moves', 'warps', 'warps', 'warps', 'drifts', 'stands'])
+    // Each picture says what solves its room: the ghost as a step, running ahead, warping to the plate,
+    // the way up the stair (rises — no ghost solves it), warping back to the ghost left at the exit, drifting.
+    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stands', 'moves', 'warps', 'rises', 'warps', 'drifts', 'stands'])
+    // The plain pictures of steps 3 and 4: the slime's ring at cols 76..79, its mark on the plate, and
+    // the wires from the plate and the switch to their gates.
+    expect(LEVEL_META.roomPictures).toEqual([
+      { kind: 'slime-ring', col: 76, cols: 4, row: 28 },
+      { kind: 'slime-mark', col: 84, row: 27 },
+      { kind: 'wire', plate: { col: 84, row: 27 }, gate: { col: 94, row: 27 } },
+      { kind: 'wire', plate: { col: 160, row: 23 }, gate: { col: 163, row: 20 } },
+    ])
     // The ghost's behaviour per room: moving with the run key in step 2, the warp in step 3 and 3b.
     expect(LEVEL_META.echoRooms.map((r) => ('momentumEcho' in r ? r.momentumEcho : false))).toEqual([false, true, false, false, false, false, false])
     expect(LEVEL_META.echoRooms.map((r) => ('echoByRunKey' in r ? r.echoByRunKey : false))).toEqual([false, true, false, false, false, false, false])

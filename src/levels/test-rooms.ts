@@ -78,6 +78,7 @@ import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
+import type { RoomPicture } from '../render/room-pictures.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
@@ -90,6 +91,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** Plain-look pictures beyond the tiles (`src/render/room-pictures.ts`): floor rings, slime marks, plate wires. Drawing only. */
+  readonly roomPictures?: readonly RoomPicture[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

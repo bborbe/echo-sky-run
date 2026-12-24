@@ -42,8 +42,8 @@ const SIGN = { col: 3, row: 7 }
 
 let painter: WorldPainter | null = null
 
-/** Render one frame of a lamp-less room with the given sign picture and return every filled rect. */
-function pictureRects(picture: EchoPicture): Rect[] {
+/** Render one frame of a room with the given sign picture (and optionally a lamp) and return every filled rect. */
+function pictureRects(picture: EchoPicture, lamp?: { readonly col: number; readonly row: number }): Rect[] {
   const sim = createSim(MAP, undefined, {
     echoRooms: [
       {
@@ -51,6 +51,7 @@ function pictureRects(picture: EchoPicture): Rect[] {
         picture,
         sign: SIGN,
         won: [{ col: 0, row: 0, cols: 26, rows: 9 }],
+        ...(lamp !== undefined ? { lamp } : {}),
       },
     ],
   })
@@ -86,7 +87,7 @@ function pictureRects(picture: EchoPicture): Rect[] {
   }
   painter ??= new WorldPainter(INK)
   rects.length = 0
-  painter.draw(context(), 256, 0, 0, state)
+  painter.draw(context(), 400, 0, 0, state)
   return [...rects]
 }
 
@@ -114,6 +115,25 @@ describe('the sign picture "drifts"', () => {
     const drifts = pictureRects('drifts')
     const at = (x: number, y: number, w: number, h: number): Rect | undefined =>
       drifts.find((r) => r.x === px + x && r.y === py + y && r.w === w && r.h === h)
+    expect(at(0, 8, 4, 1)?.style, 'left wave').toBe(INK.echoRim)
+    expect(at(17, 8, 4, 1)?.style, 'right wave').toBe(INK.echoRim)
+    expect(at(6, 3, 12, 3)?.style, 'the platform').toBe(INK.echoEdge)
+  })
+
+  it('is drawn on a lamp room’s sign too: the board and the drifts picture beside the lamp (5-4 step 4)', () => {
+    // A lamp room's sign used to be skipped; 5-4's step 4 declares drifts and has a lamp, so its sign
+    // must draw like any other.
+    const LAMP = { col: 20, row: 8 }
+    const withLamp = pictureRects('drifts', LAMP)
+    const boardW = 44
+    const left = Math.round(SIGN.col * TILE + TILE / 2 - boardW / 2)
+    const top = (SIGN.row + 1) * TILE - 6 - 28
+    const panel = withLamp.find((r) => r.x === left + 2 && r.y === top + 2 && r.w === boardW - 4 && r.h === 24)
+    expect(panel?.style, 'the sign board is drawn in a lamp room').toBe(INK.panel)
+    const px = left + Math.round((boardW - 24) / 2)
+    const py = top + 15
+    const at = (x: number, y: number, w: number, h: number): Rect | undefined =>
+      withLamp.find((r) => r.x === px + x && r.y === py + y && r.w === w && r.h === h)
     expect(at(0, 8, 4, 1)?.style, 'left wave').toBe(INK.echoRim)
     expect(at(17, 8, 4, 1)?.style, 'right wave').toBe(INK.echoRim)
     expect(at(6, 3, 12, 3)?.style, 'the platform').toBe(INK.echoEdge)

@@ -8,7 +8,9 @@
 //   step 2  cols 42..78   chamber cols 46..58 floor row 36, hall cols 59..75 floor row 37, Chaser u (60,36),
 //                         net R cols 63..64 rows 28..35, deck cols 65..78 top row 28, flag (67,27)
 //   step 3  cols 65..101  floor row 28, slime M (72,24) on shelf cols 71..73 row 25, coin (71,24), plate s
-//                         (84,27), gate D (94,27), wall col 94 rows 20..24, wall cols 99..101 rows 26..27
+//                         (84,27), gate D (94,27), wall col 94 rows 20..24, wall cols 99..101 rows 26..27;
+//                         the ring on the floor cols 76..79 where the slime's first leap reaches, the slime's
+//                         mark on the plate and the wire from the plate to the gate (roomPictures)
 //   3b      cols 104..144 inserted after col 103, +41 columns: sketch col k at map col 104+k, sketch row r at
 //                         map row r+6. Stair cols 102..107 rising 6 tiles (tops rows 23, 21, 19, 18..18) up
 //                         to the deck: lamps (105,18) and (107,18), flag (106,17), boards cols 108..126 row 18,
@@ -19,7 +21,8 @@
 //                         stair's second step (same column).
 //   step 4  cols 97..103 and 145..170 (old 104..129): bank cols 145..150 top row 24, lamp (147,24), stream
 //                         cols 151..163 rows 24..25 with the Spark-Eel Z (156,25), walk cols 156..163 floor
-//                         row 21, switch s (160,23), coin (158,23), gate D (163,20), wall col 163 rows 4..17
+//                         row 21, switch s (160,23), coin (158,23), gate D (163,20), wall col 163 rows 4..17;
+//                         the wire from the switch to the gate (roomPictures)
 //   step 5  cols 162..198 (old 121..157): two steps up at cols 169..172 (top row 19) and cols 172..182 (top
 //                         row 17), flag (173,16), lamp (177,17), pit cols 183..197, crown plank `=` cols
 //                         187..189 row 10, goal F (188,9), pendulum pivot o (188,5)
@@ -81,6 +84,9 @@ export const ROOM_5_4_COLS = {
   sign2: { col: 65, row: 27 },
   plate3: { col: 84, row: 27 },
   gate3: { col: 94, row: 27 },
+  /** The ring on the floor at cols 76..79: the slime's first leap reaches here, and the plate is in reach from here. */
+  slimeRingFirst: 76,
+  slimeRingLast: 79,
   gate3WallRowLast: 24,
   step3WallFirst: 99,
   step3WallLast: 101,
@@ -328,8 +334,13 @@ export const LEVEL_META = {
   id: 'test-5-4',
   name: 'THE ELEVENTH HOUR',
   // The ghost's behaviour changes at a flag (§ 11): stands, moves, warps, warps, warps, drifts, stands.
+  // Each sign's picture shows what really solves its room (the page's § 2): the ghost a step across the
+  // pit (stands), running ahead to draw the Chaser (moves), warping back to bring the slime to the plate
+  // (warps), the way up the stair (rises), keeping one ghost in hand and warping back to the one left at
+  // the exit (warps), drifting in the stream past the switch while Pip waits at the gate (drifts).
   echoRooms: [
     {
+      // Step 1 the wheel: the ghost is left in the air and stands there as Pip's step to the far bank.
       echoes: 1,
       picture: 'stands',
       sign: ROOM_5_4_COLS.sign0,
@@ -338,6 +349,7 @@ export const LEVEL_META = {
       enemiesReturn: true,
     },
     {
+      // Step 2 after him: the ghost moves out ahead and the Chaser follows it.
       echoes: 1,
       picture: 'moves',
       momentumEcho: true,
@@ -347,6 +359,7 @@ export const LEVEL_META = {
       lamp: ROOM_5_4_COLS.lamp1,
     },
     {
+      // Step 3 two leaps: each warp brings the slime to where Pip warped from, the second onto the plate.
       echoes: 1,
       picture: 'warps',
       warp: true,
@@ -356,16 +369,17 @@ export const LEVEL_META = {
       enemiesReturn: true,
     },
     {
-      // 3b's stair up to the deck: no lamp and no Echo limit, the ghost's rule already 3b's (warps).
+      // 3b's stair up to the deck: no lamp and no Echo limit, the ghost's rule already 3b's (warps); the
+      // picture shows the way up, the stair (rises), since no ghost solves this room.
       echoes: null,
-      picture: 'warps',
+      picture: 'rises',
       warp: true,
       sign: ROOM_5_4_COLS.sign3bStair,
       won: [{ col: ROOM_5_4_COLS.stairStep3, row: 0, cols: 4, rows: 20 }],
     },
     {
       // 3b: the deck with its two lamps, the Chaser below, the lane, the step, the beetle's tunnel and
-      // the exit corridor.
+      // the exit corridor. Keep one ghost in hand: leave one at the exit and warp back to it.
       echoes: 2,
       picture: 'warps',
       warp: true,
@@ -375,6 +389,7 @@ export const LEVEL_META = {
       enemiesReturn: true,
     },
     {
+      // Step 4 be there first: the ghost drifts in the stream past the switch while Pip waits at the gate.
       echoes: 1,
       picture: 'drifts',
       sign: ROOM_5_4_COLS.sign4,
@@ -388,6 +403,21 @@ export const LEVEL_META = {
       won: [{ col: ROOM_5_4_COLS.crownFirst, row: 8, cols: 3, rows: 3 }],
       lamp: ROOM_5_4_COLS.lamp5,
     },
+  ],
+  // The plain pictures of steps 3 and 4 (5-4 § 10 point 5, § 11): the ring on the floor at cols 76..79
+  // where the slime's leap reaches (so where the first warp must be made), the slime's own mark on the
+  // plate it must sit on, and the wires joining each plate to its gate, so cause and gate read as one
+  // picture from the walk.
+  roomPictures: [
+    {
+      kind: 'slime-ring',
+      col: ROOM_5_4_COLS.slimeRingFirst,
+      cols: ROOM_5_4_COLS.slimeRingLast - ROOM_5_4_COLS.slimeRingFirst + 1,
+      row: ROOM_5_4_COLS.floorRow,
+    },
+    { kind: 'slime-mark', col: ROOM_5_4_COLS.plate3.col, row: ROOM_5_4_COLS.plate3.row },
+    { kind: 'wire', plate: ROOM_5_4_COLS.plate3, gate: ROOM_5_4_COLS.gate3 },
+    { kind: 'wire', plate: ROOM_5_4_COLS.switch4, gate: ROOM_5_4_COLS.gate4 },
   ],
   // The landings that lie outside the plain view (5-4 § 10 point 5): step 1 the far bank from the
   // pillar (the place he decides to leave the ghost), step 2 the net and the way out from the chamber,

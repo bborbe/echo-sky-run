@@ -156,6 +156,7 @@ import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts
 import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
+import { drawRoomPicturesBehind, drawRoomPicturesOver, type RoomPicture } from './room-pictures.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { ceilingOver, drawWeightLift } from './weight-lift.ts'
@@ -251,6 +252,8 @@ export interface WorldState {
   readonly echoRoom?: number
   /** The level's closed glass cases, drawn over the solid tiles that make them. */
   readonly glassCases?: readonly GlassCase[]
+  /** The room's plain-look pictures beyond the tiles: floor rings, slime marks and plate wires. */
+  readonly roomPictures?: readonly RoomPicture[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
@@ -2308,6 +2311,7 @@ export class WorldPainter {
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
     if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
+    if (state.roomPictures !== undefined) drawRoomPicturesBehind(ctx, state.roomPictures, state.switches.doors, this.palette)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
@@ -2339,6 +2343,7 @@ export class WorldPainter {
     // painted over him by `drawProps` next, and Pip and the Echo over both.
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
     this.drawProps(ctx, viewW, camX, state)
+    if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
@@ -2508,11 +2513,11 @@ export class WorldPainter {
   }
 
   /**
-   * What the Echo does in a room, as a 24 x 10 picture on the sign's board:
-   *   stands — the blue platform with Pip standing on it;
-   *   moves  — the platform with two speed lines and an arrowhead to the right;
-   *   warps  — Pip, a dotted curve, the platform;
-   *   rises  — the platform with two arrowheads up;
+   * The room's sign picture, as a 24 x 10 picture on the board: what the Echo does to solve the room.
+   *   stands — the blue platform with Pip standing on it (the ghost as a step);
+   *   moves  — the platform with two speed lines and an arrowhead to the right (the ghost runs ahead);
+   *   warps  — Pip, a dotted curve, the platform (Pip warps back to the ghost);
+   *   rises  — the platform with two arrowheads up (the way up);
    *   drifts — the platform riding two wave lines (a ghost the water carries along).
    */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
@@ -2603,11 +2608,11 @@ export class WorldPainter {
     return Math.round(Math.min(1, reach * 1.5) * BEETLE_STRETCH_PX)
   }
 
-  /** Every room's sign, drawn in the world at its declared tile; a lamp room's sign is not drawn. */
+  /** Every room's sign, drawn in the world at its declared tile — a lamp room's too. */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) if (roomLamps(rooms, i).length === 0) this.drawEchoSign(ctx, rooms[i]!)
+    for (const room of rooms) this.drawEchoSign(ctx, room)
   }
 
   /**
