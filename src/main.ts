@@ -452,10 +452,7 @@ const urlGhostViews: readonly GhostView[] | undefined =
 /** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
 const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
 
-/** Runs up to this many frames validate synchronously (about 20 ms); longer runs go to the worker. */
-const SYNC_GHOST_FRAMES = 10000
-
-/** The worker that validates a long stored best run off the main thread, or null when unavailable. */
+/** The worker that validates a stored best run off the main thread, or null when unavailable. */
 let bestGhostWorker: Worker | null = null
 try {
   bestGhostWorker =
@@ -521,12 +518,12 @@ function bestGhostViewNow(): GhostView | null {
     const bestTime = bestTimeFor(save, currentLevel)
     let frames = 0
     try {
-      frames = encodedFrameCount(encoded)
+      frames = encodedFrameCount(encoded, Number.MAX_SAFE_INTEGER)
     } catch {
       frames = 0
     }
     if (bestTime !== null && frames > 0) {
-      if (bestGhostWorker !== null && frames > SYNC_GHOST_FRAMES) {
+      if (bestGhostWorker !== null) {
         const id = ++bestGhostRequestId
         const request: BestRunGhostRequest = {
           id,
@@ -558,17 +555,20 @@ function bestGhostViewNow(): GhostView | null {
 
 /**
  * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
- * a plain page. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ * a plain page. `?ghosts=` and `?challenge=` are exclusive; the legacy `?ghost=1` AUTHOR ghost
+ * still shows beside BEST. Rebuilt when a run starts so a retry after a faster clear races the new best.
  */
 let ghostViews: readonly GhostView[] | undefined = urlGhostViews
 
 function refreshGhostViews(): void {
-  if (urlGhostViews !== undefined) {
+  if (requestedOnlyGhosts) {
     ghostViews = urlGhostViews
     return
   }
+  const views: GhostView[] = urlGhostViews === undefined ? [] : [...urlGhostViews]
   const best = bestGhostViewNow()
-  ghostViews = best === null ? undefined : [best]
+  if (best !== null) views.push(best)
+  ghostViews = views.length === 0 ? undefined : views
 }
 refreshGhostViews()
 

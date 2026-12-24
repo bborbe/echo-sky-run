@@ -1994,6 +1994,11 @@ try {
     'RETRY starts a fresh run with the timer back at its start',
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
+  await page.waitForFunction(
+    () => window.__echoSkyRun.ghosts().some((ghost) => ghost.label === 'BEST'),
+    null,
+    { timeout: 5000 },
+  )
   const spawnExpected = (() => {
     if (storedBestInputs === null) return null
     const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
@@ -2059,6 +2064,11 @@ try {
   await bestPage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
   await bestPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
   await bestPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await bestPage.waitForFunction(
+    () => window.__echoSkyRun.ghosts().some((ghost) => ghost.label === 'BEST'),
+    null,
+    { timeout: 5000 },
+  )
   const reloaded = await bestPage.evaluate(() => window.__echoSkyRun.ghosts())
   check(
     reloaded.length === 1 && reloaded[0].label === 'BEST' && reloaded[0].frames === run.frames,
@@ -2081,6 +2091,14 @@ try {
   )
   await ghostsPage.goto(`${URL}?level=1-1&ghost=1`, { waitUntil: 'load' })
   await ghostsPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await ghostsPage.waitForFunction(
+    () => {
+      const ghosts = window.__echoSkyRun.ghosts()
+      return ghosts.some((ghost) => ghost.label === 'AUTHOR') && ghosts.some((ghost) => ghost.label === 'BEST')
+    },
+    null,
+    { timeout: 5000 },
+  )
   const legacyGhosts = await ghostsPage.evaluate(() => window.__echoSkyRun.ghosts())
   check(
     legacyGhosts.some((ghost) => ghost.label === 'AUTHOR') &&

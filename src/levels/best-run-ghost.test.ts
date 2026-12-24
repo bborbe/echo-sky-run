@@ -91,6 +91,13 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(other.frames.some((frame, index) => frame.x !== good.frames[index].x || frame.y !== good.frames[index].y)).toBe(true)
   })
 
+  it('rejects inputs that reach the flag before the claimed finish', () => {
+    const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    const padded = [...INPUTS, ...Array.from({ length: 5 }, () => idle)]
+    const save = storedBestSave(padded.length / 60, encodeInputs(padded))
+    expect(bestRunTrace(save, '1-1', MAP, RULES)).toBeNull()
+  })
+
   it('shows no ghost when the stored inputs do not finish at the stored best time', () => {
     const cut = INPUTS.slice(0, 700)
     const cutSave = storedBestSave(cut.length / 60, encodeInputs(cut))
