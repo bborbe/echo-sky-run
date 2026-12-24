@@ -327,6 +327,12 @@ export interface BossHook {
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
+   * The Stormwright: clear the one-step record of a killing blow. The shell holds the world on the
+   * death, so no step clears it; the first held tick does, and the blow's picture is gone while the
+   * death pose and the hold stay. Optional: a boss without the record has nothing to clear.
+   */
+  clearImpact?(): void
+  /**
    * True once the fight is won — the 9th hit landed. The sim ends the level on this, so the boss's
    * completion is the level's completion rather than a walk to the goal tile behind it.
    */

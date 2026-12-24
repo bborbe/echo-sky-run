@@ -67,7 +67,7 @@ import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
-import { oxJuice } from './render/ox-juice.ts'
+import { oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -958,7 +958,6 @@ function advance(input: SimInput): void {
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
   if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
-  if (bossAfter !== null && bossBefore !== null) oxJuice(juice, bossBefore, bossAfter)
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -967,10 +966,12 @@ function advance(input: SimInput): void {
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
-  juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
-  // A finished run does not step; there is nothing for the juice to read.
-  if (sim.frames === framesBefore) return
+  // A finished run does not step; there is nothing for the juice to read (the step's tick still runs).
+  if (sim.frames === framesBefore) {
+    juice.tick()
+    return
+  }
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
@@ -1040,7 +1041,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
-  juice.observe(facts)
+  oxStepJuice(juice, bossBefore, bossAfter, facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
   // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
@@ -1795,7 +1796,7 @@ function frame(now: number): void {
       // Hit-stop and the death pop hold the world still for a few fixed steps. A press made
       // meanwhile stays latched and lands on the first step after the hold.
       if (juice.holding()) {
-        juice.tickHold()
+        oxHoldTick(juice, sim.boss)
         prevX = sim.player.x
         prevY = sim.player.y
         worldHeld = true

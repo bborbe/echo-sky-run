@@ -108,6 +108,12 @@ export interface StepFacts {
   readonly stomps: readonly StompFact[]
   /** Pip died this step; `deathBox` is where he was before it. */
   readonly died: boolean
+  /**
+   * The Stormwright's own blow killed Pip this step: the blow's shake was already raised by `oxJuice`
+   * (the floor impact, or none for the steam strip), so the death keeps it instead of the standard
+   * death shake. The death hold and the death pose still run.
+   */
+  readonly oxBlow?: boolean
   readonly deathBox: Box
   readonly deathSuper: boolean
   /** Super → Small without dying. */
@@ -475,11 +481,15 @@ export class Juice {
       }
     }
 
-    // A death: shake, and Pip's death pose pops up where he was while the fixed step holds.
+    // A death: shake, and Pip's death pose pops up where he was while the fixed step holds. A blow
+    // of the Stormwright's keeps its own shake (the floor impact, or none for the strip): the death
+    // shake must not overwrite it.
     if (f.died) {
       this.deathHold = DEATH_HOLD_F
-      this.shake = SHAKE_F
-      this.shakePeak = SHAKE_F
+      if (f.oxBlow !== true) {
+        this.shake = SHAKE_F
+        this.shakePeak = SHAKE_F
+      }
       this.squashTimer = 0
       const e = this.spawn('death', f.deathBox.x + f.deathBox.w / 2, f.deathBox.y + f.deathBox.h, DEATH_HOLD_F)
       if (e) e.superForm = f.deathSuper

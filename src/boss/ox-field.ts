@@ -191,6 +191,10 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
+    clearImpact(): void {
+      state.impact = 0
+      state.impactPlace = 0
+    },
     defeated(): boolean {
       return oxDefeated(state)
     },

@@ -14,8 +14,10 @@
 // through the same clock as his own turn (`oxCastTurn`, with the fan clock's offset). The wind he
 // turns is the first one that blows on the Echo up there; if the Echo arrives in the still time he
 // waits for the wind. If that blow ends by itself while he is still looking, that end is his answer
-// and he never turns twice for the same Echo. Once per Echo: without an Echo up there the fans run on
-// his clock, as in the other rounds. When he hauls, the generator on the side of the wind he turned
+// and he never turns twice for the same Echo. An Echo that arrives with fewer than `OX_LOOK_F` blowing
+// frames left is not looked at, and that blow's end is his answer too: the next wind does not look at
+// it again. Once per Echo: without an Echo up there the fans run on his clock, as in the other rounds.
+// When he hauls, the generator on the side of the wind he turned
 // shuts at once (no 45 f coast) and stays shut until the wind blows towards it again; a blow that
 // ends by itself keeps its coast.
 
@@ -320,7 +322,7 @@ export interface OxState {
   lookFrom: number
   /** Round 3: frames the look's lever travel takes: always `OX_LOOK_F` while he looks. */
   lookSpan: number
-  /** Round 3: true once he has answered the Echo up there — he hauled, or its blow ended by itself. */
+  /** Round 3: true once he has answered the Echo up there — he hauled, its blow ended by itself, or it arrived too late for a look. */
   answered: boolean
   /** Round 3: frames into the pull pose, -1 when none. */
   pullF: number
@@ -638,7 +640,8 @@ export function oxCastTurn(s: OxState): boolean {
  * `echoX` its middle x and `echoY` its top edge. A cast alone changes nothing: only an Echo that has
  * risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`) is looked at, and only when the blow
  * has at least `OX_LOOK_F` frames left — fewer and he never starts a look (no stare, no strip, no
- * haul). He looks at it for `OX_LOOK_F` frames of the first wind that blows on it — waiting in the
+ * haul), and that wind's end is his answer: the same Echo gets no look on the next wind. He looks at
+ * it for `OX_LOOK_F` frames of the first wind that blows on it — waiting in the
  * still time — and then hauls the lever (`oxCastTurn`). If that blow ends by itself while he is
  * still looking, that end is his answer and he does not haul. Once per Echo: when no Echo is up there, or a new Echo is still
  * below the ride height, he forgets the old answer and the fans run on his clock. Returns true when
@@ -677,8 +680,13 @@ export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number
     // The frames left in this blow, this one included: both blows are the first 120 f of a half.
     const left = OX_BLOW_F - (s.frames % OX_HALF_F)
     // Fewer than OX_LOOK_F blowing frames left: he cannot finish the look before the blow ends, so
-    // he does not start one at all — no stare, no strip, no haul; the wind runs on and the Echo rides on.
-    if (left < OX_LOOK_F) return false
+    // he does not start one at all — no stare, no strip, no haul. The wind's end is his answer to this
+    // Echo: it rides on un-answered, and the next wind does not start a look at it (the old fight's
+    // first-wind answer). Without that the next wind would haul and turn under the same ride.
+    if (left < OX_LOOK_F) {
+      s.answered = true
+      return false
+    }
     s.lookWind = w
     s.lookF = 1
     // Round 3: a floor beat overlapping the look at the Echo is skipped.
@@ -895,7 +903,7 @@ export interface OxView {
   readonly lean: number
   /** Round 3: frames into the pull pose (both hands on the lever, the steam puff), -1 when none. */
   readonly pull: number
-  /** Round 3: true once he has answered the Echo up there (he hauled, or its blow ended by itself). */
+  /** Round 3: true once he has answered the Echo up there (he hauled, its blow ended by itself, or it arrived too late for a look). */
   readonly answered: boolean
   /** Round 2: the belts stand still (the first 60 f). */
   readonly beltsStopped: boolean
