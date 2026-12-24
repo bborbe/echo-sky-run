@@ -202,6 +202,48 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(isUnlocked(save, '4-B')).toBe(false)
   })
 
+  it('opens 4-B on a save that cleared 5-1 through its link with no 4-4 evidence, and keeps 5-1 open with its time', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      bestTimes: { [timesKey('5-1')]: 55 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(bestTimeFor(save, '5-1')).toBe(55)
+  })
+
+  it('opens 4-B on a save that cleared 5-1 and 4-4 but never unlocked 5-1, and keeps 5-1 open with its best time', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      bestTimes: { [timesKey('4-4')]: 70, [timesKey('5-1')]: 55 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(bestTimeFor(save, '5-1')).toBe(55)
+  })
+
+  it('opens 4-B on a save that only has 5-1 unlocked, with no 4-4 evidence', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'], baronDefeated: true })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
+  it('opens 4-B on a save that skipped 5-1 with no 4-4 evidence', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      skipped: ['5-1'],
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
   it('opens 3-3 on a save that finished or skipped 3-2 before 3-3 existed, and not 3-4', () => {
     for (const done of [{ bestTimes: { '3-1': 60, '3-2': 70 } }, { bestTimes: { '3-1': 60 }, skipped: ['3-2'] }]) {
       const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2'], ...done, baronDefeated: true })

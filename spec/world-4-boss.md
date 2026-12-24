@@ -29,7 +29,7 @@ way for `OX_BLOW_F`, is still for `OX_STILL_F` again — one half `OX_HALF_F`, o
 `OX_CYCLE_F`. The lever starts swinging across `OX_LEVER_F` frames before the new wind. A lid stays open
 `OX_COAST_F` frames after the wind has turned away from it, and flickers while it coasts. After
 `OX_HINT_AFTER_F` frames without a hit (0, so the round's first lever swing), a dashed Pip shows the
-ride for `OX_HINT_F` frames, and again every `OX_HINT_AFTER_F` frames without a hit at the lever's
+ride for `OX_HINT_F` frames, and again every `OX_CYCLE_F` frames without a hit at the lever's
 swing (every 300 f). A landing on an open, lit generator is a hit; on a shut or
 dark one it is a clang and a push towards the middle (`OX_BUMP_VX`, `OX_BUMP_VY`), unhurt.
 

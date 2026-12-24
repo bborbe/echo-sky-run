@@ -1,4 +1,4 @@
-import { hasClearTime, isSkipped, unlockLevel, type Save } from '../save/save.ts'
+import { hasClearTime, isSkipped, isUnlocked, unlockLevel, type Save } from '../save/save.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
 import { areaForLevel, completeLevel } from './map.ts'
 
@@ -11,6 +11,8 @@ import { areaForLevel, completeLevel } from './map.ts'
  * here to keep in step with the paths. Only finished levels count, never merely open ones.
  * A finished level on a world's path is open itself, too: a link starts any level, so a save can hold the time of
  * one it never unlocked, as every save with a time of Gale Crossing, the old 4-1, does.
+ * A save whose 5-1 is unlocked, has a clear time or is skipped also opens 4-B: 5-1's direct link lets a
+ * player reach World 5 without ever finishing 4-4, and the Stormwright's rig stands behind 4-4 on the path.
  * Returns the same object when there is nothing to add, so a caller can skip the write.
  */
 export function openBehindFinished(save: Save): Save {
@@ -21,5 +23,6 @@ export function openBehindFinished(save: Save): Save {
     const opened = completeLevel({ version: save.version, bestSeconds: null, unlockedLevels: [] }, id, 1).unlockedLevels
     for (const after of opened ?? []) next = unlockLevel(next, after)
   }
+  if (isUnlocked(save, '5-1') || hasClearTime(save, '5-1') || isSkipped(save, '5-1')) next = unlockLevel(next, '4-B')
   return next
 }
