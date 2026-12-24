@@ -39,6 +39,8 @@ import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
 import { FLAG_COLS, LEVEL_5_2_ROWS } from './level5-2.level.ts'
+import { enterRoom } from './test/test-5-2-player.ts'
+import { cloneSim } from '../toolkit/reachability.ts'
 import { createLevel52RouteDriver, LEVEL_5_2_PROFILE, level52RouteInputs, runLevel52CoinRoute, runLevel52Route } from './level5-2.route.ts'
 
 const MAP = profileMap(LEVEL_5_2_PROFILE)
@@ -142,14 +144,22 @@ describe('level 5-2 passes the level toolkit', () => {
     expect(safe.passes, JSON.stringify([safe.longestSeconds])).toBe(true)
   })
 
-  it('survives random input with no soft-lock, solid overlap or crash, in every room (K)', () => {
+  it('survives random input with no soft-lock, solid overlap or crash, from every room’s real entry (K)', () => {
+    // Each run starts from a room's real entry state, reached through the route's own play (`enterRoom`): its
+    // flags claimed, its lamp, Echo supply and enemies as they stand, at the tier the route enters it with
+    // (small in rooms 0..3, grown from 2b's start flag on). A fuzz spot placed by column inherits the last room's
+    // Echo rule and supply (`fuzz.ts` `beginAt`), which is not the room's own state, so the spots are not used.
+    const entries = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((room) =>
+      [false, true].map((grown) => () => cloneSim(enterRoom(room, grown))),
+    )
     const findings = fuzzLevel(LEVEL_5_2_ROWS, {
       runs: 32,
-      spots: [[3, 17], [28, 17], [35, 17], [58, 21], [70, 20], [86, 20], [119, 20], [121, 20], [150, 22], [145, 16], [190, 20], [215, 14], [220, 14], [258, 14], [270, 18]].map(([col, row]) => ({ col: col!, row: row! })),
+      frames: 1200,
+      entries,
       rulesFor: () => LEVEL_5_2_PROFILE.rules,
     })
     expect(findings, JSON.stringify(findings)).toEqual([])
-  })
+  }, 30_000)
 
   it('leaves over a fifth of its life on every Echo of the critical path, within the 3-second rule (M)', () => {
     const steps = echoTimingMargin(MAP, level52RouteInputs(), true, LEVEL_5_2_PROFILE.rules)

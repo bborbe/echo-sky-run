@@ -850,14 +850,19 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
     }
   })
 
-  it.each(['stand', 'right', 'none'] as const)('wrong idea "%s" is caught, and Pip starts again on the island, from where he can win', (wrong) => {
+  it.each(['stand', 'right', 'none'] as const)('wrong idea "%s" is not a win, and Pip is back on the island, from where he can win', (wrong) => {
     for (const grown of [false, true]) {
       const sim = enterRoom(7, grown)
       play(sim, room5Plan({ wrong }), { cap: 1200, stop: over })
-      expect([sim.goalReached, sim.deaths, sim.echoRoom], `grown ${grown}`).toEqual([false, 1, 7])
+      // 'stand': the ghost left standing over the island is a wasted ghost, not a death — the ride's ledge (cols
+      // 248..254, rows 14..16) sends his drop off the island's left edge onto the ledge and back onto the island,
+      // so the Chaser waiting under the ghost never reaches him; the ghost fades, the lamp relights and the island
+      // is his again. 'right' and 'none' are caught in the lane as before.
+      const deaths = wrong === 'stand' ? 0 : 1
+      expect([sim.goalReached, sim.deaths, sim.echoRoom], `grown ${grown}`).toEqual([false, deaths, 7])
       expect(onIsland(sim) || sim.player.x > C.islandFirst * TILE, 'back on the island').toBe(true)
-      play(sim, room5Plan(), { cap: 1200, stop: (s) => s.goalReached || s.deaths > 1 })
-      expect([sim.goalReached, sim.deaths], `grown ${grown}: won on the next try`).toEqual([true, 1])
+      play(sim, room5Plan(), { cap: 1200, stop: (s) => s.goalReached || s.deaths > deaths })
+      expect([sim.goalReached, sim.deaths], `grown ${grown}: won on the next try`).toEqual([true, deaths])
     }
   })
 
@@ -902,19 +907,22 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
     }
   })
 
-  it('jumping off the ride ahead of the Chaser into the lane: the fast ghost 0 of 108 get past, the slow ghost 67 of 108', () => {
-    // Rule 4 holds in the ride too: while the ride ghost is out the Chaser follows it. The old "always Pip before
-    // his last room" (with keepsChaser) made him hunt Pip on the ride and caught all 216; with the rule fixed the
-    // fast ghost (run key held at the Echo frame) still catches every jumper, but the slow ghost (run key released:
-    // it crawls at 1.25 px/f from the pit's edge) leaves the Chaser waiting at the left end of his floor while Pip
-    // runs under the island to the goal. Without keepsChaser the throw room has no Chaser at all (the throw's wrong
-    // ideas go uncaught); one island tile longer to the left gives 64 of 108. keepsChaser stays, and the numbers
-    // are recorded here and reported. Small and grown alike.
+  it('jumping off the ride ahead of the Chaser into the lane: neither the fast nor the slow ghost reaches the goal', () => {
+    // Rule 4 holds in the ride too: while the ride ghost is out the Chaser follows it, so the slow ghost (run key
+    // released: it crawls at 1.25 px/f from the pit's edge) leaves him waiting at the left end of his floor. Before
+    // the ride's ledge that let a jumper land in the lane and run under the island to the goal, skipping the
+    // island's flag and the throw (the slow ghost leaked 67 of 108). The ledge (cols lane4First..islandFirst-2,
+    // rows 14..16, one tile above the island top) leaves only the one-tile drop slot at islandFirst-1 open over
+    // the lane's left approach: the jumper now lands on the ledge and comes down on the island, where the flag
+    // claims the room and the throw waits; the slow and the fast ghost alike reach the goal no more. Small and
+    // grown alike; the echo frame and the jump-off column are swept wider than the room's own plan.
     for (const grown of [false, true]) {
       const leaks = { fast: 0, slow: 0 }
+      let runs = 0
       for (const slow of [true, false]) {
-        for (const echoAt of [8, 14, 20]) {
-          for (let col = C.lamp4a.col + 2; col < C.islandFirst; col++) {
+        for (const echoAt of [4, 8, 14, 20, 26]) {
+          for (let col = C.pit4First + 1; col < C.islandFirst; col++) {
+            runs += 1
             const sim = enterRoom(6, grown)
             play(
               sim,
@@ -934,9 +942,9 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
           }
         }
       }
-      console.log(`ride jump-off (${grown ? 'grown' : 'small'}): fast ghost ${leaks.fast} of 108 get past, slow ghost ${leaks.slow} of 108`)
+      console.log(`ride jump-off (${grown ? 'grown' : 'small'}): fast ghost ${leaks.fast} of ${runs / 2} get past, slow ghost ${leaks.slow} of ${runs / 2}`)
       expect(leaks.fast, `grown ${grown}: the fast ghost leaves nobody past`).toBe(0)
-      expect(leaks.slow, `grown ${grown}: the slow ghost`).toBe(67)
+      expect(leaks.slow, `grown ${grown}: the slow ghost leaves nobody past`).toBe(0)
     }
   })
 })
@@ -983,7 +991,8 @@ describe('the whole run through all eight rooms', () => {
     // 2b 538-555, 3 132, step 4 474 for its ride and throw together; ways 414). Engine: measured per
     // room below (eight rooms: step 2 split into the crossing and the far bank, step 4 into the ride and the throw).
     // Before the far bank grew (seven rooms): 254, 299, 814, 629, 213, 277, 265 = 2751 f (45.9 s); after (eight
-    // rooms): 254, 299, 550 (crossing), 359 (far bank), 629, 213, 277, 265 = 2846 f (47.4 s), +95 f.
+    // rooms): 254, 299, 550 (crossing), 359 (far bank), 629, 213, 277, 265 = 2846 f (47.4 s), +95 f. With the ride's
+    // ledge the throw drops through the one-tile slot and lands 17 f sooner: 248 for the throw, 2829 f in all (47.2 s).
     console.log(`MINUTE HAND whole run: ${total} f (${(total / 60).toFixed(1)} s; page about 43 s = 2580 f); rooms ${roomFrames.join(', ')}`)
     expect(roomFrames).toHaveLength(8)
     expect(total).toBeGreaterThan(2400)

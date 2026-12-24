@@ -64,12 +64,12 @@ describe('the routes and the medals of 5-2', () => {
   it('runs its fast route clear and faster than the careful one', () => {
     const fast = runLevel52FastRoute()
     expect([fast.won, fast.deaths, fast.echoesPlaced]).toEqual([true, 0, 7])
-    expect(fast.frames / LEVEL_5_2_AUTOPILOT_FRAMES).toBeGreaterThanOrEqual(0.6)
+    // Check J: a ceiling only, so a faster line can never fail it.
     expect(fast.frames / LEVEL_5_2_AUTOPILOT_FRAMES).toBeLessThanOrEqual(0.9)
   })
 
   it('stores the four thresholds of the normal formula: a normal clear, the silver time, is over a minute', () => {
-    expect(LEVEL_5_2_MEDAL_TIMES).toEqual({ author: 3199, gold: 4266, silver: 5332, bronze: 6399 })
+    expect(LEVEL_5_2_MEDAL_TIMES).toEqual({ author: 3180, gold: 4240, silver: 5300, bronze: 6360 })
     expect(LEVEL_5_2_MEDAL_TIMES.silver / 60).toBeGreaterThanOrEqual(60)
     // A clear on the silver time earns silver (the threshold is inclusive).
     expect(medalFor(LEVEL_5_2_MEDAL_TIMES.silver, LEVEL_5_2_MEDAL_TIMES)).toBe('silver')

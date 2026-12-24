@@ -20,6 +20,7 @@ import { LEVEL_5_2_ROWS, LEVEL_5_2_SECTION_BOUNDS, LEVEL_META } from './level5-2
 import { profileRules } from './level-rules.ts'
 import { driverRouteInputs, runWithDriver, type ScriptedRunOptions } from './scripted-route.ts'
 import {
+  cargoX,
   climbStairs,
   crossingPlan,
   downToFloor,
@@ -75,8 +76,6 @@ const spr = (move: Move): Move => (sim: SimState, f: number): SimInput | null =>
 const DOCK_EDGE = (C.dockLast + 1) * TILE - 16
 /** Where container A stands at its far end: there the two containers meet, one tile apart. */
 const A_FAR = (C.containerA.col + 6) * TILE
-/** Where container B stands at its far end: the same meeting. */
-const B_FAR = (C.containerB.col - 6) * TILE
 /** Where container B stands at home, next to the far bank. */
 const B_HOME = C.containerB.col * TILE
 
@@ -98,10 +97,11 @@ function fastCrossing(): Move[] {
     // Off A twenty px before its far end, at a full sprint jump: the two crates are still closing and he lands on B.
     rideCargoUntil(0, (x) => x >= A_FAR - 20),
     jump(1, { hold: 30, sprint: true }),
-    rideCargoUntil(1, (x) => x >= B_FAR - 0.01),
-    rideCargoUntil(1, (x) => x >= B_HOME - 0.01),
-    runTo(B_HOME + 5 * TILE - 30, 1, true),
-    jump(1, { sprint: true, hold: 2 }),
+    // Off B while it is still 68 px short of home: sprint to 50 px from B's (moving) left edge and jump, and the
+    // far bank arrives under him as B docks — a shorter run than riding B home and hopping the one-tile gap.
+    rideCargoUntil(1, (x) => x >= B_HOME - 68),
+    (s) => (s.player.x >= cargoX(s, 1) + 50 ? null : key(1, false, false, true)),
+    jump(1, { sprint: true, hold: 8 }),
     runTo(C.checkpoint2a.col * TILE - 12, 1, true),
   ]
 }
@@ -350,8 +350,9 @@ function throwCoinPlan(echoAt: number, runKey: boolean): Move[] {
           return key(-1, false, false, true)
         }
         if (!s.player.grounded) return key(1)
-        // In the lane: left to the coin at col 251, then right.
-        return s.player.x <= (C.coin4.col + 0.5) * TILE ? null : key(-1, false, false, true)
+        // In the lane: left to the coin at col 251, then right. A walk, not a sprint: the Chaser waits at the
+        // lane's left end (col 248), and a sprint's braking slides into him.
+        return s.player.x <= (C.coin4.col + 0.5) * TILE ? null : key(-1)
       }
     })(),
     runTo(C.wall4 * TILE - 20, 1, true),
@@ -383,7 +384,7 @@ function* wholeLevel(sim: SimState, o: Level52Options): Script {
 }
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_5_2_FAST_FRAMES = 2523
+export const LEVEL_5_2_FAST_FRAMES = 2430
 
 /** The toolkit profile the routes run against: the level's own rows, rules and declared section bounds. */
 export const LEVEL_5_2_PROFILE: LevelToolkitProfile = {

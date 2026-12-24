@@ -139,7 +139,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(count('f')).toBe(1)
   })
 
-  it('keeps at least nine free rows above every standing place: step 3’s far wall top is row 15', () => {
+  it('keeps at least nine free rows above every standing place: the ride’s ledge top is row 14', () => {
     let highest = map.rows
     for (let col = 0; col < map.cols; col++) {
       for (let row = 1; row < highest; row++) {
@@ -150,7 +150,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
         highest = row
       }
     }
-    expect(highest).toBe(15)
+    expect(highest).toBe(14)
     expect(highest).toBeGreaterThanOrEqual(9)
   })
 
@@ -481,6 +481,13 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 20; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
       if (col >= C.islandFirst) for (let row = 15; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
+    // The ride's ledge cols 248..254 rows 14..16: the island's underside runs on to the post, one tile above the
+    // island top, leaving only the one-tile drop slot at col 255 (rows 14..19 free). It closes the final-ride
+    // bypass: a jump off the ride's slow ghost over the pit lands on the ledge and comes down on the island.
+    for (let col: number = C.rideLedgeFirst; col <= C.rideLedgeLast; col++) {
+      for (let row = C.rideLedgeTopRow; row <= C.islandTopRow + 1; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
+    }
+    for (let row = C.rideLedgeTopRow; row <= 19; row++) expect(tileAt(map, C.islandFirst - 1, row), `slot ${C.islandFirst - 1},${row}`).toBe('.')
     // Wall cols 263..282 solid rows 0..16; rows 17..18 open (col 282 solid); row 19 solid (exit floor); rows 20..30 solid.
     for (let col: number = C.wall4; col <= C.rightWall; col++) {
       for (let row = 0; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
