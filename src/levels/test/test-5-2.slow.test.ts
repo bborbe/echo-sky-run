@@ -374,6 +374,8 @@ const ROOM_LAMP: readonly ({ readonly col: number; readonly row: number } | unde
   C.lamp4b,
 ]
 const ALL_LAMPS = ROOM_LAMP.filter((l): l is { readonly col: number; readonly row: number } => l !== undefined)
+/** The room each entry of `ALL_LAMPS` belongs to. */
+const ALL_LAMP_ROOMS = ROOM_LAMP.flatMap((lamp, room) => (lamp === undefined ? [] : [room]))
 
 /** Random keys for `frames`: any exit, death or restart ends the run at once. */
 function randomKeys(sim: SimState, room: number, seed: number, frames: number): Outcome | null {
@@ -405,13 +407,32 @@ function returnPolicy(sim: SimState, room: number): Outcome {
   const boxes = ALL_LAMPS.map((l) => lampBox(l))
   const deaths = sim.deaths
   const restarts = sim.roomRestarts
+  /**
+   * True when lamp `lampRoom` gives a ghost here: the current room's own lamp by its per-lamp state, or
+   * an earlier room's lamp (sharing the current room's first lamp). A room with no lamp of its own
+   * (the crossing) has nothing to give, even at an earlier room's lamp. The ghost must be home or
+   * carried — a lamp whose ghost is out is dark and gives nothing until it is home or recalled.
+   * Touching a home lamp moves its ghost to carried in the same step, so a lamp that gave its ghost
+   * reads carried at the lamp box.
+   */
+  const lampGives = (lampRoom: number): boolean => {
+    if (ROOM_LAMP[sim.echoRoom] === undefined) return false
+    if (lampRoom === sim.echoRoom) {
+      const state = sim.lampGhosts?.[0] ?? sim.lampGhost
+      return state === 'home' || state === 'carried'
+    }
+    if (lampRoom < sim.echoRoom) return sim.lampGhost === 'home' || sim.lampGhost === 'carried'
+    return false
+  }
   const reached = (): Outcome | null => {
     if (sim.goalReached || sim.echoRoom > room) return 'exit'
     if (sim.deaths > deaths || sim.roomRestarts > restarts) return 'died'
     const p = sim.player
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i]!
-      if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return 'lamp'
+      if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h && lampGives(ALL_LAMP_ROOMS[i]!)) {
+        return 'lamp'
+      }
     }
     return null
   }
