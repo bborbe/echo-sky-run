@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_RIDE_TOP_Y, advanceOx, createOxState, oxView, type OxState } from '../boss/ox.ts'
+import { OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_RIDE_TOP_Y, advanceOx, createOxState, oxView, type OxState, type OxView } from '../boss/ox.ts'
+import { OX_ENDING_F, OX_ENTRANCE_F, oxEndingView, oxEntranceView } from '../boss/ox-show.ts'
 import { paletteFor } from './art/palette.ts'
 import { PIP_SMALL } from './art/pip.ts'
 import { drawOx } from './ox-draw.ts'
@@ -106,6 +107,67 @@ describe('the picture and the rule', () => {
       for (let x = 90; x < 294; x += 3) expect(at(x, OX_FLOOR_Y), `frame ${f}, ${x}`).toBeUndefined()
       advanceOx(state)
     }
+  })
+})
+
+describe('reduced motion keeps the poses but shrinks the travel', () => {
+  interface Dab { readonly x: number; readonly y: number; readonly ink: string }
+  /** Every fillRect the ox's painters put down for a view. */
+  function dabs(view: OxView, reducedMotion: boolean): Dab[] {
+    const out: Dab[] = []
+    let dy = 0
+    const target = {
+      fillStyle: '',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      fillRect(x: number, y: number, w: number, h: number) {
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.push({ x: x + i, y: y + j + dy, ink: target.fillStyle })
+      },
+      save() {},
+      restore: () => void (dy = 0),
+      translate: (_: number, y: number) => void (dy = y),
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      closePath() {},
+      fill() {},
+    }
+    drawOx(target as unknown as CanvasRenderingContext2D, view, 192, 194, reducedMotion)
+    return out
+  }
+  /** How far the top of one ink travels over a run of frames, px. */
+  function travel(frames: readonly OxView[], ink: string, reducedMotion: boolean): number {
+    const tops = frames.map((view) => Math.min(...dabs(view, reducedMotion).filter((d) => d.ink === ink).map((d) => d.y)))
+    return Math.max(...tops) - Math.min(...tops)
+  }
+  const entrance = Array.from({ length: OX_ENTRANCE_F }, (_, f) => oxEntranceView(createOxState(), f))
+  const ending = Array.from({ length: OX_ENDING_F }, (_, f) => oxEndingView(createOxState(), f))
+  // The snout is drawn in the head sheet only (the hands use the face's other inks), so its top follows
+  // the head and nothing else; the coat's deep shade is drawn in the body sheet only (the arms' sleeves
+  // use the coat's other inks), so its top follows the shoulders.
+  const FACE = '#A88C98'
+  const COAT = '#103448'
+  const EYE = '#F1EEDC'
+
+  it('in the entrance, with reduced motion: head and body travel stay under 6 px, and the resting picture is reached', () => {
+    for (const ink of [FACE, COAT]) expect(travel(entrance, ink, true), ink).toBeLessThanOrEqual(6)
+    // Positive control: without it the head and body rise the full 50 and 34 px.
+    expect(travel(entrance, FACE, false)).toBeGreaterThan(30)
+    expect(travel(entrance, COAT, false)).toBeGreaterThan(20)
+    // He starts asleep (eyes shut) and ends sitting up, eyes open, as before.
+    const eyes = (view: OxView): boolean => dabs(view, true).some((d) => d.ink === EYE)
+    expect(eyes(entrance[0])).toBe(false)
+    expect(eyes(entrance[entrance.length - 1])).toBe(true)
+  })
+
+  it('in the ending, with reduced motion: head and body travel stay under 6 px, and the sleeping picture is reached', () => {
+    for (const ink of [FACE, COAT]) expect(travel(ending, ink, true), ink).toBeLessThanOrEqual(6)
+    expect(travel(ending, FACE, false)).toBeGreaterThan(30)
+    expect(travel(ending, COAT, false)).toBeGreaterThan(20)
+    // He looks at the stump with his eyes open, and ends asleep, eyes shut, as before.
+    const eyes = (view: OxView): boolean => dabs(view, true).some((d) => d.ink === EYE)
+    expect(eyes(ending[30])).toBe(true)
+    expect(eyes(ending[ending.length - 1])).toBe(false)
   })
 })
 

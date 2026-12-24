@@ -50,17 +50,20 @@ export function drawOxEnding(ctx: Ctx, view: OxView, f: number, reducedMotion: b
   drawDoor(ctx, f)
   const dawn = oxShare(f, OX_ENDING.sunrise)
   const lie = oxShare(f, OX_ENDING.lie)
+  // Reduced motion keeps the sleeping picture but shrinks the lie-down: head, body, horns and the
+  // generators on them travel only a few px.
+  const lieDown = lie * (reducedMotion ? 0.04 : 1)
   pose.mood = MOODS(f)
   // First he looks at the stump, then at the sun, and at last his head goes down on his arms.
   pose.hx = Math.round(7 * oxShare(f, [70, 100]) * (1 - lie))
   const stretch = pose.mood === 'yawn' && !reducedMotion ? -Math.round(5 * Math.sin((Math.PI * (f - OX_ENDING.yawn[0])) / (OX_ENDING.yawn[1] - OX_ENDING.yawn[0]))) : 0
   const breath = lie === 1 && !reducedMotion && f % 60 >= 30 ? 1 : 0
-  pose.hy = (f >= 18 && f < 62 ? 3 : 0) + stretch + Math.round(LIE_HEAD * lie) + breath
-  pose.by = Math.round(LIE_BODY * lie)
+  pose.hy = (f >= 18 && f < 62 ? 3 : 0) + stretch + Math.round(LIE_HEAD * lieDown) + breath
+  pose.by = Math.round(LIE_BODY * lieDown)
   lay(ctx, part(PART.body, oxBody), 0, pose.by)
 
   // His horns and what they carry go down with his head: the fight is over, nothing lands on them any more.
-  const down = Math.round(LIE_HEAD * lie) + breath
+  const down = Math.round(LIE_HEAD * lieDown) + breath
   const bend = pose.hx
   for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + bend + 32) * 64 + 16, () => oxHorn(side, bend, 0)), 0, down)
 

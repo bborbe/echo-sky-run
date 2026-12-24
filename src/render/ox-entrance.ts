@@ -27,10 +27,13 @@ export function drawOxEntrance(ctx: Ctx, view: OxView, f: number, pipX: number, 
   const straight = oxShare(f, OX_ENTRANCE.straight)
   pose.mood = f < OX_ENTRANCE.peek ? 'asleep' : f < OX_ENTRANCE.rise[0] + 8 ? 'peek' : straight === 1 ? 'stare' : 'wonder'
   const breath = f < OX_ENTRANCE.peek && !reducedMotion && f % 60 >= 30 ? 1 : 0
-  const down = Math.round(LIE_HEAD * (1 - up)) + breath
+  // Reduced motion keeps the sleeping and resting pictures but shrinks the sit-up: head, body, horns
+  // and the generators on them travel only a few px.
+  const lie = reducedMotion ? 0.04 : 1
+  const down = Math.round(LIE_HEAD * (1 - up) * lie) + breath
   pose.hx = 0
   pose.hy = down
-  pose.by = Math.round(LIE_BODY * (1 - up))
+  pose.by = Math.round(LIE_BODY * (1 - up) * lie)
   lay(ctx, part(PART.body, oxBody), 0, pose.by)
   for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + 32) * 64 + 16, () => oxHorn(side, 0, 0)), 0, down)
 
