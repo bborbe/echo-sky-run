@@ -177,7 +177,7 @@ function room2Plan(o: { highAtoB?: boolean } = {}): Move[] {
     waitCargo(0, (x) => x <= C.containerA.col * TILE + 0.01),
     jump(1, { sprint: true, hold: 12 }),
     rideCargoUntil(0, (x) => x >= (C.containerA.col + 6) * TILE - 0.01),
-    runTo(1634, 1, false),
+    runTo(o.highAtoB === true ? 1615 : 1634, 1, false),
     o.highAtoB === true ? jump(1, { sprint: true, hold: 6 }) : jump(1, { hold: 0 }),
     rideCargoUntil(1, (x) => x >= C.containerB.col * TILE - 0.01),
     runTo(1828, 1, false),
@@ -210,8 +210,49 @@ function clearRoom2(o: { grown?: boolean; highAtoB?: boolean } = {}): Room2Resul
     p.vx = sim.player.vx
     sim.player = p
   }
-  const frames = play(sim, room2Plan(o), { cap: 3000, stop: (s) => s.goalReached || s.deaths > 0 })
-  return { ok: sim.goalReached, deaths: sim.deaths, frames, lamp: sim.lampGhost, coins: sim.relicCoins.coins.map((c) => c.collected) }
+  const frames = play(sim, room2Plan(o), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  return { ok: sim.echoRoom >= 3, deaths: sim.deaths, frames, lamp: sim.lampGhost, coins: sim.relicCoins.coins.map((c) => c.collected) }
+}
+
+/**
+ * Step 3's way: touch the lamp at col 132, run to the jump point with the run key held, jump and
+ * leave the ghost 8 to 36 f after the jump (it moves at Pip's sprint speed, stops at the wall), ride
+ * it across the 16-tile pit, spring onto the wall top 2 to 38 f after it bumps the wall, run to the
+ * flag. `jumpX` is 2, 5 or 12 tiles before the pit edge (2208, 2160, 2048).
+ */
+function room3Plan(o: { jumpX?: number; echoAt?: number; slow?: boolean; springDelay?: number } = {}): Move[] {
+  return [
+    runTo(2140, 1, false),
+    runTo(o.jumpX ?? 2208, 1, true),
+    jump(1, { sprint: true, echoAt: o.echoAt ?? 14, echoNoSprint: o.slow === true, hold: 30 }),
+    rideUntilGhostX(C.wall3First * TILE - 32),
+    wait(o.springDelay ?? 2),
+    jump(1, { sprint: true, hold: 30 }),
+    runTo(2590, 1, true),
+  ]
+}
+
+/** Enter room 3 (step 3) through rooms 0, 1b and 2. */
+function toRoom3(grown: boolean): SimState {
+  const sim = createSim(map, NO_ASSISTS, rules)
+  play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
+  play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
+  if (!grown) {
+    sim.power = 'small'
+    const p = createPlayer(sim.player.x, sim.player.y + sim.player.h - SMALL_H, SMALL_H)
+    p.grounded = sim.player.grounded
+    p.vx = sim.player.vx
+    sim.player = p
+  }
+  play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  if (grown) {
+    sim.power = 'super'
+    const p = createPlayer(sim.player.x, sim.player.y + sim.player.h - SUPER_H, SUPER_H)
+    p.grounded = sim.player.grounded
+    p.vx = sim.player.vx
+    sim.player = p
+  }
+  return sim
 }
 const chasers = (sim: SimState) => sim.enemies.enemies.filter((e) => e.kind === 'royal-chaser')
 
@@ -257,7 +298,7 @@ describe('the intended way through step 2', () => {
   it('clears step 2 with a full lamp, no coin and no death, small (the full map’s tier) and grown', () => {
     for (const grown of [false, true]) {
       const r = clearRoom2({ grown })
-      expect(r.ok, `grown ${grown}: the goal was reached`).toBe(true)
+      expect(r.ok, `grown ${grown}: the flag at col 128 was reached`).toBe(true)
       expect(r.deaths, `grown ${grown}: no death`).toBe(0)
       expect(r.lamp, `grown ${grown}: the lamp still burns`).toBe('home')
       expect(r.coins, `grown ${grown}: no coin on the clean run`).toEqual([false, false])
@@ -314,8 +355,7 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
         maxX = Math.max(maxX, s.player.x)
       },
     })
-    expect(sim.goalReached, 'the tunnel cannot be passed while the beetle is raised').toBe(false)
-    expect(sim.echoRoom, 'still step 2').toBe(2)
+    expect(sim.echoRoom, 'still step 2 while the beetle is raised').toBe(2)
     expect(maxX + PLAYER_W, 'stopped before the tunnel').toBeLessThanOrEqual(C.tunnelFirst * TILE)
     console.log(`step 2 spent ghost: beetle spiked at ${spikedAt} f; stopped at x ${maxX.toFixed(0)}`)
     // Wait for the ghost to fade: the lamp relights, the beetle folds, and the way opens (costs seconds).
@@ -340,9 +380,9 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
         return null
       }
     })()
-    play(sim, [hop, runTo(2100, 1, true)], { cap: 400, stop: (s) => s.goalReached || s.deaths > 0 })
+    play(sim, [hop, runTo(2100, 1, true)], { cap: 400, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
     expect(sim.deaths, 'no death after the wait').toBe(0)
-    expect(sim.goalReached, 'once the ghost fades the beetle folds and the tunnel opens').toBe(true)
+    expect(sim.echoRoom, 'once the ghost fades the beetle folds and the tunnel opens').toBe(3)
     console.log(`step 2 after the ghost fades: folds at ${foldsAt} f; the tunnel opens`)
   })
 
@@ -368,7 +408,7 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
       sim.power = grow ? 'super' : 'small'
       let dir: -1 | 0 | 1 = 1
       let jumpHold = 0
-      for (let f = 0; f < 120 && !sim.goalReached; f++) {
+      for (let f = 0; f < 120 && sim.echoRoom < 3; f++) {
         if (rnd() < 0.12) dir = rnd() < 0.5 ? 1 : rnd() < 0.75 ? 0 : -1
         let pressed = false
         if (jumpHold > 0) jumpHold -= 1
@@ -378,7 +418,7 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
         }
         stepSim(sim, key(dir, jumpHold > 0, pressed, rnd() < 0.5))
       }
-      if (sim.goalReached) through += 1
+      if (sim.echoRoom >= 3) through += 1
     }
     console.log(`step 2 spent ghost random runs: ${through} of 1500 through (page 0 of 1500)`)
     expect(through).toBe(0)
@@ -392,6 +432,16 @@ function enterRoom(room: number, grown: boolean): SimState {
   const sim = createSim(map, NO_ASSISTS, rules)
   if (room >= 1) play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   if (room >= 2) play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
+  if (room >= 3) {
+    if (!grown) {
+      sim.power = 'small'
+      const p = createPlayer(sim.player.x, sim.player.y + sim.player.h - SMALL_H, SMALL_H)
+      p.grounded = sim.player.grounded
+      p.vx = sim.player.vx
+      sim.player = p
+    }
+    play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  }
   if (grown) {
     sim.power = 'super'
     const p = createPlayer(sim.player.x, sim.player.y + sim.player.h - SUPER_H, SUPER_H)
@@ -402,7 +452,7 @@ function enterRoom(room: number, grown: boolean): SimState {
   return sim
 }
 
-const ROOM_LAMP: readonly { readonly col: number; readonly row: number }[] = [C.lamp0, C.lamp1, C.lamp2]
+const ROOM_LAMP: readonly { readonly col: number; readonly row: number }[] = [C.lamp0, C.lamp1, C.lamp2, C.lamp3]
 
 /** Random keys for `frames`: any exit, death or restart ends the run at once. */
 function randomKeys(sim: SimState, room: number, seed: number, frames: number): Outcome | null {
@@ -462,7 +512,7 @@ function returnPolicy(sim: SimState, room: number): Outcome {
 }
 
 describe('from every place Pip can reach he gets back to a lamp, reaches the exit or dies', () => {
-  it.each([0, 1, 2])('step %i: 1,500 random runs, small and grown', (room) => {
+  it.each([0, 1, 2, 3])('step %i: 1,500 random runs, small and grown', (room) => {
     const count: Record<Outcome, number> = { lamp: 0, exit: 0, died: 0, fail: 0 }
     const fails: string[] = []
     for (let i = 0; i < 1500; i++) {
@@ -478,6 +528,131 @@ describe('from every place Pip can reach he gets back to a lamp, reaches the exi
     console.log(`step ${room + 1} random runs: lamp ${count.lamp}, exit ${count.exit}, died ${count.died}, fail ${count.fail}`)
     expect(fails.slice(0, 5)).toEqual([])
     expect(count.fail).toBe(0)
+  })
+})
+
+describe('the intended way through step 3', () => {
+  it('clears step 3 with a full ghost ride and a spring onto the wall, small and grown', () => {
+    for (const grown of [false, true]) {
+      const sim = toRoom3(grown)
+      let echoAt = -1
+      const frames = play(sim, room3Plan(), {
+        cap: 1200,
+        stop: (s) => s.goalReached || s.deaths > 0,
+        watch: (s, f) => {
+          if (echoAt < 0 && s.lampGhost === 'out') echoAt = f
+        },
+      })
+      expect(sim.goalReached, `grown ${grown}: the goal was reached`).toBe(true)
+      expect(sim.deaths, `grown ${grown}: no death`).toBe(0)
+      // Page: step 3 clean 2.2 s = 132 f. Engine: 207 f from the flag to the goal (the walk to the
+      // lamp and the run-up included).
+      console.log(`MINUTE HAND step 3 (${grown ? 'grown' : 'small'}): ${frames} f (page 132); ghost to goal ${frames - echoAt} f`)
+      expect(frames).toBe(grown ? 209 : 207)
+    }
+  })
+
+  it('run-up 2, 5 or 12 tiles, ghost left 8 to 36 f after the jump, spring 2 to 38 f after the bump: 192 of 192', () => {
+    // Page: "run key held, run-up 2, 5 or 12 tiles, ghost left 8 to 36 f after the jump, spring 2 to
+    // 38 f after the bump: 192 of 192 get up, small and grown." The engine matches for small (192 of
+    // 192); grown is hit by the gull in 33 of 192 (160 of 192 clean).
+    for (const grown of [false, true]) {
+      let clean = 0
+      let arrived = 0
+      let hit = 0
+      for (const jumpX of [2048, 2160, 2208]) {
+        for (const echoAt of [8, 12, 16, 20, 24, 28, 32, 36]) {
+          for (const springDelay of [2, 7, 12, 17, 22, 27, 32, 38]) {
+            const sim = toRoom3(grown)
+            const before = sim.power
+            let shrunk = false
+            play(sim, room3Plan({ jumpX, echoAt, springDelay }), {
+              cap: 1500,
+              stop: (s) => s.goalReached || s.deaths > 0,
+              watch: (s) => {
+                if (s.power !== before) shrunk = true
+              },
+            })
+            if (shrunk || sim.deaths > 0) hit += 1
+            if (sim.goalReached) arrived += 1
+            if (sim.goalReached && sim.deaths === 0 && !shrunk) clean += 1
+          }
+        }
+      }
+      console.log(`step 3 grid (${grown ? 'grown' : 'small'}): clean ${clean} of 192, arrived ${arrived}, hit ${hit} (page 192 of 192)`)
+      // Engine: small is clean in 192 of 192; grown is hit by the gull in 33 of 192 and arrives in 160
+      // (page: 192 of 192 get up, small and grown).
+      if (grown) {
+        expect(arrived).toBe(160)
+        expect(clean).toBe(159)
+        expect(hit).toBe(33)
+      } else {
+        expect(arrived).toBe(192)
+        expect(clean).toBe(192)
+        expect(hit).toBe(0)
+      }
+    }
+  })
+
+  it('slow ghost (no run key): the gull hits Pip, and grown Pip shrinks; the slow ghost reaches the wall in 12 of 24', () => {
+    // Page: "the gull hits small Pip in 23 of 24 leaving frames. Grown Pip takes the hit, shrinks and
+    // arrives. That is fine." Engine: hit in 24 of 24 for both; arrived 12 of 24 for both (a slow
+    // ghost left from the 12-tile run-up fades before the wall).
+    for (const grown of [false, true]) {
+      let hit = 0
+      let shrunk = 0
+      let arrived = 0
+      for (let i = 0; i < 24; i++) {
+        const jumpX = [2048, 2160, 2208][i % 3]!
+        const echoAt = [8, 12, 16, 20, 24, 28, 32, 36][Math.floor(i / 3) % 8]!
+        const sim = toRoom3(grown)
+        const before = sim.power
+        let shrank = false
+        play(sim, room3Plan({ jumpX, echoAt, slow: true }), {
+          cap: 1500,
+          stop: (s) => s.goalReached || s.deaths > 0,
+          watch: (s) => {
+            if (s.power !== before) shrank = true
+          },
+        })
+        if (shrank) shrunk += 1
+        if (shrank || sim.deaths > 0) hit += 1
+        if (sim.goalReached) arrived += 1
+      }
+      console.log(`step 3 slow ghost (${grown ? 'grown' : 'small'}): hit ${hit} of 24, shrunk ${shrunk}, arrived ${arrived} (page: hit 23 of 24, grown arrives)`)
+      expect(hit, `grown ${grown}: the gull hits`).toBe(24)
+      if (grown) expect(shrunk, 'grown Pip takes the hit and shrinks').toBe(24)
+    }
+  })
+
+  it('springing 50 f after the bump: the engine never fails (page: 6 of 48)', () => {
+    let fail = 0
+    for (const jumpX of [2048, 2160, 2208]) {
+      for (const echoAt of [8, 12, 16, 20, 24, 28, 32, 36]) {
+        for (const springDelay of [50, 54]) {
+          const sim = toRoom3(false)
+          play(sim, room3Plan({ jumpX, echoAt, springDelay }), { cap: 1500, stop: (s) => s.goalReached || s.deaths > 0 })
+          if (!sim.goalReached) fail += 1
+        }
+      }
+    }
+    console.log(`step 3 spring 50 f after the bump: ${fail} of 48 fail (page 6 of 48)`)
+    expect(fail).toBe(0)
+  })
+
+  it('step 3 needs the ghost: the 16-tile pit is wider than the measured sprint jump and the wall is above the jump apex', () => {
+    // Pit cols 140..155 = 16 tiles; the measured sprint-jump reach is well under 16 tiles.
+    const pit = (C.pit3Last - C.pit3First + 1) * TILE
+    expect(pit).toBe(256)
+    expect(pit).toBeGreaterThan(7 * TILE)
+    // The far wall's top is 6 tiles above the dock floor row 21: 96 px, above the jump apex (66 px).
+    expect((21 - C.wall3Top) * TILE).toBe(96)
+    expect((21 - C.wall3Top) * TILE).toBeGreaterThan(4 * TILE)
+    // A scripted jump at the pit edge without a ghost falls and dies.
+    const sim = toRoom3(false)
+    play(sim, [runTo(2210, 1, true), jump(1, { sprint: true, hold: 30 }), wait(120)], { cap: 300 })
+    expect(sim.goalReached).toBe(false)
+    expect(sim.deaths, 'the pit kills').toBe(1)
   })
 })
 

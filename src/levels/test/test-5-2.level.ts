@@ -19,8 +19,13 @@
 //                                      two containers (cols 93 and 111, 4 wide, 6 tiles each way), dock
 //                                      cols 117..129 with the tunnel's four raised tiles (cols 120..123,
 //                                      floor row 20) and the Royal Beetle at col 122, free rows 17..19,
-//                                      solid above to row 0. Flag F at col 128 (the goal while this is
-//                                      the last room). Won: cols 124..127, the quiet stretch past it.
+//                                      solid above to row 0. Flag C at col 128. Won: cols 124..127.
+//   2 TO THE WALL         cols 128..164 step 3's sketch: its columns shift +52 and its rows +3. Dock
+//                                      cols 128..139 (floor row 21), lamp at col 132, sign at col 126,
+//                                      deadly 16-tile pit cols 140..155, the Hook-Gull at (154,11), the
+//                                      far wall cols 156..164 with its top row 15 (6 tiles up), open
+//                                      above. Goal F at col 161 on the wall top (while this is the last
+//                                      room). Won: cols 156..160.
 //
 // Map: 130 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
@@ -29,7 +34,7 @@
 
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 130
+const COLS = 166
 const ROWS = 31
 
 /** Where the steps sit in the joined map. */
@@ -77,7 +82,17 @@ export const ROOM_5_2_COLS = {
   beetle2: { col: 122, row: 19 },
   won2First: 124,
   won2Last: 127,
-  goal2: { col: 128, row: 20 },
+  checkpoint2: { col: 128, row: 20 },
+  /** Step 3: old columns shift +52 and old rows +3. */
+  sign3: { col: 126, row: 20 },
+  lamp3: { col: 132, row: 21 },
+  pit3First: 140,
+  pit3Last: 155,
+  gull3: { col: 154, row: 11 },
+  wall3First: 156,
+  wall3Last: 164,
+  wall3Top: 15,
+  goal3: { col: 161, row: 14 },
   rightWall: COLS - 1,
 } as const
 
@@ -132,6 +147,24 @@ const SKETCH_2: Readonly<Record<number, string>> = {
   20: '##########..........................#############',
 }
 
+const SKETCH_3: Readonly<Record<number, string>> = {
+  6: '.....................................',
+  7: '.....................................',
+  8: '..........................k..........',
+  9: '.....................................',
+  10: '.....................................',
+  11: '.................................C...',
+  12: '............................#########',
+  13: '............................#########',
+  14: '............................#########',
+  15: '............................#########',
+  16: '............................#########',
+  17: 'C...........................#########',
+  18: '############................#########',
+  19: '############................#########',
+  20: '############................#########',
+}
+
 function buildRows(): readonly string[] {
   const g = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
   const put = (col: number, row: number, ch: string, what: string): void => {
@@ -163,10 +196,18 @@ function buildRows(): readonly string[] {
       else put(81 + k, r, line[k]!, 'step 2')
     }
   }
+  // Step 3: old col = k + 76, shifted +52 = k + 128; k = 2..36 (old cols 78..112; its col 0 is the
+  // flag at 128, shared with step 2). Old rows +3: rows 0..8 are old row 6, rows 9..23 old rows
+  // 6..20, rows 24..30 old row 20.
+  for (let r = 0; r < ROWS; r++) {
+    const sr = r <= 8 ? 6 : r <= 23 ? r - 3 : 20
+    const line = SKETCH_3[sr]!
+    for (let k = 2; k <= 36; k++) put(128 + k, r, line[k]!, 'step 3')
+  }
   // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
-  // Step 2 is the last room of this test room for now: its end flag is the goal.
-  g[ROOM_5_2_COLS.goal2.row]![ROOM_5_2_COLS.goal2.col] = 'F'
+  // Step 3's end flag is the goal while it is the last room.
+  g[ROOM_5_2_COLS.goal3.row]![ROOM_5_2_COLS.goal3.col] = 'F'
   // The closing wall for this test room (the full level goes on to step 2b).
   for (let r = 0; r < ROWS; r++) g[r]![COLS - 1] = '#'
   return g.map((row) => row.join(''))
@@ -209,9 +250,17 @@ export const LEVEL_META = {
       echoes: 1,
       picture: 'moves',
       sign: { col: ROOM_5_2_COLS.sign2.col, row: ROOM_5_2_COLS.sign2.row },
-      // Won on the stair past the tunnel: old 72,0,4,28 = map cols 124..127.
+      // Won on the quiet stretch past the tunnel: old 72,0,4,28 = map cols 124..127.
       won: [{ col: ROOM_5_2_COLS.won2First, row: 0, cols: 4, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp2.col, row: ROOM_5_2_COLS.lamp2.row },
+    },
+    {
+      echoes: 1,
+      picture: 'moves',
+      sign: { col: ROOM_5_2_COLS.sign3.col, row: ROOM_5_2_COLS.sign3.row },
+      // Won on the far wall's top: old 104,0,5,28 = map cols 156..160.
+      won: [{ col: ROOM_5_2_COLS.wall3First, row: 0, cols: 5, rows: ROWS }],
+      lamp: { col: ROOM_5_2_COLS.lamp3.col, row: ROOM_5_2_COLS.lamp3.row },
     },
   ],
 } as const
