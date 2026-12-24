@@ -101,6 +101,17 @@ describe('the per-room Echo check', () => {
     expect(report.reason).toMatch(/^no answer within the limit:/)
   })
 
+  it('reports a room inconclusive when it spends its state budget, naming the room and the budget', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, [{ col: 6, row: 0, cols: 3, rows: 5 }]), room(null, [])] }
+    const report = checkEchoRooms({ rows, rules }, { roomStateBudget: 0 })
+    expect(report.verdict).toBe('inconclusive')
+    expect(report.rooms).toHaveLength(1)
+    expect(report.rooms[0]!.verdict).toBe('inconclusive')
+    expect(report.rooms[0]!.reason).toBe('no answer within the limit: room 0 used its state budget (0 states)')
+    expect(report.rooms[0]!.spots).toEqual([])
+  })
+
   it('answers inconclusive for a Spark-Eel or a current, never pass', () => {
     for (const ch of ['}', '{', 'Z']) {
       const rows = ['............', `#S.${ch}...C.F.#`, '############']

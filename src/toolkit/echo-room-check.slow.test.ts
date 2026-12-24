@@ -3,8 +3,17 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { TEST_ROOMS } from '../levels/test-rooms.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
-import { checkEchoRooms } from './echo-room-check.ts'
+import { checkEchoRooms, ECHO_ROOM_CHECK_ROOM_STATE_BUDGET } from './echo-room-check.ts'
 import type { ProfileRules } from './level.ts'
+
+interface PinnedRoom {
+  readonly verdict: 'pass' | 'fail' | 'inconclusive'
+  readonly reason: string | null
+}
+
+interface PinnedEntry extends PinnedRoom {
+  readonly rooms: readonly PinnedRoom[]
+}
 
 function room(
   echoes: number | null,
@@ -144,30 +153,124 @@ describe('the per-room Echo check, slow cases', () => {
     expect(report.reason).toMatch(/no answer within the limit/)
   }, 60000)
 
+  // The expected result of the check for every level and test room that declares echoRooms, pinned per
+  // level and per room: a room that changes its verdict or reason makes this test red and somebody
+  // looks. What stands in as proof: the scripted clears prove each room can be cleared; they do NOT
+  // prove the ghost is needed. For that, name the ghost search — test-5-3-search (5-3), test-5-4-search
+  // (5-4) — and for 5-1's seven rooms it is not proven yet (one run of that search later, when the
+  // laptop is free). Timed doors and cargo stay inconclusive with their reason; the solver is not
+  // extended for them.
+  const PASS: PinnedRoom = { verdict: 'pass', reason: null }
+  const BUDGET = ECHO_ROOM_CHECK_ROOM_STATE_BUDGET
+  const budget = (room: number): PinnedRoom => ({
+    verdict: 'inconclusive',
+    reason: `no answer within the limit: room ${room} used its state budget (${BUDGET} states)`,
+  })
+  const timedDoor = (col: number, row: number): PinnedRoom => ({
+    verdict: 'inconclusive',
+    reason: `the timed door at col ${col}, row ${row} can be open without an Echo`,
+  })
+  const CARGO: PinnedRoom = {
+    verdict: 'inconclusive',
+    reason: 'the room holds cargo at col 93, a place to stand on that is not a tile',
+  }
+  const PINNED: Readonly<Record<string, PinnedEntry>> = {
+    // 5-1 "BORROWED TIME": rooms 0-3 spend their whole per-room state budget; rooms 4-6 hold the timed
+    // door K at col 141, row 11. Cleared: the scripted clears, small and grown, in test-5-1-long.test.ts
+    // ("the intended way of each of the seven rooms": "clears every room small and grown, and with
+    // 0.6 s hesitation; frames from the Echo to its last use are within 180") and test-5-1-lamp.test.ts
+    // ("3: never stuck: without a ghost and with every gate shut, he gets back to the lamp (small and
+    // grown)"). Ghost needed: not proven for these seven rooms.
+    '5-1': {
+      verdict: 'inconclusive',
+      reason: budget(0).reason,
+      rooms: [budget(0), budget(1), budget(2), budget(3), timedDoor(141, 11), timedDoor(141, 11), timedDoor(141, 11)],
+    },
+    // test-5-1 is the same seven-room map as level 5-1 (the level loads the room's own rows and rules).
+    'test-5-1': {
+      verdict: 'inconclusive',
+      reason: budget(0).reason,
+      rooms: [budget(0), budget(1), budget(2), budget(3), timedDoor(141, 11), timedDoor(141, 11), timedDoor(141, 11)],
+    },
+    // test-5-2 "MINUTE HAND": rooms 0-1 pass; rooms 2-7 hold the cargo at col 93 — the check plays the
+    // map without its moving cargo (and without its enemies), so the rooms whose standing places are the
+    // containers and the lift cannot be asked about, never a silent pass. Cleared: the scripted clears in
+    // test-5-2.slow.test.ts ("the intended way through MINUTE HAND": "clears both rooms in one script
+    // with no death and no restart"). Ghost needed: its own no-ghost runs, e.g. "no way through without
+    // the ghost: a jump from every place, at every speed, and 300 random runs".
+    'test-5-2': {
+      verdict: 'inconclusive',
+      reason: CARGO.reason,
+      rooms: [PASS, PASS, CARGO, CARGO, CARGO, CARGO, CARGO, CARGO],
+    },
+    // test-5-3 "THE PENDULUM" (on its own branch): room 0 passes; rooms 1-7 hold the timed door K at col
+    // 43, row 47. Cleared: the scripted clear, small and grown, in test-5-3.slow.test.ts ("the intended
+    // way through THE PENDULUM": "clears every room small and grown, with no death, and all eight in one
+    // run"). Ghost needed: test-5-3-search, the ghost-inclusive shortcut hunt.
+    'test-5-3': {
+      verdict: 'inconclusive',
+      reason: timedDoor(43, 47).reason,
+      rooms: [
+        PASS,
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+        timedDoor(43, 47),
+      ],
+    },
+    // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
+    'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
+  }
+
   it('runs the check over every level and test room that declares echoRooms', () => {
     const declaring = [
       ...LEVEL_CATALOGUE.filter((level) => level.echoRooms !== undefined).map((level) => ({ id: level.id, rows: level.rows })),
       ...TEST_ROOMS.filter((room) => room.echoRooms !== undefined).map((room) => ({ id: room.id, rows: room.rows })),
     ]
     expect(declaring.map((entry) => entry.id)).toContain('test-echo-rooms')
+    // Every entry is asked before anything is asserted: every failure is collected and reported at the
+    // end, so one run tells the whole story instead of stopping at the first entry.
+    const failures: string[] = []
+    const outcomes: string[] = []
     for (const entry of declaring) {
       const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules })
-      if (entry.id === 'test-5-2') {
-        // The check plays the map without its moving cargo (and without its enemies), so the rooms whose
-        // standing places are the containers and the lift cannot be asked about: the first two rooms
-        // pass and the rest are inconclusive for the cargo, never a silent pass. The room's own slow
-        // test proves the crossing and the lift with the cargo moving.
-        expect(report.verdict, report.reason ?? '').toBe('inconclusive')
-        expect(report.reason).toBe('the room holds cargo at col 93, a place to stand on that is not a tile')
-        expect(report.rooms.slice(0, 2).map((r) => r.verdict)).toEqual(['pass', 'pass'])
-        for (const room of report.rooms.slice(2)) {
-          expect(room.verdict, `test-5-2 room ${room.room}: ${room.reason ?? ''}`).toBe('inconclusive')
-          expect(room.reason).toBe('the room holds cargo at col 93, a place to stand on that is not a tile')
-        }
+      outcomes.push(`${entry.id}: ${report.verdict}${report.reason !== null ? ` — ${report.reason}` : ''}`)
+      // Compare the level's result and every room's verdict and reason with the pinned table; an entry
+      // with no pinned result fails loudly.
+      const pinned = PINNED[entry.id]
+      if (pinned === undefined) {
+        failures.push(`${entry.id}: no pinned result in the gate (got ${report.verdict}: ${report.reason ?? ''})`)
         continue
       }
-      expect(report.verdict, `${entry.id}: ${report.reason ?? ''}`).toBe('pass')
+      if (report.verdict !== pinned.verdict) {
+        failures.push(`${entry.id}: expected ${pinned.verdict}, got ${report.verdict}: ${report.reason ?? ''}`)
+      }
+      if (report.reason !== pinned.reason) {
+        failures.push(`${entry.id}: expected reason ${pinned.reason ?? 'null'}, got ${report.reason ?? 'null'}`)
+      }
+      if (report.rooms.length !== pinned.rooms.length) {
+        failures.push(`${entry.id}: expected ${pinned.rooms.length} rooms, got ${report.rooms.length}`)
+      }
+      for (let i = 0; i < Math.min(report.rooms.length, pinned.rooms.length); i++) {
+        const room = report.rooms[i]!
+        const want = pinned.rooms[i]!
+        if (room.room !== i) failures.push(`${entry.id}: room at index ${i} is room ${room.room}`)
+        if (room.verdict !== want.verdict) {
+          failures.push(`${entry.id} room ${i}: expected ${want.verdict}, got ${room.verdict}: ${room.reason ?? ''}`)
+        }
+        if (room.reason !== want.reason) {
+          failures.push(`${entry.id} room ${i}: expected reason ${want.reason ?? 'null'}, got ${room.reason ?? 'null'}`)
+        }
+      }
     }
+    // eslint-disable-next-line no-console
+    console.log(`echo-room gate outcomes:\n${outcomes.join('\n')}`)
+    expect(failures, failures.join('\n')).toEqual([])
+    // The per-room state budget keeps each level well under five minutes; the gate runs the seven-room
+    // map twice (5-1 and test-5-1), so the slow tier's thirty minutes covers it.
   }, 1_800_000)
 })
 

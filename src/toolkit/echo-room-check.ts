@@ -38,6 +38,11 @@
  * doors, water and current) it does not ask about — and never as a pass. `fail` is only ever a real
  * `reachable` answer where it must not be, or a real `unreachable` answer where it must be.
  *
+ * Each room has its own budget of solver states (`ECHO_ROOM_CHECK_ROOM_STATE_BUDGET`), so one heavy
+ * room cannot eat the rooms after it. A room that spends its budget before its last spot is reported
+ * inconclusive, naming the room and the budget — never a pass, never a fail; a fail found before the
+ * budget stays a fail.
+ *
  * Pure and DOM-free.
  */
 
@@ -91,9 +96,19 @@ export interface EchoRoomCheckReport {
  */
 export const ECHO_ROOM_CHECK_CAPS = { maxStates: 3000, maxFrames: 400 } as const
 
+/**
+ * The solver states one room may spend across all its spots. Counted in visited states (the same unit
+ * as `caps.maxStates`), per room, so one heavy room cannot eat the rooms after it; chosen so a whole
+ * level stays well under five minutes on a quiet laptop. A room that reaches it before its last spot
+ * is reported inconclusive with the room and the budget in the reason, never a pass and never a fail.
+ */
+export const ECHO_ROOM_CHECK_ROOM_STATE_BUDGET = 15_000
+
 export interface EchoRoomCheckOptions {
   /** Caps handed to the solver; an inconclusive answer is reported, never counted as a pass. */
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
+  /** Solver states one room may spend; default is ECHO_ROOM_CHECK_ROOM_STATE_BUDGET. */
+  readonly roomStateBudget?: number
   /** Only check these room indices; default is every room with an Echo limit. */
   readonly rooms?: readonly number[]
 }
@@ -320,6 +335,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
   const map = parseLevel(input.rows)
   const checkpoints = findCheckpoints(map)
   const caps = options.caps ?? ECHO_ROOM_CHECK_CAPS
+  const roomStateBudget = options.roomStateBudget ?? ECHO_ROOM_CHECK_ROOM_STATE_BUDGET
   const roomChecks: EchoRoomCheck[] = []
   for (let room = 0; room < rooms.length; room++) {
     const rule = rooms[room]
@@ -358,8 +374,14 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       }
     }
     const target = exitTarget(checkpoints, room)
-    const ask = (start: SimState, askTarget: ReachTarget) =>
-      solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps, rules, start })
+    // The solver states this room has spent so far; the room's own budget bounds them, so a heavy room
+    // cannot eat the rooms after it.
+    let spent = 0
+    const ask = (start: SimState, askTarget: ReachTarget) => {
+      const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps, rules, start })
+      spent += result.stats.visited
+      return result
+    }
     // A sound static proof before the search: the jump model (walls ignored, measured jump envelope)
     // or the flood (no fall out of the map) shows the target out of reach at once.
     const provedUnreachable = (spot: Spot, askTarget: ReachTarget): string | null => {
@@ -422,10 +444,18 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     const results: EchoRoomSpotCheck[] = []
     let failed = false
     let inconclusive: string | null = null
+    let budgetHit = false
+    const budgetReason = `no answer within the limit: room ${room} used its state budget (${roomStateBudget} states)`
     const noteInconclusive = (reason: string | null): void => {
       inconclusive ??= `no answer within the limit: ${reason ?? 'unknown'}`
     }
     for (const spot of spots) {
+      // Out of the room's state budget: the rest of the room is not asked, and the room is
+      // inconclusive for the budget (a fail already found stays a fail).
+      if (spent >= roomStateBudget) {
+        budgetHit = true
+        break
+      }
       const supply = 0
       const start = startOnSpot(geometryMap, rules, room, spot, supply)
       let verdict: ReachVerdict
@@ -482,8 +512,9 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       }
       results.push({ col: spot.col, row: spot.row, height: spot.height, won: spot.won, supply, verdict, reason })
     }
-    const verdict: EchoRoomCheck['verdict'] = failed ? 'fail' : inconclusive !== null ? 'inconclusive' : 'pass'
-    roomChecks.push({ room, verdict, spots: results, reason: inconclusive })
+    const verdict: EchoRoomCheck['verdict'] =
+      failed ? 'fail' : budgetHit || inconclusive !== null ? 'inconclusive' : 'pass'
+    roomChecks.push({ room, verdict, spots: results, reason: budgetHit ? budgetReason : inconclusive })
   }
   if (roomChecks.length === 0) {
     return { verdict: 'inconclusive', rooms: [], reason: 'no limited room was checked' }
