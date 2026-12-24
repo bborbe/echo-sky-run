@@ -11,6 +11,7 @@ import { COIN_FLIES_F, GATE_OPENS_F, LIGHT_GRACE_PX, lightHeight, type GlowWell 
 import { TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { PRISM_PAINT, type Palette } from './art/palette.ts'
+import { WIRE_LIFT_PX } from './door-wire.ts'
 import { GLOW_SEED, GLOW_SEED_KEYS } from './art/seed.ts'
 import type { Keys, Mask } from './art/mask.ts'
 
@@ -231,6 +232,90 @@ export function drawCoinFlight(ctx: CanvasRenderingContext2D, well: GlowWell, pa
 function gem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, colour: string): void {
   ctx.fillStyle = colour
   for (let y = -r; y <= r; y++) ctx.fillRect(cx - (r - Math.abs(y)), cy + y, (r - Math.abs(y)) * 2 + 1, 1)
+}
+
+/** One straight run of the seed's link wire, its 2 px core; the dark casing lies one px outside it. */
+interface LinkRun {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** A horizontal run at `y` from `xa` to `xb`. */
+function linkAcross(xa: number, xb: number, y: number): LinkRun {
+  return { x: Math.min(xa, xb) - 1, y: y - 1, w: Math.abs(xb - xa) + 2, h: 2 }
+}
+
+/** A vertical run at `x` from `ya` to `yb`. */
+function linkDown(x: number, ya: number, yb: number): LinkRun {
+  return { x: x - 1, y: Math.min(ya, yb) - 1, w: 2, h: Math.abs(yb - ya) + 2 }
+}
+
+/**
+ * The way a glow seed's link wire runs from its well to its gate: along the seed's floor to the wall
+ * between them, up that wall's face to the gate's floor, along the gate's floor to the gate's column,
+ * then to the gate's lock. Null when there is no seed, the gate is not above the seed, or the way is
+ * not open (a shaft wall, say), so a well that does not read this way is drawn as before.
+ */
+function seedLinkRuns(well: GlowWell, map: TileMap): LinkRun[] | null {
+  const seed = well.spec.seed
+  if (seed === undefined) return null
+  // The floor under the seed.
+  let seedFloorRow = seed.row
+  for (; seedFloorRow < map.rows; seedFloorRow++) if (isSolid(tileAt(map, seed.col, seedFloorRow))) break
+  if (seedFloorRow >= map.rows) return null
+  const seedFloorTop = seedFloorRow * TILE
+  const floorY = seedFloorTop - WIRE_LIFT_PX
+  const gateFloorTop = well.gate.y + well.gate.h
+  const gateFloorY = gateFloorTop - WIRE_LIFT_PX
+  // Only a gate on a higher floor: the wire climbs the wall to it.
+  if (gateFloorTop >= seedFloorTop) return null
+  const seedX = seed.col * TILE + TILE / 2
+  const gateX = well.gate.x + well.gate.w / 2
+  const gateY = well.gate.y + well.gate.h / 2
+  const dir = gateX > seedX ? 1 : -1
+  // The wall between them: the first solid cell in the row above the seed's floor, walking to the gate.
+  let wallCol = -1
+  for (let col = seed.col + dir; col >= 0 && col < map.cols; col += dir) {
+    if (isSolid(tileAt(map, col, seedFloorRow - 1))) {
+      wallCol = col
+      break
+    }
+  }
+  if (wallCol < 0) return null
+  const faceX = dir > 0 ? wallCol * TILE - 4 : (wallCol + 1) * TILE + 4
+  const faceCol = Math.floor(faceX / TILE)
+  const gateCol = Math.floor(gateX / TILE)
+  const gateRow = Math.floor(gateFloorTop / TILE)
+  // The floor run from the seed to the wall's face, and the climb up the face, must be open.
+  for (let col = Math.min(seed.col, faceCol); col <= Math.max(seed.col, faceCol); col++) {
+    if (isSolid(tileAt(map, col, seedFloorRow - 1))) return null
+  }
+  for (let row = Math.floor(gateFloorY / TILE); row <= Math.floor(floorY / TILE); row++) {
+    if (isSolid(tileAt(map, faceCol, row))) return null
+  }
+  // The run along the gate's floor: open, except the wall's own foot where the wire steps over it.
+  for (let col = Math.min(faceCol, gateCol); col <= Math.max(faceCol, gateCol); col++) {
+    if (col === wallCol) continue
+    if (isSolid(tileAt(map, col, gateRow - 1))) return null
+  }
+  return [linkAcross(seedX, faceX, floorY), linkDown(faceX, floorY, gateFloorY), linkAcross(faceX, gateX, gateFloorY), linkDown(gateX, gateFloorY, gateY)]
+}
+
+/**
+ * The seed's link: a wire in the seed's own cyan from its well to the gate its taking opens, so the
+ * pair reads as one object before the seed flies. Drawing only, and only where the way runs along a
+ * floor and up a wall (see `seedLinkRuns`); a deep well's gate up a shaft gets none.
+ */
+export function drawSeedLink(ctx: CanvasRenderingContext2D, well: GlowWell, map: TileMap, palette: Palette): void {
+  const runs = seedLinkRuns(well, map)
+  if (runs === null) return
+  // A dark casing first, so the line reads against the cavern and the rock behind it.
+  ctx.fillStyle = palette.outline
+  for (const run of runs) ctx.fillRect(run.x - 1, run.y - 1, run.w + 2, run.h + 2)
+  ctx.fillStyle = well.coin.collected ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanLit
+  for (const run of runs) ctx.fillRect(run.x, run.y, run.w, run.h)
 }
 
 /**

@@ -92,7 +92,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       const roundBefore = state.round
       const framesBefore = state.frames
       advanceOx(state)
-      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore)
+      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore - 1)
       // Round 3: the ox watches the newest Echo — his eyes and head follow it from the cast on, and
       // when it has risen into the fan wind he looks at it and hauls the lever. A haul turns the wind
       // through the same clock the rule and the picture read: the offset moves to the new frame.
@@ -124,7 +124,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
       return oxStrike(state, px, py, pw, ph, falling, feetBefore)
     },
-    strikeBump(px: number, pw: number): BossBump | null {
+    strikeBump(px: number, _py: number, pw: number, _ph: number): BossBump | null {
       // Round 2: a hit throws him towards the middle, as a clang does, so no landing leaves him
       // less than 1 s before a blade. The other rounds keep the plain stomp bounce.
       if (state.round !== 2 || state.pauseF >= 0) return null
@@ -164,7 +164,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     status(): BossStatus {
       const hit = state.hitAge === 0
-      const clang = state.clangAge === 0
       const total = Math.min(state.roundsWon * OX_HITS_TO_WIN + state.hits, OX_HITS_TO_WIN * 3)
       return {
         phase: state.round - 1,
@@ -180,7 +179,11 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         clangs: state.clangs,
         lastBump: null,
         ownHitSound: true,
-        cue: hit ? 'fists-hit' : clang ? 'fists-clang' : null,
+        // A clang already sounds from `clangs` in the sound watcher; the cue names only the hit.
+        cue: hit ? 'fists-hit' : null,
+        // The clang's sparks fly from the generator that was landed on: its middle and its top.
+        cueX: state.clangSide >= 0 ? OX_GEN_X[state.clangSide] : undefined,
+        cueY: state.clangSide >= 0 ? OX_GEN_TOP_Y : undefined,
         fanClock: clock,
         ox: oxView(state),
       }

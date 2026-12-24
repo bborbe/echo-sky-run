@@ -17,8 +17,17 @@ import {
   key,
   play,
   runTo,
+  settle,
+  waitSwing,
+  jump,
+  waitEchoSetDown,
   type Move,
   room3Plan,
+  room7Plan,
+  room0CoinPlan,
+  room2CoinPlan,
+  room7CoinPlan,
+  tryRoom2Place,
   clearRoom0,
   clearRoom1,
   clearRoom2,
@@ -69,6 +78,197 @@ describe('the intended way through THE PENDULUM', () => {
     const res = clearRoom0()
     expect(res.ghostToWarp).toBeGreaterThanOrEqual(97)
     expect(res.ghostToWarp).toBeLessThanOrEqual(140)
+  })
+})
+
+/** The longest run of consecutive frames in a sorted list of delays. */
+function longestRun(delays: readonly number[]): { readonly from: number; readonly to: number; readonly length: number } {
+  let best = { from: 0, to: 0, length: 0 }
+  let from = -1
+  let prev = -1
+  for (const d of delays) {
+    if (d === prev + 1) prev = d
+    else {
+      if (from >= 0 && prev - from + 1 > best.length) best = { from, to: prev, length: prev - from + 1 }
+      from = d
+      prev = d
+    }
+  }
+  if (from >= 0 && prev - from + 1 > best.length) best = { from, to: prev, length: prev - from + 1 }
+  return best
+}
+
+describe('step 3’s Echo placement window and the coins', () => {
+  it('step 3 gives at least 30 consecutive frames of successful Echo placement, swept apart from the swing phase', () => {
+    for (const grown of [false, true]) {
+      // The intended standing place (col 56), braking at once after the blow.
+      const good: number[] = []
+      for (let after = 0; after <= 80; after++) {
+        const r = tryRoom2Place({ stripX: 56 * TILE, after, coast: 0, grown })
+        if (r.ok) good.push(r.delay)
+      }
+      const run = longestRun(good)
+      console.log(`step 3 placement (${grown ? 'grown' : 'small'}, col 56, coast 0): ${run.from}..${run.to} = ${run.length} f`)
+      expect(run.length, `grown ${grown}: at least 30 consecutive frames`).toBeGreaterThanOrEqual(30)
+    }
+    // The swing phase swept apart from the delay: standing along the strip changes the blow's swing (38..47).
+    for (const stripX of [54 * TILE + 4, 55 * TILE + 8, 56 * TILE + 8, 57 * TILE + 8]) {
+      const good: number[] = []
+      let swing = -1
+      for (let after = 0; after <= 80; after++) {
+        const r = tryRoom2Place({ stripX, after, coast: 10 })
+        if (r.ok) {
+          good.push(r.delay)
+          if (swing < 0) swing = r.blowSwing
+        }
+      }
+      const run = longestRun(good)
+      console.log(`step 3 placement at strip x ${stripX} (blow swing ${swing}): ${run.from}..${run.to} = ${run.length} f`)
+      expect(run.length, `strip x ${stripX} (blow swing ${swing}): at least 30 consecutive frames`).toBeGreaterThanOrEqual(30)
+    }
+  }, 900_000)
+
+  it('collects all three Relic Coins: step 1 (23,35), step 3 (60,33) and step 5 (189,34)', () => {
+    const coin1 = createSim(map, NO_ASSISTS, rules)
+    play(coin1, room0CoinPlan(), { cap: 1500, stop: (s) => s.relicCoins.coins.some((c) => c.collected) || s.deaths > 0 })
+    expect(coin1.relicCoins.coins.find((c) => c.x === 23 * TILE)?.collected, 'step 1 coin (23,35)').toBe(true)
+    expect(coin1.deaths, 'step 1 coin: no death').toBe(0)
+
+    const coin2 = toRoom2(false)
+    play(coin2, room2CoinPlan(), { cap: 2500, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+    expect(coin2.relicCoins.coins.find((c) => c.x === 60 * TILE)?.collected, 'step 3 coin (60,33)').toBe(true)
+    expect([coin2.echoRoom, coin2.deaths], 'step 3 coin: the room still clears').toEqual([3, 0])
+
+    const coin3 = toRoom7(false)
+    play(coin3, room7CoinPlan(), { cap: 3500, stop: (s) => s.goalReached || s.deaths > 0 })
+    expect(coin3.relicCoins.coins.find((c) => c.x === 189 * TILE)?.collected, 'step 5 coin (189,34)').toBe(true)
+    expect([coin3.goalReached, coin3.deaths], 'step 5 coin: the room still clears').toEqual([true, 0])
+  })
+
+  it('step 3’s smooth bob lets an Echo pass through: a deliberate hand-off is never taken and the Echo stays put', () => {
+    const sim = toRoom2(false)
+    let placed = -1
+    let echoX = 0
+    let echoY = 0
+    let carried = false
+    let takenMark = false
+    let moved = false
+    play(sim, [
+      runTo(49 * TILE + 8, 1, false),
+      settle(50 * TILE + 8),
+      waitSwing(130),
+      runTo(56 * TILE, 1, false),
+      jump(0, { hold: 40, echoAt: 10 }),
+      (s) => (s.field.echoes.length > 0 ? null : key(0)),
+      (s) => (placed >= 0 && s.frames >= placed + 170 ? null : key(0)),
+    ], {
+      cap: 900,
+      stop: (s) => s.deaths > 0 || (placed >= 0 && s.frames >= placed + 170),
+      watch: (s) => {
+        const e = s.field.echoes[0]
+        if (placed < 0 && e !== undefined) {
+          placed = s.frames
+          echoX = e.x
+          echoY = e.y
+        }
+        if (e !== undefined) {
+          if (e.pendulumSide !== undefined) carried = true
+          if (e.pendulumTaken === true) takenMark = true
+          if (e.x !== echoX || e.y !== echoY) moved = true
+        }
+      },
+    })
+    expect(placed, 'the Echo was left in the bob’s path').toBeGreaterThan(0)
+    // The bob passed over the Echo's place within the watched swing: it stays, and the bob never takes it.
+    expect(carried, 'the smooth bob never takes the Echo').toBe(false)
+    expect(takenMark, 'the smooth bob never marks the Echo taken').toBe(false)
+    expect(moved, 'the Echo stays where it was left').toBe(false)
+    expect(sim.field.echoes, 'the Echo is still there after a full swing').toHaveLength(1)
+  })
+
+  it('step 1: a carried ghost is set down before its life ends; when it fades the lamp comes home and the room stays winnable', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    let setDown = false
+    let lifeAtSetDown = 0
+    play(sim, [
+      runTo(5 * TILE + 8, 1, false),
+      runTo(10 * TILE, 1, false),
+      waitSwing(100),
+      jump(0, { hold: 30, echoAt: 24 }),
+      waitEchoSetDown(),
+      (s) => (s.field.echoes.length === 0 ? null : key(0)),
+    ], {
+      cap: 1200,
+      stop: (s) => s.field.echoes.length === 0 && setDown,
+      watch: (s) => {
+        const e = s.field.echoes[0]
+        if (e === undefined) return
+        if (e.pendulumTaken === true && e.pendulumSide === undefined && !setDown) {
+          setDown = true
+          lifeAtSetDown = e.life
+        }
+      },
+    })
+    expect(setDown, 'the bob set the ghost down').toBe(true)
+    expect(lifeAtSetDown, 'the ghost was set down with life left').toBeGreaterThan(0)
+    expect(sim.lampGhost, 'after it fades the lamp is home').toBe('home')
+    expect(sim.echoRoom, 'the room never restarts by itself').toBe(0)
+    const back = sim.player.x < 5 * TILE + 8 ? 1 : -1
+    play(sim, [runTo(5 * TILE + 8, back, false)], { cap: 400, stop: (s) => s.lampGhost === 'carried' })
+    expect(sim.lampGhost, 'the ghost is fetchable again').toBe('carried')
+  })
+
+  it('step 5: losing the first Echo leaves the second available; fetching the lost one again clears the room', () => {
+    const sim = toRoom7(false)
+    play(sim, [runTo(C.lamp5a.col * TILE + 12, 1, false), runTo(C.lamp5b.col * TILE + 12, 1, false)], {
+      cap: 400,
+      stop: (s) => s.lampGhosts.every((l) => l === 'carried'),
+    })
+    expect([sim.lampGhosts, sim.echoesLeft], 'both lamps taken').toEqual([['carried', 'carried'], 2])
+    let seen = false
+    play(sim, [
+      settle(C.bank5Last * TILE - 28),
+      waitSwing(20),
+      jump(1, { hold: 30, echoAt: 24, dirTo: 25 }),
+      (s) => (s.player.grounded ? null : key(0)),
+      (_, f) => (f < 4 ? key(0) : null),
+      jump(-1, { hold: 1 }),
+      (s) => (s.field.echoes.length === 0 ? null : key(0)),
+    ], {
+      cap: 1500,
+      stop: (s) => s.field.echoes.length === 0 && seen && s.player.grounded,
+      watch: (s) => {
+        if (s.field.echoes.length > 0) seen = true
+      },
+    })
+    expect(seen, 'the first Echo was left and faded').toBe(true)
+    const home = sim.lampGhosts.findIndex((l) => l === 'home')
+    expect(home, 'one lamp relit').toBeGreaterThanOrEqual(0)
+    expect(sim.lampGhosts.filter((l) => l === 'carried'), 'the second ghost is still in hand').toHaveLength(1)
+    expect(sim.echoesLeft, 'one ghost left in hand').toBe(1)
+    expect(sim.echoRoom, 'the room never restarts by itself').toBe(7)
+    const lamps = [C.lamp5a, C.lamp5b]
+    const target = lamps[home]!
+    play(sim, [runTo(target.col * TILE + 12, sim.player.x > target.col * TILE + 12 ? -1 : 1, false)], {
+      cap: 500,
+      stop: (s) => s.lampGhosts.every((l) => l === 'carried'),
+    })
+    expect([sim.lampGhosts, sim.echoesLeft], 'the lost ghost is fetched again').toEqual([['carried', 'carried'], 2])
+    const frames = play(sim, room7Plan(), { cap: 3000, stop: (s) => s.goalReached || s.deaths > 0 })
+    expect([sim.goalReached, sim.deaths], `cleared in ${frames} f`).toEqual([true, 0])
+  })
+
+  it('step 5: a fall into the pit is a death at the flag, both lamps home, and the room clears again', () => {
+    const sim = toRoom7(false)
+    const before = sim.deaths
+    play(sim, [runTo(176 * TILE, 1, false)], { cap: 600, stop: (s) => s.deaths > before })
+    expect(sim.deaths).toBe(before + 1)
+    expect([Math.round(sim.player.x / TILE), sim.lampGhosts], 'respawn at the flag, lamps home').toEqual([161, ['home', 'home']])
+    expect(sim.echoRoom, 'still step 5').toBe(7)
+    const after = sim.deaths
+    play(sim, [() => key(0)], { cap: 60, stop: (s) => s.player.grounded })
+    const frames = play(sim, room7Plan(), { cap: 3000, stop: (s) => s.goalReached || s.deaths > after })
+    expect([sim.goalReached, sim.deaths], `cleared in ${frames} f`).toEqual([true, after])
   })
 })
 

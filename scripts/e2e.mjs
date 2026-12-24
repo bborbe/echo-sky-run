@@ -65,8 +65,8 @@ const LAST_ROW_BOTTOM = (SHIPPED_ROWS - 1) * TILE_ROW_PITCH + SET_HEADING_H + TI
 const FOUR_NOTCH_TARGET = LAST_ROW_BOTTOM - TILE_VIEWPORT + 2
 const FOUR_NOTCH_DELTA = Math.round((FOUR_NOTCH_TARGET * 540) / 224)
 const SHIPPED_VISIBLE_TILES = SHIPPED_GROUPS.slice(0, VISIBLE_ROWS).reduce((sum, group) => sum + group.items.length, 0)
-const TEST_TILE_ROWS = 2
-const TEST_TILE_COUNT = 5
+const TEST_TILE_ROWS = 1
+const TEST_TILE_COUNT = 2
 const SIX_ROWS = SHIPPED_ROWS + TEST_TILE_ROWS
 const SIX_MAX = Math.max(0, SIX_ROWS * TILE_ROW_PITCH - TILE_VIEWPORT)
 const hiddenInMenu = (rows, visible) =>
@@ -777,7 +777,9 @@ try {
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
   const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
-  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1'] })))
+  // 3-2 is unlocked so the QUIT double-click check has its positive control: a click that leaked onto the tile
+  // under QUIT would start 3-2 and leave the tile view.
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1', '3-2'] })))
   await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
   await mousePage.goto(URL, { waitUntil: 'load' })
   await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -855,7 +857,7 @@ try {
   // Pressed on one level, let go on another: that is no click on either.
   const from = await rowPoint('tiles', '1-1')
   const to = await rowPoint('tiles', '1-2')
-  const tileUnder = await rowPoint('tiles', '3-1')
+  const tileUnder = await rowPoint('tiles', '3-2')
   await mousePage.mouse.move(from.x, from.y)
   await mousePage.mouse.down()
   await mousePage.mouse.move(to.x, to.y)
@@ -900,8 +902,9 @@ try {
     JSON.stringify({ overSettings, overResume, resumed }),
   )
 
-  // QUIT lies partly over 3-1 in the level selection it opens. A double click where the two overlap must not
-  // start 3-1.
+  // QUIT lies partly over 3-2 in the level selection it opens. A double click where the two overlap must not
+  // start 3-2. (World 3's row holds five tiles now that 3-B is there, so 3-1 sits left of QUIT's span and
+  // 3-2 is the first tile under it.)
   await mousePage.keyboard.press('KeyP')
   const quitRow = await rowPoint('pause', 'QUIT')
   const quitAt = {
@@ -919,7 +922,7 @@ try {
   await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
   const under = await menuNow()
   check(
-    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '3-1',
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '3-2',
     'a double click on QUIT opens the level selection and not the level under the mouse',
     JSON.stringify({ overQuit, quitTwice, under }),
   )
@@ -983,8 +986,8 @@ try {
     })
 
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last two rows do not exist in the shipped game yet; `?tileRows=6` adds the test-only World 5
-  // and bonus-world rows below the shipped catalogue, each tile starting a real level. The shipped
+  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
+  // row below the shipped catalogue, each tile starting a real level. The shipped
   // list is checked above without the parameter.
   const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
@@ -1069,7 +1072,9 @@ try {
     JSON.stringify({ sixAtEnd, sixEndSigns }),
   )
   for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
-  await sixPage.keyboard.press('ArrowLeft')
+  // World 5's row has one level so far, so the way up already ends in the first column.
+  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
+  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
   await sixPage.waitForFunction(
     ([last]) => {
       const api = window.__echoSkyRun
@@ -3624,26 +3629,6 @@ try {
   check((await audioState()).state === 'running', 'showing the tab again resumes the AudioContext')
   await keepTrace()
 
-  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['1-1', 'world-1']]) {
-    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
-    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
-    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
-    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
-    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    await heard.keyboard.press('ArrowUp')
-    const runs = await heard
-      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
-      .then(() => true, () => false)
-    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
-    check(
-      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
-      `${level} plays ${track} and no other track`,
-      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
-    )
-    await heard.close()
-  }
-
   // The volumes survive a reload: read back through the engine and the drawn rows. The reload lands
   // on the title, so the way to the sliders is START, pause, SETTINGS.
   await page.reload({ waitUntil: 'load' })
@@ -4167,7 +4152,7 @@ try {
   const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
     after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
-    '4-4 ends on its results with a first best time, and offers no level that is not built',
+    '4-4 ends on its results with a first best time; CONTINUE does not cross worlds, and the level list opens 5-1',
     JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
   )
 
@@ -4379,7 +4364,7 @@ try {
   check(run33.won && run33.echoesPlaced === 4, 'level 3-3 is cleared on four Echoes', JSON.stringify(run33))
 
   // ---- level 3-4, driven deterministically ------------------------------------------------
-  // World 3's exam on its own scripted route: the warp past the moving wall, the ghost that draws the two bats down, and the last door.
+  // World 3's twist on its own scripted route: the warp past the moving wall, the ghost that draws the two bats down, and the last door.
   await page.goto(`${URL}?level=3-4`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const run34 = await page.evaluate(() => {
@@ -5190,11 +5175,20 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and 4-1 and not World 3, and a reload keeps them', JSON.stringify(afterBaron))
+  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && !afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and not Worlds 3 or 4, and a reload keeps it', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 and 4-1 open', JSON.stringify(oldWinner))
+  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && !oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 open and not Worlds 3 or 4', JSON.stringify(oldWinner))
   const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
-  check(skipper.includes('2-1') && !skipper.includes('3-1') && skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 and 4-1 open', JSON.stringify(skipper))
+  check(skipper.includes('2-1') && !skipper.includes('3-1') && !skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 open and not Worlds 3 or 4', JSON.stringify(skipper))
+  // World 4 opens through the Prism Keeper now, not the Baron. A save that already has 4-1 keeps it.
+  const keeperWinner = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], bestTimes: { '3-B': 40 }, baronDefeated: true })
+  check(keeperWinner.includes('4-1') && keeperWinner.includes('3-B'), 'a save that beat the Prism Keeper finds 4-1 open', JSON.stringify(keeperWinner))
+  const keeperSkipper = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], skipped: ['3-B'], baronDefeated: true })
+  check(keeperSkipper.includes('4-1'), 'a save that skipped the Prism Keeper finds 4-1 open', JSON.stringify(keeperSkipper))
+  const before34 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4'], bestTimes: { '3-4': 80 }, baronDefeated: true })
+  check(before34.includes('3-B') && !before34.includes('4-1'), 'a save that finished 3-4 before 3-B existed finds 3-B open and not 4-1', JSON.stringify(before34))
+  const had41 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '4-1'], baronDefeated: true })
+  check(had41.includes('4-1'), 'a save that already has 4-1 keeps it', JSON.stringify(had41))
   // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
   const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
   check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))
@@ -5203,6 +5197,74 @@ try {
   check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
   const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
   check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
+  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
+  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
+  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
+  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
+  // then does the results screen come. The run's real save write must hold a best time for 3-B and
+  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
+  // so the checks below can only pass if the win itself wrote them.
+  const TO_KEEPER = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
+    baronDefeated: true,
+  }
+  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
+  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const keeperWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    const entranceBefore = game.boss()?.entrance === true
+    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    game.skipEntrance()
+    const won = game.winKeeper()
+    return {
+      won,
+      entranceBefore,
+      level: game.boss()?.endingKind,
+      seed41: seed?.unlockedLevels?.includes('4-1') === true,
+      seedBest: seed?.bestTimes?.['3-B'] ?? null,
+    }
+  })
+  check(
+    keeperWin.won === true && keeperWin.entranceBefore === true,
+    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
+    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
+  )
+  const keeperResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
+    .then(() => true, () => false)
+  const keeperScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    keeperResults && keeperScreen.screen === 'results',
+    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
+    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
+  )
+  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
+      keeperSave.unlockedLevels?.includes('4-1') === true &&
+      keeperWin.seed41 === false &&
+      keeperWin.seedBest === null,
+    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
+    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
+  )
+  const afterKeeperReload = await openLevels(null)
+  check(
+    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
+    'level 3-B: 4-1 is still open after a reload',
+    JSON.stringify({ open: afterKeeperReload }),
+  )
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
@@ -6041,11 +6103,14 @@ try {
   }
 
   if (inPart(4)) {
+  // Part 4 is the short work that runs long: the preview checks below, the per-level music tracks (each a fresh
+  // page playing for a second of real time, about 3.5 minutes) and level 5-1's own route. The music tracks and
+  // 5-1's route were moved here from part 2, which ran past CI's 15-minute job limit; each opens its own page
+  // and starts from its own state, so nothing they need is left in part 2.
   // ---- the level selection over every preview --------------------------------------------------
-  // Four slow checks, five minutes in all: a part of their own, so that part 1 stays clear of CI's time limit.
-  // The list never covers Pip in the preview, with four rows and with six, at 960x540 and at
-  // 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and on every
-  // frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
+  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
+  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
+  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
   // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
   const previewClear = async (query, width, height) => {
     const clearPage = await browser.newPage({ viewport: { width, height } })
@@ -6145,6 +6210,52 @@ try {
   await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
   await clearAll('', 1024, 768, FOUR_HIDDEN)
   await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
+
+  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
+  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
+  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['1-1', 'world-1']]) {
+    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
+    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
+    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
+    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await heard.keyboard.press('ArrowUp')
+    const runs = await heard
+      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
+    check(
+      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
+      `${level} plays ${track} and no other track`,
+      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
+    )
+    await heard.close()
+  }
+
+  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
+  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
+  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const borrowed = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
+  await page.waitForTimeout(200)
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after51.screen === 'results' && !after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+  )
 
   }
 

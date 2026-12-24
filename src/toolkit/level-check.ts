@@ -54,6 +54,7 @@ import {
   QUESTION,
   RELIC_COIN,
   RIGGING,
+  ROYAL_BEETLE,
   SAW_BLADE,
   SECRET_SWITCH,
   SIGN,
@@ -148,6 +149,8 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   MOVING_WALL,
   PISTON_PHASE_1,
   PISTON_PHASE_3,
+  // World 5's Royal Beetle.
+  ROYAL_BEETLE,
 ])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */

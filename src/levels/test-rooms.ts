@@ -54,6 +54,7 @@
  * `test-4-2` is level 4-2's layout, plain: streams that carry an Echo to a switch, three eels, and a fan over a pit.
  * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
  * chase on a fast one.
+ * `test-keeper` is level 3-B's room, the Prism Keeper's three rounds: the wall, the cage, the clock.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
  * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
@@ -74,6 +75,7 @@
  * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { ThrowStrip } from '../game/pendulum.ts'
 import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
@@ -93,6 +95,10 @@ interface TestRoomMeta extends RuleMeta {
   readonly glassCases?: readonly GlassCase[]
   /** Plain-look pictures beyond the tiles (`src/render/room-pictures.ts`): floor rings, slime marks, plate wires. Drawing only. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
+  readonly openings?: readonly TileRegion[]
+  /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
+  readonly throwStrips?: readonly ThrowStrip[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

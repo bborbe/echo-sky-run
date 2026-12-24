@@ -409,8 +409,10 @@ export function jumpsThisFrame(s: PlayerState, input: PlayerInput): boolean {
  *
  * `solids` are boxes that block from every side — the level's closed Echo doors.
  *
- * `thrownRising` is World 5's pendulum throw: while he is rising from a blow the keys do nothing — he
- * keeps the speed the blow gave him, and only the jump key's hold picks the gravity, as in any jump.
+ * `thrownRising` is World 5's pendulum throw: while he is rising from a blow left and right steer or
+ * brake at once, with neither pressed he coasts on the arc the blow gave him (no friction), a jump
+ * press does nothing, and the rise always uses the held-jump gravity — the blow's full height does
+ * not depend on holding Jump.
  */
 export function stepPlayer(
   s: PlayerState,
@@ -448,7 +450,12 @@ export function stepPlayer(
   const friction = s.onPlatform ? PLATFORM_FRICTION : FRICTION
 
   if (thrownRising) {
-    // Rising from a pendulum's throw he keeps the speed the blow gave him: no key, no friction.
+    // Rising from a pendulum's throw: left and right steer or brake at once; with neither pressed he
+    // coasts on the arc the blow gave him — no friction, so a neutral launch keeps its designed flight.
+    if (dir !== 0) {
+      s.vx += dir * ACCEL
+      if (Math.abs(s.vx) > maxSpeed) s.vx = Math.sign(s.vx) * maxSpeed
+    }
   } else if (dir !== 0) {
     s.vx += dir * ACCEL
     if (Math.abs(s.vx) > maxSpeed) s.vx = Math.sign(s.vx) * maxSpeed
@@ -471,8 +478,9 @@ export function stepPlayer(
     s.jumpBuffer = 0
   }
 
-  // --- gravity: holding jump while rising halves it, which is the whole variable jump
-  const gravity = s.vy < 0 && input.jump ? GRAVITY_HELD : GRAVITY_FALL
+  // --- gravity: holding jump while rising halves it, which is the whole variable jump; a pendulum's
+  // throw always rises on the held gravity, so its full height comes without any key held.
+  const gravity = s.vy < 0 && (input.jump || thrownRising) ? GRAVITY_HELD : GRAVITY_FALL
   s.vy = Math.min(s.vy + gravity, MAX_FALL, fallCap)
 
   // --- move, resolving each axis against the tile grid

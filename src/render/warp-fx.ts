@@ -70,7 +70,10 @@ export class WarpFx {
    * level's kit names them). Empty on every other room: no trip records a well and no cue plays.
    */
   wakeGateCols: readonly number[] = []
-  /** Frames the hint has been up, 0 while it is not. It never comes back after a trip. */
+  /**
+   * Frames the hint has been up, 0 while it is not. It shows from the first rope to the first trip
+   * back. In the Prism Keeper's cage it shows whenever a hold begun now warps Pip out, and only then.
+   */
   hintF = 0
   private fired = false
   private deaths = 0
@@ -101,12 +104,21 @@ export class WarpFx {
     return this.rope.on && this.rope.life <= ECHO_BLINK_F
   }
 
-  /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
-  step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
-    const { rope, trip } = this
+  /**
+   * One frame of the trip back. `step` counts it; a boss's end scene, which holds the sim, counts it too, or a
+   * warp that lands the winning hit would leave Pip drawn in mid-flight for good.
+   */
+  ageTrip(): void {
+    const { trip } = this
     // The trip lives its base length unless this warp carries the climbing-light cue.
     const cue = trip.well >= 0 ? WAKE_END_F : 0
     if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F, cue)) trip.age = -1
+  }
+
+  /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
+  step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
+    const { rope, trip } = this
+    this.ageTrip()
 
     if (sim.deaths !== this.deaths) {
       this.deaths = sim.deaths
@@ -141,6 +153,6 @@ export class WarpFx {
     const held = input.echoHeldF ?? 0
     if (rope.on && held > 0 && !sim.warpFired && !sim.placingHold) this.tension = Math.min(1, held / WARP_HOLD_F)
     else this.tension = rope.on ? Math.max(0, this.tension - SLACKEN) : 0
-    this.hintF = rope.on && this.trips === 0 ? this.hintF + 1 : 0
+    this.hintF = rope.on && (sim.boss?.cageHint?.() ?? this.trips === 0) ? this.hintF + 1 : 0
   }
 }

@@ -16,8 +16,12 @@
 
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 
-/** What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour. */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts'
+/**
+ * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
+ * `drifts` is the stream's sign (5-4 step 4); `throws` is the pendulum's two panels (5-3 step 3): the bob
+ * throws Pip up, then he stands on the Echo beside the ledge.
+ */
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws'
 
 /** A box of tiles: its top-left cell and its size in tiles. */
 export interface EchoTileBox {
@@ -35,7 +39,7 @@ export interface EchoLamp {
 
 /** One room's Echo rule. */
 export interface EchoRoomRule {
-  /** Echoes the room allows, or null for a room without a limit. */
+  /** Echoes the room allows, null for a room without a limit, or 0 for a room that gives no Echo at all and never restarts. */
   readonly echoes: number | null
   /** The picture on the room's sign for what the Echo does here. */
   readonly picture: EchoPicture
@@ -150,10 +154,19 @@ export function roomLamps(rooms: readonly EchoRoomRule[] | undefined, index: num
   const room = rooms?.[index]
   if (room === undefined) return NO_LAMPS
   if (room.lamps !== undefined) return room.lamps
-  return room.lamp !== undefined ? [room.lamp] : NO_LAMPS
+  if (room.lamp === undefined) return NO_LAMPS
+  // A single-lamp room hands out the same one-element list every time: the per-step path reads this
+  // for the current room, and a fresh array each call would allocate on every fixed step.
+  let cached = SINGLE_LAMP.get(room)
+  if (cached === undefined) {
+    cached = [room.lamp]
+    SINGLE_LAMP.set(room, cached)
+  }
+  return cached
 }
 
 const NO_LAMPS: readonly EchoLamp[] = []
+const SINGLE_LAMP = new WeakMap<EchoRoomRule, readonly EchoLamp[]>()
 
 /** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
 export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {

@@ -3,7 +3,7 @@
 
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
@@ -190,30 +190,67 @@ export const waitDocked = (i: number, x: number): Move => {
   }
 }
 
+/** The dock's edge before step 2's pit: Pip stands here to wait for container A. */
+const DOCK_EDGE = (C.dockLast + 1) * TILE - 16
+/** Where container A stands at its far end: there the two containers meet, one tile apart. */
+export const A_FAR = (C.containerA.col + 6) * TILE
+/** Where container B stands at its far end: the same meeting. */
+export const B_FAR = (C.containerB.col - 6) * TILE
+/** Where container B stands at home, next to the far bank. */
+export const B_HOME = C.containerB.col * TILE
+
 /**
- * Step 2's clean way: through the lamp at col 86, so that the ghost comes along; wait for container A, ride it to
- * its far end, hop to B, ride B home, hop to the dock, jump the raised tunnel floor and stomp the still folded
- * beetle; under the plate leave the ghost and run through the gate, up the stair to the flag. `highAtoB` takes the
- * Relic Coin between the containers with a full jump; `noGhost` jumps over the lamp and stands before the gate.
+ * The crossing on the crates (room 2, no lamp and no ghost): run to the dock's edge, wait for container A to be home,
+ * board it, ride it to the meeting, walk to the middle of the crate, jump over to B, ride B home, hop onto the far
+ * bank and walk to the flag. `highAtoB` takes the Relic Coin between the containers with a full jump.
  */
-export function room2Plan(o: { highAtoB?: boolean; echoAt?: number; noGhost?: boolean } = {}): Move[] {
+/** Walk on cargo `i` to `offset` px from its left edge (its middle at 40 px) and stand there. */
+export const rideToCargoMiddle = (i: number, offset = 40): Move => (s) => {
+  const want = cargoX(s, i) + offset - PLAYER_W / 2
+  const p = s.player
+  if (Math.abs(p.x - want) < 2 && Math.abs(p.vx) < 0.1) return null
+  const stop = p.x + (Math.sign(p.vx) * (p.vx * p.vx)) / (2 * 0.0625)
+  return Math.abs(stop - want) < 2 ? key(0) : key(stop < want ? 1 : -1)
+}
+
+export function crossingPlan(o: { highAtoB?: boolean } = {}): Move[] {
   return [
-    // Through the lamp at col 86: the ghost comes along. Without it he jumps over.
-    ...(o.noGhost === true ? [runTo(1344, 1, false), jump(1, { hold: 8 })] : []),
-    settle(1440),
-    waitDocked(0, C.containerA.col * TILE),
+    settle(DOCK_EDGE),
+    waitCargo(0, (x) => x <= C.containerA.col * TILE + 0.01),
     jump(1, { sprint: true, hold: 12 }),
-    rideCargoUntil(0, (x) => x >= (C.containerA.col + 6) * TILE - 0.01),
-    runTo(o.highAtoB === true ? 1615 : 1634, 1, false),
-    o.highAtoB === true ? jump(1, { sprint: true, hold: 6 }) : jump(1, { sprint: true, hold: 2 }),
-    rideCargoUntil(1, (x) => x >= C.containerB.col * TILE - 0.01),
-    runTo(1828, 1, false),
-    jump(1, { hold: 6 }),
-    runTo(1890, 1, false),
+    rideToCargoMiddle(0, 48),
+    rideCargoUntil(0, (x) => x >= A_FAR - 0.01),
+    // At the meeting A covers cols 99..103: he jumps from the middle of the crate the moment the two stand still.
+    o.highAtoB === true ? jump(1, { sprint: true, hold: 6 }) : jump(1, { hold: 6 }),
+    rideCargoUntil(1, (x) => x >= B_FAR - 0.01),
+    rideCargoUntil(1, (x) => x >= B_HOME - 0.01),
+    // Off B's right end (cols 111..115): a short hop over the one-tile gap onto the far bank, then the walk to its flag.
+    runTo(B_HOME + 5 * TILE - 30, 1, false),
+    jump(1, { hold: 2 }),
+    runTo(C.checkpoint2a.col * TILE - 12, 1, false),
+  ]
+}
+
+/**
+ * The far bank (room 3, the lamp on it): touch the lamp at col 121 so the ghost comes along, walk to the beetle's
+ * step, hop onto the raised tunnel floor and stomp the still folded beetle; under the plate leave the ghost and run
+ * through the gate, up the stair to the flag. `noGhost` jumps over the lamp and stands before the gate.
+ */
+export function farBankPlan(o: { echoAt?: number; noGhost?: boolean } = {}): Move[] {
+  return [
+    ...(o.noGhost === true
+      ? [jump(1, { hold: 8 })]
+      : [runTo(C.lamp2.col * TILE + 12, 1, false)]),
+    runTo((C.tunnelFirst - 2) * TILE, 1, false),
     ontoBeetle(),
     ...(o.noGhost === true ? [] : room2Gate({ echoAt: o.echoAt })),
     climbStairs,
   ]
+}
+
+/** Step 2's clean way: the crossing, then the far bank. */
+export function room2Plan(o: { highAtoB?: boolean; echoAt?: number; noGhost?: boolean } = {}): Move[] {
+  return [...crossingPlan({ highAtoB: o.highAtoB }), ...farBankPlan(o)]
 }
 
 /** Down from the ghost in the niche to the chamber's floor: off its left end, for the lintel is on the right. */
@@ -231,23 +268,18 @@ export const room2Gate = (o: { echoAt?: number; atX?: number } = {}): Move[] => 
   runTo((C.gate2.col + 1) * TILE, 1, true),
 ]
 
-/** From anywhere right of the pit back to the lamp: through the tunnel, over both containers, onto the first dock. */
+/**
+ * From anywhere right of the far-bank lamp back to it: through the beetle's tunnel (jumping the raised step and
+ * the folded beetle) and left onto the bank, where the lamp stands at col 121. The ghost is gone, so the lamp
+ * burns again and the beetle folds: a wasted ghost costs a few steps, never the crossing.
+ */
 export const room2Back = (): Move[] => [
   (s) => {
     const p = s.player
-    if (p.x <= C.dock2First * TILE + 24) return null
+    if (p.x <= C.lamp2.col * TILE + 12) return null
     const step = p.grounded && Math.abs(p.vx) < 0.1 && p.x > C.tunnelFirst * TILE
     return key(-1, step || p.vy < 0, step)
   },
-  settle(C.dock2First * TILE + 4),
-  waitDocked(1, C.containerB.col * TILE),
-  jump(-1, { sprint: true, hold: 12 }),
-  rideCargoUntil(1, (x) => x <= (C.containerB.col - 6) * TILE),
-  runTo((C.containerB.col - 6) * TILE + 2, -1, false),
-  jump(-1, { sprint: true, hold: 2 }),
-  rideCargoUntil(0, (x) => x <= C.containerA.col * TILE),
-  runTo(C.containerA.col * TILE, -1, false),
-  jump(-1, { hold: 6 }),
   runTo(C.lamp2.col * TILE + 8, -1, false),
 ]
 
@@ -295,8 +327,8 @@ export function clearRoom2(o: { grown?: boolean; highAtoB?: boolean } = {}): Roo
     p.vx = sim.player.vx
     sim.player = p
   }
-  const frames = play(sim, room2Plan(o), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
-  return { ok: sim.echoRoom >= 3, deaths: sim.deaths, frames, lamp: sim.lampGhost, coins: sim.relicCoins.coins.map((c) => c.collected) }
+  const frames = play(sim, room2Plan(o), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
+  return { ok: sim.echoRoom >= 4, deaths: sim.deaths, frames, lamp: sim.lampGhost, coins: sim.relicCoins.coins.map((c) => c.collected) }
 }
 
 /**
@@ -381,41 +413,44 @@ function entered(way: (grown: boolean) => SimState): (grown: boolean) => SimStat
   }
 }
 
-/** Enter room 4 (step 3) through rooms 0, 1b, 2 and 2b. */
+/** Enter room 5 (step 3) through rooms 0, 1b, the crossing, the far bank and 2b. */
 export const toRoom3 = entered((grown) => {
   const sim = createSim(map, NO_ASSISTS, rules)
   play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
   forceTier(sim, grown)
-  play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
   forceTier(sim, grown)
-  play(sim, room2bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
+  play(sim, room2bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
   if (grown) {
     forceTier(sim, true)
   } else {
-    // The midpoint flag of the joined map is 2b's exit flag at (166,16), so a small Pip must step
-    // off its tile before he can stay small here.
+    // The midpoint flag of the joined map is 2b's start flag at (143,16): a small Pip is grown from
+    // there, so he steps off its tile and is set small again by hand.
     play(sim, [runTo(C.exitLedgeLast * TILE + 4, 1, false)], { cap: 60 })
     forceTier(sim, false)
   }
   return sim
 })
 
-/** Enter room 3 (step 2b) through rooms 0, 1b and 2. */
+/** Enter room 4 (step 2b) through rooms 0, 1b, the crossing and the far bank. */
 export const toRoom2b = entered((grown) => {
   const sim = createSim(map, NO_ASSISTS, rules)
   play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
   forceTier(sim, grown)
-  play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
   forceTier(sim, grown)
   return sim
 })
 export const chasers = (sim: SimState) => sim.enemies.enemies.filter((e) => e.kind === 'royal-chaser')
 /** Step 4's Chaser, awake in the ride and in the throw. */
-export const chaser4 = (sim: SimState) => chasers(sim).find((e) => e.chaserRoom === 5)!
+export const chaser4 = (sim: SimState) => chasers(sim).find((e) => e.chaserRoom === 6)!
 
-/** Enter room `room` through the real step: 0 spawn, 1 after step 1, 2 after 1b, 3 after 2, 4 after 2b, 5 after step 3, 6 on the island. */
+/**
+ * Enter room `room` through the real step: 0 spawn, 1 after step 1, 2 after 1b (the crossing), 3 on the far
+ * bank, 4 after step 2 (2b), 5 after 2b (step 3), 6 after step 3 (the ride), 7 on the island (the throw).
+ */
 export function enterRoom(room: number, grown: boolean): SimState {
   return (entries[room] ??= entered((g) => playTo(room, g)))(grown)
 }
@@ -426,14 +461,16 @@ function playTo(room: number, grown: boolean): SimState {
   if (room >= 1) play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   if (room >= 2) play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
   if (room >= 2) forceTier(sim, grown)
-  if (room >= 3) play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+  if (room >= 3) play(sim, crossingPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
   if (room >= 3) forceTier(sim, grown)
-  if (room >= 4) play(sim, room2bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
+  if (room >= 4) play(sim, farBankPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
   if (room >= 4) forceTier(sim, grown)
-  if (room >= 5) play(sim, room3Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
+  if (room >= 5) play(sim, room2bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
   if (room >= 5) forceTier(sim, grown)
-  if (room >= 6) play(sim, room4Plan(), { cap: 3000, stop: (s) => onIsland(s) || s.deaths > 0 })
+  if (room >= 6) play(sim, room3Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 6 || s.deaths > 0 })
   if (room >= 6) forceTier(sim, grown)
+  if (room >= 7) play(sim, room4Plan(), { cap: 3000, stop: (s) => onIsland(s) || s.deaths > 0 })
+  if (room >= 7) forceTier(sim, grown)
   return sim
 }
 
@@ -454,7 +491,7 @@ export function room4Plan(o: { echoAt?: number; slow?: boolean } = {}): Move[] {
 
 /** Pip stands on the island and its flag is his: the ride is over and the throw begins. */
 export const onIsland = (s: SimState): boolean =>
-  s.echoRoom >= 6 && s.player.grounded && s.player.y + s.player.h === C.islandTopRow * TILE
+  s.echoRoom >= 7 && s.player.grounded && s.player.y + s.player.h === C.islandTopRow * TILE
 
 /** Hold left and the run key off an edge, then steer back right under it until he lands. */
 export const dropOffLeft = (): Move => {

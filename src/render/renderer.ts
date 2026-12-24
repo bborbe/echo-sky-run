@@ -388,6 +388,8 @@ export class Renderer {
         dt,
         state.keepY,
         state.keepRight,
+        state.keepTop,
+        state.keepRightMargin,
       )
     }
     const shake = juice.shakeOffset()

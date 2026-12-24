@@ -6,14 +6,15 @@ import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-closing-time.level.ts'
+import { LEVEL_ROWS as ROOM_5_3_ROWS } from '../levels/test/test-5-3.level.ts'
 import { NO_INPUT } from '../physics/player.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { drawDoorWires, WIRE_DIM_ALPHA } from './door-wire.ts'
 
 interface Dab { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ink: string; readonly alpha: number }
 
-function record(sim: SimState, doors: readonly TimedDoor[] = sim.timedDoors): Dab[] {
+function record(sim: SimState, doors: readonly TimedDoor[] = sim.timedDoors, map?: TileMap): Dab[] {
   const dabs: Dab[] = []
   const ctx = {
     fillStyle: '',
@@ -22,7 +23,7 @@ function record(sim: SimState, doors: readonly TimedDoor[] = sim.timedDoors): Da
       dabs.push({ x, y, w, h, ink: this.fillStyle, alpha: this.globalAlpha })
     },
   }
-  drawDoorWires(ctx as unknown as CanvasRenderingContext2D, doors, sim.switches, sim.frames, INK)
+  drawDoorWires(ctx as unknown as CanvasRenderingContext2D, doors, sim.switches, sim.frames, INK, undefined, map)
   return dabs
 }
 
@@ -66,10 +67,30 @@ describe("a switch door's wire", () => {
     expect(shut[2].ink).toBe(INK.brass)
   })
 
-  it('draws its wires on 3-2 and 3-4, the shipped levels with switch doors, and nothing on any level without one, nor for a cycling door', () => {
+  it('goes down through the hole to the plate in test-5-3, not across the gap', () => {
+    const sim = createSim(parseLevel(ROOM_5_3_ROWS), NO_ASSISTS, simRulesFor('test-5-3'))
+    const dabs = record(sim, sim.timedDoors, sim.map)
+    const door = sim.timedDoors[0]
+    const plate = sim.switches.switches[0]
+    // From the door's foot, down through the hole in the deck (cols 35..36) and along the hall floor to the plate.
+    expect(covers(dabs, door.x + door.w / 2, door.y + door.h - 6), 'door foot').toBe(true)
+    expect(covers(dabs, 588, 800), 'through the hole').toBe(true)
+    expect(covers(dabs, 550, 858), 'along the hall floor').toBe(true)
+    expect(covers(dabs, plate.x + plate.w / 2, plate.y + plate.h / 2), 'plate').toBe(true)
+    // The straight run's old places: over the hole's far side and down the wall into the hall.
+    expect(covers(dabs, 566, 762), 'over the hole').toBe(false)
+    expect(covers(dabs, 520, 820), 'through the deck').toBe(false)
+  })
+
+  it('keeps the straight L when the floor under it has no gap', () => {
+    const sim = room()
+    expect(record(sim, sim.timedDoors, sim.map)).toEqual(record(sim))
+  })
+
+  it('draws its wires on 3-2, 3-4 and 5-1, the shipped levels with switch doors, and nothing on any level without one, nor for a cycling door', () => {
     for (const level of LEVEL_CATALOGUE) {
       const sim = createSim(parseLevel(level.rows), NO_ASSISTS, simRulesFor(level.id))
-      if (level.id === '3-2' || level.id === '3-4') {
+      if (level.id === '3-2' || level.id === '3-4' || level.id === '5-1') {
         expect(record(sim).length, level.id).toBeGreaterThan(0)
         continue
       }

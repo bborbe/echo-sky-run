@@ -27,7 +27,17 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
     expect(rules.warp).toBe(true)
     expect(rules.echoRooms).toHaveLength(8)
     expect(rules.updrafts).toEqual(LEVEL_META.updrafts)
+    expect(rules.smoothPendulums).toEqual([{ col: 56, row: 38 }])
     expect(rules.wells).toEqual(LEVEL_META.wells)
+    // The two throw pictures: step 3's strip cols 54-57 with its lip at col 65 and lights at rows 40, 43, 46;
+    // 4b's strip cols 139-141 with its lip at col 145 and lights at rows 37, 40, 43.
+    expect(LEVEL_META.throwStrips).toEqual([
+      { pivot: { col: 56, row: 38 }, firstCol: 54, lastCol: 57, floorRow: 48, lip: { col: 65, row: 37 }, lights: { col: 65, rows: [40, 43, 46] } },
+      { pivot: { col: 140, row: 34 }, firstCol: 139, lastCol: 141, floorRow: 44, lip: { col: 145, row: 34 }, lights: { col: 145, rows: [37, 40, 43] } },
+    ])
+    expect(LEVEL_META.echoRooms[2]!.picture).toBe('throws')
+    expect(LEVEL_META.echoRooms[6]!.picture).toBe('throws')
+    expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
     expect(LEVEL_META.echoRooms[7]!.lamps).toEqual([C.lamp5a, C.lamp5b])
     for (const r of LEVEL_META.echoRooms) {
@@ -158,6 +168,15 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
         if (isSolid(tileAt(map, far, r)) && (r + 1) * TILE > cam.y) seen = true
       }
       expect(seen, `width ${width}, landing row ${landRow} or its edge at col ${far} in view`).toBe(true)
+    }
+    // Step 5: the bob's release point over the wind is in view already before the lip (col 172), at both widths.
+    for (const width of [398, 358]) {
+      const x = 172 * TILE
+      const cam = new Camera()
+      cam.setViewWidth(width)
+      for (let f = 0; f < 120; f++) cam.update(x, 34 * TILE - 14, 14, map.cols * TILE, map.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x))
+      expect(cam.x + width, `width ${width}, col 172: release point col 190 in view`).toBeGreaterThanOrEqual(190 * TILE + 8)
+      expect(x - cam.x, `width ${width}, Pip at col 172`).toBeGreaterThanOrEqual(32)
     }
   })
 })

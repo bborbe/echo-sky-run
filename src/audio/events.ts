@@ -193,6 +193,21 @@ export class SoundWatcher {
   private fistsRound = 0
   private fistsSteps = 0
   private fistsClaps = 0
+  /** The Prism Keeper's knocks on his wall before the step, and round 2's events counted once each. */
+  private keeperKnocks = 0
+  private keeperRings = 0
+  private keeperCages = 0
+  private keeperHammers = 0
+  private keeperStucks = 0
+  private keeperBursts = 0
+  private keeperScratches = 0
+  private keeperRounds = 0
+  private keeperDialRings = 0
+  private keeperClockAnnounces = 0
+  private keeperWallStops = 0
+  private keeperShutterCloses = 0
+  /** Round 3's open shutter: frames it stays open before the step. */
+  private keeperShutterLeft = 0
   private spikedBeetles = 0
   private bumped = false
 
@@ -254,6 +269,19 @@ export class SoundWatcher {
       this.fistsRound = boss.phase
       this.fistsSteps = boss.steps ?? 0
       this.fistsClaps = boss.claps ?? 0
+      this.keeperKnocks = boss.knocks ?? 0
+      this.keeperRings = boss.rings ?? 0
+      this.keeperCages = boss.cages ?? 0
+      this.keeperHammers = boss.hammers ?? 0
+      this.keeperStucks = boss.stucks ?? 0
+      this.keeperBursts = boss.bursts ?? 0
+      this.keeperScratches = boss.scratches ?? 0
+      this.keeperRounds = boss.rounds ?? 0
+      this.keeperDialRings = boss.dialRings ?? 0
+      this.keeperClockAnnounces = boss.clockAnnounces ?? 0
+      this.keeperWallStops = boss.wallStops ?? 0
+      this.keeperShutterCloses = boss.shutterCloses ?? 0
+      this.keeperShutterLeft = boss.keeperClock?.left ?? 0
     }
   }
 
@@ -530,6 +558,42 @@ export class SoundWatcher {
         if (boss.cue !== undefined) {
           if (boss.cue !== null) out.push(boss.cue)
         } else this.fistsStages(sim, boss, out)
+      }
+      // The Prism Keeper's knock on his wall: the first push's free warning, in the Baron's own wall boom.
+      if (boss.knocks !== undefined && boss.knocks > this.keeperKnocks) out.push('fists-wall')
+      // Round 2's cage, in the sounds the game already has, each once per event it follows: the ring
+      // appearing is the Baron's telegraph, the walls coming up a heavy step, the hammer raised the
+      // wind-up creak, the hammer landing (stuck, or on Pip) the slam, his head scratch the squeak,
+      // and the next round the round change.
+      if (boss.rings !== undefined && boss.rings > this.keeperRings) out.push('baron-telegraph')
+      if (boss.cages !== undefined && boss.cages > this.keeperCages) out.push('fists-step')
+      if (boss.hammers !== undefined && boss.hammers > this.keeperHammers) out.push('fists-fist-up')
+      // The hammer stuck in the empty cage is good for Pip: the dome lights up with the lamp's own fifth up.
+      if (boss.stucks !== undefined && boss.stucks > this.keeperStucks) out.push('fists-lamp-on')
+      // The hammer on Pip is the bad one: the heavy slam, and the blow's own hurt follows.
+      if (boss.bursts !== undefined && boss.bursts > this.keeperBursts) out.push('fists-slam')
+      if (boss.scratches !== undefined && boss.scratches > this.keeperScratches) out.push('fists-stuck')
+      if (boss.rounds !== undefined && boss.rounds > this.keeperRounds) out.push('fists-change')
+      // Round 3's clock, in the sounds the game already has: the pull of the wall the Baron's
+      // telegraph, the wall stopping his wall boom, the dial ringing a door opening, the shutter
+      // closing the timed door's own shut.
+      if (boss.dialRings !== undefined && boss.dialRings > this.keeperDialRings) out.push('echo-door')
+      if (boss.clockAnnounces !== undefined && boss.clockAnnounces > this.keeperClockAnnounces) out.push('baron-telegraph')
+      if (boss.wallStops !== undefined && boss.wallStops > this.keeperWallStops) out.push('fists-wall')
+      if (boss.shutterCloses !== undefined && boss.shutterCloses > this.keeperShutterCloses) out.push('door-shut')
+      // The open shutter ticks once a second while it stays open: the game's own quiet clock tick, one for
+      // each whole second left (three ticks in its 240 frames; the opening itself is the dial's door).
+      const shutterLeft = boss.keeperClock?.left ?? 0
+      const shutterTotal = boss.keeperClock?.total ?? 0
+      if (
+        shutterTotal > 0 &&
+        shutterLeft > 0 &&
+        shutterLeft < this.keeperShutterLeft &&
+        shutterLeft < shutterTotal &&
+        shutterLeft % 60 === 0 &&
+        !out.includes('clock-tick')
+      ) {
+        out.push('clock-tick')
       }
     }
 

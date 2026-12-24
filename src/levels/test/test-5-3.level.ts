@@ -31,6 +31,7 @@
 
 import type { GlowWellSpec } from '../../game/glow-well.ts'
 import type { UpdraftSpec } from '../../game/forces.ts'
+import type { ThrowStrip } from '../../game/pendulum.ts'
 
 const COLS = 212
 const ROWS = 59
@@ -375,6 +376,30 @@ export const LEVEL_META = {
   id: 'test-5-3',
   name: 'THE PENDULUM',
   warp: true,
+  // 3b's window over the fence: its opening is outlined so it reads as a passage before the jump.
+  openings: [{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }],
+  // Step 3's bob is smooth: it throws Pip but lets Echoes pass through (no carry, no drop points).
+  smoothPendulums: [ROOM_5_3_COLS.pivot3],
+  // The two throw pictures: step 3's worn strip (cols 54-57), ledge lip at col 65 and three guide lights
+  // on its wall at rows 40, 43, 46; 4b's strip (cols 139-141), lip at col 145 and lights at rows 37, 40, 43.
+  throwStrips: [
+    {
+      pivot: ROOM_5_3_COLS.pivot3,
+      firstCol: ROOM_5_3_COLS.strip3First,
+      lastCol: ROOM_5_3_COLS.strip3Last,
+      floorRow: ROOM_5_3_COLS.floorRow,
+      lip: { col: ROOM_5_3_COLS.ledge3First, row: ROOM_5_3_COLS.ledge3Row },
+      lights: { col: ROOM_5_3_COLS.ledge3First, rows: [40, 43, 46] },
+    },
+    {
+      pivot: ROOM_5_3_COLS.pivot4b,
+      firstCol: ROOM_5_3_COLS.strip4bFirst,
+      lastCol: ROOM_5_3_COLS.strip4bLast,
+      floorRow: ROOM_5_3_COLS.hall4bFloorRow,
+      lip: { col: ROOM_5_3_COLS.ledge4bFirst, row: ROOM_5_3_COLS.ledge4bRow },
+      lights: { col: ROOM_5_3_COLS.ledge4bFirst, rows: [37, 40, 43] },
+    },
+  ] satisfies readonly ThrowStrip[],
   // The two updraft columns with something else in them: step 4's plank and bats, step 5's coin.
   updrafts: [
     { col: ROOM_5_3_COLS.shaftFirst, row: ROOM_5_3_COLS.shaftRowFirst, cols: 4, rows: 16 },
@@ -399,7 +424,7 @@ export const LEVEL_META = {
     },
     {
       echoes: 1,
-      picture: 'warps',
+      picture: 'throws',
       sign: ROOM_5_3_COLS.sign2,
       won: [{ col: 65, row: 0, cols: 6, rows: ROWS }],
       lamp: ROOM_5_3_COLS.lamp2,
@@ -429,7 +454,7 @@ export const LEVEL_META = {
     },
     {
       echoes: 1,
-      picture: 'warps',
+      picture: 'throws',
       sign: ROOM_5_3_COLS.sign4b,
       won: [{ col: ROOM_5_3_COLS.ledge4bFirst, row: 18, cols: 17, rows: 26 }],
       lamp: ROOM_5_3_COLS.lamp4b,
@@ -450,6 +475,6 @@ export const LEVEL_META = {
     { fromCol: ROOM_5_3_COLS.strip3First - 1, showCol: ROOM_5_3_COLS.ledge3Last + 1 },
     { fromCol: ROOM_5_3_COLS.right3bFirst, showCol: 95 },
     { fromCol: ROOM_5_3_COLS.strip4bFirst, showCol: ROOM_5_3_COLS.ledge4bFirst + 1 },
-    { fromCol: ROOM_5_3_COLS.pit5aFirst - 1, showCol: ROOM_5_3_COLS.ledge5First + 2 },
+    { fromCol: ROOM_5_3_COLS.pit5aFirst - 3, showCol: ROOM_5_3_COLS.ledge5First + 2 },
   ],
 } as const

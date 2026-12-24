@@ -9,7 +9,7 @@
 // Pure and DOM-free, a function of `sim.frames` alone, so the sim, the picture, the sound and the tests
 // read one clock.
 
-import { EPS, TILE } from '../physics/constants.ts'
+import { EPS, SMALL_H, TILE } from '../physics/constants.ts'
 import type { Box } from '../physics/collision.ts'
 
 /** Rod 128 px, half swing 50 degrees, one swing there and back in 160 f, bob 32 x 32 px. */
@@ -29,12 +29,37 @@ export const PENDULUM_HANG_GAP_PX = 4
 /** A carried ghost's left edge from the bob's left edge, on the side away from its pickup. */
 export const PENDULUM_HANG_DX = PENDULUM.box + PENDULUM_HANG_GAP_PX
 
-/** One pendulum: its pivot cell and the pivot centre in level px. */
+/** A pendulum pivot's cell: the `o` or `O` tile. */
+export interface PendulumCell {
+  readonly col: number
+  readonly row: number
+}
+
+/**
+ * The plain look's throw picture beside one pivot: the worn strip on the floor, the ledge's lip and
+ * the guide lights on its wall. Drawing only — the sim never reads it.
+ */
+export interface ThrowStrip {
+  readonly pivot: PendulumCell
+  /** The strip's first and last column on the floor. */
+  readonly firstCol: number
+  readonly lastCol: number
+  /** The floor row the strip lies on (its top surface). */
+  readonly floorRow: number
+  /** The ledge's lip tile: the near top corner of the landing. */
+  readonly lip: PendulumCell
+  /** The guide lights on the ledge's wall: its column and the rows the three lights sit on. */
+  readonly lights: { readonly col: number; readonly rows: readonly number[] }
+}
+
+/** One pendulum: its pivot cell, the pivot centre in level px, and whether its bob carries a ghost. */
 export interface Pendulum {
   readonly col: number
   readonly row: number
   readonly x: number
   readonly y: number
+  /** False for a smooth bob: it throws Pip but lets Echoes pass through (5-3 step 3). */
+  readonly carries: boolean
 }
 
 /** Round to 1/32 px, the grid the rules put the bob centre on. */
@@ -120,6 +145,60 @@ export function pendulumHangX(bobLeft: number, side: 1 | -1): number {
 /** The carried ghost's top edge: its top at the bob's centre. */
 export function pendulumHangY(bobTop: number): number {
   return bobTop + PENDULUM.box / 2
+}
+
+/** One drop point of a carrier bob: where its ghost hangs at that turning point. */
+export interface PendulumDropPoint {
+  readonly x: number
+  readonly y: number
+  /** The carried ghost's `pendulumSide` when it is set down here: -1 left end, +1 right end. */
+  readonly side: 1 | -1
+}
+
+/**
+ * The two places a carrier bob sets a ghost down: at its left turning point a ghost that hung left
+ * (picked up right of the pivot), and at its right turning point one that hung right (picked up left).
+ */
+export function pendulumDropPoints(pivot: { readonly x: number; readonly y: number }): {
+  readonly left: PendulumDropPoint
+  readonly right: PendulumDropPoint
+} {
+  const leftBob = pendulumBob(pivot, 0)
+  const rightBob = pendulumBob(pivot, PENDULUM_TURN_F)
+  return {
+    left: { x: pendulumHangX(leftBob.x, -1), y: pendulumHangY(leftBob.y), side: -1 },
+    right: { x: pendulumHangX(rightBob.x, 1), y: pendulumHangY(rightBob.y), side: 1 },
+  }
+}
+
+/**
+ * Frames from `frame` until the bob next sets a ghost down at the release turning point `releaseAt`
+ * (1..160): a ghost picked up on the release frame itself waits a whole swing, because the pickup
+ * comes after the release in the step.
+ */
+export function pendulumFramesToRelease(frame: number, releaseAt: 0 | 80): number {
+  const swing = ((frame % PENDULUM.period) + PENDULUM.period) % PENDULUM.period
+  return ((releaseAt - swing + PENDULUM.period - 1) % PENDULUM.period) + 1
+}
+
+/**
+ * True when this frame's bob can strike a standing Pip on the worn strip and launch him right toward
+ * the ledge: it moves right, its box overlaps the band a standing Pip on the strip can occupy, and it
+ * hangs low enough to touch him (the chevron on the strip lights while this holds).
+ */
+export function pendulumLaunchesRight(
+  pivot: { readonly x: number; readonly y: number },
+  frame: number,
+  firstCol: number,
+  lastCol: number,
+  floorRow: number,
+): boolean {
+  if (pendulumDirection(frame) !== 1) return false
+  const bob = pendulumBob(pivot, frame)
+  const left = firstCol * TILE
+  const right = (lastCol + 1) * TILE
+  const floor = floorRow * TILE
+  return bob.x + bob.w > left && bob.x < right && bob.y + bob.h > floor - SMALL_H && bob.y < floor
 }
 
 /** A pendulum's pivot from its cell: the centre of the tile. */

@@ -1329,9 +1329,9 @@ function stepRoyalChaser(
     return
   }
   const state = e.chaserState ?? 'home'
-  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost. In a room before his
-  // last one the lamp of the next still burns before his eyes, so there it is always Pip.
-  const ghost = lampsOut && room === lastRoom && echoes.length > 0 ? echoes[echoes.length - 1] : null
+  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost. That holds in every room
+  // he is awake in, the ride of 5-2 step 4 included: while Pip rides the ghost, he runs along below it.
+  const ghost = lampsOut && echoes.length > 0 ? echoes[echoes.length - 1] : null
   const prey: RoyalChaserPrey = ghost !== null ? 'ghost' : 'pip'
   const target: Box = ghost ?? player
   const targetCentre = target.x + target.w / 2
