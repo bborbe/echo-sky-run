@@ -11,7 +11,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
 import { OX_INK, oxKnob } from '../render/art/ox.ts'
-import { oxHaul, oxPose } from '../render/ox-draw.ts'
+import { oxHaul, oxPose, oxSlamHand } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import { SoundWatcher } from '../audio/events.ts'
 import { oxSounds } from '../audio/ox-sounds.ts'
@@ -2601,7 +2601,7 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
     }
   })
 
-  it('picture and rule agree: the heads-up marker, the shadow band and raised fist, the bright shock band, the strip outline and its bright fill', () => {
+  it('picture and rule agree: the heads-up fist, the shadow band, the bright shock band, the strip edge and its steam fill', () => {
     const draw = (state: OxState): { x: number; y: number; w: number; h: number; ink: string; alpha: number }[] => {
       const out: { x: number; y: number; w: number; h: number; ink: string; alpha: number }[] = []
       const ctx = {
@@ -2610,7 +2610,11 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
         fillRect(x: number, y: number, w: number, h: number) {
           out.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle), alpha: (this as unknown as { globalAlpha: number }).globalAlpha })
         },
+        save() {},
+        restore() {},
         beginPath() {},
+        rect() {},
+        clip() {},
         moveTo() {},
         lineTo() {},
         closePath() {},
@@ -2619,40 +2623,55 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
       drawOx(ctx, oxView(state), 192, 194)
       return out
     }
-    const SLAM_SHADE = '#0B2530'
-    const SLAM_FIST = '#F07A2A'
-    const SLAM_SHOCK = '#FFF3B8'
-    const SLAM_EDGE = '#E03A2A'
-    // Heads-up: round 1 at elapsed 270 — the small block beside him; no band, no fist.
+    const SLAM_SHADE = '#06161F'
+    const SLAM_HATCH = '#0D2B3A'
+    const SLAM_EDGE = '#FF5A2A'
+    const SLAM_SHOCK = '#FFE45C'
+    const SLAM_CORE = '#FFFFFF'
+    const STRIP_EDGE = '#FFFFFF'
+    const STEAM_SHADE = '#AFC3C8'
+    // Heads-up: round 1 at elapsed 270 — his near arm's fist raised and closing; no band, no strip.
     const up = createOxState()
     up.round = 1
-    up.elapsedF = 270
+    up.frames = 9
+    up.elapsedF = 309
     expect(oxView(up).headsUp).toBe(true)
     const upRects = draw(up)
-    expect(upRects.some((r) => r.ink === SLAM_FIST && r.x === OX_MIDDLE_X + 30 && r.y === 110 && r.w === 10 && r.h === 10)).toBe(true)
     expect(upRects.some((r) => r.ink === SLAM_SHADE && r.w === OX_SLAM_HALF_W * 2)).toBe(false)
-    // Wind-up: the shadow band over [place - 48, place + 48] x [194, 208] and the raised fist above the place.
+    expect(upRects.some((r) => r.ink === SLAM_EDGE)).toBe(false)
+    const upHand = oxSlamHand(oxView(up), 192)
+    expect(upHand.hy).toBeLessThan(OX_SLAM_TOP_Y - 20)
+    // Wind-up: the shadow band over [place - 48, place + 48] x [194, 208] with its top edge and ends.
     const w = createOxState()
     w.round = 1
+    w.frames = 320 % OX_CYCLE_F
     w.elapsedF = 320
     w.slamF = 10
     w.slamPlace = 160
     expect(oxView(w).slam).toBe('windup')
     const wRects = draw(w)
-    expect(wRects.some((r) => r.ink === SLAM_SHADE && r.alpha < 1 && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2 && r.h === OX_SLAM_H)).toBe(true)
-    expect(wRects.some((r) => r.ink === SLAM_FIST && r.x === 160 - 10 && r.y === 104 && r.w === 20 && r.h === 18)).toBe(true)
+    expect(wRects.some((r) => r.ink === SLAM_SHADE && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2 && r.h === OX_SLAM_H)).toBe(true)
+    expect(wRects.some((r) => r.ink === SLAM_HATCH)).toBe(true)
     expect(wRects.some((r) => r.ink === SLAM_EDGE && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2 && r.h === 2)).toBe(true)
-    // Blow: the bright shock band across the same band; the fist block is gone.
+    const wHand = oxSlamHand(oxView(w), 192)
+    expect(Math.abs(wHand.hx - 160)).toBeLessThanOrEqual(2)
+    expect(wHand.hy).toBeLessThan(OX_SLAM_TOP_Y - 20)
+    // Blow: the bright shock across the same band with its white-hot core; no shadow band left.
     const b = createOxState()
     b.round = 1
+    b.frames = 354 % OX_CYCLE_F
     b.elapsedF = 354
     b.slamF = 44
     b.slamPlace = 160
     expect(oxView(b).slam).toBe('blow')
     const bRects = draw(b)
     expect(bRects.some((r) => r.ink === SLAM_SHOCK && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2 && r.h === OX_SLAM_H)).toBe(true)
-    expect(bRects.some((r) => r.ink === SLAM_FIST && r.x === 150 && r.y === 104 && r.w === 20 && r.h === 18)).toBe(false)
-    // Round 3 strip: the outline while looking / pulling before the blow, the bright fill on the blow.
+    expect(bRects.some((r) => r.ink === SLAM_CORE && r.x === 160 - OX_SLAM_HALF_W + 6 && r.y === OX_SLAM_TOP_Y + 3 && r.w === OX_SLAM_HALF_W * 2 - 12 && r.h === OX_SLAM_H - 6)).toBe(true)
+    expect(bRects.some((r) => r.ink === SLAM_SHADE)).toBe(false)
+    const bHand = oxSlamHand(oxView(b), 192)
+    expect(Math.abs(bHand.hx - 160)).toBeLessThanOrEqual(2)
+    expect(bHand.hy).toBe(OX_FLOOR_Y - 9)
+    // Round 3 strip: the clear edge on the rectangle's boundary while looking / pulling before the blow; steam on the blow.
     const outline = (pull: number, looking: boolean): typeof bRects => {
       const s = createOxState()
       s.round = 3
@@ -2670,16 +2689,16 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
     const w0 = OX_STRIP_X0
     const w1 = OX_STRIP_X1
     const h = OX_STRIP_Y1 - OX_STRIP_Y0
-    expect(warn.some((r) => r.ink === SLAM_EDGE && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === w1 - w0 && r.h === 2)).toBe(true)
-    expect(warn.some((r) => r.ink === SLAM_EDGE && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === 2 && r.h === h)).toBe(true)
-    expect(warn.some((r) => r.ink === SLAM_SHOCK && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === w1 - w0 && r.h === h)).toBe(false)
+    expect(warn.some((r) => r.ink === STRIP_EDGE && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === w1 - w0 && r.h === 2)).toBe(true)
+    expect(warn.some((r) => r.ink === STRIP_EDGE && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === 2 && r.h === h)).toBe(true)
+    expect(warn.some((r) => r.ink === STEAM_SHADE)).toBe(false)
     const blow = outline(24, false)
-    expect(blow.some((r) => r.ink === SLAM_SHOCK && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === w1 - w0 && r.h === h)).toBe(true)
+    expect(blow.some((r) => r.ink === STEAM_SHADE && r.x === w0 && r.y === OX_STRIP_Y0 && r.w === w1 - w0 && r.h === h)).toBe(true)
+    expect(blow.some((r) => r.ink === STRIP_EDGE && r.y >= OX_STRIP_Y0 && r.y <= OX_STRIP_Y1)).toBe(false)
     // Nothing of the attack is drawn in a plain frame, and nothing once defeated.
     const plain = draw(createOxState())
-    const isBand = (r: { ink: string; w: number; h: number }): boolean => r.ink === SLAM_SHOCK && r.w === OX_SLAM_HALF_W * 2 && r.h === OX_SLAM_H
-    const isStrip = (r: { ink: string; w: number; h: number }): boolean => r.ink === SLAM_SHOCK && r.w === w1 - w0 && r.h === h
-    expect(plain.some((r) => isBand(r) || isStrip(r) || (r.ink === SLAM_FIST && r.w === 20 && r.h === 18) || (r.ink === SLAM_FIST && r.w === 10 && r.h === 10) || (r.ink === SLAM_EDGE && r.y >= OX_STRIP_Y0 && r.y <= OX_STRIP_Y1))).toBe(false)
+    const attackInk = (r: { ink: string }): boolean => r.ink === SLAM_SHADE || r.ink === SLAM_HATCH || r.ink === SLAM_EDGE || r.ink === SLAM_SHOCK || r.ink === SLAM_CORE
+    expect(plain.some((r) => attackInk(r) || r.ink === STEAM_SHADE || r.ink === STRIP_EDGE)).toBe(false)
     const dead = createOxState()
     dead.round = 1
     dead.roundsWon = 3
@@ -2687,7 +2706,7 @@ describe('the aimed fist slam: the beat, the place, the hitboxes and the picture
     dead.slamPlace = 160
     dead.elapsedF = 270
     const deadRects = draw(dead)
-    expect(deadRects.some((r) => (r.ink === SLAM_SHOCK && r.x === 160 - OX_SLAM_HALF_W && r.y === OX_SLAM_TOP_Y && r.w === OX_SLAM_HALF_W * 2) || (r.ink === SLAM_SHOCK && r.x === w0 && r.y === OX_STRIP_Y0) || (r.ink === SLAM_FIST && r.x === 150 && r.y === 104 && r.w === 20) || (r.ink === SLAM_FIST && r.x === OX_MIDDLE_X + 30 && r.y === 110 && r.w === 10))).toBe(false)
+    expect(deadRects.some((r) => attackInk(r) || r.ink === STEAM_SHADE || r.ink === STRIP_EDGE)).toBe(false)
     // Every frame of a round: the picture's fields are the rule's.
     for (let el = 0; el < 1000; el++) {
       const s = createOxState()
