@@ -539,6 +539,8 @@ export interface KeeperLook {
   readonly diveX: number
   /** Frames into the end, or -1. */
   readonly ending: number
+  /** Frames into his entrance, or -1 while it is not playing. */
+  readonly entrance: number
 }
 
 /**

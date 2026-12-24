@@ -12,6 +12,7 @@ import { keeperLightAt } from './keeper-cave.ts'
 const LOOK: KeeperLook = {
   phase: 'ring-follow', t: 0, round: 2, hits: 0, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, impatient: false, pipX: 60,
   dome: 'dark', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
+  entrance: -1,
 }
 const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
   announce: { phase: 'push-announce', t: 5 },

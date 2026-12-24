@@ -17,6 +17,7 @@ import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput } from './boss/keeper-field.ts'
+import { keeperEntranceCue, KEEPER_ENTRANCE_RIBBON_F } from './boss/keeper-entrance.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { FERRY_DECK_Y } from './boss/ferry.ts'
 import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
@@ -808,11 +809,16 @@ function advance(input: SimInput): void {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
-      const fists = entrance.bossX !== undefined
+      const keeper = entrance.endingKind === 'keeper'
+      const fists = !keeper && entrance.bossX !== undefined
       if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
       sim.boss.entranceStep?.(skip)
       const after = sim.boss.status()
       if (after.entrance === true && after.cue) audio.play(after.cue)
+      if (keeper && !skip && after.entrance === true) {
+        const cue = keeperEntranceCue(after.entranceFrame ?? 0)
+        if (cue !== null) audio.play(cue)
+      }
       if (fists && !skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
         juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
       }
@@ -1944,7 +1950,10 @@ function frame(now: number): void {
     gullGuards: sim.rules.gullGuards,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
-    fistsEntrance: bossStatus?.entrance === true,
+    // The ribbon goes up only from its own frame of the Keeper's entrance (60 to 96); the Baron's is up at once.
+    fistsEntrance:
+      bossStatus?.entrance === true &&
+      (bossStatus.endingKind !== 'keeper' || (bossStatus.entranceFrame ?? 0) >= KEEPER_ENTRANCE_RIBBON_F),
     ribbon: bossStatus?.ribbon,
     bossShows: (bossStatus?.endingFrame ?? -1) >= 0,
     viewAt: bossStatus?.viewAt,
@@ -2030,6 +2039,8 @@ interface EchoSkyRunTestApi {
   pause(): void
   resume(): void
   reset(): void
+  /** End a boss's entrance at once, as any key does: a script that expects the fight at frame 0 skips it. */
+  skipEntrance(): void
   /** The screen that is up. Only `level` steps the simulation. */
   screen(): GameScreen
   /** Where the rows of the menu were drawn last, in the picture's pixels, and on which screen. */
@@ -2263,6 +2274,9 @@ const api: EchoSkyRunTestApi = {
     screen = 'level'
     selected = 0
     renderAlpha = null
+  },
+  skipEntrance() {
+    sim.boss?.entranceStep?.(true)
   },
   screen: () => screen,
   menu: () => {
