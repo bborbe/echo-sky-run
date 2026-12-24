@@ -234,7 +234,7 @@ export interface WorldState {
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
-  /** The current room's ghost-lamp state, when the level has lamp rooms. */
+  /** The one ghost's lamp state, shared by every lamp of the rooms reached so far. */
   readonly lampGhost?: 'home' | 'carried' | 'out'
   readonly echoRoom?: number
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
@@ -2540,7 +2540,9 @@ export class WorldPainter {
       const cx = box.x + TILE / 2
       const ground = box.y + box.h
       const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
-      const home = i !== current || state.lampGhost === undefined || state.lampGhost === 'home'
+      // Every lamp of the rooms reached so far shares the one ghost: lit only while it is home.
+      // Lamps of later rooms have not been reached yet and stay lit as drawn before.
+      const home = i > current || state.lampGhost === undefined || state.lampGhost === 'home'
       const glowing = home && !flyActive
       const bob = glowing ? Math.round(Math.sin((state.frames / 24) * Math.PI * 2)) : 0
       const headY = ground - 24 + bob
