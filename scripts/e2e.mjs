@@ -1069,7 +1069,9 @@ try {
     JSON.stringify({ sixAtEnd, sixEndSigns }),
   )
   for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
-  await sixPage.keyboard.press('ArrowLeft')
+  // World 5's row has one level so far, so the way up already ends in the first column.
+  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
+  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
   await sixPage.waitForFunction(
     ([last]) => {
       const api = window.__echoSkyRun
