@@ -38,6 +38,12 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
       { kind: 'wire', plate: { col: 84, row: 27 }, gate: { col: 94, row: 27 } },
       { kind: 'wire', plate: { col: 160, row: 23 }, gate: { col: 163, row: 20 } },
     ])
+    // Step 2's jump picture: the worn strip on the chamber floor at cols 47..53 and its clear arrow
+    // pointing right (the ghost's travel direction), in room 1.
+    expect(LEVEL_META.jumpStrips).toEqual([
+      { firstCol: 47, lastCol: 53, floorRow: 36, dir: 'right', room: 1 },
+    ])
+    for (let col = 47; col <= 53; col++) expect(tileAt(map, col, 36)).toBe('#')
     // The ghost's behaviour per room: moving with the run key in step 2, the warp in step 3 and 3b.
     expect(LEVEL_META.echoRooms.map((r) => ('momentumEcho' in r ? r.momentumEcho : false))).toEqual([false, true, false, false, false, false, false])
     expect(LEVEL_META.echoRooms.map((r) => ('echoByRunKey' in r ? r.echoByRunKey : false))).toEqual([false, true, false, false, false, false, false])

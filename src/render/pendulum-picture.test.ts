@@ -13,10 +13,12 @@ import { NO_ASSISTS } from '../game/assists.ts'
 import { pendulumDropPoints } from '../game/pendulum.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-5-3.level.ts'
+import { LEVEL_META as LEVEL_META_54, LEVEL_ROWS as LEVEL_ROWS_54 } from '../levels/test/test-5-4.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK, type InkName } from './art/palette.ts'
 import { Juice } from './juice.ts'
+import { pictureArrow } from './picture-arrow.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
 interface Fill {
@@ -85,6 +87,8 @@ function context(): CanvasRenderingContext2D {
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
+const map54 = parseLevel(LEVEL_ROWS_54)
+const rules54 = flagRules(LEVEL_META_54 as never)
 let painter: WorldPainter | null = null
 
 function paint(frames: number, camX: number, camY: number, echoes: readonly object[] = []): void {
@@ -118,6 +122,47 @@ function paint(frames: number, camX: number, camY: number, echoes: readonly obje
     echoRoom: 0,
     pendulums: sim.pendulums,
     throwStrips: LEVEL_META.throwStrips,
+  }
+  ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
+}
+
+/** Paint the 5-4 room: the step 2 jump picture, the room and the lamp ghost's state by hand. */
+function paint54(
+  frames: number,
+  camX: number,
+  camY: number,
+  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out' } = {},
+): void {
+  fills = []
+  arcs = []
+  const sim: SimState = createSim(map54, NO_ASSISTS, rules54)
+  const state: WorldState = {
+    map: sim.map,
+    player: sim.player,
+    prevX: sim.player.x,
+    prevY: sim.player.y,
+    echoes: [],
+    enemies: [],
+    mushrooms: [],
+    switches: sim.switches,
+    nimbus: sim.nimbus,
+    props: sim.props,
+    frames,
+    usedBlocks: sim.usedBlocks,
+    tick: 0,
+    alpha: 1,
+    power: sim.power,
+    invuln: 0,
+    checkpointClaimed: false,
+    respawnX: 0,
+    pose: 'idle',
+    poseFrame: 0,
+    facing: 1,
+    juice: new Juice(),
+    echoRooms: sim.rules.echoRooms,
+    echoRoom: o.echoRoom ?? 1,
+    lampGhost: o.lampGhost ?? 'carried',
+    jumpStrips: LEVEL_META_54.jumpStrips,
   }
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
@@ -237,5 +282,68 @@ describe('the plain look of the pendulum', () => {
     paint(0, 2080, 520)
     expect(fillsOf('echoRim', drops.left.x - 2, drops.left.x + ECHO_W + 2, drops.left.y - 4, drops.left.y + ECHO_H + 5).length, '4b left drop blocked').toBe(0)
     expect(fillsOf('echoRim', drops.right.x - 2, drops.right.x + ECHO_W + 2, drops.right.y - 4, drops.right.y + ECHO_H + 5).length, '4b right drop inside the wall').toBe(0)
+  })
+})
+
+describe('the picture arrows are one clear drawing: a thick shaft and a wide head', () => {
+  it('the right arrow is a 16 x 12 arrow: a 4-px shaft (7 px long) and a head 12 px tall at its base, 9 px long', () => {
+    const right = pictureArrow('right')
+    expect([right.w, right.h]).toEqual([16, 12])
+    const shaft = right.cells.filter(([, , head]) => !head)
+    const head = right.cells.filter(([, , head]) => head)
+    // Shaft: rows 4..7, columns 0..6.
+    expect([...new Set(shaft.map(([, y]) => y))].sort((a, b) => a - b)).toEqual([4, 5, 6, 7])
+    expect([Math.min(...shaft.map(([x]) => x)), Math.max(...shaft.map(([x]) => x))]).toEqual([0, 6])
+    // Head: 12 px tall at its base (column 7, rows 0..11), tapering to the tip at column 15.
+    expect(head.filter(([x]) => x === 7).map(([, y]) => y).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(Math.max(...head.map(([x]) => x))).toBe(15)
+    expect(head.filter(([x]) => x === 15).map(([, y]) => y)).toEqual([5, 6])
+    // The left arrow is the same drawing mirrored.
+    const left = pictureArrow('left')
+    expect(left.cells.length).toBe(right.cells.length)
+    expect(left.cells.some(([x, y, h]) => x === 0 && y === 5 && h)).toBe(true)
+    expect(left.cells.some(([x, y, h]) => x === 15 && y === 5 && !h)).toBe(true)
+  })
+
+  it('the up-right arrow is a 16 x 16 arrow: a 4-px diagonal shaft and a wide head (12 px base) at the top-right', () => {
+    const up = pictureArrow('up-right')
+    expect([up.w, up.h]).toEqual([16, 16])
+    const shaft = up.cells.filter(([, , head]) => !head)
+    const head = up.cells.filter(([, , head]) => head)
+    // The shaft's bottom row is 4 px wide (columns 0..3), running up the diagonal to the head's base.
+    expect(shaft.filter(([, y]) => y === 15).map(([x]) => x).sort((a, b) => a - b)).toEqual([0, 1, 2, 3])
+    // The head's base line (x - y = -1) is 9 cells, about 12 px long, from (3,4) to (11,12); the tip is (15,0).
+    expect(head.filter(([x, y]) => x - y === -1).length).toBeGreaterThanOrEqual(9)
+    expect(head.some(([x, y]) => x === 15 && y === 0)).toBe(true)
+    expect(head.length).toBeGreaterThan(shaft.length)
+  })
+})
+
+describe('the plain look of 5-4 step 2’s jump picture', () => {
+  const X0 = 47 * TILE
+  const W = 7 * TILE
+  const FLOOR = 36 * TILE
+  // The arrow's box: 16 x 12 centred on the strip (x 800..815) and 5 px above the floor (y 559..570).
+  const ARROW = [800, 816, 556, 572] as const
+
+  it('keeps the worn strip on cols 47-53 and lights the right arrow only while Pip is in the room with the ghost in hand', () => {
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'carried' })
+    // The strip: a bright brass band on the floor top (y 576), the seven tiles of cols 47-53.
+    const band = fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W)
+    expect(band, 'the permanent 7-tile strip').toHaveLength(1)
+    // The arrow: white head and echoRim shaft, bright with the ghost in hand in room 1.
+    const lit = [...fillsOf('white', ...ARROW), ...fillsOf('echoRim', ...ARROW)]
+    expect(lit.length, 'ghost in hand in room 1: the arrow is bright').toBeGreaterThan(20)
+    expect(fillsOf('steelLight', ...ARROW).length, 'ghost in hand: no dim arrow').toBe(0)
+    // The head is on the right: bright cells reach the arrow's right end.
+    expect(lit.some((f) => f.x + f.w >= 815), 'the arrow points right').toBe(true)
+    // Dim otherwise: the lamp's ghost still home, the ghost out, or Pip in another room.
+    for (const [echoRoom, lampGhost] of [[1, 'home'], [1, 'out'], [0, 'carried']] as const) {
+      paint54(0, 700, 400, { echoRoom, lampGhost })
+      expect(fillsOf('white', ...ARROW).length + fillsOf('echoRim', ...ARROW).length, `room ${echoRoom}, lamp ${lampGhost}: no bright arrow`).toBe(0)
+      expect(fillsOf('steelLight', ...ARROW).length, `room ${echoRoom}, lamp ${lampGhost}: the dim arrow is drawn`).toBeGreaterThan(20)
+      // The strip stays on the floor either way.
+      expect(fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W), 'the strip stays').toHaveLength(1)
+    }
   })
 })

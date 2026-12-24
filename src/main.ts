@@ -1944,6 +1944,7 @@ function frame(now: number): void {
     roomPictures: findTestRoom(currentLevel)?.roomPictures,
     openings: findTestRoom(currentLevel)?.openings,
     throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
+    jumpStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.jumpStrips,
     lampFly:
       lampFly === null
         ? undefined

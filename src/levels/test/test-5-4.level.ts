@@ -31,7 +31,10 @@
 //                         187..189 row 10, goal F (188,9), pendulum pivot o (188,5)
 //
 // Map: 199 x 52. Pendulums: (188,5). Lamps: one per room, two in 3b. Flags in column order: (44,35),
-// (67,27), (103,20), (106,17), (144,23), (173,16), then goal F (188,9).
+// (67,27), (103,20), (106,17), (144,23), (173,16), then goal F (188,9). Step 2's jump picture: the worn
+// strip on the chamber floor at cols 47..53 and a clear right arrow over its middle (`jumpStrips`).
+
+import type { JumpStrip } from '../../game/echo-rooms.ts'
 
 const OLD_COLS = 158
 const COLS = 199
@@ -65,6 +68,9 @@ export const ROOM_5_4_COLS = {
   chamberFirst: 46,
   chamberLast: 58,
   chamberFloorRow: 36,
+  /** The columns step 2's jump strip marks: the jump columns the runs take off from. */
+  jumpFirst: 47,
+  jumpLast: 53,
   /** The two-tile threshold at the chamber's floor row that carries the chamber floor into the doorway. */
   thresholdFirst: 59,
   thresholdLast: 60,
@@ -421,6 +427,18 @@ export const LEVEL_META = {
       lamp: ROOM_5_4_COLS.lamp5,
     },
   ],
+  // Step 2's jump picture: the worn strip on the chamber floor at the jump columns (cols 47..53) and
+  // one clear arrow above its middle showing the ghost's travel direction (right, the run key's way),
+  // bright while Pip is in the room with the ghost in hand and dim otherwise. Drawing only.
+  jumpStrips: [
+    {
+      firstCol: ROOM_5_4_COLS.jumpFirst,
+      lastCol: ROOM_5_4_COLS.jumpLast,
+      floorRow: ROOM_5_4_COLS.chamberFloorRow,
+      dir: 'right',
+      room: 1,
+    },
+  ] satisfies readonly JumpStrip[],
   // The plain pictures of steps 3 and 4 (5-4 § 10 point 5, § 11): the ring on the floor at cols 76..79
   // where the slime's leap reaches (so where the first warp must be made), the slime's own mark on the
   // plate it must sit on, and the wires joining each plate to its gate, so cause and gate read as one

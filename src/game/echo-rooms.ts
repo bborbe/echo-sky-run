@@ -101,6 +101,23 @@ export interface EchoRoomRule {
 }
 
 /**
+ * The plain look's jump picture for a moving-Echo room (5-4 step 2): the worn strip on the floor at
+ * the columns to jump from, and one clear arrow above its middle showing which way the ghost will
+ * travel. Drawing only — the sim never reads it.
+ */
+export interface JumpStrip {
+  /** The strip's first and last column on the floor. */
+  readonly firstCol: number
+  readonly lastCol: number
+  /** The floor row the strip lies on (its top surface). */
+  readonly floorRow: number
+  /** Which way the arrow points: the ghost's travel direction (the run key's way). */
+  readonly dir: 'right' | 'left'
+  /** The echo room the picture belongs to: the arrow is bright while Pip is in it with the ghost in hand. */
+  readonly room: number
+}
+
+/**
  * The room's momentum Echo rule: the room's own value when it declares one, else the level's. A room
  * that declares `false` turns the rule off in a level that has it, and one that declares `true` turns
  * it on from the frame its flag is claimed.

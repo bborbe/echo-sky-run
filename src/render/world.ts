@@ -20,7 +20,7 @@ import {
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -170,6 +170,7 @@ import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { drawRoomPicturesBehind, drawRoomPicturesOver, type RoomPicture } from './room-pictures.ts'
+import { drawPictureArrow } from './picture-arrow.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { ceilingOver, drawWeightLift } from './weight-lift.ts'
@@ -272,6 +273,8 @@ export interface WorldState {
   readonly openings?: readonly TileRegion[]
   /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** The jump pictures for moving-Echo rooms: the worn strip on the floor and its one clear arrow. */
+  readonly jumpStrips?: readonly JumpStrip[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
@@ -2380,6 +2383,7 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
     for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
+    this.drawJumpStrips(ctx, state)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
     this.drawPendulums(ctx, state)
@@ -2949,39 +2953,11 @@ export class WorldPainter {
     const w = (strip.lastCol - strip.firstCol + 1) * TILE
     const floorY = strip.floorRow * TILE
     // The permanent strip: a bright gold band with a dark edge, a shine and scuffs, never hidden by the swing.
-    ctx.fillStyle = pal.outline
-    ctx.fillRect(x0 - 2, floorY - 4, w + 4, 5)
-    ctx.fillStyle = pal.brassLight
-    ctx.fillRect(x0, floorY - 3, w, 3)
-    ctx.fillStyle = pal.white
-    ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
-    ctx.fillStyle = pal.brass
-    for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
-    // One clear up-right arrow in the middle of the strip, about as big as the fox (10 x 10 px): a solid
-    // arrowhead at the top-right corner with a thick shaft from the bottom-left. Bright while launchable,
-    // dim otherwise, with a dark shadow so it reads on the pale sky.
+    this.drawWornStrip(ctx, x0, w, floorY)
+    // One clear up-right arrow in the middle of the strip, the same drawing as the jump picture: a thick
+    // shaft and a wide head. Bright while launchable, dim otherwise, with a dark shadow so it reads on the sky.
     const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
-    const ax = Math.round(x0 + w / 2) - 5
-    const ay = floorY - 18
-    const head = new Set<string>()
-    for (let y = 0; y <= 6; y++) for (let x = 3; x <= 9; x++) if (x + y <= 9) head.add(`${x},${y}`)
-    const shaft = new Set<string>()
-    for (let k = 0; k <= 5; k++) {
-      shaft.add(`${k},${9 - k}`)
-      shaft.add(`${k + 1},${9 - k}`)
-    }
-    const arrow: string[] = [...new Set([...head, ...shaft])]
-    // All shadows first, then all bright pixels, so no later shadow darkens an earlier pixel.
-    ctx.fillStyle = pal.outline
-    for (const key of arrow) {
-      const [x, y] = key.split(',').map(Number) as [number, number]
-      ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
-    }
-    for (const key of arrow) {
-      const [x, y] = key.split(',').map(Number) as [number, number]
-      ctx.fillStyle = lit ? (head.has(key) ? pal.white : pal.echoRim) : pal.steelLight
-      ctx.fillRect(ax + x, ay + y, 1, 1)
-    }
+    drawPictureArrow(ctx, pal, 'up-right', Math.round(x0 + w / 2), floorY, lit)
     // The lip: a bright top edge on the ledge's first tiles and a bright line down its left face.
     const lx = strip.lip.col * TILE
     const ly = strip.lip.row * TILE
@@ -3009,6 +2985,38 @@ export class WorldPainter {
       ctx.fill()
       ctx.fillStyle = pal.white
       ctx.fillRect(gx - 1, gy - 1, 2, 2)
+    }
+  }
+
+  /** The permanent worn strip on a floor: a bright gold band with a dark edge, a shine and scuffs. */
+  private drawWornStrip(ctx: CanvasRenderingContext2D, x0: number, w: number, floorY: number): void {
+    const pal = this.palette
+    ctx.fillStyle = pal.outline
+    ctx.fillRect(x0 - 2, floorY - 4, w + 4, 5)
+    ctx.fillStyle = pal.brassLight
+    ctx.fillRect(x0, floorY - 3, w, 3)
+    ctx.fillStyle = pal.white
+    ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
+    ctx.fillStyle = pal.brass
+    for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
+  }
+
+  /**
+   * The plain look's jump picture for a moving-Echo room (5-4 step 2): a worn strip on the floor at the
+   * columns to jump from, and one clear arrow above its middle showing which way the ghost will travel
+   * (the same shaft-and-wide-head drawing as the throw strips). The strip stays on the floor; the arrow
+   * is bright while it applies — Pip is in that room with the lamp's ghost in hand — and dim otherwise.
+   */
+  private drawJumpStrips(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const list = state.jumpStrips
+    if (list === undefined || list.length === 0) return
+    for (const strip of list) {
+      const x0 = strip.firstCol * TILE
+      const w = (strip.lastCol - strip.firstCol + 1) * TILE
+      const floorY = strip.floorRow * TILE
+      this.drawWornStrip(ctx, x0, w, floorY)
+      const lit = state.echoRoom === strip.room && state.lampGhost === 'carried'
+      drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, lit)
     }
   }
 
