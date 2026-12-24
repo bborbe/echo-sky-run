@@ -875,8 +875,12 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
       if (sim.deaths > deaths) continue
       if (sim.echoRoom >= 7) play(sim, room5Plan(), { cap: 1200, stop })
       else if (sim.player.x > C.islandFirst * TILE) play(sim, [runTo(C.checkpoint4.col * TILE, 1, false)], { cap: 200, stop })
-      else if (sim.player.x > C.pit4First * TILE) play(sim, [runTo(C.wall4 * TILE, 1, false)], { cap: 300, stop })
-      else play(sim, room4Plan(), { cap: 1200, stop: (s) => stop(s) || onIsland(s) })
+      else if (sim.player.x > C.pit4Last * TILE) {
+        // Between the pit and the island — on the post (col 247) or on the ride's ledge (cols 248..254): the ledge
+        // blocks the old walk into the lane, so jump up onto it and run right; the drop slot at col 255 sets him
+        // down on the island, where its flag and the throw wait.
+        play(sim, [jump(1, { sprint: true, hold: 30 }), (s) => (onIsland(s) ? null : key(1, false, false, true))], { cap: 600, stop: (s) => stop(s) || onIsland(s) })
+      } else play(sim, room4Plan(), { cap: 1200, stop: (s) => stop(s) || onIsland(s) })
     }
   }
 
