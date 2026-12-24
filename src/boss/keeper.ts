@@ -28,15 +28,17 @@
 // Round 2: the ring is out and follows Pip from the first frame after the interlude and after every
 // stuck, scratch, burst and recover — ghost or not; he drives it with his claws and his eyes on Pip.
 // He never waits and waves. The ring locks (it has followed at least 40 frames in its cycle):
-//   - on a ghost that can serve: at least 80 frames old, at least 160 frames to live (160 at 80 f:
-//     the normal clock, lock 80 after the ghost, walls 138, hammer 238, ghost gone 240), and its
-//     platform clear of the cage walls (KEEPER_RING_GHOST_FAR). A fresh ghost left while the ring
-//     follows always serves.
-//   - with no ghost out: after 100 frames of following, and never sooner than 40 frames after a ghost
-//     ended. The first such cage of the round (since the round started or since a death) is the
-//     lesson: it closes fast, 14 frames from lock to the walls' rise, so nobody runs out of it.
-//   - never on a ghost that cannot serve (too old, or too near): the ring keeps following, he gets
-//     impatient, until that ghost serves or ends.
+//   - on a ghost that can serve: at least 80 frames old, 107 frames to live (the walls up, 0.6 s to
+//     react, the hold on C), and its platform clear of the cage walls (KEEPER_RING_GHOST_FAR). The
+//     normal clock: lock 80 after the ghost, walls 138, hammer 238, ghost gone 240.
+//   - with no ghost out: after 100 frames of following, and not within 40 frames after a ghost ended,
+//     unless the ring has followed 140 frames by then.
+//   - after 140 frames of following although a ghost is out that cannot serve (too old, or too near; he
+//     gets impatient with it): as if there were none. Only a ghost younger than 80 frames is waited for
+//     longer, and after 180 frames the ring locks in any case.
+// The first cage that locks without a ghost is the lesson: it closes fast, 14 frames from lock to the
+// walls' rise, and only a sprinting jump gets out. It comes once since the round started or since a
+// death, and only while no blow has fallen, so its blow is always the free one.
 // Once locked the ring stays 46 frames (14 for the lesson), two crystal walls rise in 12 frames around
 // it to the ceiling (48 px between them), the hammer goes up over 92 frames with his glasses flashing,
 // and falls in 8 frames. An empty cage that was closed around Pip (he warped out): the hammer is stuck,
@@ -44,17 +46,19 @@
 // hammer hits him and the cage bursts. The first blow on Pip in the cage of the round (since the round
 // started or since a death) costs nothing: it throws him and he blinks. From the second on it hurts as
 // before. A cage that closed on nothing: he scratches his head 60 frames, and the ring follows again.
-// A warp before the walls are up takes the ghost the ring locked on: the ring starts again from Pip.
+// A warp before the walls are up takes the ghost the ring locked on: the ring starts again from Pip, once
+// in a cycle; the second time the cage closes where it stands.
 // A ghost inside the cage or under a rising wall helps nobody: the rising walls push it into the cage,
 // so neither Pip nor the ghost is ever inside a wall, and a cage with a ghost only inside it is never
 // left with a stuck hammer. The dome is dark all through round 2 until the hammer is stuck. The blow
 // on an empty cage breaks the cage: from that frame both walls are low broken stumps, solid to nobody,
 // until the opening closes. Two hits end round 2 and round 3 begins.
 // Hints, where he looks: while the ring follows with no ghost out, JUMP THEN C (never while a ghost is
-// out: C cannot leave one then); in the cage with a ghost outside it, HOLD C; in the cage without one,
-// a picture beside the cage of Pip in it and his ghost outside.
+// out or the air charge is gone: C cannot leave one then); in the cage with a ghost outside it that a
+// warp would reach, HOLD C; in the cage without one, a picture beside the cage of Pip in it and his
+// ghost outside.
 
-import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 
 /** The floor's top edge. */
 export const KEEPER_FLOOR_Y = 192
@@ -123,18 +127,34 @@ export const KEEPER_INTERLUDE_END = KEEPER_INTERLUDE_FLAT_AT + 30
 export const KEEPER_RING_FOLLOW_F = 40
 /** A ghost must be this old before the ring can lock on it. */
 export const KEEPER_GHOST_MIN_AGE_F = 80
-/** And must still have this long to live when the ring locks (the normal clock: 160 left at 80 f). */
-export const KEEPER_GHOST_MIN_LIFE_F = 160
 /** With no ghost out the ring locks after this many frames of following. */
 export const KEEPER_FOLLOW_LOCK_F = 100
-/** And never sooner than this many frames after a ghost ended. */
+/** And not within this many frames after a ghost ended, unless KEEPER_FOLLOW_GHOST_F is reached first. */
 export const KEEPER_GHOST_END_GAP_F = 40
 /** The first cage of the round that locks without a ghost closes fast: lock to walls' rise. */
 export const KEEPER_LESSON_STAY_F = 14
+/**
+ * A ghost that cannot serve holds the lock off only this long: 40 frames more than no ghost at all. Then the
+ * ring locks without it.
+ */
+export const KEEPER_FOLLOW_GHOST_F = 140
+/**
+ * Nothing holds the lock off longer than this. A ghost younger than 80 frames is waited for past the 140,
+ * so one left on the last frame before the lock without a ghost still gets the normal clock.
+ */
+export const KEEPER_FOLLOW_MAX_F = KEEPER_FOLLOW_LOCK_F + KEEPER_GHOST_MIN_AGE_F
 /** Once locked the ring stays this long. */
 export const KEEPER_RING_STAY_F = 46
 /** The two cage walls rise from the floor to the ceiling this fast. */
 export const KEEPER_CAGE_RISE_F = 12
+/** A player's reaction to the closed cage: 0.6 s. */
+export const KEEPER_WARP_REACT_F = 36
+/**
+ * A ghost must still have this long to live when the ring locks on it: until the walls are up, then a
+ * reaction, then the hold on C, and it is still there on the frame the warp fires. A ghost of the normal
+ * 240 f can serve from its 80th to its 133rd frame.
+ */
+export const KEEPER_GHOST_MIN_LIFE_F = KEEPER_RING_STAY_F + KEEPER_CAGE_RISE_F + KEEPER_WARP_REACT_F + WARP_HOLD_F + 1
 /** Half the gap between the two walls: they stand 48 px apart. */
 export const KEEPER_CAGE_HALF = 24
 /** The hammer goes up this long, then falls this fast. */
@@ -200,7 +220,7 @@ export const KEEPER_R3_THROW_VY = 3.0
 /** The wall falls and grows again in front of the Keeper: melted this long, grown at his side, then the next pull. */
 export const KEEPER_CLOCK_MELT_F = KEEPER_TURN_GROW_F
 export const KEEPER_CLOCK_RESET_F = KEEPER_TURN_F
-/** Frames the bubble that shows the dial stays up after a clang on the shut dome. */
+/** Frames the bubble that shows the dial stays up after a clang on the shut dome. It is also up until the first ring, and while he waits. */
 export const KEEPER_DIAL_BUBBLE_F = 90
 /** Where the exit stands in the room (column 22 of the 24-column arena), and its drawn size. */
 export const KEEPER_EXIT_X = 22 * 16
@@ -314,20 +334,26 @@ export interface KeeperState {
   ringX: number
   ringOn: boolean
   ringFrame: number
-  /** Frames the ring has followed in this cycle (at least 40 before it may lock). */
+  /** Frames the ring has followed since it last began to (at least 40 and at most 180 before it locks). */
   followFrame: number
+  /** The ring has begun to follow again once in this cycle, because the ghost it was locked on was used. */
+  ringRestarted: boolean
   /** The newest live ghost the ring reads: its middle and y, frames since it was left, and life left. */
   ghostX: number
   ghostY: number
   ghostAge: number
   ghostLife: number
+  /** The game would refuse a warp to the live ghost now. The sim says so at the end of each step. */
+  warpRefused: boolean
+  /** C can leave a ghost: the air charge is there. The sim says so at the end of each step. */
+  chargeReady: boolean
   /** The frame a ghost the ring read ended (used by a warp, or run out), or -1 when none has. */
   ghostEndAt: number
   /** Frames the locked ring stays before the walls' rise: 46, or 14 for the lesson. */
   stayFrames: number
   /** True when the locked ring is built around a ghost: if it ends before the walls are up, the ring starts again. */
   ringLockedOnGhost: boolean
-  /** Cages that locked with no ghost out since the round started or a death; the first closes fast. */
+  /** Fast cages since the round started or a death: one at the most, and only before the first blow. */
   lessonCages: number
   /** Blows on Pip in the cage since the round started or a death; the first costs nothing. */
   cageBlows: number
@@ -362,7 +388,7 @@ export interface KeeperState {
   dialArmed: boolean
   /** Frames into the light that runs from the dome to the dial when the shutter first closes, or -1. */
   wirePulse: number
-  /** Frames left on the bubble that shows the dial after a clang on the shut dome. */
+  /** Frames left on the bubble that shows the dial. */
   dialBubble: number
   /** The end scene: frames since the last hit began it, or -1. */
   endingFrame: number
@@ -552,10 +578,13 @@ function freshState(): KeeperState {
     ringOn: false,
     ringFrame: 0,
     followFrame: 0,
+    ringRestarted: false,
     ghostX: -1,
     ghostY: 0,
     ghostAge: 0,
     ghostLife: 0,
+    warpRefused: false,
+    chargeReady: true,
     ghostEndAt: -1,
     stayFrames: KEEPER_RING_STAY_F,
     ringLockedOnGhost: false,
@@ -611,6 +640,7 @@ function clearRound2(state: KeeperState): void {
   state.ringOn = false
   state.ringFrame = 0
   state.followFrame = 0
+  state.ringRestarted = false
   state.ringLockedOnGhost = false
   state.ghostX = -1
   state.ghostY = 0
@@ -664,11 +694,12 @@ function homeBody(state: KeeperState): void {
 
 /**
  * The ring is out and follows Pip from here: a new follow cycle, the cage cleared, him home again
- * driving it. Used after the interlude and after every stuck, scratch, burst and recover, and when a
- * ghost the locked ring was built on ends before the walls are up.
+ * driving it. Used after the interlude and after every stuck, scratch, burst and recover, and
+ * (`restarted`) when a ghost the locked ring was built on is used before the walls are up.
  */
-function enterFollow(state: KeeperState): void {
+function enterFollow(state: KeeperState, restarted = false): void {
   clearCage(state)
+  state.ringRestarted = restarted
   state.phase = 'ring-follow'
   state.phaseFrame = 0
   state.followFrame = 0
@@ -696,19 +727,24 @@ export function keeperGhostHint(state: KeeperState): boolean {
   return state.round === 2 && state.phase === 'ring-follow' && state.ghostX < 0
 }
 
-/** True when the ghost the ring reads can serve now: old enough, long enough to live, and clear of the walls. */
-export function keeperGhostServes(state: KeeperState): boolean {
+/** True when a cage closing now would leave the ghost the ring reads fit for a warp out of it. */
+function keeperGhostFits(state: KeeperState): boolean {
   return (
     state.ghostX >= 0 &&
-    state.ghostAge >= KEEPER_GHOST_MIN_AGE_F &&
+    !state.warpRefused &&
     state.ghostLife >= KEEPER_GHOST_MIN_LIFE_F &&
     Math.abs(state.ringX - state.ghostX) >= KEEPER_RING_GHOST_FAR
   )
 }
 
+/** True when the ghost the ring reads can serve now: old enough, long enough to live, and clear of the walls. */
+export function keeperGhostServes(state: KeeperState): boolean {
+  return state.ghostAge >= KEEPER_GHOST_MIN_AGE_F && keeperGhostFits(state)
+}
+
 /**
  * True while the ring follows and a ghost is out that cannot serve: too old (it never will) or old
- * enough to serve yet too near Pip. He keeps following and gets impatient until it serves or ends.
+ * enough to serve yet too near Pip. He gets impatient until it serves, it ends, or the ring locks without it.
  */
 export function keeperImpatient(state: KeeperState): boolean {
   if (state.round !== 2 || state.phase !== 'ring-follow' || state.ghostX < 0) return false
@@ -727,14 +763,26 @@ export function keeperPipCaged(state: KeeperState): boolean {
   return state.round === 2 && (state.phase === 'hammer-up' || state.phase === 'hammer-down') && state.pipInCage
 }
 
-/** In the cage with a ghost outside it that can warp him out: the HOLD C label. */
-export function keeperCageHoldHint(state: KeeperState): boolean {
-  return keeperPipCaged(state) && state.ghostX >= 0 && Math.abs(state.ringX - state.ghostX) >= KEEPER_RING_GHOST_FAR
+/** In the cage with a ghost outside it, and the game's own check would accept a warp to it. */
+function keeperGhostOutside(state: KeeperState): boolean {
+  return (
+    keeperPipCaged(state) && state.ghostX >= 0 && !state.warpRefused && Math.abs(state.ringX - state.ghostX) >= KEEPER_RING_GHOST_FAR
+  )
 }
 
-/** In the cage without a ghost that can warp him out: the picture of Pip in the cage, his ghost outside. */
+/** Frames until the hammer lands on the cage, counted from the frame the walls are up. */
+function keeperFramesToBlow(state: KeeperState): number {
+  return KEEPER_HAMMER_SWING_F - state.hammerFrame - (state.phase === 'hammer-down' ? KEEPER_HAMMER_UP_F : 0)
+}
+
+/** In the cage with a ghost outside it, and a hold on C begun now warps him out before the ghost ends and the hammer lands: the HOLD C label. */
+export function keeperCageHoldHint(state: KeeperState): boolean {
+  return keeperGhostOutside(state) && state.ghostLife > WARP_HOLD_F && keeperFramesToBlow(state) > WARP_HOLD_F
+}
+
+/** In the cage without a ghost outside it: the picture of Pip in the cage, his ghost outside. */
 export function keeperCagePicture(state: KeeperState): boolean {
-  return keeperPipCaged(state) && !keeperCageHoldHint(state)
+  return keeperPipCaged(state) && !keeperGhostOutside(state)
 }
 
 /** Put the fight in round 3 from its start (the `?phase=3` link, and round 2's second hit). */
@@ -792,6 +840,10 @@ function stepClock(state: KeeperState, px: number, py: number, pw: number, ph: n
     if (state.wirePulse >= KEEPER_WIRE_PULSE_F) state.wirePulse = -1
   }
   if (state.dialBubble > 0) state.dialBubble -= 1
+  // He thinks of the dial until it has rung once in this fight, and again for as long as Pip stands at or
+  // behind him and he waits with no wall: then it is Pip's move, and the bubble says which.
+  const waits = state.phase === 'clock-reset' && !state.wallOn && state.phaseFrame > KEEPER_CLOCK_MELT_F
+  if ((state.dialRings === 0 || waits) && state.dialBubble === 0) state.dialBubble = 1
   const on = keeperPipOnDial(px, py, pw, ph)
   // Pip's touch opens the shutter for 240 frames, but only while the wall stands between the dial and
   // the Keeper: so the wall is always between the two as long as the shutter is open. A ghost on the
@@ -878,8 +930,9 @@ function readGhost(state: KeeperState, echoes: readonly KeeperEcho[]): void {
 
 /**
  * The ring locks where it is. It stays `KEEPER_RING_STAY_F` frames before the walls' rise, or
- * `KEEPER_LESSON_STAY_F` for the first cage of the round that locks without a ghost. He steps to the
- * far end of the cave, clear of the cage that will close, facing it.
+ * `KEEPER_LESSON_STAY_F` for the first cage of the round that locks without a ghost, while no blow has
+ * fallen yet: nobody walks out of that one, so its blow must be the free one. He steps to the far end of
+ * the cave, clear of the cage that will close, facing it.
  */
 function lockRing(state: KeeperState, onGhost: boolean): void {
   state.phase = 'ring-stay'
@@ -887,7 +940,7 @@ function lockRing(state: KeeperState, onGhost: boolean): void {
   state.ringFrame = 0
   state.ringLockedOnGhost = onGhost
   let stay = KEEPER_RING_STAY_F
-  if (!onGhost && state.lessonCages === 0) {
+  if (!onGhost && state.lessonCages === 0 && state.cageBlows === 0) {
     stay = KEEPER_LESSON_STAY_F
     state.lessonCages += 1
   }
@@ -939,6 +992,14 @@ function stepInterlude(state: KeeperState): void {
   }
 }
 
+/**
+ * The ghost the ring locked on was used before the walls were up: the ring starts again from Pip, once in
+ * a cycle. The second time the cage closes where it stands, so ghost after ghost cannot hold it off.
+ */
+function keeperRingLostGhost(state: KeeperState): boolean {
+  return state.ringLockedOnGhost && state.ghostX < 0 && !state.ringRestarted
+}
+
 /** One step of round 2's cage cycle. */
 function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: number, echoes: readonly KeeperEcho[]): void {
   const mid = px + pw / 2
@@ -951,12 +1012,18 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
       state.ringX = clampRing(mid)
       state.followFrame += 1
       if (state.followFrame < KEEPER_RING_FOLLOW_F) break
+      const young = state.ghostX >= 0 && state.ghostAge < KEEPER_GHOST_MIN_AGE_F
+      if (state.followFrame >= (young ? KEEPER_FOLLOW_MAX_F : KEEPER_FOLLOW_GHOST_F)) {
+        // Long enough: it locks now, on a ghost of any age that fits, or as if there were none.
+        lockRing(state, keeperGhostFits(state))
+        break
+      }
       if (state.ghostX >= 0) {
-        // A ghost is out: lock only on one that can serve. One that cannot keeps the ring following.
+        // A ghost is out: lock on one that can serve. One that cannot keeps the ring following for now.
         if (keeperGhostServes(state)) lockRing(state, true)
         break
       }
-      // No ghost out: lock after 100 f of following, never sooner than 40 f after a ghost ended.
+      // No ghost out: lock after 100 f of following, not within 40 f after a ghost ended (the 140 f above go first).
       if (
         state.followFrame >= KEEPER_FOLLOW_LOCK_F &&
         (state.ghostEndAt < 0 || state.frames - state.ghostEndAt >= KEEPER_GHOST_END_GAP_F)
@@ -966,9 +1033,8 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
       break
     }
     case 'ring-stay': {
-      if (state.ringLockedOnGhost && state.ghostX < 0) {
-        // The ghost the ring locked on ended before the walls were up: the ring starts again from Pip.
-        enterFollow(state)
+      if (keeperRingLostGhost(state)) {
+        enterFollow(state, true)
         break
       }
       state.ringFrame += 1
@@ -985,8 +1051,8 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
       break
     }
     case 'cage-rise': {
-      if (state.ringLockedOnGhost && state.ghostX < 0) {
-        enterFollow(state)
+      if (keeperRingLostGhost(state)) {
+        enterFollow(state, true)
         break
       }
       state.cageRise += 1

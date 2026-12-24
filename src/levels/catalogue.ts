@@ -15,6 +15,7 @@ import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import type { PlateSpec } from '../game/switches.ts'
+import type { GlassCase } from '../render/glass-case.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -138,6 +139,8 @@ export interface LevelMeta {
    * not declare both `echoLimit` and `echoRooms`.
    */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
+  readonly glassCases?: readonly GlassCase[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

@@ -49,6 +49,8 @@ describe('without a warp nobody gets behind the wall', () => {
     const runs = 20000
     const frames = 260
     let past = 0
+    let airborne = 0
+    let steps = 0
     let hits = 0
     for (let k = 0; k < runs; k++) {
       const tier = rnd() < 0.5 ? 'small' : 'super'
@@ -57,12 +59,16 @@ describe('without a warp nobody gets behind the wall', () => {
       for (let i = 0; i < frames; i++) {
         if (i % 6 === 0) {
           const d = rnd()
-          input = { left: d < 0.35, right: d > 0.45, jump: rnd() < 0.6, jumpPressed: false, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
+          // The key goes down: that frame is the press, and only a press starts a jump.
+          const jump = rnd() < 0.6
+          input = { left: d < 0.35, right: d > 0.45, jump, jumpPressed: jump && !input.jump, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
         }
         const echo = rnd() < 0.04
         // The Echo key is pressed and never held: no hold reaches the 12 frames a warp needs.
         stepSim(sim, { ...input, jumpPressed: input.jumpPressed, echoPressed: echo, echoHeldF: echo ? 1 : 0 })
         input = { ...input, jumpPressed: false }
+        steps += 1
+        if (!sim.player.grounded) airborne += 1
         if (behindWall(sim, field)) {
           past += 1
           break
@@ -70,7 +76,8 @@ describe('without a warp nobody gets behind the wall', () => {
       }
       if (field.state.hitsLanded > 0) hits += 1
     }
-    console.log(`no warp, random keys: ${past} of ${runs} runs got behind the wall; hits ${hits}`)
+    console.log(`no warp, random keys: ${past} of ${runs} runs got behind the wall; hits ${hits}; in the air ${Math.round((100 * airborne) / steps)}% of the time`)
+    expect(airborne / steps).toBeGreaterThan(0.5)
     expect(past).toBe(0)
     expect(hits).toBe(0)
   }, 600000)

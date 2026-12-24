@@ -317,6 +317,32 @@ describe('round 3 in the rules: the clock', () => {
     expect(s.phase).toBe('clock-announce')
   })
 
+  it('the bubble shows the dial until its first ring, and again while he waits with no wall for Pip to come back in front of him', () => {
+    const s = createKeeperState()
+    startKeeperRound3(s)
+    for (let f = 0; f < KEEPER_THROW_ANNOUNCE_F + 60; f += 1) {
+      rulesSteps(s, 1)
+      expect(s.dialBubble, `f ${f}`).toBeGreaterThan(0)
+    }
+    stepKeeper(s, ON_DIAL.px, ON_DIAL.py, ON_DIAL.pw, ON_DIAL.ph)
+    expect(s.dialRings).toBe(1)
+    rulesSteps(s, 2)
+    expect(s.dialBubble).toBe(0)
+    // The shutter shuts with no hit; Pip stands behind him: no wall, and the bubble for as long as he stands there.
+    const behind = { px: 350, py: 178, pw: 12, ph: 14 }
+    for (let f = 0; s.phase !== 'clock-reset' && f < 1200; f += 1) rulesSteps(s, 1, behind)
+    rulesSteps(s, 60, behind)
+    for (let f = 0; f < 600; f += 1) {
+      rulesSteps(s, 1, behind)
+      expect(s.phase).toBe('clock-reset')
+      expect(s.wallOn).toBe(false)
+      expect(s.dialBubble).toBeGreaterThan(0)
+    }
+    rulesSteps(s, 60)
+    expect(s.wallOn).toBe(true)
+    expect(s.dialBubble).toBe(0)
+  })
+
   it('a hit while the shutter is open: the shutter snaps shut, the wall falls and grows again, and Pip is thrown over the Keeper to the left, in front of the wall', () => {
     const s = createKeeperState()
     startKeeperRound3(s)

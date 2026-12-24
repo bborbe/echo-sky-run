@@ -20,6 +20,7 @@ import {
   keeperDomeLit,
   keeperGhostHint,
   keeperCageHoldHint,
+  keeperPipCaged,
   keeperCagePicture,
   keeperFreeBlow,
   keeperImpatient,
@@ -195,7 +196,7 @@ function keeperMoleFrame(f: number): number {
   return Math.floor((f - KEEPER_ENDING_EXIT_F) / 24) % 2 === 1 ? 3 : 2
 }
 export const KEEPER_MOLE_DX = 24
-/** The bubble that shows the dial after a clang on the shut dome, and where it sits above his head. */
+/** The bubble that shows the dial (until its first ring, after a clang, and while he waits), and where it sits above his head. */
 export const KEEPER_BUBBLE_W = 28
 export const KEEPER_BUBBLE_H = 24
 /** One lamp on the shutter, 4 x 3. */
@@ -280,18 +281,19 @@ export function keeperStuckBodyX(ringX: number): number {
   return keeperStuckSide(ringX) > 0 ? ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W : ringX - KEEPER_STUCK_DOME_DX - KEEPER_DOME_BACK_PX
 }
 
-/** The lesson's picture beside the cage: 36 x 26, the size of its mask in the drawing. */
-export const KEEPER_CAGE_HINT_W = 36
-export const KEEPER_CAGE_HINT_H = 26
+/** The lesson's picture beside the cage: 64 x 46, the size of its mask in the drawing. */
+export const KEEPER_CAGE_HINT_W = 64
+export const KEEPER_CAGE_HINT_H = 46
 /** How high the cage picture's bottom edge stands above the floor. */
-const KEEPER_CAGE_HINT_Y = 34
+const KEEPER_CAGE_HINT_Y = 54
 /** The edge tolerance the sim's box overlaps use. */
 const EPS = 1e-9
 
 /**
  * A ghost inside the cage or under a rising wall helps nobody, and neither Pip nor the ghost is ever
  * inside a wall. A rising cage wall pushes a ghost it overlaps into the cage, as it pushes Pip; a
- * ghost left overlapping a standing wall is pushed out of it to the side its middle is on.
+ * ghost left overlapping a standing wall is pushed out of it to the side its middle is on, or into the
+ * cage when there is no room for it between the wall and the rock.
  */
 function pushGhostsOutOfCage(state: KeeperState, echoes: readonly BossEcho[]): void {
   if (state.round !== 2 || !state.cageOn || state.cageH <= 0 || state.phase === 'interlude' || state.phase === 'stuck') return
@@ -305,11 +307,11 @@ function pushGhostsOutOfCage(state: KeeperState, echoes: readonly BossEcho[]): v
     const wasTracked = state.ghostX >= 0 && Math.abs(e.x + e.w / 2 - state.ghostX) < 0.01 && Math.abs(e.y - state.ghostY) < 0.01
     let moved = false
     if (e.x + e.w > lx + EPS && e.x < lx + KEEPER_WALL_W - EPS) {
-      const inside = rising || e.x + e.w / 2 >= lx + KEEPER_WALL_W / 2
+      const inside = rising || e.x + e.w / 2 >= lx + KEEPER_WALL_W / 2 || lx - e.w < KEEPER_ROOM_LEFT
       ;(e as { x: number }).x = inside ? lx + KEEPER_WALL_W : lx - e.w
       moved = true
     } else if (e.x + e.w > rx + EPS && e.x < rx + KEEPER_WALL_W - EPS) {
-      const inside = rising || e.x + e.w / 2 <= rx + KEEPER_WALL_W / 2
+      const inside = rising || e.x + e.w / 2 <= rx + KEEPER_WALL_W / 2 || rx + KEEPER_WALL_W + e.w > KEEPER_ROOM_RIGHT
       ;(e as { x: number }).x = inside ? rx - e.w : rx + KEEPER_WALL_W
       moved = true
     }
@@ -699,8 +701,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       clonks: state.clonks,
       knocks: state.knocks,
       lastBump: state.lastBump,
-      ghostHint: keeperGhostHint(state),
-      cageHint: keeperCageHoldHint(state),
+      ghostHint: keeperGhostHint(state) && state.chargeReady,
       ownHitSound: true,
       bossX: state.bodyX,
       rings: state.ringsStarted,
@@ -762,6 +763,13 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       // The fight advances in the wall phase; nothing is left for the end of the step.
+    },
+    echoKey(warpReady: boolean, chargeReady: boolean): void {
+      state.warpRefused = !warpReady
+      state.chargeReady = chargeReady
+    },
+    cageHint(): boolean | null {
+      return keeperPipCaged(state) ? keeperCageHoldHint(state) : null
     },
     hits(px: number, py: number, pw: number, ph: number): boolean {
       prevFeetY = lastFeetY

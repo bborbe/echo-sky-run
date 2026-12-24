@@ -7,8 +7,10 @@
 
 import { KEEPER_CAGE_RISE_F, keeperCageHeight } from '../../boss/keeper.ts'
 import { slabInk } from './closing.ts'
+import { ghostMask } from './fx.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W } from './font.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
+import { PIP_SMALL } from './pip.ts'
 
 export const KEEPER_KEYS: Keys = {
   o: 'outline',
@@ -653,65 +655,62 @@ export const KEEPER_EXIT_OPEN: Mask = Array.from({ length: 45 }, (_, y) =>
   Array.from({ length: 16 }, (_, x) => archInk(x, y) ?? (Math.hypot(x - 7.5, Math.max(0, 11 - y)) < 2.6 ? 'w' : y < 34 ? 'c' : 'y')).join(''),
 )
 
-/** The bubble that shows the dial after a clang on the shut dome: 28 x 24, white with a dark edge, the dial inside. */
 /**
- * The lesson's picture, 36 x 26, a white bubble with a dark edge beside the cage: Pip inside the two
+ * The lesson's picture, 64 x 46, a white bubble with a dark edge beside the cage: Pip inside the two
  * crystal walls of the cage, and his ghost outside it, on its platform. No words.
  */
-export const KEEPER_CAGE_HINT_W = 36
-export const KEEPER_CAGE_HINT_H = 26
+export const KEEPER_CAGE_HINT_W = 64
+export const KEEPER_CAGE_HINT_H = 46
+/** The picture's inks: the Keeper's own, and those Pip and his ghost need besides. */
+export const KEEPER_CAGE_HINT_KEYS: Keys = {
+  ...KEEPER_KEYS, 1: 'fur', 2: 'furShade', 3: 'furLight', 4: 'lens', 5: 'copper', 6: 'copperDark', 7: 'echoEdge',
+}
+/** Pip's own letters, and his ghost's, in the picture's inks. */
+const HINT_PIP: Readonly<Record<string, string>> = {
+  o: 'o', x: 'o', b: '1', s: '2', h: '3', w: 'c', a: 'b', d: 'B', l: '4', g: 'w', f: 's', F: 'l', r: '5', k: '6',
+}
+const HINT_GHOST: Readonly<Record<string, string>> = { e: '7', r: 'E', c: 'e', k: 'D', w: 'w' }
 export const KEEPER_CAGE_HINT: Mask = (() => {
   const g = blank(KEEPER_CAGE_HINT_W, KEEPER_CAGE_HINT_H)
-  // The bubble: rounded, white, dark edge, rows 0..19, cols 1..34.
-  for (let y = 0; y < 20; y++) {
-    for (let x = 1; x < 35; x++) {
-      const corner = (y === 0 || y === 19) && (x === 1 || x === 2 || x === 33 || x === 34)
+  // The bubble: rounded, white, dark edge, rows 0..39, cols 1..62.
+  for (let y = 0; y < 40; y++) {
+    for (let x = 1; x < 63; x++) {
+      const corner = (y === 0 || y === 39) && (x === 1 || x === 2 || x === 61 || x === 62)
       if (corner) continue
-      const edge = y === 0 || y === 19 || x === 1 || x === 34
+      const edge = y === 0 || y === 39 || x === 1 || x === 62
       g[y][x] = edge ? 'o' : 'w'
     }
   }
-  // The tail, down from the bubble's middle towards the cage.
-  rect(g, 16, 20, 19, 20, 'w')
-  rect(g, 16, 20, 16, 20, 'o')
-  rect(g, 19, 20, 19, 20, 'o')
-  rect(g, 17, 21, 18, 21, 'w')
-  rect(g, 17, 21, 17, 21, 'o')
-  rect(g, 18, 21, 18, 21, 'o')
-  rect(g, 17, 22, 18, 22, 'o')
-  // The cage: two cut-crystal walls, floor to ceiling of the picture.
-  for (const wx of [4, 14]) {
-    for (let y = 3; y <= 16; y++) {
-      g[y][wx] = 'o'
-      g[y][wx + 1] = y % 3 === 0 ? 'w' : 'r'
-      g[y][wx + 2] = 'R'
+  // The tail, down from the bubble's middle towards the cage: 8 wide, then 4, then its point.
+  rect(g, 28, 39, 35, 40, 'w')
+  rect(g, 28, 40, 28, 40, 'o')
+  rect(g, 35, 40, 35, 40, 'o')
+  rect(g, 29, 41, 34, 42, 'w')
+  rect(g, 29, 41, 29, 42, 'o')
+  rect(g, 34, 41, 34, 42, 'o')
+  rect(g, 30, 43, 33, 44, 'w')
+  rect(g, 30, 43, 30, 44, 'o')
+  rect(g, 33, 43, 33, 44, 'o')
+  rect(g, 31, 45, 32, 45, 'o')
+  // The cage: two violet crystal walls, floor to ceiling of the picture.
+  for (const wx of [5, 29]) {
+    for (let y = 4; y <= 35; y++) {
+      const band = y % 16 === 3
+      for (let i = 0; i < 5; i++) g[y][wx + i] = i === 0 || i === 4 ? 'o' : band ? 'h' : i + (y % 8 < 4 ? 0 : 1) < 3 ? 'V' : 'v'
     }
   }
-  // Pip inside it: a small mole-coloured Pip, goggles and all.
-  const pip = ['..oo..', '.oooo.', '.ocao.', '.occo.', '.cccc.', '.cccc.', '.cccc.', '.o..o.']
-  for (let y = 0; y < pip.length; y++) for (let x = 0; x < 6; x++) if (pip[y][x] !== '.') g[8 + y][8 + x] = pip[y][x]
-  // His ghost outside it, on its platform: the Echo glass, the eyes and the deep-cyan edge.
-  const ghost = [
-    '..E.....E..',
-    '..EE...EE..',
-    '.EEeeeeeEE.',
-    '.EeeerrEeE.',
-    'EeeereereEE',
-    'EeeeeeeeeEE',
-    'EeeDDeDDeeE',
-    '.EeeeeeeeE.',
-    '.EeeeeeeeE.',
-    '..EeeeeeE..',
-    '..EEeeeEE..',
-    '..E.Ee.Ee..',
-  ]
-  for (let y = 0; y < ghost.length; y++) for (let x = 0; x < ghost[y].length; x++) if (ghost[y][x] !== '.') g[4 + y][21 + x] = ghost[y][x]
-  // The platform it stands on.
-  rect(g, 20, 17, 32, 17, 'e')
-  rect(g, 20, 18, 32, 18, 'E')
+  // Pip himself inside it and his own ghost outside, on its platform: the pictures the game draws them with.
+  const stamp = (rows: Mask, inks: Readonly<Record<string, string>>, x0: number, y0: number): void => {
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) if (rows[y][x] !== '.') g[y0 + y][x0 + x] = inks[rows[y][x]]
+  }
+  stamp(PIP_SMALL.idle[0], HINT_PIP, 11, 20)
+  stamp(ghostMask(PIP_SMALL.idle[0]), HINT_GHOST, 39, 11)
+  rect(g, 37, 28, 58, 29, 'e')
+  rect(g, 37, 30, 58, 30, 'D')
   return mask(g)
 })()
 
+/** The bubble that shows the dial: 28 x 24, white with a dark edge, the dial inside. */
 export const KEEPER_BUBBLE_DIAL: Mask = (() => {
   const g = blank(28, 24)
   for (let y = 0; y < 18; y++) {

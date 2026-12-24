@@ -731,6 +731,7 @@ function newSim(): SimState {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
       next.lampGhost = 'home'
+      next.lampClear = true
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
       next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
       next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
@@ -893,7 +894,7 @@ function advance(input: SimInput): void {
   const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
+  if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
   if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
     audio.play('lamp-home')
     const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
@@ -920,7 +921,6 @@ function advance(input: SimInput): void {
   // A landed Baron hit: its clang, and the juice the facts below carry. FISTS raises its own bright
   // hit cue through the sound watcher, so the Baron's is skipped for a boss that owns its hit sound.
   const bossAfter = sim.boss === null ? null : sim.boss.status()
-  warpFx.cageHint = bossAfter?.cageHint === true
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
   if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
@@ -986,9 +986,7 @@ function advance(input: SimInput): void {
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
-    // JUMP THEN C only while C can leave a ghost: the ring follows with none out and the air charge is
-    // there to leave one (after a warp he must land first).
-    ghostHint: bossAfter?.ghostHint === true && sim.field.airCharges > 0,
+    ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
@@ -1881,6 +1879,7 @@ function frame(now: number): void {
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
     echoRoom: sim.echoRoom,
+    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     lampFly:
       lampFly === null
         ? undefined
