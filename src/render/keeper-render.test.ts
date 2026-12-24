@@ -33,11 +33,18 @@ import {
 import {
   keeperBodyFrame,
   keeperRoundLampsLeft,
+  keeperTargetPulse,
+  KEEPER_ARROW_DIP,
+  KEEPER_ARROW_H,
+  KEEPER_ARROW_W,
   KEEPER_CAGE_WALL_H,
+  KEEPER_DOME_TARGET_H,
+  KEEPER_DOME_TARGET_W,
   KEEPER_LAMP_GAP,
   KEEPER_LAMP_H,
   KEEPER_LAMP_PAIR_GAP,
   KEEPER_LAMP_W,
+  KEEPER_TARGET_PULSE_F,
   type KeeperField,
 } from '../boss/keeper-field.ts'
 import { KeeperPlayer } from '../boss/keeper-player.ts'
@@ -113,10 +120,24 @@ describe('the Prism Keeper and his boxes', () => {
     const dome = sprite(field, 'keeper-dome-lit')
     expect(dome).toMatchObject({ x: keeperDomeCenterX(field.state) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y, w: 36, h: 16 })
     expect(sprite(field, 'keeper-dome-dark')).toBeUndefined()
-    // The red arrow the Baron's spot has, over the lit dome.
-    expect(sprite(field, 'fists-arrow')).toMatchObject({ x: keeperDomeCenterX(field.state) - 3.5, y: KEEPER_DOME_Y - 13, w: 7, h: 5 })
+    // The red arrow over the lit dome: its tip dips into the dome's flat top, centred on the dome.
+    expect(sprite(field, 'keeper-dome-arrow')).toMatchObject({
+      x: keeperDomeCenterX(field.state) - KEEPER_ARROW_W / 2,
+      y: KEEPER_DOME_Y + KEEPER_ARROW_DIP - KEEPER_ARROW_H,
+      w: KEEPER_ARROW_W,
+      h: KEEPER_ARROW_H,
+    })
     // Drawn in the last pass, over Pip and the scenery, so nothing hides it.
-    expect(sprite(field, 'fists-arrow')?.front).toBe(true)
+    expect(sprite(field, 'keeper-dome-arrow')?.front).toBe(true)
+    // The target ring on the dome itself, breathing slowly.
+    expect(sprite(field, 'keeper-dome-target')).toMatchObject({
+      x: keeperDomeCenterX(field.state) - KEEPER_DOME_HALF_W - 2,
+      y: KEEPER_DOME_Y - 2,
+      w: KEEPER_DOME_TARGET_W,
+      h: KEEPER_DOME_TARGET_H,
+    })
+    expect(sprite(field, 'keeper-dome-target')?.front).toBeUndefined()
+    expect(sprite(field, 'keeper-dome-target')?.alpha).toBeCloseTo(keeperTargetPulse(field.state.frames, false), 5)
     expect(sprite(field, 'keeper-wall')).toMatchObject({ x: field.state.wallX, y: KEEPER_WALL_TOP_Y, w: KEEPER_WALL_W, h: KEEPER_WALL_H })
     expect(sprites.filter((s) => s.name === 'keeper-lamp-lit')).toHaveLength(6)
     expect(sprite(field, 'keeper-lamp-dark')).toBeUndefined()
@@ -138,6 +159,28 @@ describe('the Prism Keeper and his boxes', () => {
     // The ordinary pass skips the front sprites; the last pass draws only them.
     expect(src).toContain("if ((sprite.front === true) !== frontOnly) continue")
     expect((LEVEL_META.artKit as PrismKit | undefined)?.bareShore).toBe(true)
+  })
+
+  it('the target ring on the lit dome breathes slowly, once a second, never flickers, and stays steady when still', () => {
+    expect(keeperTargetPulse(0, false)).toBeCloseTo(0.35, 5)
+    expect(keeperTargetPulse(KEEPER_TARGET_PULSE_F / 2, false)).toBeCloseTo(1, 5)
+    expect(keeperTargetPulse(0, false)).toBeCloseTo(keeperTargetPulse(KEEPER_TARGET_PULSE_F, false), 5)
+    expect(KEEPER_TARGET_PULSE_F).toBe(60)
+    // No fast flashing: the ring's light moves only a little each frame, and changes direction once a second.
+    let maxStep = 0
+    let turns = 0
+    let was = keeperTargetPulse(1, false) - keeperTargetPulse(0, false)
+    for (let f = 0; f < 120; f += 1) {
+      const now = keeperTargetPulse(f + 1, false) - keeperTargetPulse(f, false)
+      maxStep = Math.max(maxStep, Math.abs(now))
+      if (Math.sign(now) !== Math.sign(was)) turns += 1
+      was = now
+    }
+    expect(maxStep).toBeLessThan(0.08)
+    expect(turns / 2).toBeLessThanOrEqual(2)
+    // Still (reduced motion): one steady bright value.
+    for (let f = 0; f < 120; f += 7) expect(keeperTargetPulse(f, true)).toBe(keeperTargetPulse(0, true))
+    expect(keeperTargetPulse(0, true)).toBeGreaterThan(0.5)
   })
 
   it('the armed dial pulses slowly, about once a second, and stays steady when still', () => {
@@ -201,7 +244,8 @@ describe('the Prism Keeper and his boxes', () => {
       if (field.state.phase === 'turn') {
         sawTurn = true
         expect(sprites.find((s) => s.name === 'keeper-dome-dark')).toBeDefined()
-        expect(sprites.find((s) => s.name === 'fists-arrow')).toBeUndefined()
+        expect(sprites.find((s) => s.name === 'keeper-dome-arrow')).toBeUndefined()
+        expect(sprites.find((s) => s.name === 'keeper-dome-target')).toBeUndefined()
         if (!field.state.wallOn) expect(sprites.find((s) => s.name === 'keeper-wall')).toBeUndefined()
         else expect(sprites.find((s) => s.name === 'keeper-wall')).toMatchObject({ x: field.state.bodyX + KEEPER_BODY_W, y: KEEPER_WALL_TOP_Y })
       }
@@ -347,7 +391,8 @@ describe('the Prism Keeper and his boxes', () => {
         sawStuck = true
         const dome = sprites.find((sp) => sp.name === 'keeper-dome-lit')
         expect(dome).toMatchObject({ x: keeperStuckDomeCenterX(s) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y })
-        expect(sprites.find((sp) => sp.name === 'fists-arrow')).toBeDefined()
+        expect(sprites.find((sp) => sp.name === 'keeper-dome-arrow')).toBeDefined()
+        expect(sprites.find((sp) => sp.name === 'keeper-dome-target')).toBeDefined()
       }
     }
     expect(sim.goalReached).toBe(true)

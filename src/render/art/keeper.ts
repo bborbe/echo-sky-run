@@ -95,6 +95,58 @@ function dome(lit: boolean): Mask {
 export const KEEPER_DOME_LIT: Mask = dome(true)
 export const KEEPER_DOME_DARK: Mask = dome(false)
 
+/**
+ * The red arrow over the lit dome: 15 x 13, a three-pixel shaft and a broad head whose tip points straight down
+ * at the dome's flat top. The Baron's small chevron read as a heart over the Keeper's head, so the Keeper has an
+ * arrow of his own.
+ */
+export const KEEPER_ARROW: Mask = (() => {
+  const g = blank(15, 13)
+  rect(g, 4, 0, 8, 4, 'R')
+  rect(g, 4, 0, 4, 4, 'r')
+  rect(g, 8, 0, 8, 4, 'q')
+  for (let i = 0; i < 8; i++) {
+    const half = 7 - i
+    for (let x = 7 - half; x <= 7 + half; x++) g[5 + i][x] = x < 6 ? 'r' : x <= 8 ? 'R' : 'q'
+  }
+  return outlined(mask(g))
+})()
+
+/**
+ * The target on the lit dome: 40 x 20, a bright ring two px outside the dome's glass, from its flat top down its
+ * shoulders to the collar. The arrow points at the dome; this marks the dome itself as the open target.
+ */
+export const KEEPER_DOME_TARGET: Mask = (() => {
+  const W = 40
+  const H = 20
+  const g = blank(W, H)
+  // The dome's own glass silhouette, in its 36 x 16 box.
+  const glass = (x: number, y: number): boolean => {
+    if (y < 0 || y > 15) return false
+    const t = Math.max(0, (9 - y) / 9)
+    const half = 18 * Math.sqrt(1 - t ** 2.6) + (y === 0 ? 7 : 0)
+    return Math.abs(x + 0.5 - 18) <= half
+  }
+  // Within `r` px of any glass pixel: the dome grown outwards.
+  const near = (x: number, y: number, r: number): boolean => {
+    for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) {
+      for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
+        if ((i - x) ** 2 + (j - y) ** 2 <= r * r + 0.5 && glass(i, j)) return true
+      }
+    }
+    return false
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - 2
+      const dy = y - 2
+      if (dy > 13 || glass(dx, dy)) continue
+      if (near(dx, dy, 2.6)) g[y][x] = near(dx, dy, 1.5) ? 'w' : 'a'
+    }
+  }
+  return mask(g)
+})()
+
 /** The slab's stone in inks: 3-2's wall is painted in the rock's own colours, which a mask cannot name. */
 const SLAB: Readonly<Record<string, string>> = {
   outline: 'o', lip: 'L', slabLit: 'G', crust: 'V', slab: 'g', crustDark: 'n', steelPale: 'p', steelLight: 'l', steelMid: 'm', steel: 's',

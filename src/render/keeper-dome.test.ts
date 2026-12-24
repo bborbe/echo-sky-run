@@ -63,7 +63,9 @@ describe('the dome that is drawn is the dome that is hit', () => {
           if (s.round > phase + 1) over = ++into > 60
           const where = `phase ${phase}, frame ${sim.frames}, ${s.phase}`
           expect(painter.shown.dome === 'lit', where).toBe(counts)
-          expect(status.sprites?.some((sp) => sp.name === 'fists-arrow'), where).toBe(counts)
+          // The arrow and the target ring are drawn exactly while the dome is the open target.
+          expect(status.sprites?.some((sp) => sp.name === 'keeper-dome-arrow'), where).toBe(counts)
+          expect(status.sprites?.some((sp) => sp.name === 'keeper-dome-target'), where).toBe(counts)
           if (!counts) continue
           lit++
           phases.add(s.phase)

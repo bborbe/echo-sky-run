@@ -95,6 +95,25 @@ import { put, type MutableSprite } from './fists-sprites.ts'
 /** The dome's drawn size: as wide as its landing band, 16 px tall from its top. */
 export const KEEPER_DOME_W = KEEPER_DOME_HALF_W * 2
 export const KEEPER_DOME_H = 16
+/** The red arrow over the lit dome: 15 x 13, its tip pointing down at the dome's flat top. */
+export const KEEPER_ARROW_W = 15
+export const KEEPER_ARROW_H = 13
+/** The target ring on the lit dome: 40 x 20, two px outside the dome's glass on every side it shows. */
+export const KEEPER_DOME_TARGET_W = 40
+export const KEEPER_DOME_TARGET_H = 20
+/** How far the arrow's tip dips into the dome's top row, so it visibly touches the dome it points at. */
+export const KEEPER_ARROW_DIP = 2
+/** The target ring's breath: one slow cycle a second, never a flicker. */
+export const KEEPER_TARGET_PULSE_F = 60
+/**
+ * How bright the target ring on the lit dome is: a slow breath between dim and full, one cycle a second, and a
+ * steady ring when motion is reduced. Never a jump: each frame moves it only a little.
+ */
+export function keeperTargetPulse(frames: number, still: boolean): number {
+  if (still) return 0.7
+  const a = (((frames % KEEPER_TARGET_PULSE_F) + KEEPER_TARGET_PULSE_F) % KEEPER_TARGET_PULSE_F) / KEEPER_TARGET_PULSE_F
+  return 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(a * Math.PI * 2))
+}
 /**
  * The six lamps for the hits: two for each of the three rounds, drawn as three pairs across the top of
  * the cave with a clear gap between the pairs. A lit lamp is a hit still to land; a finished round's
@@ -498,9 +517,20 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
       n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
       if (keeperDomeLit(state)) {
-        // The Baron's own red arrow, pointing down at the one place to hit him.
-        n = put(pool, n, 'fists-arrow', keeperDomeCenterX(state) - 3.5, KEEPER_DOME_Y - 13, 7, 5)
-        // Drawn in the last pass, over Pip and the scenery, so nothing hides it.
+        // The open target: a bright ring breathing on the dome's glass, and a red arrow whose tip points down
+        // straight onto its flat top. The ring sits over the dome; the arrow is drawn in the last pass, over
+        // Pip and the scenery, so nothing hides it.
+        n = put(pool, n, 'keeper-dome-target', domeX - 2, KEEPER_DOME_Y - 2, KEEPER_DOME_TARGET_W, KEEPER_DOME_TARGET_H)
+        pool[n - 1].alpha = keeperTargetPulse(state.frames, reducedMotion)
+        n = put(
+          pool,
+          n,
+          'keeper-dome-arrow',
+          keeperDomeCenterX(state) - KEEPER_ARROW_W / 2,
+          KEEPER_DOME_Y + KEEPER_ARROW_DIP - KEEPER_ARROW_H,
+          KEEPER_ARROW_W,
+          KEEPER_ARROW_H,
+        )
         pool[n - 1].front = true
       }
       if (state.round === 3 && state.phase !== 'done' && !keeperShutterOpen(state)) {
