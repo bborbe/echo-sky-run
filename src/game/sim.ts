@@ -247,6 +247,12 @@ export interface SimRules {
    * clears, the ground stays the reason. Off by default, so every other level keeps the shipped refusal.
    */
   readonly wallSignOnGround?: boolean
+  /**
+   * A shut Echo door that stands on a floor pushes a Pip below that floor out of the door's column
+   * to its left (5-4 step 4: the stream under the gate), so he is never left inside the shut gate
+   * and can walk back. Off by default, so every other level's doors are untouched.
+   */
+  readonly shutGatePush?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -682,6 +688,15 @@ const NO_RULES: SimRules = {}
  */
 export const RESTART_GRACE_F = 30
 
+/**
+ * Frames without progress (Pip's x within one tile of where he last moved on) before the lamp hint
+ * shows, when the room's lamp holds its ghost again and no Echo is out: 3 s. A player who stands
+ * still after a wasted ghost sees that the way back to the lamp is open.
+ */
+export const LAMP_HINT_F = 180
+/** How far Pip must move on in x to reset the lamp hint's no-progress clock: one tile. */
+export const LAMP_HINT_STEP_PX = 16
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -715,6 +730,21 @@ export interface SimState {
   readonly hintStone: { x: number; y: number } | null
   /** Set the first time Pip jumps into the hint stone's `?`; the shell shows its hint while he is near. */
   hintSeen: boolean
+  /** Frames Pip has gone without moving on by a tile in the current room: the lamp hint's clock. */
+  lampHintF: number
+  /** Where the no-progress clock is anchored: Pip's x when he last moved on by a tile. */
+  lampHintX: number
+  /**
+   * True once the current room's lamp has given its ghost (taken or left): the lamp hint is only for
+   * the way back, never for a player who has not touched the lamp yet.
+   */
+  lampUsed: boolean
+  /**
+   * True while the lamp hint applies: the room's lamp holds its ghost again, no Echo is out, the lamp
+   * has given its ghost in this room, and Pip has made no progress for `LAMP_HINT_F` frames. Drawing
+   * only: the renderer lights the lamp and the shell shows the hint line; the sim never reads it.
+   */
+  lampHint: boolean
   /** Where a death puts Pip back: the level start until a checkpoint is touched. */
   respawn: { x: number; y: number }
   player: PlayerState
@@ -1038,9 +1068,12 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
   }
   for (const spec of rules.plates ?? []) {
-    // An `s` in one of its cells is that switch already, and so is the same place named twice.
+    // An `s` in one of its cells is that switch already, and so is the same place named twice. A
+    // slime-only spec on an `s` tile's cell makes that switch slime-only (5-4 step 3's plate).
     const plate = createPlate(spec)
-    if (!switches.switches.some((sw) => sw.y === plate.y && sw.x < plate.x + plate.w && sw.x + sw.w > plate.x)) switches.switches.push(plate)
+    const existing = switches.switches.find((sw) => sw.y === plate.y && sw.x < plate.x + plate.w && sw.x + sw.w > plate.x)
+    if (existing === undefined) switches.switches.push(plate)
+    else if (spec.slimeOnly === true) existing.slimeOnly = true
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
@@ -1183,6 +1216,10 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     signSeen: false,
     hintStone: findHintStoneSpawns(map)[0] ?? null,
     hintSeen: false,
+    lampHintF: 0,
+    lampHintX: spawn.x,
+    lampUsed: false,
+    lampHint: false,
     respawn: { x: spawn.x, y: spawn.y },
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
@@ -2587,6 +2624,59 @@ function settleLampGhost(sim: SimState): void {
 }
 
 /**
+ * The lamp hint: after a wasted ghost the room's lamp holds its ghost again, and a player who has
+ * made no progress for `LAMP_HINT_F` frames (3 s) is shown that the way back is open. It applies
+ * only once the room's lamp has given its ghost (taken or left), with every lamp of the room home and
+ * no Echo out, and it clears the moment Pip moves on by a tile or takes the ghost. Drawing only: the
+ * renderer lights the lamp and the shell shows the hint line; the sim never reads `lampHint`.
+ */
+function stepLampHint(sim: SimState): void {
+  const lamps = currentRoomLamps(sim)
+  if (lamps.length === 0) {
+    sim.lampHint = false
+    return
+  }
+  let home = true
+  for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) !== 'home') home = false
+  if (!home) sim.lampUsed = true
+  if (Math.abs(sim.player.x - sim.lampHintX) >= LAMP_HINT_STEP_PX) {
+    sim.lampHintX = sim.player.x
+    sim.lampHintF = 0
+  } else if (home && sim.lampUsed && sim.field.echoes.length === 0 && !sim.goalReached) {
+    sim.lampHintF += 1
+  } else {
+    sim.lampHintF = 0
+  }
+  sim.lampHint = sim.lampHintF >= LAMP_HINT_F
+}
+
+/**
+ * A shut gate never holds Pip inside its column when he is below it: a door that stands on a floor
+ * (a solid tile under its bottom edge) and is shut while Pip is in its column, below that floor (in
+ * 5-4 step 4's stream, under the gate), pushes him out to its left, the side he came from, so he is
+ * not inside the shut gate and can walk back. A player in the doorway holds the door open
+ * (`stepSwitches`); a player above the door, under a door that hangs in the air, or beside one is
+ * left alone — 1-2's doors and the door-seal faults are untouched.
+ */
+function pushOutOfShutDoors(sim: SimState): void {
+  if (sim.rules.shutGatePush !== true) return
+  const p = sim.player
+  const doors = sim.switches.doors
+  for (let i = 0; i < doors.length; i++) {
+    const door = doors[i]!
+    if (door.open) continue
+    if (p.x + PLAYER_W <= door.x + EPS || p.x >= door.x + door.w - EPS) continue
+    const floorRow = Math.round((door.y + door.h) / TILE)
+    if (!isSolid(tileAt(sim.map, Math.floor((door.x + door.w / 2) / TILE), floorRow))) continue
+    if (p.y < (floorRow + 1) * TILE - EPS) continue
+    const target = door.x - PLAYER_W
+    if (target >= p.x) continue
+    const moved = moveBox(playerBox(p), target - p.x, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
+  }
+}
+
+/**
  * True when the room's supply is spent and no lamp of it still burns: every lamp is out (none home,
  * none carried) and no Echo is left to place. A one-lamp room is `lampGhost === 'out'`.
  */
@@ -2618,6 +2708,11 @@ function claimNextCheckpoint(sim: SimState): void {
       sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
       sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
       resetLampGhosts(sim)
+      // The lamp hint starts over in the next room: its lamp has not given its ghost yet.
+      sim.lampHintF = 0
+      sim.lampUsed = false
+      sim.lampHint = false
+      sim.lampHintX = sim.player.x
       sim.restartHold = 0
       sim.echoLampFlashF = 0
       sim.echoRelightF = -1
@@ -3095,6 +3190,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   tickEchoes(sim.field)
   settleLampGhost(sim)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined)
+  pushOutOfShutDoors(sim)
+  stepLampHint(sim)
   stepSwitchTimedDoors(sim)
   // A deck is ground to launch from again, unlike an Echo or a windmill's tread. An Echo can be placed
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.

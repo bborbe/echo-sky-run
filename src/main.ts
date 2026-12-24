@@ -595,6 +595,36 @@ function updateHintStone(sim: SimState): void {
   hintEl.textContent = levelHint() ?? ECHO_HINT
 }
 
+/** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
+const LAMP_HINT = 'the ghost is back in its lamp — walk back and take it'
+/** The lamp hint's popup, kept between frames while it applies. */
+let lampHintEl: HTMLDivElement | null = null
+
+/**
+ * The lamp hint: the same line at the bottom of the screen as the sign's and the hint stone's, up
+ * while `sim.lampHint` applies (the room's lamp holds its ghost again, no Echo is out, and Pip has
+ * made no progress for `LAMP_HINT_F` frames) and gone the moment he moves on or takes the ghost.
+ * Visual only: the simulation never reads it.
+ */
+function updateLampHint(sim: SimState): void {
+  if (!sim.lampHint) {
+    if (lampHintEl !== null) {
+      lampHintEl.remove()
+      lampHintEl = null
+    }
+    return
+  }
+  if (lampHintEl === null) {
+    lampHintEl = document.createElement('div')
+    lampHintEl.id = 'echo-lamp-hint'
+    lampHintEl.style.cssText =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
+    document.body.append(lampHintEl)
+  }
+  lampHintEl.textContent = LAMP_HINT
+}
+
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
 let toastEl: HTMLDivElement | null = null
 let toastTimer = 0
@@ -1870,6 +1900,8 @@ function frame(now: number): void {
   updateSignHint(sim)
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
+  // The lamp hint's line: the lamp holds its ghost again and Pip has made no progress for 3 s.
+  updateLampHint(sim)
 
   // Record the run once it is finished: the level's best time, and the next node unlocked, through
   // the map's own completion path — so the map reads them on the next frame and a reload keeps them.
@@ -1989,6 +2021,7 @@ function frame(now: number): void {
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
     echoMiss: echoMiss === null ? undefined : { x: echoMiss.x, y: echoMiss.y, t: echoMiss.frames / ECHO_MISS_F },
+    lampHint: sim.lampHint,
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
     keeperLook: bossStatus?.keeperLook,

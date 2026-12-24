@@ -11,6 +11,7 @@ import { createSim } from '../../game/sim.ts'
 import { flagRules } from '../level-rules.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { findTestRoom } from '../test-rooms.ts'
+import { fuzzLevel } from '../../toolkit/fuzz.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_4_COLS as C } from './test-5-4.level.ts'
 
 const map = parseLevel(LEVEL_ROWS)
@@ -165,5 +166,34 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     // The lane floor row 24 runs under the boards, and the wall cols 129..139 hangs from the top.
     for (let col = 104; col <= 144; col++) expect(tileAt(map, col, 24)).toBe('#')
     for (let row = 0; row <= 18; row++) expect(isSolid(tileAt(map, 129, row))).toBe(true)
+  })
+})
+
+describe('check K: random input finds no soft-lock, solid overlap or crash in any room', () => {
+  it('fuzzes every one of the seven rooms: 42 runs, 2400 frames, no finding', () => {
+    // One spot inside each room, beside the six flags: run n begins at the start, a flag, or a spot,
+    // so 42 runs cover all 14 starting places three times. The rooms are the seven echo rooms of the
+    // map (0: spawn to col 44, 1: step 2, 2: step 3, 3: the stair, 4: 3b's deck, 5: step 4, 6: step 5).
+    const spots = [
+      { col: 20, row: 38 }, // step 1, past the wheel
+      { col: 50, row: 36 }, // step 2, the chamber
+      { col: 88, row: 28 }, // step 3, by the plate
+      { col: 104, row: 19 }, // 3b, the stair
+      { col: 118, row: 18 }, // 3b, the deck
+      { col: 147, row: 24 }, // step 4, the bank
+      { col: 178, row: 17 }, // step 5, the terrace
+    ]
+    const rooms = new Set<number>()
+    const findings = fuzzLevel(LEVEL_ROWS, {
+      runs: 42,
+      frames: 2400,
+      spots,
+      rulesFor: () => flagRules(meta),
+      watch: (s) => {
+        if (s.frames === 1) rooms.add(s.echoRoom)
+      },
+    })
+    expect(findings, JSON.stringify(findings)).toEqual([])
+    expect([...rooms].sort((a, b) => a - b), 'every room was fuzzed').toEqual([0, 1, 2, 3, 4, 5, 6])
   })
 })

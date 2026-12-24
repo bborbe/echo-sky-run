@@ -35,6 +35,7 @@
 // strip on the chamber floor at cols 47..53 and a clear right arrow over its middle (`jumpStrips`).
 
 import type { JumpStrip } from '../../game/echo-rooms.ts'
+import type { PlateSpec } from '../../game/switches.ts'
 
 const OLD_COLS = 158
 const COLS = 199
@@ -353,6 +354,10 @@ for (const row of LEVEL_ROWS) if (row.length !== COLS) throw new Error(`test-5-4
 export const LEVEL_META = {
   id: 'test-5-4',
   name: 'THE ELEVENTH HOUR',
+  // A shut gate standing on a floor pushes a Pip below it out of its column to the left: step 4's
+  // stream runs under the gate at (163,18..20), and a player who ends at the stream's end under the
+  // shut gate is pushed out to its left (col 162.25) so he can walk back.
+  shutGatePush: true,
   // The ghost's behaviour changes at a flag (§ 11): stands, moves, warps, warps, warps, drifts, stands.
   // Each sign's picture shows what really solves its room (the page's § 2): the ghost a step across the
   // pit (stands), running ahead to draw the Chaser (moves), warping back to bring the slime to the plate
@@ -428,6 +433,10 @@ export const LEVEL_META = {
       lamp: ROOM_5_4_COLS.lamp5,
     },
   ],
+  // Step 3's plate at (84,27) answers only the Mirror-Slime: Pip and an Echo standing on it do not
+  // open the gate, so the slime brought there by the warp is the only way through (a ghost left on
+  // the plate was a no-warp shortcut).
+  plates: [{ col: ROOM_5_4_COLS.plate3.col, row: ROOM_5_4_COLS.plate3.row, slimeOnly: true }] satisfies readonly PlateSpec[],
   // Step 2's jump picture: the worn strip on the chamber floor at the jump columns (cols 47..53) and
   // one clear arrow above its middle showing the ghost's travel direction (right, the run key's way),
   // bright while Pip is in the room with the ghost in hand and dim otherwise. Drawing only.

@@ -35,6 +35,7 @@ interface Arc {
   readonly r: number
   readonly ink: InkName
   readonly stroke: InkName
+  readonly alpha: number
 }
 
 let fills: Fill[] = []
@@ -71,7 +72,7 @@ function context(): CanvasRenderingContext2D {
     },
     beginPath: (): void => {},
     arc: (x: number, y: number, r: number): void => {
-      arcs.push({ x, y, r, ink: ink(), stroke: strokeInk() })
+      arcs.push({ x, y, r, ink: ink(), stroke: strokeInk(), alpha })
     },
     fill: (): void => {},
     stroke: (): void => {},
@@ -126,12 +127,12 @@ function paint(frames: number, camX: number, camY: number, echoes: readonly obje
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
 
-/** Paint the 5-4 room: the step 2 jump picture, the miss mark, the room and the lamp ghost's state by hand. */
+/** Paint the 5-4 room: the step 2 jump picture, the miss mark, the lamp hint, the room and the lamp ghost's state by hand. */
 function paint54(
   frames: number,
   camX: number,
   camY: number,
-  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out'; echoMiss?: { x: number; y: number; t: number } } = {},
+  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out'; echoMiss?: { x: number; y: number; t: number }; lampHint?: boolean } = {},
 ): void {
   fills = []
   arcs = []
@@ -164,6 +165,7 @@ function paint54(
     lampGhost: o.lampGhost ?? 'carried',
     jumpStrips: LEVEL_META_54.jumpStrips,
     echoMiss: o.echoMiss,
+    lampHint: o.lampHint,
   }
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
@@ -346,6 +348,23 @@ describe('the plain look of 5-4 step 2’s jump picture', () => {
       // The strip stays on the floor either way.
       expect(fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W), 'the strip stays').toHaveLength(1)
     }
+  })
+})
+
+describe('the plain look of the lamp hint', () => {
+  it('draws a bright pulsing ring round the lit lamp of the current room while the hint applies, and none otherwise', () => {
+    // The lamp at col 49 row 36: its glass head sits at (792, 552) at frame 0 (bob 0); the hint's ring has radius 13.
+    const ring = (): boolean => arcs.some((a) => a.stroke === 'echoRim' && a.r === 13 && Math.abs(a.x - 792) < 0.01 && Math.abs(a.y - 552) < 0.01)
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    expect(ring(), 'the hint ring round the lamp').toBe(true)
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: false })
+    expect(ring(), 'no ring without the hint').toBe(false)
+    // The ring pulses: its alpha differs over the frames (unless reduced motion).
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    const a0 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
+    paint54(2, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    const a2 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
+    expect(a0.alpha).not.toBe(a2.alpha)
   })
 })
 

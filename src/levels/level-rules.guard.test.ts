@@ -237,6 +237,7 @@ describe('a test room keeps every rule it declares', () => {
       ],
       goggles: { maxEchoes: 2, lifeF: 360 },
       wallSignOnGround: true,
+      shutGatePush: true,
       boss: true,
       bossId: 'ferry',
     }

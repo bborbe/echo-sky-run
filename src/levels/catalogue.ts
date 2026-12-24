@@ -165,6 +165,11 @@ export interface LevelMeta {
    */
   readonly wallSignOnGround?: boolean
   /**
+   * A shut Echo door that stands on a floor pushes a Pip below that floor out of its column to the
+   * left (5-4 step 4: the stream under the gate). Off by default, so no other level's doors change.
+   */
+  readonly shutGatePush?: boolean
+  /**
    * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the boss
    * lives on the level that declares it rather than on an id branch in the loader.
    */

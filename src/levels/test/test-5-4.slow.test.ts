@@ -5,8 +5,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../../physics/constants.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { LAMP_HINT_F, createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
+import { placeEcho } from '../../echo/echo.ts'
+import { ROOM_5_4_COLS as C } from './test-5-4.level.ts'
 import {
   rules,
   map,
@@ -299,7 +301,10 @@ describe('the page’s measured numbers (5-4 § 3, § 11)', () => {
   })
 })
 
-describe('the ghost is needed', () => {
+// The cheap no-Echo fuzz: random keys that never press the Echo key never clear a room. It shows the
+// rooms are not walked through by accident; it does NOT prove the ghost is needed, because it never
+// places one. The ghost-inclusive proof is the shortcut sweep in `test-5-4-shortcut.slow.test.ts`.
+describe('random keys that never press Echo clear no room (cheap no-Echo fuzz)', () => {
   const spawn = (): SimState => createSim(map, NO_ASSISTS, rules)
   const cases: readonly [string, (grown: boolean) => SimState, number, (s: SimState) => boolean][] = [
     ['step 1', spawn, 42, (s) => s.echoRoom >= 1],
@@ -309,7 +314,7 @@ describe('the ghost is needed', () => {
     ['step 4', toRoom5, 164, (s) => s.echoRoom >= 6],
     ['step 5', toRoom6, 0, (s) => s.goalReached],
   ]
-  it('no way through without the ghost: 120 random runs per room never clear it', () => {
+  it('random keys without the Echo key never clear a room: 120 runs per room', () => {
     for (const [name, enter, barrier, cleared] of cases) {
       for (const grown of [false, true]) {
         const start = enter(grown)
@@ -327,7 +332,7 @@ describe('the ghost is needed', () => {
     }
   })
 
-  it('carrying a ghost but never leaving it clears no room either: 60 random runs', () => {
+  it('random keys with a ghost in hand but the Echo key never pressed clear no room: 60 runs', () => {
     for (const [name, enter, , cleared] of cases.slice(1)) {
       const start = enter(false)
       let clears = 0
@@ -389,5 +394,176 @@ describe('a wasted ghost and a ghost gone', () => {
       expect(sim.echoRoom, `${name}: still the same room`).toBe(room)
       expect(sim.echoesLeft, `${name}: no ghost in hand`).toBe(0)
     }
+  })
+})
+
+describe('the way back after a wasted ghost', () => {
+  it('lamp hint: 3 s without progress with the lamp home shows it; walking on or taking the ghost clears it', () => {
+    // Step 2's room: take the lamp, run to col 50, jump and leave the ghost (it stands where it was left),
+    // land and stand still. The ghost fades after 240 f, the lamp comes home, and LAMP_HINT_F (180 f)
+    // later the hint shows.
+    const sim = toRoom1(false)
+    let placed = -1
+    let faded = -1
+    let hintAt = -1
+    let phase = 0
+    let jumpF = 0
+    let f = 0
+    play(sim, [(s) => {
+      const p = s.player
+      if (phase === 0) {
+        if (p.x >= 50 * TILE) { jumpF = f; phase = 1; f++; return key(1, true, true) }
+        f++
+        return key(1)
+      }
+      if (phase === 1) {
+        const jf = f - jumpF
+        f++
+        if (s.field.echoes.length > 0 && jf > 12) phase = 2
+        return key(0, jf < 12, false, false, jf === 10)
+      }
+      f++
+      return key(0)
+    }], { cap: 700, stop: (s) => s.lampHint, watch: (s, fr) => {
+      if (placed < 0 && s.field.echoes.length > 0) placed = fr
+      if (placed >= 0 && faded < 0 && s.field.echoes.length === 0) faded = fr
+      if (hintAt < 0 && s.lampHint) hintAt = fr
+    } })
+    expect(sim.lampHint, 'the lamp hint shows').toBe(true)
+    expect(sim.lampGhost, 'the lamp holds the ghost again').toBe('home')
+    expect(hintAt - faded, 'the hint waits LAMP_HINT_F frames after the lamp comes home').toBeGreaterThanOrEqual(LAMP_HINT_F - 1)
+    expect(hintAt - faded).toBeLessThanOrEqual(LAMP_HINT_F + 1)
+    // Walking on by a tile clears it: he is on his way back to the lamp.
+    play(sim, [() => key(-1)], { cap: 40, stop: (s) => !s.lampHint })
+    expect(sim.lampHint, 'walking on clears the hint').toBe(false)
+    // Walking to the lamp and taking the ghost: the ghost is in hand again and no hint shows.
+    play(sim, [(s) => key(s.player.x < C.lamp1.col * TILE + 8 ? 1 : -1)], { cap: 300, stop: (s) => s.lampGhost === 'carried' })
+    expect(sim.lampGhost, 'the lamp gives the ghost again').toBe('carried')
+    play(sim, [() => key(0)], { cap: 300 })
+    expect(sim.lampHint, 'no hint with the ghost in hand').toBe(false)
+    // A fresh room where the lamp has not given its ghost yet: standing still shows no hint.
+    const fresh = toRoom1(false)
+    play(fresh, [() => key(0)], { cap: 400 })
+    expect(fresh.lampHint, 'no hint before the lamp has given its ghost').toBe(false)
+  })
+
+  it('step 4: a player under the shut gate is pushed out of its column to the left, and the way back to the lamp works', () => {
+    for (const grown of [false, true]) {
+      const sim = toRoom5(grown)
+      let phase = 0
+      // The wrong idea: run right into the stream at the surface, leave the ghost at col 152 and keep
+      // going right to the stream's end under the gate. The ghost drifts past the switch (the gate
+      // opens and shuts again) and the player ends under the shut gate at the stream's end.
+      play(sim, [(s) => {
+        const p = s.player
+        if (phase === 0) {
+          const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+          if (Math.abs(p.x - 150 * TILE) < 2 && p.vx === 0) { phase = 1; return key(0) }
+          return Math.abs(stop - 150 * TILE) < 2 ? key(0) : key(stop < 150 * TILE ? 1 : -1)
+        }
+        if (phase === 1) {
+          if (s.frames % 240 === 20) { phase = 2; return key(1) }
+          return key(0)
+        }
+        return key(1, false, false, false, p.x >= 152 * TILE && s.field.echoes.length === 0 && s.lampGhost === 'carried')
+      }], { cap: 400 })
+      const gate = sim.switches.doors.find((d) => d.x === C.gate4.col * TILE)!
+      const gateLeft = C.gate4.col * TILE
+      expect(gate.open, `${grown ? 'grown' : 'small'}: the gate is shut again`).toBe(false)
+      // Pushed out of the gate's column: his right edge is at the gate's left edge (x = 162.25), not
+      // inside it (before: 163.25, his box 2612..2624 under the door box 2608..2624).
+      expect(sim.player.x + 12, `${grown ? 'grown' : 'small'}: pushed out to the gate's left edge`).toBeLessThanOrEqual(gateLeft + 0.01)
+      expect(sim.player.x, 'still at the stream’s end').toBeGreaterThan(160 * TILE)
+      // The way back works: walk to the lamp at col 147 (through the stream; the eel may catch him and
+      // put him back at the checkpoint at col 144) and take the ghost.
+      play(sim, [(s) => key(s.player.x < C.lamp4.col * TILE + 8 ? 1 : -1)], { cap: 900, stop: (s) => s.lampGhost === 'carried' })
+      expect(sim.lampGhost, 'the lamp gives the ghost again').toBe('carried')
+      expect(sim.echoRoom, 'still in step 4').toBe(5)
+    }
+  })
+
+  it('step 4: no push while the gate is open; a player in the doorway holds the door open and is not pushed', () => {
+    const sim = toRoom5(false)
+    const gate = sim.switches.doors.find((d) => d.x === C.gate4.col * TILE)!
+    // An Echo on the switch at (160,23) holds the gate open: a player under the gate is left where he is.
+    expect(placeEcho(sim.field, { x: 160 * TILE, y: 23 * TILE - 16, w: 12, h: 16 }, sim.map), 'an Echo on the switch').toBe(true)
+    sim.player.x = C.gate4.col * TILE + 4
+    sim.player.y = 24 * TILE - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    for (let f = 0; f < 3; f++) stepSim(sim, key(0))
+    expect(gate.open, 'the Echo holds the gate open').toBe(true)
+    expect(sim.player.x, 'not pushed while the gate is open').toBe(C.gate4.col * TILE + 4)
+    // The Echo fades: the gate shuts and the player is pushed out to its left.
+    play(sim, [() => key(0)], { cap: 300, stop: (s) => s.field.echoes.length === 0 })
+    for (let f = 0; f < 3; f++) stepSim(sim, key(0))
+    expect(gate.open, 'the gate shuts').toBe(false)
+    expect(sim.player.x + 12, 'pushed out when the gate shuts').toBeLessThanOrEqual(C.gate4.col * TILE + 0.01)
+    // A player in the doorway on the walk holds the shut gate open (a door never closes on him) and is not pushed.
+    const walk = toRoom5(false)
+    const walkGate = walk.switches.doors.find((d) => d.x === C.gate4.col * TILE)!
+    walk.player.x = C.gate4.col * TILE + 4
+    walk.player.y = 21 * TILE - walk.player.h
+    walk.player.vx = 0
+    walk.player.vy = 0
+    walk.player.grounded = true
+    for (let f = 0; f < 3; f++) stepSim(walk, key(0))
+    expect(walkGate.open, 'the player in the doorway holds the gate open').toBe(true)
+    expect(walk.player.x, 'not pushed out of the doorway').toBe(C.gate4.col * TILE + 4)
+    play(walk, [() => key(1)], { cap: 60, stop: (s) => s.player.x >= (C.gate4.col + 3) * TILE })
+    expect(walk.player.x, 'he can walk on through the doorway').toBeGreaterThan((C.gate4.col + 1) * TILE)
+  })
+})
+
+describe('step 3’s plate answers only the Mirror-Slime', () => {
+  it('Pip and an Echo on the plate leave the gate shut; the slime brought by the two warps opens it', () => {
+    const sim = toRoom2(false)
+    const plate = sim.switches.switches.find((sw) => sw.x === C.plate3.col * TILE)!
+    const gate = sim.switches.doors.find((d) => d.x === C.gate3.col * TILE)!
+    expect(plate.slimeOnly, 'the plate is slime-only').toBe(true)
+    // Take the lamp at col 80 and walk to the plate at (84,27), standing on it: the gate stays shut.
+    play(sim, [(s) => {
+      const target = C.plate3.col * TILE + 8
+      const p = s.player
+      if (Math.abs(p.x - target) < 2 && p.vx === 0) return key(0)
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      return Math.abs(stop - target) < 2 ? key(0) : key(stop < target ? 1 : -1)
+    }], {
+      cap: 400,
+      stop: (s) => s.lampGhost === 'carried' && Math.abs(s.player.x - (C.plate3.col * TILE + 8)) < 2 && s.player.vx === 0,
+    })
+    expect([sim.lampGhost, Math.abs(sim.player.x - (C.plate3.col * TILE + 8)) < 2], 'Pip stands on the plate with the ghost in hand').toEqual(['carried', true])
+    for (let f = 0; f < 3; f++) stepSim(sim, key(0))
+    expect(gate.open, 'Pip on the plate does not open the gate').toBe(false)
+    // An Echo left low over the plate: jump from the plate and press Echo on the first frames.
+    let placed = false
+    for (let f = 0; f < 30 && !placed; f++) {
+      stepSim(sim, key(0, f < 4, f === 0, false, f === 1))
+      if (sim.field.echoes.length > 0) placed = true
+    }
+    expect(placed, 'an Echo is placed over the plate').toBe(true)
+    for (let f = 0; f < 3; f++) stepSim(sim, key(0))
+    expect(gate.open, 'an Echo on the plate does not open the gate').toBe(false)
+    // The room's own way: the slime is brought to the plate by the two warps, and it opens the gate.
+    const room = toRoom2(false)
+    let openedBy: string | null = null
+    play(room, room2Plan(), {
+      cap: 2500,
+      stop: (s) => s.echoRoom >= 3 || s.deaths > 0,
+      watch: (s) => {
+        if (openedBy !== null) return
+        const g = s.switches.doors.find((d) => d.x === C.gate3.col * TILE)!
+        if (!g.open) return
+        const pl = s.switches.switches.find((sw) => sw.x === C.plate3.col * TILE)!
+        const slime = s.enemies.enemies.find((e) => e.kind === 'mirror-slime')!
+        const p = s.player
+        const onPlate = p.x + 12 > pl.x && p.x < pl.x + pl.w && p.y + p.h > pl.y && p.y < pl.y + pl.h
+        const slimeOn = slime.x + slime.w > pl.x && slime.x < pl.x + pl.w && slime.y + slime.h > pl.y && slime.y < pl.y + pl.h
+        openedBy = onPlate ? 'pip' : slimeOn ? 'slime' : 'other'
+      },
+    })
+    expect(openedBy, 'the slime opens the gate').toBe('slime')
+    expect([room.echoRoom >= 3, room.deaths], 'the intended way still clears step 3').toEqual([true, 0])
   })
 })

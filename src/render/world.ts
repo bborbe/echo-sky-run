@@ -157,6 +157,7 @@ import {
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
 import { crownColours, crownGrid, isCrown } from './art/crown.ts'
+import { LAMP_GLASS, LAMP_H, LAMP_W } from './art/crown-machines.ts'
 import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
@@ -284,6 +285,11 @@ export interface WorldState {
    * seconds after the room restarts as a mark that fades out (t 0..1). Absent on every other room.
    */
   readonly echoMiss?: { readonly x: number; readonly y: number; readonly t: number }
+  /**
+   * Display-only: the lamp hint applies — the room's lamp holds its ghost again and Pip has made no
+   * progress for a few seconds: a bright pulsing ring is drawn round the current room's lit lamp.
+   */
+  readonly lampHint?: boolean
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** The Prism Keeper's round 3 clock: its dial, shutter and wire. Absent on every other room. */
@@ -746,9 +752,11 @@ function inEelStretch(map: TileMap, col: number, row: number): boolean {
 
 /**
  * A Spark-Eel's stretch over this cell, painted on the cell's own water tile so the water tiles to
- * the eel's right cannot cover it: dark in the calm, a blinking warning amber in the announcement
- * (one blink of `EEL_BLINK_F` frames, so at most three a second, and steady with reduced motion) and
- * bright white-blue in the shock.
+ * the eel's right cannot cover it. In the calm the stretch is not tinted at all: it looks like the
+ * rest of the stream, because it is safe then (a player swims in to the coin while the eel is calm).
+ * The danger shows only when it is real: a blinking warning amber in the announcement (one blink of
+ * `EEL_BLINK_F` frames, so at most three a second, and steady with reduced motion) and bright
+ * white-blue in the shock.
  */
 function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette): void {
   const col = Math.floor(cell.x / TILE)
@@ -767,10 +775,6 @@ function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: Worl
     const lit = state.juice?.reducedMotion === true || state.frames % EEL_BLINK_F < EEL_BLINK_F / 2
     ctx.globalAlpha = lit ? 0.6 : 0.25
     ctx.fillStyle = palette.amber
-    ctx.fillRect(cell.x, top, TILE, TILE)
-  } else {
-    ctx.globalAlpha = 0.4
-    ctx.fillStyle = palette.steelDeep
     ctx.fillRect(cell.x, top, TILE, TILE)
   }
   ctx.globalAlpha = 1
@@ -3061,6 +3065,20 @@ export class WorldPainter {
     }
   }
 
+  /**
+   * The lamp hint's ring: a bright pulsing circle round the lit lamp's glass, so after a wasted ghost
+   * the player sees the lamp holds the ghost again and the way back is open. Steady under reduced motion.
+   */
+  private drawLampHintRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, reducedMotion: boolean, frames: number): void {
+    ctx.globalAlpha = reducedMotion ? 0.85 : 0.55 + 0.35 * Math.sin((frames / 10) * Math.PI * 2)
+    ctx.strokeStyle = this.palette.echoRim
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
+
   /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */
   private drawEchoRoomLampsWorld(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const rooms = state.echoRooms
@@ -3078,6 +3096,11 @@ export class WorldPainter {
           const ghost = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
           const lampNow = ghost === now.ghost ? now : { ...now, ghost }
           this.crown.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, lampNow), juice.reducedMotion ? 0 : state.frames)
+          if (i === current && state.lampHint === true) {
+            const left = Math.round(box.x + TILE / 2) - LAMP_W / 2
+            const top = box.y + box.h - LAMP_H
+            this.drawLampHintRing(ctx, left + LAMP_GLASS.x + 0.5, top + LAMP_GLASS.y + 0.5, Math.ceil(LAMP_GLASS.r) + 5, juice.reducedMotion, state.frames)
+          }
         }
       }
       return
@@ -3125,6 +3148,8 @@ export class WorldPainter {
         ctx.fill()
         ctx.globalAlpha = 1
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'full')
+        // The lamp hint: a bright pulsing ring round the glass, so the way back reads after a wasted ghost.
+        if (i === current && state.lampHint === true) this.drawLampHintRing(ctx, cx, headY, 13, state.juice.reducedMotion, state.frames)
       } else if (i === current && lampState === 'out') {
         // The ghost is out at work: the dark lamp shows he can be called back by touching it — a
         // quiet pulsing outline of the ghost inside the glass, still under reduced motion.
