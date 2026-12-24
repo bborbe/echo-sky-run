@@ -1862,13 +1862,21 @@ function currentRoomLamp(sim: SimState) {
   return roomLamp(sim.rules.echoRooms, sim.echoRoom)
 }
 
-/** True when Pip's box touches the lamp's glass and post (one tile wide, two tiles high above its foot). */
+/**
+ * True when Pip's box touches a lamp's glass and post (one tile wide, two tiles high above its foot):
+ * the current room's lamp or any earlier room's lamp, since Pip can walk back into an earlier room.
+ */
 function touchesLamp(sim: SimState): boolean {
-  const lamp = currentRoomLamp(sim)
-  if (lamp === undefined) return false
-  const box = lampBox(lamp)
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return false
   const p = sim.player
-  return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
+  for (let i = 0; i <= sim.echoRoom && i < rooms.length; i++) {
+    const lamp = rooms[i]!.lamp
+    if (lamp === undefined) continue
+    const box = lampBox(lamp)
+    if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return true
+  }
+  return false
 }
 
 /** Home -> carried: touching the lamp gives Pip the one ghost. Carried -> out is the Echo placement. */
@@ -1880,7 +1888,6 @@ function touchLamp(sim: SimState): void {
 
 /** Out -> home on the first frame without a living Echo; a lamp room never restarts. */
 function settleLampGhost(sim: SimState): void {
-  if (currentRoomLamp(sim) === undefined) return
   if (sim.lampGhost === 'out' && sim.field.echoes.length === 0) {
     sim.lampGhost = 'home'
     sim.echoesLeft = 0
@@ -2007,7 +2014,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
-        if (currentRoomLamp(sim) !== undefined) sim.lampGhost = 'out'
+        if (sim.lampGhost === 'carried') sim.lampGhost = 'out'
         if (sim.rules.echoRooms !== undefined) sim.echoLampFlashF = ECHO_LAMP_FLASH_F
       }
       if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
