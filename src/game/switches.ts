@@ -27,6 +27,8 @@ export interface EchoSwitch {
   h: number
   /** Placed by its cell (`SimRules.plates`): drawn as a flat plate, not as the gear of an `s` tile. */
   readonly plate?: boolean
+  /** Hung from the ceiling (`PlateSpec.hangs`). Drawing only: it presses like any other. */
+  readonly hangs?: boolean
 }
 
 /** Where a plate lies: its first cell, and how many tiles wide it is (1 when absent). */
@@ -34,6 +36,11 @@ export interface PlateSpec {
   readonly col: number
   readonly row: number
   readonly tiles?: number
+  /**
+   * It hangs in the air, one tile under a ceiling. Pip brushes it in a jump and falls off again; only a ghost left there
+   * holds it. It presses like any other plate and is drawn so that this shows: the ghost's outline waits at it.
+   */
+  readonly hangs?: boolean
 }
 
 export interface Door {
@@ -66,7 +73,7 @@ export function createSwitch(x: number, y: number): EchoSwitch {
 }
 
 export function createPlate(spec: PlateSpec): EchoSwitch {
-  return { x: spec.col * TILE, y: spec.row * TILE, w: (spec.tiles ?? 1) * ECHO_SWITCH_W, h: ECHO_SWITCH_H, plate: true }
+  return { x: spec.col * TILE, y: spec.row * TILE, w: (spec.tiles ?? 1) * ECHO_SWITCH_W, h: ECHO_SWITCH_H, plate: true, ...(spec.hangs === true ? { hangs: true } : {}) }
 }
 
 export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {

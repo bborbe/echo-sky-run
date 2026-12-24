@@ -4036,7 +4036,7 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.

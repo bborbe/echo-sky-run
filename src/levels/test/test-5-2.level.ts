@@ -1,5 +1,5 @@
-// Test room "MINUTE HAND" — level 5-2's plain room, its six rooms joined as the 5-2 page says
-// (§ 3). Loaded from `?level=test-5-2`. Plain look, no scenery.
+// Test room "MINUTE HAND" — level 5-2's plain room, its six steps joined as the 5-2 page says
+// (§ 3); step 4 is two rooms. Loaded from `?level=test-5-2`. Plain look, no scenery.
 //
 //   0 THE SHADOW          cols 0..31   spawn, Relic Coin 8 rows up, ghost lamp at col 5, a grating
 //                                      (cols 8..25) over a 3-row trench with the plate (col 14) and
@@ -18,7 +18,12 @@
 //                                      two containers (cols 93 and 111, 4 wide, 6 tiles each way), dock
 //                                      cols 117..129 with the tunnel's four raised tiles (cols 120..123,
 //                                      floor row 20) and the Royal Beetle at col 122, free rows 17..19,
-//                                      solid above to row 0. Flag C at col 128. Won: cols 124..127.
+//                                      solid above to row 0. Behind it the gate chamber, cols 124..134:
+//                                      a niche (cols 124..129, ceiling row 15) with the hanging plate
+//                                      (cols 126..129, row 17) that only a ghost can hold, a corridor two
+//                                      rows high, the gate D at col 133. Won: behind the gate.
+//   From here on the columns are those of the page's joined map. The chamber moves everything after it 11
+//   columns to the right: add G.
 //   2b THE BAIT IS ME     cols 128..168 2b's sketch inserted after step 2: col k is map col 127 + k, its
 //                                      rows shift +3. Deck cols 127..150 (top row 17) with the hole at
 //                                      cols 132..133, the stair of four tiles up to it (cols 124..127),
@@ -44,14 +49,16 @@
 //                                      up to row 0, the exit step col 248 (floor row 19). Goal F at col
 //                                      261. Won: the island's top; then cols 248..267.
 //
-// Map: 268 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
+// Map: 279 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
 // the old map (= map 86,21); `EchoLamp.row` is the solid floor row, as in test-5-1, and the lamp box
 // stands in the two cells above it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 268
+/** Columns the gate chamber behind step 2's tunnel adds. Everything after it lies this much further right. */
+const G = 11
+const COLS = 268 + G
 const ROWS = 31
 
 /** Where the steps sit in the joined map. */
@@ -93,65 +100,77 @@ export const ROOM_5_2_COLS = {
   containerA: { col: 93, row: 21 },
   containerB: { col: 111, row: 21 },
   dock2First: 117,
+  dock2Row: 21,
   tunnelFirst: 120,
   tunnelLast: 123,
   tunnelFloorRow: 20,
   beetle2: { col: 122, row: 19 },
-  won2First: 124,
-  won2Last: 127,
+  /**
+   * The gate chamber: a niche in the ceiling, as high as a jump, with the plate hanging at its right end, then a corridor
+   * two rows high to the gate. The corridor's lintel stops a ghost that flies right, so he hangs at the plate as well.
+   */
+  chamberFirst: 124,
+  nicheLast: 129,
+  nicheCeilingRow: 15,
+  lintelRow: 18,
+  plate2: { col: 126, row: 17, tiles: 4 },
+  gate2: { col: 133, row: 20 },
+  won2First: 134,
+  won2Last: G + 127,
+  stairFirst: G + 124,
   /** Step 2b: its sketch col k is map col 127 + k; its rows shift +3. */
-  checkpoint2b: { col: 128, row: 16 },
-  sign2b: { col: 129, row: 16 },
-  deckFirst: 127,
-  deckLast: 150,
+  checkpoint2b: { col: G + 128, row: 16 },
+  sign2b: { col: G + 129, row: 16 },
+  deckFirst: G + 127,
+  deckLast: G + 150,
   deckRow: 17,
-  holeFirst: 132,
-  holeLast: 133,
-  wall2b: 150,
-  lane2bFirst: 131,
-  lane2bLast: 156,
+  holeFirst: G + 132,
+  holeLast: G + 133,
+  wall2b: G + 150,
+  lane2bFirst: G + 131,
+  lane2bLast: G + 156,
   lane2bFloorRow: 23,
-  chaser2b: { col: 137, row: 22 },
-  lift: { col: 143, row: 23, cols: 3, tiles: 6 },
-  shaftFirst: 143,
-  shaftLast: 145,
-  lamp2b: { col: 151, row: 23 },
-  exitLedgeFirst: 157,
-  exitLedgeLast: 168,
+  chaser2b: { col: G + 137, row: 22 },
+  lift: { col: G + 143, row: 23, cols: 3, tiles: 6 },
+  shaftFirst: G + 143,
+  shaftLast: G + 145,
+  lamp2b: { col: G + 151, row: 23 },
+  exitLedgeFirst: G + 157,
+  exitLedgeLast: G + 168,
   exitLedgeRow: 17,
-  checkpoint2bEnd: { col: 166, row: 16 },
+  checkpoint2bEnd: { col: G + 166, row: 16 },
   /** Step 3: old columns shift +91 (1b's 52 and 2b's 39) and old rows +3. */
-  sign3: { col: 164, row: 16 },
-  lamp3: { col: 171, row: 21 },
-  pit3First: 179,
-  pit3Last: 194,
-  gull3: { col: 193, row: 11 },
-  wall3First: 195,
-  wall3Last: 203,
+  sign3: { col: G + 164, row: 16 },
+  lamp3: { col: G + 171, row: 21 },
+  pit3First: G + 179,
+  pit3Last: G + 194,
+  gull3: { col: G + 193, row: 11 },
+  wall3First: G + 195,
+  wall3Last: G + 203,
   wall3Top: 15,
-  checkpoint3: { col: 200, row: 14 },
+  checkpoint3: { col: G + 200, row: 14 },
   /** Step 4: old columns shift +91 and old rows +3. */
-  sign4: { col: 198, row: 14 },
-  lamp4a: { col: 203, row: 15 },
-  lamp4b: { col: 244, row: 15 },
-  shoulderFirst: 198,
-  shoulderLast: 217,
-  pit4First: 218,
-  pit4Last: 231,
-  post4: 232,
-  lane4First: 233,
-  lane4Last: 247,
-  chaser4: { col: 242, row: 19 },
-  coin4: { col: 236, row: 19 },
-  islandFirst: 241,
-  islandLast: 247,
+  sign4: { col: G + 198, row: 14 },
+  lamp4a: { col: G + 203, row: 15 },
+  lamp4b: { col: G + 244, row: 15 },
+  shoulderFirst: G + 198,
+  shoulderLast: G + 217,
+  pit4First: G + 218,
+  pit4Last: G + 231,
+  post4: G + 232,
+  lane4First: G + 233,
+  lane4Last: G + 247,
+  chaser4: { col: G + 242, row: 19 },
+  coin4: { col: G + 236, row: 19 },
+  islandFirst: G + 241,
+  islandLast: G + 247,
   islandTopRow: 15,
-  wall4: 248,
+  wall4: G + 248,
   exitFloorRow: 19,
   /** The island's own flag: it ends the ride and begins the throw. */
-  checkpoint4: { col: 246, row: 14 },
-  sign4b: { col: 245, row: 14 },
-  goal4: { col: 261, row: 18 },
+  checkpoint4: { col: G + 246, row: 14 },
+  sign4b: { col: G + 245, row: 14 },
+  goal4: { col: G + 261, row: 18 },
   rightWall: COLS - 1,
 } as const
 
@@ -299,6 +318,14 @@ function buildRows(): readonly string[] {
       else put(81 + k, r, line[k]!, 'step 2')
     }
   }
+  // The gate chamber behind the tunnel, one step below its raised floor: floor row 21, the niche with
+  // five free rows (as high as a jump), the corridor with two, the gate, one tile of floor behind it.
+  for (let c: number = ROOM_5_2_COLS.chamberFirst; c < ROOM_5_2_COLS.stairFirst; c++) {
+    const gate: number = ROOM_5_2_COLS.gate2.col
+    const top = c <= ROOM_5_2_COLS.nicheLast ? ROOM_5_2_COLS.nicheCeilingRow : c < gate ? ROOM_5_2_COLS.lintelRow : c === gate ? ROOM_5_2_COLS.gate2.row - 3 : -1
+    for (let r = 0; r < ROWS; r++) g[r]![c] = r <= top || r >= 21 ? '#' : '.'
+  }
+  g[ROOM_5_2_COLS.gate2.row]![ROOM_5_2_COLS.gate2.col] = 'D'
   // Step 2b: inserted after step 2's old col 75 (map col 127); its sketch col k is map col 127 + k,
   // k = 1..41 (cols 128..168; its col 40 and 41 replace old cols 76 and 77, the exit block). Old rows
   // +3: rows 0..13 are old row 11, rows 14..29 old rows 11..26, row 30 old row 26. `L` is the lift,
@@ -309,11 +336,11 @@ function buildRows(): readonly string[] {
     const line = SKETCH_2B[sr]!
     for (let k = 1; k <= 41; k++) {
       const ch = line[k] === 'L' ? '.' : line[k]!
-      g[r]![127 + k] = ch
+      g[r]![G + 127 + k] = ch
     }
   }
   for (let i = 0; i < 4; i++) {
-    for (let r = 20 - i; r < ROWS; r++) g[r]![124 + i] = '#'
+    for (let r = 20 - i; r < ROWS; r++) g[r]![ROOM_5_2_COLS.stairFirst + i] = '#'
   }
   // Step 3: old col = k + 76, shifted +52 (1b) + 39 (2b) = k + 167; k = 2..36 (old cols 78..112;
   // old cols 76 and 77 are 2b's exit block). Old rows +3: rows 0..8 are old row 6, rows 9..23 old
@@ -321,14 +348,14 @@ function buildRows(): readonly string[] {
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 8 ? 6 : r <= 23 ? r - 3 : 20
     const line = SKETCH_3[sr]!
-    for (let k = 2; k <= 36; k++) put(167 + k, r, line[k]!, 'step 3')
+    for (let k = 2; k <= 36; k++) put(G + 167 + k, r, line[k]!, 'step 3')
   }
   // Step 4: old col = k + 107, shifted +91 = k + 198; k = 2..69 (old cols 109..176). Old rows +3:
   // rows 0..10 are old row 8, rows 11..23 old rows 8..20, rows 24..30 old row 20.
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 10 ? 8 : r <= 23 ? r - 3 : 20
     const line = SKETCH_4[sr]!
-    for (let k = 2; k <= 69; k++) put(198 + k, r, line[k]!, 'step 4')
+    for (let k = 2; k <= 69; k++) put(G + 198 + k, r, line[k]!, 'step 4')
   }
   // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
@@ -351,14 +378,16 @@ export const LEVEL_META = {
   echoByRunKey: true,
   gullGuards: true,
   cargo: CARGO,
+  // Step 2's plate hangs in the air: Pip only brushes it in a jump, his ghost stays there.
+  plates: [{ ...ROOM_5_2_COLS.plate2, hangs: true }],
   // The three pits too wide for the plain view: from the edge Pip sees where the ghost has to take him.
   looks: [
     { fromCol: ROOM_5_2_COLS.pit1First - 5, showCol: ROOM_5_2_COLS.post1 + 6 },
     { fromCol: ROOM_5_2_COLS.pit3First - 5, showCol: ROOM_5_2_COLS.wall3First + 4 },
     { fromCol: ROOM_5_2_COLS.pit4First - 5, showCol: ROOM_5_2_COLS.post4 + 6 },
   ],
-  // The picture board's stand-in: the Royal Beetle folds while a lamp burns and rises when it goes out.
-  hint: 'lit lamp: the beetle folds — dark lamp: it rises',
+  // The picture board's stand-in, read just behind the lamp: what the ghost in Pip's hand is worth.
+  hint: 'ghost with you: the beetle folds — ghost let go: it rises',
   echoRooms: [
     {
       echoes: 1,
@@ -380,8 +409,8 @@ export const LEVEL_META = {
       echoes: 1,
       picture: 'moves',
       sign: { col: ROOM_5_2_COLS.sign2.col, row: ROOM_5_2_COLS.sign2.row },
-      // Won on the quiet stretch past the tunnel: old 72,0,4,28 = map cols 124..127.
-      won: [{ col: ROOM_5_2_COLS.won2First, row: 0, cols: 4, rows: ROWS }],
+      // Won behind the gate.
+      won: [{ col: ROOM_5_2_COLS.won2First, row: 0, cols: ROOM_5_2_COLS.won2Last - ROOM_5_2_COLS.won2First + 1, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp2.col, row: ROOM_5_2_COLS.lamp2.row },
     },
     {
@@ -416,7 +445,7 @@ export const LEVEL_META = {
       keepsChaser: true,
       sign: { col: ROOM_5_2_COLS.sign4b.col, row: ROOM_5_2_COLS.sign4b.row },
       // Won past the wall on the exit side: old 157,0,20,28 = map cols 248..267.
-      won: [{ col: ROOM_5_2_COLS.wall4, row: 0, cols: 20, rows: ROWS }],
+      won: [{ col: ROOM_5_2_COLS.wall4, row: 0, cols: COLS - ROOM_5_2_COLS.wall4, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp4b.col, row: ROOM_5_2_COLS.lamp4b.row },
     },
   ],

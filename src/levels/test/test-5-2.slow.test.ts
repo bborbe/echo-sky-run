@@ -50,6 +50,9 @@ import {
   enterRoom,
   room4Plan,
   room5Plan,
+  room2Gate,
+  room2Back,
+  downToFloor,
   onIsland,
   chaser4,
   rideUntilGhostX,
@@ -94,30 +97,144 @@ describe('the intended way through MINUTE HAND', () => {
 })
 
 describe('the intended way through step 2', () => {
-  it('clears step 2 with a full lamp, no coin and no death, small (the full map’s tier) and grown', () => {
+  it('carries the ghost over both containers and through the tunnel, leaves it at the plate and runs through the gate, small and grown', () => {
     for (const grown of [false, true]) {
       const r = clearRoom2({ grown })
-      expect(r.ok, `grown ${grown}: the flag at col 128 was reached`).toBe(true)
-      expect(r.deaths, `grown ${grown}: no death`).toBe(0)
-      expect(r.lamp, `grown ${grown}: the lamp still burns`).toBe('home')
-      expect(r.coins, `grown ${grown}: no coin on the clean run`).toEqual([false, false, false])
-      // Page: step 2 clean 8.0 s = 480 f (the mean of 361-608 f, depending on where the containers are).
-      // The page's range (361-608 f) was measured before the stair of four tiles up to 2b's deck:
-      // the climb adds about 42 f, so the engine measures 631 f (small) / 629 f (grown).
-      console.log(`MINUTE HAND step 2 (${grown ? 'grown' : 'small'}): ${r.frames} f (page 480, range 361-608; + stair climb)`)
-      expect(r.frames).toBe(grown ? 627 : 631)
+      expect([r.ok, r.deaths], `grown ${grown}`).toEqual([true, 0])
+      console.log(`MINUTE HAND step 2 (${grown ? 'grown' : 'small'}): ${r.frames} f`)
+      expect(r.frames).toBeLessThan(1000)
     }
   })
 
-  it('the Relic Coin between the containers is taken by a full jump at their closest, with no ghost', () => {
-    // Page: "(51,13), between the containers at their closest: a full jump at the right instant of the
-    // change, no ghost." The coin is at map (103,16).
+  it('works from every moment of the containers’ clock, small and grown', () => {
+    for (const grown of [false, true]) {
+      for (let late = 0; late < 252; late += 28) {
+        const sim = enterRoom(2, grown)
+        play(sim, [runTo(1400, 1, false), wait(late), ...room2Plan()], { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+        expect([sim.echoRoom, sim.deaths], `grown ${grown}, ${late} f later`).toEqual([3, 0])
+      }
+    }
+  })
+
+  it('the Relic Coin between the containers is taken by a full jump at their closest', () => {
     const r = clearRoom2({ highAtoB: true })
-    expect(r.ok).toBe(true)
-    expect(r.deaths).toBe(0)
-    expect(r.lamp).toBe('home')
-    expect(r.coins[1], 'the coin between the containers was taken').toBe(true)
-    expect(r.coins[0], 'step 1’s coin was not').toBe(false)
+    expect([r.ok, r.deaths, r.coins[1], r.coins[0]]).toEqual([true, 0, true, false])
+  })
+})
+
+describe('step 2’s gate: only the ghost holds its plate', () => {
+  const door = (s: SimState) => s.switches.doors.find((d) => d.x === C.gate2.col * TILE)!
+  /** Pip in the chamber before the gate, the ghost still in his hand or never taken. */
+  const inChamber = (grown: boolean, noGhost: boolean): SimState => {
+    const sim = enterRoom(2, grown)
+    play(sim, room2Plan({ noGhost }), {
+      cap: 3000,
+      stop: (s) => s.deaths > 0 || (s.player.grounded && s.player.x > C.chamberFirst * TILE + 8 && s.player.y + s.player.h === C.dock2Row * TILE),
+    })
+    expect([sim.deaths, sim.echoRoom, sim.lampGhost]).toEqual([0, 2, noGhost ? 'home' : 'carried'])
+    return sim
+  }
+
+  it('hangs in the air: from the floor Pip never presses it, in a jump he only brushes it', () => {
+    for (const grown of [false, true]) {
+      const sim = inChamber(grown, true)
+      let onFloor = 0
+      let inJump = 0
+      const watch = (s: SimState): void => {
+        if (door(s).open && s.player.grounded) onFloor += 1
+        if (door(s).open && !s.player.grounded) inJump += 1
+      }
+      play(sim, [settle(C.chamberFirst * TILE + 8), settle(C.gate2.col * TILE - 16), settle(C.plate2.col * TILE + 16), wait(60)], { cap: 900, watch })
+      expect([onFloor, inJump], `grown ${grown}: walking and standing under it`).toEqual([0, 0])
+      play(sim, [jump(0, { hold: 30 })], { cap: 100, watch })
+      expect(inJump, `grown ${grown}: a jump brushes it`).toBeGreaterThan(5)
+      expect(door(sim).open, 'and the gate is shut when he is down').toBe(false)
+    }
+  })
+
+  it('no way through without the ghost: a jump from every place, at every speed, and 300 random runs', () => {
+    for (const grown of [false, true]) {
+      const start = inChamber(grown, true)
+      let farthest = 0
+      const watch = (s: SimState): void => {
+        farthest = Math.max(farthest, s.player.x + PLAYER_W)
+      }
+      for (let x = C.chamberFirst * TILE; x <= C.gate2.col * TILE - 20; x += 4) {
+        for (const sprint of [false, true]) {
+          for (const hold of [4, 12, 30]) {
+            const sim = cloneSim(start)
+            play(sim, [settle(C.chamberFirst * TILE + 4), runTo(x, 1, sprint), jump(1, { sprint, hold }), runTo(C.gate2.col * TILE + 40, 1, true)], { cap: 220, watch })
+          }
+        }
+      }
+      for (let i = 0; i < 300; i++) {
+        const sim = cloneSim(start)
+        const rnd = seeded(7000 + i)
+        let dir: -1 | 0 | 1 = 1
+        let hold = 0
+        for (let f = 0; f < 400; f++) {
+          if (rnd() < 0.12) dir = rnd() < 0.6 ? 1 : rnd() < 0.7 ? -1 : 0
+          let pressed = false
+          if (hold > 0) hold -= 1
+          else if (sim.player.grounded && rnd() < 0.1) {
+            pressed = true
+            hold = 4 + Math.floor(rnd() * 26)
+          }
+          // The lamp is a whole pit away: he never has a ghost here.
+          stepSim(sim, key(dir, hold > 0, pressed, rnd() < 0.7, rnd() < 0.05))
+          watch(sim)
+          if (sim.deaths > 0) break
+        }
+      }
+      expect(farthest, `grown ${grown}: never past the shut gate`).toBeLessThanOrEqual(C.gate2.col * TILE)
+      expect(farthest, `grown ${grown}: but at it`).toBeGreaterThan(C.gate2.col * TILE - 2)
+    }
+  })
+
+  it('forgives: the ghost may be left standing or flying right, over half the jump', () => {
+    for (const grown of [false, true]) {
+      const start = inChamber(grown, false)
+      for (const echoAt of [10, 16, 22, 28]) {
+        for (let atX = C.plate2.col * TILE - 4; atX <= (C.plate2.col + 2) * TILE + 8; atX += 6) {
+          const sim = cloneSim(start)
+          play(sim, [...room2Gate({ echoAt, atX }), climbStairs], { cap: 700, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+          expect([sim.echoRoom, sim.deaths], `grown ${grown}, ghost at ${echoAt} f, from x ${atX}`).toEqual([3, 0])
+        }
+      }
+      // Leaving it on the walk: it flies right, the lintel stops it, and it hangs at the plate.
+      const sim = cloneSim(start)
+      play(sim, [runTo(C.plate2.col * TILE, 1, false), jump(1, { echoAt: 12, hold: 30 }), downToFloor, runTo((C.gate2.col + 1) * TILE, 1, true), climbStairs], { cap: 700, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+      expect([sim.echoRoom, sim.deaths], `grown ${grown}: left on the walk`).toEqual([3, 0])
+    }
+  })
+
+  it('a wasted ghost never locks the room: from every part of it he walks back to the lamp, without dying, and wins', () => {
+    const waste = (echoAt: number): Move => jump(0, { echoAt, hold: 8 })
+    const upTo = (n: number): Move[] => room2Plan().slice(0, n)
+    const spots = (): Record<string, Move[]> => ({
+      'the first dock': [settle(1440), waste(4)],
+      'the second dock': [...upTo(9), settle(1896), waste(4)],
+      'the chamber, too low': [...upTo(11), settle((C.chamberFirst + 1) * TILE), waste(3)],
+      'the plate, and he waited too long': upTo(13),
+      'right before the gate': [...upTo(11), settle((C.gate2.col - 2) * TILE), waste(3)],
+    })
+    for (const grown of [false, true]) {
+      for (const [where, plan] of Object.entries(spots())) {
+        const sim = enterRoom(2, grown)
+        const dead = (s: SimState): boolean => s.echoRoom >= 3 || s.deaths > 0
+        const from = sim.frames
+        play(sim, plan, { cap: 2500, stop: (s) => dead(s) || (s.lampGhost === 'out' && s.player.grounded) })
+        expect(sim.lampGhost, where).toBe('out')
+        play(sim, [wait(400)], { cap: 400, stop: (s) => dead(s) || (s.lampGhost === 'home' && s.player.grounded) })
+        expect([sim.lampGhost, sim.deaths, sim.echoRoom], where).toEqual(['home', 0, 2])
+        const back = sim.player.x < C.pit2First * TILE ? [runTo(C.lamp2.col * TILE + 8, -1, false)] : room2Back()
+        play(sim, back, { cap: 2500, stop: (s) => dead(s) || s.lampGhost === 'carried' })
+        expect([sim.lampGhost, sim.deaths], `${where}: back at the lamp`).toEqual(['carried', 0])
+        play(sim, room2Plan(), { cap: 3000, stop: dead })
+        expect([sim.echoRoom, sim.deaths], `${where}: won`).toEqual([3, 0])
+        console.log(`step 2, ghost wasted at ${where} (${grown ? 'grown' : 'small'}): ${sim.frames - from} f in all, no death`)
+      }
+    }
   })
 })
 
@@ -180,9 +297,9 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
         return null
       }
     })()
-    play(sim, [hop, climbStairs], { cap: 500, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+    play(sim, [hop, runTo(C.gate2.col * TILE - 20, 1, false)], { cap: 500, stop: (s) => s.deaths > 0 })
     expect(sim.deaths, 'no death after the wait').toBe(0)
-    expect(sim.echoRoom, 'once the ghost fades the beetle folds and the tunnel opens').toBe(3)
+    expect(sim.player.x, 'once the ghost fades the beetle folds and the tunnel opens').toBeGreaterThan(C.chamberFirst * TILE)
     console.log(`step 2 after the ghost fades: folds at ${foldsAt} f; the tunnel opens`)
   })
 
@@ -208,7 +325,7 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
       sim.power = grow ? 'super' : 'small'
       let dir: -1 | 0 | 1 = 1
       let jumpHold = 0
-      for (let f = 0; f < 120 && sim.echoRoom < 3; f++) {
+      for (let f = 0; f < 120 && sim.player.x < C.chamberFirst * TILE; f++) {
         if (rnd() < 0.12) dir = rnd() < 0.5 ? 1 : rnd() < 0.75 ? 0 : -1
         let pressed = false
         if (jumpHold > 0) jumpHold -= 1
@@ -218,7 +335,7 @@ describe('step 2 wrong idea: spending the ghost on the containers arms the beetl
         }
         stepSim(sim, key(dir, jumpHold > 0, pressed, rnd() < 0.5))
       }
-      if (sim.echoRoom >= 3) through += 1
+      if (sim.player.x >= C.chamberFirst * TILE) through += 1
     }
     console.log(`step 2 spent ghost random runs: ${through} of 1500 through (page 0 of 1500)`)
     expect(through).toBe(0)
@@ -398,7 +515,7 @@ describe('the intended way through step 2b', () => {
       const sim = toRoom2b(false)
       const rnd = seeded(9000 + i)
       // Start in the lane (as the debug spawn URL does) with the Chaser still at his start.
-      sim.player = createPlayer(2130, C.lane2bFloorRow * TILE - SMALL_H, SMALL_H)
+      sim.player = createPlayer(C.lane2bFirst * TILE + 34, C.lane2bFloorRow * TILE - SMALL_H, SMALL_H)
       sim.player.grounded = true
       sim.power = 'small'
       let dir: -1 | 0 | 1 = 1
@@ -649,7 +766,7 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
     let left = 0
     for (const slow of [true, false]) {
       for (const echoAt of [8, 14, 20]) {
-        for (let col = 205; col <= 240; col++) {
+        for (let col = C.lamp4a.col + 2; col < C.islandFirst; col++) {
           const sim = enterRoom(5, false)
           play(
             sim,

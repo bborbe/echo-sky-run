@@ -6,6 +6,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim
 import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_2_COLS as C } from './test-5-2.level.ts'
 
@@ -144,31 +145,111 @@ export const cargoX = (s: SimState, i: number): number => s.cargo.cargo[i]!.x
 export const waitCargo = (i: number, pred: (x: number) => boolean): Move => (s) => (pred(cargoX(s, i)) ? null : key(0))
 export const rideCargoUntil = (i: number, pred: (x: number) => boolean): Move => (s) => (pred(cargoX(s, i)) ? null : key(0))
 
+const beetleOf = (s: SimState) => s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && !e.dead)
+
+/** Up against the tunnel's step: wait for the frame a jump lands on the folded beetle, and take it (or go on when it is gone). */
+export const ontoBeetle = (): Move => {
+  let start = -1
+  let hold = 0
+  const input = (f: number, h: number): SimInput => key(1, f < h, f === 0)
+  /** Would this jump, begun now, stomp it unhurt? Tried on a copy. */
+  const stomps = (s: SimState, h: number): boolean => {
+    const c = cloneSim(s)
+    for (let f = 0; f < 60; f++) {
+      stepSim(c, input(f, h))
+      if (c.power !== s.power || c.deaths !== s.deaths) return false
+      if (beetleOf(c) === undefined) return true
+    }
+    return false
+  }
+  return (s, f) => {
+    if (start < 0) {
+      if (beetleOf(s) === undefined) {
+        start = f
+        hold = 4
+      } else if (s.player.vx !== 0 || s.player.x < C.tunnelFirst * TILE - 13) return key(1)
+      else {
+        hold = [4, 7, 10].find((h) => stomps(s, h)) ?? 0
+        if (hold === 0) return key(0)
+        start = f
+      }
+    }
+    if (f - start < 10) return input(f - start, hold)
+    return s.player.grounded && s.player.y + s.player.h >= C.tunnelFloorRow * TILE ? null : key(1)
+  }
+}
+
+/** Wait for the frame a container comes home to `x`: he steps on with its whole wait ahead of him. */
+export const waitDocked = (i: number, x: number): Move => {
+  let before = x
+  return (s) => {
+    const now = cargoX(s, i)
+    const docks = now === x && before !== x
+    before = now
+    return docks ? null : key(0)
+  }
+}
+
 /**
- * Step 2's clean way: jump over the lamp at col 86 (a full lamp), wait for container A, ride it to
- * its far end, step to the edge and hop to B (a tap keeps the box under the Relic Coin, or a full
- * sprint jump takes it), ride B home, hop to the dock, jump the raised tunnel floor and stomp the
- * still-soft beetle, and run to the flag. `small` is what the full 268-wide map gives (its midpoint
- * flag is step 4's); this 130-wide test room's midpoint is 1b's flag, so it is forced here.
+ * Step 2's clean way: through the lamp at col 86, so that the ghost comes along; wait for container A, ride it to
+ * its far end, hop to B, ride B home, hop to the dock, jump the raised tunnel floor and stomp the still folded
+ * beetle; under the plate leave the ghost and run through the gate, up the stair to the flag. `highAtoB` takes the
+ * Relic Coin between the containers with a full jump; `noGhost` jumps over the lamp and stands before the gate.
  */
-export function room2Plan(o: { highAtoB?: boolean } = {}): Move[] {
+export function room2Plan(o: { highAtoB?: boolean; echoAt?: number; noGhost?: boolean } = {}): Move[] {
   return [
-    runTo(1344, 1, false),
-    jump(1, { hold: 8 }),
+    // Through the lamp at col 86: the ghost comes along. Without it he jumps over.
+    ...(o.noGhost === true ? [runTo(1344, 1, false), jump(1, { hold: 8 })] : []),
     settle(1440),
-    waitCargo(0, (x) => x <= C.containerA.col * TILE + 0.01),
+    waitDocked(0, C.containerA.col * TILE),
     jump(1, { sprint: true, hold: 12 }),
     rideCargoUntil(0, (x) => x >= (C.containerA.col + 6) * TILE - 0.01),
     runTo(o.highAtoB === true ? 1615 : 1634, 1, false),
-    o.highAtoB === true ? jump(1, { sprint: true, hold: 6 }) : jump(1, { hold: 0 }),
+    o.highAtoB === true ? jump(1, { sprint: true, hold: 6 }) : jump(1, { sprint: true, hold: 2 }),
     rideCargoUntil(1, (x) => x >= C.containerB.col * TILE - 0.01),
     runTo(1828, 1, false),
     jump(1, { hold: 6 }),
     runTo(1890, 1, false),
-    jump(1, { hold: 10 }),
+    ontoBeetle(),
+    ...(o.noGhost === true ? [] : room2Gate({ echoAt: o.echoAt })),
     climbStairs,
   ]
 }
+
+/** Down from the ghost in the niche to the chamber's floor: off its left end, for the lintel is on the right. */
+export const downToFloor: Move = (s) => {
+  const p = s.player
+  if (!p.grounded) return key(p.vx < 0 ? 1 : 0)
+  return p.y + p.h >= C.tunnelFloorRow * TILE ? null : key(-1)
+}
+
+/** Under the plate: jump, leave the ghost at it, get down to the floor and run through the gate. */
+export const room2Gate = (o: { echoAt?: number; atX?: number } = {}): Move[] => [
+  settle(o.atX ?? (C.plate2.col + C.plate2.tiles / 2) * TILE - 6),
+  jump(0, { echoAt: o.echoAt ?? 20, hold: 30 }),
+  downToFloor,
+  runTo((C.gate2.col + 1) * TILE, 1, true),
+]
+
+/** From anywhere right of the pit back to the lamp: through the tunnel, over both containers, onto the first dock. */
+export const room2Back = (): Move[] => [
+  (s) => {
+    const p = s.player
+    if (p.x <= C.dock2First * TILE + 24) return null
+    const step = p.grounded && Math.abs(p.vx) < 0.1 && p.x > C.tunnelFirst * TILE
+    return key(-1, step || p.vy < 0, step)
+  },
+  settle(C.dock2First * TILE + 4),
+  waitDocked(1, C.containerB.col * TILE),
+  jump(-1, { sprint: true, hold: 12 }),
+  rideCargoUntil(1, (x) => x <= (C.containerB.col - 6) * TILE),
+  runTo((C.containerB.col - 6) * TILE + 2, -1, false),
+  jump(-1, { sprint: true, hold: 2 }),
+  rideCargoUntil(0, (x) => x <= C.containerA.col * TILE),
+  runTo(C.containerA.col * TILE, -1, false),
+  jump(-1, { hold: 6 }),
+  runTo(C.lamp2.col * TILE + 8, -1, false),
+]
 
 /** Run right up the four-tile stair to 2b's deck: jump whenever a step stops him. */
 export const climbStairs: Move = (() => {
@@ -258,15 +339,15 @@ export function room2bPlan(o: { echoAt?: number; dropEarly?: boolean; hesitate?:
   return [
     runTo(C.holeFirst * TILE - 2, 1, false),
     jump(1, { hold: 10 }),
-    settle(2300),
+    settle(C.shaftFirst * TILE + 12),
     ...(hes > 0 ? [wait(hes)] : []),
     waitLift,
     runTo(C.holeFirst * TILE + 23, -1, false),
     wait(20 + (hes > 0 ? hes : 0)),
     runTo(C.shaftFirst * TILE - 23, 1, true),
     jump(1, { sprint: true, hold: 12 }),
-    runTo(2470, 1, true),
-    settle(2470),
+    runTo(C.exitLedgeFirst * TILE - 42, 1, true),
+    settle(C.exitLedgeFirst * TILE - 42),
     ...(hes > 0 ? [wait(hes)] : []),
     jump(0, { hold: 30, echoAt: o.echoAt ?? 14 }),
     wait(20),

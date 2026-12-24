@@ -17,6 +17,8 @@ import { simRulesFor } from '../sim-rules.ts'
 import { flagRules } from '../level-rules.ts'
 
 const map = parseLevel(LEVEL_ROWS)
+/** The columns step 2's gate chamber adds: from the stair on, every column of the page's sketches lies this much further right. */
+const G = 11
 
 describe('test room test-5-2 "MINUTE HAND"', () => {
   it('shows the far side of every pit to Pip standing at its edge', () => {
@@ -52,6 +54,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       echoByRunKey: true,
       gullGuards: true,
       cargo: CARGO,
+      plates: LEVEL_META.plates,
       echoRooms: LEVEL_META.echoRooms,
     })
     expect(LEVEL_META.echoRooms).toHaveLength(7)
@@ -63,9 +66,9 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(LEVEL_META.echoRooms.map((r) => 'keepsChaser' in r)).toEqual([false, false, false, false, false, false, true])
   })
 
-  it('is a 268 x 31 map with closed edges, one spawn, one goal, six checkpoints, three coins, one beetle, one gull and four Chasers', () => {
+  it('is a 279 x 31 map with closed edges, one spawn, one goal, six checkpoints, three coins, one beetle, one gull and four Chasers', () => {
     expect(LEVEL_ROWS).toHaveLength(31)
-    for (const row of LEVEL_ROWS) expect(row).toHaveLength(268)
+    for (const row of LEVEL_ROWS) expect(row).toHaveLength(279)
     for (const row of LEVEL_ROWS) {
       expect(row.startsWith('#')).toBe(true)
       expect(row.endsWith('#')).toBe(true)
@@ -80,7 +83,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(count('y')).toBe(1)
     expect(count('k')).toBe(1)
     expect(count('s')).toBe(1)
-    expect(count('D')).toBe(1)
+    expect(count('D')).toBe(2)
     expect(count('i')).toBe(1)
     expect(count('f')).toBe(1)
   })
@@ -109,10 +112,10 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     // 2b's sign is its sketch (2,13) = (129,16), on the deck. Step 3's old sign (74,17) sat before
     // 2b's start flag once 2b was inserted, so it moves to two tiles before 2b's exit flag (166,16):
     // (164,16), on the exit ledge.
-    expect(LEVEL_META.echoRooms[3]!.sign).toEqual({ col: 129, row: 16 })
-    expect(LEVEL_META.echoRooms[4]!.sign).toEqual({ col: 164, row: 16 })
+    expect(LEVEL_META.echoRooms[3]!.sign).toEqual({ col: G + 129, row: 16 })
+    expect(LEVEL_META.echoRooms[4]!.sign).toEqual({ col: G + 164, row: 16 })
     // Step 4's old sign (107,11) shifts +91 and +3 rows: (198,14), two tiles before the flag at (200,14).
-    expect(LEVEL_META.echoRooms[5]!.sign).toEqual({ col: 198, row: 14 })
+    expect(LEVEL_META.echoRooms[5]!.sign).toEqual({ col: G + 198, row: 14 })
     for (const s of [C.sign0, C.sign1, C.sign2, C.sign2b, C.sign3, C.sign4]) expect(tileAt(map, s.col, s.row)).toBe('.')
     // The page's lamp feet (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of the
     // old map (= map 86,21); the rule's row is the floor row, and the lamp's two cells stand above it.
@@ -121,11 +124,11 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(LEVEL_META.echoRooms[2]!.lamp).toEqual({ col: 86, row: 21 })
     // 2b's lamp is its sketch (24,19) = (151,23), in the lane between the shaft and the ledge. Step 3's
     // old lamp (80,17) shifts +91 and +3 rows: (171,21).
-    expect(LEVEL_META.echoRooms[3]!.lamp).toEqual({ col: 151, row: 23 })
-    expect(LEVEL_META.echoRooms[4]!.lamp).toEqual({ col: 171, row: 21 })
+    expect(LEVEL_META.echoRooms[3]!.lamp).toEqual({ col: G + 151, row: 23 })
+    expect(LEVEL_META.echoRooms[4]!.lamp).toEqual({ col: G + 171, row: 21 })
     // Step 4's two lamps, one per room: old (112,11) and (153,11) shift +91 and +3 rows: floor rows 15.
-    expect(LEVEL_META.echoRooms[5]!.lamp).toEqual({ col: 203, row: 15 })
-    expect(LEVEL_META.echoRooms[6]!.lamp).toEqual({ col: 244, row: 15 })
+    expect(LEVEL_META.echoRooms[5]!.lamp).toEqual({ col: G + 203, row: 15 })
+    expect(LEVEL_META.echoRooms[6]!.lamp).toEqual({ col: G + 244, row: 15 })
     for (const lamp of [C.lamp0, C.lamp1, C.lamp2, C.lamp2b, C.lamp3, C.lamp4a, C.lamp4b]) {
       expect(tileAt(map, lamp.col, lamp.row)).toBe('#')
       expect(tileAt(map, lamp.col, lamp.row - 1)).toBe('.')
@@ -151,10 +154,14 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(tileAt(map, C.goal4.col, C.goal4.row)).toBe('F')
   })
 
-  it('holds the gate with the plate in the trench: one switch, one door, its nearest switch is the plate', () => {
+  it('holds the gate with the plate in the trench: its nearest switch is the plate, and step 2’s gate has its own', () => {
     const sim = createSim(map, undefined, flagRules(LEVEL_META as never))
-    expect(sim.switches.switches).toHaveLength(1)
-    expect(sim.switches.doors).toHaveLength(1)
+    expect(sim.switches.switches).toHaveLength(2)
+    expect(sim.switches.doors).toHaveLength(2)
+    const hung = sim.switches.switches[1]!
+    expect(hung).toMatchObject({ x: C.plate2.col * TILE, y: C.plate2.row * TILE, w: 64, h: 16, plate: true, hangs: true })
+    expect(switchOf(sim.switches, sim.switches.doors[1]!)).toBe(hung)
+    expect(sim.switches.doors[1]).toMatchObject({ x: C.gate2.col * TILE, y: 18 * TILE, w: 16, h: 48 })
     const plate = sim.switches.switches[0]!
     expect(plate).toMatchObject({ x: C.plate.col * TILE, y: C.plate.row * TILE, w: 16, h: 16 })
     expect(switchOf(sim.switches, sim.switches.doors[0]!)).toBe(plate)
@@ -271,10 +278,18 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 0; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
     expect(tileAt(map, C.beetle2.col, C.beetle2.row)).toBe('y')
-    // The stair of four tiles up to 2b's deck: cols 124..127, tops rows 20, 19, 18, 17.
+    // The gate chamber: floor row 21 all along; the niche with its ceiling at row 15, the corridor under row 18,
+    // the gate three tiles tall under a wall to row 0, one tile of open floor behind it.
+    for (let col: number = C.chamberFirst; col < C.stairFirst; col++) {
+      expect(tileAt(map, col, 21), `${col},21`).toBe('#')
+      const ceiling = col <= C.nicheLast ? 15 : col < C.gate2.col ? 18 : col === C.gate2.col ? 17 : -1
+      for (let row = 0; row <= ceiling; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
+      for (let row = ceiling + 1; row <= 20; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe(col === C.gate2.col && row === 20 ? 'D' : '.')
+    }
+    // The stair of four tiles up to 2b's deck, tops rows 20, 19, 18, 17.
     for (let i = 0; i < 4; i++) {
-      for (let row = 20 - i; row < 31; row++) expect(tileAt(map, C.won2First + i, row), `${C.won2First + i},${row}`).toBe('#')
-      expect(tileAt(map, C.won2First + i, 19 - i)).toBe('.')
+      for (let row = 20 - i; row < 31; row++) expect(tileAt(map, C.stairFirst + i, row), `${C.stairFirst + i},${row}`).toBe('#')
+      expect(tileAt(map, C.stairFirst + i, 19 - i)).toBe('.')
     }
     expect(tileAt(map, C.checkpoint2b.col, C.checkpoint2b.row)).toBe('C')
     expect(tileAt(map, C.board.col, C.board.row)).toBe('i')
@@ -282,8 +297,8 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(CARGO.length).toBeGreaterThanOrEqual(2)
     expect(CARGO[0]).toMatchObject({ look: 'container', col: 93, row: 21, cols: 4, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 30 } })
     expect(CARGO[1]).toMatchObject({ look: 'container', col: 111, row: 21, cols: 4, rows: 2, path: { axis: 'x', tiles: -6, speed: 1, holdF: 30 } })
-    // The won box of step 2 is the quiet stretch past the tunnel (cols 124..127).
-    expect(LEVEL_META.echoRooms[2]!.won[0]).toEqual({ col: 124, row: 0, cols: 4, rows: 31 })
+    // Won behind the gate, up to the deck.
+    expect(LEVEL_META.echoRooms[2]!.won[0]).toEqual({ col: 134, row: 0, cols: 5, rows: 31 })
   })
 
   it('joins step 3 as § 3 says: dock row 21, 16-tile deadly pit with the gull over it, far wall top row 15', () => {
@@ -312,7 +327,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     }
     expect(tileAt(map, C.wall3First, 21 - 6)).toBe('#')
     expect(tileAt(map, C.checkpoint3.col, C.checkpoint3.row)).toBe('C')
-    expect(LEVEL_META.echoRooms[4]!.won[0]).toEqual({ col: 195, row: 0, cols: 5, rows: 31 })
+    expect(LEVEL_META.echoRooms[4]!.won[0]).toEqual({ col: G + 195, row: 0, cols: 5, rows: 31 })
   })
 
   it('joins step 2b as § 3 says: deck row 17 with its hole, stair, wall, lane row 23 with the lift, exit ledge row 17', () => {
@@ -346,7 +361,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(CARGO).toHaveLength(3)
     expect(CARGO[2]).toMatchObject({
       look: 'pallet',
-      col: 143,
+      col: G + 143,
       row: 23,
       cols: 3,
       rows: 1,
@@ -363,7 +378,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     }
     expect(tileAt(map, C.checkpoint2b.col, C.checkpoint2b.row)).toBe('C')
     expect(tileAt(map, C.checkpoint2bEnd.col, C.checkpoint2bEnd.row)).toBe('C')
-    expect(LEVEL_META.echoRooms[3]!.won[0]).toEqual({ col: 157, row: 3, cols: 12, rows: 14 })
+    expect(LEVEL_META.echoRooms[3]!.won[0]).toEqual({ col: G + 157, row: 3, cols: 12, rows: 14 })
   })
 
   it('joins step 4 as § 3 says: shoulder, 14-tile pit, post, lane, island, wall, two lamps and the goal', () => {
@@ -410,7 +425,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       expect(tileAt(map, lamp.col, lamp.row - 1)).toBe('.')
       expect(tileAt(map, lamp.col, lamp.row - 2)).toBe('.')
     }
-    expect(LEVEL_META.echoRooms[5]!.won[0]).toEqual({ col: 241, row: 0, cols: 7, rows: 16 })
-    expect(LEVEL_META.echoRooms[6]!.won[0]).toEqual({ col: 248, row: 0, cols: 20, rows: 31 })
+    expect(LEVEL_META.echoRooms[5]!.won[0]).toEqual({ col: G + 241, row: 0, cols: 7, rows: 16 })
+    expect(LEVEL_META.echoRooms[6]!.won[0]).toEqual({ col: G + 248, row: 0, cols: 20, rows: 31 })
   })
 })
