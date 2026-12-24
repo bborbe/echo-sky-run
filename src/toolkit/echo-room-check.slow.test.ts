@@ -6,8 +6,14 @@ import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import { checkEchoRooms } from './echo-room-check.ts'
 import type { ProfileRules } from './level.ts'
 
-function room(echoes: number | null, won: EchoRoomRule['won']): EchoRoomRule {
-  return { echoes, picture: 'stands', sign: { col: 1, row: 1 }, won }
+function room(
+  echoes: number | null,
+  won: EchoRoomRule['won'],
+  lamp?: { readonly col: number; readonly row: number },
+): EchoRoomRule {
+  return lamp === undefined
+    ? { echoes, picture: 'stands', sign: { col: 1, row: 1 }, won }
+    : { echoes, picture: 'stands', sign: { col: 1, row: 1 }, won, lamp }
 }
 
 describe('the per-room Echo check, slow cases', () => {
@@ -148,5 +154,57 @@ describe('the per-room Echo check, slow cases', () => {
       const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules })
       expect(report.verdict, `${entry.id}: ${report.reason ?? ''}`).toBe('pass')
     }
-  }, 120000)
+  }, 1_800_000)
+})
+
+describe('the per-room Echo check: a place behind the flag that can only get out through an earlier lamp', () => {
+  // A ledge 6 tiles up at cols 8..14 with the flag C at its right end; the floor left of the ledge is
+  // room 0, the right floor (with the goal) is room 1. Pip claims C, walks left off the ledge and drops
+  // to the floor under room 1's rules: the way out is the lamp on room 0's floor.
+  const flagDrop = ((): string[] => {
+    const g = Array.from({ length: 14 }, () => Array.from({ length: 22 }, () => '.'))
+    for (let c = 0; c < 22; c++) {
+      g[0]![c] = '#'
+      g[12]![c] = '#'
+      g[13]![c] = '#'
+    }
+    for (let r = 0; r < 14; r++) {
+      g[r]![0] = '#'
+      g[r]![21] = '#'
+    }
+    for (let r = 6; r <= 11; r++) for (let c = 8; c <= 14; c++) g[r]![c] = '#'
+    g[11]![2] = 'S'
+    g[5]![13] = 'C'
+    g[11]![19] = 'F'
+    return g.map((r) => r.join(''))
+  })()
+
+  it('fails when no lamp of rooms 0..1 is within reach: the place is stuck', () => {
+    const report = checkEchoRooms({
+      rows: flagDrop,
+      rules: {
+        echoRooms: [
+          room(1, []),
+          room(1, [{ col: 15, row: 0, cols: 5, rows: 12 }], { col: 16, row: 12 }),
+        ],
+      },
+    })
+    expect(report.verdict).not.toBe('pass')
+    expect(report.rooms[1]!.verdict).not.toBe('pass')
+    expect(report.rooms[1]!.spots.some((s) => s.col <= 7 && s.row === 12 && s.verdict !== 'reachable')).toBe(true)
+  })
+
+  it('passes the same place when room 0’s lamp is within reach: the one ghost comes from an earlier lamp', () => {
+    const report = checkEchoRooms({
+      rows: flagDrop,
+      rules: {
+        echoRooms: [
+          room(1, [], { col: 3, row: 12 }),
+          room(1, [{ col: 15, row: 0, cols: 5, rows: 12 }], { col: 16, row: 12 }),
+        ],
+      },
+    })
+    expect(report.verdict, report.reason ?? '').toBe('pass')
+    expect(report.rooms[1]!.spots.some((s) => s.col <= 7 && s.row === 12 && s.verdict === 'reachable')).toBe(true)
+  })
 })

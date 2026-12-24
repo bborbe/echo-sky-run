@@ -10,6 +10,7 @@ import {
   readLevel,
   readLoop,
   readSpawn,
+  readTileRows,
   spawnQuery,
 } from './overlay.ts'
 
@@ -120,5 +121,19 @@ describe('readGhosts', () => {
     expect(readGhosts('')).toEqual([])
     expect(readGhosts('?ghosts=')).toEqual([])
     expect(readGhosts('?ghosts=platinum')).toEqual([])
+  })
+})
+
+describe('readTileRows', () => {
+  it('reads the test-only row count from the URL, absent or malformed means the shipped list', () => {
+    expect(readTileRows('?tileRows=6')).toBe(6)
+    expect(readTileRows('?tileRows=5')).toBe(5)
+    expect(readTileRows('')).toBe(0)
+    expect(readTileRows('?tileRows=')).toBe(0)
+    expect(readTileRows('?tileRows=abc')).toBe(0)
+    expect(readTileRows('?tileRows=0')).toBe(0)
+    expect(readTileRows('?tileRows=-2')).toBe(0)
+    expect(readTileRows('?tileRows=2.5')).toBe(0)
+    expect(readTileRows('?tileRows=99')).toBe(8)
   })
 })

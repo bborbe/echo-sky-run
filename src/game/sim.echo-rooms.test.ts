@@ -543,6 +543,32 @@ describe('the rules the review found missing', () => {
     expect(sim.deaths).toBe(0)
   })
 
+  it('refuses a lamp room with more than one Echo and a lamp outside the map', () => {
+    const { map } = flatMap({ width: 20 })
+    const withLamp = (echoes: number, lamp: { readonly col: number; readonly row: number }): EchoRoomRule => ({
+      echoes,
+      picture: 'stands',
+      sign: { col: 1, row: 1 },
+      won: [],
+      lamp,
+    })
+    expect(() => createSim(map, undefined, { echoRooms: [withLamp(2, { col: 3, row: 8 })] })).toThrow(
+      /a room with a lamp must declare echoes 1/,
+    )
+    for (const lamp of [
+      { col: -1, row: 8 },
+      { col: 20, row: 8 },
+      { col: 3, row: 1 },
+      { col: 3, row: 10 },
+      { col: 3.5, row: 8 },
+    ]) {
+      expect(() => createSim(map, undefined, { echoRooms: [withLamp(1, lamp)] }), JSON.stringify(lamp)).toThrow(
+        /lamp foot must be a whole tile on the map/,
+      )
+    }
+    expect(() => createSim(map, undefined, { echoRooms: [withLamp(1, { col: 3, row: 8 })] })).not.toThrow()
+  })
+
   it('refuses bad numbers and bad won boxes when the sim is built', () => {
     const { map } = flatMap({ width: 20 })
     for (const echoes of [0, -1, 1.5, Number.NaN]) {

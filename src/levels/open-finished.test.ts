@@ -54,6 +54,21 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(isUnlocked(save, '4-3')).toBe(false)
   })
 
+  it.each([
+    ['finished', { bestTimes: { [timesKey('4-3')]: 50 } }],
+    ['skipped', { skipped: ['4-3'] }],
+  ])('opens 4-4 on a save that %s Assembly Required before 4-4 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '4-4')).toBe(true)
+    expect(bestTimeFor(save, '4-4')).toBeNull()
+    expect(relicsFor(save, '4-4')).toBe(0)
+  })
+
+  it('leaves 4-4 shut while 4-3 is only open', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3'], baronDefeated: true })
+    expect(isUnlocked(save, '4-4')).toBe(false)
+  })
+
   it('opens the Ferrier on a save that finished 2-4 before he stood behind it', () => {
     const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2', '2-3', '2-4'], bestTimes: { '2-4': 90 }, baronDefeated: true })
     expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '2-4', '4-1', '2-B'])

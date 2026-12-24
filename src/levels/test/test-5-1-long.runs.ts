@@ -600,14 +600,19 @@ function room6(sim: SimState, hesitate = 0): void {
 }
 
 /** Play one room's own script on a running sim (the room scripts themselves). */
-export function playRoomScript(sim: SimState, room: number, hesitate = 0): void {
-  if (room === 0) room0(sim, hesitate)
-  else if (room === 1) room1(sim, hesitate)
-  else if (room === 2) room2(sim, hesitate)
-  else if (room === 3) room3b(sim, hesitate)
-  else if (room === 4) room3c(sim, hesitate)
-  else if (room === 5) room3d(sim, hesitate, false, false)
-  else room6(sim, hesitate)
+export function playRoomScript(sim: SimState, room: number, hesitate = 0, watch?: (s: SimState) => void): void {
+  if (watch !== undefined) WATCH = watch
+  try {
+    if (room === 0) room0(sim, hesitate)
+    else if (room === 1) room1(sim, hesitate)
+    else if (room === 2) room2(sim, hesitate)
+    else if (room === 3) room3b(sim, hesitate)
+    else if (room === 4) room3c(sim, hesitate)
+    else if (room === 5) room3d(sim, hesitate, false, false)
+    else room6(sim, hesitate)
+  } finally {
+    if (watch !== undefined) WATCH = null
+  }
 }
 
 /** Play one room from its start to its exit. Returns the frames from the last Echo left to the won place. */

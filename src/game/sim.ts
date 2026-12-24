@@ -1887,13 +1887,21 @@ function currentRoomLamp(sim: SimState) {
   return roomLamp(sim.rules.echoRooms, sim.echoRoom)
 }
 
-/** True when Pip's box touches the lamp's glass and post (one tile wide, two tiles high above its foot). */
+/**
+ * True when Pip's box touches a lamp's glass and post (one tile wide, two tiles high above its foot):
+ * the current room's lamp or any earlier room's lamp, since Pip can walk back into an earlier room.
+ */
 function touchesLamp(sim: SimState): boolean {
-  const lamp = currentRoomLamp(sim)
-  if (lamp === undefined) return false
-  const box = lampBox(lamp)
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return false
   const p = sim.player
-  return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
+  for (let i = 0; i <= sim.echoRoom && i < rooms.length; i++) {
+    const lamp = rooms[i]!.lamp
+    if (lamp === undefined) continue
+    const box = lampBox(lamp)
+    if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return true
+  }
+  return false
 }
 
 /**
@@ -1926,7 +1934,6 @@ function touchLamp(sim: SimState): void {
 
 /** Out -> home on the first frame without a living Echo; a lamp room never restarts. */
 function settleLampGhost(sim: SimState): void {
-  if (currentRoomLamp(sim) === undefined) return
   if (sim.lampGhost === 'out' && sim.field.echoes.length === 0) {
     sim.lampGhost = 'home'
     sim.echoesLeft = 0
@@ -1949,7 +1956,9 @@ function claimNextCheckpoint(sim: SimState): void {
     if (sim.rules.echoLimit !== undefined) {
       sim.echoesLeft = sim.rules.echoLimit
     } else if (sim.rules.echoRooms !== undefined) {
-      // The next room's rule applies at once; a room without a limit counts nothing.
+      // The next room's rule applies at once; a room without a limit counts nothing. A living Echo
+      // from the room just left does not stand in the next room: it fades as the flag is claimed.
+      sim.field.echoes.length = 0
       sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
       sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
       sim.lampGhost = 'home'
@@ -2052,7 +2061,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
-        if (currentRoomLamp(sim) !== undefined) {
+        if (sim.lampGhost === 'carried') {
           sim.lampGhost = 'out'
           // An Echo left beside the lamp is not taken back in the same breath: he must be clear once.
           sim.lampClear = !touchesLamp(sim)

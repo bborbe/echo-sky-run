@@ -3,6 +3,14 @@
 // the room allows (or none), what picture its sign shows, where the sign stands, and the tile boxes
 // where the room counts as won.
 //
+// A room without a lamp restarts after the grace once its supply is spent, no Echo is alive and Pip
+// is outside a won place. A room may declare a ghost lamp (`lamp`) instead: it starts with no Echo in
+// hand (supply 0); touching the lamp of this room or an earlier one gives the one ghost, leaving it
+// as an Echo spends it, and when the Echo fades the ghost is home in the lamp again. There is one
+// ghost for every lamp of the rooms reached so far: all those lamps stay dark while it is carried or
+// out. Such a room never restarts automatically. Claiming a flag fades a living Echo at once and
+// starts the next room with its own supply (a lamp room's lamp lit).
+//
 // Pure and DOM-free: the sim reads these rules, the renderer draws the sign and the lamps, and the
 // toolkit checks the rooms against the level's geometry.
 
@@ -41,8 +49,9 @@ export interface EchoRoomRule {
   readonly won: readonly EchoTileBox[]
   /**
    * The ghost lamp's foot tile. A room with a lamp starts with no ghost in hand (supply 0); touching
-   * the lamp gives the one ghost, leaving it as an Echo spends it, and when the Echo fades the ghost
-   * is home in the lamp again. Such a room never restarts automatically.
+   * the lamp of this room or an earlier one gives the one ghost, leaving it as an Echo spends it, and
+   * when the Echo fades the ghost is home in the lamp again. Every lamp of the rooms reached so far is
+   * dark while the ghost is carried or out. Such a room never restarts automatically.
    */
   readonly lamp?: EchoLamp
 }
@@ -120,4 +129,16 @@ export function lampsLitWhileRelighting(limit: number, relightF: number): number
   if (relightF < 0 || relightF >= ECHO_LAMP_RELIGHT_F) return limit
   if (relightF <= 0) return 0
   return Math.min(limit, Math.ceil((relightF * limit) / ECHO_LAMP_RELIGHT_F))
+}
+
+/** True when the lamp's ghost comes home in this step and the ghost's flight should be drawn and heard:
+ * it was out and is home again in the same room. A flag claim fades the Echo and lights the next
+ * room's lamp, so it is not a return to the lamp the Echo was left in. */
+export function ghostCameHome(
+  lampBefore: 'home' | 'carried' | 'out',
+  lampAfter: 'home' | 'carried' | 'out',
+  roomBefore: number,
+  roomAfter: number,
+): boolean {
+  return lampBefore === 'out' && lampAfter === 'home' && roomBefore === roomAfter
 }
