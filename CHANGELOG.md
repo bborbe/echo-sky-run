@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Stormwright's fight ends with a picture before LEVEL CLEAR: after the sixth hit the lever breaks, the fans run down, his lamps go out, and the sun comes up behind his windows; he hangs his hat on a horn, yawns and goes to sleep, and the way out opens. It takes 5.8 s, any key shortens it, and the run's time stands at the hit.
+
+- feat: before round 3 the Stormwright lets go of the lever, pushes his sleeves back, spits into his hands and stares at Pip; the sleeves stay up for the round. A landing on a shut or dark box rings with two cold arcs instead of a star, a hit makes the new lamp flare, and the six floor lamps read as switched-off bulbs from the start.
+
 - feat: the Stormwright is no longer plain shapes: a huge, tired old ox in a blue oilskin and an orange storm hat, whose horns carry the two generators and whose hands hold the lever. In round 3 he stares at the Echo and then hauls with his whole body, steam shooting from his nose up to where Pip rides. The hat ends above Pip's ears and the forehead behind him stands off his dark outline. The rods across the picture are gone: shafts beside the fans and a chain at the foot of the wall join them to the lever.
 
 - fix: the Stormwright's fight after the third cold play: the updraft now lifts an Echo 2 px a frame in all three rounds of his room (round 1 only before), with the updraft streaks and the hint reading the same lift; in round 2 the outward belt pulls Pip at 0.5 px a frame so he can walk against it (Echoes keep the belt's own 1 px a frame) and a plain-shapes run-key sign above each belt shows the run key's name; the dashed ride hint now draws Pip in his own 16 x 16 shape as dashes standing on the game's 32 x 4 Echo box; and the lever's rods reach the two wall fans, whose hubs carry the lever's orange, so the wind visibly follows the lever

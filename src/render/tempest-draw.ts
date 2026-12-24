@@ -140,9 +140,11 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT && !draught) return false
   if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
   if (ch === UPDRAFT) {
-    haze(ctx, cell, 1)
+    const lift = paint?.lift ?? 1
+    if (lift <= 0) return true
+    haze(ctx, cell, lift)
     const col = Math.floor(cell.x / TILE)
-    AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 1, AIR_INK))
+    AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, lift, AIR_INK))
     return true
   }
   if (draught) {

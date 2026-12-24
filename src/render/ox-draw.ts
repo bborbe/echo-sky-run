@@ -30,8 +30,9 @@ import {
   OX_ROOM_W,
 } from '../boss/ox.ts'
 import { PIP_SMALL } from './art/pip.ts'
-import { OX_EYES, OX_EYES_OPEN, OX_NOSE, oxArms, oxBody, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
+import { OX_EYES, OX_EYES_OPEN, OX_NOSE, oxArms, oxBody, oxFreeArms, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
 import { OxSheet } from './art/ox-sheet.ts'
+import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 
 const BODY_DARK = '#153F4F'
@@ -52,7 +53,12 @@ const HINT = '#9FD4E8'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
 const KNOB = '#F07A2A'
-const LAMP_DARK = '#5C4B26'
+/** An unlit lamp: cold glass, its rim, its shine and the dark wire in it, on the bracket's iron. */
+const LAMP_DARK = '#5F7F8E'
+const LAMP_RIM = '#2E4A5A'
+const LAMP_SHINE = '#D3E6E8'
+const LAMP_WIRE = '#14273A'
+const LAMP_BED = '#0F2530'
 const LAMP_LIT = '#FFD27A'
 /** The steam of round 3's haul. */
 const STEAM = '#E8E4DC'
@@ -109,8 +115,28 @@ function burst(ctx: CanvasRenderingContext2D, cx: number, cy: number, age: numbe
   ctx.fillRect(cx - 3, cy - 3, 6, 6)
 }
 
+/** A landing on a shut or dark box: two short cold arcs either side of it, as from a struck pot, and chips of paint that fall. */
+function clang(ctx: CanvasRenderingContext2D, x: number, top: number, age: number): void {
+  if (age >= 14) return
+  const out = OX_GEN_REACH + 3 + Math.floor(age / 2)
+  ctx.globalAlpha = age < 8 ? 1 : (14 - age) / 6
+  for (const d of [-1, 1] as const) {
+    for (let k = 0; k < 2; k++) {
+      const at = x + d * (out + k * 5)
+      const h = 4 + k * 2
+      ctx.fillStyle = k === 0 ? '#E8F4FF' : BLADE
+      ctx.fillRect(at - 1, top + 5 - h, 2, 2 * h)
+      ctx.fillRect(at - 1 - d * 2, top + 3 - h, 2, 2)
+      ctx.fillRect(at - 1 - d * 2, top + 5 + h, 2, 2)
+    }
+    ctx.fillStyle = BLADE_DARK
+    ctx.fillRect(Math.round(x + d * (8 + age * 0.9)), Math.round(top - 4 - age * 0.8 + 0.16 * age * age), 3, 2)
+  }
+  ctx.globalAlpha = 1
+}
+
 /** One generator on a horn tip, with its lid, its glow and its red arrow. `side` 0 left, 1 right. */
-function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
+export function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
   const x = OX_GEN_X[side]
   const left = x - OX_GEN_REACH
   const top = OX_GEN_TOP_Y
@@ -166,41 +192,70 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
   }
   // Dark for the round: a wisp of smoke, so it reads as done at a glance.
   if (!lit) smoke(ctx, x, top, view.frames)
-  // A hit: a warm burst on the generator that was hit, on top of everything it drew. A clang: a
-  // cool white burst on the one that refused the landing. Both unmistakable at a glance.
+  // A hit: a warm star on the generator that was hit, on top of everything it drew. A clang is no star at all:
+  // the box only rings, cold and small.
   if (view.hitAge >= 0 && view.hitSide === side) burst(ctx, x, top - 2, view.hitAge, 18, TOP_LINE, GLOW)
-  if (view.clangAge >= 0 && view.clangSide === side) burst(ctx, x, top - 2, view.clangAge, 14, '#E8F4FF', BLADE)
+  if (view.clangAge >= 0 && view.clangSide === side) clang(ctx, x, top, view.clangAge)
 }
 
-/** The six lamps in the floor under the grate; the first `view.lamps` are lit. */
+const LAMP = { w: 9, gap: 4 } as const
+const LAMP_LIGHT_H = 16
+
+/**
+ * The six lamps under the grate; the first `view.lamps` are lit. Off, each is a cold grey glass bulb with a dark wire,
+ * in a brass socket on a bracket; lit, its glass is warm and its light stands over the floor, where the eye that
+ * watches the top of the picture still catches it.
+ */
 export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
-  const w = 9
-  const gap = 3
-  const total = OX_LAMPS * w + (OX_LAMPS - 1) * gap
-  const first = OX_MIDDLE_X - Math.floor(total / 2)
+  const { w, gap } = LAMP
+  const first = OX_MIDDLE_X - Math.floor((OX_LAMPS * w + (OX_LAMPS - 1) * gap) / 2)
   const y = OX_FLOOR_Y + 1
+  // The bracket all six stand on.
+  ctx.fillStyle = LAMP_BED
+  ctx.fillRect(first - 5, y - 1, OX_LAMPS * (w + gap) - gap + 10, 14)
+  ctx.fillStyle = DRIVE.lit
+  ctx.fillRect(first - 4, y + 11, OX_LAMPS * (w + gap) - gap + 8, 1)
   for (let i = 0; i < OX_LAMPS; i++) {
     const x = first + i * (w + gap)
-    const lit = i < view.lamps
-    // A lamp, not a block: a dark brass housing with a rim and a lens; the unlit lens is a dim amber
-    // glass, the lit one warm yellow with a glow and a white-hot middle.
-    ctx.fillStyle = '#14140F'
-    ctx.fillRect(x - 1, y - 1, w + 2, 8)
-    ctx.fillStyle = BRASS_DARK
-    ctx.fillRect(x, y, w, 6)
-    ctx.fillStyle = BRASS
-    ctx.fillRect(x, y, w, 1)
-    ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
-    ctx.fillRect(x + 1, y + 2, w - 2, 3)
+    const lit = i < view.lamps && (view.ending === undefined || oxLampBurns(i, view.ending))
+    // The lamp a hit has just lit flares up.
+    const fresh = lit && view.hitAge >= 0 && i === view.lamps - 1 ? 1 - view.hitAge / OX_HIT_POSE_F : 0
     if (lit) {
       ctx.fillStyle = GLOW
-      ctx.globalAlpha = 0.4
-      ctx.fillRect(x - 3, y - 3, w + 6, 13)
+      for (const [grow, up, alpha] of [[4, LAMP_LIGHT_H, 0.12], [2, LAMP_LIGHT_H - 5, 0.16], [0, LAMP_LIGHT_H - 9, 0.22]] as const) {
+        ctx.globalAlpha = Math.min(1, alpha * (1 + 2 * fresh))
+        const rise = up + Math.round(18 * fresh)
+        ctx.fillRect(x - grow, y - rise, w + 2 * grow, rise + 8)
+      }
       ctx.globalAlpha = 1
-      ctx.fillStyle = TOP_LINE
-      ctx.fillRect(x + 3, y + 2, 3, 2)
     }
+    // The glass: round at the top, with the wire or the light in it.
+    ctx.fillStyle = lit ? '#C98A2E' : LAMP_RIM
+    ctx.fillRect(x + 2, y - 1, w - 4, 1)
+    ctx.fillRect(x + 1, y, w - 2, 1)
+    ctx.fillRect(x, y + 1, w, 5)
+    ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
+    ctx.fillRect(x + 2, y, w - 4, 2)
+    ctx.fillRect(x + 1, y + 2, w - 2, 3)
+    if (lit) {
+      ctx.fillStyle = '#FFF8DC'
+      ctx.fillRect(x + 3, y + 1, 3, 3)
+    } else {
+      ctx.fillStyle = LAMP_WIRE
+      ctx.fillRect(x + 3, y + 3, 1, 2)
+      ctx.fillRect(x + 4, y + 2, 1, 1)
+      ctx.fillRect(x + 5, y + 3, 1, 2)
+      ctx.fillStyle = LAMP_SHINE
+      ctx.fillRect(x + 2, y + 1, 1, 2)
+    }
+    // The socket.
+    ctx.fillStyle = BRASS
+    ctx.fillRect(x + 1, y + 6, w - 2, 2)
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(x + 1, y + 8, w - 2, 1)
+    ctx.fillRect(x + 2, y + 9, w - 4, 2)
   }
+  if (view.ending !== undefined) drawOxMorning(ctx, view.ending)
 }
 
 /** The dark rim behind the hint's dashes, so they read on the wind and the ox alike. */
@@ -386,7 +441,7 @@ function drawDrive(ctx: CanvasRenderingContext2D, lever: number): void {
 // His parts, painted once
 // ---------------------------------------------------------------------------------------------------
 
-interface Baked {
+export interface Baked {
   readonly sheet: OxSheet
   readonly canvas: HTMLCanvasElement | null
 }
@@ -413,7 +468,7 @@ function bake(sheet: OxSheet): Baked {
   return { sheet, canvas }
 }
 
-function part(key: number, paint: () => OxSheet): Baked {
+export function part(key: number, paint: () => OxSheet): Baked {
   let art = BAKED.get(key)
   if (art === undefined) {
     art = bake(paint())
@@ -423,7 +478,7 @@ function part(key: number, paint: () => OxSheet): Baked {
 }
 
 /** Lay a part down, moved by (dx, dy) from its place at rest; nothing of him goes under the floor. */
-function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number, dy: number): void {
+export function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number, dy: number): void {
   const x = sheet.left + dx
   const y = sheet.top + dy
   const h = Math.min(sheet.h, OX_FLOOR_Y - y)
@@ -445,8 +500,8 @@ function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number
   }
 }
 
-const PART = { body: 0, hat: 1, head: 10, puff: 30, horn: 10_000, arms: 100_000 } as const
-const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7 }
+export const PART = { body: 0, hat: 1, head: 10, puff: 30, dawn: 100, broken: 120, horn: 10_000, arms: 100_000 } as const
+export const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7 }
 /** The lever's places his arms are painted for, either side of the middle. */
 const LEVER_STEPS = 20
 
@@ -463,9 +518,13 @@ export interface OxPose {
   by: number
   /** 1 while he hauls. */
   grip: number
+  /** His sleeves are pushed back: the sign of round 3, on him from the pause before it. */
+  bare: boolean
+  /** Where his hands are while they are off the lever, or null. */
+  hands: readonly [lx: number, ly: number, rx: number, ry: number] | null
 }
 
-const POSE: OxPose = { mood: 'tired', hx: 0, hy: 0, hat: 0, bx: 0, by: 0, grip: 0 }
+const POSE: OxPose = { mood: 'tired', hx: 0, hy: 0, hat: 0, bx: 0, by: 0, grip: 0, bare: false, hands: null }
 /** How far his head goes towards the Echo he stares at, and with the haul. */
 const STARE_PX = 9
 const HAUL_HEAD_PX = 12
@@ -491,6 +550,8 @@ export function oxPose(view: OxView, reducedMotion = false): OxPose {
   POSE.bx = 0
   POSE.by = 0
   POSE.grip = 0
+  POSE.hands = null
+  POSE.bare = view.round === 3 || (view.pausing && view.roundsWon === 2 && view.pause >= ROLL_F)
   if (view.looking) {
     // He stares at the Echo: brows down, his whole head pushed towards it.
     const t = Math.min(1, view.look / 8)
@@ -510,6 +571,7 @@ export function oxPose(view: OxView, reducedMotion = false): OxPose {
     POSE.by = Math.round(4 * e * small)
     POSE.grip = 1
   }
+  if (view.pausing && view.roundsWon === 2) readyForRound3(view.pause, small, reducedMotion)
   if (view.hitAge >= 0) {
     POSE.mood = 'wince'
     POSE.hy = reducedMotion ? 1 : 3
@@ -517,6 +579,34 @@ export function oxPose(view: OxView, reducedMotion = false): OxPose {
   }
   return POSE
 }
+
+/** The pause before round 3: he lets go, pushes his sleeves back, spits into his hands, rubs them, and takes hold again. */
+const ROLL_F = 30
+const SPIT_F = 44
+const SPIT = '#BFE9EE'
+const GRAB_F = 70
+function readyForRound3(f: number, small: number, reducedMotion: boolean): void {
+  if (f >= GRAB_F) {
+    // Both hands are back on the lever, and he stares at Pip, head low.
+    POSE.mood = 'stare'
+    POSE.hy = Math.round(6 * Math.min(1, (f - GRAB_F) / 5) * small)
+    return
+  }
+  if (f < 16) return
+  const rub = reducedMotion ? 0 : f >= SPIT_F + 6 ? Math.round(3 * Math.sin((f * Math.PI) / 5)) : 0
+  if (f < ROLL_F) POSE.hands = HANDS_ROLL
+  else {
+    HANDS_RUB[0] = 185 + rub
+    HANDS_RUB[1] = 164 - rub
+    HANDS_RUB[2] = 201 - rub
+    HANDS_RUB[3] = 164 + rub
+    POSE.hands = HANDS_RUB
+  }
+  POSE.mood = f >= SPIT_F && f < SPIT_F + 6 ? 'strain' : 'stare'
+  POSE.hy = Math.round((f >= SPIT_F && f < SPIT_F + 6 ? 6 : 3) * small)
+}
+const HANDS_ROLL = [160, 176, 224, 176] as const
+const HANDS_RUB: [number, number, number, number] = [0, 0, 0, 0]
 
 /** A ball of steam, `r` px across half of it: pale, with its shade below. */
 function puffSheet(r: number): OxSheet {
@@ -556,7 +646,7 @@ function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
 }
 
 /** His pupils, looking at (x, y). */
-function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number): void {
+export function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number): void {
   if (!OX_EYES_OPEN[pose.mood]) return
   for (const [ex, ey] of OX_EYES) {
     const px = Math.round(ex + pose.hx + clamp((x - ex) / 40, -1, 1) * 3)
@@ -568,11 +658,24 @@ function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: n
   }
 }
 
+/** His arms off the lever. They are shown for seconds in a whole fight, so one picture is kept, the latest. */
+let free: { readonly key: string; readonly art: Baked } | null = null
+export function drawFreeArms(ctx: CanvasRenderingContext2D, lever: number, broken: boolean, hands: readonly [number, number, number, number], by: number, bare: boolean): void {
+  const [lx, ly, rx, ry] = hands
+  const key = `${lever} ${broken} ${lx} ${ly} ${rx} ${ry} ${by} ${bare}`
+  if (free?.key !== key) free = { key, art: bake(oxFreeArms(lever, broken, lx, ly, rx, ry, by, bare)) }
+  lay(ctx, free.art, 0, 0)
+}
+
 /** The lever with both hands on it. */
 function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
   const step = Math.round(lever * LEVER_STEPS)
-  const key = PART.arms + ((step + 32) * 64 + pose.bx + 32) * 64 + (pose.by + 16) * 2 + pose.grip
-  lay(ctx, part(key, () => oxArms(step / LEVER_STEPS, pose.bx, pose.by, pose.grip)), 0, 0)
+  if (pose.hands !== null) {
+    drawFreeArms(ctx, step / LEVER_STEPS, false, pose.hands, pose.by, pose.bare)
+    return
+  }
+  const key = PART.arms + (((step + 32) * 64 + pose.bx + 32) * 64 + (pose.by + 16) * 2 + pose.grip) * 2 + (pose.bare ? 1 : 0)
+  lay(ctx, part(key, () => oxArms(step / LEVER_STEPS, pose.bx, pose.by, pose.grip, pose.bare)), 0, 0)
 }
 
 /**
@@ -629,11 +732,22 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
  * shown on the round 2 sign near the belts.
  */
 export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number, pipY: number, reducedMotion = false, runKey = 'SHIFT'): void {
-  const pose = oxPose(view, reducedMotion)
   drawDrive(ctx, view.lever)
+  if (view.ending !== undefined) {
+    drawOxEnding(ctx, view, view.ending, reducedMotion)
+    return
+  }
+  const pose = oxPose(view, reducedMotion)
   drawOxBody(ctx, pose)
   // In round 3 his eyes follow the Echo from the cast on (`view.following`), in the other rounds Pip.
   drawPupils(ctx, pose, view.following ? view.echoX : pipX, view.following ? view.echoY : pipY)
+  // He spits into his hands.
+  if (view.pausing && view.roundsWon === 2 && view.pause >= SPIT_F && view.pause < SPIT_F + 8) {
+    ctx.fillStyle = SPIT
+    for (const [dx, dy, s] of [[-5, 0, 2], [1, 2, 3], [6, -1, 2]] as const) ctx.fillRect(OX_MIDDLE_X + pose.hx + dx, 148 + pose.hy + dy + (view.pause - SPIT_F), s, s)
+  }
+  // The snort with which he takes hold for round 3 is the same steam as the haul's.
+  if (view.pausing && view.roundsWon === 2 && view.pause >= GRAB_F) drawSteam(ctx, view.pause - GRAB_F, pose.hx, pose.hy, reducedMotion)
   if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion)
   drawOxArms(ctx, view.lever, pose)
 

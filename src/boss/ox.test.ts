@@ -267,10 +267,10 @@ describe('picture and rule agree at every frame of his clock', () => {
       } as unknown as CanvasRenderingContext2D
       drawOxLamps(ctx, oxView(state))
       const lens = rects.filter((r) => r.w === 7 && r.h === 3 && r.y === OX_FLOOR_Y + 3)
-      return { lit: lens.filter((r) => r.ink === '#FFD27A').length, unlit: lens.filter((r) => r.ink === '#5C4B26').length }
+      return { lit: lens.filter((r) => r.ink === '#FFD27A').length, unlit: lens.filter((r) => r.ink === '#5F7F8E').length }
     }
     expect(OX_LAMPS).toBe(6)
-    // Six lamps, every one a lens in a brass housing: lit lamps warm, the rest dim amber glass.
+    // Six lamps, every one a glass in a brass socket: lit lamps warm, the rest cold grey glass.
     expect(lenses(0)).toEqual({ lit: 0, unlit: 6 })
     expect(lenses(1)).toEqual({ lit: 1, unlit: 5 })
     expect(lenses(2)).toEqual({ lit: 2, unlit: 4 })

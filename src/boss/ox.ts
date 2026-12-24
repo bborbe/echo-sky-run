@@ -669,6 +669,8 @@ export interface OxPaint {
   readonly strength: number
   /** True once they have stopped and already point the way the air goes next. */
   readonly turning: boolean
+  /** How strong the updraft over the grate still is, 1 when absent: in his ending it dies down with the fans. */
+  readonly lift?: number
 }
 
 /** Everything the plain-shape drawing of the ox reads, as of this frame. */
@@ -678,6 +680,10 @@ export interface OxView {
   readonly roundsWon: number
   /** True during the short pause between two rounds: nothing can hurt and the change is shown. */
   readonly pausing: boolean
+  /** Frames into that pause, -1 when none runs. */
+  readonly pause: number
+  /** Frames into his ending after the sixth hit (`ox-show.ts`); absent while he fights. */
+  readonly ending?: number
   /** Round 1: frames into the dashed ride's hint (0 to `OX_HINT_F`), or -1 when it is not showing. */
   readonly hint: number
   /** The updraft's lift of an Echo this frame, px: the rule and the drawn arrows read the same number. */
@@ -780,6 +786,7 @@ export function oxView(s: OxState): OxView {
     round: s.round,
     roundsWon: s.roundsWon,
     pausing: s.pauseF >= 0,
+    pause: s.pauseF,
     hint,
     echoRise: oxEchoRise(s),
     frames: s.frames,

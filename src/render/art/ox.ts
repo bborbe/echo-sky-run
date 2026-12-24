@@ -133,7 +133,7 @@ export const OX_EYES_OPEN: Readonly<Record<OxMood, boolean>> = { tired: true, bl
 
 /** His head without the hat: a broad forehead, ears that hang, a pale soft snout, and the mood on it. */
 export function oxHead(mood: OxMood): OxSheet {
-  const s = new OxSheet(126, 62, 132, 100, K.line)
+  const s = new OxSheet(126, 48, 132, 114, K.line)
   const strain = mood === 'strain'
   // the ears hang when he is tired and lie back when he strains
   for (const d of [-1, 1] as const) {
@@ -144,6 +144,11 @@ export function oxHead(mood: OxMood): OxSheet {
     s.poly(K.snoutDark, at(30), 103, at(40), 104 + drop * 0.6, at(49), 107 + drop, at(40), 111 + drop * 0.6, at(30), 108)
     s.close()
   }
+  // the scalp, seen only without the hat, with what is left of his hair
+  s.disc(192, 74, 27, 11, K.faceLit)
+  s.close()
+  for (const [x, y, d] of [[184, 58, -3], [191, 53, 0], [198, 58, 4]] as const) s.poly(K.faceDeep, x - 3, 66, x + d, y, x + 4, 66)
+  s.close()
   // the head
   s.poly(K.face, 163, 74, 168, 68, 216, 68, 221, 74, 222, 98, 218, 114, 214, 130, 170, 130, 166, 114, 162, 98)
   s.on = true
@@ -181,13 +186,18 @@ export function oxHead(mood: OxMood): OxSheet {
     for (let x = 184; x < 204; x += 5) s.rect(x, 139, 1, 7, K.snoutDark)
     s.rect(180, 142, 24, 1, K.snoutDark)
     s.close()
-  } else if (mood === 'wonder') {
+  } else if (mood === 'wonder' || mood === 'asleep') {
     s.limb(182, 139, 0.9, 187, 142, 0.9, K.nostril).limb(187, 142, 0.9, 197, 142, 0.9, K.nostril).limb(197, 142, 0.9, 202, 139, 0.9, K.nostril)
     s.close(false)
   } else if (mood === 'stare') {
     s.limb(181, 141, 1, 203, 141, 1, K.nostril)
     s.close(false)
-  } else if (mood !== 'wince') {
+  } else if (mood === 'wince') {
+    s.disc(192, 144, 7, 5, K.nostril)
+    s.on = true
+    s.disc(192, 148, 5, 2.5, K.gum)
+    s.close()
+  } else {
     // tired, and stubborn: flat, with the corners a little down
     s.limb(180, 142, 0.8, 184, 140, 0.8, K.nostril).limb(184, 140, 0.8, 200, 140, 0.8, K.nostril).limb(200, 140, 0.8, 204, 142, 0.8, K.nostril)
     s.close(false)
@@ -215,7 +225,7 @@ export function oxHead(mood: OxMood): OxSheet {
     // bags of a very long night
     if (mood !== 'wonder') s.limb(x - 5, y + 10, 0.6, x + 5, y + 10, 0.6, K.faceDeep).close(false)
     // the brows: raised inside when tired, hard down inside when he stares and pulls
-    const [out, inn] = mood === 'stare' ? [-14, -5] : strain ? [-13, -4] : mood === 'wince' ? [-7, -11] : mood === 'wonder' ? [-14, -16] : [-9, -13]
+    const [out, inn] = mood === 'stare' ? [-14, -5] : strain ? [-13, -4] : mood === 'wince' ? [-7, -11] : mood === 'wonder' ? [-14, -16] : mood === 'asleep' ? [-11, -11] : [-9, -13]
     const thick = mood === 'stare' || strain ? 2.4 : 1.6
     s.limb(x + d * 9, y + out, thick, x - d * 7, y + inn, thick, K.faceDeep)
     s.close(false)
@@ -252,59 +262,140 @@ function elbow(x0: number, y0: number, x1: number, y1: number, len: number, out:
   return [(x0 + x1) / 2 + nx * h, Math.min(OX_FLOOR_Y - 9, (y0 + y1) / 2 + ny * h)]
 }
 
-/**
- * The lever with both his hands on it, and his arms. `lever` -1 to 1; `bx`, `by` how far his shoulders are from
- * rest; `grip` 0 for the calm swing, 1 for the haul: then the sleeves bulge.
- */
-export function oxArms(lever: number, bx: number, by: number, grip: number): OxSheet {
-  const s = new OxSheet(90, 118, 204, OX_FLOOR_Y - 118, K.line)
-  const knob = oxKnob(lever)
-  const along = (t: number): readonly [number, number] => [OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t, OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t]
-  // the lever's foot: a dark iron quadrant with a steel bearing
+/** One arm from its shoulder to its hand. `side` 0 left, 1 right; `bare` once he has pushed his sleeves back. */
+function arm(s: OxSheet, side: number, bx: number, by: number, hx: number, hy: number, r: number, bare: boolean): void {
+  const x0 = OX_SHOULDERS[side][0] + bx
+  const y0 = OX_SHOULDERS[side][1] + by
+  const [ex, ey] = elbow(x0, y0, hx, hy, 42, side === 0 ? -1 : 1)
+  const n = Math.max(1, Math.hypot(hx - ex, hy - ey))
+  const [ux, uy] = [(hx - ex) / n, (hy - ey) / n]
+  // Where the sleeve ends: at the wrist, or rolled up near the elbow.
+  const cx = bare ? ex + ux * 12 : hx - ux * 9
+  const cy = bare ? ey + uy * 12 : hy - uy * 9
+  if (bare) {
+    s.limb(ex, ey, 8, hx, hy, 6.5, K.face)
+    s.on = true
+    s.limb(ex, ey - 5, 2.4, hx, hy - 4, 2, K.faceLit).limb(ex, ey + 7, 2.6, hx, hy + 6, 2.2, K.faceDark)
+    s.close()
+  }
+  const end = bare ? 9.5 : 8
+  s.limb(x0, y0, r + 1, ex, ey, r - 1, K.coat).limb(ex, ey, r - 1, cx, cy, end, K.coat)
+  s.on = true
+  s.limb(x0, y0 - r * 0.6, 3, ex, ey - r * 0.6, 2.6, K.coatLit).limb(ex, ey - r * 0.6, 2.6, cx, cy - 5, 2.2, K.coatLit)
+  s.limb(x0, y0 + r * 0.8, 3, ex, ey + r * 0.8, 3, K.coatDark).limb(ex, ey + r * 0.8, 3, cx, cy + 6, 2.4, K.coatDark)
+  s.close()
+  // the cuff with its orange hem; rolled up it shows its whole orange lining
+  if (bare) {
+    const across = (at: number, half: number, w: number, hex: string): OxSheet => s.limb(cx + ux * at - uy * half, cy + uy * at + ux * half, w, cx + ux * at + uy * half, cy + uy * at - ux * half, w, hex)
+    across(5, 7.5, 3, K.collar)
+    s.on = true
+    across(3.6, 7.5, 1, K.collarLit)
+    across(7.4, 8.5, 0.8, K.collarDark)
+  } else {
+    s.limb(cx, cy, end + 0.6, cx + ux * 2, cy + uy * 2, end + 0.6, K.coatDark)
+    s.on = true
+    s.limb(cx + ux * 5 - uy * 9, cy + uy * 5 + ux * 9, 1.4, cx + ux * 5 + uy * 9, cy + uy * 5 - ux * 9, 1.4, K.collar)
+  }
+  s.close()
+  // a round old fist
+  s.disc(hx, hy, 8.5, 8, K.face)
+  s.on = true
+  s.disc(hx - 1, hy - 4, 6, 3, K.faceLit)
+  s.disc(hx + 1, hy + 6, 8, 3, K.faceDark)
+  for (const f of [-3, 1, 5]) s.rect(hx + f, hy - 1, 1, 5, K.faceDeep)
+  s.close()
+}
+
+/** The lever on its foot; `broken` leaves the stump the haul of a whole night has left. */
+function lever(s: OxSheet, at: number, broken: boolean): void {
+  const knob = oxKnob(at)
+  // the foot: a dark iron quadrant with a steel bearing
   s.disc(OX_PIVOT.x, OX_PIVOT.y + 4, 15, 13, K.ironDark)
   s.on = true
   s.disc(OX_PIVOT.x - 1, OX_PIVOT.y + 3, 12, 10, K.iron)
   s.close()
-  s.limb(OX_PIVOT.x, OX_PIVOT.y, 2.6, knob.x, knob.y, 2.6, K.steel)
+  const t = broken ? BREAK : 1
+  const x1 = OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t
+  const y1 = OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t
+  s.limb(OX_PIVOT.x, OX_PIVOT.y, 2.6, x1, y1, 2.6, K.steel)
   s.on = true
-  s.limb(OX_PIVOT.x - 1.5, OX_PIVOT.y, 0.8, knob.x - 1.5, knob.y, 0.8, K.steelLit)
+  s.limb(OX_PIVOT.x - 1.5, OX_PIVOT.y, 0.8, x1 - 1.5, y1, 0.8, K.steelLit)
   s.close()
   s.disc(OX_PIVOT.x, OX_PIVOT.y, 5, 5, K.steelDark)
   s.on = true
   s.disc(OX_PIVOT.x - 1, OX_PIVOT.y - 1, 2, 2, K.steelLit)
   s.close()
-  s.disc(knob.x, knob.y, 8, 8, K.knob)
+  if (!broken) ball(s, knob.x, knob.y)
+}
+/** Where on its way up the lever breaks. */
+const BREAK = 0.3
+
+function ball(s: OxSheet, x: number, y: number): void {
+  s.disc(x, y, 8, 8, K.knob)
   s.on = true
-  s.disc(knob.x + 2, knob.y + 5, 8, 4, K.knobDark)
-  s.disc(knob.x - 2.5, knob.y - 3, 2.4, 2, K.knobLit)
+  s.disc(x + 2, y + 5, 8, 4, K.knobDark)
+  s.disc(x - 2.5, y - 3, 2.4, 2, K.knobLit)
   s.close()
-  // His left hand holds low, his right hand high.
-  for (const [i, t] of [[0, 0.5], [1, 0.76]] as const) {
-    const d = i === 0 ? -1 : 1
-    const x0 = OX_SHOULDERS[i][0] + bx
-    const y0 = OX_SHOULDERS[i][1] + by
-    const [hx, hy] = along(t)
-    const [ex, ey] = elbow(x0, y0, hx, hy, 42, d)
-    const r = 11 + grip * 1.5
-    const n = Math.hypot(hx - ex, hy - ey)
-    const [cx, cy] = [hx - ((hx - ex) / n) * 9, hy - ((hy - ey) / n) * 9]
-    s.limb(x0, y0, r + 1, ex, ey, r - 1, K.coat).limb(ex, ey, r - 1, cx, cy, 8, K.coat)
-    s.on = true
-    s.limb(x0, y0 - r * 0.6, 3, ex, ey - r * 0.6, 2.6, K.coatLit).limb(ex, ey - r * 0.6, 2.6, cx, cy - 5, 2.2, K.coatLit)
-    s.limb(x0, y0 + r * 0.8, 3, ex, ey + r * 0.8, 3, K.coatDark).limb(ex, ey + r * 0.8, 3, cx, cy + 6, 2.4, K.coatDark)
-    s.close()
-    // the cuff with its orange hem, and a round old fist
-    const [ux, uy] = [(hx - ex) / n, (hy - ey) / n]
-    s.limb(cx, cy, 8.2, cx + ux * 2, cy + uy * 2, 8.2, K.coatDark)
-    s.on = true
-    s.limb(cx + ux * 5 - uy * 9, cy + uy * 5 + ux * 9, 1.4, cx + ux * 5 + uy * 9, cy + uy * 5 - ux * 9, 1.4, K.collar)
-    s.close()
-    s.disc(hx, hy, 8.5, 8, K.face)
-    s.on = true
-    s.disc(hx - 1, hy - 4, 6, 3, K.faceLit)
-    s.disc(hx + 1, hy + 6, 8, 3, K.faceDark)
-    for (const f of [-3, 1, 5]) s.rect(hx + f, hy - 1, 1, 5, K.faceDeep)
-    s.close()
+}
+
+/** The part that broke off, round its own middle, turned by `turn` radians. */
+export function oxBrokenLever(turn: number): OxSheet {
+  const s = new OxSheet(-36, -36, 73, 73, K.line)
+  const l = (OX_LEVER_LEN * (1 - BREAK)) / 2
+  const [x, y] = [Math.sin(turn) * l, -Math.cos(turn) * l]
+  s.limb(-x, -y, 2.6, x, y, 2.6, K.steel)
+  s.close()
+  ball(s, x, y)
+  return s
+}
+
+/**
+ * The lever with both his hands on it, and his arms. `at` -1 to 1; `bx`, `by` how far his shoulders are from rest;
+ * `grip` 0 for the calm swing, 1 for the haul: then the sleeves bulge. His left hand holds low, his right hand high.
+ */
+export function oxArms(at: number, bx: number, by: number, grip: number, bare: boolean): OxSheet {
+  const s = new OxSheet(90, 118, 204, OX_FLOOR_Y - 118, K.line)
+  lever(s, at, false)
+  const knob = oxKnob(at)
+  for (const [i, t] of [[0, 0.5], [1, 0.76]] as const) arm(s, i, bx, by, OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t, OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t, 11 + grip * 1.5, bare)
+  return s
+}
+
+/** His arms off the lever, with his hands at (lx, ly) and (rx, ry); the lever stands behind them, or its stump. */
+export function oxFreeArms(at: number, broken: boolean, lx: number, ly: number, rx: number, ry: number, by: number, bare: boolean): OxSheet {
+  const s = new OxSheet(70, 26, 244, OX_FLOOR_Y - 26, K.line)
+  lever(s, at, broken)
+  arm(s, 0, 0, by, lx, ly, 11, bare)
+  arm(s, 1, 0, by, rx, ry, 11, bare)
+  return s
+}
+
+/** The glass of one hall window from its upper left pane, where the hall's own bars and frame stay: x and width, y and height. */
+export const OX_PANES_X = [[0, 17], [19, 16], [36, 16], [54, 16]] as const
+export const OX_PANES_Y = [[0, 27], [29, 26], [57, 29]] as const
+/** The first morning he has ever seen, behind the glass; the sun stands `sun` px up over the sea, or not at all. */
+export function oxDawn(sun: number | null): OxSheet {
+  const s = new OxSheet(0, 0, 70, 86, K.line)
+  const SKY = ['#5E93A8', '#86ACB0', '#B9C1A8', '#E8CC95', '#FFD98C', '#FFC873'] as const
+  for (let y = 0; y < 66; y++) s.rect(0, y, 70, 1, SKY[Math.min(5, Math.floor(y / 11))])
+  // the storm torn open: its last clouds, lit from below
+  for (const [x, y, r] of [[8, 10, 11], [22, 7, 9], [60, 14, 12], [46, 9, 7], [6, 34, 6], [64, 38, 7]] as const) {
+    s.disc(x, y, r * 1.5, r * 0.55, '#7D8FA0')
+    s.disc(x, y + r * 0.3, r * 1.3, r * 0.28, '#FFC29A')
   }
+  if (sun !== null) {
+    s.disc(35, 66 - sun, 17, 17, '#FFE9A8')
+    s.disc(35, 66 - sun, 12, 12, '#FFF8DC')
+  }
+  // the sea with the light on it, and the works in front of it
+  s.rect(0, 64, 70, 22, '#C08E62')
+  for (let i = 0; i < 7; i++) s.rect(35 - (sun === null ? 0 : 9 - i) - ((i * 5) % 4), 65 + i * 3, sun === null ? 3 : 18 - 2 * i, 1, '#FFEFC0')
+  s.poly('#4F6472', 0, 60, 9, 60, 9, 50, 14, 50, 14, 66, 22, 72, 22, 87, 0, 87)
+  s.poly('#4F6472', 70, 58, 62, 58, 62, 66, 54, 72, 52, 87, 70, 87)
+  s.close(false)
+  const pane = (v: number, of: readonly (readonly [number, number])[]): boolean => of.some(([a, n]) => v >= a && v < a + n)
+  // The window with the sun is the right one: the fan in the wall hangs in front of its upper corner.
+  const hidden = (x: number, y: number): boolean => sun !== null && Math.hypot(x - 69, y + 10) < 25.5
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (!pane(x, OX_PANES_X) || !pane(y, OX_PANES_Y) || hidden(x, y)) s.px[y * s.w + x] = 0
   return s
 }
