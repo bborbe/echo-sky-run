@@ -8,7 +8,25 @@
 // and the pose are the rules' state, never a second clock.
 
 import type { OxView } from '../boss/ox.ts'
-import { OX_BLADE_BOXES, OX_BLADE_H, OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_LAMPS, OX_MIDDLE_X } from '../boss/ox.ts'
+import {
+  OX_BLADE_BOXES,
+  OX_BLADE_H,
+  OX_BLOW_F,
+  OX_CYCLE_F,
+  OX_FLOOR_Y,
+  OX_GEN_REACH,
+  OX_GEN_TOP_Y,
+  OX_GEN_X,
+  OX_HINT_CAST_FEET_Y,
+  OX_HINT_CAST_P,
+  OX_HINT_LEAP_DRIFT,
+  OX_HINT_WIND_P,
+  OX_LAMPS,
+  OX_LEVER_F,
+  OX_MIDDLE_X,
+  OX_RIDE_TOP_Y,
+  OX_ROOM_W,
+} from '../boss/ox.ts'
 
 const BODY = '#1E566A'
 const BODY_DARK = '#153F4F'
@@ -39,7 +57,7 @@ const ARROW = '#E03A2A'
 const LEVER = '#8A93A0'
 const LEVER_DARK = '#5A626E'
 const KNOB = '#F07A2A'
-const LAMP_DARK = '#3A3A32'
+const LAMP_DARK = '#5C4B26'
 const LAMP_LIT = '#FFD27A'
 
 /** A triangle of one ink. */
@@ -66,6 +84,33 @@ function smoke(ctx: CanvasRenderingContext2D, x: number, top: number, frame: num
   }
 }
 
+/** A burst of rays around a point: the hit's warm flash or the clang's cool one. */
+function burst(ctx: CanvasRenderingContext2D, cx: number, cy: number, age: number, reach0: number, ink: string, core: string): void {
+  if (age < 0 || age >= 14) return
+  const reach = reach0 + age * 2
+  const rays: readonly (readonly [number, number])[] = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+    [-0.707, -0.707],
+    [0.707, -0.707],
+    [-0.707, 0.707],
+    [0.707, 0.707],
+  ]
+  for (const [dx, dy] of rays) {
+    ctx.fillStyle = ink
+    for (let r = reach - 12; r <= reach; r += 4) {
+      if (r < 6) continue
+      ctx.fillRect(Math.round(cx + dx * r) - 2, Math.round(cy + dy * r) - 2, 4, 4)
+    }
+  }
+  ctx.fillStyle = core
+  ctx.fillRect(cx - 6, cy - 6, 12, 12)
+  ctx.fillStyle = ink
+  ctx.fillRect(cx - 3, cy - 3, 6, 6)
+}
+
 /** One generator on a horn tip, with its lid, its glow and its red arrow. `side` 0 left, 1 right. */
 function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
   const x = OX_GEN_X[side]
@@ -73,16 +118,26 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
   const top = OX_GEN_TOP_Y
   const lit = view.lit[side]
   const open = view.open[side]
-  // The lid: folded up behind the body when open (a narrow upright plate, never a floor to land on),
-  // lying down along the back edge when shut. A dark generator keeps its lid down.
+  // The lid: standing wide open behind the body (a 36 px brass panel, clearly raised, with the warm
+  // inside showing) when the wind opens it; lying flush as a thin dark strip when shut. A dark
+  // generator keeps its lid down. It is never a floor to land on: the landing surface is the body's
+  // top edge at y 62.
   if (open) {
-    ctx.fillStyle = BRASS
-    ctx.fillRect(x - 3, top - 15, 6, 15)
     ctx.fillStyle = BRASS_DARK
-    ctx.fillRect(x - 1, top - 14, 2, 13)
+    ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 14)
+    ctx.fillStyle = BRASS_LIGHT
+    ctx.fillRect(left + 2, top - 14, OX_GEN_REACH * 2 - 4, 10)
+    ctx.fillStyle = BRASS
+    ctx.fillRect(left + 4, top - 12, OX_GEN_REACH * 2 - 8, 2)
+    ctx.fillStyle = GLOW
+    ctx.globalAlpha = 0.85
+    ctx.fillRect(left + 6, top - 9, OX_GEN_REACH * 2 - 12, 5)
+    ctx.globalAlpha = 1
   } else {
     ctx.fillStyle = BRASS_DARK
-    ctx.fillRect(left + 2, top - 4, OX_GEN_REACH * 2 - 4, 3)
+    ctx.fillRect(left + 1, top - 3, OX_GEN_REACH * 2 - 2, 3)
+    ctx.fillStyle = lit ? BRASS : DARK_TOP
+    ctx.fillRect(left + 3, top - 3, OX_GEN_REACH * 2 - 6, 1)
   }
   // The brass body sits on the horn tip: 36 wide, 12 high, top at y 62. Dark and unlit once hit.
   ctx.fillStyle = BRASS_DARK
@@ -96,80 +151,133 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
     ctx.fillStyle = BRASS_LIGHT
     ctx.fillRect(left + 4, top + 3, OX_GEN_REACH * 2 - 8, 1)
   }
-  // The warm glow while it is open (steady under the wind, flickering as it coasts): never wider than the body.
+  // The warm glow while it is open (steady under the wind, flickering as it coasts).
   if (view.glow[side]) {
     ctx.fillStyle = GLOW
-    ctx.globalAlpha = 0.38
-    ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 26)
-    ctx.globalAlpha = 0.7
-    ctx.fillRect(x - 8, top - 8, 16, 8)
+    ctx.globalAlpha = 0.4
+    ctx.fillRect(left - 2, top - 18, OX_GEN_REACH * 2 + 4, 30)
+    ctx.globalAlpha = 0.75
+    ctx.fillRect(x - 10, top - 7, 20, 7)
     ctx.globalAlpha = 1
   }
-  // The red arrow above it, pointing down: only while the generator is open and lit.
+  // The red arrow above the open lid, pointing down: only while the generator is open and lit.
   if (view.arrow[side]) {
     ctx.fillStyle = ARROW
-    ctx.fillRect(x - 2, top - 30, 4, 8)
-    tri(ctx, ARROW, x - 6, top - 23, x + 6, top - 23, x, top - 16)
+    ctx.fillRect(x - 2, top - 46, 4, 8)
+    tri(ctx, ARROW, x - 6, top - 39, x + 6, top - 39, x, top - 32)
   }
   // Dark for the round: a wisp of smoke, so it reads as done at a glance.
   if (!lit) smoke(ctx, x, top, view.frames)
+  // A hit: a warm burst on the generator that was hit, on top of everything it drew. A clang: a
+  // cool white burst on the one that refused the landing. Both unmistakable at a glance.
+  if (view.hitAge >= 0 && view.hitSide === side) burst(ctx, x, top - 2, view.hitAge, 18, TOP_LINE, GLOW)
+  if (view.clangAge >= 0 && view.clangSide === side) burst(ctx, x, top - 2, view.clangAge, 14, '#E8F4FF', BLADE)
 }
 
 /** The six lamps in the floor under the grate; the first `view.lamps` are lit. */
 export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
-  const w = 7
+  const w = 9
   const gap = 3
   const total = OX_LAMPS * w + (OX_LAMPS - 1) * gap
   const first = OX_MIDDLE_X - Math.floor(total / 2)
-  const y = OX_FLOOR_Y + 2
+  const y = OX_FLOOR_Y + 1
   for (let i = 0; i < OX_LAMPS; i++) {
     const x = first + i * (w + gap)
     const lit = i < view.lamps
+    // A lamp, not a block: a dark brass housing with a rim and a lens; the unlit lens is a dim amber
+    // glass, the lit one warm yellow with a glow and a white-hot middle.
     ctx.fillStyle = '#14140F'
-    ctx.fillRect(x - 1, y - 1, w + 2, 6)
+    ctx.fillRect(x - 1, y - 1, w + 2, 8)
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(x, y, w, 6)
+    ctx.fillStyle = BRASS
+    ctx.fillRect(x, y, w, 1)
     ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
-    ctx.fillRect(x, y, w, 4)
+    ctx.fillRect(x + 1, y + 2, w - 2, 3)
     if (lit) {
       ctx.fillStyle = GLOW
-      ctx.globalAlpha = 0.35
-      ctx.fillRect(x - 3, y - 4, w + 6, 12)
+      ctx.globalAlpha = 0.4
+      ctx.fillRect(x - 3, y - 3, w + 6, 13)
       ctx.globalAlpha = 1
+      ctx.fillStyle = TOP_LINE
+      ctx.fillRect(x + 3, y + 2, 3, 2)
     }
   }
 }
 
-/** A box drawn in dashes, 2 px on and 2 px off: the hint's outline. */
+/** A box drawn in dashes, 3 px on and 2 px off, with a dark rim so it reads on the wind and the ox alike. */
 function dashedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ink: string): void {
+  const dashes: [number, number, number, number][] = []
+  for (let i = 0; i < w; i += 5) {
+    dashes.push([x + i, y, Math.min(3, w - i), 2])
+    dashes.push([x + i, y + h - 2, Math.min(3, w - i), 2])
+  }
+  for (let j = 0; j < h; j += 5) {
+    dashes.push([x, y + j, 2, Math.min(3, h - j)])
+    dashes.push([x + w - 2, y + j, 2, Math.min(3, h - j)])
+  }
+  ctx.fillStyle = '#0B2530'
+  for (const [dx, dy, dw, dh] of dashes) ctx.fillRect(dx - 1, dy - 1, dw + 2, dh + 2)
   ctx.fillStyle = ink
-  for (let i = 0; i < w; i += 4) {
-    ctx.fillRect(x + i, y, Math.min(2, w - i), 2)
-    ctx.fillRect(x + i, y + h - 2, Math.min(2, w - i), 2)
-  }
-  for (let j = 0; j < h; j += 4) {
-    ctx.fillRect(x, y + j, 2, Math.min(2, h - j))
-    ctx.fillRect(x + w - 2, y + j, 2, Math.min(2, h - j))
-  }
+  for (const [dx, dy, dw, dh] of dashes) ctx.fillRect(dx, dy, dw, dh)
 }
 
+/** The dashed ride's start place: Pip's middle at the room's spawn on the grate (x 176..188). */
+const HINT_START_MID = 182
+
 /**
- * The dashed ride: a dashed Pip jumps at the grate, leaves a dashed Echo that rises in the updraft
- * and is carried by the wind. Plain outline only, so nobody takes it for the real Pip or Echo.
+ * The dashed ride shown once after 5 s without a hit in round 1: a dashed Pip jumps at the grate,
+ * leaves a dashed Echo, rides it up into the fans' air, is carried by the new wind to the open
+ * generator and leaps onto it. It starts at the lever's swing, so the ride it shows is the ride
+ * that works against this wind: the Echo reaches the top while the old wind still blows, waits out
+ * the still time, then drifts with the new wind to the generator it opens, and the leap lands on
+ * it. Plain dashes only, drawn in front of the wind and behind Pip, so nobody takes it for the
+ * real Pip or Echo.
  */
-function drawHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
   const p = view.hint
-  let echoX = OX_MIDDLE_X - 16
-  let echoFeet = OX_FLOOR_Y
-  let pipFeet = OX_FLOOR_Y
-  if (p >= 20 && p < 34) {
-    pipFeet = OX_FLOOR_Y - Math.round(70 * Math.sin((Math.PI * (p - 20)) / 14))
-  } else if (p >= 34) {
-    echoFeet = OX_FLOOR_Y - Math.min(116, (p - 34) * 2)
-    if (p > 92) echoX = OX_MIDDLE_X - 16 + view.wind * (p - 92)
-    pipFeet = echoFeet
+  if (p < 0) return
+  const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+  const dir: 1 | -1 = startCycle === OX_BLOW_F - OX_LEVER_F ? -1 : 1
+  const genX = OX_GEN_X[dir === -1 ? 0 : 1]
+  const leapMid = genX - dir * OX_HINT_LEAP_DRIFT
+  const leapP = OX_HINT_WIND_P + Math.abs(leapMid - HINT_START_MID)
+  let feet = OX_FLOOR_Y
+  let mid = HINT_START_MID
+  let echoX = HINT_START_MID - 16
+  let echoTop = OX_HINT_CAST_FEET_Y
+  let echoShown = false
+  if (p < OX_HINT_CAST_P) {
+    // The jump on the grate: rises to the cast height by the cast frame.
+    const t = p / OX_HINT_CAST_P
+    feet = OX_FLOOR_Y - (OX_FLOOR_Y - OX_HINT_CAST_FEET_Y) * (1 - (1 - t) * (1 - t))
+  } else {
+    echoShown = true
+    if (p < OX_HINT_WIND_P) {
+      // The Echo rises 1 px a frame to the top of the updraft, then waits for the new wind.
+      echoTop = Math.max(OX_RIDE_TOP_Y, OX_HINT_CAST_FEET_Y - (p - OX_HINT_CAST_P))
+      feet = echoTop
+    } else if (p < leapP) {
+      echoTop = OX_RIDE_TOP_Y
+      echoX = HINT_START_MID - 16 + dir * (p - OX_HINT_WIND_P)
+      mid = echoX + 16
+      feet = echoTop
+    } else {
+      const t = p - leapP
+      echoTop = OX_RIDE_TOP_Y
+      echoX = Math.max(16, Math.min(OX_ROOM_W - 16 - 32, HINT_START_MID - 16 + dir * (p - OX_HINT_WIND_P)))
+      // The leap: jump held, then the fall; the Echo's drift carries him on the jump frame.
+      const apex = 26.67
+      const rise = t <= apex ? 5 * t - 0.5 * 0.1875 * t * t : 66.67
+      const fall = t <= apex ? 0 : 0.5 * 0.375 * (t - apex) * (t - apex)
+      feet = Math.min(OX_GEN_TOP_Y, OX_RIDE_TOP_Y - rise + fall)
+      let dx = 0
+      for (let k = 0; k < t && k < 17; k++) dx += Math.max(0, 1 - 0.0625 * k)
+      mid = leapMid + dir * dx
+    }
   }
-  const pipX = p >= 34 ? echoX + 16 - 6 : OX_MIDDLE_X - 6
-  if (p >= 34) dashedBox(ctx, echoX, echoFeet, 32, 4, HINT)
-  dashedBox(ctx, pipX, pipFeet - 14, 12, 14, HINT)
+  if (echoShown) dashedBox(ctx, echoX, echoTop, 32, 4, HINT)
+  dashedBox(ctx, Math.round(mid) - 6, Math.round(feet) - 14, 12, 14, HINT)
 }
 
 /**
@@ -211,17 +319,25 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   ctx.fillStyle = FACE
   ctx.fillRect(152, 104, 12, 10)
   ctx.fillRect(220, 104, 12, 10)
-  // the hat, jumping on a hit
-  const jump = view.hitAge >= 0 && !reducedMotion ? Math.round(8 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
+  // the hat, jumping on a hit; on the hit he squeezes his eyes shut and opens his mouth (the yelp)
+  const yelping = view.hitAge >= 0
+  const jump = yelping && !reducedMotion ? Math.round(14 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
   ctx.fillStyle = HAT
   ctx.fillRect(168, 62 - jump, 48, 18)
   ctx.fillStyle = HAT_DARK
   ctx.fillRect(168, 76 - jump, 48, 4)
   ctx.fillRect(158, 78 - jump, 68, 6)
 
-  // --- eyes follow Pip
+  // --- eyes follow Pip (shut in a yelp on a hit)
   const eyes: readonly (readonly [number, number])[] = [[178, 100], [206, 100]]
   for (const [ex, ey] of eyes) {
+    if (yelping) {
+      ctx.fillStyle = EYE
+      ctx.fillRect(ex, ey + 3, 10, 5)
+      ctx.fillStyle = PUPIL
+      ctx.fillRect(ex + 1, ey + 5, 8, 2)
+      continue
+    }
     ctx.fillStyle = EYE
     ctx.fillRect(ex, ey, 10, 11)
     const dx = Math.max(-1, Math.min(1, (pipX - (ex + 5)) / 48))
@@ -231,13 +347,20 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
     ctx.fillStyle = PUPIL
     ctx.fillRect(px, py, 4, 4)
   }
-  // snout, low and dim
+  // snout, low and dim; the mouth opens on a hit
   ctx.fillStyle = SNOUT
   ctx.fillRect(176, 124, 32, 20)
   ctx.fillStyle = FACE
   ctx.fillRect(182, 130, 4, 4)
   ctx.fillRect(198, 130, 4, 4)
-  ctx.fillRect(180, 140, 24, 3)
+  if (yelping) {
+    ctx.fillStyle = '#1B1720'
+    ctx.fillRect(184, 137, 16, 7)
+    ctx.fillStyle = HAT_DARK
+    ctx.fillRect(188, 142, 8, 2)
+  } else {
+    ctx.fillRect(180, 140, 24, 3)
+  }
 
   // --- the lever: a rod from his hand, its knob swinging across 60 f before the wind stops
   const pivotX = 250
@@ -262,9 +385,6 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)
   drawGenerator(ctx, view, 1)
-
-  // --- round 1's hint: after 5 s without a hit, a dashed Pip shows the ride once
-  if (view.hint >= 0) drawHint(ctx, view)
 
   // --- round 2's blades at the belt ends: out 45 f (teeth up), warning 45 f (an amber strip on the floor)
   if (view.blade !== null && view.blade !== 'in') {

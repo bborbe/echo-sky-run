@@ -153,7 +153,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     key(): string {
       const s = state
-      return [s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, clock.offset].join(':')
+      return [s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, s.hintAt, s.hitSide, s.clangSide, clock.offset].join(':')
     },
     status(): BossStatus {
       const hit = state.hitAge === 0

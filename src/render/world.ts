@@ -36,7 +36,7 @@ import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
 import type { OxView } from '../boss/ox.ts'
-import { drawOx, drawOxLamps } from './ox-draw.ts'
+import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -2262,6 +2262,8 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion)
     this.drawProps(ctx, viewW, camX, state)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
+    // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
+    if (state.ox !== undefined) drawOxHint(ctx, state.ox)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)

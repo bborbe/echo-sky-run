@@ -8,7 +8,7 @@ import { findTestRoom } from '../levels/test-rooms.ts'
 import { fanDirection, fanTravel } from '../game/forces.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_W } from '../physics/constants.ts'
-import { drawOx, drawOxLamps } from '../render/ox-draw.ts'
+import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import {
   OX_BELT_STOP_F,
@@ -16,9 +16,14 @@ import {
   OX_CYCLE_F,
   OX_FIRST_BLADE_F,
   OX_HINT_AFTER_F,
+  OX_HINT_CAST_P,
   OX_HINT_F,
+  OX_HINT_JUMP_HOLD_F,
+  OX_HINT_LEAP_DRIFT,
+  OX_HINT_WIND_P,
   OX_FAN_CLOCK,
   OX_FLOOR_Y,
+  OX_GEN_REACH,
   OX_GEN_TOP_Y,
   OX_GEN_X,
   OX_HALF_F,
@@ -27,6 +32,7 @@ import {
   OX_LAMPS,
   OX_MIDDLE_X,
   OX_PAUSE_F,
+  OX_RIDE_TOP_Y,
   OX_ROOF,
   OX_STILL_F,
   advanceOx,
@@ -192,24 +198,26 @@ describe('picture and rule agree at every frame of his clock', () => {
   })
 
   it('draws six lamps in the floor under the grate, one per hit', () => {
-    const count = (hits: number): number => {
+    const lenses = (hits: number): { lit: number; unlit: number } => {
       const state = createOxState()
       state.hits = hits
-      const rects: { x: number; y: number; h: number; ink: string }[] = []
+      const rects: { x: number; y: number; w: number; h: number; ink: string }[] = []
       const ctx = {
         fillStyle: '',
         globalAlpha: 1,
-        fillRect(x: number, y: number, _w: number, h: number) {
-          rects.push({ x, y, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
         },
       } as unknown as CanvasRenderingContext2D
       drawOxLamps(ctx, oxView(state))
-      return rects.filter((r) => r.ink === '#FFD27A' && r.h === 4 && r.y === OX_FLOOR_Y + 2).length
+      const lens = rects.filter((r) => r.w === 7 && r.h === 3 && r.y === OX_FLOOR_Y + 3)
+      return { lit: lens.filter((r) => r.ink === '#FFD27A').length, unlit: lens.filter((r) => r.ink === '#5C4B26').length }
     }
     expect(OX_LAMPS).toBe(6)
-    expect(count(0)).toBe(0)
-    expect(count(1)).toBe(1)
-    expect(count(2)).toBe(2)
+    // Six lamps, every one a lens in a brass housing: lit lamps warm, the rest dim amber glass.
+    expect(lenses(0)).toEqual({ lit: 0, unlit: 6 })
+    expect(lenses(1)).toEqual({ lit: 1, unlit: 5 })
+    expect(lenses(2)).toEqual({ lit: 2, unlit: 4 })
   })
 })
 
@@ -407,8 +415,8 @@ describe('landing on a generator', () => {
       const nearRight = rects.filter((r) => r.x >= OX_GEN_X[1] - 20 && r.x <= OX_GEN_X[1] + 20)
       return {
         inks: nearRight.map((r) => r.ink),
-        // The upright open lid is a 6-wide plate above the body.
-        lidUp: nearRight.some((r) => r.w === 6 && r.h === 15 && r.y < 62),
+        // The open lid is a 36-wide brass panel standing above the body, unmistakable from the shut strip.
+        lidUp: nearRight.some((r) => r.w === OX_GEN_REACH * 2 && r.h === 14 && r.y === OX_GEN_TOP_Y - 16),
         smoke: nearRight.some((r) => r.ink === '#B9B6AE'),
       }
     }
@@ -849,6 +857,40 @@ describe('round 2: the floor, he turns the belts round', () => {
     }
   })
 
+  it('round 2: at the wall corner the outward belt can be outrun: 11 f to break free, then 1.25 px/f, and a jump leaves it', () => {
+    // From standstill at the left wall, holding right: the belt runs 1 px/f left, so he is held until
+    // his own speed passes 1 px/f (11 f), then walks back at 2.25 - 1 = 1.25 px/f (the concept's
+    // "he runs 2.25, the belt 1"); the 119 f from the wall end to the safe strip is the blade's own
+    // allowance. A jump from the same corner with right held leaves the belt behind: no belt in the air.
+    const sim = oxSim({ round: 2, clock: OX_BELT_STOP_F + 1 })
+    const p = sim.player
+    p.x = 16
+    p.y = OX_FLOOR_Y - 14
+    p.vx = 0
+    p.vy = 0
+    p.grounded = true
+    let freed = -1
+    for (let f = 1; f <= 40; f++) {
+      stepSim(sim, { ...IDLE, right: true })
+      if (freed < 0 && p.x > 16) freed = f
+    }
+    expect(freed, 'frames held at the wall').toBeLessThanOrEqual(12)
+    expect(freed).toBeGreaterThan(0)
+    expect(p.x).toBeGreaterThan(40)
+    expect(sim.deaths).toBe(0)
+    // A jump with right held: out of the belt's grip at once and ~85 px along in 50 f.
+    const jump = oxSim({ round: 2, clock: OX_BELT_STOP_F + 1 })
+    const j = jump.player
+    j.x = 16
+    j.y = OX_FLOOR_Y - 14
+    j.vx = 0
+    j.vy = 0
+    j.grounded = true
+    for (let f = 0; f < 50; f++) stepSim(jump, { ...IDLE, right: true, jump: f < 30, jumpPressed: f === 0 })
+    expect(j.x).toBeGreaterThan(90)
+    expect(jump.deaths).toBe(0)
+  })
+
   it('an out blade hurts in round 2 and not in the other rounds; a jump clears it', () => {
     const sim = oxSim({ keepSpawn: true, round: 2 })
     // Walk into the left blade's box and wait for the blade.
@@ -1022,13 +1064,26 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(ox.blade).toBeNull()
   })
 
-  it('round 1: after 5 s without a hit a dashed Pip shows the ride once', () => {
+  it('round 1: after 5 s without a hit a dashed Pip shows the ride once, starting at the lever swing', () => {
     const sim = oxSim({ keepSpawn: true, round: 1 })
     const boss = oxField(sim)
+    // Not before 5 s.
     for (let f = 1; f < OX_HINT_AFTER_F; f++) stepSim(sim, IDLE)
     expect(boss.status().ox?.hint).toBe(-1)
     stepSim(sim, IDLE)
-    expect(boss.status().ox?.hint).toBe(0)
+    expect(boss.status().ox?.hint).toBe(-1)
+    // It starts at the lever's swing (cycle frame 60 or 210), so the ride it shows is the ride that
+    // works against this wind: the Echo rises while the old wind still blows and drifts with the new.
+    let start = -1
+    for (let f = OX_HINT_AFTER_F + 1; f < OX_HINT_AFTER_F + OX_CYCLE_F; f++) {
+      stepSim(sim, IDLE)
+      if (boss.status().ox?.hint === 0) {
+        start = f
+        break
+      }
+    }
+    expect(start).toBeGreaterThan(OX_HINT_AFTER_F)
+    expect([OX_BLOW_F - OX_LEVER_F, OX_HALF_F + OX_BLOW_F - OX_LEVER_F]).toContain(boss.state.frames)
     for (let f = 1; f < OX_HINT_F; f++) stepSim(sim, IDLE)
     expect(boss.status().ox?.hint).toBe(OX_HINT_F - 1)
     stepSim(sim, IDLE)
@@ -1036,13 +1091,15 @@ describe('the whole fight: three rounds, six lamps', () => {
     // Once: it does not come back in the same round.
     for (let f = 0; f < 400; f++) stepSim(sim, IDLE)
     expect(boss.status().ox?.hint).toBe(-1)
-    // A hit resets the wait.
+    // A hit resets the wait and lets the ride show again.
     const s = createOxState()
     s.round = 1
     s.hintF = OX_HINT_AFTER_F - 10
+    s.hintAt = 5
     s.frames = 10
     expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
     expect(s.hintF).toBe(0)
+    expect(s.hintAt).toBe(-1)
     expect(oxView(s).hint).toBe(-1)
     // Not in rounds 2 and 3.
     for (const round of [2, 3] as const) {
@@ -1056,7 +1113,7 @@ describe('the whole fight: three rounds, six lamps', () => {
   it('draws the dashed ride in the hint colour while it shows', () => {
     const inks = (hint: number): string[] => {
       const state = createOxState()
-      state.hintF = OX_HINT_AFTER_F + hint
+      state.hintAt = hint
       const rects: string[] = []
       const ctx = {
         fillStyle: '',
@@ -1070,11 +1127,114 @@ describe('the whole fight: three rounds, six lamps', () => {
         closePath() {},
         fill() {},
       } as unknown as CanvasRenderingContext2D
-      drawOx(ctx, oxView(state), 192, 194)
+      drawOxHint(ctx, oxView(state))
       return rects
     }
     expect(inks(60)).toContain('#9FD4E8')
+    expect(inks(200)).toContain('#9FD4E8')
     expect(inks(-1)).not.toContain('#9FD4E8')
+  })
+
+  it('the dashed ride shows a ride that works in the real room, to the left and to the right', () => {
+    // Follow the hint's own schedule through the real step: jump, cast at OX_HINT_CAST_P, ride, leap
+    // when the Echo's middle reaches the open generator's middle less OX_HINT_LEAP_DRIFT, land.
+    const ride = (clock: number): { hit: boolean; clangs: number; side: number; hitP: number } => {
+      const sim = oxSim({ clock })
+      const boss = oxField(sim)
+      const state = boss.state
+      const dir: 1 | -1 = clock === OX_BLOW_F - OX_LEVER_F ? -1 : 1
+      const side = dir === -1 ? 0 : 1
+      const leapP = OX_HINT_WIND_P + Math.abs(OX_GEN_X[side] - dir * OX_HINT_LEAP_DRIFT - 182)
+      let hitP = -1
+      let clangsAtHit = 0
+      for (let p = 1; p <= OX_HINT_F; p++) {
+        if (p < OX_HINT_CAST_P) stepSim(sim, { ...IDLE, jump: true, jumpPressed: p === 1 })
+        else if (p === OX_HINT_CAST_P) stepSim(sim, { ...IDLE, echoPressed: true })
+        else if (p >= leapP && hitP < 0) stepSim(sim, { ...IDLE, jump: p - leapP < OX_HINT_JUMP_HOLD_F, jumpPressed: p === leapP })
+        else stepSim(sim, IDLE)
+        if (hitP < 0 && state.hits > 0) {
+          hitP = p
+          clangsAtHit = state.clangs
+        }
+      }
+      return { hit: state.hits > 0, clangs: clangsAtHit, side, hitP }
+    }
+    const left = ride(OX_BLOW_F - OX_LEVER_F)
+    expect(left.hit, 'left ride').toBe(true)
+    expect(left.clangs, 'left clangs before the hit').toBe(0)
+    expect(left.side).toBe(0)
+    expect(left.hitP).toBeLessThan(OX_HINT_F)
+    const right = ride(OX_HALF_F + OX_BLOW_F - OX_LEVER_F)
+    expect(right.hit, 'right ride').toBe(true)
+    expect(right.clangs, 'right clangs before the hit').toBe(0)
+    expect(right.side).toBe(1)
+    expect(right.hitP).toBeLessThan(OX_HINT_F)
+  })
+
+  it('the ride in the real room: the Echo stops 116 px above the floor and the fans drift it 1 px a frame', () => {
+    const sim = oxSim({ clock: OX_BLOW_F - OX_LEVER_F })
+    for (let i = 0; i < OX_HINT_CAST_P - 1; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    // It rises 1 px a frame to the top of the updraft: its top at OX_RIDE_TOP_Y, 116 px above the floor.
+    expect(OX_FLOOR_Y - OX_RIDE_TOP_Y).toBe(116)
+    let top = echo.y
+    for (let i = 0; i < 80; i++) {
+      stepSim(sim, IDLE)
+      top = sim.field.echoes[0]?.y ?? top
+    }
+    expect(Math.abs(top - OX_RIDE_TOP_Y)).toBeLessThanOrEqual(1)
+    // Once the new wind blows, the fans' air drifts it 1 px a frame (not faster).
+    while (oxWind(sim.frames) !== -1) stepSim(sim, IDLE)
+    const x0 = sim.field.echoes[0]!.x
+    const f0 = sim.frames
+    for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
+    expect(sim.field.echoes[0]!.x).toBeCloseTo(x0 - (sim.frames - f0) * 1, 5)
+  })
+
+  it('draws the hit as a warm burst and a yelp on the generator hit, and the clang as a cool burst', () => {
+    const drawn = (state: ReturnType<typeof createOxState>): { x: number; y: number; w: number; h: number; ink: string }[] => {
+      const rects: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      return rects
+    }
+    type Rect = { x: number; y: number; w: number; h: number; ink: string }
+    const near = (rects: Rect[], side: number): Rect[] =>
+      rects.filter((r) => r.x + r.w / 2 >= OX_GEN_X[side] - 30 && r.x + r.w / 2 <= OX_GEN_X[side] + 30)
+    // A hit on the right generator: warm burst core, squeezed eyes and the open yelp mouth.
+    const hit = createOxState()
+    hit.frames = 10
+    hit.lit[1] = false
+    hit.hits = 1
+    hit.hitAge = 0
+    hit.hitSide = 1
+    const hitRects = drawn(hit)
+    expect(near(hitRects, 1).some((r) => r.ink === '#FFD27A' && r.w === 12 && r.h === 12)).toBe(true)
+    expect(near(hitRects, 0).some((r) => r.ink === '#FFD27A' && r.w === 12 && r.h === 12)).toBe(false)
+    expect(hitRects.some((r) => r.ink === '#1B1720' && r.w === 16 && r.h === 7)).toBe(true)
+    // A clang on the left generator (shut at frame 10): cool white burst on the left only.
+    const clang = createOxState()
+    clang.frames = 10
+    clang.clangs = 1
+    clang.clangAge = 0
+    clang.clangSide = 0
+    const clangRects = drawn(clang)
+    expect(near(clangRects, 0).some((r) => r.ink === '#E8F4FF')).toBe(true)
+    expect(near(clangRects, 1).some((r) => r.ink === '#E8F4FF')).toBe(false)
+    expect(clangRects.some((r) => r.ink === '#1B1720' && r.w === 16 && r.h === 7)).toBe(false)
   })
 })
 

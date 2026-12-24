@@ -123,8 +123,22 @@ export const OX_FIRST_BLADE_F = 239
 export const OX_PAUSE_F = 90
 /** In round 1, after this long without a hit, a dashed Pip shows the ride once. */
 export const OX_HINT_AFTER_F = 300
-/** How long the dashed ride shows. */
-export const OX_HINT_F = 160
+/** How long the dashed ride shows: the whole ride, the leap and the landing on the open generator. */
+export const OX_HINT_F = 250
+/**
+ * The dashed ride's own numbers, measured in the room: it starts at the lever's swing (60 f before
+ * the wind stops), jumps for 14 f, leaves its Echo at frame 15 (the feet at `OX_HINT_CAST_FEET_Y`),
+ * the Echo rises to `OX_RIDE_TOP_Y` in 62 f, the new wind carries it from frame 91, and the leap
+ * starts when its middle is `OX_HINT_LEAP_DRIFT` px inside the open generator's middle.
+ */
+export const OX_HINT_CAST_P = 15
+export const OX_HINT_CAST_FEET_Y = 153
+export const OX_HINT_WIND_P = 91
+export const OX_HINT_LEAP_DRIFT = 6
+/** The leap holds jump for this many frames, as the scripted player does. */
+export const OX_HINT_JUMP_HOLD_F = 28
+/** The Echo's top when it stops rising in the updraft: the updraft's top row (y 96) less the Echo's 4 px height. */
+export const OX_RIDE_TOP_Y = 92
 /** In round 2 a hit and a clang both throw Pip this fast towards the middle, px/f. */
 export const OX_THROW_VX = 3
 /** The clang's upward push in round 2. */
@@ -156,6 +170,8 @@ export interface OxState {
   pauseF: number
   /** Round 1: frames since the round started or the last hit, for the dashed ride's hint. */
   hintF: number
+  /** Frames into the dashed ride's showing, -1 before it has shown, -2 once it has. */
+  hintAt: number
   /** Hits landed in this round: 0, 1, then 2 to win it. */
   hits: number
   /** Each generator still lit: a hit makes its side dark for the round. */
@@ -166,8 +182,12 @@ export interface OxState {
   frames: number
   /** Frames since the last hit, -1 when there has been none. */
   hitAge: number
+  /** The generator the last hit landed on: 0 left, 1 right, -1 none yet. */
+  hitSide: number
   /** Frames since the last clang, -1 when there has been none. */
   clangAge: number
+  /** The generator the last clang landed on: 0 left, 1 right, -1 none yet. */
+  clangSide: number
   /** How fast the drawn streaks go, -1..1 px a frame: it eases towards the rule's wind. */
   paintSpeed: number
   /** How far the drawn streaks have travelled, px. */
@@ -182,13 +202,16 @@ export function createOxState(): OxState {
     roundsWon: 0,
     pauseF: -1,
     hintF: 0,
+    hintAt: -1,
     hits: 0,
     lit: [true, true],
     clangs: 0,
     lastBump: null,
     frames: 0,
     hitAge: -1,
+    hitSide: -1,
     clangAge: -1,
+    clangSide: -1,
     paintSpeed: 0,
     paintTravel: 0,
     beltF: 0,
@@ -238,7 +261,18 @@ export function advanceOx(s: OxState): void {
   }
   if (oxDefeated(s)) return
   if (s.round === 2) s.beltF += 1
-  if (s.round === 1) s.hintF += 1
+  if (s.round === 1) {
+    s.hintF += 1
+    // The dashed ride starts at the lever's swing, so the Echo it shows rises while the old wind
+    // still blows and is carried by the new wind to the generator that opens next; once shown, done.
+    if (s.hintAt >= 0) {
+      s.hintAt += 1
+      if (s.hintAt >= OX_HINT_F) s.hintAt = -2
+    } else if (s.hintAt === -1 && s.hintF >= OX_HINT_AFTER_F) {
+      const t = cycleAt(s.frames)
+      if (t === OX_BLOW_F - OX_LEVER_F || t === OX_HALF_F + OX_BLOW_F - OX_LEVER_F) s.hintAt = 0
+    }
+  }
 }
 
 /** Start a round from its beginning: both generators lit, the clock at wind right, the streaks still. */
@@ -249,13 +283,16 @@ export function oxBeginRound(s: OxState, round: OxRound): void {
   s.lit[1] = true
   s.frames = 0
   s.hitAge = -1
+  s.hitSide = -1
   s.clangAge = -1
+  s.clangSide = -1
   s.lastBump = null
   s.paintSpeed = 0
   s.paintTravel = 0
   s.beltF = 0
   s.pauseF = -1
   s.hintF = 0
+  s.hintAt = -1
 }
 
 /**
@@ -366,8 +403,12 @@ export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: num
   s.lit[side] = false
   s.hits += 1
   s.hitAge = 0
+  s.hitSide = side
   s.lastBump = null
-  if (s.round === 1) s.hintF = 0
+  if (s.round === 1) {
+    s.hintF = 0
+    s.hintAt = -1
+  }
   if (s.hits >= OX_HITS_TO_WIN) {
     // The round is won: its two lamps count from `roundsWon` now, and between the rounds a short
     // pause runs in which nothing can hurt.
@@ -391,6 +432,7 @@ export function oxBump(
   if (side < 0) return false
   s.clangs += 1
   s.clangAge = 0
+  s.clangSide = side
   s.lastBump = s.lit[side] ? 'shut' : 'dark'
   // Round 2 throws him towards the middle hard, so that no landing leaves him less than 1 s
   // before a blade; the other rounds only nudge him off the generator.
@@ -413,13 +455,16 @@ export function respawnOx(s: OxState): void {
   s.lit[1] = true
   s.frames = 0
   s.hitAge = -1
+  s.hitSide = -1
   s.clangAge = -1
+  s.clangSide = -1
   s.lastBump = null
   s.paintSpeed = 0
   s.paintTravel = 0
   s.beltF = 0
   s.pauseF = -1
   s.hintF = 0
+  s.hintAt = -1
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
@@ -473,7 +518,11 @@ export interface OxView {
   readonly blade: 'out' | 'in' | 'warning' | null
   /** Frames since the last hit, -1 when there is no hit pose. */
   readonly hitAge: number
+  /** The generator the last hit landed on: 0 left, 1 right, -1 none yet. */
+  readonly hitSide: number
   readonly clangAge: number
+  /** The generator the last clang landed on: 0 left, 1 right, -1 none yet. */
+  readonly clangSide: number
   readonly lastBump: OxBumpReason | null
   readonly clangs: number
   readonly defeated: boolean
@@ -503,8 +552,7 @@ export function oxView(s: OxState): OxView {
   const awake = !oxDefeated(s) && s.pauseF < 0
   const open: [boolean, boolean] = [awake && s.lit[0] && oxLidOpen(s.frames, 0), awake && s.lit[1] && oxLidOpen(s.frames, 1)]
   const glow: [boolean, boolean] = [awake && s.lit[0] && oxLidGlow(s.frames, 0), awake && s.lit[1] && oxLidGlow(s.frames, 1)]
-  const hintAt = s.hintF - OX_HINT_AFTER_F
-  const hint = s.round === 1 && awake && hintAt >= 0 && hintAt < OX_HINT_F ? hintAt : -1
+  const hint = s.round === 1 && awake && s.hintAt >= 0 && s.hintAt < OX_HINT_F ? s.hintAt : -1
   return {
     round: s.round,
     roundsWon: s.roundsWon,
@@ -525,7 +573,9 @@ export function oxView(s: OxState): OxView {
     beltsFlipped: oxBeltsFlipped(s),
     blade: oxBladeState(s),
     hitAge: s.hitAge,
+    hitSide: s.hitSide,
     clangAge: s.clangAge,
+    clangSide: s.clangSide,
     lastBump: s.lastBump,
     clangs: s.clangs,
     defeated: oxDefeated(s),
