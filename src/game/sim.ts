@@ -108,6 +108,16 @@ import {
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
+import {
+  ECHO_LAMP_FLASH_F,
+  ECHO_LAMP_RELIGHT_F,
+  inWonPlace,
+  lampBox,
+  roomEchoLimit,
+  roomLamp,
+  roomStartSupply,
+  type EchoRoomRule,
+} from './echo-rooms.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
@@ -171,6 +181,14 @@ export interface SimRules {
    * shipped level exactly as it was: no count, no refusal, no restart.
    */
   readonly echoLimit?: number
+  /**
+   * World 5's Echo supply per room: one entry per room in level order. Each entry gives the room's
+   * Echo count (or null for no limit), the sign's picture, the sign's tile and the tile boxes where
+   * the room counts as won. With this rule the room restarts only when its supply is spent, no Echo
+   * is alive and Pip stands grounded outside a won place — after `RESTART_GRACE_F` frames. A level
+   * must not declare both this and `echoLimit`.
+   */
+  readonly echoRooms?: readonly EchoRoomRule[]
   /**
    * The run key picks a momentum Echo's speed (see `echoSpeed`): held, it keeps Pip's speed; not held,
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
@@ -569,8 +587,19 @@ export interface SimState {
   readonly warpWalls: Box[]
   /** One per piston: its head as the warp sees it. Refilled once per step. */
   readonly pistonHeads: PistonHead[]
-  /** Echoes left in the current room. Only meaningful when `rules.echoLimit` is set. */
+  /** Echoes left in the current room. Only meaningful when `rules.echoLimit` or `rules.echoRooms` is set. */
   echoesLeft: number
+  /** The current room's index (0 = level start to the first checkpoint). Used with `rules.echoRooms`. */
+  echoRoom: number
+  /**
+   * The ghost lamp's state in a room that has one: home in the lamp, carried by Pip, or out as the
+   * Echo he left. A room without a lamp keeps `home` and never reads it.
+   */
+  lampGhost: 'home' | 'carried' | 'out'
+  /** Frames left on the just-spent lamp's flash, for the renderer's lamp animation. */
+  echoLampFlashF: number
+  /** Frames since the last room restart's relight animation began, -1 when not animating. */
+  echoRelightF: number
   /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
   roomRestarts: number
   /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
@@ -778,6 +807,61 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
 
   // The respawn points, in level order: sorted by x, the claim order the player experiences.
   const checkpoints = findCheckpoints(map)
+  // World 5's per-room Echo rules: one entry per room, which is one more than the checkpoints. A
+  // list of the wrong length is a level declaration error, not a silent default.
+  if (rules.echoLimit !== undefined && rules.echoRooms !== undefined) {
+    throw new Error('echoRooms: a level must not declare both echoLimit and echoRooms')
+  }
+  if (rules.echoRooms !== undefined) {
+    const rooms = checkpoints.length + 1
+    if (rules.echoRooms.length !== rooms) {
+      throw new Error(
+        `echoRooms: ${rules.echoRooms.length} room entries declared, but the level has ${rooms} rooms (${checkpoints.length} checkpoints)`,
+      )
+    }
+    for (let i = 0; i < rules.echoRooms.length; i++) {
+      const room = rules.echoRooms[i]
+      if (room.echoes !== null && (!Number.isInteger(room.echoes) || room.echoes < 1)) {
+        throw new Error(`echoRooms[${i}]: echoes must be null or a whole number of at least 1, got ${String(room.echoes)}`)
+      }
+      if (room.lamp !== undefined) {
+        if (room.echoes !== 1) {
+          throw new Error(`echoRooms[${i}]: a room with a lamp must declare echoes 1, got ${String(room.echoes)}`)
+        }
+        if (
+          !Number.isInteger(room.lamp.col) ||
+          !Number.isInteger(room.lamp.row) ||
+          room.lamp.col < 0 ||
+          room.lamp.col >= map.cols ||
+          room.lamp.row < 2 ||
+          room.lamp.row >= map.rows
+        ) {
+          throw new Error(
+            `echoRooms[${i}].lamp: a lamp foot must be a whole tile on the map (${map.cols}x${map.rows}) with two tiles above it, got col ${room.lamp.col}, row ${room.lamp.row}`,
+          )
+        }
+      }
+      for (let b = 0; b < room.won.length; b++) {
+        const box = room.won[b]
+        if (
+          !Number.isInteger(box.col) ||
+          !Number.isInteger(box.row) ||
+          !Number.isInteger(box.cols) ||
+          !Number.isInteger(box.rows) ||
+          box.col < 0 ||
+          box.row < 0 ||
+          box.cols < 1 ||
+          box.rows < 1 ||
+          box.col + box.cols > map.cols ||
+          box.row + box.rows > map.rows
+        ) {
+          throw new Error(
+            `echoRooms[${i}].won[${b}]: a won box must be a non-empty whole-tile box on the map (${map.cols}x${map.rows}), got col ${box.col}, row ${box.row}, cols ${box.cols}, rows ${box.rows}`,
+          )
+        }
+      }
+    }
+  }
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
@@ -850,7 +934,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     pistonHeads: props.props
       .filter((p) => p.kind === 'piston')
       .map(() => ({ now: { x: 0, y: 0, w: 0, h: 0 }, sweep: { x: 0, y: 0, w: 0, h: 0 }, restTop: 0, stroke: 0 })),
-    echoesLeft: rules.echoLimit ?? 0,
+    echoesLeft: rules.echoLimit ?? roomStartSupply(rules.echoRooms, 0),
+    echoRoom: 0,
+    lampGhost: 'home',
+    echoLampFlashF: 0,
+    echoRelightF: -1,
     roomRestarts: 0,
     relicCoins,
     wells: createGlowWells(rules.wells ?? [], relicCoins.coins),
@@ -884,7 +972,14 @@ export function respawnPlayer(sim: SimState): void {
   sim.combo = 0
   // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
   // moving wall returns to its start of the sweep.
-  sim.echoesLeft = sim.rules.echoLimit ?? 0
+  if (sim.rules.echoRooms !== undefined) {
+    sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
+    sim.lampGhost = 'home'
+    sim.echoLampFlashF = 0
+    sim.echoRelightF = -1
+  } else {
+    sim.echoesLeft = sim.rules.echoLimit ?? 0
+  }
   sim.restartHold = 0
   for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
   for (let i = 0; i < sim.walls.length; i++) {
@@ -994,6 +1089,33 @@ function fillSolidCargo(sim: SimState, box: Box, out: Box[]): void {
     if (!isSolidCargo(c)) continue
     if (box.y + box.h <= c.y + EPS || boxesOverlap(box, c)) continue
     out.push(c)
+  }
+}
+
+/**
+ * One scratch box per raised Royal Beetle, built on demand and reused, so filling `solidBoxes` allocates
+ * nothing. The boxes are read inside the step only, like the prop and door boxes beside them.
+ */
+const BEETLE_SOLIDS: { x: number; y: number; w: number; h: number }[] = []
+
+/** Append the box of every raised Royal Beetle to `out`. */
+function fillBeetleSolids(sim: SimState, out: Box[]): void {
+  const enemies = sim.enemies.enemies
+  let n = 0
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-beetle' || e.dead || (e.royalState ?? 'walk') !== 'spiked') continue
+    let box = BEETLE_SOLIDS[n]
+    if (box === undefined) {
+      box = { x: 0, y: 0, w: 0, h: 0 }
+      BEETLE_SOLIDS[n] = box
+    }
+    box.x = e.x
+    box.y = e.y
+    box.w = e.w
+    box.h = e.h
+    out.push(box)
+    n += 1
   }
 }
 
@@ -1718,11 +1840,58 @@ function crushedByPiston(sim: SimState): boolean {
   return sim.pistonPinned || pistonOverlapCrush(sim)
 }
 
+/**
+ * The current room's Echo limit: the flat `echoLimit` on the old rule, or the entry for `sim.echoRoom`
+ * on a level with `echoRooms`. Undefined for a room without a limit (or a level without either rule).
+ */
+export function currentRoomEchoLimit(sim: SimState): number | undefined {
+  return sim.rules.echoLimit !== undefined
+    ? sim.rules.echoLimit
+    : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom)
+}
+
 /** True while the level has the warp and a hold would be accepted now: the rope, the hint and the sounds read it. */
 export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
   return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
+}
+
+/** The current room's lamp, or undefined when the room has none. */
+function currentRoomLamp(sim: SimState) {
+  return roomLamp(sim.rules.echoRooms, sim.echoRoom)
+}
+
+/**
+ * True when Pip's box touches a lamp's glass and post (one tile wide, two tiles high above its foot):
+ * the current room's lamp or any earlier room's lamp, since Pip can walk back into an earlier room.
+ */
+function touchesLamp(sim: SimState): boolean {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return false
+  const p = sim.player
+  for (let i = 0; i <= sim.echoRoom && i < rooms.length; i++) {
+    const lamp = rooms[i]!.lamp
+    if (lamp === undefined) continue
+    const box = lampBox(lamp)
+    if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return true
+  }
+  return false
+}
+
+/** Home -> carried: touching the lamp gives Pip the one ghost. Carried -> out is the Echo placement. */
+function touchLamp(sim: SimState): void {
+  if (sim.lampGhost !== 'home' || !touchesLamp(sim)) return
+  sim.lampGhost = 'carried'
+  sim.echoesLeft = 1
+}
+
+/** Out -> home on the first frame without a living Echo; a lamp room never restarts. */
+function settleLampGhost(sim: SimState): void {
+  if (sim.lampGhost === 'out' && sim.field.echoes.length === 0) {
+    sim.lampGhost = 'home'
+    sim.echoesLeft = 0
+  }
 }
 
 /**
@@ -1738,7 +1907,19 @@ function claimNextCheckpoint(sim: SimState): void {
   if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
     sim.respawn = { x: next.x, y: next.y }
     // A new room starts at this checkpoint, so a limited room gets its full Echo supply back.
-    if (sim.rules.echoLimit !== undefined) sim.echoesLeft = sim.rules.echoLimit
+    if (sim.rules.echoLimit !== undefined) {
+      sim.echoesLeft = sim.rules.echoLimit
+    } else if (sim.rules.echoRooms !== undefined) {
+      // The next room's rule applies at once; a room without a limit counts nothing. A living Echo
+      // from the room just left does not stand in the next room: it fades as the flag is claimed.
+      sim.field.echoes.length = 0
+      sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
+      sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
+      sim.lampGhost = 'home'
+      sim.restartHold = 0
+      sim.echoLampFlashF = 0
+      sim.echoRelightF = -1
+    }
   }
   sim.checkpoint = next
   // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
@@ -1794,6 +1975,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = false
   sim.echoLimitRefused = false
   sim.echoLimitBlocked = false
+  if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
+  if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
 
   if (sim.boss !== null && sim.boss.steer !== undefined) {
     const place = sim.boss.steer(sim.cargo, sim.player)
@@ -1808,7 +1991,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (input.echoPressed) {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
-    const limited = sim.rules.echoLimit !== undefined
+    const limited = currentRoomEchoLimit(sim) !== undefined
     if (sim.player.climb) {
       // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
       // ghost platform across the net or wastes the one air charge by accident.
@@ -1829,7 +2012,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
       )
-      if (sim.placingHold && limited) sim.echoesLeft -= 1
+      if (sim.placingHold && limited) {
+        sim.echoesLeft -= 1
+        if (sim.lampGhost === 'carried') sim.lampGhost = 'out'
+        if (sim.rules.echoRooms !== undefined) sim.echoLampFlashF = ECHO_LAMP_FLASH_F
+      }
       if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
     }
   }
@@ -1862,6 +2049,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
+  // A raised Royal Beetle is solid to Pip, so nobody walks through it; the box moves with it.
+  fillBeetleSolids(sim, sim.solidBoxes)
   sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
@@ -1937,6 +2126,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     zoneOfKind(playerBox(sim.player), sim.forceZones, 'flowing-water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
+  touchLamp(sim)
   // A jump from a fan-driven Echo takes the drift when Pip was slower than it, and keeps his own
   // speed when faster — applied after his step, whose Echo grip friction would otherwise clear it.
   if (FORCE_JUMP_DX !== 0) {
@@ -1978,6 +2168,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // so a Mirror-Slime can leap to the spot a warp this frame left.
   // The moving platforms go in as the crabs' supports — windmill treads, piston heads and cargo —
   // never the Echoes (a placed ghost is not ground) and never a hard-coded row.
+  // A Royal Beetle's spikes come up when the room's last lamp goes out — the moment the Echo is left,
+  // not when it fades — and stay up while the supply is empty. A room without a limit never raises them.
+  const roomLimit = currentRoomEchoLimit(sim)
+  const lampRoom = currentRoomLamp(sim) !== undefined
+  const lampsOut = roomLimit !== undefined && (lampRoom ? sim.lampGhost === 'out' : sim.echoesLeft <= 0)
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),
@@ -1988,6 +2183,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.supports,
     sim.cargo.cargo,
     sim.rules.gullGuards === true,
+    lampsOut,
   )
   sim.stomped = events.stomped
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
@@ -2116,7 +2312,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies)
+  settleLampGhost(sim)
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined)
   stepSwitchTimedDoors(sim)
   // A deck is ground to launch from again, unlike an Echo or a windmill's tread. An Echo can be placed
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
@@ -2179,29 +2376,65 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // never trips it. Reaching the next checkpoint already refilled the count above.
   // With Echoes still in the supply the question is only asked of a Pip standing on a floor, and only
   // about height: one too deep for every Echo left to climb out of is as lost as with none.
-  if (
-    sim.rules.echoLimit !== undefined &&
-    !sim.goalReached &&
-    (sim.echoesLeft <= 0 || sim.player.grounded) &&
-    sim.field.echoes.length === 0 &&
-    sim.roomRegions !== null
-  ) {
-    const exitIndex = exitIndexFor(sim.roomRegions, sim)
+  if (sim.rules.echoLimit !== undefined) {
     if (
-      sim.echoesLeft <= 0
-        ? canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)
-        : canClimbOut(sim.roomRegions, sim, exitIndex, sim.echoesLeft)
+      !sim.goalReached &&
+      (sim.echoesLeft <= 0 || sim.player.grounded) &&
+      sim.field.echoes.length === 0 &&
+      sim.roomRegions !== null
     ) {
-      sim.restartHold = 0
+      const exitIndex = exitIndexFor(sim.roomRegions, sim)
+      if (
+        sim.echoesLeft <= 0
+          ? canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)
+          : canClimbOut(sim.roomRegions, sim, exitIndex, sim.echoesLeft)
+      ) {
+        sim.restartHold = 0
+      } else {
+        // A short grace: the state must hold for RESTART_GRACE_F frames, so a single frame that only
+        // looks dead while Pip can still act never restarts the room.
+        sim.restartHold += 1
+        if (sim.restartHold >= RESTART_GRACE_F) {
+          sim.restartHold = 0
+          sim.roomRestarts += 1
+          respawnPlayer(sim)
+        }
+      }
     } else {
-      // A short grace: the state must hold for RESTART_GRACE_F frames, so a single frame that only
-      // looks dead while Pip can still act never restarts the room.
+      sim.restartHold = 0
+    }
+  } else if (sim.rules.echoRooms !== undefined) {
+    // World 5's per-room rule: a limited room with its supply spent, no Echo alive, and Pip standing
+    // on something outside the room's won places restarts at its checkpoint after the same grace.
+    // In a won place, in the air, hanging in a net, or with Echoes still left it never restarts.
+    const room = sim.rules.echoRooms[sim.echoRoom]
+    const limited = room !== undefined && room.echoes !== null
+    // Floating in water counts like standing: he cannot jump out of a basin and never becomes grounded.
+    // The water probe reaches 2 px below his feet, because he bobs a fraction above the surface.
+    const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
+    const standing =
+      sim.player.grounded ||
+      zoneOfKind(water, sim.forceZones, 'water') !== null ||
+      zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
+    if (
+      limited &&
+      room !== undefined &&
+      room.lamp === undefined &&
+      !sim.goalReached &&
+      sim.echoesLeft <= 0 &&
+      sim.field.echoes.length === 0 &&
+      standing &&
+      !inWonPlace(room, sim.player.x, sim.player.y, sim.player.h)
+    ) {
       sim.restartHold += 1
       if (sim.restartHold >= RESTART_GRACE_F) {
         sim.restartHold = 0
         sim.roomRestarts += 1
         respawnPlayer(sim)
+        sim.echoRelightF = 0
       }
+    } else {
+      sim.restartHold = 0
     }
   } else {
     sim.restartHold = 0

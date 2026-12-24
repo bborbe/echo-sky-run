@@ -1244,3 +1244,158 @@ export const MIRROR_SLIME_AURA: readonly Mask[] = [
     '..........................',
   ],
 ]
+
+export const ROYAL_BEETLE_KEYS: Keys = {
+  o: 'outline',
+  b: 'brassDark',
+  c: 'brass',
+  h: 'brassLight',
+  k: 'copperDark',
+  w: 'white',
+  s: 'steelDeep',
+  S: 'steelLight',
+}
+
+/**
+ * Royal Beetle walking: a brass beetle with a bright back, an ordinary walker while a lamp burns.
+ * 18x18, faces left.
+ */
+export const ROYAL_BEETLE_WALK: readonly Mask[] = [
+  [
+    '....oooooooooo....',
+    '...ohhhhhhhhhho...',
+    '..ohhcccccccccco..',
+    '.ohccbbbbbbbbbcco.',
+    '.ocbbbbbbbbbbbbco.',
+    'ocbwbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbkkkkkkkkkkbbco',
+    '.ocbbbbbbbbbbbbco.',
+    '..occcccccccccco..',
+    '...oooooooooooo...',
+    '....o.o....o.o....',
+    '...o..o....o..o...',
+    '...o..o....o..o...',
+    '..o...o....o...o..',
+    '..o...o....o...o..',
+    '.ooo.ooo..ooo.ooo.',
+  ],
+  [
+    '....oooooooooo....',
+    '...ohhhhhhhhhho...',
+    '..ohhcccccccccco..',
+    '.ohccbbbbbbbbbcco.',
+    '.ocbbbbbbbbbbbbco.',
+    'ocbwbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbkkkkkkkkkkbbco',
+    '.ocbbbbbbbbbbbbco.',
+    '..occcccccccccco..',
+    '...oooooooooooo...',
+    '.....o.o..o.o.....',
+    '....o..o..o..o....',
+    '...o...o..o...o...',
+    '...o...o..o...o...',
+    '..o....o..o....o..',
+    '.ooo..ooo.ooo..ooo',
+  ],
+]
+
+
+/**
+ * Royal Beetle shaking: the last lamp has gone out and the spikes are about to push out. The body
+ * jitters and dark shake ticks stand on both sides, so the warning reads at a glance. 18x18.
+ */
+export const ROYAL_BEETLE_SHAKE: readonly Mask[] = [
+  [
+    '....oooooooooo....',
+    '...ohhhhhhhhhho...',
+    '..ohhcccccccccco..',
+    '.ohccbbbbbbbbbcco.',
+    '.ocbbbbbbbbbbbbco.',
+    'ocbwbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbkkkkkkkkkkbbco',
+    '.ocbbbbbbbbbbbbco.',
+    '..occcccccccccco..',
+    '...oooooooooooo...',
+    '.o..o.o....o.o..o.',
+    '..o.o..o..o..o.o..',
+    '.o..o..o..o..o..o.',
+    '..o...o....o...o..',
+    '..o...o....o...o..',
+    '.ooo.ooo..ooo.ooo.',
+  ],
+  [
+    '....oooooooooo....',
+    '...ohhhhhhhhhho...',
+    '..ohhcccccccccco..',
+    '.ohccbbbbbbbbbcco.',
+    '.ocbbbbbbbbbbbbco.',
+    'ocbwbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbbbbbbbbbbbbbco',
+    'ocbbkkkkkkkkkkbbco',
+    '.ocbbbbbbbbbbbbco.',
+    '..occcccccccccco..',
+    '...oooooooooooo...',
+    '..o.o.o....o.o.o..',
+    '.o..o..o..o..o..o.',
+    '..o.o..o..o..o.o..',
+    '..o...o....o...o..',
+    '..o...o....o...o..',
+    '.ooo.ooo..ooo.ooo.',
+  ],
+]
+
+
+/**
+ * Royal Beetle with its spikes up: 20 px of dark spikes all around the body, 18x40. It hurts from
+ * every side at once and is solid to Pip, so nobody walks through it.
+ */
+export const ROYAL_BEETLE_SPIKED: Mask = [
+  '..o....o....o...o.',
+  '..o....o....o...o.',
+  '..o....o....o...o.',
+  '..o....o....o...o.',
+  '..o....o....o...o.',
+  '.oso..oSo..oso.oSo',
+  '.oso..oso..oSo.oso',
+  '.oSo..oso..oso.oso',
+  '.oso..oSo..oso.oSo',
+  '.oso..oso..oSo.oso',
+  '.oSo..oso..oso.oso',
+  '.oso..oSo..oso.oSo',
+  '.oso..oso..oSo.oso',
+  '.oSo..oso..oso.oso',
+  'oSssoosSsoossSosSo',
+  'ossSssSssSssSssSso',
+  'osSssSssSssSssSsso',
+  'oSssSssSssSssSssSo',
+  'ossSssSssSssSssSso',
+  'osSssSssSssSssSsso',
+  'oSssSssSssSssSssSo',
+  'ossSssSssSssSssSso',
+  'osSssSssSssSssSsso',
+  'ooooSssSssSssSoooo',
+  '....oooooooooo....',
+  '...ohhhhhhhhhho...',
+  '..ohhcccccccccco..',
+  'oohccbbbbbbbbbccoo',
+  'oocbbbbbbbbbbbbcoo',
+  'ocbwbbbbbbbbbbbbco',
+  'ocbbbbbbbbbbbbbbco',
+  'ocbbbbbbbbbbbbbbco',
+  'ocbbkkkkkkkkkkbbco',
+  'oocbbbbbbbbbbbbcoo',
+  'o.occcccccccccco.o',
+  '...oooooooooooo...',
+  '....o.o....o.o....',
+  '...o..o....o..o...',
+  '..o...o....o...o..',
+  '.ooo.ooo..ooo.ooo.',
+]
+

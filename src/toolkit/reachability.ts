@@ -148,6 +148,10 @@ export type ReachTarget =
   | { readonly kind: 'goal' }
   /** A world-pixel rectangle. A target predicate only — it is not part of the physics. */
   | { readonly kind: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  /** The claim of checkpoint `room`'s flag: `echoRoom` has moved past it (the room's own rule). */
+  | { readonly kind: 'claim'; readonly room: number }
+  /** A death: Pip dies and starts again at the room's flag. `sim.deaths > 0` since the search began. */
+  | { readonly kind: 'death' }
 
 export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
 
@@ -156,7 +160,7 @@ export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
  * search, it bounds what the search CLAIMS — `unreachable` means "no completion within `maxFrames`",
  * and a longer path is outside the model rather than inconclusive.
  */
-export type ReachCap = 'states' | 'deaths'
+export type ReachCap = 'states' | 'deaths' | 'frames'
 
 export interface ReachStats {
   /** States whose successors were generated. */
@@ -217,10 +221,16 @@ export interface ReachOptions {
    * boss is refused by the type: `cloneSim` cannot copy one, so every branch would hit the same fight.
    */
   readonly rules: ProfileRules
+  /**
+   * Start the search from this state instead of a fresh sim at the spawn. Used by the per-room Echo
+   * check to ask about a room from a particular standing spot; the completion is still replayed
+   * through `stepSim` from the same state before `reachable` is returned.
+   */
+  readonly start?: SimState
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwrxk?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrxky?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. A gull in front of a net leaves the net. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
@@ -354,6 +364,8 @@ const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   warpRefused: 'per-frame flag',
   echoLimitRefused: 'per-frame flag',
   echoLimitBlocked: 'per-frame flag',
+  echoLampFlashF: 'display',
+  echoRelightF: 'display',
   pistonPinned: 'per-frame flag',
   // Tally and display only: nothing reads them back into the step.
   frames: 'time; the phases it drives are compared by framePhases',
@@ -579,12 +591,15 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       }
       const crab =
         e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
+      // A Royal Beetle's spikes change its box and its rule; the phase and its shake timer decide both.
+      const royal =
+        e.kind === 'royal-beetle' ? `:${e.royalState ?? 'walk'}:${e.royalTimer ?? 0}:${e.h}` : ''
       // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
       // that flag set has a different future from one without it; an unset flag adds nothing to the key.
       const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${own}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${own}`
       )
     })
     .join(';')
@@ -681,7 +696,11 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       : []),
     // A room with an Echo limit counts the Echoes left in it, and restarts a dead room once
     // `restartHold` reaches its grace: both change what happens next.
-    ...(sim.rules.echoLimit !== undefined ? [`${sim.echoesLeft}:${sim.restartHold}`] : []),
+    ...(sim.rules.echoLimit !== undefined
+      ? [`${sim.echoesLeft}:${sim.restartHold}`]
+      : sim.rules.echoRooms !== undefined
+        ? [`${sim.echoRoom}:${sim.echoesLeft}:${sim.restartHold}`]
+        : []),
     // World 3's warp: whether this hold has already fired (the latch that makes one hold one warp),
     // whether the press that started this hold placed an Echo (a hold that placed never warps), and
     // how many frames the Echo key has been held, saturated at the threshold because the sim reads
@@ -812,8 +831,22 @@ export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
 }
 
 /** True when this state satisfies the target. The `goal` case is the engine's own win condition. */
+/** Where a target sits, for the searches' distance ordering. */
+function targetPoint(root: SimState, target: ReachTarget): { readonly x: number; readonly y: number } {
+  if (target.kind === 'goal') return { x: root.goal.x, y: root.goal.y }
+  if (target.kind === 'claim') {
+    const flag = root.checkpoints[target.room]
+    return { x: flag?.x ?? root.goal.x, y: flag?.y ?? root.goal.y }
+  }
+  // A death can happen anywhere; order by the place the search started from.
+  if (target.kind === 'death') return { x: root.player.x, y: root.player.y }
+  return { x: target.x, y: target.y }
+}
+
 export function reachedTarget(sim: SimState, target: ReachTarget): boolean {
   if (target.kind === 'goal') return sim.goalReached
+  if (target.kind === 'claim') return sim.echoRoom > target.room
+  if (target.kind === 'death') return sim.deaths > 0
   const p = sim.player
   return (
     p.x + PLAYER_W > target.x && p.x < target.x + target.w && p.y + p.h > target.y && p.y < target.y + target.h
@@ -829,14 +862,15 @@ export function replay(
   inputs: readonly SimInput[],
   target: ReachTarget,
   rules: ProfileRules,
+  start?: SimState,
 ): { won: boolean; frames: number } {
-  const sim = createSim(map, undefined, rules)
+  const sim = start === undefined ? createSim(map, undefined, rules) : cloneSim(start)
   let frames = 0
   for (const input of inputs) {
     if (reachedTarget(sim, target)) return { won: true, frames }
     stepSim(sim, input)
     frames += 1
-    if (sim.goalReached) return { won: true, frames }
+    if (target.kind !== 'death' && sim.goalReached) return { won: true, frames }
   }
   return { won: reachedTarget(sim, target), frames }
 }
@@ -918,7 +952,7 @@ const FOOTHOLD_PHASE_STEP_F = 16
  * A foothold's identity, coarser than the exact key, so the finder does not drown in sub-pixel
  * variants. Every transition is stepped exactly: merging can make it miss a path, never invent one.
  */
-function footholdKey(sim: SimState): string {
+export function footholdKey(sim: SimState): string {
   const p = sim.player
   const q = (v: number, step: number): number => Math.round(v / step)
   const echoes = sim.field.echoes
@@ -935,6 +969,7 @@ function footholdKey(sim: SimState): string {
     sim.wells.length > 0 ||
     sim.walls.length > 0 ||
     sim.rules.echoLimit !== undefined ||
+    sim.rules.echoRooms !== undefined ||
     sim.timedDoors.some((d) => d.switched === true)
   const enemies = stateful
     ? sim.enemies.enemies
@@ -967,7 +1002,12 @@ function footholdKey(sim: SimState): string {
           .join(',')
       : ''
   const wallsPhase = stateful && sim.walls.length > 0 ? sim.frames % MOVING_WALL_PERIOD_F : ''
-  const limit = stateful && sim.rules.echoLimit !== undefined ? `${sim.echoesLeft}:${sim.restartHold}` : ''
+  const limit =
+    stateful && sim.rules.echoLimit !== undefined
+      ? `${sim.echoesLeft}:${sim.restartHold}`
+      : stateful && sim.rules.echoRooms !== undefined
+        ? `${sim.echoRoom}:${sim.echoesLeft}:${sim.restartHold}`
+        : ''
   // A fan's direction, a Spark-Eel's phase and a saw blade's cut turn with the frame, so a perch held
   // still for the fan to turn is a different perch: without their phase a wait merged with the spot it
   // started from. This key only helps to find ways (merging can miss, never invent), so the phases are
@@ -1072,7 +1112,16 @@ function walkOutAll(
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
-    if (stepDies(sim, input, inputs, track, ctx)) break
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      // A death is a completion when the question is whether Pip can die from here.
+      if (target.kind === 'death' && reachedTarget(sim, target)) {
+        while (next < RUN_FRAMES.length) {
+          results[next] = { inputs: inputs.slice(), state: cloneSim(sim) }
+          next += 1
+        }
+      }
+      break
+    }
     const hit = reachedTarget(sim, target)
     const grounded = sim.player.grounded
     while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
@@ -1111,7 +1160,10 @@ function jumpOut(
       ? inputOf(dir, jump, jumpPressed, sprint, echoPressed, echoPressed ? 1 : 0)
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
     const input = up ? { ...keys, up: true } : keys
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
@@ -1147,7 +1199,10 @@ function holdOut(
     const hold = holdAt(frame, holdStart)
     const move = hold.down ? holdDir : dir
     const input = inputOf(move, jump, jumpHold !== null && frame === 0, sprint, hold.pressed, hold.heldF)
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // Only after the hold has fired and been released: a state returned mid-hold would still have
     // the key down, and a foothold is a state with the key up.
@@ -1196,7 +1251,10 @@ function climbOut(
       down: !up,
       echoPressed: false,
     }
-    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (stepDies(sim, input, inputs, track, ctx)) {
+      if (target.kind === 'death' && reachedTarget(sim, target)) return { inputs, state: sim }
+      return null
+    }
     if (sim.player.climb) climbed = true
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     if (sim.player.grounded) {
@@ -1301,6 +1359,8 @@ interface PathSearch {
   readonly visited: number
   readonly expanded: number
   readonly capped: boolean
+  /** True once a branch was cut by `maxFrames`, so the space was not shown closed. */
+  readonly frameCapped: boolean
   /** True once a dropped death carried surviving state different from the respawn point's. */
   readonly deathMatters: boolean
   /** True once a dropped death returned Pip to a checkpoint the path had only passed (a lift). */
@@ -1354,7 +1414,7 @@ function findPathOrdered(
   ordering: Ordering,
   warp: boolean,
 ): PathSearch {
-  const goal = target.kind === 'goal' ? { x: root.goal.x, y: root.goal.y } : { x: target.x, y: target.y }
+  const goal = targetPoint(root, target)
   // On a warp level a closed Echo door between Pip and the goal is the way the goal is usually
   // hidden, and the search that orders only by distance to the goal floods the door's doorstep and
   // never goes back to the plate that opens it. Each door's switch is the nearest one, as
@@ -1439,6 +1499,7 @@ function findPathOrdered(
   heap.push(0, nodes[0].priority)
   let expanded = 0
   let capped = false
+  let frameCapped = false
   const ctx: SearchCtx = { deathMatters: false, liftMatters: false }
 
   const reconstruct = (index: number): SimInput[] => {
@@ -1455,16 +1516,26 @@ function findPathOrdered(
     const index = heap.pop()
     const node = nodes[index]
     expanded += 1
-    if (node.frames >= maxFrames) continue
+    if (node.frames >= maxFrames) {
+      frameCapped = true
+      continue
+    }
     for (const transition of transitionsFrom(node.state, echoAllowed, target, warp, node.track, ctx)) {
       const frames = node.frames + transition.inputs.length
-      if (frames > maxFrames) continue
+      if (frames > maxFrames) {
+        frameCapped = true
+        continue
+      }
+      // A branch ends when the room restarts: a restart returns Pip to the checkpoint with a fresh
+      // supply, so it is not a way through the room and never a completion.
+      if (transition.state.roomRestarts > node.state.roomRestarts) continue
       if (reachedTarget(transition.state, target)) {
         return {
           inputs: [...reconstruct(index), ...transition.inputs],
           visited: visited.size,
           expanded,
           capped: false,
+          frameCapped,
           deathMatters: ctx.deathMatters,
           liftMatters: ctx.liftMatters,
         }
@@ -1479,6 +1550,7 @@ function findPathOrdered(
           visited: visited.size,
           expanded,
           capped,
+          frameCapped,
           deathMatters: ctx.deathMatters,
           liftMatters: ctx.liftMatters,
         }
@@ -1496,7 +1568,7 @@ function findPathOrdered(
       heap.push(nodes.length - 1, nodes[nodes.length - 1].priority)
     }
   }
-  return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters, liftMatters: ctx.liftMatters }
+  return { inputs: null, visited: visited.size, expanded, capped, frameCapped, deathMatters: ctx.deathMatters, liftMatters: ctx.liftMatters }
 }
 
 /** Try each ordering in turn; the first completion wins. */
@@ -1513,6 +1585,7 @@ function findPath(
   const cap = Math.min(maxStates, attemptCap)
   let visited = 0
   let expanded = 0
+  let frameCapped = false
   let deathMatters = false
   let liftMatters = false
   // A warp level tries the door-aware ordering between the two: the goal-distance dive and the
@@ -1539,6 +1612,7 @@ function findPath(
     const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
+    frameCapped = frameCapped || attempt.frameCapped
     deathMatters = deathMatters || attempt.deathMatters
     liftMatters = liftMatters || attempt.liftMatters
     // Only a structured level shares one budget across its orderings. On a level without the warp
@@ -1546,10 +1620,10 @@ function findPath(
     // it always did — the old 1-2 beat needs its second ordering after the first has spent the cap.
     if (structured) remaining -= attempt.visited
     if (attempt.inputs !== null) {
-      return { inputs: attempt.inputs, visited, expanded, capped: false, deathMatters, liftMatters }
+      return { inputs: attempt.inputs, visited, expanded, capped: false, frameCapped, deathMatters, liftMatters }
     }
   }
-  return { inputs: null, visited, expanded, capped: true, deathMatters, liftMatters }
+  return { inputs: null, visited, expanded, capped: true, frameCapped, deathMatters, liftMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1559,6 +1633,8 @@ function findPath(
 interface ExactSearch {
   readonly found: boolean
   readonly capped: boolean
+  /** True once a branch was cut by `maxFrames`. */
+  readonly frameCapped: boolean
   readonly cap: ReachCap | null
   readonly visited: number
   readonly expanded: number
@@ -1645,7 +1721,7 @@ export function exhaust(
   keyOf: (sim: SimState, heldF: number) => string,
   warp: boolean,
 ): ExactSearch {
-  const targetX = target.kind === 'goal' ? root.goal.x : target.x
+  const targetX = targetPoint(root, target).x
   const priorityOf = (sim: SimState): number => Math.abs(targetX - sim.player.x)
 
   interface Node {
@@ -1668,6 +1744,7 @@ export function exhaust(
   heap.push(0, priorityOf(root))
   let expanded = 0
   let capped = false
+  let frameCapped = false
   let cap: ReachCap | null = null
   let deathMatters = false
   let liftMatters = false
@@ -1676,13 +1753,18 @@ export function exhaust(
   const visit = (sim: SimState, index: number, frames: number, input: SimInput, held: number): void => {
     const child = cloneSim(sim)
     stepSim(child, input)
+    // A branch ends when the room restarts; it is not a way through the room.
+    if (child.roomRestarts > sim.roomRestarts) return
     const track = { ...nodes[index].track }
     const died = child.deaths > sim.deaths
     trackRespawn(child, track, died)
     if (died) {
-      if (track.lifted) liftMatters = true
-      if (survivingSignature(child) !== track.sig) deathMatters = true
-      return
+      // A death is a completion when the question is whether Pip can die from here.
+      if (target.kind !== 'death' || !reachedTarget(child, target)) {
+        if (track.lifted) liftMatters = true
+        if (survivingSignature(child) !== track.sig) deathMatters = true
+        return
+      }
     }
     const key = keyOf(child, held)
     if (visited.has(key)) return
@@ -1704,6 +1786,7 @@ export function exhaust(
       return {
         found: true,
         capped: false,
+        frameCapped,
         cap: null,
         visited: visited.size,
         expanded,
@@ -1712,8 +1795,11 @@ export function exhaust(
         liftMatters,
       }
     }
-    // The step cap prunes this branch; it never makes the run inconclusive (see ReachCap).
-    if (node.frames >= maxFrames) continue
+    // The step cap prunes this branch and marks the search cut, so no verdict claims exhaustion.
+    if (node.frames >= maxFrames) {
+      frameCapped = true
+      continue
+    }
     if (visited.size >= maxStates) {
       capped = true
       cap = 'states'
@@ -1734,7 +1820,7 @@ export function exhaust(
       visit(sim, index, node.frames, action.input, action.held)
     }
   }
-  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null, deathMatters, liftMatters }
+  return { found: false, capped, frameCapped, cap, visited: visited.size, expanded, inputs: null, deathMatters, liftMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1756,7 +1842,7 @@ export function solve(options: ReachOptions): ReachResult {
   const maxStates = options.caps?.maxStates ?? DEFAULT_MAX_STATES
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
 
-  const probe = createSim(map, undefined, options.rules)
+  const probe = options.start ?? createSim(map, undefined, options.rules)
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
   const warp = options.rules.warp === true
@@ -1767,6 +1853,7 @@ export function solve(options: ReachOptions): ReachResult {
     probe.wells.length > 0 ||
     probe.walls.length > 0 ||
     probe.rules.echoLimit !== undefined ||
+    probe.rules.echoRooms !== undefined ||
     probe.timedDoors.some((d) => d.switched === true)
   // A level with props or cargo needs the finder's larger budget; a static one keeps the budget its
   // current completions are pinned to. See `PROP_ATTEMPT_CAP`.
@@ -1776,6 +1863,34 @@ export function solve(options: ReachOptions): ReachResult {
       : structured
         ? WARP_ATTEMPT_CAP
         : ATTEMPT_CAP
+
+  // A no-Echo question can be answered by a static proof before either search runs: the generous
+  // flood either keeps the target out of reach for certain, or it does not. A search that started on
+  // a particular standing spot proves it only with the flood started from that spot too.
+  if (!options.echo && options.target.kind !== 'death') {
+    const startCell =
+      options.start === undefined
+        ? undefined
+        : {
+            col: Math.floor((options.start.player.x + PLAYER_W / 2) / TILE),
+            row: Math.floor((options.start.player.y + options.start.player.h - 1) / TILE),
+          }
+    const proof =
+      options.start === undefined
+        ? (proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules))
+        : (proveDoorSealed(map, options.target, options.rules, startCell) ??
+          proveClimbSealed(map, options.target, options.rules, startCell))
+    if (proof !== null) {
+      return {
+        verdict: 'unreachable',
+        frames: null,
+        inputs: null,
+        cap: null,
+        reason: proof.reason,
+        stats: { expanded: 0, visited: 0, ms: Date.now() - startedAt, engine: 'proof' },
+      }
+    }
+  }
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
@@ -1791,11 +1906,11 @@ export function solve(options: ReachOptions): ReachResult {
     root = stepAll(root, leg.inputs)
   }
   const path = viaFailed
-    ? { inputs: null, visited: 0, expanded: 0, capped: false, deathMatters: false, liftMatters: false }
+    ? { inputs: null, visited: 0, expanded: 0, capped: false, frameCapped: false, deathMatters: false, liftMatters: false }
     : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
-    const check = replay(map, inputs, options.target, options.rules)
+    const check = replay(map, inputs, options.target, options.rules, options.start)
     if (!check.won) {
       throw new Error(
         `reachability: the finder produced a completion the replay does not reproduce (${inputs.length} frames); ` +
@@ -1818,7 +1933,7 @@ export function solve(options: ReachOptions): ReachResult {
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
-    const check = replay(map, exact.inputs, options.target, options.rules)
+    const check = replay(map, exact.inputs, options.target, options.rules, options.start)
     if (!check.won) {
       throw new Error(
         `reachability: the exact search produced a completion the replay does not reproduce (${exact.inputs.length} frames); ` +
@@ -1855,21 +1970,6 @@ export function solve(options: ReachOptions): ReachResult {
     stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
   })
   if (exact.capped) {
-    // A no-Echo question has a geometric answer even when the search space is far past any cap: the
-    // target is either behind an Echo door, or above a climb the engine cannot make without one.
-    if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules)
-      if (proof !== null) {
-        return {
-          verdict: 'unreachable',
-          frames: null,
-          inputs: null,
-          cap: null,
-          reason: proof.reason,
-          stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'proof' },
-        }
-      }
-    }
     if (important) return deaths()
     return {
       verdict: 'inconclusive',
@@ -1879,6 +1979,17 @@ export function solve(options: ReachOptions): ReachResult {
       reason:
         `hit the ${exact.cap} cap (${maxStates}); ` +
         'the space was not exhausted, so no verdict is claimed',
+      stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
+    }
+  }
+  if (exact.frameCapped || path.frameCapped) {
+    if (important) return deaths()
+    return {
+      verdict: 'inconclusive',
+      frames: null,
+      inputs: null,
+      cap: 'frames',
+      reason: `hit the frames cap (${maxFrames}); the space was not exhausted within the step limit, so no verdict is claimed`,
       stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
     }
   }
