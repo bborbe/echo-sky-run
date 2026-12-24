@@ -97,11 +97,14 @@ import {
 import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
+  FAN_CLOCK,
   applyForcesToEcho,
   applyForcesToPip,
   findForceZones,
   momentumForceKinds,
   zoneOfKind,
+  type FanClock,
+  type ForceControl,
   type ForceRider,
   type ForceZone,
 } from './forces.ts'
@@ -122,6 +125,7 @@ import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
+import type { OxView } from '../boss/ox.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -200,6 +204,12 @@ export interface SimRules {
    * Off by default.
    */
   readonly gullGuards?: boolean
+  /**
+   * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
+   * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
+   * clears, the ground stays the reason. Off by default, so every other level keeps the shipped refusal.
+   */
+  readonly wallSignOnGround?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -338,6 +348,23 @@ export interface BossHook {
    * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
    */
   readonly hidesGoal?: boolean
+  /**
+   * The fan clock the boss owns (the Stormwright's wind: 120 f right, 30 still, 120 left, 30 still).
+   * The sim's forces and the drawn wind read it through `fanDirection`; a boss without one leaves
+   * every fan on the level clock, `FAN_CLOCK`, exactly as before.
+   */
+  readonly fanClock?: FanClock
+  /**
+   * What the boss changes about the level's forces this frame (the Stormwright's round 2 belts that
+   * turn round and stop). Absent on every other boss, so no level's forces change.
+   */
+  readonly forceControl?: ForceControl
+  /**
+   * Asked right after `strike` returned true: the velocity the hit gives Pip instead of the plain
+   * stomp bounce (the Stormwright throws him towards the middle in round 2). Optional, so every boss
+   * without it keeps the bounce.
+   */
+  strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
   /** A line in level px that the view keeps in the picture however high Pip jumps: the ferry's deck. */
   readonly keepsInView?: number
 }
@@ -435,6 +462,10 @@ export interface BossStatus {
   readonly carrying?: boolean
   /** The catalogue name of the ribbon the entrance hangs up; the Baron's when absent. */
   readonly ribbon?: string
+  /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other boss. */
+  readonly ox?: OxView
+  /** The fan clock a boss owns, for the drawn wind; absent is the level clock, `FAN_CLOCK`. */
+  readonly fanClock?: FanClock
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -1316,7 +1347,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
       fillSolidCargo(sim, echo, ECHO_SOLIDS)
       solids = ECHO_SOLIDS
     }
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers, sim.boss?.fanClock ?? FAN_CLOCK, sim.boss?.forceControl)) echoes[live++] = echo
   }
   echoes.length = live
   FORCE_CARRIER = RIDER.carrier
@@ -1403,7 +1434,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
     if (hasForces) carriedBy += dx
     else carriedBy = dx
     carrier = e
-    if (hasForces) carriedKinds |= momentumForceKinds(e, sim.forceZones)
+    if (hasForces) carriedKinds |= momentumForceKinds(e, sim.forceZones, sim.boss?.forceControl)
   }
   FORCE_CARRIED_KINDS = carriedKinds
   return carriedBy
@@ -2220,6 +2251,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.solidBoxes,
     onEcho,
     FORCE_CARRIED_KINDS,
+    sim.boss?.fanClock ?? FAN_CLOCK,
+    sim.boss?.forceControl,
   ).hit
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
@@ -2324,7 +2357,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.field.echoes,
       sim.props.props,
     )) {
-      sim.player.vy = -STOMP_BOUNCE
+      // A hit may give Pip its own velocity (the Stormwright's throw towards the middle); otherwise
+      // it is the plain stomp bounce.
+      const throwBump = sim.boss.strikeBump?.(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+      if (throwBump !== null && throwBump !== undefined) {
+        sim.player.vx = throwBump.vx
+        sim.player.vy = throwBump.vy
+      } else {
+        sim.player.vy = -STOMP_BOUNCE
+      }
       sim.player.grounded = false
     } else if (sim.boss.bump !== undefined) {
       // A landing that was not a hit may still push Pip off (FISTS' CLANG and CLONK); it never

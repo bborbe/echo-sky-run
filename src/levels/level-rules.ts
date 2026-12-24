@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'wallSignOnGround' | 'boss' | 'bossId'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -43,6 +43,9 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     // The Echo Goggles ride on the level's own metadata, never on an id branch: a level that declares
     // them is the level that gets them, and every other level keeps the shipped rules.
     ...(meta.goggles !== undefined ? { echoBudget: meta.goggles.maxEchoes, echoLifeF: meta.goggles.lifeF } : {}),
+    // A grounded cast at a full wall is refused by the wall and shows the wall sign; only the room
+    // that declares it.
+    ...(meta.wallSignOnGround === true ? { wallSignOnGround: true } : {}),
   }
 }
 
