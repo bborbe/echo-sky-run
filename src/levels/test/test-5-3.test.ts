@@ -28,6 +28,7 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
     expect(rules.echoRooms).toHaveLength(8)
     expect(rules.updrafts).toEqual(LEVEL_META.updrafts)
     expect(rules.wells).toEqual(LEVEL_META.wells)
+    expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
     expect(LEVEL_META.echoRooms[7]!.lamps).toEqual([C.lamp5a, C.lamp5b])
     for (const r of LEVEL_META.echoRooms) {
@@ -158,6 +159,15 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
         if (isSolid(tileAt(map, far, r)) && (r + 1) * TILE > cam.y) seen = true
       }
       expect(seen, `width ${width}, landing row ${landRow} or its edge at col ${far} in view`).toBe(true)
+    }
+    // Step 5: the bob's release point over the wind is in view already before the lip (col 172), at both widths.
+    for (const width of [398, 358]) {
+      const x = 172 * TILE
+      const cam = new Camera()
+      cam.setViewWidth(width)
+      for (let f = 0; f < 120; f++) cam.update(x, 34 * TILE - 14, 14, map.cols * TILE, map.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x))
+      expect(cam.x + width, `width ${width}, col 172: release point col 190 in view`).toBeGreaterThanOrEqual(190 * TILE + 8)
+      expect(x - cam.x, `width ${width}, Pip at col 172`).toBeGreaterThanOrEqual(32)
     }
   })
 })

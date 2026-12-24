@@ -89,6 +89,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
+  readonly openings?: readonly TileRegion[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

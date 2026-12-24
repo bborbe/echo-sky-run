@@ -375,6 +375,8 @@ export const LEVEL_META = {
   id: 'test-5-3',
   name: 'THE PENDULUM',
   warp: true,
+  // 3b's window over the fence: its opening is outlined so it reads as a passage before the jump.
+  openings: [{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }],
   // The two updraft columns with something else in them: step 4's plank and bats, step 5's coin.
   updrafts: [
     { col: ROOM_5_3_COLS.shaftFirst, row: ROOM_5_3_COLS.shaftRowFirst, cols: 4, rows: 16 },
@@ -450,6 +452,6 @@ export const LEVEL_META = {
     { fromCol: ROOM_5_3_COLS.strip3First - 1, showCol: ROOM_5_3_COLS.ledge3Last + 1 },
     { fromCol: ROOM_5_3_COLS.right3bFirst, showCol: 95 },
     { fromCol: ROOM_5_3_COLS.strip4bFirst, showCol: ROOM_5_3_COLS.ledge4bFirst + 1 },
-    { fromCol: ROOM_5_3_COLS.pit5aFirst - 1, showCol: ROOM_5_3_COLS.ledge5First + 2 },
+    { fromCol: ROOM_5_3_COLS.pit5aFirst - 3, showCol: ROOM_5_3_COLS.ledge5First + 2 },
   ],
 } as const

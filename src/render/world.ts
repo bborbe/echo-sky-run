@@ -8,9 +8,9 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { PENDULUM, pendulumAt, type Pendulum } from '../game/pendulum.ts'
+import { PENDULUM, pendulumAt, pendulumBob, pendulumHangX, pendulumHangY, type Pendulum } from '../game/pendulum.ts'
 import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
@@ -251,6 +251,8 @@ export interface WorldState {
   readonly echoRoom?: number
   /** The level's closed glass cases, drawn over the solid tiles that make them. */
   readonly glassCases?: readonly GlassCase[]
+  /** Tile regions drawn as a bright frame: an opening a reader must see as a passage (3b's window). */
+  readonly openings?: readonly TileRegion[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
@@ -2347,6 +2349,8 @@ export class WorldPainter {
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
     this.drawPendulums(ctx, state)
+    this.drawPendulumRings(ctx, state)
+    this.drawOpenings(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -2600,6 +2604,75 @@ export class WorldPainter {
     for (let i = 0; i < rooms.length; i++) if (roomLamps(rooms, i).length === 0) this.drawEchoSign(ctx, rooms[i]!)
   }
 
+  /** The release frame of a ghost carried by a bob, as a WeakMap: the first frame the painter saw it hung. */
+  private readonly hungAt = new WeakMap<Echo, number>()
+
+  /**
+   * A faint warp ring at the far-side drop point while a bob carries a ghost: it fills as the swing
+   * nears the release turning point and flashes around the ghost for a few frames when the bob sets it
+   * down, so a player who placed the ghost on the near side sees where the warp will take them.
+   */
+  private drawPendulumRings(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    for (let i = 0; i < state.echoes.length; i++) {
+      const e = state.echoes[i]!
+      if (e.pendulumSide !== undefined && e.pendulumPivotX !== undefined && e.pendulumPivotY !== undefined) {
+        const releaseAt = e.pendulumReleaseAt ?? 0
+        const swing = ((state.frames % 160) + 160) % 160
+        const delta = ((releaseAt - swing) + 160) % 160
+        const bob = pendulumBob({ x: e.pendulumPivotX, y: e.pendulumPivotY }, state.frames + delta)
+        const cx = pendulumHangX(bob.x, e.pendulumSide) + e.w / 2
+        const cy = pendulumHangY(bob.y) - 8
+        const progress = 1 - delta / 160
+        ctx.globalAlpha = 0.3
+        ctx.strokeStyle = this.palette.echoRim
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.globalAlpha = 0.55
+        ctx.beginPath()
+        ctx.arc(cx, cy, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress)
+        ctx.stroke()
+        ctx.globalAlpha = 1
+      } else if (e.pendulumTaken === true && e.pendulumSide === undefined) {
+        let at = this.hungAt.get(e)
+        if (at === undefined) {
+          at = state.frames
+          this.hungAt.set(e, at)
+        }
+        const age = state.frames - at
+        if (age >= 0 && age <= 12) {
+          ctx.globalAlpha = 0.85 * (1 - age / 12)
+          ctx.strokeStyle = this.palette.echoRim
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(e.x + e.w / 2, e.y - 8, 15 + age, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.globalAlpha = 1
+        }
+      }
+    }
+  }
+
+  /** A bright frame around each declared opening: its upper edge and exit lip read as a passage. */
+  private drawOpenings(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const list = state.openings
+    if (list === undefined || list.length === 0) return
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i]!
+      const x = o.fromCol * TILE
+      const y = o.fromRow * TILE
+      const w = (o.toCol - o.fromCol + 1) * TILE
+      const h = (o.toRow - o.fromRow + 1) * TILE
+      ctx.strokeStyle = this.palette.outline
+      ctx.lineWidth = 3
+      ctx.strokeRect(x - 1, y - 1, w + 2, h + 2)
+      ctx.strokeStyle = this.palette.echoRim
+      ctx.lineWidth = 1
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+    }
+  }
+
   /**
    * World 5's pendulums, in the plain look: an iron rod from the pivot to the bob, a round brass bob with
    * a dark outline, and the pivot as a brass disc. Drawn over the tiles and behind Pip and the Echoes, so
@@ -2613,6 +2686,33 @@ export class WorldPainter {
       const at = pendulumAt(state.frames)
       const cx = p.x + at.x
       const cy = p.y + at.y
+      // A short fading motion trail behind the bob: it fades at each turnaround and comes back on the return.
+      for (const back of [6, 4, 2]) {
+        const was = pendulumAt(state.frames - back)
+        ctx.globalAlpha = 0.06 + (6 - back) * 0.025
+        ctx.fillStyle = this.palette.brass
+        ctx.beginPath()
+        ctx.arc(p.x + was.x, p.y + was.y, PENDULUM.box / 2 - 3, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+      // The worn strip on the floor under the pivot: a band whose light cycles with the swing, brightest
+      // while the approaching bob can still launch Pip right (frames 8 to 40 of the swing).
+      {
+        const col = Math.round(p.x / TILE)
+        let floor = -1
+        for (let r = Math.round(p.y / TILE) + 2; r < state.map.rows; r++) {
+          if (isSolid(tileAt(state.map, col, r))) { floor = r; break }
+        }
+        const swing = ((state.frames % 160) + 160) % 160
+        if (floor > 0 && tileAt(state.map, col, floor - 1) === '.') {
+          const lit = swing >= 8 && swing <= 40 ? 0.3 + 0.45 * ((swing - 8) / 32) : 0.07
+          ctx.globalAlpha = lit
+          ctx.fillStyle = this.palette.brassLight
+          ctx.fillRect((col - 1) * TILE, floor * TILE - 3, 3 * TILE, 3)
+          ctx.globalAlpha = 1
+        }
+      }
       // Rod: a dark bar with a thin steel highlight.
       ctx.strokeStyle = this.palette.outline
       ctx.lineWidth = 3
@@ -4724,7 +4824,44 @@ export class WorldPainter {
       ctx.drawImage(crown, o.x, o.y - (crown.height - 2))
     }
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
+    if (enemy.kind === 'royal-chaser') this.drawChaserGaze(ctx, enemy, state)
     if (warns) this.drawAlarm(ctx, Math.round(enemy.x) + enemy.w / 2, Math.round(enemy.y) - 3)
+  }
+
+  /**
+   * The Royal Chaser's gaze: two eyes over his head — red on Pip, cyan on the Echo — lifted onto the top
+   * of a solid deck above him so the player on the deck sees whom he follows before dropping through the
+   * hole. When he follows a ghost, a soft cyan ring pulses around him.
+   */
+  private drawChaserGaze(ctx: CanvasRenderingContext2D, enemy: Enemy, state: WorldState): void {
+    const ghost = enemy.chaserPrey === 'ghost'
+    const cx = enemy.x + enemy.w / 2
+    if (ghost) {
+      const pulse = 0.45 + 0.25 * Math.sin(state.frames / 5)
+      ctx.globalAlpha = pulse
+      ctx.strokeStyle = this.palette.echoRim
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(cx, enemy.y + enemy.h / 2, 19, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    const col = Math.floor(cx / TILE)
+    const topRow = Math.floor(enemy.y / TILE)
+    let gazeY = enemy.y - 4
+    for (let r = topRow - 1; r >= 0; r--) {
+      if (!isSolid(tileAt(state.map, col, r))) continue
+      let runTop = r
+      // A deck is at most two tiles thick: stop at its top surface even when a post rises above it.
+      if (runTop > 0 && isSolid(tileAt(state.map, col, runTop - 1))) runTop--
+      if (topRow - runTop <= 6) gazeY = runTop * TILE - 5
+      break
+    }
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(cx - 6, gazeY - 1, 12, 5)
+    ctx.fillStyle = ghost ? this.palette.echoRim : this.palette.capRed
+    ctx.fillRect(cx - 4, gazeY, 3, 3)
+    ctx.fillRect(cx + 1, gazeY, 3, 3)
   }
 
   /** A gull partly or wholly in the water: whole above the line, a pale shape under it, foam where it breaks the surface. */

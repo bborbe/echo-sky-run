@@ -1889,6 +1889,7 @@ function frame(now: number): void {
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
+    openings: findTestRoom(currentLevel)?.openings,
     lampFly:
       lampFly === null
         ? undefined
