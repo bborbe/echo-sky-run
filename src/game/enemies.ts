@@ -295,6 +295,9 @@ export interface Enemy {
   /** Royal Chaser: his floor's left and right edges in px, found at load (rule 2). */
   chaserFloorLeft?: number
   chaserFloorRight?: number
+  /** Royal Chaser: his floor at load, kept so a restart restores it after a lift carried him down. */
+  chaserFloorHomeLeft?: number
+  chaserFloorHomeRight?: number
   /** Royal Chaser: the room index that holds his start cell; awake only while Pip is in it (rule 3). */
   chaserRoom?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
@@ -1213,11 +1216,28 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
  * floor when it has a solid tile under his feet and nothing solid in the three cells his 36 px body
  * fills above it. Returns the floor's edges in px.
  */
-export function royalChaserFloor(map: TileMap, x: number, y: number, w: number, h: number): { left: number; right: number } {
+export function royalChaserFloor(
+  map: TileMap,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cargo: readonly { readonly x: number; readonly y: number; readonly w: number; readonly passing?: boolean }[] = [],
+): { left: number; right: number } {
   const floorRow = Math.round((y + h) / TILE)
   const start = Math.floor((x + w / 2) / TILE)
+  // A piece of cargo resting flush with the floor (a lift at its home) is floor too: his run crosses it.
+  const cargoFloor = (col: number): boolean => {
+    const centre = (col + 0.5) * TILE
+    for (let i = 0; i < cargo.length; i++) {
+      const c = cargo[i]
+      if (c.passing === true || Math.abs(c.y - floorRow * TILE) > 0.01) continue
+      if (centre > c.x && centre < c.x + c.w) return true
+    }
+    return false
+  }
   const stands = (col: number): boolean => {
-    if (!isSolid(tileAt(map, col, floorRow))) return false
+    if (!isSolid(tileAt(map, col, floorRow)) && !cargoFloor(col)) return false
     for (let row = floorRow - 1; row >= floorRow - 3; row--) if (isSolid(tileAt(map, col, row))) return false
     return true
   }
@@ -1240,6 +1260,8 @@ export function resetRoyalChasers(field: EnemyField): void {
     e.y = e.baseY
     e.vx = 0
     e.vy = 0
+    if (e.chaserFloorHomeLeft !== undefined) e.chaserFloorLeft = e.chaserFloorHomeLeft
+    if (e.chaserFloorHomeRight !== undefined) e.chaserFloorRight = e.chaserFloorHomeRight
     e.chaserState = 'stand'
     e.chaserTimer = 0
     e.chaserPrey = 'pip'
@@ -1271,9 +1293,14 @@ function stepRoyalChaser(
   room: number,
 ): void {
   // Rule 3: awake only while Pip is in the room that holds his start cell; otherwise at his start.
+  // A Chaser whose floor is no longer the one found at load (a lift carried him down, 5-2 step 2b)
+  // never leaves that floor (rule 2), so he stays down there: whoever falls in meets him.
   if ((e.chaserRoom ?? 0) !== room) {
-    e.x = e.baseX
-    e.y = e.baseY
+    const offHomeFloor = e.chaserFloorLeft !== e.chaserFloorHomeLeft || e.chaserFloorRight !== e.chaserFloorHomeRight
+    if (!offHomeFloor) {
+      e.x = e.baseX
+      e.y = e.baseY
+    }
     e.vx = 0
     e.vy = 0
     e.chaserState = 'home'

@@ -810,13 +810,16 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // The respawn points, in level order: sorted by x, the claim order the player experiences.
   const checkpoints = findCheckpoints(map)
   // The Royal Chasers' floors (level 5-2 § 5 rule 2) and the room that holds each start cell
-  // (rule 3), found once at load: a run of solid tiles up to the first wall, edge or one-tile step,
-  // and the number of flags at or left of the start.
+  // (rule 3), found once at load: a run of solid tiles (and a lift resting flush with the floor) up
+  // to the first wall, edge or one-tile step, and the number of flags at or left of the start.
+  const cargo = createCargoField(rules.cargo)
   for (const e of enemies.enemies) {
     if (e.kind !== 'royal-chaser') continue
-    const floor = royalChaserFloor(map, e.x, e.y, e.w, e.h)
+    const floor = royalChaserFloor(map, e.x, e.y, e.w, e.h, cargo.cargo)
     e.chaserFloorLeft = floor.left
     e.chaserFloorRight = floor.right
+    e.chaserFloorHomeLeft = floor.left
+    e.chaserFloorHomeRight = floor.right
     let passed = 0
     for (const flag of checkpoints) if (flag.x <= e.baseX + PLAYER_W) passed += 1
     e.chaserRoom = Math.min(passed, checkpoints.length)
@@ -937,7 +940,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     echoLimitBlocked: false,
     restartHold: 0,
     props,
-    cargo: createCargoField(rules.cargo),
+    cargo,
     cargoRiding: -1,
     forceZones: findForceZones(map),
     timedDoors,
@@ -1492,6 +1495,7 @@ function rideCargo(sim: SimState, climbsDown: boolean): void {
     sim.platforms.push(c)
     sim.supports.push(c)
     carryCrabs(sim, i)
+    carryChasers(sim, i)
     if (sim.cargoRiding === i) {
       const moved = moveBox(playerBox(p), c.x - c.prevX, c.y - c.prevY, sim.map, echoPlatforms(sim.field), sim.solidBoxes)
       p.x = moved.x
@@ -1533,6 +1537,27 @@ function carryCrabs(sim: SimState, deck: number): void {
     const moved = moveBox(enemyBox(e), c.x - c.prevX, c.y - c.prevY, sim.map, NO_BOXES, NO_BOXES)
     e.x = moved.x
     e.y = moved.hitTop || moved.hitBottom ? moved.y : c.y - e.h
+  }
+}
+
+/**
+ * Carry the Royal Chasers that stand on this piece as it moves (5-2 step 2b): a lift that has gone
+ * down with one is his floor while he is down there. A piece standing still carries nobody, so his
+ * floor stays the lane it was found as until the lift actually moves.
+ */
+function carryChasers(sim: SimState, deck: number): void {
+  const c = sim.cargo.cargo[deck]
+  if (c.x === c.prevX && c.y === c.prevY) return
+  const enemies = sim.enemies.enemies
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-chaser') continue
+    if (Math.abs(e.y + e.h - c.prevY) > RIDE_EPS) continue
+    if (!(e.x + e.w > c.prevX + EPS && e.x < c.prevX + c.w - EPS)) continue
+    e.x += c.x - c.prevX
+    e.y = c.y - e.h
+    e.chaserFloorLeft = c.x
+    e.chaserFloorRight = c.x + c.w
   }
 }
 
@@ -1957,7 +1982,7 @@ function stepCarried(sim: SimState, boss: BossHook, place: BossCarry): void {
   sim.stomped = NO_STOMPS
   sim.combo = 0
   if (sim.invuln > 0) sim.invuln -= 1
-  stepCargo(sim.cargo, sim.frames, p.x + PLAYER_W, p)
+  stepCargo(sim.cargo, sim.frames, p.x + PLAYER_W, p, sim.enemies.enemies)
   boss.step(sim.field.echoes, sim.props.props)
   // A run that the debug URL started past a flag has that one still to claim: he is carried on from it for good.
   while (sim.nextCheckpointIndex < sim.checkpoints.length - 1 && sim.checkpoints[sim.nextCheckpointIndex].x + TILE < p.x) {
@@ -2030,7 +2055,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     }
   }
 
-  stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W, sim.player)
+  stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W, sim.player, sim.enemies.enemies)
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)
 

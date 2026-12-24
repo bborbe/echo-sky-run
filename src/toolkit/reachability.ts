@@ -295,7 +295,7 @@ function calledCargoKey(field: CargoField): string {
   return field.cargo
     .map((c) =>
       isCalledCargo(c)
-        ? `${lattice(c.x, 'cargo.x')}:${lattice(c.y, 'cargo.y')}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        ? `${lattice(c.x, 'cargo.x')}:${lattice(c.y, 'cargo.y')}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}${c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' ? `:${c.callChaserF}` : ''}`
         : '',
     )
     .join(';')
@@ -317,7 +317,7 @@ function calledCargoFootholdKey(field: CargoField): string {
   return field.cargo
     .map((c) =>
       isCalledCargo(c)
-        ? `${Math.round(c.x / FOOTHOLD_POS_PX)}:${Math.round(c.y / FOOTHOLD_POS_PX)}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        ? `${Math.round(c.x / FOOTHOLD_POS_PX)}:${Math.round(c.y / FOOTHOLD_POS_PX)}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}${c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' ? `:${c.callChaserF}` : ''}`
         : '',
     )
     .join(';')

@@ -20,12 +20,20 @@
 //                                      cols 117..129 with the tunnel's four raised tiles (cols 120..123,
 //                                      floor row 20) and the Royal Beetle at col 122, free rows 17..19,
 //                                      solid above to row 0. Flag C at col 128. Won: cols 124..127.
-//   2 TO THE WALL         cols 128..164 step 3's sketch: its columns shift +52 and its rows +3. Dock
-//                                      cols 128..139 (floor row 21), lamp at col 132, sign at col 126,
-//                                      deadly 16-tile pit cols 140..155, the Hook-Gull at (154,11), the
-//                                      far wall cols 156..164 with its top row 15 (6 tiles up), open
-//                                      above. Goal F at col 161 on the wall top (while this is the last
-//                                      room). Won: cols 156..160.
+//   2b THE BAIT IS ME     cols 128..168 2b's sketch inserted after step 2: col k is map col 127 + k, its
+//                                      rows shift +3. Deck cols 127..150 (top row 17) with the hole at
+//                                      cols 132..133, the stair of four tiles up to it (cols 124..127),
+//                                      wall col 150 up to row 0, the Chaser's lane cols 131..156 (floor
+//                                      row 23) with the lift at cols 143..145 (a chaser-called pallet over
+//                                      the open shaft rows 24..28), lamp at col 151, exit ledge cols
+//                                      157..168 (top row 17). Flags C at (128,16) and (166,16). Won:
+//                                      cols 157..168, rows 3..16.
+//   3 TO THE WALL         cols 166..203 step 3's sketch: its columns shift +91 and its rows +3. Dock
+//                                      cols 166..178 (floor row 21), lamp at col 171, sign at col 164,
+//                                      deadly 16-tile pit cols 179..194, the Hook-Gull at (193,11), the
+//                                      far wall cols 195..203 with its top row 15 (6 tiles up), open
+//                                      above. Goal F at col 200 on the wall top (while this is the last
+//                                      room). Won: cols 195..199.
 //
 // Map: 130 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
@@ -34,7 +42,7 @@
 
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 166
+const COLS = 205
 const ROWS = 31
 
 /** Where the steps sit in the joined map. */
@@ -82,17 +90,37 @@ export const ROOM_5_2_COLS = {
   beetle2: { col: 122, row: 19 },
   won2First: 124,
   won2Last: 127,
-  checkpoint2: { col: 128, row: 20 },
-  /** Step 3: old columns shift +52 and old rows +3. */
-  sign3: { col: 126, row: 20 },
-  lamp3: { col: 132, row: 21 },
-  pit3First: 140,
-  pit3Last: 155,
-  gull3: { col: 154, row: 11 },
-  wall3First: 156,
-  wall3Last: 164,
+  /** Step 2b: its sketch col k is map col 127 + k; its rows shift +3. */
+  checkpoint2b: { col: 128, row: 16 },
+  sign2b: { col: 129, row: 16 },
+  deckFirst: 127,
+  deckLast: 150,
+  deckRow: 17,
+  holeFirst: 132,
+  holeLast: 133,
+  wall2b: 150,
+  lane2bFirst: 131,
+  lane2bLast: 156,
+  lane2bFloorRow: 23,
+  chaser2b: { col: 137, row: 22 },
+  lift: { col: 143, row: 23, cols: 3, tiles: 6 },
+  shaftFirst: 143,
+  shaftLast: 145,
+  lamp2b: { col: 151, row: 23 },
+  exitLedgeFirst: 157,
+  exitLedgeLast: 168,
+  exitLedgeRow: 17,
+  checkpoint2bEnd: { col: 166, row: 16 },
+  /** Step 3: old columns shift +91 (1b's 52 and 2b's 39) and old rows +3. */
+  sign3: { col: 164, row: 16 },
+  lamp3: { col: 171, row: 21 },
+  pit3First: 179,
+  pit3Last: 194,
+  gull3: { col: 193, row: 11 },
+  wall3First: 195,
+  wall3Last: 203,
   wall3Top: 15,
-  goal3: { col: 161, row: 14 },
+  goal3: { col: 200, row: 14 },
   rightWall: COLS - 1,
 } as const
 
@@ -100,6 +128,17 @@ export const ROOM_5_2_COLS = {
 export const CARGO: readonly CargoSpec[] = [
   { look: 'container', finish: 'timber', col: ROOM_5_2_COLS.containerA.col, row: ROOM_5_2_COLS.containerA.row, cols: 4, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 30 } },
   { look: 'container', finish: 'teal', col: ROOM_5_2_COLS.containerB.col, row: ROOM_5_2_COLS.containerB.row, cols: 4, rows: 2, path: { axis: 'x', tiles: -6, speed: 1, holdF: 30 } },
+  // Step 2b's lift: three tiles wide in the Chaser's floor, sinks 6 tiles when he has stood on it
+  // for 20 frames, carries him down and stays down until a restart (4 px/f: 24 frames to sink).
+  {
+    look: 'pallet',
+    col: ROOM_5_2_COLS.lift.col,
+    row: ROOM_5_2_COLS.lift.row,
+    cols: ROOM_5_2_COLS.lift.cols,
+    rows: 1,
+    path: { axis: 'y', tiles: ROOM_5_2_COLS.lift.tiles, speed: 4, holdF: 0 },
+    calls: { by: 'chaser', standF: 20 },
+  },
 ]
 
 // The page's sketches, one string per row, at their own columns. Each is placed at its join point by
@@ -147,6 +186,24 @@ const SKETCH_2: Readonly<Record<number, string>> = {
   20: '##########..........................#############',
 }
 
+const SKETCH_2B: Readonly<Record<number, string>> = {
+  11: '#......................#..................',
+  12: '#......................#..................',
+  13: '#C.....................#...............C..',
+  14: '#####..#################......############',
+  15: '#####..#################......############',
+  16: '####..........................############',
+  17: '####..........................############',
+  18: '####..........................############',
+  19: '####......u...................############',
+  20: '################LLL#######################',
+  21: '################...#######################',
+  22: '################...#######################',
+  23: '################...#######################',
+  24: '################...#######################',
+  25: '################...#######################',
+  26: '##########################################',
+}
 const SKETCH_3: Readonly<Record<number, string>> = {
   6: '.....................................',
   7: '.....................................',
@@ -196,13 +253,29 @@ function buildRows(): readonly string[] {
       else put(81 + k, r, line[k]!, 'step 2')
     }
   }
-  // Step 3: old col = k + 76, shifted +52 = k + 128; k = 2..36 (old cols 78..112; its col 0 is the
-  // flag at 128, shared with step 2). Old rows +3: rows 0..8 are old row 6, rows 9..23 old rows
-  // 6..20, rows 24..30 old row 20.
+  // Step 2b: inserted after step 2's old col 75 (map col 127); its sketch col k is map col 127 + k,
+  // k = 1..41 (cols 128..168; its col 40 and 41 replace old cols 76 and 77, the exit block). Old rows
+  // +3: rows 0..13 are old row 11, rows 14..29 old rows 11..26, row 30 old row 26. `L` is the lift,
+  // which is cargo: the map has the open shaft there. Then the stair of four tiles up to the deck:
+  // cols 124..127, tops rows 20, 19, 18, 17.
+  for (let r = 0; r < ROWS; r++) {
+    const sr = r <= 13 ? 11 : r <= 29 ? r - 3 : 26
+    const line = SKETCH_2B[sr]!
+    for (let k = 1; k <= 41; k++) {
+      const ch = line[k] === 'L' ? '.' : line[k]!
+      g[r]![127 + k] = ch
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    for (let r = 20 - i; r < ROWS; r++) g[r]![124 + i] = '#'
+  }
+  // Step 3: old col = k + 76, shifted +52 (1b) + 39 (2b) = k + 167; k = 2..36 (old cols 78..112;
+  // old cols 76 and 77 are 2b's exit block). Old rows +3: rows 0..8 are old row 6, rows 9..23 old
+  // rows 6..20, rows 24..30 old row 20.
   for (let r = 0; r < ROWS; r++) {
     const sr = r <= 8 ? 6 : r <= 23 ? r - 3 : 20
     const line = SKETCH_3[sr]!
-    for (let k = 2; k <= 36; k++) put(128 + k, r, line[k]!, 'step 3')
+    for (let k = 2; k <= 36; k++) put(167 + k, r, line[k]!, 'step 3')
   }
   // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
@@ -257,8 +330,16 @@ export const LEVEL_META = {
     {
       echoes: 1,
       picture: 'moves',
+      sign: { col: ROOM_5_2_COLS.sign2b.col, row: ROOM_5_2_COLS.sign2b.row },
+      // Won on the exit ledge: sketch 30,0,12,14 = map cols 157..168, rows 3..16.
+      won: [{ col: ROOM_5_2_COLS.exitLedgeFirst, row: 3, cols: 12, rows: 14 }],
+      lamp: { col: ROOM_5_2_COLS.lamp2b.col, row: ROOM_5_2_COLS.lamp2b.row },
+    },
+    {
+      echoes: 1,
+      picture: 'moves',
       sign: { col: ROOM_5_2_COLS.sign3.col, row: ROOM_5_2_COLS.sign3.row },
-      // Won on the far wall's top: old 104,0,5,28 = map cols 156..160.
+      // Won on the far wall's top: old 104,0,5,28 = map cols 195..199.
       won: [{ col: ROOM_5_2_COLS.wall3First, row: 0, cols: 5, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp3.col, row: ROOM_5_2_COLS.lamp3.row },
     },
