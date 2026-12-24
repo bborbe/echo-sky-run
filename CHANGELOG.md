@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.47.0
 
 - feat: the ghost lamp in `test-5-1`: a room may declare `lamp`; its ghost sits in the lamp (supply 0) until Pip touches it, becomes the Echo he leaves, and comes home when the Echo fades; the lamps of the rooms reached so far stay dark while the ghost is carried or out, the Royal Beetle arms only while the ghost is out, the corner shows the carried ghost, a small blue light flies home in 24 frames, taking and coming home have their own sounds, and a lamp room never restarts automatically. A claimed flag fades a living Echo at once and starts the next room with its own lamp lit, with no home flight towards it. Room 2 gains a second plank behind the gate for the way back to its lamp.
 - feat: in a level that declares `echoRooms` the whole ghost presses a switch: the plank and the body standing on it, as wide as Pip and as tall as Pip was when he left it (14 or 26 px). Every other level keeps the plank alone.
