@@ -894,8 +894,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     }
     for (let i = 0; i < rules.echoRooms.length; i++) {
       const room = rules.echoRooms[i]
-      if (room.echoes !== null && (!Number.isInteger(room.echoes) || room.echoes < 1)) {
-        throw new Error(`echoRooms[${i}]: echoes must be null or a whole number of at least 1, got ${String(room.echoes)}`)
+      if (room.echoes !== null && (!Number.isInteger(room.echoes) || room.echoes < 0)) {
+        throw new Error(`echoRooms[${i}]: echoes must be null or a whole number of at least 0 (0 gives no Echo), got ${String(room.echoes)}`)
       }
       if (room.lamp !== undefined && room.lamps !== undefined) {
         throw new Error(`echoRooms[${i}]: a room declares either lamp or lamps, not both`)
@@ -2436,9 +2436,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // never the Echoes (a placed ghost is not ground) and never a hard-coded row.
   // A Royal Beetle's spikes come up when the room's last lamp goes out — the moment the Echo is left,
   // not when it fades — and stay up while the supply is empty. A room without a limit never raises them.
+  // A room with no Echo at all (`echoes: 0`) is no Echo puzzle: nothing of it raises a beetle.
   const roomLimit = currentRoomEchoLimit(sim)
   const lampRoom = currentRoomLamps(sim).length > 0
-  const lampsOut = roomLimit !== undefined && (lampRoom ? roomLampsOut(sim) : sim.echoesLeft <= 0)
+  const lampsOut = roomLimit !== undefined && roomLimit > 0 && (lampRoom ? roomLampsOut(sim) : sim.echoesLeft <= 0)
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),
@@ -2693,9 +2694,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   } else if (sim.rules.echoRooms !== undefined) {
     // World 5's per-room rule: a limited room with its supply spent, no Echo alive, and Pip standing
     // on something outside the room's won places restarts at its checkpoint after the same grace.
-    // In a won place, in the air, hanging in a net, or with Echoes still left it never restarts.
+    // In a won place, in the air, hanging in a net, or with Echoes still left it never restarts. A room
+    // that gives no Echo at all (`echoes: 0`) has no supply to spend and never restarts either.
     const room = sim.rules.echoRooms[sim.echoRoom]
-    const limited = room !== undefined && room.echoes !== null
+    const limited = room !== undefined && room.echoes !== null && room.echoes > 0
     // Floating in water counts like standing: he cannot jump out of a basin and never becomes grounded.
     // The water probe reaches 2 px below his feet, because he bobs a fraction above the surface.
     const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }

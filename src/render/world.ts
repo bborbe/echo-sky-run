@@ -352,6 +352,8 @@ export interface WorldState {
   readonly keepY?: number
   /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
   readonly keepRight?: number
+  /** A row's top in level px that the view eases up to so it is in the picture (`Camera.update`, `looks[].showRow`). */
+  readonly keepTop?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
