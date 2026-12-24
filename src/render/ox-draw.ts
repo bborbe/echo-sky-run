@@ -708,12 +708,22 @@ export function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: numbe
   ctx.globalAlpha = 1
 }
 
-/** Him, from his coat to his hat, in this pose. The lever and the arms on it come later (`drawOxArms`). */
-export function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+/** His coat and the horns on his head, in this pose; the head and hat follow (`drawOxHead`). */
+export function drawOxCoat(ctx: CanvasRenderingContext2D, pose: OxPose): void {
   lay(ctx, part(PART.body, oxBody), pose.bx, pose.by)
   for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + pose.hx + 32) * 64 + pose.hy + 16, () => oxHorn(side, pose.hx, pose.hy)), 0, 0)
+}
+
+/** His head and hat, in this pose. */
+export function drawOxHead(ctx: CanvasRenderingContext2D, pose: OxPose): void {
   lay(ctx, part(PART.head + MOOD_AT[pose.mood], () => oxHead(pose.mood)), pose.hx, pose.hy)
   lay(ctx, part(PART.hat, oxHat), pose.hx, pose.hy - pose.hat)
+}
+
+/** Him, from his coat to his hat, in this pose. The lever and the arms on it come later (`drawOxArms`). */
+export function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+  drawOxCoat(ctx, pose)
+  drawOxHead(ctx, pose)
 }
 
 /** His pupils, looking at (x, y). */
@@ -778,13 +788,16 @@ export function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: O
 
 // --- The aimed fist slam's arm: his own arm lifts the fist, and the fist lands ---------------------
 
-/** The raised fist's centre above the place, the frames it takes to rise there, and its centre on the floor. */
-const RAISED_Y = 56
+/**
+ * The raised fist's centre above the place, the frames it takes to rise there, and its centre on the floor.
+ * The wind-up arm is drawn behind his head and hat, so the fist clears the hat's top (y 39) at the place.
+ */
+const RAISED_Y = 26
 const RISE_F = 8
 const BLOW_Y = OX_FLOOR_Y - 9
-/** The heads-up fist: raised this far above and this far in from his shoulder. */
-const HEADS_UP_UP = 16
-const HEADS_UP_IN = 12
+/** The heads-up fist: lifted this far above and this far out from his shoulder, clear of his face. */
+const HEADS_UP_UP = 34
+const HEADS_UP_OUT = 10
 /** Reduced motion: the fist drops only this far on the blow; the full band is still shown. */
 const REDUCED_DROP = 10
 
@@ -847,7 +860,7 @@ export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): O
     const grip = leverGrip(side, view.lever)
     const sx = OX_SHOULDERS[side][0]
     const sy = OX_SHOULDERS[side][1]
-    const rx = sx + (side === 0 ? HEADS_UP_IN : -HEADS_UP_IN)
+    const rx = sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT)
     const ry = sy - HEADS_UP_UP
     const pos = reducedMotion ? 1 : t
     HAND.side = side
@@ -878,7 +891,7 @@ export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): O
   let y0: number
   if (view.round === 1 && side === (pipX <= OX_MIDDLE_X ? 0 : 1)) {
     // Round 1: the arm lifts from the heads-up's closing fist at his shoulder.
-    x0 = sx + (side === 0 ? HEADS_UP_IN : -HEADS_UP_IN)
+    x0 = sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT)
     y0 = sy - HEADS_UP_UP
   } else {
     const grip = leverGrip(side, view.lever)
@@ -890,13 +903,21 @@ export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): O
   return HAND
 }
 
-/** The slam arm with the lever and the hand still on it: the near arm lets go, the far arm keeps the lever. */
-export function drawOxSlamArms(ctx: CanvasRenderingContext2D, view: OxView, pose: OxPose, pipX: number, reducedMotion = false): void {
+/**
+ * The slam arm alone, drawn behind his head and hat (and in front of his coat and horns) so his face stays
+ * fully visible at every place: the wind-up's raised fist stands above the hat, his heads-up fist at his shoulder.
+ */
+export function drawOxSlamArm(ctx: CanvasRenderingContext2D, view: OxView, pose: OxPose, pipX: number, reducedMotion = false): void {
+  const hand = oxSlamHand(view, pipX, reducedMotion)
+  lay(ctx, slamArmAt(hand.side, pose.bx, pose.by, hand.hx, hand.hy, pose.bare, Math.round(hand.clench * 4)), 0, 0)
+}
+
+/** The lever and the hand still on it while the other arm does the work: the far arm keeps the lever. */
+export function drawOxLeverArm(ctx: CanvasRenderingContext2D, view: OxView, pose: OxPose, pipX: number, reducedMotion = false): void {
   const hand = oxSlamHand(view, pipX, reducedMotion)
   const step = Math.round(view.lever * LEVER_STEPS)
   const far: 0 | 1 = hand.side === 0 ? 1 : 0
   lay(ctx, leverArmAt(step, far, pose.bx, pose.by, pose.grip, pose.bare), 0, 0)
-  lay(ctx, slamArmAt(hand.side, pose.bx, pose.by, hand.hx, hand.hy, pose.bare, Math.round(hand.clench * 4)), 0, 0)
 }
 
 /**
@@ -1030,7 +1051,15 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
     return
   }
   const pose = oxPose(view, reducedMotion)
-  drawOxBody(ctx, pose)
+  const attack = view.headsUp || view.slam !== 'none'
+  drawOxCoat(ctx, pose)
+  // The floor band lies over his coat, under the arms: the fist lands on the shock, and the shadow under the raised arm.
+  drawOxSlamBand(ctx, view)
+  // The lever and the far arm stay as they are; the slam arm passes in front of his coat, horns and the lever,
+  // but behind his head and hat, so his face stays visible.
+  if (attack) drawOxLeverArm(ctx, view, pose, pipX, reducedMotion)
+  if (attack) drawOxSlamArm(ctx, view, pose, pipX, reducedMotion)
+  drawOxHead(ctx, pose)
   // In round 3 his eyes follow the Echo from the cast on (`view.following`), in the other rounds Pip.
   drawPupils(ctx, pose, view.following ? view.echoX : pipX, view.following ? view.echoY : pipY)
   // He spits into his hands.
@@ -1041,10 +1070,7 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   // The snort with which he takes hold for round 3 is the same steam as the haul's.
   if (view.pausing && view.roundsWon === 2 && view.pause >= GRAB_F) drawSteam(ctx, view.pause - GRAB_F, pose.hx, pose.hy, reducedMotion)
   if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion)
-  // The floor band lies under his arm: the fist lands on the shock, and the shadow under the raised arm.
-  drawOxSlamBand(ctx, view)
-  if (view.headsUp || view.slam !== 'none') drawOxSlamArms(ctx, view, pose, pipX, reducedMotion)
-  else drawOxArms(ctx, view.lever, pose)
+  if (!attack) drawOxArms(ctx, view.lever, pose)
 
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)

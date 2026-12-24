@@ -363,7 +363,7 @@ export function oxArms(at: number, bx: number, by: number, grip: number, bare: b
  * on the floor) and the heads-up's closing fist raised at his shoulder. `side` 0 left, 1 right.
  */
 export function oxSlamArm(side: number, bx: number, by: number, hx: number, hy: number, bare: boolean, clench: number): OxSheet {
-  const s = new OxSheet(40, 32, 304, OX_FLOOR_Y - 32, K.line)
+  const s = new OxSheet(40, 8, 304, OX_FLOOR_Y - 8, K.line)
   arm(s, side, bx, by, hx, hy, 11, bare, clench)
   return s
 }

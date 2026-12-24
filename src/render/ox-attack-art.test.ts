@@ -261,6 +261,53 @@ describe('the floor band covers exactly the area that hurts', () => {
     expect(bounds(pic, IMPACT_INKS).n).toBe(0)
   })
 
+  it('the wind-up leaves his face (eyes and snout) fully visible at every place, the fist above the hat at the place', () => {
+    // His face's own inks: the eye whites and the snout. The wind-up arm passes behind his head, never over it.
+    const FACE_INKS: readonly string[] = [OX_INK.eye, OX_INK.eyeShade, OX_INK.snout, OX_INK.snoutLit, OX_INK.snoutDark, OX_INK.nostril]
+    const FACE = { x0: 160, x1: 224, y0: 66, y1: 150 } as const
+    const places = [64, 96, 128, 160, 176, 192, 208, 224, 256, 320] as const
+    let sawEye = false
+    let sawSnout = false
+    for (const round of [1, 2, 3] as const) {
+      for (const place of places) {
+        for (const f of place === 192 ? [0, OX_SLAM_WINDUP_F - 1] : [0]) {
+          const s = windupAt(round, place, f)
+          const calm = createOxState()
+          calm.round = round
+          calm.frames = s.frames
+          calm.pipMid = s.pipMid
+          const a = fullView(s)
+          const b = fullView(calm)
+          // His own fist is drawn above the band, and at the end of the rise it stands over the place above the hat.
+          const h = hand(s)
+          expect(h.hy, `round ${round} place ${place} f ${f} fist above the band`).toBeLessThan(OX_SLAM_TOP_Y)
+          expect(ARM_INKS, `round ${round} place ${place} f ${f} fist drawn at ${h.hx},${h.hy}`).toContain(a.at(h.hx, h.hy))
+          // Every eye-white and snout pixel of his face is exactly what it is with no attack: nothing covers it.
+          for (let y = FACE.y0; y <= FACE.y1; y++) {
+            for (let x = FACE.x0; x <= FACE.x1; x++) {
+              const was = b.at(x, y)
+              if (was === undefined || !FACE_INKS.includes(was)) continue
+              if (was === OX_INK.eye) sawEye = true
+              if (was === OX_INK.snout || was === OX_INK.snoutLit || was === OX_INK.snoutDark) sawSnout = true
+              expect(a.at(x, y), `round ${round} place ${place} f ${f} face ${x},${y}`).toBe(was)
+            }
+          }
+        }
+      }
+    }
+    // The face was really there to cover: the eye whites and the snout are in the box.
+    expect(sawEye).toBe(true)
+    expect(sawSnout).toBe(true)
+    // At the end of every rise the fist stands over the place, high above the band.
+    for (const round of [1, 2, 3] as const) {
+      for (const place of places) {
+        const h = hand(windupAt(round, place, OX_SLAM_WINDUP_F - 1))
+        expect(Math.abs(h.hx - place), `round ${round} place ${place} fist at the place`).toBeLessThanOrEqual(1)
+        expect(h.hy, `round ${round} place ${place} fist above the band`).toBeLessThan(OX_SLAM_TOP_Y - 100)
+      }
+    }
+  })
+
   it('reduced motion keeps the whole shadow band and the whole blow shape; only the arm travels less', () => {
     const w0 = windupAt(1, 160, 0)
     const w1 = windupAt(1, 160, OX_SLAM_WINDUP_F - 1)
