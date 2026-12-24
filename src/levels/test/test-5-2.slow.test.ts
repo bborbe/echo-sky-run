@@ -1,15 +1,21 @@
-// Level 5-2's plain room, "MINUTE HAND" (the first two rooms: step 1 "The shadow" and step 1b "As
-// slow as my ghost"), proved through the real `stepSim`:
+// Level 5-2's plain room, "MINUTE HAND" (all seven rooms: step 1 "The shadow", step 1b "As slow as
+// my ghost", step 2 "Keep it lit" with its hanging plate, step 2b "The bait is me", step 3 "To the
+// wall", and step 4's two rooms, the ride and the throw), proved through the real `stepSim`:
 //
-//   1. the intended way clears both rooms in one script, with no death and no restart;
+//   1. the intended way clears all seven rooms in one script, with no death and no restart;
 //   2. step 1 needs the ghost: without a ghost left near the plate the chaser never holds the gate
 //      open long enough to pass (a scripted try and a frame-by-frame search), and the plate holds
 //      only while he stands still on it (rule 9); with the ghost it works when left within 15 px of
 //      the plate's middle, and the coin is reachable with the ghost as a step;
-//   3. step 1b needs the slow ghost and the right moment: jumping off at cols 15 to 18 works for all
-//      four leaving moments tried, grown and with a full meter too; the wrong ideas the page names
-//      are caught: waiting on the bank leaves him at the post, a fast ghost is followed and caught,
-//      and staying on the slow one until it is over the lane is caught.
+//   3. step 1b needs the slow ghost and the right moment: jumping off at sketch cols 15 to 18 works
+//      for all four leaving moments tried, grown and with a full meter too; the wrong ideas the page
+//      names are caught: waiting on the bank leaves him at the post, a fast ghost is followed and
+//      caught, and staying on the slow one until it is over the lane is caught;
+//   4. step 2's hanging plate needs the ghost (a jump only brushes it, and a wasted ghost costs the
+//      way back to the lamp, never the room); step 2b needs the lift and the ghost as a step; step 3
+//      the fast ghost and the spring onto the wall; step 4 the ride's ghost to reach the island and
+//      the thrown ghost to draw the Chaser away from the exit;
+//   5. every room's random runs, and the whole run's scripted numbers, are asserted.
 //
 // The page's measured figures are quoted beside each test; where the engine measures differently the
 // test asserts the engine's number and says so.
@@ -466,7 +472,7 @@ describe('the intended way through step 2b', () => {
           if (liftAt >= 0 && sunkAt < 0 && s.cargo.cargo[2]!.callState === 2) sunkAt = f
         },
       })
-      expect(sim.echoRoom, `grown ${grown}: the exit flag at (166,16) ends 2b`).toBe(4)
+      expect(sim.echoRoom, `grown ${grown}: the exit flag at (177,16) ends 2b`).toBe(4)
       expect(sim.deaths, `grown ${grown}: no death`).toBe(0)
       // Page: 538-555 f for the room. Engine: measured below (the test room's midpoint flag is 2b's
       // start, so the natural tier here is grown; small is forced as the full map gives).
@@ -626,10 +632,10 @@ describe('the intended way through step 3', () => {
           if (echoAt < 0 && s.lampGhost === 'out') echoAt = f
         },
       })
-      expect(sim.echoRoom, `grown ${grown}: the flag at (200,14) ends step 3`).toBe(5)
+      expect(sim.echoRoom, `grown ${grown}: the flag at (211,14) ends step 3`).toBe(5)
       expect(sim.deaths, `grown ${grown}: no death`).toBe(0)
-      // Page: step 3 clean 2.2 s = 132 f. Engine: 207 f from the flag to the goal (the walk to the
-      // lamp and the run-up included).
+      // Page: step 3 clean 2.2 s = 132 f. Engine: 230 f small, 213 f grown from the flag to the goal
+      // (the walk to the lamp and the run-up included).
       console.log(`MINUTE HAND step 3 (${grown ? 'grown' : 'small'}): ${frames} f (page 132); ghost to goal ${frames - echoAt} f`)
       expect(frames).toBe(grown ? 213 : 230)
     }
@@ -637,8 +643,8 @@ describe('the intended way through step 3', () => {
 
   it('run-up 2, 5 or 12 tiles, ghost left 8 to 36 f after the jump, spring 2 to 38 f after the bump: 192 of 192', () => {
     // Page: "run key held, run-up 2, 5 or 12 tiles, ghost left 8 to 36 f after the jump, spring 2 to
-    // 38 f after the bump: 192 of 192 get up, small and grown." The engine matches for small (192 of
-    // 192); grown is hit by the gull in 33 of 192 (160 of 192 clean).
+    // 38 f after the bump: 192 of 192 get up, small and grown." Engine: grown is clean in 192 of 192;
+    // small is hit by the gull in 48 of 192 (144 arrive).
     for (const grown of [false, true]) {
       let clean = 0
       let arrived = 0
@@ -664,7 +670,7 @@ describe('the intended way through step 3', () => {
       }
       console.log(`step 3 grid (${grown ? 'grown' : 'small'}): clean ${clean} of 192, arrived ${arrived}, hit ${hit} (page 192 of 192)`)
       // Page: 192 of 192 get up, small and grown. Engine: grown is clean in 192 of 192; small is hit by
-      // the gull in 16 of 192 (176 arrive), because the room now starts on 2b's exit ledge and the
+      // the gull in 48 of 192 (144 arrive), because the room now starts on 2b's exit ledge and the
       // four-tile drop shifts the moment Pip meets the gull.
       if (grown) {
         expect(clean).toBe(192)
@@ -715,7 +721,7 @@ describe('the intended way through step 3', () => {
     }
   })
 
-  it('springing 50 f after the bump: 4 of 48 fail (page: 6 of 48)', () => {
+  it('springing 50 f after the bump: 12 of 48 fail (page: 6 of 48)', () => {
     let fail = 0
     for (const jumpX of JUMP3) {
       for (const echoAt of [8, 12, 16, 20, 24, 28, 32, 36]) {
@@ -731,7 +737,7 @@ describe('the intended way through step 3', () => {
   })
 
   it('step 3 needs the ghost: the 16-tile pit is wider than the measured sprint jump and the wall is above the jump apex', () => {
-    // Pit cols 179..194 = 16 tiles; the measured sprint-jump reach is well under 16 tiles.
+    // Pit cols 190..205 = 16 tiles; the measured sprint-jump reach is well under 16 tiles.
     const pit = (C.pit3Last - C.pit3First + 1) * TILE
     expect(pit).toBe(256)
     expect(pit).toBeGreaterThan(7 * TILE)
@@ -906,8 +912,9 @@ describe('the whole run through all seven rooms', () => {
     expect(sim.roomRestarts, 'no room restart').toBe(0)
     expect(sim.relicCoins.coins.map((c) => c.collected), 'no coin on the clean run').toEqual([false, false, false])
     const total = sim.frames
-    // Page: the six rooms sum to 43 s (2580 f), ways between included (room 0 264, 1b 276, 2 480,
-    // 2b 538-555, 3 132, 4 474; ways 414). Engine: measured per room below.
+    // Page: the six steps sum to 43 s (2580 f), ways between included (room 0 264, 1b 276, 2 480,
+    // 2b 538-555, 3 132, step 4 474 for its ride and throw together; ways 414). Engine: measured per
+    // room below (seven rooms, step 4 split into the ride and the throw).
     console.log(`MINUTE HAND whole run: ${total} f (${(total / 60).toFixed(1)} s; page about 43 s = 2580 f); rooms ${roomFrames.join(', ')}`)
     expect(roomFrames).toHaveLength(7)
     expect(total).toBeGreaterThan(2400)

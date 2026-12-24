@@ -1,5 +1,6 @@
 // Test room "MINUTE HAND" — level 5-2's plain room, its six steps joined as the 5-2 page says
-// (§ 3); step 4 is two rooms. Loaded from `?level=test-5-2`. Plain look, no scenery.
+// (§ 3); step 4 is two rooms (the ride and the throw), so seven rooms in one map. Loaded from
+// `?level=test-5-2`. Plain look, no scenery.
 //
 //   0 THE SHADOW          cols 0..31   spawn, Relic Coin 8 rows up, ghost lamp at col 5, a grating
 //                                      (cols 8..25) over a 3-row trench with the plate (col 14) and
@@ -22,33 +23,35 @@
 //                                      a niche (cols 124..129, ceiling row 15) with the hanging plate
 //                                      (cols 126..129, row 17) that only a ghost can hold, a corridor two
 //                                      rows high, the gate D at col 133. Won: behind the gate.
-//   From here on the columns are those of the page's joined map. The chamber moves everything after it 11
-//   columns to the right: add G.
-//   2b THE BAIT IS ME     cols 128..168 2b's sketch inserted after step 2: col k is map col 127 + k, its
-//                                      rows shift +3. Deck cols 127..150 (top row 17) with the hole at
-//                                      cols 132..133, the stair of four tiles up to it (cols 124..127),
-//                                      wall col 150 up to row 0, the Chaser's lane cols 131..156 (floor
-//                                      row 23) with the lift at cols 143..144 (a chaser-called pallet over
-//                                      the open shaft rows 24..28; the deck over cols 141..147 is one row
-//                                      thin), lamp at col 151, exit ledge cols
-//                                      157..168 (top row 17). Flags C at (128,16) and (166,16). Won:
-//                                      cols 157..168, rows 3..16.
-//   3 TO THE WALL         cols 166..203 step 3's sketch: its columns shift +91 and its rows +3. Dock
-//                                      cols 166..178 (floor row 21), lamp at col 171, sign at col 164,
-//                                      deadly 16-tile pit cols 179..194, the Hook-Gull at (193,11), the
-//                                      far wall cols 195..203 with its top row 15 (6 tiles up), open
-//                                      above. Flag C at col 200 on the wall top. Won: cols 195..199.
-//   4 MINUTE HAND         cols 198..267 step 4's sketch, two rooms over one floor with one Chaser and one
-//                                      lamp each: the ride to the island, then the throw from it. The
-//                                      shoulder cols 198..217 (top row 15) with its sign at 198 and lamp
-//                                      at 203, deadly 14-tile pit cols 218..231, the post col 232 (top
-//                                      row 16), the Chaser's lane cols 233..247 (floor row 20) with the
-//                                      Relic Coin at 236 and the Chaser at 242, the island cols 241..247
-//                                      (rows 15..16) with the second lamp at 244 and its flag f at 246
+//   From here on the columns are the joined map's own: the page's columns plus G, the 11 columns the
+//   gate chamber behind step 2's tunnel adds. The sketches' columns below are map columns.
+//   2b THE BAIT IS ME     cols 139..179 2b's sketch inserted after step 2: sketch col k is map col 127 + k
+//                                      before G, so col G + 127 + k here, its rows shift +3. Deck cols
+//                                      138..161 (top row 17) with the hole at cols 143..144, the stair
+//                                      of four tiles up to it (cols 135..138), wall col 161 up to row
+//                                      0, the Chaser's lane cols 142..167 (floor row 23) with the lift
+//                                      at cols 154..155 (a chaser-called pallet over the open shaft rows
+//                                      24..28; the deck over cols 152..158 is one row thin), lamp at
+//                                      col 162, exit ledge cols 168..179 (top row 17). Flags C at
+//                                      (139,16) and (177,16). Won: cols 168..179, rows 3..16.
+//   3 TO THE WALL         cols 177..214 step 3's sketch: its columns shift +91 and its rows +3, plus
+//                                      G. Dock cols 177..189 (floor row 21), lamp at col 182, sign at
+//                                      col 175, deadly 16-tile pit cols 190..205, the Hook-Gull at
+//                                      (204,11), the far wall cols 206..214 with its top row 15 (6 tiles
+//                                      up), open above. Flag C at col 211 on the wall top. Won: cols
+//                                      206..210.
+//   4 MINUTE HAND         cols 209..278 step 4's sketch: its columns shift +91 and its rows +3, plus G.
+//                                      Two rooms over one floor with one Chaser and one lamp each: the
+//                                      ride to the island, then the throw from it. The shoulder cols
+//                                      209..228 (top row 15) with its sign at 209 and lamp at 214,
+//                                      deadly 14-tile pit cols 229..242, the post col 243 (top row 16),
+//                                      the Chaser's lane cols 244..258 (floor row 20) with the Relic
+//                                      Coin at 247 and the Chaser at 253, the island cols 252..258
+//                                      (rows 15..16) with the second lamp at 255 and its flag f at 257
 //                                      (claimed from the island only, not from the lane under it), the
-//                                      wall col 248..267
-//                                      up to row 0, the exit step col 248 (floor row 19). Goal F at col
-//                                      261. Won: the island's top; then cols 248..267.
+//                                      wall cols 259..278 up to row 0, the exit step col 259 (floor
+//                                      row 19). Goal F at col 272. Won: the island's top; then cols
+//                                      259..278.
 //
 // Map: 279 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of

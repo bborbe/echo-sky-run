@@ -55,13 +55,14 @@ export interface EchoRoomRule {
    */
   readonly lamp?: EchoLamp
   /**
-   * The room's ghost lamps when it has more than one (5-2 step 4: two lamps, one ghost each). A room
-   * declares either `lamp` or `lamps`, never both; its `echoes` equals the number of lamps.
+   * The room's ghost lamps when it has more than one (one ghost each; no level declares more than one
+   * lamp today). A room declares either `lamp` or `lamps`, never both; its `echoes` equals the number
+   * of lamps.
    */
   readonly lamps?: readonly EchoLamp[]
   /**
    * The Royal Chaser of the room before lives in this room too (5-2 step 4: the ride, then the throw, over one
-   * floor): he is awake in both, and the flag between them neither puts him back nor turns him round. While
+   * floor; each its own room with its own lamp): he is awake in both, and the flag between them neither puts him back nor turns him round. While
    * Pip is still in the room before, this room's lamp burns, so he hunts Pip there and looks at a ghost only here.
    */
   readonly keepsChaser?: boolean

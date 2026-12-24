@@ -1,9 +1,10 @@
-// Test room "MINUTE HAND" (level 5-2's plain room, all six rooms: step 1, step 1b, step 2, step 2b,
-// step 3 and step 4): its shape, its six rooms, their signs, lamps and won places, its switches and
-// gate, the Royal Chasers' start, floors and rooms, step 2's containers, tunnel and beetle, step 2b's
-// lift and the Chaser it carries, step 3's pit, gull and far wall, and step 4's shoulder, pit, post,
-// lane, island, two lamps and exit. The scripted clear and the step proofs live in
-// `test-5-2.slow.test.ts`.
+// Test room "MINUTE HAND" (level 5-2's plain room, all seven rooms: step 1, step 1b, step 2, step 2b,
+// step 3 and step 4's two rooms, the ride and the throw): its shape, its seven rooms, their signs,
+// lamps and won places, its switches and gate, the Royal Chasers' start, floors and rooms, step 2's
+// containers, tunnel, beetle and hanging plate, step 2b's lift and the Chaser it carries, step 3's
+// pit, gull and far wall, and step 4's shoulder, pit, post, lane, island, its two lamps (one per room)
+// and exit. Columns are the map's own (page columns plus G). The scripted clear and the step proofs
+// live in `test-5-2.slow.test.ts`.
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../../physics/constants.ts'
@@ -109,12 +110,12 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     // Step 2's old sign (29,17) would sit before 1b's flag; the rule is two tiles before the flag that
     // begins the room: the 1b flag at (82,20), so the sign stands at (80,20).
     expect(LEVEL_META.echoRooms[2]!.sign).toEqual({ col: 80, row: 20 })
-    // 2b's sign is its sketch (2,13) = (129,16), on the deck. Step 3's old sign (74,17) sat before
-    // 2b's start flag once 2b was inserted, so it moves to two tiles before 2b's exit flag (166,16):
-    // (164,16), on the exit ledge.
+    // 2b's sign is its sketch (2,13) = (129,16), on the deck, plus G: (140,16). Step 3's old sign
+    // (74,17) sat before 2b's start flag once 2b was inserted, so it moves to two tiles before 2b's
+    // exit flag (177,16): (175,16), on the exit ledge.
     expect(LEVEL_META.echoRooms[3]!.sign).toEqual({ col: G + 129, row: 16 })
     expect(LEVEL_META.echoRooms[4]!.sign).toEqual({ col: G + 164, row: 16 })
-    // Step 4's old sign (107,11) shifts +91 and +3 rows: (198,14), two tiles before the flag at (200,14).
+    // Step 4's old sign (107,11) shifts +91 and +3 rows, plus G: (209,14), two tiles before the flag at (211,14).
     expect(LEVEL_META.echoRooms[5]!.sign).toEqual({ col: G + 198, row: 14 })
     for (const s of [C.sign0, C.sign1, C.sign2, C.sign2b, C.sign3, C.sign4]) expect(tileAt(map, s.col, s.row)).toBe('.')
     // The page's lamp feet (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of the
@@ -122,11 +123,12 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(LEVEL_META.echoRooms[0]!.lamp).toEqual({ col: 5, row: 18 })
     expect(LEVEL_META.echoRooms[1]!.lamp).toEqual({ col: 35, row: 18 })
     expect(LEVEL_META.echoRooms[2]!.lamp).toEqual({ col: 86, row: 21 })
-    // 2b's lamp is its sketch (24,19) = (151,23), in the lane between the shaft and the ledge. Step 3's
-    // old lamp (80,17) shifts +91 and +3 rows: (171,21).
+    // 2b's lamp is its sketch (24,19) = (151,23), in the lane between the shaft and the ledge, plus G:
+    // (162,23). Step 3's old lamp (80,17) shifts +91 and +3 rows, plus G: (182,21).
     expect(LEVEL_META.echoRooms[3]!.lamp).toEqual({ col: G + 151, row: 23 })
     expect(LEVEL_META.echoRooms[4]!.lamp).toEqual({ col: G + 171, row: 21 })
-    // Step 4's two lamps, one per room: old (112,11) and (153,11) shift +91 and +3 rows: floor rows 15.
+    // Step 4's two lamps, one per room: old (112,11) and (153,11) shift +91 and +3 rows, plus G:
+    // (214,15) on the shoulder and (255,15) on the island.
     expect(LEVEL_META.echoRooms[5]!.lamp).toEqual({ col: G + 203, row: 15 })
     expect(LEVEL_META.echoRooms[6]!.lamp).toEqual({ col: G + 244, row: 15 })
     for (const lamp of [C.lamp0, C.lamp1, C.lamp2, C.lamp2b, C.lamp3, C.lamp4a, C.lamp4b]) {
@@ -134,8 +136,8 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       expect(tileAt(map, lamp.col, lamp.row - 1)).toBe('.')
       expect(tileAt(map, lamp.col, lamp.row - 2)).toBe('.')
     }
-    // The checkpoints: col 31 ends room 0, (82,20) ends 1b, (128,16) ends step 2, (166,16) ends 2b,
-    // (200,14) ends step 3; the goal F ends step 4.
+    // The checkpoints: col 31 ends room 0, (82,20) ends 1b, (139,16) ends step 2, (177,16) ends 2b,
+    // (211,14) ends step 3, (257,14) ends the ride; the goal F ends the throw.
     expect(findCheckpoints(map).map((c) => [c.x / TILE, c.y / TILE])).toEqual([
       [C.checkpoint0.col, C.checkpoint0.row],
       [C.checkpoint1b.col, C.checkpoint1b.row],
@@ -201,7 +203,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       chaserFloorRight: (C.laneLast + 1) * TILE,
       chaserRoom: 1,
     })
-    // 2b's Chaser: his floor is the lane cols 131..156, the lift at its home counted as floor.
+    // 2b's Chaser: his floor is the lane cols 142..167, the lift at its home counted as floor.
     expect(chasers[2]).toMatchObject({
       x: C.chaser2b.col * TILE,
       y: C.chaser2b.row * TILE + TILE - 36,
@@ -209,7 +211,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       chaserFloorRight: (C.lane2bLast + 1) * TILE,
       chaserRoom: 3,
     })
-    // Step 4's Chaser: the lane cols 233..247, up to the one-tile step of the exit at col 248.
+    // Step 4's Chaser: the lane cols 244..258, up to the one-tile step of the exit at col 259.
     expect(chasers[3]).toMatchObject({
       x: C.chaser4.col * TILE,
       y: C.chaser4.row * TILE + TILE - 36,
@@ -302,12 +304,12 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
   })
 
   it('joins step 3 as § 3 says: dock row 21, 16-tile deadly pit with the gull over it, far wall top row 15', () => {
-    // Dock cols 128..139, floor row 21.
+    // Dock cols 180..189, floor row 21.
     for (let col = C.exitLedgeLast + 1; col < C.pit3First; col++) {
       expect(tileAt(map, col, 21), `${col}`).toBe('#')
       expect(tileAt(map, col, 20), `${col},20`).toBe('.')
     }
-    // Pit cols 140..155 (16 tiles), empty below the gull at (154,11).
+    // Pit cols 190..205 (16 tiles), empty below the gull at (204,11).
     for (let col: number = C.pit3First; col <= C.pit3Last; col++) {
       for (let row = 0; row < 31; row++) {
         const ch = tileAt(map, col, row)
@@ -316,7 +318,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     }
     expect(C.pit3Last - C.pit3First + 1).toBe(16)
     expect(tileAt(map, C.gull3.col, C.gull3.row)).toBe('k')
-    // Far wall cols 156..164: top row 15 (6 tiles up from the dock), solid below to the bottom, open above.
+    // Far wall cols 206..214: top row 15 (6 tiles up from the dock), solid below to the bottom, open above.
     for (let col: number = C.wall3First; col <= C.wall3Last; col++) {
       expect(tileAt(map, col, C.wall3Top), `${col}`).toBe('#')
       for (let row = C.wall3Top; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
@@ -331,7 +333,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
   })
 
   it('joins step 2b as § 3 says: deck row 17 with its hole, stair, wall, lane row 23 with the lift, exit ledge row 17', () => {
-    // Deck cols 127..150, top row 17, with the hole at cols 132..133 through rows 17..18.
+    // Deck cols 138..161, top row 17, with the hole at cols 143..144 through rows 17..18.
     for (let col: number = C.deckFirst; col <= C.deckLast; col++) {
       for (let row = 17; row <= 18; row++) {
         const inHole = col >= C.holeFirst && col <= C.holeLast
@@ -343,10 +345,10 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     for (let col: number = C.holeFirst; col <= C.holeLast; col++) {
       for (let row = 19; row <= 22; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('.')
     }
-    // The wall at col 150 reaches row 0; the lane passes under it (rows 19..22 free).
+    // The wall at col 161 reaches row 0; the lane passes under it (rows 19..22 free).
     for (let row = 0; row <= 18; row++) expect(tileAt(map, C.wall2b, row), `${C.wall2b},${row}`).toBe('#')
     for (let row = 19; row <= 22; row++) expect(tileAt(map, C.wall2b, row), `${C.wall2b},${row}`).toBe('.')
-    // Lane cols 131..156, floor row 23, with the open shaft cols 143..144 (rows 24..28 open, row 29 solid).
+    // Lane cols 142..167, floor row 23, with the open shaft cols 154..155 (rows 24..28 open, row 29 solid).
     for (let col: number = C.lane2bFirst; col <= C.lane2bLast; col++) {
       for (let row = 19; row <= 22; row++) {
         const ch = tileAt(map, col, row)
@@ -359,7 +361,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 24; row <= 28; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('.')
       expect(tileAt(map, col, 29)).toBe('#')
     }
-    // The lift: a chaser-called pallet 2 wide at cols 143..144, row 23, sinking 6 tiles at 4 px/f.
+    // The lift: a chaser-called pallet 2 wide at cols 154..155, row 23, sinking 6 tiles at 4 px/f.
     expect(CARGO).toHaveLength(3)
     expect(CARGO[2]).toMatchObject({
       look: 'pallet',
@@ -370,7 +372,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       path: { axis: 'y', tiles: 6, speed: 4, holdF: 0 },
       calls: { by: 'chaser', standF: 14 },
     })
-    // Exit ledge cols 157..168, top row 17, solid below; flags at (128,16) and (166,16); won cols 157..168 rows 3..16.
+    // Exit ledge cols 168..179, top row 17, solid below; flags at (139,16) and (177,16); won cols 168..179 rows 3..16.
     for (let col: number = C.exitLedgeFirst; col <= C.exitLedgeLast; col++) {
       for (let row = 17; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
       for (let row = 0; row <= 16; row++) {
@@ -384,7 +386,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
   })
 
   it('joins step 4 as § 3 says: shoulder, 14-tile pit, post, lane, island, wall, two lamps and the goal', () => {
-    // Shoulder cols 198..217, top row 15, solid to the bottom.
+    // Shoulder cols 209..228, top row 15, solid to the bottom.
     for (let col: number = C.shoulderFirst; col <= C.shoulderLast; col++) {
       for (let row = 15; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
       for (let row = 0; row < 15; row++) {
@@ -392,15 +394,15 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
         expect(ch === '.' || (col === C.checkpoint3.col && row === C.checkpoint3.row && ch === 'C'), `${col},${row} is ${ch}`).toBe(true)
       }
     }
-    // Pit cols 218..231 (14 tiles), empty all the way down.
+    // Pit cols 229..242 (14 tiles), empty all the way down.
     for (let col: number = C.pit4First; col <= C.pit4Last; col++) {
       for (let row = 0; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('.')
     }
     expect(C.pit4Last - C.pit4First + 1).toBe(14)
-    // Post col 232: solid rows 16..30.
+    // Post col 243: solid rows 16..30.
     for (let row = 16; row < 31; row++) expect(tileAt(map, C.post4, row), `${C.post4},${row}`).toBe('#')
     expect(tileAt(map, C.post4, 15)).toBe('.')
-    // Lane cols 233..247: free rows 17..19, floor row 20; the island cols 241..247 solid rows 15..16.
+    // Lane cols 244..258: free rows 17..19, floor row 20; the island cols 252..258 solid rows 15..16.
     for (let col: number = C.lane4First; col <= C.lane4Last; col++) {
       for (let row = 17; row <= 19; row++) {
         const ch = tileAt(map, col, row)
@@ -410,7 +412,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 20; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
       if (col >= C.islandFirst) for (let row = 15; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
-    // Wall cols 248..267 solid rows 0..16; rows 17..18 open (col 267 solid); row 19 solid (exit floor); rows 20..30 solid.
+    // Wall cols 259..278 solid rows 0..16; rows 17..18 open (col 278 solid); row 19 solid (exit floor); rows 20..30 solid.
     for (let col: number = C.wall4; col <= C.rightWall; col++) {
       for (let row = 0; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
       for (let row = 17; row <= 18; row++) {
@@ -421,7 +423,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 19; row < 31; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
     expect(tileAt(map, C.goal4.col, C.goal4.row)).toBe('F')
-    // The two lamps stand on the shoulder (col 203) and the island (col 244), floor row 15.
+    // The two lamps stand on the shoulder (col 214) and the island (col 255), floor row 15.
     for (const lamp of [C.lamp4a, C.lamp4b]) {
       expect(tileAt(map, lamp.col, lamp.row)).toBe('#')
       expect(tileAt(map, lamp.col, lamp.row - 1)).toBe('.')
