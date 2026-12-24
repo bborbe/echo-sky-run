@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- chore: new browser tab icon — Pip's own face from the Small idle head in `src/render/art/pip.ts` (ears, orange fur, brass goggles with light-blue lenses), at whole pixels on a 16×16 grid: `public/favicon.svg`, a 2× `public/favicon-32.png` fallback and a 180 px `public/apple-touch-icon.png` on the game's sky blue (`SKY.top`), with a 1 px cream rim so the ears stay readable on a dark tab and an outline under the chin, where the game has his body; `scripts/favicon.mjs` builds all three from the mask and palette
+
 - feat: level 4-4, Eye of the Storm, behind 4-3 in the level list: the accepted room `?level=test-4-4` as a shipped level with the same map, forces and clocks, its own medal times (author 2949, gold 3932, silver 4915, bronze 5898 frames), careful, fast and all-coins routes, golden replay and three Relic Coins, in the Tempest Works look with "Thunder Shift". While he rides the flood, lightning lights the whole works: scenery only, it hurts nobody and stays calm under reduced motion. The level opens on a save that finished or skipped 4-3, and no older level held the id 4-4. The arrow on 4-2's fan-pit board now turns in step with the fan (the board's showing is the fan's own 240-frame cycle, with no arrow while the fan is still); `medal-times.test.ts` lists 4-1 to 4-4; `spec/world-4-forces.md` says seven forces, as its table has.
 
 - fix: a shell Pip has just thrown or kicked cannot hurt him until it has once been clear of him sideways, whatever the height, so throwing it while running left, falling, or tapping the run key at full sprint no longer kills him 19 frames later; once it is clear sideways it hurts as before, also coming back off a wall
