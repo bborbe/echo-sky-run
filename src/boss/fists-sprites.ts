@@ -13,6 +13,8 @@ export interface MutableSprite {
   ax?: number
   ay?: number
   alpha?: number
+  /** True to draw it in the last pass, over Pip and the effects (the Keeper's red arrow). */
+  front?: boolean
 }
 
 /** Take the next sprite object from the pool and reset the fields a caller may not set. */
@@ -25,6 +27,7 @@ function take(pool: MutableSprite[], n: number): MutableSprite {
   s.ax = undefined
   s.ay = undefined
   s.alpha = undefined
+  s.front = undefined
   return s
 }
 

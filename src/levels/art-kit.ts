@@ -308,6 +308,8 @@ export interface PrismKit {
   readonly bareShore?: boolean
   /** What only the cathedral of 3-4 has: open lifts, the bats' window, the wall's board, the far church, the sun behind the door. */
   readonly cathedral?: CathedralArt
+  /** The Prism Keeper's own cave: dark, because he hoards the light, until he is beaten. Absent in every other room. */
+  readonly keeperCave?: boolean
   readonly decor?: readonly PrismDecor[]
 }
 

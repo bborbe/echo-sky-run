@@ -100,6 +100,8 @@ const MOVING = new Set([
   'ferry-hatch',
   'ferry-surrender',
   'fists-tail',
+  'keeper-armor',
+  'keeper-mole',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */
