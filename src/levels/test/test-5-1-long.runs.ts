@@ -359,7 +359,13 @@ function room3c(sim: SimState, hesitate = 0): void {
 // `fresh`: wait on the block for the turtle to come under it and drop onto it (a fresh stomp); when
 // the room is entered already running off the block (`fresh` false), stomp the turtle on the floor.
 // `waste`: leave the Echo at the lamp once, step clear and fetch it back, before the real Echo.
-function room3d(sim: SimState, hesitate = 0, fresh = true, waste = false): boolean {
+export function room3d(
+  sim: SimState,
+  hesitate = 0,
+  fresh = true,
+  waste = false,
+  stop?: (s: SimState) => boolean,
+): boolean {
   const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
   const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
   const switchX = C.switch3d.col * TILE + 4
@@ -378,7 +384,7 @@ function room3d(sim: SimState, hesitate = 0, fresh = true, waste = false): boole
     const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
     return Math.abs(stop - x) < 2 ? key(0, false, false, sprint) : key(stop < x ? 1 : -1, false, false, sprint)
   }
-  while (f < 2500 && sim.echoRoom === 5 && sim.deaths === 0) {
+  while (f < 2500 && sim.echoRoom === 5 && sim.deaths === 0 && !(stop?.(sim) ?? false)) {
     const p = sim.player
     let input = key(0)
     if (phase === 0) {

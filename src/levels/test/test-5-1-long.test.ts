@@ -10,13 +10,18 @@ import { findCheckpoints, tileAt } from '../../physics/tilemap.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from './test-5-1.level.ts'
 import {
   cleanRun,
+  key,
   map,
   playRoom,
+  room3d,
   selfShutProbe,
   shortJump3c,
+  startRoom,
+  STILL,
   wasteRun,
   type SelfShutRow,
 } from './test-5-1-long.runs.ts'
+import { stepSim } from '../../game/sim.ts'
 
 const cps = findCheckpoints(map)
 
@@ -182,6 +187,29 @@ describe('nobody shuts a gate on himself with the faster fetch on the intended w
     expect(early.lampTouchedWhileOut).toBe(false)
     // eslint-disable-next-line no-console
     console.log(`BORROWED TIME short jump (3c): echo frame 6 -> cleared ${short.cleared}, door opened ${short.doorOpened}; echo frame 12 -> cleared ${early.cleared}, door opened ${early.doorOpened}`)
+  })
+})
+
+describe('a death in a lamp room puts the room back as it began', () => {
+  it('3d: a stomped turtle and a beaten beetle stand again where the room began', () => {
+    const sim = startRoom(5, false)
+    const turtle0 = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
+    const beetle0 = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
+    const home = { turtle: { x: turtle0.x, y: turtle0.y }, beetle: { x: beetle0.x, y: beetle0.y } }
+    // Stomp the turtle, land, then walk left into the shell: it is kicked into the pen's wall, comes
+    // back and takes a life — a real death on the room's own floor.
+    room3d(sim, 0, true, false, (s) => s.enemies.enemies.some((e) => e.kind === 'steam-turtle' && e.mode !== 'walk'))
+    expect(sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')?.mode, 'the turtle was stomped into a shell').toBe('shell')
+    for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, STILL)
+    let guard = 0
+    while (sim.deaths === 0 && guard++ < 400) stepSim(sim, key(-1))
+    expect(sim.deaths, 'the returning shell killed Pip').toBe(1)
+    const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
+    const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 160 * TILE)!
+    expect(turtle, 'the turtle is back').toBeDefined()
+    expect([turtle.x, turtle.y, turtle.mode], 'the turtle walks where the room began').toEqual([home.turtle.x, home.turtle.y, 'walk'])
+    expect(sim.enemies.enemies.filter((e) => e.kind === 'steam-turtle' && e.mode !== 'walk'), 'no shell is left behind').toEqual([])
+    expect([beetle.x, beetle.y, beetle.dead], 'the royal beetle is back where the room began').toEqual([home.beetle.x, home.beetle.y, false])
   })
 })
 

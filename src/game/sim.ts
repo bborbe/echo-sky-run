@@ -966,6 +966,17 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   }
 }
 
+/**
+ * Put every enemy back as the level began it: a room with `echoRooms` starts over on a death, so its
+ * turtle, its shell and its beetles stand where they stood when the room began, whatever they did since.
+ */
+function resetRoomEnemies(sim: SimState): void {
+  const field = sim.enemies
+  field.enemies.length = 0
+  field.carried = null
+  for (const spawn of findEnemySpawns(sim.map)) field.enemies.push(createEnemy(spawn.kind, spawn.x, spawn.y))
+}
+
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   sim.power = 'small'
@@ -985,8 +996,17 @@ export function respawnPlayer(sim: SimState): void {
     sim.lampClear = true
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
+    // A room of its own is a puzzle that starts over with the death: its enemies stand again as they
+    // did when the room began — a stomped turtle is a turtle, its shell gone, and a beaten beetle is back.
+    resetRoomEnemies(sim)
   } else {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
+    // A shell in motion never stops by itself. Between two walls it would run through the place he comes back to
+    // again and again, and take a life each time.
+    for (const e of sim.enemies.enemies) if (e.mode === 'sliding') e.dead = true
+    // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
+    const p = sim.player
+    sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
   }
   sim.restartHold = 0
   for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
@@ -1000,12 +1020,6 @@ export function respawnPlayer(sim: SimState): void {
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
   if (sim.nimbus.nimbus !== null) sim.nimbus.nimbus.flee = 0
-  // A shell in motion never stops by itself. Between two walls it would run through the place he comes back to
-  // again and again, and take a life each time.
-  for (const e of sim.enemies.enemies) if (e.mode === 'sliding') e.dead = true
-  // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
-  const p = sim.player
-  sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
   // A boss keeps the round the fight reached: dying in round 2 returns its two hits still to land,
   // and the entrance is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
