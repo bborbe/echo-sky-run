@@ -42,21 +42,21 @@ function doorRun(doors: readonly DoorBox[], door: DoorBox): { readonly from: num
   return { from, to }
 }
 
-/** True when the run of doors lies in a floor: the ground beside it is solid at its top row and open to the air above. */
-function inFloor(map: TileMap, y: number, from: number, to: number): boolean {
-  const row = Math.round(y / TILE)
-  const floor = (col: number): boolean => col >= 0 && col < map.cols && isSolid(tileAt(map, col, row)) && (row === 0 || !isSolid(tileAt(map, col, row - 1)))
-  return floor(Math.round(from / TILE) - 1) || floor(Math.round(to / TILE) + 1)
+/** True when the air directly above the run of doors is open: a hatch lies in a floor, a wall above marks upright gates. */
+function openAbove(map: TileMap, y: number, from: number, to: number): boolean {
+  const row = Math.round(y / TILE) - 1
+  for (let col = Math.round(from / TILE); col <= Math.round(to / TILE); col++) if (isSolid(tileAt(map, col, row))) return false
+  return true
 }
 
 /**
  * How many doors make the hatch this one belongs to, or 0 when it is not its first. A door is a gate, or a run of them
- * side by side lying in a floor is one hatch; upright gates side by side stay gates.
+ * side by side with open air above is one hatch; upright gates under a wall stay gates.
  */
 export function hatchTiles(map: TileMap, doors: readonly DoorBox[], door: DoorBox): number {
   const { from, to } = doorRun(doors, door)
   const n = Math.round((to - from) / TILE) + 1
-  if (n === 1 || !inFloor(map, door.y, from, to)) return 1
+  if (n === 1 || !openAbove(map, door.y, from, to)) return 1
   return door.x === from ? n : 0
 }
 

@@ -63,22 +63,48 @@ describe('the machines of the Crown', () => {
     }
   })
 
-  it('counts gates side by side in a floor as one hatch, drawn from its first, and a lone gate as a gate', () => {
+  it('counts gates side by side with open air above as one hatch, drawn from its first, and a lone gate as a gate', () => {
     const door = (x: number, y = 0, open = false): { x: number; y: number; open: boolean } => ({ x, y, open })
-    const map = parseLevel(['#####.....', '..........', '..........', '..........'])
-    const doors = [door(16), door(32), door(48), door(96), door(64, 48)]
+    const map = parseLevel(['..........', '..........', '#...#.....', '#...#.....', '#DDD#.....', '##########'])
+    const doors = [door(16, 32), door(32, 32), door(48, 32), door(96, 32), door(64, 48)]
     expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0, 1, 1])
   })
 
-  it('leaves upright gates side by side as gates, also under a wall', () => {
-    const door = (x: number, y = 0): { x: number; y: number; open: boolean } => ({ x, y, open: false })
-    const open = parseLevel(['..........', '..........', '..........'])
-    const doors = [door(16), door(32)]
-    expect(doors.map((d) => hatchTiles(open, doors, d))).toEqual([1, 1])
-    // Solid beside the doors at their top row, but a wall above and no floor: still two gates.
-    const wall = parseLevel(['##########', '##########', '..........'])
-    const under = [door(32, 16), door(48, 16)]
-    expect(under.map((d) => hatchTiles(wall, under, d))).toEqual([1, 1])
+  it('draws a hatch that reaches from wall to wall as one hatch', () => {
+    const door = (x: number): { x: number; y: number; open: boolean } => ({ x, y: 16, open: false })
+    const map = parseLevel(['#...#', '#...#', '#...#', '#DDD#', '#####'])
+    const doors = [door(16), door(32), door(48)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('draws a hatch between two one-way boards as one hatch', () => {
+    const door = (x: number): { x: number; y: number; open: boolean } => ({ x, y: 16, open: false })
+    const map = parseLevel(['.....', '=...=', '=...=', '=DDD=', '#####'])
+    const doors = [door(16), door(32), door(48)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('draws the hatch of the longer 5-1 as one hatch, its gallery beside and the chamber open below', () => {
+    // The tiles of test-5-1 around the gallery hatch (cols 201..203, door row 14): the gallery floor to the left, the
+    // nook and chamber roof to the right, open air above the doors and open chamber below them.
+    const rows = Array.from({ length: 18 }, (_, r) => {
+      const row = Array.from({ length: 8 }, () => '.')
+      if (r <= 14) for (let c = 6; c < 8; c++) row[c] = '#'
+      if (r >= 12 && r <= 17) row[0] = '#'
+      if (r >= 12 && r <= 14) for (let c = 4; c < 6; c++) row[c] = '#'
+      if (r === 14) for (let c = 1; c <= 3; c++) row[c] = 'D'
+      return row.join('')
+    })
+    const map = parseLevel(rows)
+    const doors = [16, 32, 48].map((x) => ({ x, y: 192, open: false }))
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('leaves upright gates side by side as gates, also beside a three-tile step', () => {
+    const door = (x: number, y: number): { x: number; y: number; open: boolean } => ({ x, y, open: false })
+    const map = parseLevel(['......', '.##...', '...##.', '...##.', '.DD##.', '######'])
+    const doors = [door(16, 32), door(32, 32)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([1, 1])
   })
 
   it('takes a hatch’s open state door by door', () => {
@@ -104,21 +130,21 @@ describe('the machines of the Crown', () => {
     }
 
     it('draws a hatch in each door’s own state', () => {
-      const map = parseLevel(['#####.....', '..........', '..........', '..........'])
-      const doors = [{ x: 16, y: 0, open: true }, { x: 32, y: 0, open: false }]
+      const map = parseLevel(['.....', '#...#', '#...#', '#DDD#', '#####'])
+      const doors = [{ x: 16, y: 16, open: true }, { x: 32, y: 16, open: false }]
       const [one] = draw(map, doors, doors[0])
-      expect([one.x, one.y, one.img.width]).toEqual([16, 0, 32])
+      expect([one.x, one.y, one.img.width]).toEqual([16, 16, 32])
       // The open door's tile is free sky; the shut door's still has its leaf.
       expect(one.img.px.at(8, 8)).toBe(NOTHING)
       expect(one.img.px.at(24, 8)).not.toBe(NOTHING)
     })
 
     it('draws two upright gates side by side as two gates', () => {
-      const map = parseLevel(['..........', '..........', '..........'])
-      const doors = [{ x: 16, y: 0, open: false }, { x: 32, y: 0, open: false }]
+      const map = parseLevel(['......', '.##...', '......', '......', '.DD...'])
+      const doors = [{ x: 16, y: 32, open: false }, { x: 32, y: 32, open: false }]
       for (const door of doors) {
         const [one] = draw(map, doors, door)
-        expect([one.x, one.y, one.img.width]).toEqual([door.x, 0, GATE_W])
+        expect([one.x, one.y, one.img.width]).toEqual([door.x, 32, GATE_W])
       }
     })
   })
