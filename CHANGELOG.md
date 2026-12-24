@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the wall sign of an Echo a wall refused stays 75 frames (1.25 s) and fades over its last 15, so a player who pressed C beside a wall can read why no ghost came; it stays where the ghost would have stood after Pip lands or walks on, and a new press or a placed Echo ends it at once; the part in the wall is a bigger red plate with the cream cross drawn over the wall, the rest of the outline is the Echo's pale blue dashed frame with a dark edge; the refusal keeps the existing `echo-refuse` sound; the rule is unchanged and every golden replay stays byte-identical
+
 ## v0.49.0
 
 - fix: the Stormwright's fight after the third cold play: the updraft now lifts an Echo 2 px a frame in all three rounds of his room (round 1 only before), with the updraft streaks and the hint reading the same lift; in round 2 the outward belt pulls Pip at 0.5 px a frame so he can walk against it (Echoes keep the belt's own 1 px a frame) and a plain-shapes run-key sign above each belt shows the run key's name; the dashed ride hint now draws Pip in his own 16 x 16 shape as dashes standing on the game's 32 x 4 Echo box; and the lever's rods reach the two wall fans, whose hubs carry the lever's orange, so the wind visibly follows the lever

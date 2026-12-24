@@ -976,6 +976,7 @@ function advance(input: SimInput): void {
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.

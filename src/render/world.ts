@@ -2731,24 +2731,42 @@ export class WorldPainter {
   }
 
   /**
-   * The sign of an Echo a wall refused: the corners of where it would have stood, open at top and bottom
-   * so it is no platform, and a crossed-out plate on each part that sticks in the wall. Red on a dark
-   * edge with a cream cross, so it holds on the sky, on stone, in the dark and without colour.
+   * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
+   * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
+   * wall never hides the red mark. Red on a dark edge with a cream cross, so it holds on the sky, on
+   * stone, in the dark and without colour; the outline is dashed so it is no platform.
    */
   private drawWallSign(ctx: CanvasRenderingContext2D, juice: Juice): void {
     const sign = juice.wallSign
     if (sign === null) return
     const { alpha, knock } = juice.wallSignLook()
-    const left = Math.round(sign.box.x) + knock
-    const right = Math.round(sign.box.x + sign.box.w) + knock
-    const mid = Math.round(sign.box.y + sign.box.h / 2)
-    ctx.globalAlpha = alpha
-    const first = sign.parts[0]
-    const last = sign.parts[sign.parts.length - 1]
     const box = sign.box
-    // An end that sticks in the wall has the plate instead of its corner.
-    if (first.x > box.x) this.bracket(ctx, left, mid, 1)
-    if (last.x + last.w < box.x + box.w) this.bracket(ctx, right - 1, mid, -1)
+    const left = Math.round(box.x) + knock
+    const right = Math.round(box.x + box.w) + knock
+    const mid = Math.round(box.y + box.h / 2)
+    const top = mid - 7
+    const bottom = mid + 7
+    ctx.globalAlpha = alpha
+    // The ghost's outline: the Echo's pale blue around where it would have stood, as tall as the
+    // ghost's own frame, with a dashed edge so it reads as a ghost and not a platform. A dark edge
+    // behind it holds it on the pale sky, as the Echo's own edge does.
+    ctx.fillStyle = this.palette.echoEdge
+    ctx.fillRect(left - 2, top - 1, 4, bottom - top + 3)
+    ctx.fillRect(right - 2, top - 1, 4, bottom - top + 3)
+    for (let x = left + 2; x < right - 2; x += 6) {
+      const dash = Math.min(4, right - 2 - x)
+      ctx.fillRect(x, top - 1, dash, 1)
+      ctx.fillRect(x, bottom + 1, dash, 1)
+    }
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(left - 1, top, 2, bottom - top + 1)
+    ctx.fillRect(right - 1, top, 2, bottom - top + 1)
+    for (let x = left + 2; x < right - 2; x += 6) {
+      const dash = Math.min(4, right - 2 - x)
+      ctx.fillRect(x, top, dash, 1)
+      ctx.fillRect(x, bottom, dash, 1)
+    }
+    // The part in the wall is the red plate, over the wall's own tiles and over the outline's end.
     for (const part of sign.parts) {
       // At an end the plate starts at the wall's face and lies on the wall, however little sticks in.
       const atLeft = part.x === box.x
@@ -2758,33 +2776,20 @@ export class WorldPainter {
         (atLeft === atRight
           ? Math.round(part.x + part.w / 2)
           : atLeft
-            ? Math.round(part.x + part.w) - 7
-            : Math.round(part.x) + 6)
+            ? Math.round(part.x + part.w) - 8
+            : Math.round(part.x) + 8)
       const cy = Math.round(part.y + part.h / 2)
       ctx.fillStyle = this.palette.panel
-      ctx.fillRect(cx - 6, cy - 6, 13, 13)
+      ctx.fillRect(cx - 8, cy - 8, 17, 17)
       ctx.fillStyle = this.palette.refuse
-      ctx.fillRect(cx - 5, cy - 5, 11, 11)
+      ctx.fillRect(cx - 7, cy - 7, 15, 15)
       ctx.fillStyle = this.palette.cream
-      for (let i = -3; i <= 3; i++) {
+      for (let i = -5; i <= 5; i++) {
         ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy + i, 2, 1)
         ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy - i, 2, 1)
       }
     }
     ctx.globalAlpha = 1
-  }
-
-  /** One end of the refused Echo's outline: a red bracket on a dark edge, opening towards `inward`. */
-  private bracket(ctx: CanvasRenderingContext2D, x: number, mid: number, inward: -1 | 1): void {
-    const from = inward === 1 ? x : x - 3
-    ctx.fillStyle = this.palette.panel
-    ctx.fillRect(x - 1, mid - 7, 3, 15)
-    ctx.fillRect(from - 1, mid - 7, 6, 3)
-    ctx.fillRect(from - 1, mid + 5, 6, 3)
-    ctx.fillStyle = this.palette.refuse
-    ctx.fillRect(x, mid - 6, 1, 13)
-    ctx.fillRect(from, mid - 6, 4, 1)
-    ctx.fillRect(from, mid + 6, 4, 1)
   }
 
   /**
