@@ -24,7 +24,7 @@ import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type 
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
-import type { GhostTrace } from '../game/ghost.ts'
+import { ghostFrameAt, ghostFrameIndexAt, type GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
@@ -5315,10 +5315,10 @@ export class WorldPainter {
     if (ghosts === undefined) return
     for (const ghost of ghosts) {
       const trace = ghost.trace
-      if (trace.frames.length === 0) continue
-      const index = Math.min(Math.max(state.frames, 0), trace.frames.length - 1)
-      const at = trace.frames[index]
-      const { pose, frame } = this.poseAt(trace, index)
+      const at = ghostFrameAt(trace, state.frames)
+      if (at === null) continue
+      const index = ghostFrameIndexAt(trace, state.frames)
+      const { pose, frame } = index < 0 ? { pose: 'idle' as PipPose, frame: 0 } : this.poseAt(trace, index)
       const img = this.runGhost(pose, frame, at.facing)
       const origin = spriteOrigin({ x: at.x, y: at.y, w: SMALL_W, h: 14 }, img.width, img.height)
       ctx.globalAlpha = RUN_GHOST_ALPHA
