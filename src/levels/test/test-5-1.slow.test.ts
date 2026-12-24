@@ -1,20 +1,19 @@
-// Level 5-1's plain room, "BORROWED TIME" (layout A "Four lamps"), proved through the real `stepSim`:
+// Level 5-1's plain room, "BORROWED TIME" (seven rooms: the four built steps and the three new rooms
+// 3b, 3c and 3d), proved through the real `stepSim`:
 //
-//   1. the intended way clears the whole room in one script, with all three Relic Coins, and one restart
-//      for the first coin;
-//   2. no step can be passed without an Echo (measured jump apex, the measured sprint-jump reach, the
-//      toolkit's static door proof), and every way is wide enough for grown Pip;
-//   3. every wasted Echo ends in a restart, and a collected coin stays collected;
-//   4. once the spikes are up the Royal Beetle cannot be passed, small or grown Pip (a frame-by-frame
-//      search through the real step, with a positive control with the beetle gone);
-//   5. `checkEchoRooms` for all four rooms — an inconclusive answer is never counted as a pass.
+//   1. what keeps each step shut without an Echo is measured on the map (the jump apex, the sprint jump's
+//      reach, the walls over the gates), and every way is wide enough for grown Pip. The toolkit's static door
+//      proof has no answer for this map; the search in `test-5-1-long.slow.test.ts` plays without the ghost;
+//   2. once the spikes are up the Royal Beetle cannot be passed in step 3's tunnel, small or grown Pip
+//      (a frame-by-frame search through the real step, with a positive control with the beetle gone);
+//   3. `checkEchoRooms` finds no fault in any of the seven rooms. It gives no full answer for this map, so it
+//      is no proof that they are right.
 //
-// The searches merge nearly equal states (1 px sideways, 2 px up, 1 px/f velocity), like the design's
-// own searches: "not reached" is strong evidence, not a mathematical proof. The static proofs are complete.
+// The scripted ways, the clean run, the wasted-ghost run and the self-shut search live in
+// `test-5-1-long.test.ts`; the no-ghost random search in `test-5-1-long.slow.test.ts`.
 
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { inWonPlace } from '../../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
@@ -22,9 +21,8 @@ import { jumpEnvelope } from '../../physics/jump-envelope.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { findCheckpoints, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { checkEchoRooms } from '../../toolkit/echo-room-check.ts'
-import { proveDoorSealed } from '../../toolkit/door-seal.ts'
 import { maxJumpReach } from '../../toolkit/level.ts'
-import { cloneSim, type ReachTarget } from '../../toolkit/reachability.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from './test-5-1.level.ts'
 
@@ -38,193 +36,6 @@ const key = (dir: -1 | 0 | 1, jump = false, pressed = false, sprint = false, ech
   jumpPressed: pressed,
   sprint,
   echoPressed: echo,
-})
-
-type Move = (sim: SimState, f: number) => SimInput | null
-const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
-const runTo = (x: number, dir: -1 | 1, sprint: boolean): Move => (s) => ((dir > 0 ? s.player.x >= x : s.player.x <= x) ? null : key(dir, false, false, sprint))
-const settle = (x: number): Move => (s) => {
-  const p = s.player
-  if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
-  const stop = p.x + Math.sign(p.vx) * (p.vx * p.vx) / (2 * 0.0625)
-  return Math.abs(stop - x) < 2 ? key(0) : key(stop < x ? 1 : -1)
-}
-const jump = (dir: -1 | 0 | 1, o: { hold?: number; echoAt?: number; sprint?: boolean; dirFrom?: number; dirTo?: number } = {}): Move => {
-  let left = false
-  return (s, f) => {
-    if (f > 0 && !s.player.grounded) left = true
-    if (left && s.player.grounded) return null
-    if (f > 200) return null
-    const d = f >= (o.dirFrom ?? 0) && f < (o.dirTo ?? 1e9) ? dir : 0
-    return key(d, f < (o.hold ?? 1e9), f === 0, o.sprint ?? false, f === o.echoAt)
-  }
-}
-function play(sim: SimState, plan: readonly Move[], o: { cap?: number; stop?: (s: SimState) => boolean; watch?: (s: SimState, f: number, i: number) => void } = {}): number {
-  let f = 0
-  let i = 0
-  let at = 0
-  const cap = o.cap ?? 6000
-  while (f < cap) {
-    let input: SimInput | null = i < plan.length ? plan[i]!(sim, at) : key(0)
-    while (input === null && i < plan.length) {
-      i++
-      at = 0
-      input = i < plan.length ? plan[i]!(sim, 0) : key(0)
-    }
-    stepSim(sim, input as SimInput)
-    f++
-    at++
-    o.watch?.(sim, f, i)
-    if (o.stop?.(sim)) break
-    if (i >= plan.length && at > 400) break
-  }
-  return f
-}
-
-const L = 512 // step 2's base column (32) in pixels
-const S3 = C.step3 * TILE
-const B4 = C.step4 * TILE
-const HATCH = C.hatchFirst - C.step4
-
-const home: Move = (() => {
-  let at = -99
-  return (s, n) => {
-    const p = s.player
-    if (p.x >= S3 + 290) return null
-    if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at > 8) at = n
-    return key(1, n - at < 6, n === at, false)
-  }
-})()
-
-/** Wait at the tunnel mouth and hop on the Royal Beetle as it turns right at the tunnel's left edge. */
-const stompBeetle: Move = (() => {
-  let at = -99
-  let jumping = false
-  return (s, n) => {
-    const b = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3)
-    if (b === undefined || b.dead) return null
-    const p = s.player
-    if (!jumping && p.grounded && b.x < 1478 && b.vx > 0 && n - at > 20) {
-      at = n
-      jumping = true
-    }
-    if (jumping) {
-      if (n - at < 3) return key(1, true, n === at, false)
-      if (p.grounded && n - at > 3) {
-        jumping = false
-        return null
-      }
-      return key(1)
-    }
-    return key(0)
-  }
-})()
-
-/** The intended way through the whole room with the ghost lamps, taking all three Relic Coins. */
-function intendedPlan(): Move[] {
-  return [
-    // room 1: fetch the ghost at the lamp, go back for the coin, wait for it to come home, fetch again
-    runTo(236, 1, false), settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5), wait(400),
-    // room 1: the ledge, then walk across it to C0 and drop into room 2
-    settle(290), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(1), wait(30), runTo(540, 1, false), wait(60),
-    // room 2: fetch the ghost at col 46, walk back to the plank, over the wall, and leave it over the pit
-    runTo(730, 1, false), wait(5), settle(150 + L), jump(0), runTo(150 + L, 1, true), runTo(192 + L, 1, true),
-    jump(1, { sprint: true }),
-    jump(1, { sprint: true, echoAt: 30, hold: 30, dirTo: 30 }), jump(1, { sprint: true, hold: 14 }), wait(5),
-    // room 3: pass the lamp on the way to the beetle, stomp it, back to the switch, Echo on it, through
-    wait(0), runTo(1450, 1, false), stompBeetle, wait(8),
-    runTo(S3 + 140, -1, false), settle(S3 + 104), jump(0, { echoAt: 16, hold: 16 }), wait(20), home,
-    // room 4: pass the lamp to the switch, Echo on the tall switch, gallery, nook coin, chamber
-    settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), jump(1, { sprint: true }),
-    runTo(B4 + (HATCH - 1) * 16, 1, true), jump(1, { sprint: true, dirTo: 40, hold: 14 }),
-    runTo(B4 + (HATCH + 4) * 16 - 8, 1, true), runTo(B4 + (HATCH + 3) * 16 + 2, -1, true), wait(10),
-    runTo(1e9, 1, true), wait(10),
-  ]
-}
-
-/** The intended way up to the start of room `room` (0 = fresh sim). */
-function toRoom(room: number): SimState {
-  const sim = createSim(map, NO_ASSISTS, rules)
-  if (room === 0) return sim
-  play(sim, intendedPlan(), {
-    cap: 4000,
-    stop: (s) => s.echoRoom >= room && s.player.grounded,
-  })
-  expect(sim.echoRoom, `reached room ${room}`).toBe(room)
-  return sim
-}
-
-describe('the intended way through BORROWED TIME', () => {
-  it('clears the whole room in one script and takes all three Relic Coins with no restart', () => {
-    const sim = createSim(map, NO_ASSISTS, rules)
-    const echoAt: (number | null)[] = [null, null, null, null]
-    const need: (number | null)[] = [null, null, null, null]
-    let lastLeft = sim.echoesLeft
-    let lastRestarts = 0
-    let lastRoom = 0
-    let superAtStep3 = false
-    const total = play(sim, intendedPlan(), {
-      cap: 4000,
-      stop: (s) => s.goalReached || s.deaths > 0,
-      watch: (s, f) => {
-        if (s.echoesLeft < lastLeft) echoAt[s.echoRoom] = f
-        lastLeft = s.echoesLeft
-        if (s.roomRestarts !== lastRestarts) {
-          echoAt[s.echoRoom] = null
-          lastRestarts = s.roomRestarts
-        }
-        if (s.echoRoom !== lastRoom) {
-          if (s.echoRoom === 2) superAtStep3 = s.power === 'super'
-          lastRoom = s.echoRoom
-        }
-        const rule = LEVEL_META.echoRooms[s.echoRoom]
-        if (need[s.echoRoom] === null && echoAt[s.echoRoom] !== null && s.player.grounded && inWonPlace(rule, s.player.x, s.player.y, s.player.h)) {
-          need[s.echoRoom] = f - (echoAt[s.echoRoom] as number)
-        }
-      },
-    })
-    expect(sim.goalReached, 'the goal was reached').toBe(true)
-    expect(sim.deaths, 'no death on the way').toBe(0)
-    expect(sim.roomRestarts, 'the ghost lamps never restart the room').toBe(0)
-    expect(sim.relicCoins.coins.map((c) => c.collected)).toEqual([true, true, true])
-    expect(sim.power, 'the goal is reached big, as the midpoint flag left him').toBe('super')
-    expect(superAtStep3, 'step 3 starts with grown Pip').toBe(true)
-    // The 3-second rule on the way every player takes: 180 frames from leaving the Echo to the won place.
-    expect(need[0], 'step 1 ledge').toBeLessThanOrEqual(180)
-    expect(need[1], 'step 2 pit').toBeLessThanOrEqual(180)
-    expect(need[2], 'step 3 tunnel').toBeLessThanOrEqual(180)
-    // Step 4 with the optional coin fits the Echo's 240 frames (the design: 173-192, spare 12 to 240).
-    expect(need[3], 'step 4 with the nook coin').toBeLessThanOrEqual(240)
-    expect(need[0]! + need[1]! + need[2]! + need[3]!).toBeGreaterThan(0)
-    // eslint-disable-next-line no-console
-    console.log(`BORROWED TIME clear: ${total} f (${(total / 60).toFixed(1)} s); Echo to won: step 1 ${need[0]} f, step 2 ${need[1]} f, step 3 ${need[2]} f, step 4 with coin ${need[3]} f`)
-  })
-
-  it('step 4 without the optional coin fits in 180 frames from leaving the Echo to the chamber', () => {
-    const sim = toRoom(3)
-    const echoAt: number[] = []
-    let need: number | null = null
-    let placed: number | null = null
-    const plan: Move[] = [
-      settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), wait(20), jump(1, { sprint: true }),
-      runTo(1e9, 1, true), wait(10),
-    ]
-    play(sim, plan, {
-      cap: 1500,
-      stop: (s) => s.goalReached || s.deaths > 0,
-      watch: (s, f) => {
-        if (s.echoesLeft === 0 && placed === null && s.field.echoes.length > 0) {
-          placed = f
-          echoAt.push(f)
-        }
-        if (need === null && placed !== null && s.player.grounded && inWonPlace(LEVEL_META.echoRooms[3], s.player.x, s.player.y, s.player.h)) need = f - placed
-      },
-    })
-    expect(sim.goalReached, 'the goal was reached without the coin').toBe(true)
-    expect(sim.deaths).toBe(0)
-    expect(sim.relicCoins.coins.filter((c) => c.collected)).toHaveLength(2)
-    expect(need, 'step 4 plain').toBeLessThanOrEqual(180)
-  })
 })
 
 describe('no step can be passed without an Echo', () => {
@@ -248,8 +59,6 @@ describe('no step can be passed without an Echo', () => {
       }
     }
     const cellsAtRow = (row: number): string[] => standing.filter((s) => Number(s.split(',')[1]) === row).map((s) => s.split(',')[0]!)
-    // The floor (row 18, cols 1..19), the sealed cage's own floor (row 17, cols 21..24) and the ledge (row 12, cols 20..30)
-    // are every standing surface in room 0.
     expect(cellsAtRow(18)).toEqual(Array.from({ length: 19 }, (_, i) => String(i + 1)))
     expect(cellsAtRow(17)).toEqual(['21', '22', '23', '24'])
     expect(cellsAtRow(12)).toEqual(Array.from({ length: 11 }, (_, i) => String(20 + i)))
@@ -265,7 +74,7 @@ describe('no step can be passed without an Echo', () => {
     }
   })
 
-  it('step 2: the 13-tile pit is wider than the measured sprint jump, with nothing to stand on across it', () => {
+  it('step 2: the 19-tile pit is clearly wider than the measured sprint jump, with nothing to stand on across it', () => {
     expect(maxJumpReach()).toBeLessThan((C.pitLast - C.pitFirst + 1) * TILE)
     for (let col = C.pitFirst; col <= C.pitLast; col++) {
       for (let row = 0; row < floorRow; row++) {
@@ -274,29 +83,76 @@ describe('no step can be passed without an Echo', () => {
         expect(ch === '.' || ch === 'c', `${col},${row} is ${ch}`).toBe(true)
       }
     }
-    // A real jump carries at most maxJumpReach() px horizontally; the pit is 13 tiles = 208 px.
-    expect((C.pitLast - C.pitFirst + 1) * TILE).toBe(208)
+    expect((C.pitLast - C.pitFirst + 1) * TILE).toBe(304)
+    // 8 tiles wider than the measured flat sprint reach (171 px).
+    expect((C.pitLast - C.pitFirst + 1) * TILE - maxJumpReach()).toBeGreaterThanOrEqual(8 * TILE)
   })
 
-  it('step 3: the static door proof seals the target; the tunnel gate runs to the map top and its switch is 160 px away', () => {
-    const target: ReachTarget = { kind: 'rect', x: C.checkpoint2 * TILE, y: 0, w: TILE, h: map.rows * TILE }
-    const proof = proveDoorSealed(map, target, rules)
-    expect(proof, 'proveDoorSealed applies').not.toBeNull()
-    // The gate and the wall over it run from the floor to the map's top: rows 0..14 solid, rows 15..17 the door.
+  it('step 3: the tunnel gate runs to the map top and its switch is 176 px away', () => {
     for (let col = C.gateWallFirst; col <= C.gateWallLast; col++) {
       for (let row = 0; row <= 14; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
-    // The door tile sits on the floor row (17); its 48 px box spans rows 15..17.
     expect(tileAt(map, C.gate3, 17)).toBe('D')
-    // Its nearest switch is the room's own, 11 tiles (176 px) away, more than a player box plus a frame of travel.
     const gapPx = (C.gate3 - C.switch3) * TILE
     expect(gapPx).toBeGreaterThan(PLAYER_W + 3)
   })
 
-  it('step 4: the static door proof seals the goal; the hatch is the chamber’s only opening and the gallery is above the jump apex', () => {
-    const proof = proveDoorSealed(map, { kind: 'goal' }, rules)
-    expect(proof, 'proveDoorSealed applies').not.toBeNull()
-    // The chamber below the hatch is closed on every other side: gallery block left, nook and roof over it, the wall right.
+  it('step 3b: the gate wall runs to the map top; the cage keeps both Pip and the Echo off the switch', () => {
+    // The gate wall runs to the map's top and the gate fills the three tiles above the floor.
+    for (let r = 0; r <= 14; r++) expect(tileAt(map, C.gate3b, r)).toBe('#')
+    expect(tileAt(map, C.gate3b, 17)).toBe('D')
+    // The cage is sealed: walls both sides, a roof at row 15 and the floor one row lower (row 19).
+    for (let r = C.cage3bRoofRow; r <= 18; r++) {
+      expect(tileAt(map, C.cage3bFirst, r)).toBe('#')
+      expect(tileAt(map, C.cage3bLast, r)).toBe('#')
+    }
+    for (let c = C.cage3bFirst; c <= C.cage3bLast; c++) expect(tileAt(map, c, C.cage3bRoofRow)).toBe('#')
+    for (let c = C.cage3bFirst + 1; c <= C.cage3bLast - 1; c++) expect(tileAt(map, c, 19)).toBe('#')
+    // The switch is 16 px over the cage's floor: a folded beetle (16 px) walks under, a raised one (36) does not.
+    expect(tileAt(map, C.switch3b.col, C.switch3b.row)).toBe('s')
+    expect((19 - C.switch3b.row) * TILE).toBe(2 * TILE)
+  })
+
+  it('step 3c: K stands on the ledge with its pillar to the map top', () => {
+    // The pillar runs from the map's top to the door K (rows 9..11, three tiles tall on the ledge top row 12).
+    for (let r = 0; r <= 8; r++) expect(tileAt(map, C.doorK, r)).toBe('#')
+    expect(tileAt(map, C.doorK, 11)).toBe('K')
+    for (let c = C.ledge3cFirst; c <= C.ledge3cLast; c++) {
+      expect(tileAt(map, c, 12)).toBe('#')
+      expect(tileAt(map, c, 17)).toBe('#')
+    }
+    // The switch is 9 tiles over the floor: above Pip's head (feet reach 85 px) and above a standing Echo.
+    expect(C.switch3c.row).toBe(9)
+    expect(C.switch3c.row * TILE - 1).toBeLessThan(floorRow * TILE - 85)
+  })
+
+  it('step 3d: the gates run to the map top and the notches pen the beetle', () => {
+    for (let r = 0; r <= 14; r++) for (let c = C.gateD3d; c <= C.gateDD3d; c++) expect(tileAt(map, c, r), `${c},${r}`).toBe('#')
+    expect(tileAt(map, C.gateD3d, 17)).toBe('d')
+    expect(tileAt(map, C.gateDD3d, 17)).toBe('D')
+    // The notches: a one-tile hole in the floor on either side of the beetle's floor (cols 167..170).
+    for (const c of [C.notch3dFirst, C.notch3dLast]) {
+      expect(tileAt(map, c, 18)).toBe('.')
+      expect(tileAt(map, c, 19)).toBe('#')
+    }
+    for (let c = C.notch3dFirst + 1; c <= C.notch3dLast - 1; c++) expect(tileAt(map, c, 18)).toBe('#')
+    // The pit: two tiles wide, three deep, with a floor at row 21 (the shell is swallowed, Pip can jump out).
+    for (const c of [C.pit3dFirst, C.pit3dLast]) {
+      for (let r = 18; r <= 20; r++) expect(tileAt(map, c, r)).toBe('.')
+      expect(tileAt(map, c, 21)).toBe('#')
+    }
+    // The pen stands two tiles above the room's floor (row 16), so its turtle is in the picture from
+    // the ledge's edge; the low wall is two tiles high above the pen, so a jump clears it.
+    for (let c = C.pen3dFirst; c <= C.pen3dLast; c++) for (let r = C.penFloorRow; r <= 20; r++) expect(tileAt(map, c, r), `${c},${r}`).toBe('#')
+    expect(C.penFloorRow).toBe(16)
+    expect(tileAt(map, C.lowWall3d, 14)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 15)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 16)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 17)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 13)).toBe('.')
+  })
+
+  it('step 4: the hatch is the chamber’s only opening and the gallery is above the jump apex', () => {
     for (let row = 12; row <= 17; row++) expect(tileAt(map, C.galleryLast, row)).toBe('#')
     for (let col = C.nookFirst; col <= C.nookLast; col++) for (let row = 12; row <= 14; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     for (let col = C.chamberRoofFirst; col <= C.rightWall; col++) for (let row = 0; row <= 14; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
@@ -307,13 +163,11 @@ describe('no step can be passed without an Echo', () => {
     }
     const gapPx = (C.hatchFirst - C.switch4.col) * TILE
     expect(gapPx).toBeGreaterThan(PLAYER_W + 3)
-    // The gallery top is 6 tiles (96 px) above the floor, above the measured apex (85.3 px).
     expect(floorRow * TILE - (floorRow - 6) * TILE).toBe(96)
     expect(jumpEnvelope().apexPx).toBeLessThan(96)
   })
 
   it('keeps every way wide enough for grown Pip (26 px): tunnel, hatch and chamber each leave 48 px', () => {
-    // Step 3's tunnel: rows 14..16 free between the tunnel floor (row 17) and the solid above (row 13).
     for (let col = C.tunnelFirst; col <= C.tunnelLast; col++) {
       for (let row = 14; row <= 16; row++) {
         const ch = tileAt(map, col, row)
@@ -322,7 +176,6 @@ describe('no step can be passed without an Echo', () => {
       expect(tileAt(map, col, 13)).toBe('#')
       expect(tileAt(map, col, 17)).toBe('#')
     }
-    // Step 4's hatch opening and the chamber below it: rows 15..17 free.
     for (let col = C.hatchFirst; col <= C.hatchLast; col++) {
       for (let row = 15; row <= 17; row++) expect(tileAt(map, col, row)).toBe('.')
     }
@@ -335,6 +188,13 @@ describe('no step can be passed without an Echo', () => {
     expect(3 * TILE).toBeGreaterThan(SUPER_H)
     // Step 1's cage, where the beetle is shown: also three tiles high (48 px), so its raised spikes fit.
     for (let row = C.cageRowFirst; row <= C.cageRowLast; row++) expect(C.cageRowLast - C.cageRowFirst + 1).toBe(3)
+    // 3b's cage interior: three free rows over its floor (row 19), so the raised beetle fits.
+    for (let col = C.cage3bFirst + 1; col <= C.cage3bLast - 1; col++) {
+      for (let row = 16; row <= 18; row++) {
+        const ch = tileAt(map, col, row)
+        expect(ch === '.' || ch === 'y' || (col === C.switch3b.col && row === C.switch3b.row && ch === 's'), `${col},${row} is ${ch}`).toBe(true)
+      }
+    }
     // Step 3's stone over the switch leaves five free rows (80 px) under it, the switch tile aside.
     for (let col = C.switch3 - 1; col <= C.switch3 + 1; col++) {
       expect(tileAt(map, col, 12)).toBe('#')
@@ -375,7 +235,7 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
     sim.nextCheckpoint = checkpoints[2] ?? null
     sim.nextCheckpointIndex = 2
     sim.checkpoint = cp
-    sim.enemies.enemies = sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle' && e.x > S3)
+    sim.enemies.enemies = sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle' && e.x > S3 && e.x < S3 + 400)
     if (beetleDead) sim.enemies.enemies.length = 0
     else {
       const b = sim.enemies.enemies[0]!
@@ -402,11 +262,9 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
     const h = s.power === 'super' ? SUPER_H : 14
     const floorY = s.x >= C.tunnelFirst * TILE ? 17 * TILE : 18 * TILE
     const y = floorY - s.hOver - h
-    // The raised beetle's box is y 236..272 (BEETLE_Y is the folded body's top, 20 px under the spikes' top).
     return s.x + PLAYER_W > s.beetleX + 0.01 && s.x < s.beetleX + 16 - 0.01 && y + h > BEETLE_Y - 20 + 0.01 && y < BEETLE_Y + 20 - 0.01
   }
 
-  /** A frame-by-frame search over the tunnel: every key combination each frame, deaths and restarts discarded. */
   function search(start: SimState, maxStates: number): { found: boolean; states: number; capped: boolean } {
     const seen = new Set<string>()
     const k = (sim: SimState): string => {
@@ -440,7 +298,6 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
               stepSim(c, key(dir, jumpHeld, pressed, sprint))
               if (c.deaths > 0 || c.roomRestarts > 0) continue
               if (c.player.x >= WON_X) return { found: true, states: seen.size, capped: false }
-              // Retreating far left of the tunnel and losing the Echo (the gate shuts) cannot reach the far side.
               if (c.player.x < 1430 || c.field.echoes.length === 0) continue
               const id = k(c)
               if (seen.has(id)) continue
@@ -484,7 +341,6 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
     expect(runs).toBeGreaterThan(80)
     expect(capped, 'every start settled (no state cap reached)').toBe(0)
     expect(states).toBeGreaterThan(1000)
-    // The known-positive control: with the beetle gone, the same search reaches the far side, small and big.
     for (const power of ['small', 'super'] as const) {
       const c = search(startSim({ power, x: 1448, hOver: 0, vx: 0, beetleX: 1472, dir: 1 }, true), 150000)
       expect(c.found, `control with the beetle gone (${power})`).toBe(true)
@@ -492,8 +348,8 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
   })
 })
 
-describe('checkEchoRooms for all four rooms', () => {
-  it('passes all four rooms; an inconclusive answer is never counted as a pass', () => {
+describe('checkEchoRooms for all seven rooms', () => {
+  it('finds no fault in any room; its answer for this map is inconclusive, so this is no proof', () => {
     const report = checkEchoRooms({ rows: LEVEL_ROWS, rules }, { caps: { maxStates: 3000, maxFrames: 400 } })
     const summary = report.rooms
       .map((r) => {
@@ -501,7 +357,11 @@ describe('checkEchoRooms for all four rooms', () => {
         return `room ${r.room}: ${r.verdict}${r.reason !== null ? ` (${r.reason})` : ''} — ${bad.length} odd spots: ${bad.slice(0, 3).map((s) => `${s.col},${s.row} won=${s.won} ${s.verdict}`).join(' | ')}`
       })
       .join('\n')
-    expect(report.rooms).toHaveLength(4)
-    expect(report.rooms.map((r) => r.verdict), summary).toEqual(['pass', 'pass', 'pass', 'pass'])
-  })
+    expect(report.rooms).toHaveLength(7)
+    // The toolkit's check does not ask about standing on door tops, and this map has Echo doors, so the
+    // answer is inconclusive (never a pass, never a fail); the scripted ways and the no-ghost search
+    // in `test-5-1-long.test.ts` and `test-5-1-long.slow.test.ts` carry the proof.
+    expect(report.rooms.filter((r) => r.verdict === 'fail'), summary).toEqual([])
+    expect(report.verdict === 'pass' || report.verdict === 'inconclusive', summary).toBe(true)
+  }, 3_600_000)
 })

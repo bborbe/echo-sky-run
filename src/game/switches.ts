@@ -81,11 +81,12 @@ export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches
 }
 
 /**
- * True when Pip, an Echo or a resting Mirror-Slime overlaps this switch. An Echo is a valid press
- * because it is in the Echo list until it expires; once `tickEchoes` drops it the press is gone. A
- * Mirror-Slime presses while it sits there — resting or announcing its leap — and not while it is
- * mid-leap or squashed flat. No other enemy presses a switch, so every existing level behaves as
- * before.
+ * True when Pip, an Echo, a resting Mirror-Slime or a raised Royal Beetle overlaps this switch. An
+ * Echo is a valid press because it is in the Echo list until it expires; once `tickEchoes` drops it
+ * the press is gone. A Mirror-Slime presses while it sits there — resting or announcing its leap —
+ * and not while it is mid-leap or squashed flat. A Royal Beetle presses only raised (spiked): folded,
+ * it walks under a switch set for its raised height. No other enemy presses a switch, so every
+ * existing level behaves as before.
  *
  * One rule, shared by `stepSwitches` and the renderer's lit read, so the plate can never show
  * pressed while the door it holds was stepped from a different answer.
@@ -118,21 +119,43 @@ export function switchPressed(
       if ((e.chaserWay ?? 0) === 0 && overlaps(e, sw)) return true
       continue
     }
-    if (e.kind !== 'mirror-slime') continue
-    if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
-    if (overlaps(e, sw)) return true
+    if (e.kind === 'mirror-slime') {
+      if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
+      if (overlaps(e, sw)) return true
+      continue
+    }
+    // A raised Royal Beetle presses a switch it touches; folded, it walks under one.
+    if (e.kind === 'royal-beetle' && (e.royalState ?? 'walk') === 'spiked' && overlaps(e, sw)) return true
   }
   return false
 }
 
+/** How near a folded Royal Beetle's middle must be to a switch's middle for him to stretch up at it, in px. */
+export const BEETLE_REACH_PX = 10
+/** How far he must have stretched (0..1) before the switch jolts. */
+export const BEETLE_BUMP_AT = 0.5
+
 /**
- * True when a Royal Chaser is on the switch but rolling over it (rule 9: only one who stands still
- * presses). Drawing only: the plate sinks a little and the gate lifts a few pixels and falls back, a
- * hint that the weight is felt while the door stays shut.
+ * How far a folded Royal Beetle stretches up at a switch that hangs right over his back, 0 (not at all) to
+ * 1 (right under it). Drawing and sound only, never a press: it shows whose switch it is, and that he is
+ * too low for it until his spikes come up.
+ */
+export function beetleReach(sw: EchoSwitch, e: Enemy): number {
+  if (e.kind !== 'royal-beetle' || e.dead || (e.royalState ?? 'walk') !== 'walk') return 0
+  if (Math.abs(sw.y + sw.h - e.y) > 1) return 0
+  return Math.max(0, 1 - Math.abs(e.x + e.w / 2 - (sw.x + sw.w / 2)) / BEETLE_REACH_PX)
+}
+
+/**
+ * True when the weight on the switch is felt but does not press it: a folded Royal Beetle bumps the
+ * switch from below, or a Royal Chaser is on the switch but rolling over it (rule 9: only one who
+ * stands still presses). Drawing and sound only: the plate sinks a little and the gate lifts a few
+ * pixels and falls back, a hint that the weight is felt while the door stays shut.
  */
 export function switchNudged(sw: EchoSwitch, enemies: readonly Enemy[] = NO_ENEMIES): boolean {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
+    if (beetleReach(sw, e) >= BEETLE_BUMP_AT) return true
     if (e.kind !== 'royal-chaser') continue
     if ((e.chaserWay ?? 0) !== 0 && overlaps(e, sw)) return true
   }

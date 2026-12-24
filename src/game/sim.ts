@@ -601,11 +601,25 @@ export interface SimState {
    */
   lampGhost: 'home' | 'carried' | 'out'
   /**
-   * One state per lamp of the current room, in its lamp order (5-2 step 4 has two lamps, one ghost
-   * each): the smallest extension of the one-ghost state — a one-lamp room is a list of one, and
-   * `lampGhost` is its first entry.
+   * One state per lamp of the current room, in its lamp order (one ghost each): the smallest
+   * extension of the one-ghost state — a one-lamp room is a list of one, and `lampGhost` is its
+   * first entry.
    */
   lampGhosts: ('home' | 'carried' | 'out')[]
+  /**
+   * One per lamp, in the same order: true once Pip has been clear of that lamp since he left its
+   * Echo. A dark lamp touched while its ghost is out ends that Echo at once and he carries the ghost
+   * again — but only after this is set, so an Echo left beside the lamp is not taken back in the same
+   * breath. `lampClear` is its first entry, kept in step like `lampGhost`.
+   */
+  lampClears: boolean[]
+  /**
+   * True once Pip has been clear of the first lamp since he left the Echo (`lampClears[0]`).
+   * A dark lamp touched while the ghost is out ends the Echo at once and he carries the ghost again.
+   */
+  lampClear: boolean
+  /** The Echo each lamp of the current room gave when it went out, or null: the take-back ends that one. */
+  lampEchoes: (Echo | null)[]
   /** Frames left on the just-spent lamp's flash, for the renderer's lamp animation. */
   echoLampFlashF: number
   /** Frames since the last room restart's relight animation began, -1 when not animating. */
@@ -975,6 +989,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     echoRoom: 0,
     lampGhost: 'home',
     lampGhosts: roomLamps(rules.echoRooms, 0).map(() => 'home' as const),
+    lampClears: roomLamps(rules.echoRooms, 0).map(() => true),
+    lampClear: true,
+    lampEchoes: roomLamps(rules.echoRooms, 0).map(() => null),
     echoLampFlashF: 0,
     echoRelightF: -1,
     roomRestarts: 0,
@@ -997,6 +1014,33 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   }
 }
 
+/**
+ * Put the room's turtles back as they began it: a room with `echoRooms` starts over on a death, so a
+ * stomped turtle is a walking turtle again and its shell is gone, whatever it did since. Each turtle is
+ * reset in place, keeping its object. A Royal Beetle folds where it stands, as everywhere else: the room
+ * supply fills again on the respawn. Only one near the respawn place goes home (`sendEnemiesHome`).
+ */
+function resetRoomEnemies(sim: SimState): void {
+  const field = sim.enemies
+  field.carried = null
+  const spawns = findEnemySpawns(sim.map)
+  const done: object[] = []
+  for (const spawn of spawns) {
+    if (spawn.kind !== 'steam-turtle') continue
+    const fresh = createEnemy(spawn.kind, spawn.x, spawn.y)
+    const e = field.enemies.find((c) => c.kind === 'steam-turtle' && !done.includes(c))
+    if (e === undefined) {
+      field.enemies.push(fresh)
+      continue
+    }
+    done.push(e)
+    const target = e as unknown as Record<string, unknown>
+    const source = fresh as unknown as Record<string, unknown>
+    for (const key of Object.keys(target)) if (!(key in source)) delete target[key]
+    Object.assign(target, source)
+  }
+}
+
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   sim.power = 'small'
@@ -1015,6 +1059,9 @@ export function respawnPlayer(sim: SimState): void {
     resetLampGhosts(sim)
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
+    // A room of its own is a puzzle that starts over with the death: a stomped turtle is a turtle again
+    // and its shell is gone.
+    resetRoomEnemies(sim)
   } else {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
   }
@@ -1161,6 +1208,9 @@ function fillBeetleSolids(sim: SimState, out: Box[]): void {
 
 /** The solid cargo in one Echo's way, refilled per Echo. */
 const ECHO_SOLIDS: Box[] = []
+
+/** The closed Echo doors this frame: the only solids a sliding shell is stopped by, refilled per step. */
+const SHELL_DOORS: Box[] = []
 
 /** No one-way tops: the piston's ride is moved through tiles and solids only. */
 const NO_BOXES: readonly Box[] = []
@@ -1924,23 +1974,57 @@ function currentRoomLamps(sim: SimState) {
   return roomLamps(sim.rules.echoRooms, sim.echoRoom)
 }
 
-/** Keep `lampGhost` (the first lamp's state) in step with the per-lamp list. */
+/** Lamp `i`'s state: the first lamp is `lampGhost` (kept in step with `lampGhosts[0]`), the rest are the list. */
+function lampStateOf(sim: SimState, i: number): 'home' | 'carried' | 'out' {
+  return i === 0 ? sim.lampGhost : (sim.lampGhosts[i] ?? 'home')
+}
+
+/** Set lamp `i`'s state, writing both `lampGhost` and the per-lamp list for the first lamp. */
+function setLampState(sim: SimState, i: number, state: 'home' | 'carried' | 'out'): void {
+  if (i === 0) sim.lampGhost = state
+  if (i < sim.lampGhosts.length) sim.lampGhosts[i] = state
+}
+
+/** Keep the per-lamp lists and `lampClear` (the first lamp's) in step with `lampGhost`. */
 function syncLampGhost(sim: SimState): void {
-  sim.lampGhost = sim.lampGhosts[0] ?? 'home'
+  if (sim.lampGhosts.length > 0) sim.lampGhosts[0] = sim.lampGhost
+  sim.lampClear = sim.lampClears[0] ?? true
 }
 
 /** Every lamp of the current room lit again with its ghost home (restart, death, next flag). */
 function resetLampGhosts(sim: SimState): void {
   const lamps = currentRoomLamps(sim)
+  sim.lampGhost = 'home'
   sim.lampGhosts.length = lamps.length
-  for (let i = 0; i < lamps.length; i++) sim.lampGhosts[i] = 'home'
+  sim.lampClears.length = lamps.length
+  sim.lampEchoes.length = lamps.length
+  for (let i = 0; i < lamps.length; i++) {
+    sim.lampGhosts[i] = 'home'
+    sim.lampClears[i] = true
+    sim.lampEchoes[i] = null
+  }
   syncLampGhost(sim)
+}
+
+/** Drop one Echo from the live list, compacting in place so the per-frame path stays allocation-free. */
+function removeEcho(sim: SimState, echo: Echo | null): void {
+  if (echo === null) return
+  const echoes = sim.field.echoes
+  let live = 0
+  for (let i = 0; i < echoes.length; i++) if (echoes[i] !== echo) echoes[live++] = echoes[i]
+  echoes.length = live
 }
 
 /** True when Pip's box touches the lamp's glass and post (one tile wide, two tiles high above its foot). */
 function touchesLampBox(lamp: EchoLamp, p: { readonly x: number; readonly y: number; readonly h: number }): boolean {
   const box = lampBox(lamp)
   return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
+}
+
+/** True when Pip touches lamp `i` of the current room, or (for the first lamp) any lamp of an earlier room. */
+function touchesLampAt(sim: SimState, lamps: readonly EchoLamp[], i: number): boolean {
+  if (touchesLampBox(lamps[i]!, sim.player)) return true
+  return i === 0 && touchesEarlierLamp(sim)
 }
 
 /** True when Pip touches a lamp of an earlier room: he can walk back into one after its flag. */
@@ -1960,14 +2044,33 @@ function touchesEarlierLamp(sim: SimState): boolean {
  * Home -> carried: touching a lamp gives Pip its ghost (one per lamp, so a two-lamp room can give two;
  * a lamp already carried or out gives nothing). The lamps of earlier rooms share the ghost of the
  * current room's first lamp. Carried -> out is the Echo placement.
+ *
+ * Out -> carried, per lamp: once Pip has been clear of that lamp, touching its dark glass ends the
+ * Echo it gave at once and he carries the ghost again — the walk he makes anyway is the wait. The
+ * lamp stays dark and the beetle folds in the same moment, because the state is no longer `out`.
  */
 function touchLamp(sim: SimState): void {
   const lamps = currentRoomLamps(sim)
   for (let i = 0; i < lamps.length; i++) {
-    if (sim.lampGhosts[i] !== 'home') continue
-    if (!touchesLampBox(lamps[i]!, sim.player) && !(i === 0 && touchesEarlierLamp(sim))) continue
-    sim.lampGhosts[i] = 'carried'
-    sim.echoesLeft += 1
+    const touching = touchesLampAt(sim, lamps, i)
+    const state = lampStateOf(sim, i)
+    if (state === 'home') {
+      if (!touching) continue
+      setLampState(sim, i, 'carried')
+      sim.echoesLeft += 1
+      continue
+    }
+    if (state === 'out') {
+      if (!touching) {
+        sim.lampClears[i] = true
+        continue
+      }
+      if (sim.lampClears[i] !== true) continue
+      removeEcho(sim, sim.lampEchoes[i] ?? null)
+      sim.lampEchoes[i] = null
+      setLampState(sim, i, 'carried')
+      sim.echoesLeft += 1
+    }
   }
   syncLampGhost(sim)
 }
@@ -1982,14 +2085,16 @@ function settleLampGhost(sim: SimState): void {
   if (sim.field.echoes.length !== 0) return
   let out = false
   for (let i = 0; i < lamps.length; i++) {
-    if (sim.lampGhosts[i] === 'out') {
-      sim.lampGhosts[i] = 'home'
+    if (lampStateOf(sim, i) === 'out') {
+      setLampState(sim, i, 'home')
+      sim.lampClears[i] = true
+      sim.lampEchoes[i] = null
       out = true
     }
   }
   if (out) {
     sim.echoesLeft = 0
-    for (let i = 0; i < lamps.length; i++) if (sim.lampGhosts[i] === 'carried') sim.echoesLeft += 1
+    for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) === 'carried') sim.echoesLeft += 1
     syncLampGhost(sim)
   }
 }
@@ -2000,7 +2105,7 @@ function settleLampGhost(sim: SimState): void {
  */
 export function roomLampsOut(sim: SimState): boolean {
   if (sim.echoesLeft > 0 || sim.lampGhosts.length === 0) return false
-  for (let i = 0; i < sim.lampGhosts.length; i++) if (sim.lampGhosts[i] === 'home') return false
+  for (let i = 0; i < sim.lampGhosts.length; i++) if (lampStateOf(sim, i) === 'home') return false
   return true
 }
 
@@ -2126,10 +2231,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.echoesLeft -= 1
         const lamps = currentRoomLamps(sim)
         if (lamps.length > 0) {
-          // The ghost placed is the newest one in hand: its lamp goes out.
+          // The ghost placed is the newest one in hand: its lamp goes out and keeps the Echo it gave.
           for (let i = sim.lampGhosts.length - 1; i >= 0; i--) {
-            if (sim.lampGhosts[i] === 'carried') {
-              sim.lampGhosts[i] = 'out'
+            if (lampStateOf(sim, i) === 'carried') {
+              setLampState(sim, i, 'out')
+              sim.lampEchoes[i] = sim.field.echoes[sim.field.echoes.length - 1] ?? null
+              // An Echo left beside the lamp is not taken back in the same breath: he must be clear once.
+              sim.lampClears[i] = !touchesLampAt(sim, lamps, i)
               break
             }
           }
@@ -2149,6 +2257,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // The door state is the switch result from the previous step — the state the
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
+  // In a level with `echoRooms` a sliding shell is stopped by a shut Echo door (and nothing else dynamic:
+  // a raised beetle is solid to Pip, not to a shell, which kills it). Every other level keeps the shells it
+  // was built with, which fly through.
+  if (sim.rules.echoRooms !== undefined) closedDoors(sim.switches, SHELL_DOORS)
+  else SHELL_DOORS.length = 0
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
@@ -2305,6 +2418,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.rules.gullGuards === true,
     lampsOut,
     sim.echoRoom,
+    SHELL_DOORS,
   )
   sim.stomped = events.stomped
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
@@ -2325,7 +2439,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPeck(sim.nimbus, playerBox(sim.player), facing, sim.enemies)
 
   // Shells: hold the run key to carry one, touch it without to kick it away, release to drop it.
-  if (sim.enemies.carried !== null && !input.sprint) dropShell(sim.enemies, facing)
+  // Moving a dropped shell out of a ceiling or a shut gate belongs to the `echoRooms` levels, as the gate rule does.
+  if (sim.enemies.carried !== null && !input.sprint) {
+    if (sim.rules.echoRooms !== undefined) dropShell(sim.enemies, facing, map, SHELL_DOORS)
+    else dropShell(sim.enemies, facing)
+  }
   touchShell(sim.enemies, playerBox(sim.player), facing, input.sprint)
 
   for (const _ of events.stomped) {

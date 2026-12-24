@@ -730,7 +730,10 @@ function newSim(): SimState {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
       next.lampGhosts = roomLamps(next.rules.echoRooms, next.echoRoom).map(() => 'home')
+      next.lampClears = next.lampGhosts.map(() => true)
+      next.lampEchoes = next.lampGhosts.map(() => null)
       next.lampGhost = 'home'
+      next.lampClear = true
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
       next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
       next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
@@ -887,7 +890,8 @@ function advance(input: SimInput): void {
   let cameHome = -1
   if (roomBefore === sim.echoRoom) {
     for (let i = 0; i < sim.lampGhosts.length; i++) {
-      if (lampsBefore[i] === 'home' && sim.lampGhosts[i] === 'carried') taken = true
+      // A lamp taken back from a dark one (out -> carried) plays the same take sound as home -> carried.
+      if (lampsBefore[i] !== 'carried' && sim.lampGhosts[i] === 'carried') taken = true
       if (cameHome < 0 && ghostCameHome(lampsBefore[i]!, sim.lampGhosts[i]!, roomBefore, sim.echoRoom)) cameHome = i
     }
   }
@@ -1877,6 +1881,7 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
+    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     lampFly:
       lampFly === null
         ? undefined
