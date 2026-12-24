@@ -13,9 +13,9 @@ import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 /**
- * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's and Tempest Works'.
+ * Every kit the renderer can draw, one per world.
  */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works'
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works' | 'crown-of-hours'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -812,8 +812,58 @@ export interface TempestKit {
   readonly decor?: readonly TempestDecor[]
 }
 
+/**
+ * World 5's look, Crown of Hours: a palace of time over the clouds, always five minutes before sunset. The sun stands
+ * still in the middle of half a dial, the sky is light and warm, and the ground is dark blue lacquer with gold.
+ */
+export interface CrownKit {
+  readonly name: 'crown-of-hours'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  /** Rooms of the palace: the evening falls in through their windows. */
+  readonly halls?: readonly CrownHall[]
+  /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
+  readonly fences?: readonly TileRegion[]
+  readonly decor?: readonly CrownDecor[]
+  /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
+  readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]
+  /** Pictures of World 5's own things in the look's test room, until the rules that move them are there. */
+  readonly shown?: readonly CrownPicture[]
+}
+
+/** A picture that plays by itself, over the middle of a column and on a floor. It touches nothing. */
+export type CrownPicture = { readonly col: number; readonly floorRow: number } & (
+  /** A pendulum: `col` is its pivot's column and `floorRow` the row its pivot hangs in, `hang` px under what holds it. */
+  | { readonly kind: 'pendulum'; readonly hang: number }
+  | { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming' }
+  /** A Royal Beetle. `turns` folds, shakes, raises its spikes and folds again, over and over. */
+  | { readonly kind: 'beetle'; readonly look: 'folded' | 'shaking' | 'spiked' | 'turns' }
+  /** The Royal Chaser. `rolls` goes to and fro over `tiles` from his column and turns at both ends; `lookUp` stands in a shaft. */
+  | { readonly kind: 'chaser'; readonly look: 'stand' | 'turn' | 'reach' | 'lookUp' | 'ghost' }
+  | { readonly kind: 'chaser'; readonly look: 'rolls'; readonly tiles: number }
+)
+
+/**
+ * The inside of the palace: its stone back wall, drawn in the open cells of the region alone. `posts` are the columns,
+ * in tiles, of its pillars. The sky shows through the windows, and their light lies on the wall below them.
+ */
+export interface CrownHall extends TileRegion {
+  readonly posts?: readonly number[]
+  readonly windows?: readonly HallWindow[]
+}
+
+/** One piece of Crown decoration. It never has a dark edge: that is what marks a solid. */
+export type CrownDecor =
+  /** A velvet banner from a gold rod, `height` px long: its middle, and the row its rod hangs at. Above heads only: Pip is the red thing where he runs. */
+  | { readonly kind: 'banner'; readonly col: number; readonly row: number; readonly height: number }
+  /** A round wall clock, `reach` px from its middle, at five minutes to twelve like every other. */
+  | { readonly kind: 'clock'; readonly col: number; readonly row: number; readonly reach: number }
+  /** An hourglass on a foot, as high as two tiles. Its sand hangs in the air. `floorRow` is the solid row it stands on. */
+  | { readonly kind: 'hourglass'; readonly col: number; readonly floorRow: number }
+  /** An engraved plaque on a back wall, two tiles wide: its middle. */
+  | { readonly kind: 'plaque'; readonly col: number; readonly row: number }
+
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {
