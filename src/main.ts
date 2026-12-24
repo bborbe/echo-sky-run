@@ -1934,6 +1934,7 @@ function frame(now: number): void {
     echoRoom: sim.echoRoom,
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     openings: findTestRoom(currentLevel)?.openings,
+    throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
     lampFly:
       lampFly === null
         ? undefined

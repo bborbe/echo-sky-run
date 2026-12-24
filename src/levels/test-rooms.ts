@@ -73,6 +73,7 @@
  * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { ThrowStrip } from '../game/pendulum.ts'
 import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
@@ -91,6 +92,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly glassCases?: readonly GlassCase[]
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
   readonly openings?: readonly TileRegion[]
+  /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
+  readonly throwStrips?: readonly ThrowStrip[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

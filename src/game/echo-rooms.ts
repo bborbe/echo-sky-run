@@ -16,8 +16,11 @@
 
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 
-/** What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour. */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises'
+/**
+ * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
+ * `throws` is the pendulum's two panels: the bob throws Pip up, then he stands on the Echo beside the ledge.
+ */
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'throws'
 
 /** A box of tiles: its top-left cell and its size in tiles. */
 export interface EchoTileBox {

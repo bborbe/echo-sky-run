@@ -8,7 +8,18 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { PENDULUM, pendulumAt, pendulumBob, pendulumHangX, pendulumHangY, type Pendulum } from '../game/pendulum.ts'
+import {
+  PENDULUM,
+  pendulumAt,
+  pendulumBob,
+  pendulumDirection,
+  pendulumDropPoints,
+  pendulumFramesToRelease,
+  pendulumLaunchesRight,
+  pendulumOverlaps,
+  type Pendulum,
+  type ThrowStrip,
+} from '../game/pendulum.ts'
 import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
@@ -256,6 +267,8 @@ export interface WorldState {
   readonly glassCases?: readonly GlassCase[]
   /** Tile regions drawn as a bright frame: an opening a reader must see as a passage (3b's window). */
   readonly openings?: readonly TileRegion[]
+  /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
+  readonly throwStrips?: readonly ThrowStrip[]
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
@@ -2543,7 +2556,9 @@ export class WorldPainter {
       ctx.fillStyle = this.palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    if (picture === 'stands') {
+    if (picture === 'throws') {
+      this.drawThrowPicture(ctx, x, y)
+    } else if (picture === 'stands') {
       this.drawMiniPlatform(ctx, x + 6, y + 7)
       this.drawMiniPip(ctx, x + 9, y + 1)
     } else if (picture === 'moves') {
@@ -2573,17 +2588,75 @@ export class WorldPainter {
   }
 
   /**
+   * The pendulum room's sign picture, two panels one above the other (24 x 22 px, the same 24 px wide
+   * as every other sign picture so the board keeps its place):
+   *   top — the bob throws Pip up: a bright brass ball on a short rod, motion marks, an up-right arrow
+   *         and mini Pip above it;
+   *   bottom — Pip stands on the Echo beside the ledge: the platform with mini Pip on it, an up-right
+   *            arrow to a solid ledge with a bright lip.
+   */
+  private drawThrowPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    const arrow = (ink: InkName, fromX: number, fromY: number, toX: number, toY: number): void => {
+      const steps = Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY))
+      for (let i = 0; i <= steps; i++) {
+        const px = Math.round(fromX + ((toX - fromX) * i) / steps)
+        const py = Math.round(fromY + ((toY - fromY) * i) / steps)
+        rect(ink, px, py, 2, 2)
+      }
+      // An up-right head at the end: its top edge and its right edge.
+      for (let k = 0; k <= 2; k++) {
+        rect(ink, toX - k + 1, toY, k + 2, 2)
+        rect(ink, toX + 1, toY + k, 2, k + 2)
+      }
+    }
+    // Top panel: the ball throws the fox up.
+    rect('steelLight', 1, 3, 2, 2)
+    rect('steelLight', 3, 5, 2, 2)
+    ctx.fillStyle = this.palette.outline
+    ctx.beginPath()
+    ctx.arc(x + 6.5, y + 7.5, 4.4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = this.palette.brassLight
+    ctx.beginPath()
+    ctx.arc(x + 6.5, y + 7.5, 3.4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = this.palette.brass
+    ctx.beginPath()
+    ctx.arc(x + 7.5, y + 8.5, 2.4, 0, Math.PI * 2)
+    ctx.fill()
+    rect('white', 4, 6, 2, 2)
+    rect('steelPale', 0, 10, 3, 1)
+    arrow('echoRim', 11, 8, 16, 3)
+    this.drawMiniPip(ctx, x + 18, y)
+    // Bottom panel: Pip stands on the Echo beside the ledge.
+    const by = 12
+    this.drawMiniPlatform(ctx, x + 1, y + by + 8, 12)
+    this.drawMiniPip(ctx, x + 4, y + by + 1)
+    arrow('echoRim', 12, by + 6, 17, by + 3)
+    rect('outline', 19, by + 2, 5, 9)
+    rect('earthLight', 20, by + 4, 3, 6)
+    rect('brassLight', 19, by + 2, 5, 2)
+    rect('white', 19, by + 2, 2, 2)
+  }
+
+  /**
    * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
    * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
-   * what the Echo does there. No words. The board widens for more than three ghosts.
+   * what the Echo does there. No words. The board widens for more than three ghosts and for the
+   * pendulum's two-panel picture.
    */
   private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
-    const boardW = Math.max(44, rowW + 8)
-    const boardH = 28
+    const picW = 24
+    const boardW = Math.max(44, rowW + 8, picW + 4)
+    const boardH = room.picture === 'throws' ? 42 : 28
     const postH = 6
     const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
     const ground = (room.sign.row + 1) * TILE
@@ -2604,9 +2677,9 @@ export class WorldPainter {
     if (ghosts > 0) {
       const gx = left + Math.round((boardW - rowW) / 2)
       for (let i = 0; i < ghosts; i++) this.drawEchoGhost(ctx, gx + i * (ghostW + gap), top + 3, 'full')
-      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 15, room.picture)
+      this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 15, room.picture)
     } else {
-      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 9, room.picture)
+      this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 9, room.picture)
     }
   }
 
@@ -2617,11 +2690,11 @@ export class WorldPainter {
     return Math.round(Math.min(1, reach * 1.5) * BEETLE_STRETCH_PX)
   }
 
-  /** Every room's sign, drawn in the world at its declared tile; a lamp room's sign is not drawn. */
+  /** Every room's sign, drawn in the world at its declared tile — a lamp room's too (5-1's page: each sign stands before its room). */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) if (roomLamps(rooms, i).length === 0) this.drawEchoSign(ctx, rooms[i]!)
+    for (let i = 0; i < rooms.length; i++) this.drawEchoSign(ctx, rooms[i]!)
   }
 
   /** The release frame of a ghost carried by a bob, as a WeakMap: the first frame the painter saw it hung. */
@@ -2636,12 +2709,12 @@ export class WorldPainter {
     for (let i = 0; i < state.echoes.length; i++) {
       const e = state.echoes[i]!
       if (e.pendulumSide !== undefined && e.pendulumPivotX !== undefined && e.pendulumPivotY !== undefined) {
-        const releaseAt = e.pendulumReleaseAt ?? 0
-        const swing = ((state.frames % 160) + 160) % 160
-        const delta = ((releaseAt - swing) + 160) % 160
-        const bob = pendulumBob({ x: e.pendulumPivotX, y: e.pendulumPivotY }, state.frames + delta)
-        const cx = pendulumHangX(bob.x, e.pendulumSide) + e.w / 2
-        const cy = pendulumHangY(bob.y) - 8
+        const releaseAt = e.pendulumReleaseAt === 80 ? 80 : 0
+        const delta = pendulumFramesToRelease(state.frames, releaseAt)
+        const drops = pendulumDropPoints({ x: e.pendulumPivotX, y: e.pendulumPivotY })
+        const drop = e.pendulumSide > 0 ? drops.right : drops.left
+        const cx = drop.x + e.w / 2
+        const cy = drop.y - 8
         const progress = 1 - delta / 160
         ctx.globalAlpha = 0.3
         ctx.strokeStyle = this.palette.echoRim
@@ -2667,6 +2740,25 @@ export class WorldPainter {
           ctx.lineWidth = 2
           ctx.beginPath()
           ctx.arc(e.x + e.w / 2, e.y - 8, 15 + age, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.globalAlpha = 1
+        }
+      }
+    }
+    // A smooth bob lets a ghost pass through: a bright ring round any ghost it is crossing shows it is not taken.
+    if (state.pendulums !== undefined) {
+      for (let p = 0; p < state.pendulums.length; p++) {
+        const pend = state.pendulums[p]!
+        if (pend.carries) continue
+        const bob = pendulumBob(pend, state.frames)
+        for (let i = 0; i < state.echoes.length; i++) {
+          const e = state.echoes[i]!
+          if (!pendulumOverlaps(e, bob)) continue
+          ctx.globalAlpha = 0.85
+          ctx.strokeStyle = this.palette.echoRim
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(e.x + e.w / 2, e.y + e.h / 2, 19, 0, Math.PI * 2)
           ctx.stroke()
           ctx.globalAlpha = 1
         }
@@ -2716,21 +2808,21 @@ export class WorldPainter {
         ctx.fill()
       }
       ctx.globalAlpha = 1
-      // The worn strip on the floor under the pivot: a band whose light cycles with the swing, brightest
-      // while the approaching bob can still launch Pip right (frames 8 to 40 of the swing).
-      {
-        const col = Math.round(p.x / TILE)
-        let floor = -1
-        for (let r = Math.round(p.y / TILE) + 2; r < state.map.rows; r++) {
-          if (isSolid(tileAt(state.map, col, r))) { floor = r; break }
+      // The declared throw picture beside this pivot: the permanent worn strip, the launch chevron on
+      // it, the ledge's lip and the guide lights up its wall.
+      const strip = state.throwStrips?.find((s) => s.pivot.col === p.col && s.pivot.row === p.row)
+      if (strip !== undefined) this.drawThrowMarks(ctx, state, p, strip)
+      // A carrier bob shows both its drop points; the one a carried ghost is headed for lights on pickup.
+      if (p.carries) {
+        let selected: 1 | -1 | 0 = 0
+        for (let e = 0; e < state.echoes.length; e++) {
+          const echo = state.echoes[e]!
+          if (echo.pendulumSide !== undefined && echo.pendulumPivotX === p.x && echo.pendulumPivotY === p.y) selected = echo.pendulumSide
         }
-        const swing = ((state.frames % 160) + 160) % 160
-        if (floor > 0 && tileAt(state.map, col, floor - 1) === '.') {
-          const lit = swing >= 8 && swing <= 40 ? 0.3 + 0.45 * ((swing - 8) / 32) : 0.07
-          ctx.globalAlpha = lit
-          ctx.fillStyle = this.palette.brassLight
-          ctx.fillRect((col - 1) * TILE, floor * TILE - 3, 3 * TILE, 3)
-          ctx.globalAlpha = 1
+        const drops = pendulumDropPoints(p)
+        for (const drop of [drops.left, drops.right]) {
+          if (!this.dropIsClear(state.map, drop.x, drop.y)) continue
+          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, state.frames)
         }
       }
       // Rod: a dark bar with a thin steel highlight.
@@ -2769,6 +2861,147 @@ export class WorldPainter {
       ctx.fillStyle = this.palette.brassLight
       ctx.fillRect(Math.round(cx) - 6, Math.round(cy) - 7, 3, 3)
       ctx.fillRect(Math.round(cx) - 9, Math.round(cy) - 3, 2, 2)
+      // The way the bob is going, as a high-contrast arrow on its face (at a turn, the way it leaves).
+      this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(state.frames))
+      // A smooth bob wears a crossed-out hook: it throws Pip but lets Echoes pass through.
+      if (!p.carries) this.drawNoHookBadge(ctx, Math.round(cx), Math.round(cy))
+    }
+  }
+
+  /** A 7 x 7 right- or left-pointing arrow in dark outline and white, centred on the bob. */
+  private drawBobArrow(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: 1 | -1): void {
+    const pal = this.palette
+    for (let r = 0; r < 7; r++) {
+      const w = 7 - Math.abs(3 - r) * 2
+      const x = dir > 0 ? cx - 3 : cx + 4 - w
+      ctx.fillStyle = pal.outline
+      ctx.fillRect(x, cy - 3 + r, w, 1)
+    }
+    for (let r = 1; r < 6; r++) {
+      const w = 5 - Math.abs(3 - r) * 2
+      const x = dir > 0 ? cx - 2 : cx + 3 - w
+      ctx.fillStyle = pal.white
+      ctx.fillRect(x, cy - 3 + r, w, 1)
+    }
+  }
+
+  /** The smooth bob's badge: a small dark plate with a brass hook crossed out in red, above the bob. */
+  private drawNoHookBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+    const pal = this.palette
+    const bx = cx - 6
+    const by = cy - 30
+    ctx.fillStyle = pal.outline
+    ctx.fillRect(bx, by, 13, 13)
+    ctx.fillStyle = pal.panel
+    ctx.fillRect(bx + 1, by + 1, 11, 11)
+    const hook = ['..##.', '..#..', '..#..', '..#..', '.##..', '##...']
+    ctx.fillStyle = pal.brassLight
+    for (let r = 0; r < hook.length; r++) for (let c = 0; c < 5; c++) if (hook[r]![c] === '#') ctx.fillRect(bx + 3 + c, by + 2 + r, 1, 1)
+    ctx.fillStyle = pal.capRed
+    for (let i = 0; i < 11; i++) ctx.fillRect(bx + 1 + i, by + 11 - i, 1, 2)
+  }
+
+  /** True when a ghost set down at (x, y) does not lie inside a solid tile. */
+  private dropIsClear(map: TileMap, x: number, y: number): boolean {
+    const c1 = Math.floor((x + ECHO_W - 0.01) / TILE)
+    const r1 = Math.floor((y + ECHO_H - 0.01) / TILE)
+    for (let c = Math.floor(x / TILE); c <= c1; c++) {
+      for (let r = Math.floor(y / TILE); r <= r1; r++) {
+        if (isSolid(tileAt(map, c, r))) return false
+      }
+    }
+    return true
+  }
+
+  /** A drop point's pad (a 32 x 9 bracket round where the ghost sits): dim, or lit with a pulse and a down arrow. */
+  private drawDropMarker(ctx: CanvasRenderingContext2D, x: number, y: number, lit: boolean, frames: number): void {
+    const pal = this.palette
+    const px = Math.round(x)
+    const py = Math.round(y) - 2
+    const brackets = (ink: InkName, dx: number, dy: number, t: number): void => {
+      ctx.fillStyle = pal[ink]
+      ctx.fillRect(px + dx, py + dy, 7, t)
+      ctx.fillRect(px + dx, py + dy, t, 9)
+      ctx.fillRect(px + 25 + dx, py + dy, 7, t)
+      ctx.fillRect(px + 32 - t + dx, py + dy, t, 9)
+      ctx.fillRect(px + dx, py + 9 - t + dy, 7, t)
+      ctx.fillRect(px + 25 + dx, py + 9 - t + dy, 7, t)
+    }
+    ctx.globalAlpha = 0.9
+    brackets('outline', -1, -1, 3)
+    ctx.globalAlpha = lit ? 0.85 + 0.15 * Math.sin(frames / 6) : 0.85
+    brackets(lit ? 'white' : 'echoRim', 0, 0, 1)
+    if (lit) {
+      ctx.globalAlpha = 0.95
+      ctx.fillStyle = pal.white
+      ctx.fillRect(px + 12, py - 6, 8, 2)
+      ctx.fillRect(px + 13, py - 4, 6, 2)
+      ctx.fillRect(px + 14, py - 2, 4, 2)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /**
+   * The throw picture beside one pivot: the permanent worn strip on the floor, the two fixed up-right
+   * launch chevrons on it (bright while the rightward pass can still strike a standing Pip on the
+   * strip, a dim outline on the return pass), the ledge's lip and the three guide lights up its wall.
+   */
+  private drawThrowMarks(ctx: CanvasRenderingContext2D, state: WorldState, p: Pendulum, strip: ThrowStrip): void {
+    const pal = this.palette
+    const x0 = strip.firstCol * TILE
+    const w = (strip.lastCol - strip.firstCol + 1) * TILE
+    const floorY = strip.floorRow * TILE
+    // The permanent strip: a bright gold band with a dark edge, a shine and scuffs, never hidden by the swing.
+    ctx.fillStyle = pal.outline
+    ctx.fillRect(x0 - 2, floorY - 4, w + 4, 5)
+    ctx.fillStyle = pal.brassLight
+    ctx.fillRect(x0, floorY - 3, w, 3)
+    ctx.fillStyle = pal.white
+    ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
+    ctx.fillStyle = pal.brass
+    for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
+    // The two fixed up-right chevrons, one near each end of the strip so a standing Pip cannot hide both.
+    const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
+    const chevron = ['....####', '.....###', '......##', '.......#', '..###...', '.###....', '##......', '##......']
+    for (const cxp of [x0 + 3, x0 + w - 11]) {
+      const cyp = floorY - 13
+      for (let r = 0; r < chevron.length; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (chevron[r]![c] !== '#') continue
+          ctx.fillStyle = pal.outline
+          ctx.fillRect(cxp + c + 1, cyp + r + 1, 1, 1)
+          ctx.fillStyle = lit ? pal.echoRim : pal.steelDeep
+          ctx.fillRect(cxp + c, cyp + r, 1, 1)
+        }
+      }
+    }
+    // The lip: a bright top edge on the ledge's first tiles and a bright line down its left face.
+    const lx = strip.lip.col * TILE
+    const ly = strip.lip.row * TILE
+    ctx.fillStyle = pal.outline
+    ctx.fillRect(lx - 2, ly - 3, 3 * TILE + 2, 5)
+    ctx.fillStyle = pal.echoRim
+    ctx.fillRect(lx, ly - 2, 3 * TILE, 2)
+    ctx.fillStyle = pal.white
+    ctx.fillRect(lx, ly - 2, 3 * TILE, 1)
+    ctx.fillStyle = pal.outline
+    ctx.fillRect(lx - 1, ly, 4, 3 * TILE)
+    ctx.fillStyle = pal.echoRim
+    ctx.fillRect(lx, ly, 2, 3 * TILE)
+    // The guide lights up the wall, every third row, leading to the lip.
+    for (const row of strip.lights.rows) {
+      const gx = strip.lights.col * TILE + 6
+      const gy = row * TILE + 8
+      ctx.fillStyle = pal.outline
+      ctx.beginPath()
+      ctx.arc(gx, gy, 4.5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = pal.echoRim
+      ctx.beginPath()
+      ctx.arc(gx, gy, 3, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = pal.white
+      ctx.fillRect(gx - 1, gy - 1, 2, 2)
     }
   }
 

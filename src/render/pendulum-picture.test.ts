@@ -1,0 +1,234 @@
+// The plain look's pendulum picture, drawn with a recording context so every mark is a fact:
+//   - the worn strip stays on the floor on both passes, with the launch chevrons bright only while the
+//     rightward pass can still strike a standing Pip on it;
+//   - the guide lights stand on the ledge's wall and the lip is marked at the near top corner;
+//   - the bob wears an arrow in its travel direction, and a smooth bob wears the crossed-out hook;
+//   - a carrier bob marks both drop points, lighting the one a carried ghost is headed for;
+//   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge).
+
+import { beforeAll, describe, expect, it } from 'vitest'
+import { ECHO_H, ECHO_W } from '../echo/echo.ts'
+import { createSim, type SimState } from '../game/sim.ts'
+import { NO_ASSISTS } from '../game/assists.ts'
+import { pendulumDropPoints } from '../game/pendulum.ts'
+import { flagRules } from '../levels/level-rules.ts'
+import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-5-3.level.ts'
+import { TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { INK, type InkName } from './art/palette.ts'
+import { Juice } from './juice.ts'
+import { WorldPainter, type WorldState } from './world.ts'
+
+interface Fill {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly ink: InkName
+  readonly alpha: number
+}
+interface Arc {
+  readonly x: number
+  readonly y: number
+  readonly r: number
+  readonly ink: InkName
+  readonly stroke: InkName
+}
+
+let fills: Fill[] = []
+let arcs: Arc[] = []
+
+function context(): CanvasRenderingContext2D {
+  let fill = ''
+  let stroke = ''
+  let alpha = 1
+  const byHex = new Map<string, InkName>(Object.entries(INK).map(([k, v]) => [v, k as InkName]))
+  const ink = (): InkName => byHex.get(fill.toUpperCase()) ?? ('outline' as InkName)
+  const strokeInk = (): InkName => byHex.get(stroke.toUpperCase()) ?? ('outline' as InkName)
+  const target: Record<string, unknown> = {
+    get fillStyle() {
+      return fill
+    },
+    set fillStyle(v: string) {
+      fill = String(v)
+    },
+    get strokeStyle() {
+      return stroke
+    },
+    set strokeStyle(v: string) {
+      stroke = String(v)
+    },
+    get globalAlpha() {
+      return alpha
+    },
+    set globalAlpha(v: number) {
+      alpha = v
+    },
+    fillRect: (x: number, y: number, w: number, h: number): void => {
+      fills.push({ x, y, w, h, ink: ink(), alpha })
+    },
+    beginPath: (): void => {},
+    arc: (x: number, y: number, r: number): void => {
+      arcs.push({ x, y, r, ink: ink(), stroke: strokeInk() })
+    },
+    fill: (): void => {},
+    stroke: (): void => {},
+    moveTo: (): void => {},
+    lineTo: (): void => {},
+    createLinearGradient: (): unknown => ({ addColorStop: (): void => {} }),
+    createRadialGradient: (): unknown => ({ addColorStop: (): void => {} }),
+    createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+  }
+  return new Proxy(target, { get: (o, key) => (key in o ? o[key as string] : (): void => {}) }) as unknown as CanvasRenderingContext2D
+}
+
+const map = parseLevel(LEVEL_ROWS)
+const rules = flagRules(LEVEL_META as never)
+let painter: WorldPainter | null = null
+
+function paint(frames: number, camX: number, camY: number, echoes: readonly object[] = []): void {
+  fills = []
+  arcs = []
+  const sim: SimState = createSim(map, NO_ASSISTS, rules)
+  const state: WorldState = {
+    map: sim.map,
+    player: sim.player,
+    prevX: sim.player.x,
+    prevY: sim.player.y,
+    echoes: echoes as never,
+    enemies: [],
+    mushrooms: [],
+    switches: sim.switches,
+    nimbus: sim.nimbus,
+    props: sim.props,
+    frames,
+    usedBlocks: sim.usedBlocks,
+    tick: 0,
+    alpha: 1,
+    power: sim.power,
+    invuln: 0,
+    checkpointClaimed: false,
+    respawnX: 0,
+    pose: 'idle',
+    poseFrame: 0,
+    facing: 1,
+    juice: new Juice(),
+    echoRooms: sim.rules.echoRooms,
+    echoRoom: 0,
+    pendulums: sim.pendulums,
+    throwStrips: LEVEL_META.throwStrips,
+  }
+  ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
+}
+
+const fillsOf = (ink: InkName, x0: number, x1: number, y0: number, y1: number): Fill[] =>
+  fills.filter((f) => f.ink === ink && f.x >= x0 && f.x + f.w <= x1 + 1 && f.y >= y0 && f.y + f.h <= y1 + 1)
+
+describe('the plain look of the pendulum', () => {
+  beforeAll(() => {
+    ;(globalThis as unknown as { document: unknown }).document = {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context() }),
+    }
+  })
+
+  it('keeps the worn strip on cols 54-57 on both passes, with the chevrons lit only while the rightward pass can strike the strip', () => {
+    for (const frame of [40, 100]) {
+      paint(frame, 800, 560)
+      // The strip: a bright brass band on the floor top (y 768), the four tiles of cols 54-57.
+      const band = fills.filter((f) => f.ink === 'brassLight' && f.y === 48 * TILE - 3 && f.x === 54 * TILE && f.w === 4 * TILE)
+      expect(band, `frame ${frame}: the permanent 4-tile strip`).toHaveLength(1)
+      const chevrons = fillsOf('echoRim', 864, 928, 748, 766)
+      if (frame === 40) expect(chevrons.length, 'frame 40: the rightward pass lights the chevrons').toBeGreaterThan(10)
+      else expect(chevrons.length, 'frame 100: the return pass leaves the chevrons dim').toBe(0)
+    }
+  })
+
+  it('marks the lip at col 65 row 37 and stands three guide lights on its wall at rows 40, 43, 46', () => {
+    paint(0, 800, 560)
+    const lx = 65 * TILE
+    const ly = 37 * TILE
+    expect(fillsOf('white', lx, lx + 3 * TILE, ly - 2, ly - 1).length, 'the lip top edge').toBeGreaterThan(0)
+    expect(fillsOf('echoRim', lx, lx + 2, ly, ly + 3 * TILE).length, 'the lip left face').toBeGreaterThan(0)
+    for (const row of [40, 43, 46]) {
+      const light = arcs.filter((a) => a.ink === 'echoRim' && a.r === 3 && Math.abs(a.x - (lx + 6)) < 0.01 && Math.abs(a.y - (row * TILE + 8)) < 0.01)
+      expect(light, `guide light at row ${row}`).toHaveLength(1)
+    }
+  })
+
+  it('draws the two-panel throw sign at room 2 and room 6: the ball throws the fox up, then the fox on the ghost beside the ledge', () => {
+    for (const sign of [{ col: 45, row: 47 }, { col: 123, row: 37 }]) {
+      const boardW = 44
+      const boardH = 42
+      const left = sign.col * TILE + TILE / 2 - boardW / 2
+      const top = (sign.row + 1) * TILE - 6 - boardH
+      paint(0, left - 40, top - 20)
+      expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
+      const px = left + (boardW - 24) / 2
+      const py = top + 15
+      // Top panel: the brass ball (a bright disc with a dark outline) and the fox above-right.
+      expect(arcs.some((a) => a.ink === 'brassLight' && a.r === 3.4 && a.x === px + 6.5 && a.y === py + 7.5), `ball at ${sign.col},${sign.row}`).toBe(true)
+      // Bottom panel: the Echo's platform, the fox on it and the solid ledge with its bright lip.
+      expect(fills.some((f) => f.ink === 'echoEdge' && f.x === px + 1 && f.y === py + 20 && f.w === 12 && f.h === 3), `platform at ${sign.col},${sign.row}`).toBe(true)
+      expect(fills.some((f) => f.ink === 'white' && f.x === px + 19 && f.y === py + 14 && f.w === 2 && f.h === 2), `ledge lip at ${sign.col},${sign.row}`).toBe(true)
+    }
+  })
+
+  it('points the bob arrow the way it is going and gives the smooth bob the crossed-out hook', () => {
+    // Step 3's bob at its lowest (frame 40): centre (904, 744).
+    paint(40, 800, 560)
+    const right = fillsOf('white', 900, 908, 740, 748)
+    expect(right.length, 'frame 40: the arrow points right').toBeGreaterThan(0)
+    // A right-pointing arrow fills more on the right of the centre than the left.
+    expect(right.some((f) => f.x + f.w >= 907), 'the right arrow reaches right of centre').toBe(true)
+    // The crossed-out hook: a red slash over the badge above the bob.
+    const red = fillsOf('capRed', 896, 912, 710, 728)
+    expect(red.length, 'the crossed-out hook badge').toBeGreaterThan(3)
+    paint(120, 800, 560)
+    const left = fillsOf('white', 900, 908, 740, 748)
+    expect(left.length, 'frame 120: the arrow points left').toBeGreaterThan(0)
+    expect(left.some((f) => f.x <= 902), 'the left arrow reaches left of centre').toBe(true)
+  })
+
+  it('marks both drop points of a carrier bob and lights the one the carried ghost is headed for; the smooth bob marks none', () => {
+    // Step 1's bob: pivot (232, 584). Both drop points are clear of solid tiles.
+    const drops = pendulumDropPoints({ x: 232, y: 584 })
+    paint(0, 0, 560)
+    const dim = (drop: { x: number; y: number }): Fill[] => fillsOf('echoRim', drop.x - 2, drop.x + ECHO_W + 2, drop.y - 4, drop.y + ECHO_H + 5)
+    expect(dim(drops.left).length, 'step 1: the left drop pad').toBeGreaterThan(0)
+    expect(dim(drops.right).length, 'step 1: the right drop pad').toBeGreaterThan(0)
+    expect(fillsOf('white', drops.left.x, drops.left.x + ECHO_W, drops.left.y - 6, drops.left.y + 8).length, 'no drop lit without a ghost').toBe(0)
+    // A ghost picked up right of the pivot hangs left (-1) and is headed for the left drop.
+    const carried = { x: drops.left.x, y: drops.left.y, w: ECHO_W, h: ECHO_H, life: 200, pendulumSide: -1, pendulumPivotX: 232, pendulumPivotY: 584, pendulumReleaseAt: 0, pendulumTaken: true }
+    paint(0, 0, 560, [carried])
+    expect(fillsOf('white', drops.left.x, drops.left.x + ECHO_W, drops.left.y - 6, drops.left.y + 8).length, 'the selected left drop lights').toBeGreaterThan(3)
+    expect(fillsOf('white', drops.right.x, drops.right.x + ECHO_W, drops.right.y - 6, drops.right.y + 8).length, 'the other drop stays dim').toBe(0)
+    // Step 3's smooth bob marks no drop points at all.
+    const smooth = pendulumDropPoints({ x: 904, y: 616 })
+    paint(0, 740, 660)
+    expect(fillsOf('echoRim', smooth.left.x - 2, smooth.left.x + ECHO_W + 2, smooth.left.y - 4, smooth.left.y + ECHO_H + 5).length, 'smooth bob: no left drop pad').toBe(0)
+    expect(fillsOf('echoRim', smooth.right.x - 2, smooth.right.x + ECHO_W + 2, smooth.right.y - 4, smooth.right.y + ECHO_H + 5).length, 'smooth bob: no right drop pad').toBe(0)
+  })
+
+  it('draws the smooth bob passing through a ghost: a bright ring round the ghost it is crossing', () => {
+    // Step 3's bob at its lowest (frame 40) overlaps a ghost left at (888, 728).
+    const ghost = { x: 888, y: 728, w: ECHO_W, h: ECHO_H, life: 200 }
+    paint(40, 800, 560, [ghost])
+    expect(arcs.some((a) => a.stroke === 'echoRim' && a.r === 19 && Math.abs(a.x - (888 + ECHO_W / 2)) < 0.01 && Math.abs(a.y - (728 + ECHO_H / 2)) < 0.01), 'the pass-through ring').toBe(true)
+  })
+
+  it('draws 4b the same way: strip cols 139-141, lip at col 145 row 34, guide lights at rows 37, 40, 43, and no drop pad (both drops blocked)', () => {
+    paint(40, 2100, 520)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.y === 44 * TILE - 3 && f.x === 139 * TILE && f.w === 3 * TILE), 'the 3-tile strip').toHaveLength(1)
+    const lx = 145 * TILE
+    expect(fillsOf('white', lx, lx + 3 * TILE, 34 * TILE - 2, 34 * TILE - 1).length, '4b lip top').toBeGreaterThan(0)
+    for (const row of [37, 40, 43]) {
+      expect(arcs.filter((a) => a.ink === 'echoRim' && a.r === 3 && Math.abs(a.x - (lx + 6)) < 0.01 && Math.abs(a.y - (row * TILE + 8)) < 0.01), `4b guide light at row ${row}`).toHaveLength(1)
+    }
+    // 4b's left drop overlaps the deck at col 133 row 39 and its right drop lies inside the ledge wall: no pads.
+    const drops = pendulumDropPoints({ x: 140 * TILE + 8, y: 34 * TILE + 8 })
+    paint(0, 2080, 520)
+    expect(fillsOf('echoRim', drops.left.x - 2, drops.left.x + ECHO_W + 2, drops.left.y - 4, drops.left.y + ECHO_H + 5).length, '4b left drop blocked').toBe(0)
+    expect(fillsOf('echoRim', drops.right.x - 2, drops.right.x + ECHO_W + 2, drops.right.y - 4, drops.right.y + ECHO_H + 5).length, '4b right drop inside the wall').toBe(0)
+  })
+})

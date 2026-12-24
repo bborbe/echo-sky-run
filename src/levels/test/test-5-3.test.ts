@@ -29,6 +29,14 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
     expect(rules.updrafts).toEqual(LEVEL_META.updrafts)
     expect(rules.smoothPendulums).toEqual([{ col: 56, row: 38 }])
     expect(rules.wells).toEqual(LEVEL_META.wells)
+    // The two throw pictures: step 3's strip cols 54-57 with its lip at col 65 and lights at rows 40, 43, 46;
+    // 4b's strip cols 139-141 with its lip at col 145 and lights at rows 37, 40, 43.
+    expect(LEVEL_META.throwStrips).toEqual([
+      { pivot: { col: 56, row: 38 }, firstCol: 54, lastCol: 57, floorRow: 48, lip: { col: 65, row: 37 }, lights: { col: 65, rows: [40, 43, 46] } },
+      { pivot: { col: 140, row: 34 }, firstCol: 139, lastCol: 141, floorRow: 44, lip: { col: 145, row: 34 }, lights: { col: 145, rows: [37, 40, 43] } },
+    ])
+    expect(LEVEL_META.echoRooms[2]!.picture).toBe('throws')
+    expect(LEVEL_META.echoRooms[6]!.picture).toBe('throws')
     expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
     expect(LEVEL_META.echoRooms[7]!.lamps).toEqual([C.lamp5a, C.lamp5b])
