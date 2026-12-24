@@ -749,11 +749,11 @@ describe('only a room that asks gets any of it', () => {
     expect(KIT.board).toBe('door')
   })
 
-  it('says its sign line large, as the caption of its board, and every other level but 3-3 and 4-3 says it as before', () => {
+  it('says its sign line large, as the caption of its board, and every other level but 3-3, 4-3 and the room says it as before', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections' && id !== '3-3' && id !== 'test-4-3' && id !== '4-3'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    for (const [id, kit] of [...others.filter(([id, kit]) => id !== '3-2' && id !== 'test-reflections' && id !== '3-3' && !(kit?.name === 'tempest-works' && kit.board !== 'stream')), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
     // Shipped 3-2 says it as the caption of its board, exactly as the room does.
     expect(signLineStyle(LEVEL_CATALOGUE.find((level) => level.id === '3-2')?.artKit)).toBe(signLineStyle(KIT))
     // The last word on each property is the one that counts.

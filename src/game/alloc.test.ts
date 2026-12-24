@@ -205,4 +205,33 @@ describe('the physics hot path reuses its scratch objects', () => {
     expect(sim.powers.mushrooms).toBe(mushroomList)
     expect(sim.player).toBe(player)
   })
+
+  it('a per-room Echo limit keeps every per-frame array and object identity stable', () => {
+    const echoRooms = [
+      { echoes: 2, picture: 'stands' as const, sign: { col: 1, row: 1 }, won: [{ col: 0, row: 0, cols: COLS, rows: 14 }] },
+    ]
+    const sim = createSim(MAP, undefined, { echoRooms })
+    // Walk clear of the left wall (the Echo is 32 px wide) before the jump placement.
+    for (let i = 0; i < 40; i++) stepSim(sim, RUN_RIGHT)
+    const STILL: SimInput = { ...RUN_RIGHT, right: false }
+    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
+    for (let i = 0; i < 6; i++) stepSim(sim, { ...STILL, jump: true })
+    stepSim(sim, { ...STILL, jump: true, echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(1)
+
+    const echoList = sim.field.echoes
+    const enemyList = sim.enemies.enemies
+    const mushroomList = sim.powers.mushrooms
+    const player = sim.player
+    const rooms = sim.rules.echoRooms
+
+    for (let i = 0; i < 2000; i++) stepSim(sim, RUN_RIGHT)
+
+    expect(sim.field.echoes).toBe(echoList)
+    expect(sim.enemies.enemies).toBe(enemyList)
+    expect(sim.powers.mushrooms).toBe(mushroomList)
+    expect(sim.player).toBe(player)
+    expect(sim.rules.echoRooms).toBe(rooms)
+    expect(sim.echoesLeft).toBe(1)
+  })
 })

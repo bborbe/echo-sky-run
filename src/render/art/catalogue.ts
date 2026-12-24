@@ -28,6 +28,10 @@ import {
   MIRROR_SLIME_LEAP,
   MIRROR_SLIME_REST,
   MIRROR_SLIME_SQUASH,
+  ROYAL_BEETLE_KEYS,
+  ROYAL_BEETLE_SHAKE,
+  ROYAL_BEETLE_SPIKED,
+  ROYAL_BEETLE_WALK,
   GUST_WING_FLY,
   GUST_WING_KEYS,
   HOOK_GULL_DIVE,
@@ -60,6 +64,8 @@ import {
 import {
   ECHO_DOOR,
   ECHO_DOOR_KEYS,
+  HATCH_OPEN,
+  HATCH_SHUT,
   ECHO_GOGGLES,
   ECHO_GOGGLES_KEYS,
   ECHO_SWITCH,
@@ -407,12 +413,20 @@ const DRAWN: readonly Animation[] = [
   { name: 'weight-gate-seal', kind: 'fx', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_SEAL], moves: false },
   { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
 
+  // World 5's Royal Beetle: walking while a lamp burns, shaking as the last goes out, spikes up.
+  { name: 'royal-beetle-walk', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_WALK, moves: true },
+  { name: 'royal-beetle-shake', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_SHAKE, moves: true },
+  { name: 'royal-beetle-spiked', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: [ROYAL_BEETLE_SPIKED], moves: false },
+
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
   // The secret level's grant, drawn as the HUD badge while the goggles are active.
   { name: 'echo-goggles', kind: 'prop', keys: ECHO_GOGGLES_KEYS, frames: ECHO_GOGGLES, moves: true },
   { name: 'secret-switch', kind: 'prop', keys: SECRET_SWITCH_KEYS, frames: [SECRET_SWITCH], moves: false },
   { name: 'echo-door', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [ECHO_DOOR], moves: false },
+  // Three Echo doors side by side in a floor, drawn as one 48 x 48 hatch, shut and open.
+  { name: 'hatch-shut', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [HATCH_SHUT], moves: false },
+  { name: 'hatch-open', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [HATCH_OPEN], moves: false },
   // The piston is a scissor lift: a gauge head on legs, standing on a shoe — or, in the air, on rotors.
   { name: 'piston-head', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_HEAD], moves: false },
   // One frame per pixel of reach, so the legs are picked by the head's extension rather than by a clock.

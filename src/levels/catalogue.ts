@@ -13,6 +13,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
@@ -128,6 +129,15 @@ export interface LevelMeta {
    * every other level exactly as it was.
    */
   readonly echoLimit?: number
+  /**
+   * World 5's Echo supply per room: one entry per room in level order (level start to the first
+   * checkpoint, checkpoint to checkpoint, last checkpoint to the goal). Each entry gives the room's
+   * Echo count (or null for no limit), its sign's picture, the tile the sign stands on and the tile
+   * boxes where the room counts as won. The list must have one entry per room — a level with `n`
+   * checkpoints declares `n + 1` entries — and fails loudly at load when it does not. A level must
+   * not declare both `echoLimit` and `echoRooms`.
+   */
+  readonly echoRooms?: readonly EchoRoomRule[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to
@@ -316,9 +326,50 @@ export function tileGroups(unlocked: (levelId: string) => boolean = () => true):
     .filter((group) => group.items.length > 0)
 }
 
+/**
+ * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
+ * worlds that do not exist in the shipped game yet (World 5 and the hidden bonus world). Their tiles
+ * carry the first shipped level's id, so each one previews and starts a real level; nothing here
+ * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
+ */
+const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
+  { set: 'WORLD 5', labels: ['5-1', '5-2', '5-3'] },
+  { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
+]
+
+export function testTileGroups(extra: number, unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
+  if (extra <= 0) return []
+  return TEST_TILE_ROWS.slice(0, Math.min(extra, TEST_TILE_ROWS.length)).map((row) => ({
+    set: row.set,
+    items: row.labels.map((label) => ({
+      id: 'level' as const,
+      label,
+      level: '1-1',
+      ...(unlocked('1-1') ? {} : { locked: true }),
+    })),
+  }))
+}
+
 /** The index of `levelId` in `items`, or 0 when it is absent — the focus to restore on return. */
 export function tileIndexFor(items: readonly MenuItem[], levelId: string | null): number {
   const index = levelId === null ? -1 : items.findIndex((item) => item.level === levelId)
   return index < 0 ? 0 : index
+}
+
+/**
+ * Where the tile list opens when the player has no focused level yet: the newest open level that has
+ * a tile, taken as the last entry of the save's `unlockedLevels` that matches one. An old save with
+ * no list, or a list whose entries are all secret, unlisted or unknown, opens on the first tile.
+ */
+export function newestOpenTileIndex(
+  items: readonly MenuItem[],
+  unlockedLevels: readonly string[] | undefined,
+): number {
+  if (unlockedLevels === undefined) return 0
+  for (let i = unlockedLevels.length - 1; i >= 0; i--) {
+    const index = items.findIndex((item) => item.level === unlockedLevels[i])
+    if (index >= 0) return index
+  }
+  return 0
 }
 

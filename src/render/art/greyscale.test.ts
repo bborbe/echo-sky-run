@@ -23,6 +23,9 @@ const HAZARDS = [
   'hook-gull-dive',
   'glow-bat-hover',
   'mirror-slime-rest',
+  'royal-beetle-walk',
+  'royal-beetle-shake',
+  'royal-beetle-spiked',
   'piston-legs',
   'piston-head',
 ] as const
