@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: the Prism Keeper's hammer in the empty cage (good for Pip) and the hammer on Pip (bad) no longer play the same sound: the stuck hammer sounds the dome lighting up (the lamp's fifth up) and the hammer on Pip stays the heavy slam; the open shutter in round 3 ticks once a second while it stays open (the game's own clock tick, three ticks in its 240 frames). No new sounds
+
 - feat: the Prism Keeper's entrance: the floor at his home place shakes and dust rises for 30 frames, he comes up out of the floor (30-45, drawn with the dive's own sink, hidden under the floor's edge), settles in his existing poses (45-60), his crystal wall grows in front of him with the cage walls' own rise (60-72) and the ribbon with THE PRISM KEEPER goes up in the Baron's banner and place, in the violet of his cave (60-96). It plays once per visit, any key skips it, and a death and the `?phase=` links start the fight at once; the fight's own frames after it are frame for frame what they were without it. Its sounds are the game's existing ones
 
 - fix: when round 2's second hit starts the Prism Keeper's round 3, every live ghost ends, so a ghost left over the dome late in round 2 cannot live into round 3 and make a warp to it the hit by itself; rounds 1 and 2 are unchanged
