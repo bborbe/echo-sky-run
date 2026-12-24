@@ -855,7 +855,7 @@ try {
   // Pressed on one level, let go on another: that is no click on either.
   const from = await rowPoint('tiles', '1-1')
   const to = await rowPoint('tiles', '1-2')
-  const tileUnder = await rowPoint('tiles', '3-1')
+  const tileUnder = await rowPoint('tiles', '3-2')
   await mousePage.mouse.move(from.x, from.y)
   await mousePage.mouse.down()
   await mousePage.mouse.move(to.x, to.y)
@@ -900,8 +900,9 @@ try {
     JSON.stringify({ overSettings, overResume, resumed }),
   )
 
-  // QUIT lies partly over 3-1 in the level selection it opens. A double click where the two overlap must not
-  // start 3-1.
+  // QUIT lies partly over 3-2 in the level selection it opens. A double click where the two overlap must not
+  // start 3-2. (World 3's row holds five tiles now that 3-B is there, so 3-1 sits left of QUIT's span and
+  // 3-2 is the first tile under it.)
   await mousePage.keyboard.press('KeyP')
   const quitRow = await rowPoint('pause', 'QUIT')
   const quitAt = {
@@ -919,7 +920,7 @@ try {
   await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
   const under = await menuNow()
   check(
-    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '3-1',
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '3-2',
     'a double click on QUIT opens the level selection and not the level under the mouse',
     JSON.stringify({ overQuit, quitTwice, under }),
   )
@@ -4379,7 +4380,7 @@ try {
   check(run33.won && run33.echoesPlaced === 4, 'level 3-3 is cleared on four Echoes', JSON.stringify(run33))
 
   // ---- level 3-4, driven deterministically ------------------------------------------------
-  // World 3's exam on its own scripted route: the warp past the moving wall, the ghost that draws the two bats down, and the last door.
+  // World 3's twist on its own scripted route: the warp past the moving wall, the ghost that draws the two bats down, and the last door.
   await page.goto(`${URL}?level=3-4`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const run34 = await page.evaluate(() => {
@@ -5190,11 +5191,20 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and 4-1 and not World 3, and a reload keeps them', JSON.stringify(afterBaron))
+  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && !afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and not Worlds 3 or 4, and a reload keeps it', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 and 4-1 open', JSON.stringify(oldWinner))
+  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && !oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 open and not Worlds 3 or 4', JSON.stringify(oldWinner))
   const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
-  check(skipper.includes('2-1') && !skipper.includes('3-1') && skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 and 4-1 open', JSON.stringify(skipper))
+  check(skipper.includes('2-1') && !skipper.includes('3-1') && !skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 open and not Worlds 3 or 4', JSON.stringify(skipper))
+  // World 4 opens through the Prism Keeper now, not the Baron. A save that already has 4-1 keeps it.
+  const keeperWinner = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], bestTimes: { '3-B': 40 }, baronDefeated: true })
+  check(keeperWinner.includes('4-1') && keeperWinner.includes('3-B'), 'a save that beat the Prism Keeper finds 4-1 open', JSON.stringify(keeperWinner))
+  const keeperSkipper = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], skipped: ['3-B'], baronDefeated: true })
+  check(keeperSkipper.includes('4-1'), 'a save that skipped the Prism Keeper finds 4-1 open', JSON.stringify(keeperSkipper))
+  const before34 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4'], bestTimes: { '3-4': 80 }, baronDefeated: true })
+  check(before34.includes('3-B') && !before34.includes('4-1'), 'a save that finished 3-4 before 3-B existed finds 3-B open and not 4-1', JSON.stringify(before34))
+  const had41 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '4-1'], baronDefeated: true })
+  check(had41.includes('4-1'), 'a save that already has 4-1 keeps it', JSON.stringify(had41))
   // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
   const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
   check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))

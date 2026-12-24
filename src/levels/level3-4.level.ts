@@ -1,4 +1,4 @@
-// Level 3-4 "SHATTERED CATHEDRAL": World 3's exam, the last level before its boss. It is the accepted
+// Level 3-4 "SHATTERED CATHEDRAL": World 3's twist, the last level before its boss 3-B. It is the accepted
 // room `?level=test-cathedral` as a shipped level: the same rows, the same two pistons, moving wall with
 // its Mirror-Slime, two Glow-Bats before a door and last switch-started door, and the same look and sound,
 // with its catalogue entry, its medal table, its routes, its replay and its tests. The room module is the
@@ -40,7 +40,7 @@ export const LEVEL_META = {
   id: '3-4',
   name: 'SHATTERED CATHEDRAL',
   set: 'WORLD 3',
-  role: 'exam',
+  role: 'twist',
   hero: LEVEL_3_4_HERO,
   sectionBounds: LEVEL_3_4_SECTION_BOUNDS,
   warp: ROOM_META.warp,

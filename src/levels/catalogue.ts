@@ -219,11 +219,11 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
  * that world. The results screen reads it to give a world's last level the ending and a world-clear
  * heading; every other clear keeps the normal results screen.
  *
- * A world ends on its EXAM when it has one (1-B, 2-B), whatever sorts last in the set: world 2's set
+ * A world ends on its EXAM when it has one (1-B, 2-B, 3-B), whatever sorts last in the set: world 2's set
  * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
  * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
  * built: a level that is only the last one built so far does not end its world. World 3's path is whole
- * with 3-4, so 3-4 is its last level until its boss is there. A `levels` list that holds none of a world's path, or a
+ * with 3-B, its exam. A `levels` list that holds none of a world's path, or a
  * world without a declared path, keeps the last-linear-level rule.
  *
  * A `secret` level never counts, because a world ends on its last linear level: the secret branch
