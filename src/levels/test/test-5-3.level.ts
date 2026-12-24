@@ -346,6 +346,9 @@ function buildRows(): readonly string[] {
   g[51]![74] = '.'
   // The window over the fence is one row higher (rows 37..40): a grown Pip's head clears it by a row.
   g[37]![82] = '.'
+  // The ceiling top runs three tiles past the window (row 36 cols 83..85): walking off its end and
+  // drifting left into the window's fence sill (row 41) is no way into the left chamber without the blow.
+  for (let col = 83; col <= 85; col++) g[36]![col] = '#'
   for (let row = 47; row <= 49; row++) g[row]![98] = '.'
   // Step 4: its sketch indices 4..21 (orig cols 73..90). Cols 73..86 land at map 112..125 (rows +14);
   // cols 87..90 follow 4b and land at map 164..167 (rows +10, four rows back up). It wins over 3b's
@@ -410,6 +413,9 @@ export const LEVEL_META = {
     { col: ROOM_5_3_COLS.shaftFirst, row: ROOM_5_3_COLS.shaftRowFirst, cols: 4, rows: 16 },
     { col: ROOM_5_3_COLS.updraft5First, row: ROOM_5_3_COLS.updraft5RowFirst, cols: 5, rows: 40 },
   ] satisfies readonly UpdraftSpec[],
+  // 4b's in-room lure cue: the Echo's stand spot above the deck (exact placement of room6Plan) and
+  // the room whose Royal Chaser looks up at it.
+  lureCue: { echo: { x: 2047.46875, y: 544.25 }, chaserRoom: 6 },
   // 3b's glow seed opens the gate in its right wall, for good.
   wells: [{ seed: ROOM_5_3_COLS.seed3b, gate: ROOM_5_3_COLS.gate3b }] satisfies readonly GlowWellSpec[],
   echoRooms: [
@@ -458,8 +464,9 @@ export const LEVEL_META = {
       lamp: ROOM_5_3_COLS.lamp4,
     },
     {
+      // 4b teaches the lure first: the Echo above the deck draws the Chaser away, then the bob throws Pip up.
       echoes: 1,
-      picture: 'throws',
+      picture: 'lures',
       sign: ROOM_5_3_COLS.sign4b,
       won: [{ col: ROOM_5_3_COLS.ledge4bFirst, row: 18, cols: 17, rows: 26 }],
       lamp: ROOM_5_3_COLS.lamp4b,

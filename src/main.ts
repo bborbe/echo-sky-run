@@ -2135,6 +2135,7 @@ function frame(now: number): void {
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     openings: findTestRoom(currentLevel)?.openings,
     throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
+    lureCue: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.lureCue,
     lampFly:
       lampFly === null
         ? undefined

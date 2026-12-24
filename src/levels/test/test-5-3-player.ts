@@ -556,6 +556,31 @@ export function room5Plan(o: { shaftX?: number } = {}): Move[] {
   ]
 }
 
+/**
+ * Room 5's second correct way: riding the Echo up the wind. From the flag at (110,49) take the lamp at
+ * col 112, jump in the shaft and leave the Echo while rising so he lands on it, stand on it while the
+ * updraft lifts it through the plank to the tunnel floor, and walk right to the flag at (125,37).
+ * No warp is used. The page says it openly: two ways, warp or ride.
+ */
+export function room5RidePlan(o: { shaftX?: number; echoAt?: number } = {}): Move[] {
+  const x = o.shaftX ?? C.shaftFirst * TILE + 26
+  return [
+    runTo(C.lamp4.col * TILE + 12, 1, false),
+    settle(x),
+    jump(0, { hold: 30, echoAt: o.echoAt ?? 10 }),
+    (s) => (s.player.grounded ? null : key(0)),
+    (s) => {
+      const e = s.field.echoes[0]
+      return s.player.grounded && e !== undefined && Math.abs(e.y - (s.player.y + s.player.h)) < 0.6 ? null : key(0)
+    },
+    (s) => {
+      const e = s.field.echoes[0]
+      return e !== undefined && e.y <= C.tunnelRow * TILE ? null : key(0)
+    },
+    runTo(C.checkpoint4.col * TILE + 8, 1, true),
+  ]
+}
+
 export const toRoom5 = entered((grown) => {
   const sim = toRoom4(grown)
   play(sim, room4Plan(), { cap: 2500, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })

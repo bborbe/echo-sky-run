@@ -34,6 +34,7 @@ import {
   clearRoom3,
   clearRoom4,
   clearRoom5,
+  room5RidePlan,
   clearRoom6,
   clearRoom7,
   fullRun,
@@ -72,6 +73,23 @@ describe('the intended way through THE PENDULUM', () => {
     // Page: raw sum about 47 s (2820 f) before the human factor; the engine's scripted way is 55.7 s.
     expect(run.total).toBeGreaterThan(2400)
     expect(run.total).toBeLessThan(4200)
+  })
+
+  it('clears step 4 the second correct way: riding the Echo up the wind to the tunnel floor, without the warp', () => {
+    for (const grown of [false, true]) {
+      const sim = toRoom5(grown)
+      let warped = false
+      const frames = play(sim, room5RidePlan(), {
+        cap: 2500,
+        stop: (s) => s.echoRoom >= 6 || s.deaths > 0,
+        watch: (s) => {
+          if (s.warpFired && !s.warpRefused) warped = true
+        },
+      })
+      expect([sim.echoRoom, sim.deaths], `step 4 ride grown ${grown}: clears room 5`).toEqual([6, 0])
+      expect(warped, `step 4 ride grown ${grown}: no warp`).toBe(false)
+      console.log(`step 4 ride (${grown ? 'grown' : 'small'}): ${frames} f`)
+    }
   })
 
   it('measures the page’s ghost-to-warp range in step 1 (97-140 f)', () => {
@@ -341,7 +359,7 @@ describe('a wasted ghost and a ghost gone', () => {
     for (const [name, enter, room, lampX, dir, awayX] of lampRooms) {
       const sim = enter(false)
       // Take the lamp, walk clear of it, jump and leave the ghost in the air (a wasted ghost).
-      play(sim, [runTo(lampX, dir, false), (s) => (s.lampGhost === 'carried' ? null : key(0)), runTo(awayX, dir, false), jumpPress, echoPress, landed], { cap: 400, stop: (s) => s.lampGhost === 'out' && s.player.grounded })
+      play(sim, [(s) => (s.lampGhost === 'carried' ? null : key(s.player.x < lampX ? 1 : -1)), runTo(awayX, dir, false), jumpPress, echoPress, landed], { cap: 400, stop: (s) => s.lampGhost === 'out' && s.player.grounded })
       expect(sim.lampGhost, `${name}: the ghost was left`).toBe('out')
       // Wait out the Echo's life: the lamp comes home again (or he was caught and respawned at the flag).
       play(sim, [(s) => (s.deaths > 0 || s.lampGhosts.every((l) => l === 'home') ? null : key(0))], { cap: 400, stop: (s) => s.deaths > 0 || s.lampGhosts.every((l) => l === 'home') })
@@ -359,7 +377,7 @@ describe('a wasted ghost and a ghost gone', () => {
   it('a ghost gone at any moment leaves the lamp room winnable: the lamp relights once no Echo lives', () => {
     for (const [name, enter, room, lampX, dir, awayX] of lampRooms) {
       const sim = enter(false)
-      play(sim, [runTo(lampX, dir, false), (s) => (s.lampGhost === 'carried' ? null : key(0)), runTo(awayX, dir, false), jumpPress, echoPress], { cap: 400, stop: (s) => s.field.echoes.length === 1 })
+      play(sim, [(s) => (s.lampGhost === 'carried' ? null : key(s.player.x < lampX ? 1 : -1)), runTo(awayX, dir, false), jumpPress, echoPress], { cap: 400, stop: (s) => s.field.echoes.length === 1 })
       expect(sim.field.echoes.length, `${name}: an Echo is out`).toBe(1)
       play(sim, [(s) => (s.field.echoes.length === 0 ? null : key(0))], { cap: 300, stop: (s) => s.field.echoes.length === 0 })
       expect(sim.field.echoes.length, `${name}: the Echo is gone`).toBe(0)

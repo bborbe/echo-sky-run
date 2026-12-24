@@ -36,7 +36,8 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
       { pivot: { col: 140, row: 34 }, firstCol: 139, lastCol: 141, floorRow: 44, lip: { col: 145, row: 34 }, lights: { col: 145, rows: [37, 40, 43] } },
     ])
     expect(LEVEL_META.echoRooms[2]!.picture).toBe('throws')
-    expect(LEVEL_META.echoRooms[6]!.picture).toBe('throws')
+    // 4b's sign keeps only the second half (ball, one arrow, Chaser): the lure is shown in the room.
+    expect(LEVEL_META.echoRooms[6]!.picture).toBe('lures')
     expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
     expect(LEVEL_META.echoRooms[7]!.lamps).toEqual([C.lamp5a, C.lamp5b])
