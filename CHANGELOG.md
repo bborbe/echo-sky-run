@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.49.0
 
 - fix: the Stormwright's fight after the third cold play: the updraft now lifts an Echo 2 px a frame in all three rounds of his room (round 1 only before), with the updraft streaks and the hint reading the same lift; in round 2 the outward belt pulls Pip at 0.5 px a frame so he can walk against it (Echoes keep the belt's own 1 px a frame) and a plain-shapes run-key sign above each belt shows the run key's name; the dashed ride hint now draws Pip in his own 16 x 16 shape as dashes standing on the game's 32 x 4 Echo box; and the lever's rods reach the two wall fans, whose hubs carry the lever's orange, so the wind visibly follows the lever
 
