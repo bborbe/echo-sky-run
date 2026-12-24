@@ -41,7 +41,6 @@ import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-f
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import {
   BEST_GHOST_LABEL,
-  DEFAULT_VALIDATION_BUDGET_MS,
   onlyRequestedGhosts,
   validateStoredRun,
   type BestRunGhostRequest,
@@ -89,7 +88,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, clearBestRun, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -464,8 +463,6 @@ try {
   bestGhostWorker = null
 }
 
-const GHOST_VALIDATION_TIMEOUT_MS = DEFAULT_VALIDATION_BUDGET_MS + 500
-
 /** The stored run the current BEST ghost belongs to: level, time and encoded inputs. */
 let bestGhostKey: string | null = null
 let bestGhost: GhostView | null = null
@@ -473,67 +470,29 @@ let bestGhost: GhostView | null = null
 let bestGhostReady = true
 let bestGhostPending: { id: number; key: string } | null = null
 let bestGhostRequestId = 0
-let bestGhostTimer: number | null = null
-
-function clearBestGhostTimer(): void {
-  if (bestGhostTimer !== null) {
-    clearTimeout(bestGhostTimer)
-    bestGhostTimer = null
-  }
-}
-
-/** Drop BEST and keep the same run retryable on the next refresh. */
-function releaseBestGhost(): void {
-  bestGhost = null
-  bestGhostKey = null
-  bestGhostReady = true
-  ghostViews = requestedOnlyGhosts ? urlGhostViews : urlGhostViews === undefined ? undefined : [...urlGhostViews]
-}
 
 if (bestGhostWorker !== null) {
   bestGhostWorker.onmessage = (event: MessageEvent<BestRunGhostResponse>) => {
     if (bestGhostPending === null || event.data.id !== bestGhostPending.id) return
-    clearBestGhostTimer()
     bestGhostPending = null
-    if (event.data.timedOut) {
-      releaseBestGhost()
-      return
-    }
     bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
     bestGhostReady = true
     refreshGhostViews()
   }
   // A worker that cannot start must not strand a stored run with no ghost: mark it unavailable and
-  // validate the current request off the frame path, preserving a timeout as retryable.
+  // validate this request on the main thread, bounded by the five-minute frame limit.
   bestGhostWorker.onerror = () => {
-    clearBestGhostTimer()
     bestGhostWorker = null
     if (bestGhostPending === null) return
-    const { key } = bestGhostPending
-    const id = ++bestGhostRequestId
-    bestGhostPending = { id, key }
-    bestGhostTimer = window.setTimeout(() => {
-      bestGhostTimer = null
-      if (bestGhostPending === null || bestGhostPending.id !== id) return
-      bestGhostPending = null
-      if (bestGhostKey !== key) return
-      const encoded = bestRunFor(save, currentLevel)
-      const bestTime = bestTimeFor(save, currentLevel)
-      if (encoded === null || bestTime === null) {
-        bestGhost = null
-        bestGhostReady = true
-        refreshGhostViews()
-        return
-      }
-      const result = validateStoredRun(encoded, bestTime, map, simRulesFor(currentLevel))
-      if (result.timedOut) {
-        releaseBestGhost()
-        return
-      }
-      bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
-      bestGhostReady = true
-      refreshGhostViews()
-    }, 0)
+    bestGhostPending = null
+    const encoded = bestRunFor(save, currentLevel)
+    const bestTime = bestTimeFor(save, currentLevel)
+    const trace = encoded !== null && bestTime !== null
+      ? validateStoredRun(encoded, bestTime, map, simRulesFor(currentLevel))
+      : null
+    bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+    bestGhostReady = true
+    refreshGhostViews()
   }
 }
 
@@ -541,13 +500,12 @@ if (bestGhostWorker !== null) {
  * The player's stored best run on this level as a ghost view, built from the save's encoded inputs
  * through the simulation's own step. Null when the page asked for specific ghosts, no best run is
  * stored, the stored value cannot be decoded, or the replay does not finish at the stored best time.
- * BEST is published only after that validation succeeds; a timeout stays retryable.
+ * BEST is published only after that validation succeeds; a rejected run is cached as no ghost.
  */
 function bestGhostViewNow(): GhostView | null {
   if (requestedOnlyGhosts) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
-    clearBestGhostTimer()
     bestGhostKey = null
     bestGhost = null
     bestGhostReady = true
@@ -557,14 +515,13 @@ function bestGhostViewNow(): GhostView | null {
   const bestTime = bestTimeFor(save, currentLevel)
   const key = `${currentLevel}\u0000${String(bestTime)}\u0000${encoded}`
   if (key !== bestGhostKey) {
-    clearBestGhostTimer()
     bestGhostKey = key
     bestGhost = null
     bestGhostReady = false
     bestGhostPending = null
     let frames = 0
     try {
-      frames = encodedFrameCount(encoded, Number.MAX_SAFE_INTEGER)
+      frames = encodedFrameCount(encoded, MAX_BEST_RUN_FRAMES)
     } catch {
       frames = 0
     }
@@ -590,39 +547,16 @@ function bestGhostViewNow(): GhostView | null {
         try {
           bestGhostPending = { id, key }
           bestGhostWorker.postMessage(request)
-          bestGhostTimer = window.setTimeout(() => {
-            bestGhostTimer = null
-            if (bestGhostPending === null || bestGhostPending.id !== id) return
-            bestGhostPending = null
-            releaseBestGhost()
-          }, GHOST_VALIDATION_TIMEOUT_MS)
         } catch {
           bestGhostPending = null
-          const result = validateStoredRun(encoded, bestTime, map, rules)
-          if (result.timedOut) {
-            releaseBestGhost()
-          } else {
-            bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
-            bestGhostReady = true
-          }
+          const trace = validateStoredRun(encoded, bestTime, map, rules)
+          bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+          bestGhostReady = true
         }
       } else {
-        // Without a worker, validate after this frame so a slow replay does not block it.
-        const id = ++bestGhostRequestId
-        bestGhostPending = { id, key }
-        bestGhostTimer = window.setTimeout(() => {
-          bestGhostTimer = null
-          if (bestGhostPending === null || bestGhostPending.id !== id) return
-          bestGhostPending = null
-          const result = validateStoredRun(encoded, bestTime, map, rules)
-          if (result.timedOut) {
-            releaseBestGhost()
-          } else {
-            bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
-            bestGhostReady = true
-            refreshGhostViews()
-          }
-        }, 0)
+        const trace = validateStoredRun(encoded, bestTime, map, rules)
+        bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+        bestGhostReady = true
       }
     } else {
       bestGhostReady = true
@@ -1334,7 +1268,7 @@ let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted || bestGhostPending !== null
+const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false

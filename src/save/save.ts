@@ -18,6 +18,13 @@ import { isTimeOfLevel, relicsKey, timesKey } from '../levels/revisions.ts'
 export const SAVE_KEY = 'echo-sky-run.v1'
 
 /**
+ * The longest best run kept as a ghost: five minutes at 60 fixed steps per second. A longer clear
+ * still sets the best time, but its inputs are not stored (and an older stored run is dropped), so
+ * the save never keeps a ghost the replay validation would have to expand past this bound.
+ */
+export const MAX_BEST_RUN_FRAMES = 60 * 60 * 5
+
+/**
  * The schema this build writes. Version 0 is G1's unversioned `{ "bestSeconds": 42 }` store;
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
  * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
@@ -199,7 +206,7 @@ function storedBestRuns(value: unknown): Readonly<Record<string, string>> | unde
   for (const [key, raw] of Object.entries(value)) {
     if (key === '' || typeof raw !== 'string' || raw === '') return undefined
     try {
-      if (encodedFrameCount(raw, Number.MAX_SAFE_INTEGER) === 0) return undefined
+      if (encodedFrameCount(raw, MAX_BEST_RUN_FRAMES) === 0) return undefined
     } catch {
       return undefined
     }
@@ -357,9 +364,9 @@ export function bestRunFor(save: Save, id: string): string | null {
  * The save with `id`'s best-run inputs recorded when this run beats the level's stored best — the
  * same rule `recordLevelBest` applies, and the two are called together so the time and the run it
  * belongs to can never disagree. Returns the same object when the run did not beat the best, so a
- * caller can skip the write. An inputs string that does not decode or exceeds the replay limit is
- * refused: a faster clear with one drops the stale run instead, so a new best time is never paired
- * with an older ghost.
+ * caller can skip the write. An inputs string that does not decode or is longer than
+ * `MAX_BEST_RUN_FRAMES` is refused: a faster clear with one drops the stale run instead, so a new
+ * best time is never paired with an older ghost.
  */
 export function recordBestRun(save: Save, id: string, seconds: number, inputs: string): Save {
   if (id === '') return save
@@ -369,7 +376,7 @@ export function recordBestRun(save: Save, id: string, seconds: number, inputs: s
   let valid = false
   if (inputs !== '') {
     try {
-      valid = encodedFrameCount(inputs, Number.MAX_SAFE_INTEGER) > 0
+      valid = encodedFrameCount(inputs, MAX_BEST_RUN_FRAMES) > 0
     } catch {
       valid = false
     }
