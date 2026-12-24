@@ -44,16 +44,16 @@ export const OX_LEVER_F = 60
 /** How many frames a lid stays open after the wind has turned away from it. */
 export const OX_COAST_F = 45
 /**
- * Round 1: the updraft lifts an Echo this fast in his room, px a frame — twice the world's 1 px/f, so
- * an apex cast reaches the top in 23 f (46 px) instead of 46 f, and a low cast at 18 px above the
- * floor (98 px) in 49 f, leaving about 70 f of the 120 f blow to drift. Rounds 2 and 3, and every
- * other room and level, keep the world's 1 px/f.
+ * The updraft lifts an Echo this fast in his room, px a frame — twice the world's 1 px/f, in all
+ * three rounds, so an apex cast reaches the top in 23 f (46 px) instead of 46 f, and a low cast at
+ * 18 px above the floor (98 px) in 49 f, leaving about 70 f of the 120 f blow to drift. Every other
+ * room and level keeps the world's 1 px/f.
  */
-export const OX_R1_ECHO_RISE_PX_F = 2
+export const OX_ECHO_RISE_PX_F = 2
 
-/** The lift of an Echo in the updraft in his room this frame: faster in round 1, the world's 1 px/f otherwise. */
+/** The lift of an Echo in the updraft in his room this frame: the room's 2 px/f in every round, the world's 1 px/f otherwise. */
 export function oxEchoRise(s: OxState): number {
-  return s.round === 1 && s.pauseF < 0 && !oxDefeated(s) ? OX_R1_ECHO_RISE_PX_F : UPDRAFT_ECHO_RISE_PX_F
+  return s.pauseF < 0 && !oxDefeated(s) ? OX_ECHO_RISE_PX_F : UPDRAFT_ECHO_RISE_PX_F
 }
 
 /** His clock: 120 f right, 30 still, 120 left, 30 still — only his room reads it. */
@@ -116,6 +116,12 @@ export function oxLidGlow(frame: number, side: number): boolean {
 
 /** The belts stop for this long at the start of round 2: the announcement, while the arrows flip. */
 export const OX_BELT_STOP_F = 60
+/**
+ * Round 2: the outward belt pulls Pip at this speed, px/f — half the world's 1 px/f, so Pip (2.25
+ * px/f without the run key) walks against it at 1.75 px/f instead of 1.25, and is not pinned at the
+ * wall corner. Echoes keep the belt's own 1 px/f. Every other room and round keeps the world's 1 px/f.
+ */
+export const OX_BELT_PIP_PX_F = 0.5
 /** The two blades' boxes at the belt ends, px from the wall: x 16-48 and 336-368. */
 export const OX_BLADE_BOXES = [[16, 48], [336, 368]] as const
 /** A blade is this tall above the floor; a jump clears it. */
@@ -127,8 +133,9 @@ export const OX_BLADE_PERIOD_F = 180
 /**
  * The round's frame at which the first blade comes out: 239. The belts start running outwards at
  * frame 60; a player carried to the wall end (x 16) who reacts 1 s (60 f) later walks back to the
- * still strip (x 144) against the belt by frame 239 — measured through the real step (119 f of
- * walking after the reaction). So the first blade may come out at 239 and no sooner.
+ * still strip (x 144) against the belt: measured through the real step, 119 f of walking after the
+ * reaction at the world's 1 px/f pull, and 88 f with round 2's weaker 0.5 px/f pull. So the first
+ * blade may come out at 239 and no sooner (31 f to spare at the weaker pull).
  */
 export const OX_FIRST_BLADE_F = 239
 /** Between two rounds: a short pause in which nothing can hurt and the change is shown. */
@@ -141,7 +148,7 @@ export const OX_HINT_F = 250
  * The dashed ride's own numbers, measured in the room: it starts at the lever's swing (60 f before
  * the wind stops), the jump rises for 27 f to the jump apex (the feet at `OX_HINT_CAST_FEET_Y`, 70 px
  * above the floor), the apex cast pose — the dashed Pip with the C mark — is held 30 f to copy, and
- * the Echo is left at frame 57. It rises at the round-1 lift (`OX_R1_ECHO_RISE_PX_F`) to
+ * the Echo is left at frame 57. It rises at the room's lift (`OX_ECHO_RISE_PX_F`) to
  * `OX_RIDE_TOP_Y` in 23 f, the new wind carries it from frame 91, and the leap starts when its middle
  * is `OX_HINT_LEAP_DRIFT` px inside the open generator's middle.
  */
@@ -338,6 +345,15 @@ export function oxBeltsOutAt(s: OxState, n: number): boolean {
 export function oxBeltDirAt(s: OxState, zoneDir: 1 | -1, n: number): 1 | -1 {
   if (!oxBeltsOutAt(s, n)) return zoneDir
   return zoneDir === 1 ? -1 : 1
+}
+
+/**
+ * How fast a belt of the room pulls Pip on round frame `n`, px/f: the world's 1 px/f, except round
+ * 2's outward belt, which pulls him at `OX_BELT_PIP_PX_F` so he can walk against it. Echoes keep
+ * the belt's own pull. Undefined means the world's own `CONVEYOR_PIP_SPEED_PX_F`.
+ */
+export function oxBeltPipSpeedAt(s: OxState, n: number): number | undefined {
+  return oxBeltsOutAt(s, n) ? OX_BELT_PIP_PX_F : undefined
 }
 
 /** The view's belt state at the round's frame `beltF`. */

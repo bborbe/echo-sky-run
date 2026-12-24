@@ -10,11 +10,11 @@ const AIRS = [14, 22] as const
 
 describe('the scripted player in the real room', () => {
   it('wins round 1 in 64 of 64 runs at each height and reaction: four places, eight clock moments, two cast heights, small and big', () => {
-    // Recorded 2026-12-24 with the generator's body-overlap landing, 64 runs per row:
-    //   h14 react 36 f (0.6 s): won 64, first try 64, frames min 710 med 812 max 891, tries 2..2, waits 24..237
-    //   h14 react 60 f (1.0 s): won 64, first try 44, frames min 779 med 907 max 3248, tries 2..8, waits 50..342
-    //   h26 react 36 f:          won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..237
-    //   h26 react 60 f:          won 64, first try 45, frames min 779 med 907 max 3248, tries 2..8, waits 50..339
+    // Recorded 2026-12-24 (repair 3, the room's 2 px/f lift in every round), 64 runs per row:
+    //   h14 react 36 f (0.6 s): won 64, hit frames min 608 med 708 max 778, tries 2..2
+    //   h14 react 60 f (1.0 s): won 64, hit frames min 666 med 764 max 846, tries 2..2
+    //   h26 react 36 f:          won 64, hit frames min 609 med 708 max 778, tries 2..2
+    //   h26 react 60 f:          won 64, hit frames min 665 med 764 max 846, tries 2..2
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         let won = 0
@@ -92,11 +92,11 @@ describe('the scripted player in the real room', () => {
 
 describe('round 3: the duel, start with the wrong wind', () => {
   it('wins round 3 in 64 of 64 runs at each height and reaction: four places, eight clock moments, two cast heights, small and big', () => {
-    // Recorded 2026-12-24, 64 runs per row (the winning hit's frame):
-    //   h14 react 36 f (0.6 s): won 64, first try 64, hit frames min 581 med 620 max 655, tries 2..2, waits 24..183
-    //   h14 react 60 f (1.0 s): won 64, first try 53, hit frames min 663 med 694 max 1375, tries 2..4, waits 49..188
-    //   h26 react 36 f:          won 64, first try 64, hit frames min 581 med 620 max 655, tries 2..2, waits 24..183
-    //   h26 react 60 f:          won 64, first try 53, hit frames min 663 med 693 max 1067, tries 2..3, waits 49..188
+    // Recorded 2026-12-24 (repair 3, the room's 2 px/f lift in every round), 64 runs per row (the winning hit's frame):
+    //   h14 react 36 f (0.6 s): won 64, hit frames min 561 med 594 max 640, tries 2..2
+    //   h14 react 60 f (1.0 s): won 64, hit frames min 642 med 670 max 693, tries 2..2
+    //   h26 react 36 f:          won 64, hit frames min 561 med 594 max 640, tries 2..2
+    //   h26 react 60 f:          won 64, hit frames min 642 med 670 max 693, tries 2..2
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         let won = 0
@@ -122,12 +122,12 @@ describe('round 3: the duel, start with the wrong wind', () => {
 
 describe('round 2: the floor, he turns the belts round', () => {
   it('wins round 2 in 64 of 64 runs at each height and reaction, never dying to a blade', () => {
-    // Start places off the blades' boxes (x 16-48, 336-368): 64, 100, 240, 300. Recorded 2026-12-24,
-    // 64 runs per row (the winning hit's frame):
-    //   h14 react 36 f (0.6 s): won 64, first try 64, deaths 0, hit frames min 628 med 728 max 823, tries 2..2, waits 36..240
-    //   h14 react 60 f (1.0 s): won 64, first try 64, deaths 0, hit frames min 673 med 777 max 873, tries 2..2, waits 51..245
-    //   h26 react 36 f:          won 64, first try 64, deaths 0, hit frames min 628 med 728 max 823, tries 2..2, waits 36..240
-    //   h26 react 60 f:          won 64, first try 64, deaths 0, hit frames min 674 med 777 max 872, tries 2..2, waits 51..245
+    // Start places off the blades' boxes (x 16-48, 336-368): 64, 100, 240, 300. Recorded 2026-12-24
+    // (repair 3: 2 px/f lift in round 2 and the outward belt at 0.5 px/f for Pip), 64 runs per row (the winning hit's frame):
+    //   h14 react 36 f (0.6 s): won 64, deaths 0, hit frames min 612 med 693 max 773, tries 2..2
+    //   h14 react 60 f (1.0 s): won 64, deaths 0, hit frames min 640 med 754 max 1147, tries 2..3
+    //   h26 react 36 f:          won 64, deaths 0, hit frames min 609 med 693 max 773, tries 2..2
+    //   h26 react 60 f:          won 64, deaths 0, hit frames min 645 med 753 max 1145, tries 2..3
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         let won = 0
@@ -156,11 +156,11 @@ describe('round 2: the floor, he turns the belts round', () => {
 
 describe('the whole fight in one go', () => {
   it('wins rounds 1, 2 and 3 in 64 of 64 runs at each height and reaction, without a death', () => {
-    // Recorded 2026-12-24, 64 runs per row (the sixth hit's frame; limit 8000 f):
-    //   h14 react 36 f (0.6 s): won 64, stuck 0, deaths 0, winFrame min 2150 med 2248 max 2331, tries 6..6
-    //   h14 react 60 f (1.0 s): won 64, stuck 0, deaths 0, winFrame min 2314 med 2448 max 4811, tries 6..12
-    //   h26 react 36 f:          won 64, stuck 0, deaths 0, winFrame min 2151 med 2249 max 2334, tries 6..6
-    //   h26 react 60 f:          won 64, stuck 0, deaths 0, winFrame min 2314 med 2452 max 4806, tries 6..12
+    // Recorded 2026-12-24 (repair 3, the room's 2 px/f lift in every round), 64 runs per row (the sixth hit's frame; limit 8000 f):
+    //   h14 react 36 f (0.6 s): won 64, stuck 0, deaths 0, winFrame min 2087 med 2191 max 2261, tries 6..6
+    //   h14 react 60 f (1.0 s): won 64, stuck 0, deaths 0, winFrame min 2250 med 2354 max 2431, tries 6..6
+    //   h26 react 36 f:          won 64, stuck 0, deaths 0, winFrame min 2088 med 2190 max 2261, tries 6..6
+    //   h26 react 60 f:          won 64, stuck 0, deaths 0, winFrame min 2248 med 2352 max 2430, tries 6..6
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         let won = 0
@@ -187,17 +187,17 @@ describe('the whole fight in one go', () => {
   }, 300000)
 
   it('wins the whole fight from the room’s own spawn, and from the bad side and the late cast on purpose, without a hit', () => {
-    // Recorded 2026-12-24 with round 1's 2 px/f Echo lift: from the spawn (h14/h26, react 36): sixth
-    // hit at 2275 f (37.9 s), 6 casts; react 60: 2423 f (40.4 s), 6 casts. Bad side (far from the
-    // grate, first cast into the wrong wind): 2259-2561 f at react 36, 2404-2721 f at react 60, no
-    // death. Late cast: 2274-2283 f.
+    // Recorded 2026-12-24 (repair 3, the room's 2 px/f Echo lift in every round): from the spawn
+    // (h14/h26, react 36): sixth hit at 2208 f (36.8 s, x1.88 = 69.2 s), 6 casts; react 60: 2358 f
+    // (39.3 s, x1.88 = 73.9 s), 6 casts. Bad side (far from the grate, first cast into the wrong
+    // wind): 2202-2508 f at react 36, 2350-2667 f at react 60, no death. Late cast: 2241-2258 f.
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         const spawn = playOx({ x: OX_SPAWN_X, h, clock: 0, air: 14, react, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000 })
         expect(spawn.won, `spawn h${h} react ${react}`).toBe(true)
         expect(spawn.tries, `spawn h${h} react ${react}`).toBe(6)
         expect(spawn.deaths, `spawn h${h} react ${react}`).toBe(0)
-        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2275 : 2423)
+        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2208 : 2358)
         for (const [x, target] of [[40, 1], [344, 0]] as const) {
           const bad = playOx({ x, h, clock: 0, air: 14, react, mode: 'bad-side', target, fight: true, rnd: seeded(7), limit: 8000 })
           expect(bad.won, `bad side x${x} h${h} react ${react}`).toBe(true)
@@ -215,7 +215,7 @@ describe('the whole fight in one go', () => {
 
 describe('random keys: a search, not a proof', () => {
   it('without an Echo: 1,500 runs of 15 s in each round, no hit in any round, never above 93 px', () => {
-    // Recorded 2026-12-24, seed 4242: rounds 1, 2 and 3 each one hit 0, round won 0, highest feet 93 px.
+    // Recorded 2026-12-24 (repair 3), seed 4242: rounds 1, 2 and 3 each one hit 0, round won 0, highest feet 93 px.
     for (const round of [1, 2, 3] as const) {
       const r = randomOx({ runs: 1500, echo: false, seed: 4242, round })
       expect(r.runs, `round ${round}`).toBe(1500)
@@ -226,8 +226,8 @@ describe('random keys: a search, not a proof', () => {
   }, 120000)
 
   it('with Echoes: 500 runs of 15 s in each round, the hits are counted — a sample, not a proof', () => {
-    // Recorded 2026-12-24, seed 4242, with Echoes: round 1 one hit 114, round won 0; round 2 one hit
-    // 50, round won 0; round 3 one hit 136, round won 9 (both hits in the round); highest feet 194 px.
+    // Recorded 2026-12-24 (repair 3), seed 4242, with Echoes: round 1 one hit 172, round won 0; round
+    // 2 one hit 85, round won 0; round 3 one hit 186, round won 18 (both hits in the round); highest feet 194 px.
     for (const round of [1, 2, 3] as const) {
       const r = randomOx({ runs: 500, echo: true, seed: 4242, round })
       expect(r.runs, `round ${round}`).toBe(500)

@@ -11,6 +11,7 @@ import { PLAYER_W } from '../physics/constants.ts'
 import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import {
+  OX_BELT_PIP_PX_F,
   OX_BELT_STOP_F,
   OX_BLOW_F,
   OX_CYCLE_F,
@@ -23,7 +24,7 @@ import {
   OX_HINT_JUMP_HOLD_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
-  OX_R1_ECHO_RISE_PX_F,
+  OX_ECHO_RISE_PX_F,
   oxEchoRise,
   OX_FAN_CLOCK,
   OX_FLOOR_Y,
@@ -129,6 +130,42 @@ describe('the ox owns the wind clock', () => {
     expect(oxLever(OX_HALF_F + OX_BLOW_F)).toBe(1)
     // The sign — the lever leaving the old side — stands 90 f before the new wind.
     expect(OX_HALF_F - OX_LEVER_F).toBe(90)
+  })
+
+  it('draws the lever’s rods from its knob out to the hub of each wall fan, and the hubs follow the lever', () => {
+    const drawn = (frames: number): { x: number; y: number; w: number; h: number; ink: string }[] => {
+      const state = createOxState()
+      state.frames = frames
+      const out: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          out.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      return out
+    }
+    const right = drawn(10) // the lever at the right
+    const left = drawn(160) // the lever at the left
+    // The orange hubs sit at the two wall fans' centres (10, 80) and (358, 80), the knob's own orange.
+    for (const [name, rs] of [['right', right], ['left', left]] as const) {
+      expect(rs.some((r) => r.ink === '#F07A2A' && r.x === 7 && r.y === 77 && r.w === 6 && r.h === 6), `${name} left hub`).toBe(true)
+      expect(rs.some((r) => r.ink === '#F07A2A' && r.x === 355 && r.y === 77 && r.w === 6 && r.h === 6), `${name} right hub`).toBe(true)
+    }
+    // The knob itself sits at the right (282, 170) and at the left (218, 170); the grey rod steps
+    // from the knob to each hub move with it, so a player watching the lever sees the fans follow.
+    expect(right.some((r) => r.ink === '#F07A2A' && r.w === 12 && r.h === 12 && r.x === 276 && r.y === 164), 'knob right').toBe(true)
+    expect(left.some((r) => r.ink === '#F07A2A' && r.w === 12 && r.h === 12 && r.x === 212 && r.y === 164), 'knob left').toBe(true)
+    const rods = (rs: typeof right): string => rs.filter((r) => r.ink === '#8A93A0' && r.w === 2 && r.h === 2).map((r) => `${r.x},${r.y}`).sort().join(' ')
+    expect(rods(right).length, 'rods drawn').toBeGreaterThan(40)
+    expect(rods(right), 'the rods follow the lever').not.toBe(rods(left))
   })
 })
 
@@ -505,6 +542,47 @@ describe('the round 2 scripted player and picture (full grid in ox-search.slow.t
     expect(inks(1, OX_FIRST_BLADE_F)).not.toContain('#AEB6BF')
     expect(inks(3, OX_FIRST_BLADE_F)).not.toContain('#AEB6BF')
   })
+
+  it('draws the run-key sign above each belt in round 2 only: a keycap with the run key’s name and an arrow towards the grate', () => {
+    const rects = (round: 1 | 2 | 3, runKey?: string): { x: number; y: number; w: number; h: number; ink: string }[] => {
+      const state = createOxState()
+      state.round = round
+      state.beltF = 100
+      const out: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          out.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194, false, runKey)
+      return out
+    }
+    const HINT = '#9FD4E8'
+    for (const round of [1, 3] as const) {
+      expect(rects(round).some((r) => r.ink === HINT && r.h === 17), `round ${round} no sign`).toBe(false)
+    }
+    const r2 = rects(2)
+    // Two boards, one above the outer half of each belt: a 37 px cyan keycap (SHIFT) at x 23 and 312, y 160.
+    const caps = r2.filter((r) => r.ink === HINT && r.h === 17 && r.w === 37)
+    expect(caps.map((r) => r.x).sort((a, b) => a - b)).toEqual([23, 312])
+    expect(caps.every((r) => r.y === 160)).toBe(true)
+    // The name SHIFT in the dark ink on the cyan cap: the game's 5 x 7 glyph pixels.
+    const glyphs = r2.filter((r) => r.ink === '#0B2530' && r.w === 1 && r.h === 1 && r.x >= 23 && r.x < 60 && r.y >= 164 && r.y < 171)
+    expect(glyphs.length).toBeGreaterThan(20)
+    // A custom run key shows its own name: a 17 px cap for 'X' at the left.
+    const custom = rects(2, 'X')
+    expect(custom.some((r) => r.ink === HINT && r.w === 17 && r.h === 17 && r.x === 23 && r.y === 160)).toBe(true)
+    // The orange arrows point towards the grate: the left sign's right of its cap, the right sign's left of its cap.
+    const arrows = r2.filter((r) => r.ink === '#F07A2A' && r.w === 5 && r.h === 2 && r.y === 168)
+    expect(arrows.map((r) => r.x).sort((a, b) => a - b)).toEqual([63, 356])
+  })
 })
 
 describe('a death with one hit already earned', () => {
@@ -819,7 +897,7 @@ describe('round 2: the floor, he turns the belts round', () => {
     expect(p1.x, 'carried inward in round 1').toBeGreaterThan(100)
   })
 
-  it('the first blade comes out at frame 239: after 60 f stop, 60 f reaction and 119 f to walk back from the wall end', () => {
+  it('the first blade comes out at frame 239: after 60 f stop, 60 f reaction and the walk back from the wall end (88 f at 0.5 px/f, 119 f at 1 px/f)', () => {
     expect(OX_FIRST_BLADE_F).toBe(OX_BELT_STOP_F + 60 + 119)
     // The blade states by frame, in the real room with no input.
     const sim = oxSim({ keepSpawn: true, round: 2 })
@@ -836,7 +914,7 @@ describe('round 2: the floor, he turns the belts round', () => {
     expect(firstWarning).toBe(OX_FIRST_BLADE_F - 45)
   })
 
-  it('the first blade leaves time to walk back: from the wall end, 1 s of reaction, the belt outward — he is safe on the strip', () => {
+  it('the first blade leaves time to walk back: from the wall end, 1 s of reaction, the belt outward — he is safe on the strip by frame 208', () => {
     for (const [x0, dir] of [[16, 'right'], [368 - 12, 'left']] as const) {
       const sim = oxSim({ keepSpawn: true, round: 2 })
       const boss = oxField(sim)
@@ -855,17 +933,50 @@ describe('round 2: the floor, he turns the belts round', () => {
         if (onStrip && sim.player.grounded && safeAt < 0) safeAt = f
       }
       expect(sim.deaths, `${dir} walked back`).toBe(0)
+      // With round 2's 0.5 px/f outward belt, walking without the run key reaches the strip at 208:
+      // 88 f after the reaction, 31 f before the first blade (119 f and exactly 239 at 1 px/f).
+      expect(safeAt, `${dir} safe frame`).toBe(208)
       expect(safeAt, `${dir} safe frame`).toBeLessThanOrEqual(OX_FIRST_BLADE_F)
       // The blade is out now, and he is far from it.
       expect(boss.status().ox?.blade).toBe('out')
     }
   })
 
-  it('round 2: at the wall corner the outward belt can be outrun: 11 f to break free, then 1.25 px/f, and a jump leaves it', () => {
-    // From standstill at the left wall, holding right: the belt runs 1 px/f left, so he is held until
-    // his own speed passes 1 px/f (11 f), then walks back at 2.25 - 1 = 1.25 px/f (the concept's
-    // "he runs 2.25, the belt 1"); the 119 f from the wall end to the safe strip is the blade's own
-    // allowance. A jump from the same corner with right held leaves the belt behind: no belt in the air.
+  it('round 2: the outward belt pulls Pip at 0.5 px/f — he walks against it at 1.75 px/f without the run key; Echoes keep the belt’s own 1 px/f', () => {
+    expect(OX_BELT_PIP_PX_F).toBe(0.5)
+    // Pip standing on the left belt, no input, after the 60 f stop: 0.5 px/f outward (left).
+    const pip = oxSim({ x: 106, h: 14, clock: 0, round: 2 })
+    pip.player.x = 100
+    for (let i = 0; i < OX_BELT_STOP_F; i++) stepSim(pip, IDLE)
+    const px0 = pip.player.x
+    for (let i = 0; i < 20; i++) stepSim(pip, IDLE)
+    expect(px0 - pip.player.x, 'Pip on the outward belt').toBeCloseTo(20 * OX_BELT_PIP_PX_F, 5)
+    // An Echo on the same belt keeps the belt's own 1 px/f (its pull, never the weaker Pip pull).
+    const echoSim = oxSim({ x: 100, h: 14, clock: OX_BELT_STOP_F, round: 2 })
+    for (let i = 0; i < 14; i++) stepSim(echoSim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+    stepSim(echoSim, { ...IDLE, echoPressed: true })
+    expect(echoSim.field.echoes[0], 'the Echo is out').toBeDefined()
+    // It falls to the belt; once on it, the belt carries it left at 1 px/f.
+    for (let i = 0; i < 30; i++) stepSim(echoSim, IDLE)
+    const e = echoSim.field.echoes[0]
+    expect(e, 'the Echo is still alive').toBeDefined()
+    const ex0 = e!.x
+    for (let i = 0; i < 10; i++) stepSim(echoSim, IDLE)
+    expect(ex0 - (echoSim.field.echoes[0]?.x ?? ex0), 'Echo on the outward belt').toBeCloseTo(10, 1)
+    // Round 1 and every other room keep the world's 1 px/f for Pip: the left belt carries him inward at 1 px/f.
+    const r1 = oxSim({ x: 106, h: 14, clock: 0, round: 1 })
+    r1.player.x = 100
+    const rx0 = r1.player.x
+    for (let i = 0; i < 20; i++) stepSim(r1, IDLE)
+    expect(r1.player.x - rx0, 'round 1 belt on Pip').toBeCloseTo(20, 5)
+  })
+
+  it('round 2: at the wall corner the outward belt can be outrun: 6 f to break free, then 1.75 px/f without the run key, and a jump leaves it', () => {
+    // From standstill at the left wall, holding right: the belt runs 0.5 px/f left, so he is held
+    // until his own speed passes 0.5 px/f (6 f), then walks back at 2.25 - 0.5 = 1.75 px/f (before
+    // the weaker belt it was 11 f and 1.25 px/f); the 88 f from the wall end to the safe strip is
+    // well inside the blade's own allowance of 119 f. A jump from the same corner with right held
+    // leaves the belt behind: no belt in the air.
     const sim = oxSim({ round: 2, clock: OX_BELT_STOP_F + 1 })
     const p = sim.player
     p.x = 16
@@ -878,8 +989,7 @@ describe('round 2: the floor, he turns the belts round', () => {
       stepSim(sim, { ...IDLE, right: true })
       if (freed < 0 && p.x > 16) freed = f
     }
-    expect(freed, 'frames held at the wall').toBeLessThanOrEqual(12)
-    expect(freed).toBeGreaterThan(0)
+    expect(freed, 'frames held at the wall').toBe(6)
     expect(p.x).toBeGreaterThan(40)
     expect(sim.deaths).toBe(0)
     // A jump with right held: out of the belt's grip at once and ~85 px along in 50 f.
@@ -1212,31 +1322,43 @@ describe('the whole fight: three rounds, six lamps', () => {
       drawOxHint(ctx, oxView(state))
       return out
     }
-    // At the jump apex: the dashed Pip's box sits with its feet 70 px above the floor, and the C
-    // keycap is drawn beside it (a 11 x 11 hint-coloured cap with a dark C inside).
+    const HINT = '#9FD4E8'
+    // At the jump apex: the dashed Pip is drawn in Pip's own 16 x 16 shape (ears at the top row,
+    // body and feet below), its feet 70 px above the floor, and the C keycap is drawn beside it
+    // (an 11 x 11 hint-coloured cap with a dark C inside).
     for (let p = OX_HINT_JUMP_F; p < OX_HINT_CAST_P; p++) {
       const rs = rects(p)
-      const pip = rs.filter((r) => r.ink === '#9FD4E8' && r.y >= 120)
+      const pip = rs.filter((r) => r.ink === HINT && r.y >= 120 && r.y < OX_HINT_CAST_FEET_Y)
       expect(pip.length, `apex Pip at ${p}`).toBeGreaterThan(0)
-      expect(Math.min(...pip.map((r) => r.y)), `apex Pip top at ${p}`).toBe(OX_HINT_CAST_FEET_Y - 14)
+      // Pip's 16 x 16 frame has an empty top row: his ears are the topmost drawn row, one below it.
+      expect(Math.min(...pip.map((r) => r.y)), `apex Pip top at ${p}`).toBe(OX_HINT_CAST_FEET_Y - 15)
       expect(Math.max(...pip.map((r) => r.y + r.h)), `apex Pip feet at ${p}`).toBe(OX_HINT_CAST_FEET_Y)
-      expect(rs.some((r) => r.ink === '#9FD4E8' && r.w === 11 && r.h === 11 && r.y === OX_HINT_CAST_FEET_Y - 30), `C cap at ${p}`).toBe(true)
+      // Pip's two ears on the top row, 8 px apart, not a hollow box: his own shape, dashed.
+      const topRow = pip.filter((r) => r.y === OX_HINT_CAST_FEET_Y - 15).map((r) => r.x).sort((a, b) => a - b)
+      expect(topRow, `ears at ${p}`).toEqual([178, 186])
+      expect(rs.some((r) => r.ink === HINT && r.w === 11 && r.h === 11 && r.y === OX_HINT_CAST_FEET_Y - 30), `C cap at ${p}`).toBe(true)
       // No Echo before the cast: nothing drawn in the Echo's 32 px width at its place.
-      expect(rs.some((r) => r.ink === '#9FD4E8' && r.y === OX_HINT_CAST_FEET_Y && r.x === 166), `no Echo at ${p}`).toBe(false)
+      expect(rs.some((r) => r.ink === HINT && r.y === OX_HINT_CAST_FEET_Y && r.x === 166), `no Echo at ${p}`).toBe(false)
     }
     expect(OX_HINT_CAST_P - OX_HINT_JUMP_F).toBe(30)
-    // The frame of the cast: the Echo appears at the apex (32 x 4 dashes), and the C cap is gone.
+    // The frame of the cast: the Echo appears under Pip as the game's 32 x 4 Echo box (a solid cyan
+    // platform with a bright top line), and the C cap is gone.
     const cast = rects(OX_HINT_CAST_P)
-    expect(cast.some((r) => r.ink === '#9FD4E8' && r.x === 166 && r.y === OX_HINT_CAST_FEET_Y && r.h === 2)).toBe(true)
-    expect(cast.some((r) => r.ink === '#9FD4E8' && r.x === 196 && r.y === OX_HINT_CAST_FEET_Y && r.h === 2)).toBe(true)
+    expect(cast.some((r) => r.ink === HINT && r.x === 166 && r.y === OX_HINT_CAST_FEET_Y && r.w === 32 && r.h === 1)).toBe(true)
+    expect(cast.some((r) => r.ink === '#E8F8FF' && r.x === 167 && r.y === OX_HINT_CAST_FEET_Y + 1 && r.w === 30 && r.h === 1)).toBe(true)
     expect(cast.some((r) => r.w === 11 && r.h === 11)).toBe(false)
     // Before the apex hold (the jump) no C cap yet, and the Pip is below the apex.
     const rising = rects(Math.floor(OX_HINT_JUMP_F / 2))
     expect(rising.some((r) => r.w === 11 && r.h === 11)).toBe(false)
-    expect(Math.max(...rising.filter((r) => r.ink === '#9FD4E8').map((r) => r.y + r.h))).toBeGreaterThan(OX_HINT_CAST_FEET_Y)
+    expect(Math.max(...rising.filter((r) => r.ink === HINT).map((r) => r.y + r.h))).toBeGreaterThan(OX_HINT_CAST_FEET_Y)
+    // On the ride the dashed Pip stands on the Echo box: idle pose, feet at the Echo's top.
+    const ride = rects(OX_HINT_WIND_P + 10)
+    const echoAt = ride.filter((r) => r.ink === HINT && r.w === 32 && r.h === 1)
+    expect(echoAt.length, 'Echo box on the ride').toBeGreaterThan(0)
+    expect(ride.some((r) => r.ink === HINT && r.y + r.h === OX_RIDE_TOP_Y), 'Pip stands on the Echo').toBe(true)
   })
 
-  it('the ride in the real room: round 1 lifts the Echo 2 px a frame; rounds 2 and 3 keep 1 px a frame', () => {
+  it('the ride in the real room: all three rounds lift the Echo 2 px a frame; every other room keeps 1 px a frame', () => {
     for (const round of [1, 2, 3] as const) {
       const sim = oxSim({ clock: OX_BLOW_F - OX_LEVER_F, round })
       for (let i = 0; i < OX_HINT_JUMP_F; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
@@ -1249,15 +1371,16 @@ describe('the whole fight: three rounds, six lamps', () => {
       expect(OX_FLOOR_Y - echo.y, `round ${round} cast height`).toBeGreaterThanOrEqual(70)
       expect(OX_FLOOR_Y - echo.y, `round ${round} cast height`).toBeLessThanOrEqual(73)
       const rise = oxEchoRise(oxField(sim).state)
-      expect(rise, `round ${round} lift`).toBe(round === 1 ? OX_R1_ECHO_RISE_PX_F : 1)
+      expect(rise, `round ${round} lift`).toBe(OX_ECHO_RISE_PX_F)
+      expect(OX_ECHO_RISE_PX_F, 'the room lift').toBe(2)
       // The view the picture reads carries the same lift: the updraft arrows and the hint rise with it.
       expect(oxField(sim).status().ox?.echoRise, `round ${round} view lift`).toBe(rise)
-      // Its rise in 10 f: 2 px a frame in round 1, 1 px a frame in rounds 2 and 3.
+      // Its rise in 10 f: 2 px a frame in every round of his room.
       const y0 = echo.y
       for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
       const moved = y0 - (sim.field.echoes[0]?.y ?? y0)
       expect(moved, `round ${round} rise in 10 f`).toBeCloseTo(10 * rise, 1)
-      // To the top: 46 px from the apex, 23 f at 2 px/f in round 1 and 46 f at 1 px/f otherwise.
+      // To the top: 46 px from the apex, 23 f at 2 px/f in every round.
       let top = sim.field.echoes[0]?.y ?? y0
       for (let i = 0; i < 60; i++) {
         stepSim(sim, IDLE)
@@ -1271,6 +1394,9 @@ describe('the whole fight: three rounds, six lamps', () => {
       for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
       expect(sim.field.echoes[0]!.x - x0, `round ${round} drift`).toBeCloseTo(-(sim.frames - f0), 5)
     }
+    // Every other room keeps the world's 1 px/f: the ox's control is absent there.
+    expect(simRulesFor('test-4-1').boss?.forceControl).toBeUndefined()
+    expect(simRulesFor('test-tempest').boss?.forceControl).toBeUndefined()
   })
 
   it('draws the hit as a warm burst and a yelp on the generator hit, and the clang as a cool burst', () => {

@@ -109,14 +109,16 @@ export const FAN_CLOCK: FanClock = { blowF: FAN_BLOW_F, stillF: FAN_STILL_F }
 
 /**
  * What a boss changes about the level's forces this frame (the Stormwright's round 2: the belts that
- * turn round and stop; his round 1: the updraft that lifts an Echo faster). Absent everywhere else,
- * so no other level's forces change at all.
+ * turn round, stop, and pull him at half speed; his room: the updraft that lifts an Echo faster).
+ * Absent everywhere else, so no other level's forces change at all.
  */
 export interface ForceControl {
   /** The direction a conveyor zone runs this frame, or undefined for its own tile's. */
   beltDir?(zone: ForceZone): 1 | -1 | undefined
   /** True when a conveyor zone is stopped this frame: it carries and pulls nothing. */
   beltStopped?(zone: ForceZone): boolean
+  /** How fast a conveyor carries Pip this frame, px: the boss's own when he sets one. Echoes keep the belt's own. */
+  beltPipSpeed?(zone: ForceZone): number | undefined
   /** An updraft's lift of an Echo this frame, px: the boss's own when he sets one. */
   echoRise?(zone: ForceZone): number | undefined
 }
@@ -1021,7 +1023,8 @@ export function applyForcesToPip(
       }
       case 'conveyor': {
         if (!onBelt || (carriedKinds & bit) !== 0) break
-        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * beltWay(z, control), 0, map, NO_BOXES, solids)
+        const speed = control?.beltPipSpeed?.(z) ?? CONVEYOR_PIP_SPEED_PX_F
+        const moved = moveBox(PIP_BOX, speed * beltWay(z, control), 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break

@@ -18,6 +18,7 @@ import {
   OX_BLOW_F,
   oxBeltsStoppedAt,
   oxBeltDirAt,
+  oxBeltPipSpeedAt,
   oxBladeHits,
   OX_THROW_VX,
   OX_CYCLE_F,
@@ -67,13 +68,15 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   let feetBefore = Number.NaN
   const push = { vx: 0, vy: 0 }
   const roof: Box = { x: OX_ROOF.x, y: OX_ROOF.y, w: OX_ROOF.w, h: OX_ROOF.h }
-  // Round 2: the belts of this room read the fight's own state — stopped for 60 f, then outwards.
+  // Round 2: the belts of this room read the fight's own state — stopped for 60 f, then outwards,
+  // pulling Pip at half the world's speed so he can walk against them (Echoes keep 1 px/f).
   // Absent in every other room, so no other level's belts change.
   const belts: ForceControl = {
     // The force pass runs before this step's `advanceOx`, so the step's own round frame is beltF + 1.
     beltDir: (z: ForceZone): 1 | -1 | undefined => (state.round === 2 ? oxBeltDirAt(state, z.dir, state.beltF + 1) : undefined),
     beltStopped: (): boolean => oxBeltsStoppedAt(state, state.beltF + 1),
-    // Round 1: the updraft lifts an Echo faster in his room; rounds 2 and 3 keep the world's 1 px/f.
+    beltPipSpeed: (): number | undefined => oxBeltPipSpeedAt(state, state.beltF + 1),
+    // The updraft lifts an Echo faster in his room, in every round; other rooms keep the world's 1 px/f.
     echoRise: (): number | undefined => oxEchoRise(state),
   }
   /** The Echoes alive last step, so a new one — a cast — is told from an old one that expired. */
