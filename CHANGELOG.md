@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the picture no longer stops at the first key press after loading. The audio context, whose first creation on a page took a few hundred ms, is now created right after the first picture is on screen and stays silent and locked until the first key, click or tap only resumes it; sounds and music before that input behave as before
+
 ## v0.46.0
 
 - feat: World 5's look, Crown of Hours, in the unlisted room `?level=test-crown`: an evening sky with a standing sun in half a dial, five palace fronts, dark blue lacquer ground inlaid with gold under an ivory ledge, pits that sink into dusk, a sunlit hall, and an Echo who wears a rim of night, so that he is found at once before the light sky, also while he fades. Gate, hatch, switch, checkpoint and goal have pictures of their own there. The ghost lamp, the Royal Beetle, the Royal Chaser and the pendulum play in it as pictures until their rules are there. Its hatch is solid over its whole 48 px, takes its open state door by door, and is told from upright gates by the open air above its doors; the strip's end lamps have no dark outline; with reduced motion the shown lamps rest and the rolling Chaser stands without dust. No level uses the look yet, and no other world changes.
