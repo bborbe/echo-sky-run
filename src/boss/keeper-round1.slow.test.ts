@@ -59,7 +59,6 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,
@@ -167,7 +166,7 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
         round2Dome.push((stuckAt > 0 ? stuckAt : sim.frames) + 240 - sim.frames)
         stuckAt = -1
       }
-      if (s.phase === 'cage-wait') {
+      if (s.phase === 'ring-follow' && lastPhase !== 'ring-follow') {
         wallsUpAt = -1
         impactAt = -1
         stuckAt = -1

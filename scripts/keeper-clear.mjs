@@ -10,6 +10,11 @@
 //
 //   node --experimental-strip-types scripts/keeper-clear.mjs
 //
+// Round 2's active pieces go to /tmp/world-3-keeper-shots/round2-active/: the ring following with no
+// ghost (JUMP THEN C), the lesson cage closing fast, the picture beside the cage, the free blow, the
+// HOLD C label in the cage with a ghost outside it, and the stuck hammer. The browser clear itself is
+// still six hits and no deaths; the times are printed.
+//
 // The scripted player (src/boss/keeper-player.ts) is the same controller the tests drive; here its
 // keys go through Playwright's real keyboard (ArrowLeft/ArrowRight/Space/ShiftLeft/KeyC) into the
 // built game, one 16 ms picture at a time on a paused clock. The browser is muted and closed as soon
@@ -26,9 +31,11 @@ const OUT_DIR = process.env.KEEPER_SHOTS ?? '/tmp/world-3-keeper-shots'
 const EVERY = process.env.KEEPER_SHOTS === undefined ? 0 : Number(process.env.KEEPER_EVERY ?? 10)
 const R2_DIR = `${OUT_DIR}/round2`
 const R3_DIR = `${OUT_DIR}/round3`
+const R2_ACTIVE_DIR = `${OUT_DIR}/round2-active`
 mkdirSync(OUT_DIR, { recursive: true })
 mkdirSync(R2_DIR, { recursive: true })
 mkdirSync(R3_DIR, { recursive: true })
+mkdirSync(R2_ACTIVE_DIR, { recursive: true })
 if (EVERY > 0) mkdirSync(`${OUT_DIR}/all`, { recursive: true })
 
 function freePort() {
@@ -127,7 +134,9 @@ async function read() {
       strikeAnnounce: find('keeper-corner-glow') !== undefined,
       ringX: ring !== undefined ? ring.x + ring.w / 2 : 0,
       ringOn: ring !== undefined,
-      ringFade: ring?.alpha !== undefined && ring.alpha < 1,
+      cageHint: find('keeper-cage-hint') !== undefined,
+      hint: g.warp().hint,
+      refusal: g.refusalCue()?.text ?? null,
       shutterShut: b.keeperClock?.shut ?? false,
       shutterLeft: b.keeperClock?.left ?? 0,
       pulse: b.keeperClock?.pulse ?? -1,
@@ -162,8 +171,7 @@ async function shot(dir, name) {
 
 const ROUND1_PHASES = new Set(['push-announce', 'push', 'search', 'back', 'turn', 'interlude'])
 const ROUND2_PHASES = new Set([
-  'cage-wait', 'ring-follow', 'ring-fade', 'ring-stay', 'cage-rise', 'hammer-up', 'hammer-down',
-  'stuck', 'scratch', 'burst', 'recover',
+  'ring-follow', 'ring-stay', 'cage-rise', 'hammer-up', 'hammer-down', 'stuck', 'scratch', 'burst', 'recover',
 ])
 function viewOf(r, placedFrame, ghostX) {
   const s = r.state
@@ -192,7 +200,6 @@ function viewOf(r, placedFrame, ghostX) {
     shutterLeft: r.shutterLeft,
     ringX: r.ringX,
     ringOn: r.ringOn,
-    ringFade: r.ringFade,
     ghostAge: placedFrame >= 0 ? s.frames - placedFrame : 0,
     ghostX,
     cageCaught: false,
@@ -294,6 +301,11 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
       await shot(R2_DIR, 'warp-out')
     }
   }
+  if (r.phase === 'hammer-up' && typeof r.hint === 'string' && r.hint.startsWith('HOLD') && !shots.has('hold-c')) {
+    // The HOLD C label in the cage with a ghost outside it (the active round 2's second hint).
+    shots.add('hold-c')
+    await shot(R2_ACTIVE_DIR, 'hold-c-in-cage')
+  }
   if (r.phase === 'stuck') {
     if (stuckAt < 0) {
       stuckAt = r.state.frames
@@ -302,13 +314,14 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
     if (!shots.has('stuck-dome-lit') && r.domeLit && r.arrow) {
       shots.add('stuck-dome-lit')
       await shot(R2_DIR, 'stuck-dome-lit')
+      await shot(R2_ACTIVE_DIR, 'stuck')
     }
   }
   if (stuckAt >= 0 && r.hits === 3 && !shots.has('round2-hit')) {
     shots.add('round2-hit')
     await shot(R2_DIR, 'round2-hit')
   }
-  if (r.phase === 'cage-wait') stuckAt = -1
+  if (r.phase === 'ring-follow' && stuckAt >= 0 && r.state.frames > stuckAt + 240) stuckAt = -1
   // Round 3's stills, in /tmp/world-3-keeper-shots/round3/.
   if (r.phase === 'clock-announce' && r.pulse >= 0 && r.pulse > 0.2 && r.pulse < 0.8 && !shots.has('wire-first-light')) {
     shots.add('wire-first-light')
@@ -483,7 +496,8 @@ await openRoom('&phase=2')
   const ring = rr.ringX
   let shotDone = false
   for (let i = 0; i < 200 && !shotDone; i++) {
-    const dir = rr.state.x + 6 < ring ? -1 : 1
+    // Run towards the room's middle, out of the cage (the ring locks where Pip stands, possibly clamped at a rock).
+    const dir = ring >= 192 ? -1 : 1
     const moving = rr.phase === 'ring-stay' || rr.phase === 'cage-rise'
     await applyKeys({ left: moving && dir < 0, right: moving && dir > 0, jump: false, sprint: moving, echoHeld: false })
     const before = rr.state.frames
@@ -514,6 +528,51 @@ await openRoom('&phase=2')
     if (st.state.deaths > 0) break
   }
   if (!shotDone) console.log('pip hit: no shot, ended at', rr.phase)
+}
+
+// ---- round 2 active: a player who never presses C. The ring follows with no ghost (JUMP THEN C),
+// the lesson cage closes fast (14 f from lock to the walls' rise), the picture beside the cage shows
+// Pip in it with his ghost outside, and the first blow on him costs nothing.
+await openRoom('&phase=2')
+{
+  const seen = []
+  let shotRing = false
+  let shotClosing = false
+  let shotHint = false
+  let shotBlow = false
+  let lockAt = -1
+  let riseAt = -1
+  let blowAt = -1
+  let rr = await read()
+  for (let i = 0; i < 320 && !shotBlow; i++) {
+    const before = rr.state.frames
+    rr = await nextStep(before)
+    if (rr.state.frames === before) continue
+    if (!shotRing && rr.phase === 'ring-follow' && rr.ringOn && rr.state.frames >= 60 && rr.refusal === 'JUMP THEN C') {
+      shotRing = true
+      seen.push('ring-following')
+      await shot(R2_ACTIVE_DIR, 'ring-following-no-ghost')
+    }
+    if (rr.phase === 'ring-stay' && lockAt < 0) lockAt = rr.state.frames
+    if (!shotClosing && rr.phase === 'cage-rise' && rr.cageH > 0) {
+      riseAt = rr.state.frames
+      shotClosing = true
+      seen.push('fast-cage-closing')
+      await shot(R2_ACTIVE_DIR, 'fast-cage-closing')
+    }
+    if (!shotHint && rr.phase === 'hammer-up' && rr.cageHint) {
+      shotHint = true
+      seen.push('cage-hint')
+      await shot(R2_ACTIVE_DIR, 'hint-picture-in-cage')
+    }
+    if (rr.phase === 'burst') {
+      blowAt = rr.state.frames
+      shotBlow = true
+      seen.push('free-blow')
+      await shot(R2_ACTIVE_DIR, 'free-blow')
+    }
+  }
+  console.log('round 2 active:', JSON.stringify({ seen, lockToRise: riseAt - lockAt, riseToBlow: blowAt - riseAt, deaths: rr.state.deaths, power: rr.state.power }))
 }
 
 // ---- the ?phase=3 link: round 3 from its start (the wall beside the Keeper, the shutter shut).

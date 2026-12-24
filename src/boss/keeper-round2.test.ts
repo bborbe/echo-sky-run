@@ -14,8 +14,6 @@ import {
   keeperStrikeAnnounce,
   keeperStuckDomeCenterX,
   KEEPER_FLOOR_Y,
-  KEEPER_RING_WAIT_F,
-  KEEPER_RING_FOLLOW_F,
   KEEPER_RING_STAY_F,
   KEEPER_CAGE_RISE_F,
   KEEPER_HAMMER_UP_F,
@@ -25,6 +23,7 @@ import {
   KEEPER_MUSHROOM_X,
   KEEPER_STUCK_F,
   KEEPER_RING_GHOST_FAR,
+  keeperImpatient,
   keeperShutterLeft,
 } from './keeper.ts'
 import type { KeeperField } from './keeper-field.ts'
@@ -71,7 +70,6 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,
@@ -109,7 +107,8 @@ describe('starting at round 2: the ?phase=2 link of the test room', () => {
   it('setPhase(1) starts round 2 with both hits to land, no round 1 wall, and the mushroom already flattened', () => {
     const { sim, field } = makeSim('small', 176, true)
     expect(field.state.round).toBe(2)
-    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.phase).toBe('ring-follow')
+    expect(field.state.ringOn).toBe(true)
     expect(field.state.hp).toBe(2)
     expect(field.state.hitsLanded).toBe(2)
     expect(field.state.wallOn).toBe(false)
@@ -211,12 +210,12 @@ function approach(
   let ghostX = -1
   let walkDir = 1 as -1 | 1
   let lockedAt = -1
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 1400; i++) {
     const s = field.state
     if (stop(s, sim)) break
     let k: KeeperKeys = STILL
-    if (s.phase === 'cage-wait') {
-      if (jump >= 0) {
+    if (s.phase === 'ring-follow') {
+      if (jump >= 0 && jump <= 22) {
         jump += 1
         const press = jump === 22
         if (press) {
@@ -225,12 +224,12 @@ function approach(
           walkDir = ghostX < 192 ? -1 : 1
         }
         k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
-      } else if (sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
+      } else if (sim.field.echoes.length === 0 && s.ghostX < 0 && sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
         jump = 0
         k = { ...STILL, jump: true, jumpPressed: true }
+      } else if (ghostX >= 0 && s.ghostAge + 1 >= react) {
+        k = { ...STILL, left: walkDir < 0, right: walkDir > 0, sprint: true }
       }
-    } else if (s.phase === 'ring-follow' || s.phase === 'ring-fade') {
-      if (s.ghostAge + 1 >= react) k = { ...STILL, left: walkDir < 0, right: walkDir > 0, sprint: true }
     } else if (s.phase === 'ring-stay' || s.phase === 'cage-rise') {
       if (lockedAt < 0) lockedAt = sim.frames
       if (Math.abs(sim.player.x + 6 - s.ringX) > 4) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, s.ringX) }
@@ -249,10 +248,11 @@ describe('getting out of the ring on foot', () => {
       for (const dir of [-1, 1] as const) {
         const { sim, field } = makeSim('small', x0, true)
         const driver = new Driver(sim, field)
-        // Leave the ghost at x0, walk a little way from it and stop, so the ring locks around a standing Pip.
+        // Leave the ghost at the top of a moving jump towards the room's middle, run on until ghost age
+        // 32 and brake to a stop: he stands still when the ring locks around him at ghost age 80.
+        const d = x0 <= 192 ? 1 : -1
         let jump = -1
         let ghostX = -1
-        let walkDir = 1 as -1 | 1
         let locked = false
         for (let i = 0; i < 400; i++) {
           const s = field.state
@@ -261,23 +261,19 @@ describe('getting out of the ring on foot', () => {
             break
           }
           let k: KeeperKeys = STILL
-          if (s.phase === 'cage-wait') {
-            if (jump >= 0) {
+          if (s.phase === 'ring-follow') {
+            if (jump < 0 && sim.field.echoes.length === 0) {
+              jump = 0
+              k = { ...STILL, left: d < 0, right: d > 0, sprint: true, jump: true, jumpPressed: true }
+            } else if (jump >= 0 && jump <= 22) {
               jump += 1
               const press = jump === 22
-              if (press) {
-                ghostX = sim.player.x + 6
-                walkDir = ghostX < 192 ? -1 : 1
-              }
-              k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
-            } else if (sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
-              jump = 0
-              k = { ...STILL, jump: true, jumpPressed: true }
+              if (press) ghostX = sim.player.x + 6
+              k = { ...STILL, left: d < 0, right: d > 0, sprint: true, jump: jump <= 22, echoPressed: press, echoHeld: press }
+            } else if (ghostX >= 0 && s.ghostAge < 32) {
+              // Run on until age 32, then brake: he stands still exactly at ghost age 80, 163 px from it.
+              k = { ...STILL, left: d < 0, right: d > 0, sprint: true }
             }
-          } else if (s.phase === 'ring-follow' || s.phase === 'ring-fade') {
-            const mid = sim.player.x + 6
-            if (Math.abs(mid - ghostX) < 38) k = { ...STILL, left: walkDir < 0, right: walkDir > 0, sprint: true }
-            else if (Math.abs(sim.player.vx) > 0.01) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, mid) }
           }
           driver.step(k)
         }
@@ -323,7 +319,7 @@ describe('getting out of the ring on foot', () => {
 })
 
 describe('ghost inside the ring', () => {
-  it('the ring fades and he waits; apart again, the old ghost is too old and he waits for a new one; a new ghost starts the ring again', () => {
+  it('a ghost too near keeps the ring following, never a cage, until it ends; then the lock waits 40 f; a fresh ghost serves', () => {
     const { sim, field } = makeSim('small', 192, true)
     const driver = new Driver(sim, field)
     // Jump in place and leave the ghost right where Pip stands, then stand still beside it.
@@ -331,75 +327,68 @@ describe('ghost inside the ring', () => {
     for (let i = 0; i < 21; i++) driver.step({ ...STILL, jump: true })
     driver.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
     expect(sim.field.echoes).toHaveLength(1)
-    let sawRing = false
-    let fadedAt = -1
-    for (let i = 0; i < 200 && fadedAt < 0; i++) {
+    let sawImpatient = false
+    for (let i = 0; i < 200; i++) {
       driver.step(STILL)
-      if (field.state.ringOn && !field.state.ringFade) sawRing = true
-      if (field.state.ringFade) fadedAt = sim.frames
-      // Never a cage while the ghost is too close.
+      expect(field.state.phase).toBe('ring-follow')
+      expect(field.state.ringOn).toBe(true)
       expect(field.state.cageOn).toBe(false)
+      if (keeperImpatient(field.state)) sawImpatient = true
     }
-    expect(sawRing).toBe(true)
-    expect(fadedAt).toBeGreaterThan(0)
-    expect(field.state.phase).toBe('ring-fade')
-    // Walk apart: the ghost is past 40 f, too old to outlive the normal cage clock (200 f left at
-    // the ring's start), so the ring does not start on it; he waits for a new ghost.
-    for (let i = 0; i < 60 && field.state.phase !== 'cage-wait'; i++) driver.step({ ...STILL, right: true, sprint: true })
-    expect(field.state.phase).toBe('cage-wait')
-    expect(field.state.ringOn).toBe(false)
-    expect(field.state.ringFade).toBe(false)
-    // The old ghost lingers: no ring, no cage, no hammer.
-    for (let i = 0; i < 30; i++) {
+    expect(sawImpatient).toBe(true)
+    // Walk apart while it is still alive: it is past 80 f and too old to serve (less than 160 f to
+    // live): the ring keeps following, never locks on it.
+    let apart = false
+    for (let i = 0; i < 60 && !apart; i++) {
+      driver.step({ ...STILL, right: true, sprint: true })
+      expect(field.state.phase).toBe('ring-follow')
+      expect(field.state.cageOn).toBe(false)
+      if (field.state.ghostX >= 0 && Math.abs(field.state.ringX - field.state.ghostX) >= KEEPER_RING_GHOST_FAR) apart = true
+    }
+    expect(apart).toBe(true)
+    expect(keeperImpatient(field.state)).toBe(true)
+    // The old ghost ends: the ring locks 40 f later, with no ghost (the lesson: 14 f to the walls' rise).
+    let endAt = -1
+    let lockAt = -1
+    for (let i = 0; i < 300 && lockAt < 0; i++) {
       driver.step(STILL)
-      expect(field.state.cageOn).toBe(false)
-      expect(field.state.ringOn).toBe(false)
+      if (endAt < 0 && field.state.ghostX < 0) endAt = sim.frames
+      if (field.state.phase === 'ring-stay') lockAt = sim.frames
     }
-    // The old ghost gone: still waiting. A new ghost starts the ring again and can lock.
-    for (let i = 0; i < 300 && sim.field.echoes.length > 0; i++) driver.step(STILL)
-    expect(sim.field.echoes).toHaveLength(0)
-    expect(field.state.phase).toBe('cage-wait')
-    driver.step({ ...STILL, jump: true, jumpPressed: true })
-    for (let i = 0; i < 21; i++) driver.step({ ...STILL, jump: true })
-    driver.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
-    expect(sim.field.echoes).toHaveLength(1)
-    expect(field.state.phase).toBe('ring-follow')
-    let locked = false
-    for (let i = 0; i < 120 && !locked; i++) {
-      driver.step({ ...STILL, left: true, sprint: true })
-      if (field.state.phase === 'ring-stay') locked = true
-    }
-    expect(locked).toBe(true)
-    expect(field.state.ringFade).toBe(false)
-    // If the ghost is gone instead, he waits for a new one: no cage, no hammer.
+    expect(endAt).toBeGreaterThan(0)
+    expect(lockAt - endAt).toBe(40)
+    // A fresh ghost left while the ring follows serves at its age 80.
     const second = makeSim('small', 192, true)
     const d2 = new Driver(second.sim, second.field)
     d2.step({ ...STILL, jump: true, jumpPressed: true })
     for (let i = 0; i < 21; i++) d2.step({ ...STILL, jump: true })
     d2.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
-    for (let i = 0; i < 260 && second.sim.field.echoes.length > 0; i++) d2.step(STILL)
-    expect(second.sim.field.echoes).toHaveLength(0)
-    for (let i = 0; i < 60; i++) {
-      d2.step(STILL)
-      expect(second.field.state.cageOn).toBe(false)
-      expect(second.field.state.phase === 'cage-wait' || second.field.state.phase === 'ring-fade' || second.field.state.phase === 'ring-follow').toBe(true)
+    expect(second.sim.field.echoes).toHaveLength(1)
+    let locked = false
+    for (let i = 0; i < 120 && !locked; i++) {
+      d2.step({ ...STILL, left: true, sprint: true })
+      if (second.field.state.phase === 'ring-stay') locked = true
     }
+    expect(locked).toBe(true)
+    expect(second.field.state.ringLockedOnGhost).toBe(true)
   })
 })
 
 describe('ghost under a cage wall', () => {
-  it('the warp to a ghost the cage wall covers is refused and the ghost stays', () => {
+  it('a ghost left overlapping the inner face of the cage wall is pushed into the cage, out of the wall: warping to it leaves Pip in the cage', () => {
     const { sim, field } = makeSim('small', 254, true)
     const driver = new Driver(sim, field)
     const player = new KeeperPlayer(36, true)
     // Play until the warp out of the cage during the hammer's rise.
-    for (let i = 0; i < 500 && field.state.phase !== 'hammer-up'; i++) driver.play(player)
+    for (let i = 0; i < 800 && field.state.phase !== 'hammer-up'; i++) driver.play(player)
     expect(field.state.phase).toBe('hammer-up')
     while (field.state.phase === 'hammer-up' && field.state.stuckFrame === 0 && sim.field.echoes.length > 0) driver.play(player)
     expect(sim.field.echoes).toHaveLength(0)
     expect(field.state.phase === 'hammer-up' || field.state.phase === 'hammer-down').toBe(true)
-    // Pip stands right beside the cage wall and jumps; the ghost's 32 px platform overlaps the wall.
+    // Pip stands right beside the inner face of the right cage wall and jumps; the ghost's 32 px
+    // platform would overlap the wall.
     const wallX = field.state.ringX + KEEPER_CAGE_HALF
+    const leftWallX = field.state.ringX - KEEPER_CAGE_HALF - KEEPER_WALL_W
     sim.player.x = wallX - 12 + 4
     sim.player.y = KEEPER_FLOOR_Y - sim.player.h
     sim.player.vx = 0
@@ -410,18 +399,19 @@ describe('ghost under a cage wall', () => {
     driver.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
     expect(sim.field.echoes).toHaveLength(1)
     const ghost = sim.field.echoes[0]
-    // The wall covers the ghost's platform.
-    expect(ghost.x < wallX + KEEPER_WALL_W && ghost.x + ghost.w > wallX).toBe(true)
-    const gx = ghost.x
-    let refusedAny = false
-    for (let i = 0; i < 12; i++) {
+    // The wall pushed it out of itself, into the cage: clear of both walls, never inside one.
+    expect(ghost.x < wallX && ghost.x + ghost.w > leftWallX + KEEPER_WALL_W).toBe(true)
+    expect(ghost.x + ghost.w <= wallX).toBe(true)
+    // It helps nobody: the warp to it is accepted (no wall covers it) and leaves Pip inside the cage,
+    // so the blow bursts the cage and the hammer is never stuck (no free hit).
+    for (let i = 0; i < 12 && sim.field.echoes.length > 0; i++) {
       driver.step({ ...STILL, echoPressed: i === 0, echoHeld: true })
-      if (sim.warpRefused) refusedAny = true
+      expect(sim.warpRefused).toBe(false)
     }
-    expect(refusedAny).toBe(true)
-    expect(sim.field.echoes).toHaveLength(1)
-    expect(sim.field.echoes[0].x).toBe(gx)
-    expect(sim.player.x).toBeLessThan(wallX)
+    expect(sim.field.echoes).toHaveLength(0)
+    for (let i = 0; i < 40 && field.state.phase !== 'burst' && field.state.phase !== 'stuck'; i++) driver.step(STILL)
+    expect(field.state.phase).toBe('burst')
+    expect(field.state.stucks).toBe(0)
   })
 })
 
@@ -441,8 +431,8 @@ describe('warp at each frame from the ring to the hammer', () => {
       for (let i = 0; i < 900 && warpFrame < 0 && sim.deaths === 0; i++) {
         const s = field.state
         let k: KeeperKeys = STILL
-        if (s.phase === 'cage-wait') {
-          if (jump >= 0) {
+        if (s.phase === 'ring-follow') {
+          if (jump >= 0 && jump <= 22) {
             jump += 1
             const press = jump === 22
             if (press) {
@@ -450,12 +440,12 @@ describe('warp at each frame from the ring to the hammer', () => {
               walkDir = ghostX < 192 ? -1 : 1
             }
             k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
-          } else if (sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
+          } else if (sim.field.echoes.length === 0 && s.ghostX < 0 && sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
             jump = 0
             k = { ...STILL, jump: true, jumpPressed: true }
+          } else if (ghostX >= 0 && s.ghostAge + 1 >= 36) {
+            k = { ...STILL, left: walkDir < 0, right: walkDir > 0, sprint: true }
           }
-        } else if (s.phase === 'ring-follow' || s.phase === 'ring-fade') {
-          if (s.ghostAge + 1 >= 36) k = { ...STILL, left: walkDir < 0, right: walkDir > 0, sprint: true }
         } else if (s.phase === 'ring-stay' || s.phase === 'cage-rise') {
           if (Math.abs(sim.player.x + 6 - s.ringX) > 4) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, s.ringX) }
         }
@@ -483,12 +473,17 @@ describe('warp at each frame from the ring to the hammer', () => {
       // Look at the outcome on the frame of the blow.
       for (let i = 0; i < 200 && sim.frames < impactAt && sim.deaths === 0; i++) driver.step(STILL)
       if (warpFrame < wallsUpAt) {
+        // A warp before the walls are up takes the ghost: the ring stays out and follows Pip, and
+        // the scripted player leaves a new ghost at once. By the old blow frame the ring is still
+        // following, or a new cage is closing, or the first blow on the standing Pip has landed free.
         counts.early += 1
-        expect(field.state.phase, `warp ${warpFrame}, walls up ${wallsUpAt}`).toBe('cage-wait')
-        expect(field.state.ringOn).toBe(false)
-        expect(field.state.cageOn).toBe(false)
+        const p = field.state.phase
+        expect(['ring-follow', 'ring-stay', 'cage-rise', 'hammer-up', 'hammer-down', 'burst'], `warp ${warpFrame}, walls up ${wallsUpAt}`).toContain(p)
+        expect(field.state.ringOn, `warp ${warpFrame}, walls up ${wallsUpAt}`).toBe(true)
+        if (p === 'ring-follow') expect(field.state.cageOn).toBe(false)
         expect(sim.deaths).toBe(0)
         expect(field.state.hitsLanded).toBe(2)
+        if (p === 'burst') expect(field.state.cageBlows).toBe(1)
       } else if (warpFrame < impactAt) {
         counts.stuck += 1
         // The hammer is stuck: Pip was not hit, though he may already have landed on the stuck dome.
@@ -503,8 +498,12 @@ describe('warp at each frame from the ring to the hammer', () => {
         }
       } else {
         counts.hit += 1
-        expect(sim.deaths, `warp ${warpFrame}, blow ${impactAt}`).toBe(1)
+        // The first blow on Pip in the cage of the round costs nothing: thrown, blinking, alive.
+        expect(sim.deaths, `warp ${warpFrame}, blow ${impactAt}`).toBe(0)
+        expect(sim.power, `warp ${warpFrame}, blow ${impactAt}`).toBe('small')
+        expect(sim.invuln, `warp ${warpFrame}, blow ${impactAt}`).toBeGreaterThan(0)
         expect(field.state.bursts).toBe(burstsBefore + 1)
+        expect(field.state.cageBlows).toBe(1)
         expect(field.state.round).toBe(2)
         expect(field.state.hp).toBe(2)
         expect(field.state.hitsLanded).toBe(2)
@@ -522,13 +521,18 @@ describe('every death restarts the round he died in, and every earned hit stays'
     const { sim, field } = makeSim('small', 254, true)
     const driver = new Driver(sim, field)
     // Let the cage close around him and do nothing: the hammer hits him.
+    // The first blow on him costs nothing; the second kills him: the round starts again with both hits.
     approach(driver, 36, () => sim.deaths > 0)
     expect(sim.deaths).toBe(1)
     expect(field.state.round).toBe(2)
-    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.phase).toBe('ring-follow')
+    expect(field.state.ringOn).toBe(true)
     expect(field.state.hp).toBe(2)
     expect(field.state.hitsLanded).toBe(2)
     expect(field.state.wallOn).toBe(false)
+    // A death gives the lesson and the free blow again.
+    expect(field.state.lessonCages).toBe(0)
+    expect(field.state.cageBlows).toBe(0)
     // Round 1 is not replayed: the scripted player wins from here with round 2's two hits and round 3's.
     const player = new KeeperPlayer(36, true)
     for (let i = 0; i < 3000 && !sim.goalReached; i++) driver.play(player)
@@ -547,7 +551,7 @@ describe('every death restarts the round he died in, and every earned hit stays'
     approach(driver, 36, () => sim.deaths > 0)
     expect(sim.deaths).toBe(1)
     expect(field.state.round).toBe(2)
-    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.phase).toBe('ring-follow')
     expect(field.state.hp).toBe(1)
     expect(field.state.hitsLanded).toBe(3)
     // Round 1 is not replayed and the hit is kept: the scripted player wins with round 2's one hit left and round 3's two.
@@ -558,19 +562,31 @@ describe('every death restarts the round he died in, and every earned hit stays'
     expect(sim.deaths).toBe(1)
   })
 
-  it('hammer hit as Super in round 2: drops to Small, the cage bursts, the round starts again', () => {
+  it('hammer blow as Super in round 2: the first blow costs nothing (Super stays Super); the second drops him to Small', () => {
     const { sim, field } = makeSim('super', 254, true)
     const driver = new Driver(sim, field)
+    // The first blow: free. He is thrown and blinks, stays Super.
+    let firstBlowAt = -1
+    for (let i = 0; i < 1400 && firstBlowAt < 0; i++) {
+      approach(driver, 36, (s) => s.phase === 'burst')
+      if (field.state.phase === 'burst') firstBlowAt = sim.frames
+    }
+    expect(firstBlowAt).toBeGreaterThan(0)
+    expect(field.state.cageBlows).toBe(1)
+    expect(sim.power).toBe('super')
+    expect(sim.deaths).toBe(0)
+    expect(sim.invuln).toBeGreaterThan(0)
+    // The second blow hurts as before: Super drops to Small, the cage bursts, the round starts again.
     let droppedAt = -1
-    for (let i = 0; i < 600 && droppedAt < 0; i++) {
+    for (let i = 0; i < 3000 && droppedAt < 0; i++) {
       approach(driver, 36, () => sim.power === 'small' || sim.deaths > 0)
       if (sim.power === 'small') droppedAt = sim.frames
     }
     expect(droppedAt).toBeGreaterThan(0)
     expect(sim.deaths).toBe(0)
-    expect(field.state.bursts).toBeGreaterThanOrEqual(1)
-    for (let i = 0; i < 40; i++) driver.step(STILL)
-    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.bursts).toBeGreaterThanOrEqual(2)
+    for (let i = 0; i < 60; i++) driver.step(STILL)
+    expect(field.state.phase).toBe('ring-follow')
     expect(field.state.round).toBe(2)
     expect(field.state.hp).toBe(2)
   })
@@ -609,7 +625,5 @@ describe('the scripted round 2 leaves the ring alone until it is caught', () => 
   })
 })
 
-void KEEPER_RING_WAIT_F
-void KEEPER_RING_FOLLOW_F
 void KEEPER_RING_STAY_F
 void KEEPER_CAGE_RISE_F

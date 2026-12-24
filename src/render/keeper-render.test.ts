@@ -24,8 +24,8 @@ import {
   KEEPER_HAMMER_W,
   KEEPER_MUSHROOM_X,
   KEEPER_SHARD_H,
-  KEEPER_BECKON_AFTER_F,
   KEEPER_SCRATCH_HOLD_F,
+  keeperImpatient,
   KEEPER_WALL_H,
   KEEPER_WALL_TOP_Y,
   KEEPER_WALL_W,
@@ -93,7 +93,6 @@ function viewOf(sim: ReturnType<typeof makeSim>['sim'], field: KeeperField) {
     shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,
@@ -327,7 +326,6 @@ describe('the Prism Keeper and his boxes', () => {
       if (ring !== undefined) {
         sawRing = true
         expect(ring).toMatchObject({ x: s.ringX - 40, y: KEEPER_FLOOR_Y - 8, w: 80, h: 8 })
-        if (s.ringFade) expect(ring.alpha).toBeLessThan(1)
       }
       const walls = sprites.filter((sp) => sp.name.startsWith('keeper-cage-wall'))
       if (walls.length > 0) {
@@ -366,11 +364,17 @@ describe('the Prism Keeper and his boxes', () => {
     expect(KEEPER_CAGE_WALL_H).toHaveLength(KEEPER_CAGE_RISE_F)
   })
 
-  it('waiting for a ghost: after 1.5 s he beckons with both frames, a still one for reduced motion, and the walls are seen to sink after an empty cage', () => {
+  it('a ghost that cannot serve: he drives the ring and gets impatient with both frames, a still one for reduced motion; then the lesson cage shows the picture beside it, and the walls are seen to sink after an empty cage', () => {
     const { sim, field } = makeSim('small', 254)
     field.setPhase?.(1)
-    for (let i = 0; i < KEEPER_BECKON_AFTER_F + 4; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
-    expect(field.state.phase).toBe('cage-wait')
+    // Jump in place and leave the ghost at the top of the jump; he lands on it, so it cannot serve.
+    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
+    for (let i = 0; i < 21; i += 1) stepSim(sim, { ...STILL, jump: true })
+    stepSim(sim, { ...STILL, jump: true, echoPressed: true, echoHeldF: 1 })
+    expect(sim.field.echoes).toHaveLength(1)
+    for (let i = 0; i < 90; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
+    expect(field.state.phase).toBe('ring-follow')
+    expect(keeperImpatient(field.state)).toBe(true)
     const frames = new Set<number>()
     for (let i = 0; i < 48; i += 1) {
       stepSim(sim, { ...STILL, echoHeldF: 0 })
@@ -383,32 +387,48 @@ describe('the Prism Keeper and his boxes', () => {
       expect(keeperBodyFrame(field.state, true)).toBe(11)
     }
     field.setReducedMotion?.(false)
-    for (let i = 0; i < 44; i += 1) stepSim(sim, { ...STILL, echoHeldF: 0 })
-    expect(keeperBodyFrame(field.state)).toBe(7)
+    // The ghost ends; the ring locks 40 f later with no ghost: the lesson. The picture shows beside the
+    // cage, the exact size of its mask, and the first blow on him costs nothing.
+    let sawPicture = false
+    for (let i = 0; i < 400 && field.state.phase !== 'burst'; i += 1) {
+      stepSim(sim, { ...STILL, echoHeldF: 0 })
+      const sprites = field.status().sprites ?? []
+      const hint = sprites.find((sp) => sp.name === 'keeper-cage-hint')
+      if (hint !== undefined) {
+        sawPicture = true
+        expect(pictureSize(hint)).toEqual({ w: hint.w, h: hint.h })
+        expect(hint.x < field.state.ringX - 40 || hint.x >= field.state.ringX + 40).toBe(true)
+      }
+    }
+    expect(sawPicture).toBe(true)
+    expect(field.state.phase).toBe('burst')
+    expect(sim.deaths).toBe(0)
+    expect(sim.power).toBe('small')
 
     // A cage closed on nothing: the scratch with the walls standing, then the walls sink. Pip leaves
-    // a ghost where he stands, walks left out of the ring before the walls rise, and the cage is empty.
+    // a ghost at the top of a jump, runs left, and is out of the ring before the walls rise.
     const second = makeSim('small', 254)
     second.field.setPhase?.(1)
     let sawScratchWalls = false
     let sawSink = false
     let sawScratchAlone = false
     let jump = -1
-    for (let i = 0; i < 500; i += 1) {
-      let held = 0
-      if (second.field.state.phase === 'cage-wait' && jump < 0) jump = 0
-      if (jump >= 0) {
+    for (let i = 0; i < 600; i += 1) {
+      let k = STILL
+      const s2 = second.field.state
+      if (s2.phase === 'ring-follow' && jump >= 0 && jump <= 22) {
         jump += 1
         const press = jump === 22
-        if (press) jump = -1000
-        stepSim(second.sim, { ...STILL, jump: jump <= 22 || jump === -999, jumpPressed: jump === 1, echoPressed: press, echoHeldF: press ? 1 : 0 })
-      } else if (second.field.state.phase === 'scratch') {
-        stepSim(second.sim, { ...STILL, echoHeldF: 0 })
+        k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
+      } else if (s2.phase === 'ring-follow' && jump < 0 && second.sim.field.echoes.length === 0 && s2.ghostX < 0 && second.sim.player.grounded) {
+        jump = 0
+        k = { ...STILL, jump: true, jumpPressed: true }
+      } else if (s2.phase === 'ring-follow' || s2.phase === 'ring-stay' || s2.phase === 'cage-rise') {
+        k = { ...STILL, left: true, sprint: true, echoHeld: false }
       } else {
-        stepSim(second.sim, { ...STILL, left: true, sprint: true, echoHeldF: 0 })
+        k = { ...STILL, echoHeld: false }
       }
-      held = 0
-      void held
+      stepSim(second.sim, k)
       const s = second.field.state
       if (s.phase !== 'scratch') continue
       expect(keeperBodyFrame(s)).toBe(10)

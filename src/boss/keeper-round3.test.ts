@@ -72,7 +72,7 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     phase: s.phase, dir: s.dir, bodyX: s.bodyX, wallX: s.wallX, wallOn: s.wallOn, domeX: keeperDomeCenterX(s),
     domeLit: keeperDomeLit(s), shardsUp: keeperShardsUp(s), strikeAnnounce: keeperStrikeAnnounce(s), hits: s.hitsLanded,
     round: s.round, shutterLeft: keeperShutterLeft(s),
-    ringX: s.ringX, ringOn: s.ringOn, ringFade: s.ringFade, ghostAge: s.ghostAge, ghostX: s.ghostX, cageCaught: s.cageCaught,
+    ringX: s.ringX, ringOn: s.ringOn, ghostAge: s.ghostAge, ghostX: s.ghostX, cageCaught: s.cageCaught,
   }
 }
 

@@ -10,7 +10,7 @@ import { keeperLightAt } from './keeper-cave.ts'
 // the fight can be told apart, and that he moves between them.
 
 const LOOK: KeeperLook = {
-  phase: 'cage-wait', t: 0, round: 1, hits: 0, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, beckon: false,
+  phase: 'ring-follow', t: 0, round: 2, hits: 0, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, impatient: false, pipX: 60,
   dome: 'dark', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
 }
 const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
@@ -23,9 +23,8 @@ const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
   hit: { phase: 'turn', hurt: 5 },
   over: { phase: 'turn', over: true },
   back: { phase: 'back' },
-  watch: { phase: 'cage-wait' },
-  beckon: { phase: 'cage-wait', beckon: true, t: 12 },
-  cage: { phase: 'ring-stay' },
+  follow: { phase: 'ring-follow', pipX: 60 },
+  impatient: { phase: 'ring-follow', impatient: true, t: 12 },
   hammer: { phase: 'hammer-up', t: 5 },
   blow: { phase: 'hammer-down' },
   stuck: { phase: 'stuck', t: 25 },
@@ -123,17 +122,28 @@ describe('the Prism Keeper himself', () => {
   })
 
   it('moves inside a moment, and stands still when motion is reduced', () => {
-    for (const phase of ['push', 'search', 'hammer-up', 'stuck', 'scratch', 'ring-stay', 'cage-wait']) {
+    for (const phase of ['push', 'search', 'hammer-up', 'stuck', 'scratch', 'ring-stay', 'ring-follow']) {
       const seen = new Set<string>()
       const held = new Set<string>()
       for (let t = 0; t < 60; t += 5) {
-        const look = { phase, t, bodyX: 100 + (phase === 'push' ? t * 1.2 : 0), beckon: phase === 'cage-wait' }
+        const look = { phase, t, bodyX: 100 + (phase === 'push' ? t * 1.2 : 0), impatient: false }
         seen.add(picture(poseAt(look, 50 + t)).join())
         held.add(picture(poseAt({ ...look, bodyX: 100 }, 50 + t, true)).join())
       }
       expect(seen.size, phase).toBeGreaterThan(5)
       expect(held.size, phase).toBe(1)
     }
+    // The impatient gesture with a ghost that cannot serve moves, and holds still for reduced motion.
+    const seen = new Set<string>()
+    const held = new Set<string>()
+    for (let t = 0; t < 60; t += 5) {
+      seen.add(picture(poseAt({ phase: 'ring-follow', impatient: true, t }, 50 + t)).join())
+      held.add(picture(poseAt({ phase: 'ring-follow', impatient: true, t }, 50 + t, true)).join())
+    }
+    expect(seen.size).toBeGreaterThan(5)
+    expect(held.size).toBe(1)
+    // His eyes follow Pip: looking left of him and right of him differ in the pupils.
+    expect(picture(poseAt({ phase: 'ring-follow', pipX: 40 })).join()).not.toBe(picture(poseAt({ phase: 'ring-follow', pipX: 300 })).join())
   })
 
   it('stays behind the wall he pushes: nose and paws end where it begins', () => {

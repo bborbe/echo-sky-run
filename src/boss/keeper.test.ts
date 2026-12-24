@@ -39,9 +39,8 @@ import {
   KEEPER_SHARD_UP_F,
   KEEPER_TURN_F,
   KEEPER_INTERLUDE_END,
-  KEEPER_RING_WAIT_F,
-  KEEPER_RING_FOLLOW_F,
   KEEPER_RING_STAY_F,
+  KEEPER_GHOST_MIN_AGE_F,
   KEEPER_CAGE_RISE_F,
   KEEPER_HAMMER_UP_F,
   KEEPER_HAMMER_DOWN_F,
@@ -49,16 +48,9 @@ import {
   KEEPER_SCRATCH_F,
   KEEPER_BURST_F,
   KEEPER_RING_GHOST_FAR,
-  KEEPER_RING_GRACE_F,
-  KEEPER_BECKON_AFTER_F,
-  KEEPER_BECKON_PERIOD_F,
-  KEEPER_BECKON_SHOW_F,
-  KEEPER_BECKON_HINT_F,
   KEEPER_SCRATCH_HOLD_F,
   KEEPER_SCRATCH_SINK_F,
-  keeperBeckoning,
-  keeperGhostHint,
-  keeperBeckonFrame,
+  keeperImpatient,
   KEEPER_HAMMER_DOWN_Y,
   KEEPER_MUSHROOM_X,
   KEEPER_HITS_PER_ROUND as HITS,
@@ -346,20 +338,27 @@ describe('a death restarts the round he died in, never the fight, and an earned 
     expect(s.pushes).toBeGreaterThanOrEqual(2)
   })
 
-  it('round 2: from its start again with both hits to land, round 1 not replayed', () => {
+  it('round 2: from its start again with both hits to land, round 1 not replayed, the ring out and the lesson and free blow given again', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
     expect(s.round).toBe(2)
     expect(s.hp).toBe(2)
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     steps(s, 50, { px: 186, py: 178, pw: 12, ph: 14 }, [{ x: 176, y: 129, w: 32 }])
-    expect(s.phase).not.toBe('cage-wait')
+    // Pip stands on the ghost: too near to serve, so the ring keeps following, never locks.
+    expect(s.phase).toBe('ring-follow')
+    s.lessonCages = 1
+    s.cageBlows = 1
     respawnKeeper(s)
     expect(s.round).toBe(2)
-    expect(s.phase).toBe('cage-wait')
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     expect(s.hp).toBe(2)
     expect(s.hitsLanded).toBe(2)
-    expect(s.ringOn).toBe(false)
     expect(s.cageOn).toBe(false)
+    expect(s.lessonCages).toBe(0)
+    expect(s.cageBlows).toBe(0)
   })
 })
 
@@ -400,7 +399,8 @@ describe('between the rounds: he cages a glowing mushroom and flattens it', () =
     expect(sawRise).toBe(true)
     expect(sawUp).toBe(true)
     expect(sawFlat).toBe(true)
-    expect(s.phase).toBe('cage-wait')
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     expect(s.round).toBe(2)
     expect(s.hp).toBe(HITS)
     expect(s.hitsLanded).toBe(2)
@@ -409,10 +409,11 @@ describe('between the rounds: he cages a glowing mushroom and flattens it', () =
 })
 
 describe('round 2: the cage', () => {
-  it('the ring appears 40 f after the ghost, follows 40, stays 46, the walls rise in 12, the hammer up 92 and down 8', () => {
+  it('the ring is out from the first frame, locks on a fresh ghost at ghost age 80, stays 46, the walls rise in 12, the hammer up 92 and down 8', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
-    expect(s.phase).toBe('cage-wait')
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     // The ghost is left at middle 192; Pip stands away at middle 266, so the ring locks on him.
     const pip = PIP_MID
     let ringAt = -1
@@ -431,12 +432,12 @@ describe('round 2: the cage', () => {
       if (impactAt < 0 && s.phase === 'burst') impactAt = age
       if (s.phase === 'burst') break
     }
-    // The step that adopts the ghost is age 0: the ring shows at age 40 (WAIT 40), locks at 80
-    // (40 + FOLLOW 40), rises at 126 (80 + STAY 46), is up at 138 (126 + 12), the hammer is up at
-    // 230 (138 + 92), falls 8 f, and the blow is at 238.
-    expect(ringAt).toBe(KEEPER_RING_WAIT_F)
-    expect(lockedAt).toBe(KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F)
-    expect(riseAt).toBe(KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F + KEEPER_RING_STAY_F)
+    // The step that adopts the ghost is age 0: the ring is already out, locks at ghost age 80
+    // (KEEPER_GHOST_MIN_AGE_F), rises at 126 (80 + STAY 46), is up at 138 (126 + 12), the hammer is
+    // up at 230 (138 + 92), falls 8 f, and the blow is at 238: the normal clock, unchanged.
+    expect(ringAt).toBe(0)
+    expect(lockedAt).toBe(KEEPER_GHOST_MIN_AGE_F)
+    expect(riseAt).toBe(KEEPER_GHOST_MIN_AGE_F + KEEPER_RING_STAY_F)
     expect(upAt).toBe(riseAt + KEEPER_CAGE_RISE_F)
     expect(downAt).toBe(upAt + KEEPER_HAMMER_UP_F)
     expect(impactAt).toBe(downAt + KEEPER_HAMMER_DOWN_F)
@@ -454,9 +455,12 @@ describe('round 2: the cage', () => {
     // One frame later it no longer hurts.
     stepKeeper(s, pip.px, pip.py, pip.pw, pip.ph, GHOST_192)
     expect(keeperHitsPlayer(s, pip.px, pip.py, pip.pw, pip.ph)).toBe(false)
-    // The burst lasts 24 f, then the round starts again from waiting for a ghost.
-    steps(s, KEEPER_BURST_F - 1, pip, [])
-    expect(s.phase).toBe('cage-wait')
+    // The burst lasts 24 f (this is its frame 1), then the ring is out and follows Pip again.
+    steps(s, KEEPER_BURST_F - 2, pip, [])
+    expect(s.phase).toBe('burst')
+    steps(s, 1, pip, [])
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     expect(s.round).toBe(2)
     expect(s.hp).toBe(HITS)
   })
@@ -472,77 +476,39 @@ describe('round 2: the cage', () => {
     }
   })
 
-  it('a cage closed on nothing: he scratches his head 60 f and tries again, no hit and no opening', () => {
+  it('a cage closed on nothing: he scratches his head 60 f, no hit and no opening, then the ring follows again', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
-    // Pip stands at the left rock, well away from the ring locked on him? He walks out of the ring
-    // before the walls rise: the ring locks where he stood, then he stands at 100.
-    const away = { px: 20, py: 178, pw: 12, ph: 14 }
-    for (let i = 0; i < 400 && s.phase !== 'scratch'; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+    // The ring locks around Pip at 266; he runs out of it during the stay and is well away when the walls rise.
+    const away = { px: 100, py: 178, pw: 12, ph: 14 }
+    let locked = false
+    for (let i = 0; i < 400 && s.phase !== 'scratch'; i += 1) {
+      if (s.phase === 'ring-stay') locked = true
+      stepKeeper(s, locked ? away.px : PIP_MID.px, 178, 12, 14, GHOST_192)
+    }
+    expect(locked).toBe(true)
     expect(s.phase).toBe('scratch')
     expect(s.cageCaught).toBe(false)
     expect(s.stucks).toBe(0)
     expect(keeperDomeLit(s)).toBe(false)
     expect(s.phase).not.toBe('stuck')
     steps(s, KEEPER_SCRATCH_F, away, GHOST_192)
-    expect(s.phase).toBe('cage-wait')
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
+    expect(s.ringX).toBe(106)
     expect(s.round).toBe(2)
     expect(s.hp).toBe(HITS)
-  })
-
-  it('waiting for a ghost: after 1.5 s without one he looks at Pip and beckons, calmly, repeating, and stops when a ghost is out', () => {
-    const s = createKeeperState()
-    startKeeperRound2(s)
-    const away = { px: 20, py: 178, pw: 12, ph: 14 }
-    steps(s, KEEPER_BECKON_AFTER_F - 1, away, [])
-    expect(keeperBeckoning(s)).toBe(false)
-    expect(keeperGhostHint(s)).toBe(false)
-    steps(s, 1, away, [])
-    expect(s.waitFrame).toBe(KEEPER_BECKON_AFTER_F)
-    expect(keeperBeckoning(s)).toBe(true)
-    expect(keeperGhostHint(s)).toBe(true)
-    // The bubble is up for the first 72 frames of the cycle, the gesture for 90, then he watches.
-    expect(keeperBeckonFrame(s, false)).toBe(11)
-    steps(s, KEEPER_BECKON_HINT_F - 1, away, [])
-    expect(keeperGhostHint(s)).toBe(true)
-    steps(s, 1, away, [])
-    expect(keeperGhostHint(s)).toBe(false)
-    expect(keeperBeckoning(s)).toBe(true)
-    steps(s, KEEPER_BECKON_SHOW_F - KEEPER_BECKON_HINT_F - 1, away, [])
-    expect(keeperBeckoning(s)).toBe(true)
-    steps(s, 1, away, [])
-    expect(keeperBeckoning(s)).toBe(false)
-    expect(keeperGhostHint(s)).toBe(false)
-    // Calmly repeating: one period later the gesture is back, and the same frames alternate.
-    steps(s, KEEPER_BECKON_PERIOD_F - KEEPER_BECKON_SHOW_F, away, [])
-    expect(keeperBeckoning(s)).toBe(true)
-    expect(keeperGhostHint(s)).toBe(true)
-    const f0 = keeperBeckonFrame(s, false)
-    steps(s, 24, away, [])
-    expect(keeperBeckonFrame(s, false)).not.toBe(f0)
-    // Reduced motion keeps one still frame.
-    expect(keeperBeckonFrame(s, true)).toBe(11)
-    steps(s, 24, away, [])
-    expect(keeperBeckonFrame(s, true)).toBe(11)
-    // A ghost out: he stops at once and the ring starts.
-    stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
-    expect(s.phase).toBe('ring-follow')
-    expect(s.waitFrame).toBe(0)
-    expect(keeperBeckoning(s)).toBe(false)
-    expect(keeperGhostHint(s)).toBe(false)
-    // No sound comes of it: nothing counts up while he waits.
-    const t = createKeeperState()
-    startKeeperRound2(t)
-    const before = JSON.stringify([t.knocks, t.ringsStarted, t.cagesStarted, t.hammersStarted, t.stucks, t.bursts, t.scratches, t.roundsStarted])
-    steps(t, 600, away, [])
-    expect(JSON.stringify([t.knocks, t.ringsStarted, t.cagesStarted, t.hammersStarted, t.stucks, t.bursts, t.scratches, t.roundsStarted])).toBe(before)
   })
 
   it('a cage closed on nothing: the scratch is seen with the cage standing, then the walls sink before the cage clears', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
-    const away = { px: 20, py: 178, pw: 12, ph: 14 }
-    for (let i = 0; i < 400 && s.phase !== 'scratch'; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
+    const away = { px: 100, py: 178, pw: 12, ph: 14 }
+    let locked = false
+    for (let i = 0; i < 400 && s.phase !== 'scratch'; i += 1) {
+      if (s.phase === 'ring-stay') locked = true
+      stepKeeper(s, locked ? away.px : PIP_MID.px, 178, 12, 14, GHOST_192)
+    }
     expect(s.phase).toBe('scratch')
     expect(s.cageOn).toBe(true)
     expect(s.cageH).toBe(128)
@@ -562,11 +528,12 @@ describe('round 2: the cage', () => {
     }
     expect(s.cageH).toBe(0)
     expect(s.cageOn).toBe(false)
-    // Still scratching the rest of the 60 f, then the round waits for a ghost again.
+    // Still scratching the rest of the 60 f, then the ring follows again.
     for (let i = 0; i < KEEPER_SCRATCH_F - KEEPER_SCRATCH_HOLD_F - KEEPER_SCRATCH_SINK_F - 1; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
     expect(s.phase).toBe('scratch')
     stepKeeper(s, away.px, away.py, away.pw, away.ph, GHOST_192)
-    expect(s.phase).toBe('cage-wait')
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     expect(s.round).toBe(2)
     expect(s.hp).toBe(HITS)
   })
@@ -614,64 +581,25 @@ describe('round 2: the cage', () => {
     }
     expect(stuck).toBeGreaterThan(0)
     expect(ended - stuck).toBe(KEEPER_STUCK_F)
-    expect(t.phase).toBe('cage-wait')
+    expect(t.phase).toBe('ring-follow')
+    expect(t.ringOn).toBe(true)
   })
 
-  it('ghost and Pip too close: the ring fades and he waits; apart again, a ghost too old for the full clock waits for a new one', () => {
-    const s = createKeeperState()
-    startKeeperRound2(s)
-    // Pip stands at the ghost's own middle: the ring follows him but cannot lock (ghost too close).
-    const near = { px: 186, py: 178, pw: 12, ph: 14 }
-    for (let i = 0; i < KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F + 5; i += 1) stepKeeper(s, near.px, near.py, near.pw, near.ph, GHOST_192)
-    expect(s.phase).toBe('ring-follow')
-    expect(s.ringOn).toBe(true)
-    for (let i = 0; i < KEEPER_RING_GRACE_F + 2 && s.phase === 'ring-follow'; i += 1) stepKeeper(s, near.px, near.py, near.pw, near.ph, GHOST_192)
-    expect(s.phase).toBe('ring-fade')
-    expect(s.ringFade).toBe(true)
-    // Still near: he waits, no walls.
-    for (let i = 0; i < 30; i += 1) stepKeeper(s, near.px, near.py, near.pw, near.ph, GHOST_192)
-    expect(s.phase).toBe('ring-fade')
-    expect(s.cageOn).toBe(false)
-    // Apart: the ghost is past 40 f old, so it would not outlive the normal clock (hammer at 238,
-    // ghost gone at 240). The ring does not start; he waits for a new ghost, as he does without one.
-    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F)
-    stepKeeper(s, 260, 178, 12, 14, GHOST_192)
-    expect(s.phase).toBe('cage-wait')
-    expect(s.ringFade).toBe(false)
-    expect(s.ringOn).toBe(false)
-    // The old ghost lingers: still waiting, no ring, no cage, no hammer.
-    for (let i = 0; i < 30; i += 1) {
-      stepKeeper(s, 260, 178, 12, 14, GHOST_192)
-      expect(s.phase).toBe('cage-wait')
-      expect(s.ringOn).toBe(false)
-      expect(s.cageOn).toBe(false)
-    }
-    // The old ghost gone: still waiting.
-    stepKeeper(s, 260, 178, 12, 14, [])
-    expect(s.phase).toBe('cage-wait')
-    // A new ghost: the ring starts at once and follows.
-    stepKeeper(s, 260, 178, 12, 14, GHOST_192)
-    expect(s.phase).toBe('ring-follow')
-    expect(s.ghostAge).toBe(0)
-  })
-
-  it('a long-life ghost past 40 f still runs the ring when it has 200 f or more left, at its real age', () => {
+  it('a long-life ghost that stays near keeps the ring following; apart, it serves with its real life and the blow lands while it is alive', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
     const near = { px: 186, py: 178, pw: 12, ph: 14 }
-    // A 360 f Echo: the fade comes at ghostAge 110 with 250 f still left (>= the normal 200).
+    // A long-life Echo (250 f still left, every frame): while Pip stands on it the ring follows and he is impatient.
     const long = [{ x: 176, y: 129, w: 32, life: 250 }]
-    for (let i = 0; i < KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F + KEEPER_RING_GRACE_F + 40; i += 1) {
+    for (let i = 0; i < KEEPER_GHOST_MIN_AGE_F + 40; i += 1) {
       stepKeeper(s, near.px, near.py, near.pw, near.ph, long)
     }
-    expect(s.phase).toBe('ring-fade')
-    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F)
-    // Apart again: the ring starts with the ghost's real age kept, not reset to 40, and the blow
+    expect(s.phase).toBe('ring-follow')
+    expect(keeperImpatient(s)).toBe(true)
+    // Apart: the ghost is old enough, far enough and has life enough: it serves at once, and the blow
     // lands while the ghost is still alive.
     stepKeeper(s, 260, 178, 12, 14, long)
-    expect(s.phase).toBe('ring-follow')
-    expect(s.ringFade).toBe(false)
-    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F)
+    expect(s.phase).toBe('ring-stay')
     let life = 250
     let blowAt = -1
     for (let i = 0; i < 400 && phaseOf(s) !== 'burst'; i += 1) {
@@ -683,36 +611,37 @@ describe('round 2: the cage', () => {
     expect(blowAt).toBeGreaterThan(0)
   })
 
-  it('a ghost already too old when the ring would appear waits for a new ghost', () => {
+  it('a ghost already too old is never locked on: the ring keeps following, he is impatient, no cage', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
     const away = { px: 260, py: 178, pw: 12, ph: 14 }
-    // Adopted at ghostAge 0 with only 150 f left: at ghostAge 40 it cannot outlive the normal clock.
-    for (let i = 0; i < KEEPER_RING_WAIT_F + 3; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, [{ x: 176, y: 129, w: 32, life: 150 - i }])
-    expect(s.phase).toBe('cage-wait')
-    expect(s.ringOn).toBe(false)
+    for (let i = 0; i < KEEPER_GHOST_MIN_AGE_F + 3; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, [{ x: 176, y: 129, w: 32, life: 150 - i }])
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringOn).toBe(true)
     expect(s.cageOn).toBe(false)
+    expect(keeperImpatient(s)).toBe(true)
   })
 
-  it('a warp before the walls are up: the ring starts again and needs a new ghost', () => {
+  it('a warp before the walls are up takes the ghost the ring locked on: the ring follows again from Pip', () => {
     for (const phaseAt of ['ring-follow', 'ring-stay', 'cage-rise'] as const) {
       const s = createKeeperState()
       startKeeperRound2(s)
       let reached = false
       for (let i = 0; i < 300 && !reached; i += 1) {
         stepKeeper(s, 260, 178, 12, 14, GHOST_192)
-        if (s.phase === phaseAt && (phaseAt !== 'ring-follow' || s.ringOn) && (phaseAt !== 'cage-rise' || s.cageRise >= 6)) reached = true
+        if (s.phase === phaseAt && (phaseAt !== 'ring-follow' || s.ghostX >= 0) && (phaseAt !== 'cage-rise' || s.cageRise >= 6)) reached = true
       }
       expect(reached, phaseAt).toBe(true)
       // The warp uses the ghost up.
-      stepKeeper(s, 260, 178, 12, 14, [])
-      expect(s.phase, phaseAt).toBe('cage-wait')
-      expect(s.ringOn, phaseAt).toBe(false)
+      stepKeeper(s, 120, 178, 12, 14, [])
+      expect(s.phase, phaseAt).toBe('ring-follow')
+      expect(s.ringOn, phaseAt).toBe(true)
       expect(s.cageOn, phaseAt).toBe(false)
+      expect(s.ringX, phaseAt).toBe(126)
     }
   })
 
-  it('the ring only locks with the ghost clear of the cage walls', () => {
+  it('the ring only locks with the ghost clear of the cage walls; nearer, it keeps following', () => {
     expect(KEEPER_RING_GHOST_FAR).toBe(24 + 16 + 16)
     const s = createKeeperState()
     startKeeperRound2(s)
@@ -721,5 +650,14 @@ describe('round 2: the cage', () => {
     for (let i = 0; i < 200 && s.phase !== 'ring-stay'; i += 1) stepKeeper(s, pip.px, pip.py, pip.pw, pip.ph, GHOST_192)
     expect(s.phase).toBe('ring-stay')
     expect(Math.abs(s.ringX - s.ghostX)).toBeGreaterThanOrEqual(KEEPER_RING_GHOST_FAR)
+    // One pixel nearer: the ghost is too near, the ring keeps following and never locks on it.
+    const near = createKeeperState()
+    startKeeperRound2(near)
+    const close = { px: 192 + 55 - 6, py: 178, pw: 12, ph: 14 }
+    for (let i = 0; i < 160; i += 1) {
+      stepKeeper(near, close.px, close.py, close.pw, close.ph, GHOST_192)
+      expect(near.phase).toBe('ring-follow')
+    }
+    expect(keeperImpatient(near)).toBe(true)
   })
 })

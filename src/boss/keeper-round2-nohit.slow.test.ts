@@ -7,6 +7,7 @@ import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
 import { cloneSim } from '../toolkit/reachability.ts'
 import type { KeeperField } from './keeper-field.ts'
+import { keeperFreeBlow } from './keeper.ts'
 
 // Round 2 without a warp: nobody lands a hit on the stuck dome unless he warped out of the cage
 // first. 20,000 random-key runs with fixed seeds (10,000 with no warp at all, 10,000 with warps
@@ -36,12 +37,19 @@ function rng(seed: number): () => number {
 }
 
 describe('round 2 without a warp: no hit on the stuck dome', () => {
-  it('20,000 random-key runs with fixed seeds: 10,000 with no warp (no hit at all), 10,000 with warps (every hit after a warp)', () => {
+  it('20,000 random-key runs with fixed seeds: 10,000 with no warp (no hit at all), 10,000 with warps (every hit after a warp); never inside a wall, never hurt unannounced, the free blow once per start of the round', () => {
     const rnd = rng(0x2c4e6a8)
     let noWarpHits = 0
     let warpRuns = 0
     let hitsWithWarp = 0
     let hitsWithoutWarp = 0
+    let insideWall = 0
+    let unannounced = 0
+    let badFreeBlow = 0
+    let blows = 0
+    let freeBlows = 0
+    const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
+      a.x + a.w > b.x + 1e-9 && a.x < b.x + b.w - 1e-9 && a.y + a.h > b.y + 1e-9 && a.y < b.y + b.h - 1e-9
     for (let k = 0; k < 20000; k++) {
       const tier = rnd() < 0.5 ? 'small' : 'super'
       const { sim, field } = fresh(24 + rnd() * 260, tier)
@@ -51,7 +59,11 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
       let holdLeft = 0
       let lastWarp = -1
       let lastHit = -1
-      for (let i = 0; i < 420; i++) {
+      let hammerUpRun = 0
+      let blowsSinceStart = 0
+      let prevDeaths = 0
+      let prevPower = sim.power
+      for (let i = 0; i < 700; i++) {
         if (i % 5 === 0) {
           const d = rnd()
           input = { left: d < 0.35, right: d > 0.45, jump: rnd() < 0.55, jumpPressed: false, sprint: rnd() < 0.7, echoPressed: false, echoHeldF: 0 }
@@ -67,9 +79,46 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
           heldF = echoPressed ? 1 : 0
         }
         const hitsBefore = field.state.hitsLanded
+        const prePhase = field.state.phase
+        const preStrike = field.state.strikeFrame
+        const preCageBlows = field.state.cageBlows
+        const preBursts = field.state.bursts
         stepSim(sim, { ...input, jumpPressed: input.jumpPressed, echoPressed, echoHeldF: heldF })
         input = { ...input, jumpPressed: false }
+        const s = field.state
         if (sim.warpFired && !sim.warpRefused) lastWarp = sim.frames
+        // Never inside a wall: neither Pip nor a ghost inside a solid cage wall.
+        const pb = { x: sim.player.x, y: sim.player.y, w: 12, h: sim.player.h }
+        for (const w of field.walls ?? []) {
+          if (w.box.w <= 0 || w.box.h <= 0) continue
+          if (overlap(pb, w.box)) insideWall += 1
+          for (const e of sim.field.echoes) if (overlap(e, w.box)) insideWall += 1
+        }
+        // Never hurt unannounced: a hurt (death or a lost tier) only from a hazard that announced itself:
+        // the hammer after its 92 f rise, or the shards after the claw's 75 f.
+        const diedThisFrame = sim.deaths > prevDeaths
+        const hurt = diedThisFrame || (prevPower === 'super' && sim.power === 'small')
+        if (hurt) {
+          const blow = prePhase === 'hammer-down' && hammerUpRun >= 92
+          const shards = (prePhase === 'search' || prePhase === 'clock-watch') && preStrike >= 74 && preStrike < 82
+          if (!blow && !shards) unannounced += 1
+        }
+        hammerUpRun = s.phase === 'hammer-up' ? hammerUpRun + 1 : s.phase === 'hammer-down' ? hammerUpRun : 0
+        prevDeaths = sim.deaths
+        prevPower = sim.power
+        // The blow on Pip in the cage: the first since the round started or a death is free, the rest hurt.
+        if (s.bursts > preBursts) {
+          blows += 1
+          const free = keeperFreeBlow(s) || s.cageBlows === 0
+          // After a death the state is already a fresh round (cageBlows 0): the killing blow was not free.
+          const wasFree = s.cageBlows === 1 && keeperFreeBlow(s)
+          if (wasFree) freeBlows += 1
+          if (wasFree !== (blowsSinceStart === 0)) badFreeBlow += 1
+          blowsSinceStart += 1
+          void free
+          void preCageBlows
+        }
+        if (diedThisFrame) blowsSinceStart = 0
         if (field.state.hitsLanded > hitsBefore) {
           if (lastWarp > lastHit) hitsWithWarp += 1
           else hitsWithoutWarp += 1
@@ -83,10 +132,15 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
     }
     console.log(
       `round 2 random keys: 10000 runs with no warp (hits ${noWarpHits}); ${warpRuns} with warps allowed: ` +
-        `hits ${hitsWithWarp} after a warp, ${hitsWithoutWarp} without one`,
+        `hits ${hitsWithWarp} after a warp, ${hitsWithoutWarp} without one; inside a wall ${insideWall}; ` +
+        `hurt unannounced ${unannounced}; blows ${blows} of which free ${freeBlows}, wrong free-blow order ${badFreeBlow}`,
     )
     expect(noWarpHits).toBe(0)
     expect(hitsWithoutWarp).toBe(0)
+    expect(insideWall).toBe(0)
+    expect(unannounced).toBe(0)
+    expect(badFreeBlow).toBe(0)
+    expect(freeBlows).toBeGreaterThan(0)
   }, 1_800_000)
 
   it('a bounded search over a named state key finds no hit without a warp within its cap', () => {
@@ -121,10 +175,17 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
         s.hitsLanded,
         s.ringX.toFixed(1),
         s.ringOn ? 1 : 0,
-        s.ringFade ? 1 : 0,
         s.ringFrame,
+        Math.round(s.followFrame / 4),
+        s.stayFrames,
+        s.ringLockedOnGhost ? 1 : 0,
+        s.lessonCages,
+        s.cageBlows,
+        s.pipInCage ? 1 : 0,
         s.ghostX.toFixed(1),
         s.ghostAge,
+        Math.round(s.ghostLife / 4),
+        s.ghostEndAt < 0 ? -1 : Math.round((s.frames - s.ghostEndAt) / 4),
         s.cageOn ? 1 : 0,
         s.cageRise,
         s.cageCaught ? 1 : 0,

@@ -243,6 +243,17 @@ describe('juice', () => {
     expect(j.refusedCue).toBe(0)
   })
 
+  it('the boss ghost hint is up while it is asked for and leaves the frame it stops (it does not linger like a refusal)', () => {
+    const j = new Juice()
+    step(j, facts({ ghostHint: true }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ECHO_REFUSED_TEXT])
+    step(j, facts({ ghostHint: true }))
+    expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    // The ring stops following (the cage locks, or a ghost comes out): the label is gone at once.
+    step(j, facts({ ghostHint: false }))
+    expect(j.refusedCue).toBe(0)
+  })
+
   it('is not raised by a successful placement, so the two read differently', () => {
     const j = new Juice()
     step(j, facts({ echoPlaced: { x: 90, y: 150, w: 32, h: 4 } }))

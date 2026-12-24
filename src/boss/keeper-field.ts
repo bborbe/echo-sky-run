@@ -18,9 +18,12 @@ import {
   keeperDialBox,
   keeperDomeCenterX,
   keeperDomeLit,
-  keeperBeckoning,
-  keeperBeckonFrame,
   keeperGhostHint,
+  keeperCageHoldHint,
+  keeperCagePicture,
+  keeperFreeBlow,
+  keeperImpatient,
+  keeperImpatientFrame,
   keeperHitPose,
   keeperHitsPlayer,
   keeperBump,
@@ -39,7 +42,6 @@ import {
   startKeeperRound2,
   startKeeperRound3,
   stepKeeper,
-  KEEPER_BECKON_AFTER_F,
   KEEPER_BODY_H,
   KEEPER_BODY_TOP_Y,
   KEEPER_BODY_W,
@@ -173,7 +175,7 @@ export interface KeeperField extends BossHook {
 
 /**
  * The body pose drawn this frame, by the rules' phase: announce, push, search, claw, hit, turn, look,
- * watch, flash, stuck, scratch, and the two beckon frames of a long wait for a ghost.
+ * drive the ring, the two impatient frames with a ghost that cannot serve, flash, stuck and scratch.
  */
 export function keeperBodyFrame(state: KeeperState, reducedMotion = false): number {
   switch (state.phase) {
@@ -190,11 +192,9 @@ export function keeperBodyFrame(state: KeeperState, reducedMotion = false): numb
       return state.lookingBack ? 6 : 5
     case 'interlude':
       return state.interludeFrame >= 58 && state.interludeFrame < 158 ? 8 : 7
-    case 'cage-wait':
-      if (keeperBeckoning(state)) return keeperBeckonFrame(state, reducedMotion)
-      return 7
     case 'ring-follow':
-    case 'ring-fade':
+      if (keeperImpatient(state)) return keeperImpatientFrame(state, reducedMotion)
+      return 7
     case 'ring-stay':
     case 'cage-rise':
       return 7
@@ -225,6 +225,43 @@ export function keeperBodyFrame(state: KeeperState, reducedMotion = false): numb
 /** The left edge of his box once the hammer is stuck in the cage round `ringX`: the rules' own place, for the drawing. */
 export function keeperStuckBodyX(ringX: number): number {
   return keeperStuckSide(ringX) > 0 ? ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W : ringX - KEEPER_STUCK_DOME_DX - KEEPER_DOME_BACK_PX
+}
+
+/** The lesson's picture beside the cage: 36 x 26, the size of its mask in the drawing. */
+export const KEEPER_CAGE_HINT_W = 36
+export const KEEPER_CAGE_HINT_H = 26
+/** How high the cage picture's bottom edge stands above the floor. */
+const KEEPER_CAGE_HINT_Y = 34
+/** The edge tolerance the sim's box overlaps use. */
+const EPS = 1e-9
+
+/**
+ * A ghost inside the cage or under a rising wall helps nobody, and neither Pip nor the ghost is ever
+ * inside a wall. A rising cage wall pushes a ghost it overlaps into the cage, as it pushes Pip; a
+ * ghost left overlapping a standing wall is pushed out of it to the side its middle is on.
+ */
+function pushGhostsOutOfCage(state: KeeperState, echoes: readonly BossEcho[]): void {
+  if (state.round !== 2 || !state.cageOn || state.cageH <= 0 || state.phase === 'interlude' || state.phase === 'stuck') return
+  const top = KEEPER_FLOOR_Y - state.cageH
+  const lx = keeperCageLeftX(state.ringX)
+  const rx = keeperCageRightX(state.ringX)
+  const rising = state.phase === 'cage-rise'
+  for (let i = 0; i < echoes.length; i += 1) {
+    const e = echoes[i]
+    if (e.y + e.h <= top + EPS || e.y >= KEEPER_FLOOR_Y - EPS) continue
+    const wasTracked = state.ghostX >= 0 && Math.abs(e.x + e.w / 2 - state.ghostX) < 0.01 && Math.abs(e.y - state.ghostY) < 0.01
+    let moved = false
+    if (e.x + e.w > lx + EPS && e.x < lx + KEEPER_WALL_W - EPS) {
+      const inside = rising || e.x + e.w / 2 >= lx + KEEPER_WALL_W / 2
+      ;(e as { x: number }).x = inside ? lx + KEEPER_WALL_W : lx - e.w
+      moved = true
+    } else if (e.x + e.w > rx + EPS && e.x < rx + KEEPER_WALL_W - EPS) {
+      const inside = rising || e.x + e.w / 2 <= rx + KEEPER_WALL_W / 2
+      ;(e as { x: number }).x = inside ? rx - e.w : rx + KEEPER_WALL_W
+      moved = true
+    }
+    if (moved && wasTracked) state.ghostX = e.x + e.w / 2
+  }
 }
 
 /** Build the Keeper for a level. Allocates once, at level load; the step allocates nothing. */
@@ -264,7 +301,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   // Last frame's feet, for the dome and body landings: a fast fall cannot skip them.
   let prevFeetY = copy === null ? Number.NaN : copy.prevFeetY
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
-  // The player's reduced-motion setting: the beckon keeps one still frame while it is on.
+  // The player's reduced-motion setting: the impatient gesture keeps one still frame while it is on.
   let reducedMotion = false
   // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, six lamps,
   // glow, shards, the shutter, the dial bubble, the exit, and the end scene's cracked dome, light and
@@ -276,7 +313,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   // landing are noted here, because the rules only count them.
   const look: { -readonly [K in keyof KeeperLook]: KeeperLook[K] } = {
     phase: state.phase, t: 0, round: 1, hits: 0, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
-    over: false, beckon: false, dome: 'lit', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
+    over: false, impatient: false, pipX: 0, dome: 'lit', lamps: -1, wall: false, wallX: 0, cage: 0, hammer: false, hammerX: 0, hammerY: 0, dive: -1, diveX: 0, ending: -1,
   }
   // Whether Pip is out of a cage that closed on him: then the blow will leave the hammer stuck.
   let escaped = false
@@ -303,8 +340,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     note()
     const f = state.frames
     look.phase = state.phase
-    // The interlude and the wait for a ghost keep a clock of their own.
-    look.t = state.phase === 'interlude' ? state.interludeFrame : state.phase === 'cage-wait' ? Math.max(0, state.waitFrame - KEEPER_BECKON_AFTER_F) : f - noted.phaseAt
+    // The interlude keeps a clock of its own.
+    look.t = state.phase === 'interlude' ? state.interludeFrame : f - noted.phaseAt
     look.round = state.round
     look.hits = state.hitsLanded
     look.dir = state.dir
@@ -314,7 +351,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     look.hurt = noted.hitAt < 0 ? -1 : f - noted.hitAt
     look.bump = noted.bumpAt < 0 ? -1 : f - noted.bumpAt
     look.over = state.lookingBack
-    look.beckon = keeperBeckoning(state)
+    look.impatient = keeperImpatient(state)
+    look.pipX = state.pipX
     look.ending = state.phase === 'done' ? Math.max(0, state.endingFrame) : -1
     look.dome = look.ending >= 0 ? 'cracked' : keeperDomeLit(state) ? 'lit' : state.round === 3 ? 'shut' : 'dark'
     look.lamps = state.round === 3 && look.ending < 0 ? keeperShutterLamps(state) : -1
@@ -378,7 +416,6 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     }
     if (state.ringOn) {
       n = put(pool, n, 'keeper-ring', state.ringX - KEEPER_RING_W / 2, KEEPER_FLOOR_Y - KEEPER_RING_H, KEEPER_RING_W, KEEPER_RING_H)
-      if (state.ringFade) pool[n - 1].alpha = 0.35
     }
     if (state.cageOn && state.cageH > 0) {
       const lx = keeperCageLeftX(state.ringX)
@@ -406,6 +443,12 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       n = put(pool, n, 'keeper-mushroom-flat', KEEPER_MUSHROOM_X - KEEPER_MUSHROOM_W / 2, KEEPER_FLOOR_Y - KEEPER_MUSHROOM_FLAT_H, KEEPER_MUSHROOM_W, KEEPER_MUSHROOM_FLAT_H)
     } else {
       n = put(pool, n, 'keeper-mushroom', KEEPER_MUSHROOM_X - KEEPER_MUSHROOM_W / 2, KEEPER_FLOOR_Y - KEEPER_MUSHROOM_H, KEEPER_MUSHROOM_W, KEEPER_MUSHROOM_H)
+    }
+    if (keeperCagePicture(state)) {
+      // The lesson in a picture beside the cage: Pip in it, his ghost outside.
+      const right = state.ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W + 4
+      const x = right + KEEPER_CAGE_HINT_W <= KEEPER_ROOM_RIGHT ? right : state.ringX - KEEPER_CAGE_HALF - KEEPER_WALL_W - 4 - KEEPER_CAGE_HINT_W
+      n = put(pool, n, 'keeper-cage-hint', x, KEEPER_FLOOR_Y - KEEPER_CAGE_HINT_Y, KEEPER_CAGE_HINT_W, KEEPER_CAGE_HINT_H)
     }
     const domeX = keeperDomeCenterX(state) - KEEPER_DOME_HALF_W
     if (ending >= 0) {
@@ -546,6 +589,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       knocks: state.knocks,
       lastBump: state.lastBump,
       ghostHint: keeperGhostHint(state),
+      cageHint: keeperCageHoldHint(state),
       ownHitSound: true,
       bossX: state.bodyX,
       rings: state.ringsStarted,
@@ -597,7 +641,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     },
     stepWall(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): void {
       const prevX = state.wallX
-      stepKeeper(state, px, py, pw, ph, echoes ?? [])
+      const live = echoes ?? []
+      stepKeeper(state, px, py, pw, ph, live)
+      pushGhostsOutOfCage(state, live)
       syncWall(state.wallGrew, prevX)
       syncCage()
       note()
@@ -623,6 +669,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     },
     strikeBump() {
       return keeperStrikeThrow(state)
+    },
+    freeHit() {
+      return keeperFreeBlow(state)
     },
     bump(px: number, py: number, pw: number, ph: number, falling: boolean) {
       return keeperBump(state, px, py, pw, ph, falling, prevFeetY)

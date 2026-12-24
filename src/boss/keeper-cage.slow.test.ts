@@ -11,6 +11,8 @@ import {
   keeperCageRightX,
   keeperStuckDomeCenterX,
   KEEPER_FLOOR_Y,
+  KEEPER_HAMMER_DOWN_F,
+  KEEPER_HAMMER_UP_F,
   KEEPER_STUCK_F,
   KEEPER_WALL_W,
 } from './keeper.ts'
@@ -72,6 +74,7 @@ interface CatchOutcome {
   correct: boolean
   hit: boolean
   spare: number
+  warpSpare: number
   stuckAt: number
   hitAt: number
   ringX: number
@@ -103,16 +106,14 @@ function catchAndWarp(g: number, b: number, tier: 'small' | 'super', react: numb
     const mid = sim.player.x + PLAYER_W / 2
     let k = STILL
     if (hitAt >= 0) break
-    if (s.phase === 'cage-wait') {
-      if (jump >= 0) {
-        jump += 1
-        const press = jump === 22
-        k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
-      } else if (sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
-        jump = 0
-        k = { ...STILL, jump: true, jumpPressed: true }
-      }
-    } else if (s.phase === 'ring-follow' || s.phase === 'ring-fade') {
+    if (s.phase === 'ring-follow' && jump >= 0 && jump <= 22) {
+      jump += 1
+      const press = jump === 22
+      k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
+    } else if (s.phase === 'ring-follow' && jump < 0 && sim.field.echoes.length === 0 && s.ghostX < 0 && sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
+      jump = 0
+      k = { ...STILL, jump: true, jumpPressed: true }
+    } else if (s.phase === 'ring-follow') {
       if (Math.abs(mid - b) > 2 || Math.abs(sim.player.vx) > 0.5) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, b), sprint: true }
     } else if (s.phase === 'ring-stay' || s.phase === 'cage-rise') {
       if (Math.abs(mid - s.ringX) > 4) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, s.ringX) }
@@ -158,10 +159,12 @@ function catchAndWarp(g: number, b: number, tier: 'small' | 'super', react: numb
   const s = field.state
   const domeX = keeperStuckDomeCenterX(s)
   const hit = hitAt >= 0 && stuckAt >= 0 && hitAt - stuckAt < KEEPER_STUCK_F
+  const blowAt = closedFrame + KEEPER_HAMMER_UP_F + KEEPER_HAMMER_DOWN_F
   return {
     correct: caught && warpOk && stuckAt >= 0,
     hit,
     spare: hit ? KEEPER_STUCK_F - (hitAt - stuckAt) : 0,
+    warpSpare: warpFrame >= 0 ? blowAt - warpFrame : 0,
     stuckAt,
     hitAt,
     ringX: s.ringX,
@@ -184,6 +187,7 @@ describe('round 2: the hammer stuck in an empty cage breaks the cage (the review
       let hits = 0
       let blocked = 0
       const spares: number[] = []
+      const warpSpares: number[] = []
       const missed: string[] = []
       for (const g of ghosts) {
         for (const b of baits) {
@@ -195,15 +199,18 @@ describe('round 2: the hammer stuck in an empty cage breaks the cage (the review
           if (o.hit) {
             hits += 1
             spares.push(o.spare)
+            warpSpares.push(o.warpSpare)
           } else {
             missed.push(`g ${g} b ${b} ring ${o.ringX.toFixed(1)} dome ${o.domeX.toFixed(1)} between ${o.between}`)
           }
         }
       }
       spares.sort((a, b) => a - b)
+      warpSpares.sort((a, b) => a - b)
       report.push(
         `${tier}: ${correct} correct catch-and-warps, ${hits} hits, ${blocked} with the cage between Pip and the dome at the stuck frame; ` +
-          `spare ${spares[0]}..${spares[spares.length - 1]} f (median ${spares[spares.length >> 1]}), smallest ${spares[0]} f`,
+          `warp spare ${warpSpares[0]}..${warpSpares[warpSpares.length - 1]} f (smallest ${warpSpares[0]}); ` +
+          `dome spare ${spares[0]}..${spares[spares.length - 1]} f (median ${spares[spares.length >> 1]}), smallest ${spares[0]} f`,
       )
       expect(missed, `${tier} missed: ${missed.slice(0, 5).join('; ')}`).toEqual([])
       expect(hits).toBe(correct)

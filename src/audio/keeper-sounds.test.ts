@@ -43,7 +43,6 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,
@@ -118,7 +117,7 @@ describe('the Prism Keeper’s sounds', () => {
     expect(onlyHis.length).toBeGreaterThan(0)
   })
 
-  it('at rest nothing repeats: standing through round 2 waiting, the interlude and the done fight are silent from him', () => {
+  it('standing in round 2 is not silent: the ring, the lesson cage closing fast, the hammer, the free blow, then the ring again', () => {
     const { sim, field } = makeSim('small', 176)
     const watcher = new SoundWatcher()
     const heard: SoundEvent[] = []
@@ -129,14 +128,20 @@ describe('the Prism Keeper’s sounds', () => {
         heard.push(...watcher.after(sim, input))
       }
     }
-    // Round 1 standing still: the knock once, then nothing until the death restarts the round.
     run(30, STILL)
-    // Round 2, waiting for a ghost: the ring cue once, then silence while nothing is placed.
     field.setPhase?.(1)
-    run(240, STILL)
-    const before = heard.length
-    run(120, STILL)
-    expect(heard.length).toBe(before)
+    const from = heard.length
+    run(300, STILL)
+    const r2 = heard.slice(from)
+    expect(r2).toContain('baron-telegraph')
+    expect(r2).toContain('fists-step')
+    expect(r2).toContain('fists-fist-up')
+    expect(r2).toContain('fists-slam')
+    expect(sim.deaths).toBe(0)
+    expect(field.state.bursts).toBe(1)
+    expect(field.state.cageBlows).toBe(1)
+    expect(field.state.phase).toBe('ring-follow')
+    expect(field.state.ringOn).toBe(true)
   })
 
   it('standing in the corner: the wall knock once on the first push, then the death on the shards', () => {

@@ -441,6 +441,64 @@ export const KEEPER_EXIT_OPEN: Mask = Array.from({ length: 45 }, (_, y) =>
 )
 
 /** The bubble that shows the dial after a clang on the shut dome: 28 x 24, white with a dark edge, the dial inside. */
+/**
+ * The lesson's picture, 36 x 26, a white bubble with a dark edge beside the cage: Pip inside the two
+ * crystal walls of the cage, and his ghost outside it, on its platform. No words.
+ */
+export const KEEPER_CAGE_HINT_W = 36
+export const KEEPER_CAGE_HINT_H = 26
+export const KEEPER_CAGE_HINT: Mask = (() => {
+  const g = blank(KEEPER_CAGE_HINT_W, KEEPER_CAGE_HINT_H)
+  // The bubble: rounded, white, dark edge, rows 0..19, cols 1..34.
+  for (let y = 0; y < 20; y++) {
+    for (let x = 1; x < 35; x++) {
+      const corner = (y === 0 || y === 19) && (x === 1 || x === 2 || x === 33 || x === 34)
+      if (corner) continue
+      const edge = y === 0 || y === 19 || x === 1 || x === 34
+      g[y][x] = edge ? 'o' : 'w'
+    }
+  }
+  // The tail, down from the bubble's middle towards the cage.
+  rect(g, 16, 20, 19, 20, 'w')
+  rect(g, 16, 20, 16, 20, 'o')
+  rect(g, 19, 20, 19, 20, 'o')
+  rect(g, 17, 21, 18, 21, 'w')
+  rect(g, 17, 21, 17, 21, 'o')
+  rect(g, 18, 21, 18, 21, 'o')
+  rect(g, 17, 22, 18, 22, 'o')
+  // The cage: two cut-crystal walls, floor to ceiling of the picture.
+  for (const wx of [4, 14]) {
+    for (let y = 3; y <= 16; y++) {
+      g[y][wx] = 'o'
+      g[y][wx + 1] = y % 3 === 0 ? 'w' : 'r'
+      g[y][wx + 2] = 'R'
+    }
+  }
+  // Pip inside it: a small mole-coloured Pip, goggles and all.
+  const pip = ['..oo..', '.oooo.', '.ocao.', '.occo.', '.cccc.', '.cccc.', '.cccc.', '.o..o.']
+  for (let y = 0; y < pip.length; y++) for (let x = 0; x < 6; x++) if (pip[y][x] !== '.') g[8 + y][8 + x] = pip[y][x]
+  // His ghost outside it, on its platform: the Echo glass, the eyes and the deep-cyan edge.
+  const ghost = [
+    '..E.....E..',
+    '..EE...EE..',
+    '.EEeeeeeEE.',
+    '.EeeerrEeE.',
+    'EeeereereEE',
+    'EeeeeeeeeEE',
+    'EeeDDeDDeeE',
+    '.EeeeeeeeE.',
+    '.EeeeeeeeE.',
+    '..EeeeeeE..',
+    '..EEeeeEE..',
+    '..E.Ee.Ee..',
+  ]
+  for (let y = 0; y < ghost.length; y++) for (let x = 0; x < ghost[y].length; x++) if (ghost[y][x] !== '.') g[4 + y][21 + x] = ghost[y][x]
+  // The platform it stands on.
+  rect(g, 20, 17, 32, 17, 'e')
+  rect(g, 20, 18, 32, 18, 'E')
+  return mask(g)
+})()
+
 export const KEEPER_BUBBLE_DIAL: Mask = (() => {
   const g = blank(28, 24)
   for (let y = 0; y < 18; y++) {

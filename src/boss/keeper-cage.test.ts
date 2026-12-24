@@ -87,7 +87,6 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     round: s.round,
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,
@@ -149,16 +148,14 @@ describe('round 2: the hammer stuck in an empty cage breaks the cage', () => {
       const s = field.state
       const mid = sim.player.x + PLAYER_W / 2
       let k = STILL
-      if (s.phase === 'cage-wait') {
-        if (jump >= 0) {
-          jump += 1
-          const press = jump === 22
-          k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
-        } else if (sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
-          jump = 0
-          k = { ...STILL, jump: true, jumpPressed: true }
-        }
-      } else if (s.phase === 'ring-follow' || s.phase === 'ring-fade') {
+      if (s.phase === 'ring-follow' && jump >= 0 && jump <= 22) {
+        jump += 1
+        const press = jump === 22
+        k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
+      } else if (s.phase === 'ring-follow' && jump < 0 && sim.field.echoes.length === 0 && s.ghostX < 0 && sim.player.grounded && Math.abs(sim.player.vx) < 0.5) {
+        jump = 0
+        k = { ...STILL, jump: true, jumpPressed: true }
+      } else if (s.phase === 'ring-follow') {
         if (Math.abs(mid - 138) > 2 || Math.abs(sim.player.vx) > 0.5) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, 138), sprint: true }
       } else if (s.phase === 'ring-stay' || s.phase === 'cage-rise') {
         if (Math.abs(mid - s.ringX) > 4) k = { ...STILL, ...steer(sim.player.x, PLAYER_W, sim.player.vx, s.ringX) }
@@ -213,17 +210,14 @@ describe('round 2: the hammer stuck in an empty cage breaks the cage', () => {
     let jump = -1
     for (let i = 0; i < 600 && field.state.phase !== 'scratch'; i += 1) {
       let k = STILL
-      if (field.state.phase === 'cage-wait') {
-        if (jump >= 0) {
-          jump += 1
-          const press = jump === 22
-          if (press) jump = -1000
-          k = { ...STILL, jump: jump <= 22 || jump === -999, jumpPressed: jump === 1, echoPressed: press, echoHeld: press }
-        } else if (sim.player.grounded) {
-          jump = 0
-          k = { ...STILL, jump: true, jumpPressed: true }
-        }
-      } else if (field.state.phase === 'ring-follow' || field.state.phase === 'ring-fade' || field.state.phase === 'ring-stay' || field.state.phase === 'cage-rise') {
+      if (field.state.phase === 'ring-follow' && jump >= 0 && jump <= 22) {
+        jump += 1
+        const press = jump === 22
+        k = { ...STILL, jump: jump <= 22, echoPressed: press, echoHeld: press }
+      } else if (field.state.phase === 'ring-follow' && jump < 0 && sim.field.echoes.length === 0 && field.state.ghostX < 0 && sim.player.grounded) {
+        jump = 0
+        k = { ...STILL, jump: true, jumpPressed: true }
+      } else if (field.state.phase === 'ring-follow' || field.state.phase === 'ring-stay' || field.state.phase === 'cage-rise') {
         k = { ...STILL, left: true, sprint: true }
       }
       driver.step(k)

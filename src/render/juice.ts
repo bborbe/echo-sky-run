@@ -125,7 +125,7 @@ export interface StepFacts {
    * caller that predates the warp is unchanged.
    */
   readonly warpRefusedText?: string | null
-  /** A boss who waits for a ghost says so in the refusal bubble: the ghost sign, calmly, no refusal. */
+  /** The Prism Keeper's ring follows with no ghost out: the refusal bubble shows JUMP THEN C, no fizzle. */
   readonly ghostHint?: boolean
   /** The ? block emptied this step, as a tile cell, or null. */
   readonly blockHit: { readonly col: number; readonly row: number } | null
@@ -223,6 +223,8 @@ export class Juice {
   refusedCue = 0
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
+  /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
+  private ghostHintOn = false
   /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
   wallSign: EchoWallFact | null = null
   /** Frames left on the wall sign. */
@@ -524,11 +526,17 @@ export class Juice {
       this.refusedText = warpText
     }
 
-    // A boss waiting for a ghost (the Keeper in round 2): the same bubble, showing the ghost sign,
-    // raised for as long as he beckons and with no fizzle or sound — nothing was refused.
+    // The Prism Keeper's ring follows with no ghost out: the same bubble, JUMP THEN C, raised while
+    // the hint is asked for and with no fizzle or sound — nothing was refused. It goes the frame the
+    // ring stops following (the cage locks, a ghost comes out): it is not a refusal that lingers.
+    const otherCue = f.echoLimitRefused === true || (f.echoRefused === true && (f.grounded || f.onNet === true)) || warpText !== null
     if (f.ghostHint === true) {
       this.refusedCue = ECHO_REFUSED_F
       this.refusedText = ECHO_REFUSED_TEXT
+      this.ghostHintOn = true
+    } else if (this.ghostHintOn) {
+      this.ghostHintOn = false
+      if (!otherCue) this.refusedCue = 0
     }
 
     if (f.blockHit !== null) {

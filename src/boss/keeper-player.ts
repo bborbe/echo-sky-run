@@ -7,10 +7,13 @@
 // goes straight for the dome. Reaction is a delay in frames after the wall clears the ghost and after
 // a warp, as in the paper model.
 //
-// Round 2, as the model's player: walk into the middle band, jump in place and leave a ghost at the
-// top of the jump, react, walk away from the ghost until the ring locks, stand still and let the cage
-// close, hold the Echo key the reaction delay after the walls are up (the warp fires on its twelfth
-// frame), then react after the blow and run to the stuck dome and jump on it.
+// Round 2, as the model's player: with the ring following and no ghost out, run to a launch spot in
+// the middle band, jump while running and leave a ghost at the top of the jump, and keep running
+// away from it until the ring locks (the moving jump alone carries him clear of the cage walls by
+// the lock at ghost age 80, so the reaction delay is not needed to get there). Then stand in the
+// locked ring and let the cage close, hold the Echo key the reaction delay after the walls are up
+// (the warp fires on its twelfth frame), then react after the blow and run to the stuck dome and
+// jump on it. A ghost already out when the ring follows is adopted and run away from.
 //
 // Two ways to leave the round 1 ghost: the proof player jumps where it stands (`placeInPlace`, like
 // the paper model's player); the recovery player runs to a safe spot first, for a fight a random run
@@ -55,10 +58,9 @@ export interface KeeperView {
   readonly round: 1 | 2 | 3
   /** Round 3: frames the shutter over the dome stays open, 0 while it is shut. */
   readonly shutterLeft?: number
-  /** Round 2: the ring's middle, whether it is drawn, and whether it is faded. */
+  /** Round 2: the ring's middle, and whether it is drawn. */
   readonly ringX: number
   readonly ringOn: boolean
-  readonly ringFade: boolean
   /** Round 2: frames since the ring's ghost was left. */
   readonly ghostAge: number
   /** Round 2: the ring's ghost middle, or -1 when none. */
@@ -152,6 +154,7 @@ export class KeeperPlayer {
   private r2WarpFrame = -1
   private r2ClosedFrame = -1
   private r2StuckAt = -1
+  private r2HeldGhost = false
   // --- round 3
   private r3Jump = -1
   private r3GhostX = -1
@@ -197,6 +200,7 @@ export class KeeperPlayer {
     this.r2WarpFrame = -1
     this.r2ClosedFrame = -1
     this.r2StuckAt = -1
+    this.r2HeldGhost = false
   }
 
   private resetRound3(): void {
@@ -406,43 +410,51 @@ export class KeeperPlayer {
     })
   }
 
+  /**
+   * Where to launch the moving jump that leaves the ghost at the top of it: the ghost lands `G` in
+   * the middle band, so the run away from it has room before the rock whichever way it goes.
+   */
+  private r2Launch(mid: number, dir: -1 | 1): number {
+    const ghost = mid <= 192 ? 140 : 244
+    return ghost - dir * 26
+  }
+
   /** Round 2: the cage. */
   private nextRound2(v: KeeperView): KeeperKeys {
     if (v.phase === 'done' || v.phase === 'recover') return NO_KEYS
-    if (v.phase === 'cage-wait') {
-      if (v.echoes > 0) return NO_KEYS
+    if (v.phase === 'ring-follow') {
       if (this.r2Jump >= 0) {
+        // The moving jump: running in the walk direction, the ghost left at the top of it.
         this.r2Jump += 1
         const press = this.r2Jump === this.echoAirF
-        if (press) {
-          this.r2GhostX = v.px + v.pw / 2
-          // Walk away from the room's middle (or towards it): the stuck dome opens on the side of the
-          // room's middle. After the empty blow the cage walls break, so both ways reach it.
+        if (press) this.r2GhostX = v.px + v.pw / 2
+        const hold = this.r2Jump <= this.echoAirF
+        if (this.r2Jump > this.echoAirF + 30 || (!hold && v.echoes > 0)) this.r2Jump = -1
+        return keys({ left: this.r2WalkDir < 0, right: this.r2WalkDir > 0, sprint: true, jump: hold, jumpPressed: false, echoPressed: press, echoHeld: press })
+      }
+      if (v.echoes > 0) {
+        // A ghost is out: run away from it (or towards the middle) until the ring locks. One we did
+        // not leave ourselves is adopted first.
+        if (this.r2GhostX < 0) {
+          this.r2GhostX = v.echoX
           const away = this.r2GhostX < 192 ? -1 : 1
           this.r2WalkDir = this.walkTowardMiddle ? (-away as -1 | 1) : away
         }
-        const hold = this.r2Jump <= this.echoAirF
-        return keys({ jump: hold, jumpPressed: false, echoPressed: press, echoHeld: press })
-      }
-      if (!v.grounded) return NO_KEYS
-      const mid = v.px + v.pw / 2
-      if (mid < KEEPER_GHOST_BAND_LO - 4) {
-        return keys({ ...steer(v.px, v.pw, v.vx, KEEPER_GHOST_BAND_LO), sprint: true })
-      }
-      if (mid > KEEPER_GHOST_BAND_HI + 4) {
-        return keys({ ...steer(v.px, v.pw, v.vx, KEEPER_GHOST_BAND_HI), sprint: true })
-      }
-      if (Math.abs(v.vx) > 0.5) return NO_KEYS
-      this.r2Jump = 0
-      return keys({ jump: true, jumpPressed: true })
-    }
-    if (v.phase === 'ring-follow' || v.phase === 'ring-fade') {
-      // Wait out the reaction, then walk away from the ghost until the ring locks.
-      const k = v.ghostAge + 1
-      if (k >= this.react && this.r2GhostX >= 0) {
         return keys({ left: this.r2WalkDir < 0, right: this.r2WalkDir > 0, sprint: true })
       }
-      return NO_KEYS
+      // No ghost out: run to the launch spot and jump running, in the walk direction.
+      const mid = v.px + v.pw / 2
+      const left = mid <= 192
+      const dir: -1 | 1 = this.walkTowardMiddle ? (left ? 1 : -1) : (left ? -1 : 1)
+      const target = this.r2Launch(mid, dir)
+      this.r2WalkDir = dir
+      if (!v.grounded) return keys({ left: dir < 0, right: dir > 0, sprint: true })
+      if (Math.abs(mid - target) > 3 || Math.abs(v.vx) > 0.5) {
+        const move = steer(v.px, v.pw, v.vx, target)
+        return keys({ ...move, sprint: true })
+      }
+      this.r2Jump = 0
+      return keys({ left: dir < 0, right: dir > 0, sprint: true, jump: true, jumpPressed: true })
     }
     if (v.phase === 'ring-stay' || v.phase === 'cage-rise') {
       // Brake and come back to the middle of the ring: the cage closes around him there.
@@ -457,7 +469,7 @@ export class KeeperPlayer {
       if (this.r2ClosedFrame < 0) this.r2ClosedFrame = v.frames
       if (this.r2WarpFrame >= 0) return NO_KEYS
       if (this.r2Hold > 0) {
-        if (v.echoes === 0) {
+        if (this.r2HeldGhost && v.echoes === 0) {
           this.r2WarpFrame = v.frames
           this.r2Hold = 0
           return NO_KEYS
@@ -470,6 +482,9 @@ export class KeeperPlayer {
         return keys({ echoHeld: false })
       }
       if (v.frames >= this.r2ClosedFrame + this.react) {
+        // With no ghost out (the lesson cage) there is nothing to warp to: stay put.
+        if (v.echoes === 0) return NO_KEYS
+        this.r2HeldGhost = true
         this.r2Hold = 1
         return keys({ echoHeld: true })
       }
@@ -497,7 +512,7 @@ export class KeeperPlayer {
     }
     if (v.round === 3) return this.nextRound3(v)
     if (v.round === 2) {
-      if (v.phase === 'cage-wait' && prev !== 'cage-wait') this.resetRound2()
+      if (v.phase === 'ring-follow' && prev !== 'ring-follow') this.resetRound2()
       return this.nextRound2(v)
     }
     if (v.phase === 'interlude') return NO_KEYS

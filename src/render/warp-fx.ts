@@ -70,8 +70,13 @@ export class WarpFx {
    * level's kit names them). Empty on every other room: no trip records a well and no cue plays.
    */
   wakeGateCols: readonly number[] = []
-  /** Frames the hint has been up, 0 while it is not. It never comes back after a trip. */
+  /**
+   * Frames the hint has been up, 0 while it is not. It shows from the first rope to the first trip
+   * back, and in the Prism Keeper's cage whenever a ghost outside it can warp Pip out.
+   */
   hintF = 0
+  /** The Keeper's cage stands around Pip with a ghost outside it this frame (set by the shell). */
+  cageHint = false
   private fired = false
   private deaths = 0
 
@@ -82,6 +87,7 @@ export class WarpFx {
     this.trip.well = -1
     this.trips = 0
     this.hintF = 0
+    this.cageHint = false
     this.fired = false
     this.deaths = 0
   }
@@ -141,6 +147,6 @@ export class WarpFx {
     const held = input.echoHeldF ?? 0
     if (rope.on && held > 0 && !sim.warpFired && !sim.placingHold) this.tension = Math.min(1, held / WARP_HOLD_F)
     else this.tension = rope.on ? Math.max(0, this.tension - SLACKEN) : 0
-    this.hintF = rope.on && this.trips === 0 ? this.hintF + 1 : 0
+    this.hintF = rope.on && (this.trips === 0 || this.cageHint) ? this.hintF + 1 : 0
   }
 }

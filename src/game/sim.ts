@@ -344,6 +344,12 @@ export interface BossHook {
    * the bounce.
    */
   strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
+  /**
+   * Asked when `hits` returned true this frame: true when this hit costs nothing (the Prism Keeper's
+   * first blow on Pip in round 2's cage — he is thrown and blinks, loses no tier and does not die).
+   * Optional, so every boss without it keeps the plain hit.
+   */
+  freeHit?(px: number, py: number, pw: number, ph: number): boolean
 }
 
 /** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
@@ -431,9 +437,11 @@ export interface KeeperLook {
   readonly knock: number
   readonly hurt: number
   readonly bump: number
-  /** He looks over his shoulder at Pip; he beckons for a ghost. */
+  /** He looks over his shoulder at Pip; he is impatient with a ghost that cannot serve. */
   readonly over: boolean
-  readonly beckon: boolean
+  readonly impatient: boolean
+  /** Pip's middle this frame, for the eyes that follow him while the ring is driven. */
+  readonly pipX: number
   /** What is over the light on his back. */
   readonly dome: 'lit' | 'dark' | 'shut' | 'cracked' | 'gone'
   /** Seconds left on the open shutter, a lamp for each, or -1 in a round that has none. */
@@ -502,8 +510,10 @@ export interface BossStatus {
   readonly claps?: number
   /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
   readonly knocks?: number
-  /** KEEPER: waiting in round 2 with no ghost out for a while: the bubble shows the ghost sign. */
+  /** KEEPER: round 2's ring follows with no ghost out: the bubble shows the ghost sign and JUMP THEN C. */
   readonly ghostHint?: boolean
+  /** KEEPER: round 2's cage stands around Pip with a ghost outside it: show the HOLD C label. */
+  readonly cageHint?: boolean
   /** KEEPER: round 3's dial, shutter and wire, for the drawing. Absent on every other boss. */
   readonly keeperClock?: KeeperClockView
   /** KEEPER: how he looks this frame, for the drawing. Absent on every other boss. */
@@ -2274,6 +2284,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.climbLock = true
         sim.player.letGo = true
       }
+    } else if (
+      bossHit &&
+      !events.hit &&
+      !crushedByPiston(sim) &&
+      !sim.forceHit &&
+      sim.boss?.freeHit?.(sim.player.x, sim.player.y, PLAYER_W, sim.player.h) === true
+    ) {
+      // The Prism Keeper's first blow on Pip in round 2's cage: it costs nothing. He blinks (the
+      // hit-invulnerability flicker) and keeps his tier; the boss's own bump has thrown him.
+      sim.invuln = INVULN_F
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {

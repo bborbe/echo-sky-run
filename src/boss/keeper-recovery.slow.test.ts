@@ -44,7 +44,6 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
-    ringFade: s.ringFade,
     ghostAge: s.ghostAge,
     ghostX: s.ghostX,
     cageCaught: s.cageCaught,

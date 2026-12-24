@@ -233,19 +233,10 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
       }
       if (t >= 150) return let_go(p)
       if (t >= 58) return haul(t - 58, still, p)
-      return conjure(clock, still, p)
+      return conjure(look, clock, still, p)
     case 'ring-follow':
-    case 'ring-stay':
-    case 'cage-rise':
-      return conjure(clock, still, p)
-    case 'ring-fade':
-      p.brow = -0.6
-      p.tilt = 8
-      p.smile = -0.4
-      return 0.15
-    case 'cage-wait':
-      if (look.beckon) {
-        // Come on then, out with your ghost.
+      if (look.impatient) {
+        // A ghost that cannot serve: he keeps driving the ring and gets impatient with it.
         const c = still ? 1 : wave(t, 48)
         p.smile = 1
         p.mouth = 0.35
@@ -257,7 +248,10 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
         p.lean = 2
         return 0.3
       }
-      return 0.18
+      return conjure(look, clock, still, p)
+    case 'ring-stay':
+    case 'cage-rise':
+      return conjure(look, clock, still, p)
     case 'hammer-up':
       return haul(t, still, p)
     case 'hammer-down':
@@ -354,8 +348,8 @@ function strike(f: number, wall: boolean, still: boolean, p: Mutable): number {
   return 0.6
 }
 
-/** The ring is his doing: both paws up, and he follows it with them. */
-function conjure(clock: number, still: boolean, p: Mutable): number {
+/** The ring is his doing: both claws up, driving it, and his eyes on Pip wherever he stands. */
+function conjure(look: KeeperLook, clock: number, still: boolean, p: Mutable): number {
   const c = still ? 0 : wave(clock, 40)
   p.brow = 0.5
   p.lid = 0.2
@@ -367,6 +361,11 @@ function conjure(clock: number, still: boolean, p: Mutable): number {
   p.by = 34 - 3 * c
   p.ba = -20
   p.smile = 0.8
+  // The pupils follow Pip: forward in the picture is the way he faces.
+  const mid = look.bodyX + 28
+  const toward = look.dir > 0 ? look.pipX - mid : mid - look.pipX
+  p.px = Math.max(-1, Math.min(1, toward / 44))
+  p.py = 0.55
   return 0.2
 }
 

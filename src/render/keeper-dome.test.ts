@@ -48,7 +48,7 @@ describe('the dome that is drawn is the dome that is hit', () => {
                 px: sim.player.x, py: sim.player.y, pw: 12, ph: sim.player.h, vx: sim.player.vx, vy: sim.player.vy, grounded: sim.player.grounded, frames: sim.frames,
                 echoes: echoes.length, echoX: echoes.length > 0 ? echoes[echoes.length - 1].x + 16 : -1, phase: s.phase, dir: s.dir, bodyX: s.bodyX, wallX: s.wallX, wallOn: s.wallOn,
                 domeX: keeperDomeCenterX(s), domeLit: keeperDomeLit(s), shardsUp: keeperShardsUp(s), strikeAnnounce: keeperStrikeAnnounce(s), hits: s.hitsLanded, round: s.round,
-                shutterLeft: keeperShutterLeft(s), ringX: s.ringX, ringOn: s.ringOn, ringFade: s.ringFade, ghostAge: s.ghostAge, ghostX: s.ghostX, cageCaught: s.cageCaught,
+                shutterLeft: keeperShutterLeft(s), ringX: s.ringX, ringOn: s.ringOn, ghostAge: s.ghostAge, ghostX: s.ghostX, cageCaught: s.cageCaught,
               })
             : { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
           held = k.echoHeld ? held + 1 : 0
