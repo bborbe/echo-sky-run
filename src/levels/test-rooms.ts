@@ -64,6 +64,7 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps" grown to seven rooms in one map, each
  * with one ghost in its lamp: the ledge, the bait, the beetle's tunnel, the glass case, two jumps, the shell and the gallery.
+ * `test-5-4` is level 5-4's plain room, "THE ELEVENTH HOUR".
  * `test-5-2` is level 5-2's plain room, "MINUTE HAND", all seven rooms: step 1 (the Royal Chaser under the
  * grating opens the gate when he stands on the plate), step 1b (a slow ghost carries Pip over the pit while the
  * Chaser crawls along under it), step 2 (two containers over the pit and 5-1's beetle tunnel), step 2b (a lift

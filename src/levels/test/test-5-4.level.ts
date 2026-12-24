@@ -1,0 +1,401 @@
+// Test room "THE ELEVENTH HOUR" — level 5-4's plain room: its five steps joined as the 5-4 page says
+// (§ 3, § 10, § 11), with 3b inserted after col 103 (+41 columns). Plain look, no scenery. Loaded from
+// `?level=test-5-4`.
+//
+// The sketches are the page's own, placed at their join points:
+//   step 1  cols 0..46    spawn (3,37), windmill m (15,36), coin (16,28), pit cols 10..41, pillar col 24
+//                         with the Royal Beetle y (24,35), far bank cols 42..46 top row 36, flag (44,35)
+//   step 2  cols 42..78   chamber cols 46..58 floor row 36, hall cols 59..75 floor row 37, Chaser u (60,36),
+//                         net R cols 63..64 rows 28..35, deck cols 65..78 top row 28, flag (67,27)
+//   step 3  cols 65..101  floor row 28, slime M (72,24) on shelf cols 71..73 row 25, coin (71,24), plate s
+//                         (84,27), gate D (94,27), wall col 94 rows 20..24, wall cols 99..101 rows 26..27
+//   3b      cols 104..144 inserted after col 103, +41 columns: sketch col k at map col 104+k, sketch row r at
+//                         map row r+6. Stair cols 102..107 rising 6 tiles (tops rows 23, 21, 19, 18..18) up
+//                         to the deck: lamps (105,18) and (107,18), flag (106,17), boards cols 108..126 row 18,
+//                         lane floor row 24 cols 104..144 with the Chaser u (120,23), hanging wall cols
+//                         129..139 rows 0..18 with col 129 rows 19..20, step cols 132..139 row 23, beetle
+//                         tunnel cols 135..139 floor row 22 with the beetle y (137,21), exit corridor cols
+//                         140..144, flag (144,23). The old midpoint flag C (103,23) moves to (103,20) on the
+//                         stair's second step (same column).
+//   step 4  cols 97..103 and 145..170 (old 104..129): bank cols 145..150 top row 24, lamp (147,24), stream
+//                         cols 151..163 rows 24..25 with the Spark-Eel Z (156,25), walk cols 156..163 floor
+//                         row 21, switch s (160,23), coin (158,23), gate D (163,20), wall col 163 rows 4..17
+//   step 5  cols 162..198 (old 121..157): two steps up at cols 169..172 (top row 19) and cols 172..182 (top
+//                         row 17), flag (173,16), lamp (177,17), pit cols 183..197, crown plank `=` cols
+//                         187..189 row 10, goal F (188,9), pendulum pivot o (188,5)
+//
+// Map: 199 x 52. Pendulums: (188,5). Lamps: one per room, two in 3b. Flags in column order: (44,35),
+// (67,27), (103,20), (106,17), (144,23), (173,16), then goal F (188,9).
+
+const OLD_COLS = 158
+const COLS = 199
+const ROWS = 52
+/** The old columns (steps 1 to 5) before 3b is inserted after col 103. */
+const INSERT_AFTER = 103
+const INSERT_COLS = 41
+/** 3b's sketch row 9 sits at map row 15: sketch row 18 (its floor) is the old bank row 24. */
+const SKETCH_3B_ROW = 6
+const SKETCH_3B_COL = 104
+
+/** Where the steps sit in the joined map. */
+export const ROOM_5_4_COLS = {
+  leftWall: 0,
+  spawn: { col: 3, row: 37 },
+  // Step 1
+  windmill: { col: 15, row: 36 },
+  coin1: { col: 16, row: 28 },
+  pit1First: 10,
+  pit1Last: 41,
+  pillar: 24,
+  beetle1: { col: 24, row: 35 },
+  bank1First: 42,
+  bank1Last: 46,
+  lamp0: { col: 5, row: 38 },
+  sign0: { col: 2, row: 37 },
+  checkpoint0: { col: 44, row: 35 },
+  // Step 2
+  chamberFirst: 46,
+  chamberLast: 58,
+  chamberFloorRow: 36,
+  hallFirst: 59,
+  hallLast: 75,
+  hallFloorRow: 37,
+  chaser2: { col: 60, row: 36 },
+  netFirst: 63,
+  netLast: 64,
+  netRowFirst: 28,
+  deckFirst: 65,
+  deckLast: 78,
+  deckRow: 28,
+  lamp1: { col: 49, row: 36 },
+  sign1: { col: 42, row: 35 },
+  checkpoint1: { col: 67, row: 27 },
+  // Step 3
+  floorRow: 28,
+  shelfFirst: 71,
+  shelfLast: 73,
+  shelfRow: 25,
+  coin3: { col: 71, row: 24 },
+  slime3: { col: 72, row: 24 },
+  lamp2: { col: 80, row: 28 },
+  sign2: { col: 65, row: 27 },
+  plate3: { col: 84, row: 27 },
+  gate3: { col: 94, row: 27 },
+  gate3WallRowLast: 24,
+  step3WallFirst: 99,
+  step3WallLast: 101,
+  step3WallRow: 26,
+  // 3b
+  stairFirst: 102,
+  stairStep2: 103,
+  stairStep3: 104,
+  deck3bFirst: 105,
+  deck3bLast: 107,
+  deck3bRow: 18,
+  boards3bFirst: 108,
+  boards3bLast: 126,
+  lamp3bBack: { col: 105, row: 18 },
+  lamp3bFront: { col: 107, row: 18 },
+  flag3bDeck: { col: 106, row: 17 },
+  sign3bStair: { col: 99, row: 25 },
+  sign3b: { col: 109, row: 17 },
+  laneFirst: 104,
+  laneLast: 144,
+  laneFloorRow: 24,
+  chaser3b: { col: 120, row: 23 },
+  wall3bFirst: 129,
+  wall3bLast: 139,
+  wall3bTop: 0,
+  wall3bBottom: 18,
+  step3bFirst: 132,
+  step3bLast: 139,
+  step3bRow: 23,
+  tunnelFirst: 135,
+  tunnelLast: 139,
+  tunnelRow: 22,
+  beetle3b: { col: 137, row: 21 },
+  exit3bFirst: 140,
+  exit3bLast: 144,
+  checkpoint3b: { col: 144, row: 23 },
+  // Step 4
+  bank4First: 145,
+  bank4Last: 150,
+  bank4Row: 24,
+  lamp4: { col: 147, row: 24 },
+  sign4: { col: 142, row: 23 },
+  streamFirst: 151,
+  streamLast: 163,
+  streamRow: 24,
+  eel4: { col: 156, row: 25 },
+  walkFirst: 156,
+  walkLast: 163,
+  walkRow: 21,
+  switch4: { col: 160, row: 23 },
+  coin4: { col: 158, row: 23 },
+  gate4: { col: 163, row: 20 },
+  gate4WallRowLast: 17,
+  // Step 5
+  step5aFirst: 169,
+  step5aLast: 171,
+  step5aRow: 19,
+  terraceFirst: 172,
+  terraceLast: 182,
+  terraceRow: 17,
+  checkpoint4: { col: 173, row: 16 },
+  lamp5: { col: 177, row: 17 },
+  sign5: { col: 171, row: 18 },
+  pit5First: 183,
+  pit5Last: 197,
+  crownFirst: 187,
+  crownLast: 189,
+  crownRow: 10,
+  pivot5: { col: 188, row: 5 },
+  goal: { col: 188, row: 9 },
+  rightWall: COLS - 1,
+} as const
+
+/** The page's sketches, one record per row, content only (no row numbers). */
+const S1: Readonly<Record<number, string>> = {
+  26: '#.............................................#',
+  27: '#.............................................#',
+  28: '#...............c.............................#',
+  29: '#.............................................#',
+  30: '#.............................................#',
+  31: '#.............................................#',
+  32: '#.............................................#',
+  33: '#..............................................',
+  34: '#..............................................',
+  35: '#.......................y...................C..',
+  36: '#..............m........#.................#####',
+  37: '#..S....................#.................#####',
+  38: '##########..............#.................#####',
+  39: '##########..............#.................#####',
+}
+const S2: Readonly<Record<number, string>> = {
+  26: '....#################................',
+  27: '....#################....C...........',
+  28: '....#################RR##############',
+  29: '....#################RR##############',
+  30: '....#################RR##############',
+  31: '....#################RR##############',
+  32: '....#################RR##############',
+  33: '.................####RR##############',
+  34: '.....................RR...........###',
+  35: '..C..................RR...........###',
+  36: '#################.u...............###',
+  37: '#####################################',
+  38: '#####################################',
+}
+const S3: Readonly<Record<number, string>> = {
+  20: '.............................#.......',
+  21: '.............................#.......',
+  22: '.............................#.......',
+  23: '.............................#.......',
+  24: '......cM.....................#.......',
+  25: '......###............................',
+  26: '..................................###',
+  27: '..C................s.........D....###',
+  28: '#####################################',
+  29: '#####################################',
+}
+const S3B: Readonly<Record<number, string>> = {
+  9: '#........................###########.......#',
+  10: '#........................###########.......#',
+  11: '#.C......................###########.......#',
+  12: '####===================..###########.......#',
+  13: '####.....................#.................#',
+  14: '####.....................#.................#',
+  15: '####.............................y.........#',
+  16: '####...........................#####.......#',
+  17: '####............u...........########....C..#',
+  18: '############################################',
+}
+const S4: Readonly<Record<number, string>> = {
+  17: '.........................#.......',
+  18: '.................................',
+  19: '...............................##',
+  20: '.........................D.....##',
+  21: '..................###############',
+  22: '..........................#######',
+  23: '......C.............c.s...#######',
+  24: '.....########}}}}}}}}}}}}}#######',
+  25: '.....########}}}}}Z}}}}}}}#######',
+  26: '..###############################',
+  27: '..###############################',
+  28: '#################################',
+}
+const S5: Readonly<Record<number, string>> = {
+  4: '.#..................................#',
+  5: '.#........................o.........#',
+  6: '.#..................................#',
+  7: '.#..................................#',
+  8: '.#..................................#',
+  9: '.#........................F.........#',
+  10: '.#.......................===........#',
+  11: '.#..................................#',
+  12: '.#..................................#',
+  13: '.#..................................#',
+  14: '.#..................................#',
+  15: '.#..................................#',
+  16: '.#.........C........................#',
+  17: '.#........###########...............#',
+  18: '..........###########...............#',
+  19: '.......##############...............#',
+  20: '.D.....##############...............#',
+  21: '#####################...............#',
+}
+
+/**
+ * Place one sketch into a grid: its own rows first (over another sketch's rows where they meet, as the
+ * page's sketches agree there), then its first row repeated above and its last row repeated below —
+ * only into cells no sketch's own rows placed, so a neighbour's open hall or stream is never filled in.
+ */
+function place(
+  g: string[][],
+  owner: number[][],
+  id: number,
+  sketch: Readonly<Record<number, string>>,
+  colOffset: number,
+  colFrom: number,
+  colTo: number,
+  firstRow: number,
+  lastRow: number,
+  rowOffset: number,
+): void {
+  for (let r = 0; r < g.length; r++) {
+    const sr = r - rowOffset < firstRow ? firstRow : r - rowOffset > lastRow ? lastRow : r - rowOffset
+    const own = sr >= firstRow && sr <= lastRow && r - rowOffset >= firstRow && r - rowOffset <= lastRow
+    const line = sketch[sr]!
+    for (let k = colFrom; k <= colTo; k++) {
+      const ch = line[k]
+      if (ch === undefined) continue
+      const c = colOffset + k
+      if (!own && owner[r]![c]! !== -1 && owner[r]![c]! !== id) continue
+      g[r]![c] = ch
+      if (own) owner[r]![c] = id
+    }
+  }
+}
+
+function buildRows(): readonly string[] {
+  // Steps 1 to 5 in their old columns, before 3b is inserted after col 103.
+  const old = Array.from({ length: ROWS }, () => Array.from({ length: OLD_COLS }, () => '.'))
+  const owner = Array.from({ length: ROWS }, () => Array.from({ length: OLD_COLS }, () => -1))
+  place(old, owner, 0, S1, 0, 0, 46, 26, 39, 0)
+  place(old, owner, 1, S2, 42, 0, 36, 26, 38, 0)
+  place(old, owner, 2, S3, 65, 0, 36, 20, 29, 0)
+  place(old, owner, 3, S4, 97, 0, 32, 17, 28, 0)
+  place(old, owner, 4, S5, 121, 0, 36, 4, 21, 0)
+
+  const g = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+  // Old cols 0..103 stay.
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c <= INSERT_AFTER; c++) g[r]![c] = old[r]![c]!
+  // 3b: sketch col k at map col 104+k (cols 104..144), sketch row r at map row r+6 (rows 15..24),
+  // its first row repeated upward and its floor row repeated down to row 51.
+  for (let r = 0; r < ROWS; r++) {
+    const sr = r - SKETCH_3B_ROW < 9 ? 9 : r - SKETCH_3B_ROW > 18 ? 18 : r - SKETCH_3B_ROW
+    const line = S3B[sr]!
+    for (let k = 0; k <= INSERT_COLS - 1; k++) g[r]![SKETCH_3B_COL + k] = line[k]!
+  }
+  // Old cols 104..157 move to 145..198 (what follows wins over 3b's last three sketch columns).
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = INSERT_AFTER + 1; c < OLD_COLS; c++) g[r]![c + INSERT_COLS] = old[r]![c]!
+  }
+  // The stair of 6 tiles up to 3b's deck, in the sketch's left block and the old bank before it:
+  // col 102 top row 23, col 103 top row 21, col 104 top row 19, cols 105..107 top row 18 (the landing).
+  for (let r = 0; r < ROWS; r++) {
+    g[r]![102] = r >= 23 ? '#' : '.'
+    g[r]![103] = r >= 21 ? '#' : '.'
+    g[r]![104] = r >= 19 ? '#' : '.'
+    for (let c = 105; c <= 107; c++) g[r]![c] = r >= 18 ? '#' : '.'
+  }
+  // The midpoint flag stands on the stair's second step, still at col 103 (the old (103,23) was on the
+  // bank the stair replaces), and 3b's deck flag stands on the landing at sketch (2,11) = map (106,17).
+  g[20]![103] = 'C'
+  g[17]![106] = 'C'
+  // Step 2's flag on the deck is claimed on the deck or the net above the hall, never from the hall floor
+  // underneath: an `f` flag, so the net climb is the way out of the room (5-4 § 4: won on the net and deck).
+  g[27]![67] = 'f'
+  return g.map((row) => row.join(''))
+}
+
+export const LEVEL_ROWS = buildRows()
+
+if (LEVEL_ROWS.length !== ROWS) throw new Error(`test-5-4: ${LEVEL_ROWS.length} rows, expected ${ROWS}`)
+for (const row of LEVEL_ROWS) if (row.length !== COLS) throw new Error(`test-5-4: a row is ${row.length} wide, expected ${COLS}`)
+
+export const LEVEL_META = {
+  id: 'test-5-4',
+  name: 'THE ELEVENTH HOUR',
+  // The ghost's behaviour changes at a flag (§ 11): stands, moves, warps, warps, warps, drifts, stands.
+  echoRooms: [
+    {
+      echoes: 1,
+      picture: 'stands',
+      sign: ROOM_5_4_COLS.sign0,
+      won: [{ col: ROOM_5_4_COLS.bank1First, row: 0, cols: 2, rows: ROWS }],
+      lamp: ROOM_5_4_COLS.lamp0,
+      enemiesReturn: true,
+    },
+    {
+      echoes: 1,
+      picture: 'moves',
+      momentumEcho: true,
+      echoByRunKey: true,
+      sign: ROOM_5_4_COLS.sign1,
+      won: [{ col: ROOM_5_4_COLS.netFirst, row: 0, cols: 4, rows: 34 }],
+      lamp: ROOM_5_4_COLS.lamp1,
+    },
+    {
+      echoes: 1,
+      picture: 'warps',
+      warp: true,
+      sign: ROOM_5_4_COLS.sign2,
+      won: [{ col: 95, row: 0, cols: 8, rows: ROWS }],
+      lamp: ROOM_5_4_COLS.lamp2,
+      enemiesReturn: true,
+    },
+    {
+      // 3b's stair up to the deck: no lamp and no Echo limit, the ghost's rule already 3b's (warps).
+      echoes: null,
+      picture: 'warps',
+      warp: true,
+      sign: ROOM_5_4_COLS.sign3bStair,
+      won: [{ col: ROOM_5_4_COLS.stairStep3, row: 0, cols: 4, rows: 20 }],
+    },
+    {
+      // 3b: the deck with its two lamps, the Chaser below, the lane, the step, the beetle's tunnel and
+      // the exit corridor.
+      echoes: 2,
+      picture: 'warps',
+      warp: true,
+      sign: ROOM_5_4_COLS.sign3b,
+      won: [{ col: ROOM_5_4_COLS.exit3bFirst, row: 6, cols: 8, rows: 26 }],
+      lamps: [ROOM_5_4_COLS.lamp3bBack, ROOM_5_4_COLS.lamp3bFront],
+      enemiesReturn: true,
+    },
+    {
+      echoes: 1,
+      picture: 'drifts',
+      sign: ROOM_5_4_COLS.sign4,
+      won: [{ col: 164, row: 0, cols: 9, rows: ROWS }],
+      lamp: ROOM_5_4_COLS.lamp4,
+    },
+    {
+      echoes: 1,
+      picture: 'stands',
+      sign: ROOM_5_4_COLS.sign5,
+      won: [{ col: ROOM_5_4_COLS.crownFirst, row: 8, cols: 3, rows: 3 }],
+      lamp: ROOM_5_4_COLS.lamp5,
+    },
+  ],
+  // The landings that lie outside the plain view (5-4 § 10 point 5): step 1 the far bank from the
+  // pillar (the place he decides to leave the ghost), step 2 the net and the way out from the chamber,
+  // step 3 plate and gate from the first warp spot, 3b the deck's end and the wall from the front lamp.
+  looks: [
+    { fromCol: ROOM_5_4_COLS.pillar, showCol: ROOM_5_4_COLS.bank1First + 1 },
+    { fromCol: ROOM_5_4_COLS.chamberFirst, showCol: ROOM_5_4_COLS.checkpoint1.col + 1 },
+    { fromCol: 76, showCol: ROOM_5_4_COLS.gate3.col + 1 },
+    { fromCol: ROOM_5_4_COLS.lamp3bFront.col, showCol: 128 },
+  ],
+} as const

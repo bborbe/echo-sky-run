@@ -1111,10 +1111,12 @@ function resetRoomEnemies(sim: SimState): void {
  * Put the room's enemies back at their start cells (5-4 § 6 point 3, § 10 point 1): a room that
  * declares `enemiesReturn` gets its beetles, slimes and the rest back where the map placed them — a
  * stomped one included — at its restart and at a death, and when its lamp is lit again after a wasted
- * Echo. A Royal Chaser is put back by `resetRoyalChasers` (his own rule), and a level whose rooms do
- * not declare it keeps its enemies as they were (5-1's killed beetle stays dead).
+ * Echo. At the lamp lit again only a stomped enemy comes back (`onlyMissing`): a live slime the warp
+ * just moved stays where it is, and the lamp lights again when the warp consumes the ghost too. A Royal
+ * Chaser is put back by `resetRoyalChasers` (his own rule), and a level whose rooms do not declare it
+ * keeps its enemies as they were (5-1's killed beetle stays dead).
  */
-function restoreRoomEnemies(sim: SimState, room: number): void {
+function restoreRoomEnemies(sim: SimState, room: number, onlyMissing = false): void {
   const rooms = sim.rules.echoRooms
   if (rooms === undefined || rooms[room]?.enemiesReturn !== true) return
   const field = sim.enemies
@@ -1134,6 +1136,7 @@ function restoreRoomEnemies(sim: SimState, room: number): void {
       field.enemies.push(fresh)
       continue
     }
+    if (onlyMissing) continue
     const target = existing as unknown as Record<string, unknown>
     const source = fresh as unknown as Record<string, unknown>
     for (const key of Object.keys(target)) if (!(key in source)) delete target[key]
@@ -2342,8 +2345,9 @@ function settleLampGhost(sim: SimState): void {
     for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) === 'carried') sim.echoesLeft += 1
     syncLampGhost(sim)
     // The lamp is lit again: a room whose enemies return brings a stomped beetle back at its start
-    // cell (5-4 § 10 point 1), so a wasted ghost does not leave the room without its step.
-    restoreRoomEnemies(sim, sim.echoRoom)
+    // cell (5-4 § 10 point 1), so a wasted ghost does not leave the room without its step. A live enemy
+    // the warp just moved (3's Mirror-Slime) stays where it is.
+    restoreRoomEnemies(sim, sim.echoRoom, true)
   }
 }
 
