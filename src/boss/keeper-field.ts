@@ -373,6 +373,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   }
   // Whether Pip is out of a cage that closed on him: then the blow will leave the hammer stuck.
   let escaped = false
+  // Round 2's second hit has just started round 3: the live Echoes end (sim's `endsEchoes`).
+  let endedEchoes = false
   const noted = { phase: state.phase as string, phaseAt: state.frames, hits: state.hitsLanded, hitAt: -1, knocks: state.knocks, knockAt: -1, bumps: 0, bumpAt: -1 }
 
   /** Note what has begun since the last step: only the drawing asks. */
@@ -781,6 +783,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       return keeperHitsPlayer(state, px, py, pw, ph)
     },
     respawn(): void {
+      endedEchoes = false
       respawnKeeper(state)
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
@@ -788,7 +791,16 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       syncCage()
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
-      return keeperStrike(state, px, py, pw, ph, falling, prevFeetY)
+      const roundBefore = state.round
+      const hit = keeperStrike(state, px, py, pw, ph, falling, prevFeetY)
+      // Round 2's second hit starts round 3: every live Echo ends, so no ghost from round 2 lives into it.
+      if (hit && roundBefore === 2 && state.round === 3) endedEchoes = true
+      return hit
+    },
+    endsEchoes(): boolean {
+      if (!endedEchoes) return false
+      endedEchoes = false
+      return true
     },
     strikeBump() {
       return keeperStrikeThrow(state)
@@ -800,6 +812,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       return keeperBump(state, px, py, pw, ph, falling, prevFeetY)
     },
     setPhase(index: number): void {
+      endedEchoes = false
       if (index <= 0) resetKeeperState(state)
       else if (index === 1) startKeeperRound2(state)
       else if (index === 2) startKeeperRound3(state)
