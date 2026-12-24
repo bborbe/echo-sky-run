@@ -18,6 +18,7 @@ import {
   KEEPER_FOLLOW_GHOST_F,
   KEEPER_FOLLOW_MAX_F,
   KEEPER_GHOST_MIN_LIFE_F,
+  KEEPER_HAMMER_SWING_F,
   KEEPER_LESSON_STAY_F,
   KEEPER_RING_STAY_F,
   KEEPER_ROOM_LEFT,
@@ -225,6 +226,21 @@ describe('the labels say only what C will do', () => {
     expect(sim.field.echoes[0].life).toBe(WARP_HOLD_F - 1)
     for (let i = 1; i <= WARP_HOLD_F; i += 1) stepSim(sim, { ...STILL, echoPressed: i === 1, echoHeldF: i })
     expect(sim.warpRefused).toBe(true)
+  })
+
+  it('HOLD C goes when the hammer lands before a hold is done: every hold begun while it shows gets Pip out, the next one does not', () => {
+    // The hold begins `wait` frames after the walls are up, with the ghost of the normal clock.
+    const holdAfter = (wait: number): { shown: boolean; bursts: number; stucks: number } => {
+      const { sim, field } = makeSim(60)
+      for (let f = 0; field.state.phase !== 'hammer-up'; f += 1) stepSim(sim, f <= 22 ? jumpAndLeave(f) : { ...STILL, right: sim.player.x < 180 })
+      for (let i = 0; i < wait; i += 1) stepSim(sim, STILL)
+      const shown = keeperCageHoldHint(field.state)
+      for (let i = 1; field.state.bursts + field.state.stucks === 0; i += 1) stepSim(sim, { ...STILL, echoPressed: i === 1, echoHeldF: Math.min(i, WARP_HOLD_F) })
+      return { shown, bursts: field.state.bursts, stucks: field.state.stucks }
+    }
+    const last = KEEPER_HAMMER_SWING_F - WARP_HOLD_F - 1
+    for (const wait of [0, 40, last - 1, last]) expect(holdAfter(wait), `${wait}`).toEqual({ shown: true, bursts: 0, stucks: 1 })
+    for (const wait of [last + 1, last + 2]) expect(holdAfter(wait), `${wait}`).toEqual({ shown: false, bursts: 1, stucks: 0 })
   })
 
   it('HOLD C is not shown, and the ring does not lock on the ghost, when the game would refuse the warp', () => {

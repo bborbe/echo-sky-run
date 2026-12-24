@@ -31,8 +31,8 @@
 //   - on a ghost that can serve: at least 80 frames old, 107 frames to live (the walls up, 0.6 s to
 //     react, the hold on C), and its platform clear of the cage walls (KEEPER_RING_GHOST_FAR). The
 //     normal clock: lock 80 after the ghost, walls 138, hammer 238, ghost gone 240.
-//   - with no ghost out: after 100 frames of following, and never sooner than 40 frames after a ghost
-//     ended.
+//   - with no ghost out: after 100 frames of following, and not within 40 frames after a ghost ended,
+//     unless the ring has followed 140 frames by then.
 //   - after 140 frames of following although a ghost is out that cannot serve (too old, or too near; he
 //     gets impatient with it): as if there were none. Only a ghost younger than 80 frames is waited for
 //     longer, and after 180 frames the ring locks in any case.
@@ -129,7 +129,7 @@ export const KEEPER_RING_FOLLOW_F = 40
 export const KEEPER_GHOST_MIN_AGE_F = 80
 /** With no ghost out the ring locks after this many frames of following. */
 export const KEEPER_FOLLOW_LOCK_F = 100
-/** And never sooner than this many frames after a ghost ended. */
+/** And not within this many frames after a ghost ended, unless KEEPER_FOLLOW_GHOST_F is reached first. */
 export const KEEPER_GHOST_END_GAP_F = 40
 /** The first cage of the round that locks without a ghost closes fast: lock to walls' rise. */
 export const KEEPER_LESSON_STAY_F = 14
@@ -770,9 +770,14 @@ function keeperGhostOutside(state: KeeperState): boolean {
   )
 }
 
-/** In the cage with a ghost outside it that lives long enough for a hold on C begun now: the HOLD C label. */
+/** Frames until the hammer lands on the cage, counted from the frame the walls are up. */
+function keeperFramesToBlow(state: KeeperState): number {
+  return KEEPER_HAMMER_SWING_F - state.hammerFrame - (state.phase === 'hammer-down' ? KEEPER_HAMMER_UP_F : 0)
+}
+
+/** In the cage with a ghost outside it, and a hold on C begun now warps him out before the ghost ends and the hammer lands: the HOLD C label. */
 export function keeperCageHoldHint(state: KeeperState): boolean {
-  return keeperGhostOutside(state) && state.ghostLife > WARP_HOLD_F
+  return keeperGhostOutside(state) && state.ghostLife > WARP_HOLD_F && keeperFramesToBlow(state) > WARP_HOLD_F
 }
 
 /** In the cage without a ghost outside it: the picture of Pip in the cage, his ghost outside. */
@@ -1014,7 +1019,7 @@ function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: nu
         if (keeperGhostServes(state)) lockRing(state, true)
         break
       }
-      // No ghost out: lock after 100 f of following, never sooner than 40 f after a ghost ended.
+      // No ghost out: lock after 100 f of following, not within 40 f after a ghost ended (the 140 f above go first).
       if (
         state.followFrame >= KEEPER_FOLLOW_LOCK_F &&
         (state.ghostEndAt < 0 || state.frames - state.ghostEndAt >= KEEPER_GHOST_END_GAP_F)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import {
   createKeeperState,
   keeperCageHoldHint,
@@ -348,15 +348,17 @@ describe('rule 5: hints where he looks', () => {
     for (let f = 0; f < 300; f += 1) {
       stepKeeper(g, PIP_MID.px, PIP_MID.py, PIP_MID.pw, PIP_MID.ph, GHOST_192)
       if (g.phase === 'hammer-up' || g.phase === 'hammer-down') {
-        // To the last frame a hold can still be begun on: the ghost has to outlive it.
+        // To the last frame a hold can still be begun on: the ghost has to outlive it, and the hammer has to land after it.
         const hold = keeperCageHoldHint(g)
-        expect(hold).toBe(g.ghostLife > WARP_HOLD_F)
+        const toBlow = KEEPER_HAMMER_UP_F + KEEPER_HAMMER_DOWN_F - g.hammerFrame - (g.phase === 'hammer-down' ? KEEPER_HAMMER_UP_F : 0)
+        expect(hold).toBe(g.ghostLife > WARP_HOLD_F && toBlow > WARP_HOLD_F)
         expect(keeperCagePicture(g)).toBe(false)
         if (hold) holdFrames += 1
       }
       if (g.phase === 'burst') break
     }
-    expect(holdFrames).toBe(ECHO_LIFE_F - KEEPER_GHOST_MIN_AGE_F - KEEPER_RING_STAY_F - KEEPER_CAGE_RISE_F - WARP_HOLD_F)
+    // With the normal clock the hammer lands two frames before the ghost ends.
+    expect(holdFrames).toBe(KEEPER_HAMMER_UP_F + KEEPER_HAMMER_DOWN_F - WARP_HOLD_F)
 
     // A ghost inside the cage helps nobody: the picture, not HOLD C, and the blow on Pip is not free-stuck.
     const i = createKeeperState()
