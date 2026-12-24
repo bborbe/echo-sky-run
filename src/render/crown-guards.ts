@@ -2,7 +2,7 @@
 // each is drawn from the few things those rules will say.
 
 import {
-  BEETLE_H, BEETLE_SHAKE_F, BEETLE_W, CHASER_H, CHASER_TURN_F, CHASER_W, GUARD_INKS, ROLLER_STEPS, beetleFolded, beetleShaking, beetleSpiked, chaserMask, type ChaserPose,
+  BEETLE_H, BEETLE_LEGS, BEETLE_SHAKE_F, BEETLE_W, CHASER_H, CHASER_TURN_F, CHASER_W, GUARD_INKS, ROLLER_STEPS, beetleFolded, beetleShaking, beetleSpiked, chaserMask, type ChaserPose,
 } from './art/crown-guards.ts'
 import type { Mask } from './art/mask.ts'
 import { INK } from './art/palette.ts'
@@ -41,9 +41,10 @@ export class CrownGuards {
 
   /**
    * A Royal Beetle, its box's middle at `x`, its feet on `floor`. `timer` counts the frames it has been shaking, `clock`
-   * moves its legs. The masks face left; `right` turns them.
+   * moves its legs. The masks face left; `right` turns them. `stretch` is how far its shell rises on its legs, in px,
+   * when it strains up at a switch it is too low for: the shell rises whole, only the legs grow.
    */
-  drawBeetle(ctx: Ctx, x: number, floor: number, state: BeetleState, timer: number, right: boolean, clock: number): void {
+  drawBeetle(ctx: Ctx, x: number, floor: number, state: BeetleState, timer: number, right: boolean, clock: number, stretch = 0): void {
     const step = Math.floor(clock / 10) % 2 === 0 ? 0 : 1
     const stage = Math.min(2, Math.floor((timer * 3) / BEETLE_SHAKE_F)) as 0 | 1 | 2
     const side = Math.floor(timer / 2) % 2 === 0 ? 0 : 1
@@ -52,7 +53,14 @@ export class CrownGuards {
       : state === 'shake'
         ? this.picture(`shake-${stage}-${side}`, right, () => beetleShaking(stage, side))
         : this.picture(`folded-${step}`, right, () => beetleFolded(step))
-    ctx.drawImage(img, Math.round(x - BEETLE_W / 2), Math.round(floor) - BEETLE_H)
+    const [left, top] = [Math.round(x - BEETLE_W / 2), Math.round(floor) - BEETLE_H]
+    if (stretch <= 0) {
+      ctx.drawImage(img, left, top)
+      return
+    }
+    const shell = BEETLE_H - BEETLE_LEGS
+    ctx.drawImage(img, 0, 0, BEETLE_W, shell, left, top - stretch, BEETLE_W, shell)
+    ctx.drawImage(img, 0, shell, BEETLE_W, BEETLE_LEGS, left, top + shell - stretch, BEETLE_W, BEETLE_LEGS + stretch)
   }
 
   /**

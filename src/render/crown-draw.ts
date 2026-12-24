@@ -23,6 +23,9 @@ export const BODY = 0.7
 /** What is left of an Echo between two blinks at least: a bright line inside his edge, and his platform. */
 export const BLINK = { edge: 0.85, platform: 0.8, body: 0.25 } as const
 
+/** How faint the wire of a shut clock gate is: brass must hold its own before a golden sky. */
+export const CROWN_WIRE_DIM = 0.92
+
 /** The dusk that fills a pit: nothing at its edge, nearly night at its foot, and darker along both walls. */
 const PIT_STOPS: readonly (readonly [number, string])[] = [[0, '00'], [0.25, '3C'], [0.6, '9C'], [1, 'E0']]
 
