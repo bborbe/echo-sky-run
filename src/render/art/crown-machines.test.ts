@@ -1,0 +1,172 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { CrownMachines, hatchTiles } from '../crown-machines.ts'
+import { lampAt, SHOW_F } from '../crown-shown.ts'
+import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
+import { CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, flagMask, goalMask, hatch, lampMask, switchMask } from './crown-machines.ts'
+import type { Mask } from './mask.ts'
+import { CROWN_TERRAIN, INK } from './palette.ts'
+
+const grey = (ch: string): number => {
+  if (ch === '.') return 190
+  const n = parseInt(CROWN_INKS[ch].slice(1), 16)
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)
+}
+/** How many pixels differ plainly without colour; the sky behind an open pixel is a middle grey. */
+const apart = (a: Mask, b: Mask): number => a.reduce((n, row, y) => n + [...row].filter((ch, x) => Math.abs(grey(ch) - grey(b[y][x])) > 45).length, 0)
+const letters = (mask: Mask): Set<string> => new Set(mask.join('').replace(/\./g, ''))
+
+describe('the machines of the Crown', () => {
+  const all: readonly (readonly [string, Mask])[] = [
+    ['gate', GATE], ['open gate', GATE_OPEN], ['hatch', hatch(3, false)], ['open hatch', hatch(3, true)], ['switch', switchMask(false)], ['pressed switch', switchMask(true)],
+    ['lit lamp', lampMask('lit')], ['dark lamp', lampMask('dark')], ['flash', lampMask('flash')], ['flag', flagMask(false)], ['claimed flag', flagMask(true)], ['goal', goalMask(0)],
+  ]
+
+  it.each(all)('%s: every row as long as the others, every letter with an ink', (_, mask) => {
+    expect(new Set(mask.map((row) => row.length)).size).toBe(1)
+    for (const ch of letters(mask)) expect(CROWN_INKS[ch], ch).toMatch(/^#[0-9A-F]{6}$/i)
+  })
+
+  it('gives the ghost’s light blue to what is his, and to nothing else', () => {
+    const blue = (mask: Mask): boolean => ['R', 'e', 'k'].some((ch) => letters(mask).has(ch))
+    expect(all.filter(([, mask]) => !blue(mask)).map(([name]) => name)).toEqual(['dark lamp', 'flag', 'claimed flag', 'goal'])
+    expect([CROWN_INKS.e, CROWN_INKS.R, CROWN_INKS.k]).toEqual([INK.echo, INK.echoRim, INK.echoDeep])
+  })
+
+  it('shows each state by shape, plain also in grey', () => {
+    expect(apart(GATE, GATE_OPEN)).toBeGreaterThan(300)
+    expect(apart(hatch(3, false), hatch(3, true))).toBeGreaterThan(500)
+    expect(apart(switchMask(false), switchMask(true))).toBeGreaterThan(50)
+    expect(apart(lampMask('lit'), lampMask('dark'))).toBeGreaterThan(90)
+    expect(apart(flagMask(false), flagMask(true))).toBeGreaterThan(250)
+  })
+
+  it('draws a gate exactly on its box, and leaves its doorway free when it is open', () => {
+    for (const mask of [GATE, GATE_OPEN]) expect([mask[0].length, mask.length]).toEqual([GATE_W, GATE_H])
+    expect(GATE.join('')).not.toContain('.')
+    for (const row of GATE_OPEN) expect(row.slice(GATE_JAMB, GATE_W - GATE_JAMB)).toBe('.'.repeat(GATE_W - GATE_JAMB * 2))
+  })
+
+  it('makes a shut hatch a floor with the ground’s own bright line, solid over its whole box, and an open one a free shaft', () => {
+    for (const tiles of [2, 3]) {
+      const shut = hatch(tiles, false)
+      expect([shut[0].length, shut.length]).toEqual([tiles * 16, GATE_H])
+      expect(CROWN_INKS.I).toBe(CROWN_TERRAIN.lip)
+      for (const y of [1, 2]) expect([...shut[y]].filter((ch) => ch === 'I').length).toBeGreaterThanOrEqual(tiles * 16 - 4)
+      // Nothing shows through it, from its top to its foot: the leaves on top, the lacquer and its gold rim under them.
+      expect(shut.join('')).not.toContain('.')
+      for (let y = 16; y < GATE_H - 4; y++) expect([...shut[y]].filter((ch) => 'BbpKP'.includes(ch)).length, `y ${y}`).toBeGreaterThan(0)
+      expect(shut[GATE_H - 4].slice(4, -4)).toBe('D'.repeat(tiles * 16 - 8))
+      expect(shut[GATE_H - 1]).toBe('o'.repeat(tiles * 16))
+      expect(shut[GATE_H - 2].slice(4, -4)).toBe('g'.repeat(tiles * 16 - 8))
+      for (const row of hatch(tiles, true)) expect(row.slice(5, -5)).toBe('.'.repeat(tiles * 16 - 10))
+    }
+  })
+
+  it('counts gates side by side with open air above as one hatch, drawn from its first, and a lone gate as a gate', () => {
+    const door = (x: number, y = 0, open = false): { x: number; y: number; open: boolean } => ({ x, y, open })
+    const map = parseLevel(['..........', '..........', '#...#.....', '#...#.....', '#DDD#.....', '##########'])
+    const doors = [door(16, 32), door(32, 32), door(48, 32), door(96, 32), door(64, 48)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0, 1, 1])
+  })
+
+  it('draws a hatch that reaches from wall to wall as one hatch', () => {
+    const door = (x: number): { x: number; y: number; open: boolean } => ({ x, y: 16, open: false })
+    const map = parseLevel(['#...#', '#...#', '#...#', '#DDD#', '#####'])
+    const doors = [door(16), door(32), door(48)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('draws a hatch between two one-way boards as one hatch', () => {
+    const door = (x: number): { x: number; y: number; open: boolean } => ({ x, y: 16, open: false })
+    const map = parseLevel(['.....', '=...=', '=...=', '=DDD=', '#####'])
+    const doors = [door(16), door(32), door(48)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('draws the hatch of the longer 5-1 as one hatch, its gallery beside and the chamber open below', () => {
+    // The tiles of test-5-1 around the gallery hatch (cols 201..203, door row 14): the gallery floor to the left, the
+    // nook and chamber roof to the right, open air above the doors and open chamber below them.
+    const rows = Array.from({ length: 18 }, (_, r) => {
+      const row = Array.from({ length: 8 }, () => '.')
+      if (r <= 14) for (let c = 6; c < 8; c++) row[c] = '#'
+      if (r >= 12 && r <= 17) row[0] = '#'
+      if (r >= 12 && r <= 14) for (let c = 4; c < 6; c++) row[c] = '#'
+      if (r === 14) for (let c = 1; c <= 3; c++) row[c] = 'D'
+      return row.join('')
+    })
+    const map = parseLevel(rows)
+    const doors = [16, 32, 48].map((x) => ({ x, y: 192, open: false }))
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([3, 0, 0])
+  })
+
+  it('leaves upright gates side by side as gates, also beside a three-tile step', () => {
+    const door = (x: number, y: number): { x: number; y: number; open: boolean } => ({ x, y, open: false })
+    const map = parseLevel(['......', '.##...', '...##.', '...##.', '.DD##.', '######'])
+    const doors = [door(16, 32), door(32, 32)]
+    expect(doors.map((d) => hatchTiles(map, doors, d))).toEqual([1, 1])
+  })
+
+  it('takes a hatch’s open state door by door', () => {
+    const shut = hatch(2, false)
+    const open = hatch(2, true)
+    const mixed = hatch(2, [true, false])
+    for (let y = 0; y < GATE_H; y++) {
+      expect(mixed[y].slice(0, 16), `left ${y}`).toBe(open[y].slice(0, 16))
+      expect(mixed[y].slice(16), `right ${y}`).toBe(shut[y].slice(16))
+    }
+    expect(mixed).not.toEqual(shut)
+    expect(mixed).not.toEqual(open)
+  })
+
+  describe('drawn on the boxes', () => {
+    beforeAll(installPixelCanvas)
+    type Drawn = { readonly img: HTMLCanvasElement & { px: Pixels }; readonly x: number; readonly y: number }
+    const draw = (map: ReturnType<typeof parseLevel>, doors: readonly { x: number; y: number; open: boolean }[], door: { x: number; y: number; open: boolean }): Drawn[] => {
+      const seen: Drawn[] = []
+      const ctx = { drawImage: (img: Drawn['img'], x: number, y: number) => void seen.push({ img, x, y }) } as unknown as CanvasRenderingContext2D
+      new CrownMachines().drawDoor(ctx, map, doors, door)
+      return seen
+    }
+
+    it('draws a hatch in each door’s own state', () => {
+      const map = parseLevel(['.....', '#...#', '#...#', '#DDD#', '#####'])
+      const doors = [{ x: 16, y: 16, open: true }, { x: 32, y: 16, open: false }]
+      const [one] = draw(map, doors, doors[0])
+      expect([one.x, one.y, one.img.width]).toEqual([16, 16, 32])
+      // The open door's tile is free sky; the shut door's still has its leaf.
+      expect(one.img.px.at(8, 8)).toBe(NOTHING)
+      expect(one.img.px.at(24, 8)).not.toBe(NOTHING)
+    })
+
+    it('draws two upright gates side by side as two gates', () => {
+      const map = parseLevel(['......', '.##...', '......', '......', '.DD...'])
+      const doors = [{ x: 16, y: 32, open: false }, { x: 32, y: 32, open: false }]
+      for (const door of doors) {
+        const [one] = draw(map, doors, door)
+        expect([one.x, one.y, one.img.width]).toEqual([door.x, 32, GATE_W])
+      }
+    })
+  })
+
+  it('takes the ghost out of a shown lamp and brings him home, once in every showing', () => {
+    const kinds = (look: 'taken' | 'coming'): string[] => {
+      const seen: string[] = []
+      for (let f = 0; f < SHOW_F; f++) {
+        const { kind } = lampAt(look, f, 0, 0)
+        if (seen.at(-1) !== kind) seen.push(kind)
+      }
+      return seen
+    }
+    expect(kinds('taken')).toEqual(['taken', 'dark', 'lit'])
+    expect(kinds('coming')).toEqual(['coming', 'lit', 'dark'])
+    expect(new Set(FACE.map((row) => row.length)).size).toBe(1)
+    // Reduced motion holds each at its resting state, never mid-flight, whatever the clock says.
+    for (const clock of [0, 1, 50, 100]) {
+      expect(lampAt('taken', clock, 0, 0, true), `taken ${clock}`).toEqual({ kind: 'lit' })
+      expect(lampAt('coming', clock, 0, 0, true), `coming ${clock}`).toEqual({ kind: 'dark' })
+      expect(lampAt('lit', clock, 0, 0, true)).toEqual({ kind: 'lit' })
+      expect(lampAt('dark', clock, 0, 0, true)).toEqual({ kind: 'dark' })
+    }
+  })
+})
