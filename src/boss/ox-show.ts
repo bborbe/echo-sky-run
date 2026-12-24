@@ -3,7 +3,7 @@
 // rises: he has never seen a morning. He hangs his hat on a horn, yawns, lies down, and the way out opens. Pure:
 // a frame of the ending goes in, places come out. No rule of the fight reads any of it.
 
-import { OX_FLOOR_Y, OX_PAINT_RAMP, OX_ROOM_W, oxView, type OxState, type OxView } from './ox.ts'
+import { OX_FLOOR_Y, OX_PAINT_RAMP, OX_ROOM_W, OX_SLAM_WINDUP_F, oxView, type OxState, type OxView } from './ox.ts'
 
 /** The whole ending, and where a key takes it: he sleeps, the way out stands open. */
 export const OX_ENDING_F = 350
@@ -77,9 +77,20 @@ export function oxEndingPip(show: OxShow, out: { x: number; feet: number; cheers
   out.cheers = out.feet >= OX_FLOOR_Y && f >= OX_ENDING.sunrise[0] + 30 && f < OX_ENDING.yawn[0]
 }
 
+/** The fight's live view: `OxView` plus the floor beat's own frame, for the drawing's lift. */
+export interface OxLiveView extends OxView {
+  /** Frames into the floor slam (0..43 wind-up, 44..49 blow), -1 when none — the lethal record reads as the blow's first frame. */
+  readonly slamF: number
+}
+
+/** The view the fight draws from: the rules' view with the slam's own frame (not the wind clock, which a haul jumps). */
+export function oxLiveView(s: OxState): OxLiveView {
+  return { ...oxView(s), slamF: s.slamF >= 0 ? s.slamF : s.impact === 1 ? OX_SLAM_WINDUP_F : -1 }
+}
+
 /** The fight's last view with the ending running on it: the hit pose passes, the fans run down, nothing blows. */
 export function oxEndingView(s: OxState, f: number): OxView {
-  const view = oxView(s)
+  const view = oxLiveView(s)
   if (f < 0) return view
   // The rundown starts from the paint of the last live frame at the sixth hit, not from the defeated
   // view (whose streaks already point the next wind): a blow dies down in its own direction, and
