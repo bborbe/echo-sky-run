@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { SoundWatcher } from '../audio/events.ts'
-import { RECIPES, type SoundEvent } from '../audio/recipes.ts'
+import { restartOxRoom, skipOxEnding } from '../audio/ox-sounds.ts'
+import { OX_EVENTS, RECIPES, type SoundEvent } from '../audio/recipes.ts'
 import { soundLength } from '../audio/synth.ts'
 import { stepSim, type SimInput } from '../game/sim.ts'
 import { OX_LOOK_F, type OxView } from './ox.ts'
 import { createOxField } from './ox-field.ts'
 import { IDLE, oxField, oxSim, playOx } from './ox-player.ts'
+import { OX_ENDING } from './ox-show.ts'
 
 interface Heard { readonly event: SoundEvent; readonly frame: number; readonly was: OxView; readonly now: OxView }
 
@@ -121,6 +123,67 @@ describe('rounds 2 and 3, and the ending', () => {
     }
     expect(cues(-1)).toEqual(['ox-rundown', 'ox-snap', 'ox-lamps-out', 'ox-morning', 'ox-yawn', 'ox-snore'])
     expect(cues(30)).toEqual(['ox-rundown', 'ox-snap', 'ox-snore'])
+  })
+})
+
+describe('a skip and a restart silence what still sounds of his', () => {
+  interface Call { readonly kind: 'play' | 'stop'; readonly event?: SoundEvent; readonly events?: readonly SoundEvent[] }
+  const fake = () => {
+    const calls: Call[] = []
+    return {
+      calls,
+      play(event: SoundEvent) {
+        calls.push({ kind: 'play', event })
+      },
+      stopEvents(events: readonly SoundEvent[]) {
+        calls.push({ kind: 'stop', events })
+      },
+    }
+  }
+
+  it('a skip during the yawn stops his sounds and then plays only the snore', () => {
+    const boss = oxField(hear(record, START).sim)
+    const audio = fake()
+    boss.beginEnding?.()
+    let skipped = false
+    for (let f = 1, shows = true; shows; f++) {
+      const at = boss.status().endingFrame ?? -1
+      const skip = !skipped && at >= OX_ENDING.yawn[0] + 4 && at < OX_ENDING.yawn[1]
+      shows = boss.stepEnding?.(skip) === true
+      const { cue } = boss.status()
+      if (skip) {
+        skipped = true
+        skipOxEnding(audio, cue)
+      } else if (cue) audio.play(cue)
+    }
+    expect(skipped).toBe(true)
+    const at = audio.calls.findIndex((c) => c.kind === 'stop')
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(audio.calls.slice(at)).toEqual([{ kind: 'stop', events: OX_EVENTS }, { kind: 'play', event: 'ox-snore' }])
+  })
+
+  it('no ox sound starts after a restart until the next event', () => {
+    const audio = fake()
+    audio.play('ox-haul') // a haul still sounding when R is pressed
+    restartOxRoom(audio)
+    expect(audio.calls).toEqual([{ kind: 'play', event: 'ox-haul' }, { kind: 'stop', events: OX_EVENTS }])
+    // The fresh room, entrance skipped: the watcher raises nothing for the first 50 frames.
+    const sim = oxSim({ keepSpawn: true })
+    oxField(sim).entranceStep?.(true)
+    const ears = new SoundWatcher()
+    for (let f = 0; f < 50; f++) {
+      ears.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      for (const event of ears.after(sim, IDLE)) audio.play(event)
+    }
+    expect(audio.calls).toHaveLength(2)
+    // The next event plays.
+    for (let f = 0; f < 20; f++) {
+      ears.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      for (const event of ears.after(sim, IDLE)) audio.play(event)
+    }
+    expect(audio.calls.at(-1)).toEqual({ kind: 'play', event: 'ox-creak' })
   })
 })
 

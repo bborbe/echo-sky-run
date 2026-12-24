@@ -5,7 +5,30 @@
  */
 import { OX_BLOW_F, OX_HALF_F, OX_HITS_TO_WIN, OX_LEVER_F, type OxView } from '../boss/ox.ts'
 import { OX_ENDING, OX_ENDING_SKIP_F, OX_ENTRANCE } from '../boss/ox-show.ts'
-import type { SoundEvent } from './recipes.ts'
+import { OX_EVENTS, type SoundEvent } from './recipes.ts'
+
+/** What the shell asks of the audio engine for the ox's transitions: play one event, or silence a set. */
+export interface OxAudio {
+  play(event: SoundEvent): void
+  stopEvents(events: readonly SoundEvent[]): void
+}
+
+/**
+ * A key skips his ending: his still-sounding effects (a yawn cut short) and queued ones are silenced
+ * first, then the cue of the frame the skip lands on plays — the snore.
+ */
+export function skipOxEnding(audio: OxAudio, cue: SoundEvent | null | undefined): void {
+  audio.stopEvents(OX_EVENTS)
+  if (cue !== null && cue !== undefined) audio.play(cue)
+}
+
+/**
+ * A run restarts (R, RETRY, a new level): his still-sounding effects (a haul, a slam) and queued ones
+ * are silenced; nothing of his plays until the next event of the fresh room.
+ */
+export function restartOxRoom(audio: OxAudio): void {
+  audio.stopEvents(OX_EVENTS)
+}
 
 /** The pause before round 3, in its own frames, as `ox-draw.ts` draws it: he spits, and he takes hold. */
 export const OX_SPIT_F = 44

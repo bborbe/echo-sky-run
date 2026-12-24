@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderEffects, renderMusicBank } from './bank.ts'
 import { AudioEngine, type BankMessage, type RenderRequest } from './engine.ts'
+import { OX_EVENTS } from './recipes.ts'
 import { renderPrismMusic, renderThunderShiftMusic, renderWorld2Music } from './score.ts'
 
 vi.mock('./bank.ts', async (importOriginal) => {
@@ -435,6 +436,49 @@ describe('the render worker', () => {
     for (const render of [renderWorld2Music, renderPrismMusic, renderThunderShiftMusic]) expect(render).not.toHaveBeenCalled()
     scope.onmessage!({ data: { kind: 'render-track', track: 'world-3' } })
     expect(posted).toEqual(['effects', 'music', 'world-3'])
+  })
+})
+
+describe('stopping events', () => {
+  const oxBank = (): BankMessage =>
+    ({
+      kind: 'effects',
+      bank: {
+        sampleRate: 32000,
+        effects: { jump: new Float32Array([1]), 'ox-yawn': new Float32Array([8]), 'ox-snore': new Float32Array([9]), 'ox-haul': new Float32Array([10]) },
+      },
+    }) as unknown as BankMessage
+
+  it('cuts the named events that still sound, and leaves the others playing', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    worker.reply(oxBank())
+    audio.play('jump')
+    audio.play('ox-yawn')
+    const [jumpSrc, yawnSrc] = FakeContext.last.sources
+    audio.stopEvents(OX_EVENTS)
+    expect(yawnSrc.stopped).toBe(true)
+    expect(jumpSrc.stopped).toBe(false)
+    // The destination cue starts cleanly after the cut.
+    audio.play('ox-snore')
+    expect(FakeContext.last.sources).toHaveLength(3)
+    expect(FakeContext.last.sources[2].stopped).toBe(false)
+  })
+
+  it('drops the named events still queued before the unlock, and plays the rest when it opens', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.prepare()
+    startup(worker)
+    worker.reply(oxBank())
+    audio.play('ox-haul')
+    audio.play('jump')
+    audio.stopEvents(OX_EVENTS)
+    audio.unlock()
+    expect(audio.log?.filter((e) => e.played).map((e) => e.event)).toEqual(['jump'])
+    expect(audio.log?.filter((e) => !e.played).map((e) => e.event)).toEqual(['ox-haul'])
   })
 })
 

@@ -6,6 +6,7 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
+import { restartOxRoom, skipOxEnding } from './audio/ox-sounds.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
@@ -827,13 +828,17 @@ function advance(input: SimInput): void {
   }
   // FISTS: the short clear ending after the winning hit, before the results screen.
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
+    const skipping = fistsFallSkipped
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
-      if (fall.cue) audio.play(fall.cue)
+      // The ox's ending: a key that skips it silences his still-sounding effects (the yawn) and drops
+      // queued ones before the cue of the frame it lands on (the snore); otherwise the cue just plays.
+      if (skipping && fall.ox !== undefined) skipOxEnding(audio, fall.cue)
+      else if (fall.cue) audio.play(fall.cue)
       // Only the ferry runs aground: the Stormwright's ending has no ship to shake the picture.
       if (fallFrame === FERRY_AGROUND_F && fall.viewRight !== undefined) juice.fistsLand(fall.viewRight - 120, fall.viewRight - 30, FERRY_DECK_Y + 24)
       juice.tick()
@@ -1118,6 +1123,8 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
+  // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
+  restartOxRoom(audio)
   stepper.reset()
   animator.reset()
   juice.reset()
