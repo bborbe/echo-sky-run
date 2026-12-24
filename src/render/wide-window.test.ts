@@ -200,8 +200,10 @@ describe('the painter draws the padded room for a narrow view', () => {
       expect(blits.filter((b) => b.img === canvasBlit!.img && b.sx !== null)).toEqual([])
     })
 
-    it(`4-B at ${viewW}: the plain-tile room bakes solid columns of its own material beside it`, () => {
-      const blits = drawLevel('4-B', FOUR_B_ROWS, viewW)
+    it(`a plain-tile 24-column room at ${viewW}: bakes solid columns of its own material beside it`, () => {
+      // The ox's room rows without a kit: the plain painter pads a room narrower than the view with
+      // tiles of the room's own edge material, column by column.
+      const blits = drawLevel('plain-room', FOUR_B_ROWS, viewW)
       const pad = widePad(parseLevel(FOUR_B_ROWS), viewW)
       const tiles = blits.filter((b) => b.img instanceof StubCanvas && b.dw === TILE && b.dh === TILE && b.sx === null)
       // In the padded canvas the left pad sits at 0.., the room at pad*TILE, the right pad past it;

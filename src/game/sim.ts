@@ -243,9 +243,8 @@ export interface BossEcho extends Box {
 
 /**
  * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
- * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
- * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
- * fight.
+ * Baron, `src/boss/ferry-field.ts` over the Ferrier and `src/boss/ox-field.ts` over the Stormwright's
+ * ox; the sim only ever calls these verbs, plus `status` for a reader that needs to see the fight.
  */
 /** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
 export function echoBarredBy(sim: SimState, player: Box): Box | null {
@@ -329,6 +328,12 @@ export interface BossHook {
   solidTops?(out: Box[]): void
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
+  /**
+   * The Stormwright: clear the one-step record of a killing blow. The shell holds the world on the
+   * death, so no step clears it; the first held tick does, and the blow's picture is gone while the
+   * death pose and the hold stay. Optional: a boss without the record has nothing to clear.
+   */
+  clearImpact?(): void
   /**
    * True once the fight is won — the 9th hit landed. The sim ends the level on this, so the boss's
    * completion is the level's completion rather than a walk to the goal tile behind it.

@@ -58,12 +58,12 @@ export interface EchoGoggles {
 
 /**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
- * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
+ * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `ox` World 4's Stormwright.
  */
-export type BossId = 'fists' | 'ferry' | 'stormwright' | 'keeper' | 'ox'
+export type BossId = 'fists' | 'ferry' | 'keeper' | 'ox'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'keeper', 'ox']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'keeper', 'ox']
 
 export interface LevelMeta {
   readonly id: string
@@ -234,7 +234,7 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
  * that world. The results screen reads it to give a world's last level the ending and a world-clear
  * heading; every other clear keeps the normal results screen.
  *
- * A world ends on its EXAM when it has one (1-B, 2-B, 3-B), whatever sorts last in the set: world 2's set
+ * A world ends on its EXAM when it has one (1-B, 2-B, 3-B, 4-B), whatever sorts last in the set: world 2's set
  * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
  * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
  * built: a level that is only the last one built so far does not end its world. World 3's path is whole

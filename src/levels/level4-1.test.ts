@@ -31,8 +31,8 @@ describe('level 4-1, Updraft', () => {
   it('is in the catalogue under World 4, and on the level list', () => {
     const level = findLevel('4-1')!
     expect([level.name, level.set, level.role]).toEqual(['UPDRAFT', 'WORLD 4', 'intro'])
-    // World 4's old set piece and old boss stay off the list.
-    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2', '4-3', '4-4'])
+    // World 4's old set piece stays off the list; the Stormwright's rig is the world's exam.
+    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2', '4-3', '4-4', '4-B'])
     expect(level.rows).toEqual(LEVEL_4_1_ROWS)
     // The picture on the board is the whole lesson: there is no line to show, and none is shown.
     expect(level.hint).toBeUndefined()

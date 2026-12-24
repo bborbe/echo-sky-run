@@ -199,6 +199,29 @@ export class AudioEngine {
   }
 
   /**
+   * Silence the named events at once: every voice of theirs still sounding is cut the way a
+   * retriggered recipe cuts its previous instance, and any of them waiting for the unlock or a buffer
+   * is dropped. Other events sound on.
+   */
+  stopEvents(events: readonly SoundEvent[]): void {
+    const recipes = new Set<RecipeId>(events.map((event) => EVENT_RECIPE[event]))
+    for (const [voice, src] of [...this.sounding]) {
+      if (!recipes.has(voice.split('+')[0] as RecipeId)) continue
+      try {
+        src.stop()
+      } catch {
+        // already ended
+      }
+      this.sounding.delete(voice)
+    }
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      if (!recipes.has(EVENT_RECIPE[this.pending[i].event])) continue
+      this.drop(this.pending[i].event)
+      this.pending.splice(i, 1)
+    }
+  }
+
+  /**
    * A level that plays `track` is selected or starting: render it, once. The bank's tracks are already on
    * their way. Works before the unlock; until the track arrives its level is silent.
    */

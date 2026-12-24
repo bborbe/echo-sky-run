@@ -2387,7 +2387,8 @@ export class WorldPainter {
       for (const echo of state.echoes) {
         paintBeltPull(ctx, echo, state, this.tempest === null ? this.palette.copper : TEMPEST_PULL)
       }
-      for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+      // In the Stormwright's ending the Echo that won it fades with the storm.
+      if ((state.ox?.ending ?? 0) < 24) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     }
     this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)

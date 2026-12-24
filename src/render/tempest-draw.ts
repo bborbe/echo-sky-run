@@ -140,9 +140,14 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT && !draught) return false
   if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
   if (ch === UPDRAFT) {
-    haze(ctx, cell, 1)
+    const lift = paint?.lift ?? 1
+    if (lift <= 0) return true
+    haze(ctx, cell, lift)
     const col = Math.floor(cell.x / TILE)
-    AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 1, AIR_INK))
+    AIR_LANES.forEach((lane, i) => {
+      const strength = lift * (paint === undefined ? 1 : shaftBesideFace(cell.x + lane, cell.floor))
+      if (strength > 0) drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames + (paint?.late ?? 0), -1, strength, AIR_INK)
+    })
     return true
   }
   if (draught) {
@@ -173,6 +178,18 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
   const strength = now !== 0 ? 1 : turning ? 0.95 : 0.4
   AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, way, strength, turning ? TURN_INK : AIR_INK))
   return true
+}
+
+/** The ox's face in his shaft, level px: from his cheek to his cheek, and down to his chin. */
+const OX_FACE = { left: 168, right: 216, chin: 144 } as const
+/**
+ * How strong a streak of the updraft is in the Stormwright's room. Below his chin the shaft is as anywhere; in front
+ * of his face only its two outer lanes run on, up to the fans' air, because his look tells the player what comes.
+ */
+export function shaftBesideFace(x: number, floor: number): number {
+  if (floor > OX_FACE.chin + TILE) return 1
+  if (x < OX_FACE.left || x > OX_FACE.right) return 0.7
+  return floor > OX_FACE.chin ? 0.4 : 0
 }
 
 function haze(ctx: Ctx, cell: PropCell, strength: number): void {
