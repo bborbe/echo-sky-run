@@ -41,13 +41,13 @@ import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-f
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import {
   BEST_GHOST_LABEL,
-  bestRunTrace,
   DEFAULT_VALIDATION_BUDGET_MS,
   onlyRequestedGhosts,
+  validateStoredRun,
   type BestRunGhostRequest,
   type BestRunGhostResponse,
 } from './levels/best-run-ghost.ts'
-import { buildGhostTrace, ghostFrameAt, type GhostFrame, type GhostTrace } from './game/ghost.ts'
+import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
@@ -504,31 +504,37 @@ if (bestGhostWorker !== null) {
     refreshGhostViews()
   }
   // A worker that cannot start must not strand a stored run with no ghost: mark it unavailable and
-  // fall back to the main-thread validation for that one request.
+  // validate the current request off the frame path, preserving a timeout as retryable.
   bestGhostWorker.onerror = () => {
     clearBestGhostTimer()
     bestGhostWorker = null
     if (bestGhostPending === null) return
-    bestGhostPending = null
-    const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
-    bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
-    bestGhostReady = true
-    refreshGhostViews()
+    const { key } = bestGhostPending
+    const id = ++bestGhostRequestId
+    bestGhostPending = { id, key }
+    bestGhostTimer = window.setTimeout(() => {
+      bestGhostTimer = null
+      if (bestGhostPending === null || bestGhostPending.id !== id) return
+      bestGhostPending = null
+      if (bestGhostKey !== key) return
+      const encoded = bestRunFor(save, currentLevel)
+      const bestTime = bestTimeFor(save, currentLevel)
+      if (encoded === null || bestTime === null) {
+        bestGhost = null
+        bestGhostReady = true
+        refreshGhostViews()
+        return
+      }
+      const result = validateStoredRun(encoded, bestTime, map, simRulesFor(currentLevel))
+      if (result.timedOut) {
+        releaseBestGhost()
+        return
+      }
+      bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
+      bestGhostReady = true
+      refreshGhostViews()
+    }, 0)
   }
-}
-
-/**
- * Publish a ghost built from the live run that has just set the best time: the run's own positions
- * are the validated replay, so RETRY starts at tick 0 with no worker wait and no replay at the
- * clear frame.
- */
-function publishFreshBestGhost(encoded: string, finish: number, spawn: GhostFrame, frames: readonly GhostFrame[]): void {
-  clearBestGhostTimer()
-  bestGhostPending = null
-  bestGhostKey = `${currentLevel}\u0000${String(finish)}\u0000${encoded}`
-  bestGhost = { trace: { frames, spawn }, label: BEST_GHOST_LABEL }
-  bestGhostReady = true
-  refreshGhostViews()
 }
 
 /**
@@ -592,14 +598,31 @@ function bestGhostViewNow(): GhostView | null {
           }, GHOST_VALIDATION_TIMEOUT_MS)
         } catch {
           bestGhostPending = null
-          const trace = bestRunTrace(save, currentLevel, map, rules)
-          bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
-          bestGhostReady = true
+          const result = validateStoredRun(encoded, bestTime, map, rules)
+          if (result.timedOut) {
+            releaseBestGhost()
+          } else {
+            bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
+            bestGhostReady = true
+          }
         }
       } else {
-        const trace = bestRunTrace(save, currentLevel, map, rules)
-        bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
-        bestGhostReady = true
+        // Without a worker, validate after this frame so a slow replay does not block it.
+        const id = ++bestGhostRequestId
+        bestGhostPending = { id, key }
+        bestGhostTimer = window.setTimeout(() => {
+          bestGhostTimer = null
+          if (bestGhostPending === null || bestGhostPending.id !== id) return
+          bestGhostPending = null
+          const result = validateStoredRun(encoded, bestTime, map, rules)
+          if (result.timedOut) {
+            releaseBestGhost()
+          } else {
+            bestGhost = result.trace === null ? null : { trace: result.trace, label: BEST_GHOST_LABEL }
+            bestGhostReady = true
+            refreshGhostViews()
+          }
+        }, 0)
       }
     } else {
       bestGhostReady = true
@@ -1098,9 +1121,6 @@ function advance(input: SimInput): void {
     : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.frames !== framesBefore && runTraceFrames !== null) {
-    runTraceFrames.push({ x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 })
-  }
   if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
   if (sim.lampGhost === 'carried' && lampBefore === 'home') lampTake = { room: lampNearest(sim.player.x), frames: 0 }
   else if (lampTake !== null && (++lampTake.frames >= TAKE_F || sim.lampGhost !== 'carried')) lampTake = null
@@ -1277,9 +1297,6 @@ let runSummary: RunSummary | null = null
 let runInputs: SimInput[] = []
 /** The inputs of the finished run, frozen at the flag. Null until a run reaches it. */
 let finishedInputs: readonly SimInput[] | null = null
-/** The live run's positions and start, kept so a new best can publish its ghost without replaying. */
-let runTraceFrames: GhostFrame[] | null = currentLevel === '1-1' ? [] : null
-let runSpawn: GhostFrame | null = { x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 }
 /** The last challenge URL the share button produced, for the browser check. */
 let lastChallengeUrl: string | null = null
 /**
@@ -1296,7 +1313,7 @@ let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted
+const isHalted = (): boolean => isPaused() || frozen || seamHalted || bestGhostPending !== null
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -1311,8 +1328,6 @@ let renderAlpha: number | null = null
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
-  runTraceFrames = currentLevel === '1-1' ? [] : null
-  runSpawn = { x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 }
   refreshGhostViews()
   harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
@@ -2047,11 +2062,9 @@ function frame(now: number): void {
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
       let base = save
-      let freshEncoded: string | null = null
       if (currentLevel === '1-1') {
         if (!runUsedAssists && finishedInputs !== null && finishedInputs.length > 0) {
-          freshEncoded = encodeInputs(finishedInputs, sim.rules.warp === true)
-          base = recordBestRun(base, currentLevel, finish, freshEncoded)
+          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
         } else if (recordLevelBest(base, currentLevel, finish) !== base) {
           base = clearBestRun(base, currentLevel)
         }
@@ -2069,20 +2082,9 @@ function frame(now: number): void {
         save = next
         storeSave(storage(), save)
       }
-      if (currentLevel === '1-1') {
-        const freshTrace =
-          freshEncoded !== null &&
-          runTraceFrames !== null &&
-          runSpawn !== null &&
-          runTraceFrames.length === sim.frames &&
-          bestRunFor(save, currentLevel) === freshEncoded &&
-          bestTimeFor(save, currentLevel) === finish
-        if (freshTrace) {
-          publishFreshBestGhost(freshEncoded!, finish, runSpawn!, runTraceFrames!)
-        } else {
-          refreshGhostViews()
-        }
-      }
+      // Start validating the next BEST ghost while the results screen is up; the next attempt waits
+      // at tick 0 until the replay is validated or rejected.
+      if (currentLevel === '1-1') refreshGhostViews()
     }
   }
 

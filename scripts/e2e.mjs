@@ -1956,6 +1956,8 @@ try {
   await challengePage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
   await challengePage.goto(shareUrl, { waitUntil: 'load' })
   await challengePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  // Give any asynchronous BEST validation a chance to land before checking the page has no BEST.
+  await challengePage.waitForTimeout(200)
   const race = await challengePage.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     ghosts: window.__echoSkyRun.ghosts(),
@@ -2083,6 +2085,8 @@ try {
   await ghostsPage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
   await ghostsPage.goto(`${URL}?level=1-1&ghosts=gold`, { waitUntil: 'load' })
   await ghostsPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  // Give any asynchronous BEST validation a chance to land before checking the page has no BEST.
+  await ghostsPage.waitForTimeout(200)
   const medalOnly = await ghostsPage.evaluate(() => window.__echoSkyRun.ghosts())
   check(
     medalOnly.length === 1 && medalOnly[0].label === 'GOLD' && !medalOnly.some((ghost) => ghost.label === 'BEST'),

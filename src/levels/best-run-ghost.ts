@@ -42,7 +42,7 @@ export function onlyRequestedGhosts(search: string): boolean {
  * How long a stored run's replay validation may take before the attempt is released without BEST.
  * Validation runs off the main thread; a valid clear within this budget shows its ghost.
  */
-export const DEFAULT_VALIDATION_BUDGET_MS = 3000
+export const DEFAULT_VALIDATION_BUDGET_MS = 10000
 
 /**
  * Build a stored run's ghost trace and prove it reproduces the stored best time: the inputs must
