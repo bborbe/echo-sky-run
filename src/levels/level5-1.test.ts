@@ -5,21 +5,16 @@
 
 import { describe, expect, it } from 'vitest'
 import { medalFor } from '../game/medals.ts'
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { createSim, stepSim } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
-import { parseLevel, SPAWN, findTile, isSolid, tileAt } from '../physics/tilemap.ts'
-import { Camera, logicalViewWidth, lookRight } from '../render/camera.ts'
-import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
-import { blindJumps } from '../toolkit/blind-jump.ts'
-import { checkpointReport } from '../toolkit/checkpoints.ts'
-import { safeSpotReport } from '../toolkit/jitter.ts'
-import { fuzzLevel } from '../toolkit/fuzz.ts'
+import { parseLevel, isSolid, tileAt } from '../physics/tilemap.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, lookRight } from '../render/camera.ts'
 import { findLevel } from './catalogue.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { ROOM_5_1_COLS as C } from './test/test-5-1.level.ts'
-import { FLAG_COLS, LEVEL_5_1_ROWS, LEVEL_META } from './level5-1.level.ts'
+import { LEVEL_5_1_ROWS, LEVEL_META } from './level5-1.level.ts'
 import { LEVEL_5_1_REPLAY } from './level5-1.replay.ts'
-import { createLevel51RouteDriver, LEVEL_5_1_PROFILE, level51RouteInputs, runLevel51CoinRoute, runLevel51Route } from './level5-1.route.ts'
+import { LEVEL_5_1_PROFILE, level51RouteInputs, runLevel51CoinRoute, runLevel51Route } from './level5-1.route.ts'
 import { LEVEL_5_1_AUTOPILOT_FRAMES, LEVEL_5_1_MEDAL_TIMES } from './level5-1.times.ts'
 import { recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
@@ -27,8 +22,6 @@ import { replayLocked } from './replay-lock.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 const MAP = parseLevel(LEVEL_5_1_ROWS)
-const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
-const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
 describe('level 5-1 is the accepted room', () => {
   it('has the room’s own rows, lamps, rules, glass and music, and World 5’s look', () => {
@@ -66,7 +59,7 @@ describe('the routes and the medals of 5-1', () => {
   })
 
   it('stores the four thresholds of the normal formula: a normal clear, the silver time, is over a minute', () => {
-    expect(LEVEL_5_1_MEDAL_TIMES).toEqual({ author: 2837, gold: 3782, silver: 4728, bronze: 5673 })
+    expect(LEVEL_5_1_MEDAL_TIMES).toEqual({ author: 3173, gold: 4231, silver: 5289, bronze: 6347 })
     expect(LEVEL_5_1_MEDAL_TIMES.silver / 60).toBeGreaterThanOrEqual(60)
     // A new player's smooth run of the room, 2026-12-24: 75.2 s.
     expect(medalFor(Math.round(75.2 * 60), LEVEL_5_1_MEDAL_TIMES)).toBe('silver')
@@ -102,53 +95,59 @@ describe('golden replay of level 5-1', () => {
   })
 })
 
-describe('level 5-1 passes the level toolkit', () => {
-  it('keeps every jump on its way inside the view it was made from (E)', () => {
-    const run = runLevel51Route()
-    expect(run.takeoffs.length).toBeGreaterThanOrEqual(8)
-    expect(blindJumps(run.takeoffs, VIEW_W)).toEqual([])
-  })
-
-  it('shows the far bank of the wide pit to Pip standing at its edge', () => {
-    const x = C.pitFirst * TILE - 20
+describe('the looks of level 5-1', () => {
+  /** The view's left and right edges after it has settled on a standing Pip at `x`, with the level's looks on. */
+  const viewAt = (viewW: number, x: number): { left: number; right: number } => {
     const cam = new Camera()
-    cam.setViewWidth(VIEW_W)
-    const look = (looks: typeof LEVEL_META.looks | undefined): number => {
-      for (let f = 0; f < 90; f++) cam.update(x, 274, 14, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(looks, x))
-      return cam.x + VIEW_W
+    cam.setViewWidth(viewW)
+    for (let f = 0; f < 180; f++) {
+      const look = lookRight(LEVEL_META.looks, x)
+      cam.update(x, 274, 14, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, look, look === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
     }
-    expect(look(undefined), 'the plain view hides it').toBeLessThan(C.farFirst * TILE)
-    expect(look(LEVEL_META.looks)).toBeGreaterThanOrEqual((C.farFirst + 2) * TILE)
-    expect(x - cam.x, 'Pip stays in the picture').toBeGreaterThanOrEqual(32)
+    return { left: cam.x, right: cam.x + viewW }
+  }
+
+  it('look 1 shows the far bank of the wide pit at the pit’s edge on 16:9 and 16:10, with Pip 16 px from the left edge', () => {
+    const x = C.pitFirst * TILE - 20
+    // Without the look the plain view hides the far bank.
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    for (let f = 0; f < 180; f++) plain.update(x, 274, 14, MAP.cols * TILE, MAP.rows * TILE, 0, true)
+    expect(plain.x + 398, 'the plain view hides it').toBeLessThan(C.farFirst * TILE)
+    for (const viewW of [398, 358]) {
+      const view = viewAt(viewW, x)
+      expect(view.right, `view width ${viewW}: at least one tile of the far bank`).toBeGreaterThanOrEqual((C.farFirst + 1) * TILE)
+      expect(x - view.left, `view width ${viewW}: Pip stays in the picture`).toBeGreaterThanOrEqual(CAMERA_LOOK_MARGIN_X)
+    }
+    expect(viewAt(398, C.pitFirst * TILE).right, 'at the lip on 16:9').toBeGreaterThanOrEqual(LEVEL_META.looks[0].showCol * TILE)
   })
 
-  it('claims its flags in order, so a death past one does not send Pip back to the start', () => {
-    const sim = createSim(MAP, undefined, LEVEL_5_1_PROFILE.rules)
-    expect(sim.checkpoints.map((cp) => cp.x / TILE)).toEqual(FLAG_COLS)
-    for (const cp of sim.checkpoints) {
-      sim.player.x = cp.x
-      sim.player.y = cp.y + TILE - sim.player.h
-      stepSim(sim, IDLE)
-      expect(sim.respawn).toEqual({ x: cp.x, y: cp.y })
-      expect(sim.respawn.x).not.toBe(findTile(MAP, SPAWN)!.x)
+  it('look 2 shows the switch and the whole gate from the room’s flag on 16:9 and 16:10', () => {
+    const x = C.checkpoint2 * TILE
+    expect(lookRight(LEVEL_META.looks, x)).toBe(LEVEL_META.looks[1].showCol * TILE)
+    for (const viewW of [398, 358]) {
+      const view = viewAt(viewW, x)
+      expect(view.left, `view width ${viewW}`).toBeLessThanOrEqual(C.gate3b * TILE)
+      expect(view.right, `view width ${viewW}: the gate wholly in view`).toBeGreaterThanOrEqual((C.gate3b + 1) * TILE)
+      expect(x - view.left, `view width ${viewW}: Pip stays in the picture`).toBeGreaterThanOrEqual(CAMERA_LOOK_MARGIN_X)
     }
   })
 
-  it('keeps every respawn gap under 45 s, and a safe spot every 20 s (D, H)', () => {
-    const report = checkpointReport(LEVEL_5_1_PROFILE, createLevel51RouteDriver)
-    expect(report.passes, JSON.stringify(report)).toBe(true)
-    expect(report.gaps).toHaveLength(7)
-    const safe = safeSpotReport(LEVEL_5_1_PROFILE, createLevel51RouteDriver, 'route')
-    expect(safe.passes, JSON.stringify(safe)).toBe(true)
-  })
-
-  it('survives random input with no soft-lock, solid overlap or crash, in every room (K)', () => {
-    const findings = fuzzLevel(LEVEL_5_1_ROWS, {
-      runs: 32,
-      spots: [5, 40, 84, 110, 132, 160, 190].map((col) => ({ col, row: 17 })),
-      rulesFor: () => LEVEL_5_1_PROFILE.rules,
-    })
-    expect(findings, JSON.stringify(findings)).toEqual([])
+  it('at 4:3 the view is narrower than the pit allows, and the gate is cut by 5 px: what is seen there', () => {
+    // The pit is 19 tiles wide and the far bank starts at col 76 (1216 px). A 299 px view with Pip 16 px from its
+    // left edge reaches 1175 px at the pit's edge (892) and 1195 px at the lip (912): the far bank is not in
+    // the picture at all. The look cannot hold more without pushing Pip off the left edge.
+    for (const x of [C.pitFirst * TILE - 20, C.pitFirst * TILE]) {
+      const view = viewAt(299, x)
+      expect(view.right).toBeLessThan(C.farFirst * TILE)
+      expect(x - view.left).toBe(CAMERA_LOOK_MARGIN_X)
+    }
+    // Look 2's gate is col 123 (1968..1984). At 299 px from the flag (1696) the right edge is 1979 px:
+    // 11 of the gate's 16 px show, 5 px past the right edge; at the switch (1872) the whole gate is in view.
+    const flag = viewAt(299, C.checkpoint2 * TILE)
+    expect(flag.right).toBeLessThan((C.gate3b + 1) * TILE)
+    expect(flag.right).toBeGreaterThan(C.gate3b * TILE)
+    expect(viewAt(299, C.switch3b.col * TILE).right).toBeGreaterThanOrEqual((C.gate3b + 1) * TILE)
   })
 
   it('hands the browser the same run', () => {

@@ -44,7 +44,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { lookRight, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -1863,6 +1863,8 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -1938,7 +1940,8 @@ function frame(now: number): void {
     viewShare: bossStatus?.viewShare,
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
-    keepRight: bossStatus?.viewRight ?? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepRight: bossStatus?.viewRight ?? lookKeep,
+    keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

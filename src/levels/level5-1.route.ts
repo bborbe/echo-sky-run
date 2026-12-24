@@ -92,20 +92,100 @@ function* room0(sim: SimState, hesitate = 0, coins = true): Script {
 }
 
 // --- Room 1 "The bait" (cols 32..79): fetch at the lamp (col 35), the plank, over the wall, the pit.
-function* room1(sim: SimState, hesitate = 0): Script {
+//
+// Two ways across the pit. `coins` (the room's own way, the long test's proofs): the Echo is left high in the
+// jump from the back plank, and the bounce off it reaches the Relic Coin over the pit and the far bank. Without
+// the coin (the goal route): he drops off the back plank to the floor at the pit's edge, where the view settles
+// to the level's bottom; the Echo is left at the floor's own height over the pit, so the jump off it to the far
+// bank is level and its landing is in view — no long drop to a landing the view did not show at take-off.
+function* room1(sim: SimState, hesitate = 0, coins = true): Script {
   const L = 512
+  const upToWall = (overWall: Move): Move[] => [
+    runTo(730, 1, false),
+    settle(150 + L),
+    wait(hesitate),
+    jump(0),
+    runTo(150 + L, 1, true),
+    runTo(192 + L, 1, true),
+    overWall,
+  ]
+  if (coins) {
+    yield* follow(
+      sim,
+      [
+        ...upToWall(jump(1, { sprint: true })),
+        jump(1, { sprint: true, echoAt: 43, hold: 30, dirTo: 44 }),
+        jump(1, { sprint: true, hold: 34 }),
+        wait(5),
+        runTo(80 * TILE + 4, 1, true),
+        wait(5),
+      ],
+      past(1),
+    )
+    return
+  }
+  // Down off the back plank onto the floor at the pit's edge: the view settles to the level's bottom there,
+  // so the whole drop to the far bank is in view before the jump is made.
+  const downToEdge: Move = (() => {
+    let fell = false
+    return (s, f) => {
+      const p = s.player
+      if (!p.grounded) fell = true
+      if (fell && p.grounded) return null
+      if (f > 200) return null
+      return fell ? key(0) : key(-1)
+    }
+  })()
+  // Wait at the pit's edge until the view has settled to the level's bottom.
+  const atEdge: Move = (() => {
+    let waited = -1
+    return (s, f) => {
+      const p = s.player
+      if (!p.grounded || p.vx !== 0) return key(0)
+      if (waited < 0) waited = f
+      return f - waited >= 14 ? null : key(0)
+    }
+  })()
+  // The jump from the floor at the pit's edge: the Echo is left as he comes down to floor height over the
+  // pit, at the floor's own level, so the jump off it to the bank is level and the view has the bottom.
+  const pitJump: Move = (() => {
+    let left = false
+    let placed = false
+    return (s, f) => {
+      const p = s.player
+      if (f > 0 && !p.grounded) left = true
+      if (left && p.grounded) return null
+      if (f > 200) return null
+      const echo = !placed && !p.grounded && p.vy > 0 && p.y + p.h >= 286 && p.x > C.pitFirst * TILE + 2 * TILE
+      if (echo) placed = true
+      const pressed = p.grounded && !placed && !left
+      const held = p.grounded ? !placed : p.vy < 0
+      return key(p.grounded && !left ? 0 : 1, held, pressed, true, echo)
+    }
+  })()
+  // Off the Echo at once: a level sprint jump across the rest of the pit, landing on the far bank.
+  const across: Move = (() => {
+    let left = false
+    return (s, f) => {
+      const p = s.player
+      if (f > 0 && !p.grounded) left = true
+      if (left && p.grounded) return null
+      if (f > 200) return null
+      if (p.grounded) return key(1, true, true, true)
+      return key(1, true, false, true)
+    }
+  })()
+  // Over the wall and down onto the left half of the back plank: the run is let go part-way, so a late press
+  // still lands on the plank and not at its far edge, and he can walk left off it onto the floor.
   yield* follow(
     sim,
     [
-      runTo(730, 1, false),
-      settle(150 + L),
-      wait(hesitate),
-      jump(0),
-      runTo(150 + L, 1, true),
-      runTo(192 + L, 1, true),
-      jump(1, { sprint: true }),
-      jump(1, { sprint: true, echoAt: 43, hold: 30, dirTo: 44 }),
-      jump(1, { sprint: true, hold: 34 }),
+      ...upToWall(jump(1, { sprint: true, dirTo: 32 })),
+      downToEdge,
+      settle(C.pitFirst * TILE - 6),
+      atEdge,
+      pitJump,
+      across,
       wait(5),
       runTo(80 * TILE + 4, 1, true),
       wait(5),
@@ -119,16 +199,23 @@ function* room2(sim: SimState, hesitate = 0): Script {
   const S3 = C.step3 * TILE
   const home: Move = (() => {
     let at = -99
+    let air = 0
     return (s, n) => {
       const p = s.player
       if (p.x >= S3 + 290) return null
-      if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at > 8) at = n
-      return key(1, n - at < 6, n === at, false)
+      if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at > 8) {
+        at = n
+        air = 0
+      }
+      if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at <= 8) return key(1, true, true, false)
+      if (!p.grounded) air++
+      return key(1, !p.grounded && air <= 6, false, false)
     }
   })()
   const stompBeetle: Move = (() => {
     let at = -99
     let jumping = false
+    let air = 0
     return (s, n) => {
       const b = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3 && e.x < S3 + 400)
       if (b === undefined || b.dead) return null
@@ -136,14 +223,20 @@ function* room2(sim: SimState, hesitate = 0): Script {
       if (!jumping && p.grounded && b.x < 1478 && b.vx > 0 && n - at > 20) {
         at = n
         jumping = true
+        air = 0
       }
       if (jumping) {
-        if (n - at < 3) return key(1, true, n === at, false)
-        if (p.grounded && n - at > 3) {
-          jumping = false
-          return null
+        // Hold the press and the jump until he is off the ground (a late press still fires with the jump held),
+        // then let the jump go after two airborne frames: a short hop onto the beetle's back.
+        if (p.grounded) {
+          if (air > 0) {
+            jumping = false
+            return null
+          }
+          return key(1, true, true, false)
         }
-        return key(1)
+        air++
+        return key(1, air <= 2, false, false)
       }
       return key(0)
     }
@@ -176,8 +269,9 @@ function* room3b(sim: SimState, hesitate = 0): Script {
   const roofY = C.cage3bRoofRow * TILE
   const takeoff = 109 * TILE
   let phase = 0
-  let jf = 0
   let waited = 0
+  let left = false
+  let echoed = false
   let f = 0
   const settleTo = (x: number): SimInput | null => {
     const p = sim.player
@@ -198,19 +292,19 @@ function* room3b(sim: SimState, hesitate = 0): Script {
       else input = m
     }
     if (phase === 2) {
-      if (!(b.vx > 0 && b.x <= 1812)) input = key(0)
+      if (p.grounded && left) phase = 3
+      else if (!(b.vx > 0 && b.x <= 1812)) input = key(0)
       else if (waited < hesitate) {
         waited++
         input = key(0)
-      } else if (jf === 0) {
+      } else if (p.grounded) {
+        // Hold the press and the jump until he is off the ground, so a late press still fires with the jump held.
         input = key(1, true, true)
-        jf = 1
-      } else if (jf <= 6) {
-        input = key(1, true, false, false, jf === 3)
-        jf++
       } else {
-        input = key(1, true)
-        phase = 3
+        left = true
+        // Leave the Echo on the first airborne frame: it keeps the caged beetle raised while Pip runs the roof.
+        input = key(1, true, false, false, !echoed)
+        echoed = true
       }
     }
     if (phase === 3) {
@@ -218,10 +312,11 @@ function* room3b(sim: SimState, hesitate = 0): Script {
       else input = key(1, true)
     }
     if (phase === 4) {
-      if (p.x >= takeoff && p.grounded) {
-        input = key(1, true, true, false)
+      if (!p.grounded) {
         phase = 5
-      } else input = key(1, false, false, false)
+        input = key(1, true)
+      } else if (p.x >= takeoff) input = key(1, true, true)
+      else input = key(1, false, false, false)
     }
     if (phase === 5) {
       if (p.grounded) phase = p.y < roofY - 4 ? 6 : 4
@@ -240,8 +335,9 @@ function* room3c(sim: SimState, hesitate = 0): Script {
   const switchX = C.switch3c.col * TILE + 4
   const ledgeY = 12 * TILE
   let phase = 0
-  let jf = 0
   let waited = 0
+  let echoed = false
+  let bounced = false
   let touched = false
   let f = 0
   const settleTo = (x: number): SimInput | null => {
@@ -263,49 +359,49 @@ function* room3c(sim: SimState, hesitate = 0): Script {
       else input = m
     }
     if (phase === 2) {
+      // Jump straight up and leave the Echo near the top of the jump: by his own rise, not by a frame count,
+      // so a late press puts the Echo at the same height.
       if (waited < hesitate) {
         waited++
         input = key(0)
-      } else if (jf === 0) {
-        input = key(0, true, true)
-        jf = 1
-      } else if (jf <= 20) {
-        input = key(0, true, false, false, jf === 20)
-        jf++
-      } else {
-        input = key(0, true)
-        phase = 3
-      }
+      } else if (p.grounded) {
+        if (echoed) {
+          phase = 3
+          bounced = false
+        } else input = key(0, true, true)
+      } else if (!echoed && p.vy >= -1.3) {
+        echoed = true
+        input = key(0, true, false, false, true)
+      } else input = key(0, true)
     }
     if (phase === 3) {
       if (p.grounded) {
         phase = 4
-        jf = 0
+        bounced = false
       } else input = key(0, true)
     }
     if (phase === 4) {
-      if (jf === 0) {
+      // Bounce off the Echo up to the switch. Keep the press held while he stands on the Echo; once the
+      // door is open, hold the jump through the rise and let him settle back on the Echo.
+      if (p.grounded && !bounced) {
         input = key(0, true, true)
-        jf = 1
-      } else if (!touched) {
-        input = key(0, true)
-        if (sim.timedDoors[0].openUntil >= 0) touched = true
-      } else if (!p.grounded) input = key(0, p.vy < 0)
-      else {
-        phase = 5
-        jf = 0
+      } else {
+        bounced = true
+        if (!touched) {
+          input = key(0, true)
+          if (sim.timedDoors[0].openUntil >= 0) touched = true
+        } else if (!p.grounded) input = key(0, p.vy < 0)
+        else {
+          phase = 5
+          bounced = false
+        }
       }
     }
     if (phase === 5) {
-      if (jf === 0) {
-        input = key(1, true, true)
-        jf = 1
-      } else if (!p.grounded) input = key(1, true)
-      else if (p.y < ledgeY - 2) phase = 6
-      else {
-        phase = 5
-        jf = 0
-      }
+      // Jump from the Echo to the ledge; a missed landing puts him back on the Echo and he tries again.
+      if (p.grounded && p.y < ledgeY - 2 && !p.onPlatform) phase = 6
+      else if (p.grounded) input = key(1, true, true)
+      else input = key(1, true)
     }
     if (phase === 6) input = key(1, false, false, false)
     yield input
@@ -371,7 +467,10 @@ function* room3d(
       if (sim.enemies.carried === null) {
         input = key(turtle.x > p.x ? 1 : -1, false, false, true)
       } else if (sim.lampGhost !== 'carried') {
-        if (p.grounded && p.x < wallX - 8) {
+        // Run up to the low wall, then jump straight up beside it and drift right onto its top: jumping in
+        // place from where the turtle was stomped only inches toward the wall a jump at a time.
+        if (p.grounded && p.x < wallX - 16) input = key(1, false, false, true)
+        else if (p.grounded && p.x < wallX) {
           input = key(0, true, true, true)
           jf = 1
         } else if (!p.grounded) {
@@ -512,7 +611,7 @@ export interface RoomOptions {
 export function roomScript(sim: SimState, room: number, o: RoomOptions = {}): Script<boolean | void> {
   const hesitate = o.hesitate ?? 0
   if (room === 0) return room0(sim, hesitate, o.coins)
-  if (room === 1) return room1(sim, hesitate)
+  if (room === 1) return room1(sim, hesitate, o.coins ?? true)
   if (room === 2) return room2(sim, hesitate)
   if (room === 3) return room3b(sim, hesitate)
   if (room === 4) return room3c(sim, hesitate)

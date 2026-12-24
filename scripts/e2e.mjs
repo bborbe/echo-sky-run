@@ -4169,7 +4169,7 @@ try {
   const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
     after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
-    '4-4 ends on its results with a first best time, and offers no level that is not built',
+    '4-4 ends on its results with a first best time; CONTINUE does not cross worlds, and the level list opens 5-1',
     JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
   )
 

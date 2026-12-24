@@ -161,13 +161,7 @@ export function step2GhostWay(): { echoX: number; echoY: number; landed: number;
 export function playRoomScript(sim: SimState, room: number, hesitate = 0, watch?: (s: SimState) => void): void {
   if (watch !== undefined) WATCH = watch
   try {
-    if (room === 0) room0(sim, hesitate)
-    else if (room === 1) room1(sim, hesitate)
-    else if (room === 2) room2(sim, hesitate)
-    else if (room === 3) room3b(sim, hesitate)
-    else if (room === 4) room3c(sim, hesitate)
-    else if (room === 5) room3d(sim, hesitate, false, false)
-    else room6(sim, hesitate)
+    drive(sim, roomScript(sim, room, { hesitate, fresh: false }))
   } finally {
     if (watch !== undefined) WATCH = null
   }
@@ -191,13 +185,7 @@ export function playRoom(
     if (wonAt < 0 && lastEcho >= 0 && s.player.grounded && inWonPlace(rule, s.player.x, s.player.y, s.player.h)) wonAt = s.frames
   }
   try {
-    if (room === 0) room0(sim, hesitate)
-    else if (room === 1) room1(sim, hesitate)
-    else if (room === 2) room2(sim, hesitate)
-    else if (room === 3) room3b(sim, hesitate)
-    else if (room === 4) room3c(sim, hesitate)
-    else if (room === 5) room3d(sim, hesitate, true, false)
-    else room6(sim, hesitate)
+    drive(sim, roomScript(sim, room, { hesitate, fresh: true }))
   } finally {
     WATCH = null
   }
@@ -321,13 +309,7 @@ export function selfShutProbe(): { violations: number[]; rows: SelfShutRow[] } {
       }
     }
     try {
-      if (room === 0) room0(sim, 0)
-      else if (room === 1) room1(sim, 0)
-      else if (room === 2) room2(sim, 0)
-      else if (room === 3) room3b(sim, 0)
-      else if (room === 4) room3c(sim, 0)
-      else if (room === 5) room3d(sim, 0, true, false)
-      else room6(sim, 0)
+      drive(sim, roomScript(sim, room, { fresh: true }))
     } finally {
       WATCH = null
     }

@@ -73,8 +73,9 @@ export const LEVEL_META = {
   hero: LEVEL_5_1_HERO,
   sectionBounds: LEVEL_5_1_SECTION_BOUNDS,
   glassCases: ROOM_META.glassCases,
-  // Room 2's pit is 19 tiles wide: from its edge the view shows the bank on the far side. Room 4's gate twitches
-  // when the caged beetle bumps the switch: from the room's flag on the view shows both, the switch and its gate.
+  // Look 1 (from the back plank on, before the 19-tile pit): the view shows the bank on the far side of the pit.
+  // Look 2 (from two tiles before "Make it big"'s start flag on): the view shows the switch and the gate the
+  // caged beetle's raised press opens, so the gate's twitch is read in the same picture as the switch.
   looks: [
     { fromCol: C.plankBackFirst, showCol: C.farFirst + 4 },
     { fromCol: C.step3b, showCol: C.gate3b + 2 },

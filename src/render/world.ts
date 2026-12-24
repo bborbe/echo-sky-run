@@ -341,6 +341,8 @@ export interface WorldState {
   readonly keepY?: number
   /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
   readonly keepRight?: number
+  /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
+  readonly keepRightMargin?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
