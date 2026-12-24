@@ -4,6 +4,10 @@
  * It takes 3b part 2 the thrown way (room4ThrowPlan, 452 f against the intended 501 f). Room 6's swing wait absorbs
  * the 49 f of phase, so the whole run's total equals the careful route's; the target is the normal clear (silver,
  * 6341 f until the operator has played the finished level), never the careful autopilot.
+ *
+ * For now there is no faster line than the careful one: the fast route is 3357 f, the careful route 3357 f. One more
+ * pass retimes rooms 0-2 to catch the previous swing in room 6 (~54 f earlier entry); if it fails it goes on the
+ * fine-tuning list.
  */
 
 import { describe, expect, it } from 'vitest'
