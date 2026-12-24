@@ -6,6 +6,7 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
+import { restartOxRoom, skipOxEnding } from './audio/ox-sounds.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
@@ -27,6 +28,7 @@ import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
@@ -72,6 +74,7 @@ import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
+import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -849,6 +852,9 @@ function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
 }
 
+/** An entrance has begun to play since the player came into this level; a restart leaves it, a choice on the map clears it. */
+let entranceSeen = false
+
 /** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
@@ -898,6 +904,8 @@ function newSim(): SimState {
   if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
     next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
   }
+  // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
+  if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
   next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
 }
@@ -907,6 +915,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** The Stormwright's killing blow, latched for one frame's draw: the hold can clear its record before the frame draws. */
+const oxFlash = newOxDeathFlash()
 /** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
 let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
@@ -949,6 +959,7 @@ function advance(input: SimInput): void {
   if (sim.boss !== null) {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
+      entranceSeen = true
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
       const keeper = entrance.endingKind === 'keeper'
       const fists = !keeper && entrance.bossX !== undefined
@@ -969,6 +980,7 @@ function advance(input: SimInput): void {
   }
   // FISTS: the short clear ending after the winning hit, before the results screen.
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
+    const skipping = fistsFallSkipped
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
     // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
@@ -993,8 +1005,12 @@ function advance(input: SimInput): void {
     }
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
-      if (fall.cue) audio.play(fall.cue)
-      if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
+      // The ox's ending: a key that skips it silences his still-sounding effects (the yawn) and drops
+      // queued ones before the cue of the frame it lands on (the snore); otherwise the cue just plays.
+      if (skipping && fall.ox !== undefined) skipOxEnding(audio, fall.cue)
+      else if (fall.cue) audio.play(fall.cue)
+      // Only the ferry runs aground: the Stormwright's ending has no ship to shake the picture.
+      if (fallFrame === FERRY_AGROUND_F && fall.viewRight !== undefined) juice.fistsLand(fall.viewRight - 120, fall.viewRight - 30, FERRY_DECK_Y + 24)
       juice.tick()
       return
     }
@@ -1106,10 +1122,12 @@ function advance(input: SimInput): void {
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
-  juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
-  // A finished run does not step; there is nothing for the juice to read.
-  if (sim.frames === framesBefore) return
+  // A finished run does not step; there is nothing for the juice to read (the step's tick still runs).
+  if (sim.frames === framesBefore) {
+    juice.tick()
+    return
+  }
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
@@ -1180,7 +1198,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
-  juice.observe(facts)
+  oxStepJuice(juice, bossBefore, bossAfter, facts, oxFlash)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
   // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
@@ -1273,6 +1291,9 @@ const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
+/** The ox's room (the Stormwright's fight): the only room that reuses the two fist sounds. */
+const oxRoom = (id: string): boolean => (findLevel(id) ?? findTestRoom(id))?.bossId === 'ox'
+
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
@@ -1315,9 +1336,13 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
+  // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
+  // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
+  restartOxRoom(audio, oxRoom(currentLevel))
   stepper.reset()
   animator.reset()
   juice.reset()
+  oxFlash.view = null
   renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
@@ -1634,6 +1659,7 @@ function confirm(item: MenuItem | undefined): void {
   if (item.level !== undefined) {
     currentLevel = item.level
     focusedLevel = item.level
+    entranceSeen = false
   }
   if (outcome.restart) resetGame()
   show(outcome.screen)
@@ -1942,7 +1968,7 @@ function frame(now: number): void {
       // Hit-stop and the death pop hold the world still for a few fixed steps. A press made
       // meanwhile stays latched and lands on the first step after the hold.
       if (juice.holding()) {
-        juice.tickHold()
+        oxHoldTick(juice, sim.boss)
         prevX = sim.player.x
         prevY = sim.player.y
         worldHeld = true
@@ -2129,7 +2155,7 @@ function frame(now: number): void {
     fanClock: bossStatus?.fanClock,
     beltsFlipped: bossStatus?.ox?.beltsFlipped,
     beltsStopped: bossStatus?.ox?.beltsStopped,
-    ox: bossStatus?.ox,
+    ox: oxDrawView(oxFlash, bossStatus),
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
@@ -2599,6 +2625,12 @@ const api: EchoSkyRunTestApi = {
     const boss = sim.boss
     if (boss === null || boss.beginEnding === undefined) return false
     boss.entranceStep?.(true)
+    if (boss.status().ox !== undefined) {
+      // The ox: the scripted player wins his three rounds through the same step.
+      const player = oxPlayer(sim, { react: 36, air: 14, fight: true, limit: 6000 })
+      for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
+      return sim.goalReached && boss.defeated()
+    }
     if (boss.status().cue === undefined) {
       const field = boss as FistsField
       const autopilot = createFistsAutopilot(sim, field)

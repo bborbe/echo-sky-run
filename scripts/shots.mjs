@@ -179,6 +179,11 @@ const POSES = [
   { name: '4-4-lift', query: '?level=4-4&x=440&y=330' },
   { name: '4-4-stream', query: '?level=4-4&x=1320&y=360' },
   { name: '4-4-flood', query: '?level=4-4&x=1880&y=160' },
+  // The Stormwright's rig (4-B): the ox's wind fight, one capture per round, all three driven by the
+  // `?phase=` debug key (round 1, 2, 3) rather than by playing the fight to each round.
+  { name: '4-B', query: '?level=4-B&phase=1' },
+  { name: '4-B-phase-2', query: '?level=4-B&phase=2' },
+  { name: '4-B-phase-3', query: '?level=4-B&phase=3' },
   // 5-1's: the spawn with the caged beetle, the bait's switch, the glass case, the shell's gates, the golden gallery and the chamber.
   { name: '5-1', query: '?level=5-1' },
   { name: '5-1-bait', query: '?level=5-1&x=608&y=274' },

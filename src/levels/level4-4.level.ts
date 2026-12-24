@@ -1,4 +1,4 @@
-// Level 4-4 "EYE OF THE STORM", World 4's exam. It is the accepted room `?level=test-4-4` as a level: the same map,
+// Level 4-4 "EYE OF THE STORM", World 4's last linear level, the twist before the Stormwright's rig. It is the accepted room `?level=test-4-4` as a level: the same map,
 // the same forces and the same clocks, with its catalogue entry, its medal table, its routes, its replay and its tests.
 // The room module is the single source of the map and the kit, so the two cannot drift apart; what each step is and
 // why its measures are what they are stands there.
@@ -53,7 +53,7 @@ export const LEVEL_META = {
   id: '4-4',
   name: 'EYE OF THE STORM',
   set: 'WORLD 4',
-  role: 'exam',
+  role: 'twist',
   hero: LEVEL_4_4_HERO,
   sectionBounds: LEVEL_4_4_SECTION_BOUNDS,
   hint: ROOM_META.hint,

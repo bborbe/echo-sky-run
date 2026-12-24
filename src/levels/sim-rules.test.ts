@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_IDS, LEVEL_CATALOGUE } from './catalogue.ts'
+import { BOSS_IDS, LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { createBossFor, simRulesFor } from './sim-rules.ts'
 import { TEST_ROOMS, findTestRoom } from './test-rooms.ts'
 
@@ -36,10 +36,12 @@ describe('simRulesFor', () => {
     }
   })
 
-  it('turns the wall sign on the ground on for the ox’s room alone, and for no catalogue level', () => {
+  it('turns the wall sign on the ground on for the ox’s room and 4-B alone, and for no other catalogue level', () => {
     expect(findTestRoom('test-stormwright')?.wallSignOnGround).toBe(true)
     expect(simRulesFor('test-stormwright').wallSignOnGround).toBe(true)
+    expect(simRulesFor('4-B').wallSignOnGround).toBe(true)
     for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '4-B') continue
       expect(simRulesFor(level.id).wallSignOnGround, level.id).toBeUndefined()
     }
   })
@@ -90,10 +92,15 @@ describe('simRulesFor', () => {
       expect(level.bossId, level.id).toBeDefined()
       expect(BOSS_IDS, level.id).toContain(level.bossId)
     }
-    // 1-B is FISTS, 2-B the ferry (the Ferrier), 4-B the Stormwright.
+    // 1-B is FISTS, 2-B the ferry (the Ferrier), 4-B the ox (the Stormwright).
     expect(simRulesFor('1-B').boss?.status().ownHitSound).toBe(true)
     expect(simRulesFor('2-B').boss?.status().sprites?.[0]?.name).toBe('ferry-hull')
-    expect(simRulesFor('4-B').boss?.status().sprites?.[0]?.name).toBe('stormwright-hull')
+    expect(simRulesFor('4-B').boss?.status().ox).toBeDefined()
+    const level = findLevel('4-B')!
+    const room = findTestRoom('test-stormwright')!
+    expect([level.bossId, level.wallSignOnGround]).toEqual([room.bossId, room.wallSignOnGround])
+    expect([level.bossId, level.wallSignOnGround]).toEqual(['ox', true])
+    expect(simRulesFor('4-B').boss?.status()).toEqual(simRulesFor('test-stormwright').boss?.status())
     expect(() => createBossFor({ id: 'test-unnamed', boss: true })).toThrow(/boss: true but names no bossId/)
     expect(createBossFor({ id: 'test-none' })).toBeUndefined()
   })
