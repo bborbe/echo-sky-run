@@ -9,6 +9,7 @@
 
 import type { BossBump, BossCarry, BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
+import { oxEndingCue, oxEntranceCue } from '../audio/ox-sounds.ts'
 import type { FanClock, ForceControl, ForceZone } from '../game/forces.ts'
 import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -188,8 +189,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       ].join(':')
     },
     status(): BossStatus {
-      const hit = state.hitAge === 0
-      const clang = state.clangAge === 0
       const total = Math.min(state.roundsWon * OX_HITS_TO_WIN + state.hits, OX_HITS_TO_WIN * 3)
       return {
         phase: state.round - 1,
@@ -205,7 +204,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         clangs: state.clangs,
         lastBump: null,
         ownHitSound: true,
-        cue: hit ? 'fists-hit' : clang ? 'fists-clang' : null,
+        // Only his entrance and his ending name their sounds here; in the fight the sound watcher reads his view (`oxSounds`).
+        cue: show.entranceF >= 0 ? oxEntranceCue(show.entranceF) : oxEndingCue(show.endingF),
         fanClock: clock,
         entrance: show.entranceF >= 0,
         entranceFrame: Math.max(0, show.entranceF),

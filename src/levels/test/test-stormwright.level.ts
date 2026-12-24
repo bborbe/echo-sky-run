@@ -76,13 +76,13 @@ const ART_KIT: TempestKit = {
   ],
 }
 
-/** The room's id and name, the Tempest Works kit, World 4's music and the ox's wind fight. */
+/** The room's id and name, the Tempest Works kit, his own music and the ox's wind fight. */
 export const LEVEL_META = {
   id: 'test-stormwright',
   name: 'STORMWRIGHT',
   hero: STORMWRIGHT_HERO,
   artKit: ART_KIT,
-  music: 'world-4',
+  music: 'stormwright',
   boss: true,
   bossId: 'ox',
   wallSignOnGround: true,

@@ -437,3 +437,19 @@ describe('the render worker', () => {
     expect(posted).toEqual(['effects', 'music', 'world-3'])
   })
 })
+
+describe('muted', () => {
+  it('stays silent: everything, the ox’s sounds too, goes through one master gain, and that is 0', () => {
+    for (const muted of [true, false]) {
+      const gains = vi.spyOn(FakeContext.prototype, 'createGain')
+      const worker = new FakeWorker()
+      const audio = new AudioEngine({ volumes: { music: 1, effects: 1 }, muted, log: true, worker: () => worker as unknown as Worker, now: () => 0 })
+      startup(worker)
+      audio.unlock()
+      audio.play('ox-haul')
+      // The first gain the engine makes is the master, in front of the way out.
+      expect(gains.mock.results[0].value.gain.value).toBe(muted ? 0 : 1)
+      gains.mockRestore()
+    }
+  })
+})

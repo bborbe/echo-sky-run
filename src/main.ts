@@ -834,7 +834,8 @@ function advance(input: SimInput): void {
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
       if (fall.cue) audio.play(fall.cue)
-      if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
+      // Only the ferry runs aground: the Stormwright's ending has no ship to shake the picture.
+      if (fallFrame === FERRY_AGROUND_F && fall.viewRight !== undefined) juice.fistsLand(fall.viewRight - 120, fall.viewRight - 30, FERRY_DECK_Y + 24)
       juice.tick()
       return
     }

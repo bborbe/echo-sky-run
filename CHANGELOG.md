@@ -14,6 +14,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the updraft's arrows leave the Stormwright's face free: in front of it only the two outer lanes run on up to the fans' air.
 
+- feat: the Stormwright has his own sounds: a growl as he stares and a slam with a burst of steam as he hauls the wind round in round 3, a quiet creak and clunk for the lever's usual swing, a spark and a surprised moo for a hit, and a dull knock for a landing on a shut or dark box
+
+- feat: the rest of the Stormwright's fight is heard too: the fans' turn, the belts turning round, the blades warning, coming out and going in, his hands before round 3; and his ending, where the lever snaps, the fans run down, the lamps go out, the morning comes up in four warm notes instead of the fanfare, and he yawns and snores
+
+- feat: the Stormwright's fight has its own music, "The Long Shift": World 4's "Thunder Shift" faster, over a bass that never lets go, with a stubborn riff of the ox's between its parts; it stops for his ending
+
 - feat: the Stormwright's fight ends with a picture before LEVEL CLEAR: after the sixth hit the lever breaks, the fans run down, his lamps go out, and the sun comes up behind his windows; he hangs his hat on a horn, yawns and goes to sleep, and the way out opens. It takes 5.8 s, any key shortens it, and the run's time stands at the hit.
 
 - feat: before round 3 the Stormwright lets go of the lever, pushes his sleeves back, spits into his hands and stares at Pip; the sleeves stay up for the round. A landing on a shut or dark box rings with two cold arcs instead of a star, a hit makes the new lamp flare, and the six floor lamps read as switched-off bulbs from the start.
