@@ -257,8 +257,8 @@ function elbow(x0: number, y0: number, x1: number, y1: number, len: number, out:
   return [(x0 + x1) / 2 + nx * h, Math.min(OX_FLOOR_Y - 9, (y0 + y1) / 2 + ny * h)]
 }
 
-/** One arm from its shoulder to its hand. `side` 0 left, 1 right; `bare` once he has pushed his sleeves back. */
-function arm(s: OxSheet, side: number, bx: number, by: number, hx: number, hy: number, r: number, bare: boolean): void {
+/** One arm from its shoulder to its hand. `side` 0 left, 1 right; `bare` once he has pushed his sleeves back; `clench` 0 to 1 closes the fist. */
+function arm(s: OxSheet, side: number, bx: number, by: number, hx: number, hy: number, r: number, bare: boolean, clench = 0): void {
   const x0 = OX_SHOULDERS[side][0] + bx
   const y0 = OX_SHOULDERS[side][1] + by
   const [ex, ey] = elbow(x0, y0, hx, hy, 42, side === 0 ? -1 : 1)
@@ -292,12 +292,14 @@ function arm(s: OxSheet, side: number, bx: number, by: number, hx: number, hy: n
     s.limb(cx + ux * 5 - uy * 9, cy + uy * 5 + ux * 9, 1.4, cx + ux * 5 + uy * 9, cy + uy * 5 - ux * 9, 1.4, K.collar)
   }
   s.close()
-  // a round old fist
-  s.disc(hx, hy, 8.5, 8, K.face)
+  // a round old fist; closing, the fingers curl in and the thumb folds across the knuckles
+  s.disc(hx, hy, 8.5 + clench * 1.5, 8 + clench, K.face)
   s.on = true
-  s.disc(hx - 1, hy - 4, 6, 3, K.faceLit)
+  s.disc(hx - 1, hy - 4, 6 + clench, 3, K.faceLit)
   s.disc(hx + 1, hy + 6, 8, 3, K.faceDark)
-  for (const f of [-3, 1, 5]) s.rect(hx + f, hy - 1, 1, 5, K.faceDeep)
+  const fold = Math.round(2 * clench)
+  for (const f of [-3, 1, 5]) s.rect(hx + f, hy - 1, 1, 5 + fold, K.faceDeep)
+  if (clench > 0) s.limb(hx - 5, hy + 1, 0.8 + 0.6 * clench, hx + 3, hy + 4, 0.8 + 0.6 * clench, K.faceDeep)
   s.close()
 }
 
@@ -353,6 +355,26 @@ export function oxArms(at: number, bx: number, by: number, grip: number, bare: b
   lever(s, at, false)
   const knob = oxKnob(at)
   for (const [i, t] of [[0, 0.5], [1, 0.76]] as const) arm(s, i, bx, by, OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t, OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t, 11 + grip * 1.5, bare)
+  return s
+}
+
+/**
+ * One arm off the lever, reaching to a hand at (hx, hy): the aimed fist slam's arm (the fist over the place,
+ * on the floor) and the heads-up's closing fist raised at his shoulder. `side` 0 left, 1 right.
+ */
+export function oxSlamArm(side: number, bx: number, by: number, hx: number, hy: number, bare: boolean, clench: number): OxSheet {
+  const s = new OxSheet(40, 32, 304, OX_FLOOR_Y - 32, K.line)
+  arm(s, side, bx, by, hx, hy, 11, bare, clench)
+  return s
+}
+
+/** The lever with the one hand that stays on it while the other arm does the work (`oxSlamArm`). */
+export function oxLeverArm(at: number, side: number, bx: number, by: number, grip: number, bare: boolean): OxSheet {
+  const s = new OxSheet(90, 118, 204, OX_FLOOR_Y - 118, K.line)
+  lever(s, at, false)
+  const knob = oxKnob(at)
+  const t = side === 0 ? 0.5 : 0.76
+  arm(s, side, bx, by, OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t, OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t, 11 + grip * 1.5, bare)
   return s
 }
 
