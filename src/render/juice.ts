@@ -42,10 +42,14 @@ export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
-/** How long the wall sign stays up: a third of a second, long enough to see and too short to jump for. */
-export const WALL_SIGN_F = 20
+/**
+ * How long the wall sign stays up: 1.25 s at 60 Hz, long enough for a player who pressed C beside a
+ * wall to read why no ghost came. It stays where the ghost would have stood, also after Pip has
+ * landed or walked on; only a new press or a ghost that works ends it sooner.
+ */
+export const WALL_SIGN_F = 75
 /** Frames at its end over which the wall sign fades. */
-const WALL_SIGN_FADE_F = 10
+export const WALL_SIGN_FADE_F = 15
 /** Frames at its start in which the wall sign knocks against the wall. */
 const WALL_SIGN_KNOCK_F = 6
 export const BLOCK_BUMP_F = 8
@@ -111,6 +115,11 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /**
+   * The Echo key was pressed this step. Any new press ends the wall sign at once, unless the press
+   * is itself refused by the wall, which starts a fresh sign at the new spot. Absent means no press.
+   */
+  readonly echoPressed?: boolean
   /** He held on to a rope net when the key was pressed: no Echo there either, and jumping off is the fix. */
   readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
@@ -120,6 +129,11 @@ export interface StepFacts {
    * null for every other refusal, and for none.
    */
   readonly echoWall?: EchoWallFact | null
+  /**
+   * The room's wall sign rule (`SimRules.wallSignOnGround`): a grounded press at a full wall is the
+   * wall's refusal and shows the sign instead of "jump then C". Absent keeps the shipped rule.
+   */
+  readonly wallSignOnGround?: boolean
   /**
    * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
    * caller that predates the warp is unchanged.
@@ -488,9 +502,16 @@ export class Juice {
       })
     }
 
+    // A new press ends the last sign at once: it either works (above), is refused by the wall again
+    // (below, a fresh sign at the new spot), or is refused for another reason and explains itself.
+    if (f.echoPressed === true) this.clearWallSign()
+
     // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
     // above the floor that he has landed from by now is told to jump instead, as every press down there is.
-    const walled = f.echoWall != null && !f.grounded && !f.died
+    // A press in the air beside a wall, or (in a room with the wall sign rule) a press on the ground
+    // at a wall corner where a jump would leave the Echo in the wall too: the wall sign explains it,
+    // and no "jump then C" is shown there.
+    const walled = f.echoWall != null && !f.died && (!f.grounded || (f.wallSignOnGround === true && f.wasGrounded === true))
     if (walled) {
       this.wallSign = f.echoWall ?? null
       this.wallSignF = WALL_SIGN_F
@@ -505,7 +526,7 @@ export class Juice {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded || f.onNet === true) {
+      if ((f.grounded || f.onNet === true) && (!walled || f.wallSignOnGround !== true)) {
         this.refusedCue = ECHO_REFUSED_F
         // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
         // press must never show that.
@@ -537,7 +558,8 @@ export class Juice {
    */
   wallSignLook(): WallSignLook {
     const age = WALL_SIGN_F - this.wallSignF
-    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
+    // Fade over the last WALL_SIGN_FADE_F frames of the sign's life; the extra 1 is the current frame.
+    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / (WALL_SIGN_FADE_F + 1))
     this.signLook.knock = this.reducedMotion || age >= WALL_SIGN_KNOCK_F ? 0 : age % 4 < 2 ? 1 : -1
     return this.signLook
   }

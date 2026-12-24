@@ -4,7 +4,8 @@
 // The air is the level's subject, so it is told three times over: the streaks show where it goes now, the fan's
 // wheel turns with it, and the box beside the wheel counts down to the turn and shows the way it blows next.
 
-import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel } from '../game/forces.ts'
+import { FAN_CLOCK, fanCycleAt, fanDirection, fanTravel, type FanClock } from '../game/forces.ts'
+import type { OxPaint } from '../boss/ox.ts'
 import type { FanSignal, TempestKit } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { FAN_LEFT, FAN_RIGHT, UPDRAFT, WIND_LEFT, WIND_RIGHT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
@@ -34,7 +35,6 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, Ctx] {
 // What the fan does, and does next
 // ---------------------------------------------------------------------------------------------------
 
-const HALF_F = FAN_BLOW_F + FAN_STILL_F
 /** For so many frames before a fan blows again its hanging streaks already point the new way, as in every other look. */
 export const TURN_SHOWN_F = 15
 
@@ -47,10 +47,31 @@ export interface FanSays {
   readonly due: number
 }
 
-/** What a fan that starts to the right (`dir` 1) or to the left says on `frame`. */
-export function fanSays(frame: number, dir: 1 | -1 = 1): FanSays {
-  const t = ((frame % HALF_F) + HALF_F) % HALF_F
-  return { now: fanDirection(frame, dir), next: fanDirection(frame - t + HALF_F, dir) as -1 | 1, due: t / HALF_F }
+/** What a fan that starts to the right (`dir` 1) or to the left says on `frame`, on the room's clock. */
+export function fanSays(frame: number, dir: 1 | -1 = 1, clock: FanClock = FAN_CLOCK): FanSays {
+  const half = clock.blowF + clock.stillF
+  // The frames into the half: one blow and its still.
+  const t = fanCycleAt(frame, clock) % half
+  return { now: fanDirection(frame, dir, clock), next: fanDirection(frame - t + half, dir, clock) as -1 | 1, due: t / half }
+}
+
+/** What a fan's streaks show on `frame`: the way they point, whether they already show the turn, and the clock's half. */
+export interface FanLook {
+  readonly now: -1 | 0 | 1
+  /** The way the streaks point: the wind's way, or the next wind's while they hang and turn. */
+  readonly way: 1 | -1
+  readonly turning: boolean
+  readonly due: number
+  readonly half: number
+}
+
+/** The drawn wind of one fan cell: read by the Tempest Works painter and the plain fan painter alike. */
+export function fanLook(frame: number, dir: 1 | -1 = 1, clock: FanClock = FAN_CLOCK): FanLook {
+  const { now, next, due } = fanSays(frame, dir, clock)
+  const half = clock.blowF + clock.stillF
+  const turning = due * half >= half - TURN_SHOWN_F
+  const way = now !== 0 ? now : turning ? next : (-next as 1 | -1)
+  return { now, way, turning, due, half }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -114,7 +135,7 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
  * One cell of moving air. False when the tile is none, and the caller draws it as every plain room does; the other
  * forces are machines and are drawn before this pass (`tempest-machines.ts`). Air above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
  */
-export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number): boolean {
+export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint): boolean {
   const draught = ch === WIND_LEFT || ch === WIND_RIGHT
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT && !draught) return false
   if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
@@ -133,12 +154,22 @@ export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: n
     return true
   }
   const dir = ch === FAN_RIGHT ? 1 : -1
-  const { now, next, due } = fanSays(frames, dir)
-  const turning = due * HALF_F >= HALF_F - TURN_SHOWN_F
-  const way = now !== 0 ? now : turning ? next : (-next as 1 | -1)
+  if (paint !== undefined) {
+    // The Stormwright's room: the streaks ease with the ox's own drawn travel, so a jump of his
+    // clock never makes them jump — they slow down, stop and start the other way.
+    const { now } = fanSays(frames, dir, fanClock)
+    haze(ctx, cell, now === 0 ? 0.5 : 1)
+    const row = Math.floor(cell.floor / TILE)
+    const travel = paint.travel + paint.way * 8
+    AIR_LANES.forEach((lane, i) =>
+      drawStreak(ctx, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, paint.way, paint.strength, paint.turning ? TURN_INK : AIR_INK),
+    )
+    return true
+  }
+  const { now, way, turning } = fanLook(frames, dir, fanClock)
   haze(ctx, cell, now === 0 ? 0.5 : 1)
   const row = Math.floor(cell.floor / TILE)
-  const travel = fanTravel(frames, dir) + way * 8
+  const travel = fanTravel(frames, dir, fanClock) + way * 8
   const strength = now !== 0 ? 1 : turning ? 0.95 : 0.4
   AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, way, strength, turning ? TURN_INK : AIR_INK))
   return true
@@ -168,12 +199,13 @@ const startOf = (part: { readonly starts?: 'right' | 'left' }): 1 | -1 => (part.
  * The px of air a wheel has turned for: it runs with the air, coasts to a stop, and starts back from there. A fan
  * that starts to the left (`dir` -1) is the same machine the other way round.
  */
-export function wheelTravel(frame: number, dir: 1 | -1 = 1): number {
-  const { now, due, next } = fanSays(frame)
-  const gone = now !== 0 ? 0 : (due * HALF_F - FAN_BLOW_F) / FAN_STILL_F
+export function wheelTravel(frame: number, dir: 1 | -1 = 1, clock: FanClock = FAN_CLOCK): number {
+  const { now, due, next } = fanSays(frame, 1, clock)
+  const half = clock.blowF + clock.stillF
+  const gone = now !== 0 ? 0 : (due * half - clock.blowF) / clock.stillF
   const rest = COAST_PX * (1 - (1 - gone) ** 2)
   // `next` is the way back: after the first half the coast is there to stay until the second half's takes it away.
-  return dir * (fanTravel(frame, 1) + (next < 0 ? (now === 0 ? rest : 0) : COAST_PX - (now === 0 ? rest : 0)))
+  return dir * (fanTravel(frame, 1, clock) + (next < 0 ? (now === 0 ? rest : 0) : COAST_PX - (now === 0 ? rest : 0)))
 }
 
 /** How wide and high the signal box is, in px. */
@@ -216,7 +248,7 @@ export class TempestArt {
    * All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced
    * motion. With `pipX` and `viewTop` given, the storm of the moment (`kit.storm`) strikes when Pip enters its stretch.
    */
-  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, pipX?: number, viewTop?: number): void {
+  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint, pipX?: number, viewTop?: number): void {
     const frames = still ? 0 : clock
     const seen = (x: number, reach: number): boolean => x + reach >= camX && x - reach <= camX + viewW
     this.drawLight(ctx, map, seen, frames)
@@ -243,10 +275,12 @@ export class TempestArt {
       const x = Math.round(w.col * TILE)
       if (!seen(x, w.reach)) continue
       const art = this.wheelArt(w.reach)
-      const step = Math.floor(still ? 0 : wheelTravel(clock, startOf(w)) * 0.9)
+      // A room with its own drawn travel (the Stormwright's) turns its wheels by that, so a jump of
+      // the clock never snaps them round.
+      const step = Math.floor(still ? 0 : (paint !== undefined ? paint.travel : wheelTravel(clock, startOf(w), fanClock)) * 0.9)
       ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
     }
-    for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still)
+    for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still, fanClock)
     // The storm of the moment: scenery, and under reduced motion it stays calm.
     if (this.kit.storm !== undefined && pipX !== undefined && viewTop !== undefined) {
       const inside = inStorm(this.kit, pipX)
@@ -437,10 +471,11 @@ export class TempestArt {
    * The signal box. While the fan blows, the arrow that way shines white and the row of lamps under both fills up.
    * When the row is full the fan turns; from the moment the air stands still the other arrow flashes orange.
    */
-  private drawSignal(ctx: Ctx, s: FanSignal, clock: number, still: boolean): void {
+  private drawSignal(ctx: Ctx, s: FanSignal, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK): void {
     const x = Math.round(s.col * TILE)
     const y = Math.round(s.row * TILE)
-    const { now, next, due } = fanSays(clock, startOf(s))
+    const half = fanClock.blowF + fanClock.stillF
+    const { now, next, due } = fanSays(clock, startOf(s), fanClock)
     const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
       ctx.fillStyle = colour
       ctx.fillRect(x + rx, y + ry, w, h)
@@ -450,7 +485,7 @@ export class TempestArt {
     rect(T.trim, 2, 2, SIGNAL_W - 3, SIGNAL_H - 3)
     rect(T.bore, 3, 3, SIGNAL_W - 6, SIGNAL_H - 6)
     // It flashes from the moment the air stands, three times a second at most, and is lit as the fan sets off.
-    const flash = still || Math.floor((due * HALF_F - FAN_BLOW_F) / FLASH_F) % 2 === 0
+    const flash = still || Math.floor((due * half - fanClock.blowF) / FLASH_F) % 2 === 0
     for (const way of [-1, 1] as const) {
       const lit = now === way ? '#FFFFFF' : now === 0 && next === way && flash ? TURN_INK : T.bodyDeep
       const tip = way < 0 ? 5 : SIGNAL_W - 6

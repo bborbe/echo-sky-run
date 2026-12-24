@@ -880,10 +880,14 @@ function advance(input: SimInput): void {
   const fromX = sim.player.x
   const roped = warpFx.rope.on
   // Asked before the step too, of the same state the placement is judged on.
+  const wallSignOnGround = sim.rules.wallSignOnGround === true
   const refusal = input.echoPressed && !roped
-    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
+    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround)
     : null
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
+  // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the
+  // wall sign rule: the sign stands where the Echo would be left after a jump, on the wall in the way.
+  const echoWallBox = refusal === 'wall' && wallSignOnGround && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   let taken = false
@@ -985,10 +989,12 @@ function advance(input: SimInput): void {
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
+    wallSignOnGround,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -1896,6 +1902,10 @@ function frame(now: number): void {
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     frames: sim.frames,
+    fanClock: bossStatus?.fanClock,
+    beltsFlipped: bossStatus?.ox?.beltsFlipped,
+    beltsStopped: bossStatus?.ox?.beltsStopped,
+    ox: bossStatus?.ox,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
