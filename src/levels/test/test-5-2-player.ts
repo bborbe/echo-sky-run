@@ -371,8 +371,18 @@ export function forceTier(sim: SimState, grown: boolean): void {
   sim.power = grown ? 'super' : 'small'
 }
 
+/** Play a way in once per tier and hand out copies: the random runs enter a room thousands of times. */
+function entered(way: (grown: boolean) => SimState): (grown: boolean) => SimState {
+  const small: { sim?: SimState } = {}
+  const big: { sim?: SimState } = {}
+  return (grown) => {
+    const kept = grown ? big : small
+    return cloneSim((kept.sim ??= way(grown)))
+  }
+}
+
 /** Enter room 4 (step 3) through rooms 0, 1b, 2 and 2b. */
-export function toRoom3(grown: boolean): SimState {
+export const toRoom3 = entered((grown) => {
   const sim = createSim(map, NO_ASSISTS, rules)
   play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
@@ -389,10 +399,10 @@ export function toRoom3(grown: boolean): SimState {
     forceTier(sim, false)
   }
   return sim
-}
+})
 
 /** Enter room 3 (step 2b) through rooms 0, 1b and 2. */
-export function toRoom2b(grown: boolean): SimState {
+export const toRoom2b = entered((grown) => {
   const sim = createSim(map, NO_ASSISTS, rules)
   play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
@@ -400,13 +410,18 @@ export function toRoom2b(grown: boolean): SimState {
   play(sim, room2Plan(), { cap: 3000, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
   forceTier(sim, grown)
   return sim
-}
+})
 export const chasers = (sim: SimState) => sim.enemies.enemies.filter((e) => e.kind === 'royal-chaser')
 /** Step 4's Chaser, awake in the ride and in the throw. */
 export const chaser4 = (sim: SimState) => chasers(sim).find((e) => e.chaserRoom === 5)!
 
 /** Enter room `room` through the real step: 0 spawn, 1 after step 1, 2 after 1b, 3 after 2, 4 after 2b, 5 after step 3, 6 on the island. */
 export function enterRoom(room: number, grown: boolean): SimState {
+  return (entries[room] ??= entered((g) => playTo(room, g)))(grown)
+}
+const entries: ((grown: boolean) => SimState)[] = []
+
+function playTo(room: number, grown: boolean): SimState {
   const sim = createSim(map, NO_ASSISTS, rules)
   if (room >= 1) play(sim, room0Plan(), { cap: 2000, stop: (s) => s.echoRoom >= 1 || s.deaths > 0 })
   if (room >= 2) play(sim, room1bPlan(), { cap: 3000, stop: (s) => s.echoRoom >= 2 || s.deaths > 0 })
