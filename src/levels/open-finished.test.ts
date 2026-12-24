@@ -85,6 +85,49 @@ describe('a finished level opens what stands behind it today, on load', () => {
     }
   })
 
+  it('keeps every World 4 level that is open on an old save, 4-1 through 4-4, and loses nothing that was open', () => {
+    const levels = [...WORLD1, '2-1', '3-1', '3-2', '3-3', '3-4', '4-1', '4-2', '4-3', '4-4']
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: levels, baronDefeated: true })
+    for (const id of ['4-1', '4-2', '4-3', '4-4']) expect(isUnlocked(save, id), id).toBe(true)
+    for (const id of levels) expect(isUnlocked(save, id), id).toBe(true)
+  })
+
+  it('keeps a World 4 level that is open while 3-B was never opened, and opens nothing further behind it', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-3'], baronDefeated: true })
+    expect(isUnlocked(save, '4-1')).toBe(true)
+    expect(isUnlocked(save, '4-3')).toBe(true)
+    expect(isUnlocked(save, '3-B')).toBe(false)
+    expect(isUnlocked(save, '4-2')).toBe(false)
+    expect(isUnlocked(save, '4-4')).toBe(false)
+  })
+
+  it('4-1 finished but 3-B never opened: 4-1 stays open, 4-2 opens behind it, and 3-B stays as it was', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2', '3-3', '3-4', '4-1'],
+      bestTimes: { [timesKey('4-1')]: 80 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-1')).toBe(true)
+    expect(isUnlocked(save, '4-2')).toBe(true)
+    expect(isUnlocked(save, '3-B')).toBe(false)
+    expect(isUnlocked(save, '4-3')).toBe(false)
+  })
+
+  it('nobody loses a level that was open before: every stored save keeps every level it had open', () => {
+    const stored = [
+      { version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1'], baronDefeated: true },
+      { version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2', '3-3', '3-4'], baronDefeated: true },
+      { version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2', '3-1', '4-1', '4-2'], bestTimes: { '2-2': 60, '3-1': 50 }, baronDefeated: true },
+      { version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B', '4-1', '4-2', '4-3', '4-4'], skipped: ['3-4', '3-B'] },
+    ]
+    for (const s of stored) {
+      const save = boot(s)
+      for (const id of s.unlockedLevels) expect(isUnlocked(save, id), `${id} in ${JSON.stringify(s.unlockedLevels)}`).toBe(true)
+    }
+  })
+
   it('keeps 4-1 on an old save that already has it and never beat 3-B, and does not open it behind the Baron', () => {
     const old = { version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1'], bestTimes: { '3-1': 60 }, baronDefeated: true }
     const kept = boot(old)
