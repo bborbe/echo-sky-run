@@ -482,8 +482,9 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       if (col >= C.islandFirst) for (let row = 15; row <= 16; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }
     // The ride's ledge cols 248..254 rows 14..16: the island's underside runs on to the post, one tile above the
-    // island top, leaving only the one-tile drop slot at col 255 (rows 14..19 free). It closes the final-ride
-    // bypass: a jump off the ride's slow ghost over the pit lands on the ledge and comes down on the island.
+    // island top, leaving only the one-tile drop slot at col 255 (rows 14..19 free). It closes the easy way off
+    // the ride's slow ghost: a jump over the pit lands on the ledge and comes down on the island. One frame-exact
+    // shortcut is still known (2338 f, the throw skipped; test-5-2.slow.test.ts).
     for (let col: number = C.rideLedgeFirst; col <= C.rideLedgeLast; col++) {
       for (let row = C.rideLedgeTopRow; row <= C.islandTopRow + 1; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('#')
     }

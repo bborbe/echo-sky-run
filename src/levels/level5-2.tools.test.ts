@@ -1,6 +1,6 @@
 /** The tools that play a level by themselves, on 5-2, whose way borrows one ghost from a lamp in each lamp room. */
 import { describe, expect, it } from 'vitest'
-import { ROYAL_BEETLE_SHAKE_F, ROYAL_CHASER_STAND_F, ROYAL_CHASER_TURN_F, WINDUP_F } from '../game/enemies.ts'
+import { HOOK_GULL_LOCK_F, ROYAL_BEETLE_SHAKE_F, ROYAL_CHASER_STAND_F, ROYAL_CHASER_TURN_F, WINDUP_F } from '../game/enemies.ts'
 import { TILE } from '../physics/constants.ts'
 import { TELEGRAPH_MIN_F } from '../toolkit/rate.ts'
 import { measureFun } from '../toolkit/fun.ts'
@@ -26,19 +26,21 @@ describe('the tools on 5-2', () => {
     expect(measured.replay?.matches).toBe(true)
   })
 
-  it('finds the Hook-Gull, the Royal Beetle and the Royal Chaser, each with the warning the player sees before a hit', () => {
+  it('finds the Hook-Gull, the Royal Beetle and the Royal Chaser in the hazard list, and names the telegraph timers', () => {
     const measured = measureLevel(findRatingInputs('5-2')!, { solver: false })
     // All three appear: the Royal Beetle and the Royal Chaser are hazards with their hitboxes held to 85–90 % by
     // `render/art/art.test.ts`, so the empty unchecked list no longer hides them.
     expect(measured.hazards.present).toEqual(['hook-gull', 'royal-beetle', 'royal-chaser'])
     expect(measured.hazards.unchecked).toEqual([])
     expect(measured.encounters.unmodelled).toEqual(['hook-gull', 'royal-beetle', 'royal-chaser'])
-    // The warnings the player really sees before a hit: the Hook-Gull's 18 f dive wind-up with its warning square,
-    // the Royal Beetle's 18 f shake with its spikes still folded, the Royal Chaser's 18 f turn when his target
-    // changes (and his 30 f stand after a restart or death); none is under the 18 f telegraph bar.
+    // The timers named here are the enemies' own constants: the Hook-Gull's visible dive lock is HOOK_GULL_LOCK_F
+    // (30 f; the report's generic hazard windup is WINDUP_F = 18), the Royal Beetle shakes ROYAL_BEETLE_SHAKE_F
+    // (18 f) before its spikes push out, and the Royal Chaser turns ROYAL_CHASER_TURN_F (18 f) when his target
+    // changes and stands ROYAL_CHASER_STAND_F (30 f) after a restart or death. NOT every hit is telegraphed: the
+    // Royal Chaser also catches Pip while hunting — plain view, no turn or stand first (windup 0) — so this test
+    // claims only the timers above, not that every hit is warned.
     expect(measured.hazards.windupF).toBeGreaterThanOrEqual(TELEGRAPH_MIN_F)
-    expect([WINDUP_F, ROYAL_BEETLE_SHAKE_F, ROYAL_CHASER_TURN_F, ROYAL_CHASER_STAND_F]).toEqual([18, 18, 18, 30])
-    for (const frames of [WINDUP_F, ROYAL_BEETLE_SHAKE_F, ROYAL_CHASER_TURN_F, ROYAL_CHASER_STAND_F]) expect(frames).toBeGreaterThanOrEqual(TELEGRAPH_MIN_F)
+    expect([WINDUP_F, HOOK_GULL_LOCK_F, ROYAL_BEETLE_SHAKE_F, ROYAL_CHASER_TURN_F, ROYAL_CHASER_STAND_F]).toEqual([18, 30, 18, 18, 30])
   })
 
   it('draws the route on the level map: through the eight rooms to the goal, one Echo placed in each lamp room', () => {

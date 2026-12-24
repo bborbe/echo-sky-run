@@ -18,7 +18,8 @@
 //      the tunnel raises the beetle and shuts it until the ghost fades; step 2b needs the lift and the
 //      ghost as a step; step 3 the fast ghost and the spring onto the wall; step 4 the ride's ghost to
 //      reach the island and the thrown ghost to draw the Chaser away from the exit, the Chaser after
-//      the ghost in the ride too;
+//      the ghost in the ride too (the ride's ledge closes the easy way under the island; one
+//      frame-exact shortcut is known and pinned below, 2338 f);
 //   5. every room's random runs, and the whole run's scripted numbers, are asserted.
 //
 // The page's measured figures are quoted beside each test; where the engine measures differently the
@@ -32,6 +33,7 @@ import { createPlayer } from '../../physics/player.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { switchNudged } from '../../game/switches.ts'
 import { ROOM_5_2_COLS as C } from './test-5-2.level.ts'
+import { createLevel52FastRouteDriver } from '../level5-2.route.ts'
 import { lampBox } from '../../game/echo-rooms.ts'
 import {
   rules,
@@ -911,15 +913,18 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
     }
   })
 
-  it('jumping off the ride ahead of the Chaser into the lane: neither the fast nor the slow ghost reaches the goal', () => {
+  it('jumping off the ride ahead of the Chaser into the lane: none of these swept jumps reaches the goal', () => {
     // Rule 4 holds in the ride too: while the ride ghost is out the Chaser follows it, so the slow ghost (run key
     // released: it crawls at 1.25 px/f from the pit's edge) leaves him waiting at the left end of his floor. Before
     // the ride's ledge that let a jumper land in the lane and run under the island to the goal, skipping the
     // island's flag and the throw (the slow ghost leaked 67 of 108). The ledge (cols lane4First..islandFirst-2,
     // rows 14..16, one tile above the island top) leaves only the one-tile drop slot at islandFirst-1 open over
-    // the lane's left approach: the jumper now lands on the ledge and comes down on the island, where the flag
-    // claims the room and the throw waits; the slow and the fast ghost alike reach the goal no more. Small and
-    // grown alike; the echo frame and the jump-off column are swept wider than the room's own plan.
+    // the lane's left approach: a jumper lands on the ledge and comes down on the island, where the flag claims
+    // the room and the throw waits. This sweep (the echo frame and the jump-off column wider than the room's own
+    // plan, the jump-off taken at once) finds none that reaches the goal: the ledge closes the easy way. ONE
+    // frame-exact shortcut is known and pinned below (slow ghost, echoAt 20, col 220, 15 frames sprint right, 1
+    // frame left, 49 frames no key after the first landing on the ledge: 2338 f, the throw skipped). Small and
+    // grown alike.
     for (const grown of [false, true]) {
       const leaks = { fast: 0, slow: 0 }
       let runs = 0
@@ -950,6 +955,88 @@ describe('step 4, the ride and the throw: two rooms over one floor', () => {
       expect(leaks.fast, `grown ${grown}: the fast ghost leaves nobody past`).toBe(0)
       expect(leaks.slow, `grown ${grown}: the slow ghost leaves nobody past`).toBe(0)
     }
+  })
+
+  /**
+   * The known frame-exact shortcut out of the ride: slow ghost, echoAt 20, col 220, then after the first landing
+   * on the ledge `sprintRight` frames of run-right, `brakeLeft` frames of left and `idle` frames of no key, then
+   * the sweep's lane and exit inputs, from the fast route's own entry into room 6.
+   */
+  const rideShortcut = (sprintRight: number, brakeLeft: number, idle: number): { frames: number; goal: boolean; deaths: number; echoRoom: number } => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    const driver = createLevel52FastRouteDriver()
+    for (let i = 0; i < 4000 && sim.echoRoom < 6 && !sim.goalReached; i++) stepSim(sim, driver.input(sim))
+    let phase = 0
+    let at = 0
+    const timed: Move = (s) => {
+      if (phase === 0) {
+        if (s.player.grounded && Math.abs(s.player.y + s.player.h - 14 * TILE) < 0.6) {
+          phase = 1
+          at = 0
+        } else return key(0)
+      }
+      if (phase === 1) {
+        if (at < sprintRight) {
+          at++
+          return key(1, false, false, true)
+        }
+        phase = 2
+        at = 0
+      }
+      if (phase === 2) {
+        if (at < brakeLeft) {
+          at++
+          return key(-1)
+        }
+        phase = 3
+        at = 0
+      }
+      if (phase === 3) {
+        if (at < idle) {
+          at++
+          return key(0)
+        }
+        return null
+      }
+      return null
+    }
+    play(
+      sim,
+      [
+        runTo(C.lamp4a.col * TILE + 12, 1, false),
+        runTo(C.pit4First * TILE - 24, 1, true),
+        jump(1, { sprint: true, echoAt: 20, echoNoSprint: true, dirTo: 21, hold: 30 }),
+        rideUntilGhostX(220 * TILE),
+        jump(1, { sprint: true, hold: 30 }),
+        timed,
+        runTo(C.wall4 * TILE - 20, 1, true),
+        jump(1, { hold: 10 }),
+        runTo(C.goal4.col * TILE + 8, 1, true),
+      ],
+      { cap: 1500, stop: (s) => s.goalReached || s.deaths > 0 || s.echoRoom >= 7 },
+    )
+    return { frames: sim.frames, goal: sim.goalReached, deaths: sim.deaths, echoRoom: sim.echoRoom }
+  }
+
+  it('known expert shortcut, frame-exact: slow ghost, ledge, 15 frames sprint right, 1 left, 49 no key, the lane run — 2338 f, the throw skipped', () => {
+    // The ride's ledge closes the easy way; this one frame-exact line still gets under the island to the goal
+    // without the island's flag or the throw, from the fast route's own entry into room 6. It is named, not
+    // hidden: the level ships with it known.
+    expect(rideShortcut(15, 1, 49)).toEqual({ frames: 2338, goal: true, deaths: 0, echoRoom: 6 })
+  })
+
+  it('the known shortcut stays hard: of the sprint shifted -2, -1, +1, +2 frames and the brake 0 and 2 frames, only two still win', () => {
+    // A later change that widens the window turns this red.
+    const variants: [string, { frames: number; goal: boolean }][] = [
+      ['sprint -2', rideShortcut(13, 1, 49)],
+      ['sprint -1', rideShortcut(14, 1, 49)],
+      ['sprint +1', rideShortcut(16, 1, 49)],
+      ['sprint +2', rideShortcut(17, 1, 49)],
+      ['brake 0', rideShortcut(15, 0, 49)],
+      ['brake 2', rideShortcut(15, 2, 49)],
+    ]
+    const wins = variants.filter(([, run]) => run.goal).map(([name, run]) => [name, run.frames])
+    expect(wins).toEqual([['sprint -1', 2338], ['brake 2', 2339]])
   })
 })
 

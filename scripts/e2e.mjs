@@ -5,7 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
-//   E2E_PART  run one of the five parts only: 1, 2, 3, 4 or 5 (default: all of them)
+//   E2E_PART  run one of the four parts only: 1, 2, 3 or 4 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -37,7 +37,7 @@ const BEST_1_3 = timesKey('1-3')
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
 // picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
 // it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
-const PARTS = 5
+const PARTS = 4
 const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
 if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
@@ -268,10 +268,6 @@ const openFrozen = async (query) => {
 
 // The seam rule on a level that ships: taller than the screen, so screen row = world row - cameraY,
 // and drawn with the meadow kit. That kit rounds each outer corner of the ground by exactly three
-const openAudioPage = async (query = '') => {
-  await page.goto(`${URL}?audiolog=1${query}`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-}
 // pixels (`drawSolidCell` in src/render/art/meadow.ts); those are the only ones let through here, and
 // only where both sides of the corner are open. Every other pixel of a solid tile must be opaque.
 const flightSeams = async (query) => {
@@ -357,10 +353,47 @@ const runFlicker = async (query, row, fromCol, toCol) => {
   }, { row, fromCol, toCol })
 }
 
+// The tile view's scroll signs: the boxes, their ink and their clearance from the title, the hint
+// and every drawn tile. A sign that touches any of them (gap < 3 game pixels, or negative overlap)
+// fails the check below.
+const signReport = (target) =>
+  target.evaluate(() => {
+    const api = window.__echoSkyRun
+    const { up, down, title, hint } = api.scrollSigns()
+    const canvas = document.querySelector('#game')
+    const ctx = canvas.getContext('2d')
+    const hex = (x, y) => {
+      const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
+      return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
+    }
+    const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
+    const tiles = api.menuRows().rows.filter((row) => row.h > 0)
+    const signs = []
+    const boxes = [...up.map((box) => ['up', box]), ...(down === null ? [] : [['down', down]])]
+    for (const [name, box] of boxes) {
+      let minGap = Math.min(gap(box, title), gap(box, hint))
+      for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
+      signs.push({ name, x: box.x, y: box.y, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
+    }
+    return { up: up.length, down: down !== null, signs, echo: api.palette.echoFill }
+  })
+const signsClear = (report) =>
+  report.signs.length > 0 &&
+  (report.up === 0 || report.up === 2) &&
+  report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
+// Records every wheel event after the game's own listener has run, so defaultPrevented is the
+// real answer to "did the menu keep this wheel from the browser?".
+const watchWheel = (target) =>
+  target.evaluate(() => {
+    window.__wheelLog = []
+    window.addEventListener('wheel', (e) => {
+      window.__wheelLog.push({ deltaY: e.deltaY, deltaMode: e.deltaMode, prevented: e.defaultPrevented, ctrl: e.ctrlKey, meta: e.metaKey })
+    })
+  })
+
 try {
   // The parts are not indented, so that a branch which adds a check still merges cleanly.
   if (inPart(1)) {
-  // Part 1: the tile view and its menus (title, live preview, hero crops, level selection, mouse, six rows) and the 1-1 run with its results and share checks.
   const response = await page.goto(URL, { waitUntil: 'load' })
   check(response?.status() === 200, 'page returns 200', `status=${response?.status()}`)
 
@@ -957,653 +990,6 @@ try {
   )
   await mousePage.close()
 
-  // The tile view's scroll signs: the boxes, their ink and their clearance from the title, the hint
-  // and every drawn tile. A sign that touches any of them (gap < 3 game pixels, or negative overlap)
-  // fails the check below.
-  const signReport = (target) =>
-    target.evaluate(() => {
-      const api = window.__echoSkyRun
-      const { up, down, title, hint } = api.scrollSigns()
-      const canvas = document.querySelector('#game')
-      const ctx = canvas.getContext('2d')
-      const hex = (x, y) => {
-        const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
-        return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
-      }
-      const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
-      const tiles = api.menuRows().rows.filter((row) => row.h > 0)
-      const signs = []
-      const boxes = [...up.map((box) => ['up', box]), ...(down === null ? [] : [['down', down]])]
-      for (const [name, box] of boxes) {
-        let minGap = Math.min(gap(box, title), gap(box, hint))
-        for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
-        signs.push({ name, x: box.x, y: box.y, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
-      }
-      return { up: up.length, down: down !== null, signs, echo: api.palette.echoFill }
-    })
-  const signsClear = (report) =>
-    report.signs.length > 0 &&
-    (report.up === 0 || report.up === 2) &&
-    report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
-  // Records every wheel event after the game's own listener has run, so defaultPrevented is the
-  // real answer to "did the menu keep this wheel from the browser?".
-  const watchWheel = (target) =>
-    target.evaluate(() => {
-      window.__wheelLog = []
-      window.addEventListener('wheel', (e) => {
-        window.__wheelLog.push({ deltaY: e.deltaY, deltaMode: e.deltaMode, prevented: e.defaultPrevented, ctrl: e.ctrlKey, meta: e.metaKey })
-      })
-    })
-
-  // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
-  // row below the shipped catalogue, each tile starting a real level. The shipped
-  // list is checked above without the parameter.
-  const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await sixPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await sixPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  const sixAtTop = await sixPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    return {
-      items: api.menu().items,
-      scroll: api.tileScroll(),
-      tiles: api.tileBoxes().length,
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    }
-  })
-  check(
-    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
-      sixAtTop.items.includes('5-1') &&
-      sixAtTop.items.includes('B-2') &&
-      sixAtTop.scroll.rows === SIX_ROWS &&
-      sixAtTop.scroll.offset === 0 &&
-      sixAtTop.scroll.max > 0 &&
-      sixAtTop.scroll.selectedVisible &&
-      sixAtTop.lines.join() === '▼' &&
-      sixAtTop.tiles < sixAtTop.items.length,
-    'six rows: the tile view opens at the top with the selected level in view, a sign below, and only in-view tiles drawn',
-    JSON.stringify(sixAtTop),
-  )
-  const sixTopSigns = await signReport(sixPage)
-  check(
-    sixTopSigns.up === 0 && sixTopSigns.down === true && signsClear(sixTopSigns),
-    'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
-    JSON.stringify(sixTopSigns),
-  )
-  const sixFrame = await measureFrames(sixPage)
-  check(
-    holdsLimit(sixFrame.work, MENU_FRAME_LIMIT),
-    "six rows: a tile-view frame's own work still holds the 16.8 ms 60 Hz budget",
-    describeFrames(sixFrame),
-  )
-
-  // Keyboard to the last row and back: the list follows the selection and the last tile is fully
-  // on screen, then returning to the first row scrolls back to the top.
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
-  await sixPage.keyboard.press('ArrowRight')
-  await sixPage.waitForFunction(
-    ([last]) => {
-      const api = window.__echoSkyRun
-      return (
-        api.menu().index === last &&
-        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▲' &&
-        api.menuRows().rows[last]?.h === 26 &&
-        api.menuRows().rows[0]?.h === 0
-      )
-    },
-    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    { timeout: 5000 },
-  )
-  const sixAtEnd = await sixPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    const row = api.menuRows().rows[api.menu().index]
-    return {
-      scroll: api.tileScroll(),
-      item: api.menu().items[api.menu().index],
-      row,
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-      run: api.previewRun(),
-    }
-  })
-  const sixEndSigns = await signReport(sixPage)
-  check(
-    sixAtEnd.scroll.selectedRow === SIX_ROWS - 1 &&
-      sixAtEnd.scroll.offset === sixAtEnd.scroll.max &&
-      sixAtEnd.scroll.selectedVisible &&
-      sixAtEnd.row.h === 26 &&
-      sixAtEnd.lines.join() === '▲' &&
-      sixEndSigns.up === 2 &&
-      sixEndSigns.down === false &&
-      signsClear(sixEndSigns) &&
-      sixAtEnd.run.activeRuns === 1 &&
-      sixAtEnd.run.level === '1-1',
-    'keyboard: the last of six rows scrolls fully into view, with a clear sign above and its live preview playing',
-    JSON.stringify({ sixAtEnd, sixEndSigns }),
-  )
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
-  // World 5's row has one level so far, so the way up already ends in the first column.
-  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
-  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
-  await sixPage.waitForFunction(
-    ([last]) => {
-      const api = window.__echoSkyRun
-      return (
-        api.menu().index === 0 &&
-        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▼' &&
-        api.menuRows().rows[0]?.h === 26 &&
-        api.menuRows().rows[last]?.h === 0
-      )
-    },
-    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    { timeout: 5000 },
-  )
-  const sixBackAtTop = await sixPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-  }))
-  const sixBackSigns = await signReport(sixPage)
-  check(
-    sixBackAtTop.scroll.offset === 0 &&
-      sixBackAtTop.scroll.selectedVisible &&
-      sixBackAtTop.lines.join() === '▼' &&
-      signsClear(sixBackSigns),
-    'keyboard: moving back to the first of six rows scrolls back to the top',
-    JSON.stringify({ sixBackAtTop, sixBackSigns }),
-  )
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
-  await sixPage.keyboard.press('ArrowRight')
-  await sixPage.keyboard.press('Space')
-  await sixPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  check(
-    (await sixPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
-    'keyboard: Space starts the level from the last of six rows',
-  )
-  await sixPage.close()
-
-  // The wheel scrolls the list to the end; a click on the last row starts its level, hovering
-  // selects the tile under the mouse while scrolled, and a tile scrolled out of view is never hit.
-  // The selected row scrolled out of view stops playing its live preview, and the frozen last frame
-  // keeps Pip in the same band. Wheel events are judged by defaultPrevented, not by scrollY.
-  const wheelPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await wheelPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await wheelPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await wheelPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await watchWheel(wheelPage)
-  await wheelPage.mouse.move(480, 270)
-  // One ordinary notch: the delta is converted to picture pixels (100 * 224 / 540 ≈ 41.48), the
-  // fraction is kept for trackpads, and what is drawn is rounded so the signs and rims stay crisp.
-  await wheelPage.mouse.wheel(0, 100)
-  await wheelPage.waitForTimeout(150)
-  const wheelMiddle = await wheelPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  const wheelMiddleSigns = await signReport(wheelPage)
-  check(
-    wheelMiddle.scroll.offset > 41 &&
-      wheelMiddle.scroll.offset < 42 &&
-      wheelMiddle.lines.join() === '▲,▼' &&
-      wheelMiddle.prevented === true &&
-      wheelMiddleSigns.up === 2 &&
-      wheelMiddleSigns.down === true &&
-      signsClear(wheelMiddleSigns),
-    'one wheel notch moves by picture pixels, keeps its fraction, and draws crisp echo-blue signs at a middle position',
-    JSON.stringify({ wheelMiddle, wheelMiddleSigns }),
-  )
-  await wheelPage.mouse.wheel(0, 2000)
-  await wheelPage.waitForTimeout(150)
-  const wheelAtEnd = await wheelPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    return {
-      scroll: api.tileScroll(),
-      index: api.menu().index,
-      run: api.previewRun(),
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-      prevented: window.__wheelLog.at(-1)?.prevented,
-    }
-  })
-  const wheelSigns = await signReport(wheelPage)
-  check(
-    wheelAtEnd.scroll.offset === wheelAtEnd.scroll.max &&
-      wheelAtEnd.index === 0 &&
-      !wheelAtEnd.scroll.selectedVisible &&
-      wheelAtEnd.run.activeRuns === 0 &&
-      wheelAtEnd.lines.join() === '▲' &&
-      wheelAtEnd.prevented === true &&
-      wheelSigns.up === 2 &&
-      wheelSigns.down === false &&
-      signsClear(wheelSigns),
-    'the wheel scrolls six rows to the end without moving the selection, keeps the page from scrolling, and the off-screen tile stops playing',
-    JSON.stringify({ wheelAtEnd, wheelSigns }),
-  )
-  const wheelRowPoint = async (index) =>
-    wheelPage.evaluate((i) => {
-      const api = window.__echoSkyRun
-      const canvas = document.querySelector('#game')
-      const row = api.menuRows().rows[i]
-      const sx = innerWidth / canvas.width
-      const sy = innerHeight / canvas.height
-      return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy, row }
-    }, index)
-  const lastRow = await wheelRowPoint(SHIPPED_TILES.length + TEST_TILE_COUNT - 1)
-  await wheelPage.mouse.move(lastRow.x, lastRow.y)
-  await wheelPage.waitForTimeout(150)
-  const wheelHover = await wheelPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
-  }))
-  check(
-    wheelHover.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 &&
-      wheelHover.item === 'B-2' &&
-      wheelHover.scroll.selectedVisible &&
-      wheelHover.row.h === 26,
-    'hovering the last tile while scrolled selects the tile drawn there and keeps it in view',
-    JSON.stringify(wheelHover),
-  )
-  const hiddenRow = await wheelRowPoint(0)
-  await wheelPage.mouse.move(hiddenRow.x, hiddenRow.row.y + 1)
-  await wheelPage.waitForTimeout(150)
-  const hoverHidden = await wheelPage.evaluate(() => window.__echoSkyRun.menu().index)
-  check(
-    hoverHidden === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && hiddenRow.row.h === 0,
-    'a tile scrolled out of view has no hit area and never takes the selection',
-    JSON.stringify({ hoverHidden, hiddenRow }),
-  )
-  await wheelPage.mouse.move(lastRow.x, lastRow.y)
-  await wheelPage.mouse.click(lastRow.x, lastRow.y)
-  await wheelPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  const wheelClick = await wheelPage.evaluate(() => ({
-    level: window.__echoSkyRun.debug().fields.level,
-    offset: window.__echoSkyRun.tileScroll().offset,
-  }))
-  await wheelPage.mouse.wheel(0, 500)
-  await wheelPage.waitForTimeout(100)
-  const wheelOutside = await wheelPage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  check(
-    wheelClick.level === FIRST_TILE && wheelOutside.prevented === false,
-    'clicking the last tile while scrolled starts its level, and the wheel outside the menu is left to the browser',
-    JSON.stringify({ wheelClick, wheelOutside }),
-  )
-  check(
-    wheelOutside.screen === 'level' && wheelOutside.offset === wheelClick.offset,
-    'the wheel does nothing outside the tile view',
-    JSON.stringify(wheelOutside),
-  )
-  await wheelPage.close()
-
-  // Space while the selected tile is out of view brings it back into view and starts nothing; the
-  // next Space starts it.
-  const spacePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await spacePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await spacePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await spacePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await spacePage.mouse.move(480, 270)
-  await spacePage.mouse.wheel(0, 2000)
-  await spacePage.waitForTimeout(150)
-  const spaceBefore = await spacePage.evaluate(() => window.__echoSkyRun.tileScroll())
-  await spacePage.keyboard.press('Space')
-  await spacePage.waitForFunction(() => window.__echoSkyRun.tileScroll().offset === 0, null, { timeout: 5000 })
-  const spaceAfter = await spacePage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await spacePage.keyboard.press('Space')
-  await spacePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  const spaceStarted = await spacePage.evaluate(() => window.__echoSkyRun.debug().fields.level)
-  check(
-    !spaceBefore.selectedVisible &&
-      spaceAfter.screen === 'tiles' &&
-      spaceAfter.index === 0 &&
-      spaceAfter.scroll.selectedVisible &&
-      spaceAfter.scroll.offset === 0 &&
-      spaceStarted === FIRST_TILE,
-    'Space with the selected tile out of view brings it back and starts nothing; the next Space starts it',
-    JSON.stringify({ spaceBefore, spaceAfter, spaceStarted }),
-  )
-  await spacePage.close()
-
-  // The same for a selected tile that is still locked: Space brings it back into view and starts nothing.
-  const lockedTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await lockedTilePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await lockedTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await lockedTilePage.keyboard.press('ArrowRight')
-  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menu().index === 1, null, { timeout: 5000 })
-  await lockedTilePage.mouse.move(480, 500)
-  await lockedTilePage.mouse.wheel(0, 2000)
-  await lockedTilePage.waitForFunction(() => !window.__echoSkyRun.tileScroll().selectedVisible, null, { timeout: 5000 })
-  await lockedTilePage.keyboard.press('Space')
-  await lockedTilePage.waitForTimeout(300)
-  await lockedTilePage.keyboard.press('Space')
-  await lockedTilePage.waitForTimeout(300)
-  const lockedTileAfter = await lockedTilePage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  check(
-    lockedTileAfter.screen === 'tiles' && lockedTileAfter.index === 1 && lockedTileAfter.scroll.selectedVisible,
-    'Space with a locked tile out of view brings it back and never starts it',
-    JSON.stringify(lockedTileAfter),
-  )
-  await lockedTilePage.close()
-
-  // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
-  // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
-  const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await halfPage.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]],
-  )
-  await halfPage.goto(URL, { waitUntil: 'load' })
-  await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await halfPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await halfPage.mouse.move(480, 270)
-  await halfPage.mouse.wheel(0, 80)
-  await halfPage.waitForTimeout(150)
-  const halfState = await halfPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    const canvas = document.querySelector('#game')
-    const sx = innerWidth / canvas.width
-    const sy = innerHeight / canvas.height
-    const row = api.menuRows().rows[1]
-    const other = api.menuRows().rows[0]
-    return {
-      scroll: api.tileScroll(),
-      index: api.menu().index,
-      row,
-      point: { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy },
-      hiddenOfOther: { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy },
-    }
-  })
-  await halfPage.mouse.click(halfState.hiddenOfOther.x, halfState.hiddenOfOther.y)
-  await halfPage.waitForTimeout(120)
-  const halfHiddenClick = await halfPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), index: window.__echoSkyRun.menu().index }))
-  await halfPage.mouse.move(halfState.point.x, halfState.point.y)
-  await halfPage.waitForTimeout(120)
-  const halfHover = await halfPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    offset: window.__echoSkyRun.tileScroll().offset,
-  }))
-  await halfPage.mouse.click(halfState.point.x, halfState.point.y)
-  await halfPage.waitForFunction(
-    ([expected]) => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === expected,
-    [SHIPPED_TILES[1]],
-    { timeout: 5000 },
-  )
-  const halfStarted = await halfPage.evaluate(() => window.__echoSkyRun.debug().fields.level)
-  check(
-    halfState.row.h > 0 &&
-      halfState.row.h < 26 &&
-      halfHiddenClick.screen === 'tiles' &&
-      halfHiddenClick.index === 2 &&
-      halfHover.index === 1 &&
-      Math.abs(halfHover.offset - halfState.scroll.offset) < 0.01 &&
-      halfStarted === SHIPPED_TILES[1],
-    'a half-visible tile keeps the list still under the mouse and starts the tile under it; its hidden part is not clickable',
-    JSON.stringify({ halfState, halfHiddenClick, halfHover, halfStarted }),
-  )
-  await halfPage.close()
-
-  // Four rows now show three at once and scroll to the fourth; the wheel moves them without
-  // scrolling the page, and a sign marks the row below.
-  const fourPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await fourPage.goto(URL, { waitUntil: 'load' })
-  await fourPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await fourPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await watchWheel(fourPage)
-  const fourAtTop = await fourPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    tiles: window.__echoSkyRun.tileBoxes().length,
-    items: window.__echoSkyRun.menu().items.length,
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-  }))
-  // The wheel behind the open controls card does nothing.
-  await fourPage.keyboard.press('KeyH')
-  await fourPage.waitForFunction(() => window.__echoSkyRun.controls().visible, null, { timeout: 5000 })
-  await fourPage.mouse.move(480, 270)
-  await fourPage.mouse.wheel(0, 500)
-  await fourPage.waitForTimeout(120)
-  const behindCard = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  await fourPage.evaluate(() => window.__echoSkyRun.hideControls())
-  check(
-    behindCard.offset === 0 && behindCard.prevented === false,
-    'the wheel does nothing behind the open controls card',
-    JSON.stringify(behindCard),
-  )
-  // One notch: the last row is already fully in view though the offset is below the pitch limit, so
-  // the lower sign goes off.
-  await fourPage.mouse.move(480, 270)
-  await fourPage.mouse.wheel(0, FOUR_NOTCH_DELTA)
-  await fourPage.waitForTimeout(150)
-  const fourNotch = await fourPage.evaluate((last) => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    lastRow: window.__echoSkyRun.menuRows().rows[last],
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }), SHIPPED_TILES.length - 1)
-  const fourNotchSigns = await signReport(fourPage)
-  check(
-    fourNotch.scroll.offset > FOUR_NOTCH_TARGET - 1 &&
-      fourNotch.scroll.offset < FOUR_NOTCH_TARGET + 1 &&
-      fourNotch.scroll.offset < fourNotch.scroll.max &&
-      fourNotch.lines.join() === '▲' &&
-      fourNotch.lastRow.h === 26 &&
-      fourNotch.prevented === true &&
-      fourNotchSigns.up === 2 &&
-      fourNotchSigns.down === false &&
-      signsClear(fourNotchSigns),
-    'one wheel notch puts the last row fully in view and takes the lower sign off, with crisp echo-blue signs',
-    JSON.stringify({ fourNotch, fourNotchSigns }),
-  )
-  await fourPage.mouse.wheel(0, 500)
-  await fourPage.waitForTimeout(150)
-  const fourWheel = await fourPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  const fourTopSigns = await signReport(fourPage)
-  // Ctrl+wheel and Meta+wheel stay with the browser.
-  await fourPage.evaluate(() => {
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, ctrlKey: true, cancelable: true }))
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, metaKey: true, cancelable: true }))
-  })
-  await fourPage.waitForTimeout(100)
-  const fourCtrl = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    log: window.__wheelLog.slice(-2),
-  }))
-  await fourPage.mouse.wheel(0, -500)
-  await fourPage.waitForTimeout(150)
-  const fourTopSignsAfter = await signReport(fourPage)
-  const fourEnd = await fourPage.evaluate(() => ({
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  // A wheel that reports lines instead of pixels still moves the list by that many line steps.
-  await fourPage.evaluate(() => {
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, cancelable: true }))
-  })
-  await fourPage.waitForTimeout(120)
-  const fourLines = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  check(
-    fourAtTop.scroll.rows === SHIPPED_ROWS &&
-      fourAtTop.scroll.offset === 0 &&
-      fourAtTop.scroll.max === FOUR_MAX &&
-      fourAtTop.tiles < fourAtTop.items &&
-      fourAtTop.lines.join() === '▼' &&
-      fourWheel.scroll.offset === FOUR_MAX &&
-      fourWheel.prevented === true &&
-      fourWheel.lines.join() === '▲' &&
-      signsClear(fourTopSigns) &&
-      fourTopSigns.up === 2 &&
-      fourTopSigns.down === false &&
-      fourCtrl.offset === FOUR_MAX &&
-      fourCtrl.log.every((e) => e.prevented === false) &&
-      fourEnd.prevented === true &&
-      fourEnd.lines.join() === '▼' &&
-      fourLines.offset > 10 &&
-      fourLines.prevented === true &&
-      signsClear(fourTopSignsAfter) &&
-      fourTopSignsAfter.up === 0 &&
-      fourTopSignsAfter.down === true,
-    'four rows: the wheel scrolls to both ends, keeps Ctrl and Meta with the browser, reads line wheels, and clear signs mark both ends',
-    JSON.stringify({ fourAtTop, fourWheel, fourCtrl, fourEnd, fourLines, fourTopSigns, fourTopSignsAfter }),
-  )
-  await fourPage.close()
-
-  // Coming back from a level scrolls its tile into view, even the last row's 4-1.
-  const returnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await returnPage.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [FIRST_TILE, LAST_TILE],
-  )
-  await returnPage.goto(URL, { waitUntil: 'load' })
-  await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await returnPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  const startPoint = await returnPage.evaluate((last) => {
-    const api = window.__echoSkyRun
-    const canvas = document.querySelector('#game')
-    const row = api.menuRows().rows[last]
-    const sx = innerWidth / canvas.width
-    const sy = innerHeight / canvas.height
-    return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy }
-  }, SHIPPED_TILES.length - 1)
-  await returnPage.mouse.move(startPoint.x, startPoint.y)
-  await returnPage.mouse.click(startPoint.x, startPoint.y)
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  await returnPage.keyboard.press('KeyP')
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
-  for (let i = 0; i < 3; i++) await returnPage.keyboard.press('ArrowDown')
-  await returnPage.keyboard.press('Space')
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
-  await returnPage.waitForFunction(
-    ([lastTile, lastIndex, max]) => {
-      const api = window.__echoSkyRun
-      return api.menu().items[api.menu().index] === lastTile && api.menuRows().rows[lastIndex]?.h === 26 && api.tileScroll().offset === max
-    },
-    [LAST_TILE, SHIPPED_TILES.length - 1, FOUR_MAX],
-    { timeout: 5000 },
-  )
-  const returned = await returnPage.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  check(
-    returned.item === LAST_TILE && returned.scroll.selectedRow === SHIPPED_ROWS - 1 && returned.scroll.selectedVisible && returned.scroll.offset === FOUR_MAX,
-    'returning from the last tile scrolls its last-row tile into view',
-    JSON.stringify(returned),
-  )
-  await returnPage.close()
-
-  // Where the list opens: a fresh save on 1-1; a save with several levels open on the newest one,
-  // scrolled into view with its preview running; an old save without the list on the first tile.
-  const freshWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await freshWhere.goto(URL, { waitUntil: 'load' })
-  await freshWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const freshAt = await freshWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await freshWhere.close()
-  const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await newestWhere.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE],
-  )
-  await newestWhere.goto(URL, { waitUntil: 'load' })
-  await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await newestWhere.waitForFunction(([last]) => window.__echoSkyRun.previewRun().level === last && window.__echoSkyRun.previewRun().frames > 0, [LAST_TILE], { timeout: 10000 })
-  const newestAt = await newestWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-    run: window.__echoSkyRun.previewRun(),
-  }))
-  await newestWhere.close()
-  const oldWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await oldWhere.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ bestSeconds: null })))
-  await oldWhere.goto(URL, { waitUntil: 'load' })
-  await oldWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const oldAt = await oldWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await oldWhere.close()
-  check(
-    freshAt.item === FIRST_TILE && oldAt.item === FIRST_TILE && oldAt.scroll.offset === 0,
-    'the list opens on 1-1 for a fresh save and on the first tile for an old save without a list',
-    JSON.stringify({ freshAt, oldAt }),
-  )
-  check(
-    newestAt.item === LAST_TILE &&
-      newestAt.scroll.selectedRow === SHIPPED_ROWS - 1 &&
-      newestAt.scroll.selectedVisible &&
-      newestAt.scroll.offset === FOUR_MAX &&
-      newestAt.run.activeRuns === 1 &&
-      newestAt.run.frames > 0,
-    'the list opens on the newest open level, its row in view with its live preview running',
-    JSON.stringify(newestAt),
-  )
-
-  // Gamepad: the D-pad reaches the last row, the list follows it, and A starts the level.
-  const padPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await padPage.addInitScript(() => {
-    window.__pads = []
-    window.__makePad = (pressed = []) => ({
-      id: 'Xbox Wireless Controller',
-      connected: true,
-      mapping: 'standard',
-      axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
-    })
-    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
-  })
-  await padPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await padPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await padPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
-  const padPress = async (button) => {
-    await padPage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
-    await padPage.waitForTimeout(80)
-    await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
-    await padPage.waitForTimeout(80)
-  }
-  for (let i = 0; i < SIX_ROWS - 1; i++) await padPress(13) // D-pad down
-  await padPress(15) // D-pad right
-  const padEnd = await padPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
-  }))
-  check(
-    padEnd.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && padEnd.scroll.selectedRow === SIX_ROWS - 1 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
-    'gamepad: the D-pad reaches the last of six rows and scrolls it fully into view',
-    JSON.stringify(padEnd),
-  )
-  await padPress(0) // A
-  await padPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  check(
-    (await padPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
-    'gamepad: A starts the level from the last of six rows',
-  )
-  await padPage.close()
-
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
   // player's journey, so it is measured and subtracted — otherwise this budget tracks the
@@ -2156,16 +1542,11 @@ try {
     JSON.stringify(atTitle),
   )
 
-  }
-
-  if (inPart(2)) {
-  // Part 2: the results medal, CONTINUE, the unlock, the canvas, debug overlay, pause menu, controller, fullscreen, death respawns, feel budgets, debug spawn and style C; then the level selection over every preview and level 5-1's own route.
   // ---- the results screen: the medal and the per-section time lost -------------------------
   // Two clears, one on each side of a threshold, driven through the same seam the level run above
   // used. A fresh save isolates the deltas: the first clear writes the section bests and the second
   // compares against them. The medal line must match the thresholds the game itself exposes, so the
   // check cannot pass on a hardcoded table that has drifted from the module.
-  await page.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
   await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
   await page.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -3655,136 +3036,9 @@ try {
     JSON.stringify(squash),
   )
 
-  // ---- the level selection over every preview --------------------------------------------------
-  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
-  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
-  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
-  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
-  const previewClear = async (query, width, height) => {
-    const clearPage = await browser.newPage({ viewport: { width, height } })
-    await clearPage.addInitScript(() => {
-      window.__now = 1000
-      window.__q = []
-      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
-      window.cancelAnimationFrame = () => {}
-      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
-      window.__drive = (n) => {
-        for (let i = 0; i < n; i++) {
-          window.__now += 1000 / 60
-          const q = window.__q
-          window.__q = []
-          for (const cb of q) cb(window.__now)
-        }
-      }
-    })
-    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
-    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
-    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
-    const results = []
-    const checkedLevels = new Set()
-    for (let i = 0; i < count; i++) {
-      if (i > 0) await clearPage.keyboard.press('ArrowRight')
-      await clearPage.evaluate(() => window.__drive(2))
-      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
-      if (level !== null && checkedLevels.has(level)) continue
-      if (level !== null) checkedLevels.add(level)
-      results.push(
-        await clearPage.evaluate((n) => {
-          const api = window.__echoSkyRun
-          const item = api.menu().items[api.menu().index]
-          let overlaps = 0
-          let missing = 0
-          let out = 0
-          let played = 0
-          let minGap = Infinity
-          let hidden = 0
-          let stopped = 0
-          let frozen = 0
-          let jump = 0
-          let before = null
-          for (let f = 0; f < n; f++) {
-            if (f === 300) {
-              before = api.previewPipBox()
-              const sc = api.tileScroll()
-              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
-              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
-              const deltaY = ((target - sc.offset) * innerHeight) / 224
-              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
-            }
-            window.__drive(1)
-            const box = api.overlayBox()
-            const pip = api.previewPipBox()
-            const run = api.previewRun()
-            if (run.frames > 0) played++
-            if (!box || !pip) {
-              missing++
-              continue
-            }
-            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
-            if (pip.y < 0 || pip.y + pip.h > 224) out++
-            minGap = Math.min(minGap, pip.y - (box.y + box.h))
-            if (f === 300 && !api.tileScroll().selectedVisible) {
-              hidden++
-              if (run.activeRuns === 0) stopped++
-              if (before && pip) {
-                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
-                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
-              }
-            }
-          }
-          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
-        }, 305),
-      )
-    }
-    await clearPage.close()
-    return results
-  }
-  const clearAll = async (query, width, height, hiddenExpected) => {
-    const rows = await previewClear(query, width, height)
-    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
-    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
-    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
-    check(
-      rows.length === SHIPPED_TILES.length &&
-        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
-        hidden === hiddenExpected &&
-        stopped === hiddenExpected &&
-        frozen === hiddenExpected,
-      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
-      JSON.stringify({ hidden, stopped, frozen, rows }),
-    )
-  }
-  await clearAll('', 960, 540, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
-  await clearAll('', 1024, 768, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
-  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
-  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
-  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const borrowed = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.reset()
-    const inputs = game.routeInputs()
-    for (let i = 0; i < inputs.length; i++) {
-      const next = game.step(inputs[i])
-      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
-    }
-    return { won: false, timedOut: true, steps: inputs.length }
-  })
-  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
-  await page.waitForTimeout(200)
-  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
-  check(
-    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
-    '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
-    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
-  )
   }
 
-  if (inPart(3)) {
-  // Part 3: the sound checks, the overworld map and the per-level routes (4-1..4-4, 1-2, 2-1..3-4).
+  if (inPart(2)) {
   // ---- sound (spec § 9 Sound, goal SC3) ------------------------------------------------------
   // Every page below loads with ?audiolog=1. The traces are pooled across pages: the union must hold
   // all 17 events 1-1 can raise, each started on the effects bus (played: true) with its own recipe.
@@ -3801,6 +3055,10 @@ try {
   const keepTrace = async () => {
     const a = await audioState()
     if (a.log) trace.push(...a.log)
+  }
+  const openAudioPage = async (query = '') => {
+    await page.goto(`${URL}?audiolog=1${query}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   }
   /** Poll a bus level in the page for up to `ms`; returns the max, or the min when `want` is 'min'. */
   const busLevel = (bus, ms, want = 'max') =>
@@ -4726,10 +3984,6 @@ try {
   })
   check(run34.won && run34.echoesPlaced === 3, 'level 3-4 is cleared on three Echoes', JSON.stringify(run34))
 
-  }
-
-  if (inPart(4)) {
-  // Part 4: the Echo refusal cue and the real C-key checks, the windmill ride, 1-3, 1-S, 1-4's pictures, the 1-4 CONTINUE, 1-B, the Baron, the Stormwright, 3-B, the windmill gym, the music tracks and level 5-2's own route.
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
   // (the Echo box sits inside the floor tile), so the cue must read as a refusal and name the fix.
@@ -5114,6 +4368,9 @@ try {
     JSON.stringify(squareRun),
   )
 
+  }
+
+  if (inPart(3)) {
   // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
   // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
   // bridges. The driver holds the sprint and offers the sprint placements in order, exactly as
@@ -5372,6 +4629,522 @@ try {
     JSON.stringify(oxAdvance.after),
   )
 
+  // ---- beating the ox plays his ending, then the results with WORLD 4 COMPLETE ------------------
+  // The fight is won through the real step with the scripted player; his ending plays, a key skips
+  // it, and the finish lands on the results panel with the world-clear block and 4-B's time saved.
+  const savedBeforeOx = await page.evaluate(() => {
+    const old = localStorage.getItem('echo-sky-run.v1')
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '4-B'], baronDefeated: false }))
+    return old
+  })
+  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const oxWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    return { won: game.winBoss() }
+  })
+  check(oxWin.won === true, 'the ox fight can be won', JSON.stringify(oxWin))
+  const oxEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.boss()?.endingFrame ?? -1 }))
+  check(oxEnding.screen === 'level' && oxEnding.ending >= 0, 'beating the ox plays his ending before the results', JSON.stringify(oxEnding))
+  await page.keyboard.press('Space')
+  const oxResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .then(() => true, () => false)
+  const oxScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    oxResults && oxScreen.screen === 'results' && oxScreen.lines.includes('WORLD 4 COMPLETE') && !oxScreen.lines.includes('THE END'),
+    'beating the ox shows the results with WORLD 4 COMPLETE, not World 1’s ending',
+    JSON.stringify({ screen: oxScreen.screen, menu: oxScreen.menu, lines: oxScreen.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE') || line.includes('END')) }),
+  )
+  check(
+    JSON.stringify(oxScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the ox results screen keeps its three exits',
+    JSON.stringify(oxScreen.menu),
+  )
+  const oxSave = await page.evaluate((old) => {
+    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    if (old === null) localStorage.removeItem('echo-sky-run.v1')
+    else localStorage.setItem('echo-sky-run.v1', old)
+    return now
+  }, savedBeforeOx)
+  check(
+    oxSave?.bestTimes?.[timesKey('4-B')] > 20,
+    'the save holds 4-B’s time',
+    JSON.stringify(oxSave?.bestTimes),
+  )
+
+  // ---- the ending: the sixth hit plays the ending and returns to the map -------------------------
+  // The fight is played to its last hit through the real step with the scripted player, then the
+  // finish transition is read off the real screen. The winning hit starts his fall; a key skips the
+  // fall, and the ending must be its own screen with the MAP exit, not the results panel.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ending = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    return { won: game.winBoss() }
+  })
+  check(ending.won === true, 'the sixth hit wins the fight', JSON.stringify(ending.won))
+  await page.keyboard.press('Space')
+  const endingShown = await seen(() => window.__echoSkyRun.screen() === 'ending')
+  const endingScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    endingShown && endingScreen.screen === 'ending',
+    'the sixth hit shows the ending, not the level results panel',
+    JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
+  )
+  check(
+    endingScreen.lines.includes('THE END') && JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['MAP']),
+    'the ending draws its own heading and exits only to the map',
+    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
+  )
+  // The only exit returns to the map (the tile view), never RETRY.
+  await page.keyboard.press('Space')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
+  check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
+
+  // ---- the Ferrier's room (2-B) boots with a live fight -----------------------------------------
+  // Read through the same `boss()` accessor as the Baron's arena: the fight the level declares is the
+  // one the sim carries, and it advances with the fixed step from round 1.
+  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ferryBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(
+    ferryBoot !== null && (ferryBoot.sprites ?? []).some((sprite) => sprite.name === 'ferry-hull'),
+    '2-B boots a live Ferrier boss',
+    JSON.stringify(ferryBoot),
+  )
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  const ferryAdvance = await page.evaluate(async () => {
+    const before = window.__echoSkyRun.boss()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const after = window.__echoSkyRun.boss()
+    return { before, after }
+  })
+  check(
+    ferryAdvance.after.frames > ferryAdvance.before.frames,
+    'the Ferrier advances with the fixed step',
+    JSON.stringify(ferryAdvance),
+  )
+  check(
+    ferryAdvance.after.phase === 0,
+    'the Ferrier fight starts in round 1',
+    JSON.stringify(ferryAdvance.after),
+  )
+
+  // ---- beating the Ferrier ends on the results screen, never World 1's ending -------------------
+  // The fight is won through the real step with the scripted player; the ferry's own ending plays,
+  // a key skips it, and the finish transition lands on the results panel with its three exits.
+  // The save has not beaten the Baron, and beating the Ferrier must not write that he is.
+  const savedBeforeFerry = await page.evaluate(() => {
+    const old = localStorage.getItem('echo-sky-run.v1')
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], baronDefeated: false }))
+    return old
+  })
+  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ferryWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    return { won: game.winBoss() }
+  })
+  check(ferryWin.won === true, 'the Ferrier fight can be won', JSON.stringify(ferryWin))
+  await page.keyboard.press('Space')
+  const ferryResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .then(() => true, () => false)
+  const ferryScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    ferryResults && ferryScreen.screen === 'results' && !ferryScreen.lines.includes('THE END'),
+    "beating the Ferrier shows the results screen, not World 1's ending",
+    JSON.stringify({ screen: ferryScreen.screen, menu: ferryScreen.menu, lines: ferryScreen.lines }),
+  )
+  const ferrySave = await page.evaluate((old) => {
+    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    if (old === null) localStorage.removeItem('echo-sky-run.v1')
+    else localStorage.setItem('echo-sky-run.v1', old)
+    return now
+  }, savedBeforeFerry)
+  check(
+    ferrySave?.baronDefeated === false && ferrySave.unlockedLevels.includes('3-1') && Object.keys(ferrySave.bestTimes ?? {}).some((key) => key.startsWith('2-B')),
+    'beating the Ferrier saves his time, opens 3-1 and does not count as beating the Baron',
+    JSON.stringify(ferrySave),
+  )
+  check(
+    JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the Ferrier results screen keeps its three exits',
+    JSON.stringify(ferryScreen.menu),
+  )
+
+  // ---- the Baron opens World 2 --------------------------------------------------------------------
+  // One save up to him: 2-1 is shut before the fight and open after it (the sixth hit), also after a
+  // reload. Then an older save in which the Baron is already beaten but 2-1 was never unlocked.
+  const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
+  const openLevels = async (save) => {
+    if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await page.goto(URL, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__echoSkyRun?.menu() != null, null, { timeout: 15000 })
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    return menu.items.filter((_, i) => !menu.locked[i])
+  }
+  const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const beforeBaron = await openLevels(TO_BARON)
+  check(!beforeBaron.includes('2-1') && !beforeBaron.includes('3-1') && !beforeBaron.includes('4-1') && beforeBaron.includes('1-B'), 'Worlds 2, 3 and 4 are shut before the Baron falls', JSON.stringify(beforeBaron))
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(async () => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+    window.__echoSkyRun.winBoss()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  })
+  const afterBaron = await openLevels(null)
+  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && !afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and not Worlds 3 or 4, and a reload keeps it', JSON.stringify(afterBaron))
+  const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
+  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && !oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 open and not Worlds 3 or 4', JSON.stringify(oldWinner))
+  const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
+  check(skipper.includes('2-1') && !skipper.includes('3-1') && !skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 open and not Worlds 3 or 4', JSON.stringify(skipper))
+  // World 4 opens through the Prism Keeper now, not the Baron. A save that already has 4-1 keeps it.
+  const keeperWinner = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], bestTimes: { '3-B': 40 }, baronDefeated: true })
+  check(keeperWinner.includes('4-1') && keeperWinner.includes('3-B'), 'a save that beat the Prism Keeper finds 4-1 open', JSON.stringify(keeperWinner))
+  const keeperSkipper = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], skipped: ['3-B'], baronDefeated: true })
+  check(keeperSkipper.includes('4-1'), 'a save that skipped the Prism Keeper finds 4-1 open', JSON.stringify(keeperSkipper))
+  const before34 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4'], bestTimes: { '3-4': 80 }, baronDefeated: true })
+  check(before34.includes('3-B') && !before34.includes('4-1'), 'a save that finished 3-4 before 3-B existed finds 3-B open and not 4-1', JSON.stringify(before34))
+  const had41 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '4-1'], baronDefeated: true })
+  check(had41.includes('4-1'), 'a save that already has 4-1 keeps it', JSON.stringify(had41))
+  // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
+  const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
+  check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))
+  // 2-2 finished before 2-3 existed: 2-3 is open on load, and only 2-3.
+  const before23 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '2-2'], bestTimes: { '2-2': 70 }, baronDefeated: true })
+  check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
+  const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
+  check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
+  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
+  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
+  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
+  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
+  // then does the results screen come. The run's real save write must hold a best time for 3-B and
+  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
+  // so the checks below can only pass if the win itself wrote them.
+  const TO_KEEPER = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
+    baronDefeated: true,
+  }
+  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
+  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const keeperWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    const entranceBefore = game.boss()?.entrance === true
+    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    game.skipEntrance()
+    const won = game.winKeeper()
+    return {
+      won,
+      entranceBefore,
+      level: game.boss()?.endingKind,
+      seed41: seed?.unlockedLevels?.includes('4-1') === true,
+      seedBest: seed?.bestTimes?.['3-B'] ?? null,
+    }
+  })
+  check(
+    keeperWin.won === true && keeperWin.entranceBefore === true,
+    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
+    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
+  )
+  const keeperResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
+    .then(() => true, () => false)
+  const keeperScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    keeperResults && keeperScreen.screen === 'results',
+    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
+    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
+  )
+  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
+      keeperSave.unlockedLevels?.includes('4-1') === true &&
+      keeperWin.seed41 === false &&
+      keeperWin.seedBest === null,
+    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
+    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
+  )
+  const afterKeeperReload = await openLevels(null)
+  check(
+    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
+    'level 3-B: 4-1 is still open after a reload',
+    JSON.stringify({ open: afterKeeperReload }),
+  )
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
+  // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
+  // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
+  // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a
+  // Chaser-Bot moves horizontally only and never climbs, so Pip on the deck can be chased by a bot
+  // that can never touch him. Three behaviours, driven through the same seam the vitest runs use:
+  //   1. the pull   — an Echo placed mid-air becomes the bot's target and it parks under the Echo;
+  //   2. the return — when the Echo expires the bot turns back and follows Pip again;
+  //   3. the retry  — a missed placement costs nothing: Pip lands on the deck and can place again.
+  // The spawn URL puts Pip on the deck (row 8 top 128, Small Pip is 16 tall).
+  const rehearsalUrl = `${URL}?level=test-old-1-4&x=96&y=112&audiolog=1`
+  await page.goto(rehearsalUrl, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+
+  const rehearsal = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    // The lead-in bot is the only enemy left of col 25 — the Gear-Goombas sit at cols 76 and 110.
+    const leadBotX = () => {
+      const xs = game.enemyXs().filter((x) => x < 400)
+      return xs.length === 1 ? xs[0] : null
+    }
+    let jumpFrame = -1
+    let placedAt = -1
+    let echoX = null
+    let maxPipY = 0
+    let atPlacement = null
+    let duringEcho = null
+    let afterExpiry = null
+    for (let f = 0; f < 460; f++) {
+      const s = game.state()
+      maxPipY = Math.max(maxPipY, s.y)
+      const walkRight = jumpFrame < 0 && s.x < 9.5 * 16
+      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
+      const jumpPressed = jumpFrame < 0 && s.grounded && s.x >= 9.5 * 16 - 1
+      if (jumpPressed) jumpFrame = f
+      // Place on the way down, low enough that the floor bot is within its 96 px lock range.
+      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
+      const press = placedAt < 0 && falling
+      // Walk back left while the Echo lives, so "the bot stopped following Pip" is measurable.
+      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
+      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
+      if (press) {
+        placedAt = f
+        const echo = game.elements().find((e) => e.name === 'echo-platform')
+        echoX = echo ? echo.x : null
+        atPlacement = { pipX: game.state().x, botX: leadBotX() }
+      }
+      if (placedAt >= 0 && f === placedAt + 120) {
+        duringEcho = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
+      }
+      if (placedAt >= 0 && f === placedAt + 300) {
+        afterExpiry = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
+      }
+    }
+    return { placedAt, echoX, maxPipY, atPlacement, duringEcho, afterExpiry, deaths: game.state().deaths }
+  })
+
+  check(
+    rehearsal.placedAt >= 0 && rehearsal.echoX !== null && rehearsal.atPlacement !== null,
+    'the old 1-4: an Echo placed from the rehearsal deck appears in mid-air',
+    JSON.stringify({ placedAt: rehearsal.placedAt, echoX: rehearsal.echoX }),
+  )
+  check(
+    rehearsal.duringEcho !== null &&
+      rehearsal.atPlacement !== null &&
+      rehearsal.duringEcho.echoes === 1 &&
+      rehearsal.duringEcho.botX > rehearsal.atPlacement.botX + 8 &&
+      rehearsal.duringEcho.botX > rehearsal.duringEcho.pipX + 32,
+    'the old 1-4: the Echo pulls the Chaser-Bot — it leaves Pip and parks under the Echo',
+    JSON.stringify({ atPlacement: rehearsal.atPlacement, duringEcho: rehearsal.duringEcho }),
+  )
+  check(
+    rehearsal.afterExpiry !== null &&
+      rehearsal.duringEcho !== null &&
+      rehearsal.afterExpiry.echoes === 0 &&
+      rehearsal.afterExpiry.botX < rehearsal.duringEcho.botX - 24,
+    'the old 1-4: when the Echo expires the bot turns back after Pip',
+    JSON.stringify(rehearsal.afterExpiry),
+  )
+  check(
+    rehearsal.deaths === 0 && rehearsal.maxPipY < 8 * 16,
+    'the old 1-4: the rehearsal deck is fail-free — Pip never leaves it and never dies',
+    JSON.stringify({ deaths: rehearsal.deaths, maxPipY: rehearsal.maxPipY }),
+  )
+
+  // The missed placement, then the retry on the same deck.
+  const retry = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    let jumpFrame = -1
+    let jumps = 0
+    let placedAt = -1
+    let afterFirstJump = null
+    let maxEchoes = 0
+    for (let f = 0; f < 460; f++) {
+      const s = game.state()
+      // Once the first jump has landed, record the miss and arm the retry: jump again from the deck.
+      if (jumps === 1 && jumpFrame >= 0 && s.grounded && f > jumpFrame + 20) {
+        if (afterFirstJump === null) {
+          afterFirstJump = { echoes: s.echoes, deaths: s.deaths, pipY: s.y }
+        }
+        jumpFrame = -1
+      }
+      const walkRight = jumps === 0 && jumpFrame < 0 && s.x < 9.5 * 16
+      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
+      const jumpPressed = jumpFrame < 0 && s.grounded && (s.x >= 9.5 * 16 - 1 || jumps === 1)
+      if (jumpPressed) {
+        jumpFrame = f
+        jumps += 1
+      }
+      // First jump places nothing (the miss); the second jump places on the way down.
+      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
+      const press = jumps === 2 && placedAt < 0 && falling
+      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
+      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
+      if (press) placedAt = f
+      maxEchoes = Math.max(maxEchoes, game.state().echoes)
+    }
+    return { jumps, placedAt, afterFirstJump, maxEchoes, deaths: game.state().deaths, echoes: game.state().echoes }
+  })
+  check(
+    retry.jumps === 2 &&
+      retry.afterFirstJump !== null &&
+      retry.afterFirstJump.echoes === 0 &&
+      retry.afterFirstJump.deaths === 0 &&
+      retry.placedAt >= 0 &&
+      retry.maxEchoes === 1 &&
+      retry.deaths === 0,
+    'the old 1-4: a missed placement is safe and the retry places the Echo',
+    JSON.stringify(retry),
+  )
+
+  // And the same placement through the shipped input path: real keys, live frame loop.
+  await page.goto(rehearsalUrl, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+  })
+  await page.keyboard.down('ArrowRight')
+  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 9.4 * 16, null, { polling: 'raf', timeout: 5000 })
+  await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(180)
+  await page.keyboard.up('Space')
+  await page.waitForFunction(
+    () => {
+      const s = window.__echoSkyRun.state()
+      return !s.grounded && s.vy > 1 && s.y >= 5 * 16
+    },
+    null,
+    { polling: 'raf', timeout: 3000 },
+  )
+  const rehearsalBefore = await page.evaluate(() => ({
+    logLen: (window.__echoSkyRun.audio().log ?? []).length,
+    botX: window.__echoSkyRun.enemyXs().filter((x) => x < 400)[0] ?? null,
+  }))
+  await page.keyboard.press('KeyC')
+  await page.waitForFunction(() => window.__echoSkyRun.state().echoes > 0, null, { polling: 'raf', timeout: 2000 })
+  // Freeze the live loop on the seam and let the bot react for a second of simulation.
+  const rehearsalReal = await page.evaluate((logLen) => {
+    const game = window.__echoSkyRun
+    const echo = game.elements().find((e) => e.name === 'echo-platform') ?? null
+    for (let i = 0; i < 60; i++) game.step({})
+    const fresh = (game.audio().log ?? []).slice(logLen)
+    return {
+      echoes: game.state().echoes,
+      airCharges: game.state().airCharges,
+      deaths: game.state().deaths,
+      echo,
+      botX: game.enemyXs().filter((x) => x < 400)[0] ?? null,
+      placeSound: fresh.filter((e) => e.event === 'echo-place' && e.played === true).length,
+    }
+  }, rehearsalBefore.logLen)
+  await page.screenshot({ path: '/tmp/echo-sky-run-old-1-4-rehearsal.png' })
+  console.log('rehearsal screenshot: /tmp/echo-sky-run-old-1-4-rehearsal.png')
+  check(
+    rehearsalReal.echoes === 1 &&
+      rehearsalReal.airCharges === 0 &&
+      rehearsalReal.echo !== null &&
+      rehearsalReal.botX !== null &&
+      rehearsalBefore.botX !== null &&
+      rehearsalReal.botX > rehearsalBefore.botX &&
+      rehearsalReal.deaths === 0 &&
+      rehearsalReal.placeSound === 1,
+    'the old 1-4: a real C key mid-air places the rehearsal Echo, sounds it, and the bot moves to it',
+    JSON.stringify({ rehearsalBefore, rehearsalReal }),
+  )
+
+  // ---- the opt-in death recorder: ?record=1 buffers a real death and exports it as a file -------
+  // Both halves of the contract, in a real browser. On: a death through the real fixed step lands in
+  // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
+  // recorder at all.
+  //
+  // The death is a real one — Pip is spawned over the old 1-2's first pit (columns 34–36) at the level's own
+  // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
+  // probe sets `deaths`, and nothing here writes the exported file by hand.
+  await page.goto(`${URL}?level=test-old-1-2`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
+
+  await page.goto(`${URL}?level=test-old-1-2&record=1&x=560&y=${groundY}`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
+  check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
+
+  await page.waitForFunction(() => (window.__echoSkyRun.deaths() ?? []).length > 0, null, { timeout: 8000 })
+  const buffered = await page.evaluate(() => window.__echoSkyRun.deaths())
+  const firstDeath = buffered[0]
+  check(
+    firstDeath.level === 'test-old-1-2' && firstDeath.cause === 'pit' && firstDeath.y > groundY,
+    'a real pit death is recorded with its level, position and cause',
+    JSON.stringify(firstDeath),
+  )
+
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyE')])
+  const savedPath = await download.path()
+  const saved = JSON.parse(readFileSync(savedPath, 'utf8'))
+  check(
+    saved.format === 'echo-sky-run-deaths' &&
+      saved.events.length === buffered.length &&
+      saved.events[0].x === firstDeath.x &&
+      saved.events[0].y === firstDeath.y &&
+      saved.events[0].cause === firstDeath.cause &&
+      saved.events[0].level === firstDeath.level,
+    'E exports a file whose events match the buffer',
+    JSON.stringify(saved.events?.[0]),
+  )
+
+  await page.goto(`${URL}?level=test-old-1-2`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
+  check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
+
   // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
   // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
   // operator plays, so a build-only fault cannot hide behind a green vitest run. Every seam case
@@ -5545,573 +5318,7 @@ try {
     'the 300-frame cycle repeats exactly',
     `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
   )
-  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
-  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
-  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
-    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
-    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
-    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
-    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
-    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    await heard.keyboard.press('ArrowUp')
-    const runs = await heard
-      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
-      .then(() => true, () => false)
-    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
-    check(
-      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
-      `${level} plays ${track} and no other track`,
-      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
-    )
-    await heard.close()
-  }
-  // ---- level 5-2 on its own route -------------------------------------------------------------
-  // World 5's second level: one ghost per lamp room, the crossing on the containers, the lift under the Chaser, and the
-  // ride and the throw on the island.
-  await page.goto(`${URL}?level=5-2`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const minute = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.reset()
-    const inputs = game.routeInputs()
-    for (let i = 0; i < inputs.length; i++) {
-      const next = game.step(inputs[i])
-      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
-    }
-    return { won: false, timedOut: true, steps: inputs.length }
-  })
-  check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
-  await page.waitForTimeout(200)
-  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
-  check(
-    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
-    '5-2 ends on its results with a first best time, and offers no level that is not built',
-    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
-  )
-  }
 
-  if (inPart(5)) {
-  // Part 5: the ox ending and 4-B results, the Ferrier, the Baron's World 2 opening, the decoy rehearsal, the death recorder, the latching Echo door, the per-section review artifacts (needs the full build: artifacts/sections) and the world 3 warp.
-  // ---- beating the ox plays his ending, then the results with WORLD 4 COMPLETE ------------------
-  // The fight is won through the real step with the scripted player; his ending plays, a key skips
-  // it, and the finish lands on the results panel with the world-clear block and 4-B's time saved.
-  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
-  const savedBeforeOx = await page.evaluate(() => {
-    const old = localStorage.getItem('echo-sky-run.v1')
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '4-B'], baronDefeated: false }))
-    return old
-  })
-  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const oxWin = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    return { won: game.winBoss() }
-  })
-  check(oxWin.won === true, 'the ox fight can be won', JSON.stringify(oxWin))
-  const oxEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.boss()?.endingFrame ?? -1 }))
-  check(oxEnding.screen === 'level' && oxEnding.ending >= 0, 'beating the ox plays his ending before the results', JSON.stringify(oxEnding))
-  await page.keyboard.press('Space')
-  const oxResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
-    .then(() => true, () => false)
-  const oxScreen = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    menu: window.__echoSkyRun.menu(),
-    lines: window.__echoSkyRun.overlayLines(),
-  }))
-  check(
-    oxResults && oxScreen.screen === 'results' && oxScreen.lines.includes('WORLD 4 COMPLETE') && !oxScreen.lines.includes('THE END'),
-    'beating the ox shows the results with WORLD 4 COMPLETE, not World 1’s ending',
-    JSON.stringify({ screen: oxScreen.screen, menu: oxScreen.menu, lines: oxScreen.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE') || line.includes('END')) }),
-  )
-  check(
-    JSON.stringify(oxScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the ox results screen keeps its three exits',
-    JSON.stringify(oxScreen.menu),
-  )
-  const oxSave = await page.evaluate((old) => {
-    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
-    if (old === null) localStorage.removeItem('echo-sky-run.v1')
-    else localStorage.setItem('echo-sky-run.v1', old)
-    return now
-  }, savedBeforeOx)
-  check(
-    oxSave?.bestTimes?.[timesKey('4-B')] > 20,
-    'the save holds 4-B’s time',
-    JSON.stringify(oxSave?.bestTimes),
-  )
-
-  // ---- the ending: the sixth hit plays the ending and returns to the map -------------------------
-  // The fight is played to its last hit through the real step with the scripted player, then the
-  // finish transition is read off the real screen. The winning hit starts his fall; a key skips the
-  // fall, and the ending must be its own screen with the MAP exit, not the results panel.
-  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const ending = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    return { won: game.winBoss() }
-  })
-  check(ending.won === true, 'the sixth hit wins the fight', JSON.stringify(ending.won))
-  await page.keyboard.press('Space')
-  const endingShown = await seen(() => window.__echoSkyRun.screen() === 'ending')
-  const endingScreen = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    menu: window.__echoSkyRun.menu(),
-    lines: window.__echoSkyRun.overlayLines(),
-  }))
-  check(
-    endingShown && endingScreen.screen === 'ending',
-    'the sixth hit shows the ending, not the level results panel',
-    JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
-  )
-  check(
-    endingScreen.lines.includes('THE END') && JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['MAP']),
-    'the ending draws its own heading and exits only to the map',
-    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
-  )
-  // The only exit returns to the map (the tile view), never RETRY.
-  await page.keyboard.press('Space')
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
-  check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
-
-  // ---- the Ferrier's room (2-B) boots with a live fight -----------------------------------------
-  // Read through the same `boss()` accessor as the Baron's arena: the fight the level declares is the
-  // one the sim carries, and it advances with the fixed step from round 1.
-  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const ferryBoot = await page.evaluate(() => window.__echoSkyRun.boss())
-  check(
-    ferryBoot !== null && (ferryBoot.sprites ?? []).some((sprite) => sprite.name === 'ferry-hull'),
-    '2-B boots a live Ferrier boss',
-    JSON.stringify(ferryBoot),
-  )
-  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
-  const ferryAdvance = await page.evaluate(async () => {
-    const before = window.__echoSkyRun.boss()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const after = window.__echoSkyRun.boss()
-    return { before, after }
-  })
-  check(
-    ferryAdvance.after.frames > ferryAdvance.before.frames,
-    'the Ferrier advances with the fixed step',
-    JSON.stringify(ferryAdvance),
-  )
-  check(
-    ferryAdvance.after.phase === 0,
-    'the Ferrier fight starts in round 1',
-    JSON.stringify(ferryAdvance.after),
-  )
-
-  // ---- beating the Ferrier ends on the results screen, never World 1's ending -------------------
-  // The fight is won through the real step with the scripted player; the ferry's own ending plays,
-  // a key skips it, and the finish transition lands on the results panel with its three exits.
-  // The save has not beaten the Baron, and beating the Ferrier must not write that he is.
-  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
-  const savedBeforeFerry = await page.evaluate(() => {
-    const old = localStorage.getItem('echo-sky-run.v1')
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], baronDefeated: false }))
-    return old
-  })
-  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const ferryWin = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    return { won: game.winBoss() }
-  })
-  check(ferryWin.won === true, 'the Ferrier fight can be won', JSON.stringify(ferryWin))
-  await page.keyboard.press('Space')
-  const ferryResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
-    .then(() => true, () => false)
-  const ferryScreen = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    menu: window.__echoSkyRun.menu(),
-    lines: window.__echoSkyRun.overlayLines(),
-  }))
-  check(
-    ferryResults && ferryScreen.screen === 'results' && !ferryScreen.lines.includes('THE END'),
-    "beating the Ferrier shows the results screen, not World 1's ending",
-    JSON.stringify({ screen: ferryScreen.screen, menu: ferryScreen.menu, lines: ferryScreen.lines }),
-  )
-  const ferrySave = await page.evaluate((old) => {
-    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
-    if (old === null) localStorage.removeItem('echo-sky-run.v1')
-    else localStorage.setItem('echo-sky-run.v1', old)
-    return now
-  }, savedBeforeFerry)
-  check(
-    ferrySave?.baronDefeated === false && ferrySave.unlockedLevels.includes('3-1') && Object.keys(ferrySave.bestTimes ?? {}).some((key) => key.startsWith('2-B')),
-    'beating the Ferrier saves his time, opens 3-1 and does not count as beating the Baron',
-    JSON.stringify(ferrySave),
-  )
-  check(
-    JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the Ferrier results screen keeps its three exits',
-    JSON.stringify(ferryScreen.menu),
-  )
-
-  // ---- the Baron opens World 2 --------------------------------------------------------------------
-  // One save up to him: 2-1 is shut before the fight and open after it (the sixth hit), also after a
-  // reload. Then an older save in which the Baron is already beaten but 2-1 was never unlocked.
-  const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
-  const openLevels = async (save) => {
-    if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
-    await page.goto(URL, { waitUntil: 'load' })
-    await page.waitForFunction(() => window.__echoSkyRun?.menu() != null, null, { timeout: 15000 })
-    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
-    return menu.items.filter((_, i) => !menu.locked[i])
-  }
-  await page.goto(URL, { waitUntil: 'load' })
-  const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
-  const beforeBaron = await openLevels(TO_BARON)
-  check(!beforeBaron.includes('2-1') && !beforeBaron.includes('3-1') && !beforeBaron.includes('4-1') && beforeBaron.includes('1-B'), 'Worlds 2, 3 and 4 are shut before the Baron falls', JSON.stringify(beforeBaron))
-  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.evaluate(async () => {
-    window.__echoSkyRun.hideControls()
-    window.__echoSkyRun.reset()
-    window.__echoSkyRun.winBoss()
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-  })
-  const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && !afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and not Worlds 3 or 4, and a reload keeps it', JSON.stringify(afterBaron))
-  const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && !oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 open and not Worlds 3 or 4', JSON.stringify(oldWinner))
-  const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
-  check(skipper.includes('2-1') && !skipper.includes('3-1') && !skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 open and not Worlds 3 or 4', JSON.stringify(skipper))
-  // World 4 opens through the Prism Keeper now, not the Baron. A save that already has 4-1 keeps it.
-  const keeperWinner = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], bestTimes: { '3-B': 40 }, baronDefeated: true })
-  check(keeperWinner.includes('4-1') && keeperWinner.includes('3-B'), 'a save that beat the Prism Keeper finds 4-1 open', JSON.stringify(keeperWinner))
-  const keeperSkipper = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4', '3-B'], skipped: ['3-B'], baronDefeated: true })
-  check(keeperSkipper.includes('4-1'), 'a save that skipped the Prism Keeper finds 4-1 open', JSON.stringify(keeperSkipper))
-  const before34 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1', '3-2', '3-3', '3-4'], bestTimes: { '3-4': 80 }, baronDefeated: true })
-  check(before34.includes('3-B') && !before34.includes('4-1'), 'a save that finished 3-4 before 3-B existed finds 3-B open and not 4-1', JSON.stringify(before34))
-  const had41 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '4-1'], baronDefeated: true })
-  check(had41.includes('4-1'), 'a save that already has 4-1 keeps it', JSON.stringify(had41))
-  // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
-  const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
-  check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))
-  // 2-2 finished before 2-3 existed: 2-3 is open on load, and only 2-3.
-  const before23 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '2-2'], bestTimes: { '2-2': 70 }, baronDefeated: true })
-  check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
-  const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
-  check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
-  // The checks after this one go on with the save they had.
-  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
-
-  // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
-  // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
-  // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a
-  // Chaser-Bot moves horizontally only and never climbs, so Pip on the deck can be chased by a bot
-  // that can never touch him. Three behaviours, driven through the same seam the vitest runs use:
-  //   1. the pull   — an Echo placed mid-air becomes the bot's target and it parks under the Echo;
-  //   2. the return — when the Echo expires the bot turns back and follows Pip again;
-  //   3. the retry  — a missed placement costs nothing: Pip lands on the deck and can place again.
-  // The spawn URL puts Pip on the deck (row 8 top 128, Small Pip is 16 tall).
-  const rehearsalUrl = `${URL}?level=test-old-1-4&x=96&y=112&audiolog=1`
-  await page.goto(rehearsalUrl, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-
-  const rehearsal = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    // The lead-in bot is the only enemy left of col 25 — the Gear-Goombas sit at cols 76 and 110.
-    const leadBotX = () => {
-      const xs = game.enemyXs().filter((x) => x < 400)
-      return xs.length === 1 ? xs[0] : null
-    }
-    let jumpFrame = -1
-    let placedAt = -1
-    let echoX = null
-    let maxPipY = 0
-    let atPlacement = null
-    let duringEcho = null
-    let afterExpiry = null
-    for (let f = 0; f < 460; f++) {
-      const s = game.state()
-      maxPipY = Math.max(maxPipY, s.y)
-      const walkRight = jumpFrame < 0 && s.x < 9.5 * 16
-      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
-      const jumpPressed = jumpFrame < 0 && s.grounded && s.x >= 9.5 * 16 - 1
-      if (jumpPressed) jumpFrame = f
-      // Place on the way down, low enough that the floor bot is within its 96 px lock range.
-      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
-      const press = placedAt < 0 && falling
-      // Walk back left while the Echo lives, so "the bot stopped following Pip" is measurable.
-      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
-      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
-      if (press) {
-        placedAt = f
-        const echo = game.elements().find((e) => e.name === 'echo-platform')
-        echoX = echo ? echo.x : null
-        atPlacement = { pipX: game.state().x, botX: leadBotX() }
-      }
-      if (placedAt >= 0 && f === placedAt + 120) {
-        duringEcho = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
-      }
-      if (placedAt >= 0 && f === placedAt + 300) {
-        afterExpiry = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
-      }
-    }
-    return { placedAt, echoX, maxPipY, atPlacement, duringEcho, afterExpiry, deaths: game.state().deaths }
-  })
-
-  check(
-    rehearsal.placedAt >= 0 && rehearsal.echoX !== null && rehearsal.atPlacement !== null,
-    'the old 1-4: an Echo placed from the rehearsal deck appears in mid-air',
-    JSON.stringify({ placedAt: rehearsal.placedAt, echoX: rehearsal.echoX }),
-  )
-  check(
-    rehearsal.duringEcho !== null &&
-      rehearsal.atPlacement !== null &&
-      rehearsal.duringEcho.echoes === 1 &&
-      rehearsal.duringEcho.botX > rehearsal.atPlacement.botX + 8 &&
-      rehearsal.duringEcho.botX > rehearsal.duringEcho.pipX + 32,
-    'the old 1-4: the Echo pulls the Chaser-Bot — it leaves Pip and parks under the Echo',
-    JSON.stringify({ atPlacement: rehearsal.atPlacement, duringEcho: rehearsal.duringEcho }),
-  )
-  check(
-    rehearsal.afterExpiry !== null &&
-      rehearsal.duringEcho !== null &&
-      rehearsal.afterExpiry.echoes === 0 &&
-      rehearsal.afterExpiry.botX < rehearsal.duringEcho.botX - 24,
-    'the old 1-4: when the Echo expires the bot turns back after Pip',
-    JSON.stringify(rehearsal.afterExpiry),
-  )
-  check(
-    rehearsal.deaths === 0 && rehearsal.maxPipY < 8 * 16,
-    'the old 1-4: the rehearsal deck is fail-free — Pip never leaves it and never dies',
-    JSON.stringify({ deaths: rehearsal.deaths, maxPipY: rehearsal.maxPipY }),
-  )
-
-  // ---- level 3-B, the Prism Keeper on the map, is cleared in the browser --------------------------
-  // The shipped level (not the test room, whose results bypass the save write): a save open up to 3-B
-  // but with 4-1 locked opens 3-B. The entrance is skipped, the fight is won through the real step
-  // with the scripted player, the Keeper's end scene plays out (a key does not skip it), and only
-  // then does the results screen come. The run's real save write must hold a best time for 3-B and
-  // open 4-1, and both must survive a reload. Positive control: the seed has no 4-1 and no 3-B time,
-  // so the checks below can only pass if the win itself wrote them.
-  const TO_KEEPER = {
-    version: 5,
-    bestSeconds: null,
-    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
-    baronDefeated: true,
-  }
-  await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), TO_KEEPER)
-  await page.goto(`${URL}?level=3-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const keeperWin = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.hideControls()
-    game.reset()
-    const entranceBefore = game.boss()?.entrance === true
-    const seed = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
-    game.skipEntrance()
-    const won = game.winKeeper()
-    return {
-      won,
-      entranceBefore,
-      level: game.boss()?.endingKind,
-      seed41: seed?.unlockedLevels?.includes('4-1') === true,
-      seedBest: seed?.bestTimes?.['3-B'] ?? null,
-    }
-  })
-  check(
-    keeperWin.won === true && keeperWin.entranceBefore === true,
-    'level 3-B: the Prism Keeper fight is won in the shipped level through the real step',
-    JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
-  )
-  const keeperResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
-    .then(() => true, () => false)
-  const keeperScreen = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    menu: window.__echoSkyRun.menu(),
-    lines: window.__echoSkyRun.overlayLines(),
-  }))
-  check(
-    keeperResults && keeperScreen.screen === 'results',
-    "level 3-B: the Keeper's end scene plays out, then shows the results screen",
-    JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
-  )
-  const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
-  check(
-    typeof keeperSave?.bestTimes?.[timesKey('3-B')] === 'number' &&
-      keeperSave.unlockedLevels?.includes('4-1') === true &&
-      keeperWin.seed41 === false &&
-      keeperWin.seedBest === null,
-    'level 3-B: the clear writes a best time for 3-B and opens 4-1 in the save',
-    JSON.stringify({ best: keeperSave?.bestTimes?.[timesKey('3-B')] ?? null, unlockedLevels: keeperSave?.unlockedLevels ?? null, seed41: keeperWin.seed41, seedBest: keeperWin.seedBest }),
-  )
-  const afterKeeperReload = await openLevels(null)
-  check(
-    afterKeeperReload.includes('4-1') && afterKeeperReload.includes('3-B'),
-    'level 3-B: 4-1 is still open after a reload',
-    JSON.stringify({ open: afterKeeperReload }),
-  )
-  // The checks after this one go on with the save they had.
-  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
-
-  // The missed placement, then the retry on the same deck.
-  const retry = await page.evaluate(() => {
-    const game = window.__echoSkyRun
-    game.reset()
-    let jumpFrame = -1
-    let jumps = 0
-    let placedAt = -1
-    let afterFirstJump = null
-    let maxEchoes = 0
-    for (let f = 0; f < 460; f++) {
-      const s = game.state()
-      // Once the first jump has landed, record the miss and arm the retry: jump again from the deck.
-      if (jumps === 1 && jumpFrame >= 0 && s.grounded && f > jumpFrame + 20) {
-        if (afterFirstJump === null) {
-          afterFirstJump = { echoes: s.echoes, deaths: s.deaths, pipY: s.y }
-        }
-        jumpFrame = -1
-      }
-      const walkRight = jumps === 0 && jumpFrame < 0 && s.x < 9.5 * 16
-      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
-      const jumpPressed = jumpFrame < 0 && s.grounded && (s.x >= 9.5 * 16 - 1 || jumps === 1)
-      if (jumpPressed) {
-        jumpFrame = f
-        jumps += 1
-      }
-      // First jump places nothing (the miss); the second jump places on the way down.
-      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
-      const press = jumps === 2 && placedAt < 0 && falling
-      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
-      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
-      if (press) placedAt = f
-      maxEchoes = Math.max(maxEchoes, game.state().echoes)
-    }
-    return { jumps, placedAt, afterFirstJump, maxEchoes, deaths: game.state().deaths, echoes: game.state().echoes }
-  })
-  check(
-    retry.jumps === 2 &&
-      retry.afterFirstJump !== null &&
-      retry.afterFirstJump.echoes === 0 &&
-      retry.afterFirstJump.deaths === 0 &&
-      retry.placedAt >= 0 &&
-      retry.maxEchoes === 1 &&
-      retry.deaths === 0,
-    'the old 1-4: a missed placement is safe and the retry places the Echo',
-    JSON.stringify(retry),
-  )
-
-  // And the same placement through the shipped input path: real keys, live frame loop.
-  await page.goto(rehearsalUrl, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.evaluate(() => {
-    window.__echoSkyRun.hideControls()
-    window.__echoSkyRun.reset()
-  })
-  await page.keyboard.down('ArrowRight')
-  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 9.4 * 16, null, { polling: 'raf', timeout: 5000 })
-  await page.keyboard.up('ArrowRight')
-  await page.keyboard.down('Space')
-  await page.waitForTimeout(180)
-  await page.keyboard.up('Space')
-  await page.waitForFunction(
-    () => {
-      const s = window.__echoSkyRun.state()
-      return !s.grounded && s.vy > 1 && s.y >= 5 * 16
-    },
-    null,
-    { polling: 'raf', timeout: 3000 },
-  )
-  const rehearsalBefore = await page.evaluate(() => ({
-    logLen: (window.__echoSkyRun.audio().log ?? []).length,
-    botX: window.__echoSkyRun.enemyXs().filter((x) => x < 400)[0] ?? null,
-  }))
-  await page.keyboard.press('KeyC')
-  await page.waitForFunction(() => window.__echoSkyRun.state().echoes > 0, null, { polling: 'raf', timeout: 2000 })
-  // Freeze the live loop on the seam and let the bot react for a second of simulation.
-  const rehearsalReal = await page.evaluate((logLen) => {
-    const game = window.__echoSkyRun
-    const echo = game.elements().find((e) => e.name === 'echo-platform') ?? null
-    for (let i = 0; i < 60; i++) game.step({})
-    const fresh = (game.audio().log ?? []).slice(logLen)
-    return {
-      echoes: game.state().echoes,
-      airCharges: game.state().airCharges,
-      deaths: game.state().deaths,
-      echo,
-      botX: game.enemyXs().filter((x) => x < 400)[0] ?? null,
-      placeSound: fresh.filter((e) => e.event === 'echo-place' && e.played === true).length,
-    }
-  }, rehearsalBefore.logLen)
-  await page.screenshot({ path: '/tmp/echo-sky-run-old-1-4-rehearsal.png' })
-  console.log('rehearsal screenshot: /tmp/echo-sky-run-old-1-4-rehearsal.png')
-  check(
-    rehearsalReal.echoes === 1 &&
-      rehearsalReal.airCharges === 0 &&
-      rehearsalReal.echo !== null &&
-      rehearsalReal.botX !== null &&
-      rehearsalBefore.botX !== null &&
-      rehearsalReal.botX > rehearsalBefore.botX &&
-      rehearsalReal.deaths === 0 &&
-      rehearsalReal.placeSound === 1,
-    'the old 1-4: a real C key mid-air places the rehearsal Echo, sounds it, and the bot moves to it',
-    JSON.stringify({ rehearsalBefore, rehearsalReal }),
-  )
-
-  // ---- the opt-in death recorder: ?record=1 buffers a real death and exports it as a file -------
-  // Both halves of the contract, in a real browser. On: a death through the real fixed step lands in
-  // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
-  // recorder at all.
-  //
-  // The death is a real one — Pip is spawned over the old 1-2's first pit (columns 34–36) at the level's own
-  // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
-  // probe sets `deaths`, and nothing here writes the exported file by hand.
-  await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
-  const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
-
-  await page.goto(`${URL}?level=test-old-1-2&record=1&x=560&y=${groundY}`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
-  const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
-  check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
-
-  await page.waitForFunction(() => (window.__echoSkyRun.deaths() ?? []).length > 0, null, { timeout: 8000 })
-  const buffered = await page.evaluate(() => window.__echoSkyRun.deaths())
-  const firstDeath = buffered[0]
-  check(
-    firstDeath.level === 'test-old-1-2' && firstDeath.cause === 'pit' && firstDeath.y > groundY,
-    'a real pit death is recorded with its level, position and cause',
-    JSON.stringify(firstDeath),
-  )
-
-  await page.evaluate(() => window.__echoSkyRun.hideControls())
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyE')])
-  const savedPath = await download.path()
-  const saved = JSON.parse(readFileSync(savedPath, 'utf8'))
-  check(
-    saved.format === 'echo-sky-run-deaths' &&
-      saved.events.length === buffered.length &&
-      saved.events[0].x === firstDeath.x &&
-      saved.events[0].y === firstDeath.y &&
-      saved.events[0].cause === firstDeath.cause &&
-      saved.events[0].level === firstDeath.level,
-    'E exports a file whose events match the buffer',
-    JSON.stringify(saved.events?.[0]),
-  )
-
-  await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
-  const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
-  check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
   // ---- the latching Echo door, on the old 1-2 (spec § 5) -------------------------------------
   // No shipped level has a door that latches; 1-2's own gates are read during its clear above.
   // The corridor door follows the Echo's life: shut with nothing on the plate, open on the frame a
@@ -6536,6 +5743,797 @@ try {
 
   }
 
+  if (inPart(4)) {
+  // Part 4 is the short work that runs long: the six-row tile view (it opens its own pages), the preview checks
+  // below, the per-level music tracks (each a fresh page playing for a second of real time, about 3.5 minutes)
+  // and level 5-1's own route. The six rows, the music tracks and 5-1's route moved here from part 1 and part 2,
+  // which ran past CI's 15-minute job limit; each opens its own page and starts from its own state, so nothing
+  // they need is left in the part before.
+  // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
+  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
+  // row below the shipped catalogue, each tile starting a real level. The shipped
+  // list is checked above without the parameter.
+  const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await sixPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await sixPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const sixAtTop = await sixPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    return {
+      items: api.menu().items,
+      scroll: api.tileScroll(),
+      tiles: api.tileBoxes().length,
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    }
+  })
+  check(
+    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
+      sixAtTop.items.includes('5-1') &&
+      sixAtTop.items.includes('B-2') &&
+      sixAtTop.scroll.rows === SIX_ROWS &&
+      sixAtTop.scroll.offset === 0 &&
+      sixAtTop.scroll.max > 0 &&
+      sixAtTop.scroll.selectedVisible &&
+      sixAtTop.lines.join() === '▼' &&
+      sixAtTop.tiles < sixAtTop.items.length,
+    'six rows: the tile view opens at the top with the selected level in view, a sign below, and only in-view tiles drawn',
+    JSON.stringify(sixAtTop),
+  )
+  const sixTopSigns = await signReport(sixPage)
+  check(
+    sixTopSigns.up === 0 && sixTopSigns.down === true && signsClear(sixTopSigns),
+    'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
+    JSON.stringify(sixTopSigns),
+  )
+  const sixFrame = await measureFrames(sixPage)
+  check(
+    holdsLimit(sixFrame.work, MENU_FRAME_LIMIT),
+    "six rows: a tile-view frame's own work still holds the 16.8 ms 60 Hz budget",
+    describeFrames(sixFrame),
+  )
+
+  // Keyboard to the last row and back: the list follows the selection and the last tile is fully
+  // on screen, then returning to the first row scrolls back to the top.
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
+  await sixPage.keyboard.press('ArrowRight')
+  await sixPage.waitForFunction(
+    ([last]) => {
+      const api = window.__echoSkyRun
+      return (
+        api.menu().index === last &&
+        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▲' &&
+        api.menuRows().rows[last]?.h === 26 &&
+        api.menuRows().rows[0]?.h === 0
+      )
+    },
+    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
+    { timeout: 5000 },
+  )
+  const sixAtEnd = await sixPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const row = api.menuRows().rows[api.menu().index]
+    return {
+      scroll: api.tileScroll(),
+      item: api.menu().items[api.menu().index],
+      row,
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+      run: api.previewRun(),
+    }
+  })
+  const sixEndSigns = await signReport(sixPage)
+  check(
+    sixAtEnd.scroll.selectedRow === SIX_ROWS - 1 &&
+      sixAtEnd.scroll.offset === sixAtEnd.scroll.max &&
+      sixAtEnd.scroll.selectedVisible &&
+      sixAtEnd.row.h === 26 &&
+      sixAtEnd.lines.join() === '▲' &&
+      sixEndSigns.up === 2 &&
+      sixEndSigns.down === false &&
+      signsClear(sixEndSigns) &&
+      sixAtEnd.run.activeRuns === 1 &&
+      sixAtEnd.run.level === '1-1',
+    'keyboard: the last of six rows scrolls fully into view, with a clear sign above and its live preview playing',
+    JSON.stringify({ sixAtEnd, sixEndSigns }),
+  )
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
+  // World 5's row has one level so far, so the way up already ends in the first column.
+  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
+  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
+  await sixPage.waitForFunction(
+    ([last]) => {
+      const api = window.__echoSkyRun
+      return (
+        api.menu().index === 0 &&
+        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▼' &&
+        api.menuRows().rows[0]?.h === 26 &&
+        api.menuRows().rows[last]?.h === 0
+      )
+    },
+    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
+    { timeout: 5000 },
+  )
+  const sixBackAtTop = await sixPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+  }))
+  const sixBackSigns = await signReport(sixPage)
+  check(
+    sixBackAtTop.scroll.offset === 0 &&
+      sixBackAtTop.scroll.selectedVisible &&
+      sixBackAtTop.lines.join() === '▼' &&
+      signsClear(sixBackSigns),
+    'keyboard: moving back to the first of six rows scrolls back to the top',
+    JSON.stringify({ sixBackAtTop, sixBackSigns }),
+  )
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
+  await sixPage.keyboard.press('ArrowRight')
+  await sixPage.keyboard.press('Space')
+  await sixPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  check(
+    (await sixPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
+    'keyboard: Space starts the level from the last of six rows',
+  )
+  await sixPage.close()
+
+  // The wheel scrolls the list to the end; a click on the last row starts its level, hovering
+  // selects the tile under the mouse while scrolled, and a tile scrolled out of view is never hit.
+  // The selected row scrolled out of view stops playing its live preview, and the frozen last frame
+  // keeps Pip in the same band. Wheel events are judged by defaultPrevented, not by scrollY.
+  const wheelPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await wheelPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await wheelPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await wheelPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await watchWheel(wheelPage)
+  await wheelPage.mouse.move(480, 270)
+  // One ordinary notch: the delta is converted to picture pixels (100 * 224 / 540 ≈ 41.48), the
+  // fraction is kept for trackpads, and what is drawn is rounded so the signs and rims stay crisp.
+  await wheelPage.mouse.wheel(0, 100)
+  await wheelPage.waitForTimeout(150)
+  const wheelMiddle = await wheelPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  const wheelMiddleSigns = await signReport(wheelPage)
+  check(
+    wheelMiddle.scroll.offset > 41 &&
+      wheelMiddle.scroll.offset < 42 &&
+      wheelMiddle.lines.join() === '▲,▼' &&
+      wheelMiddle.prevented === true &&
+      wheelMiddleSigns.up === 2 &&
+      wheelMiddleSigns.down === true &&
+      signsClear(wheelMiddleSigns),
+    'one wheel notch moves by picture pixels, keeps its fraction, and draws crisp echo-blue signs at a middle position',
+    JSON.stringify({ wheelMiddle, wheelMiddleSigns }),
+  )
+  await wheelPage.mouse.wheel(0, 2000)
+  await wheelPage.waitForTimeout(150)
+  const wheelAtEnd = await wheelPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    return {
+      scroll: api.tileScroll(),
+      index: api.menu().index,
+      run: api.previewRun(),
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+      prevented: window.__wheelLog.at(-1)?.prevented,
+    }
+  })
+  const wheelSigns = await signReport(wheelPage)
+  check(
+    wheelAtEnd.scroll.offset === wheelAtEnd.scroll.max &&
+      wheelAtEnd.index === 0 &&
+      !wheelAtEnd.scroll.selectedVisible &&
+      wheelAtEnd.run.activeRuns === 0 &&
+      wheelAtEnd.lines.join() === '▲' &&
+      wheelAtEnd.prevented === true &&
+      wheelSigns.up === 2 &&
+      wheelSigns.down === false &&
+      signsClear(wheelSigns),
+    'the wheel scrolls six rows to the end without moving the selection, keeps the page from scrolling, and the off-screen tile stops playing',
+    JSON.stringify({ wheelAtEnd, wheelSigns }),
+  )
+  const wheelRowPoint = async (index) =>
+    wheelPage.evaluate((i) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[i]
+      const sx = innerWidth / canvas.width
+      const sy = innerHeight / canvas.height
+      return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy, row }
+    }, index)
+  const lastRow = await wheelRowPoint(SHIPPED_TILES.length + TEST_TILE_COUNT - 1)
+  await wheelPage.mouse.move(lastRow.x, lastRow.y)
+  await wheelPage.waitForTimeout(150)
+  const wheelHover = await wheelPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
+  }))
+  check(
+    wheelHover.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 &&
+      wheelHover.item === 'B-2' &&
+      wheelHover.scroll.selectedVisible &&
+      wheelHover.row.h === 26,
+    'hovering the last tile while scrolled selects the tile drawn there and keeps it in view',
+    JSON.stringify(wheelHover),
+  )
+  const hiddenRow = await wheelRowPoint(0)
+  await wheelPage.mouse.move(hiddenRow.x, hiddenRow.row.y + 1)
+  await wheelPage.waitForTimeout(150)
+  const hoverHidden = await wheelPage.evaluate(() => window.__echoSkyRun.menu().index)
+  check(
+    hoverHidden === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && hiddenRow.row.h === 0,
+    'a tile scrolled out of view has no hit area and never takes the selection',
+    JSON.stringify({ hoverHidden, hiddenRow }),
+  )
+  await wheelPage.mouse.move(lastRow.x, lastRow.y)
+  await wheelPage.mouse.click(lastRow.x, lastRow.y)
+  await wheelPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const wheelClick = await wheelPage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    offset: window.__echoSkyRun.tileScroll().offset,
+  }))
+  await wheelPage.mouse.wheel(0, 500)
+  await wheelPage.waitForTimeout(100)
+  const wheelOutside = await wheelPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  check(
+    wheelClick.level === FIRST_TILE && wheelOutside.prevented === false,
+    'clicking the last tile while scrolled starts its level, and the wheel outside the menu is left to the browser',
+    JSON.stringify({ wheelClick, wheelOutside }),
+  )
+  check(
+    wheelOutside.screen === 'level' && wheelOutside.offset === wheelClick.offset,
+    'the wheel does nothing outside the tile view',
+    JSON.stringify(wheelOutside),
+  )
+  await wheelPage.close()
+
+  // Space while the selected tile is out of view brings it back into view and starts nothing; the
+  // next Space starts it.
+  const spacePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await spacePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await spacePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await spacePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await spacePage.mouse.move(480, 270)
+  await spacePage.mouse.wheel(0, 2000)
+  await spacePage.waitForTimeout(150)
+  const spaceBefore = await spacePage.evaluate(() => window.__echoSkyRun.tileScroll())
+  await spacePage.keyboard.press('Space')
+  await spacePage.waitForFunction(() => window.__echoSkyRun.tileScroll().offset === 0, null, { timeout: 5000 })
+  const spaceAfter = await spacePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await spacePage.keyboard.press('Space')
+  await spacePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const spaceStarted = await spacePage.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(
+    !spaceBefore.selectedVisible &&
+      spaceAfter.screen === 'tiles' &&
+      spaceAfter.index === 0 &&
+      spaceAfter.scroll.selectedVisible &&
+      spaceAfter.scroll.offset === 0 &&
+      spaceStarted === FIRST_TILE,
+    'Space with the selected tile out of view brings it back and starts nothing; the next Space starts it',
+    JSON.stringify({ spaceBefore, spaceAfter, spaceStarted }),
+  )
+  await spacePage.close()
+
+  // The same for a selected tile that is still locked: Space brings it back into view and starts nothing.
+  const lockedTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await lockedTilePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await lockedTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await lockedTilePage.keyboard.press('ArrowRight')
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menu().index === 1, null, { timeout: 5000 })
+  await lockedTilePage.mouse.move(480, 500)
+  await lockedTilePage.mouse.wheel(0, 2000)
+  await lockedTilePage.waitForFunction(() => !window.__echoSkyRun.tileScroll().selectedVisible, null, { timeout: 5000 })
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  const lockedTileAfter = await lockedTilePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  check(
+    lockedTileAfter.screen === 'tiles' && lockedTileAfter.index === 1 && lockedTileAfter.scroll.selectedVisible,
+    'Space with a locked tile out of view brings it back and never starts it',
+    JSON.stringify(lockedTileAfter),
+  )
+  await lockedTilePage.close()
+
+  // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
+  // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
+  const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await halfPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]],
+  )
+  await halfPage.goto(URL, { waitUntil: 'load' })
+  await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await halfPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await halfPage.mouse.move(480, 270)
+  await halfPage.mouse.wheel(0, 80)
+  await halfPage.waitForTimeout(150)
+  const halfState = await halfPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const sx = innerWidth / canvas.width
+    const sy = innerHeight / canvas.height
+    const row = api.menuRows().rows[1]
+    const other = api.menuRows().rows[0]
+    return {
+      scroll: api.tileScroll(),
+      index: api.menu().index,
+      row,
+      point: { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy },
+      hiddenOfOther: { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy },
+    }
+  })
+  await halfPage.mouse.click(halfState.hiddenOfOther.x, halfState.hiddenOfOther.y)
+  await halfPage.waitForTimeout(120)
+  const halfHiddenClick = await halfPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), index: window.__echoSkyRun.menu().index }))
+  await halfPage.mouse.move(halfState.point.x, halfState.point.y)
+  await halfPage.waitForTimeout(120)
+  const halfHover = await halfPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    offset: window.__echoSkyRun.tileScroll().offset,
+  }))
+  await halfPage.mouse.click(halfState.point.x, halfState.point.y)
+  await halfPage.waitForFunction(
+    ([expected]) => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === expected,
+    [SHIPPED_TILES[1]],
+    { timeout: 5000 },
+  )
+  const halfStarted = await halfPage.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(
+    halfState.row.h > 0 &&
+      halfState.row.h < 26 &&
+      halfHiddenClick.screen === 'tiles' &&
+      halfHiddenClick.index === 2 &&
+      halfHover.index === 1 &&
+      Math.abs(halfHover.offset - halfState.scroll.offset) < 0.01 &&
+      halfStarted === SHIPPED_TILES[1],
+    'a half-visible tile keeps the list still under the mouse and starts the tile under it; its hidden part is not clickable',
+    JSON.stringify({ halfState, halfHiddenClick, halfHover, halfStarted }),
+  )
+  await halfPage.close()
+
+  // Four rows now show three at once and scroll to the fourth; the wheel moves them without
+  // scrolling the page, and a sign marks the row below.
+  const fourPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await fourPage.goto(URL, { waitUntil: 'load' })
+  await fourPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await fourPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await watchWheel(fourPage)
+  const fourAtTop = await fourPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    tiles: window.__echoSkyRun.tileBoxes().length,
+    items: window.__echoSkyRun.menu().items.length,
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+  }))
+  // The wheel behind the open controls card does nothing.
+  await fourPage.keyboard.press('KeyH')
+  await fourPage.waitForFunction(() => window.__echoSkyRun.controls().visible, null, { timeout: 5000 })
+  await fourPage.mouse.move(480, 270)
+  await fourPage.mouse.wheel(0, 500)
+  await fourPage.waitForTimeout(120)
+  const behindCard = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  await fourPage.evaluate(() => window.__echoSkyRun.hideControls())
+  check(
+    behindCard.offset === 0 && behindCard.prevented === false,
+    'the wheel does nothing behind the open controls card',
+    JSON.stringify(behindCard),
+  )
+  // One notch: the last row is already fully in view though the offset is below the pitch limit, so
+  // the lower sign goes off.
+  await fourPage.mouse.move(480, 270)
+  await fourPage.mouse.wheel(0, FOUR_NOTCH_DELTA)
+  await fourPage.waitForTimeout(150)
+  const fourNotch = await fourPage.evaluate((last) => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    lastRow: window.__echoSkyRun.menuRows().rows[last],
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }), SHIPPED_TILES.length - 1)
+  const fourNotchSigns = await signReport(fourPage)
+  check(
+    fourNotch.scroll.offset > FOUR_NOTCH_TARGET - 1 &&
+      fourNotch.scroll.offset < FOUR_NOTCH_TARGET + 1 &&
+      fourNotch.scroll.offset < fourNotch.scroll.max &&
+      fourNotch.lines.join() === '▲' &&
+      fourNotch.lastRow.h === 26 &&
+      fourNotch.prevented === true &&
+      fourNotchSigns.up === 2 &&
+      fourNotchSigns.down === false &&
+      signsClear(fourNotchSigns),
+    'one wheel notch puts the last row fully in view and takes the lower sign off, with crisp echo-blue signs',
+    JSON.stringify({ fourNotch, fourNotchSigns }),
+  )
+  await fourPage.mouse.wheel(0, 500)
+  await fourPage.waitForTimeout(150)
+  const fourWheel = await fourPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  const fourTopSigns = await signReport(fourPage)
+  // Ctrl+wheel and Meta+wheel stay with the browser.
+  await fourPage.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, ctrlKey: true, cancelable: true }))
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, metaKey: true, cancelable: true }))
+  })
+  await fourPage.waitForTimeout(100)
+  const fourCtrl = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    log: window.__wheelLog.slice(-2),
+  }))
+  await fourPage.mouse.wheel(0, -500)
+  await fourPage.waitForTimeout(150)
+  const fourTopSignsAfter = await signReport(fourPage)
+  const fourEnd = await fourPage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  // A wheel that reports lines instead of pixels still moves the list by that many line steps.
+  await fourPage.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, cancelable: true }))
+  })
+  await fourPage.waitForTimeout(120)
+  const fourLines = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  check(
+    fourAtTop.scroll.rows === SHIPPED_ROWS &&
+      fourAtTop.scroll.offset === 0 &&
+      fourAtTop.scroll.max === FOUR_MAX &&
+      fourAtTop.tiles < fourAtTop.items &&
+      fourAtTop.lines.join() === '▼' &&
+      fourWheel.scroll.offset === FOUR_MAX &&
+      fourWheel.prevented === true &&
+      fourWheel.lines.join() === '▲' &&
+      signsClear(fourTopSigns) &&
+      fourTopSigns.up === 2 &&
+      fourTopSigns.down === false &&
+      fourCtrl.offset === FOUR_MAX &&
+      fourCtrl.log.every((e) => e.prevented === false) &&
+      fourEnd.prevented === true &&
+      fourEnd.lines.join() === '▼' &&
+      fourLines.offset > 10 &&
+      fourLines.prevented === true &&
+      signsClear(fourTopSignsAfter) &&
+      fourTopSignsAfter.up === 0 &&
+      fourTopSignsAfter.down === true,
+    'four rows: the wheel scrolls to both ends, keeps Ctrl and Meta with the browser, reads line wheels, and clear signs mark both ends',
+    JSON.stringify({ fourAtTop, fourWheel, fourCtrl, fourEnd, fourLines, fourTopSigns, fourTopSignsAfter }),
+  )
+  await fourPage.close()
+
+  // Coming back from a level scrolls its tile into view, even the last row's 4-1.
+  const returnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await returnPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, LAST_TILE],
+  )
+  await returnPage.goto(URL, { waitUntil: 'load' })
+  await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await returnPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const startPoint = await returnPage.evaluate((last) => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const row = api.menuRows().rows[last]
+    const sx = innerWidth / canvas.width
+    const sy = innerHeight / canvas.height
+    return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy }
+  }, SHIPPED_TILES.length - 1)
+  await returnPage.mouse.move(startPoint.x, startPoint.y)
+  await returnPage.mouse.click(startPoint.x, startPoint.y)
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await returnPage.keyboard.press('KeyP')
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 3; i++) await returnPage.keyboard.press('ArrowDown')
+  await returnPage.keyboard.press('Space')
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await returnPage.waitForFunction(
+    ([lastTile, lastIndex, max]) => {
+      const api = window.__echoSkyRun
+      return api.menu().items[api.menu().index] === lastTile && api.menuRows().rows[lastIndex]?.h === 26 && api.tileScroll().offset === max
+    },
+    [LAST_TILE, SHIPPED_TILES.length - 1, FOUR_MAX],
+    { timeout: 5000 },
+  )
+  const returned = await returnPage.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  check(
+    returned.item === LAST_TILE && returned.scroll.selectedRow === SHIPPED_ROWS - 1 && returned.scroll.selectedVisible && returned.scroll.offset === FOUR_MAX,
+    'returning from the last tile scrolls its last-row tile into view',
+    JSON.stringify(returned),
+  )
+  await returnPage.close()
+
+  // Where the list opens: a fresh save on 1-1; a save with several levels open on the newest one,
+  // scrolled into view with its preview running; an old save without the list on the first tile.
+  const freshWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await freshWhere.goto(URL, { waitUntil: 'load' })
+  await freshWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const freshAt = await freshWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await freshWhere.close()
+  const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await newestWhere.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE],
+  )
+  await newestWhere.goto(URL, { waitUntil: 'load' })
+  await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await newestWhere.waitForFunction(([last]) => window.__echoSkyRun.previewRun().level === last && window.__echoSkyRun.previewRun().frames > 0, [LAST_TILE], { timeout: 10000 })
+  const newestAt = await newestWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  await newestWhere.close()
+  const oldWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await oldWhere.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ bestSeconds: null })))
+  await oldWhere.goto(URL, { waitUntil: 'load' })
+  await oldWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const oldAt = await oldWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await oldWhere.close()
+  check(
+    freshAt.item === FIRST_TILE && oldAt.item === FIRST_TILE && oldAt.scroll.offset === 0,
+    'the list opens on 1-1 for a fresh save and on the first tile for an old save without a list',
+    JSON.stringify({ freshAt, oldAt }),
+  )
+  check(
+    newestAt.item === LAST_TILE &&
+      newestAt.scroll.selectedRow === SHIPPED_ROWS - 1 &&
+      newestAt.scroll.selectedVisible &&
+      newestAt.scroll.offset === FOUR_MAX &&
+      newestAt.run.activeRuns === 1 &&
+      newestAt.run.frames > 0,
+    'the list opens on the newest open level, its row in view with its live preview running',
+    JSON.stringify(newestAt),
+  )
+
+  // Gamepad: the D-pad reaches the last row, the list follows it, and A starts the level.
+  const padPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await padPage.addInitScript(() => {
+    window.__pads = []
+    window.__makePad = (pressed = []) => ({
+      id: 'Xbox Wireless Controller',
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    })
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+  })
+  await padPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await padPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await padPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
+  const padPress = async (button) => {
+    await padPage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
+    await padPage.waitForTimeout(80)
+    await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
+    await padPage.waitForTimeout(80)
+  }
+  for (let i = 0; i < SIX_ROWS - 1; i++) await padPress(13) // D-pad down
+  await padPress(15) // D-pad right
+  const padEnd = await padPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
+  }))
+  check(
+    padEnd.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && padEnd.scroll.selectedRow === SIX_ROWS - 1 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
+    'gamepad: the D-pad reaches the last of six rows and scrolls it fully into view',
+    JSON.stringify(padEnd),
+  )
+  await padPress(0) // A
+  await padPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  check(
+    (await padPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
+    'gamepad: A starts the level from the last of six rows',
+  )
+  await padPage.close()
+
+  // ---- the level selection over every preview --------------------------------------------------
+  // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
+  // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
+  // on every frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
+  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
+  const previewClear = async (query, width, height) => {
+    const clearPage = await browser.newPage({ viewport: { width, height } })
+    await clearPage.addInitScript(() => {
+      window.__now = 1000
+      window.__q = []
+      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
+      window.cancelAnimationFrame = () => {}
+      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
+      window.__drive = (n) => {
+        for (let i = 0; i < n; i++) {
+          window.__now += 1000 / 60
+          const q = window.__q
+          window.__q = []
+          for (const cb of q) cb(window.__now)
+        }
+      }
+    })
+    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
+    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
+    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+    const results = []
+    const checkedLevels = new Set()
+    for (let i = 0; i < count; i++) {
+      if (i > 0) await clearPage.keyboard.press('ArrowRight')
+      await clearPage.evaluate(() => window.__drive(2))
+      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
+      if (level !== null && checkedLevels.has(level)) continue
+      if (level !== null) checkedLevels.add(level)
+      results.push(
+        await clearPage.evaluate((n) => {
+          const api = window.__echoSkyRun
+          const item = api.menu().items[api.menu().index]
+          let overlaps = 0
+          let missing = 0
+          let out = 0
+          let played = 0
+          let minGap = Infinity
+          let hidden = 0
+          let stopped = 0
+          let frozen = 0
+          let jump = 0
+          let before = null
+          for (let f = 0; f < n; f++) {
+            if (f === 300) {
+              before = api.previewPipBox()
+              const sc = api.tileScroll()
+              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
+              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
+              const deltaY = ((target - sc.offset) * innerHeight) / 224
+              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+            }
+            window.__drive(1)
+            const box = api.overlayBox()
+            const pip = api.previewPipBox()
+            const run = api.previewRun()
+            if (run.frames > 0) played++
+            if (!box || !pip) {
+              missing++
+              continue
+            }
+            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
+            if (pip.y < 0 || pip.y + pip.h > 224) out++
+            minGap = Math.min(minGap, pip.y - (box.y + box.h))
+            if (f === 300 && !api.tileScroll().selectedVisible) {
+              hidden++
+              if (run.activeRuns === 0) stopped++
+              if (before && pip) {
+                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
+                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
+              }
+            }
+          }
+          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
+        }, 305),
+      )
+    }
+    await clearPage.close()
+    return results
+  }
+  const clearAll = async (query, width, height, hiddenExpected) => {
+    const rows = await previewClear(query, width, height)
+    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
+    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
+    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
+    check(
+      rows.length === SHIPPED_TILES.length &&
+        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
+        hidden === hiddenExpected &&
+        stopped === hiddenExpected &&
+        frozen === hiddenExpected,
+      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
+      JSON.stringify({ hidden, stopped, frozen, rows }),
+    )
+  }
+  await clearAll('', 960, 540, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
+  await clearAll('', 1024, 768, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
+
+  // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
+  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
+  // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
+    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
+    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
+    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
+    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await heard.keyboard.press('ArrowUp')
+    const runs = await heard
+      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
+    check(
+      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
+      `${level} plays ${track} and no other track`,
+      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
+    )
+    await heard.close()
+  }
+
+  // ---- level 5-1 on its own route (moved from part 2 with the music tracks) --------------------
+  // World 5's first level: one borrowed ghost in each of its seven rooms, played by its route's keys.
+  await page.goto(`${URL}?level=5-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const borrowed = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
+  await page.waitForTimeout(200)
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+  )
+
+  // ---- level 5-2 on its own route -------------------------------------------------------------
+  // World 5's second level: one ghost per lamp room, the crossing on the containers, the lift under the Chaser, and the
+  // ride and the throw on the island.
+  await page.goto(`${URL}?level=5-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const minute = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
+  await page.waitForTimeout(200)
+  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
+    '5-2 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
+  )
+
+  }
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {

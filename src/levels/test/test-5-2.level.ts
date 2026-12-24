@@ -200,9 +200,10 @@ export const ROOM_5_2_COLS = {
   islandTopRow: 15,
   /**
    * The ride's ledge: the island's underside runs on left to the post, one tile above the island top, leaving
-   * only the one-tile drop slot at `islandFirst - 1`. It closes the final-ride bypass: a jump off the ride's
-   * slow ghost over the pit landed in the lane and ran under the island to the goal, skipping the island's flag
-   * and the throw; it now lands on the ledge and comes down on the island.
+   * only the one-tile drop slot at `islandFirst - 1`. It closes the easy way off the ride's slow ghost: a jump
+   * off it over the pit used to land in the lane and run under the island to the goal, skipping the island's flag
+   * and the throw (the slow ghost leaked 67 of 108); now it lands on the ledge and comes down on the island. One
+   * frame-exact shortcut is still known (2338 f, the throw skipped; test-5-2.slow.test.ts).
    */
   rideLedgeFirst: G + 233 + B,
   rideLedgeLast: G + 239 + B,
@@ -414,8 +415,10 @@ function buildRows(): readonly string[] {
   // The ride's ledge (cols lane4First..islandFirst-2, rows 14..16): the island's underside runs on left to the
   // post, one tile above the island top, so only the drop slot at col islandFirst-1 (255) is open over the lane's
   // left approach. The lane itself stays open (rows 17..19) under it: the throw still drops into it and runs under
-  // the island, and the Chaser still has his floor. A jump off the ride's slow ghost over the pit lands on the
-  // ledge instead of in the lane, and comes down on the island, where the flag and the throw still wait.
+  // the island, and the Chaser still has his floor. A jump off the ride's slow ghost over the pit now lands on the
+  // ledge instead of in the lane, and comes down on the island, where the flag and the throw wait; the easy way
+  // under the island is closed. One frame-exact shortcut is still known (2338 f, the throw skipped;
+  // test-5-2.slow.test.ts).
   for (let r: number = ROOM_5_2_COLS.rideLedgeTopRow; r <= ROOM_5_2_COLS.islandTopRow + 1; r++) {
     for (let c: number = ROOM_5_2_COLS.rideLedgeFirst; c <= ROOM_5_2_COLS.rideLedgeLast; c++) put(c, r, '#', 'ride ledge')
   }
