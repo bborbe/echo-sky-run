@@ -89,6 +89,8 @@ export interface OxPlayOptions {
   readonly keepSpawn?: boolean
   /** The round to start in (1 when absent). */
   readonly round?: 1 | 2 | 3
+  /** Play the whole fight (rounds 1, 2 and 3) instead of stopping when this round is won. */
+  readonly fight?: boolean
 }
 
 export interface OxPlayResult {
@@ -103,6 +105,8 @@ export interface OxPlayResult {
   /** Deaths during the run and the frame of each. */
   readonly deaths: number
   readonly deathFrames: readonly number[]
+  /** Rounds won during the run. */
+  readonly roundsWon: number
   readonly waits: readonly number[]
 }
 
@@ -134,6 +138,9 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   const deathFrames: number[] = []
   let deathsSeen = 0
   const waits: number[] = []
+  const startWon = state.roundsWon
+  const targetWon = options.fight === true ? 3 : startWon + 1
+  const totalHits = (): number => state.roundsWon * OX_HITS_TO_WIN + state.hits
   const mid = (): number => sim.player.x + PLAYER_W / 2
   const feet = (): number => sim.player.y + sim.player.h
   const step = (inp: Partial<SimInput>): void => {
@@ -141,7 +148,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     stepSim(sim, input)
     options.record?.push(input)
     t += 1
-    if (winFrame < 0 && state.hits >= OX_HITS_TO_WIN) winFrame = t
+    if (winFrame < 0 && state.roundsWon >= targetWon) winFrame = t
     if (sim.deaths > deathsSeen) {
       deathsSeen = sim.deaths
       deathFrames.push(t)
@@ -153,6 +160,11 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     const want = d - (v * Math.abs(v)) / (2 * 0.09)
     return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
   }
+  /** Plain steering, no braking: for round 2, where a belt underfoot undoes a braking plan. */
+  const steer = (x: number): Partial<SimInput> => {
+    const d = x - mid()
+    return d > 3 ? { right: true } : d < -3 ? { left: true } : {}
+  }
   const cast = (): boolean => {
     for (let i = 0; i < air; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
     step({ echoPressed: true })
@@ -163,10 +175,10 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     return sim.player.onPlatform
   }
   const leap = (side: number): boolean => {
-    const n = state.hits
+    const n = state.roundsWon * OX_HITS_TO_WIN + state.hits
     for (let i = 0; i < 70; i++) {
       step({ jump: i < 28, jumpPressed: i === 0, ...toward(OX_GEN_X[side]) })
-      if (state.hits > n) return true
+      if (state.roundsWon * OX_HITS_TO_WIN + state.hits > n) return true
       if (i > 5 && sim.player.grounded) return false
     }
     return false
@@ -174,18 +186,25 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   /** True when the first cast of a bad-side run is the wrong-wind one. */
   let wrongCast = mode === 'bad-side'
   const target = options.target ?? 1
-  while (state.hits < OX_HITS_TO_WIN && t < limit) {
+  while (state.roundsWon < targetWon && t < limit) {
     const side = state.hits === 0 ? -1 : state.lit[0] ? 0 : 1
     const aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
-    // Round 2: the grate and the strip beside it are the safe place, so he waits closer to the grate.
-    const near = round === 2 ? 22 : 42
-    const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - near : OX_MIDDLE_X + near
     let seen = -1
     const t0 = t
     // Reaction jitter, as the model's: 36 or 60 frames, ±12.
     let wait = react + Math.floor(rnd() * 25) - 12
     if (mode === 'late') wait = 90 - react
     while (t - t0 < 900) {
+      // The round can change during a wait (the pause between two rounds runs out), so read it fresh.
+      const r = state.round
+      // Round 2: the grate and the strip beside it are the safe place, so he waits closer to the grate.
+      const near = r === 2 ? 22 : 42
+      const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - near : OX_MIDDLE_X + near
+      // Between two rounds nothing can hurt: he walks to the safe place and waits the pause out.
+      if (state.pauseF >= 0) {
+        step(Math.abs(mid() - home) < 6 && sim.player.grounded ? {} : steer(home))
+        continue
+      }
       const there = Math.abs(mid() - home) < 6 && sim.player.grounded
       const want = side < 0 ? 0 : side === 0 ? -1 : 1
       const tt = state.frames % OX_HALF_F
@@ -193,8 +212,8 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       // turns it. Rounds 1 and 2: wait for the lever to start swinging to the side he wants.
       const sign =
         want === 0
-          ? round === 3 || tt >= OX_BLOW_F - OX_LEVER_F
-          : round === 3
+          ? r === 3 || tt >= OX_BLOW_F - OX_LEVER_F
+          : r === 3
             ? oxLastWind(state.frames) === -want
             : oxLastWind(state.frames) === -want && tt >= OX_BLOW_F - OX_LEVER_F
       // The bad-side player's first cast goes into the wrong wind: it blows away from the side he aims at.
@@ -203,7 +222,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
       if (now && seen < 0) seen = t
       if (!now) seen = -1
       if (there && seen >= 0 && t - seen >= wait) break
-      step(there ? {} : toward(home))
+      step(there ? {} : r === 2 ? steer(home) : toward(home))
     }
     if (t - t0 >= 900) stuck = true
     waits.push(t - t0)
@@ -229,7 +248,39 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     }
     for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
   }
-  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, winFrame, deaths: sim.deaths, deathFrames, waits }
+  return {
+    sim,
+    won: state.roundsWon >= targetWon,
+    hits: totalHits(),
+    frames: t,
+    tries,
+    stuck,
+    winFrame,
+    deaths: sim.deaths,
+    deathFrames,
+    roundsWon: state.roundsWon,
+    waits,
+  }
+}
+
+/**
+ * How long the scripted player waits from `frame` of the round's clock until his wait condition for
+ * `side` holds, plus `react` frames of reaction: the longest wait for the right wind after a miss.
+ */
+export function oxWindWait(round: 1 | 2 | 3, side: -1 | 0 | 1, frame: number, react: number): number {
+  const want = side < 0 ? 0 : side === 0 ? -1 : 1
+  for (let d = 0; d < 600; d++) {
+    const f = (frame + d) % OX_CYCLE_F
+    const tt = f % OX_HALF_F
+    const now =
+      want === 0
+        ? round === 3 || tt >= OX_BLOW_F - OX_LEVER_F
+        : round === 3
+          ? oxLastWind(f) === -want
+          : oxLastWind(f) === -want && tt >= OX_BLOW_F - OX_LEVER_F
+    if (now) return d + react
+  }
+  return -1
 }
 
 // --- Random keys: a search, not a proof ------------------------------------------------------------
@@ -242,7 +293,7 @@ export interface OxRandomResult {
 }
 
 /** Random keys for 15 s a run, with or without the Echo key, from random places and clock moments. */
-export function randomOx(options: { runs: number; echo: boolean; seed?: number; frames?: number }): OxRandomResult {
+export function randomOx(options: { runs: number; echo: boolean; seed?: number; frames?: number; round?: 1 | 2 | 3 }): OxRandomResult {
   const rnd = seeded(options.seed ?? 4242)
   const frames = options.frames ?? 900
   let oneHit = 0
@@ -252,8 +303,10 @@ export function randomOx(options: { runs: number; echo: boolean; seed?: number; 
     const x = 24 + Math.floor(rnd() * 336)
     const h = rnd() < 0.5 ? 14 : 26
     const clock = Math.floor(rnd() * OX_CYCLE_F)
-    const sim = oxSim({ x, h, clock })
+    const round = options.round ?? 1
+    const sim = oxSim({ x, h, clock, round })
     const state = oxField(sim).state
+    const startTotal = (round - 1) * OX_HITS_TO_WIN
     let inp: SimInput = IDLE
     let jp = false
     for (let i = 0; i < frames; i++) {
@@ -267,8 +320,9 @@ export function randomOx(options: { runs: number; echo: boolean; seed?: number; 
       jp = false
       highest = Math.max(highest, OX_FLOOR_Y - (sim.player.y + sim.player.h))
     }
-    if (state.hits > 0) oneHit += 1
-    if (state.hits >= OX_HITS_TO_WIN) won += 1
+    const total = state.roundsWon * OX_HITS_TO_WIN + state.hits - startTotal
+    if (total > 0) oneHit += 1
+    if (state.roundsWon >= 3) won += 1
   }
   return { runs: options.runs, oneHit, won, highestFeetPx: Math.round(highest) }
 }

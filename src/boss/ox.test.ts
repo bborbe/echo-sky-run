@@ -15,6 +15,8 @@ import {
   OX_BLOW_F,
   OX_CYCLE_F,
   OX_FIRST_BLADE_F,
+  OX_HINT_AFTER_F,
+  OX_HINT_F,
   OX_FAN_CLOCK,
   OX_FLOOR_Y,
   OX_GEN_TOP_Y,
@@ -24,10 +26,12 @@ import {
   OX_LEVER_F,
   OX_LAMPS,
   OX_MIDDLE_X,
+  OX_PAUSE_F,
   OX_ROOF,
   OX_STILL_F,
   advanceOx,
   createOxState,
+  oxBeltsFlipped,
   oxBeltsOutAt,
   oxBeltsStoppedAt,
   oxBeltDirAt,
@@ -36,13 +40,14 @@ import {
   oxLever,
   oxLidCoasting,
   oxBump,
+  oxLamps,
   oxLidGlow,
   oxLidOpen,
   oxStrike,
   oxView,
   oxWind,
 } from './ox.ts'
-import { OX_SPAWN_X, IDLE, oxField, oxSim, playOx } from './ox-player.ts'
+import { OX_SPAWN_X, IDLE, oxField, oxSim, oxWindWait, playOx, seeded } from './ox-player.ts'
 
 const ROOM = findTestRoom('test-stormwright')
 const MAP = parseLevel(ROOM?.rows ?? [])
@@ -242,7 +247,7 @@ describe('the room', () => {
     expect(boss.sealsGoal).toBe(true)
     expect(boss.defeated()).toBe(false)
     expect(sim.goalReached).toBe(false)
-    expect(boss.status().hp).toBe(OX_HITS_TO_WIN)
+    expect(boss.status().hp).toBe(OX_HITS_TO_WIN * 3)
   })
 })
 
@@ -433,9 +438,10 @@ describe('the scripted player (the full grids are in ox-search.slow.test.ts)', (
       expect(r.won, `h${h}`).toBe(true)
       expect(r.hits).toBe(2)
       expect(r.stuck).toBe(false)
-      // Two hits win the round and, for now, the fight: the goal opens.
-      expect(oxField(r.sim).defeated()).toBe(true)
-      expect(r.sim.goalReached).toBe(true)
+      // Two hits win round 1; the fight goes on to round 2, so the goal stays sealed.
+      expect(r.roundsWon).toBe(1)
+      expect(oxField(r.sim).defeated()).toBe(false)
+      expect(r.sim.goalReached).toBe(false)
     }
   })
 
@@ -760,7 +766,28 @@ describe('round 2: the floor, he turns the belts round', () => {
       expect(oxBeltsOutAt(s, 200)).toBe(false)
       expect(oxBeltDirAt(s, 1, 200)).toBe(1)
       expect(oxBeltDirAt(s, -1, 200)).toBe(-1)
+      expect(oxBeltsFlipped(s)).toBe(false)
     }
+    // The arrows flip while the belts stand still: the pause before round 2, then round 2 (its stop
+    // and after); the pause before round 3 shows them back inward.
+    const p12 = createOxState()
+    p12.round = 1
+    p12.pauseF = 10
+    expect(oxBeltsFlipped(p12)).toBe(true)
+    expect(oxBeltsStoppedAt(p12, 10)).toBe(true)
+    const r2 = createOxState()
+    r2.round = 2
+    r2.beltF = 30
+    expect(oxBeltsFlipped(r2)).toBe(true)
+    expect(oxBeltsStoppedAt(r2, 30)).toBe(true)
+    r2.beltF = 200
+    expect(oxBeltsFlipped(r2)).toBe(true)
+    expect(oxBeltsOutAt(r2, 200)).toBe(true)
+    const p23 = createOxState()
+    p23.round = 2
+    p23.pauseF = 10
+    expect(oxBeltsFlipped(p23)).toBe(false)
+    expect(oxBeltsStoppedAt(p23, 10)).toBe(true)
   })
 
   it('in the real room the belts carry nothing for 60 f, then carry outward — and inward in round 1', () => {
@@ -883,6 +910,192 @@ describe('round 2: the floor, he turns the belts round', () => {
           }
         }
       }
+    }
+  })
+})
+
+describe('the whole fight: three rounds, six lamps', () => {
+  it('between the rounds a short pause runs in which nothing can hurt and the change is shown', () => {
+    const s = createOxState()
+    s.round = 1
+    s.frames = 10
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
+    s.frames = 200
+    expect(oxStrike(s, OX_GEN_X[0] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
+    expect(s.roundsWon).toBe(1)
+    expect(s.pauseF).toBe(0)
+    expect(oxLamps(s)).toBe(2)
+    const view = oxView(s)
+    expect(view.pausing).toBe(true)
+    expect(view.open).toEqual([false, false])
+    expect(view.blade).toBeNull()
+    // Nothing can hurt during the pause.
+    s.frames = 10
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(false)
+    const push = { vx: 0, vy: 0 }
+    expect(oxBump(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56, push)).toBe(false)
+    // The pause runs out: round 2 begins from its own start, with the two lamps of round 1 still lit.
+    for (let i = 0; i < OX_PAUSE_F; i++) advanceOx(s)
+    expect(s.round).toBe(2)
+    expect(s.hits).toBe(0)
+    expect(s.lit).toEqual([true, true])
+    expect(oxLamps(s)).toBe(2)
+    expect(s.frames).toBe(0)
+    expect(s.beltF).toBe(0)
+    expect(s.pauseF).toBe(-1)
+    expect(oxView(s).blade).toBe('in')
+    expect(oxView(s).beltsStopped).toBe(true)
+  })
+
+  it('a death with one hit already earned in round 2 takes the round’s hit back and keeps round 1’s lamps', () => {
+    const sim = oxSim({ x: 296, h: 14, clock: 10, round: 2 })
+    const boss = oxField(sim)
+    const state = boss.state
+    expect(state.roundsWon).toBe(1)
+    expect(oxLamps(state)).toBe(2)
+    // A hit on the right generator through the real step: fall onto it while it is open.
+    sim.player.x = OX_GEN_X[1] - 6
+    sim.player.y = OX_GEN_TOP_Y - 14 - 6
+    sim.player.vx = 0
+    sim.player.vy = 1
+    sim.player.grounded = false
+    for (let f = 0; f < 30 && state.hits === 0; f++) stepSim(sim, IDLE)
+    expect(state.hits).toBe(1)
+    expect(state.lit).toEqual([true, false])
+    expect(oxLamps(state)).toBe(3)
+    respawnPlayer(sim)
+    expect(state.round).toBe(2)
+    expect(state.hits).toBe(0)
+    expect(state.lit).toEqual([true, true])
+    expect(oxLamps(state)).toBe(2)
+    expect(state.frames).toBe(0)
+    expect(state.beltF).toBe(0)
+    expect(boss.status().ox?.beltsStopped).toBe(true)
+    expect(boss.status().ox?.blade).toBe('in')
+    expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+    stepSim(sim, IDLE)
+    expect(boss.status().ox?.wind).toBe(1)
+  })
+
+  it('a death with one hit already earned in round 3 takes the round’s hit back and keeps the four lamps before it', () => {
+    const sim = oxSim({ x: 296, h: 14, clock: 10, round: 3 })
+    const boss = oxField(sim)
+    const state = boss.state
+    expect(state.roundsWon).toBe(2)
+    expect(oxLamps(state)).toBe(4)
+    sim.player.x = OX_GEN_X[1] - 6
+    sim.player.y = OX_GEN_TOP_Y - 14 - 6
+    sim.player.vx = 0
+    sim.player.vy = 1
+    sim.player.grounded = false
+    for (let f = 0; f < 30 && state.hits === 0; f++) stepSim(sim, IDLE)
+    expect(state.hits).toBe(1)
+    expect(oxLamps(state)).toBe(5)
+    respawnPlayer(sim)
+    expect(state.round).toBe(3)
+    expect(state.hits).toBe(0)
+    expect(state.lit).toEqual([true, true])
+    expect(oxLamps(state)).toBe(4)
+    expect(state.frames).toBe(0)
+    expect(boss.status().ox?.blade).toBeNull()
+    expect(boss.status().ox?.beltsStopped).toBe(false)
+    expect(boss.status().ox?.beltsOut).toBe(false)
+    expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+    stepSim(sim, IDLE)
+    expect(boss.status().ox?.wind).toBe(1)
+    expect(fanDirection(sim.frames, 1, boss.fanClock!)).toBe(1)
+  })
+
+  it('the sixth hit wins the fight: the fans run down and the goal opens, six lamps lit', () => {
+    const r = playOx({ x: OX_SPAWN_X, h: 14, clock: 0, air: 14, react: 36, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000 })
+    expect(r.won).toBe(true)
+    expect(r.hits).toBe(6)
+    expect(r.roundsWon).toBe(3)
+    const boss = oxField(r.sim)
+    expect(boss.defeated()).toBe(true)
+    expect(r.sim.goalReached).toBe(true)
+    const ox = boss.status().ox!
+    expect(ox.lamps).toBe(6)
+    expect(ox.wind).toBe(0)
+    expect(ox.paint.strength).toBeLessThan(0.5)
+    expect(ox.open).toEqual([false, false])
+    expect(ox.blade).toBeNull()
+  })
+
+  it('round 1: after 5 s without a hit a dashed Pip shows the ride once', () => {
+    const sim = oxSim({ keepSpawn: true, round: 1 })
+    const boss = oxField(sim)
+    for (let f = 1; f < OX_HINT_AFTER_F; f++) stepSim(sim, IDLE)
+    expect(boss.status().ox?.hint).toBe(-1)
+    stepSim(sim, IDLE)
+    expect(boss.status().ox?.hint).toBe(0)
+    for (let f = 1; f < OX_HINT_F; f++) stepSim(sim, IDLE)
+    expect(boss.status().ox?.hint).toBe(OX_HINT_F - 1)
+    stepSim(sim, IDLE)
+    expect(boss.status().ox?.hint).toBe(-1)
+    // Once: it does not come back in the same round.
+    for (let f = 0; f < 400; f++) stepSim(sim, IDLE)
+    expect(boss.status().ox?.hint).toBe(-1)
+    // A hit resets the wait.
+    const s = createOxState()
+    s.round = 1
+    s.hintF = OX_HINT_AFTER_F - 10
+    s.frames = 10
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
+    expect(s.hintF).toBe(0)
+    expect(oxView(s).hint).toBe(-1)
+    // Not in rounds 2 and 3.
+    for (const round of [2, 3] as const) {
+      const r2 = oxSim({ keepSpawn: true, round })
+      const b2 = oxField(r2)
+      for (let f = 0; f < 500; f++) stepSim(r2, IDLE)
+      expect(b2.status().ox?.hint, `round ${round}`).toBe(-1)
+    }
+  })
+
+  it('draws the dashed ride in the hint colour while it shows', () => {
+    const inks = (hint: number): string[] => {
+      const state = createOxState()
+      state.hintF = OX_HINT_AFTER_F + hint
+      const rects: string[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect() {
+          rects.push(String((this as unknown as { fillStyle: string }).fillStyle))
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      return rects
+    }
+    expect(inks(60)).toContain('#9FD4E8')
+    expect(inks(-1)).not.toContain('#9FD4E8')
+  })
+})
+
+describe('the longest wait for the right wind after a miss', () => {
+  it('is 210 f (3.5 s) in rounds 1 and 2 and 150 f (2.5 s) in round 3; with 1 s of reaction 270 f and 210 f', () => {
+    const max = (round: 1 | 2 | 3, side: -1 | 0 | 1, react: number): number => {
+      let m = 0
+      for (let f = 0; f < OX_CYCLE_F; f++) m = Math.max(m, oxWindWait(round, side, f, react))
+      return m
+    }
+    for (const round of [1, 2] as const) {
+      for (const side of [0, 1] as const) {
+        expect(max(round, side, 0), `round ${round} side ${side}`).toBe(210)
+        expect(max(round, side, 36), `round ${round} side ${side} react 36`).toBe(246)
+        expect(max(round, side, 60), `round ${round} side ${side} react 60`).toBe(270)
+      }
+    }
+    for (const side of [0, 1] as const) {
+      expect(max(3, side, 0), `round 3 side ${side}`).toBe(150)
+      expect(max(3, side, 36), `round 3 side ${side} react 36`).toBe(186)
+      expect(max(3, side, 60), `round 3 side ${side} react 60`).toBe(210)
     }
   })
 })

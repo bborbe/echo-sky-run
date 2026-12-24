@@ -83,7 +83,12 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     forceControl: belts,
     sealsGoal: true,
     step(echoes: readonly BossEcho[]): void {
+      // A round change (the pause running out) puts the clock back to the new round's start: the
+      // offset moves so that the next step reads frame 1 again, as at the round's first step.
+      const roundBefore = state.round
+      const framesBefore = state.frames
       advanceOx(state)
+      if (state.round !== roundBefore) clock.offset = wrap(clock.offset - framesBefore)
       // Round 3: the ox answers a cast. A new Echo while the wind blows turns it, through the same
       // clock the rule and the picture read: the offset moves to the new frame.
       let fresh = false
@@ -94,7 +99,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       }
       seenCount = 0
       for (let i = 0; i < echoes.length; i++) seenEchoes[seenCount++] = echoes[i]
-      if (fresh && state.round === 3) {
+      if (fresh && state.round === 3 && state.pauseF < 0 && !oxDefeated(state)) {
         const before = state.frames
         if (oxCastTurn(state)) clock.offset = wrap(clock.offset + state.frames - before)
       }
@@ -103,7 +108,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       const round: OxRound = index >= 2 ? 3 : index === 1 ? 2 : 1
       clock.offset = wrap(clock.offset - state.frames)
       oxStartRound(state, round)
-      state.clangs = 0
       seenCount = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
@@ -120,7 +124,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     strikeBump(px: number, pw: number): BossBump | null {
       // Round 2: a hit throws him towards the middle, as a clang does, so no landing leaves him
       // less than 1 s before a blade. The other rounds keep the plain stomp bounce.
-      if (state.round !== 2) return null
+      if (state.round !== 2 || state.pauseF >= 0) return null
       push.vx = px + pw / 2 < OX_MIDDLE_X ? OX_THROW_VX : -OX_THROW_VX
       push.vy = -STOMP_BOUNCE
       return push
@@ -149,17 +153,18 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     key(): string {
       const s = state
-      return [s.round, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, clock.offset].join(':')
+      return [s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, clock.offset].join(':')
     },
     status(): BossStatus {
       const hit = state.hitAge === 0
       const clang = state.clangAge === 0
+      const total = Math.min(state.roundsWon * OX_HITS_TO_WIN + state.hits, OX_HITS_TO_WIN * 3)
       return {
         phase: state.round - 1,
-        hp: OX_HITS_TO_WIN - state.hits,
+        hp: OX_HITS_TO_WIN * 3 - total,
         telegraph: null,
         frames: state.frames,
-        hitsLanded: state.hits,
+        hitsLanded: total,
         damageTaken: 0,
         intro: false,
         invulnFrames: 0,

@@ -33,6 +33,7 @@ const SMOKE = '#B9B6AE'
 const BLADE = '#AEB6BF'
 const BLADE_DARK = '#5E6670'
 const WARN = '#FFB052'
+const HINT = '#9FD4E8'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
 const LEVER = '#8A93A0'
@@ -137,6 +138,40 @@ export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
   }
 }
 
+/** A box drawn in dashes, 2 px on and 2 px off: the hint's outline. */
+function dashedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ink: string): void {
+  ctx.fillStyle = ink
+  for (let i = 0; i < w; i += 4) {
+    ctx.fillRect(x + i, y, Math.min(2, w - i), 2)
+    ctx.fillRect(x + i, y + h - 2, Math.min(2, w - i), 2)
+  }
+  for (let j = 0; j < h; j += 4) {
+    ctx.fillRect(x, y + j, 2, Math.min(2, h - j))
+    ctx.fillRect(x + w - 2, y + j, 2, Math.min(2, h - j))
+  }
+}
+
+/**
+ * The dashed ride: a dashed Pip jumps at the grate, leaves a dashed Echo that rises in the updraft
+ * and is carried by the wind. Plain outline only, so nobody takes it for the real Pip or Echo.
+ */
+function drawHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+  const p = view.hint
+  let echoX = OX_MIDDLE_X - 16
+  let echoFeet = OX_FLOOR_Y
+  let pipFeet = OX_FLOOR_Y
+  if (p >= 20 && p < 34) {
+    pipFeet = OX_FLOOR_Y - Math.round(70 * Math.sin((Math.PI * (p - 20)) / 14))
+  } else if (p >= 34) {
+    echoFeet = OX_FLOOR_Y - Math.min(116, (p - 34) * 2)
+    if (p > 92) echoX = OX_MIDDLE_X - 16 + view.wind * (p - 92)
+    pipFeet = echoFeet
+  }
+  const pipX = p >= 34 ? echoX + 16 - 6 : OX_MIDDLE_X - 6
+  if (p >= 34) dashedBox(ctx, echoX, echoFeet, 32, 4, HINT)
+  dashedBox(ctx, pipX, pipFeet - 14, 12, 14, HINT)
+}
+
 /**
  * The ox, his horns, the generators, the lever and the lamps, behind the play. `pipX`/`pipY` are Pip's
  * middle: his eyes follow. `reducedMotion` holds the hat jump still.
@@ -227,6 +262,9 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)
   drawGenerator(ctx, view, 1)
+
+  // --- round 1's hint: after 5 s without a hit, a dashed Pip shows the ride once
+  if (view.hint >= 0) drawHint(ctx, view)
 
   // --- round 2's blades at the belt ends: out 45 f (teeth up), warning 45 f (an amber strip on the floor)
   if (view.blade !== null && view.blade !== 'in') {

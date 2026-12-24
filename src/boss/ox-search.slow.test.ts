@@ -2,7 +2,7 @@
 // side and the late cast, and the random-key searches. The random runs are a search, not a proof.
 
 import { describe, expect, it } from 'vitest'
-import { playOx, randomOx, seeded } from './ox-player.ts'
+import { OX_SPAWN_X, playOx, randomOx, seeded } from './ox-player.ts'
 
 const PLACES = [40, 100, 240, 344] as const
 const MOMENTS = [0, 40, 80, 120, 160, 200, 240, 280] as const
@@ -154,22 +154,84 @@ describe('round 2: the floor, he turns the belts round', () => {
   }, 120000)
 })
 
+describe('the whole fight in one go', () => {
+  it('wins rounds 1, 2 and 3 in 64 of 64 runs at each height and reaction, without a death', () => {
+    // Recorded 2026-12-24, 64 runs per row (the sixth hit's frame; limit 8000 f):
+    //   h14 react 36 f (0.6 s): won 64, stuck 0, deaths 0, winFrame min 2150 med 2248 max 2331, tries 6..6
+    //   h14 react 60 f (1.0 s): won 64, stuck 0, deaths 0, winFrame min 2314 med 2448 max 4811, tries 6..12
+    //   h26 react 36 f:          won 64, stuck 0, deaths 0, winFrame min 2151 med 2249 max 2334, tries 6..6
+    //   h26 react 60 f:          won 64, stuck 0, deaths 0, winFrame min 2314 med 2452 max 4806, tries 6..12
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        let won = 0
+        let n = 0
+        let stuck = 0
+        let dead = 0
+        for (const x of PLACES) {
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, fight: true, rnd: seeded(4242 + n), limit: 8000 })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+              if (r.deaths > 0) dead += 1
+            }
+          }
+        }
+        expect(n).toBe(64)
+        expect(won, `h${h} react ${react}`).toBe(64)
+        expect(stuck, `h${h} react ${react}`).toBe(0)
+        expect(dead, `h${h} react ${react}`).toBe(0)
+      }
+    }
+  }, 300000)
+
+  it('wins the whole fight from the room’s own spawn, and from the bad side and the late cast on purpose, without a hit', () => {
+    // Recorded 2026-12-24: from the spawn (h14/h26, react 36): sixth hit at 2281 f (38.0 s), 6 casts;
+    // react 60: 2448 f (40.8 s), 6 casts. Bad side (far from the grate, first cast into the wrong
+    // wind): 2278-2593 f at react 36, 2432-4242 f at react 60, no death. Late cast: 2290-2305 f.
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        const spawn = playOx({ x: OX_SPAWN_X, h, clock: 0, air: 14, react, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000 })
+        expect(spawn.won, `spawn h${h} react ${react}`).toBe(true)
+        expect(spawn.tries, `spawn h${h} react ${react}`).toBe(6)
+        expect(spawn.deaths, `spawn h${h} react ${react}`).toBe(0)
+        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2281 : 2448)
+        for (const [x, target] of [[40, 1], [344, 0]] as const) {
+          const bad = playOx({ x, h, clock: 0, air: 14, react, mode: 'bad-side', target, fight: true, rnd: seeded(7), limit: 8000 })
+          expect(bad.won, `bad side x${x} h${h} react ${react}`).toBe(true)
+          expect(bad.deaths, `bad side x${x} h${h} react ${react}`).toBe(0)
+          expect(bad.stuck, `bad side x${x} h${h} react ${react}`).toBe(false)
+        }
+        const late = playOx({ x: 100, h, clock: 160, air: 22, react, mode: 'late', fight: true, rnd: seeded(7), limit: 8000 })
+        expect(late.won, `late h${h} react ${react}`).toBe(true)
+        expect(late.deaths, `late h${h} react ${react}`).toBe(0)
+        expect(late.stuck, `late h${h} react ${react}`).toBe(false)
+      }
+    }
+  }, 300000)
+})
+
 describe('random keys: a search, not a proof', () => {
-  it('without an Echo: 1,500 runs of 15 s, no hit, never above 93 px', () => {
-    // Recorded 2026-12-23, seed 4242: one hit 0, round won 0, highest feet 93 px.
-    const r = randomOx({ runs: 1500, echo: false, seed: 4242 })
-    expect(r.runs).toBe(1500)
-    expect(r.oneHit).toBe(0)
-    expect(r.won).toBe(0)
-    expect(r.highestFeetPx).toBeLessThanOrEqual(93)
+  it('without an Echo: 1,500 runs of 15 s in each round, no hit in any round, never above 93 px', () => {
+    // Recorded 2026-12-24, seed 4242: rounds 1, 2 and 3 each one hit 0, round won 0, highest feet 93 px.
+    for (const round of [1, 2, 3] as const) {
+      const r = randomOx({ runs: 1500, echo: false, seed: 4242, round })
+      expect(r.runs, `round ${round}`).toBe(1500)
+      expect(r.oneHit, `round ${round}`).toBe(0)
+      expect(r.won, `round ${round}`).toBe(0)
+      expect(r.highestFeetPx, `round ${round}`).toBeLessThanOrEqual(93)
+    }
   }, 120000)
 
-  it('with Echoes: 500 runs of 15 s, the hits are counted — a sample, not a proof', () => {
-    // Recorded 2026-12-24 with the body-overlap landing, seed 4242: one hit 114, round won 8, highest feet 194 px
-    // (before the repair: one hit 91, round won 3).
-    const r = randomOx({ runs: 500, echo: true, seed: 4242 })
-    expect(r.runs).toBe(500)
-    expect(r.oneHit).toBeGreaterThan(0)
-    expect(r.highestFeetPx).toBeLessThanOrEqual(194)
+  it('with Echoes: 500 runs of 15 s in each round, the hits are counted — a sample, not a proof', () => {
+    // Recorded 2026-12-24, seed 4242, with Echoes: round 1 one hit 114, round won 0; round 2 one hit
+    // 50, round won 0; round 3 one hit 136, round won 9 (both hits in the round); highest feet 194 px.
+    for (const round of [1, 2, 3] as const) {
+      const r = randomOx({ runs: 500, echo: true, seed: 4242, round })
+      expect(r.runs, `round ${round}`).toBe(500)
+      expect(r.oneHit, `round ${round}`).toBeGreaterThan(0)
+      expect(r.highestFeetPx, `round ${round}`).toBeLessThanOrEqual(194)
+    }
   }, 120000)
 })

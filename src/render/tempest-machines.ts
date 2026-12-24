@@ -303,7 +303,7 @@ export class TempestMachines {
     for (const run of found.belts) {
       // A boss may turn the belts round (the Stormwright's round 2) or stop them: the chevrons show
       // its direction, and stand still while it has them stopped.
-      const dir = state.beltsOut === true ? (-run.dir as 1 | -1) : run.dir
+      const dir = state.beltsFlipped === true ? (-run.dir as 1 | -1) : run.dir
       const name = dir > 0 ? 'belt-right' : 'belt-left'
       const travel = state.beltsStopped === true ? 0 : dir * CONVEYOR_PIP_SPEED_PX_F * moved
       if (run.fromCol < run.toCol) this.slide(ctx, name, BELT_GAP, 9, run, 3, travel, viewW, camX, camY)

@@ -119,6 +119,12 @@ export const OX_BLADE_PERIOD_F = 180
  * walking after the reaction). So the first blade may come out at 239 and no sooner.
  */
 export const OX_FIRST_BLADE_F = 239
+/** Between two rounds: a short pause in which nothing can hurt and the change is shown. */
+export const OX_PAUSE_F = 90
+/** In round 1, after this long without a hit, a dashed Pip shows the ride once. */
+export const OX_HINT_AFTER_F = 300
+/** How long the dashed ride shows. */
+export const OX_HINT_F = 160
 /** In round 2 a hit and a clang both throw Pip this fast towards the middle, px/f. */
 export const OX_THROW_VX = 3
 /** The clang's upward push in round 2. */
@@ -144,6 +150,12 @@ export type OxRound = 1 | 2 | 3
 export interface OxState {
   /** The round under way. */
   round: OxRound
+  /** Rounds won: 0 to 3. Three is the fight won. */
+  roundsWon: number
+  /** Frames into the pause between two rounds, -1 when no pause is running. */
+  pauseF: number
+  /** Round 1: frames since the round started or the last hit, for the dashed ride's hint. */
+  hintF: number
   /** Hits landed in this round: 0, 1, then 2 to win it. */
   hits: number
   /** Each generator still lit: a hit makes its side dark for the round. */
@@ -167,6 +179,9 @@ export interface OxState {
 export function createOxState(): OxState {
   return {
     round: 1,
+    roundsWon: 0,
+    pauseF: -1,
+    hintF: 0,
     hits: 0,
     lit: [true, true],
     clangs: 0,
@@ -180,8 +195,19 @@ export function createOxState(): OxState {
   }
 }
 
+/** Three rounds won: the fight is over. */
 export function oxDefeated(s: OxState): boolean {
-  return s.hits >= OX_HITS_TO_WIN
+  return s.roundsWon >= 3
+}
+
+/** True while the pause between two rounds runs: nothing can hurt. */
+export function oxPausing(s: OxState): boolean {
+  return s.pauseF >= 0
+}
+
+/** Lamps lit in the floor under the grate: two for each round won, and one for each hit of this round. */
+export function oxLamps(s: OxState): number {
+  return Math.min(s.roundsWon * OX_HITS_TO_WIN + s.hits, OX_LAMPS)
 }
 
 /** The streaks' drawn speed changes by at most this much a frame: they slow to a stop, then start the other way. */
@@ -199,12 +225,37 @@ export function advanceOx(s: OxState): void {
     if (s.clangAge >= OX_HIT_POSE_F) s.clangAge = -1
   }
   // The drawn streaks ease towards the rule's wind and never jump, even when the clock does: they
-  // slow down, stop and start the other way. The way they point follows the rule's wind.
-  const target = oxWind(s.frames)
+  // slow down, stop and start the other way. Once the fight is won the fans run down to nothing.
+  const target = oxDefeated(s) ? 0 : oxWind(s.frames)
   const delta = Math.max(-OX_PAINT_RAMP, Math.min(OX_PAINT_RAMP, target - s.paintSpeed))
   s.paintSpeed += delta
   s.paintTravel += s.paintSpeed
+  if (s.pauseF >= 0) {
+    // Between two rounds: the pause runs out and the next round begins.
+    s.pauseF += 1
+    if (s.pauseF >= OX_PAUSE_F) oxBeginRound(s, (s.round + 1) as OxRound)
+    return
+  }
+  if (oxDefeated(s)) return
   if (s.round === 2) s.beltF += 1
+  if (s.round === 1) s.hintF += 1
+}
+
+/** Start a round from its beginning: both generators lit, the clock at wind right, the streaks still. */
+export function oxBeginRound(s: OxState, round: OxRound): void {
+  s.round = round
+  s.hits = 0
+  s.lit[0] = true
+  s.lit[1] = true
+  s.frames = 0
+  s.hitAge = -1
+  s.clangAge = -1
+  s.lastBump = null
+  s.paintSpeed = 0
+  s.paintTravel = 0
+  s.beltF = 0
+  s.pauseF = -1
+  s.hintF = 0
 }
 
 /**
@@ -213,12 +264,12 @@ export function advanceOx(s: OxState): void {
  * pass reads the frame of the step it is in (`beltF + 1`, because the step advances the counter after).
  */
 export function oxBeltsStoppedAt(s: OxState, n: number): boolean {
-  return s.round === 2 && n <= OX_BELT_STOP_F
+  return s.pauseF >= 0 || (s.round === 2 && n <= OX_BELT_STOP_F)
 }
 
 /** Round 2: once the stop is over the belts run outwards, away from the grate. */
 export function oxBeltsOutAt(s: OxState, n: number): boolean {
-  return s.round === 2 && n > OX_BELT_STOP_F
+  return s.pauseF < 0 && s.round === 2 && n > OX_BELT_STOP_F
 }
 
 /** The way a belt of the room runs on round frame `n`: its tile's own, or the other way in round 2. */
@@ -238,11 +289,20 @@ export function oxBeltsOut(s: OxState): boolean {
 }
 
 /**
+ * Whether the drawn belt arrows show the outward way this frame: they flip while the belts stand
+ * still — the pause before round 2 and round 2 itself, its stop and after — and the pause before
+ * round 3 shows them back inward.
+ */
+export function oxBeltsFlipped(s: OxState): boolean {
+  return (s.round === 2 && s.pauseF < 0) || (s.round === 1 && s.pauseF >= 0)
+}
+
+/**
  * Round 2's blades: 45 f out, 90 in, 45 warning, on the game's saw clock; absent in the other rounds.
  * The cycle is anchored on `OX_FIRST_BLADE_F`: before it the blades are in, with no warning yet.
  */
 export function oxBladeState(s: OxState): 'out' | 'in' | 'warning' | null {
-  if (s.round !== 2 || oxDefeated(s)) return null
+  if (s.round !== 2 || oxDefeated(s) || s.pauseF >= 0) return null
   if (s.beltF < OX_FIRST_BLADE_F - (OX_BLADE_PERIOD_F - SAW_CUT_F - SAW_WARN_F)) return 'in'
   return sawState(s.beltF - OX_FIRST_BLADE_F)
 }
@@ -275,19 +335,11 @@ export function oxCastTurn(s: OxState): boolean {
   return true
 }
 
-/** Start a round from its beginning: both generators lit, the clock at wind right, the streaks still. */
+/** Jump straight to a round (the debug `?phase=`): the rounds before it count as won, nothing else. */
 export function oxStartRound(s: OxState, round: OxRound): void {
-  s.round = round
-  s.hits = 0
-  s.lit[0] = true
-  s.lit[1] = true
-  s.frames = 0
-  s.hitAge = -1
-  s.clangAge = -1
-  s.lastBump = null
-  s.paintSpeed = 0
-  s.paintTravel = 0
-  s.beltF = 0
+  s.roundsWon = round - 1
+  s.clangs = 0
+  oxBeginRound(s, round)
 }
 
 /**
@@ -307,7 +359,7 @@ export function oxLandingSide(px: number, pw: number, feet: number, prevFeet: nu
 
 /** A landing on an open, lit generator: the hit. Returns true only when a hit landed. */
 export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number): boolean {
-  if (oxDefeated(s)) return false
+  if (oxDefeated(s) || s.pauseF >= 0) return false
   const side = oxLandingSide(px, pw, py + ph, prevFeet, falling)
   if (side < 0) return false
   if (!s.lit[side] || !oxLidOpen(s.frames, side)) return false
@@ -315,6 +367,15 @@ export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: num
   s.hits += 1
   s.hitAge = 0
   s.lastBump = null
+  if (s.round === 1) s.hintF = 0
+  if (s.hits >= OX_HITS_TO_WIN) {
+    // The round is won: its two lamps count from `roundsWon` now, and between the rounds a short
+    // pause runs in which nothing can hurt.
+    s.hits = 0
+    s.roundsWon += 1
+    if (s.roundsWon < 3) s.pauseF = 0
+    else s.paintSpeed = 0 // the sixth hit: the fans run down
+  }
   return true
 }
 
@@ -325,7 +386,7 @@ export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: num
 export function oxBump(
   s: OxState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number, out: { vx: number; vy: number },
 ): boolean {
-  if (oxDefeated(s)) return false
+  if (oxDefeated(s) || s.pauseF >= 0) return false
   const side = oxLandingSide(px, pw, py + ph, prevFeet, falling)
   if (side < 0) return false
   s.clangs += 1
@@ -345,6 +406,8 @@ export function oxBump(
  * to the start of the round (wind right), where Pip comes back — on the grate, the room's spawn.
  */
 export function respawnOx(s: OxState): void {
+  // The rounds before stay won (their lamps stay lit); this round starts from its beginning: its
+  // hits gone, both generators lit, its clock, belts, blades and lids as at the round's start.
   s.hits = 0
   s.lit[0] = true
   s.lit[1] = true
@@ -355,6 +418,8 @@ export function respawnOx(s: OxState): void {
   s.paintSpeed = 0
   s.paintTravel = 0
   s.beltF = 0
+  s.pauseF = -1
+  s.hintF = 0
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
@@ -374,12 +439,18 @@ export interface OxPaint {
 /** Everything the plain-shape drawing of the ox reads, as of this frame. */
 export interface OxView {
   readonly round: OxRound
+  /** Rounds won so far: 0 to 3. */
+  readonly roundsWon: number
+  /** True during the short pause between two rounds: nothing can hurt and the change is shown. */
+  readonly pausing: boolean
+  /** Round 1: frames into the dashed ride's hint (0 to `OX_HINT_F`), or -1 when it is not showing. */
+  readonly hint: number
   /** Frames into his clock, 0 to `OX_CYCLE_F`. */
   readonly frames: number
   readonly hits: number
   /** The drawn streaks of the fans' air. */
   readonly paint: OxPaint
-  /** The lamps lit in the floor under the grate: one per hit so far. */
+  /** The lamps lit in the floor under the grate: two for each round won, one per hit of this round. */
   readonly lamps: number
   readonly lit: readonly [boolean, boolean]
   /** Each lid is up and drawn open this frame: the wind opens it, and never on a side that is dark. */
@@ -390,12 +461,14 @@ export interface OxView {
   readonly arrow: readonly [boolean, boolean]
   /** The lever's place: +1 right, -1 left, between while it swings. */
   readonly lever: number
-  /** The way the air goes this frame: +1 right, -1 left, 0 still. */
+  /** The way the air goes this frame: +1 right, -1 left, 0 still (and 0 once the fight is won). */
   readonly wind: -1 | 0 | 1
   /** Round 2: the belts stand still (the first 60 f). */
   readonly beltsStopped: boolean
   /** Round 2: the belts run outwards, away from the grate. */
   readonly beltsOut: boolean
+  /** The drawn belt arrows show the outward way (they flip while the belts stand still, before they run). */
+  readonly beltsFlipped: boolean
   /** Round 2's blades this frame, or null in the other rounds. */
   readonly blade: 'out' | 'in' | 'warning' | null
   /** Frames since the last hit, -1 when there is no hit pose. */
@@ -406,9 +479,16 @@ export interface OxView {
   readonly defeated: boolean
 }
 
+/** The wind as the rule and the picture see it: nothing once the fight is won, the fans run down. */
+export function oxWindNow(s: OxState): -1 | 0 | 1 {
+  return oxDefeated(s) ? 0 : oxWind(s.frames)
+}
+
 /** The drawn streaks of the fans' air on this state: smooth, whatever the clock did. */
 export function oxPaint(s: OxState): OxPaint {
-  const wind = oxWind(s.frames)
+  // The sixth hit: the fans run down — the streaks hang stopped and faint.
+  if (oxDefeated(s)) return { travel: s.paintTravel, way: (-oxLastWind(s.frames)) as 1 | -1, strength: 0.15, turning: true }
+  const wind = oxWindNow(s)
   const moving = Math.abs(s.paintSpeed) > 0.02
   const way: 1 | -1 = moving ? (s.paintSpeed > 0 ? 1 : -1) : wind !== 0 ? wind : (-oxLastWind(s.frames) as 1 | -1)
   const stopped = wind === 0 && Math.abs(s.paintSpeed) <= 0.02
@@ -419,23 +499,30 @@ export function oxPaint(s: OxState): OxPaint {
 /** The view of the fight at this frame. */
 export function oxView(s: OxState): OxView {
   // A side that has been hit this round is dark: its lid stays down, with no glow and no arrow,
-  // until the round ends, whatever the wind does.
-  const open: [boolean, boolean] = [s.lit[0] && oxLidOpen(s.frames, 0), s.lit[1] && oxLidOpen(s.frames, 1)]
-  const glow: [boolean, boolean] = [s.lit[0] && oxLidGlow(s.frames, 0), s.lit[1] && oxLidGlow(s.frames, 1)]
+  // until the round ends, whatever the wind does. Nothing is open during the pause or once won.
+  const awake = !oxDefeated(s) && s.pauseF < 0
+  const open: [boolean, boolean] = [awake && s.lit[0] && oxLidOpen(s.frames, 0), awake && s.lit[1] && oxLidOpen(s.frames, 1)]
+  const glow: [boolean, boolean] = [awake && s.lit[0] && oxLidGlow(s.frames, 0), awake && s.lit[1] && oxLidGlow(s.frames, 1)]
+  const hintAt = s.hintF - OX_HINT_AFTER_F
+  const hint = s.round === 1 && awake && hintAt >= 0 && hintAt < OX_HINT_F ? hintAt : -1
   return {
     round: s.round,
+    roundsWon: s.roundsWon,
+    pausing: s.pauseF >= 0,
+    hint,
     frames: s.frames,
     paint: oxPaint(s),
     hits: s.hits,
-    lamps: Math.min(s.hits, OX_LAMPS),
+    lamps: oxLamps(s),
     lit: [s.lit[0], s.lit[1]],
     open,
     glow,
     arrow: [open[0], open[1]],
     lever: oxLever(s.frames),
-    wind: oxWind(s.frames),
+    wind: oxWindNow(s),
     beltsStopped: oxBeltsStopped(s),
     beltsOut: oxBeltsOut(s),
+    beltsFlipped: oxBeltsFlipped(s),
     blade: oxBladeState(s),
     hitAge: s.hitAge,
     clangAge: s.clangAge,
