@@ -8,9 +8,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.49.1
+## Unreleased
 
 - feat: the Prism Keeper is level 3-B, "THE PRISM KEEPER", on the World 3 map behind 3-4: the test room `test-keeper`'s rows and kit are the level's own (one source, no copied rows), with World 3's warp and one Echo, the `world-3` track and the keeper fight; 3-4 opens 3-B and is World 3's twist (as 1-4 and 2-4 are), 3-B is its exam and the results name World 3 complete on him; World 4's 4-1 now opens through 3-B instead of the Baron, and a save that already has 4-1 keeps it. No medal table (2-B has none either), no Relic Coins and no golden replay, as 2-B
+
+## v0.49.1
 
 - fix: in the Prism Keeper's round 3 no ghost can be left over his dome (the refused spot shows its red X as at a wall), so a warp from the dial is never the hit by itself: Pip has to jump onto the open dome
 
