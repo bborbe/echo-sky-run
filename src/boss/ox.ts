@@ -8,7 +8,7 @@
 // open, lit generator is a hit; on a shut or dark one a clang and a push towards the middle, unhurt.
 // Two hits win round 1 — and, for now, the fight.
 
-import { SAW_CUT_F, SAW_WARN_F, fanDirection, sawState, type FanClock } from '../game/forces.ts'
+import { SAW_CUT_F, SAW_WARN_F, UPDRAFT_ECHO_RISE_PX_F, fanDirection, sawState, type FanClock } from '../game/forces.ts'
 
 // --- The arena, in level px ------------------------------------------------------------------------
 
@@ -43,6 +43,18 @@ export const OX_CYCLE_F = 2 * OX_HALF_F
 export const OX_LEVER_F = 60
 /** How many frames a lid stays open after the wind has turned away from it. */
 export const OX_COAST_F = 45
+/**
+ * Round 1: the updraft lifts an Echo this fast in his room, px a frame — twice the world's 1 px/f, so
+ * an apex cast reaches the top in 23 f (46 px) instead of 46 f, and a low cast at 18 px above the
+ * floor (98 px) in 49 f, leaving about 70 f of the 120 f blow to drift. Rounds 2 and 3, and every
+ * other room and level, keep the world's 1 px/f.
+ */
+export const OX_R1_ECHO_RISE_PX_F = 2
+
+/** The lift of an Echo in the updraft in his room this frame: faster in round 1, the world's 1 px/f otherwise. */
+export function oxEchoRise(s: OxState): number {
+  return s.round === 1 && s.pauseF < 0 && !oxDefeated(s) ? OX_R1_ECHO_RISE_PX_F : UPDRAFT_ECHO_RISE_PX_F
+}
 
 /** His clock: 120 f right, 30 still, 120 left, 30 still — only his room reads it. */
 export const OX_FAN_CLOCK: FanClock = { blowF: OX_BLOW_F, stillF: OX_STILL_F }
@@ -121,18 +133,25 @@ export const OX_BLADE_PERIOD_F = 180
 export const OX_FIRST_BLADE_F = 239
 /** Between two rounds: a short pause in which nothing can hurt and the change is shown. */
 export const OX_PAUSE_F = 90
-/** In round 1, after this long without a hit, a dashed Pip shows the ride once. */
+/** In round 1, after this long without a hit, a dashed Pip shows the ride; it repeats every 5 s without a hit. */
 export const OX_HINT_AFTER_F = 300
-/** How long the dashed ride shows: the whole ride, the leap and the landing on the open generator. */
+/** How long the dashed ride shows: the jump and the apex cast, the ride, the leap and the landing on the open generator. */
 export const OX_HINT_F = 250
 /**
  * The dashed ride's own numbers, measured in the room: it starts at the lever's swing (60 f before
- * the wind stops), jumps for 14 f, leaves its Echo at frame 15 (the feet at `OX_HINT_CAST_FEET_Y`),
- * the Echo rises to `OX_RIDE_TOP_Y` in 62 f, the new wind carries it from frame 91, and the leap
- * starts when its middle is `OX_HINT_LEAP_DRIFT` px inside the open generator's middle.
+ * the wind stops), the jump rises for 27 f to the jump apex (the feet at `OX_HINT_CAST_FEET_Y`, 70 px
+ * above the floor), the apex cast pose — the dashed Pip with the C mark — is held 30 f to copy, and
+ * the Echo is left at frame 57. It rises at the round-1 lift (`OX_R1_ECHO_RISE_PX_F`) to
+ * `OX_RIDE_TOP_Y` in 23 f, the new wind carries it from frame 91, and the leap starts when its middle
+ * is `OX_HINT_LEAP_DRIFT` px inside the open generator's middle.
  */
-export const OX_HINT_CAST_P = 15
-export const OX_HINT_CAST_FEET_Y = 153
+export const OX_HINT_JUMP_F = 27
+/** Frames the apex cast pose with the C mark is held, so a player can copy it. */
+export const OX_HINT_C_HOLD_F = 30
+/** The frame the Echo is left: after the jump to the apex and the hold with the C mark. */
+export const OX_HINT_CAST_P = OX_HINT_JUMP_F + OX_HINT_C_HOLD_F
+/** The feet at the jump apex in the updraft: 70 px above the floor. */
+export const OX_HINT_CAST_FEET_Y = OX_FLOOR_Y - 70
 export const OX_HINT_WIND_P = 91
 export const OX_HINT_LEAP_DRIFT = 6
 /** The leap holds jump for this many frames, as the scripted player does. */
@@ -263,14 +282,20 @@ export function advanceOx(s: OxState): void {
   if (s.round === 2) s.beltF += 1
   if (s.round === 1) {
     s.hintF += 1
-    // The dashed ride starts at the lever's swing, so the Echo it shows rises while the old wind
-    // still blows and is carried by the new wind to the generator that opens next; once shown, done.
+    // The dashed ride starts at the lever's swing, so the ride it shows is the ride that works
+    // against this wind: the Echo rises while the old wind still blows and is carried by the new
+    // wind to the generator that opens next. While there has been no hit in the round it shows
+    // again every 5 s without a hit: the count restarts at each showing (the lever swings every
+    // 150 f, so 300 f later it is at the same swing again).
     if (s.hintAt >= 0) {
       s.hintAt += 1
-      if (s.hintAt >= OX_HINT_F) s.hintAt = -2
-    } else if (s.hintAt === -1 && s.hintF >= OX_HINT_AFTER_F) {
+      if (s.hintAt >= OX_HINT_F) s.hintAt = -1
+    } else if (s.hintAt === -1 && s.hits === 0 && s.hintF >= OX_HINT_AFTER_F) {
       const t = cycleAt(s.frames)
-      if (t === OX_BLOW_F - OX_LEVER_F || t === OX_HALF_F + OX_BLOW_F - OX_LEVER_F) s.hintAt = 0
+      if (t === OX_BLOW_F - OX_LEVER_F || t === OX_HALF_F + OX_BLOW_F - OX_LEVER_F) {
+        s.hintAt = 0
+        s.hintF = 0
+      }
     }
   }
 }
@@ -490,6 +515,8 @@ export interface OxView {
   readonly pausing: boolean
   /** Round 1: frames into the dashed ride's hint (0 to `OX_HINT_F`), or -1 when it is not showing. */
   readonly hint: number
+  /** The updraft's lift of an Echo this frame, px: the rule and the drawn arrows read the same number. */
+  readonly echoRise: number
   /** Frames into his clock, 0 to `OX_CYCLE_F`. */
   readonly frames: number
   readonly hits: number
@@ -558,6 +585,7 @@ export function oxView(s: OxState): OxView {
     roundsWon: s.roundsWon,
     pausing: s.pauseF >= 0,
     hint,
+    echoRise: oxEchoRise(s),
     frames: s.frames,
     paint: oxPaint(s),
     hits: s.hits,

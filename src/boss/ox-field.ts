@@ -31,6 +31,7 @@ import {
   oxBump,
   oxCastTurn,
   oxDefeated,
+  oxEchoRise,
   oxStartRound,
   oxStrike,
   oxView,
@@ -72,6 +73,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     // The force pass runs before this step's `advanceOx`, so the step's own round frame is beltF + 1.
     beltDir: (z: ForceZone): 1 | -1 | undefined => (state.round === 2 ? oxBeltDirAt(state, z.dir, state.beltF + 1) : undefined),
     beltStopped: (): boolean => oxBeltsStoppedAt(state, state.beltF + 1),
+    // Round 1: the updraft lifts an Echo faster in his room; rounds 2 and 3 keep the world's 1 px/f.
+    echoRise: (): number | undefined => oxEchoRise(state),
   }
   /** The Echoes alive last step, so a new one — a cast — is told from an old one that expired. */
   const seenEchoes: BossEcho[] = []

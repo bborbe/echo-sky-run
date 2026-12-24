@@ -809,11 +809,12 @@ function drawAirStreak(ctx: CanvasRenderingContext2D, cell: PropCell, upright: b
   ctx.globalAlpha = 1
 }
 
-/** An updraft: streaks that rise one pixel a frame, as fast as the Echo they carry. */
+/** An updraft: streaks that rise as fast as the Echo they carry (`ox.echoRise` in the ox's room, 1 px a frame elsewhere). */
 const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   const col = Math.floor(cell.x / TILE)
+  const rise = state.ox?.echoRise ?? 1
   for (let i = 0; i < AIR_LANES.length; i++) {
-    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames, -1, 0.9, palette)
+    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames * rise, -1, 0.9, palette)
   }
 }
 

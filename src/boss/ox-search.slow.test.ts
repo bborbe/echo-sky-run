@@ -187,16 +187,17 @@ describe('the whole fight in one go', () => {
   }, 300000)
 
   it('wins the whole fight from the room’s own spawn, and from the bad side and the late cast on purpose, without a hit', () => {
-    // Recorded 2026-12-24: from the spawn (h14/h26, react 36): sixth hit at 2281 f (38.0 s), 6 casts;
-    // react 60: 2448 f (40.8 s), 6 casts. Bad side (far from the grate, first cast into the wrong
-    // wind): 2278-2593 f at react 36, 2432-4242 f at react 60, no death. Late cast: 2290-2305 f.
+    // Recorded 2026-12-24 with round 1's 2 px/f Echo lift: from the spawn (h14/h26, react 36): sixth
+    // hit at 2275 f (37.9 s), 6 casts; react 60: 2423 f (40.4 s), 6 casts. Bad side (far from the
+    // grate, first cast into the wrong wind): 2259-2561 f at react 36, 2404-2721 f at react 60, no
+    // death. Late cast: 2274-2283 f.
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         const spawn = playOx({ x: OX_SPAWN_X, h, clock: 0, air: 14, react, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000 })
         expect(spawn.won, `spawn h${h} react ${react}`).toBe(true)
         expect(spawn.tries, `spawn h${h} react ${react}`).toBe(6)
         expect(spawn.deaths, `spawn h${h} react ${react}`).toBe(0)
-        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2281 : 2448)
+        expect(spawn.winFrame, `spawn h${h} react ${react}`).toBe(react === 36 ? 2275 : 2423)
         for (const [x, target] of [[40, 1], [344, 0]] as const) {
           const bad = playOx({ x, h, clock: 0, air: 14, react, mode: 'bad-side', target, fight: true, rnd: seeded(7), limit: 8000 })
           expect(bad.won, `bad side x${x} h${h} react ${react}`).toBe(true)

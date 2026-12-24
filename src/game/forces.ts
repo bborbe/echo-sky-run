@@ -109,13 +109,16 @@ export const FAN_CLOCK: FanClock = { blowF: FAN_BLOW_F, stillF: FAN_STILL_F }
 
 /**
  * What a boss changes about the level's forces this frame (the Stormwright's round 2: the belts that
- * turn round and stop). Absent everywhere else, so no other level's forces change at all.
+ * turn round and stop; his round 1: the updraft that lifts an Echo faster). Absent everywhere else,
+ * so no other level's forces change at all.
  */
 export interface ForceControl {
   /** The direction a conveyor zone runs this frame, or undefined for its own tile's. */
   beltDir?(zone: ForceZone): 1 | -1 | undefined
   /** True when a conveyor zone is stopped this frame: it carries and pulls nothing. */
   beltStopped?(zone: ForceZone): boolean
+  /** An updraft's lift of an Echo this frame, px: the boss's own when he sets one. */
+  echoRise?(zone: ForceZone): number | undefined
 }
 
 /** The way a belt runs this frame: the boss's own direction when it sets one. */
@@ -849,9 +852,11 @@ export function applyForcesToEcho(
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
         break
-      case 'updraft':
-        if (moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)) carried = bit
+      case 'updraft': {
+        const rise = control?.echoRise?.(z) ?? UPDRAFT_ECHO_RISE_PX_F
+        if (moveEcho(echo, 0, -rise, map, solids, ride)) carried = bit
         break
+      }
       case 'fan': {
         const d = fanDirection(frame, z.dir, clock)
         if (d === 0) break

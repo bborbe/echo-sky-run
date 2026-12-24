@@ -19,6 +19,7 @@ import {
   OX_GEN_X,
   OX_HINT_CAST_FEET_Y,
   OX_HINT_CAST_P,
+  OX_HINT_JUMP_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
   OX_LAMPS,
@@ -31,7 +32,6 @@ import {
 const BODY = '#1E566A'
 const BODY_DARK = '#153F4F'
 const BODY_LIGHT = '#2A7188'
-const COLLAR = '#D9742A'
 const FACE = '#4A3F50'
 const FACE_LIGHT = '#5C4F63'
 const SNOUT = '#6A5A70'
@@ -225,14 +225,28 @@ function dashedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 /** The dashed ride's start place: Pip's middle at the room's spawn on the grate (x 176..188). */
 const HINT_START_MID = 182
 
+/** A small keycap with the Echo key's C, shown beside the dashed Pip at the jump apex. */
+function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = '#0B2530'
+  ctx.fillRect(x - 1, y - 1, 13, 13)
+  ctx.fillStyle = HINT
+  ctx.fillRect(x, y, 11, 11)
+  ctx.fillStyle = '#0B2530'
+  // a pixel C, open on the right
+  ctx.fillRect(x + 3, y + 2, 5, 2)
+  ctx.fillRect(x + 2, y + 3, 2, 5)
+  ctx.fillRect(x + 3, y + 7, 5, 2)
+}
+
 /**
- * The dashed ride shown once after 5 s without a hit in round 1: a dashed Pip jumps at the grate,
- * leaves a dashed Echo, rides it up into the fans' air, is carried by the new wind to the open
- * generator and leaps onto it. It starts at the lever's swing, so the ride it shows is the ride
- * that works against this wind: the Echo reaches the top while the old wind still blows, waits out
- * the still time, then drifts with the new wind to the generator it opens, and the leap lands on
- * it. Plain dashes only, drawn in front of the wind and behind Pip, so nobody takes it for the
- * real Pip or Echo.
+ * The dashed ride shown after 5 s without a hit in round 1, and again every 5 s without a hit: a
+ * dashed Pip jumps at the grate to the jump apex, and there the C mark shows the cast — held long
+ * enough to copy — then the Echo is left at the apex, rides it up into the fans' air, is carried by
+ * the new wind to the open generator and leaps onto it. It starts at the lever's swing, so the ride
+ * it shows is the ride that works against this wind: the Echo reaches the top while the old wind
+ * still blows, waits out the still time, then drifts with the new wind to the generator it opens,
+ * and the leap lands on it. Plain dashes only, drawn in front of the wind and behind Pip, so nobody
+ * takes it for the real Pip or Echo.
  */
 export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
   const p = view.hint
@@ -247,15 +261,20 @@ export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
   let echoX = HINT_START_MID - 16
   let echoTop = OX_HINT_CAST_FEET_Y
   let echoShown = false
-  if (p < OX_HINT_CAST_P) {
-    // The jump on the grate: rises to the cast height by the cast frame.
-    const t = p / OX_HINT_CAST_P
+  let showC = false
+  if (p < OX_HINT_JUMP_F) {
+    // The jump on the grate, held to the top: rises to the jump apex by the cast.
+    const t = p / OX_HINT_JUMP_F
     feet = OX_FLOOR_Y - (OX_FLOOR_Y - OX_HINT_CAST_FEET_Y) * (1 - (1 - t) * (1 - t))
+  } else if (p < OX_HINT_CAST_P) {
+    // At the jump apex: the C mark shows the cast there, held long enough to copy.
+    feet = OX_HINT_CAST_FEET_Y
+    showC = true
   } else {
     echoShown = true
     if (p < OX_HINT_WIND_P) {
-      // The Echo rises 1 px a frame to the top of the updraft, then waits for the new wind.
-      echoTop = Math.max(OX_RIDE_TOP_Y, OX_HINT_CAST_FEET_Y - (p - OX_HINT_CAST_P))
+      // The Echo rises at the room's own lift to the top of the updraft, then waits for the new wind.
+      echoTop = Math.max(OX_RIDE_TOP_Y, OX_HINT_CAST_FEET_Y - (p - OX_HINT_CAST_P) * view.echoRise)
       feet = echoTop
     } else if (p < leapP) {
       echoTop = OX_RIDE_TOP_Y
@@ -278,6 +297,7 @@ export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
   }
   if (echoShown) dashedBox(ctx, echoX, echoTop, 32, 4, HINT)
   dashedBox(ctx, Math.round(mid) - 6, Math.round(feet) - 14, 12, 14, HINT)
+  if (showC) cMark(ctx, Math.round(mid) + 10, Math.round(feet) - 30)
 }
 
 /**
@@ -293,11 +313,10 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   ctx.fillStyle = BODY_LIGHT
   ctx.fillRect(112, 136, 20, 72)
   ctx.fillRect(252, 136, 20, 72)
-  // the orange collar at his throat
-  ctx.fillStyle = COLLAR
-  tri(ctx, COLLAR, 168, 132, 192, 160, 216, 132)
-  ctx.fillStyle = BODY
-  tri(ctx, BODY, 178, 132, 192, 150, 206, 132)
+  // a quiet collar at his throat: a flat dark band, not orange, not lit and not pointing down, so
+  // nobody takes it for a nozzle or a target — the two generators up on the horns are the targets
+  ctx.fillStyle = BODY_DARK
+  ctx.fillRect(168, 132, 48, 5)
 
   // --- horns: from the head's sides out to the generator tips
   tri(ctx, HORN, 164, 116, OX_GEN_X[0], OX_GEN_TOP_Y + 8, OX_GEN_X[0], OX_GEN_TOP_Y + 20)

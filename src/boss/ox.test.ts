@@ -16,11 +16,15 @@ import {
   OX_CYCLE_F,
   OX_FIRST_BLADE_F,
   OX_HINT_AFTER_F,
+  OX_HINT_CAST_FEET_Y,
   OX_HINT_CAST_P,
   OX_HINT_F,
+  OX_HINT_JUMP_F,
   OX_HINT_JUMP_HOLD_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
+  OX_R1_ECHO_RISE_PX_F,
+  oxEchoRise,
   OX_FAN_CLOCK,
   OX_FLOOR_Y,
   OX_GEN_REACH,
@@ -1064,7 +1068,7 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(ox.blade).toBeNull()
   })
 
-  it('round 1: after 5 s without a hit a dashed Pip shows the ride once, starting at the lever swing', () => {
+  it('round 1: after 5 s without a hit a dashed Pip shows the ride, and again every 5 s without a hit, starting at the lever swing', () => {
     const sim = oxSim({ keepSpawn: true, round: 1 })
     const boss = oxField(sim)
     // Not before 5 s.
@@ -1088,10 +1092,23 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(boss.status().ox?.hint).toBe(OX_HINT_F - 1)
     stepSim(sim, IDLE)
     expect(boss.status().ox?.hint).toBe(-1)
-    // Once: it does not come back in the same round.
-    for (let f = 0; f < 400; f++) stepSim(sim, IDLE)
-    expect(boss.status().ox?.hint).toBe(-1)
-    // A hit resets the wait and lets the ride show again.
+    // It shows again every 5 s without a hit: 300 f after it started, at the same lever swing, and
+    // again 300 f after that.
+    for (const repeat of [1, 2]) {
+      let again = -1
+      for (let f = 1; f <= OX_HINT_AFTER_F - OX_HINT_F; f++) {
+        stepSim(sim, IDLE)
+        if (boss.status().ox?.hint === 0) {
+          again = f
+          break
+        }
+      }
+      expect(again, `repeat ${repeat}`).toBe(OX_HINT_AFTER_F - OX_HINT_F)
+      expect([OX_BLOW_F - OX_LEVER_F, OX_HALF_F + OX_BLOW_F - OX_LEVER_F]).toContain(boss.state.frames)
+      for (let f = 0; f < OX_HINT_F; f++) stepSim(sim, IDLE)
+      expect(boss.status().ox?.hint, `repeat ${repeat} end`).toBe(-1)
+    }
+    // A hit hides it and stops it for the round: it only shows while the round has no hit.
     const s = createOxState()
     s.round = 1
     s.hintF = OX_HINT_AFTER_F - 10
@@ -1100,6 +1117,8 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
     expect(s.hintF).toBe(0)
     expect(s.hintAt).toBe(-1)
+    expect(oxView(s).hint).toBe(-1)
+    for (let f = 0; f < 1200; f++) advanceOx(s)
     expect(oxView(s).hint).toBe(-1)
     // Not in rounds 2 and 3.
     for (const round of [2, 3] as const) {
@@ -1136,8 +1155,9 @@ describe('the whole fight: three rounds, six lamps', () => {
   })
 
   it('the dashed ride shows a ride that works in the real room, to the left and to the right', () => {
-    // Follow the hint's own schedule through the real step: jump, cast at OX_HINT_CAST_P, ride, leap
-    // when the Echo's middle reaches the open generator's middle less OX_HINT_LEAP_DRIFT, land.
+    // Follow the hint's own ride through the real step: jump held to the apex, cast there (the C
+    // mark), ride up at the room's lift, drift with the new wind, leap when the Echo's middle
+    // reaches the open generator's middle less OX_HINT_LEAP_DRIFT, land.
     const ride = (clock: number): { hit: boolean; clangs: number; side: number; hitP: number } => {
       const sim = oxSim({ clock })
       const boss = oxField(sim)
@@ -1148,8 +1168,8 @@ describe('the whole fight: three rounds, six lamps', () => {
       let hitP = -1
       let clangsAtHit = 0
       for (let p = 1; p <= OX_HINT_F; p++) {
-        if (p < OX_HINT_CAST_P) stepSim(sim, { ...IDLE, jump: true, jumpPressed: p === 1 })
-        else if (p === OX_HINT_CAST_P) stepSim(sim, { ...IDLE, echoPressed: true })
+        if (p <= OX_HINT_JUMP_F) stepSim(sim, { ...IDLE, jump: true, jumpPressed: p === 1 })
+        else if (p === OX_HINT_JUMP_F + 1) stepSim(sim, { ...IDLE, echoPressed: true })
         else if (p >= leapP && hitP < 0) stepSim(sim, { ...IDLE, jump: p - leapP < OX_HINT_JUMP_HOLD_F, jumpPressed: p === leapP })
         else stepSim(sim, IDLE)
         if (hitP < 0 && state.hits > 0) {
@@ -1171,26 +1191,86 @@ describe('the whole fight: three rounds, six lamps', () => {
     expect(right.hitP).toBeLessThan(OX_HINT_F)
   })
 
-  it('the ride in the real room: the Echo stops 116 px above the floor and the fans drift it 1 px a frame', () => {
-    const sim = oxSim({ clock: OX_BLOW_F - OX_LEVER_F })
-    for (let i = 0; i < OX_HINT_CAST_P - 1; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
-    stepSim(sim, { ...IDLE, echoPressed: true })
-    const echo = sim.field.echoes[0]
-    expect(echo).toBeDefined()
-    // It rises 1 px a frame to the top of the updraft: its top at OX_RIDE_TOP_Y, 116 px above the floor.
-    expect(OX_FLOOR_Y - OX_RIDE_TOP_Y).toBe(116)
-    let top = echo.y
-    for (let i = 0; i < 80; i++) {
-      stepSim(sim, IDLE)
-      top = sim.field.echoes[0]?.y ?? top
+  it('the hint holds the apex cast: the dashed Pip at the jump apex with the C mark for 30 f, then the Echo', () => {
+    const rects = (hint: number): { x: number; y: number; w: number; h: number; ink: string }[] => {
+      const state = createOxState()
+      state.frames = OX_BLOW_F - OX_LEVER_F
+      state.hintAt = hint
+      const out: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          out.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOxHint(ctx, oxView(state))
+      return out
     }
-    expect(Math.abs(top - OX_RIDE_TOP_Y)).toBeLessThanOrEqual(1)
-    // Once the new wind blows, the fans' air drifts it 1 px a frame (not faster).
-    while (oxWind(sim.frames) !== -1) stepSim(sim, IDLE)
-    const x0 = sim.field.echoes[0]!.x
-    const f0 = sim.frames
-    for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
-    expect(sim.field.echoes[0]!.x).toBeCloseTo(x0 - (sim.frames - f0) * 1, 5)
+    // At the jump apex: the dashed Pip's box sits with its feet 70 px above the floor, and the C
+    // keycap is drawn beside it (a 11 x 11 hint-coloured cap with a dark C inside).
+    for (let p = OX_HINT_JUMP_F; p < OX_HINT_CAST_P; p++) {
+      const rs = rects(p)
+      const pip = rs.filter((r) => r.ink === '#9FD4E8' && r.y >= 120)
+      expect(pip.length, `apex Pip at ${p}`).toBeGreaterThan(0)
+      expect(Math.min(...pip.map((r) => r.y)), `apex Pip top at ${p}`).toBe(OX_HINT_CAST_FEET_Y - 14)
+      expect(Math.max(...pip.map((r) => r.y + r.h)), `apex Pip feet at ${p}`).toBe(OX_HINT_CAST_FEET_Y)
+      expect(rs.some((r) => r.ink === '#9FD4E8' && r.w === 11 && r.h === 11 && r.y === OX_HINT_CAST_FEET_Y - 30), `C cap at ${p}`).toBe(true)
+      // No Echo before the cast: nothing drawn in the Echo's 32 px width at its place.
+      expect(rs.some((r) => r.ink === '#9FD4E8' && r.y === OX_HINT_CAST_FEET_Y && r.x === 166), `no Echo at ${p}`).toBe(false)
+    }
+    expect(OX_HINT_CAST_P - OX_HINT_JUMP_F).toBe(30)
+    // The frame of the cast: the Echo appears at the apex (32 x 4 dashes), and the C cap is gone.
+    const cast = rects(OX_HINT_CAST_P)
+    expect(cast.some((r) => r.ink === '#9FD4E8' && r.x === 166 && r.y === OX_HINT_CAST_FEET_Y && r.h === 2)).toBe(true)
+    expect(cast.some((r) => r.ink === '#9FD4E8' && r.x === 196 && r.y === OX_HINT_CAST_FEET_Y && r.h === 2)).toBe(true)
+    expect(cast.some((r) => r.w === 11 && r.h === 11)).toBe(false)
+    // Before the apex hold (the jump) no C cap yet, and the Pip is below the apex.
+    const rising = rects(Math.floor(OX_HINT_JUMP_F / 2))
+    expect(rising.some((r) => r.w === 11 && r.h === 11)).toBe(false)
+    expect(Math.max(...rising.filter((r) => r.ink === '#9FD4E8').map((r) => r.y + r.h))).toBeGreaterThan(OX_HINT_CAST_FEET_Y)
+  })
+
+  it('the ride in the real room: round 1 lifts the Echo 2 px a frame; rounds 2 and 3 keep 1 px a frame', () => {
+    for (const round of [1, 2, 3] as const) {
+      const sim = oxSim({ clock: OX_BLOW_F - OX_LEVER_F, round })
+      for (let i = 0; i < OX_HINT_JUMP_F; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+      stepSim(sim, { ...IDLE, echoPressed: true })
+      const echo = sim.field.echoes[0]
+      expect(echo, `round ${round}`).toBeDefined()
+      // The Echo stops 116 px above the floor: its top at OX_RIDE_TOP_Y.
+      expect(OX_FLOOR_Y - OX_RIDE_TOP_Y).toBe(116)
+      // Cast at the jump apex, 70 px above the floor; the Echo rises once on the frame it appears.
+      expect(OX_FLOOR_Y - echo.y, `round ${round} cast height`).toBeGreaterThanOrEqual(70)
+      expect(OX_FLOOR_Y - echo.y, `round ${round} cast height`).toBeLessThanOrEqual(73)
+      const rise = oxEchoRise(oxField(sim).state)
+      expect(rise, `round ${round} lift`).toBe(round === 1 ? OX_R1_ECHO_RISE_PX_F : 1)
+      // The view the picture reads carries the same lift: the updraft arrows and the hint rise with it.
+      expect(oxField(sim).status().ox?.echoRise, `round ${round} view lift`).toBe(rise)
+      // Its rise in 10 f: 2 px a frame in round 1, 1 px a frame in rounds 2 and 3.
+      const y0 = echo.y
+      for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
+      const moved = y0 - (sim.field.echoes[0]?.y ?? y0)
+      expect(moved, `round ${round} rise in 10 f`).toBeCloseTo(10 * rise, 1)
+      // To the top: 46 px from the apex, 23 f at 2 px/f in round 1 and 46 f at 1 px/f otherwise.
+      let top = sim.field.echoes[0]?.y ?? y0
+      for (let i = 0; i < 60; i++) {
+        stepSim(sim, IDLE)
+        top = sim.field.echoes[0]?.y ?? top
+      }
+      expect(Math.abs(top - OX_RIDE_TOP_Y), `round ${round} top`).toBeLessThanOrEqual(1)
+      // Once the new wind blows, the fans' air drifts it 1 px a frame (not faster), in every round.
+      while (oxWind(sim.frames) !== -1) stepSim(sim, IDLE)
+      const x0 = sim.field.echoes[0]!.x
+      const f0 = sim.frames
+      for (let i = 0; i < 10; i++) stepSim(sim, IDLE)
+      expect(sim.field.echoes[0]!.x - x0, `round ${round} drift`).toBeCloseTo(-(sim.frames - f0), 5)
+    }
   })
 
   it('draws the hit as a warm burst and a yelp on the generator hit, and the clang as a cool burst', () => {
