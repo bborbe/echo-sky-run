@@ -7,6 +7,7 @@ import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 import { createFistsField } from '../boss/fists-field.ts'
+import { roomLamps } from './echo-rooms.ts'
 
 /**
  * The zero-allocation budget, asserted structurally.
@@ -233,5 +234,25 @@ describe('the physics hot path reuses its scratch objects', () => {
     expect(sim.player).toBe(player)
     expect(sim.rules.echoRooms).toBe(rooms)
     expect(sim.echoesLeft).toBe(1)
+  })
+
+  it('a single-lamp room returns the same lamp list on every step', () => {
+    const echoRooms = [
+      {
+        echoes: 1,
+        picture: 'stands' as const,
+        sign: { col: 1, row: 1 },
+        won: [{ col: 0, row: 0, cols: COLS, rows: 14 }],
+        lamp: { col: 5, row: 12 },
+      },
+    ]
+    const sim = createSim(MAP, undefined, { echoRooms })
+    const lamps = roomLamps(sim.rules.echoRooms, 0)
+    expect(lamps).toHaveLength(1)
+    expect(roomLamps(sim.rules.echoRooms, 0)).toBe(lamps)
+    for (let i = 0; i < 2000; i++) {
+      stepSim(sim, RUN_RIGHT)
+      expect(roomLamps(sim.rules.echoRooms, sim.echoRoom)).toBe(lamps)
+    }
   })
 })
