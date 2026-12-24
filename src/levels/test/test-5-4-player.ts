@@ -501,6 +501,15 @@ export const toRoom3 = entered((grown) => {
   return sim
 })
 
+/** The way into 3b's deck room: the landing at cols 105..107 with the front lamp's ghost in hand. */
+export const toDeck3b = entered((grown) => {
+  const sim = toRoom3(grown)
+  play(sim, stair3bPlan(), { cap: 2500, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
+  for (let f = 0; f < 60 && !sim.player.grounded; f++) stepSim(sim, key(0))
+  forceTier(sim, grown)
+  return sim
+})
+
 export function clearStep3b(o: { grown?: boolean } & Stair3bOptions = {}): RoomResult {
   const sim = toRoom3(o.grown === true)
   const frames = play(sim, stair3bPlan(o), { cap: 2500, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
