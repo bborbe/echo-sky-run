@@ -66,10 +66,10 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
     await page
       .waitForFunction((n) => window.__echoSkyRun.audio().log.slice(n).some((e) => e.event.startsWith('echo-')), from, { timeout: 10000 })
       .catch(() => {})
-    // Long enough for a second sound, a late Echo and the end of the sign.
+    // Long enough for a second sound, a late Echo and the end of the sign (75 frames and its fade).
     await page.evaluate(async () => {
       const game = window.__echoSkyRun
-      const until = game.state().frames + 40
+      const until = game.state().frames + 90
       const deadline = performance.now() + 20000
       while (game.state().frames < until && performance.now() < deadline) await new Promise((r) => requestAnimationFrame(r))
     })

@@ -27,6 +27,8 @@ export interface EchoSwitch {
   h: number
   /** Placed by its cell (`SimRules.plates`): drawn as a flat plate, not as the gear of an `s` tile. */
   readonly plate?: boolean
+  /** Hung from the ceiling (`PlateSpec.hangs`). Drawing only: it presses like any other. */
+  readonly hangs?: boolean
 }
 
 /** Where a plate lies: its first cell, and how many tiles wide it is (1 when absent). */
@@ -34,6 +36,11 @@ export interface PlateSpec {
   readonly col: number
   readonly row: number
   readonly tiles?: number
+  /**
+   * It hangs in the air, one tile under a ceiling. Pip brushes it in a jump and falls off again; only a ghost left there
+   * holds it. It presses like any other plate and is drawn so that this shows: the ghost's outline waits at it.
+   */
+  readonly hangs?: boolean
 }
 
 export interface Door {
@@ -66,7 +73,7 @@ export function createSwitch(x: number, y: number): EchoSwitch {
 }
 
 export function createPlate(spec: PlateSpec): EchoSwitch {
-  return { x: spec.col * TILE, y: spec.row * TILE, w: (spec.tiles ?? 1) * ECHO_SWITCH_W, h: ECHO_SWITCH_H, plate: true }
+  return { x: spec.col * TILE, y: spec.row * TILE, w: (spec.tiles ?? 1) * ECHO_SWITCH_W, h: ECHO_SWITCH_H, plate: true, ...(spec.hangs === true ? { hangs: true } : {}) }
 }
 
 export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {
@@ -106,6 +113,12 @@ export function switchPressed(
   }
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
+    // A Royal Chaser presses a plate only while he stands still on it (level 5-2 § 5 rule 9): with
+    // his run over the plate he would open the gate for 10 frames and let whoever waits slip in.
+    if (e.kind === 'royal-chaser') {
+      if ((e.chaserWay ?? 0) === 0 && overlaps(e, sw)) return true
+      continue
+    }
     if (e.kind === 'mirror-slime') {
       if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
       if (overlaps(e, sw)) return true
@@ -133,9 +146,19 @@ export function beetleReach(sw: EchoSwitch, e: Enemy): number {
   return Math.max(0, 1 - Math.abs(e.x + e.w / 2 - (sw.x + sw.w / 2)) / BEETLE_REACH_PX)
 }
 
-/** True while a folded Royal Beetle bumps the switch from below: it jolts and its gate twitches, and stays shut. */
+/**
+ * True when the weight on the switch is felt but does not press it: a folded Royal Beetle bumps the
+ * switch from below, or a Royal Chaser is on the switch but rolling over it (rule 9: only one who
+ * stands still presses). Drawing and sound only: the plate sinks a little and the gate lifts a few
+ * pixels and falls back, a hint that the weight is felt while the door stays shut.
+ */
 export function switchNudged(sw: EchoSwitch, enemies: readonly Enemy[] = NO_ENEMIES): boolean {
-  for (let i = 0; i < enemies.length; i++) if (beetleReach(sw, enemies[i]) >= BEETLE_BUMP_AT) return true
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (beetleReach(sw, e) >= BEETLE_BUMP_AT) return true
+    if (e.kind !== 'royal-chaser') continue
+    if ((e.chaserWay ?? 0) !== 0 && overlaps(e, sw)) return true
+  }
   return false
 }
 

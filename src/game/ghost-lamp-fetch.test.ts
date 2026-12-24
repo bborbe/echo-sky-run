@@ -162,6 +162,63 @@ describe('the ghost lamp faster fetch', () => {
     expect(beetle.royalState).toBe('walk')
   })
 
+  it('in a room with two lamps the take-back is per lamp: each dark lamp ends only the Echo it gave', () => {
+    const rows = flatMap()
+    const rules: { echoRooms: EchoRoomRule[] } = {
+      echoRooms: [
+        {
+          echoes: 2,
+          picture: 'stands',
+          sign: { col: 1, row: 1 },
+          won: [{ col: 0, row: 0, cols: W, rows: 12 }],
+          lamps: [
+            { col: LAMP_COL, row: FLOOR },
+            { col: LAMP_COL + 10, row: FLOOR },
+          ],
+        },
+      ],
+    }
+    const LAMP_B = LAMP_COL + 10
+    const sim = simOf(rows, rules)
+    // Lamp 0: take its ghost and leave it as an Echo clear of the lamp.
+    touchLampAt(sim, LAMP_COL)
+    expect(sim.lampGhosts).toEqual(['carried', 'home'])
+    walkTo(sim, LAMP_COL + 2)
+    leaveEcho(sim)
+    expect(sim.lampGhosts).toEqual(['out', 'home'])
+    expect(sim.field.echoes).toHaveLength(1)
+    const firstEcho = sim.field.echoes[0]
+    // Lamp 1: its own ghost, left as a second Echo two tiles short of it.
+    let guard = 0
+    while (sim.lampGhosts[1] !== 'carried' && guard++ < 400) {
+      stepSim(sim, key(sim.player.x + 6 < LAMP_B * TILE ? 1 : -1))
+    }
+    expect(sim.lampGhosts[1], 'touched the second lamp').toBe('carried')
+    expect(sim.lampGhosts).toEqual(['out', 'carried'])
+    expect(sim.echoesLeft).toBe(1)
+    walkTo(sim, LAMP_B - 2)
+    leaveEcho(sim)
+    expect(sim.lampGhosts).toEqual(['out', 'out'])
+    expect(sim.field.echoes).toHaveLength(2)
+    const secondEcho = sim.field.echoes[1]
+    // Back at lamp 0's dark glass (the way does not cross lamp 1): only its own Echo ends, lamp 1
+    // stays out with its Echo alive.
+    walkTo(sim, LAMP_COL)
+    expect(sim.lampGhosts).toEqual(['carried', 'out'])
+    expect(sim.echoesLeft).toBe(1)
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(sim.field.echoes[0]).toBe(secondEcho)
+    expect(sim.field.echoes.includes(firstEcho)).toBe(false)
+    // Lamp 1's dark glass takes its ghost back the same way, and then both are carried.
+    walkTo(sim, LAMP_B)
+    expect(sim.lampGhosts).toEqual(['carried', 'carried'])
+    expect(sim.echoesLeft).toBe(2)
+    expect(sim.field.echoes).toHaveLength(0)
+    // The first lamp's flag follows the list, as `lampGhost` does.
+    expect(sim.lampGhost).toBe('carried')
+    expect(sim.lampClear).toBe(true)
+  })
+
   it('a gate held by the Echo shuts in the same frame the dark lamp takes the ghost back', () => {
     const rows = flatMap({ switchCol: 12, doorCol: 15 })
     const sim = simOf(rows)

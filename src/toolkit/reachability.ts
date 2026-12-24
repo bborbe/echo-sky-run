@@ -230,7 +230,7 @@ export interface ReachOptions {
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwrxky?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrxkyu?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. A gull in front of a net leaves the net. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
@@ -297,7 +297,7 @@ function calledCargoKey(field: CargoField): string {
   return field.cargo
     .map((c) =>
       isCalledCargo(c)
-        ? `${lattice(c.x, 'cargo.x')}:${lattice(c.y, 'cargo.y')}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        ? `${lattice(c.x, 'cargo.x')}:${lattice(c.y, 'cargo.y')}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}${c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' ? `:${c.callChaserF}` : ''}`
         : '',
     )
     .join(';')
@@ -319,7 +319,7 @@ function calledCargoFootholdKey(field: CargoField): string {
   return field.cargo
     .map((c) =>
       isCalledCargo(c)
-        ? `${Math.round(c.x / FOOTHOLD_POS_PX)}:${Math.round(c.y / FOOTHOLD_POS_PX)}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        ? `${Math.round(c.x / FOOTHOLD_POS_PX)}:${Math.round(c.y / FOOTHOLD_POS_PX)}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}${c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' ? `:${c.callChaserF}` : ''}`
         : '',
     )
     .join(';')
@@ -594,12 +594,18 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       // A Royal Beetle's spikes change its box and its rule; the phase and its shake timer decide both.
       const royal =
         e.kind === 'royal-beetle' ? `:${e.royalState ?? 'walk'}:${e.royalTimer ?? 0}:${e.h}` : ''
+      // A Royal Chaser's state, turn/stand timer, prey and step decide whether he moves and presses a
+      // plate, so they are keyed beside the beetle's phase.
+      const chaser =
+        e.kind === 'royal-chaser'
+          ? `:${e.chaserState ?? 'home'}:${e.chaserTimer ?? 0}:${e.chaserPrey ?? 'pip'}:${e.chaserWay ?? 0}:${e.chaserDir ?? -1}`
+          : ''
       // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
       // that flag set has a different future from one without it; an unset flag adds nothing to the key.
       const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${own}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}${own}`
       )
     })
     .join(';')
@@ -751,6 +757,12 @@ export function cloneSim(sim: SimState): SimState {
     boss: sim.boss?.copy?.() ?? sim.boss,
     player: { ...sim.player },
     respawn: { ...sim.respawn },
+    lampGhosts: sim.lampGhosts.slice(),
+    lampClears: sim.lampClears.slice(),
+    lampEchoes: sim.lampEchoes.map((e) => {
+      const at = e === null ? -1 : sim.field.echoes.indexOf(e)
+      return at >= 0 ? echoes[at]! : e
+    }),
     field: { echoes, airCharges: sim.field.airCharges },
     // The moving walls and the timed doors (a switch-started door's `openUntil` and `armed`) are
     // mutated in place by the step, so each branch needs its own.
