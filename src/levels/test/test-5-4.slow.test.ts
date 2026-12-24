@@ -27,6 +27,7 @@ import {
   toRoom5,
   toRoom6,
   toDeck3b,
+  room2Plan,
   room5Way,
 } from './test-5-4-player.ts'
 
@@ -97,6 +98,62 @@ describe('the page’s measured numbers (5-4 § 3, § 11)', () => {
       console.log(`THE ELEVENTH HOUR step 2 (${grown ? 'grown' : 'small'}): ${ok} of ${total} runs get out`)
       expect(ok / total, `step 2 grown ${grown}: about two thirds get out`).toBeGreaterThanOrEqual(0.6)
       expect(ok / total).toBeLessThanOrEqual(0.85)
+    }
+  })
+
+  it('step 3: the first warp lands 135 f after the ghost is placed (56 % of its 240 f life, was 235 f), the second 120 f', () => {
+    // The clean play: leave the ghost at col 91, run back and hop the lamp at col 80 holding the Echo
+    // key from col 79.75 on, so the warp fires over the ring 135 f after the ghost was left (was 235 f
+    // when the play braked to a stop at col 77.25 first: 5 f before the ghost faded). The second ghost
+    // (walk back to the plate at col 84) warps 120 f after it is placed. Margin to the 240 f life:
+    // 105 f (1.75 s) for the first ghost, 120 f for the second.
+    for (const grown of [false, true]) {
+      const sim = toRoom2(grown)
+      const placed: number[] = []
+      const warped: number[] = []
+      let prevEchoes = 0
+      let prevWarp = false
+      play(sim, room2Plan(), {
+        cap: 2500,
+        stop: (s) => s.echoRoom >= 3 || s.deaths > 0,
+        watch: (s, f) => {
+          if (s.field.echoes.length > prevEchoes) placed.push(f)
+          if (s.warpFired && !prevWarp) warped.push(f)
+          prevEchoes = s.field.echoes.length
+          prevWarp = s.warpFired
+        },
+      })
+      expect([sim.echoRoom >= 3, sim.deaths], `${grown ? 'grown' : 'small'}: clears step 3`).toEqual([true, 0])
+      expect(placed, 'two ghosts placed').toHaveLength(2)
+      expect(warped, 'two warps').toHaveLength(2)
+      const first = warped[0]! - placed[0]!
+      const second = warped[1]! - placed[1]!
+      console.log(`THE ELEVENTH HOUR step 3 (${grown ? 'grown' : 'small'}): warp 1 ${first} f after placing (life 240), warp 2 ${second} f`)
+      expect(first, 'first warp: about half the ghost’s life').toBeGreaterThanOrEqual(110)
+      expect(first, 'first warp: at most about half the ghost’s life').toBeLessThanOrEqual(150)
+      expect(second, 'second warp: about half the ghost’s life').toBeGreaterThanOrEqual(100)
+      expect(second).toBeLessThanOrEqual(140)
+    }
+  })
+
+  it('step 3: the ghost left 2 to 20 f after a jump from cols 87-93 gets 58 of 70 runs out, small and grown', () => {
+    // Sensible runs as in step 2: 7 jump columns around the page's col 91 by 10 leave delays. The 12
+    // misses per tier are the ghost left late (14-20 f) from cols 91-93, where its 32 px box reaches
+    // into the gate's wall at col 94 row 24 (the Echo is refused, no ghost is left).
+    for (const grown of [false, true]) {
+      let ok = 0
+      let total = 0
+      for (let ghostCol = 87; ghostCol <= 93; ghostCol++) {
+        for (let echoDelay = 2; echoDelay <= 20; echoDelay += 2) {
+          const sim = toRoom2(grown)
+          play(sim, room2Plan({ ghostCol, echoDelay }), { cap: 2500, stop: (s) => s.echoRoom >= 3 || s.deaths > 0 })
+          total += 1
+          if (sim.echoRoom >= 3 && sim.deaths === 0) ok += 1
+        }
+      }
+      console.log(`THE ELEVENTH HOUR step 3 (${grown ? 'grown' : 'small'}): ${ok} of ${total} runs get out`)
+      expect(ok / total, `step 3 grown ${grown}: most sensible runs get out`).toBeGreaterThanOrEqual(0.7)
+      expect(ok / total).toBeLessThanOrEqual(0.95)
     }
   })
 

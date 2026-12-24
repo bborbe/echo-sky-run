@@ -250,22 +250,24 @@ export function clearRoom1(o: { grown?: boolean } & Room1Options = {}): RoomResu
 }
 
 export interface Room2Options {
-  /** The x the second ghost is left at, as a column: the page's col 91. */
+  /** The column the player jumps at to leave the ghost: the page's col 91. */
   readonly ghostCol?: number
-  /** The column the first warp leaves from (the page's cols 76-79). */
-  readonly warp1Col?: number
+  /** Frames after the jump the first ghost is left (the second ghost stays 10). */
+  readonly echoDelay?: number
 }
 
 /**
- * Room 2 (step 3): take the lamp at col 80, run right to col 91, jump and leave the ghost high, walk
- * back, hop over the lamp to col 77, warp (the slime leaps to col 78); walk back to the lamp for the
- * ghost again, leave a second ghost at col 91, walk back to the plate at col 84, warp (the slime leaps
- * onto the plate and the gate opens); then run through the gate and jump up the stair to the midpoint
- * flag at (103,20).
+ * Room 2 (step 3): take the lamp at col 80, run right to col 91, jump and leave the ghost high, run
+ * back and hop over the lamp (touching its dark glass would recall the ghost), holding the Echo key
+ * from col 79.75 on so the warp fires while he is still coming down into the ring — about 135 f
+ * after the ghost was left, a little over half its 240 f life (the slime leaps to the ring); walk
+ * back to the lamp for the ghost again, leave a second ghost at col 91, walk back to the plate at
+ * col 84, warp (the slime leaps onto the plate and the gate opens); then run through the gate and
+ * jump up the stair to the midpoint flag at (103,20).
  */
 export const room2Way = (o: Room2Options = {}): Move => {
   const ghostX = (o.ghostCol ?? 90.5) * TILE
-  const warp1X = (o.warp1Col ?? 77) * TILE + 4
+  const echoDelay = o.echoDelay ?? 10
   const plateX = C.plate3.col * TILE + 8
   let phase = 0
   let jumpF = -1
@@ -285,29 +287,27 @@ export const room2Way = (o: Room2Options = {}): Move => {
       } else input = key(1)
     } else if (phase === 1) {
       const jf = f - jumpF
-      input = key(0, jf < 20, false, false, jf === 10)
+      input = key(0, jf < 20, false, false, jf === echoDelay)
       if (s.field.echoes.length > 0 && jf > 12) phase = 2
     } else if (phase === 2) {
+      // Run back to the lamp at col 80; hop over it so its dark glass does not recall the ghost.
       if (hopF < 0 && p.x <= 82.5 * TILE && p.grounded) {
         hopF = f
-        input = key(-1, true, true)
-      } else if (hopF >= 0 && !p.grounded) input = key(-1, f - hopF < 20)
-      else if (hopF >= 0 && p.grounded) {
-        phase = 20
-        input = key(0)
-      } else input = key(-1)
-    } else if (phase === 20) {
-      // Brake to a stop between cols 76 and 79: a walk slides 12 px past the key.
-      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
-      if (Math.abs(p.x - warp1X) < 2 && p.vx === 0) {
         phase = 3
         holdCount = 0
-        input = key(0)
-      } else input = Math.abs(stop - warp1X) < 2 ? key(0) : key(stop < warp1X ? 1 : -1)
+        input = key(-1, true, true)
+      } else input = key(-1)
     } else if (phase === 3) {
-      holdCount++
-      input = key(0, false, false, false, false, holdCount)
-      if (s.warpFired) phase = 4
+      // The hop: a short held jump (6 f) clears the lamp and lands in the ring. The Echo key is held
+      // from col 79.75 on, so the warp fires in the air over the ring about 135 f after the ghost was
+      // left — half its 240 f life, where braking to a stop first took 235 f.
+      const holding = p.x <= 79.75 * TILE
+      if (holding) holdCount++
+      input = key(-1, f - hopF < 6, false, false, false, holding ? holdCount : 0)
+      if (s.warpFired) {
+        phase = 4
+        holdCount = 0
+      }
     } else if (phase === 4) {
       if (s.lampGhost === 'carried' && p.x >= ghostX) {
         jumpF = f
