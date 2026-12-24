@@ -33,6 +33,8 @@ import {
   clearRoom2,
   clearRoom3,
   clearRoom4,
+  room4Plan,
+  room4ThrowPlan,
   clearRoom5,
   room5RidePlan,
   clearRoom6,
@@ -89,6 +91,19 @@ describe('the intended way through THE PENDULUM', () => {
       expect([sim.echoRoom, sim.deaths], `step 4 ride grown ${grown}: clears room 5`).toEqual([6, 0])
       expect(warped, `step 4 ride grown ${grown}: no warp`).toBe(false)
       console.log(`step 4 ride (${grown ? 'grown' : 'small'}): ${frames} f`)
+    }
+  })
+
+  it('clears 3b part 2 (room 4) both ways, small and grown: the carried ghost and the warp, or being thrown through the window', () => {
+    for (const grown of [false, true]) {
+      const intended = toRoom4(grown)
+      const fi = play(intended, room4Plan(), { cap: 2500, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
+      expect([intended.echoRoom, intended.deaths], `room 4 intended grown ${grown}`).toEqual([5, 0])
+      const thrown = toRoom4(grown)
+      const ft = play(thrown, room4ThrowPlan(), { cap: 2500, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
+      expect([thrown.echoRoom, thrown.deaths], `room 4 second way grown ${grown}`).toEqual([5, 0])
+      // Both ways from the same start (the flag at 77,51): the intended way carries the ghost and warps.
+      console.log(`room 4 (${grown ? 'grown' : 'small'}): intended ${fi} f, thrown ${ft} f`)
     }
   })
 

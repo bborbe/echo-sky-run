@@ -527,6 +527,28 @@ export function room4Plan(): Move[] {
   ]
 }
 
+/**
+ * Room 4's second correct way: being thrown by the ball is this level's own idea, so standing on an Echo in the
+ * left chamber and being thrown through the window is a second way. From the flag at (77,51) fetch the seed at
+ * col 74, settle at col 80, jump with a short hold and leave the Echo near the top, land on it, wait to be thrown
+ * right through the window into the right chamber, and run out through the open gate to the flag at (110,49).
+ */
+export function room4ThrowPlan(): Move[] {
+  return [
+    runTo(C.seed3b.col * TILE + 8, -1, false),
+    settle(80 * TILE),
+    jump(0, { hold: 8, echoAt: 12 }),
+    (s) => (s.player.grounded ? null : key(0)),
+    (s) => {
+      const e = s.field.echoes[0]
+      return s.player.grounded && e !== undefined && Math.abs(e.y - (s.player.y + s.player.h)) < 0.6 ? null : key(0)
+    },
+    (s) => (s.thrown ? null : key(0)),
+    (s) => (s.player.grounded ? null : key(0)),
+    runTo(C.checkpoint3b.col * TILE + 8, 1, true),
+  ]
+}
+
 export const toRoom4 = entered((grown) => {
   const sim = toRoom3(grown)
   play(sim, room3Plan(), { cap: 2500, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })

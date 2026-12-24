@@ -153,9 +153,10 @@ describe('the ghost-inclusive shortcut sweep', () => {
     )
     // Recorded on this map (open findings, none the 4b fence bypass):
     //   room 4 (3b part 2) — Pip stands on an Echo in the left chamber, is thrown by the bob's left
-    //     sweep through the window into the right chamber, and runs out past the gate, skipping the
-    //     bob-carried ghost and the warp. Room 3 (3b part 1) is closed by the ceiling top running
-    //     three tiles past the window (row 36 cols 83..85).
+    //     sweep through the window into the right chamber, and runs out past the gate. Accepted as a
+    //     second correct way (the page and the test name both ways openly): room4ThrowPlan clears the
+    //     room small and grown; the sign keeps the intended way. Room 3 (3b part 1) is closed by the
+    //     ceiling top running three tiles past the window (row 36 cols 83..85).
     //   room 5 (step 4)    — Pip rides the Echo up the updraft through the plank to the tunnel floor
     //     instead of leaving it and warping to it: accepted as a second correct way (the page and the
     //     test say so openly). The warp from an Echo in the wind is still needed in room 7 (step 5),

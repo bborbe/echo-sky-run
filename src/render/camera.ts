@@ -223,9 +223,10 @@ export class Camera {
     const top = playerY
     const bottom = playerY + playerH
     const rest = bottom - CAMERA_REST_LINE_Y
-    // A look may also lift the view to a row above it (`keepTop`): the top eases up until that row is in the picture
-    // and eases back once the look is gone.
-    const lift = keepTop !== undefined && rest > keepTop ? rest - keepTop : 0
+    // A look may also move the view to a row (`keepTop`): the top eases up until that row is in the picture, or
+    // down when the row lies below the rest line (4b's deck, where the Chaser below must be seen looking up), and
+    // eases back once the look is gone.
+    const lift = keepTop !== undefined ? rest - keepTop : 0
     const liftGap = lift - this.topLift
     this.topLift = Math.abs(liftGap) < 0.5 ? lift : this.topLift + liftGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     let wantY = this.y

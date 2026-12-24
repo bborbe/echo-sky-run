@@ -92,7 +92,9 @@ describe('golden replay of level 5-3', () => {
 describe('the looks of level 5-3', () => {
   it('is the room’s own looks, never copied, and the sign has the second-half lure board with the in-room cue', () => {
     expect(LEVEL_META.looks).toBe(ROOM_META.looks)
-    expect(LEVEL_META.looks).toHaveLength(5)
+    expect(LEVEL_META.looks).toHaveLength(6)
+    // 4b on the deck: the view shifts down to row 32 so the Chaser below, the ghost spot and the ball share one picture.
+    expect(LEVEL_META.looks.some((l) => l.fromCol === C.lamp4b.col + 1 && l.showCol === C.strip4bFirst + 3 && (l as { showRow?: number }).showRow === 32)).toBe(true)
     expect(LEVEL_META.echoRooms[6]!.picture).toBe('lures')
     expect(LEVEL_META.lureCue).toEqual({ echo: { x: 2047.46875, y: 544.25 }, chaserRoom: 6 })
   })
