@@ -171,6 +171,38 @@ describe('the per-room Echo check', () => {
   })
 })
 
+describe('the per-room Echo check: places only an Echo can reach', () => {
+  // A tower 7 tiles high (cols 4..8, top row 11) and a wall 7 tiles high (col 12) with a 7-tile-deep
+  // pocket between them (cols 9..11, floor row 18): with the ghost Pip climbs the tower and drops into
+  // the pocket, and neither the lamp on the right floor nor the goal nor a death is reachable there.
+  const tower = ((): string[] => {
+    const cols = 20
+    const rows = 22
+    const g = Array.from({ length: rows }, () => Array.from({ length: cols }, () => '.'))
+    for (let r = 18; r < rows; r++) for (let c = 0; c < cols; c++) g[r]![c] = '#'
+    for (let r = 0; r < rows; r++) {
+      g[r]![0] = '#'
+      g[r]![cols - 1] = '#'
+    }
+    for (let r = 11; r <= 17; r++) for (let c = 4; c <= 8; c++) g[r]![c] = '#'
+    for (let r = 11; r <= 17; r++) g[r]![12] = '#'
+    g[17]![14] = 'S'
+    g[17]![17] = 'F'
+    return g.map((r) => r.join(''))
+  })()
+
+  it('asks about the pocket and fails: the places there are stuck', () => {
+    const report = checkEchoRooms({
+      rows: tower,
+      rules: {
+        echoRooms: [room(1, [{ col: 13, row: 0, cols: 6, rows: 18 }], { col: 15, row: 18 })],
+      },
+    })
+    expect(report.verdict).toBe('fail')
+    expect(report.rooms[0]!.spots.some((s) => s.col >= 9 && s.col <= 11 && s.row === 18 && s.verdict === 'unreachable')).toBe(true)
+  })
+})
+
 describe('the per-room Echo check: rooms with a ghost lamp', () => {
   it('passes a room where every place reaches the lamp or the exit and the won places reach the exit', () => {
     const rows = ['##############', '#............#', '#............#', '#............#', '#.S........CF#', '##############']
@@ -241,6 +273,38 @@ describe('the per-room Echo check: rooms with a ghost lamp', () => {
     }, { caps: { maxStates: 3000, maxFrames: 400 } })
     expect(report.verdict).toBe('fail')
     expect(report.rooms[0]!.spots.some((s) => s.won && s.verdict === 'unreachable')).toBe(true)
+  })
+
+  it('does not pass when a death sends Pip back to a flag that cannot leave either', () => {
+    // Left floor (room 0): spawn, lamp 0 and the goal. Right floor (room 1): the flag, a 7-tile wall
+    // between them and a pit; the flag's landing place cannot reach any lamp or the goal.
+    const rows = [
+      '######################',
+      '#..........#.........#',
+      '#.......F..#.........#',
+      '#..........#.........#',
+      '#.S........#.....C...#',
+      '###############..#####',
+      '############.........#',
+      '############.........#',
+      '############.........#',
+      '############.........#',
+      '############.........#',
+      '###############...####',
+    ]
+    const report = checkEchoRooms(
+      {
+        rows,
+        rules: { echoRooms: [room(1, [], { col: 3, row: 5 }), room(1, [], { col: 9, row: 5 })] },
+      },
+      { caps: { maxStates: 3000, maxFrames: 400 } },
+    )
+    expect(report.rooms[0]!.verdict).toBe('pass')
+    expect(report.rooms[1]!.verdict).not.toBe('pass')
+    expect(report.verdict).not.toBe('pass')
+    // The flag's landing place cannot reach a lamp or the goal: the death is not counted as a way out.
+    expect(report.rooms[1]!.spots.some((s) => s.verdict === 'reachable')).toBe(false)
+    expect(report.rooms[1]!.spots.every((s) => s.reason === null || !s.reason.includes('could not be shown'))).toBe(true)
   })
 
   it('passes when a sealed pocket has a pit: he dies, starts again at the flag and the flag can reach the lamp', () => {

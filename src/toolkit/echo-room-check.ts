@@ -10,18 +10,20 @@
  *   - A room with a ghost lamp (`lamp`): the ghost sits in the lamp, so without one Pip cannot leave
  *     through an Echo gate. It must prove that the room is never stuck and that its won places are
  *     honest:
- *     1. from every place where Pip can stand, he gets back to the lamp or to the exit, or he can die
- *        and start again at the room's flag (whose landing place itself reaches the lamp or the exit);
- *        and
+ *     1. from every place where Pip can stand, he gets back to the lamp of this room or an earlier
+ *        one, or to the exit, or he can die and start again at the room's flag (whose landing place
+ *        itself reaches a lamp or the exit); and
  *     2. from inside every won place, the exit can be claimed without an Echo.
  *     A place outside the won places that reaches the exit without a ghost is allowed: in a lamp room
- *     reaching the exit is never stuck.
+ *     reaching the exit is never stuck. Reaching a lamp also counts as not stuck even when the exit
+ *     cannot be reached with its ghost: the check needs a scripted clear beside it.
  *
  * The exit is the claim itself: the room number moving on (`echoRoom > room`), or the goal — never
  * the flag's column, which an at-height flag only claims from its own floor up. The places asked
  * about run from the left edge of the map (Pip can step back left of the room's start) to the room's
  * last column: the exit column and everything right of it for an at-height flag, the column before
- * the exit for a plain one, and the whole map for the last room.
+ * the exit for a plain one, and the whole map for the last room. A lamp room's places are filtered
+ * by a flood that climbs without limit, so a place only an Echo could reach is still asked about.
  *
  * A "place where Pip can stand" is a tile cell whose top is solid or a one-way plank with an open
  * cell above it, where the height in question fits, plus the tops of shut doors and hatches (a door's
@@ -46,7 +48,7 @@ import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt, type TileMap } 
 import { inWonPlace, lampBox, type EchoLamp, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { solve, stripEnemiesAndItems, type ReachTarget, type ReachVerdict } from './reachability.ts'
-import { CLIMB_TILES, flood, floodCovers, proveDeathUnreachable, proveJumpSealed } from './climb-seal.ts'
+import { flood, floodCovers, proveDeathUnreachable, proveJumpSealed } from './climb-seal.ts'
 import type { ProfileRules } from './level.ts'
 
 export interface EchoRoomSpotCheck {
@@ -282,19 +284,18 @@ function lampTarget(lamp: EchoLamp): ReachTarget {
 }
 
 /**
- * The columns whose standing places belong to the room. A room without a lamp is asked from the left
- * edge of the map (Pip can step back left of the room's start and still claim its exit). A room with
- * a lamp is asked from its own start (the previous checkpoint's column, or the left edge for the
- * first room): a place in an earlier room belongs to that room's rule.
+ * The columns whose standing places belong to the room. Every room, lamp or not, is asked from the
+ * left edge of the map: Pip can step back left of the room's start and still reach its exit, and in a
+ * lamp room he can go back to an earlier room's lamp for the one ghost.
  */
 function roomColumns(
   map: TileMap,
   checkpoints: readonly { readonly x: number; readonly atHeight: boolean }[],
   room: number,
-  lampRoom: boolean,
+  _lampRoom: boolean,
 ): { first: number; last: number } {
   const exit = checkpoints[room]
-  const first = lampRoom && room > 0 ? Math.floor(checkpoints[room - 1]!.x / TILE) : 0
+  const first = 0
   // A plain flag claims on its column, so that column and beyond are the next room; an at-height
   // flag can be passed under or over, so its column and what lies right of it are still this room.
   const last =
@@ -340,14 +341,20 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       ...doorTopSpots(geometryMap, rule, doors, first, last),
     ]
     const lamp = rule.lamp
+    // Any lamp of this room or an earlier one gives the one ghost: Pip can walk back to it.
+    const lampTargets: ReachTarget[] = []
+    for (let i = 0; i <= room && i < rooms.length; i++) {
+      const l = rooms[i]!.lamp
+      if (l !== undefined) lampTargets.push(lampTarget(l))
+    }
     // In a lamp room, a place walled off from the room's start (a sealed pocket) is no place Pip can
-    // reach, so it is not asked about. The generous flood is an over-approximation of his movement, so
-    // a place it does not reach is certainly unreachable.
+    // reach, so it is not asked about. The flood climbs without limit (with an Echo Pip can climb
+    // anything he can hold on to), so a place it does not reach is certainly unreachable.
     let spots = allSpots
     if (lamp !== undefined) {
       const landing = respawnLanding(geometryMap, rules, room)
       if (landing !== null && floodCovers(geometryMap, rules)) {
-        const reached = flood(geometryMap, CLIMB_TILES, new Set(), [{ col: landing.col, row: landing.row - 1 }], false)
+        const reached = flood(geometryMap, Infinity, new Set(), [{ col: landing.col, row: landing.row - 1 }], false)
         spots = allSpots.filter((spot) => reached.has(`${spot.col},${spot.row - 1}`))
       }
     }
@@ -372,6 +379,19 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       return { verdict: r.verdict, reason: r.reason }
     }
 
+    // Any lamp of rooms 0..room: reachable when one of them is; unreachable only when every one is.
+    const askAnyLamp = (spot: Spot): { verdict: ReachVerdict; reason: string | null } => {
+      let inconclusive: { verdict: ReachVerdict; reason: string | null } | null = null
+      let unreachable: { verdict: ReachVerdict; reason: string | null } | null = null
+      for (const lampAsk of lampTargets) {
+        const r = askWithProof(spot, lampAsk)
+        if (r.verdict === 'reachable') return r
+        if (r.verdict === 'inconclusive') inconclusive ??= r
+        else unreachable ??= r
+      }
+      return inconclusive ?? unreachable ?? { verdict: 'unreachable', reason: 'no lamp in this room or an earlier one' }
+    }
+
     // In a lamp room, a death puts Pip back at the room's flag: that landing place must itself reach
     // the lamp or the exit, or dying would return him to a place that is stuck too.
     let respawnCanLeave: 'yes' | 'no' | 'unknown' = 'unknown'
@@ -381,7 +401,15 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
         respawnCanLeave = 'unknown'
       } else {
         const start = startOnSpot(geometryMap, rules, room, landing, 0)
-        const toLamp = ask(start, lampTarget(lamp))
+        let toLamp: { verdict: ReachVerdict } = { verdict: 'unreachable' }
+        for (const lampAsk of lampTargets) {
+          const r = ask(start, lampAsk)
+          if (r.verdict === 'reachable') {
+            toLamp = r
+            break
+          }
+          if (r.verdict === 'inconclusive') toLamp = r
+        }
         if (toLamp.verdict === 'reachable') respawnCanLeave = 'yes'
         else {
           const toExit = ask(startOnSpot(geometryMap, rules, room, landing, 0), target)
@@ -424,7 +452,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
         else if (verdict === 'inconclusive') noteInconclusive(reason)
       } else {
         // Any other place: the lamp, the exit, or a death back at a flag that can leave.
-        const toLamp = askWithProof(spot, lampTarget(lamp))
+        const toLamp = askAnyLamp(spot)
         if (toLamp.verdict === 'reachable') {
           verdict = 'reachable'
         } else {
