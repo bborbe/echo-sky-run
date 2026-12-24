@@ -8,9 +8,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.51.0
+## Unreleased
 
 - feat: Echo Sky Run 1-1 stores the player's best run's inputs in the save (`bestRuns` under the level's revision key `1-1@2`, written in the same step as the best time) and draws that stored run on retry and after a reload as a `BEST` ghost beside Pip, built from the stored inputs through the simulation's own step and drawn like the medal ghosts; the ghost's position at the current frame is exposed on `window.__echoSkyRun.ghosts()` (`x`, `y`); `?ghosts=` and `?challenge=` pages draw only the ghosts they ask for, a slower clear keeps the old ghost and a faster one replaces it, a restart starts the ghost at frame 0 with Pip, and an old save without the field loads as no best run
+
+## v0.51.0
 
 - test: the browser gate clears the shipped Prism Keeper level 3-B through the real step and checks that its 4-1 unlock survives a reload; the QUIT double-click fixture unlocks 3-2; the entrance's wall constant names the frame the wall is full (71)
 
