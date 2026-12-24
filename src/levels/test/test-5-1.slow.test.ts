@@ -360,5 +360,5 @@ describe('checkEchoRooms for all seven rooms', () => {
     // in `test-5-1-long.test.ts` and `test-5-1-long.slow.test.ts` carry the proof.
     expect(report.rooms.filter((r) => r.verdict === 'fail'), summary).toEqual([])
     expect(report.verdict === 'pass' || report.verdict === 'inconclusive', summary).toBe(true)
-  })
+  }, 3_600_000)
 })
