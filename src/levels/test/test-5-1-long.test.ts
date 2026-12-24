@@ -17,6 +17,8 @@ import {
   selfShutProbe,
   shortJump3c,
   startRoom,
+  step2GhostWay,
+  step2SprintReach,
   STILL,
   wasteRun,
   type SelfShutRow,
@@ -189,6 +191,22 @@ describe('nobody shuts a gate on himself with the faster fetch on the intended w
     expect(early.lampTouchedWhileOut).toBe(false)
     // eslint-disable-next-line no-console
     console.log(`BORROWED TIME short jump (3c): echo frame 6 -> cleared ${short.cleared}, door opened ${short.doorOpened}; echo frame 12 -> cleared ${early.cleared}, door opened ${early.doorOpened}`)
+  })
+})
+
+describe('step 2’s pit is unmistakably too wide to jump', () => {
+  it('the best sprint jump falls at least three tiles short, and the Echo way lands across with a comfortable margin and the coin', () => {
+    const jump = step2SprintReach()
+    expect(jump.crossed, 'no sprint jump crossed the pit').toBe(false)
+    expect(jump.rightEdge, 'the jump reaches the pit edge').toBeGreaterThan(jump.nearEdge)
+    expect(jump.farEdge - jump.rightEdge, 'the pit is wider than the best jump by at least 3 tiles').toBeGreaterThanOrEqual(3 * TILE)
+    const ghost = step2GhostWay()
+    expect(ghost.coin, 'coin 2 over the pit is collected on the Echo way').toBe(true)
+    expect(ghost.margin, 'the Echo way lands at least 2 tiles onto the far side').toBeGreaterThanOrEqual(2 * TILE)
+    // eslint-disable-next-line no-console
+    console.log(
+      `step 2 pit: width ${jump.farEdge - jump.nearEdge} px; best sprint jump right edge ${jump.rightEdge.toFixed(1)} (near edge ${jump.nearEdge}, short by ${jump.short.toFixed(1)} px); Echo platform at ${ghost.echoX.toFixed(1)},${ghost.echoY.toFixed(1)}, landed ${ghost.landed.toFixed(1)}, margin ${ghost.margin.toFixed(1)} px, coin ${ghost.coin}`,
+    )
   })
 })
 

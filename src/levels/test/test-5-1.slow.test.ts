@@ -72,7 +72,7 @@ describe('no step can be passed without an Echo', () => {
     }
   })
 
-  it('step 2: the 13-tile pit is wider than the measured sprint jump, with nothing to stand on across it', () => {
+  it('step 2: the 19-tile pit is clearly wider than the measured sprint jump, with nothing to stand on across it', () => {
     expect(maxJumpReach()).toBeLessThan((C.pitLast - C.pitFirst + 1) * TILE)
     for (let col = C.pitFirst; col <= C.pitLast; col++) {
       for (let row = 0; row < floorRow; row++) {
@@ -81,7 +81,9 @@ describe('no step can be passed without an Echo', () => {
         expect(ch === '.' || ch === 'c', `${col},${row} is ${ch}`).toBe(true)
       }
     }
-    expect((C.pitLast - C.pitFirst + 1) * TILE).toBe(208)
+    expect((C.pitLast - C.pitFirst + 1) * TILE).toBe(304)
+    // 8 tiles wider than the measured flat sprint reach (171 px).
+    expect((C.pitLast - C.pitFirst + 1) * TILE - maxJumpReach()).toBeGreaterThanOrEqual(8 * TILE)
   })
 
   it('step 3: the tunnel gate runs to the map top and its switch is 176 px away', () => {

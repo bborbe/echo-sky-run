@@ -139,7 +139,7 @@ describe('the ghost lamp rule with the faster fetch', () => {
     while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
     expect(sim.lampGhost).toBe('home')
     expect(sim.echoesLeft).toBe(0)
-    // A sprint jump from the pit's edge cannot cross the 13-tile pit without the ghost.
+    // A sprint jump from the pit's edge cannot cross the 19-tile pit without the ghost.
     stepSim(sim, key(1, true, true, true))
     for (let i = 0; i < 80 && sim.deaths === 0; i++) stepSim(sim, key(1, true, false, true))
     expect(sim.deaths > 0 || sim.player.x < (C.pitLast + 1) * TILE, 'did not cross the pit').toBe(true)

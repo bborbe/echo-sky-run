@@ -5,7 +5,7 @@
 //   0 ONE LAMP    cols 0..30   spawn, Relic Coin over the start, a ledge 6 tiles up, a caged Royal
 //                              Beetle in its wall; flag C0 at the ledge's end. Won: the ledge.
 //   1 THE BAIT    cols 32..79  a switch and its gate that a jump from the plank gets over, then a
-//                              13-tile pit that needs the Echo. Won: from the far side of the pit.
+//                              19-tile pit that needs the Echo. Won: from the far side of the pit.
 //                              Flag C1.
 //   2 BEETLE FIRST cols 80..105 switch, a low tunnel with a Royal Beetle, gate. Won: past the gate.
 //                              Flag C2.
@@ -61,9 +61,9 @@ export const ROOM_5_1_COLS = {
   /** The second plank behind the gate wall: the way back over the wall to the lamp. */
   plankBackFirst: 52,
   plankBackLast: 55,
-  pitFirst: 60,
-  pitLast: 72,
-  farFirst: 73,
+  pitFirst: 57,
+  pitLast: 75,
+  farFirst: 76,
   coin2: { col: 66, row: 8 },
   checkpoint1: 80,
   /** Step 3 (base 80): switch, tunnel (floor row 17, solid above), gate. */

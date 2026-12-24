@@ -6,6 +6,7 @@
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { inWonPlace, type EchoRoomRule } from '../../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { METER_MAX, PLAYER_W, SPRINT_MAX } from '../../physics/constants.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { findCheckpoints, parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
@@ -143,14 +144,77 @@ function room1(sim: SimState, hesitate = 0): void {
       runTo(150 + L, 1, true),
       runTo(192 + L, 1, true),
       jump(1, { sprint: true }),
-      jump(1, { sprint: true, echoAt: 30, hold: 30, dirTo: 30 }),
-      jump(1, { sprint: true, hold: 14 }),
+      jump(1, { sprint: true, echoAt: 43, hold: 30, dirTo: 44 }),
+      jump(1, { sprint: true, hold: 34 }),
       wait(5),
       runTo(80 * TILE + 4, 1, true),
       wait(5),
     ],
     { cap: 2000, stop: past(1) },
   )
+}
+
+/**
+ * The best sprint jump over step 2's pit: Pip's right edge where his feet fall back to the floor's
+ * height, swept over every run-up the room offers — the floor right of the gate wall at full sprint,
+ * and the back plank's right edge, jumping on the ground or on any coyote frame after leaving it.
+ */
+export function step2SprintReach(): { rightEdge: number; nearEdge: number; farEdge: number; short: number; crossed: boolean } {
+  const nearEdge = C.pitFirst * TILE
+  const farEdge = C.farFirst * TILE
+  let best = -1
+  let crossed = false
+  const jump = (x: number, y: number, delay: number): void => {
+    const sim = startRoom(1, false)
+    sim.enemies.enemies.length = 0
+    sim.player.x = x
+    sim.player.y = y
+    sim.player.vx = SPRINT_MAX
+    sim.player.vy = 0
+    sim.player.grounded = true
+    sim.player.meter = METER_MAX
+    let left = -1
+    let jumped = false
+    let rightAtFloor = -1
+    for (let f = 0; f < 300; f++) {
+      if (left < 0 && !sim.player.grounded) left = f
+      const doJump = !jumped && ((delay < 0 && sim.player.grounded && sim.player.x >= nearEdge - PLAYER_W) || (delay >= 0 && left >= 0 && f - left === delay))
+      if (doJump) jumped = true
+      stepSim(sim, key(1, jumped, doJump, true))
+      if (sim.deaths > 0) break
+      const feet = sim.player.y + sim.player.h
+      if (jumped && feet >= 18 * TILE && sim.player.vy > 0 && rightAtFloor < 0) rightAtFloor = sim.player.x + PLAYER_W
+      if (jumped && sim.player.grounded && sim.player.x > nearEdge) crossed = true
+    }
+    if (rightAtFloor > best) best = rightAtFloor
+  }
+  for (let delay = -1; delay <= 6; delay++) {
+    jump(nearEdge - 126, 18 * TILE - 14, delay)
+    jump(C.plankBackLast * TILE + TILE - PLAYER_W, 15 * TILE - 14, delay)
+  }
+  return { rightEdge: best, nearEdge, farEdge, short: farEdge - best, crossed }
+}
+
+/** Step 2's ghost way, measured: where the Echo stands over the pit, where Pip lands across and by how much. */
+export function step2GhostWay(): { echoX: number; echoY: number; landed: number; margin: number; coin: boolean } {
+  const sim = startRoom(1, false)
+  let echoX = -1
+  let echoY = -1
+  let landed = -1
+  WATCH = (s: SimState): void => {
+    if (echoX < 0 && s.field.echoes.length > 0) {
+      echoX = s.field.echoes[0]!.x
+      echoY = s.field.echoes[0]!.y
+    }
+    if (landed < 0 && s.player.grounded && s.player.x + PLAYER_W > C.farFirst * TILE) landed = s.player.x
+  }
+  try {
+    room1(sim, 0)
+  } finally {
+    WATCH = null
+  }
+  const coin = sim.relicCoins.coins.find((c) => c.x === C.coin2.col * TILE && c.y === C.coin2.row * TILE)!.collected
+  return { echoX, echoY, landed, margin: landed + PLAYER_W - C.farFirst * TILE, coin }
 }
 
 // --- Room 2 "Beetle first" (cols 80..105): stomp the beetle, the Echo on the switch, the tunnel, C2.
