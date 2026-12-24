@@ -2325,7 +2325,7 @@ export class WorldPainter {
       }
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
-    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM)
+    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM, state.map)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
