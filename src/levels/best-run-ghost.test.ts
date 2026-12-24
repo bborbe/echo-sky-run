@@ -98,6 +98,9 @@ describe('the stored best run replays frame-exactly (golden)', () => {
 
     const shortSave = storedBestSave(1 / 60, '1x0')
     expect(bestRunTrace(shortSave, '1-1', MAP, RULES)).toBeNull()
+
+    const offBy = storedBestSave(SECONDS + 0.001, ENCODED)
+    expect(bestRunTrace(offBy, '1-1', MAP, RULES)).toBeNull()
   })
 })
 

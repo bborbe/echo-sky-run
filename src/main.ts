@@ -37,9 +37,15 @@ import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
+import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
-import { BEST_GHOST_LABEL, bestRunTrace, onlyRequestedGhosts } from './levels/best-run-ghost.ts'
+import {
+  BEST_GHOST_LABEL,
+  bestRunTrace,
+  onlyRequestedGhosts,
+  type BestRunGhostRequest,
+  type BestRunGhostResponse,
+} from './levels/best-run-ghost.ts'
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
@@ -446,14 +452,53 @@ const urlGhostViews: readonly GhostView[] | undefined =
 /** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
 const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
 
+/** Runs up to this many frames validate synchronously (about 20 ms); longer runs go to the worker. */
+const SYNC_GHOST_FRAMES = 10000
+
+/** The worker that validates a long stored best run off the main thread, or null when unavailable. */
+let bestGhostWorker: Worker | null = null
+try {
+  bestGhostWorker =
+    typeof Worker === 'undefined'
+      ? null
+      : new Worker(new URL('./levels/best-run-ghost.worker.ts', import.meta.url), { type: 'module' })
+} catch {
+  bestGhostWorker = null
+}
+
 /** The encoded inputs the current BEST ghost was built from, keyed by level, so a reset rebuilds only on change. */
 let bestGhostKey: string | null = null
 let bestGhost: GhostView | null = null
+/** True once the current key has a result (a ghost or a rejection), so a rejected run is not rebuilt. */
+let bestGhostReady = true
+let bestGhostPending: { id: number; key: string } | null = null
+let bestGhostRequestId = 0
+
+if (bestGhostWorker !== null) {
+  bestGhostWorker.onmessage = (event: MessageEvent<BestRunGhostResponse>) => {
+    if (bestGhostPending === null || event.data.id !== bestGhostPending.id) return
+    bestGhostPending = null
+    bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
+    bestGhostReady = true
+    refreshGhostViews()
+  }
+  // A worker that cannot start must not strand a long stored run with no ghost: fall back to the
+  // main-thread validation for that one request.
+  bestGhostWorker.onerror = () => {
+    if (bestGhostPending === null) return
+    bestGhostPending = null
+    const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+    bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+    bestGhostReady = true
+    refreshGhostViews()
+  }
+}
 
 /**
  * The player's stored best run on this level as a ghost view, built from the save's encoded inputs
  * through the simulation's own step. Null when the page asked for specific ghosts, no best run is
- * stored, or the stored value cannot be decoded.
+ * stored, or the stored value cannot be decoded. A run whose replay does not finish at the stored
+ * best time is rejected once and cached as no ghost.
  */
 function bestGhostViewNow(): GhostView | null {
   if (requestedOnlyGhosts) return null
@@ -461,14 +506,52 @@ function bestGhostViewNow(): GhostView | null {
   if (encoded === null) {
     bestGhostKey = null
     bestGhost = null
+    bestGhostReady = true
+    bestGhostPending = null
     return null
   }
   const key = `${currentLevel}\u0000${encoded}`
-  if (key === bestGhostKey && bestGhost !== null) return bestGhost
-  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
-  bestGhostKey = key
-  bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
-  return bestGhost
+  if (key !== bestGhostKey) {
+    bestGhostKey = key
+    bestGhost = null
+    bestGhostReady = false
+    bestGhostPending = null
+    const bestTime = bestTimeFor(save, currentLevel)
+    let frames = 0
+    try {
+      frames = encodedFrameCount(encoded)
+    } catch {
+      frames = 0
+    }
+    if (bestTime !== null && frames > 0) {
+      if (bestGhostWorker !== null && frames > SYNC_GHOST_FRAMES) {
+        const id = ++bestGhostRequestId
+        const request: BestRunGhostRequest = {
+          id,
+          rows: rowsFor(currentLevel) ?? [],
+          rules: simRulesFor(currentLevel),
+          encoded,
+          bestTime,
+        }
+        try {
+          bestGhostPending = { id, key }
+          bestGhostWorker.postMessage(request)
+        } catch {
+          bestGhostPending = null
+          const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+          bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+          bestGhostReady = true
+        }
+      } else {
+        const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+        bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+        bestGhostReady = true
+      }
+    } else {
+      bestGhostReady = true
+    }
+  }
+  return bestGhostReady ? bestGhost : null
 }
 
 /**
@@ -1892,43 +1975,32 @@ function frame(now: number): void {
         delta: deltas[index] ?? null,
       })),
     }
-    // A test room is not a shipped level: it has no place in the save. Its results screen still
-    // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
-    if (!isTestRoomId(currentLevel)) {
-      if (currentLevel === '1-1' && debugStartRun()) {
-        // A debug-start clear is not a run of the level from its own start: keep its unlocks and
-        // Relic Coins, but leave the best time, section bests and best run alone.
-        let next = recordRelics(save, currentLevel, sim.relicCoins.collected)
-        for (const id of openedBy(currentLevel)) next = unlockLevel(next, id)
-        if (next !== save) {
-          save = next
-          storeSave(storage(), save)
+    // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
+    // not a run of the level from its own start either: both leave the save untouched.
+    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun())) {
+      // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
+      // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
+      // assist state the save does not carry, so a new assisted best drops the stored ghost.
+      let base = save
+      if (currentLevel === '1-1') {
+        if (!runUsedAssists && finishedInputs !== null && finishedInputs.length > 0) {
+          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+        } else if (recordLevelBest(base, currentLevel, finish) !== base) {
+          base = clearBestRun(base, currentLevel)
         }
-      } else {
-        // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
-        // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
-        // assist state the save does not carry, so a new assisted best drops the stored ghost.
-        let base = save
-        if (currentLevel === '1-1') {
-          if (!runUsedAssists && finishedInputs !== null && finishedInputs.length > 0) {
-            base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
-          } else if (recordLevelBest(base, currentLevel, finish) !== base) {
-            base = clearBestRun(base, currentLevel)
-          }
-        }
-        // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-        // the best run's inputs (1-1 only), and the Baron's defeat.
-        let next = completeLevel(
-          recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
-          currentLevel,
-          finish,
-        )
-        // Other worlds' bosses are not the Baron: only his fall opens what he opens.
-        if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
-        if (next !== save) {
-          save = next
-          storeSave(storage(), save)
-        }
+      }
+      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+      // the best run's inputs (1-1 only), and the Baron's defeat.
+      let next = completeLevel(
+        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        currentLevel,
+        finish,
+      )
+      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
+      if (next !== save) {
+        save = next
+        storeSave(storage(), save)
       }
     }
   }

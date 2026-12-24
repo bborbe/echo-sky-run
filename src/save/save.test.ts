@@ -806,6 +806,18 @@ describe("the best run's stored inputs", () => {
     expect(bestRunFor(loaded, '1-1')).toBeNull()
     expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
   })
+
+  it('refuses a run outside the replay limit and drops the old run on a faster clear', () => {
+    const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 20, ENCODED), '1-1', 20)
+    expect(bestRunFor(first, '1-1')).toBe(ENCODED)
+
+    // A slower out-of-range clear leaves the stored run alone.
+    expect(recordBestRun(first, '1-1', 21, '216001x0')).toBe(first)
+    // A faster one cannot store its inputs, so the stale run goes with the new best time.
+    const faster = recordBestRun(first, '1-1', 19, '216001x0')
+    expect(bestRunFor(faster, '1-1')).toBeNull()
+    expect(faster.bestRuns).toBeUndefined()
+  })
 })
 
 describe('4-1, which got a new layout', () => {

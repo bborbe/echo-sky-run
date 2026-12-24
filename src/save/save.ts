@@ -357,13 +357,24 @@ export function bestRunFor(save: Save, id: string): string | null {
  * The save with `id`'s best-run inputs recorded when this run beats the level's stored best — the
  * same rule `recordLevelBest` applies, and the two are called together so the time and the run it
  * belongs to can never disagree. Returns the same object when the run did not beat the best, so a
- * caller can skip the write.
+ * caller can skip the write. An inputs string that does not decode or exceeds the replay limit is
+ * refused: a faster clear with one drops the stale run instead, so a new best time is never paired
+ * with an older ghost.
  */
 export function recordBestRun(save: Save, id: string, seconds: number, inputs: string): Save {
-  if (id === '' || inputs === '') return save
+  if (id === '') return save
   // The beat check is `recordLevelBest`'s own, so the time and the run it belongs to can never
   // disagree about which clear was faster.
   if (recordLevelBest(save, id, seconds) === save) return save
+  let valid = false
+  if (inputs !== '') {
+    try {
+      valid = encodedFrameCount(inputs) > 0
+    } catch {
+      valid = false
+    }
+  }
+  if (!valid) return clearBestRun(save, id)
   const key = timesKey(id)
   return { ...save, bestRuns: { ...(save.bestRuns ?? {}), [key]: inputs } }
 }

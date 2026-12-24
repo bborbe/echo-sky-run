@@ -2081,6 +2081,29 @@ try {
   )
   await ghostsPage.close()
 
+  // A debug-start clear of 1-1 leaves the save untouched: spawning at the flag is not a run.
+  const debugPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await debugPage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1'] })))
+  await debugPage.goto(`${URL}?level=1-1&x=48&y=208`, { waitUntil: 'load' })
+  await debugPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const debugClear = await debugPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    const state = api.step({})
+    return { goal: state.goalReached, frames: state.frames }
+  })
+  await debugPage.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
+  const debugSave = await debugPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    debugClear.goal &&
+      debugSave?.bestTimes?.['1-1@2'] === undefined &&
+      debugSave?.bestRuns === undefined &&
+      JSON.stringify(debugSave?.unlockedLevels) === JSON.stringify(['1-1']),
+    'a debug-start clear of 1-1 leaves the save unchanged',
+    JSON.stringify({ debugClear, debugSave }),
+  )
+  await debugPage.close()
+
   // MENU returns to the tile view, from the results. CONTINUE → RETRY → SHARE → MENU is three rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
   await page.keyboard.press('ArrowDown')
