@@ -204,6 +204,12 @@ export interface SimRules {
    * Off by default.
    */
   readonly gullGuards?: boolean
+  /**
+   * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
+   * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
+   * clears, the ground stays the reason. Off by default, so every other level keeps the shipped refusal.
+   */
+  readonly wallSignOnGround?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**

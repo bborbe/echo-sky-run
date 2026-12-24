@@ -138,7 +138,7 @@ describe('why a placement is refused', () => {
     expect(echoRefusal(createEchoField(), airborne(), OPEN, false, true)).toBeNull()
   })
 
-  it('names the wall, not the ground, when he stands at a wall corner where a jump cannot help', () => {
+  it('names the ground at a wall corner on the ground without the room rule', () => {
     const CORNER = parseLevel([
       '#...............',
       '#...............',
@@ -147,10 +147,35 @@ describe('why a placement is refused', () => {
       '################',
     ])
     const atCorner: Box = { x: 16, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
-    expect(echoRefusal(createEchoField(), atCorner, CORNER, false, true)).toBe('wall')
+    expect(echoRefusal(createEchoField(), atCorner, CORNER, false, true)).toBe('ground')
+  })
+
+  it('names the ground beside a step one tile high, with or without the room rule', () => {
+    const STEP = parseLevel([
+      '................',
+      '................',
+      '................',
+      '...#............',
+      '################',
+    ])
+    const besideStep: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoRefusal(createEchoField(), besideStep, STEP, false, true)).toBe('ground')
+    expect(echoRefusal(createEchoField(), besideStep, STEP, false, true, true)).toBe('ground')
+  })
+
+  it('names the wall at a full wall corner only with the room rule, where a jump cannot help', () => {
+    const CORNER = parseLevel([
+      '#...............',
+      '#...............',
+      '#...............',
+      '#...............',
+      '################',
+    ])
+    const atCorner: Box = { x: 16, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoRefusal(createEchoField(), atCorner, CORNER, false, true, true)).toBe('wall')
     // One step clear of the wall the ground is the reason again: there a jump is the fix.
     const clear: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
-    expect(echoRefusal(createEchoField(), clear, CORNER, false, true)).toBe('ground')
+    expect(echoRefusal(createEchoField(), clear, CORNER, false, true, true)).toBe('ground')
   })
 })
 

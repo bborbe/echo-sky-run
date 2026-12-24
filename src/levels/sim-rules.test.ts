@@ -36,6 +36,14 @@ describe('simRulesFor', () => {
     }
   })
 
+  it('turns the wall sign on the ground on for the ox’s room alone, and for no catalogue level', () => {
+    expect(findTestRoom('test-stormwright')?.wallSignOnGround).toBe(true)
+    expect(simRulesFor('test-stormwright').wallSignOnGround).toBe(true)
+    for (const level of LEVEL_CATALOGUE) {
+      expect(simRulesFor(level.id).wallSignOnGround, level.id).toBeUndefined()
+    }
+  })
+
   it('gives a test room that declares nothing no rules', () => {
     expect(findTestRoom('test-echo-gym')?.echoMomentum).toBeUndefined()
     expect(simRulesFor('test-echo-gym')).toEqual({})
@@ -68,6 +76,7 @@ describe('simRulesFor', () => {
       expect(rules.oneEcho === true, `${level.id} one Echo`).toBe(level.oneEcho === true)
       expect(rules.wells, `${level.id} wells`).toEqual(level.wells)
       expect(rules.cargo, `${level.id} cargo`).toEqual(level.cargo)
+      expect(rules.wallSignOnGround === true, `${level.id} wall sign on ground`).toBe(level.wallSignOnGround === true)
       if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined) {
         expect(rules, level.id).toEqual({})
       }

@@ -1,5 +1,5 @@
 import { groundUnder, overlapsSolid, type Box } from '../physics/collision.ts'
-import { EPS, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
+import { EPS, GRAVITY_HELD, JUMP_V_SPRINT, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
@@ -133,20 +133,41 @@ export function echoRefusal(
   map: TileMap,
   oneAtATime = false,
   grounded = false,
+  wallSignOnGround = false,
 ): EchoRefusal | null {
   if (field.airCharges <= 0) return 'charge'
   if (oneAtATime && field.echoes.length > 0) return 'one-echo'
   const box = echoBoxAt(player)
   if (!overlapsSolid(box, map)) return null
   if (!grounded) return 'wall'
-  // On the ground the box is in the floor under his feet, so "jump then C" is the fix — unless a
-  // wall stands where he is: there the Echo would stick in the wall even in the air, so the wall is
-  // the reason, never a jump that cannot help.
-  const row = Math.floor(box.y / TILE) - 1
+  // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
+  // room with the wall sign rule, where a wall a jump cannot clear is the reason, not the floor.
+  if (!wallSignOnGround) return 'ground'
+  return wallAbove(box, map) ? 'wall' : 'ground'
+}
+
+/** Rows above the Echo's box that a jump can lift it: the sprint jump's apex, rounded up. */
+const JUMP_ROWS = Math.ceil((JUMP_V_SPRINT * JUMP_V_SPRINT) / (2 * GRAVITY_HELD) / TILE)
+
+/**
+ * True when every row a jump can lift the Echo's box to is still solid across the box: the wall stands
+ * above him and no jump clears it. A step one tile high leaves the rows above free, so a jump helps.
+ */
+function wallAbove(box: Box, map: TileMap): boolean {
+  const row = Math.floor(box.y / TILE)
   const first = Math.floor(box.x / TILE)
   const last = Math.floor((box.x + box.w - EPS) / TILE)
-  for (let col = first; col <= last; col++) if (isSolid(tileAt(map, col, row))) return 'wall'
-  return 'ground'
+  for (let up = 1; up <= JUMP_ROWS; up++) {
+    let free = true
+    for (let col = first; col <= last; col++) {
+      if (isSolid(tileAt(map, col, row - up))) {
+        free = false
+        break
+      }
+    }
+    if (free) return false
+  }
+  return true
 }
 
 /**

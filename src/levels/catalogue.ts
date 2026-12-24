@@ -145,6 +145,12 @@ export interface LevelMeta {
    */
   readonly goggles?: EchoGoggles
   /**
+   * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
+   * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
+   * clears, the ground stays the reason. Absent keeps every other level on the shipped refusal.
+   */
+  readonly wallSignOnGround?: boolean
+  /**
    * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the boss
    * lives on the level that declares it rather than on an id branch in the loader.
    */

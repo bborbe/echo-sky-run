@@ -85,4 +85,5 @@ export const LEVEL_META = {
   music: 'world-4',
   boss: true,
   bossId: 'ox',
+  wallSignOnGround: true,
 } as const
