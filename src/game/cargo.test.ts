@@ -6,7 +6,8 @@ import { PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
-import { cargoOffset, cargoPeriodF, createCargoField, isCalledCargo, MARK_LIT_F, sendShip, stepCargo, type CargoPath, type CargoSpec, type HungCargo } from './cargo.ts'
+import { cargoGives, cargoOffset, cargoPeriodF, createCargoField, isCalledCargo, MARK_LIT_F, sendShip, stepCargo, type CargoPath, type CargoSpec, type HungCargo } from './cargo.ts'
+import { createEnemy } from './enemies.ts'
 import { WIND_ECHO_DRIFT_PX_F, WIND_PIP_PX_F } from './forces.ts'
 import { createPlayer } from '../physics/player.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -1352,5 +1353,21 @@ describe('a piece called by a mark', () => {
     expect(stateKey(copy)).not.toBe(stateKey(sim))
     respawnPlayer(sim)
     expect([c.y, c.prevY, c.callState, c.callOffF, c.callFarF]).toEqual([6 * TILE, 6 * TILE, 0, -1, -1])
+  })
+})
+
+describe('a lift gives a little under a Royal Chaser rolling over it (5-2 step 2b hint)', () => {
+  it('gives while he rolls on its top and not while he stands still or is elsewhere', () => {
+    const field = createCargoField([{ look: 'pallet', col: 10, row: 11, cols: 3, rows: 1, path: { axis: 'y', tiles: 6, speed: 4, holdF: 0 } }])
+    const c = field.cargo[0]!
+    const chaser = createEnemy('royal-chaser', 10 * TILE + 8, 11 * TILE - 36)
+    chaser.chaserWay = 2
+    expect(cargoGives(c, [chaser])).toBe(true)
+    chaser.chaserWay = 0
+    expect(cargoGives(c, [chaser])).toBe(false)
+    chaser.chaserWay = 2
+    chaser.x = 40 * TILE
+    expect(cargoGives(c, [chaser])).toBe(false)
+    expect(cargoGives(c, [])).toBe(false)
   })
 })

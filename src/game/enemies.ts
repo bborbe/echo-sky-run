@@ -44,6 +44,21 @@ export const SPIKE_BEETLE_SPEED = 0.5
 export const ROYAL_BEETLE_SPEED = 0.5
 /** Frames a Royal Beetle shakes with its spikes still folded before they push out, 18 f = 0.3 s. */
 export const ROYAL_BEETLE_SHAKE_F = 18
+
+// ---- Royal Chaser (world 5, level 5-2 § 5) -----------------------------------------------------
+// A tower of a guard, 16 wide and 36 high (a crowned helmet): a passage three tiles high leaves 12 px
+// over him and Pip is 14, so nobody gets over him there. He never leaves his floor.
+/** His box: a crowned helmet, 36 high. */
+export const ROYAL_CHASER_W = 16
+export const ROYAL_CHASER_H = 36
+/** The most he moves in one frame — Pip's best speed, so he is always right below his prey. */
+export const ROYAL_CHASER_SPEED = 3
+/** Frames he stands and turns when his target changes, 18 f = 0.3 s. */
+export const ROYAL_CHASER_TURN_F = 18
+/** Frames he stands at his start after a restart or a death, 30 f = 0.5 s. */
+export const ROYAL_CHASER_STAND_F = 30
+/** How close his centre must be to his aim to count as arrived and stand still (no float jitter). */
+const ROYAL_CHASER_ARRIVE_PX = 0.01
 /** A Gust-Wing flies at one pixel per frame. */
 export const GUST_WING_SPEED = 1
 /** A Chaser-Bot closes at 1.25 px/f and locks on within 96 px. */
@@ -147,8 +162,19 @@ export type EnemyKind =
   | 'glow-bat'
   | 'mirror-slime'
   | 'royal-beetle'
+  | 'royal-chaser'
 /** The Royal Beetle's phase: walking while a lamp burns, shaking when the last goes out, spikes up. */
 export type RoyalBeetleState = 'walk' | 'shake' | 'spiked'
+/**
+ * The Royal Chaser's state (level 5-2 § 6): `home` asleep at his start (Pip is in another room),
+ * `stand` the 30 f he stands after a restart or a death, `hunt` rolling after Pip, `ghost` rolling
+ * after the room's ghost, and `turn` the 18 f he stands and turns when his target changes.
+ */
+export type RoyalChaserState = 'home' | 'stand' | 'hunt' | 'ghost' | 'turn'
+/** What the Royal Chaser is doing, for the picture: the names the Crown look uses. */
+export type RoyalChaserLook = 'stand' | 'roll' | 'turn' | 'reach' | 'lookUp'
+/** Who he is after: Pip, or the newest ghost while the room's lamp is dark and the ghost is out. */
+export type RoyalChaserPrey = 'pip' | 'ghost'
 /** The Glow-Bat's loop: hover at its place, announce, dive at the locked spot, pause, return. */
 export type GlowBatState = 'hover' | 'announce' | 'dive' | 'recover' | 'return'
 /**
@@ -263,6 +289,28 @@ export interface Enemy {
   royalState?: RoyalBeetleState
   /** Royal Beetle: frames spent shaking in the current `shake` phase. */
   royalTimer?: number
+  /** Royal Chaser: his state (see `RoyalChaserState`). Every other enemy ignores it. */
+  chaserState?: RoyalChaserState
+  /** Royal Chaser: frames spent in `turn` (0..17) or `stand` (0..29). */
+  chaserTimer?: number
+  /** Royal Chaser: who he is after this frame. */
+  chaserPrey?: RoyalChaserPrey
+  /** Royal Chaser: the picture he is in this frame — the Crown look's own names. */
+  chaserLook?: RoyalChaserLook
+  /** Royal Chaser: how far he moved this frame in px; 0 when he stood still (rule 9: only then a plate presses). */
+  chaserWay?: number
+  /** Royal Chaser: the side his prey is on, +1 right or -1 left (which way he faces). */
+  chaserDir?: number
+  /** Royal Chaser: his floor's left and right edges in px, found at load (rule 2). */
+  chaserFloorLeft?: number
+  chaserFloorRight?: number
+  /** Royal Chaser: his floor at load, kept so a restart restores it after a lift carried him down. */
+  chaserFloorHomeLeft?: number
+  chaserFloorHomeRight?: number
+  /** Royal Chaser: the room index that holds his start cell; awake only while Pip is in it (rule 3). */
+  chaserRoom?: number
+  /** Royal Chaser: the last room he is awake in; `chaserRoom` itself unless later rooms keep him (`keepsChaser`). */
+  chaserLastRoom?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -293,6 +341,8 @@ export interface EnemyEvents {
   readonly hit: boolean
   /** True when Pip touched a guarding Hook-Gull. The caller throws him down. */
   readonly knocked: boolean
+  /** True when a Royal Chaser touched Pip: the room restarts at its flag, counted like a death. */
+  readonly caught: boolean
 }
 
 /**
@@ -300,7 +350,12 @@ export interface EnemyEvents {
  * caller reads the events before the next step overwrites them.
  */
 const STOMPED: Enemy[] = []
-const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean } = { stomped: STOMPED, hit: false, knocked: false }
+const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean; caught: boolean } = {
+  stomped: STOMPED,
+  hit: false,
+  knocked: false,
+  caught: false,
+}
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
 const NO_ECHOES: readonly EchoBox[] = []
 /** No moving supports: callers that pass none give the crab tiles alone to stand on. */
@@ -342,6 +397,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: MIRROR_SLIME_W, h: MIRROR_SLIME_H }
     case 'royal-beetle':
       return { w: ROYAL_BEETLE_W, h: ROYAL_BEETLE_H }
+    case 'royal-chaser':
+      return { w: ROYAL_CHASER_W, h: ROYAL_CHASER_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -357,6 +414,9 @@ function speedOf(kind: EnemyKind): number {
       return CRATE_CRAB_SPEED
     case 'royal-beetle':
       return ROYAL_BEETLE_SPEED
+    case 'royal-chaser':
+      // It steers itself at the target every frame (rule 5); it never walks at a fixed speed.
+      return 0
     case 'hook-gull':
     case 'glow-bat':
     case 'mirror-slime':
@@ -417,6 +477,15 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     slimeNextY: y,
     royalState: 'walk',
     royalTimer: 0,
+    chaserState: 'home',
+    chaserTimer: 0,
+    chaserPrey: 'pip',
+    chaserLook: 'stand',
+    chaserWay: 0,
+    chaserDir: -1,
+    chaserFloorLeft: x,
+    chaserFloorRight: x + w,
+    chaserRoom: 0,
     dead: false,
   }
 }
@@ -480,6 +549,8 @@ export function stomps(player: Box, playerVy: number, e: Enemy, gullGuards = fal
   // A raised Royal Beetle hurts from every side at once: nothing lands on it. While it shakes a
   // landing only bounces Pip off (it is not killed), and walking it is an ordinary walker.
   if (e.kind === 'royal-beetle') return (e.royalState ?? 'walk') !== 'spiked' && landsOnTop(player, playerVy, e)
+  // The Royal Chaser has no health and cannot be stomped: touching him anywhere catches (rule 6).
+  if (e.kind === 'royal-chaser') return false
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
   if (e.kind === 'hook-gull' && ((e.dive ?? 0) > 0 || (gullGuards && gullAtHome(e)))) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
@@ -508,6 +579,9 @@ export const RESPAWN_CLEAR_PX = CHASER_RANGE
 export function sendEnemiesHome(field: EnemyField, x: number, y: number, decks: readonly DeckPlace[] = []): void {
   for (const e of field.enemies) {
     if (e.mode !== 'walk') continue
+    // A Royal Chaser is put back by `resetRoyalChasers`, which keeps the floor and room found at
+    // load; `createEnemy` here would wipe them.
+    if (e.kind === 'royal-chaser') continue
     if (Math.hypot(e.x + e.w / 2 - x, e.y + e.h / 2 - y) > RESPAWN_CLEAR_PX) continue
     Object.assign(e, createEnemy(e.kind, e.baseX, e.baseY), { hp: e.hp })
     const deck = e.home === undefined || e.home === ON_LAND ? undefined : decks[e.home]
@@ -932,7 +1006,7 @@ function toShell(e: Enemy): void {
 
 /** A shell is a projectile; a Chaser-Bot's plating shrugs it off (it is weak only to stomps and fire). */
 function shellProof(kind: EnemyKind): boolean {
-  return kind === 'chaser-bot'
+  return kind === 'chaser-bot' || kind === 'royal-chaser'
 }
 
 /** True when the player's feet rest on one of the Echo platforms — Pip is an Echo rider. */
@@ -1152,6 +1226,186 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
 }
 
 /**
+ * The Royal Chaser's floor (rule 2): the run of solid tiles under him, found once at load, from the
+ * first wall, edge or one-tile step on the left to the first on the right. A column belongs to the
+ * floor when it has a solid tile under his feet and nothing solid in the three cells his 36 px body
+ * fills above it. Returns the floor's edges in px.
+ */
+export function royalChaserFloor(
+  map: TileMap,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cargo: readonly { readonly x: number; readonly y: number; readonly w: number; readonly passing?: boolean }[] = [],
+): { left: number; right: number } {
+  const floorRow = Math.round((y + h) / TILE)
+  const start = Math.floor((x + w / 2) / TILE)
+  // A piece of cargo resting flush with the floor (a lift at its home) is floor too: his run crosses it.
+  const cargoFloor = (col: number): boolean => {
+    const centre = (col + 0.5) * TILE
+    for (let i = 0; i < cargo.length; i++) {
+      const c = cargo[i]
+      if (c.passing === true || Math.abs(c.y - floorRow * TILE) > 0.01) continue
+      if (centre > c.x && centre < c.x + c.w) return true
+    }
+    return false
+  }
+  const stands = (col: number): boolean => {
+    if (!isSolid(tileAt(map, col, floorRow)) && !cargoFloor(col)) return false
+    for (let row = floorRow - 1; row >= floorRow - 3; row--) if (isSolid(tileAt(map, col, row))) return false
+    return true
+  }
+  if (!stands(start)) return { left: x, right: x + w }
+  let left = start
+  let right = start
+  while (stands(left - 1)) left -= 1
+  while (stands(right + 1)) right += 1
+  return { left: left * TILE, right: (right + 1) * TILE }
+}
+
+/**
+ * Put every Royal Chaser back at his start, after Pip as his target, standing for
+ * ROYAL_CHASER_STAND_F frames (rule 8: restart or death). His floor and room stay as found at load.
+ */
+export function resetRoyalChasers(field: EnemyField): void {
+  for (const e of field.enemies) {
+    if (e.kind !== 'royal-chaser') continue
+    e.x = e.baseX
+    e.y = e.baseY
+    e.vx = 0
+    e.vy = 0
+    if (e.chaserFloorHomeLeft !== undefined) e.chaserFloorLeft = e.chaserFloorHomeLeft
+    if (e.chaserFloorHomeRight !== undefined) e.chaserFloorRight = e.chaserFloorHomeRight
+    e.chaserState = 'stand'
+    e.chaserTimer = 0
+    e.chaserPrey = 'pip'
+    e.chaserLook = 'stand'
+    e.chaserWay = 0
+    e.chaserDir = -1
+  }
+}
+
+/**
+ * One frame of the Royal Chaser (level 5-2 § 5):
+ *
+ *   home   asleep at his start while Pip is in another room (rule 3); awake, he wakes to `hunt`.
+ *   stand  the ROYAL_CHASER_STAND_F frames he stands after a restart or a death (rule 8).
+ *   turn   ROYAL_CHASER_TURN_F frames he stands and turns when his target changes (rule 5).
+ *   hunt   every frame `x += clamp(targetCentre - ownCentre, -3, +3)`, clamped to his floor, after
+ *          Pip (rule 4, 5).
+ *   ghost  the same, after the newest ghost while the room's lamp is dark and the ghost is out: he
+ *          never looks at a ghost while a lamp still burns (rule 4).
+ *
+ * He has no gravity and never leaves his floor: `y` stays at his start. `chaserWay` is how far he
+ * moved this frame, and 0 when he stood still — the plate rule (rule 9) reads it.
+ */
+function stepRoyalChaser(
+  e: Enemy,
+  player: Box,
+  echoes: readonly EchoBox[],
+  lampsOut: boolean,
+  room: number,
+): void {
+  // Rule 3: awake only while Pip is in the room that holds his start cell, or in a later one that keeps
+  // him; otherwise at his start.
+  // A Chaser whose floor is no longer the one found at load (a lift carried him down, 5-2 step 2b)
+  // never leaves that floor (rule 2), so he stays down there: whoever falls in meets him.
+  const firstRoom = e.chaserRoom ?? 0
+  const lastRoom = e.chaserLastRoom ?? firstRoom
+  if (room < firstRoom || room > lastRoom) {
+    const offHomeFloor = e.chaserFloorLeft !== e.chaserFloorHomeLeft || e.chaserFloorRight !== e.chaserFloorHomeRight
+    if (!offHomeFloor) {
+      e.x = e.baseX
+      e.y = e.baseY
+    }
+    e.vx = 0
+    e.vy = 0
+    e.chaserState = 'home'
+    e.chaserTimer = 0
+    e.chaserPrey = 'pip'
+    e.chaserLook = 'stand'
+    e.chaserWay = 0
+    return
+  }
+  const state = e.chaserState ?? 'home'
+  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost. That holds in every room
+  // he is awake in, the ride of 5-2 step 4 included: while Pip rides the ghost, he runs along below it.
+  const ghost = lampsOut && echoes.length > 0 ? echoes[echoes.length - 1] : null
+  const prey: RoyalChaserPrey = ghost !== null ? 'ghost' : 'pip'
+  const target: Box = ghost ?? player
+  const targetCentre = target.x + target.w / 2
+  const ownCentre = e.x + e.w / 2
+
+  if (state === 'home') {
+    e.chaserState = 'hunt'
+    e.chaserTimer = 0
+    e.chaserPrey = prey
+  }
+  if (e.chaserState === 'stand') {
+    e.vx = 0
+    e.chaserWay = 0
+    e.chaserLook = 'stand'
+    const timer = e.chaserTimer ?? 0
+    if (timer < ROYAL_CHASER_STAND_F) {
+      e.chaserTimer = timer + 1
+      return
+    }
+    e.chaserState = 'hunt'
+    e.chaserTimer = 0
+    e.chaserPrey = prey
+    // The 30 frames are over: he starts after his prey this frame.
+  }
+  if (e.chaserState !== 'turn' && e.chaserPrey !== prey) {
+    // Rule 5: the target changed — stand and turn for ROYAL_CHASER_TURN_F frames.
+    e.chaserPrey = prey
+    e.chaserState = 'turn'
+    e.chaserTimer = 1
+    e.chaserWay = 0
+    e.vx = 0
+    e.chaserDir = targetCentre >= ownCentre ? 1 : -1
+    e.chaserLook = 'turn'
+    return
+  }
+  if (e.chaserState === 'turn') {
+    e.vx = 0
+    e.chaserWay = 0
+    e.chaserLook = 'turn'
+    e.chaserDir = targetCentre >= ownCentre ? 1 : -1
+    // The target changed again while he turns: the 18 frames start over, so he never sets off after
+    // the old one and turns twice.
+    const timer = e.chaserPrey === prey ? (e.chaserTimer ?? 0) : 0
+    e.chaserPrey = prey
+    if (timer < ROYAL_CHASER_TURN_F) {
+      e.chaserTimer = timer + 1
+      return
+    }
+    e.chaserState = prey === 'ghost' ? 'ghost' : 'hunt'
+    e.chaserTimer = 0
+    // The 18 frames are over: he starts after his prey this frame.
+  }
+  // Rule 5: every frame x += clamp(targetCentre - ownCentre, -3, +3), clamped to his floor.
+  let delta = targetCentre - ownCentre
+  if (Math.abs(delta) < ROYAL_CHASER_ARRIVE_PX) delta = 0
+  let nx = e.x + Math.max(-ROYAL_CHASER_SPEED, Math.min(ROYAL_CHASER_SPEED, delta))
+  const left = e.chaserFloorLeft ?? e.x
+  const right = (e.chaserFloorRight ?? e.x + e.w) - e.w
+  if (nx < left) nx = left
+  if (nx > right) nx = right
+  e.chaserWay = nx - e.x
+  e.x = nx
+  e.vx = e.chaserWay
+  if (e.chaserWay !== 0) e.chaserDir = e.chaserWay > 0 ? 1 : -1
+  e.chaserState = prey === 'ghost' ? 'ghost' : 'hunt'
+  e.chaserTimer = 0
+  // The picture: rolling while he moves; standing still he reaches for his prey at his own height,
+  // and looks up when the prey is over his head (Pip on the grating above him).
+  if (e.chaserWay !== 0) e.chaserLook = 'roll'
+  else if (target.y + target.h <= e.y + 2) e.chaserLook = 'lookUp'
+  else e.chaserLook = 'reach'
+}
+
+/**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
  * A carried shell is pinned above Pip's head and touches nothing. A sliding shell kills the walkers
@@ -1176,6 +1430,7 @@ export function stepEnemies(
   decks: readonly Box[] = NO_SUPPORTS,
   gullGuards = false,
   lampsOut = false,
+  room = 0,
   solids: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
@@ -1225,6 +1480,14 @@ export function stepEnemies(
     // shakes, then raises its spikes.
     if (e.kind === 'royal-beetle') {
       stepRoyalBeetle(e, player, map, lampsOut)
+      continue
+    }
+
+    // A Royal Chaser hunts Pip, or the newest ghost while the lamp is dark and the ghost is out,
+    // along the floor found at load; he has no gravity and never leaves it.
+    if (e.kind === 'royal-chaser') {
+      e.age += 1
+      stepRoyalChaser(e, player, echoes, lampsOut, room)
       continue
     }
 
@@ -1325,9 +1588,18 @@ export function stepEnemies(
   STOMPED.length = 0
   let hit = false
   let knocked = false
+  let caught = false
 
   for (const e of field.enemies) {
     if (e.dead || e.mode === 'carried') continue
+
+    // A Royal Chaser has no health and cannot be stomped: touching him at any side, from above too,
+    // catches at once — no wind-up, and nothing about Pip's tier or invincibility matters (rule 6).
+    if (e.kind === 'royal-chaser') {
+      e.windup = 0
+      if (overlaps(player, enemyBox(e))) caught = true
+      continue
+    }
 
     // A Glow-Bat flying home through terrain can neither hurt Pip nor be stomped while its box is
     // inside a wall: it is untouchable there, and once clear of the wall it is a normal flyer again.
@@ -1443,6 +1715,7 @@ export function stepEnemies(
 
   EVENTS.hit = hit
   EVENTS.knocked = knocked
+  EVENTS.caught = caught
   return EVENTS
 }
 

@@ -34,6 +34,8 @@ export const GLOW_BAT = 'G'
 export const MIRROR_SLIME = 'M'
 /** A Royal Beetle patrols this cell's floor: an ordinary walker while a lamp burns, spiked when none does. */
 export const ROYAL_BEETLE = 'y'
+/** A Royal Chaser stands on this cell's floor and hunts Pip, or the ghost while it is out (level 5-2). */
+export const ROYAL_CHASER = 'u'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -292,6 +294,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
     [ROYAL_BEETLE, 'royal-beetle'],
+    [ROYAL_CHASER, 'royal-chaser'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
@@ -326,6 +329,11 @@ export function findMirrorSlimeSpawns(map: TileMap): { x: number; y: number }[] 
 /** Where the level's Royal Beetles patrol, feet-anchored to their cell's floor. */
 export function findRoyalBeetleSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, ROYAL_BEETLE, 'royal-beetle')
+}
+
+/** Where the level's Royal Chasers stand, feet-anchored to their cell's floor. */
+export function findRoyalChaserSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, ROYAL_CHASER, 'royal-chaser')
 }
 
 /** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */

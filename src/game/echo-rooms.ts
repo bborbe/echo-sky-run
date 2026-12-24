@@ -35,7 +35,7 @@ export interface EchoLamp {
 
 /** One room's Echo rule. */
 export interface EchoRoomRule {
-  /** Echoes the room allows, or null for a room without a limit. */
+  /** Echoes the room allows, null for a room without a limit, or 0 for a room that gives no Echo at all and never restarts. */
   readonly echoes: number | null
   /** The picture on the room's sign for what the Echo does here. */
   readonly picture: EchoPicture
@@ -54,6 +54,18 @@ export interface EchoRoomRule {
    * dark while the ghost is carried or out. Such a room never restarts automatically.
    */
   readonly lamp?: EchoLamp
+  /**
+   * The room's ghost lamps when it has more than one (one ghost each; no level declares more than one
+   * lamp today). A room declares either `lamp` or `lamps`, never both; its `echoes` equals the number
+   * of lamps.
+   */
+  readonly lamps?: readonly EchoLamp[]
+  /**
+   * The Royal Chaser of the room before lives in this room too (5-2 step 4: the ride, then the throw, over one
+   * floor; each its own room with its own lamp): he is awake in both, and the flag between them neither puts him back nor turns him round. While
+   * Pip is still in the room before, this room's lamp burns, so he hunts Pip there and looks at a ghost only here.
+   */
+  readonly keepsChaser?: boolean
 }
 
 /** The lamp's box in pixels: one tile wide, two tiles high above its foot. */
@@ -61,14 +73,33 @@ export function lampBox(lamp: EchoLamp): { readonly x: number; readonly y: numbe
   return { x: lamp.col * TILE, y: (lamp.row - 2) * TILE, w: TILE, h: 2 * TILE }
 }
 
-/** The room's lamp, or undefined when the room has none. */
+/** The room's lamp, or undefined when the room has none or more than one (`roomLamps` for those). */
 export function roomLamp(rooms: readonly EchoRoomRule[] | undefined, index: number): EchoLamp | undefined {
   return rooms?.[index]?.lamp
 }
 
+/** Every lamp of the room, in order: its `lamps`, or its single `lamp`, or none. */
+export function roomLamps(rooms: readonly EchoRoomRule[] | undefined, index: number): readonly EchoLamp[] {
+  const room = rooms?.[index]
+  if (room === undefined) return NO_LAMPS
+  if (room.lamps !== undefined) return room.lamps
+  if (room.lamp === undefined) return NO_LAMPS
+  // A single-lamp room hands out the same one-element list every time: the per-step path reads this
+  // for the current room, and a fresh array each call would allocate on every fixed step.
+  let cached = SINGLE_LAMP.get(room)
+  if (cached === undefined) {
+    cached = [room.lamp]
+    SINGLE_LAMP.set(room, cached)
+  }
+  return cached
+}
+
+const NO_LAMPS: readonly EchoLamp[] = []
+const SINGLE_LAMP = new WeakMap<EchoRoomRule, readonly EchoLamp[]>()
+
 /** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
 export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
-  return rooms?.[index]?.lamp !== undefined ? 0 : roomEchoSupply(rooms, index)
+  return roomLamps(rooms, index).length > 0 ? 0 : roomEchoSupply(rooms, index)
 }
 
 /** True when a player's box occupies any tile of `box` (the tile under his feet counts). */

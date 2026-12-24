@@ -7,7 +7,7 @@
  *   - A room without a lamp:
  *     1. from inside every won place, the room's exit can be claimed without an Echo; and
  *     2. from no other place in the room where Pip can stand can the exit be claimed.
- *   - A room with a ghost lamp (`lamp`): the ghost sits in the lamp, so without one Pip cannot leave
+ *   - A room with a ghost lamp (`lamp`, or several in `lamps`): the ghost sits in the lamp, so without one Pip cannot leave
  *     through an Echo gate. It must prove that the room is never stuck and that its won places are
  *     honest:
  *     1. from every place where Pip can stand, he gets back to the lamp of this room or an earlier
@@ -45,7 +45,7 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlapsSolid, type Box } from '../physics/collision.ts'
 import { createPlayer } from '../physics/player.ts'
 import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
-import { inWonPlace, lampBox, type EchoLamp, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { inWonPlace, lampBox, roomLamps, type EchoLamp, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { solve, stripEnemiesAndItems, type ReachTarget, type ReachVerdict } from './reachability.ts'
 import { flood, floodCovers, proveDeathUnreachable, proveJumpSealed } from './climb-seal.ts'
@@ -325,7 +325,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     const rule = rooms[room]
     if (rule.echoes === null) continue
     if (options.rooms !== undefined && !options.rooms.includes(room)) continue
-    const { first, last } = roomColumns(map, checkpoints, room, rule.lamp !== undefined)
+    const { first, last } = roomColumns(map, checkpoints, room, roomLamps(rooms, room).length > 0)
     const cannotAsk = roomCannotAsk(map, rules, first, last)
     if (cannotAsk !== null) {
       roomChecks.push({ room, verdict: 'inconclusive', spots: [], reason: cannotAsk })
@@ -340,12 +340,11 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       ...standableSpots(geometryMap, rule, doors, first, last),
       ...doorTopSpots(geometryMap, rule, doors, first, last),
     ]
-    const lamp = rule.lamp
+    const lamp = roomLamps(rooms, room)[0]
     // Any lamp of this room or an earlier one gives the one ghost: Pip can walk back to it.
     const lampTargets: ReachTarget[] = []
     for (let i = 0; i <= room && i < rooms.length; i++) {
-      const l = rooms[i]!.lamp
-      if (l !== undefined) lampTargets.push(lampTarget(l))
+      for (const l of roomLamps(rooms, i)) lampTargets.push(lampTarget(l))
     }
     // In a lamp room, a place walled off from the room's start (a sealed pocket) is no place Pip can
     // reach, so it is not asked about. The flood climbs without limit (with an Echo Pip can climb

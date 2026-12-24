@@ -227,6 +227,7 @@ describe('the raised Royal Beetle cannot be passed in the tunnel', () => {
     sim.echoRoom = 2
     sim.echoesLeft = 0
     sim.lampGhost = 'out'
+      if (sim.lampGhosts.length > 0) sim.lampGhosts[0] = 'out'
     sim.restartHold = 0
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1

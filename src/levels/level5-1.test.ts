@@ -102,7 +102,7 @@ describe('the looks of level 5-1', () => {
     cam.setViewWidth(viewW)
     for (let f = 0; f < 180; f++) {
       const look = lookRight(LEVEL_META.looks, x)
-      cam.update(x, 274, 14, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, look, look === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+      cam.update(x, 274, 14, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, look, undefined, look === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
     }
     return { left: cam.x, right: cam.x + viewW }
   }

@@ -8,13 +8,13 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import { ghostFrameAt, ghostFrameIndexAt, type GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
-import type { Cargo, CargoSpec } from '../game/cargo.ts'
+import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
 import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
@@ -66,6 +66,7 @@ import {
   LATCHED_DOOR,
   MIRROR_SLIME,
   ROYAL_BEETLE,
+  ROYAL_CHASER,
   MOVING_WALL,
   NIMBUS,
   PISTON,
@@ -158,6 +159,7 @@ import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
+import { ceilingOver, drawWeightLift } from './weight-lift.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
@@ -242,8 +244,10 @@ export interface WorldState {
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
-  /** The one ghost's lamp state, shared by every lamp of the rooms reached so far. */
+  /** The current room's first ghost-lamp state, shared by every lamp of the earlier rooms. */
   readonly lampGhost?: 'home' | 'carried' | 'out'
+  /** Every lamp's state in the current room, in lamp order (one entry for a one-lamp room). */
+  readonly lampGhosts?: readonly ('home' | 'carried' | 'out')[]
   readonly echoRoom?: number
   /** The level's closed glass cases, drawn over the solid tiles that make them. */
   readonly glassCases?: readonly GlassCase[]
@@ -357,6 +361,8 @@ export interface WorldState {
   readonly keepY?: number
   /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
   readonly keepRight?: number
+  /** A row's top in level px that the view eases up to so it is in the picture (`Camera.update`, `looks[].showRow`). */
+  readonly keepTop?: number
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
 }
@@ -505,7 +511,10 @@ const NOBODY = { x: -1e6, y: -1e6, w: 0, h: 0 } as const
 const SWITCH_IDLE_ALPHA = 0.8
 /** How far a pressed plate sinks into the floor: the plate keeps its footprint and loses this height. */
 export const SWITCH_SINK_PX = 4
-/** How far a switch jumps, and its gate lifts, when something bumps it without pressing it (`switchNudged`). */
+/**
+ * How far a switch jumps, and its gate lifts, when something bumps it without pressing it
+ * (`switchNudged`: a folded Royal Beetle, or a Royal Chaser rolling over the plate).
+ */
 export const SWITCH_NUDGE_PX = 2
 export const DOOR_NUDGE_PX = 4
 /** How far a Royal Beetle's back rises on its legs when it stretches up at a switch. */
@@ -528,9 +537,10 @@ const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
   ctx.globalAlpha = pressed || nudged ? 1 : SWITCH_IDLE_ALPHA
-  if (pressed) {
-    const sunk = img.height - SWITCH_SINK_PX
-    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
+  if (pressed || nudged) {
+    const sink = pressed ? SWITCH_SINK_PX : SWITCH_NUDGE_PX
+    const sunk = img.height - sink
+    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + sink, img.width, sunk)
   } else {
     ctx.drawImage(img, x, nudged ? y - SWITCH_NUDGE_PX : y)
   }
@@ -591,9 +601,11 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   }
   const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
-    // A bumped switch lifts its gate a little and lets it fall back: a hint, and no way through.
+    // A bumped or rolled-over switch lifts its gate a few pixels and lets it fall back; the collision
+    // stays shut, so it is a hint and no way through.
     const sw = door === undefined ? null : switchOf(state.switches, door)
-    ctx.drawImage(img, x, sw !== null && switchNudged(sw, state.enemies) ? y - DOOR_NUDGE_PX : y)
+    const lift = sw !== null && switchNudged(sw, state.enemies) ? DOOR_NUDGE_PX : 0
+    ctx.drawImage(img, x, y - lift)
     return
   }
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
@@ -1813,6 +1825,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
   [ROYAL_BEETLE, 'enemy'],
+  [ROYAL_CHASER, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -2413,6 +2426,7 @@ export class WorldPainter {
           state.echoFlashF ?? 0,
           state.echoRelightF ?? -1,
           state.lampGhost,
+          state.lampGhosts,
         )
       }
     } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
@@ -2598,7 +2612,7 @@ export class WorldPainter {
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (const room of rooms) if (room.lamp === undefined) this.drawEchoSign(ctx, room)
+    for (let i = 0; i < rooms.length; i++) if (roomLamps(rooms, i).length === 0) this.drawEchoSign(ctx, rooms[i]!)
   }
 
   /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */
@@ -2610,23 +2624,30 @@ export class WorldPainter {
       const { lampFly, lampTake, player, juice } = state
       const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }
       const now = { room: current, ghost: state.lampGhost, fly: lampFly, take, still: juice.reducedMotion }
-      rooms.forEach((room, i) => {
-        if (room.lamp === undefined) return
-        const box = lampBox(room.lamp)
-        this.crown?.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, now), juice.reducedMotion ? 0 : state.frames)
-      })
+      for (let i = 0; i < rooms.length; i++) {
+        const lamps = roomLamps(rooms, i)
+        for (let j = 0; j < lamps.length; j++) {
+          const box = lampBox(lamps[j]!)
+          // A lamp of the current room shows its own ghost; the lamps of earlier rooms share the first one.
+          const ghost = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
+          const lampNow = ghost === now.ghost ? now : { ...now, ghost }
+          this.crown.machines.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, liveLamp(i, lampNow), juice.reducedMotion ? 0 : state.frames)
+        }
+      }
       return
     }
     for (let i = 0; i < rooms.length; i++) {
-      const lamp = rooms[i]!.lamp
-      if (lamp === undefined) continue
+      const lamps = roomLamps(rooms, i)
+      for (let j = 0; j < lamps.length; j++) {
+      const lamp = lamps[j]!
       const box = lampBox(lamp)
       const cx = box.x + TILE / 2
       const ground = box.y + box.h
       const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
-      // Every lamp of the rooms reached so far shares the one ghost: lit only while it is home.
-      // Lamps of later rooms have not been reached yet and stay lit as drawn before.
-      const home = i > current || state.lampGhost === undefined || state.lampGhost === 'home'
+      // A lamp of the current room shows its own ghost; the lamps of earlier rooms share the first one.
+      // Lamps of later rooms have not been reached yet and stay lit.
+      const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
+      const home = i > current || lampState === undefined || lampState === 'home'
       const glowing = home && !flyActive
       const bob = glowing ? Math.round(Math.sin((state.frames / 24) * Math.PI * 2)) : 0
       const headY = ground - 24 + bob
@@ -2658,7 +2679,7 @@ export class WorldPainter {
         ctx.fill()
         ctx.globalAlpha = 1
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'full')
-      } else if (i === current && state.lampGhost === 'out') {
+      } else if (i === current && lampState === 'out') {
         // The ghost is out at work: the dark lamp shows he can be called back by touching it — a
         // quiet pulsing outline of the ghost inside the glass, still under reduced motion.
         const still = state.juice.reducedMotion
@@ -2669,6 +2690,7 @@ export class WorldPainter {
         ctx.globalAlpha = 0.35
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'spent')
         ctx.globalAlpha = 1
+      }
       }
     }
     const fly = state.lampFly
@@ -2702,6 +2724,7 @@ export class WorldPainter {
     flashF: number,
     relightF: number,
     lampGhost?: 'home' | 'carried' | 'out',
+    lampGhosts?: readonly ('home' | 'carried' | 'out')[],
   ): void {
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -2718,7 +2741,11 @@ export class WorldPainter {
     for (let i = 0; i < limit; i++) {
       const gx = px + pad + i * (ghostW + gap)
       const gy = py + pad
-      if (lampGhost !== undefined) {
+      if (lampGhosts !== undefined) {
+        // A lamp room: one slot per lamp, full while its ghost is in Pip's hand.
+        if (lampGhosts[i] === 'carried') this.drawEchoGhost(ctx, gx, gy, 'full')
+        else this.drawEchoGhost(ctx, gx, gy, 'spent')
+      } else if (lampGhost !== undefined) {
         // A lamp room: the little ghost while Pip carries it, the outline while he does not.
         if (lampGhost === 'carried' && i === 0) this.drawEchoGhost(ctx, gx, gy, 'full')
         else this.drawEchoGhost(ctx, gx, gy, 'spent')
@@ -2759,24 +2786,42 @@ export class WorldPainter {
   }
 
   /**
-   * The sign of an Echo a wall refused: the corners of where it would have stood, open at top and bottom
-   * so it is no platform, and a crossed-out plate on each part that sticks in the wall. Red on a dark
-   * edge with a cream cross, so it holds on the sky, on stone, in the dark and without colour.
+   * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
+   * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
+   * wall never hides the red mark. Red on a dark edge with a cream cross, so it holds on the sky, on
+   * stone, in the dark and without colour; the outline is dashed so it is no platform.
    */
   private drawWallSign(ctx: CanvasRenderingContext2D, juice: Juice): void {
     const sign = juice.wallSign
     if (sign === null) return
     const { alpha, knock } = juice.wallSignLook()
-    const left = Math.round(sign.box.x) + knock
-    const right = Math.round(sign.box.x + sign.box.w) + knock
-    const mid = Math.round(sign.box.y + sign.box.h / 2)
-    ctx.globalAlpha = alpha
-    const first = sign.parts[0]
-    const last = sign.parts[sign.parts.length - 1]
     const box = sign.box
-    // An end that sticks in the wall has the plate instead of its corner.
-    if (first.x > box.x) this.bracket(ctx, left, mid, 1)
-    if (last.x + last.w < box.x + box.w) this.bracket(ctx, right - 1, mid, -1)
+    const left = Math.round(box.x) + knock
+    const right = Math.round(box.x + box.w) + knock
+    const mid = Math.round(box.y + box.h / 2)
+    const top = mid - 7
+    const bottom = mid + 7
+    ctx.globalAlpha = alpha
+    // The ghost's outline: the Echo's pale blue around where it would have stood, as tall as the
+    // ghost's own frame, with a dashed edge so it reads as a ghost and not a platform. A dark edge
+    // behind it holds it on the pale sky, as the Echo's own edge does.
+    ctx.fillStyle = this.palette.echoEdge
+    ctx.fillRect(left - 2, top - 1, 4, bottom - top + 3)
+    ctx.fillRect(right - 2, top - 1, 4, bottom - top + 3)
+    for (let x = left + 2; x < right - 2; x += 6) {
+      const dash = Math.min(4, right - 2 - x)
+      ctx.fillRect(x, top - 1, dash, 1)
+      ctx.fillRect(x, bottom + 1, dash, 1)
+    }
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(left - 1, top, 2, bottom - top + 1)
+    ctx.fillRect(right - 1, top, 2, bottom - top + 1)
+    for (let x = left + 2; x < right - 2; x += 6) {
+      const dash = Math.min(4, right - 2 - x)
+      ctx.fillRect(x, top, dash, 1)
+      ctx.fillRect(x, bottom, dash, 1)
+    }
+    // The part in the wall is the red plate, over the wall's own tiles and over the outline's end.
     for (const part of sign.parts) {
       // At an end the plate starts at the wall's face and lies on the wall, however little sticks in.
       const atLeft = part.x === box.x
@@ -2786,33 +2831,20 @@ export class WorldPainter {
         (atLeft === atRight
           ? Math.round(part.x + part.w / 2)
           : atLeft
-            ? Math.round(part.x + part.w) - 7
-            : Math.round(part.x) + 6)
+            ? Math.round(part.x + part.w) - 8
+            : Math.round(part.x) + 8)
       const cy = Math.round(part.y + part.h / 2)
       ctx.fillStyle = this.palette.panel
-      ctx.fillRect(cx - 6, cy - 6, 13, 13)
+      ctx.fillRect(cx - 8, cy - 8, 17, 17)
       ctx.fillStyle = this.palette.refuse
-      ctx.fillRect(cx - 5, cy - 5, 11, 11)
+      ctx.fillRect(cx - 7, cy - 7, 15, 15)
       ctx.fillStyle = this.palette.cream
-      for (let i = -3; i <= 3; i++) {
+      for (let i = -5; i <= 5; i++) {
         ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy + i, 2, 1)
         ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy - i, 2, 1)
       }
     }
     ctx.globalAlpha = 1
-  }
-
-  /** One end of the refused Echo's outline: a red bracket on a dark edge, opening towards `inward`. */
-  private bracket(ctx: CanvasRenderingContext2D, x: number, mid: number, inward: -1 | 1): void {
-    const from = inward === 1 ? x : x - 3
-    ctx.fillStyle = this.palette.panel
-    ctx.fillRect(x - 1, mid - 7, 3, 15)
-    ctx.fillRect(from - 1, mid - 7, 6, 3)
-    ctx.fillRect(from - 1, mid + 5, 6, 3)
-    ctx.fillStyle = this.palette.refuse
-    ctx.fillRect(x, mid - 6, 1, 13)
-    ctx.fillRect(from, mid - 6, 4, 1)
-    ctx.fillRect(from, mid + 6, 4, 1)
   }
 
   /**
@@ -2974,7 +3006,9 @@ export class WorldPainter {
       if (c.passing !== passing) continue
       const alpha = state.cargoAlpha ?? state.alpha
       const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      // A lift gives a little while a Royal Chaser rolls over it: a hint that it feels him.
+      const give = c.passing ? 0 : cargoGives(c, state.enemies) ? 2 : 0
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha) + give
       if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
         // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
         if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
@@ -2982,6 +3016,10 @@ export class WorldPainter {
       }
       if (this.tempest !== null && c.spec.look !== 'ship') {
         this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
+        continue
+      }
+      if (c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' && state.map !== undefined) {
+        drawWeightLift(ctx, x, deck, c.w, ceilingOver(state.map, c.spec.col * TILE, c.spec.row * TILE), this.palette)
         continue
       }
       let art = this.cargoArt.get(c.spec)
@@ -4082,7 +4120,7 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
@@ -4604,6 +4642,21 @@ export class WorldPainter {
       if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
       else if (state === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
       else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
+    } else if (enemy.kind === 'royal-chaser') {
+      // The Crown look's own names: stand, roll, turn, reach, lookUp, with the eyes on Pip or on the
+      // ghost. A turn goes through the front over ROYAL_CHASER_TURN_F frames; every other pose faces
+      // the side his prey is on.
+      const look = enemy.chaserLook ?? 'stand'
+      const prey = enemy.chaserPrey === 'ghost' ? 'ghost-' : ''
+      const dir = enemy.chaserDir ?? -1
+      if (look === 'turn') {
+        const index = Math.min(2, Math.floor(((enemy.chaserTimer ?? 0) * 3) / ROYAL_CHASER_TURN_F))
+        img = this.frame(`royal-chaser-${prey}turn`, index, dir > 0 ? 1 : -1)
+      } else if (look === 'roll') {
+        img = this.frame(`royal-chaser-${prey}roll`, Math.floor(tick / 6), dir > 0 ? -1 : 1)
+      } else {
+        img = this.frame(`royal-chaser-${prey}${look}`, 0, dir > 0 ? -1 : 1)
+      }
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {

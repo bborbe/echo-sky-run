@@ -42,6 +42,7 @@ import {
   NIMBUS,
   GLOW_BAT,
   MIRROR_SLIME,
+  ROYAL_CHASER,
   MOVING_WALL,
   ONEWAY,
   parseLevel,
@@ -138,6 +139,8 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   SPARK_EEL,
   TIMED_DOOR,
   RELIC_COIN,
+  // World 5's Royal Chaser (level 5-2): stands on its floor and hunts Pip or the ghost.
+  ROYAL_CHASER,
   // World 3's Glow-Bat, Mirror-Slime, switch-started door and sweeping slab wall.
   GLOW_BAT,
   MIRROR_SLIME,

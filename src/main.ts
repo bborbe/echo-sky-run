@@ -31,7 +31,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
+import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -56,7 +56,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookRight, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -941,6 +941,9 @@ function newSim(): SimState {
     if (next.rules.echoRooms !== undefined) {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
+      next.lampGhosts = roomLamps(next.rules.echoRooms, next.echoRoom).map(() => 'home')
+      next.lampClears = next.lampGhosts.map(() => true)
+      next.lampEchoes = next.lampGhosts.map(() => null)
       next.lampGhost = 'home'
       next.lampClear = true
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
@@ -1083,8 +1086,9 @@ function advance(input: SimInput): void {
   // the flag does nothing, so it is not recorded.
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
-  const lampBefore = sim.lampGhost
   const roomBefore = sim.echoRoom
+  lampsBefore.length = sim.lampGhosts.length
+  for (let i = 0; i < sim.lampGhosts.length; i++) lampsBefore[i] = sim.lampGhosts[i]!
   const echoBefore = sim.field.echoes[0]
   const echoBeforeX = echoBefore?.x ?? 0
   const echoBeforeY = echoBefore?.y ?? 0
@@ -1121,12 +1125,26 @@ function advance(input: SimInput): void {
     : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
-  if (sim.lampGhost === 'carried' && lampBefore === 'home') lampTake = { room: lampNearest(sim.player.x), frames: 0 }
-  else if (lampTake !== null && (++lampTake.frames >= TAKE_F || sim.lampGhost !== 'carried')) lampTake = null
-  if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
+  let taken = false
+  let tookFromHome = false
+  let cameHome = -1
+  if (roomBefore === sim.echoRoom) {
+    for (let i = 0; i < sim.lampGhosts.length; i++) {
+      // A lamp taken back from a dark one (out -> carried) plays the same take sound as home -> carried.
+      if (lampsBefore[i] !== 'carried' && sim.lampGhosts[i] === 'carried') {
+        taken = true
+        if (lampsBefore[i] === 'home') tookFromHome = true
+      }
+      if (cameHome < 0 && ghostCameHome(lampsBefore[i]!, sim.lampGhosts[i]!, roomBefore, sim.echoRoom)) cameHome = i
+    }
+  }
+  if (taken) audio.play('lamp-take')
+  // The ghost just taken out of a lamp, on its way to Pip (from home only; a dark lamp taken back has none).
+  if (tookFromHome) lampTake = { room: lampNearest(sim.player.x), frames: 0 }
+  else if (lampTake !== null && (++lampTake.frames >= TAKE_F || !sim.lampGhosts.includes('carried'))) lampTake = null
+  if (cameHome >= 0) {
     audio.play('lamp-home')
-    const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
+    const lamp = roomLamps(sim.rules.echoRooms, sim.echoRoom)[cameHome]
     if (lamp !== undefined) {
       const box = lampBox(lamp)
       lampFly = { fromX: echoBeforeX + PLAYER_W / 2, fromY: echoBeforeY + 8, toX: box.x + TILE / 2, toY: box.y + box.h - 24, frames: 0 }
@@ -1213,6 +1231,7 @@ function advance(input: SimInput): void {
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
     ghostHint: bossAfter?.ghostHint === true,
@@ -1274,6 +1293,8 @@ let harbour: HarbourWatch | null = newHarbourWatch()
 let prevX = sim.player.x
 let prevY = sim.player.y
 /** Display only: the small blue light flying from a faded Echo back to its lamp. */
+/** Each lamp's ghost state before the step, refilled in place, to see which one was taken or came home. */
+const lampsBefore: ('home' | 'carried' | 'out')[] = []
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
 /** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
 let lampTake: { room: number; frames: number } | null = null
@@ -2149,7 +2170,8 @@ function frame(now: number): void {
     echoRooms: sim.rules.echoRooms,
     echoFlashF: sim.echoLampFlashF,
     echoRelightF: sim.echoRelightF,
-    lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
+    lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
+    lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
     lampFly:
@@ -2217,6 +2239,7 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
+    keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
@@ -2272,6 +2295,7 @@ function snapshot() {
         : (roomEchoLimit(sim.rules.echoRooms, sim.echoRoom) ?? null),
     echoRoom: sim.echoRoom,
     lampGhost: sim.lampGhost,
+    lampGhosts: sim.lampGhosts,
     roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
