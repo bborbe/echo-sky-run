@@ -19,6 +19,23 @@ export interface ChaserLook {
   readonly way: number
 }
 
+/** The look the sim's `Enemy` fields give the Crown's Chaser: his state, his prey, the side he faces and his step. */
+export function chaserLookOf(e: {
+  readonly chaserLook?: 'stand' | 'roll' | 'turn' | 'reach' | 'lookUp'
+  readonly chaserPrey?: 'pip' | 'ghost'
+  readonly chaserDir?: number
+  readonly chaserTimer?: number
+  readonly chaserWay?: number
+}): ChaserLook {
+  return {
+    does: e.chaserLook ?? 'stand',
+    prey: e.chaserPrey ?? 'pip',
+    right: (e.chaserDir ?? -1) > 0,
+    turn: e.chaserTimer ?? 0,
+    way: e.chaserWay ?? 0,
+  }
+}
+
 /** After a ghost his eyes are the ghost's own light: it is the ghost that has them. */
 const GHOST_INKS: Readonly<Record<string, string>> = { ...GUARD_INKS, Y: INK.echo }
 const DUST = ['#FFEFD0', '#B88C92'] as const

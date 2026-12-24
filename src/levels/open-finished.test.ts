@@ -78,6 +78,15 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(bestTimeFor(save, '5-1')).toBeNull()
   })
 
+  it.each([
+    ['finished', { bestTimes: { [timesKey('5-1')]: 80 } }],
+    ['skipped', { skipped: ['5-1'] }],
+  ])('opens 5-2 on a save that %s Borrowed Time before 5-2 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '5-2')).toBe(true)
+    expect(bestTimeFor(save, '5-2')).toBeNull()
+  })
+
   it('keeps 5-1 open on a save that finished 4-4 after World 5 existed, and opens 4-B too', () => {
     const save = boot({
       version: 5,

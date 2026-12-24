@@ -3,7 +3,8 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { CROWN_GATE_NUDGE_PX, CROWN_SWITCH_NUDGE_PX, CrownMachines, hatchTiles, liveLamp, type LampsNow } from '../crown-machines.ts'
 import { lampAt, SHOW_F } from '../crown-shown.ts'
 import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
-import { CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, flagMask, goalMask, hatch, lampMask, switchMask } from './crown-machines.ts'
+import { CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, PLATE_HANG_PX, PLATE_PUSHED_PX, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask } from './crown-machines.ts'
+import { SLING_H } from './harbour.ts'
 import type { Mask } from './mask.ts'
 import { CROWN_TERRAIN, INK } from './palette.ts'
 
@@ -20,6 +21,7 @@ describe('the machines of the Crown', () => {
   const all: readonly (readonly [string, Mask])[] = [
     ['gate', GATE], ['open gate', GATE_OPEN], ['hatch', hatch(3, false)], ['open hatch', hatch(3, true)], ['switch', switchMask(false)], ['bumped switch', switchMask(false, true)], ['clock gate', CLOCK_GATE], ['open clock gate', CLOCK_GATE_OPEN], ['pressed switch', switchMask(true)],
     ['lit lamp', lampMask('lit')], ['dark lamp', lampMask('dark')], ['flash', lampMask('flash')], ['flag', flagMask(false)], ['claimed flag', flagMask(true)], ['goal', goalMask(0)],
+    ['free plate', plateMask(false, 64)], ['held plate', plateMask(true, 64)], ['timber container', containerMask(5, 2, 'timber')], ['teal container', containerMask(5, 2, 'teal')],
   ]
 
   it.each(all)('%s: every row as long as the others, every letter with an ink', (_, mask) => {
@@ -29,8 +31,26 @@ describe('the machines of the Crown', () => {
 
   it('gives the ghost’s light blue to what is his, and to nothing else', () => {
     const blue = (mask: Mask): boolean => ['R', 'e', 'k'].some((ch) => letters(mask).has(ch))
-    expect(all.filter(([, mask]) => !blue(mask)).map(([name]) => name)).toEqual(['clock gate', 'open clock gate', 'dark lamp', 'flag', 'claimed flag', 'goal'])
+    expect(all.filter(([, mask]) => !blue(mask)).map(([name]) => name)).toEqual(['clock gate', 'open clock gate', 'dark lamp', 'flag', 'claimed flag', 'goal', 'free plate', 'timber container', 'teal container'])
     expect([CROWN_INKS.e, CROWN_INKS.R, CROWN_INKS.k]).toEqual([INK.echo, INK.echoRim, INK.echoDeep])
+  })
+
+  it('hangs the plate on its rods and tells the two containers apart', () => {
+    const [free, held] = [plateMask(false, 64), plateMask(true, 64)]
+    expect([free[0].length, free.length]).toEqual([64, PLATE_HANG_PX + 2])
+    expect([held[0].length, held.length]).toEqual([64, PLATE_PUSHED_PX + 2])
+    expect(free.join('')).not.toContain('e')
+    expect(held.join('')).toContain('e')
+    const [a, b] = [containerMask(5, 2, 'timber'), containerMask(5, 2, 'teal')]
+    expect([a[0].length, a.length]).toEqual([80, SLING_H + 32])
+    expect([b[0].length, b.length]).toEqual([80, SLING_H + 32])
+    expect(apart(a, b)).toBeGreaterThan(200)
+    // The sling hangs above the chest: the chest starts at SLING_H.
+    for (const c of [a, b]) {
+      expect(c.slice(0, SLING_H).join('')).not.toContain('B')
+      expect(c[SLING_H]).toBe('o'.repeat(80))
+      expect(c[SLING_H + 1]!.slice(2, -2)).toMatch(/^[GIig]+$/)
+    }
   })
 
   it('shows each state by shape, plain also in grey', () => {
@@ -190,6 +210,27 @@ describe('the machines of the Crown', () => {
       expect([full, half, last]).toEqual([CLOCK_LIGHT_H, CLOCK_LIGHT_H / 2, 1])
       for (const left of [1, 0.5, 0.001]) for (const [, y, , h] of light(left)) expect(y + h).toBe(32 + GATE_H - 3)
       expect(light(1).map(([x]) => x)).toEqual([17, 16 + GATE_W - 2])
+    })
+
+    it('draws a Crown plate on its cell, its pad by its state, and a Crown container under its sling', () => {
+      const sw = { x: 32, y: 48, w: 64, h: 16, plate: true, hangs: true }
+      const field = { switches: [sw], doors: [] }
+      const pad = (lit: boolean): { at: number[]; img: HTMLCanvasElement & { px: Pixels } } => {
+        const seen: { at: number[]; img: HTMLCanvasElement & { px: Pixels } }[] = []
+        const ctx = { fillStyle: '', globalAlpha: 1, drawImage: (img: HTMLCanvasElement & { px: Pixels }, ...at: number[]) => void seen.push({ at, img }), fillRect: () => {} }
+        new CrownMachines().drawPlate(ctx as unknown as CanvasRenderingContext2D, field as never, sw as never, lit)
+        return seen[0]!
+      }
+      const [free, held] = [pad(false), pad(true)]
+      expect(free.at).toEqual([32, 47])
+      expect(held.at).toEqual([32, 47])
+      expect(free.img.height).toBe(PLATE_HANG_PX + 2)
+      expect(held.img.height).toBe(PLATE_PUSHED_PX + 2)
+      const cont: { at: number[]; img: HTMLCanvasElement & { px: Pixels } }[] = []
+      const ctx = { drawImage: (img: HTMLCanvasElement & { px: Pixels }, ...at: number[]) => void cont.push({ at, img }) }
+      new CrownMachines().drawContainer(ctx as unknown as CanvasRenderingContext2D, 80, 200, 5, 2, 'teal')
+      expect(cont[0]!.at).toEqual([80, 200 - SLING_H])
+      expect([cont[0]!.img.width, cont[0]!.img.height]).toEqual([80, SLING_H + 32])
     })
 
     it('shows on every lamp where the one ghost is', () => {

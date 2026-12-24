@@ -4,13 +4,16 @@
 // The ghost lamp is World 5's own: `liveLamp` reads from the game what each lamp shows, and `drawLamp` draws it. He is
 // home, he is away, he is out and can be called back, he has just been taken, or he is on his way home.
 
+import { switchOf, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { SLING_H } from './art/harbour.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import {
-  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, RECALL, SWITCH_H, SWITCH_W, flagMask, goalMask, hatch, lampMask, switchMask,
+  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, PLATE_HANG_PX, RECALL, SWITCH_H, SWITCH_W, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask,
 } from './art/crown-machines.ts'
 import { paintRim, rimAround } from './crown-rim.ts'
+import { PLANK_W, WAITING_GHOST } from './plate-draw.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -167,6 +170,52 @@ export class CrownMachines {
   drawGoal(ctx: Ctx, x: number, floor: number, clock: number): void {
     const step = Math.floor(clock / 14) % CROWN_FLAG_STEPS
     ctx.drawImage(this.picture(`goal-${step}`, () => canvasOf(goalMask(step))), x + TILE / 2 - GOAL_W / 2, floor - GOAL_H)
+  }
+
+  /**
+   * A plate placed by its cell (`SimRules.plates`): the wire along the ceiling to its gate, the rods, the gold-framed
+   * pad (the ghost's glass lit when he holds it) and, free, the outline of the ghost that waits under it.
+   */
+  drawPlate(ctx: Ctx, field: SwitchField, sw: EchoSwitch, lit: boolean): void {
+    const P = CROWN_INKS
+    for (const door of field.doors) {
+      if (switchOf(field, door) !== sw) continue
+      const x = door.x + door.w / 2
+      const from = Math.min(sw.x + sw.w / 2, x)
+      const to = Math.max(sw.x + sw.w / 2, x)
+      ctx.globalAlpha = lit ? 1 : 0.7
+      ctx.fillStyle = P.o
+      ctx.fillRect(from, sw.y - TILE - 5, to - from + 3, 6)
+      ctx.fillRect(x - 3, sw.y - TILE - 5, 6, door.y - sw.y + TILE + 5)
+      ctx.fillStyle = lit ? P.R : P.G
+      ctx.fillRect(from, sw.y - TILE - 3, to - from + 1, 2)
+      ctx.fillRect(x - 1, sw.y - TILE - 3, 2, door.y - sw.y + TILE + 3)
+      ctx.globalAlpha = 1
+    }
+    for (const rod of [sw.x + 8, sw.x + sw.w - 12]) {
+      ctx.fillStyle = P.o
+      ctx.fillRect(rod, sw.y - TILE, 4, TILE)
+      ctx.fillStyle = lit ? P.G : P.g
+      ctx.fillRect(rod + 1, sw.y - TILE, 1, TILE)
+    }
+    const img = this.picture(`plate-${lit}-${sw.w}`, () => canvasOf(plateMask(lit, sw.w)))
+    ctx.drawImage(img, sw.x, sw.y - 1)
+    if (lit) return
+    const left = sw.x + sw.w / 2 - WAITING_GHOST[0]!.length / 2
+    const top = sw.y + PLATE_HANG_PX + 3
+    ctx.fillStyle = P.R
+    ctx.globalAlpha = 0.85
+    WAITING_GHOST.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) if (row[x] === 'o') ctx.fillRect(left + x, top + y, 1, 1)
+    })
+    for (let x = 0; x < PLANK_W; x += 6) ctx.fillRect(sw.x + sw.w / 2 - PLANK_W / 2 + x, top + WAITING_GHOST.length, 4, 2)
+    ctx.globalAlpha = 1
+  }
+
+  /** A moving container, `cols` tiles wide and `rows` tall, its top on `deck`: the chest and the sling above it. */
+  drawContainer(ctx: Ctx, x: number, deck: number, cols: number, rows: number, finish: 'timber' | 'teal'): void {
+    const img = this.picture(`container-${cols}-${rows}-${finish}`, () => canvasOf(containerMask(cols, rows, finish)))
+    ctx.drawImage(img, x, deck - SLING_H)
   }
 
   /** A ghost lamp, its post's middle at `x`, its foot on `floor`. `clock` 0 holds it still. */

@@ -98,11 +98,11 @@ describe('the layout of 2-3', () => {
     expect(LEVEL_META.music).toBe('world-2')
   })
 
-  // Operator, 2026-12: "Keep it only in 2-3".
-  it('is the only shipped level whose gulls guard their place', () => {
+  // Operator, 2026-12: "Keep it only in 2-3". 5-2's accepted room declares it too (its Hook-Gull guards the wall).
+  it('is one of the two shipped levels whose gulls guard their place, 2-3 and 5-2', () => {
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(10)
-    expect(LEVEL_CATALOGUE.filter((level) => level.gullGuards !== undefined).map((level) => level.id)).toEqual(['2-3'])
-    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).gullGuards === true).map((level) => level.id)).toEqual(['2-3'])
+    expect(LEVEL_CATALOGUE.filter((level) => level.gullGuards !== undefined).map((level) => level.id)).toEqual(['2-3', '5-2'])
+    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).gullGuards === true).map((level) => level.id)).toEqual(['2-3', '5-2'])
   })
 
   it('puts a flag right before each hard spot: the container, the hatch, the bot, the zigzag, the moment', () => {

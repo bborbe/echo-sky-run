@@ -9,6 +9,7 @@ import { LEVEL_4_2_MEDAL_TIMES } from './level4-2.times.ts'
 import { LEVEL_4_3_MEDAL_TIMES } from './level4-3.times.ts'
 import { LEVEL_4_4_MEDAL_TIMES } from './level4-4.times.ts'
 import { LEVEL_5_1_MEDAL_TIMES } from './level5-1.times.ts'
+import { LEVEL_5_2_MEDAL_TIMES } from './level5-2.times.ts'
 
 // The results screen asks this list. A level missing in it shows no medal line, and no other test notices.
 describe('the medal table the results screen reads', () => {
@@ -22,6 +23,7 @@ describe('the medal table the results screen reads', () => {
     ['4-3', LEVEL_4_3_MEDAL_TIMES],
     ['4-4', LEVEL_4_4_MEDAL_TIMES],
     ['5-1', LEVEL_5_1_MEDAL_TIMES],
+    ['5-2', LEVEL_5_2_MEDAL_TIMES],
   ])('has the times of %s', (id, times) => {
     expect(medalTimesFor(id)).toBe(times)
   })
