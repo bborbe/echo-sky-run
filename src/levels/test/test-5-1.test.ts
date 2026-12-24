@@ -4,10 +4,12 @@
 // live in `test-5-1-long.test.ts` and `test-5-1-long.slow.test.ts`.
 
 import { describe, expect, it } from 'vitest'
-import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth } from '../../render/camera.ts'
+import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, VIEW_H } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
 import { TILE } from '../../physics/constants.ts'
 import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { createSim } from '../../game/sim.ts'
+import { createSim, stepSim } from '../../game/sim.ts'
+import { startRoom, STILL } from './test-5-1-long.runs.ts'
 import { switchOf } from '../../game/switches.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS } from './test-5-1.level.ts'
 import { findTestRoom } from '../test-rooms.ts'
@@ -136,7 +138,7 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
     expect(at(ROOM_5_1_COLS.beetle3d.col)).toMatchObject({ x: ROOM_5_1_COLS.beetle3d.col * TILE, y: 18 * TILE - 16 })
     const turtles = sim.enemies.enemies.filter((e) => e.kind === 'steam-turtle')
     expect(turtles).toHaveLength(1)
-    expect(turtles[0]).toMatchObject({ x: ROOM_5_1_COLS.turtle3d.col * TILE, y: 18 * TILE - 24 })
+    expect(turtles[0]).toMatchObject({ x: ROOM_5_1_COLS.turtle3d.col * TILE, y: ROOM_5_1_COLS.penFloorRow * TILE - 24 })
     // The cage in step 1 is sealed: a 3-tile-high pocket (rows 14..16), so the raised beetle fits.
     for (let row = 14; row <= 16; row++) {
       expect(tileAt(map, 21, row)).toBe('.')
@@ -166,6 +168,36 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
     expect((ROOM_5_1_COLS.hatchLast + 1) * TILE).toBeLessThanOrEqual(right - TILE)
     // And the gallery's wall still starts four tiles right of the switch.
     expect(ROOM_5_1_COLS.galleryFirst - ROOM_5_1_COLS.switch4.col).toBe(4)
+  })
+
+  it('3d: the turtle is fully in the picture from the ledge’s edge (col 149) with the game’s camera and view size', () => {
+    const viewW = logicalViewWidth(960, 540)
+    expect(viewW).toBe(398)
+    const sim = startRoom(5, false)
+    // Pip stands at the ledge's edge, the flag C4 at col 149 under his feet.
+    expect(sim.player.x).toBe(ROOM_5_1_COLS.checkpoint4 * TILE + 2)
+    const camera = new Camera()
+    camera.setViewWidth(viewW)
+    let frames = 0
+    for (let i = 0; i < 120; i++) {
+      stepSim(sim, STILL)
+      camera.update(sim.player.x, sim.player.y, sim.player.h, map.cols * TILE, map.rows * TILE, 0, viewSettles(sim.player, sim.field.echoes, sim.cargo.cargo))
+      frames++
+    }
+    // The camera rests on the ledge; through a full patrol of the turtle, its whole box is in the view.
+    let checked = 0
+    for (let i = 0; i < 600; i++) {
+      stepSim(sim, STILL)
+      camera.update(sim.player.x, sim.player.y, sim.player.h, map.cols * TILE, map.rows * TILE, 0, viewSettles(sim.player, sim.field.echoes, sim.cargo.cargo))
+      const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')!
+      const at = `frame ${frames + i}, turtle ${turtle.x.toFixed(0)},${turtle.y.toFixed(0)}`
+      expect(turtle.x, `left of the picture, ${at}`).toBeGreaterThanOrEqual(camera.x)
+      expect(turtle.x + turtle.w, `right of the picture, ${at}`).toBeLessThanOrEqual(camera.x + viewW)
+      expect(turtle.y, `above the picture, ${at}`).toBeGreaterThanOrEqual(camera.y)
+      expect(turtle.y + turtle.h, `below the picture, ${at}`).toBeLessThanOrEqual(camera.y + VIEW_H)
+      checked++
+    }
+    expect(checked).toBe(600)
   })
 
   it('makes the first flag past the middle the midpoint flag that grows Pip: with seven rooms it is C3, ending 3b', () => {

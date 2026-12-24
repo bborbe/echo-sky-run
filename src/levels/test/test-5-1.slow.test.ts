@@ -137,10 +137,15 @@ describe('no step can be passed without an Echo', () => {
       for (let r = 18; r <= 20; r++) expect(tileAt(map, c, r)).toBe('.')
       expect(tileAt(map, c, 21)).toBe('#')
     }
-    // The low wall in the pen: two tiles high, so a jump clears it.
+    // The pen stands two tiles above the room's floor (row 16), so its turtle is in the picture from
+    // the ledge's edge; the low wall is two tiles high above the pen, so a jump clears it.
+    for (let c = C.pen3dFirst; c <= C.pen3dLast; c++) for (let r = C.penFloorRow; r <= 20; r++) expect(tileAt(map, c, r), `${c},${r}`).toBe('#')
+    expect(C.penFloorRow).toBe(16)
+    expect(tileAt(map, C.lowWall3d, 14)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 15)).toBe('#')
     expect(tileAt(map, C.lowWall3d, 16)).toBe('#')
     expect(tileAt(map, C.lowWall3d, 17)).toBe('#')
-    expect(tileAt(map, C.lowWall3d, 15)).toBe('.')
+    expect(tileAt(map, C.lowWall3d, 13)).toBe('.')
   })
 
   it('step 4: the hatch is the chamber’s only opening and the gallery is above the jump apex', () => {

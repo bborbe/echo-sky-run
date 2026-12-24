@@ -83,11 +83,12 @@ describe('test-5-1 with the three new rooms: shape', () => {
     const lamps = [C.lamp0.col, C.lamp1.col, C.lamp2.col, C.lamp3b.col, C.lamp3c.col, C.lamp3d.col, C.lamp3.col]
     const gaps = flags.map((flag, i) => lamps[i + 1]! - flag)
     expect(gaps).toEqual([4, 3, 3, 2, 10, 5])
-    // The 10 is the drop from the 3c ledge to the 3d floor: the flag at 149 is the ledge's last tile and
-    // the turtle stands at 154, four tiles after the drop at 150.
+    // The 10 is the drop from the 3c ledge to the 3d pen: the flag at 149 is the ledge's last tile and
+    // the turtle stands at 154, four tiles after the drop at 150, on the pen raised two tiles above the floor.
     expect(C.turtle3d.col - 150).toBe(4)
-    expect(tileAt(map, 150, 17)).toBe('.')
-    expect(tileAt(map, 149, 17)).toBe('#')
+    expect(tileAt(map, 150, 15)).toBe('.')
+    expect(tileAt(map, 150, C.penFloorRow)).toBe('#')
+    expect(tileAt(map, 149, C.penFloorRow)).toBe('#')
   })
 
   it('each room’s sign stands two tiles before the flag that opens it (the first beside the spawn)', () => {
@@ -254,8 +255,14 @@ describe('the new rooms’ geometry', () => {
 
   it('3d: the pen, the low wall, the switch under its stone, both gates, the notches and the pit', () => {
     expect(tileAt(map, C.turtle3d.col, C.turtle3d.row)).toBe('t')
+    // The pen stands two tiles above the room's floor, and the low wall is two tiles high above it.
+    for (let c = C.pen3dFirst; c <= C.pen3dLast; c++) for (let r = C.penFloorRow; r <= 20; r++) expect(tileAt(map, c, r), `${c},${r}`).toBe('#')
+    expect(C.penFloorRow).toBe(16)
+    expect(tileAt(map, C.lowWall3d, 14)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 15)).toBe('#')
     expect(tileAt(map, C.lowWall3d, 16)).toBe('#')
     expect(tileAt(map, C.lowWall3d, 17)).toBe('#')
+    expect(tileAt(map, C.lowWall3d, 13)).toBe('.')
     expect(tileAt(map, C.switch3d.col, C.switch3d.row)).toBe('s')
     for (let c = C.stone3dFirst; c <= C.stone3dLast; c++) expect(tileAt(map, c, 11)).toBe('#')
     expect(tileAt(map, C.gateD3d, 17)).toBe('d')

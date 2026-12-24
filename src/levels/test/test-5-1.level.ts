@@ -94,11 +94,15 @@ export const ROOM_5_1_COLS = {
   ledge3cLast: 149,
   doorK: 141,
   checkpoint4: 149,
-  /** Step 3d "The shell" (sketch base 148, its start flag at 149): turtle (154,17), low wall 157,
-   * switch (161,14) with a stone over it, gates d 165 and D 173, beetle (168,17), notches 166 and 171,
-   * pit 175..176, flag C5 183. */
+  /** Step 3d "The shell" (sketch base 148, its start flag at 149): the pen cols 150..156 stands two
+   * tiles above the room's floor (row 16) so its turtle is in the picture from the ledge's edge, the
+   * turtle (154,15), low wall 157, switch (161,14) with a stone over it, gates d 165 and D 173,
+   * beetle (168,17), notches 166 and 171, pit 175..176, flag C5 183. */
   step3d: 148,
-  turtle3d: { col: 154, row: 17 },
+  pen3dFirst: 150,
+  pen3dLast: 156,
+  penFloorRow: 16,
+  turtle3d: { col: 154, row: 15 },
   lowWall3d: 157,
   switch3d: { col: 161, row: 14 },
   stone3dFirst: 160,
@@ -201,9 +205,12 @@ function buildRows(): readonly string[] {
   fill(g, C.ledge3cFirst, C.ledge3cLast, F - 6, F - 1)
   g[11][C.doorK] = 'K'
 
-  // --- step 3d "The shell": the pen's low wall, the switch with a stone over it, the gates d and D
-  // under their wall to the map's top, the notches that keep the beetle at home, the pit.
-  fill(g, C.lowWall3d, C.lowWall3d, 16, 17)
+  // --- step 3d "The shell": the raised pen (two tiles above the floor, so its turtle is in the
+  // picture from the ledge's edge at the camera's rest line), the low wall, the switch with a stone
+  // over it, the gates d and D under their wall to the map's top, the notches that keep the beetle
+  // at home, the pit.
+  fill(g, C.pen3dFirst, C.pen3dLast, C.penFloorRow, ROWS - 1)
+  fill(g, C.lowWall3d, C.lowWall3d, C.penFloorRow - 2, F - 1)
   g[C.turtle3d.row][C.turtle3d.col] = 't'
   g[C.switch3d.row][C.switch3d.col] = 's'
   fill(g, C.stone3dFirst, C.stone3dLast, 11, 11)

@@ -373,6 +373,7 @@ export function room3d(
   const wallX = C.lowWall3d * TILE
   const lampX = C.lamp3d.col * TILE
   const gateDD3dX = C.gateDD3d * TILE
+  const penFloor = C.penFloorRow * TILE
   let phase = 0
   let jf = 0
   let waited = 0
@@ -400,7 +401,7 @@ export function room3d(
       } else input = key(0)
     } else if (phase === 1) {
       if (turtle.mode !== 'walk') phase = 2
-      else if (p.grounded && p.y > 260) {
+      else if (p.grounded && p.y + p.h >= penFloor - 0.5) {
         const dx = turtle.x - p.x
         if (Math.abs(dx) < 24) input = key(dx > 0 ? 1 : -1, true, true, false)
         else input = key(dx > 0 ? 1 : -1, false, false, false)
