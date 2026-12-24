@@ -7,6 +7,7 @@
 // generators) is still drawn at the size of the rules' own boxes and never moves.
 
 import type { OxView } from '../boss/ox.ts'
+import type { OxLiveView } from '../boss/ox-show.ts'
 import {
   OX_BLADE_BOXES,
   OX_BLADE_H,
@@ -541,6 +542,21 @@ export function part(key: number, paint: () => OxSheet): Baked {
   return art
 }
 
+/** The attack's own baked arms: cropped sheets, capped so a long fight at many places cannot grow without limit. */
+const ATTACK_CACHE_CAP = 48
+const ATTACK_BAKED = new Map<number, Baked>()
+function attackPart(key: number, paint: () => OxSheet): Baked {
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  if (ATTACK_BAKED.size >= ATTACK_CACHE_CAP) {
+    const oldest = ATTACK_BAKED.keys().next().value
+    if (oldest !== undefined) ATTACK_BAKED.delete(oldest)
+  }
+  const art = bake(paint())
+  ATTACK_BAKED.set(key, art)
+  return art
+}
+
 /** Lay a part down, moved by (dx, dy) from its place at rest; nothing of him goes under the floor. */
 export function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number, dy: number): void {
   const x = sheet.left + dx
@@ -691,15 +707,16 @@ const PUFF_F = 20
 const PUFF_EVERY_F = 2
 const PUFFS = 8
 
-/** Steam shoots from both nostrils, out to the sides and up to where Pip rides. */
-export function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean): void {
+/** Steam shoots from both nostrils, out to the sides and up to where Pip rides; `fade` dims it before it merges with the strip. */
+export function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean, fade = 1): void {
+  if (fade <= 0) return
   for (let i = 0; i < (reducedMotion ? 2 : PUFFS); i++) {
     const t = (pull - i * PUFF_EVERY_F) / PUFF_F
     if (t < 0 || t >= 1) continue
     const out = 1 - (1 - t) ** 2
     const size = reducedMotion ? 4 : 5 + Math.floor(t * 5) * 2
     const puff = part(PART.puff + size, () => puffSheet(size))
-    ctx.globalAlpha = t < 0.5 ? 0.95 : 1.9 * (1 - t)
+    ctx.globalAlpha = (t < 0.5 ? 0.95 : 1.9 * (1 - t)) * fade
     for (const [k, [x, y]] of OX_NOSE.entries()) {
       const d = k === 0 ? -1 : 1
       lay(ctx, puff, Math.round(x + dx + d * (12 + 50 * out * (reducedMotion ? 0.3 : 1))), Math.round(y + dy + 3 - (50 + (i % 3) * 8) * out ** 1.3 * (reducedMotion ? 0.3 : 1)))
@@ -756,13 +773,17 @@ function armsAt(step: number, bx: number, by: number, grip: number, bare: boolea
 
 function leverArmAt(step: number, side: number, bx: number, by: number, grip: number, bare: boolean): Baked {
   const key = PART.slamLever + (((((step + 32) * 64 + bx + 32) * 64 + (by + 16) * 2 + grip) * 2 + side) * 2 + (bare ? 1 : 0))
-  return part(key, () => oxLeverArm(step / LEVER_STEPS, side, bx, by, grip, bare))
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  return attackPart(key, () => oxLeverArm(step / LEVER_STEPS, side, bx, by, grip, bare))
 }
 
 /** The slam arm's hand positions are kept to a 2 px grid, so the baked pictures stay a small, fixed set. */
 function slamArmAt(side: number, bx: number, by: number, hx: number, hy: number, bare: boolean, clench: number): Baked {
   const key = PART.slamArm + ((((((hx + 16) * 512 + (hy + 16)) * 32 + (by + 16)) * 32 + (bx + 16)) * 2 + side) * 2 + (bare ? 1 : 0)) * 5 + clench
-  return part(key, () => oxSlamArm(side, bx, by, hx, hy, bare, clench / 4))
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  return attackPart(key, () => oxSlamArm(side, bx, by, hx, hy, bare, clench / 4))
 }
 
 /** While the lever still rests, one place of the coming swing is painted a frame, so the swing itself paints nothing. */
@@ -798,7 +819,9 @@ const BLOW_Y = OX_FLOOR_Y - 9
 /** The heads-up fist: lifted this far above and this far out from his shoulder, clear of his face. */
 const HEADS_UP_UP = 34
 const HEADS_UP_OUT = 10
-/** Reduced motion: the fist drops only this far on the blow; the full band is still shown. */
+/** Reduced motion: the arm drifts this far towards the place and lifts this much in the wind-up; the blow drops only this far. */
+const REDUCED_SIDE = 0.12
+const REDUCED_LIFT = 12
 const REDUCED_DROP = 10
 
 /** Where his slam arm's hand is on this view (the same object every time). */
@@ -820,11 +843,13 @@ function headsUpFrame(view: OxView): number {
 }
 
 /**
- * The frames into the running floor beat's 50 (0..43 the wind-up, 44..49 the blow), from the round and
- * the wind clock: in a live round the round's elapsed frame and the wind clock advance together, so the
- * beat's start frames are the round's own constants modulo the clock's cycle.
+ * The frames into the running floor beat's 50 (0..43 the wind-up, 44..49 the blow). The live view carries
+ * the beat's own frame (`OxLiveView.slamF`); a bare `oxView` (a test built from the rules' view alone)
+ * falls back to the wind clock, which advances with the round's elapsed frame except after a haul.
  */
-function slamFrame(view: OxView): number {
+function beatFrame(view: OxView): number {
+  const live = (view as Partial<OxLiveView>).slamF
+  if (live !== undefined) return live
   const base = view.round === 1 ? OX_SLAM_R1_WINDUP : view.round === 2 ? OX_SLAM_R2_WINDUP : OX_SLAM_R3_WINDUP
   const period = view.round === 1 ? OX_CYCLE_F : view.round === 2 ? OX_BLADE_PERIOD_F : OX_HALF_F
   for (let k = 0; k < 6; k++) {
@@ -848,55 +873,55 @@ function leverGrip(side: 0 | 1, lever: number): typeof GRIP {
 }
 
 /**
- * Where the slam arm's hand is: the heads-up's fist raised at his shoulder and closing over its 40 f; the
- * wind-up's fist rising over the place (or already standing there under reduced motion); the blow's fist
- * on the floor at the place (or, under reduced motion, dropped only a little).
+ * Where the slam arm's hand is: the heads-up's fist raised at his shoulder and closing over its 40 f (the
+ * raised pose from its first tick); the wind-up's fist rising from where the arm was to above the place;
+ * the blow's fist on the floor at the place. Under reduced motion the arm stays close to where it was:
+ * the heads-up fist at his shoulder, the wind-up only lifting a little from its starting pose and the blow
+ * dropping a little further, so there is no jump at the onset and the full band is still shown.
  */
 export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): OxSlamHand {
   if (view.headsUp) {
     const side: 0 | 1 = pipX <= OX_MIDDLE_X ? 0 : 1
-    const step = reducedMotion ? 4 : Math.min(4, Math.floor((headsUpFrame(view) * 5) / OX_SLAM_HEADS_UP_F))
-    const t = step / 4
-    const grip = leverGrip(side, view.lever)
+    const f = headsUpFrame(view)
+    // A distinct, closing fist from the first tick: steps 1..4 (a quarter closed to fully shut) over the 40 f.
+    const step = Math.min(4, Math.floor((f * 4) / OX_SLAM_HEADS_UP_F) + 1)
     const sx = OX_SHOULDERS[side][0]
     const sy = OX_SHOULDERS[side][1]
-    const rx = sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT)
-    const ry = sy - HEADS_UP_UP
-    const pos = reducedMotion ? 1 : t
     HAND.side = side
-    HAND.hx = even(grip.x + (rx - grip.x) * pos)
-    HAND.hy = even(grip.y + (ry - grip.y) * pos)
-    HAND.clench = t
+    HAND.hx = even(sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT))
+    HAND.hy = even(sy - HEADS_UP_UP)
+    HAND.clench = step / 4
     return HAND
   }
   const side: 0 | 1 = view.slamPlace <= OX_MIDDLE_X ? 0 : 1
   HAND.side = side
   HAND.clench = 1
-  if (view.slam === 'blow') {
-    HAND.hx = even(view.slamPlace)
-    HAND.hy = reducedMotion ? RAISED_Y + REDUCED_DROP : BLOW_Y
-    return HAND
-  }
-  const rx = view.slamPlace
-  if (reducedMotion) {
-    HAND.hx = even(rx)
-    HAND.hy = RAISED_Y
-    return HAND
-  }
-  const p = Math.min(1, slamFrame(view) / RISE_F)
-  const e = 1 - (1 - p) * (1 - p)
+  // Where the arm was when the wind-up began: the heads-up's raised fist in round 1 (same arm), else the lever hand.
   const sx = OX_SHOULDERS[side][0]
   const sy = OX_SHOULDERS[side][1]
   let x0: number
   let y0: number
   if (view.round === 1 && side === (pipX <= OX_MIDDLE_X ? 0 : 1)) {
-    // Round 1: the arm lifts from the heads-up's closing fist at his shoulder.
     x0 = sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT)
     y0 = sy - HEADS_UP_UP
   } else {
     const grip = leverGrip(side, view.lever)
     x0 = grip.x
     y0 = grip.y
+  }
+  const rx = view.slamPlace
+  if (view.slam === 'blow') {
+    HAND.hx = reducedMotion ? even(x0 + (rx - x0) * REDUCED_SIDE) : even(rx)
+    HAND.hy = reducedMotion ? even(y0 - REDUCED_LIFT + REDUCED_DROP) : BLOW_Y
+    return HAND
+  }
+  const p = Math.min(1, Math.max(0, beatFrame(view)) / RISE_F)
+  const e = 1 - (1 - p) * (1 - p)
+  if (reducedMotion) {
+    // Close to the starting pose: a small drift towards the place and a little lift, no jump at the onset.
+    HAND.hx = even(x0 + (rx - x0) * REDUCED_SIDE * e)
+    HAND.hy = even(y0 - REDUCED_LIFT * e)
+    return HAND
   }
   HAND.hx = even(x0 + (rx - x0) * e)
   HAND.hy = even(y0 + (RAISED_Y - y0) * e)
@@ -968,6 +993,13 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
   tri(ctx, KNOB, baseX, y + 6, baseX, y + 16, tipX, y + 11)
 }
 
+/** The snort fades out over the last frames before the strip's blow, so no harmless puff merges with the damaging strip. */
+function steamFade(view: OxView): number {
+  if (view.strip === 'blow') return 0
+  if (view.pull < OX_STRIP_FROM_F - 4) return 1
+  return Math.max(0, (OX_STRIP_FROM_F - view.pull) / 4)
+}
+
 /**
  * The aimed fist slam's floor band, over exactly the hit rectangle [place - 48, place + 48] x [194, 208]:
  * the wind-up's shadow — dark, hatched, with a clear warn edge on its top and its ends — and the blow's
@@ -983,16 +1015,29 @@ export function drawOxSlamBand(ctx: CanvasRenderingContext2D, view: OxView): voi
     ctx.fillRect(x0, y0, w, OX_SLAM_H)
     ctx.fillStyle = SLAM_HATCH
     for (let x = x0 + 4; x < x0 + w - 4; x += 6) ctx.fillRect(x, y0 + 4, 2, OX_SLAM_H - 7)
-    ctx.fillStyle = SLAM_EDGE
-    ctx.fillRect(x0, y0, w, 2)
-    ctx.fillRect(x0, y0, 2, OX_SLAM_H)
-    ctx.fillRect(x0 + w - 2, y0, 2, OX_SLAM_H)
   } else {
     ctx.fillStyle = SLAM_SHOCK
     ctx.fillRect(x0, y0, w, OX_SLAM_H)
     ctx.fillStyle = SLAM_CORE
     ctx.fillRect(x0 + 6, y0 + 3, w - 12, OX_SLAM_H - 6)
   }
+}
+
+/**
+ * The band's boundary over the foreground parts (the fist, the lever, the arm): the shadow's warn edge on
+ * its top and ends, and the blow's continuous bright rim all round the impact rectangle, so the damage
+ * area reads whole over the arm that lands on it. Kept inside the rectangle's own pixels.
+ */
+export function drawOxSlamBandEdge(ctx: CanvasRenderingContext2D, view: OxView): void {
+  if (view.slam === 'none') return
+  const x0 = view.slamPlace - OX_SLAM_HALF_W
+  const w = OX_SLAM_HALF_W * 2
+  const y0 = OX_SLAM_TOP_Y
+  ctx.fillStyle = view.slam === 'windup' ? SLAM_EDGE : SLAM_SHOCK
+  ctx.fillRect(x0, y0, w, 2)
+  ctx.fillRect(x0, y0, 2, OX_SLAM_H)
+  ctx.fillRect(x0 + w - 2, y0, 2, OX_SLAM_H)
+  if (view.slam === 'blow') ctx.fillRect(x0, y0 + OX_SLAM_H - 2, w, 2)
 }
 
 /**
@@ -1032,6 +1077,7 @@ export function drawOxSlamStrip(ctx: CanvasRenderingContext2D, view: OxView, red
 /** The aimed fist slam's drawn shapes on the floor and in the air: the band and round 3's strip (the arm is drawn with the arms). */
 export function drawOxSlam(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
   drawOxSlamBand(ctx, view)
+  drawOxSlamBandEdge(ctx, view)
   drawOxSlamStrip(ctx, view, reducedMotion)
 }
 
@@ -1053,12 +1099,15 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   const pose = oxPose(view, reducedMotion)
   const attack = view.headsUp || view.slam !== 'none'
   drawOxCoat(ctx, pose)
-  // The floor band lies over his coat, under the arms: the fist lands on the shock, and the shadow under the raised arm.
-  drawOxSlamBand(ctx, view)
-  // The lever and the far arm stay as they are; the slam arm passes in front of his coat, horns and the lever,
-  // but behind his head and hat, so his face stays visible.
+  // The lever and the far arm stay as they are, under the floor band: the warning's shadow and the blow's shock
+  // cover the lever, so neither is broken up by it.
   if (attack) drawOxLeverArm(ctx, view, pose, pipX, reducedMotion)
+  drawOxSlamBand(ctx, view)
+  // The slam arm passes in front of his coat, horns and the band, but behind his head and hat, so his face stays
+  // visible and the fist stays on the impact at its middle.
   if (attack) drawOxSlamArm(ctx, view, pose, pipX, reducedMotion)
+  // The band's own boundary over the arm: the warning's edge and the impact's bright rim stay whole.
+  drawOxSlamBandEdge(ctx, view)
   drawOxHead(ctx, pose)
   // In round 3 his eyes follow the Echo from the cast on (`view.following`), in the other rounds Pip.
   drawPupils(ctx, pose, view.following ? view.echoX : pipX, view.following ? view.echoY : pipY)
@@ -1069,7 +1118,7 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   }
   // The snort with which he takes hold for round 3 is the same steam as the haul's.
   if (view.pausing && view.roundsWon === 2 && view.pause >= GRAB_F) drawSteam(ctx, view.pause - GRAB_F, pose.hx, pose.hy, reducedMotion)
-  if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion)
+  if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion, steamFade(view))
   if (!attack) drawOxArms(ctx, view.lever, pose)
 
   // --- the two generators on the horn tips, in front of the horns

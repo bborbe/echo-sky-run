@@ -3,14 +3,14 @@
 // that part already is (`on`). Pure: a pixel is an index into `inks`, 0 where there is none.
 
 export class OxSheet {
-  readonly w: number
-  readonly h: number
+  w: number
+  h: number
   /** The room pixel of the sheet's upper left corner. */
-  readonly left: number
-  readonly top: number
-  readonly px: Uint8Array
+  left: number
+  top: number
+  px: Uint8Array
   readonly inks: string[] = ['']
-  private readonly part: Uint8Array
+  private part: Uint8Array
   private readonly line: number
   /** The box the part being drawn has touched: laying it down looks nowhere else. */
   private x0 = Infinity
@@ -125,6 +125,35 @@ export class OxSheet {
     this.x0 = this.y0 = Infinity
     this.x1 = this.y1 = -1
     this.on = false
+    return this
+  }
+
+  /** Shrink the sheet to the box its painted pixels touch, keeping every pixel at its room place. */
+  crop(): this {
+    let x0 = this.w
+    let y0 = this.h
+    let x1 = -1
+    let y1 = -1
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        if (this.px[y * this.w + x] === 0) continue
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+    }
+    if (x1 < 0 || (x0 === 0 && y0 === 0 && x1 === this.w - 1 && y1 === this.h - 1)) return this
+    const w = x1 - x0 + 1
+    const h = y1 - y0 + 1
+    const px = new Uint8Array(w * h)
+    for (let y = 0; y < h; y++) px.set(this.px.subarray((y + y0) * this.w + x0, (y + y0) * this.w + x0 + w), y * w)
+    this.left += x0
+    this.top += y0
+    this.w = w
+    this.h = h
+    this.px = px
+    this.part = new Uint8Array(w * h)
     return this
   }
 

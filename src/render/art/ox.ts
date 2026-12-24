@@ -365,7 +365,7 @@ export function oxArms(at: number, bx: number, by: number, grip: number, bare: b
 export function oxSlamArm(side: number, bx: number, by: number, hx: number, hy: number, bare: boolean, clench: number): OxSheet {
   const s = new OxSheet(40, 8, 304, OX_FLOOR_Y - 8, K.line)
   arm(s, side, bx, by, hx, hy, 11, bare, clench)
-  return s
+  return s.crop()
 }
 
 /** The lever with the one hand that stays on it while the other arm does the work (`oxSlamArm`). */
@@ -375,7 +375,7 @@ export function oxLeverArm(at: number, side: number, bx: number, by: number, gri
   const knob = oxKnob(at)
   const t = side === 0 ? 0.5 : 0.76
   arm(s, side, bx, by, OX_PIVOT.x + (knob.x - OX_PIVOT.x) * t, OX_PIVOT.y + (knob.y - OX_PIVOT.y) * t, 11 + grip * 1.5, bare)
-  return s
+  return s.crop()
 }
 
 /** His arms off the lever, with his hands at (lx, ly) and (rx, ry); the lever stands behind them, or its stump. */
