@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.48.0
 
 - feat: `test-5-1` room 3b "Make it big" shows whose switch it is before the first ghost: the cage is a closed glass case with a brass frame (`glassCases` in a level's meta, drawing only), and each time the folded Royal Beetle passes under the switch he stretches up and bumps it — the gear jolts, the gate lifts 4 px and falls back, with a small tap (`switch-bump`). The gate opens only when his spikes are up, as before. Step 1's beetle window gets the same pane.
 - feat: the ghost lamp's faster fetch: touching the dark lamp while the ghost is out ends the Echo at once and Pip carries the ghost again (he must have been clear of the lamp once since leaving it); left alone the ghost still goes home when the Echo fades; the beetle folds and the gate shuts in the same frame. The lamps of rooms 2 and 3 move left of their switches (col 35 and col 83). A raised Royal Beetle presses a switch it touches (folded, it walks under one). `test-5-1` gains the three new rooms 3b "Make it big", 3c "Two jumps" and 3d "The shell" between step 3 and step 4, and step 4 moves 77 tiles right.
