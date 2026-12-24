@@ -124,4 +124,39 @@ describe('the scripted route camera', () => {
     expect(run.takeoffs).toHaveLength(1)
     expect(run.takeoffs[0]!.viewTop).toBe(FLOOR_ROW * TILE - 144)
   })
+
+  it('passes the look’s showRow as keepTop, so the scripted view lifts to the row like the game', () => {
+    // The look also asks for row 10; the scripted camera must lift the view top to that row (10 * TILE)
+    // while Pip stands in the look's range, as the game's camera does (`lookTop` in main.ts).
+    const COLS = 60
+    const ROWS = 40
+    const FLOOR_ROW = 21
+    const rows = Array.from({ length: ROWS }, (_, row) => {
+      if (row === FLOOR_ROW) return '#'.repeat(COLS)
+      const line = '.'.repeat(COLS)
+      if (row === FLOOR_ROW - 1) return `S${line.slice(1)}`
+      return row === 0 ? `F${line.slice(1)}` : line
+    })
+    const RIGHT = { left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    let jumped = false
+    const driver = {
+      input(sim: { player: { x: number; grounded: boolean } }) {
+        if (!jumped && sim.player.grounded && sim.player.x >= 25 * TILE) {
+          jumped = true
+          return { ...RIGHT, jump: true, jumpPressed: true }
+        }
+        return RIGHT
+      },
+    }
+    const run = runWithDriver(driver, {
+      rows,
+      rules: {},
+      looks: [{ fromCol: 20, showCol: 45, showRow: 10 }],
+      maxFrames: 400,
+    })
+    expect(run.takeoffs).toHaveLength(1)
+    // Without keepTop the view top would sit on the rest line (FLOOR_ROW * TILE - 144 = 192); with it
+    // the ease has already lifted it well towards row 10 (160) by the jump five tiles into the range.
+    expect(run.takeoffs[0]!.viewTop).toBeLessThanOrEqual(FLOOR_ROW * TILE - 144 - 16)
+  })
 })

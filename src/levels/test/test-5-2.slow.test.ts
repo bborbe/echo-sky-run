@@ -767,7 +767,7 @@ describe('the intended way through step 3', () => {
     }
   })
 
-  it('springing 50 f after the bump: 12 of 48 fail (page: 6 of 48)', () => {
+  it('springing 50 or 54 f after the bump: 12 of 48 fail (page: 6 of 48)', () => {
     let fail = 0
     for (const jumpX of JUMP3) {
       for (const echoAt of [8, 12, 16, 20, 24, 28, 32, 36]) {
