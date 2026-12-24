@@ -416,6 +416,8 @@ export const LEVEL_META = {
   // 4b's in-room lure cue: the Echo's stand spot above the deck (exact placement of room6Plan) and
   // the room whose Royal Chaser looks up at it.
   lureCue: { echo: { x: 2047.46875, y: 544.25 }, chaserRoom: 6 },
+  // The usual refusal picture and sound beside a wall: a grounded press at the ledge wall shows the wall sign.
+  wallSignOnGround: true,
   // 3b's glow seed opens the gate in its right wall, for good.
   wells: [{ seed: ROOM_5_3_COLS.seed3b, gate: ROOM_5_3_COLS.gate3b }] satisfies readonly GlowWellSpec[],
   echoRooms: [

@@ -3056,18 +3056,19 @@ export class WorldPainter {
     ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
     ctx.fillStyle = pal.brass
     for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
-    // One clear up-right arrow in the middle of the strip, about as big as the fox (10 x 10 px): a solid
-    // arrowhead at the top-right corner with a thick shaft from the bottom-left. Bright while launchable,
-    // dim otherwise, with a dark shadow so it reads on the pale sky.
+    // One clear up-right arrow in the middle of the strip (13 x 13 px, about the fox's size): a wide
+    // solid arrowhead (9 px at its base) at the top-right corner with a thick 3-px shaft from the
+    // bottom-left. Bright while launchable, dim otherwise, with a dark shadow so it reads on the pale sky.
     const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
-    const ax = Math.round(x0 + w / 2) - 5
-    const ay = floorY - 18
+    const ax = Math.round(x0 + w / 2) - 6
+    const ay = floorY - 21
     const head = new Set<string>()
-    for (let y = 0; y <= 6; y++) for (let x = 3; x <= 9; x++) if (x + y <= 9) head.add(`${x},${y}`)
+    for (let y = 0; y <= 8; y++) for (let x = 0; x <= 12; x++) if (x >= 12 - y) head.add(`${x},${y}`)
     const shaft = new Set<string>()
     for (let k = 0; k <= 5; k++) {
-      shaft.add(`${k},${9 - k}`)
-      shaft.add(`${k + 1},${9 - k}`)
+      shaft.add(`${1 + k},${11 - k}`)
+      shaft.add(`${2 + k},${11 - k}`)
+      shaft.add(`${1 + k},${10 - k}`)
     }
     const arrow: string[] = [...new Set([...head, ...shaft])]
     // All shadows first, then all bright pixels, so no later shadow darkens an earlier pixel.

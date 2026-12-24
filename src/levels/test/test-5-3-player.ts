@@ -332,6 +332,8 @@ export function room0CoinPlan(): Move[] {
     jump(-1, { hold: 20 }),
     (s) => (s.player.grounded ? null : key(0)),
     (s) => (s.thrown ? null : key(0)),
+    (s) => (s.player.grounded ? null : key(0)),
+    runTo(C.checkpoint0.col * TILE + 8, 1, true),
   ]
 }
 
