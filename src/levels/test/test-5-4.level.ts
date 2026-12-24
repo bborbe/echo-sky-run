@@ -484,6 +484,12 @@ export const LEVEL_META = {
     { fromCol: ROOM_5_4_COLS.pillar, showCol: ROOM_5_4_COLS.bank1First + 1 },
     { fromCol: ROOM_5_4_COLS.chamberFirst, showCol: ROOM_5_4_COLS.checkpoint1.col + 1 },
     { fromCol: 76, showCol: ROOM_5_4_COLS.gate3.col + 1 },
-    { fromCol: ROOM_5_4_COLS.lamp3bFront.col, showCol: 128 },
+    // 3b: the deck's end is in view by the time Pip stands at the front lamp (the choice is made
+    // there): the look starts at the stair's bottom (col 102) so the view has glided over by the lamp
+    // (col 107) — the same shift as 5-3 4b's look, which starts at the launch strip, not the ledge.
+    { fromCol: 102, showCol: 128 },
+    // Step 4: the stream's gate is in view while Pip waits on the bank at the narrower width too:
+    // from the corridor before the bank (col 136) the view glides to keep the gate's column (163).
+    { fromCol: 136, showCol: ROOM_5_4_COLS.gate4.col + 1 },
   ],
 } as const

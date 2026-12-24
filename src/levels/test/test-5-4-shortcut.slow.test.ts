@@ -164,7 +164,7 @@ describe('the ghost-inclusive shortcut sweep', () => {
       '3:small:lamps=0 warps=0 hits=0 no wait Chaser after Pip',
       '3:grown:lamps=0 warps=0 hits=0 no wait Chaser after Pip',
       '4:small:lamps=2 warps=0 hits=0 no wait Chaser held',
-      '4:grown:lamps=2 warps=0 hits=1 no wait Chaser held',
+      '4:grown:lamps=2 warps=0 hits=0 no wait Chaser held',
     ])
   }, 900_000)
 })

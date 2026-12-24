@@ -5098,7 +5098,7 @@ export class WorldPainter {
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (this.crown !== null && enemy.kind === 'royal-beetle') {
-      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState ?? 'walk', enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
+      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState === 'fold' ? 'shake' : (enemy.royalState ?? 'walk'), enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
       return
     }
     if (enemy.kind === 'mirror-slime') {
@@ -5137,7 +5137,7 @@ export class WorldPainter {
       // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up.
       const state = enemy.royalState ?? 'walk'
       if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
-      else if (state === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
+      else if (state === 'shake' || state === 'fold') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
       else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'royal-chaser') {
       // The Crown look's own names: stand, roll, turn, reach, lookUp, with the eyes on Pip or on the

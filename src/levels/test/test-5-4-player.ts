@@ -410,7 +410,8 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
   let f = 0
   return (s) => {
     const p = s.player
-    const beetle = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x < 145 * TILE)
+    // The tunnel's beetle only (step 1's dead beetle at col 24 is in the list too); undefined once stomped.
+    const beetle = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && !e.dead && e.x > 120 * TILE && e.x < 145 * TILE)
     let input: SimInput
     if (phase === 0) {
       // The stair: a short jump up to col 104 (row 19), then a jump over the back lamp to the landing.
@@ -480,10 +481,14 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
         }
       } else input = key(jf < stepRight ? 1 : 0, jf < 30)
     } else if (phase === 9) {
-      // Wait in the tunnel, brake to a stop, and jump straight up as the beetle walks under him.
+      // Wait in the tunnel, brake to a stop, and jump straight up as the beetle walks under him. The
+      // jump up the step may already have stomped him: then walk straight out.
       const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
       const target = 135.25 * TILE
-      if (beetle !== undefined && p.grounded && Math.abs(p.vx) < 0.05 && beetle.x - p.x <= trig && beetle.x - p.x > -8) {
+      if (beetle === undefined) {
+        phase = 11
+        input = key(1)
+      } else if (p.grounded && Math.abs(p.vx) < 0.05 && beetle.x - p.x <= trig && beetle.x - p.x > -8) {
         jumpF = f
         phase = 10
         input = key(0, true, true)

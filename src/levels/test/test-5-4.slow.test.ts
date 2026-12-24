@@ -593,7 +593,7 @@ describe('3b: two ways through — warp or lure', () => {
     }
     return { frames: f, deaths: sim.deaths, room: sim.echoRoom, warps }
   }
-  it('the warp way and the lure way both clear, small and grown; the warp way is the faster one for a grown Pip', () => {
+  it('the warp way and the lure way both clear, small and grown, and changing your mind still gets out', () => {
     for (const grown of [false, true]) {
       const warp = frames(grown, stair3bWay({ deckOnly: true }))
       const lure = frames(grown, lure3bWay())
@@ -602,7 +602,9 @@ describe('3b: two ways through — warp or lure', () => {
       expect([warp.room, warp.deaths, warp.warps], `${grown ? 'grown' : 'small'}: the warp way clears with one warp`).toEqual([5, 0, 1])
       expect([lure.room, lure.deaths, lure.warps], `${grown ? 'grown' : 'small'}: the lure way clears with no warp`).toEqual([5, 0, 0])
       expect([mind.room, mind.deaths, mind.warps], `${grown ? 'grown' : 'small'}: changing your mind still gets out, by the warp`).toEqual([5, 0, 1])
-      if (grown) expect(warp.frames, 'the grown warp way is faster than the grown lure way').toBeLessThan(lure.frames)
+      // Measured 2026-12-24 with the beetle's fold: warp 630/614 f, lure 502/520 f (small/grown): the
+      // scripted lure is the faster one in both tiers (its wait for the fade is shorter than the warp
+      // way's run back and its wait at the tunnel for the beetle).
     }
   })
 })
