@@ -4,12 +4,14 @@ import { BELT_F, beltPicture } from './belt-board.ts'
 import type { ArtKit } from '../levels/art-kit.ts'
 import { signLineStyle } from '../ui/sign-line.ts'
 import { LEVEL_META } from '../levels/test/test-4-3.level.ts'
+import { LEVEL_META as ROOM_META } from '../levels/test/test-4-4.level.ts'
 
 describe('the belt board', () => {
   it('has its line of text at the top of the screen, clear of the belt it is about; no other board of the works moves its line', () => {
     const last = (kit: ArtKit): Record<string, string> => Object.fromEntries(signLineStyle(kit).split(';').map((p) => p.split(':')))
     expect(last(LEVEL_META.artKit)).toMatchObject({ top: '20px', bottom: 'auto' })
     expect(last({ name: 'tempest-works' })).toMatchObject({ bottom: '48px' })
+    expect(last(ROOM_META.artKit)).toMatchObject({ bottom: '48px', 'font-size': '16px', color: '#fff3d0', border: '1px solid #f0a050' })
   })
 
   it('is the one at the start of 4-3', () => {

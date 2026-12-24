@@ -11,9 +11,11 @@ import {
   clearOutcome,
   isLastLevelOfWorld,
   levelSet,
-  tileGroups,
+  newestOpenTileIndex,
+  testTileGroups,
   tileIndexFor,
   tileItems,
+  tileGroups,
   type LevelEntry,
 } from './catalogue.ts'
 import { TILE } from '../physics/constants.ts'
@@ -211,15 +213,18 @@ describe('the level catalogue', () => {
     expect(world2?.items.map((item) => item.level)).toEqual(['2-1', '2-2', '2-3', '2-4', '2-B'])
   })
 
-  it('gives World 4 no end while 4-4 is not built: 4-1 to 4-3 end on their results', () => {
+  it('makes 4-4 the end of World 4 now its whole path is built, and every World 4 clear still shows results', () => {
     for (const id of ['4-1', '4-2', '4-3']) {
       expect(isLastLevelOfWorld(id), id).toBe(false)
       expect(clearOutcome(id), id).toBe('results')
     }
+    expect(isLastLevelOfWorld('4-4')).toBe(true)
+    expect(clearOutcome('4-4')).toBe('results')
     // Also without the old boss, which is unlisted and reached by link only.
     const withoutBoss = LEVEL_CATALOGUE.filter((level) => level.id !== '4-B')
     expect(isLastLevelOfWorld('4-3', withoutBoss)).toBe(false)
-    expect(clearOutcome('4-3', withoutBoss)).toBe('results')
+    expect(isLastLevelOfWorld('4-4', withoutBoss)).toBe(true)
+    expect(clearOutcome('4-4', withoutBoss)).toBe('results')
   })
 
   it('makes 3-4 the end of World 3 now its whole path is built, and every World 3 clear still shows results, not the ending', () => {
@@ -251,5 +256,45 @@ describe('the level catalogue', () => {
     expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('results')
     expect(isLastLevelOfWorld('3-2', full)).toBe(false)
     expect(isLastLevelOfWorld('3-3', full)).toBe(false)
+  })
+})
+
+describe('the test-only tile rows', () => {
+  it('leaves the shipped list untouched when no extra rows are asked for', () => {
+    expect(testTileGroups(0)).toEqual([])
+    expect(testTileGroups(-1)).toEqual([])
+    expect(tileGroups().some((group) => group.set === 'WORLD 5' || group.set === 'BONUS WORLD')).toBe(false)
+  })
+
+  it('adds the not-yet-shipped rows for the scrolling check, each startable', () => {
+    const extra = testTileGroups(2)
+    expect(extra.map((group) => group.set)).toEqual(['WORLD 5', 'BONUS WORLD'])
+    expect(extra.flatMap((group) => group.items).every((item) => item.level === '1-1' && item.locked !== true)).toBe(true)
+    expect(testTileGroups(1).map((group) => group.set)).toEqual(['WORLD 5'])
+    // Only two rows exist to add; asking for more does not invent a third.
+    expect(testTileGroups(5).length).toBe(2)
+  })
+})
+
+describe('where the tile list opens', () => {
+  const ITEMS = [
+    { id: 'level' as const, label: '1-1', level: '1-1' },
+    { id: 'level' as const, label: '1-2', level: '1-2' },
+    { id: 'level' as const, label: '2-1', level: '2-1' },
+    { id: 'level' as const, label: '3-1', level: '3-1' },
+  ]
+
+  it('opens on the first tile for a fresh save, an old save without a list, or no match', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1'])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, undefined)).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, [])).toBe(0)
+    expect(newestOpenTileIndex(ITEMS, ['1-S', 'unlisted', 'nope'])).toBe(0)
+    expect(newestOpenTileIndex([], ['1-1'])).toBe(0)
+  })
+
+  it('opens on the newest open level that has a tile, skipping entries without one', () => {
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '1-2', '3-1'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['1-1', '2-1', '3-1', '1-S'])).toBe(3)
+    expect(newestOpenTileIndex(ITEMS, ['3-1', '1-2'])).toBe(1)
   })
 })
