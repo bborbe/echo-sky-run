@@ -1,5 +1,4 @@
 import type { TileMap } from '../physics/tilemap.ts'
-import { NO_ASSISTS, type Assists } from './assists.ts'
 import type { SimInput, SimRules } from './sim.ts'
 import { createSim, stepSim } from './sim.ts'
 
@@ -22,10 +21,8 @@ export interface GhostTrace {
   readonly goalFrames?: number
 }
 
-/** What a ghost trace may need beyond the inputs: the live sim's assists, and the run's start/end. */
+/** What a ghost trace may need beyond the inputs: the run's start and finish. */
 export interface GhostTraceOptions {
-  /** The assists the live run used, so an assisted run replays under the same rules. */
-  readonly assists?: Assists
   /** Record the pre-input spawn frame, for a trace that must line up with the live sim at tick 0. */
   readonly spawn?: boolean
   /** Record the frame the replay reached the flag, for a trace that must prove it finished. */
@@ -52,7 +49,7 @@ export function buildGhostTrace(
   rules: SimRules,
   options: GhostTraceOptions = {},
 ): GhostTrace {
-  const sim = createSim(map, options.assists ?? NO_ASSISTS, rules)
+  const sim = createSim(map, undefined, rules)
   const spawn: GhostFrame | undefined =
     options.spawn === true ? { x: sim.player.x, y: sim.player.y, facing: sim.player.vx < 0 ? -1 : 1 } : undefined
   const frames: GhostFrame[] = []

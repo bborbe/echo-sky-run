@@ -463,9 +463,9 @@ function bestGhostViewNow(): GhostView | null {
     bestGhost = null
     return null
   }
-  const key = `${currentLevel}\u0000${JSON.stringify(settings.assists)}\u0000${encoded}`
+  const key = `${currentLevel}\u0000${encoded}`
   if (key === bestGhostKey && bestGhost !== null) return bestGhost
-  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel), settings.assists)
+  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
   bestGhostKey = key
   bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
   return bestGhost
@@ -851,6 +851,7 @@ function carryThroughEnding(boss: BossHook): void {
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  if (anyAssist(sim.assists)) runUsedAssists = true
   // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
   if (sim.boss !== null) {
     const entrance = sim.boss.status()
@@ -1153,6 +1154,8 @@ const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
+/** Set if any fixed step of this run ran with an assist on, so an assisted clear is not a record. */
+let runUsedAssists = false
 
 const held = new Set<string>()
 const edge: KeyEdge = { jump: false, echo: false }
@@ -1181,6 +1184,7 @@ function resetGame(): void {
   edge.jumpShared = false
   tick = 0
   recorded = false
+  runUsedAssists = false
   signShown = false
   dropSignCaption()
   fistsEndingStarted = false
@@ -1206,6 +1210,15 @@ function resetGame(): void {
   renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
+}
+
+/**
+ * True when this run may set a record for 1-1: no assist was on during it and it started from the
+ * level's own start, with no debug modifier that moves Pip or injects an Echo. A 1-1 record and its
+ * run inputs are written together, so the stored ghost always replays the stored best time.
+ */
+function recordEligibleRun(): boolean {
+  return !runUsedAssists && spawnPoint === null && echoSpot === null && !fixtureMode && !frozenAtLoad
 }
 
 /**
@@ -1883,26 +1896,36 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      // 1-1 stores its best run's inputs beside the best time, so a retry can race it as a ghost.
-      // `recordBestRun` applies the same faster-than-the-stored-best rule as `recordLevelBest`.
-      // A debug spawn is not a run of the level from its start: its inputs cannot replay on a
-      // normal page, so they are not stored as the level's best run.
-      let base = save
-      if (currentLevel === '1-1' && spawnPoint === null && finishedInputs !== null && finishedInputs.length > 0) {
-        base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
-      }
-      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's defeat.
-      let next = completeLevel(
-        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
-        currentLevel,
-        finish,
-      )
-      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
-      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
-      if (next !== save) {
-        save = next
-        storeSave(storage(), save)
+      const recordable = currentLevel !== '1-1' || recordEligibleRun()
+      if (!recordable) {
+        // An assisted or debug-start clear of 1-1 is not a record: keep the clear's unlocks and Relic
+        // Coins, but leave the best time, section bests and best run alone so they stay in sync.
+        let next = recordRelics(save, currentLevel, sim.relicCoins.collected)
+        for (const id of openedBy(currentLevel)) next = unlockLevel(next, id)
+        if (next !== save) {
+          save = next
+          storeSave(storage(), save)
+        }
+      } else {
+        // 1-1 stores its best run's inputs beside the best time, so a retry can race it as a ghost.
+        // `recordBestRun` applies the same faster-than-the-stored-best rule as `recordLevelBest`.
+        let base = save
+        if (currentLevel === '1-1' && finishedInputs !== null && finishedInputs.length > 0) {
+          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+        }
+        // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+        // the best run's inputs (1-1 only), and the Baron's defeat.
+        let next = completeLevel(
+          recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+          currentLevel,
+          finish,
+        )
+        // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+        if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
+        if (next !== save) {
+          save = next
+          storeSave(storage(), save)
+        }
       }
     }
   }

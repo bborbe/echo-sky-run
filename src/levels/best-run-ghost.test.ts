@@ -51,11 +51,12 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(stored).toBe(ENCODED)
     expect(bestTimeFor(loaded, '1-1')).toBe(SECONDS)
 
-    // The baseline is the simulation's own step, never the trace builder: the ghost must agree with
-    // the replayed run, not with itself. Tick 0 is the spawn before any input is stepped.
+    // The baseline is the simulation's own step over the original inputs, never the trace builder
+    // and never the decoded save: if encoding changes the path while keeping the finish tick, the
+    // ghost must still disagree with the original run. Tick 0 is the spawn before any input.
     const sim = createSim(MAP, undefined, RULES)
     const baseline: { x: number; y: number }[] = [{ x: sim.player.x, y: sim.player.y }]
-    for (const input of decodeInputs(stored!)) {
+    for (const input of INPUTS) {
       stepSim(sim, input)
       baseline.push({ x: sim.player.x, y: sim.player.y })
     }
@@ -137,6 +138,7 @@ describe('which best-run ghost shows', () => {
     expect(onlyRequestedGhosts('?ghosts=gold')).toBe(true)
     expect(onlyRequestedGhosts('?ghost=1')).toBe(true)
     expect(onlyRequestedGhosts('?challenge=1-1~100~1x1')).toBe(true)
+    expect(onlyRequestedGhosts('?ghost=0')).toBe(false)
     expect(onlyRequestedGhosts('?level=1-1')).toBe(false)
     expect(onlyRequestedGhosts('')).toBe(false)
   })
