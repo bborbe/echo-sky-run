@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SoundWatcher } from '../audio/events.ts'
-import type { SoundEvent } from '../audio/recipes.ts'
+import { RECIPES, type SoundEvent } from '../audio/recipes.ts'
+import { soundLength } from '../audio/synth.ts'
 import { stepSim, type SimInput } from '../game/sim.ts'
 import { OX_LOOK_F, type OxView } from './ox.ts'
 import { IDLE, oxField, oxSim, playOx } from './ox-player.ts'
@@ -61,6 +62,49 @@ describe('the sounds of the ox’s whole fight', () => {
     expect(of('ox-hit')).toHaveLength(6)
     for (const h of of('ox-hit')) expect(h.now.hitAge).toBe(0)
     expect(of('ox-clang')).toHaveLength(oxField(played.sim).state.clangs)
+  })
+})
+
+describe('rounds 2 and 3, and the ending', () => {
+  it('turns the belts round once a round 2, and hears every change of the blades', () => {
+    for (const [event, from, to] of [['ox-blade-warn', 'in', 'warning'], ['ox-blade-out', 'warning', 'out'], ['ox-blade-in', 'out', 'in']] as const) {
+      const changes = steps.filter((s) => s.was.blade === from && s.now.blade === to)
+      expect(changes.length, event).toBeGreaterThan(0)
+      expect(of(event), event).toHaveLength(changes.length)
+    }
+    expect(of('ox-belts')).toHaveLength(1 + played.deaths)
+    expect(soundLength(RECIPES['ox-blade-warn']) * 60).toBeLessThanOrEqual(45)
+  })
+
+  it('spits and takes hold once, before round 3', () => {
+    for (const event of ['ox-spit', 'ox-grip'] as const) expect(of(event).map((h) => [h.now.pausing, h.now.roundsWon]), event).toEqual([[true, 2]])
+  })
+
+  it('hears the wind stop and come back, and never turn once the fight is won', () => {
+    expect(of('ox-fans-up').length).toBeGreaterThan(5)
+    for (const h of of('ox-fans-down')) expect([h.was.wind !== 0, h.now.wind, h.now.defeated]).toEqual([true, 0, false])
+    for (const h of of('ox-fans-up')) expect([h.now.wind !== 0, h.now.wind !== h.was.wind]).toEqual([true, true])
+  })
+
+  it('leaves the win to the morning: no fanfare over the breaking lever', () => {
+    expect(heard.at(-1)!.now.defeated).toBe(true)
+    expect(of('goal')).toEqual([])
+  })
+
+  it('plays its ending in order, each once; a key goes straight to the snore', () => {
+    const cues = (skipAt: number): SoundEvent[] => {
+      const boss = oxField(hear(record, START).sim)
+      const out: SoundEvent[] = []
+      boss.beginEnding?.()
+      for (let f = 1, shows = true; shows; f++) {
+        shows = boss.stepEnding?.(f === skipAt) === true
+        const { cue } = boss.status()
+        if (cue) out.push(cue)
+      }
+      return out
+    }
+    expect(cues(-1)).toEqual(['ox-rundown', 'ox-snap', 'ox-lamps-out', 'ox-morning', 'ox-yawn', 'ox-snore'])
+    expect(cues(30)).toEqual(['ox-rundown', 'ox-snap', 'ox-snore'])
   })
 })
 

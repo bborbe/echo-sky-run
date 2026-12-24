@@ -13,7 +13,7 @@ describe('effect recipes, measured from their rendered samples', () => {
     expect(BARON_EVENTS).toHaveLength(3)
     expect(FISTS_EVENTS).toHaveLength(18)
     expect(FERRY_EVENTS).toHaveLength(11)
-    expect(OX_EVENTS).toHaveLength(6)
+    expect(OX_EVENTS).toHaveLength(21)
     expect(WORLD3_EVENTS).toHaveLength(2)
     expect(SEED_EVENTS).toHaveLength(2)
     expect(CLOCK_EVENTS).toHaveLength(5)
@@ -24,7 +24,7 @@ describe('effect recipes, measured from their rendered samples', () => {
     expect(WORLD5_EVENTS).toHaveLength(2)
     expect(LAMP_EVENTS).toHaveLength(2)
     expect([...LATER_RECIPES]).toEqual(['spin', 'coin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(97)
+    expect(RECIPE_IDS).toHaveLength(112)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
@@ -36,8 +36,8 @@ describe('effect recipes, measured from their rendered samples', () => {
 
   it.each(RECIPE_IDS)('%s lasts at least 40 ms and within its cap', (id) => {
     const { length } = prints.get(id)!
-    // The two fanfares are as long as a phrase.
-    const cap = id === 'goal' || id === 'fists-win' ? 2.5 : 0.8
+    // The two fanfares and the ox's morning are as long as a phrase; his ending takes its time.
+    const cap = id === 'goal' || id === 'fists-win' || id === 'ox-morning' ? 2.5 : ['ox-rundown', 'ox-yawn', 'ox-snore'].includes(id) ? 1.2 : 0.8
     expect(length).toBeGreaterThanOrEqual(0.04)
     expect(length).toBeLessThanOrEqual(cap)
   })
@@ -58,7 +58,7 @@ describe('effect recipes, measured from their rendered samples', () => {
   it('keeps the ox’s haul over all of his, his usual swing far under it, and a hit and a clang apart', () => {
     const level = (id: (typeof RECIPE_IDS)[number]): number => rms(rendered.get(id)!, 0, Math.round(prints.get(id)!.length * EFFECT_SAMPLE_RATE))
     for (const id of OX_EVENTS) if (id !== 'ox-haul') expect(peak(rendered.get(id)!), id).toBeLessThan(peak(rendered.get('ox-haul')!))
-    for (const id of ['ox-creak', 'ox-clunk'] as const) expect(level(id), id).toBeLessThan(level('ox-haul') / 2.5)
+    for (const id of ['ox-creak', 'ox-clunk', 'ox-fans-down', 'ox-fans-up'] as const) expect(level(id), id).toBeLessThan(level('ox-haul') / 2.5)
     expect(prints.get('ox-hit')!.centroid).toBeGreaterThan(prints.get('ox-clang')!.centroid * 2)
     expect(prints.get('ox-hit')!.length).toBeGreaterThan(prints.get('ox-clang')!.length * 2)
   })
@@ -88,7 +88,7 @@ describe('effect recipes, measured from their rendered samples', () => {
 
   it('maps every event to a distinct recipe (the Echo switch reuses `switch`)', () => {
     const targets = [...GAME_EVENTS, ...WORLD1_EVENTS, ...FISTS_EVENTS, ...FERRY_EVENTS, ...OX_EVENTS, ...WORLD3_EVENTS, ...SEED_EVENTS, ...CLOCK_EVENTS, ...CATHEDRAL_EVENTS, ...HARBOUR_EVENTS, ...WAY_EVENTS, ...WORLD5_EVENTS, ...LAMP_EVENTS].map((e) => EVENT_RECIPE[e])
-    expect(new Set(targets).size).toBe(85)
+    expect(new Set(targets).size).toBe(100)
     for (const later of LATER_RECIPES) {
       if (later === 'switch') expect(targets).toContain('switch')
       else expect(targets).not.toContain(later)

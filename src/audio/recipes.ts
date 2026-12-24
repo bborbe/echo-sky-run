@@ -100,7 +100,9 @@ export const FERRY_EVENTS = [
 
 /**
  * The Stormwright, World 4's ox. Round 3's stare and haul, the sign that the wind turns under Pip; the lever's
- * usual swing, which comes every 2.5 s and stays quiet; a box struck, and a lid that was shut.
+ * usual swing, which comes every 2.5 s and stays quiet; a box struck, and a lid that was shut. Round 2's blades
+ * and belts. The ending: the lever snaps, the fans run down, the lamps go out, the morning, a yawn, a snore. The
+ * fans' turn, his hands before round 3, and a snort for the entrance, which nothing plays yet.
  */
 export const OX_EVENTS = [
   'ox-stare',
@@ -109,6 +111,21 @@ export const OX_EVENTS = [
   'ox-clunk',
   'ox-hit',
   'ox-clang',
+  'ox-blade-warn',
+  'ox-blade-out',
+  'ox-blade-in',
+  'ox-belts',
+  'ox-snap',
+  'ox-rundown',
+  'ox-lamps-out',
+  'ox-morning',
+  'ox-yawn',
+  'ox-snore',
+  'ox-fans-down',
+  'ox-fans-up',
+  'ox-spit',
+  'ox-grip',
+  'ox-wake',
 ] as const
 
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
@@ -237,6 +254,21 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'ox-clunk': 'ox-clunk',
   'ox-hit': 'ox-hit',
   'ox-clang': 'ox-clang',
+  'ox-blade-warn': 'ox-blade-warn',
+  'ox-blade-out': 'ox-blade-out',
+  'ox-blade-in': 'ox-blade-in',
+  'ox-belts': 'ox-belts',
+  'ox-snap': 'ox-snap',
+  'ox-rundown': 'ox-rundown',
+  'ox-lamps-out': 'ox-lamps-out',
+  'ox-morning': 'ox-morning',
+  'ox-yawn': 'ox-yawn',
+  'ox-snore': 'ox-snore',
+  'ox-fans-down': 'ox-fans-down',
+  'ox-fans-up': 'ox-fans-up',
+  'ox-spit': 'ox-spit',
+  'ox-grip': 'ox-grip',
+  'ox-wake': 'ox-wake',
   warp: 'warp',
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
@@ -988,6 +1020,92 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0, dur: 0.17, freq: 150, freqEnd: 92, gain: 0.34, attack: 0.001, decay: 0.17, sustain: 0 },
     { wave: 'triangle', at: 0, dur: 0.13, freq: 318, freqEnd: 296, gain: 0.26, attack: 0.001, decay: 0.13, sustain: 0 },
     { wave: 'noise', at: 0, dur: 0.04, freq: 0, gain: 0.24, attack: 0.001, decay: 0.04, sustain: 0, lowpass: 800, seed: 433 },
+  ],
+  // The blades are coming: a whir winding up under ticks that hurry. Over before they are out.
+  'ox-blade-warn': [
+    { wave: 'noise', at: 0, dur: 0.68, freq: 1500, freqEnd: 7000, gain: 0.2, attack: 0.3, sustain: 1, release: 0.05, highpass: 900, lowpass: 5000, tremoloRate: 19, tremoloDepth: 0.6, seed: 439 },
+    ...[0, 0.2, 0.36, 0.48, 0.57, 0.64].map((at, i): Voice => ({ wave: 'triangle', at, dur: 0.04, freq: 620 + 70 * i, freqEnd: 500 + 70 * i, gain: 0.3, attack: 0.001, decay: 0.04, sustain: 0 })),
+  ],
+  // Out: a bright scrape of steel.
+  'ox-blade-out': [
+    { wave: 'saw', at: 0, dur: 0.2, freq: 1250, freqEnd: 2100, gain: 0.2, attack: 0.002, decay: 0.2, sustain: 0.1, release: 0.05, lowpass: 5200, detune: 40 },
+    { wave: 'noise', at: 0, dur: 0.16, freq: 0, gain: 0.4, attack: 0.002, decay: 0.16, sustain: 0, highpass: 3000, lowpass: 10000, seed: 443 },
+  ],
+  // In again: the same scrape going down, softer, and home.
+  'ox-blade-in': [
+    { wave: 'saw', at: 0, dur: 0.18, freq: 1500, freqEnd: 520, gain: 0.13, attack: 0.01, decay: 0.18, sustain: 0.2, release: 0.04, lowpass: 3000, detune: 40 },
+    { wave: 'triangle', at: 0.17, dur: 0.07, freq: 240, freqEnd: 150, gain: 0.24, attack: 0.002, decay: 0.07, sustain: 0 },
+  ],
+  // The belts take the strain the other way: the gear drops in, and the motor hauls itself up to speed.
+  'ox-belts': [
+    { wave: 'square', at: 0, dur: 0.05, freq: 380, freqEnd: 210, gain: 0.26, duty: 0.35, attack: 0.001, decay: 0.05, sustain: 0, lowpass: 2200 },
+    { wave: 'saw', at: 0.05, dur: 0.56, freq: 88, freqEnd: 236, gain: 0.3, attack: 0.05, decay: 0.4, sustain: 0.6, release: 0.12, lowpass: 900, detune: 16, tremoloRate: 15, tremoloDepth: 0.6 },
+  ],
+  // The ending. The lever breaks: a crack, a spring let go, and its upper half comes down on the floor.
+  'ox-snap': [
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.5, attack: 0.001, decay: 0.06, sustain: 0, highpass: 600, lowpass: 7000, seed: 449 },
+    { wave: 'triangle', at: 0, dur: 0.3, freq: 980, freqEnd: 260, gain: 0.3, attack: 0.001, decay: 0.3, sustain: 0, vibratoRate: 23, vibratoDepth: 1.6 },
+    { wave: 'triangle', at: 0.6, dur: 0.1, freq: 230, freqEnd: 105, gain: 0.4, attack: 0.001, decay: 0.1, sustain: 0 },
+    { wave: 'square', at: 0.6, dur: 0.05, freq: 760, freqEnd: 600, gain: 0.13, duty: 0.3, attack: 0.001, decay: 0.05, sustain: 0, lowpass: 3000 },
+    { wave: 'triangle', at: 0.74, dur: 0.05, freq: 300, freqEnd: 220, gain: 0.16, attack: 0.001, decay: 0.05, sustain: 0 },
+  ],
+  // The fans run down for good, and nothing comes after it.
+  'ox-rundown': [
+    { wave: 'saw', at: 0, dur: 0.95, freq: 196, freqEnd: 41, gain: 0.2, attack: 0.03, decay: 0.92, sustain: 0.1, release: 0.1, lowpass: 700, tremoloRate: 9, tremoloDepth: 0.4 },
+    { wave: 'noise', at: 0, dur: 0.95, freq: 5000, freqEnd: 500, gain: 0.26, attack: 0.03, decay: 0.92, sustain: 0.05, release: 0.1, lowpass: 1300, seed: 457 },
+  ],
+  // Six lamps go out, one by one, each a small tink a step lower than the last.
+  'ox-lamps-out': [84, 82, 79, 77, 74, 72].map((midi, i): Voice => ({ wave: 'sine', at: i * 0.12, dur: 0.11, freq: hz(midi), freqEnd: hz(midi - 1), gain: 0.2 - 0.015 * i, attack: 0.002, decay: 0.11, sustain: 0 })),
+  // The morning he has never seen: the night's C turned to major, four warm notes, and two birds far off.
+  'ox-morning': [
+    ...([[0, 55, 0.4], [0.36, 60, 0.4], [0.72, 64, 0.5], [1.12, 67, 0.75]] as const).flatMap(([at, midi, dur]): readonly Voice[] => [
+      { wave: 'saw', at, dur, freq: hz(midi), gain: 0.15, attack: 0.07, decay: 0.2, sustain: 0.7, release: 0.35, lowpass: 420, lowpassEnv: 700, detune: 9 },
+      { wave: 'sine', at, dur, freq: hz(midi + 12), gain: 0.11, attack: 0.05, decay: 0.3, sustain: 0.6, release: 0.35 },
+    ]),
+    ...[48, 55, 64].map((midi): Voice => ({ wave: 'triangle', at: 1.12, dur: 0.75, freq: hz(midi), gain: 0.09, attack: 0.1, sustain: 1, release: 0.4 })),
+    ...[1.22, 1.33, 1.62, 1.71, 1.8].map((at, i): Voice => ({ wave: 'sine', at, dur: 0.06, freq: i < 2 ? 2900 : 3500, freqEnd: i < 2 ? 3500 : 3000, gain: 0.028, attack: 0.015, decay: 0.04, sustain: 0.3, release: 0.03 })),
+  ],
+  // A yawn as big as he is: up with the breath drawn in, over the top, and a long way down.
+  'ox-yawn': [
+    { wave: 'saw', at: 0, dur: 0.4, freq: 118, freqEnd: 218, gain: 0.26, attack: 0.2, sustain: 1, release: 0.05, lowpass: 380, lowpassEnv: 600, detune: 10 },
+    { wave: 'saw', at: 0.4, dur: 0.62, freq: 222, freqEnd: 82, gain: 0.36, attack: 0.04, decay: 0.58, sustain: 0.25, release: 0.16, lowpass: 380, lowpassEnv: 900, detune: 10, vibratoRate: 5, vibratoDepth: 0.35 },
+    { wave: 'noise', at: 0, dur: 0.95, freq: 0, gain: 0.09, attack: 0.35, decay: 0.6, sustain: 0.1, release: 0.15, highpass: 400, lowpass: 1600, seed: 461 },
+  ],
+  // And a snore: a rattle in, a soft puff out.
+  'ox-snore': [
+    { wave: 'saw', at: 0, dur: 0.44, freq: 92, freqEnd: 124, gain: 0.32, attack: 0.18, sustain: 1, release: 0.05, lowpass: 640, tremoloRate: 24, tremoloDepth: 0.85 },
+    { wave: 'noise', at: 0, dur: 0.44, freq: 0, gain: 0.14, attack: 0.2, sustain: 1, release: 0.05, highpass: 300, lowpass: 1400, tremoloRate: 24, tremoloDepth: 0.8, seed: 463 },
+    { wave: 'noise', at: 0.6, dur: 0.42, freq: 0, gain: 0.16, attack: 0.05, decay: 0.36, sustain: 0.1, release: 0.08, highpass: 350, lowpass: 1000, seed: 467 },
+    { wave: 'sine', at: 0.6, dur: 0.4, freq: 330, freqEnd: 235, gain: 0.07, attack: 0.05, decay: 0.34, sustain: 0.1, release: 0.08 },
+  ],
+  // The fans' turn, soft because it comes with every swing: the wind dies down ...
+  'ox-fans-down': [
+    { wave: 'noise', at: 0, dur: 0.42, freq: 6000, freqEnd: 900, gain: 0.26, attack: 0.05, decay: 0.36, sustain: 0.08, release: 0.06, highpass: 200, lowpass: 1300, seed: 479 },
+  ],
+  // ... and swells up again from the other side.
+  'ox-fans-up': [
+    { wave: 'noise', at: 0, dur: 0.46, freq: 900, freqEnd: 7000, gain: 0.24, attack: 0.4, sustain: 1, release: 0.26, highpass: 250, lowpass: 1600, seed: 487 },
+  ],
+  // Before round 3 he spits into his hands, twice, and rubs them.
+  'ox-spit': [
+    ...[0, 0.13].flatMap((at, i): readonly Voice[] => [
+      { wave: 'noise', at, dur: 0.05, freq: 0, gain: 0.44, attack: 0.002, decay: 0.05, sustain: 0, highpass: 1300, lowpass: 6000, seed: 491 + i },
+      { wave: 'triangle', at, dur: 0.05, freq: 330, freqEnd: 170, gain: 0.26, attack: 0.002, decay: 0.05, sustain: 0 },
+    ]),
+    { wave: 'noise', at: 0.24, dur: 0.16, freq: 0, gain: 0.16, attack: 0.02, sustain: 1, release: 0.03, highpass: 700, lowpass: 2600, tremoloRate: 13, tremoloDepth: 0.95, seed: 499 },
+  ],
+  // He takes hold: two big hands on iron, and a determined huff.
+  'ox-grip': [
+    { wave: 'triangle', at: 0, dur: 0.09, freq: 260, freqEnd: 140, gain: 0.42, attack: 0.001, decay: 0.09, sustain: 0 },
+    { wave: 'triangle', at: 0.09, dur: 0.09, freq: 230, freqEnd: 120, gain: 0.42, attack: 0.001, decay: 0.09, sustain: 0 },
+    { wave: 'saw', at: 0.2, dur: 0.14, freq: 142, freqEnd: 96, gain: 0.26, attack: 0.015, decay: 0.12, sustain: 0.3, release: 0.05, lowpass: 700 },
+    { wave: 'noise', at: 0.2, dur: 0.2, freq: 0, gain: 0.26, attack: 0.015, decay: 0.2, sustain: 0, highpass: 400, lowpass: 2200, seed: 503 },
+  ],
+  // For the entrance: he snorts himself awake, "hrr-HMF?".
+  'ox-wake': [
+    { wave: 'saw', at: 0, dur: 0.24, freq: 84, freqEnd: 132, gain: 0.36, attack: 0.08, sustain: 1, release: 0.03, lowpass: 700, tremoloRate: 31, tremoloDepth: 0.85 },
+    { wave: 'noise', at: 0, dur: 0.24, freq: 0, gain: 0.2, attack: 0.08, sustain: 1, release: 0.03, highpass: 400, lowpass: 2000, tremoloRate: 31, tremoloDepth: 0.8, seed: 509 },
+    { wave: 'saw', at: 0.32, dur: 0.2, freq: 138, freqEnd: 196, gain: 0.36, attack: 0.02, decay: 0.15, sustain: 0.5, release: 0.07, lowpass: 460, lowpassEnv: 700, detune: 12 },
   ],
 
   // --- Brasswater Harbour's enemies
