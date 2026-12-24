@@ -3,10 +3,11 @@
 // frames is only how far he has got, counted in the run's own frames, so a pause holds him.
 
 import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_CAGE_HALF, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_EXIT_F, KEEPER_ENDING_FALL_EVERY_F, KEEPER_ENDING_FALL_F, KEEPER_ENDING_MOLE_F, KEEPER_ENDING_PIECES, KEEPER_FLOOR_Y, KEEPER_HAMMER_DOWN_F, KEEPER_HAMMER_DOWN_Y, KEEPER_HAMMER_W, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
+import { KEEPER_HIT_CUE_F, KEEPER_LAMP_H, KEEPER_LAMP_W, KEEPER_LAMP_Y, keeperLampOutX } from '../boss/keeper-field.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_POSE_KEYS, KEEPER_RIG_H, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
 import { KEEPER_CHAIN_X, keeperPose, smooth } from './art/keeper-poses.ts'
-import { KEEPER_KEYS, KEEPER_MOLE } from './art/keeper.ts'
+import { KEEPER_KEYS, KEEPER_LAMP_LIT, KEEPER_MOLE } from './art/keeper.ts'
 import { flipMask } from './art/mask.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { paint } from './atlas.ts'
@@ -49,9 +50,13 @@ const ROOF_Y = KEEPER_WALL_TOP_Y
 const FALL_F = 26
 const OPEN_F = 20
 const DUST_F = 22
+/** Frames the dome is trodden flat by a landing. It ends before FLIP_F, while the dome is still where it was hit. */
+export const KEEPER_PRESS_F = 10
+/** Frames the light of a hit takes from the dome to the lamp it puts out. */
+export const KEEPER_SPARK_F = 10
 /**
- * Frames a landed hit flashes on the dome: one ring and eight rays, once, then the HIT tag is all that stays. It
- * ends before FLIP_F, while the dome is still drawn where it was hit.
+ * Frames a landed hit flashes on the dome: one ring and eight rays, once. It ends no later than FLIP_F, while the
+ * dome is still drawn where it was hit.
  */
 export const KEEPER_HIT_BURST_F = 12
 /** A chain's link, and how fast it runs through his paws: once hand over hand, as he hauls. */
@@ -78,6 +83,9 @@ export class KeeperPainter {
   private band: HTMLCanvasElement | null = null
   private beam: HTMLCanvasElement | null = null
   private small: HTMLCanvasElement | null = null
+  private lamp: HTMLCanvasElement | null = null
+  /** The middle of the dome that was hit last: he turns away, the light still comes from there. */
+  private hitX = 0
 
   private readonly palette: Palette
 
@@ -107,6 +115,9 @@ export class KeeperPainter {
       case 'keeper-lamp-lit':
       case 'keeper-lamp-dark':
         this.hanger(ctx, s, s.name === 'keeper-lamp-lit')
+        return false
+      case 'keeper-hit-tag':
+        this.lampOut(ctx, look, still)
         return false
       case 'keeper-ring':
         this.floorLight(ctx, s, s.alpha ?? 1)
@@ -227,8 +238,14 @@ export class KeeperPainter {
     const target = look.dome === 'lit'
     // On his way to the hammer he is under the floor when the blow falls.
     const dive = look.dive >= 0 && !still ? look.dive / KEEPER_HAMMER_DOWN_F : 0
+    // A hit that ends a round sends him elsewhere at once: the dome that was hit goes down with him where he was.
+    const elsewhere = look.hurt >= 0 && gone <= look.hurt
+    if (look.hurt >= 0 && look.hurt < KEEPER_PRESS_F) {
+      const [from, dir] = elsewhere ? [this.left.x, this.left.dir] : [x, this.dir]
+      this.hitX = dir > 0 ? from + KEEPER_DOME_BACK_PX : from + KEEPER_BODY_W - KEEPER_DOME_BACK_PX
+    }
     if (gone < KEEPER_SINK_F && !target) {
-      this.put(ctx, this.left.x, this.left.dir, 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0, -1)
+      this.put(ctx, this.left.x, this.left.dir, elsewhere ? domeShown(look, still) : 'dark', DEEP * (gone / KEEPER_SINK_F) ** 1.6, 0, -1)
       this.earth(ctx, this.left.x + KEEPER_BODY_W / 2, gone)
     }
     const up = target ? 0 : gone < KEEPER_RISE_F ? DEEP * (1 - gone / KEEPER_RISE_F) ** 1.8 : DEEP * dive
@@ -242,10 +259,10 @@ export class KeeperPainter {
       this.chain(ctx, at, ROOF_Y, KEEPER_FLOOR_Y - 8, -look.hammerY)
     }
     if (look.phase === 'stuck') this.haft(ctx, look)
-    if (look.ending >= 0) this.end(ctx, x, look.ending)
-    else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps)
+    if (look.ending >= 0) this.end(ctx, x, look.ending, look.hurt >= 0 && look.hurt < KEEPER_PRESS_F && !still)
+    else this.put(ctx, x, this.dir, elsewhere ? look.dome : domeShown(look, still), up, 0, look.lamps)
     // A hit that has just landed flashes once on the dome: a ring opening out and eight short rays.
-    if (look.hurt >= 0 && look.hurt < KEEPER_HIT_BURST_F) this.strikeBurst(ctx, look.hurt)
+    if (look.hurt >= 0 && look.hurt < KEEPER_HIT_BURST_F && !still) this.strikeBurst(ctx, look.hurt)
     // His hurried retreat to the start of his sweep: dust kicks up behind his heels.
     if (look.phase === 'back' && !still) this.scurry(ctx, look, x)
     if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
@@ -256,7 +273,7 @@ export class KeeperPainter {
   }
 
   /** The end of him: piece by piece the armour goes, and somebody small climbs down out of what it hung on. */
-  private end(ctx: Ctx, x: number, f: number): void {
+  private end(ctx: Ctx, x: number, f: number, pressed: boolean): void {
     const shed = f < KEEPER_ENDING_FALL_F ? 0 : Math.min(KEEPER_ENDING_PIECES, 1 + Math.floor((f - KEEPER_ENDING_FALL_F) / KEEPER_ENDING_FALL_EVERY_F))
     const gone = smooth(f, KEEPER_ENDING_MOLE_F - 24, KEEPER_ENDING_MOLE_F)
     // The light goes up out of the broken dome, and thins as the cave takes it.
@@ -275,7 +292,7 @@ export class KeeperPainter {
       ctx.drawImage(this.beam, mid - BEAM_PX, ROOF_Y, 2 * BEAM_PX, KEEPER_DOME_Y + 6 - ROOF_Y)
       ctx.globalAlpha = 1
     }
-    this.put(ctx, x, this.dir, shed >= 5 ? 'gone' : 'cracked', 70 * gone, shed, -1)
+    this.put(ctx, x, this.dir, shed >= 5 ? 'gone' : pressed ? 'pressed' : 'cracked', 70 * gone, shed, -1)
     if (shed < 4) return
     // Out of the great head's place he looks down, then jumps.
     const seat = KEEPER_BODY_TOP_Y + 18
@@ -482,9 +499,8 @@ export class KeeperPainter {
 
   /** A landed hit, on the dome: one ring of light opening out and eight short rays, gone in a breath. */
   private strikeBurst(ctx: Ctx, f: number): void {
-    // Where the dome was drawn this frame: the ring is on the dome that was hit.
-    const mid = this.shown.x + KEEPER_DOME_HALF_W
-    const cy = this.shown.y + 6
+    const mid = this.hitX
+    const cy = KEEPER_DOME_Y + 6
     const t = f / KEEPER_HIT_BURST_F
     ctx.globalAlpha = 1 - t * t
     // The ring: a flat ellipse round the dome.
@@ -503,6 +519,44 @@ export class KeeperPainter {
         const wide = i % 2 === 0 ? 2 : 1
         this.fill(ctx, i % 2 === 0 ? this.palette.white : PRISM_PAINT.amberLit, mid + Math.cos(a) * r * 1.25 - wide / 2, cy + Math.sin(a) * r * 0.8 - wide / 2, wide, wide)
       }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /**
+   * What the hit costs him: the light trodden out of the dome runs up to its lamp, and the lamp breaks. Until then it
+   * is still drawn lit. With motion reduced there is only the ring round the empty socket.
+   */
+  private lampOut(ctx: Ctx, look: KeeperLook, still: boolean): void {
+    if (look.hurt < 0 || look.hurt >= KEEPER_HIT_CUE_F) return
+    const left = keeperLampOutX(look.hits)
+    const x = left + KEEPER_LAMP_W / 2
+    const y = KEEPER_LAMP_Y + KEEPER_LAMP_H / 2
+    const p = this.palette
+    if (look.hurt < KEEPER_SPARK_F && !still) {
+      ctx.drawImage((this.lamp ??= paint(KEEPER_LAMP_LIT, KEEPER_KEYS, p)), left, KEEPER_LAMP_Y)
+      const from = KEEPER_DOME_Y + 4
+      for (let i = 7; i >= 0; i--) {
+        const t = (look.hurt + 1) / KEEPER_SPARK_F - i * 0.05
+        if (t <= 0) continue
+        const size = i === 0 ? 6 : Math.max(2, 5 - (i >> 1))
+        this.fill(ctx, i < 2 ? p.white : i < 5 ? p.brassLight : p.amber, this.hitX + (x - this.hitX) * t - size / 2, from + (y - from) * t - size / 2, size, size)
+      }
+      return
+    }
+    const f = still ? 0 : look.hurt - KEEPER_SPARK_F
+    const fades = Math.min(1, (KEEPER_HIT_CUE_F - look.hurt) / 10)
+    ctx.globalAlpha = fades
+    // One ring opens round the socket and stays.
+    const r = still ? 10 : 6 + Math.min(4, f)
+    for (let i = 0; i < 28; i++) {
+      const a = (Math.PI * 2 * i) / 28
+      this.fill(ctx, p.white, x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 2, 2)
+    }
+    // Its glass falls out of it.
+    for (let i = 0; i < 9 && !still; i++) {
+      const size = 2 + (i % 3)
+      this.fill(ctx, i % 3 === 0 ? p.white : i % 3 === 1 ? p.brassLight : p.amber, x + (i - 4) * (1 + 0.32 * f) - size / 2, y - (1 + (i % 4) * 0.5) * f + 0.13 * f * f, size, size)
     }
     ctx.globalAlpha = 1
   }
@@ -544,6 +598,12 @@ export class KeeperPainter {
     ctx.fillRect(0, 0, 2 * GLOW_R, 2 * GLOW_R)
     return canvas
   }
+}
+
+/** The dome as it is to be drawn: a landing treads it flat, then it hangs empty until the lid is shut over it. */
+function domeShown(look: KeeperLook, still: boolean): KeeperDomeLook {
+  if (look.dome === 'lit' || look.hurt < 0 || look.hurt >= KEEPER_HIT_CUE_F) return look.dome
+  return look.hurt < KEEPER_PRESS_F && !still ? 'pressed' : 'sunken'
 }
 
 function canvasOf(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {

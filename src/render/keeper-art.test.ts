@@ -108,6 +108,21 @@ describe('the Prism Keeper himself', () => {
     // A shut dome is as dull as a dark one.
     expect(gold('shut')).toBeLessThan(5)
     expect(gold('cracked')).toBeLessThan(5)
+    expect(gold('sunken')).toBeLessThan(5)
+  })
+
+  it('gives way under a landing: the middle of the dome sinks by half its height, and stays down when the light is out', () => {
+    // The first row in which the skin shows, in the middle and at the roll beside it.
+    const skin = (dome: KeeperDomeLook, x: number): number => {
+      const px = picture(poseAt({}), dome)
+      for (let y = DOME_Y; y < DOME_Y + 16; y++) if (['white', 'cream', 'brassLight', 'brassDark', 'earthLight'].includes(at(px, x, y) ?? '')) return y - DOME_Y
+      return 16
+    }
+    const mid = KEEPER_DOME_BACK_PX
+    expect(skin('lit', mid)).toBeLessThanOrEqual(2)
+    expect(skin('pressed', mid)).toBeGreaterThanOrEqual(8)
+    expect(skin('pressed', DOME_X + 1)).toBeLessThan(skin('pressed', mid))
+    expect(skin('sunken', mid)).toBeGreaterThanOrEqual(8)
   })
 
   it('has a pose for every moment, each clearly another one', () => {

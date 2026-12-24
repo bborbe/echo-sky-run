@@ -146,6 +146,7 @@ import {
   KEEPER_DOME_DARK,
   KEEPER_DOME_LIT,
   KEEPER_ARROW,
+  KEEPER_DOME_MARK,
   KEEPER_DOME_TARGET,
   KEEPER_HIT_TAG,
   KEEPER_HAMMER,
@@ -505,9 +506,10 @@ const DRAWN: readonly Animation[] = [
   // picture made of a pose (`keeper-rig.ts`), and his dome goes into it.
   { name: 'keeper-dome-lit', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_LIT], moves: false },
   { name: 'keeper-dome-dark', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_DARK], moves: false },
-  // The open target: the arrow over the dome and the ring on it. Neither is outlined by the catalogue: their own
+  // The open target: the sign over the dome, the mark on it and the ring round it. None is outlined by the catalogue: their own
   // dark edge is part of the mask, so they read over the amber glow.
   { name: 'keeper-dome-arrow', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_ARROW], moves: false },
+  { name: 'keeper-dome-mark', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_DOME_MARK], moves: false },
   { name: 'keeper-dome-target', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_DOME_TARGET], moves: false },
   { name: 'keeper-wall', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_WALL], moves: false },
   { name: 'keeper-lamp-plate', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_PLATE], moves: false },

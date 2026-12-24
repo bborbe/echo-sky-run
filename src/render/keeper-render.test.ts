@@ -32,15 +32,19 @@ import {
 } from '../boss/keeper.ts'
 import {
   keeperBodyFrame,
-  keeperHitDomeX,
+  keeperArrowLift,
+  keeperLampOutX,
   keeperRoundLampsLeft,
   keeperTargetPulse,
-  KEEPER_ARROW_DIP,
+  KEEPER_ARROW_BOB,
+  KEEPER_ARROW_GAP,
   KEEPER_ARROW_H,
   KEEPER_ARROW_W,
   KEEPER_CAGE_HINT_H,
   KEEPER_CAGE_HINT_W,
   KEEPER_CAGE_WALL_H,
+  KEEPER_DOME_MARK_H,
+  KEEPER_DOME_MARK_W,
   KEEPER_DOME_TARGET_H,
   KEEPER_DOME_TARGET_W,
   KEEPER_HIT_CUE_F,
@@ -136,16 +140,18 @@ describe('the Prism Keeper and his boxes', () => {
     const dome = sprite(field, 'keeper-dome-lit')
     expect(dome).toMatchObject({ x: keeperDomeCenterX(field.state) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y, w: 36, h: 16 })
     expect(sprite(field, 'keeper-dome-dark')).toBeUndefined()
-    // The red arrow over the lit dome: its tip dips into the dome's flat top, centred on the dome.
+    // The sign over the open dome: two chevrons, centred on it, never touching it.
     expect(sprite(field, 'keeper-dome-arrow')).toMatchObject({
       x: keeperDomeCenterX(field.state) - KEEPER_ARROW_W / 2,
-      y: KEEPER_DOME_Y + KEEPER_ARROW_DIP - KEEPER_ARROW_H,
+      y: KEEPER_DOME_Y - KEEPER_ARROW_GAP - KEEPER_ARROW_H - keeperArrowLift(field.state.frames, false),
       w: KEEPER_ARROW_W,
       h: KEEPER_ARROW_H,
     })
     // Drawn in the last pass, over Pip and the scenery, so nothing hides it.
     expect(sprite(field, 'keeper-dome-arrow')?.front).toBe(true)
-    // The target ring on the dome itself, breathing slowly.
+    // And the mark on the dome itself, over the rope as well.
+    expect(sprite(field, 'keeper-dome-mark')).toMatchObject({ x: keeperDomeCenterX(field.state) - KEEPER_DOME_MARK_W / 2, w: KEEPER_DOME_MARK_W, h: KEEPER_DOME_MARK_H, front: true })
+    // The target ring round the dome, breathing slowly.
     expect(sprite(field, 'keeper-dome-target')).toMatchObject({
       x: keeperDomeCenterX(field.state) - KEEPER_DOME_HALF_W - 2,
       y: KEEPER_DOME_Y - 2,
@@ -197,6 +203,14 @@ describe('the Prism Keeper and his boxes', () => {
     // Still (reduced motion): one steady bright value.
     for (let f = 0; f < 120; f += 7) expect(keeperTargetPulse(f, true)).toBe(keeperTargetPulse(0, true))
     expect(keeperTargetPulse(0, true)).toBeGreaterThan(0.5)
+  })
+
+  it('the sign over the open dome dips once a second, a px at a time, and hangs still when motion is reduced', () => {
+    const lifts = Array.from({ length: KEEPER_TARGET_PULSE_F }, (_, f) => keeperArrowLift(f, false))
+    expect(Math.min(...lifts)).toBe(0)
+    expect(Math.max(...lifts)).toBe(KEEPER_ARROW_BOB)
+    lifts.forEach((v, f) => expect(Math.abs(keeperArrowLift(f + 1, false) - v)).toBeLessThanOrEqual(1))
+    for (let f = 0; f < 120; f += 7) expect(keeperArrowLift(f, true)).toBe(0)
   })
 
   it('the armed dial pulses slowly, about once a second, and stays steady when still', () => {
@@ -400,7 +414,7 @@ describe('the Prism Keeper and his boxes', () => {
     expect([...seen].sort()).toEqual([1, 2, 3])
   })
 
-  it('a hit lands with the word HIT over the dome for a moment, fading out, and is gone after', () => {
+  it('a hit lands with the word HIT under the lamp it put out for a moment, fading out, and is gone after', () => {
     const { sim, field } = makeSim('small', 176)
     const player = new KeeperPlayer(36, true)
     let held = 0
@@ -420,7 +434,11 @@ describe('the Prism Keeper and his boxes', () => {
         expect(tag, `frame ${sim.frames}`).toBeDefined()
         sawTag += 1
         expect(tag).toMatchObject({ w: KEEPER_HIT_TAG_W, h: KEEPER_HIT_TAG_H, front: true })
-        expect(tag?.x).toBe(keeperHitDomeX(field.state) - KEEPER_HIT_TAG_W / 2)
+        // Under the lamp this hit put out: that lamp is dark, and the word touches neither the plate nor him.
+        const x = keeperLampOutX(field.state.hitsLanded)
+        expect(sprites.some((s) => s.name === 'keeper-lamp-dark' && s.x === x)).toBe(true)
+        expect(tag === undefined ? -1 : tag.x + tag.w / 2).toBe(x + KEEPER_LAMP_W / 2)
+        expect(tag?.y).toBeGreaterThanOrEqual(KEEPER_LAMP_PLATE_Y + KEEPER_LAMP_PLATE_H)
         maxAlpha = Math.max(maxAlpha, tag?.alpha ?? 0)
         minAlpha = Math.min(minAlpha, tag?.alpha ?? 1)
       } else if (hitFrame >= 0) {
@@ -431,17 +449,25 @@ describe('the Prism Keeper and his boxes', () => {
     expect(sawTag).toBeGreaterThan(0)
     expect(maxAlpha).toBe(1)
     expect(minAlpha).toBeLessThan(0.3)
-    // In round 1 he turns on the spot at once: the tag stays over the dome that was hit, not the side he turned to.
-    const { sim: r1, field: f1 } = makeSim('small', 176)
-    const p1 = new KeeperPlayer(36, true)
-    let h1 = 0
-    for (let i = 0; i < 900 && f1.state.hitsLanded === 0; i++) {
-      const k = p1.next(viewOf(r1, f1))
-      h1 = k.echoHeld ? h1 + 1 : 0
-      stepSim(r1, { ...k, echoHeldF: h1 })
+    // Each hit has a lamp of its own, and it is the one that has just gone dark.
+    expect(new Set([1, 2, 3, 4, 5, 6].map(keeperLampOutX)).size).toBe(6)
+  })
+
+  it('the last hit plays out in the end scene too: the word goes, and the count of the hit runs on', () => {
+    const { sim, field } = makeSim('small', 176)
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
+      const k = player.next(viewOf(sim, field))
+      held = k.echoHeld ? held + 1 : 0
+      stepSim(sim, { ...k, echoHeldF: held })
     }
-    expect(f1.state.phase).toBe('turn')
-    expect(keeperHitDomeX(f1.state)).not.toBe(keeperDomeCenterX(f1.state))
+    field.beginEnding?.()
+    const first = field.status().keeperLook?.hurt ?? -1
+    expect(sprite(field, 'keeper-hit-tag')).toBeDefined()
+    for (let i = 0; i < KEEPER_HIT_CUE_F; i++) field.stepEnding?.()
+    expect(field.status().keeperLook?.hurt).toBe(first + KEEPER_HIT_CUE_F)
+    expect(sprite(field, 'keeper-hit-tag')).toBeUndefined()
   })
 
   it('round 2 shows the picture beside the ring from its first frame with no ghost out, and never blinks it out before the first cage closes', () => {

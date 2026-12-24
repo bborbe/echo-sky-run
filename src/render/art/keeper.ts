@@ -71,61 +71,128 @@ function disc(g: string[][], cx: number, cy: number, r: number, ch: string): voi
   }
 }
 
+/** Half the dome's width in row `y` of its 36 x 16 box: flat on top, where he is landed on, round at the shoulders. */
+function domeHalf(y: number): number {
+  const t = Math.max(0, (9 - y) / 9)
+  return 18 * (1 - t ** 2.6) ** 0.5 + (y === 0 ? 7 : 0)
+}
+
 /**
- * The dome on his back, 36 x 16: all the light of the Hollow under glass, or cold and dark after a hit. The glass is
- * as wide as a landing on it counts; the crystal inside is what glows.
+ * The open dome, 36 x 16 and as wide as a landing on it counts: one fat, glossy cushion of light with nothing hard in
+ * it, brightest on top. The red mark on it (`KEEPER_DOME_MARK`) is a sprite of its own.
  */
-function dome(lit: boolean): Mask {
+export const KEEPER_DOME_LIT: Mask = (() => {
   const g = blank(36, 16)
-  const [edge, glass, warm, heart, shine] = lit ? ['a', 'y', 'c', 'w', 'w'] : ['d', 's', 'd', 'k', 'l']
   for (let y = 0; y < 16; y++) {
-    // Flat on top, where he is landed on, and round at the shoulders.
-    const t = Math.max(0, (9 - y) / 9)
-    const half = 18 * (1 - t ** 2.6) ** 0.5 + (y === 0 ? 7 : 0)
+    const half = domeHalf(y)
     for (let x = 0; x < 36; x++) {
       const dx = x + 0.5 - 18
       if (Math.abs(dx) > half) continue
-      const r = Math.hypot(dx / 15, (y - 9) / 8.5)
-      g[y][x] = r < 0.42 ? warm : r < 0.8 ? glass : edge
-      if (y >= 13) g[y][x] = y === 13 ? (lit ? 'y' : 'l') : lit ? 'b' : 's'
+      // Lit from the upper left, so that it is seen to be round.
+      const r = Math.hypot((dx + 3) / 19, (y - 4) / 10)
+      g[y][x] = r < 0.5 ? 'c' : r < 0.86 ? 'y' : y >= 13 ? 'b' : 'a'
     }
   }
-  // The crystal under the glass: three points, the middle one the tallest.
-  for (const [x, top, w] of [[11, 7, 2], [18, 3, 3], [25, 6, 2]] as const) {
-    for (let y = top; y < 13; y++) {
-      const half = Math.min(w, (y - top) * 0.9)
-      for (let i = Math.ceil(x - half); i <= x + half; i++) g[y][i] = i <= x ? heart : lit ? 'a' : 'o'
-    }
-  }
-  // The shine on the glass.
-  rect(g, 6, 4, 9, 5, shine)
-  rect(g, 4, 6, 6, 7, shine)
+  // The gloss on its shoulder.
+  rect(g, 6, 3, 9, 4, 'w')
+  rect(g, 4, 5, 6, 7, 'w')
   return outlined(mask(g))
-}
+})()
 
-export const KEEPER_DOME_LIT: Mask = dome(true)
-export const KEEPER_DOME_DARK: Mask = dome(false)
-
-/**
- * The red arrow over the lit dome: 15 x 13, a three-pixel shaft and a broad head whose tip points straight down
- * at the dome's flat top. The Baron's small chevron read as a heart over the Keeper's head, so the Keeper has an
- * arrow of his own.
- */
-export const KEEPER_ARROW: Mask = (() => {
-  const g = blank(15, 13)
-  rect(g, 4, 0, 8, 4, 'R')
-  rect(g, 4, 0, 4, 4, 'r')
-  rect(g, 8, 0, 8, 4, 'q')
-  for (let i = 0; i < 8; i++) {
-    const half = 7 - i
-    for (let x = 7 - half; x <= 7 + half; x++) g[5 + i][x] = x < 6 ? 'r' : x <= 8 ? 'R' : 'q'
+/** The dome shut, 36 x 16: an iron lid in two halves, bolted across. Nothing on it is soft, and nothing shines gold. */
+export const KEEPER_DOME_DARK: Mask = (() => {
+  const g = blank(36, 16)
+  for (let y = 0; y < 16; y++) {
+    const half = domeHalf(y)
+    for (let x = 0; x < 36; x++) {
+      const dx = x + 0.5 - 18
+      if (Math.abs(dx) > half) continue
+      // Flat facets with hard edges between them.
+      const facet = dx < -10 ? 'l' : dx < 9 ? 's' : 'd'
+      g[y][x] = y <= 2 ? 'l' : x === 8 || x === 27 ? 'o' : facet
+    }
   }
+  // The seam, and the bar that locks it.
+  rect(g, 17, 1, 18, 15, 'o')
+  rect(g, 3, 7, 32, 11, 'o')
+  rect(g, 4, 8, 31, 8, 'l')
+  rect(g, 4, 9, 31, 10, 'd')
+  for (const x of [6, 12, 22, 28]) rect(g, x, 9, x + 1, 9, 'p')
+  rect(g, 15, 6, 20, 12, 'o')
+  rect(g, 16, 7, 19, 11, 's')
+  rect(g, 16, 7, 19, 7, 'p')
+  rect(g, 17, 9, 18, 10, 'o')
   return outlined(mask(g))
 })()
 
 /**
+ * The dome under a landing, 44 x 16 (four px wider than the dome on each side): trodden flat in the middle and
+ * squeezed out over its collar. It is up for a few frames only.
+ */
+export const KEEPER_DOME_PRESSED: Mask = (() => {
+  const g = blank(44, 16)
+  for (let x = 0; x < 44; x++) {
+    const dx = Math.abs(x + 0.5 - 22)
+    // Deep under his feet, two fat rolls beside them.
+    const top = dx < 9 ? 11 : dx < 16 ? 11 - 5 * Math.sin(((dx - 9) / 7) * Math.PI * 0.5) : 6 + ((dx - 16) / 6) ** 2 * 6
+    // The hollow he makes is dark: nothing of the shell behind it shows.
+    for (let y = 6; y < Math.round(top) && dx < 16; y++) g[y][x] = 'k'
+    for (let y = Math.round(top); y < 16; y++) {
+      if (y > 13 && dx > 20) continue
+      const deep = y - top
+      g[y][x] = deep < 2.4 ? 'w' : deep < 4.4 ? 'c' : deep < 7 ? 'y' : 'a'
+    }
+  }
+  return outlined(mask(g))
+})()
+
+/** The dome after it, 36 x 16: the light is out, and the empty skin sags in folds between its shoulders. */
+export const KEEPER_DOME_SUNKEN: Mask = (() => {
+  const g = blank(36, 16)
+  for (let x = 0; x < 36; x++) {
+    const dx = Math.abs(x + 0.5 - 18)
+    const top = dx > 14 ? 5 + (dx - 14) : 12 - 7 * (dx / 14) ** 2
+    // Dark and hollow over the skin, up to the edge it hangs from.
+    for (let y = 5; y < Math.round(top) && dx < 15; y++) g[y][x] = 'k'
+    for (let y = Math.round(top); y < 16; y++) g[y][x] = y - top < 1.6 ? 'N' : 'B'
+  }
+  for (const [x0, y0, step] of [[6, 9, 1], [10, 12, 1], [29, 9, -1], [25, 12, -1]] as const) {
+    for (let i = 0; i < 5; i++) rect(g, x0 + i * step, y0 + (i >> 1), x0 + i * step, y0 + (i >> 1), 'o')
+  }
+  return outlined(mask(g))
+})()
+
+/** Red chevrons pointing down, `heads` of them, each with a dark edge of its own: the Baron's sign over an open lamp. */
+function chevrons(w: number, heads: number, thick: number, pitch: number): Mask {
+  const reach = w / 2 - 1
+  const drop = Math.floor((reach - 0.5) * 0.75)
+  const h = drop + thick + pitch * (heads - 1) + 2
+  const red = (x: number, y: number): boolean => {
+    const dx = Math.abs(x + 0.5 - w / 2)
+    if (dx > reach) return false
+    const top = 1 + drop - Math.floor(dx * 0.75)
+    for (let i = 0; i < heads; i++) if (y >= top + i * pitch && y < top + i * pitch + thick) return true
+    return false
+  }
+  return Array.from({ length: h }, (_, y) =>
+    Array.from({ length: w }, (_, x) => {
+      if (red(x, y)) return 'x'
+      return red(x - 1, y) || red(x + 1, y) || red(x, y - 1) || red(x, y + 1) ? 'o' : '.'
+    }).join(''),
+  )
+}
+
+/**
+ * The sign over the open dome, 18 x 17: two red chevrons pointing down at it, as over the Baron's lit lamp, larger
+ * and with a dark edge, because his own crown is rose and the cave behind him is dark.
+ */
+export const KEEPER_ARROW: Mask = chevrons(18, 2, 4, 6)
+/** The same chevron painted on the cushion itself, 18 x 11: the last of the three, and the place they all point to. */
+export const KEEPER_DOME_MARK: Mask = chevrons(18, 1, 4, 0)
+
+/**
  * The target on the lit dome: 40 x 20, a bright ring two px outside the dome's glass, from its flat top down its
- * shoulders to the collar. The arrow points at the dome; this marks the dome itself as the open target.
+ * shoulders to the collar. It sets the cushion off from everything else that is gold in the room.
  */
 export const KEEPER_DOME_TARGET: Mask = (() => {
   const W = 40
@@ -134,9 +201,7 @@ export const KEEPER_DOME_TARGET: Mask = (() => {
   // The dome's own glass silhouette, in its 36 x 16 box.
   const glass = (x: number, y: number): boolean => {
     if (y < 0 || y > 15) return false
-    const t = Math.max(0, (9 - y) / 9)
-    const half = 18 * Math.sqrt(1 - t ** 2.6) + (y === 0 ? 7 : 0)
-    return Math.abs(x + 0.5 - 18) <= half
+    return Math.abs(x + 0.5 - 18) <= domeHalf(y)
   }
   // Within `r` px of any glass pixel: the dome grown outwards.
   const near = (x: number, y: number, r: number): boolean => {
@@ -363,7 +428,7 @@ export const KEEPER_LAMP_PLATE: Mask = (() => {
 
 /**
  * The word that lands with a hit: 23 x 11, HIT in dark letters on a bright brass tag with a dark edge and a white
- * top row. It is the game's own overlay font, as JUMP THEN C is, and it comes up over the dome for a moment.
+ * top row. It is the game's own overlay font, as JUMP THEN C is, and it comes up under the lamp the hit put out.
  */
 export const KEEPER_HIT_TAG: Mask = (() => {
   const text = 'HIT'
@@ -466,19 +531,16 @@ export const KEEPER_SHUTTER: Mask = outlined(
 export const KEEPER_SHUTTER_LAMP_LIT: Mask = ['oEEo', 'EwwE', 'oEEo']
 export const KEEPER_SHUTTER_LAMP_DARK: Mask = ['oooo', 'oddo', 'oooo']
 
-/** The dome cracked by the last hit: the dark dome with a dark crack running through it. */
+/** The dome burst by the last hit: the empty skin, torn, its rags standing up round the hole the light goes out of. */
 export const KEEPER_DOME_CRACKED: Mask = (() => {
-  const g = blank(36, 16)
-  const base = KEEPER_DOME_DARK
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 36; x++) g[y][x] = base[y][x]
-  // Cracked, and the light gone out of it.
-  const crack: readonly [number, number][] = [
-    [17, 0], [18, 1], [16, 2], [17, 3], [15, 4], [16, 5], [18, 6], [19, 7], [17, 8], [16, 9], [14, 10], [15, 11], [13, 12], [14, 13], [12, 14], [13, 15],
-    [19, 4], [20, 5], [21, 6], [22, 7],
-    [15, 7], [14, 8], [13, 9],
-  ]
-  for (const [x, y] of crack) g[y][x] = 'o'
-  return mask(g)
+  const g = KEEPER_DOME_SUNKEN.map((row) => row.split(''))
+  for (const [x, top, half] of [[4, 2, 3], [10, 5, 3], [25, 4, 3], [31, 1, 3]] as const) {
+    for (let y = top; y < 11; y++) {
+      const w = Math.min(half, (y - top) * 0.6)
+      for (let i = Math.ceil(x - w); i <= x + w; i++) g[y][i] = i < x - w + 1 || i > x + w - 1 ? 'o' : i < x ? 'N' : 'B'
+    }
+  }
+  return outlined(mask(g))
 })()
 
 /** The light that runs from left to right: where it is, as the fight counts it. It is painted soft (`keeper-draw.ts`). */

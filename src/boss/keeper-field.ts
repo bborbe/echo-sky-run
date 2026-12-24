@@ -96,27 +96,24 @@ import { put, type MutableSprite } from './fists-sprites.ts'
 /** The dome's drawn size: as wide as its landing band, 16 px tall from its top. */
 export const KEEPER_DOME_W = KEEPER_DOME_HALF_W * 2
 export const KEEPER_DOME_H = 16
-/** The red arrow over the lit dome: 15 x 13, its tip pointing down at the dome's flat top. */
-export const KEEPER_ARROW_W = 15
-export const KEEPER_ARROW_H = 13
+/** The sign over the open dome: 18 x 17, two red chevrons pointing down at it. */
+export const KEEPER_ARROW_W = 18
+export const KEEPER_ARROW_H = 17
+/** The chevron on the dome itself: 18 x 11, and how far under the dome's top it starts. */
+export const KEEPER_DOME_MARK_W = 18
+export const KEEPER_DOME_MARK_H = 11
+export const KEEPER_DOME_MARK_DY = 1
 /** The target ring on the lit dome: 40 x 20, two px outside the dome's glass on every side it shows. */
 export const KEEPER_DOME_TARGET_W = 40
 export const KEEPER_DOME_TARGET_H = 20
-/** How far the arrow's tip dips into the dome's top row, so it visibly touches the dome it points at. */
-export const KEEPER_ARROW_DIP = 2
-/** The HIT tag that comes up over the dome when a hit lands: 23 x 11, in the overlay font. */
+/** The least gap between the sign's tip and the dome's top, and how far the sign dips towards it and back. */
+export const KEEPER_ARROW_GAP = 2
+export const KEEPER_ARROW_BOB = 3
+/** The HIT tag under the lamp a hit has put out: 23 x 11, in the overlay font. */
 export const KEEPER_HIT_TAG_W = 23
 export const KEEPER_HIT_TAG_H = 11
 /** How long the HIT tag stays. Shorter than round 2's recover, so it never jumps with him when he goes home. */
 export const KEEPER_HIT_CUE_F = 38
-/**
- * The middle of the dome a hit just landed on: in round 1 he turns on the spot at once and his body comes round
- * FLIP_F frames later, so the dome is still drawn where it was hit while the tag shows.
- */
-export function keeperHitDomeX(state: KeeperState): number {
-  const dir: number = state.round === 1 && state.phase === 'turn' ? -state.dir : state.dir
-  return dir < 0 ? state.bodyX + KEEPER_BODY_W - KEEPER_DOME_BACK_PX : state.bodyX + KEEPER_DOME_BACK_PX
-}
 /** The target ring's breath: one slow cycle a second, never a flicker. */
 export const KEEPER_TARGET_PULSE_F = 60
 /**
@@ -127,6 +124,10 @@ export function keeperTargetPulse(frames: number, still: boolean): number {
   if (still) return 0.7
   const a = (((frames % KEEPER_TARGET_PULSE_F) + KEEPER_TARGET_PULSE_F) % KEEPER_TARGET_PULSE_F) / KEEPER_TARGET_PULSE_F
   return 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(a * Math.PI * 2))
+}
+/** How far the sign over the open dome is lifted off it: it dips once a second, with the ring, and hangs still when motion is reduced. */
+export function keeperArrowLift(frames: number, still: boolean): number {
+  return still ? 0 : Math.round(KEEPER_ARROW_BOB * (0.5 + 0.5 * Math.cos((frames / KEEPER_TARGET_PULSE_F) * Math.PI * 2)))
 }
 /**
  * The six lamps for the hits: two for each of the three rounds, drawn as three pairs across the top of
@@ -159,6 +160,12 @@ export const KEEPER_LAMP_PLATE_H = 24
 export const KEEPER_LAMP_FRAME_W = 30
 export const KEEPER_LAMP_FRAME_H = 16
 export const KEEPER_LAMP_FRAME_PAD = 3
+
+/** The left edge of the lamp that hit number `hits` (1..6) puts out: pair by pair, the right one of a pair first. */
+export function keeperLampOutX(hits: number): number {
+  const i = Math.max(0, hits - 1)
+  return KEEPER_LAMP_X + Math.floor(i / KEEPER_HITS_PER_ROUND) * KEEPER_LAMP_PAIR_PITCH + (KEEPER_HITS_PER_ROUND - 1 - (i % KEEPER_HITS_PER_ROUND)) * KEEPER_LAMP_STEP
+}
 
 /** How many lamps of `round` (1..3) are lit: the hits still to land in that round; 0 once it is won. */
 export function keeperRoundLampsLeft(state: KeeperState, round: number): number {
@@ -349,10 +356,10 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
   // The player's reduced-motion setting: the impatient gesture keeps one still frame while it is on.
   let reducedMotion = false
-  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, its target ring and
-  // arrow, the lamp plate with its frame and six lamps, glow, shards, the shutter, the dial bubble, the exit,
+  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, its target ring,
+  // sign and mark, the lamp plate with its frame and six lamps, glow, shards, the shutter, the dial bubble, the exit,
   // and the end scene's cracked dome, light and eight armour pieces with the small mole.
-  const pool: MutableSprite[] = Array.from({ length: 38 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
+  const pool: MutableSprite[] = Array.from({ length: 39 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
   // What the drawing is told, one object written anew for each status. The frames of the last hit, knock and wrong
@@ -382,6 +389,11 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     noted.bumps = bumps
   }
 
+  /** Frames since the last hit landed, -1 before the first. The fight's own count stands still in the end scene, which has one of its own. */
+  function sinceHit(): number {
+    return noted.hitAt < 0 ? -1 : state.frames - noted.hitAt + Math.max(0, state.endingFrame)
+  }
+
   function lookNow(hammer: boolean): KeeperLook {
     note()
     const f = state.frames
@@ -394,7 +406,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     look.bodyX = state.bodyX
     look.strike = state.strikeFrame
     look.knock = noted.knockAt < 0 ? -1 : f - noted.knockAt
-    look.hurt = noted.hitAt < 0 ? -1 : f - noted.hitAt
+    look.hurt = sinceHit()
     look.bump = noted.bumpAt < 0 ? -1 : f - noted.bumpAt
     look.over = state.lookingBack
     look.impatient = keeperImpatient(state)
@@ -551,9 +563,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
       n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
       if (keeperDomeLit(state)) {
-        // The open target: a bright ring breathing on the dome's glass, and a red arrow whose tip points down
-        // straight onto its flat top. The ring sits over the dome; the arrow is drawn in the last pass, over
-        // Pip and the scenery, so nothing hides it.
+        // The open target: a bright ring breathing round the dome, a red chevron on it and two more over it that
+        // dip towards it. The chevrons are drawn in the last pass, over the rope, Pip and the scenery.
         n = put(pool, n, 'keeper-dome-target', domeX - 2, KEEPER_DOME_Y - 2, KEEPER_DOME_TARGET_W, KEEPER_DOME_TARGET_H)
         pool[n - 1].alpha = keeperTargetPulse(state.frames, reducedMotion)
         n = put(
@@ -561,10 +572,14 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
           n,
           'keeper-dome-arrow',
           keeperDomeCenterX(state) - KEEPER_ARROW_W / 2,
-          KEEPER_DOME_Y + KEEPER_ARROW_DIP - KEEPER_ARROW_H,
+          KEEPER_DOME_Y - KEEPER_ARROW_GAP - KEEPER_ARROW_H - keeperArrowLift(state.frames, reducedMotion),
           KEEPER_ARROW_W,
           KEEPER_ARROW_H,
         )
+        pool[n - 1].front = true
+        // Pip comes down right through it: it goes faint, so that he is seen on his way to the dome.
+        if (Math.abs(state.pipX - keeperDomeCenterX(state)) < KEEPER_ARROW_W && lastFeetY > KEEPER_DOME_Y - 24 && lastFeetY < KEEPER_DOME_Y + 24) pool[n - 1].alpha = 0.3
+        n = put(pool, n, 'keeper-dome-mark', keeperDomeCenterX(state) - KEEPER_DOME_MARK_W / 2, KEEPER_DOME_Y + KEEPER_DOME_MARK_DY, KEEPER_DOME_MARK_W, KEEPER_DOME_MARK_H)
         pool[n - 1].front = true
       }
       if (state.round === 3 && state.phase !== 'done' && !keeperShutterOpen(state)) {
@@ -598,17 +613,16 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         )
       }
     }
-    // A hit has just landed: the word comes up over the dome and drifts up a little, then fades. The dome itself
-    // flashes once in the painter; the lamp of that hit goes dark on the plate.
-    const hurt = noted.hitAt < 0 ? -1 : state.frames - noted.hitAt
+    // A hit has just landed: the word stands under the lamp it put out, clear of Pip and of his face, then fades.
+    // The painter shows the dome giving way, and the lamp breaking over the word.
+    const hurt = sinceHit()
     if (hurt >= 0 && hurt < KEEPER_HIT_CUE_F) {
-      const rise = reducedMotion ? 0 : Math.min(6, Math.floor(hurt / 8))
       n = put(
         pool,
         n,
         'keeper-hit-tag',
-        keeperHitDomeX(state) - KEEPER_HIT_TAG_W / 2,
-        KEEPER_DOME_Y - KEEPER_HIT_TAG_H - 6 - rise,
+        keeperLampOutX(state.hitsLanded) + (KEEPER_LAMP_W - KEEPER_HIT_TAG_W) / 2,
+        KEEPER_LAMP_PLATE_Y + KEEPER_LAMP_PLATE_H + 1,
         KEEPER_HIT_TAG_W,
         KEEPER_HIT_TAG_H,
       )

@@ -10,7 +10,7 @@
 
 import type { InkName } from './palette.ts'
 import type { Mask } from './mask.ts'
-import { KEEPER_DOME_CRACKED, KEEPER_DOME_DARK, KEEPER_DOME_LIT, KEEPER_KEYS, KEEPER_SHUTTER, KEEPER_SHUTTER_LAMP_DARK, KEEPER_SHUTTER_LAMP_LIT } from './keeper.ts'
+import { KEEPER_DOME_CRACKED, KEEPER_DOME_DARK, KEEPER_DOME_LIT, KEEPER_DOME_PRESSED, KEEPER_DOME_SUNKEN, KEEPER_KEYS, KEEPER_SHUTTER, KEEPER_SHUTTER_LAMP_DARK, KEEPER_SHUTTER_LAMP_LIT } from './keeper.ts'
 
 /** The picture's size, and where his box's corner lies in it. */
 export const KEEPER_RIG_W = 116
@@ -29,8 +29,9 @@ export const KEEPER_RIG_INKS = [
 type RigInk = (typeof KEEPER_RIG_INKS)[number]
 const INDEX = Object.fromEntries(KEEPER_RIG_INKS.map((n, i) => [n, i + 1])) as Record<RigInk, number>
 
-/** What covers the dome. */
-export type KeeperDomeLook = 'lit' | 'dark' | 'shut' | 'cracked' | 'gone'
+/** What covers the dome. `pressed` and `sunken` are a landing: trodden flat, then empty. */
+export type KeeperDomeLook = 'lit' | 'dark' | 'shut' | 'pressed' | 'sunken' | 'cracked' | 'gone'
+const DOME_MASKS = { lit: KEEPER_DOME_LIT, dark: KEEPER_DOME_DARK, shut: KEEPER_SHUTTER, sunken: KEEPER_DOME_SUNKEN, cracked: KEEPER_DOME_CRACKED } as const
 
 /** A pose. Lengths are px, angles degrees clockwise from "to the right". */
 export interface KeeperPose {
@@ -477,23 +478,30 @@ function head(s: Sheet, p: KeeperPose, crowned: boolean, helmed: boolean): void 
 
 /** The dome in the collar of his back plate, and the four basalt claws that hold it there. */
 function dome(s: Sheet, look: KeeperDomeLook, collar: boolean, lamps: number): void {
-  if (look !== 'gone') {
-    s.stamp(look === 'lit' ? KEEPER_DOME_LIT : look === 'shut' ? KEEPER_SHUTTER : look === 'cracked' ? KEEPER_DOME_CRACKED : KEEPER_DOME_DARK, -4, 35)
+  if (look !== 'gone' && look !== 'pressed') {
+    s.stamp(DOME_MASKS[look], -4, 35)
     s.done(false)
   }
   if (!collar) return
-  // The rim of his armour closes round its foot, and two great claws of basalt lie on the glass.
+  // The rim of his armour closes round its foot. Two great claws of basalt clamp a shut dome; an open one swells out
+  // over them, round to its foot.
+  const low = look === 'dark' || look === 'shut' ? 0 : 6
   s.poly('earthPale', -7, 48, -3, 50, 14, 51.5, 31, 50, 36, 47, 37, 53, 30, 57, 14, 59, -1, 57, -8, 53)
   s.on = true
   s.poly('grass', -8, 54, 14, 56, 37, 52, 37, 60, -8, 60)
   s.rim('grassLip', -1)
   s.done()
   for (const [x, d] of [[-4, 1], [32, -1]] as const) {
-    s.poly('earthPale', x - 4 * d, 54, x - 4 * d, 47, x - 1 * d, 43, x + 2.4 * d, 41, x + 3 * d, 47, x + 5 * d, 54)
+    s.poly('earthPale', x - 4 * d, 54, x - 4 * d, 47 + low * 0.7, x - 1 * d, 43 + low, x + 2.4 * d, 41 + low, x + 3 * d, 47 + low * 0.7, x + 5 * d, 54)
     s.on = true
-    s.poly('grass', x + 1.4 * d, 41, x + 4 * d, 40, x + 5 * d, 55, x + 1 * d, 55)
+    s.poly('grass', x + 1.4 * d, 41 + low, x + 4 * d, 40 + low, x + 5 * d, 55, x + 1 * d, 55)
     s.rim('grassLip', -1)
     s.done()
+  }
+  if (look === 'pressed') {
+    // Squeezed out over the claws that hold it.
+    s.stamp(KEEPER_DOME_PRESSED, -8, 35)
+    s.done(false)
   }
   // Rivets in it, or the four lamps of the shutter's clock.
   for (let i = 0; i < 4 && lamps >= 0; i++) {
