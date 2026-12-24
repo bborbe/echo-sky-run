@@ -14,13 +14,16 @@ export function isCaption(kit: ArtKit | undefined): boolean {
 }
 
 /**
- * The style of the sign's line in a level of this kit: small, green and at the bottom. A room in the dark that asks
- * for it, or whose board is about doors, says it larger, in the clocks' own brass, as the caption of that board: at the bottom it
- * lay on the hole it sends the player down, and at the top on the board itself.
+ * The style of the sign's line: small, green and at the bottom. A room in the dark that asks for it, or whose board
+ * is about doors, says it larger, in the clocks' own brass, as the caption of that board: at the bottom it lay on the
+ * hole it sends the player down, and at the top on the board itself. In Tempest Works it is larger and cream with an
+ * orange border, except on 4-2's stream board; on a belt board it stands at the top.
  */
 export function signLineStyle(kit: ArtKit | undefined): string {
   // Where a belt is the lesson the line lay on it: there it stands at the top.
   if (kit?.name === 'tempest-works' && kit.board === 'belt') return `${BASE};bottom:auto;top:20px;font-size:16px`
+  // Green on the dark halls of Tempest Works was hard to read; 4-2's stream board keeps the plain line.
+  if (kit?.name === 'tempest-works' && kit.board !== 'stream') return `${BASE};font-size:16px;color:#fff3d0;border:1px solid #f0a050`
   if (!isCaption(kit)) return BASE
   return `${BASE};font-size:18px;bottom:auto;left:0;top:0;transform:none;white-space:nowrap;color:${PRISM_PAINT.amberLit};border:1px solid ${PRISM_PAINT.amber}`
 }

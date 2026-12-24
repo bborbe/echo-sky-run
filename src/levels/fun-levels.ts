@@ -38,11 +38,13 @@ import { LEVEL_META as META_4_2 } from './level4-2.level.ts'
 import { LEVEL_4_2_PROFILE, level42RouteInputs } from './level4-2.route.ts'
 import { LEVEL_META as META_4_3 } from './level4-3.level.ts'
 import { LEVEL_4_3_PROFILE, level43RouteInputs } from './level4-3.route.ts'
+import { LEVEL_META as META_4_4 } from './level4-4.level.ts'
+import { LEVEL_4_4_PROFILE, level44RouteInputs } from './level4-4.route.ts'
 import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
 
-/** Every measured level: World 1's five, World 2's 2-1 to 2-4 and its set piece, World 3's 3-1 to 3-4, and World 4's 4-1 to 4-3. */
+/** Every measured level: World 1's five, World 2's 2-1 to 2-4 and its set piece, World 3's 3-1 to 3-4, and World 4's 4-1 to 4-4. */
 export const FUN_LEVELS: readonly FunInput[] = [
   { id: '1-1', profile: LEVEL_1_1_PROFILE, declaredBounds: META_1_1.sectionBounds, inputs: level11RouteInputs() },
   { id: '1-2', profile: LEVEL_1_2_PROFILE, declaredBounds: META_1_2.sectionBounds, inputs: level12RouteInputs() },
@@ -61,4 +63,5 @@ export const FUN_LEVELS: readonly FunInput[] = [
   { id: '4-1', profile: LEVEL_4_1_PROFILE, declaredBounds: META_4_1.sectionBounds, inputs: level41RouteInputs() },
   { id: '4-2', profile: LEVEL_4_2_PROFILE, declaredBounds: META_4_2.sectionBounds, inputs: level42RouteInputs() },
   { id: '4-3', profile: LEVEL_4_3_PROFILE, declaredBounds: META_4_3.sectionBounds, inputs: level43RouteInputs() },
+  { id: '4-4', profile: LEVEL_4_4_PROFILE, declaredBounds: META_4_4.sectionBounds, inputs: level44RouteInputs() },
 ]

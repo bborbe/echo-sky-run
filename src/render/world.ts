@@ -97,7 +97,7 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
-import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
@@ -125,7 +125,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -139,6 +139,7 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
+import { crownColours, crownGrid, isCrown } from './art/crown.ts'
 import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
@@ -154,6 +155,7 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
+import { BLINK, BODY, CrownArt } from './crown-draw.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
@@ -1168,6 +1170,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: TEMPEST_TERRAIN.trim,
     arrow: TEMPEST_PAINT.lampDeep,
   },
+  'crown-of-hours': {
+    post: CROWN_TERRAIN.bodyDark,
+    postLit: CROWN_TERRAIN.gold,
+    face: CROWN_TERRAIN.lip,
+    seam: CROWN_TERRAIN.lipShade,
+    keySide: CROWN_TERRAIN.shine,
+    arrow: CROWN_PAINT.dialMark,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -1980,7 +1990,9 @@ export function kitGrid(
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
       : isTempest(kit)
         ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
-        : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+        : isCrown(kit)
+          ? { grid: crownGrid(map, kit, pad), colours: crownColours(palette) }
+          : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -2105,6 +2117,7 @@ export class WorldPainter {
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
+  private readonly edgeGhosts = new Map<string, Baked>()
   private readonly runGhosts = new Map<string, Baked>()
   private readonly rings: readonly HTMLCanvasElement[]
   private readonly spawnRings: readonly HTMLCanvasElement[]
@@ -2139,6 +2152,8 @@ export class WorldPainter {
   private viewTop = 0
   /** The moving parts of a Tempest Works level; null in every other kit. */
   private readonly tempest: TempestArt | null
+  /** What a Crown of Hours level adds to the shared look; null in every other kit. */
+  private readonly crown: CrownArt | null
   /** The saws of every other level; Tempest Works draws its own. */
   private readonly saws: SawPictures
 
@@ -2154,6 +2169,7 @@ export class WorldPainter {
     this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
+    this.crown = isCrown(kit) ? new CrownArt(kit) : null
     this.saws = new SawPictures(plainSaw(palette))
   }
 
@@ -2203,7 +2219,9 @@ export class WorldPainter {
     this.drawCargo(ctx, camY, state, true)
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint)
+    this.crown?.drawPits(ctx, state.map, viewW, camX)
+    this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
@@ -2244,6 +2262,7 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion)
     this.drawProps(ctx, viewW, camX, state)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
+    this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -2791,7 +2810,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit) || isTempest(kit)) return
+    if (isPrism(kit) || isTempest(kit) || isCrown(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -3624,6 +3643,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (this.crown !== null && this.drawCrownProp(ctx, this.crown, ch, col * TILE, (row + 1) * TILE, state)) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
           this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
@@ -3663,6 +3683,20 @@ export class WorldPainter {
       if (col >= first && col <= last) continue
       DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
+  }
+
+  /** A machine of the Crown of Hours in a cell; false for a tile it has no picture of its own for. */
+  private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
+    const clock = state.juice.reducedMotion ? 0 : state.frames
+    if (ch === DOOR || ch === LATCHED_DOOR) {
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
+    } else if (ch === ECHO_SWITCH) {
+      const sw = switchAt(state, x, floor - TILE)
+      crown.machines.drawSwitch(ctx, x, floor - TILE, sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies))
+    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
+    else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
+    else return false
+    return true
   }
 
   /**
@@ -4307,6 +4341,22 @@ export class WorldPainter {
     return facing === 1 ? baked.right[0] : baked.left[0]
   }
 
+  /** The bright line just inside a ghost's edge: what is left to see of him between two blinks. */
+  private ghostEdge(pose: PipPose, frame: number, facing: -1 | 1, superForm: boolean): HTMLCanvasElement {
+    const frames = (superForm ? PIP_SUPER : PIP_SMALL)[pose]
+    const i = ((frame % frames.length) + frames.length) % frames.length
+    const key = `${superForm ? 'super' : 'small'}-${pose}-${i}`
+    let baked = this.edgeGhosts.get(key)
+    if (!baked) {
+      const mask = ghostMask(frames[i])
+      const edge = (x: number, y: number): boolean => (mask[y]?.[x] ?? 'e') === 'e'
+      const line = mask.map((row, y) => [...row].map((ch, x) => (ch !== CLEAR && ch !== 'e' && (edge(x - 1, y) || edge(x + 1, y) || edge(x, y - 1) || edge(x, y + 1)) ? 'r' : CLEAR)).join(''))
+      baked = bake([line], ECHO_KEYS, this.palette)
+      this.edgeGhosts.set(key, baked)
+    }
+    return facing === 1 ? baked.right[0] : baked.left[0]
+  }
+
   /** A run ghost's sprite, baked in its own tint and cached per pose and animation frame. */
   private runGhost(pose: PipPose, frame: number, facing: -1 | 1): HTMLCanvasElement {
     const frames = PIP_SMALL[pose]
@@ -4575,9 +4625,21 @@ export class WorldPainter {
     const gy = y - ghost.height + 1
 
     this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
+    if (this.crown !== null) {
+      const { pose, frame, facing, superForm } = g
+      const frames = (superForm ? PIP_SUPER : PIP_SMALL)[pose]
+      const i = ((frame % frames.length) + frames.length) % frames.length
+      this.crown.drawRim(ctx, `${superForm}-${pose}-${i}-${facing}`, () => ghostMask(facing === 1 ? frames[i] : flipMask(frames[i])), x + echo.w / 2, y)
+      ctx.globalAlpha = hidden ? BLINK.body : BODY
+      ctx.drawImage(ghost, gx, gy)
+    }
     ctx.globalAlpha = hidden ? 0.25 : blinking ? 0.5 : 0.75
     ctx.drawImage(ghost, gx, gy)
-    ctx.globalAlpha = hidden ? 0.45 : 1
+    if (this.crown !== null && blinking) {
+      ctx.globalAlpha = BLINK.edge
+      ctx.drawImage(this.ghostEdge(g.pose, g.frame, g.facing, g.superForm), gx, gy)
+    }
+    ctx.globalAlpha = hidden ? (this.crown === null ? 0.45 : BLINK.platform) : 1
     ctx.drawImage(this.frame(hidden ? 'echo-fading' : 'echo-platform', hidden ? 1 : 0, 1), x, y)
     ctx.globalAlpha = 1
     if (this.tempest !== null && line !== null && y + echo.h > line) {

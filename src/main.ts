@@ -177,7 +177,8 @@ if (resolution.kind === 'unknown') {
 let settings: Settings = loadSettings(storage())
 
 /**
- * Sound. The bank renders in a worker from page load; the context starts on the first key or click.
+ * Sound. The bank renders in a worker from page load; the context is created right after the first
+ * picture and unlocked on the first key, click or tap.
  * `?vol=0` mutes the master for agent-driven browsers, `?audiolog=1` keeps the trace the browser
  * check reads.
  */
@@ -1901,6 +1902,11 @@ function frame(now: number): void {
 }
 
 requestAnimationFrame(frame)
+
+// The first AudioContext of a page is slow to create (a few hundred ms on a loaded laptop). Create it
+// once the first picture is on screen, so the picture is not late and the first key, click or tap only
+// resumes the context. A gesture before this runs prepares it in the handler instead.
+requestAnimationFrame(() => setTimeout(() => audio.prepare(), 0))
 
 function snapshot() {
   return {

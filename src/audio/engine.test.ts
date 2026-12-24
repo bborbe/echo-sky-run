@@ -64,16 +64,28 @@ class FakeSource {
 
 class FakeContext {
   static last: FakeContext
-  state = 'running'
+  static initialState: AudioContextState = 'running'
+  state: AudioContextState
+  resumes = 0
   currentTime = 0
   readonly destination = {}
   readonly buffers: FakeBuffer[] = []
   readonly sources: FakeSource[] = []
   constructor() {
+    this.state = FakeContext.initialState
     FakeContext.last = this
   }
   private node() {
-    return { gain: new FakeParam(), threshold: new FakeParam(), ratio: new FakeParam(), fftSize: 0, connect() {} }
+    return {
+      gain: new FakeParam(),
+      threshold: new FakeParam(),
+      ratio: new FakeParam(),
+      fftSize: 0,
+      connect() {},
+      getFloatTimeDomainData(data: Float32Array) {
+        data.fill(0)
+      },
+    }
   }
   createGain() {
     return this.node()
@@ -95,9 +107,12 @@ class FakeContext {
     return source
   }
   resume(): Promise<void> {
+    this.resumes += 1
+    this.state = 'running'
     return Promise.resolve()
   }
   suspend(): Promise<void> {
+    this.state = 'suspended'
     return Promise.resolve()
   }
   /** The first sample of every looping source still playing: which track is heard. */
@@ -154,6 +169,7 @@ function heldSamples(root: object): number[] {
 }
 
 beforeEach(() => {
+  FakeContext.initialState = 'running'
   vi.stubGlobal('AudioContext', FakeContext)
   vi.clearAllMocks()
 })
@@ -266,6 +282,94 @@ describe('tracks on demand', () => {
     audio.setMusic(true, 'world-1')
     expect(FakeContext.last.loops()).toEqual([2])
     expect(audio.tracksStarted).toEqual(['world-1', 'world-1'])
+  })
+})
+
+describe('prepared before the first gesture', () => {
+  it('builds the context and its buffers at load, stays silent and locked until the unlock', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    expect(audio.prepare()).toBe(true)
+    const ctx = FakeContext.last
+    startup(worker)
+    expect(audio.ready).toBe(true)
+    expect(ctx.buffers).toHaveLength(4)
+    expect(audio.state).toBe('locked')
+    expect(audio.unlocked).toBe(false)
+    expect(audio.gains()).toBeNull()
+
+    audio.play('jump')
+    audio.setMusic(true, 'world-1')
+    audio.setHidden(true)
+    audio.setHidden(false)
+    expect(audio.log).toEqual([])
+    expect(ctx.sources).toEqual([])
+    expect(audio.levels()).toEqual({ music: 0, effects: 0 })
+    expect(audio.musicTime()).toBe(0)
+
+    audio.unlock()
+    expect(FakeContext.last).toBe(ctx)
+    expect(audio.unlocked).toBe(true)
+    expect(audio.state).toBe('running')
+    expect(audio.log).toEqual([expect.objectContaining({ event: 'jump', played: true })])
+  })
+
+  it('resumes the prepared context in the same call as the unlock', () => {
+    FakeContext.initialState = 'suspended'
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.prepare()
+    startup(worker)
+    expect(FakeContext.last.state).toBe('suspended')
+    expect(audio.state).toBe('locked')
+    audio.unlock()
+    expect(FakeContext.last.resumes).toBe(1)
+    expect(audio.state).toBe('running')
+    audio.unlock()
+    expect(FakeContext.last.resumes).toBe(1)
+  })
+
+  it('stays silent when the context cannot be built, and unlock tries again', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new Error('no audio')
+        }
+      },
+    )
+    expect(audio.prepare()).toBe(false)
+    expect(audio.unlocked).toBe(false)
+    expect(audio.state).toBe('locked')
+    startup(worker)
+    audio.play('jump')
+    audio.setMusic(true, 'world-1')
+    expect(audio.log).toEqual([])
+
+    vi.stubGlobal('AudioContext', FakeContext)
+    audio.unlock()
+    expect(audio.unlocked).toBe(true)
+    expect(FakeContext.last.buffers).toHaveLength(4)
+    expect(FakeContext.last.loops()).toEqual([])
+    expect(audio.log).toEqual([expect.objectContaining({ event: 'jump', played: true })])
+  })
+
+  it('plays a sound raised before the unlock once unlocked, and starts the music from the top', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.prepare()
+    startup(worker)
+    audio.play('jump')
+    audio.setMusic(true, 'world-1')
+    expect(audio.log).toEqual([])
+    audio.unlock()
+    expect(audio.log).toEqual([expect.objectContaining({ event: 'jump', played: true })])
+    audio.setMusic(true, 'world-1')
+    expect(FakeContext.last.loops()).toEqual([2])
+    expect(FakeContext.last.sources.at(-1)!.startedAt).toEqual({ offset: 0 })
+    expect(audio.tracksStarted).toEqual(['world-1'])
   })
 })
 

@@ -21,6 +21,7 @@ import {
   paintSails,
   paintValley,
 } from './meadow-scene.ts'
+import { CROWN_LAYERS, drawCrownLive, paintCrownLight } from './crown-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
@@ -171,7 +172,7 @@ function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWid
 
 /** A strip and how it scrolls, whichever way it was painted. */
 interface Strip {
-  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob' | 'once'>
+  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob' | 'once' | 'fixed'>
   readonly canvas: HTMLCanvasElement
   /** The canvas row its first row stands on: a kit's strip is cut to its painted rows. */
   readonly top: number
@@ -202,6 +203,7 @@ export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
     layers: TEMPEST_LAYERS, light: paintTempestLight, lightOver: 'far', lightTo: HAZE_TOP,
     falls: { over: 'works', runs: TEMPEST_CHUTES, streaks: paintTempestChute }, live: drawTempestLive,
   },
+  'crown-of-hours': { layers: CROWN_LAYERS, light: paintCrownLight, lightOver: 'sea', lightTo: HAZE_TOP, live: drawCrownLive },
 }
 
 /** Each kit's strips, painted the first time a level asks for the kit and shared by every one after. */
@@ -584,7 +586,7 @@ export class Background {
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
-      const y = (layer.name === 'clouds' || layer.name === MOON_LAYER ? 0 : sink + bob) + top
+      const y = (layer.name === 'clouds' || layer.name === MOON_LAYER || layer.fixed === true ? 0 : sink + bob) + top
       if (openSea && layer.once !== undefined) {
         // Once, from the level's start on, and only as far as the strip's own pictures go.
         const x = -cameraX * layer.factor * k
@@ -601,7 +603,7 @@ export class Background {
       if (live !== undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) {
           ctx.save()
-          ctx.translate(x, sink)
+          ctx.translate(x, layer.fixed === true ? 0 : sink)
           ctx.scale(k, k)
           live(ctx, layer.name, frames)
           ctx.restore()
