@@ -190,6 +190,60 @@ export const OX_THROW_VX = 3
 /** The clang's upward push in round 2. */
 export const OX_THROW_VY = -2
 
+// --- The aimed fist slam: one beat in every round, on the round's own elapsed frames ----------------
+
+/** Half the width of the floor band the fist slams: the band is 96 px wide, [place - 48, place + 48]. */
+export const OX_SLAM_HALF_W = 48
+/** The band's place stays this far inside the walls: 16 + 48 to 368 - 48. */
+export const OX_SLAM_MIN_X = 16 + OX_SLAM_HALF_W
+export const OX_SLAM_MAX_X = OX_ROOM_W - 16 - OX_SLAM_HALF_W
+/** The band's height above the floor: y [194, 208]. A jump above y 194 clears it. */
+export const OX_SLAM_H = 14
+export const OX_SLAM_TOP_Y = OX_FLOOR_Y - OX_SLAM_H
+/** Frames the wind-up (the shadow band and the raised fist) shows before the blow. */
+export const OX_SLAM_WINDUP_F = 44
+/** Frames the blow's shock lasts: the hitbox. */
+export const OX_SLAM_BLOW_F = 6
+/** Round 1: the early heads-up (he closes his fist) shows this many frames before the wind-up. */
+export const OX_SLAM_HEADS_UP_F = 40
+/** Round 1: the first wind-up is at 310, then every OX_CYCLE_F; the heads-up at 270. */
+export const OX_SLAM_R1_WINDUP = 310
+/** Round 2: the wind-up is at 290 mod OX_BLADE_PERIOD_F (290, 470, 650, ...), the blow at 334..339. */
+export const OX_SLAM_R2_WINDUP = 290
+/** Round 3: the floor beat's wind-up is at 160 mod OX_HALF_F (160, 310, 460, ...), the blow at 204..209. */
+export const OX_SLAM_R3_WINDUP = 160
+/** Round 3: the haul's steam strip: x [128, 256], y [76, 96], hit in the last 6 frames of the pull. */
+export const OX_STRIP_X0 = 128
+export const OX_STRIP_X1 = 256
+export const OX_STRIP_Y0 = 76
+export const OX_STRIP_Y1 = 96
+/** The pull's frames in which the steam hits: 24..29 of OX_PULL_F. */
+export const OX_STRIP_FROM_F = 24
+export const OX_STRIP_TO_F = 29
+
+/** The first wind-up of the round's floor beat, in the round's elapsed frames. */
+function slamWindupAt(round: OxRound): number {
+  return round === 1 ? OX_SLAM_R1_WINDUP : round === 2 ? OX_SLAM_R2_WINDUP : OX_SLAM_R3_WINDUP
+}
+
+/** The round's floor-beat period: the wind cycle, the blade period, the half wind. */
+function slamPeriod(round: OxRound): number {
+  return round === 1 ? OX_CYCLE_F : round === 2 ? OX_BLADE_PERIOD_F : OX_HALF_F
+}
+
+/** True on the elapsed frame a floor beat's wind-up starts (round 1's first is 310, not 10). */
+export function oxSlamWindupAt(round: OxRound, elapsedF: number): boolean {
+  const first = slamWindupAt(round)
+  return elapsedF >= first && (elapsedF - first) % slamPeriod(round) === 0
+}
+
+/** Round 1: the heads-up shows on these elapsed frames — the 40 f before each wind-up (270..309, 570..609, ...). */
+export function oxSlamHeadsUpAt(round: OxRound, elapsedF: number): boolean {
+  if (round !== 1) return false
+  const first = OX_SLAM_R1_WINDUP - OX_SLAM_HEADS_UP_F
+  return elapsedF >= first && (elapsedF - first) % OX_CYCLE_F < OX_SLAM_HEADS_UP_F
+}
+
 // --- The fight -------------------------------------------------------------------------------------
 
 /** Hits that win the round. */
@@ -265,6 +319,14 @@ export interface OxState {
   answered: boolean
   /** Round 3: frames into the pull pose, -1 when none. */
   pullF: number
+  /** Frames the round has run: 0 at its start, +1 each frame it runs (not the pause, not once defeated). */
+  elapsedF: number
+  /** Frames into the floor slam's wind-up (0..43) and blow (44..49), -1 when none runs. */
+  slamF: number
+  /** The latched place of the floor slam: the middle x of its band, clamped to [64, 320]. */
+  slamPlace: number
+  /** Pip's middle x on the latest step, for the slam's latch (the field keeps it from `hits`). */
+  pipMid: number
   /**
    * Round 3: the generator on the side of the wind he turned, shut at once when he hauls (0 left,
    * 1 right), -1 when none — it stays shut until the wind blows towards that side again.
@@ -303,6 +365,10 @@ export function createOxState(): OxState {
     answered: false,
     pullF: -1,
     shut: -1,
+    elapsedF: 0,
+    slamF: -1,
+    slamPlace: OX_MIDDLE_X,
+    pipMid: 176 + 12 / 2,
     endPaint: { way: 1, strength: 0 },
   }
 }
@@ -320,6 +386,17 @@ function clearEcho(s: OxState): void {
   s.pullF = -1
   s.shut = -1
   s.endPaint = { way: 1, strength: 0 }
+}
+
+/** Clear the floor slam and its telegraph: a death, a new round, `?phase=` and round 3's haul. */
+function clearSlam(s: OxState): void {
+  s.slamF = -1
+  s.slamPlace = OX_MIDDLE_X
+}
+
+/** True while he is looking at an Echo up in the fan wind. */
+export function oxLookingNow(s: OxState): boolean {
+  return s.lookWind !== 0 && s.lookSpan > 0
 }
 
 /** Three rounds won: the fight is over. */
@@ -370,6 +447,19 @@ export function advanceOx(s: OxState): void {
     return
   }
   if (oxDefeated(s)) return
+  // The round's own frame counter: the attack's clock. It never jumps, unlike the wind clock.
+  s.elapsedF += 1
+  if (s.slamF >= 0) {
+    s.slamF += 1
+    if (s.slamF >= OX_SLAM_WINDUP_F + OX_SLAM_BLOW_F) clearSlam(s)
+  } else if (oxSlamWindupAt(s.round, s.elapsedF)) {
+    // The wind-up's first frame: latch the place on Pip's middle (the field's last step), clamped
+    // so the whole band stays in the room.
+    s.slamF = 0
+    s.slamPlace = Math.max(OX_SLAM_MIN_X, Math.min(OX_SLAM_MAX_X, s.pipMid))
+  }
+  // Round 3: a beat that overlaps his look or haul at an Echo is skipped — no wind-up, no blow.
+  if (s.round === 3 && s.slamF >= 0 && (oxLookingNow(s) || s.pullF >= 0)) clearSlam(s)
   if (s.round === 2) s.beltF += 1
   if (s.round === 1) {
     s.hintF += 1
@@ -409,6 +499,8 @@ export function oxBeginRound(s: OxState, round: OxRound): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  s.elapsedF = 0
+  clearSlam(s)
   clearEcho(s)
 }
 
@@ -481,6 +573,28 @@ export function oxBladeHits(s: OxState, px: number, py: number, pw: number, ph: 
   return false
 }
 
+/** True while the floor slam's blow is on: the 6 frames of the shock band, y [194, 208]. */
+export function oxSlamBlowing(s: OxState): boolean {
+  return s.slamF >= OX_SLAM_WINDUP_F && s.slamF < OX_SLAM_WINDUP_F + OX_SLAM_BLOW_F
+}
+
+/**
+ * The floor slam's hitbox this frame: the band [place - 48, place + 48] x [194, 208], only on the
+ * blow's 6 frames. A Pip on the floor whose box overlaps the band is hit; above y 194, outside the
+ * band, or not on the floor is not.
+ */
+export function oxSlamHits(s: OxState, px: number, py: number, pw: number, ph: number): boolean {
+  if (s.pauseF >= 0 || oxDefeated(s) || !oxSlamBlowing(s)) return false
+  return px + pw > s.slamPlace - OX_SLAM_HALF_W && px < s.slamPlace + OX_SLAM_HALF_W && py + ph > OX_SLAM_TOP_Y && py < OX_FLOOR_Y
+}
+
+/** Round 3: the haul's steam strip, x [128, 256] x y [76, 96], hit only in the last 6 frames of the pull. */
+export function oxStripHits(s: OxState, px: number, py: number, pw: number, ph: number): boolean {
+  if (s.round !== 3 || s.pauseF >= 0 || oxDefeated(s)) return false
+  if (s.pullF < OX_STRIP_FROM_F || s.pullF > OX_STRIP_TO_F) return false
+  return px + pw > OX_STRIP_X0 && px < OX_STRIP_X1 && py + ph > OX_STRIP_Y0 && py < OX_STRIP_Y1
+}
+
 /**
  * Round 3: haul the lever while the wind blows — the blow stops at once, 30 f of still, then the wind
  * blows the OTHER way than it does now. Returns true when he turned the clock (the caller moves the
@@ -539,6 +653,8 @@ export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number
     if (w === 0) return false
     s.lookWind = w
     s.lookF = 1
+    // Round 3: a floor beat overlapping the look at the Echo is skipped.
+    if (s.round === 3 && s.slamF >= 0) clearSlam(s)
     s.lookFrom = oxLever(s.frames)
     // The frames left in this blow, this one included: both blows are the first 120 f of a half.
     const left = OX_BLOW_F - (s.frames % OX_HALF_F)
@@ -560,6 +676,7 @@ export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number
   // he turned shuts at once — no 45 f coast for it — until the wind blows towards it again.
   s.answered = true
   s.pullF = 0
+  if (s.round === 3 && s.slamF >= 0) clearSlam(s)
   s.shut = w === 1 ? 1 : 0
   s.lookWind = 0
   s.lookF = 0
@@ -672,6 +789,8 @@ export function respawnOx(s: OxState): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  s.elapsedF = 0
+  clearSlam(s)
   clearEcho(s)
 }
 
@@ -764,7 +883,20 @@ export interface OxView {
   readonly lastBump: OxBumpReason | null
   readonly clangs: number
   readonly defeated: boolean
+  /** The floor slam this frame: 'windup' (shadow band and raised fist), 'blow' (bright shock band), or 'none'. */
+  readonly slam: OxSlamPhase
+  /** The latched place of the floor slam: the middle x of its band, 0 when there is no slam. */
+  readonly slamPlace: number
+  /** Round 1: the early heads-up (he closes his fist beside him), 40 f before the wind-up. */
+  readonly headsUp: boolean
+  /** Round 3: the haul's steam strip: 'warn' (outline from the look to the blow), 'blow' (bright, the hit), or 'none'. */
+  readonly strip: OxStripPhase
 }
+
+/** The floor slam as the picture sees it. */
+export type OxSlamPhase = 'none' | 'windup' | 'blow'
+/** Round 3's steam strip as the picture sees it. */
+export type OxStripPhase = 'none' | 'warn' | 'blow'
 
 /** The wind as the rule and the picture see it: nothing once the fight is won, the fans run down. */
 export function oxWindNow(s: OxState): -1 | 0 | 1 {
@@ -805,6 +937,14 @@ export function oxView(s: OxState): OxView {
   ]
   const hint = s.round === 1 && awake && s.hintAt >= 0 && s.hintAt < OX_HINT_F ? s.hintAt : -1
   const looking = awake && s.lookWind !== 0 && s.lookSpan > 0
+  const slam: OxSlamPhase = awake && s.slamF >= 0 ? (s.slamF < OX_SLAM_WINDUP_F ? 'windup' : 'blow') : 'none'
+  const headsUp = awake && oxSlamHeadsUpAt(s.round, s.elapsedF)
+  const strip: OxStripPhase =
+    awake && s.round === 3 && s.pullF >= OX_STRIP_FROM_F && s.pullF <= OX_STRIP_TO_F
+      ? 'blow'
+      : awake && s.round === 3 && (looking || s.pullF >= 0)
+        ? 'warn'
+        : 'none'
   const lean = looking ? (s.lookF / s.lookSpan) * (s.echoX < OX_MIDDLE_X ? -1 : 1) : 0
   const lever = looking
     ? s.lookFrom + (lookTarget(s.lookWind as 1 | -1) - s.lookFrom) * (s.lookF / s.lookSpan)
@@ -845,5 +985,9 @@ export function oxView(s: OxState): OxView {
     lastBump: s.lastBump,
     clangs: s.clangs,
     defeated: oxDefeated(s),
+    slam,
+    slamPlace: slam === 'none' ? 0 : s.slamPlace,
+    headsUp,
+    strip,
   }
 }

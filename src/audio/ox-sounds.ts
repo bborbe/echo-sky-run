@@ -55,6 +55,12 @@ export function oxSounds(was: OxView, now: OxView, out: SoundEvent[]): void {
   if (now.wind !== was.wind) out.push(now.wind === 0 ? 'ox-fans-down' : 'ox-fans-up')
   if (now.looking && !was.looking) out.push('ox-stare')
   if (now.pull === 0) out.push('ox-haul')
+  // The aimed fist slam: the fist winds up as the shadow band and the raised fist appear, and lands
+  // with a heavy blow as the shock band shows — once per blow. Round 3's steam: the stare is its
+  // wind-up, and the strip's bright blow is the same heavy blow.
+  if (now.slam === 'windup' && was.slam !== 'windup') out.push('fists-fist-up')
+  if (now.slam === 'blow' && was.slam !== 'blow') out.push('fists-slam')
+  if (now.strip === 'blow' && was.strip !== 'blow') out.push('fists-slam')
   // The clock's own swing: a creak as the lever leaves its place, a clunk as it arrives.
   const t = now.frames % OX_HALF_F
   const holds = !(now.pausing && now.roundsWon === 2) && !now.looking && now.pull < 0

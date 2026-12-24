@@ -37,9 +37,32 @@ const { heard, steps } = hear(record, START)
 const of = (event: SoundEvent): Heard[] => heard.filter((h) => h.event === event)
 
 describe('the sounds of the ox’s whole fight', () => {
-  it('is won by the scripted player, and plays none of the Baron’s', () => {
+  it('is won by the scripted player, and plays none of the Baron’s own sounds but the two reused for the fist', () => {
     expect(played.won).toBe(true)
-    expect(heard.filter((h) => /^(fists|baron)-/.test(h.event))).toEqual([])
+    // The aimed fist slam reuses two existing recipes (no new ones): the fist winding up
+    // (`fists-fist-up`) and the heavy blow (`fists-slam`). Nothing else of the Baron's plays.
+    expect(heard.filter((h) => /^(fists|baron)-/.test(h.event) && h.event !== 'fists-slam' && h.event !== 'fists-fist-up')).toEqual([])
+  })
+
+  it('raises the wind-up sound once per floor wind-up and the heavy blow once per blow, floor and steam', () => {
+    const windups = steps.filter((s) => s.now.slam === 'windup' && s.was.slam !== 'windup')
+    const blows = steps.filter((s) => s.now.slam === 'blow' && s.was.slam !== 'blow')
+    const steams = steps.filter((s) => s.now.strip === 'blow' && s.was.strip !== 'blow')
+    expect(windups.length).toBeGreaterThan(0)
+    expect(of('fists-fist-up')).toHaveLength(windups.length)
+    for (const h of of('fists-fist-up')) expect(h.now.slam).toBe('windup')
+    // The heavy blow sounds once for each floor blow and once for each steam blow — one per blow,
+    // never two in the same frame.
+    expect(blows.length + steams.length).toBeGreaterThan(0)
+    expect(of('fists-slam')).toHaveLength(blows.length + steams.length)
+    for (const h of of('fists-slam')) expect(h.now.slam === 'blow' || h.now.strip === 'blow').toBe(true)
+    // Round 3's steam wind-up is the stare the fight already plays; its blow is the same heavy blow.
+    for (const h of steams) expect(h.now.round).toBe(3)
+    for (const h of of('fists-slam').filter((x) => x.now.strip === 'blow')) {
+      expect(h.was.strip).toBe('warn')
+      expect(h.now.pull).toBe(24)
+    }
+    for (const h of of('fists-slam').filter((x) => x.now.slam === 'blow')) expect(h.now.slamPlace).toBeGreaterThan(0)
   })
 
   it('growls once at each stare and hauls once at its end, in round 3 only', () => {

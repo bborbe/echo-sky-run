@@ -18,6 +18,8 @@ export const BARON_HIT_STOP_F = 2
 export const BARON_SHAKE_F = 10
 /** The FISTS slam: a shorter, harder shake than a hit. */
 export const FISTS_SLAM_SHAKE_F = 6
+/** The Stormwright's fist landing on the floor: a small shake, gone with reduced motion. */
+export const OX_SLAM_SHAKE_F = 5
 /** The death pop plays while the shell holds the fixed step; control returns after it. */
 export const DEATH_HOLD_F = 16
 /** Squash and stretch length. */
@@ -363,6 +365,12 @@ export class Juice {
   fistsClonk(x: number, y: number): void {
     this.dust(x - 4, y, -0.5)
     this.dust(x + 4, y, 0.5)
+  }
+
+  /** The Stormwright's fist lands on the floor: a small shake of the picture (off with reduced motion). */
+  oxSlam(): void {
+    this.shake = Math.max(this.shake, OX_SLAM_SHAKE_F)
+    this.shakePeak = Math.max(this.shakePeak, OX_SLAM_SHAKE_F)
   }
 
   /** FISTS: the entrance lands — dust at both fists and a short shake. */

@@ -22,6 +22,8 @@ import {
   oxBeltDirAt,
   oxBeltPipSpeedAt,
   oxBladeHits,
+  oxSlamHits,
+  oxStripHits,
   OX_THROW_VX,
   OX_CYCLE_F,
   OX_FLOOR_Y,
@@ -139,8 +141,11 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       feetBefore = feetNow
       feetNow = py + ph
       pipX = px
-      // Nothing hurts in rounds 1 and 3; in round 2 an out blade does.
-      return oxBladeHits(state, px, py, pw, ph)
+      // The slam latches on Pip's middle from the previous step.
+      state.pipMid = px + pw / 2
+      // The aimed fist slam's floor band in every round, round 3's steam strip on the haul, and round
+      // 2's out blades.
+      return oxSlamHits(state, px, py, pw, ph) || oxStripHits(state, px, py, pw, ph) || oxBladeHits(state, px, py, pw, ph)
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
       return oxStrike(state, px, py, pw, ph, falling, feetBefore)
@@ -199,6 +204,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         s.hitSide, s.clangSide, clock.offset,
         // Round 3's answer state: his look at the Echo up there, the pull pose and the Echo followed.
         s.echoAlive ? 1 : 0, s.echoX, s.echoY, s.lookWind, s.lookF, s.lookFrom, s.lookSpan, s.answered ? 1 : 0, s.pullF, s.shut,
+        // The slam's own clock, telegraph and latched place, and Pip's middle for its latch.
+        s.elapsedF, s.slamF, s.slamPlace, s.pipMid,
       ].join(':')
     },
     status(): BossStatus {
