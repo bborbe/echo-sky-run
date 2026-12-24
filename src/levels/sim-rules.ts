@@ -15,6 +15,7 @@ import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { createFerryField } from '../boss/ferry-field.ts'
 import { createKeeperField } from '../boss/keeper-field.ts'
+import { createOxField } from '../boss/ox-field.ts'
 import { findLevel } from './catalogue.ts'
 import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
@@ -36,8 +37,10 @@ export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): B
       return createFerryField()
     case 'keeper':
       return createKeeperField()
+    case 'ox':
+      return createOxField()
     default:
-      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'stormwright', 'keeper')`)
+      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'stormwright', 'keeper', 'ox')`)
   }
 }
 

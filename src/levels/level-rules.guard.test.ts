@@ -234,6 +234,7 @@ describe('a test room keeps every rule it declares', () => {
         { echoes: 1, picture: 'stands', sign: { col: 0, row: 0 }, won: [{ col: 0, row: 0, cols: 1, rows: 1 }] },
       ],
       goggles: { maxEchoes: 2, lifeF: 360 },
+      wallSignOnGround: true,
       boss: true,
       bossId: 'ferry',
     }

@@ -93,16 +93,65 @@ export const FAN_BLOW_F = 90
 export const FAN_STILL_F = 30
 
 /**
+ * One room's fan clock: how many frames the air blows one way, how many it stands still, and a phase
+ * offset added to the frame before the cycle is read. Every level runs on `FAN_CLOCK`; a boss that
+ * owns his own clock (the Stormwright's wind: 120 f right, 30 still, 120 left, 30 still) hands the
+ * sim, the picture and every tool his own, so all of them read the same function and the same clock.
+ */
+export interface FanClock {
+  readonly blowF: number
+  readonly stillF: number
+  readonly offset?: number
+}
+
+/** Every level's clock: 90 f one way, 30 still, 90 the other way, 30 still. */
+export const FAN_CLOCK: FanClock = { blowF: FAN_BLOW_F, stillF: FAN_STILL_F }
+
+/**
+ * What a boss changes about the level's forces this frame (the Stormwright's round 2: the belts that
+ * turn round, stop, and pull him at half speed; his room: the updraft that lifts an Echo faster).
+ * Absent everywhere else, so no other level's forces change at all.
+ */
+export interface ForceControl {
+  /** The direction a conveyor zone runs this frame, or undefined for its own tile's. */
+  beltDir?(zone: ForceZone): 1 | -1 | undefined
+  /** True when a conveyor zone is stopped this frame: it carries and pulls nothing. */
+  beltStopped?(zone: ForceZone): boolean
+  /** How fast a conveyor carries Pip this frame, px: the boss's own when he sets one. Echoes keep the belt's own. */
+  beltPipSpeed?(zone: ForceZone): number | undefined
+  /** An updraft's lift of an Echo this frame, px: the boss's own when he sets one. */
+  echoRise?(zone: ForceZone): number | undefined
+}
+
+/** The way a belt runs this frame: the boss's own direction when it sets one. */
+function beltWay(z: ForceZone, control: ForceControl | undefined): 1 | -1 {
+  return control?.beltDir?.(z) ?? z.dir
+}
+
+/** True while a belt stands still this frame. */
+function beltStopped(z: ForceZone, control: ForceControl | undefined): boolean {
+  return control?.beltStopped?.(z) === true
+}
+
+/** The frame's place in the clock's cycle, 0 to its period, with the clock's own offset applied. */
+export function fanCycleAt(frame: number, clock: FanClock): number {
+  const period = 2 * (clock.blowF + clock.stillF)
+  const at = frame + (clock.offset ?? 0)
+  return ((at % period) + period) % period
+}
+
+/**
  * Which way a fan blows on `frame` (the simulation's own frame count): +1 right, -1 left, 0 still.
  * `dir` is the fan's starting direction — `E` starts right (+1), `e` left (-1) — and every fan of a
- * level runs on the same 240-frame clock. The sim, the picture and later tools all read this one
- * function, so what is drawn cannot disagree with what moves.
+ * room runs on that room's clock, `FAN_CLOCK` unless a boss owns one. The sim, the picture and later
+ * tools all read this one function, so what is drawn cannot disagree with what moves.
  */
-export function fanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
-  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
-  if (t < FAN_BLOW_F) return dir
-  if (t < FAN_BLOW_F + FAN_STILL_F) return 0
-  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return -dir as 1 | -1
+export function fanDirection(frame: number, dir: 1 | -1, clock: FanClock = FAN_CLOCK): -1 | 0 | 1 {
+  const t = fanCycleAt(frame, clock)
+  const half = clock.blowF + clock.stillF
+  if (t < clock.blowF) return dir
+  if (t < half) return 0
+  if (t < half + clock.blowF) return -dir as 1 | -1
   return 0
 }
 
@@ -111,11 +160,12 @@ export function fanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
  * still in the still time, and comes back in the second half, so it is continuous across cycles.
  * The picture uses it to slide its streaks with the air; the simulation never reads it.
  */
-export function fanTravel(frame: number, dir: 1 | -1): number {
-  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
-  if (t < FAN_BLOW_F) return dir * t
-  if (t < FAN_BLOW_F + FAN_STILL_F) return dir * FAN_BLOW_F
-  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return dir * (FAN_BLOW_F - (t - FAN_BLOW_F - FAN_STILL_F))
+export function fanTravel(frame: number, dir: 1 | -1, clock: FanClock = FAN_CLOCK): number {
+  const t = fanCycleAt(frame, clock)
+  const half = clock.blowF + clock.stillF
+  if (t < clock.blowF) return dir * t
+  if (t < half) return dir * clock.blowF
+  if (t < half + clock.blowF) return dir * (clock.blowF - (t - half))
   return 0
 }
 
@@ -501,10 +551,10 @@ function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box
 }
 
 /** True when a belt the other way acts on the same Echo this frame: the two cancel out. */
-function oppositeBeltOnEcho(echo: Echo, zones: readonly ForceZone[], dir: 1 | -1, map: TileMap, blockers: readonly Box[]): boolean {
+function oppositeBeltOnEcho(echo: Echo, zones: readonly ForceZone[], dir: 1 | -1, map: TileMap, blockers: readonly Box[], control?: ForceControl): boolean {
   for (let i = 0; i < zones.length; i++) {
     const o = zones[i]
-    if (o.kind === 'conveyor' && o.dir !== dir && beltActs(echo, o, map, blockers)) return true
+    if (o.kind === 'conveyor' && !beltStopped(o, control) && beltWay(o, control) !== dir && beltActs(echo, o, map, blockers)) return true
   }
   return false
 }
@@ -731,6 +781,8 @@ export function applyForcesToEcho(
   solids: readonly Box[] = NO_BOXES,
   ride?: ForceRider,
   blockers: readonly Box[] = solids,
+  clock: FanClock = FAN_CLOCK,
+  control?: ForceControl,
 ): boolean {
   let applied = 0
   if (echo.pullY !== undefined) echo.pullY = undefined
@@ -745,7 +797,7 @@ export function applyForcesToEcho(
     // belt's top and never overlaps it. Flowing water's current also moves an Echo that lies on
     // its surface, and an eel's stretch reaches one lying on its water.
     // A belt also pulls one that hangs above it.
-    const onSurface = z.kind === 'conveyor' ? beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
+    const onSurface = z.kind === 'conveyor' ? !beltStopped(z, control) && beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
     const inEel = z.kind === 'spark-eel' && eelStrikes(z, echo, true)
     if (!onSurface && !inEel && !inZone(echo, z)) continue
     applied |= bit
@@ -756,18 +808,21 @@ export function applyForcesToEcho(
         } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'conveyor': {
+        // A belt the boss has stopped this frame carries and pulls nothing (round 2's flip).
+        if (beltStopped(z, control)) break
+        const dir = beltWay(z, control)
         const { from, to } = PULL
         const gap = z.y - echo.y - echo.h
         // A right and a left belt acting on the same Echo cancel out, as opposite currents do.
-        if (oppositeBeltOnEcho(echo, zones, z.dir, map, blockers)) break
+        if (oppositeBeltOnEcho(echo, zones, dir, map, blockers, control)) break
         if (gap > TOUCH_PX) {
           echo.pullY = z.y
           echo.pullFrom = from
           echo.pullTo = to
         }
         if (echo.vx === undefined) {
-          if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids, ride)) carried = bit
-        } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
+          if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * dir, 0, map, solids, ride)) carried = bit
+        } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * dir
         break
       }
       case 'water':
@@ -799,11 +854,13 @@ export function applyForcesToEcho(
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
         break
-      case 'updraft':
-        if (moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)) carried = bit
+      case 'updraft': {
+        const rise = control?.echoRise?.(z) ?? UPDRAFT_ECHO_RISE_PX_F
+        if (moveEcho(echo, 0, -rise, map, solids, ride)) carried = bit
         break
+      }
       case 'fan': {
-        const d = fanDirection(frame, z.dir)
+        const d = fanDirection(frame, z.dir, clock)
         if (d === 0) break
         if (echo.vx === undefined) {
           if (moveEcho(echo, FAN_ECHO_DRIFT_PX_F * d, 0, map, solids, ride)) carried = bit
@@ -826,11 +883,12 @@ export function applyForcesToEcho(
  * — so this is how the sim learns which kind carried Pip when that Echo takes him along. A belt that pulls it
  * from below counts like one it lies on: `pullY`, set by this frame's force pass, says so.
  */
-export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
+export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[], control?: ForceControl): number {
   let mask = echo.pullY === undefined ? 0 : kindBit('conveyor')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     if (z.kind !== 'wind' && z.kind !== 'conveyor' && z.kind !== 'flowing-water') continue
+    if (z.kind === 'conveyor' && beltStopped(z, control)) continue
     const onSurface =
       (z.kind === 'conveyor' || z.kind === 'flowing-water') &&
       Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
@@ -888,6 +946,8 @@ export function applyForcesToPip(
   solids: readonly Box[] = NO_BOXES,
   onEcho = false,
   carriedKinds = 0,
+  clock: FanClock = FAN_CLOCK,
+  control?: ForceControl,
 ): PipForceResult {
   let hit = false
   let inWater = false
@@ -907,6 +967,7 @@ export function applyForcesToPip(
     // A belt carries only a player standing on its top, whose box never overlaps the solid belt.
     const onBelt =
       z.kind === 'conveyor' &&
+      !beltStopped(z, control) &&
       p.grounded &&
       Math.abs(p.y + p.h - z.y) <= 0.01 &&
       p.x + PLAYER_W > z.x + EPS &&
@@ -962,7 +1023,8 @@ export function applyForcesToPip(
       }
       case 'conveyor': {
         if (!onBelt || (carriedKinds & bit) !== 0) break
-        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
+        const speed = control?.beltPipSpeed?.(z) ?? CONVEYOR_PIP_SPEED_PX_F
+        const moved = moveBox(PIP_BOX, speed * beltWay(z, control), 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break
@@ -986,7 +1048,7 @@ export function applyForcesToPip(
       case 'fan': {
         // Standing on an Echo the Echo carries him; everywhere else the fan pushes him.
         if (onEcho) break
-        const d = fanDirection(frame, z.dir)
+        const d = fanDirection(frame, z.dir, clock)
         if (d === 0) break
         const moved = moveBox(PIP_BOX, FAN_PIP_PX_F * d, 0, map, NO_BOXES, solids)
         p.x = moved.x

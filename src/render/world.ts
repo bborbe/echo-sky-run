@@ -37,7 +37,9 @@ import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
 import { KeeperPainter } from './keeper-draw.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
+import type { OxView } from '../boss/ox.ts'
+import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -159,7 +161,7 @@ import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CrownArt } from './crown-draw.ts'
-import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
@@ -278,6 +280,14 @@ export interface WorldState {
    * frame and would drift from the fixed step.
    */
   readonly frames: number
+  /** The room's fan clock when a boss owns one (the Stormwright's wind); absent is the level clock, `FAN_CLOCK`. */
+  readonly fanClock?: FanClock
+  /** True when the room's belt arrows show the outward way this frame (the Stormwright's round 2). */
+  readonly beltsFlipped?: boolean
+  /** True when the boss has the room's belts stopped this frame. */
+  readonly beltsStopped?: boolean
+  /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other room. */
+  readonly ox?: OxView
   /** The level's moving cargo, as the sim holds it. */
   readonly cargo?: readonly Cargo[]
   /**
@@ -819,30 +829,27 @@ function drawAirStreak(ctx: CanvasRenderingContext2D, cell: PropCell, upright: b
   ctx.globalAlpha = 1
 }
 
-/** An updraft: streaks that rise one pixel a frame, as fast as the Echo they carry. */
+/** An updraft: streaks that rise as fast as the Echo they carry (`ox.echoRise` in the ox's room, 1 px a frame elsewhere). */
 const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   const col = Math.floor(cell.x / TILE)
+  const rise = state.ox?.echoRise ?? 1
   for (let i = 0; i < AIR_LANES.length; i++) {
-    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames, -1, 0.9, palette)
+    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames * rise, -1, 0.9, palette)
   }
 }
-
-/** For so many frames before a fan blows again its hanging streaks already point the new way. */
-const FAN_TURN_F = 15
 
 /**
  * A fan: streaks that travel with the air (`fanTravel`) and point where it goes. In the fan's still time they
  * hang, dimmed, and in the last part of it they have turned round and brighten: that is the way it blows next.
  */
 function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
-  const half = FAN_BLOW_F + FAN_STILL_F
-  const t = ((state.frames % half) + half) % half
-  const turning = t >= half - FAN_TURN_F
-  const way = fanDirection(turning ? state.frames - t + half : state.frames - t, dir) as 1 | -1
-  const strength = t < FAN_BLOW_F ? 0.9 : turning ? 0.65 : 0.4
+  const clock = state.fanClock ?? FAN_CLOCK
+  const { way, turning, due, half } = fanLook(state.frames, dir, clock)
+  const t = due * half
+  const strength = t < clock.blowF ? 0.9 : turning ? 0.65 : 0.4
   // The phase belongs to the world and the row, not to the cell. A streak turns round about its middle.
   const row = Math.floor(cell.floor / TILE)
-  const travel = fanTravel(state.frames, dir) + way * 6
+  const travel = fanTravel(state.frames, dir, clock) + way * 6
   for (let i = 0; i < AIR_LANES.length; i++) {
     drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, way, strength, palette)
   }
@@ -2285,7 +2292,7 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map, viewW, camX)
     this.crown?.drawPits(ctx, state.map, viewW, camX)
     this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, px, camY)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
@@ -2321,7 +2328,13 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
+    // The Stormwright's ox sits behind the play and behind the wind: the streaks of the air rows are
+    // painted over him by `drawProps` next, and Pip and the Echo over both.
+    if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
     this.drawProps(ctx, viewW, camX, state)
+    if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
+    // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
+    if (state.ox !== undefined) drawOxHint(ctx, state.ox)
     for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawEchoRoomSigns(ctx, state)
@@ -4026,7 +4039,7 @@ export class WorldPainter {
           this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
           continue
         }
-        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
