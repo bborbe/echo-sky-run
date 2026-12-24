@@ -14,6 +14,30 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: level 5-2 is drawn in World 5's own look: its Royal Chasers are the Crown's rollers, their eyes on Pip or on the ghost and dust where they grip; its two crossing containers are Crown lacquered chests under a gold sling (timber gold-trimmed with a cross brace, teal silver-trimmed with two bands); the far bank's hanging plate is a gold-framed pad, the ghost's glass lit when he holds it, with the outline of the ghost that waits under it; the lift, the Hook-Gull, the wall sign, the flags and the goal stay as they are.
 - test: 5-2's slow level check records its structure passing and the rest unverified, because its Royal Chasers, Royal Beetle and containers stop the search on the enemy-free map; check M cannot be read there (the momentum-Echo branch replays the level's route on that map, which strips the Chaser that opens room 0's gate), so its evidence is measured on the populated level, each Echo timed to the frame Pip is out of danger (the longest 176 f, the route still clearing with 179 f of Echo life), and the ride's jump-off sweep pins the ledge: neither the slow nor the fast ghost reaches the goal.
 
+## v0.54.0
+
+- feat: the Stormwright attacks: an aimed fist slam in every round — a shadow band on the floor at Pip's place with a raised fist for 44 f, then a 6 f low shock 96 px wide that is jumped over or stepped out of (round 1 every 300 f with a fist-closing heads-up 40 f before, round 2 every 180 f between the blades, round 3 every 150 f, skipped while he looks or hauls at an Echo); and in round 3 the steam of his haul is live across the ride at x 128-256, y 76-96 in the pull's last 6 frames, marked from the start of his look. Plain shapes, the existing fist-up and slam sounds, a small shake of the picture that is off with reduced motion
+
+- feat: the Stormwright, World 4's boss, fights in level 4-B "The Stormwright's Rig" behind 4-4 on the map: the old ox turns the fans' wind, turns the floor's belts and blades, and in round 3 answers the Echo up in the fan wind, with his entrance, his ending and his own music. Beating him shows the results with WORLD 4 COMPLETE and 4-4 offers CONTINUE to him; the old Stormwright machine, its sprites and its tests are removed; 4-B has its own time key `4-B@2`, so old best times are kept as proof of the clear but not compared, and a save that cleared or skipped 4-4 finds 4-B open. The room `?level=test-stormwright` is the same room under its own id.
+
+- fix: in round 3 the Stormwright watches only an Echo cast in the running round: an Echo left over from round 2 is not followed, not looked at and never answered, so he no longer hauls the lever for nobody
+
+- feat: the Stormwright's entrance: the hall lies dim and he sleeps over his lever, one eye opens, he sits up, pulls his hat straight and hauls the lever, and lamps, fans and wind come on. It takes 3.2 s under his name on a ribbon, any key ends it, it plays once per visit, and round 1 starts exactly as before.
+
+- feat: the updraft's arrows leave the Stormwright's face free: in front of it only the two outer lanes run on up to the fans' air.
+
+- feat: the Stormwright has his own sounds: a growl as he stares and a slam with a burst of steam as he hauls the wind round in round 3, a quiet creak and clunk for the lever's usual swing, a spark and a surprised moo for a hit, and a dull knock for a landing on a shut or dark box
+
+- feat: the rest of the Stormwright's fight is heard too: the fans' turn, the belts turning round, the blades warning, coming out and going in, his hands before round 3; and his ending, where the lever snaps, the fans run down, the lamps go out, the morning comes up in four warm notes instead of the fanfare, and he yawns and snores
+
+- feat: the Stormwright's fight has its own music, "The Long Shift": World 4's "Thunder Shift" faster, over a bass that never lets go, with a stubborn riff of the ox's between its parts; it stops for his ending
+
+- feat: the Stormwright's fight ends with a picture before LEVEL CLEAR: after the sixth hit the lever breaks, the fans run down, his lamps go out, and the sun comes up behind his windows; he hangs his hat on a horn, yawns and goes to sleep, and the way out opens. It takes 5.8 s, any key shortens it, and the run's time stands at the hit.
+
+- feat: before round 3 the Stormwright lets go of the lever, pushes his sleeves back, spits into his hands and stares at Pip; the sleeves stay up for the round. A landing on a shut or dark box rings with two cold arcs instead of a star, a hit makes the new lamp flare, and the six floor lamps read as switched-off bulbs from the start.
+
+- feat: the Stormwright is no longer plain shapes: a huge, tired old ox in a blue oilskin and an orange storm hat, whose horns carry the two generators and whose hands hold the lever. In round 3 he stares at the Echo and then hauls with his whole body, steam shooting from his nose up to where Pip rides. The hat ends above Pip's ears and the forehead behind him stands off his dark outline. The rods across the picture are gone: shafts beside the fans and a chain at the foot of the wall join them to the lever.
+
 ## v0.53.0
 
 - feat: Echo Sky Run 1-1 stores the player's best run's inputs in the save (`bestRuns` under the level's revision key `1-1@2`, written in the same step as the best time) and draws that stored run on retry and after a reload as a `BEST` ghost beside Pip, built from the stored inputs through the simulation's own step and drawn like the medal ghosts; the ghost's position at the current frame is exposed on `window.__echoSkyRun.ghosts()` (`x`, `y`); `?ghosts=` and `?challenge=` pages draw only the ghosts they ask for, a slower clear keeps the old ghost and a faster one replaces it, a restart starts the ghost at frame 0 with Pip, an assisted 1-1 clear keeps its best time but drops the stored ghost, a best run longer than five minutes (18,000 frames) keeps its best time but stores no ghost, a debug-start clear is not recorded, and an old save without the field loads as no best run

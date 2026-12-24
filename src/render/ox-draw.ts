@@ -1,48 +1,81 @@
-// The Stormwright's wind fight in plain shapes: the old ox behind the play, his horns reaching to the
-// two generators, the lever that turns the fans, and the six lamps in the floor under the grate. No
-// artwork beyond rectangles and triangles — honest blocks the size of the rules' own boxes, so the
-// drawing and the fight cannot disagree.
+// The Stormwright's wind fight on screen: the old ox behind the play, his horns with the two generators, the lever
+// that turns the fans, and the six lamps in the floor under the grate. His parts are painted once
+// (`art/ox.ts`) and moved here.
 //
-// His face is kept dim so Pip and the Echo stand out clearly in front of him. Everything drawn here
-// comes from the fight's own view (`oxView`): the lids, the glow, the red arrow, the lever, the lamps
-// and the pose are the rules' state, never a second clock.
+// Everything drawn here comes from the fight's own view (`oxView`): the lids, the glow, the red arrow, the lever,
+// the lamps and every pose are the rules' state, never a second clock. What a landing counts on (the two
+// generators) is still drawn at the size of the rules' own boxes and never moves.
 
 import type { OxView } from '../boss/ox.ts'
+import type { OxLiveView } from '../boss/ox-show.ts'
 import {
   OX_BLADE_BOXES,
   OX_BLADE_H,
+  OX_BLADE_PERIOD_F,
   OX_BLOW_F,
   OX_CYCLE_F,
   OX_FLOOR_Y,
   OX_GEN_REACH,
   OX_GEN_TOP_Y,
   OX_GEN_X,
+  OX_HALF_F,
   OX_HINT_CAST_FEET_Y,
   OX_HINT_CAST_P,
   OX_HINT_JUMP_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
+  OX_HIT_POSE_F,
   OX_LAMPS,
   OX_LEVER_F,
   OX_MIDDLE_X,
+  OX_PULL_F,
   OX_RIDE_TOP_Y,
   OX_ROOM_W,
+  OX_SLAM_BLOW_F,
+  OX_SLAM_H,
+  OX_SLAM_HALF_W,
+  OX_SLAM_HEADS_UP_F,
+  OX_SLAM_R1_WINDUP,
+  OX_SLAM_R2_WINDUP,
+  OX_SLAM_R3_WINDUP,
+  OX_SLAM_TOP_Y,
+  OX_SLAM_WINDUP_F,
+  OX_STRIP_FROM_F,
+  OX_STRIP_TO_F,
+  OX_STRIP_X0,
+  OX_STRIP_X1,
+  OX_STRIP_Y0,
+  OX_STRIP_Y1,
 } from '../boss/ox.ts'
 import { PIP_SMALL } from './art/pip.ts'
+import {
+  OX_EYES,
+  OX_EYES_OPEN,
+  OX_INK,
+  OX_LEVER_LEN,
+  OX_LEVER_TILT,
+  OX_NOSE,
+  OX_PIVOT,
+  OX_SHOULDERS,
+  oxArms,
+  oxBody,
+  oxFreeArms,
+  oxHat,
+  oxHead,
+  oxHorn,
+  oxLeverArm,
+  oxSlamArm,
+  type OxMood,
+} from './art/ox.ts'
+import { OxSheet } from './art/ox-sheet.ts'
+import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
+import { drawOxEntrance, drawOxNight } from './ox-entrance.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 
-const BODY = '#1E566A'
 const BODY_DARK = '#153F4F'
 const BODY_LIGHT = '#2A7188'
-const FACE = '#4A3F50'
-const FACE_LIGHT = '#5C4F63'
-const SNOUT = '#6A5A70'
 const EYE = '#D6E2DC'
 const PUPIL = '#1B1720'
-const HAT = '#E8782A'
-const HAT_DARK = '#B8581C'
-const HORN = '#E6D6AE'
-const HORN_DARK = '#B7A47A'
 const BRASS = '#B8892E'
 const BRASS_LIGHT = '#E8C45A'
 const BRASS_DARK = '#6E4E18'
@@ -56,14 +89,25 @@ const WARN = '#FFB052'
 const HINT = '#9FD4E8'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
-const LEVER = '#8A93A0'
-const LEVER_DARK = '#5A626E'
 const KNOB = '#F07A2A'
-const LAMP_DARK = '#5C4B26'
+/** An unlit lamp: cold glass, its rim, its shine and the dark wire in it, on the bracket's iron. */
+const LAMP_DARK = '#5F7F8E'
+const LAMP_RIM = '#2E4A5A'
+const LAMP_SHINE = '#D3E6E8'
+const LAMP_WIRE = '#14273A'
+const LAMP_BED = '#0F2530'
 const LAMP_LIT = '#FFD27A'
-/** Round 3's pull pose: both hands on the lever, and the short puff of steam on both sides of his snout. */
-const HAND = '#7A5A4A'
+/** The steam of round 3's haul. */
 const STEAM = '#E8E4DC'
+const STEAM_SHADE = '#AFC3C8'
+/** The aimed fist slam's floor band: its dark shadow and hatch, its warn edge, its bright shock and white-hot core. */
+const SLAM_SHADE = '#06161F'
+const SLAM_HATCH = '#0D2B3A'
+const SLAM_EDGE = '#FF5A2A'
+const SLAM_SHOCK = '#FFE45C'
+const SLAM_CORE = '#FFFFFF'
+/** Round 3's strip edge: white, so it stands off his hat, his face, the horns, the updraft and the dark hall alike. */
+const STRIP_EDGE = '#FFFFFF'
 
 /** A triangle of one ink. */
 function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
@@ -116,8 +160,28 @@ function burst(ctx: CanvasRenderingContext2D, cx: number, cy: number, age: numbe
   ctx.fillRect(cx - 3, cy - 3, 6, 6)
 }
 
+/** A landing on a shut or dark box: two short cold arcs either side of it, as from a struck pot, and chips of paint that fall. */
+function clang(ctx: CanvasRenderingContext2D, x: number, top: number, age: number): void {
+  if (age >= 14) return
+  const out = OX_GEN_REACH + 3 + Math.floor(age / 2)
+  ctx.globalAlpha = age < 8 ? 1 : (14 - age) / 6
+  for (const d of [-1, 1] as const) {
+    for (let k = 0; k < 2; k++) {
+      const at = x + d * (out + k * 5)
+      const h = 4 + k * 2
+      ctx.fillStyle = k === 0 ? '#E8F4FF' : BLADE
+      ctx.fillRect(at - 1, top + 5 - h, 2, 2 * h)
+      ctx.fillRect(at - 1 - d * 2, top + 3 - h, 2, 2)
+      ctx.fillRect(at - 1 - d * 2, top + 5 + h, 2, 2)
+    }
+    ctx.fillStyle = BLADE_DARK
+    ctx.fillRect(Math.round(x + d * (8 + age * 0.9)), Math.round(top - 4 - age * 0.8 + 0.16 * age * age), 3, 2)
+  }
+  ctx.globalAlpha = 1
+}
+
 /** One generator on a horn tip, with its lid, its glow and its red arrow. `side` 0 left, 1 right. */
-function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
+export function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
   const x = OX_GEN_X[side]
   const left = x - OX_GEN_REACH
   const top = OX_GEN_TOP_Y
@@ -128,6 +192,11 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
   // generator keeps its lid down. It is never a floor to land on: the landing surface is the body's
   // top edge at y 62.
   if (open) {
+    // Two hinges hold it up.
+    ctx.fillStyle = OX_INK.line
+    ctx.fillRect(left + 3, top - 3, 5, 3)
+    ctx.fillRect(left + OX_GEN_REACH * 2 - 8, top - 3, 5, 3)
+    ctx.fillRect(left - 1, top - 17, OX_GEN_REACH * 2 + 2, 16)
     ctx.fillStyle = BRASS_DARK
     ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 14)
     ctx.fillStyle = BRASS_LIGHT
@@ -152,10 +221,25 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
   // The top edge at y 62 is the brightest, clearest line: the surface a landing keeps.
   ctx.fillStyle = lit ? TOP_LINE : DARK_TOP
   ctx.fillRect(left, top, OX_GEN_REACH * 2, 2)
-  if (lit) {
-    ctx.fillStyle = BRASS_LIGHT
-    ctx.fillRect(left + 4, top + 3, OX_GEN_REACH * 2 - 8, 1)
-  }
+  // Its housing: a dark foot and sides, a shaded belly, rivets, and the round window of the coil in the middle.
+  const w = OX_GEN_REACH * 2
+  ctx.fillStyle = OX_INK.line
+  ctx.fillRect(left, top + 11, w, 1)
+  ctx.fillRect(left, top + 2, 1, 10)
+  ctx.fillRect(left + w - 1, top + 2, 1, 10)
+  ctx.fillStyle = lit ? BRASS_DARK : '#262723'
+  ctx.fillRect(left + 1, top + 8, w - 2, 3)
+  ctx.fillStyle = lit ? BRASS_LIGHT : '#55554C'
+  ctx.fillRect(left + 1, top + 3, w - 2, 1)
+  for (const at of [3, 7, w - 9, w - 5]) ctx.fillRect(left + at, top + 6, 2, 2)
+  ctx.fillStyle = OX_INK.line
+  ctx.fillRect(x - 6, top + 4, 12, 7)
+  ctx.fillRect(x - 4, top + 3, 8, 8)
+  ctx.fillStyle = !lit ? '#1B2A33' : open ? GLOW : '#A4531F'
+  ctx.fillRect(x - 5, top + 5, 10, 5)
+  ctx.fillRect(x - 3, top + 4, 6, 6)
+  ctx.fillStyle = !lit ? '#33424B' : open ? '#FFF8DC' : '#D98A44'
+  for (let k = -4; k <= 2; k += 3) ctx.fillRect(x + k, top + 5, 1, 4)
   // The warm glow while it is open (steady under the wind, flickering as it coasts).
   if (view.glow[side]) {
     ctx.fillStyle = GLOW
@@ -173,41 +257,70 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
   }
   // Dark for the round: a wisp of smoke, so it reads as done at a glance.
   if (!lit) smoke(ctx, x, top, view.frames)
-  // A hit: a warm burst on the generator that was hit, on top of everything it drew. A clang: a
-  // cool white burst on the one that refused the landing. Both unmistakable at a glance.
+  // A hit: a warm star on the generator that was hit, on top of everything it drew. A clang is no star at all:
+  // the box only rings, cold and small.
   if (view.hitAge >= 0 && view.hitSide === side) burst(ctx, x, top - 2, view.hitAge, 18, TOP_LINE, GLOW)
-  if (view.clangAge >= 0 && view.clangSide === side) burst(ctx, x, top - 2, view.clangAge, 14, '#E8F4FF', BLADE)
+  if (view.clangAge >= 0 && view.clangSide === side) clang(ctx, x, top, view.clangAge)
 }
 
-/** The six lamps in the floor under the grate; the first `view.lamps` are lit. */
+const LAMP = { w: 9, gap: 4 } as const
+const LAMP_LIGHT_H = 16
+
+/**
+ * The six lamps under the grate; the first `view.lamps` are lit. Off, each is a cold grey glass bulb with a dark wire,
+ * in a brass socket on a bracket; lit, its glass is warm and its light stands over the floor, where the eye that
+ * watches the top of the picture still catches it.
+ */
 export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
-  const w = 9
-  const gap = 3
-  const total = OX_LAMPS * w + (OX_LAMPS - 1) * gap
-  const first = OX_MIDDLE_X - Math.floor(total / 2)
+  const { w, gap } = LAMP
+  const first = OX_MIDDLE_X - Math.floor((OX_LAMPS * w + (OX_LAMPS - 1) * gap) / 2)
   const y = OX_FLOOR_Y + 1
+  // The bracket all six stand on, under the floor's bright line.
+  ctx.fillStyle = LAMP_BED
+  ctx.fillRect(first - 5, y, OX_LAMPS * (w + gap) - gap + 10, 13)
+  ctx.fillStyle = DRIVE.lit
+  ctx.fillRect(first - 4, y + 11, OX_LAMPS * (w + gap) - gap + 8, 1)
   for (let i = 0; i < OX_LAMPS; i++) {
     const x = first + i * (w + gap)
-    const lit = i < view.lamps
-    // A lamp, not a block: a dark brass housing with a rim and a lens; the unlit lens is a dim amber
-    // glass, the lit one warm yellow with a glow and a white-hot middle.
-    ctx.fillStyle = '#14140F'
-    ctx.fillRect(x - 1, y - 1, w + 2, 8)
-    ctx.fillStyle = BRASS_DARK
-    ctx.fillRect(x, y, w, 6)
-    ctx.fillStyle = BRASS
-    ctx.fillRect(x, y, w, 1)
-    ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
-    ctx.fillRect(x + 1, y + 2, w - 2, 3)
+    const lit = i < view.lamps && (view.ending === undefined || oxLampBurns(i, view.ending))
+    // The lamp a hit has just lit flares up.
+    const fresh = lit && view.hitAge >= 0 && i === view.lamps - 1 ? 1 - view.hitAge / OX_HIT_POSE_F : 0
     if (lit) {
       ctx.fillStyle = GLOW
-      ctx.globalAlpha = 0.4
-      ctx.fillRect(x - 3, y - 3, w + 6, 13)
+      for (const [grow, up, alpha] of [[4, LAMP_LIGHT_H, 0.12], [2, LAMP_LIGHT_H - 5, 0.16], [0, LAMP_LIGHT_H - 9, 0.22]] as const) {
+        ctx.globalAlpha = Math.min(1, alpha * (1 + 2 * fresh))
+        const rise = up + Math.round(18 * fresh)
+        ctx.fillRect(x - grow, y - rise, w + 2 * grow, rise + 8)
+      }
       ctx.globalAlpha = 1
-      ctx.fillStyle = TOP_LINE
-      ctx.fillRect(x + 3, y + 2, 3, 2)
     }
+    // The glass: round at the top, with the wire or the light in it.
+    ctx.fillStyle = lit ? '#C98A2E' : LAMP_RIM
+    ctx.fillRect(x + 1, y, w - 2, 1)
+    ctx.fillRect(x, y + 1, w, 5)
+    ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
+    ctx.fillRect(x + 2, y + 1, w - 4, 1)
+    ctx.fillRect(x + 1, y + 2, w - 2, 3)
+    if (lit) {
+      ctx.fillStyle = '#FFF8DC'
+      ctx.fillRect(x + 3, y + 1, 3, 3)
+    } else {
+      ctx.fillStyle = LAMP_WIRE
+      ctx.fillRect(x + 3, y + 3, 1, 2)
+      ctx.fillRect(x + 4, y + 2, 1, 1)
+      ctx.fillRect(x + 5, y + 3, 1, 2)
+      ctx.fillStyle = LAMP_SHINE
+      ctx.fillRect(x + 2, y + 1, 1, 2)
+    }
+    // The socket.
+    ctx.fillStyle = BRASS
+    ctx.fillRect(x + 1, y + 6, w - 2, 2)
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(x + 1, y + 8, w - 2, 1)
+    ctx.fillRect(x + 2, y + 9, w - 4, 2)
   }
+  if (view.entrance !== undefined) drawOxNight(ctx, view.entrance)
+  if (view.ending !== undefined) drawOxMorning(ctx, view.ending)
 }
 
 /** The dark rim behind the hint's dashes, so they read on the wind and the ox alike. */
@@ -342,6 +455,501 @@ const FAN_HUBS: readonly (readonly [number, number])[] = [
   [10, 80],
   [358, 80],
 ]
+/** The post beside each fan, down which its drive shaft runs. */
+const SHAFT_X = [24, 360] as const
+const SHAFT_TOP = 100
+const DRIVE = { edge: '#14273A', dark: '#1F3A4D', mid: '#2B4959', lit: '#456E7E' } as const
+
+/**
+ * How the lever turns the fans: a shaft runs down the post beside each fan, and a chain along the foot of the wall
+ * joins both to the lever. It lies in the wall's own dark tones, so nobody stands on it or shies from it; its
+ * thread and its links move only while the lever does.
+ */
+function drawDrive(ctx: CanvasRenderingContext2D, lever: number): void {
+  const turn = (((Math.round(lever * 20) % 8) + 8) % 8)
+  for (const x of SHAFT_X) {
+    ctx.fillStyle = DRIVE.edge
+    ctx.fillRect(x - 4, SHAFT_TOP, 8, OX_FLOOR_Y - SHAFT_TOP)
+    ctx.fillStyle = DRIVE.mid
+    ctx.fillRect(x - 3, SHAFT_TOP, 6, OX_FLOOR_Y - SHAFT_TOP)
+    ctx.fillStyle = DRIVE.lit
+    for (let y = SHAFT_TOP + turn; y < OX_FLOOR_Y - 12; y += 8) {
+      ctx.fillRect(x - 3, y + 2, 2, 2)
+      ctx.fillRect(x - 1, y + 1, 2, 2)
+      ctx.fillRect(x + 1, y, 2, 2)
+    }
+    for (const y of [SHAFT_TOP + 8, 150, OX_FLOOR_Y - 11]) {
+      const foot = y > 190 ? 11 : 5
+      ctx.fillStyle = DRIVE.edge
+      ctx.fillRect(x - 7, y, 14, foot)
+      ctx.fillStyle = DRIVE.dark
+      ctx.fillRect(x - 6, y + 1, 12, foot - 2)
+    }
+  }
+  // The chain at the foot of the wall.
+  ctx.fillStyle = DRIVE.edge
+  ctx.fillRect(SHAFT_X[0] + 7, OX_FLOOR_Y - 5, SHAFT_X[1] - SHAFT_X[0] - 14, 5)
+  ctx.fillStyle = DRIVE.mid
+  for (let x = SHAFT_X[0] + 8 + turn; x < SHAFT_X[1] - 11; x += 8) ctx.fillRect(x, OX_FLOOR_Y - 4, 4, 2)
+  // Each fan's hub, the same orange as the lever's knob: one machine.
+  for (const [fx, fy] of FAN_HUBS) {
+    ctx.fillStyle = HINT_RIM
+    ctx.fillRect(fx - 4, fy - 4, 8, 8)
+    ctx.fillStyle = KNOB
+    ctx.fillRect(fx - 3, fy - 3, 6, 6)
+    ctx.fillStyle = '#FFB050'
+    ctx.fillRect(fx - 2, fy - 2, 2, 2)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// His parts, painted once
+// ---------------------------------------------------------------------------------------------------
+
+export interface Baked {
+  readonly sheet: OxSheet
+  readonly canvas: HTMLCanvasElement | null
+}
+/** Every picture of him that has been shown, by its name and its place. There are a few hundred small ones at most. */
+const BAKED = new Map<number, Baked>()
+
+function bake(sheet: OxSheet): Baked {
+  // Without a page (the tests) the pixels themselves are drawn, row by row.
+  if (typeof document === 'undefined') return { sheet, canvas: null }
+  const canvas = document.createElement('canvas')
+  canvas.width = sheet.w
+  canvas.height = sheet.h
+  const ctx = canvas.getContext('2d')
+  if (ctx === null) throw new Error('no 2d context')
+  const image = ctx.createImageData(sheet.w, sheet.h)
+  const data = new Uint32Array(image.data.buffer)
+  const inks = sheet.inks.map((hex) => {
+    if (hex === '') return 0
+    const n = parseInt(hex.slice(1), 16)
+    return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+  })
+  for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
+  ctx.putImageData(image, 0, 0)
+  return { sheet, canvas }
+}
+
+export function part(key: number, paint: () => OxSheet): Baked {
+  let art = BAKED.get(key)
+  if (art === undefined) {
+    art = bake(paint())
+    BAKED.set(key, art)
+  }
+  return art
+}
+
+/** The attack's own baked arms: cropped sheets, capped so a long fight at many places cannot grow without limit. */
+const ATTACK_CACHE_CAP = 48
+const ATTACK_BAKED = new Map<number, Baked>()
+function attackPart(key: number, paint: () => OxSheet): Baked {
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  if (ATTACK_BAKED.size >= ATTACK_CACHE_CAP) {
+    const oldest = ATTACK_BAKED.keys().next().value
+    if (oldest !== undefined) ATTACK_BAKED.delete(oldest)
+  }
+  const art = bake(paint())
+  ATTACK_BAKED.set(key, art)
+  return art
+}
+
+/** Lay a part down, moved by (dx, dy) from its place at rest; nothing of him goes under the floor. */
+export function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number, dy: number): void {
+  const x = sheet.left + dx
+  const y = sheet.top + dy
+  const h = Math.min(sheet.h, OX_FLOOR_Y - y)
+  if (canvas !== null) {
+    ctx.drawImage(canvas, 0, 0, sheet.w, h, x, y, sheet.w, h)
+    return
+  }
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < sheet.w; ) {
+      const ink = sheet.px[j * sheet.w + i]
+      let to = i + 1
+      while (to < sheet.w && sheet.px[j * sheet.w + to] === ink) to++
+      if (ink !== 0) {
+        ctx.fillStyle = sheet.inks[ink]
+        ctx.fillRect(x + i, y + j, to - i, 1)
+      }
+      i = to
+    }
+  }
+}
+
+export const PART = { body: 0, hat: 1, head: 10, puff: 30, dawn: 100, broken: 120, horn: 10_000, arms: 100_000, slamLever: 1_000_000, slamArm: 2_000_000 } as const
+export const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7, peek: 8 }
+/** The lever's places his arms are painted for, either side of the middle. */
+const LEVER_STEPS = 20
+
+/** Where every part of him is this frame. */
+export interface OxPose {
+  mood: OxMood
+  /** The head and the hat, px from rest; the horns follow with their roots, never with their tips. */
+  hx: number
+  hy: number
+  /** The hat's own way up. */
+  hat: number
+  /** The shoulders. */
+  bx: number
+  by: number
+  /** 1 while he hauls. */
+  grip: number
+  /** His sleeves are pushed back: the sign of round 3, on him from the pause before it. */
+  bare: boolean
+  /** Where his hands are while they are off the lever, or null. */
+  hands: readonly [lx: number, ly: number, rx: number, ry: number] | null
+}
+
+const POSE: OxPose = { mood: 'tired', hx: 0, hy: 0, hat: 0, bx: 0, by: 0, grip: 0, bare: false, hands: null }
+/** How far his head goes towards the Echo he stares at, and with the haul. */
+const STARE_PX = 9
+const HAUL_HEAD_PX = 12
+const HAUL_BODY_PX = 8
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+
+/** How hard he hauls, 0 to 1, `p` frames into the pull: a jerk, held, and back. */
+export function oxHaul(p: number): number {
+  if (p < 0) return 0
+  if (p < 5) return 1 - (1 - (p + 1) / 5) ** 2
+  return p < 20 ? 1 : clamp((OX_PULL_F - p) / 10, 0, 1)
+}
+
+/** His pose for this view. The object is the same one every time. */
+export function oxPose(view: OxView, reducedMotion = false): OxPose {
+  const small = reducedMotion ? 0.35 : 1
+  const breath = !reducedMotion && view.frames % 100 >= 50 ? 1 : 0
+  const towards = view.following ? clamp(Math.round((view.echoX - OX_MIDDLE_X) / 14), -4, 4) : 0
+  POSE.mood = !reducedMotion && view.frames % 150 >= 143 ? 'blink' : 'tired'
+  POSE.hx = Math.round(towards * small)
+  POSE.hy = breath
+  POSE.hat = 0
+  POSE.bx = 0
+  POSE.by = 0
+  POSE.grip = 0
+  POSE.hands = null
+  POSE.bare = view.round === 3 || (view.pausing && view.roundsWon === 2 && view.pause >= ROLL_F)
+  if (view.looking) {
+    // He stares at the Echo: brows down, his whole head pushed towards it.
+    const t = Math.min(1, view.look / 8)
+    POSE.mood = 'stare'
+    POSE.hx = Math.round((towards + (Math.sign(view.lean) * STARE_PX - towards) * t) * small)
+    POSE.hy = Math.round(3 * t * small)
+  } else if (view.pull >= 0) {
+    // And hauls: head, shoulders, arms and the roots of his horns all go the lever's way.
+    const e = oxHaul(view.pull)
+    const way = view.lever < 0 ? -1 : 1
+    const from = view.following && view.pull < 15 ? (view.echoX < OX_MIDDLE_X ? -STARE_PX : STARE_PX) : towards
+    const shake = !reducedMotion && e === 1 && view.pull % 4 < 2 ? way : 0
+    POSE.mood = 'strain'
+    POSE.hx = Math.round((from + (way * HAUL_HEAD_PX - from) * e) * small) + shake
+    POSE.hy = Math.round((3 + 5 * e) * small)
+    POSE.bx = Math.round(way * HAUL_BODY_PX * e * small)
+    POSE.by = Math.round(4 * e * small)
+    POSE.grip = 1
+  }
+  if (view.pausing && view.roundsWon === 2) readyForRound3(view.pause, small, reducedMotion)
+  // The floor beat: his angry brows and bared teeth from the wind-up to the blow, in every round.
+  if (view.slam !== 'none') POSE.mood = 'strain'
+  if (view.hitAge >= 0) {
+    POSE.mood = 'wince'
+    POSE.hy = reducedMotion ? 1 : 3
+    if (!reducedMotion) POSE.hat = Math.round(14 * Math.sin((Math.PI * view.hitAge) / OX_HIT_POSE_F))
+  }
+  return POSE
+}
+
+/** The pause before round 3: he lets go, pushes his sleeves back, spits into his hands, rubs them, and takes hold again. */
+const ROLL_F = 30
+const SPIT_F = 44
+const SPIT = '#BFE9EE'
+const GRAB_F = 70
+function readyForRound3(f: number, small: number, reducedMotion: boolean): void {
+  if (f >= GRAB_F) {
+    // Both hands are back on the lever, and he stares at Pip, head low.
+    POSE.mood = 'stare'
+    POSE.hy = Math.round(6 * Math.min(1, (f - GRAB_F) / 5) * small)
+    return
+  }
+  if (f < 16) return
+  const rub = reducedMotion ? 0 : f >= SPIT_F + 6 ? Math.round(3 * Math.sin((f * Math.PI) / 5)) : 0
+  if (f < ROLL_F) POSE.hands = HANDS_ROLL
+  else {
+    HANDS_RUB[0] = 185 + rub
+    HANDS_RUB[1] = 164 - rub
+    HANDS_RUB[2] = 201 - rub
+    HANDS_RUB[3] = 164 + rub
+    POSE.hands = HANDS_RUB
+  }
+  POSE.mood = f >= SPIT_F && f < SPIT_F + 6 ? 'strain' : 'stare'
+  POSE.hy = Math.round((f >= SPIT_F && f < SPIT_F + 6 ? 6 : 3) * small)
+}
+const HANDS_ROLL = [160, 176, 224, 176] as const
+const HANDS_RUB: [number, number, number, number] = [0, 0, 0, 0]
+
+/** A ball of steam, `r` px across half of it: pale, with its shade below. */
+function puffSheet(r: number): OxSheet {
+  const s = new OxSheet(-r - 2, -r - 2, 2 * r + 5, 2 * r + 5, STEAM_SHADE)
+  s.disc(0, 0, r, r, STEAM_SHADE)
+  s.on = true
+  s.disc(-r * 0.15, -r * 0.25, r * 0.85, r * 0.75, STEAM)
+  return s.close(false)
+}
+/** One baked steam puff of radius `r`, painted once like the rest of his parts. */
+const PUFF_PAINTS: (() => OxSheet)[] = []
+function puff(r: number): Baked {
+  let paint = PUFF_PAINTS[r]
+  if (paint === undefined) paint = PUFF_PAINTS[r] = () => puffSheet(r)
+  return part(PART.puff + r, paint)
+}
+const PUFF_F = 20
+const PUFF_EVERY_F = 2
+const PUFFS = 8
+
+/** Steam shoots from both nostrils, out to the sides and up to where Pip rides; `fade` dims it before it merges with the strip. */
+export function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean, fade = 1): void {
+  if (fade <= 0) return
+  for (let i = 0; i < (reducedMotion ? 2 : PUFFS); i++) {
+    const t = (pull - i * PUFF_EVERY_F) / PUFF_F
+    if (t < 0 || t >= 1) continue
+    const out = 1 - (1 - t) ** 2
+    const size = reducedMotion ? 4 : 5 + Math.floor(t * 5) * 2
+    const puff = part(PART.puff + size, () => puffSheet(size))
+    ctx.globalAlpha = (t < 0.5 ? 0.95 : 1.9 * (1 - t)) * fade
+    for (const [k, [x, y]] of OX_NOSE.entries()) {
+      const d = k === 0 ? -1 : 1
+      lay(ctx, puff, Math.round(x + dx + d * (12 + 50 * out * (reducedMotion ? 0.3 : 1))), Math.round(y + dy + 3 - (50 + (i % 3) * 8) * out ** 1.3 * (reducedMotion ? 0.3 : 1)))
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** His coat and the horns on his head, in this pose; the head and hat follow (`drawOxHead`). */
+export function drawOxCoat(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+  lay(ctx, part(PART.body, oxBody), pose.bx, pose.by)
+  for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + pose.hx + 32) * 64 + pose.hy + 16, () => oxHorn(side, pose.hx, pose.hy)), 0, 0)
+}
+
+/** His head and hat, in this pose. */
+export function drawOxHead(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+  lay(ctx, part(PART.head + MOOD_AT[pose.mood], () => oxHead(pose.mood)), pose.hx, pose.hy)
+  lay(ctx, part(PART.hat, oxHat), pose.hx, pose.hy - pose.hat)
+}
+
+/** Him, from his coat to his hat, in this pose. The lever and the arms on it come later (`drawOxArms`). */
+export function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+  drawOxCoat(ctx, pose)
+  drawOxHead(ctx, pose)
+}
+
+/** His pupils, looking at (x, y). */
+export function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number, only = -1): void {
+  if (!OX_EYES_OPEN[pose.mood] && only < 0) return
+  for (const [ex, ey] of OX_EYES) {
+    if (only >= 0 && ex !== OX_EYES[only][0]) continue
+    const px = Math.round(ex + pose.hx + clamp((x - ex) / 40, -1, 1) * 3)
+    const py = Math.round(ey + pose.hy + 1 + clamp((y - ey) / 50, -1, 1) * 2)
+    ctx.fillStyle = PUPIL
+    ctx.fillRect(px - 2, py - 2, 4, 4)
+    ctx.fillStyle = EYE
+    ctx.fillRect(px - 2, py - 2, 1, 1)
+  }
+}
+
+/** His arms off the lever. They are shown for seconds in a whole fight, so one picture is kept, the latest. */
+let free: { readonly key: string; readonly art: Baked } | null = null
+export function drawFreeArms(ctx: CanvasRenderingContext2D, lever: number, broken: boolean, hands: readonly [number, number, number, number], by: number, bare: boolean): void {
+  const [lx, ly, rx, ry] = hands
+  const key = `${lever} ${broken} ${lx} ${ly} ${rx} ${ry} ${by} ${bare}`
+  if (free?.key !== key) free = { key, art: bake(oxFreeArms(lever, broken, lx, ly, rx, ry, by, bare)) }
+  lay(ctx, free.art, 0, 0)
+}
+
+function armsAt(step: number, bx: number, by: number, grip: number, bare: boolean): Baked {
+  const key = PART.arms + (((step + 32) * 64 + bx + 32) * 64 + (by + 16) * 2 + grip) * 2 + (bare ? 1 : 0)
+  return part(key, () => oxArms(step / LEVER_STEPS, bx, by, grip, bare))
+}
+
+function leverArmAt(step: number, side: number, bx: number, by: number, grip: number, bare: boolean): Baked {
+  const key = PART.slamLever + (((((step + 32) * 64 + bx + 32) * 64 + (by + 16) * 2 + grip) * 2 + side) * 2 + (bare ? 1 : 0))
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  return attackPart(key, () => oxLeverArm(step / LEVER_STEPS, side, bx, by, grip, bare))
+}
+
+/** The slam arm's hand positions are kept to a 2 px grid, so the baked pictures stay a small, fixed set. */
+function slamArmAt(side: number, bx: number, by: number, hx: number, hy: number, bare: boolean, clench: number): Baked {
+  const key = PART.slamArm + ((((((hx + 16) * 512 + (hy + 16)) * 32 + (by + 16)) * 32 + (bx + 16)) * 2 + side) * 2 + (bare ? 1 : 0)) * 5 + clench
+  const hit = ATTACK_BAKED.get(key)
+  if (hit !== undefined) return hit
+  return attackPart(key, () => oxSlamArm(side, bx, by, hx, hy, bare, clench / 4))
+}
+
+/** While the lever still rests, one place of the coming swing is painted a frame, so the swing itself paints nothing. */
+const warmed = [-LEVER_STEPS, -LEVER_STEPS]
+function warmArms(bare: boolean): void {
+  if (typeof document === 'undefined') return
+  const i = bare ? 1 : 0
+  if (warmed[i] > LEVER_STEPS) return
+  armsAt(warmed[i], 0, 0, 0, bare)
+  warmed[i] += 1
+}
+
+/** The lever with both hands on it. */
+export function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
+  const step = Math.round(lever * LEVER_STEPS)
+  if (pose.hands !== null) {
+    drawFreeArms(ctx, step / LEVER_STEPS, false, pose.hands, pose.by, pose.bare)
+    return
+  }
+  lay(ctx, armsAt(step, pose.bx, pose.by, pose.grip, pose.bare), 0, 0)
+  warmArms(pose.bare)
+}
+
+// --- The aimed fist slam's arm: his own arm lifts the fist, and the fist lands ---------------------
+
+/**
+ * The raised fist's centre above the place, the frames it takes to rise there, and its centre on the floor.
+ * The wind-up arm is drawn behind his head and hat, so the fist clears the hat's top (y 39) at the place.
+ */
+const RAISED_Y = 26
+const RISE_F = 8
+const BLOW_Y = OX_FLOOR_Y - 9
+/** The heads-up fist: lifted this far above and this far out from his shoulder, clear of his face. */
+const HEADS_UP_UP = 34
+const HEADS_UP_OUT = 10
+/** Reduced motion: the arm drifts this far towards its raised side and lifts this much in the wind-up, then lands on the blow. */
+const REDUCED_SIDE = 0.12
+const REDUCED_LIFT = 12
+/** How near the middle the raised fist still stands beside his head, clear of his face and ears (x 132 left, 252 right). */
+const RAISED_BESIDE_X = 132
+
+/** Where his slam arm's hand is on this view (the same object every time). */
+export interface OxSlamHand {
+  /** 0 left, 1 right: the shoulder nearer the place (or, in the heads-up, nearer Pip). */
+  readonly side: 0 | 1
+  readonly hx: number
+  readonly hy: number
+  /** 0 to 1: the fist's fingers closing. */
+  readonly clench: number
+}
+const HAND: { side: 0 | 1; hx: number; hy: number; clench: number } = { side: 0, hx: 0, hy: 0, clench: 0 }
+const even = (v: number): number => Math.round(v / 2) * 2
+
+/** The frames into round 1's heads-up (0..39), from the wind clock the view carries. */
+function headsUpFrame(view: OxView): number {
+  const first = OX_SLAM_R1_WINDUP - OX_SLAM_HEADS_UP_F
+  return (((view.frames - first) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+}
+
+/**
+ * The frames into the running floor beat's 50 (0..43 the wind-up, 44..49 the blow). The live view carries
+ * the beat's own frame (`OxLiveView.slamF`); a bare `oxView` (a test built from the rules' view alone)
+ * falls back to the wind clock, which advances with the round's elapsed frame except after a haul.
+ */
+function beatFrame(view: OxView): number {
+  const live = (view as Partial<OxLiveView>).slamF
+  if (live !== undefined) return live
+  const base = view.round === 1 ? OX_SLAM_R1_WINDUP : view.round === 2 ? OX_SLAM_R2_WINDUP : OX_SLAM_R3_WINDUP
+  const period = view.round === 1 ? OX_CYCLE_F : view.round === 2 ? OX_BLADE_PERIOD_F : OX_HALF_F
+  for (let k = 0; k < 6; k++) {
+    const start = (((base + period * k) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+    const off = (((view.frames - start) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+    if (off < OX_SLAM_WINDUP_F + OX_SLAM_BLOW_F) return off
+  }
+  return 0
+}
+
+/** The hand on the lever for `side` at `lever`, in room px (the same object every time). */
+const GRIP = { x: 0, y: 0 }
+function leverGrip(side: 0 | 1, lever: number): typeof GRIP {
+  const a = lever * OX_LEVER_TILT
+  const kx = Math.round(OX_PIVOT.x + Math.sin(a) * OX_LEVER_LEN)
+  const ky = Math.round(OX_PIVOT.y - Math.cos(a) * OX_LEVER_LEN)
+  const t = side === 0 ? 0.5 : 0.76
+  GRIP.x = OX_PIVOT.x + (kx - OX_PIVOT.x) * t
+  GRIP.y = OX_PIVOT.y + (ky - OX_PIVOT.y) * t
+  return GRIP
+}
+
+/**
+ * Where the slam arm's hand is: the heads-up's fist raised at his shoulder and closing over its 40 f (the
+ * raised pose from its first tick); the wind-up's fist rising from where the arm was to above the place;
+ * the blow's fist on the floor at the place. Under reduced motion the arm stays close to where it was:
+ * the heads-up fist at his shoulder, the wind-up only lifting a little from its starting pose and the blow
+ * dropping a little further, so there is no jump at the onset and the full band is still shown.
+ */
+export function oxSlamHand(view: OxView, pipX: number, reducedMotion = false): OxSlamHand {
+  if (view.headsUp) {
+    const side: 0 | 1 = pipX <= OX_MIDDLE_X ? 0 : 1
+    const f = headsUpFrame(view)
+    // A distinct, closing fist from the first tick: steps 1..4 (a quarter closed to fully shut) over the 40 f.
+    const step = Math.min(4, Math.floor((f * 4) / OX_SLAM_HEADS_UP_F) + 1)
+    const sx = OX_SHOULDERS[side][0]
+    const sy = OX_SHOULDERS[side][1]
+    HAND.side = side
+    HAND.hx = even(sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT))
+    HAND.hy = even(sy - HEADS_UP_UP)
+    HAND.clench = step / 4
+    return HAND
+  }
+  const side: 0 | 1 = view.slamPlace <= OX_MIDDLE_X ? 0 : 1
+  HAND.side = side
+  HAND.clench = 1
+  // Where the arm was when the wind-up began: the heads-up's raised fist in round 1 (same arm), else the lever hand.
+  const sx = OX_SHOULDERS[side][0]
+  const sy = OX_SHOULDERS[side][1]
+  let x0: number
+  let y0: number
+  if (view.round === 1 && side === (pipX <= OX_MIDDLE_X ? 0 : 1)) {
+    x0 = sx + (side === 0 ? -HEADS_UP_OUT : HEADS_UP_OUT)
+    y0 = sy - HEADS_UP_UP
+  } else {
+    const grip = leverGrip(side, view.lever)
+    x0 = grip.x
+    y0 = grip.y
+  }
+  const rx = view.slamPlace
+  // The raised fist is lifted beside his head (clear of his face and ears): at the place when that lies beside
+  // him, else beside his head on the nearer side — and it comes down to the place on the blow.
+  const raisedX = side === 0 ? Math.min(rx, RAISED_BESIDE_X) : Math.max(rx, OX_ROOM_W - RAISED_BESIDE_X)
+  if (view.slam === 'blow') {
+    HAND.hx = even(rx)
+    HAND.hy = BLOW_Y
+    return HAND
+  }
+  const p = Math.min(1, Math.max(0, beatFrame(view)) / RISE_F)
+  const e = 1 - (1 - p) * (1 - p)
+  if (reducedMotion) {
+    // Close to the starting pose: a small drift towards the raised side and a little lift, no jump at the onset.
+    HAND.hx = even(x0 + (raisedX - x0) * REDUCED_SIDE * e)
+    HAND.hy = even(y0 - REDUCED_LIFT * e)
+    return HAND
+  }
+  HAND.hx = even(x0 + (raisedX - x0) * e)
+  HAND.hy = even(y0 + (RAISED_Y - y0) * e)
+  return HAND
+}
+
+/**
+ * The slam arm alone, drawn behind his head and hat (and in front of his coat and horns) so his face stays
+ * fully visible at every place: the wind-up's raised fist stands above the hat, his heads-up fist at his shoulder.
+ */
+export function drawOxSlamArm(ctx: CanvasRenderingContext2D, view: OxView, pose: OxPose, pipX: number, reducedMotion = false): void {
+  const hand = oxSlamHand(view, pipX, reducedMotion)
+  lay(ctx, slamArmAt(hand.side, pose.bx, pose.by, hand.hx, hand.hy, pose.bare, Math.round(hand.clench * 4)), 0, 0)
+}
+
+/** The lever and the hand still on it while the other arm does the work: the far arm keeps the lever. */
+export function drawOxLeverArm(ctx: CanvasRenderingContext2D, view: OxView, pose: OxPose, pipX: number, reducedMotion = false): void {
+  const hand = oxSlamHand(view, pipX, reducedMotion)
+  const step = Math.round(view.lever * LEVER_STEPS)
+  const far: 0 | 1 = hand.side === 0 ? 1 : 0
+  lay(ctx, leverArmAt(step, far, pose.bx, pose.by, pose.grip, pose.bare), 0, 0)
+}
 
 /**
  * The run-key sign, shown in round 2 above the outer half of each belt: a dark board with a cyan
@@ -391,160 +999,133 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
   tri(ctx, KNOB, baseX, y + 6, baseX, y + 16, tipX, y + 11)
 }
 
+/** The snort fades out over the last frames before the strip's blow, so no harmless puff merges with the damaging strip. */
+function steamFade(view: OxView): number {
+  if (view.strip === 'blow') return 0
+  if (view.pull < OX_STRIP_FROM_F - 4) return 1
+  return Math.max(0, (OX_STRIP_FROM_F - view.pull) / 4)
+}
+
+/**
+ * The aimed fist slam's floor band, over exactly the hit rectangle [place - 48, place + 48] x [194, 208]:
+ * the wind-up's shadow — dark, hatched, with a clear warn edge on its top and its ends — and the blow's
+ * bright shock with its white-hot core. Nothing of either is drawn outside the rectangle.
+ */
+export function drawOxSlamBand(ctx: CanvasRenderingContext2D, view: OxView): void {
+  if (view.slam === 'none') return
+  const x0 = view.slamPlace - OX_SLAM_HALF_W
+  const w = OX_SLAM_HALF_W * 2
+  const y0 = OX_SLAM_TOP_Y
+  if (view.slam === 'windup') {
+    ctx.fillStyle = SLAM_SHADE
+    ctx.fillRect(x0, y0, w, OX_SLAM_H)
+    ctx.fillStyle = SLAM_HATCH
+    for (let x = x0 + 4; x < x0 + w - 4; x += 6) ctx.fillRect(x, y0 + 4, 2, OX_SLAM_H - 7)
+  } else {
+    ctx.fillStyle = SLAM_SHOCK
+    ctx.fillRect(x0, y0, w, OX_SLAM_H)
+    ctx.fillStyle = SLAM_CORE
+    ctx.fillRect(x0 + 6, y0 + 3, w - 12, OX_SLAM_H - 6)
+  }
+}
+
+/**
+ * The band's boundary over the foreground parts (the fist, the lever, the arm): the shadow's warn edge on
+ * its top and ends, and the blow's continuous bright rim all round the impact rectangle, so the damage
+ * area reads whole over the arm that lands on it. Kept inside the rectangle's own pixels.
+ */
+export function drawOxSlamBandEdge(ctx: CanvasRenderingContext2D, view: OxView): void {
+  if (view.slam === 'none') return
+  const x0 = view.slamPlace - OX_SLAM_HALF_W
+  const w = OX_SLAM_HALF_W * 2
+  const y0 = OX_SLAM_TOP_Y
+  ctx.fillStyle = view.slam === 'windup' ? SLAM_EDGE : SLAM_SHOCK
+  ctx.fillRect(x0, y0, w, 2)
+  ctx.fillRect(x0, y0, 2, OX_SLAM_H)
+  ctx.fillRect(x0 + w - 2, y0, 2, OX_SLAM_H)
+  if (view.slam === 'blow') ctx.fillRect(x0, y0 + OX_SLAM_H - 2, w, 2)
+}
+
+/**
+ * Round 3's haul strip, over exactly x 128..256, y 76..96: the warning's clear edge on the rectangle's
+ * own boundary (from the look's first frame to the blow), and the blow's steam in the wind's own look
+ * (the haul's puffs), filled and clipped to the rectangle, nothing outside.
+ */
+export function drawOxSlamStrip(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  if (view.strip === 'none') return
+  const x0 = OX_STRIP_X0
+  const y0 = OX_STRIP_Y0
+  const w = OX_STRIP_X1 - OX_STRIP_X0
+  const h = OX_STRIP_Y1 - OX_STRIP_Y0
+  if (view.strip === 'warn') {
+    // The clear edge on the rectangle's own boundary: its four sides, 2 px, inside the rectangle.
+    ctx.fillStyle = STRIP_EDGE
+    ctx.fillRect(x0, y0, w, 2)
+    ctx.fillRect(x0, y0 + h - 2, w, 2)
+    ctx.fillRect(x0, y0, 2, h)
+    ctx.fillRect(x0 + w - 2, y0, 2, h)
+    return
+  }
+  // The blow: steam in the wind's own look, filled over the rectangle; every puff is placed with its
+  // whole sheet inside the rectangle, so nothing of it is drawn outside.
+  const f = view.pull >= OX_STRIP_FROM_F ? Math.min(OX_STRIP_TO_F, view.pull) - OX_STRIP_FROM_F : OX_STRIP_TO_F - OX_STRIP_FROM_F
+  ctx.fillStyle = STEAM_SHADE
+  ctx.fillRect(x0, y0, w, h)
+  const n = reducedMotion ? 3 : 8
+  for (let i = 0; i < n; i++) {
+    const r = 5 + ((i + f) % 3)
+    const cx = x0 + r + 2 + ((i * 37 + f * 11) % (w - 2 * r - 4))
+    const cy = y0 + r + 2 + ((i * 13 + f * 5) % (h - 2 * r - 4))
+    lay(ctx, puff(r), cx, cy)
+  }
+}
+
+/** The aimed fist slam's drawn shapes on the floor and in the air: the band and round 3's strip (the arm is drawn with the arms). */
+export function drawOxSlam(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  drawOxSlamBand(ctx, view)
+  drawOxSlamBandEdge(ctx, view)
+  drawOxSlamStrip(ctx, view, reducedMotion)
+}
+
 /**
  * The ox, his horns, the generators, the lever and the lamps, behind the play. `pipX`/`pipY` are Pip's
- * middle: his eyes follow. `reducedMotion` holds the hat jump still. `runKey` is the run key's name,
+ * middle: his eyes follow. `reducedMotion` keeps the big moves small and the hat on. `runKey` is the run key's name,
  * shown on the round 2 sign near the belts.
  */
 export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number, pipY: number, reducedMotion = false, runKey = 'SHIFT'): void {
-  // --- body: the blue oilskin, filling the middle of the room behind the play
-  ctx.fillStyle = BODY_DARK
-  ctx.fillRect(96, 140, 192, 68)
-  ctx.fillStyle = BODY
-  ctx.fillRect(100, 132, 184, 76)
-  ctx.fillStyle = BODY_LIGHT
-  ctx.fillRect(112, 136, 20, 72)
-  ctx.fillRect(252, 136, 20, 72)
-  // a quiet collar at his throat: a flat dark band, not orange, not lit and not pointing down, so
-  // nobody takes it for a nozzle or a target — the two generators up on the horns are the targets
-  ctx.fillStyle = BODY_DARK
-  ctx.fillRect(168, 132, 48, 5)
-
-  // --- horns: from the head's sides out to the generator tips
-  tri(ctx, HORN, 164, 116, OX_GEN_X[0], OX_GEN_TOP_Y + 8, OX_GEN_X[0], OX_GEN_TOP_Y + 20)
-  tri(ctx, HORN, 220, 116, OX_GEN_X[1], OX_GEN_TOP_Y + 8, OX_GEN_X[1], OX_GEN_TOP_Y + 20)
-  ctx.fillStyle = HORN_DARK
-  ctx.fillRect(OX_GEN_X[0], OX_GEN_TOP_Y + 16, 12, 4)
-  ctx.fillRect(OX_GEN_X[1] - 12, OX_GEN_TOP_Y + 16, 12, 4)
-  // the band of the horn near the head
-  ctx.fillStyle = HORN_DARK
-  ctx.fillRect(132, 100, 6, 20)
-  ctx.fillRect(246, 100, 6, 20)
-
-  // --- head: dim, so Pip and the Echo read in front of it. In round 3 his head and eyes follow the
-  // Echo from the cast on (the rule's own state, `view.following`); in rounds 1 and 2 they follow
-  // Pip. While he looks at the Echo up in the fan wind he leans in towards it (`view.lean`).
-  const followX = view.following ? view.echoX : pipX
-  const followY = view.following ? view.echoY : pipY
-  const hx = (view.following ? Math.max(-4, Math.min(4, Math.round((view.echoX - OX_MIDDLE_X) / 14))) : 0) + Math.round(view.lean * 4)
-  const hy = view.looking ? -1 : 0
-  ctx.fillStyle = FACE
-  ctx.fillRect(164 + hx, 84 + hy, 56, 64)
-  ctx.fillStyle = FACE_LIGHT
-  ctx.fillRect(166 + hx, 86 + hy, 52, 6)
-  // ears
-  ctx.fillStyle = FACE
-  ctx.fillRect(152 + hx, 104 + hy, 12, 10)
-  ctx.fillRect(220 + hx, 104 + hy, 12, 10)
-  // the hat, jumping on a hit; on the hit he squeezes his eyes shut and opens his mouth (the yelp)
-  const yelping = view.hitAge >= 0
-  const jump = yelping && !reducedMotion ? Math.round(14 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
-  ctx.fillStyle = HAT
-  ctx.fillRect(168 + hx, 62 + hy - jump, 48, 18)
-  ctx.fillStyle = HAT_DARK
-  ctx.fillRect(168 + hx, 76 + hy - jump, 48, 4)
-  ctx.fillRect(158 + hx, 78 + hy - jump, 68, 6)
-
-  // --- eyes follow the Echo in round 3 and Pip in the other rounds (shut in a yelp on a hit)
-  const eyes: readonly (readonly [number, number])[] = [[178, 100], [206, 100]]
-  for (const [ex0, ey0] of eyes) {
-    const ex = ex0 + hx
-    const ey = ey0 + hy
-    if (yelping) {
-      ctx.fillStyle = EYE
-      ctx.fillRect(ex, ey + 3, 10, 5)
-      ctx.fillStyle = PUPIL
-      ctx.fillRect(ex + 1, ey + 5, 8, 2)
-      continue
-    }
-    ctx.fillStyle = EYE
-    ctx.fillRect(ex, ey, 10, 11)
-    const dx = Math.max(-1, Math.min(1, (followX - (ex + 5)) / 48))
-    const dy = Math.max(-1, Math.min(1, (followY - (ey + 5)) / 60))
-    const px = Math.round(ex + 3 + dx * 3)
-    const py = Math.round(ey + 3 + dy * 3)
-    ctx.fillStyle = PUPIL
-    ctx.fillRect(px, py, 4, 4)
+  drawDrive(ctx, view.lever)
+  if (view.entrance !== undefined) {
+    drawOxEntrance(ctx, view, view.entrance, pipX, pipY, reducedMotion)
+    return
   }
-  // snout, low and dim; the mouth opens on a hit
-  ctx.fillStyle = SNOUT
-  ctx.fillRect(176 + hx, 124 + hy, 32, 20)
-  ctx.fillStyle = FACE
-  ctx.fillRect(182 + hx, 130 + hy, 4, 4)
-  ctx.fillRect(198 + hx, 130 + hy, 4, 4)
-  if (yelping) {
-    ctx.fillStyle = '#1B1720'
-    ctx.fillRect(184 + hx, 137 + hy, 16, 7)
-    ctx.fillStyle = HAT_DARK
-    ctx.fillRect(188 + hx, 142 + hy, 8, 2)
-  } else {
-    ctx.fillRect(180 + hx, 140 + hy, 24, 3)
+  if (view.ending !== undefined) {
+    drawOxEnding(ctx, view, view.ending, reducedMotion)
+    return
   }
-
-  // --- the lever: a rod from his hand, its knob swinging across 60 f before the wind stops
-  const pivotX = 250
-  const pivotY = 198
-  const reach = 42
-  const angle = view.lever * 0.85
-  const knobX = Math.round(pivotX + Math.sin(angle) * reach)
-  const knobY = Math.round(pivotY - Math.cos(angle) * reach)
-  // --- the lever's rods: from the knob out to the hub of each wall fan, so the wind follows the lever
-  for (const [fx, fy] of FAN_HUBS) {
-    const len = Math.hypot(fx - knobX, fy - knobY)
-    const steps = Math.max(1, Math.round(len / 3))
-    ctx.fillStyle = LEVER_DARK
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 2, Math.round(knobY + (fy - knobY) * t) - 2, 4, 4)
-    }
-    ctx.fillStyle = LEVER
-    for (let i = 0; i <= steps; i += 2) {
-      const t = i / steps
-      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 1, Math.round(knobY + (fy - knobY) * t) - 1, 2, 2)
-    }
-    // the fan's hub, the same orange as the knob: the lever and the fans are one machine
-    ctx.fillStyle = HINT_RIM
-    ctx.fillRect(fx - 4, fy - 4, 8, 8)
-    ctx.fillStyle = KNOB
-    ctx.fillRect(fx - 3, fy - 3, 6, 6)
-    ctx.fillStyle = '#FFB050'
-    ctx.fillRect(fx - 2, fy - 2, 2, 2)
+  const pose = oxPose(view, reducedMotion)
+  const attack = view.headsUp || view.slam !== 'none'
+  drawOxCoat(ctx, pose)
+  // The lever and the far arm stay as they are, under the floor band: the warning's shadow and the blow's shock
+  // cover the lever, so neither is broken up by it.
+  if (attack) drawOxLeverArm(ctx, view, pose, pipX, reducedMotion)
+  drawOxSlamBand(ctx, view)
+  // The slam arm passes in front of his coat, horns and the band, but behind his head and hat, so his face stays
+  // visible and the fist stays on the impact at its middle.
+  if (attack) drawOxSlamArm(ctx, view, pose, pipX, reducedMotion)
+  // The band's own boundary over the arm: the warning's edge and the impact's bright rim stay whole.
+  drawOxSlamBandEdge(ctx, view)
+  drawOxHead(ctx, pose)
+  // In round 3 his eyes follow the Echo from the cast on (`view.following`), in the other rounds Pip.
+  drawPupils(ctx, pose, view.following ? view.echoX : pipX, view.following ? view.echoY : pipY)
+  // He spits into his hands.
+  if (view.pausing && view.roundsWon === 2 && view.pause >= SPIT_F && view.pause < SPIT_F + 8) {
+    ctx.fillStyle = SPIT
+    for (const [dx, dy, s] of [[-5, 0, 2], [1, 2, 3], [6, -1, 2]] as const) ctx.fillRect(OX_MIDDLE_X + pose.hx + dx, 148 + pose.hy + dy + (view.pause - SPIT_F), s, s)
   }
-  ctx.fillStyle = LEVER_DARK
-  ctx.fillRect(pivotX - 5, pivotY - 5, 10, 10)
-  // the rod, stepped in 4 px pieces
-  ctx.fillStyle = LEVER
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10
-    ctx.fillRect(Math.round(pivotX + (knobX - pivotX) * t) - 2, Math.round(pivotY + (knobY - pivotY) * t) - 2, 4, 4)
-  }
-  ctx.fillStyle = KNOB
-  ctx.fillRect(knobX - 6, knobY - 6, 12, 12)
-  ctx.fillStyle = '#FFB050'
-  ctx.fillRect(knobX - 4, knobY - 4, 4, 4)
-
-  // --- round 3's pull pose, only when he hauls the lever as his answer: both hands on the lever
-  // (gripping either side of the knob) and a short puff of steam on both sides of his snout, both
-  // from `view.pull`
-  if (view.pull >= 0) {
-    ctx.fillStyle = HAND
-    ctx.fillRect(knobX - 22, knobY - 6, 16, 12)
-    ctx.fillRect(knobX + 6, knobY - 6, 16, 12)
-    ctx.fillStyle = FACE_LIGHT
-    ctx.fillRect(knobX - 20, knobY - 4, 12, 4)
-    ctx.fillRect(knobX + 8, knobY - 4, 12, 4)
-    // the steam puff: three pale puffs on each side of the snout, rising and fading
-    ctx.fillStyle = STEAM
-    for (let i = 0; i < 3; i++) {
-      const a = view.pull - i * 3
-      if (a < 0 || a > 20) continue
-      ctx.globalAlpha = 0.9 * (1 - a / 21)
-      const rise = Math.floor(a / 2)
-      ctx.fillRect(166 + hx - i * 2 - Math.floor(a / 5), 128 + hy - rise, 8, 6)
-      ctx.fillRect(210 + hx + i * 2 + Math.floor(a / 5), 128 + hy - rise, 8, 6)
-    }
-    ctx.globalAlpha = 1
-  }
+  // The snort with which he takes hold for round 3 is the same steam as the haul's.
+  if (view.pausing && view.roundsWon === 2 && view.pause >= GRAB_F) drawSteam(ctx, view.pause - GRAB_F, pose.hx, pose.hy, reducedMotion)
+  if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion, steamFade(view))
+  if (!attack) drawOxArms(ctx, view.lever, pose)
 
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)
@@ -580,4 +1161,7 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
       ctx.fillRect(Math.floor((a + b) / 2) - 3, OX_FLOOR_Y - 8, 6, 6)
     }
   }
+
+  // --- round 3's steam strip: its clear edge, and the blow's steam, over him and in front of the play
+  drawOxSlamStrip(ctx, view, reducedMotion)
 }
