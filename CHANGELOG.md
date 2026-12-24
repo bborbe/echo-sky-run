@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Stormwright has his own sounds: a growl as he stares and a slam with a burst of steam as he hauls the wind round in round 3, a quiet creak and clunk for the lever's usual swing, a spark and a surprised moo for a hit, and a dull knock for a landing on a shut or dark box
+
 - feat: the Stormwright's fight ends with a picture before LEVEL CLEAR: after the sixth hit the lever breaks, the fans run down, his lamps go out, and the sun comes up behind his windows; he hangs his hat on a horn, yawns and goes to sleep, and the way out opens. It takes 5.8 s, any key shortens it, and the run's time stands at the hit.
 
 - feat: before round 3 the Stormwright lets go of the lever, pushes his sleeves back, spits into his hands and stares at Pip; the sleeves stay up for the round. A landing on a shut or dark box rings with two cold arcs instead of a star, a hit makes the new lamp flare, and the six floor lamps read as switched-off bulbs from the start.

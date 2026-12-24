@@ -11,12 +11,14 @@ import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../g
 import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
 import { switchNudged, switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
+import type { OxView } from '../boss/ox.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
 import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { oxSounds } from './ox-sounds.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
@@ -192,6 +194,8 @@ export class SoundWatcher {
   private fistsRound = 0
   private fistsSteps = 0
   private fistsClaps = 0
+  /** The Stormwright's view before the step, null in every other room. */
+  private ox: OxView | null = null
   private spikedBeetles = 0
   private bumped = false
 
@@ -242,8 +246,10 @@ export class SoundWatcher {
       this.past = pastDoor(this.room.cathedral.sunDoor, p.x)
       this.walled = echoUnderWall(sim)
     }
+    this.ox = null
     if (sim.boss !== null) {
       const boss = sim.boss.status()
+      this.ox = boss.ox ?? null
       this.fistsHits = boss.hitsLanded
       this.fistsClangs = boss.clangs ?? 0
       this.fistsClonks = boss.clonks ?? 0
@@ -511,7 +517,9 @@ export class SoundWatcher {
     // on. Each reads its own counter or phase transition, so a hit never sounds like a clang.
     if (sim.boss !== null) {
       const boss = sim.boss.status()
-      if (boss.clangs !== undefined) {
+      if (this.ox !== null && boss.ox !== undefined) {
+        if (!died) oxSounds(this.ox, boss.ox, out)
+      } else if (boss.clangs !== undefined) {
         if (boss.cue === undefined && boss.hitsLanded > this.fistsHits) out.push('fists-hit')
         if (boss.clangs > this.fistsClangs) out.push('fists-clang')
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')

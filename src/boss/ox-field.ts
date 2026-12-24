@@ -181,8 +181,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       ].join(':')
     },
     status(): BossStatus {
-      const hit = state.hitAge === 0
-      const clang = state.clangAge === 0
       const total = Math.min(state.roundsWon * OX_HITS_TO_WIN + state.hits, OX_HITS_TO_WIN * 3)
       return {
         phase: state.round - 1,
@@ -198,7 +196,8 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         clangs: state.clangs,
         lastBump: null,
         ownHitSound: true,
-        cue: hit ? 'fists-hit' : clang ? 'fists-clang' : null,
+        // In the fight the sound watcher reads his view (`oxSounds`).
+        cue: null,
         fanClock: clock,
         endingFrame: show.endingF,
         ox: oxEndingView(state, show.endingF),

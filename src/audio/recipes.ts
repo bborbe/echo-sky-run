@@ -98,6 +98,19 @@ export const FERRY_EVENTS = [
   'ferry-flag',
 ] as const
 
+/**
+ * The Stormwright, World 4's ox. Round 3's stare and haul, the sign that the wind turns under Pip; the lever's
+ * usual swing, which comes every 2.5 s and stays quiet; a box struck, and a lid that was shut.
+ */
+export const OX_EVENTS = [
+  'ox-stare',
+  'ox-haul',
+  'ox-creak',
+  'ox-clunk',
+  'ox-hit',
+  'ox-clang',
+] as const
+
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
 export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 
@@ -139,6 +152,7 @@ export type SoundEvent =
   | (typeof BARON_EVENTS)[number]
   | (typeof FISTS_EVENTS)[number]
   | (typeof FERRY_EVENTS)[number]
+  | (typeof OX_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
   | (typeof SEED_EVENTS)[number]
   | (typeof CLOCK_EVENTS)[number]
@@ -217,6 +231,12 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'ferry-aground': 'ferry-aground',
   'ferry-cap': 'ferry-cap',
   'ferry-flag': 'ferry-flag',
+  'ox-stare': 'ox-stare',
+  'ox-haul': 'ox-haul',
+  'ox-creak': 'ox-creak',
+  'ox-clunk': 'ox-clunk',
+  'ox-hit': 'ox-hit',
+  'ox-clang': 'ox-clang',
   warp: 'warp',
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
@@ -930,6 +950,46 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0.33, dur: 0.06, freq: 0, gain: 0.128, attack: 0.006, decay: 0.06, sustain: 0, highpass: 400, lowpass: 2200, seed: 257 },
   ],
 
+  // --- the Stormwright, an old ox at a big lever
+  // The stare: a low growl and a breath drawn in, both swelling, cut off by the haul.
+  'ox-stare': [
+    { wave: 'saw', at: 0, dur: 0.33, freq: 74, freqEnd: 112, gain: 0.5, attack: 0.2, sustain: 1, release: 0.03, lowpass: 480, lowpassEnv: 500, detune: 22, tremoloRate: 27, tremoloDepth: 0.55 },
+    { wave: 'triangle', at: 0, dur: 0.33, freq: 222, freqEnd: 336, gain: 0.2, attack: 0.24, sustain: 1, release: 0.03, tremoloRate: 27, tremoloDepth: 0.4 },
+    { wave: 'noise', at: 0, dur: 0.33, freq: 0, gain: 0.2, attack: 0.3, sustain: 1, release: 0.03, highpass: 500, lowpass: 1700, seed: 401 },
+  ],
+  // The haul: the heavy lever slams over, iron groans, and the steam shoots out high above the music.
+  'ox-haul': [
+    { wave: 'sine', at: 0, dur: 0.3, freq: 170, freqEnd: 44, gain: 0.42, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'saw', at: 0, dur: 0.2, freq: 330, freqEnd: 120, gain: 0.36, attack: 0.004, decay: 0.2, sustain: 0.2, release: 0.04, lowpass: 1500, detune: 30 },
+    { wave: 'square', at: 0.1, dur: 0.07, freq: 640, freqEnd: 430, gain: 0.22, duty: 0.3, attack: 0.001, decay: 0.07, sustain: 0, lowpass: 3200 },
+    { wave: 'noise', at: 0.05, dur: 0.5, freq: 0, gain: 0.85, attack: 0.02, decay: 0.45, sustain: 0.2, release: 0.18, highpass: 2400, lowpass: 9500, seed: 409 },
+  ],
+  // The usual swing leaves: two soft, low groans of old iron.
+  'ox-creak': [
+    { wave: 'saw', at: 0, dur: 0.2, freq: 188, freqEnd: 226, gain: 0.15, attack: 0.06, sustain: 1, release: 0.07, lowpass: 620, vibratoRate: 17, vibratoDepth: 0.5 },
+    { wave: 'saw', at: 0.3, dur: 0.2, freq: 214, freqEnd: 176, gain: 0.13, attack: 0.06, sustain: 1, release: 0.08, lowpass: 620, vibratoRate: 15, vibratoDepth: 0.5 },
+  ],
+  // And arrives: a soft clunk in its slot.
+  'ox-clunk': [
+    { wave: 'triangle', at: 0, dur: 0.11, freq: 205, freqEnd: 118, gain: 0.17, attack: 0.003, decay: 0.11, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.05, freq: 0, gain: 0.1, attack: 0.003, decay: 0.05, sustain: 0, lowpass: 1100, seed: 419 },
+  ],
+  // A hit: the box caves in, sparks fly, and he is surprised: "moo-OOF".
+  'ox-hit': [
+    { wave: 'triangle', at: 0, dur: 0.1, freq: 420, freqEnd: 130, gain: 0.4, attack: 0.001, decay: 0.1, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.24, freq: hz(91), gain: 0.2, attack: 0.001, decay: 0.24, sustain: 0 },
+    ...[0.01, 0.07, 0.11, 0.18].map((at, i): Voice => ({ wave: 'noise', at, dur: 0.035, freq: 0, gain: 0.34 - 0.05 * i, attack: 0.001, decay: 0.035, sustain: 0, highpass: 3000, lowpass: 11000, seed: 421 + i })),
+    { wave: 'saw', at: 0.09, dur: 0.15, freq: 128, freqEnd: 205, gain: 0.34, attack: 0.03, sustain: 1, release: 0.03, lowpass: 420, lowpassEnv: 500, detune: 12 },
+    { wave: 'saw', at: 0.25, dur: 0.2, freq: 215, freqEnd: 104, gain: 0.42, attack: 0.012, decay: 0.18, sustain: 0.35, release: 0.09, lowpass: 500, lowpassEnv: 800, detune: 12 },
+    { wave: 'noise', at: 0.25, dur: 0.16, freq: 0, gain: 0.14, attack: 0.012, decay: 0.16, sustain: 0, highpass: 300, lowpass: 1500, seed: 431 },
+  ],
+  // A clang: the lid is shut. One dull, dead knock on a full chest, nothing bright in it and no voice.
+  'ox-clang': [
+    { wave: 'sine', at: 0, dur: 0.17, freq: 150, freqEnd: 92, gain: 0.34, attack: 0.001, decay: 0.17, sustain: 0 },
+    { wave: 'triangle', at: 0, dur: 0.13, freq: 318, freqEnd: 296, gain: 0.26, attack: 0.001, decay: 0.13, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.04, freq: 0, gain: 0.24, attack: 0.001, decay: 0.04, sustain: 0, lowpass: 800, seed: 433 },
+  ],
+
   // --- Brasswater Harbour's enemies
   // The Crate-Crab's snap: a timber clack as the crate lurches, then the steel pincer closing in two
   // quick falling clicks.
@@ -999,6 +1059,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-defeat',
   ...FISTS_EVENTS,
   ...FERRY_EVENTS,
+  ...OX_EVENTS,
   ...WORLD3_EVENTS,
   ...SEED_EVENTS,
   ...CLOCK_EVENTS,
