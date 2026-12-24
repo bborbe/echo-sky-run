@@ -1,5 +1,6 @@
-// The Stormwright's wind fight, round 1: the clock, the lids, the lever, the hits and clangs, the
-// death, the arena's solids, the generator's look, and that picture and rule agree at every frame.
+// The Stormwright's wind fight: the clock, the lids, the lever, the hits and clangs, the death, the
+// arena's solids, the generator's look, and that picture and rule agree at every frame — and round
+// 3's answer, the look at the Echo up in the fan wind, the haul, the pull pose and the copy.
 
 import { describe, expect, it } from 'vitest'
 import { respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
@@ -54,10 +55,12 @@ import {
   oxLamps,
   oxLidGlow,
   oxLidOpen,
+  oxStartRound,
   oxStrike,
   oxView,
   oxWatch,
   oxWind,
+  respawnOx,
   type OxState,
 } from './ox.ts'
 import type { OxField } from './ox-field.ts'
@@ -879,9 +882,17 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
       oxWatch(haul, true, 192, OX_RIDE_TOP_Y)
     }
     expect(oxView(haul).pull).toBe(0)
+    expect(OX_PULL_F).toBe(30)
     const haulRects = drawn(haul)
-    expect(haulRects.some((r) => r.ink === '#7A5A4A'), 'hands').toBe(true)
-    expect(haulRects.some((r) => r.ink === '#E8E4DC'), 'steam').toBe(true)
+    // Both hands on the lever, 16 x 12 each, gripping either side of the knob.
+    const hands = haulRects.filter((r) => r.ink === '#7A5A4A')
+    expect(hands.length).toBe(2)
+    expect(hands.every((r) => r.w === 16 && r.h === 12)).toBe(true)
+    // The steam puff: 8 x 6 puffs on both sides of the snout (x 176-208).
+    const steam = haulRects.filter((r) => r.ink === '#E8E4DC')
+    expect(steam.some((r) => r.x < 176), 'steam left of the snout').toBe(true)
+    expect(steam.some((r) => r.x > 208), 'steam right of the snout').toBe(true)
+    expect(steam.every((r) => r.w === 8 && r.h === 6)).toBe(true)
     // On the usual clock — and while he only looks — there is no pull pose.
     const clock = createOxState()
     clock.round = 3
@@ -1043,6 +1054,96 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     expect(tweak((s) => { s.answered = true })).not.toBe(k)
     expect(tweak((s) => { s.pullF = 0 })).not.toBe(k)
     expect(tweak((s) => { s.echoAlive = true; s.echoX = 5; s.echoY = 90 })).not.toBe(k)
+    expect(tweak((s) => { s.shut = 1 })).not.toBe(k)
+  })
+
+  it('the box on the side of the wind he turned shuts at once on the haul, for rule and picture, and opens again with the next wind to that side', () => {
+    const s = createOxState()
+    s.round = 3
+    // Echo up from frame 0 (right wind): the haul at OX_LOOK_F turns the right wind, so the right box shuts.
+    for (let f = 0; f < OX_LOOK_F; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(s.shut).toBe(1)
+    expect(oxWind(s.frames)).toBe(1) // the last frame of the right wind he turned
+    // The picture: the shut box is closed — no open lid, no glow, no arrow — though its lid would coast open.
+    expect(oxLidOpen(s.frames, 1)).toBe(true)
+    const v = oxView(s)
+    expect(v.open[1]).toBe(false)
+    expect(v.glow[1]).toBe(false)
+    expect(v.arrow[1]).toBe(false)
+    // The rule: a landing on it during the coast is a clang, not a hit, and its lamp stays lit.
+    const push = { vx: 0, vy: 0 }
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(false)
+    expect(oxBump(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56, push)).toBe(true)
+    expect(s.lastBump).toBe('shut')
+    expect(s.lit[1]).toBe(true)
+    // Through the still, the left wind and its still it stays shut; the left box opens with the left wind.
+    while (s.frames !== OX_HALF_F) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(oxView(s).open[0]).toBe(true)
+    expect(oxView(s).open[1]).toBe(false)
+    expect(oxView(s).glow[1]).toBe(false)
+    while (s.frames !== OX_CYCLE_F - 1) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(s.shut).toBe(1) // still shut through the left still
+    advanceOx(s) // frame 0/300: the wind blows right again, towards the shut side
+    expect(oxWind(s.frames)).toBe(1)
+    expect(s.shut).toBe(-1)
+    expect(oxView(s).open[1]).toBe(true)
+    expect(oxView(s).arrow[1]).toBe(true)
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
+  })
+
+  it('a blow that ends by itself keeps its 45 f coast: the box stays open and a landing on it still hits', () => {
+    const s = createOxState()
+    s.round = 3
+    s.frames = 105 // the right wind, 15 f left: fewer than OX_LOOK_F, so the end is his answer, no haul
+    for (let f = 0; f < 60; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(s.shut).toBe(-1)
+    expect(s.answered).toBe(true)
+    s.frames = 160 // the right wind ended at 120; its lid coasts open until 195
+    expect(oxLidOpen(s.frames, 1)).toBe(true)
+    expect(oxView(s).open[1]).toBe(true)
+    expect(oxView(s).arrow[1]).toBe(true)
+    expect(oxStrike(s, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56)).toBe(true)
+    // Rounds 1 and 2 are untouched: the same coast, the same hit.
+    for (const round of [1, 2] as const) {
+      const r = createOxState()
+      r.round = round
+      r.frames = 160
+      expect(oxView(r).open[1], `round ${round} coast`).toBe(true)
+      expect(oxStrike(r, OX_GEN_X[1] - 6, 62 - 14, 12, 14, true, 56), `round ${round} hit`).toBe(true)
+    }
+  })
+
+  it('a death and a new round clear the shut box, as they clear the answer', () => {
+    const s = createOxState()
+    s.round = 3
+    for (let f = 0; f < OX_LOOK_F; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(s.shut).toBe(1)
+    respawnOx(s)
+    expect(s.shut).toBe(-1)
+    expect(s.answered).toBe(false)
+    // A new round too.
+    for (let f = 0; f < OX_LOOK_F; f++) {
+      advanceOx(s)
+      oxWatch(s, true, 192, OX_RIDE_TOP_Y)
+    }
+    expect(s.shut).toBe(1)
+    oxStartRound(s, 3)
+    expect(s.shut).toBe(-1)
   })
 
   it('an Echo that never gets into the fan wind is never answered: the fans run on his clock for its whole life', () => {
@@ -1057,6 +1158,54 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
       expect(oxView(s).pull, `frame ${f}`).toBe(-1)
     }
     expect(s.answered).toBe(false)
+  })
+
+  it('after a hit the fans run on his clock while no Echo is up there: no further cast, the offset unmoved', () => {
+    const sim = oxSim({ x: 234, h: 14, clock: 200, round: 3 })
+    const boss = oxField(sim)
+    const state = boss.state
+    let t = 0
+    const step = (inp: Partial<SimInput> = {}): void => {
+      stepSim(sim, { ...IDLE, ...inp })
+      t += 1
+    }
+    const mid = (): number => sim.player.x + PLAYER_W / 2
+    const feet = (): number => sim.player.y + sim.player.h
+    const toward = (x: number): Partial<SimInput> => {
+      const d = x - mid()
+      const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09)
+      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+    }
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    step({ echoPressed: true })
+    for (let i = 0; i < 20 && !sim.player.onPlatform; i++) step()
+    expect(sim.player.onPlatform).toBe(true)
+    for (let i = 0; i < 240; i++) {
+      if (Math.abs(OX_GEN_X[1] - mid()) < 40 && feet() < 97 && oxLidOpen(state.frames, 1)) {
+        for (let k = 0; k < 70; k++) {
+          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[1]) })
+          if (state.hits > 0) break
+          if (k > 5 && sim.player.grounded) break
+        }
+        break
+      }
+      step()
+      if (!sim.player.onPlatform) break
+    }
+    expect(state.hits).toBe(1)
+    expect(state.lit).toEqual([true, false])
+    expect(t).toBeGreaterThan(0)
+    // No further cast: the wind runs on his own clock (120/30/120/30), the offset unmoved — the Echo
+    // still up there is the one he already answered, and no new one arrives.
+    const offset = boss.fanClock?.offset ?? 0
+    let frames = state.frames
+    for (let i = 0; i < 200; i++) {
+      step()
+      frames = (frames + 1) % OX_CYCLE_F
+      expect(state.frames).toBe(frames)
+      expect(boss.status().ox?.wind, `frame ${i}`).toBe(oxWind(frames))
+      expect(boss.fanClock?.offset).toBe(offset)
+    }
   })
 })
 

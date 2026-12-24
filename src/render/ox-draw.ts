@@ -61,7 +61,7 @@ const LEVER_DARK = '#5A626E'
 const KNOB = '#F07A2A'
 const LAMP_DARK = '#5C4B26'
 const LAMP_LIT = '#FFD27A'
-/** Round 3's pull pose: both hands on the lever, and the short puff of steam at his snout. */
+/** Round 3's pull pose: both hands on the lever, and the short puff of steam on both sides of his snout. */
 const HAND = '#7A5A4A'
 const STEAM = '#E8E4DC'
 
@@ -524,21 +524,24 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   ctx.fillRect(knobX - 4, knobY - 4, 4, 4)
 
   // --- round 3's pull pose, only when he hauls the lever as his answer: both hands on the lever
-  // (gripping either side of the knob) and a short puff of steam at his snout, both from `view.pull`
+  // (gripping either side of the knob) and a short puff of steam on both sides of his snout, both
+  // from `view.pull`
   if (view.pull >= 0) {
     ctx.fillStyle = HAND
-    ctx.fillRect(knobX - 14, knobY - 4, 8, 6)
-    ctx.fillRect(knobX + 6, knobY - 4, 8, 6)
+    ctx.fillRect(knobX - 22, knobY - 6, 16, 12)
+    ctx.fillRect(knobX + 6, knobY - 6, 16, 12)
     ctx.fillStyle = FACE_LIGHT
-    ctx.fillRect(knobX - 13, knobY - 3, 6, 2)
-    ctx.fillRect(knobX + 7, knobY - 3, 6, 2)
-    // the steam puff: three pale puffs rising from his snout and fading
+    ctx.fillRect(knobX - 20, knobY - 4, 12, 4)
+    ctx.fillRect(knobX + 8, knobY - 4, 12, 4)
+    // the steam puff: three pale puffs on each side of the snout, rising and fading
     ctx.fillStyle = STEAM
     for (let i = 0; i < 3; i++) {
-      const a = view.pull - i * 2
-      if (a < 0 || a > 10) continue
-      ctx.globalAlpha = 0.9 * (1 - a / 11)
-      ctx.fillRect(198 + hx + i * 3 + Math.floor(a / 4), 130 + hy - a, 4 + (a >> 2), 3)
+      const a = view.pull - i * 3
+      if (a < 0 || a > 20) continue
+      ctx.globalAlpha = 0.9 * (1 - a / 21)
+      const rise = Math.floor(a / 2)
+      ctx.fillRect(166 + hx - i * 2 - Math.floor(a / 5), 128 + hy - rise, 8, 6)
+      ctx.fillRect(210 + hx + i * 2 + Math.floor(a / 5), 128 + hy - rise, 8, 6)
     }
     ctx.globalAlpha = 1
   }

@@ -6,7 +6,7 @@
 // fan tiles of his room, the drawn wind and the rules all read `fanDirection` with his clock. The lids
 // open on the side the wind blows at and stay up 45 f after the turn, flickering then. A landing on an
 // open, lit generator is a hit; on a shut or dark one a clang and a push towards the middle, unhurt.
-// Two hits win round 1 — and, for now, the fight.
+// Two hits win a round; three rounds win the fight.
 //
 // Round 3, the duel: he answers the ride, not the cast. A cast alone changes nothing. When an Echo has
 // risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`), he looks at it for `OX_LOOK_F` frames
@@ -15,7 +15,9 @@
 // turns is the first one that blows on the Echo up there; if the Echo arrives in the still time he
 // waits for the wind. If that blow ends by itself while he is still looking, that end is his answer
 // and he never turns twice for the same Echo. Once per Echo: without an Echo up there the fans run on
-// his clock, as in the other rounds.
+// his clock, as in the other rounds. When he hauls, the generator on the side of the wind he turned
+// shuts at once (no 45 f coast) and stays shut until the wind blows towards it again; a blow that
+// ends by itself keeps its coast.
 
 import { SAW_CUT_F, SAW_WARN_F, UPDRAFT_ECHO_RISE_PX_F, fanDirection, sawState, type FanClock } from '../game/forces.ts'
 
@@ -182,7 +184,7 @@ export const OX_RIDE_TOP_Y = 92
  */
 export const OX_LOOK_F = 20
 /** Round 3: how long the pull pose (both hands on the lever, the short puff of steam) shows, f. */
-export const OX_PULL_F = 16
+export const OX_PULL_F = 30
 /** In round 2 a hit and a clang both throw Pip this fast towards the middle, px/f. */
 export const OX_THROW_VX = 3
 /** The clang's upward push in round 2. */
@@ -255,6 +257,11 @@ export interface OxState {
   answered: boolean
   /** Round 3: frames into the pull pose, -1 when none. */
   pullF: number
+  /**
+   * Round 3: the generator on the side of the wind he turned, shut at once when he hauls (0 left,
+   * 1 right), -1 when none — it stays shut until the wind blows towards that side again.
+   */
+  shut: number
 }
 
 export function createOxState(): OxState {
@@ -285,6 +292,7 @@ export function createOxState(): OxState {
     lookSpan: 0,
     answered: false,
     pullF: -1,
+    shut: -1,
   }
 }
 
@@ -299,6 +307,7 @@ function clearEcho(s: OxState): void {
   s.lookSpan = 0
   s.answered = false
   s.pullF = -1
+  s.shut = -1
 }
 
 /** Three rounds won: the fight is over. */
@@ -334,6 +343,8 @@ export function advanceOx(s: OxState): void {
     s.pullF += 1
     if (s.pullF >= OX_PULL_F) s.pullF = -1
   }
+  // Round 3: the box he shut opens again once the wind blows towards that side.
+  if (s.shut >= 0 && oxWind(s.frames) === (s.shut === 1 ? 1 : -1)) s.shut = -1
   // The drawn streaks ease towards the rule's wind and never jump, even when the clock does: they
   // slow down, stop and start the other way. Once the fight is won the fans run down to nothing.
   const target = oxDefeated(s) ? 0 : oxWind(s.frames)
@@ -533,9 +544,11 @@ export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number
   }
   s.lookF += 1
   if (s.lookF < OX_LOOK_F) return false
-  // The look is over: he hauls the lever and the blow ends at once.
+  // The look is over: he hauls the lever and the blow ends at once. The box on the side of the wind
+  // he turned shuts at once — no 45 f coast for it — until the wind blows towards it again.
   s.answered = true
   s.pullF = 0
+  s.shut = w === 1 ? 1 : 0
   s.lookWind = 0
   s.lookF = 0
   s.lookFrom = 0
@@ -575,7 +588,7 @@ export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: num
   if (oxDefeated(s) || s.pauseF >= 0) return false
   const side = oxLandingSide(px, pw, py + ph, prevFeet, falling)
   if (side < 0) return false
-  if (!s.lit[side] || !oxLidOpen(s.frames, side)) return false
+  if (!s.lit[side] || s.shut === side || !oxLidOpen(s.frames, side)) return false
   s.lit[side] = false
   s.hits += 1
   s.hitAge = 0
@@ -677,9 +690,9 @@ export interface OxView {
   /** The lamps lit in the floor under the grate: two for each round won, one per hit of this round. */
   readonly lamps: number
   readonly lit: readonly [boolean, boolean]
-  /** Each lid is up and drawn open this frame: the wind opens it, and never on a side that is dark. */
+  /** Each lid is up and drawn open this frame: the wind opens it, and never on a dark or shut side. */
   readonly open: readonly [boolean, boolean]
-  /** The warm glow shows this frame (steady under the wind, flickering as it coasts; never on a dark side). */
+  /** The warm glow shows this frame (steady under the wind, flickering as it coasts; never on a dark or shut side). */
   readonly glow: readonly [boolean, boolean]
   /** The red arrow shows this frame: open and lit. */
   readonly arrow: readonly [boolean, boolean]
@@ -747,8 +760,16 @@ export function oxView(s: OxState): OxView {
   // A side that has been hit this round is dark: its lid stays down, with no glow and no arrow,
   // until the round ends, whatever the wind does. Nothing is open during the pause or once won.
   const awake = !oxDefeated(s) && s.pauseF < 0
-  const open: [boolean, boolean] = [awake && s.lit[0] && oxLidOpen(s.frames, 0), awake && s.lit[1] && oxLidOpen(s.frames, 1)]
-  const glow: [boolean, boolean] = [awake && s.lit[0] && oxLidGlow(s.frames, 0), awake && s.lit[1] && oxLidGlow(s.frames, 1)]
+  // Round 3: the box on the side of the wind he turned is shut at once on the haul, though its lid
+  // would still be coasting open: no open lid, no glow and no arrow until the wind blows at it again.
+  const open: [boolean, boolean] = [
+    awake && s.lit[0] && s.shut !== 0 && oxLidOpen(s.frames, 0),
+    awake && s.lit[1] && s.shut !== 1 && oxLidOpen(s.frames, 1),
+  ]
+  const glow: [boolean, boolean] = [
+    awake && s.lit[0] && s.shut !== 0 && oxLidGlow(s.frames, 0),
+    awake && s.lit[1] && s.shut !== 1 && oxLidGlow(s.frames, 1),
+  ]
   const hint = s.round === 1 && awake && s.hintAt >= 0 && s.hintAt < OX_HINT_F ? s.hintAt : -1
   const looking = awake && s.lookWind !== 0 && s.lookSpan > 0
   const lean = looking ? (s.lookF / s.lookSpan) * (s.echoX < OX_MIDDLE_X ? -1 : 1) : 0

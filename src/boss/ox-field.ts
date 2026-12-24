@@ -159,7 +159,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
         s.round, s.roundsWon, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, s.pauseF, s.hintAt,
         s.hitSide, s.clangSide, clock.offset,
         // Round 3's answer state: his look at the Echo up there, the pull pose and the Echo followed.
-        s.echoAlive ? 1 : 0, s.echoX, s.echoY, s.lookWind, s.lookF, s.lookFrom, s.lookSpan, s.answered ? 1 : 0, s.pullF,
+        s.echoAlive ? 1 : 0, s.echoX, s.echoY, s.lookWind, s.lookF, s.lookFrom, s.lookSpan, s.answered ? 1 : 0, s.pullF, s.shut,
       ].join(':')
     },
     status(): BossStatus {
