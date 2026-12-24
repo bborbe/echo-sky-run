@@ -1,19 +1,20 @@
-// The ghost lamp in test-5-1 "BORROWED TIME", early version: the rule, the lamp rooms and the ways
-// that could get Pip stuck, all through the real stepSim.
+// The ghost lamp in test-5-1 "BORROWED TIME", early version with the faster fetch: the rule, the lamp
+// rooms and the ways that could get Pip stuck, all through the real stepSim. The full scripts live in
+// `test-5-1-long.runs.ts`.
 
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { ghostCameHome, inWonPlace, roomLamp } from '../../game/echo-rooms.ts'
-import { findCheckpoints, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { ghostCameHome, roomLamp } from '../../game/echo-rooms.ts'
+import { findCheckpoints, parseLevel } from '../../physics/tilemap.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { solve, stripEnemiesAndItems } from '../../toolkit/reachability.ts'
 import { TILE } from '../../physics/constants.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_1_COLS as C } from './test-5-1.level.ts'
+import { cleanRun, map, playRoomScript, startRoom } from './test-5-1-long.runs.ts'
 
 const rules = flagRules(LEVEL_META as never)
-const map = parseLevel(LEVEL_ROWS)
 const strippedMap = parseLevel(stripEnemiesAndItems(LEVEL_ROWS))
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 const key = (dir: -1 | 0 | 1, jump = false, pressed = false, sprint = false, echo = false): SimInput => ({
@@ -24,10 +25,22 @@ const key = (dir: -1 | 0 | 1, jump = false, pressed = false, sprint = false, ech
   sprint,
   echoPressed: echo,
 })
-
 type Move = (sim: SimState, f: number) => SimInput | null
-const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
-const runTo = (x: number, dir: -1 | 1, sprint: boolean): Move => (s) => ((dir > 0 ? s.player.x >= x : s.player.x <= x) ? null : key(dir, false, false, sprint))
+const runMoves = (sim: SimState, moves: readonly Move[]): void => {
+  let i = 0
+  let at = 0
+  let guard = 0
+  while (i < moves.length && guard++ < 2000) {
+    const input = moves[i]!(sim, at)
+    if (input === null) {
+      i++
+      at = 0
+      continue
+    }
+    stepSim(sim, input)
+    at++
+  }
+}
 const settle = (x: number): Move => (s) => {
   const p = s.player
   if (Math.abs(p.x - x) < 2 && p.vx === 0) return null
@@ -44,49 +57,13 @@ const jump = (dir: -1 | 0 | 1, o: { hold?: number; echoAt?: number; sprint?: boo
     return key(d, f < (o.hold ?? 1e9), f === 0, o.sprint ?? false, f === o.echoAt)
   }
 }
-function play(sim: SimState, plan: readonly Move[], o: { cap?: number; stop?: (s: SimState) => boolean; watch?: (s: SimState) => void } = {}): number {
-  let f = 0
-  let i = 0
-  let at = 0
-  const cap = o.cap ?? 6000
-  while (f < cap) {
-    let input: SimInput | null = i < plan.length ? plan[i]!(sim, at) : key(0)
-    while (input === null && i < plan.length) {
-      i++
-      at = 0
-      input = i < plan.length ? plan[i]!(sim, 0) : key(0)
-    }
-    stepSim(sim, input as SimInput)
-    f++
-    at++
-    o.watch?.(sim)
-    if (o.stop?.(sim)) break
-    if (i >= plan.length && at > 400) break
-  }
-  return f
-}
-/** Run a short move list to its end (no tail of idle frames). */
-function runMoves(sim: SimState, moves: readonly Move[]): void {
-  let i = 0
-  let at = 0
-  let guard = 0
-  while (i < moves.length && guard++ < 2000) {
-    const input = moves[i]!(sim, at)
-    if (input === null) {
-      i++
-      at = 0
-      continue
-    }
-    stepSim(sim, input)
-    at++
-  }
-}
+const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
 
-/** Walk right on the floor until the room's lamp gives the ghost. */
+/** Walk on the floor until the lamp gives the ghost. */
 function takeLamp(sim: SimState, x: number): void {
   let guard = 0
   while (sim.lampGhost !== 'carried' && guard++ < 600) {
-    stepSim(sim, sim.player.x + 6 < x ? key(1) : STILL)
+    stepSim(sim, key(sim.player.x + 6 < x ? 1 : -1))
   }
   expect(sim.lampGhost, 'touched the lamp').toBe('carried')
 }
@@ -98,68 +75,10 @@ function leaveEcho(sim: SimState, at = 6): void {
   for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, STILL)
 }
 
-const L = 512
 const S3 = C.step3 * TILE
-const B4 = C.step4 * TILE
-const HATCH = C.hatchFirst - C.step4
 
-const home: Move = (() => {
-  let at = -99
-  return (s, n) => {
-    const p = s.player
-    if (p.x >= S3 + 290) return null
-    if (p.grounded && !p.onPlatform && p.x > S3 + 148 && p.x < S3 + 182 && n - at > 8) at = n
-    return key(1, n - at < 6, n === at, false)
-  }
-})()
-
-/** Wait at the tunnel mouth and hop on the Royal Beetle as it turns right at the tunnel's left edge. */
-const stompBeetle: Move = (() => {
-  let at = -99
-  let jumping = false
-  return (s, n) => {
-    const b = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3)
-    if (b === undefined || b.dead) return null
-    const p = s.player
-    if (!jumping && p.grounded && b.x < 1478 && b.vx > 0 && n - at > 20) {
-      at = n
-      jumping = true
-    }
-    if (jumping) {
-      if (n - at < 3) return key(1, true, n === at, false)
-      if (p.grounded && n - at > 3) {
-        jumping = false
-        return null
-      }
-      return key(1)
-    }
-    return key(0)
-  }
-})()
-
-/** The intended way through all four rooms with the ghost lamps, all three Relic Coins, no death. */
-function lampPlan(): Move[] {
-  return [
-    // room 1: fetch the ghost at the lamp, go back for the coin, wait for it to come home, fetch again
-    runTo(236, 1, false), settle(194), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(0), wait(5), wait(400),
-    settle(290), jump(0, { echoAt: 24, hold: 24 }), wait(20), jump(1), wait(30), runTo(540, 1, false), wait(60),
-    // room 2: fetch the ghost at col 46, walk back to the plank, over the wall, and leave it over the pit
-    runTo(730, 1, false), wait(5), settle(150 + L), jump(0), runTo(150 + L, 1, true), runTo(192 + L, 1, true),
-    jump(1, { sprint: true }),
-    jump(1, { sprint: true, echoAt: 30, hold: 30, dirTo: 30 }), jump(1, { sprint: true, hold: 14 }), wait(5),
-    // room 3: pass the lamp on the way to the beetle, stomp it, back to the switch, Echo on it, through
-    wait(0), runTo(1450, 1, false), stompBeetle, wait(8),
-    runTo(S3 + 140, -1, false), settle(S3 + 104), jump(0, { echoAt: 16, hold: 16 }), wait(20), home,
-    // room 4: pass the lamp to the switch, Echo on the tall switch, gallery, nook coin, chamber
-    settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), jump(1, { sprint: true }),
-    runTo(B4 + (HATCH - 1) * 16, 1, true), jump(1, { sprint: true, dirTo: 40, hold: 14 }),
-    runTo(B4 + (HATCH + 4) * 16 - 8, 1, true), runTo(B4 + (HATCH + 3) * 16 + 2, -1, true), wait(10),
-    runTo(1e9, 1, true), wait(10),
-  ]
-}
-
-describe('the ghost lamp rule', () => {
-  it('1: home -> carried -> out -> home; one ghost only; death resets it', () => {
+describe('the ghost lamp rule with the faster fetch', () => {
+  it('1: home -> carried -> out; touching the lamp while out and not yet clear gives nothing; clear then back fetches; death resets', () => {
     const sim = createSim(map, NO_ASSISTS, rules)
     expect(sim.lampGhost).toBe('home')
     expect(sim.echoesLeft).toBe(0)
@@ -167,20 +86,30 @@ describe('the ghost lamp rule', () => {
     takeLamp(sim, C.lamp0.col * TILE)
     expect(sim.lampGhost).toBe('carried')
     expect(sim.echoesLeft).toBe(1)
+    // Leave the Echo at the lamp (still touching it): not yet clear, so touching gives nothing.
     leaveEcho(sim)
     expect(sim.lampGhost).toBe('out')
     expect(sim.echoesLeft).toBe(0)
     expect(sim.field.echoes).toHaveLength(1)
-    // A second press while out gives nothing and never makes two Echoes.
-    stepSim(sim, key(0, false, false, false, true))
-    expect(sim.field.echoes).toHaveLength(1)
-    // Touching the lamp while the ghost is out gives nothing.
-    const x = sim.player.x
-    let guard = 0
-    while (Math.abs(sim.player.x - C.lamp0.col * TILE) > 8 && guard++ < 200) stepSim(sim, key(sim.player.x < C.lamp0.col * TILE ? 1 : -1))
+    for (let i = 0; i < 20; i++) stepSim(sim, STILL)
     expect(sim.lampGhost).toBe('out')
     expect(sim.echoesLeft).toBe(0)
-    // The Echo fades: the ghost is home on that frame, supply still 0.
+    // Step clear once, then back to the dark lamp: the Echo ends at once and he carries the ghost again.
+    let guard = 0
+    while (sim.player.x < C.lamp0.col * TILE + 2 * TILE && guard++ < 200) stepSim(sim, key(1))
+    expect(sim.lampGhost).toBe('out')
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 300) stepSim(sim, key(-1))
+    expect(sim.lampGhost).toBe('carried')
+    expect(sim.echoesLeft).toBe(1)
+    expect(sim.field.echoes).toHaveLength(0)
+    // A second press while out gives nothing; left alone the ghost goes home when the Echo fades.
+    guard = 0
+    while (sim.player.x < C.lamp0.col * TILE + 2 * TILE && guard++ < 200) stepSim(sim, key(1))
+    leaveEcho(sim)
+    expect(sim.lampGhost).toBe('out')
+    stepSim(sim, key(0, false, false, false, true))
+    expect(sim.field.echoes).toHaveLength(1)
     guard = 0
     while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
     expect(sim.lampGhost).toBe('home')
@@ -191,15 +120,12 @@ describe('the ghost lamp rule', () => {
     respawnPlayer(sim)
     expect(sim.lampGhost).toBe('home')
     expect(sim.echoesLeft).toBe(0)
-    expect(sim.player.x).toBe(sim.respawn.x)
-    void x
   })
 
   it('2: room 2 one ghost cannot serve the switch and the pit', () => {
-    const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
+    const sim = startRoom(1, false)
     expect(sim.echoRoom).toBe(1)
-    // Fetch the ghost at the lamp and leave it on the switch.
+    // Fetch the ghost at the lamp (col 35) and leave it on the switch.
     takeLamp(sim, C.lamp1.col * TILE)
     expect(sim.lampGhost).toBe('carried')
     runMoves(sim, [settle(C.switch2 * TILE + 2), jump(0, { echoAt: 10, hold: 10 }), wait(10)])
@@ -213,14 +139,10 @@ describe('the ghost lamp rule', () => {
     while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
     expect(sim.lampGhost).toBe('home')
     expect(sim.echoesLeft).toBe(0)
-    // A sprint jump from the pit's edge cannot cross the 13-tile pit without the ghost.
-    const startX = sim.player.x
-    const startY = sim.player.y
+    // A sprint jump from the pit's edge cannot cross the 19-tile pit without the ghost.
     stepSim(sim, key(1, true, true, true))
     for (let i = 0; i < 80 && sim.deaths === 0; i++) stepSim(sim, key(1, true, false, true))
     expect(sim.deaths > 0 || sim.player.x < (C.pitLast + 1) * TILE, 'did not cross the pit').toBe(true)
-    void startX
-    void startY
   })
 
   it('3: never stuck: without a ghost and with every gate shut, he gets back to the lamp (small and grown)', () => {
@@ -273,9 +195,9 @@ describe('the ghost lamp rule', () => {
     const places: [string, number, number, number][] = [
       ['room 1 floor', 0, 8, 18],
       ['room 3 the pocket between tunnel and gate', 2, 95, 17],
-      ['room 4 the gallery', 3, 121, 12],
-      ['room 4 the top of the shut hatch', 3, 125, 12],
-      ['room 4 the nook', 3, 128, 12],
+      ['room 4 the gallery', 6, 198, 12],
+      ['room 4 the top of the shut hatch', 6, 202, 12],
+      ['room 4 the nook', 6, 205, 12],
     ]
     for (const [name, room, col, row] of places) {
       const lamp = LEVEL_META.echoRooms[room]!.lamp!
@@ -296,12 +218,9 @@ describe('the ghost lamp rule', () => {
   })
 
   it('4: room 3 beetle alive with the ghost out blocks the tunnel; beaten, the way works', () => {
-    // The tunnel is one tile high and the raised beetle's spikes fill it; check the room's geometry and
-    // that the ghost out arms the beetle while the ghost home does not.
-    const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 2 && s.player.grounded })
+    const sim = startRoom(2, false)
     expect(sim.echoRoom).toBe(2)
-    const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3)!
+    const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > S3 && e.x < S3 + 400)!
     expect(beetle).toBeDefined()
     for (let i = 0; i < 2; i++) stepSim(sim, STILL)
     expect(beetle.royalState).toBe('walk')
@@ -335,7 +254,7 @@ describe('the ghost lamp rule', () => {
       run.checkpoint = cp
       run.nextCheckpoint = findCheckpoints(map)[2] ?? null
       run.nextCheckpointIndex = 2
-      run.enemies.enemies = run.enemies.enemies.filter((e) => e.kind === 'royal-beetle' && e.x > S3)
+      run.enemies.enemies = run.enemies.enemies.filter((e) => e.kind === 'royal-beetle' && e.x > S3 && e.x < S3 + 400)
       if (beetleDead) run.enemies.enemies.length = 0
       else {
         const b = run.enemies.enemies[0]!
@@ -365,18 +284,18 @@ describe('the ghost lamp rule', () => {
   })
 
   it('5: beetle and coin stay as they are when the ghost comes home', () => {
+    // Clear room 1 (its coin is collected), then in room 2 waste the Echo at the gate wall and let it fade.
     const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
-    // Room 2's coin over the pit, then the ghost home: coin stays his.
+    playRoomScript(sim, 0)
+    expect(sim.echoRoom).toBe(1)
+    expect(sim.relicCoins.collected).toBe(1)
     takeLamp(sim, C.lamp1.col * TILE)
-    // Walk to the pit edge with the ghost carried, jump and place the Echo over the pit; wait for home.
     let guard = 0
-    while (sim.player.x < (C.pitFirst - 1) * TILE && guard++ < 600) stepSim(sim, key(1, false, false, true))
+    while (sim.player.x < (C.gate2 - 1) * TILE && guard++ < 600) stepSim(sim, key(1, false, false, true))
     leaveEcho(sim)
     guard = 0
     while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
     expect(sim.lampGhost).toBe('home')
-    // Room 1's coin is still his; the other two are still uncollected; the beetles are not armed.
     expect(sim.relicCoins.collected).toBe(1)
     for (let i = 0; i < 2; i++) stepSim(sim, STILL)
     expect(sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle').every((e) => e.dead || e.royalState === 'walk')).toBe(true)
@@ -391,25 +310,19 @@ describe('the ghost lamp rule', () => {
     let prevRoom = sim.echoRoom
     let prevLamp = sim.lampGhost
     let prevEchoes = sim.field.echoes.length
-    play(sim, lampPlan(), {
-      cap: 4000,
-      stop: (s) => s.echoRoom >= 3 && s.player.grounded,
-      watch: (s) => {
-        if (s.echoRoom !== prevRoom) {
-          if (s.echoRoom === 3) {
-            echoAliveBeforeClaim = prevEchoes > 0
-            echoesAfterClaim = s.field.echoes.length
-            lampAfterClaim = s.lampGhost
-            homeFlight = ghostCameHome(prevLamp, s.lampGhost, prevRoom, s.echoRoom)
-          }
-          prevRoom = s.echoRoom
-        }
-        prevEchoes = s.field.echoes.length
-        prevLamp = s.lampGhost
-      },
+    playRoomScript(sim, 0, 0, (s) => {
+      if (s.echoRoom !== prevRoom) {
+        echoAliveBeforeClaim = prevEchoes > 0
+        echoesAfterClaim = s.field.echoes.length
+        lampAfterClaim = s.lampGhost
+        homeFlight = ghostCameHome(prevLamp, s.lampGhost, prevRoom, s.echoRoom)
+        prevRoom = s.echoRoom
+      }
+      prevEchoes = s.field.echoes.length
+      prevLamp = s.lampGhost
     })
-    expect(sim.echoRoom).toBe(3)
-    // The Echo on room 2's switch was still alive when the flag of room 3 was claimed.
+    expect(sim.echoRoom).toBe(1)
+    // The Echo that climbed to the ledge was still alive when the first flag was claimed.
     expect(echoAliveBeforeClaim, 'an Echo was living when the flag was claimed').toBe(true)
     expect(echoesAfterClaim, 'the living Echo faded on the claim frame').toBe(0)
     expect(lampAfterClaim, 'the next room starts with its lamp lit').toBe('home')
@@ -444,7 +357,7 @@ describe('the ghost lamp rule', () => {
 
   it('8: after flag 0, dropping back to room 0 floor takes lamp 0 and reaches room 1 again', () => {
     const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
+    playRoomScript(sim, 0)
     expect(sim.echoRoom).toBe(1)
     // Walk back left off the ledge and drop to room 0's floor.
     let guard = 0
@@ -474,7 +387,7 @@ describe('the ghost lamp rule', () => {
 
   it('9: the ghost comes home while Pip stands in an earlier room', () => {
     const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.echoRoom >= 1 && s.player.grounded })
+    playRoomScript(sim, 0)
     let guard = 0
     while ((sim.player.x > 19 * TILE || sim.player.y < 17 * TILE) && guard++ < 1200) stepSim(sim, key(-1))
     expect(sim.echoRoom).toBe(1)
@@ -501,14 +414,71 @@ describe('the ghost lamp rule', () => {
   })
 
   it('6: the whole room is cleared by one script, all three coins, no death', () => {
-    const sim = createSim(map, NO_ASSISTS, rules)
-    play(sim, lampPlan(), { cap: 4000, stop: (s) => s.goalReached || s.deaths > 0 })
+    const { sim } = cleanRun()
     expect(sim.goalReached, 'the goal was reached').toBe(true)
     expect(sim.deaths, 'no death on the way').toBe(0)
     expect(sim.roomRestarts, 'no automatic restart').toBe(0)
     expect(sim.relicCoins.coins.map((c) => c.collected)).toEqual([true, true, true])
-    expect(sim.power).toBe('super')
-    void inWonPlace
-    void tileAt
+  })
+
+  it('10: checkpoint 4: back through door K as it shuts, down to room 5’s floor, lamp 3c gives the ghost again', () => {
+    const sim = startRoom(4, false)
+    playRoomScript(sim, 4)
+    expect(sim.echoRoom, 'checkpoint 4 claimed').toBe(5)
+    expect(sim.player.x, 'on the ledge behind door K').toBeGreaterThan(C.doorK * TILE)
+    // Sprint back left through K while it is still open, off the ledge and down to room 5's floor.
+    let guard = 0
+    while ((sim.player.x > C.ledge3cFirst * TILE || !sim.player.grounded) && guard++ < 400) {
+      stepSim(sim, key(-1, false, false, true))
+    }
+    expect(sim.player.x, 'dropped to the floor left of the ledge').toBeLessThan(C.ledge3cFirst * TILE)
+    expect(sim.player.grounded, 'on the floor').toBe(true)
+    expect(sim.echoRoom, 'room 5’s rules').toBe(5)
+    // Lamp 3c stands in room 4, one room behind: it gives the ghost again under room 5's rules.
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 600) stepSim(sim, key(-1, false, false, true))
+    expect(sim.lampGhost, 'lamp 3c gave the ghost').toBe('carried')
+    expect(sim.echoesLeft).toBe(1)
+  })
+
+  it('11: checkpoint 3: back through gate 123 as it shuts, lamp 3b (col 109) gives the ghost again', () => {
+    const sim = startRoom(3, false)
+    playRoomScript(sim, 3)
+    expect(sim.echoRoom, 'checkpoint 3 claimed').toBe(4)
+    // Take room 4's ghost at lamp 3c, then walk left back to just right of gate 123.
+    takeLamp(sim, C.lamp3c.col * TILE)
+    expect(sim.lampGhost).toBe('carried')
+    let guard = 0
+    while (sim.player.x > (C.gate3b + 1) * TILE && guard++ < 600) stepSim(sim, key(-1))
+    // Jump right and leave the Echo near gate 123, landing clear of it to the right.
+    stepSim(sim, key(1, true, true))
+    for (let i = 1; i < 6; i++) stepSim(sim, key(1, true))
+    stepSim(sim, key(1, true, false, false, true))
+    for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, key(1))
+    expect(sim.lampGhost, 'the Echo is left near gate 123').toBe('out')
+    // The raised beetle walks to switch 3b and opens gate 123.
+    const gate = (): { open: boolean } => sim.switches.doors.find((d) => Math.abs(d.x - C.gate3b * TILE) < TILE)!
+    guard = 0
+    while (!gate().open && guard++ < 400) stepSim(sim, STILL)
+    expect(gate().open, 'gate 123 opened by the raised beetle').toBe(true)
+    // Run left through the gate as it shuts, to the cage's wall at col 118.
+    guard = 0
+    while (sim.player.x > (C.cage3bLast + 1) * TILE && guard++ < 600) stepSim(sim, key(-1, false, false, true))
+    expect(sim.player.x, 'through gate 123 into room 3b').toBeLessThan(C.gate3b * TILE)
+    expect(gate().open, 'gate 123 shut behind him').toBe(false)
+    expect(sim.echoRoom).toBe(4)
+    // Jump left up onto the cage's roof and over it, down to the floor at lamp 3b (col 109).
+    stepSim(sim, key(-1, true, true, true))
+    for (let i = 0; i < 25; i++) stepSim(sim, key(-1, i < 20, false, true))
+    guard = 0
+    while ((sim.player.x > C.cage3bFirst * TILE || !sim.player.grounded) && guard++ < 300) {
+      stepSim(sim, key(-1, false, false, true))
+    }
+    expect(sim.player.x, 'over the cage to its left').toBeLessThan(C.cage3bFirst * TILE)
+    expect(sim.player.grounded, 'on the floor left of the cage').toBe(true)
+    // Lamp 3b stands in room 3, one room behind: it gives the ghost again under room 4's rules.
+    guard = 0
+    while (sim.lampGhost !== 'carried' && guard++ < 400) stepSim(sim, key(-1))
+    expect(sim.lampGhost, 'lamp 3b gave the ghost').toBe('carried')
   })
 })

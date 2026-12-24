@@ -62,12 +62,13 @@
  * `test-4-3` is level 4-3's layout in the same kit: belts, saws, a piston, and an Echo that a belt pulls on below a block.
  * `test-4-4` is level 4-4's layout in the same kit: World 4's exam, its forces in pairs, and a ride down the flood.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
- * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps", four steps in one map, each
- * its own room with one Echo, a caged Royal Beetle in step 1 and one in step 3's tunnel, and a tall switch in step 4.
+ * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps" grown to seven rooms in one map, each
+ * with one ghost in its lamp: the ledge, the bait, the beetle's tunnel, the glass case, two jumps, the shell and the gallery.
  */
 import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
+import type { GlassCase } from '../render/glass-case.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
@@ -78,6 +79,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
+  readonly glassCases?: readonly GlassCase[]
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

@@ -38,7 +38,7 @@ function context(): CanvasRenderingContext2D {
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
-const LAMP_COLS = [C.lamp0.col, C.lamp1.col, C.lamp2.col, C.lamp3.col]
+const LAMP_COLS = [C.lamp0.col, C.lamp1.col, C.lamp2.col, C.lamp3b.col, C.lamp3c.col, C.lamp3d.col, C.lamp3.col]
 
 /** True when each lamp's glass head is lit (the echo glow fill) or dark (the panel fill). */
 function litLamps(echoRoom: number, lampGhost: 'home' | 'carried' | 'out'): boolean[] {
@@ -96,11 +96,12 @@ describe('the ghost lamps of the rooms reached so far', () => {
   })
 
   it('lights every lamp of rooms 0..current only while the ghost is home; later rooms stay lit', () => {
-    expect(litLamps(1, 'out')).toEqual([false, false, true, true])
-    expect(litLamps(1, 'carried')).toEqual([false, false, true, true])
-    expect(litLamps(1, 'home')).toEqual([true, true, true, true])
-    expect(litLamps(0, 'out')).toEqual([false, true, true, true])
-    expect(litLamps(2, 'carried')).toEqual([false, false, false, true])
-    expect(litLamps(3, 'out')).toEqual([false, false, false, false])
+    expect(litLamps(1, 'out')).toEqual([false, false, true, true, true, true, true])
+    expect(litLamps(1, 'carried')).toEqual([false, false, true, true, true, true, true])
+    expect(litLamps(1, 'home')).toEqual([true, true, true, true, true, true, true])
+    expect(litLamps(0, 'out')).toEqual([false, true, true, true, true, true, true])
+    expect(litLamps(2, 'carried')).toEqual([false, false, false, true, true, true, true])
+    expect(litLamps(3, 'out')).toEqual([false, false, false, false, true, true, true])
+    expect(litLamps(6, 'out')).toEqual([false, false, false, false, false, false, false])
   }, 30_000)
 })

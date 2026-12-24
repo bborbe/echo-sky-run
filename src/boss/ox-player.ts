@@ -1,11 +1,13 @@
-// A scripted player for the Stormwright's wind fight, round 1: the model's own player
+// A scripted player for the Stormwright's wind fight: the model's own player
 // (`80 Attachments/echo-sky-run-stormwright/model.ts`, section 2), driven through the real room and
-// the real boss with key presses only. It waits beside the grate for the lever to swing, casts an
-// Echo, rides it into the fans' air, leaps at the open generator it is carried to, and comes back.
+// the real boss with key presses only. In rounds 1 and 2 it waits beside the grate for the lever to
+// swing, casts an Echo, rides it into the fans' air, leaps at the open generator it is carried to,
+// and comes back. In round 3 it rides up into the wrong wind — the wind that blows away from the
+// side it aims at, early enough for the Echo to rise into it — and the ox turns it the way it wants.
 //
 // Also the searches and the forced cases the tests name: the bad side and the wrong wind, the late
-// cast at the end of the window, random keys with and without Echoes, and a forced death with one hit
-// already earned.
+// cast at the end of the window, round 1's old move (`round1Sign`) in round 3, random keys with and
+// without Echoes, and a forced death with one hit already earned.
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
