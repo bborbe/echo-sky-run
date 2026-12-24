@@ -119,11 +119,15 @@ import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, typ
 import {
   ECHO_LAMP_FLASH_F,
   ECHO_LAMP_RELIGHT_F,
+  echoRoomAtColumn,
   inWonPlace,
   lampBox,
+  roomEchoByRunKey,
   roomEchoLimit,
   roomLamps,
+  roomMomentumEcho,
   roomStartSupply,
+  roomWarp,
   type EchoLamp,
   type EchoRoomRule,
 } from './echo-rooms.ts'
@@ -1103,6 +1107,41 @@ function resetRoomEnemies(sim: SimState): void {
   }
 }
 
+/**
+ * Put the room's enemies back at their start cells (5-4 § 6 point 3, § 10 point 1): a room that
+ * declares `enemiesReturn` gets its beetles, slimes and the rest back where the map placed them — a
+ * stomped one included — at its restart and at a death, and when its lamp is lit again after a wasted
+ * Echo. A Royal Chaser is put back by `resetRoyalChasers` (his own rule), and a level whose rooms do
+ * not declare it keeps its enemies as they were (5-1's killed beetle stays dead).
+ */
+function restoreRoomEnemies(sim: SimState, room: number): void {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined || rooms[room]?.enemiesReturn !== true) return
+  const field = sim.enemies
+  for (const spawn of findEnemySpawns(sim.map)) {
+    if (spawn.kind === 'royal-chaser') continue
+    if (echoRoomAtColumn(rooms, sim.checkpoints, spawn.x) !== room) continue
+    let existing: Enemy | undefined
+    for (const e of field.enemies) {
+      if (e.kind === spawn.kind && e.baseX === spawn.x && e.baseY === spawn.y) {
+        existing = e
+        break
+      }
+    }
+    const fresh = createEnemy(spawn.kind, spawn.x, spawn.y)
+    if (existing === undefined) {
+      // A stomped enemy is dropped from the list; the spawn the map placed it at brings it back.
+      field.enemies.push(fresh)
+      continue
+    }
+    const target = existing as unknown as Record<string, unknown>
+    const source = fresh as unknown as Record<string, unknown>
+    for (const key of Object.keys(target)) if (!(key in source)) delete target[key]
+    Object.assign(target, source)
+  }
+  if (field.carried !== null && !field.enemies.includes(field.carried)) field.carried = null
+}
+
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   sim.power = 'small'
@@ -1122,8 +1161,9 @@ export function respawnPlayer(sim: SimState): void {
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
     // A room of its own is a puzzle that starts over with the death: a stomped turtle is a turtle again
-    // and its shell is gone.
+    // and its shell is gone. A room that declares `enemiesReturn` gets its own enemies back too.
     resetRoomEnemies(sim)
+    restoreRoomEnemies(sim, sim.echoRoom)
   } else {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
   }
@@ -1292,11 +1332,27 @@ const RIDE_EPS = 0.01
  * standing Pip's Echo stands.
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
-  if (sim.rules.echoByRunKey !== true && sim.cargo.cargo.length === 0) return sim.player.vx
+  const byRunKey = simRoomEchoByRunKey(sim)
+  if (!byRunKey && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
-  const limit = sim.rules.echoByRunKey === true && !runHeld ? WALK_MAX : SPRINT_MAX
+  const limit = byRunKey && !runHeld ? WALK_MAX : SPRINT_MAX
   return Math.max(-limit, Math.min(limit, speed))
+}
+
+/** The current room's momentum Echo rule: the room's own when declared, else the level's (5-4 § 6 point 1). */
+export function simRoomMomentumEcho(sim: SimState): boolean {
+  return roomMomentumEcho(sim.rules.echoRooms, sim.echoRoom, sim.rules.momentumEcho)
+}
+
+/** The current room's run-key rule for the momentum Echo: the room's own when declared, else the level's. */
+export function simRoomEchoByRunKey(sim: SimState): boolean {
+  return roomEchoByRunKey(sim.rules.echoRooms, sim.echoRoom, sim.rules.echoByRunKey)
+}
+
+/** The current room's warp rule: the room's own when declared, else the level's (5-4 § 6 point 1). */
+export function simRoomWarp(sim: SimState): boolean {
+  return roomWarp(sim.rules.echoRooms, sim.echoRoom, sim.rules.warp)
 }
 
 /** The Echo that carried Pip in the force pass this frame, or null — read by `stepMomentumEchoes`. */
@@ -1475,7 +1531,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
   // below is exactly the World 2 rule.
   let carriedBy = hasForces ? FORCE_CARRIED_DX : 0
   let carrier: Echo | null = hasForces ? FORCE_CARRIER : null
-  if (sim.rules.momentumEcho !== true) return carriedBy
+  if (!simRoomMomentumEcho(sim)) return carriedBy
   let carriedKinds = hasForces ? FORCE_CARRIED_KINDS : 0
   const p = sim.player
   const echoes = sim.field.echoes
@@ -2039,7 +2095,7 @@ export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
   return (
-    sim.rules.warp === true &&
+    simRoomWarp(sim) &&
     !pendulumHoldsGhost(sim) &&
     canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
   )
@@ -2285,6 +2341,9 @@ function settleLampGhost(sim: SimState): void {
     sim.echoesLeft = 0
     for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) === 'carried') sim.echoesLeft += 1
     syncLampGhost(sim)
+    // The lamp is lit again: a room whose enemies return brings a stomped beetle back at its start
+    // cell (5-4 § 10 point 1), so a wasted ghost does not leave the room without its step.
+    restoreRoomEnemies(sim, sim.echoRoom)
   }
 }
 
@@ -2414,7 +2473,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         map,
         sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
         sim.rules.oneEcho === true,
-        sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
+        simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) {
@@ -2487,7 +2546,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
   let warpFrom: Box | null = null
   sim.warpRefused = false
-  if (sim.rules.warp === true) {
+  if (simRoomWarp(sim)) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
     const heldF = input.echoHeldF ?? 0

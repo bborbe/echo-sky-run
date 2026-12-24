@@ -15,7 +15,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import type { Assists } from '../game/assists.ts'
 import { EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, simRoomWarp, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
@@ -276,7 +276,7 @@ export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver 
       }
       // A level without the warp keeps the inputs it always produced; a warp level always carries the
       // count, as the game's own keyboard input does.
-      return sim.rules.warp === true ? { ...input, echoHeldF } : input
+      return simRoomWarp(sim) ? { ...input, echoHeldF } : input
     },
     reset(): void {
       st = freshState()

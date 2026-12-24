@@ -2512,7 +2512,8 @@ export class WorldPainter {
    *   stands — the blue platform with Pip standing on it;
    *   moves  — the platform with two speed lines and an arrowhead to the right;
    *   warps  — Pip, a dotted curve, the platform;
-   *   rises  — the platform with two arrowheads up.
+   *   rises  — the platform with two arrowheads up;
+   *   drifts — the platform riding two wave lines (a ghost the water carries along).
    */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
     const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
@@ -2536,6 +2537,15 @@ export class WorldPainter {
       this.drawMiniPlatform(ctx, x + 12, y + 7)
       // The dotted curve from Pip back to the platform.
       for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else if (picture === 'drifts') {
+      // The platform afloat on two short waves, drifting with the current.
+      this.drawMiniPlatform(ctx, x + 6, y + 3)
+      rect('echoRim', 0, 8, 4, 1)
+      rect('echoRim', 2, 7, 1, 1)
+      rect('echoRim', 4, 9, 3, 1)
+      rect('echoRim', 17, 8, 4, 1)
+      rect('echoRim', 18, 7, 1, 1)
+      rect('echoRim', 16, 9, 3, 1)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.

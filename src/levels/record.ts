@@ -1,4 +1,5 @@
 import type { SimInput, SimRules } from '../game/sim.ts'
+import { anyRoomWarp } from '../game/echo-rooms.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
@@ -79,7 +80,7 @@ export function recordRun(
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
-    inputs: encodeInputs(inputs, rules.warp === true),
+    inputs: encodeInputs(inputs, anyRoomWarp(rules.echoRooms, rules.warp)),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),

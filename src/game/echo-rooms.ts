@@ -17,7 +17,7 @@
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 
 /** What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour. */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises'
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts'
 
 /** A box of tiles: its top-left cell and its size in tiles. */
 export interface EchoTileBox {
@@ -66,6 +66,73 @@ export interface EchoRoomRule {
    * Pip is still in the room before, this room's lamp burns, so he hunts Pip there and looks at a ghost only here.
    */
   readonly keepsChaser?: boolean
+  /**
+   * World 2's momentum Echo in this room: a placed Echo keeps Pip's horizontal speed at placement and
+   * moves by it. Declared per room so a level can change the ghost's behaviour at a flag (5-4: the
+   * ghost stands in step 1, moves in step 2). Absent falls back to the level's `momentumEcho`.
+   */
+  readonly momentumEcho?: boolean
+  /**
+   * The run key picks the momentum Echo's speed in this room (held: Pip's speed, not held: a walk at
+   * most). Absent falls back to the level's `echoByRunKey`.
+   */
+  readonly echoByRunKey?: boolean
+  /**
+   * World 3's warp in this room: holding the Echo key returns Pip to the newest live Echo and consumes
+   * it. Absent falls back to the level's `warp`.
+   */
+  readonly warp?: boolean
+  /**
+   * The room's enemies come back at their start cells: at its restart and at a death, and — for a
+   * stomped Royal Beetle — as soon as the room's lamp is lit again (a wasted ghost). Off unless
+   * declared, so a level whose killed beetle stays dead (5-1) keeps its enemies as they were.
+   */
+  readonly enemiesReturn?: boolean
+}
+
+/**
+ * The room's momentum Echo rule: the room's own value when it declares one, else the level's. A room
+ * that declares `false` turns the rule off in a level that has it, and one that declares `true` turns
+ * it on from the frame its flag is claimed.
+ */
+export function roomMomentumEcho(
+  rooms: readonly EchoRoomRule[] | undefined,
+  index: number,
+  level: boolean | undefined,
+): boolean {
+  return rooms?.[index]?.momentumEcho ?? level === true
+}
+
+/** The room's run-key rule for the momentum Echo: the room's own value when declared, else the level's. */
+export function roomEchoByRunKey(
+  rooms: readonly EchoRoomRule[] | undefined,
+  index: number,
+  level: boolean | undefined,
+): boolean {
+  return rooms?.[index]?.echoByRunKey ?? level === true
+}
+
+/** The room's warp rule: the room's own value when declared, else the level's. */
+export function roomWarp(rooms: readonly EchoRoomRule[] | undefined, index: number, level: boolean | undefined): boolean {
+  return rooms?.[index]?.warp ?? level === true
+}
+
+/**
+ * True when the level or any of its rooms declares the warp: readers that decide what a recorded run
+ * or a share link carries (held Echo frames) must carry them for a level whose warp starts at a flag.
+ */
+export function anyRoomWarp(rooms: readonly EchoRoomRule[] | undefined, level: boolean | undefined): boolean {
+  return level === true || (rooms?.some((room) => room.warp === true) ?? false)
+}
+
+/** True when the level or any of its rooms declares the momentum Echo (for the toolkit's own readers). */
+export function anyRoomMomentumEcho(rooms: readonly EchoRoomRule[] | undefined, level: boolean | undefined): boolean {
+  return level === true || (rooms?.some((room) => room.momentumEcho === true) ?? false)
+}
+
+/** True when the level or any of its rooms declares the run key's rule for the momentum Echo. */
+export function anyRoomEchoByRunKey(rooms: readonly EchoRoomRule[] | undefined, level: boolean | undefined): boolean {
+  return level === true || (rooms?.some((room) => room.echoByRunKey === true) ?? false)
 }
 
 /** The lamp's box in pixels: one tile wide, two tiles high above its foot. */
