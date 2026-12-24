@@ -104,13 +104,6 @@ export interface EchoRoomRule {
    * (5-4 step 2). Drawing only — the sim never reads it.
    */
   readonly missMark?: boolean
-  /**
-   * The Royal Chaser's rule 4 reach: a ghost draws him only when he could reach it — within one tile
-   * of his own body above or below. In 5-4 step 3b a ghost left on the deck six tiles over his lane
-   * does not draw him: he stays after Pip, so taking both lamps and leaving a ghost (the wrong idea)
-   * fails. Off unless declared, so every other room keeps rule 4 as shipped.
-   */
-  readonly chaserReach?: boolean
 }
 
 /**
@@ -150,11 +143,6 @@ export function roomMomentumEcho(
 export function roomEchoRunSpeed(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
   const cap = rooms?.[index]?.echoRunSpeed
   return cap !== undefined && cap > 0 ? Math.min(cap, SPRINT_MAX) : SPRINT_MAX
-}
-
-/** True when this room's Royal Chaser holds after a ghost only within his reach (see `chaserReach`). */
-export function roomChaserReach(rooms: readonly EchoRoomRule[] | undefined, index: number): boolean {
-  return rooms?.[index]?.chaserReach === true
 }
 
 /** The room's run-key rule for the momentum Echo: the room's own value when declared, else the level's. */

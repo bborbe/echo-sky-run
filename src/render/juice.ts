@@ -253,6 +253,9 @@ export class Juice {
    * holding the cue at ECHO_REFUSED_F left the age at 0 and the bubble invisible for as long as it was up.
    */
   private ghostHintAge = 0
+  /** Held while a ghost sits on a slime-only plate, aged over its first frames so the bubble fades in. */
+  private plateRefusedOn = false
+  private plateRefusedAge = 0
   /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
   wallSign: EchoWallFact | null = null
   /** Frames left on the wall sign. */
@@ -537,11 +540,23 @@ export class Juice {
 
     if (f.plateRefused === true) {
       // A ghost left on a slime-only plate: the plate answers the Mirror-Slime alone and refuses it,
-      // with the same bubble and fizzle as every other refusal, held while the ghost sits there.
+      // with the same bubble and fizzle as every other refusal, held while the ghost sits there. Aged
+      // like the boss ghost hint so the draw's fade-in (ECHO_REFUSED_F - cue) advances: a cue reset to
+      // ECHO_REFUSED_F every frame would stay at alpha 0.
+      if (!this.plateRefusedOn) {
+        this.plateRefusedOn = true
+        this.plateRefusedAge = 0
+      }
+      this.plateRefusedAge += 1
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
-      this.refusedCue = ECHO_REFUSED_F
+      this.refusedCue = ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.plateRefusedAge)
       this.refusedText = SLIME_PLATE_TEXT
-    } else if (f.echoLimitRefused === true) {
+    } else if (this.plateRefusedOn) {
+      // The ghost left the plate: the bubble counts down from where it was held, like any refusal.
+      this.plateRefusedOn = false
+      this.plateRefusedAge = 0
+    }
+    if (f.plateRefused !== true && f.echoLimitRefused === true) {
       // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F

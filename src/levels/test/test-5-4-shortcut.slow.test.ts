@@ -12,9 +12,10 @@
 // Proved both ways: on the old room 2 (before the slime-only plate at (84,27)) the search finds the
 // ghost-on-plate bypass, a ghost left low on the plate opening the gate without a warp; on the
 // slime-only plate it finds none. The sweep over every room then records what remains in 5-4: room 3
-// (the stair, which needs no Echo at all) — and nothing else. Each found shortcut is named by its way
-// (lamps taken, ghosts placed, warps, hits, whether Pip waited, whether the Chaser was held), so a new
-// shortcut in a room that already has one makes the test fail.
+// (the stair, which needs no Echo at all) and room 4 (3b)'s second correct way, the lure (two ways:
+// warp or lure). Each found shortcut is named by its way (lamps taken, warps, hits, whether Pip
+// waited, whether the Chaser was held), so a new shortcut in a room that already has one makes the
+// test fail.
 //
 // The search's warp test is the latch edge (`warpFired` rising with the arrival accepted): `warpFired`
 // stays up while the Echo key is held and `warpRefused` clears on the next frame, so
@@ -113,7 +114,7 @@ describe('the ghost-inclusive shortcut sweep', () => {
     }
   })
 
-  it('sweeps every room of 5-4 with the ghost allowed and finds only the stair, which needs no Echo', () => {
+  it('sweeps every room of 5-4 with the ghost allowed and finds only the stair and 3b’s lure way', () => {
     const found: string[] = []
     for (let room = 0; room < 7; room++) {
       for (const grown of [false, true]) {
@@ -149,16 +150,21 @@ describe('the ghost-inclusive shortcut sweep', () => {
     // Recorded on the fixed 5-4, each named by its way:
     //   room 3 (the stair) — the room needs no Echo at all (its own rule: no lamp, no Echo limit); the
     //     stair is climbed by walking and jumping, so it is expected in this list.
+    //   room 4 (3b) — a SECOND CORRECT WAY, not a bug: World 5 is the mastery world and combining old
+    //     tricks is fine. Take both lamps and leave both ghosts on the deck: the Chaser goes after the
+    //     newest ghost and parks under it, and the player runs out (the small way waits at the step's
+    //     foot for the ghosts to fade, the grown way takes one hit from the spiked beetle and uses the
+    //     invulnerability). The page says "two ways: warp or lure"; the warp way stays the faster one
+    //     for a grown Pip (the slow test measures both from the room's entry).
     // Closed, so no longer found:
     //   room 2 (step 3) — the ghost left on the plate at (84,27) no longer opens the gate: the plate
-    //     answers the Mirror-Slime alone and refuses the ghost with the usual bubble and sound;
-    //   room 4 (3b) — taking both lamps and leaving a ghost on the deck no longer holds the Chaser:
-    //     the ghost is out of his reach (`chaserReach`), he stays after Pip and catches the player at
-    //     the deck's end. A new shortcut in any room, or a second way in a listed room, changes this
-    //     list and fails the test.
+    //     answers the Mirror-Slime alone and refuses the ghost with the usual bubble and sound.
+    // A new shortcut in any room, or a second way in a listed room, changes this list and fails the test.
     expect(found).toEqual([
       '3:small:lamps=0 warps=0 hits=0 no wait Chaser after Pip',
       '3:grown:lamps=0 warps=0 hits=0 no wait Chaser after Pip',
+      '4:small:lamps=2 warps=0 hits=0 no wait Chaser held',
+      '4:grown:lamps=2 warps=0 hits=1 no wait Chaser held',
     ])
   }, 900_000)
 })

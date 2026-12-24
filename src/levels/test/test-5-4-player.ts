@@ -380,6 +380,13 @@ export interface Stair3bOptions {
   /** Frames the tunnel jump holds right, and the distance the beetle is jumped at. */
   readonly stepRight?: number
   readonly trig?: number
+  /** Start at the deck (room 4's entry, the flag at (106,17) claimed): skip the stair, as from `startRoom(4)`. */
+  readonly deckOnly?: boolean
+  /**
+   * A player in a hurry: sprint the deck run, brake to the jump spot, sprint the walk back and brake to
+   * the warp spot. The jumps and the warp are the same; only the running between them is faster.
+   */
+  readonly sprint?: boolean
 }
 
 /**
@@ -397,7 +404,7 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
   const backX = o.backX ?? 110 * TILE
   const stepRight = o.stepRight ?? 8
   const trig = o.trig ?? 16
-  let phase = 0
+  let phase = o.deckOnly === true ? 3 : 0
   let jumpF = -1
   let holdCount = 0
   let f = 0
@@ -425,11 +432,14 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
       input = key(1, jf < 30)
       if (p.grounded && jf > 4) phase = 3
     } else if (phase === 3) {
-      // Run right along the boards to the deck's end.
-      if (p.x >= jumpX) {
+      // Run right along the boards to the deck's end (sprinting, braking to the jump spot if asked).
+      if (p.x >= jumpX - (o.sprint === true ? 4 : 0)) {
         jumpF = f
         phase = 4
         input = key(1, true, true)
+      } else if (o.sprint === true) {
+        const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+        input = stop + 4 >= jumpX ? key(0) : key(1, false, false, true)
       } else input = key(1)
     } else if (phase === 4) {
       // Jump at the deck's end: brake left, leave the ghost over it, land back on the boards.
@@ -437,11 +447,14 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
       input = key(jf <= brakeF ? -1 : 0, jf < 30, false, false, jf === echoDelay)
       if (p.grounded && jf > 4) phase = 5
     } else if (phase === 5) {
-      // Walk back left to lure the Chaser away from the deck's end.
-      if (p.x <= backX) {
+      // Walk back left to lure the Chaser away from the deck's end (sprinting and braking if asked).
+      if (p.x <= backX + (o.sprint === true ? 4 : 0)) {
         phase = 6
         holdCount = 0
         input = key(0)
+      } else if (o.sprint === true) {
+        const stop = p.x - (p.vx * p.vx) / (2 * 0.0625)
+        input = stop <= backX + 4 ? key(0) : key(-1, false, false, true)
       } else input = key(-1)
     } else if (phase === 6) {
       holdCount++
@@ -491,6 +504,217 @@ export const stair3bWay = (o: Stair3bOptions = {}): Move => {
 
 export function stair3bPlan(o: Stair3bOptions = {}): Move[] {
   return [stair3bWay(o)]
+}
+
+export interface Lure3bOptions {
+  /**
+   * Take both lamps, leave both ghosts on the deck, then change your mind: wait for the ghosts to
+   * fade (the lamps come home), take the front lamp again and go out by the warp way. Shows there is
+   * no dead end on the lure way.
+   */
+  readonly changeMind?: boolean
+}
+
+/**
+ * Room 4 (3b)'s second way through, from the room's entry (the flag at (106,17) claimed, both lamps
+ * home): the lure. Walk left and take the back lamp as well as the front one (both ghosts in hand),
+ * run right along the boards and leave BOTH ghosts on the deck (a jump and Echo at col 115, a second
+ * at col 119): with both lamps out the Chaser goes after the newest ghost and parks on his lane under
+ * it. Land, run right along the boards to the end and drop into the lane, run to the step's foot
+ * (col 131) and wait there while the ghosts are out (the armed beetle blocks the tunnel): when they
+ * fade the lamps come home, the beetle folds and the Chaser turns back to Pip, who climbs the step
+ * and walks out. No warp. With `changeMind` the player waits for the ghosts to fade (the lamps come
+ * home), takes the front lamp again and goes out by the warp way: changing your mind is no dead end.
+ */
+export const lure3bWay = (o: Lure3bOptions = {}): Move => {
+  const jumpX = 1988
+  const brakeF = 14
+  const echoDelay = 14
+  const backX = 110 * TILE
+  const trig = 16
+  // Phases 0..8: the lure. Phases 20..28: changed mind (recall), then 30..38: the warp way.
+  let phase = 0
+  let jumpF = -1
+  let holdCount = 0
+  let f = 0
+  return (s) => {
+    const p = s.player
+    // 3b's tunnel beetle only: step 1's beetle (col 24) is also in the list.
+    const beetle = s.enemies.enemies.find((e) => e.kind === 'royal-beetle' && e.x > 120 * TILE && e.x < 145 * TILE)
+    let input: SimInput
+    if (phase === 0) {
+      // Walk left to the back lamp at col 105 and take it: both lamps carried.
+      if (s.lampGhosts[0] === 'carried') phase = 1
+      input = key(-1)
+    } else if (phase === 1) {
+      // Run right: jump back up the stair step, take the front lamp at col 107, hop onto the boards,
+      // then run to col 115 and jump.
+      if (p.x >= 115 * TILE) {
+        jumpF = f
+        phase = 2
+        input = key(1, true, true)
+      } else if (p.grounded && p.x < 106 * TILE) {
+        jumpF = f
+        input = key(1, true, true)
+      } else if (p.grounded && p.x >= 107.4 * TILE) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, p.grounded && p.x >= 107.4 * TILE && f - jumpF < 14)
+    } else if (phase === 2) {
+      // Jump and leave the ghost on the deck; the Chaser parks under it.
+      const jf = f - jumpF
+      input = key(1, jf < 14, false, false, jf === 10)
+      if (s.field.echoes.length > 0 && jf > 12) phase = 10
+    } else if (phase === 10) {
+      // Land on the boards and run to col 119; jump and leave the second ghost (the back lamp's).
+      if (p.grounded && p.x >= 119 * TILE) {
+        jumpF = f
+        phase = 11
+        input = key(1, true, true)
+      } else input = key(1)
+    } else if (phase === 11) {
+      const jf = f - jumpF
+      input = key(1, jf < 14, false, false, jf === 10)
+      if (s.field.echoes.length >= 2 && jf > 12) phase = o.changeMind === true ? 20 : 3
+    } else if (phase === 3) {
+      // Run right along the boards to the end and drop into the lane; run to the step's foot.
+      input = key(1)
+      if (p.grounded && p.y + p.h === C.laneFloorRow * TILE && p.x >= 130.5 * TILE) phase = 4
+    } else if (phase === 4) {
+      // Wait at the step's foot while the ghost is out (the armed beetle blocks the tunnel); when the
+      // ghost fades the lamp comes home and the beetle folds: climb the step and go out.
+      if (s.field.echoes.length > 0) input = key(0)
+      else if (p.grounded) {
+        jumpF = f
+        phase = 5
+        input = key(1, true, true)
+      } else input = key(1)
+    } else if (phase === 5) {
+      // Up the step in as few jumps as the ceiling allows: hold right while the jump rises (the wall
+      // over the lane leaves 34 px above the step top), so the first jump lands on the step top and
+      // the second inside the tunnel.
+      const jf = f - jumpF
+      if (p.grounded && jf > 4) {
+        if (p.x >= C.tunnelFirst * TILE) {
+          phase = 6
+          input = key(0)
+        } else {
+          jumpF = f
+          input = key(1, true, true)
+        }
+      } else input = key(p.x < 135.0 * TILE ? 1 : 0, jf < 30)
+    } else if (phase === 6) {
+      // Wait in the tunnel, brake to a stop, and jump straight up as the beetle walks under him. The
+      // jump up the step may already have stomped him: then walk straight out.
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      const target = 135.25 * TILE
+      if (beetle === undefined) {
+        phase = 8
+        input = key(1)
+      } else if (p.grounded && Math.abs(p.vx) < 0.05 && beetle.x - p.x <= trig && beetle.x - p.x > -8) {
+        jumpF = f
+        phase = 7
+        input = key(0, true, true)
+      } else if (p.grounded && (Math.abs(p.x - target) > 2 || Math.abs(p.vx) >= 0.05)) {
+        input = Math.abs(stop - target) < 2 ? key(0) : key(stop < target ? 1 : -1)
+      } else input = key(0)
+    } else if (phase === 7) {
+      const jf = f - jumpF
+      input = key(0, jf < 30)
+      if (s.stomped.length > 0 || (p.grounded && jf > 6)) phase = 8
+    } else if (phase === 8) {
+      // Walk out; hop over (or stomp) the soft beetle if it is in the way.
+      const near = beetle !== undefined && beetle.x - p.x < 28 && beetle.x - p.x > -8
+      if (near && p.grounded) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, p.grounded && f - jumpF < 14)
+    } else if (phase === 20) {
+      // Changed mind: wait on the deck for the ghosts to fade (the lamps come home), then take the
+      // front lamp at col 107 again and go out by the warp way.
+      if (s.field.echoes.length === 0 && s.lampGhosts[0] === 'home' && s.lampGhosts[1] === 'home') {
+        phase = 29
+      }
+      input = key(0)
+    } else if (phase === 29) {
+      // Walk left to the front lamp at col 107 (home -> carried; the back lamp stays lit).
+      if (s.lampGhosts[1] === 'carried') {
+        phase = 30
+        jumpF = -1
+      }
+      input = key(-1)
+    } else if (phase === 30) {
+      // The warp way, as stair3bWay plays it: run right to the deck's end, jump and leave the ghost
+      // over it, land, walk back to col 110, warp, step off the deck, run to the step, wait for the
+      // beetle, stomp it and walk out.
+      if (p.x >= jumpX) {
+        jumpF = f
+        phase = 31
+        input = key(1, true, true)
+      } else if (p.grounded && p.x < 108 * TILE) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, p.grounded && p.x < 108 * TILE && f - jumpF < 14)
+    } else if (phase === 31) {
+      const jf = f - jumpF
+      input = key(jf <= brakeF ? -1 : 0, jf < 30, false, false, jf === echoDelay)
+      if (p.grounded && jf > 4) phase = 32
+    } else if (phase === 32) {
+      if (p.x <= backX) {
+        phase = 33
+        holdCount = 0
+        input = key(0)
+      } else input = key(-1)
+    } else if (phase === 33) {
+      holdCount++
+      input = key(0, false, false, false, false, holdCount)
+      if (s.warpFired && !s.warpRefused) phase = 34
+    } else if (phase === 34) {
+      if (p.grounded && p.y + p.h === C.laneFloorRow * TILE && p.x >= 130.5 * TILE) {
+        jumpF = f
+        phase = 35
+        input = key(1, true, true)
+      } else input = key(1)
+    } else if (phase === 35) {
+      const jf = f - jumpF
+      if (p.grounded && jf > 4) {
+        if (p.x >= C.tunnelFirst * TILE) {
+          phase = 36
+          input = key(0)
+        } else {
+          jumpF = f
+          input = key(1, true, true)
+        }
+      } else input = key(jf < 8 ? 1 : 0, jf < 30)
+    } else if (phase === 36) {
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      const target = 135.25 * TILE
+      if (beetle === undefined) {
+        phase = 38
+        input = key(1)
+      } else if (p.grounded && Math.abs(p.vx) < 0.05 && beetle.x - p.x <= trig && beetle.x - p.x > -8) {
+        jumpF = f
+        phase = 37
+        input = key(0, true, true)
+      } else if (p.grounded && (Math.abs(p.x - target) > 2 || Math.abs(p.vx) >= 0.05)) {
+        input = Math.abs(stop - target) < 2 ? key(0) : key(stop < target ? 1 : -1)
+      } else input = key(0)
+    } else if (phase === 37) {
+      const jf = f - jumpF
+      input = key(0, jf < 30)
+      if (s.stomped.length > 0 || (p.grounded && jf > 6)) phase = 38
+    } else if (phase === 38) {
+      const near = beetle !== undefined && beetle.x - p.x < 28 && beetle.x - p.x > -8
+      if (near && p.grounded) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, p.grounded && f - jumpF < 14)
+    } else {
+      input = key(1)
+    }
+    f++
+    return input
+  }
 }
 
 /** The way into the stair room: the midpoint flag at (103,20) claimed on the stair's last step. */

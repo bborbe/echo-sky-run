@@ -8,7 +8,8 @@ import { TILE } from '../../physics/constants.ts'
 import { LAMP_HINT_F, createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { placeEcho } from '../../echo/echo.ts'
-import { ROOM_5_4_COLS as C } from './test-5-4.level.ts'
+import { LEVEL_ROWS, ROOM_5_4_COLS as C } from './test-5-4.level.ts'
+import { startRoom } from './test-5-4-search.ts'
 import {
   rules,
   map,
@@ -31,6 +32,9 @@ import {
   toDeck3b,
   room2Plan,
   room5Way,
+  stair3bWay,
+  lure3bWay,
+  type Move,
 } from './test-5-4-player.ts'
 
 describe('the intended way through THE ELEVENTH HOUR', () => {
@@ -569,50 +573,36 @@ describe('step 3’s plate answers only the Mirror-Slime', () => {
   })
 })
 
-describe('3b: the wrong idea (both lamps taken, a ghost left on the deck)', () => {
-  it('does not hold the Chaser: he stays after Pip and catches the player who goes down at the deck\'s end', () => {
+describe('3b: two ways through — warp or lure', () => {
+  // From the room's entry (the flag at (106,17) claimed, both lamps home), small and grown:
+  //   the warp way (the page's way: the front lamp only, the ghost left at the deck's end, the lure
+  //     back to col 110, the warp) and the lure way (both lamps, both ghosts left on the deck, the
+  //     Chaser parked under them, the wait at the step's foot for the lamps to come home, then out).
+  // Both clear with no death. A player who takes both lamps, leaves both ghosts and then changes their
+  // mind (walks back to the dark lamps at cols 107 and 105, recalls both ghosts) still gets out by the
+  // warp way: there is no dead end on the lure way.
+  const frames = (grown: boolean, move: Move): { frames: number; deaths: number; room: number; warps: number } => {
+    const sim = startRoom(LEVEL_ROWS, rules, 4, grown)
+    let f = 0
+    let warps = 0
+    let prevWarp = sim.warpFired
+    for (; f < 1500 && sim.echoRoom < 5 && sim.deaths === 0; f++) {
+      stepSim(sim, move(sim, f) ?? key(0))
+      if (sim.warpFired && !prevWarp && !sim.warpRefused) warps += 1
+      prevWarp = sim.warpFired
+    }
+    return { frames: f, deaths: sim.deaths, room: sim.echoRoom, warps }
+  }
+  it('the warp way and the lure way both clear, small and grown; the warp way is the faster one for a grown Pip', () => {
     for (const grown of [false, true]) {
-      const sim = toDeck3b(grown)
-      let phase = 0
-      let jumpF = -1
-      let f = 0
-      let ghostPrey = 0
-      let warped = false
-      let prevWarp = false
-      play(sim, [(s) => {
-        const p = s.player
-        if (phase === 0) {
-          if (s.lampGhosts[0] === 'carried') phase = 1
-          return key(-1)
-        }
-        if (phase === 1) {
-          if (p.x >= 115 * TILE) { jumpF = f; phase = 2; f++; return key(1, true, true) }
-          if (p.x < 108 * TILE && p.grounded) { jumpF = f; f++; return key(1, true, true) }
-          f++
-          return key(1, p.x < 108 * TILE && f - jumpF < 14)
-        }
-        if (phase === 2) {
-          const jf = f - jumpF
-          f++
-          if (s.field.echoes.length > 0 && jf > 12) phase = 3
-          return key(1, jf < 14, false, false, jf === 10)
-        }
-        f++
-        return key(1)
-      }], {
-        cap: 500,
-        stop: (s) => s.deaths > 0 || s.echoRoom >= 5,
-        watch: (s) => {
-          const ch = s.enemies.enemies.find((e) => e.kind === 'royal-chaser')
-          if (ch?.chaserPrey === 'ghost') ghostPrey += 1
-          // A real warp is the latch edge with the arrival accepted, not a held key after a refusal.
-          if (s.warpFired && !prevWarp && !s.warpRefused) warped = true
-          prevWarp = s.warpFired
-        },
-      })
-      expect([sim.deaths, sim.echoRoom], `${grown ? 'grown' : 'small'}: caught at the deck's end, not out`).toEqual([1, 4])
-      expect(ghostPrey, 'the ghost on the deck never draws the Chaser').toBe(0)
-      expect(warped, 'no warp was used').toBe(false)
+      const warp = frames(grown, stair3bWay({ deckOnly: true }))
+      const lure = frames(grown, lure3bWay())
+      const mind = frames(grown, lure3bWay({ changeMind: true }))
+      console.log(`3b ${grown ? 'grown' : 'small'} from the room entry: warp ${warp.frames} f, lure ${lure.frames} f, lure then change of mind ${mind.frames} f`)
+      expect([warp.room, warp.deaths, warp.warps], `${grown ? 'grown' : 'small'}: the warp way clears with one warp`).toEqual([5, 0, 1])
+      expect([lure.room, lure.deaths, lure.warps], `${grown ? 'grown' : 'small'}: the lure way clears with no warp`).toEqual([5, 0, 0])
+      expect([mind.room, mind.deaths, mind.warps], `${grown ? 'grown' : 'small'}: changing your mind still gets out, by the warp`).toEqual([5, 0, 1])
+      if (grown) expect(warp.frames, 'the grown warp way is faster than the grown lure way').toBeLessThan(lure.frames)
     }
   })
 })

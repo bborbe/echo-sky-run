@@ -130,7 +130,6 @@ import {
   roomMomentumEcho,
   roomStartSupply,
   roomWarp,
-  roomChaserReach,
   type EchoLamp,
   type EchoRoomRule,
 } from './echo-rooms.ts'
@@ -3035,7 +3034,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.rules.gullGuards === true,
     lampsOut,
     sim.echoRoom,
-    roomChaserReach(sim.rules.echoRooms, sim.echoRoom),
     SHELL_DOORS,
   )
   sim.stomped = events.stomped

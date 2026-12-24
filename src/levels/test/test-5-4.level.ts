@@ -408,7 +408,9 @@ export const LEVEL_META = {
     },
     {
       // 3b: the deck with its two lamps, the Chaser below, the lane, the step, the beetle's tunnel and
-      // the exit corridor. Keep one ghost in hand: leave one at the exit and warp back to it.
+      // the exit corridor. Two ways: warp or lure. The warp way keeps one ghost in hand (leave one at
+      // the exit, lure the Chaser left, warp back to it); the lure way takes both lamps, leaves both
+      // ghosts on the deck (the Chaser parks under the newest), drops and runs out — see the page § 3b.
       echoes: 2,
       picture: 'warps',
       warp: true,
@@ -416,10 +418,6 @@ export const LEVEL_META = {
       won: [{ col: ROOM_5_4_COLS.exit3bFirst, row: 6, cols: 8, rows: 26 }],
       lamps: [ROOM_5_4_COLS.lamp3bBack, ROOM_5_4_COLS.lamp3bFront],
       enemiesReturn: true,
-      // A ghost left on the deck (six tiles over the Chaser's lane) is out of his reach and does not
-      // draw him: taking both lamps and leaving a ghost is the page's wrong idea and fails — he stays
-      // after Pip, so going down at the deck's end without leading him away is caught.
-      chaserReach: true,
     },
     {
       // Step 4 be there first: the ghost drifts in the stream past the switch while Pip waits at the gate.
