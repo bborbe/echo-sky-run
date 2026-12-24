@@ -1,14 +1,14 @@
 // The Crown of Hours' machines on the play layer: which picture each one shows, and what moves on it. The pictures are
 // `art/crown-machines.ts`.
 //
-// The ghost lamp is World 5's own and its rules are not on this branch yet. `drawLamp` takes what they will say: he is
-// home, he is out, he has just been taken, or he is on his way home.
+// The ghost lamp is World 5's own: `liveLamp` reads from the game what each lamp shows, and `drawLamp` draws it. He is
+// home, he is away, he is out and can be called back, he has just been taken, or he is on his way home.
 
 import { TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import {
-  CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_OPEN, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, SWITCH_H, SWITCH_W, flagMask, goalMask, hatch, lampMask, switchMask,
+  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, RECALL, SWITCH_H, SWITCH_W, flagMask, goalMask, hatch, lampMask, switchMask,
 } from './art/crown-machines.ts'
 import { paintRim, rimAround } from './crown-rim.ts'
 
@@ -22,8 +22,37 @@ export const COME_F = 24
 export type LampLook =
   | { readonly kind: 'lit' }
   | { readonly kind: 'dark' }
+  | { readonly kind: 'recall' }
   | { readonly kind: 'taken'; readonly t: number; readonly x: number; readonly y: number }
   | { readonly kind: 'coming'; readonly t: number; readonly x: number; readonly y: number }
+
+/** What the game knows of its lamps at a frame, as `WorldState` hands it on. */
+export interface LampsNow {
+  /** The room Pip is in, and where the one ghost is; undefined while the room has no lamp. */
+  readonly room: number
+  readonly ghost: 'home' | 'carried' | 'out' | undefined
+  /** His flight from an Echo that has faded back to this room's lamp, and out of the lamp of `room` to Pip. */
+  readonly fly?: { readonly fromX: number; readonly fromY: number; readonly t: number }
+  readonly take?: { readonly room: number; readonly t: number; readonly toX: number; readonly toY: number }
+  /** Reduced motion: no flights, only where he is. */
+  readonly still: boolean
+}
+
+/**
+ * What the lamp of room `i` shows. All lamps of the rooms reached so far share the one ghost, so they are lit together
+ * and dark together; a later room's lamp has not been reached and is lit.
+ */
+export function liveLamp(i: number, now: LampsNow): LampLook {
+  const { fly, take } = now
+  if (i > now.room || now.ghost === undefined) return { kind: 'lit' }
+  if (now.ghost === 'home') return !now.still && i === now.room && fly !== undefined && fly.t < 1 ? { kind: 'coming', t: Math.max(0, fly.t), x: fly.fromX, y: fly.fromY } : { kind: 'lit' }
+  if (now.ghost === 'out') return i === now.room ? { kind: 'recall' } : { kind: 'dark' }
+  return !now.still && take !== undefined && take.room === i && take.t < 1 ? { kind: 'taken', t: take.t, x: take.toX, y: take.toY } : { kind: 'dark' }
+}
+
+/** How far a gate lifts, and a switch jumps, when something bumps the switch without pressing it (`switchNudged`). */
+export const CROWN_GATE_NUDGE_PX = 4
+export const CROWN_SWITCH_NUDGE_PX = 2
 
 /** A door as the simulation keeps it: its box, and whether it is open. */
 interface DoorBox {
@@ -89,13 +118,18 @@ export class CrownMachines {
     return img
   }
 
-  /** A gate, or the hatch that several of them side by side in a floor are. Each door's own box and its own state. */
-  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox): void {
+  /**
+   * A gate, or the hatch that several of them side by side in a floor are. Each door's own box and its own state. A
+   * `bumped` gate twitches: it lifts a little into the wall over it, so light shows under its foot, and stays shut.
+   */
+  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox, bumped = false): void {
     const tiles = hatchTiles(map, doors, door)
     if (tiles === 0) return
     if (tiles === 1) {
       const img = this.picture(`gate-${door.open}`, () => canvasOf(door.open ? GATE_OPEN : GATE))
-      ctx.drawImage(img, door.x, door.y)
+      const lift = CROWN_GATE_NUDGE_PX
+      if (bumped && !door.open) ctx.drawImage(img, 0, lift, GATE_W, GATE_H - lift, door.x, door.y, GATE_W, GATE_H - lift)
+      else ctx.drawImage(img, door.x, door.y)
       return
     }
     const states = Array.from({ length: tiles }, (_, i) => doors.find((d) => d.y === door.y && d.x === door.x + i * TILE)?.open === true)
@@ -103,9 +137,24 @@ export class CrownMachines {
     ctx.drawImage(img, door.x, door.y)
   }
 
-  /** A switch in the tile at (x, y): its wheel reaches two px over the tile on every side. */
-  drawSwitch(ctx: Ctx, x: number, y: number, pressed: boolean): void {
-    ctx.drawImage(this.picture(`switch-${pressed}`, () => canvasOf(switchMask(pressed))), x - (SWITCH_W - TILE) / 2, y - (SWITCH_H - TILE) / 2)
+  /** A gate on a clock, its box's corner at (x, y). `left` is how much of its time is left, 1 to 0; 0 is shut. */
+  drawClockGate(ctx: Ctx, x: number, y: number, left: number): void {
+    ctx.drawImage(this.picture(`clock-gate-${left > 0}`, () => canvasOf(left > 0 ? CLOCK_GATE_OPEN : CLOCK_GATE)), x, y)
+    if (left <= 0) return
+    // The light in both jambs sinks as the time runs out.
+    const h = Math.max(1, Math.ceil(Math.min(1, left) * CLOCK_LIGHT_H))
+    ctx.fillStyle = CROWN_INKS.I
+    for (const slot of [1, GATE_W - 2]) ctx.fillRect(x + slot, y + GATE_H - 3 - h, 1, h)
+  }
+
+  /**
+   * A switch in the tile at (x, y): its wheel reaches two px over the tile on every side. A `bumped` one jolts: it jumps
+   * and its wheel is knocked round, and its glass stays as dim as before.
+   */
+  drawSwitch(ctx: Ctx, x: number, y: number, pressed: boolean, bumped = false): void {
+    const jolt = bumped && !pressed
+    const img = this.picture(`switch-${pressed}-${jolt}`, () => canvasOf(switchMask(pressed, jolt)))
+    ctx.drawImage(img, x - (SWITCH_W - TILE) / 2, y - (SWITCH_H - TILE) / 2 - (jolt ? CROWN_SWITCH_NUDGE_PX : 0))
   }
 
   /** A checkpoint whose tile's left edge is `x` and whose foot stands on `floor`. `clock` 0 holds the cloth still. */
@@ -141,6 +190,13 @@ export class CrownMachines {
     const bob = lit && Math.sin(clock / 24) > 0.4 ? 1 : 0
     const show = flash ? 'flash' : lit ? 'lit' : 'dark'
     ctx.drawImage(this.picture(`lamp-${show}-${bob}`, () => canvasOf(lampMask(show, bob))), left, top)
+    if (look.kind === 'recall') {
+      // He is out at work: his outline breathes in the dark glass, a touch calls him back.
+      const outline = this.picture('recall', () => canvasOf(RECALL))
+      ctx.globalAlpha = clock === 0 ? 0.8 : 0.75 + 0.25 * Math.sin((clock / 90) * Math.PI * 2)
+      ctx.drawImage(outline, left + 6, top + 13)
+      ctx.globalAlpha = 1
+    }
     if (look.kind !== 'taken' && look.kind !== 'coming') return
     // On his way he is his own small face from the signs, and a tail of sparks behind him.
     const [ax, ay, bx, by] = look.kind === 'taken' ? [gx, gy, look.x, look.y] : [look.x, look.y, gx, gy]

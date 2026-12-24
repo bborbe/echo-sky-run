@@ -3,8 +3,8 @@
  *
  *   node --experimental-strip-types src/levels/record-cli.ts 1-2
  *
- * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-4, 3-1 to 3-4 and 4-1 to 4-4), clears the level's
- * enemy-free map (3-3 its own map, which cannot be cleared without its slimes), its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
+ * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-4, 3-1 to 3-4, 4-1 to 4-4 and 5-1), clears the level's
+ * enemy-free map (3-3 and 5-1 their own maps, which cannot be cleared without their slimes, beetles and turtle), its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
  * bot). The fixture `src/levels/level<id>.replay.ts` is rewritten in place.
  *
  * Re-record after an intended physics or geometry change, and review the fixture diff — a fixture
@@ -34,6 +34,8 @@ import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
 import { LEVEL_4_2_PROFILE } from './level4-2.route.ts'
 import { LEVEL_4_3_PROFILE } from './level4-3.route.ts'
 import { LEVEL_4_4_PROFILE } from './level4-4.route.ts'
+import { LEVEL_5_1_PROFILE } from './level5-1.route.ts'
+import { LEVEL_5_1_ROWS } from './level5-1.level.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
@@ -58,6 +60,7 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['4-2', LEVEL_4_2_PROFILE],
   ['4-3', LEVEL_4_3_PROFILE],
   ['4-4', LEVEL_4_4_PROFILE],
+  ['5-1', LEVEL_5_1_PROFILE],
 ])
 
 function usage(message: string): never {
@@ -73,8 +76,8 @@ if (profile === undefined) usage(`no recorder profile for level ${id}`)
 let recorded
 try {
   const route = levelRouteFor(id)
-  // 3-3's Mirror-Slimes are the level's mechanism, so its run is recorded on its own populated rows.
-  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : undefined
+  // 3-3's Mirror-Slimes and 5-1's Royal Beetles and turtle are the level's mechanism, so their runs are recorded on their own populated rows.
+  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : id === '5-1' ? LEVEL_5_1_ROWS : undefined
   recorded = route === undefined ? recordLevelRun(profile, undefined, mapRows) : recordLevelRun(profile, (rows, record) => route.run({ rows, record }), mapRows)
 } catch (error) {
   process.stderr.write(`${(error as Error).message}\n`)

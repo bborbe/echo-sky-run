@@ -8,6 +8,7 @@
  */
 import type { CargoSpec } from '../game/cargo.ts'
 import type { MusicTrack } from '../audio/score.ts'
+import type { CameraLook } from '../render/camera.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
@@ -175,6 +176,11 @@ export interface LevelMeta {
    */
   readonly artKit?: ArtKit
   /**
+   * Places from which the view looks further to the right: a pit whose far side the plain view does not show. The
+   * camera glides over while Pip is there. Absent leaves the plain view everywhere. Picture only — the sim never reads it.
+   */
+  readonly looks?: readonly CameraLook[]
+  /**
    * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
    * level on the world-1 loop (and 1-B on the boss theme), so a World 3 level opts in here.
    */
@@ -337,12 +343,11 @@ export function tileGroups(unlocked: (levelId: string) => boolean = () => true):
 
 /**
  * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
- * worlds that do not exist in the shipped game yet (World 5 and the hidden bonus world). Their tiles
+ * world that does not exist in the shipped game yet (the hidden bonus world). Their tiles
  * carry the first shipped level's id, so each one previews and starts a real level; nothing here
  * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
  */
 const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
-  { set: 'WORLD 5', labels: ['5-1', '5-2', '5-3'] },
   { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
 ]
 

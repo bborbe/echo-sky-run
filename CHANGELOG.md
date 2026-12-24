@@ -30,6 +30,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the Stormwright is no longer plain shapes: a huge, tired old ox in a blue oilskin and an orange storm hat, whose horns carry the two generators and whose hands hold the lever. In round 3 he stares at the Echo and then hauls with his whole body, steam shooting from his nose up to where Pip rides. The hat ends above Pip's ears and the forehead behind him stands off his dark outline. The rods across the picture are gone: shafts beside the fans and a chain at the foot of the wall join them to the lever.
 
+## v0.50.0
+
+- feat: level 5-1, Borrowed Time, behind 4-4 in the level list: the accepted room `?level=test-5-1` as a shipped level with the same seven-room map, one ghost per room living in a lamp, in World 5's Crown of Hours look with its golden gallery, music "Loose Springs", its own medal times (52.9 / 70.5 / 88.2 / 105.8 s; author 3173, gold 4231, silver 5289, bronze 6347 frames), a careful route that holds with every jump up to 3 frames late (the Echo left low over the pit in "The bait" and the view settled before the jump across, the beetle hop and the "Two jumps" Echo timed by Pip's own rise), an all-coins route, a golden replay and three Relic Coins; in "Make it big" the view shows the switch and its gate together from two tiles before the room's flag on; a level's look lets Pip come 16 px from the left edge of the view.
+- feat: level 5-1 is drawn in World 5's own look: its ghost lamps show the ghost home, out and called back, just taken or on its way home, with a small blue light flying from the lamp to Pip when he takes him; its Royal Beetles walk, shake and raise their spikes, and one that stretches up to bump a switch makes the switch jolt and its gate twitch 4 px without opening; its clock gate opens and its light sinks as its time runs out; its door wires are brighter against the golden sky; and there a switch is pressed by the whole ghost.
+- fix: the level check knows the Royal Beetle's tile, and 5-1 is on the music and browser track lists: 5-1's slow check now expects its structure to pass and everything else to be unverified, because the check plays the map without its enemies and 5-1's beetles and turtle are the mechanism; 5-1 asks for "Loose Springs" (`world-5`) and the browser check plays it on that track.
+
 ## v0.49.1
 
 - fix: in the Prism Keeper's round 3 no ghost can be left over his dome (the refused spot shows its red X as at a wall), so a warp from the dial is never the hit by itself: Pip has to jump onto the open dome

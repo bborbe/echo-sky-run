@@ -3,10 +3,13 @@ import { ACCEL, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constant
 import {
   Camera,
   CAMERA_DEADZONE_X,
+  CAMERA_KEEP_MARGIN_X,
   CAMERA_LEAD_RAMP,
   CAMERA_LEAD_X,
+  CAMERA_LOOK_MARGIN_X,
   CAMERA_MARGIN_Y,
   CAMERA_REST_LINE_Y,
+  lookRight,
   VIEW_H,
 } from './camera.ts'
 
@@ -243,6 +246,59 @@ describe('the shift over to the right', () => {
     plain.update(px, 130, 14, W, H, 0, true, 1)
     expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
     expect(Math.abs(cam.y - y)).toBeLessThan(15)
+  })
+})
+
+describe('a level that looks further to the right', () => {
+  const looks = [{ fromCol: 20, showCol: 45 }]
+
+  it('asks for the shown column only from its first column on, and lets go at the shown one', () => {
+    expect(lookRight(looks, 20 * TILE - 1)).toBeUndefined()
+    expect(lookRight(looks, 20 * TILE)).toBe(45 * TILE)
+    expect(lookRight(looks, 45 * TILE - 1)).toBe(45 * TILE)
+    expect(lookRight(looks, 45 * TILE)).toBeUndefined()
+    expect(lookRight(undefined, 20 * TILE)).toBeUndefined()
+  })
+
+  it('lets a look bring Pip 16 px from the left edge, while the boss’s keepRight keeps its 40 px', () => {
+    // A look's job is to show what the level asks the player to read before he commits; on a narrow window the
+    // boss's 40 px reserve stops it short. The look's own margin is 16 px and the boss's stays 40.
+    const x = 45 * TILE - 60
+    const far = x + 600
+    const settle = (margin?: number): Camera => {
+      const cam = new Camera()
+      cam.setViewWidth(398)
+      for (let f = 0; f < 180; f++) cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, true, 1, undefined, far, margin)
+      return cam
+    }
+    const look = settle(CAMERA_LOOK_MARGIN_X)
+    expect(x - look.x).toBeCloseTo(CAMERA_LOOK_MARGIN_X, 6)
+    expect(CAMERA_LOOK_MARGIN_X).toBeLessThan(CAMERA_KEEP_MARGIN_X)
+    // The boss's keepRight, passed with no margin, holds the same 40 px as before.
+    expect(x - settle().x).toBeCloseTo(CAMERA_KEEP_MARGIN_X, 6)
+  })
+
+  it('shows it to a standing Pip, and never sends the view back or jumps while he sprints through', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    let x = 24 * TILE
+    for (let f = 0; f < 90; f++) cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, true, 1, undefined, lookRight(looks, x))
+    expect(cam.x + 398).toBeGreaterThanOrEqual(45 * TILE - 1)
+    expect(x - cam.x, 'Pip himself stays in the picture').toBeGreaterThanOrEqual(32)
+
+    const run = new Camera()
+    run.setViewWidth(398)
+    x = 5 * TILE
+    for (let f = 0; f < 60; f++) run.update(x, 100, 14, WORLD_W, WORLD_H, 0, true)
+    let before = run.x
+    for (; x < 60 * TILE; x += SPRINT_MAX) {
+      run.update(x, 100, 14, WORLD_W, WORLD_H, SPRINT_MAX, false, 1, undefined, lookRight(looks, x))
+      if (x > 6 * TILE) {
+        expect(run.x - before, `at x ${x}`).toBeGreaterThanOrEqual(-0.01)
+        expect(run.x - before, `at x ${x}`).toBeLessThanOrEqual(8)
+      }
+      before = run.x
+    }
   })
 })
 

@@ -35,6 +35,9 @@ import {
   WORLD4_AREA,
   WORLD4_NODE_IDS,
   WORLD4_PATH,
+  WORLD5_AREA,
+  WORLD5_NODE_IDS,
+  WORLD5_PATH,
 } from './map.ts'
 
 /** A Storage stand-in backed by a map — the browser's localStorage, without a browser. */
@@ -654,8 +657,8 @@ describe('the world 2 map area', () => {
     expect(WORLD2_NODE_IDS).toEqual(WORLD2_PATH)
   })
 
-  it('lists all four worlds as areas, each drawing exactly its own path and one spot per node', () => {
-    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4'])
+  it('lists all five worlds as areas, each drawing exactly its own path and one spot per node', () => {
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5'])
     for (const area of MAP_AREAS) {
       expect(area.nodeIds.slice(0, area.path.length)).toEqual(area.path)
       expect(area.spots).toHaveLength(area.nodeIds.length)
@@ -857,5 +860,45 @@ describe('the world 4 map area', () => {
 
   it('does not open World 4 by clearing a level of World 3', () => {
     for (const id of WORLD3_PATH) expect(isUnlocked(completeLevel(saveWith([id]), id, 42.3), '4-1'), id).toBe(false)
+  })
+})
+
+describe('the world 5 map area', () => {
+  it('draws 5-1 to 5-4, exactly the levels on its path', () => {
+    expect(WORLD5_PATH).toEqual(['5-1', '5-2', '5-3', '5-4'])
+    expect(WORLD5_NODE_IDS).toEqual(WORLD5_PATH)
+    expect(WORLD5_AREA.heading).toBe('WORLD 5')
+    expect(areaForLevel('5-1')?.world).toBe('5')
+  })
+
+  it('draws 5-1 open and the levels behind it NOT BUILT YET while they do not ship', () => {
+    const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD5_NODE_IDS), id), undefined, WORLD5_AREA)
+    expect(nodes.map((n) => [n.id, n.state])).toEqual([
+      ['5-1', 'open'],
+      ['5-2', 'unbuilt'],
+      ['5-3', 'unbuilt'],
+      ['5-4', 'unbuilt'],
+    ])
+  })
+
+  it('opens with World 4’s last level, and with no other level of World 4', () => {
+    const last = WORLD4_PATH[WORLD4_PATH.length - 1]
+    expect(isUnlocked(completeLevel(saveWith([last]), last, 70), '5-1')).toBe(true)
+    for (const id of WORLD4_PATH.slice(0, -1)) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
+  })
+
+  it('offers no CONTINUE into a level that is not built', () => {
+    const after = completeLevel(saveWith(['5-1']), '5-1', 80)
+    expect(continueLevel('5-1', (id) => isUnlocked(after, id))).toBeUndefined()
+  })
+
+  it('lays world 5 out on its own four spots, with three connectors and no overlap', () => {
+    const layout = layoutMap(mapNodes(() => true, () => true, WORLD5_AREA), {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD5_AREA)
+    expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
+      ['5-1', '5-2'],
+      ['5-2', '5-3'],
+      ['5-3', '5-4'],
+    ])
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
   })
 })

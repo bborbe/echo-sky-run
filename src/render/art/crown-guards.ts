@@ -31,6 +31,8 @@ export const GUARD_INKS: Readonly<Record<string, string>> = {
 export const BEETLE_W = 22
 /** The picture's height, folded or raised: its last row is the floor's edge. */
 export const BEETLE_H = 38
+/** The rows of legs at the picture's foot, under the shell's gold edge. */
+export const BEETLE_LEGS = 3
 const CROWN: Mask = ['G..G..G', 'GgGgGgd', 'ggggggd']
 
 /** Legs, dome and head; `step` moves the legs, `x` shifts the body over them. */

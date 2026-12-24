@@ -117,18 +117,47 @@ export function hatch(tiles: number, open: boolean | readonly boolean[]): Mask {
   return shut.map((row, y) => [...row].map((ch, x) => (open[Math.floor(x / 16)] === true ? opens[y][x] : ch)).join(''))
 }
 
+/** How tall the column of light in an open clock gate's jambs is at most. */
+export const CLOCK_LIGHT_H = GATE_H - 6
+
+/**
+ * The gate that runs on a clock (`K`): Pip starts it himself, so nothing on it is the ghost's blue. The same gold frame,
+ * and in it one large ivory dial with its hands.
+ */
+export const CLOCK_GATE: Mask = (() => {
+  const s = new Sketch(GATE_W, GATE_H).put(GATE, 0, 0)
+  s.rect(3, 3, 10, 42, 'o').rect(4, 4, 8, 40, 'p').rect(4, 4, 1, 40, 'P')
+  for (const y of [7, 11, 35, 39]) s.rect(4, y, 8, 1, 'G').rect(4, y + 1, 8, 1, 'd')
+  s.area(0, 15, 15, 32, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 23.5)
+    return d < 5.4 ? (x + y < 32 ? 'I' : 'i') : d < 6.6 ? 'g' : d < 7.6 ? 'o' : null
+  })
+  return s.rect(7, 19, 1, 5, 'o').rect(8, 23, 3, 1, 'o').rows
+})()
+
+/** The clock gate open: both jambs, each with an empty slot that `CLOCK_LIGHT_H` px of light run down in. */
+export const CLOCK_GATE_OPEN: Mask = (() => {
+  const s = new Sketch(GATE_W, GATE_H)
+  for (const [out, slot, side] of [[0, 1, 2], [15, 14, 13]] as const) {
+    s.rect(out, 0, 1, GATE_H, 'o').rect(slot, 0, 1, GATE_H, 'n').rect(side, 0, 1, GATE_H, 'g')
+    s.rect(slot, 0, 1, 2, 'g').rect(slot, GATE_H - 2, 1, 2, 'g')
+  }
+  return s.rows
+})()
+
 export const SWITCH_W = 20
 export const SWITCH_H = 20
 /**
  * The switch: a ghost's glass in a gold wheel. Free, a dark ring lies round a small dim glass. Pressed, the glass fills
- * the wheel, the wheel has turned by half a tooth, and light stands out of it on four sides.
+ * the wheel, the wheel has turned by half a tooth, and light stands out of it on four sides. `bumped` is the free wheel
+ * knocked a quarter of a tooth round: something hit it and did not press it, so its glass stays small and dim.
  */
-export function switchMask(pressed: boolean): Mask {
+export function switchMask(pressed: boolean, bumped = false): Mask {
   const s = new Sketch(SWITCH_W, SWITCH_H)
   const c = 9.5
   s.area(0, 0, 19, 19, (x, y) => {
     const d = Math.hypot(x - c, y - c)
-    const turn = ((Math.atan2(y - c, x - c) / (Math.PI * 2)) * 8 + 8 + (pressed ? 0.5 : 0) + 0.25) % 1
+    const turn = ((Math.atan2(y - c, x - c) / (Math.PI * 2)) * 8 + 8 + (pressed ? 0.5 : bumped ? 0.25 : 0) + 0.25) % 1
     if (d < (pressed ? 4.6 : 2.6)) return pressed ? (d < 2.6 ? 'w' : 'R') : x + y < 18 ? 'e' : 'k'
     if (d < 4.7) return 'n'
     if (d < 6.7) return x + y < 17 ? 'G' : x + y < 23 ? 'g' : 'd'
@@ -172,6 +201,9 @@ export function lampMask(look: 'lit' | 'dark' | 'flash', bob = 0): Mask {
   if (look !== 'flash') s.rect(5, 13, 1, 3, 'w').dot(6, 12, 'w')
   return s.rows
 }
+
+/** His outline in his own light, laid into a dark lamp's glass while he is out and can be called back by a touch. */
+export const RECALL: Mask = FACE.map((row) => row.replace(/[eR]/g, '.').replace(/E/g, 'e'))
 
 export const CROWN_FLAG_W = 34
 export const CROWN_FLAG_H = 50
