@@ -306,7 +306,7 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
  * CONTINUE into another world.
  *
  * TEMPORARY: World 4's first level opens on the Baron as well. It moves to World 3's boss, the Prism Keeper,
- * once he can be reached. World 5 opens on 4-4 in the same way, until World 4's boss, the Stormwright, can be reached.
+ * once he can be reached. World 5 opens on World 4's last level in the same way, until World 4's boss can be reached.
  */
 export function openedBy(id: string): readonly string[] {
   if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD4_PATH[0]]

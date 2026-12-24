@@ -881,9 +881,10 @@ describe('the world 5 map area', () => {
     ])
   })
 
-  it('opens with 4-4, and with no other level of World 4', () => {
-    expect(isUnlocked(completeLevel(saveWith(['4-4']), '4-4', 70), '5-1')).toBe(true)
-    for (const id of ['4-1', '4-2', '4-3']) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
+  it('opens with World 4’s last level, and with no other level of World 4', () => {
+    const last = WORLD4_PATH[WORLD4_PATH.length - 1]
+    expect(isUnlocked(completeLevel(saveWith([last]), last, 70), '5-1')).toBe(true)
+    for (const id of WORLD4_PATH.slice(0, -1)) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
   })
 
   it('offers no CONTINUE into a level that is not built', () => {
