@@ -246,6 +246,8 @@ export class KeeperPainter {
     else this.put(ctx, x, this.dir, look.dome, up, 0, look.lamps)
     // A hit that has just landed flashes once on the dome: a ring opening out and eight short rays.
     if (look.hurt >= 0 && look.hurt < KEEPER_HIT_BURST_F) this.strikeBurst(ctx, look.hurt)
+    // His hurried retreat to the start of his sweep: dust kicks up behind his heels.
+    if (look.phase === 'back' && !still) this.scurry(ctx, look, x)
     if (gone < KEEPER_RISE_F + 10) this.earth(ctx, x + KEEPER_BODY_W / 2, gone + (target ? 6 : 0))
     if (dive > 0) {
       this.earth(ctx, x + KEEPER_BODY_W / 2, look.dive)
@@ -456,6 +458,24 @@ export class KeeperPainter {
         const wide = i % 2 === 0 ? 3 : 2
         this.fill(ctx, r < from + long * 0.6 ? this.palette.brassLight : PRISM_PAINT.amber, mid + Math.cos(a) * r * 1.25 - wide / 2, KEEPER_DOME_Y + 10 - Math.sin(a) * r - wide / 2, wide, wide)
       }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The dust his scurry kicks up: a puff at his heels every four frames, left behind as he backs off. */
+  private scurry(ctx: Ctx, look: KeeperLook, x: number): void {
+    // He always backs off the way he did not face: the rear edge is the one the dust leaves from.
+    const travel = -this.dir
+    const rear = travel > 0 ? x : x + KEEPER_BODY_W
+    // One puff leaves his heels every three frames: the trail is the five of them still in the air.
+    for (let k = 0; k < 5; k++) {
+      const age = (look.t % 3) + k * 3
+      if (age >= 15) continue
+      const size = 3 + Math.floor(age / 4)
+      const px = rear - travel * (2 + 3 * age + age * 0.5) - size / 2
+      const py = KEEPER_FLOOR_Y - 1 - size - Math.floor(age / 3)
+      ctx.globalAlpha = 0.9 * (1 - age / 15)
+      this.fill(ctx, k % 2 === 0 ? PRISM_PAINT.stem : PRISM_PAINT.chainLit, px, py, size, size)
     }
     ctx.globalAlpha = 1
   }

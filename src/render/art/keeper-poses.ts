@@ -4,6 +4,7 @@
 // He is proud of his crown, afraid for his light, and cannot see past his own nose. So he puffs himself up before
 // he pushes, holds his face right up against the wall to search, and looks worried whenever he is not sure.
 
+import { KEEPER_SEARCH_F } from '../../boss/keeper.ts'
 import type { KeeperLook } from '../../game/sim.ts'
 import { KEEPER_STAND, type KeeperPose } from './keeper-rig.ts'
 
@@ -188,15 +189,34 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
         p.aa = -50
         p.mouth = 0.2
       }
+      if (wall && look.strike < 0) {
+        // The last frames of the search, before he backs off: he draws himself down and back, ready to go.
+        const coil = smooth(t, KEEPER_SEARCH_F - 12, KEEPER_SEARCH_F)
+        if (coil > 0) {
+          p.duck += 5 * coil
+          p.lean -= 4 * coil
+          p.hx -= 3 * coil
+          p.tilt += 6 * coil
+          p.brow = 0.6
+          p.smile = -0.2
+          p.ax = 40
+          p.ay = 66
+          p.aa = 60
+        }
+      }
       return 0.22
     }
     case 'back':
-      walk(p, look.dir * look.bodyX)
+      // He hurries back to his start facing the corner he searched: leaning into the way he goes, his head
+      // thrown back, his legs scuttling fast, and dust kicked up behind his heels (`keeper-draw.ts`).
+      walk(p, look.dir * look.bodyX * 1.5)
       p.turn = -0.5
       p.brow = -0.5
       p.px = -0.8
-      p.lean = -3
-      p.duck = 2
+      p.lean = -2
+      p.duck = 3
+      p.tilt = -5
+      p.hy = 2
       return 0.35
     case 'turn':
     case 'clock-reset':

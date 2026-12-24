@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_F, KEEPER_FLOOR_Y, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT } from '../boss/keeper.ts'
+import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_ENDING_F, KEEPER_FLOOR_Y, KEEPER_ROOM_LEFT, KEEPER_ROOM_RIGHT, KEEPER_SEARCH_F } from '../boss/keeper.ts'
 import type { KeeperLook } from '../game/sim.ts'
 import { drawKeeperRig, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
 import { keeperPose } from './art/keeper-poses.ts'
@@ -119,6 +119,25 @@ describe('the Prism Keeper himself', () => {
         expect(n, `${all[i][0]} and ${all[j][0]}`).toBeGreaterThan(150)
       }
     }
+  })
+
+  it('backs off with his head thrown back and his legs scuttling, and coils for a moment before he goes', () => {
+    // The back-off: he keeps his eye on the corner behind him, head thrown back, and his feet off the floor.
+    const back = poseAt(MOMENTS.back)
+    expect(back.turn).toBeLessThan(0)
+    expect(back.tilt).toBeLessThan(0)
+    let off = 0
+    for (let bodyX = 80; bodyX < 104; bodyX += 3) {
+      const p = poseAt({ ...MOMENTS.back, bodyX })
+      if (p.u1 > 0 || p.u2 > 0) off += 1
+    }
+    expect(off).toBeGreaterThan(3)
+    // The last frames of the search: he is drawn down and back, ready to hurry off; the clock-watch pose,
+    // which shares the search's sway, has no coil.
+    const coil = poseAt({ phase: 'search', t: KEEPER_SEARCH_F - 1 })
+    const plain = poseAt({ phase: 'clock-watch', t: KEEPER_SEARCH_F - 1 })
+    expect(coil.duck).toBeGreaterThan(plain.duck + 2)
+    expect(coil.lean).toBeLessThan(plain.lean - 2)
   })
 
   it('moves inside a moment, and stands still when motion is reduced', () => {

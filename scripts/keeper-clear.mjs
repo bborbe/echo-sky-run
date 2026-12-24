@@ -224,6 +224,7 @@ let steps = 0
 let stuckAt = -1
 let impactAt = -1
 let hitR3At = -1
+let backStart = -1
 for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   const s = r.state
   const keys = player.next(viewOf(r, placedFrame, ghostX))
@@ -278,6 +279,16 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   if (r.phase === 'search' && searchStart >= 0 && r.state.frames === searchStart + 30 && !shots.has('search')) {
     shots.add('search')
     await shot(OUT_DIR, 'search')
+  }
+  // The last frames of the search: he coils before he backs off, and then the hurried retreat with its dust.
+  if (r.phase === 'search' && searchStart >= 0 && r.state.frames === searchStart + 172 && !shots.has('search-coil')) {
+    shots.add('search-coil')
+    await shot(OUT_DIR, 'search-coil')
+  }
+  if (r.phase === 'back' && prevPhase !== 'back') backStart = r.state.frames
+  if (r.phase === 'back' && backStart >= 0 && r.state.frames === backStart + 22 && !shots.has('back-off')) {
+    shots.add('back-off')
+    await shot(OUT_DIR, 'back-off')
   }
   // Round 2's stills, in /tmp/world-3-keeper-shots/round2/.
   if (r.phase === 'interlude' && r.cageOn && r.hammerOn && r.hammerY < 130 && !shots.has('mushroom')) {
@@ -464,6 +475,35 @@ console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(
   if (!(xIdleEnd < xIdleStart - 4)) endFailures.push(`Pip did not step left in the end scene: x ${xIdleStart} -> ${xIdleEnd}`)
   if (!(xAfterRight > xBeforeRight + 2)) endFailures.push(`Pip did not move right on the held key in the end scene: x ${xBeforeRight} -> ${xAfterRight}`)
   if (endFailures.length > 0) throw new Error(`keeper end check failed: ${endFailures.join('; ')}`)
+}
+
+// ---- round 1, nobody moving: the last frames of his search (he coils before he goes), then the hurried
+// retreat right with its dust, facing the corner he searched.
+await openRoom('')
+{
+  let rr = await read()
+  let prev = rr.phase
+  let searchStart = -1
+  let backStart = -1
+  let coil = false
+  let back = false
+  for (let i = 0; i < 800 && !back; i++) {
+    const before = rr.state.frames
+    rr = await nextStep(before)
+    if (rr.state.frames === before) continue
+    if (rr.phase === 'search' && prev !== 'search') searchStart = rr.state.frames
+    if (!coil && rr.phase === 'search' && searchStart >= 0 && rr.state.frames === searchStart + 172) {
+      coil = true
+      await shot(OUT_DIR, 'search-coil')
+    }
+    if (rr.phase === 'back' && prev !== 'back') backStart = rr.state.frames
+    if (rr.phase === 'back' && backStart >= 0 && rr.state.frames === backStart + 22) {
+      back = true
+      await shot(OUT_DIR, 'back-off')
+    }
+    prev = rr.phase
+  }
+  console.log('round 1 idle:', JSON.stringify({ coil, back, frames: rr.state.frames, phase: rr.phase, bodyX: rr.bossX }))
 }
 
 /** The scripted round-2 approach in the browser, with the KeeperPlayer's own keys, up to the locked ring. */
