@@ -12,6 +12,11 @@ export class OxSheet {
   readonly inks: string[] = ['']
   private readonly part: Uint8Array
   private readonly line: number
+  /** The box the part being drawn has touched: laying it down looks nowhere else. */
+  private x0 = Infinity
+  private y0 = Infinity
+  private x1 = -1
+  private y1 = -1
   /** True to paint only where the part already is. */
   on = false
 
@@ -39,6 +44,10 @@ export class OxSheet {
     const at = py * this.w + px
     if (this.on && this.part[at] === 0) return
     this.part[at] = i
+    if (px < this.x0) this.x0 = px
+    if (px > this.x1) this.x1 = px
+    if (py < this.y0) this.y0 = py
+    if (py > this.y1) this.y1 = py
   }
 
   rect(x: number, y: number, w: number, h: number, hex: string): this {
@@ -98,16 +107,23 @@ export class OxSheet {
   close(line = true): this {
     const { w, h, part, px } = this
     if (line) {
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
+      for (let y = Math.max(0, this.y0 - 1); y <= Math.min(h - 1, this.y1 + 1); y++) {
+        for (let x = Math.max(0, this.x0 - 1); x <= Math.min(w - 1, this.x1 + 1); x++) {
           const at = y * w + x
           if (part[at] !== 0) continue
           if ((x > 0 && part[at - 1] !== 0) || (x < w - 1 && part[at + 1] !== 0) || (y > 0 && part[at - w] !== 0) || (y < h - 1 && part[at + w] !== 0)) px[at] = this.line
         }
       }
     }
-    for (let at = 0; at < part.length; at++) if (part[at] !== 0) px[at] = part[at]
-    part.fill(0)
+    for (let y = this.y0; y <= this.y1; y++) {
+      for (let at = y * w + this.x0; at <= y * w + this.x1; at++) {
+        if (part[at] === 0) continue
+        px[at] = part[at]
+        part[at] = 0
+      }
+    }
+    this.x0 = this.y0 = Infinity
+    this.x1 = this.y1 = -1
     this.on = false
     return this
   }

@@ -210,9 +210,9 @@ export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
   const { w, gap } = LAMP
   const first = OX_MIDDLE_X - Math.floor((OX_LAMPS * w + (OX_LAMPS - 1) * gap) / 2)
   const y = OX_FLOOR_Y + 1
-  // The bracket all six stand on.
+  // The bracket all six stand on, under the floor's bright line.
   ctx.fillStyle = LAMP_BED
-  ctx.fillRect(first - 5, y - 1, OX_LAMPS * (w + gap) - gap + 10, 14)
+  ctx.fillRect(first - 5, y, OX_LAMPS * (w + gap) - gap + 10, 13)
   ctx.fillStyle = DRIVE.lit
   ctx.fillRect(first - 4, y + 11, OX_LAMPS * (w + gap) - gap + 8, 1)
   for (let i = 0; i < OX_LAMPS; i++) {
@@ -231,11 +231,10 @@ export function drawOxLamps(ctx: CanvasRenderingContext2D, view: OxView): void {
     }
     // The glass: round at the top, with the wire or the light in it.
     ctx.fillStyle = lit ? '#C98A2E' : LAMP_RIM
-    ctx.fillRect(x + 2, y - 1, w - 4, 1)
     ctx.fillRect(x + 1, y, w - 2, 1)
     ctx.fillRect(x, y + 1, w, 5)
     ctx.fillStyle = lit ? LAMP_LIT : LAMP_DARK
-    ctx.fillRect(x + 2, y, w - 4, 2)
+    ctx.fillRect(x + 2, y + 1, w - 4, 1)
     ctx.fillRect(x + 1, y + 2, w - 2, 3)
     if (lit) {
       ctx.fillStyle = '#FFF8DC'
@@ -667,6 +666,21 @@ export function drawFreeArms(ctx: CanvasRenderingContext2D, lever: number, broke
   lay(ctx, free.art, 0, 0)
 }
 
+function armsAt(step: number, bx: number, by: number, grip: number, bare: boolean): Baked {
+  const key = PART.arms + (((step + 32) * 64 + bx + 32) * 64 + (by + 16) * 2 + grip) * 2 + (bare ? 1 : 0)
+  return part(key, () => oxArms(step / LEVER_STEPS, bx, by, grip, bare))
+}
+
+/** While the lever still rests, one place of the coming swing is painted a frame, so the swing itself paints nothing. */
+const warmed = [-LEVER_STEPS, -LEVER_STEPS]
+function warmArms(bare: boolean): void {
+  if (typeof document === 'undefined') return
+  const i = bare ? 1 : 0
+  if (warmed[i] > LEVER_STEPS) return
+  armsAt(warmed[i], 0, 0, 0, bare)
+  warmed[i] += 1
+}
+
 /** The lever with both hands on it. */
 function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
   const step = Math.round(lever * LEVER_STEPS)
@@ -674,8 +688,8 @@ function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose):
     drawFreeArms(ctx, step / LEVER_STEPS, false, pose.hands, pose.by, pose.bare)
     return
   }
-  const key = PART.arms + (((step + 32) * 64 + pose.bx + 32) * 64 + (pose.by + 16) * 2 + pose.grip) * 2 + (pose.bare ? 1 : 0)
-  lay(ctx, part(key, () => oxArms(step / LEVER_STEPS, pose.bx, pose.by, pose.grip, pose.bare)), 0, 0)
+  lay(ctx, armsAt(step, pose.bx, pose.by, pose.grip, pose.bare), 0, 0)
+  warmArms(pose.bare)
 }
 
 /**
