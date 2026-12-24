@@ -151,8 +151,13 @@ export const OX_BLADE_PERIOD_F = 180
 export const OX_FIRST_BLADE_F = 239
 /** Between two rounds: a short pause in which nothing can hurt and the change is shown. */
 export const OX_PAUSE_F = 90
-/** In round 1, after this long without a hit, a dashed Pip shows the ride; it repeats every 5 s without a hit. */
-export const OX_HINT_AFTER_F = 300
+/**
+ * In round 1, the dashed ride shows from the round's start (its first lever swing is the round's
+ * first, frame 60) and again every 5 s without a hit. Starting at 0 puts the whole hint (250 f) and
+ * its cast point (57 f in) before the first slam blow (elapsed 354): an idle Pip at the spawn sees
+ * the ride before a blow can kill him, and a death resets the hint to the same start.
+ */
+export const OX_HINT_AFTER_F = 0
 /** How long the dashed ride shows: the jump and the apex cast, the ride, the leap and the landing on the open generator. */
 export const OX_HINT_F = 250
 /**
@@ -313,7 +318,7 @@ export interface OxState {
   lookF: number
   /** Round 3: the lever's place when the look began, for the travel across during the look. */
   lookFrom: number
-  /** Round 3: frames the look's lever travel takes: the look, or the blow's frames left if fewer. */
+  /** Round 3: frames the look's lever travel takes: always `OX_LOOK_F` while he looks. */
   lookSpan: number
   /** Round 3: true once he has answered the Echo up there — he hauled, or its blow ended by itself. */
   answered: boolean
@@ -321,6 +326,14 @@ export interface OxState {
   pullF: number
   /** Frames the round has run: 0 at its start, +1 each frame it runs (not the pause, not once defeated). */
   elapsedF: number
+  /**
+   * The blow that killed Pip on the step just run, kept one step through the respawn so the view,
+   * the sound and the shake still show the impact (0 none, 1 the floor band, 2 the steam strip).
+   * Cleared on the next step, a death, a new round and `?phase=`; never a live hitbox.
+   */
+  impact: 0 | 1 | 2
+  /** The latched place of the floor band in that one-step record (0 when none or the strip). */
+  impactPlace: number
   /** Frames into the floor slam's wind-up (0..43) and blow (44..49), -1 when none runs. */
   slamF: number
   /** The latched place of the floor slam: the middle x of its band, clamped to [64, 320]. */
@@ -366,6 +379,8 @@ export function createOxState(): OxState {
     pullF: -1,
     shut: -1,
     elapsedF: 0,
+    impact: 0,
+    impactPlace: 0,
     slamF: -1,
     slamPlace: OX_MIDDLE_X,
     pipMid: 176 + 12 / 2,
@@ -419,6 +434,9 @@ export const OX_PAINT_RAMP = 0.1
 
 /** One frame of his clock, the pose timers and the drawn streaks. */
 export function advanceOx(s: OxState): void {
+  // The record of a killing blow lasts one step: gone on the next one.
+  s.impact = 0
+  s.impactPlace = 0
   s.frames = (s.frames + 1) % OX_CYCLE_F
   if (s.hitAge >= 0) {
     s.hitAge += 1
@@ -465,9 +483,11 @@ export function advanceOx(s: OxState): void {
     s.hintF += 1
     // The dashed ride starts at the lever's swing, so the ride it shows is the ride that works
     // against this wind: the Echo rises while the old wind still blows and is carried by the new
-    // wind to the generator that opens next. While there has been no hit in the round it shows
-    // again every 5 s without a hit: the count restarts at each showing (the lever swings every
-    // 150 f, so 300 f later it is at the same swing again).
+    // wind to the generator that opens next. It starts from the round's start (its first lever
+    // swing is the round's first, elapsed 60), so the ride and its cast point come before the
+    // first slam blow (elapsed 354), and a death restarts it there. While there has been no hit in
+    // the round it shows again every 5 s without a hit: the count restarts at each showing (the
+    // lever swings every 150 f, so 300 f later it is at the same swing again).
     if (s.hintAt >= 0) {
       s.hintAt += 1
       if (s.hintAt >= OX_HINT_F) s.hintAt = -1
@@ -500,6 +520,8 @@ export function oxBeginRound(s: OxState, round: OxRound): void {
   s.hintF = 0
   s.hintAt = -1
   s.elapsedF = 0
+  s.impact = 0
+  s.impactPlace = 0
   clearSlam(s)
   clearEcho(s)
 }
@@ -614,10 +636,11 @@ export function oxCastTurn(s: OxState): boolean {
 /**
  * Round 3: the ox watches the Echo his eyes follow. `alive` is true while an Echo is in the room,
  * `echoX` its middle x and `echoY` its top edge. A cast alone changes nothing: only an Echo that has
- * risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`) is looked at. He looks at it for
- * `OX_LOOK_F` frames of the first wind that blows on it — waiting in the still time — and then hauls
- * the lever (`oxCastTurn`). If that blow ends by itself while he is still looking, that end is his
- * answer and he does not haul. Once per Echo: when no Echo is up there, or a new Echo is still
+ * risen into the fan wind (its ride height, `OX_RIDE_TOP_Y`) is looked at, and only when the blow
+ * has at least `OX_LOOK_F` frames left — fewer and he never starts a look (no stare, no strip, no
+ * haul). He looks at it for `OX_LOOK_F` frames of the first wind that blows on it — waiting in the
+ * still time — and then hauls the lever (`oxCastTurn`). If that blow ends by itself while he is
+ * still looking, that end is his answer and he does not haul. Once per Echo: when no Echo is up there, or a new Echo is still
  * below the ride height, he forgets the old answer and the fans run on his clock. Returns true when
  * he hauled (the caller moves the fan clock's offset to match the new frame). Nothing is allocated.
  */
@@ -651,14 +674,17 @@ export function oxWatch(s: OxState, alive: boolean, echoX: number, echoY: number
   if (s.lookWind === 0) {
     // The first wind that blows on the Echo up there begins the look; in the still time he waits.
     if (w === 0) return false
+    // The frames left in this blow, this one included: both blows are the first 120 f of a half.
+    const left = OX_BLOW_F - (s.frames % OX_HALF_F)
+    // Fewer than OX_LOOK_F blowing frames left: he cannot finish the look before the blow ends, so
+    // he does not start one at all — no stare, no strip, no haul; the wind runs on and the Echo rides on.
+    if (left < OX_LOOK_F) return false
     s.lookWind = w
     s.lookF = 1
     // Round 3: a floor beat overlapping the look at the Echo is skipped.
     if (s.round === 3 && s.slamF >= 0) clearSlam(s)
     s.lookFrom = oxLever(s.frames)
-    // The frames left in this blow, this one included: both blows are the first 120 f of a half.
-    const left = OX_BLOW_F - (s.frames % OX_HALF_F)
-    s.lookSpan = Math.min(OX_LOOK_F, left)
+    s.lookSpan = OX_LOOK_F
     return false
   }
   if (w !== s.lookWind) {
@@ -772,6 +798,12 @@ export function oxBump(
  * to the start of the round (wind right), where Pip comes back — on the grate, the room's spawn.
  */
 export function respawnOx(s: OxState): void {
+  // The blow that killed him keeps its picture, sound and shake for this one step: the floor band
+  // at its latched place, or the steam strip. A death with no blow active clears any old record.
+  const blown = oxSlamBlowing(s)
+  const stripped = s.round === 3 && s.pullF >= OX_STRIP_FROM_F && s.pullF <= OX_STRIP_TO_F
+  s.impact = blown ? 1 : stripped ? 2 : 0
+  s.impactPlace = blown ? s.slamPlace : 0
   // The rounds before stay won (their lamps stay lit); this round starts from its beginning: its
   // hits gone, both generators lit, its clock, belts, blades and lids as at the round's start.
   s.hits = 0
@@ -937,10 +969,12 @@ export function oxView(s: OxState): OxView {
   ]
   const hint = s.round === 1 && awake && s.hintAt >= 0 && s.hintAt < OX_HINT_F ? s.hintAt : -1
   const looking = awake && s.lookWind !== 0 && s.lookSpan > 0
-  const slam: OxSlamPhase = awake && s.slamF >= 0 ? (s.slamF < OX_SLAM_WINDUP_F ? 'windup' : 'blow') : 'none'
+  // A killing blow keeps its picture one step through the respawn: the band at its place, or the strip.
+  const slam: OxSlamPhase =
+    awake && s.impact === 1 ? 'blow' : awake && s.slamF >= 0 ? (s.slamF < OX_SLAM_WINDUP_F ? 'windup' : 'blow') : 'none'
   const headsUp = awake && oxSlamHeadsUpAt(s.round, s.elapsedF)
   const strip: OxStripPhase =
-    awake && s.round === 3 && s.pullF >= OX_STRIP_FROM_F && s.pullF <= OX_STRIP_TO_F
+    awake && s.round === 3 && (s.impact === 2 || (s.pullF >= OX_STRIP_FROM_F && s.pullF <= OX_STRIP_TO_F))
       ? 'blow'
       : awake && s.round === 3 && (looking || s.pullF >= 0)
         ? 'warn'
@@ -986,7 +1020,7 @@ export function oxView(s: OxState): OxView {
     clangs: s.clangs,
     defeated: oxDefeated(s),
     slam,
-    slamPlace: slam === 'none' ? 0 : s.slamPlace,
+    slamPlace: slam === 'none' ? 0 : s.impact === 1 ? s.impactPlace : s.slamPlace,
     headsUp,
     strip,
   }

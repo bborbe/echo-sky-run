@@ -18,7 +18,7 @@ import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
 import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { oxSounds } from './ox-sounds.ts'
+import { oxDeathSounds, oxSounds } from './ox-sounds.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
@@ -543,7 +543,9 @@ export class SoundWatcher {
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       if (this.ox !== null && boss.ox !== undefined) {
+        // On a death step only the killing blow is heard: the respawn keeps it one step in the view.
         if (!died) oxSounds(this.ox, boss.ox, out)
+        else oxDeathSounds(this.ox, boss.ox, out)
       } else if (boss.clangs !== undefined) {
         if (boss.cue === undefined && boss.hitsLanded > this.fistsHits) out.push('fists-hit')
         if (boss.clangs > this.fistsClangs) out.push('fists-clang')

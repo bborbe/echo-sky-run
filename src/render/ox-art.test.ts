@@ -111,17 +111,20 @@ describe('the picture and the rule', () => {
 })
 
 describe('reduced motion keeps the poses but shrinks the travel', () => {
-  interface Dab { readonly x: number; readonly y: number; readonly ink: string }
-  /** Every fillRect the ox's painters put down for a view. */
-  function dabs(view: OxView, reducedMotion: boolean): Dab[] {
-    const out: Dab[] = []
+  /** One pass over the fillRects the ox's painters put down for a view: the top y of each ink, and the inks drawn. */
+  function inkTops(view: OxView, reducedMotion: boolean): { top: Map<string, number>; inks: Set<string> } {
+    const top = new Map<string, number>()
     let dy = 0
     const target = {
       fillStyle: '',
       globalAlpha: 1,
       globalCompositeOperation: 'source-over',
-      fillRect(x: number, y: number, w: number, h: number) {
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.push({ x: x + i, y: y + j + dy, ink: target.fillStyle })
+      fillRect(_x: number, y: number, w: number, h: number) {
+        if (w <= 0 || h <= 0) return
+        const ink = target.fillStyle
+        const t = y + dy
+        const was = top.get(ink)
+        if (was === undefined || t < was) top.set(ink, t)
       },
       save() {},
       restore: () => void (dy = 0),
@@ -133,13 +136,25 @@ describe('reduced motion keeps the poses but shrinks the travel', () => {
       fill() {},
     }
     drawOx(target as unknown as CanvasRenderingContext2D, view, 192, 194, reducedMotion)
+    return { top, inks: new Set(top.keys()) }
+  }
+  /** How far the top of each ink travels over a run of frames, px: one pass per frame per motion setting. */
+  function travels(frames: readonly OxView[], reducedMotion: boolean): Map<string, number> {
+    const low = new Map<string, number>()
+    const high = new Map<string, number>()
+    for (const view of frames) {
+      for (const [ink, y] of inkTops(view, reducedMotion).top) {
+        const lo = low.get(ink)
+        if (lo === undefined || y < lo) low.set(ink, y)
+        const hi = high.get(ink)
+        if (hi === undefined || y > hi) high.set(ink, y)
+      }
+    }
+    const out = new Map<string, number>()
+    for (const [ink, lo] of low) out.set(ink, (high.get(ink) ?? lo) - lo)
     return out
   }
-  /** How far the top of one ink travels over a run of frames, px. */
-  function travel(frames: readonly OxView[], ink: string, reducedMotion: boolean): number {
-    const tops = frames.map((view) => Math.min(...dabs(view, reducedMotion).filter((d) => d.ink === ink).map((d) => d.y)))
-    return Math.max(...tops) - Math.min(...tops)
-  }
+  const eyes = (view: OxView): boolean => inkTops(view, true).inks.has(EYE)
   const entrance = Array.from({ length: OX_ENTRANCE_F }, (_, f) => oxEntranceView(createOxState(), f))
   const ending = Array.from({ length: OX_ENDING_F }, (_, f) => oxEndingView(createOxState(), f))
   // The snout is drawn in the head sheet only (the hands use the face's other inks), so its top follows
@@ -150,22 +165,24 @@ describe('reduced motion keeps the poses but shrinks the travel', () => {
   const EYE = '#F1EEDC'
 
   it('in the entrance, with reduced motion: head and body travel stay under 6 px, and the resting picture is reached', () => {
-    for (const ink of [FACE, COAT]) expect(travel(entrance, ink, true), ink).toBeLessThanOrEqual(6)
+    const still = travels(entrance, true)
+    for (const ink of [FACE, COAT]) expect(still.get(ink), ink).toBeLessThanOrEqual(6)
     // Positive control: without it the head and body rise the full 50 and 34 px.
-    expect(travel(entrance, FACE, false)).toBeGreaterThan(30)
-    expect(travel(entrance, COAT, false)).toBeGreaterThan(20)
+    const moving = travels(entrance, false)
+    expect(moving.get(FACE)).toBeGreaterThan(30)
+    expect(moving.get(COAT)).toBeGreaterThan(20)
     // He starts asleep (eyes shut) and ends sitting up, eyes open, as before.
-    const eyes = (view: OxView): boolean => dabs(view, true).some((d) => d.ink === EYE)
     expect(eyes(entrance[0])).toBe(false)
     expect(eyes(entrance[entrance.length - 1])).toBe(true)
   })
 
   it('in the ending, with reduced motion: head and body travel stay under 6 px, and the sleeping picture is reached', () => {
-    for (const ink of [FACE, COAT]) expect(travel(ending, ink, true), ink).toBeLessThanOrEqual(6)
-    expect(travel(ending, FACE, false)).toBeGreaterThan(30)
-    expect(travel(ending, COAT, false)).toBeGreaterThan(20)
+    const still = travels(ending, true)
+    for (const ink of [FACE, COAT]) expect(still.get(ink), ink).toBeLessThanOrEqual(6)
+    const moving = travels(ending, false)
+    expect(moving.get(FACE)).toBeGreaterThan(30)
+    expect(moving.get(COAT)).toBeGreaterThan(20)
     // He looks at the stump with his eyes open, and ends asleep, eyes shut, as before.
-    const eyes = (view: OxView): boolean => dabs(view, true).some((d) => d.ink === EYE)
     expect(eyes(ending[30])).toBe(true)
     expect(eyes(ending[ending.length - 1])).toBe(false)
   })
