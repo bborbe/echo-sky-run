@@ -10,6 +10,8 @@ import { fanDirection, fanTravel } from '../game/forces.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
+import { OX_INK, oxKnob } from '../render/art/ox.ts'
+import { oxHaul, oxPose } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import {
   OX_BELT_PIP_PX_F,
@@ -138,7 +140,7 @@ describe('the ox owns the wind clock', () => {
     expect(OX_HALF_F - OX_LEVER_F).toBe(90)
   })
 
-  it('draws the lever’s rods from its knob out to the hub of each wall fan, and the hubs follow the lever', () => {
+  it('draws the lever as one machine with the fans: the knob goes over with it, and the shafts and the chain to the fans turn with it', () => {
     const drawn = (frames: number): { x: number; y: number; w: number; h: number; ink: string }[] => {
       const state = createOxState()
       state.frames = frames
@@ -165,13 +167,20 @@ describe('the ox owns the wind clock', () => {
       expect(rs.some((r) => r.ink === '#F07A2A' && r.x === 7 && r.y === 77 && r.w === 6 && r.h === 6), `${name} left hub`).toBe(true)
       expect(rs.some((r) => r.ink === '#F07A2A' && r.x === 355 && r.y === 77 && r.w === 6 && r.h === 6), `${name} right hub`).toBe(true)
     }
-    // The knob itself sits at the right (282, 170) and at the left (218, 170); the grey rod steps
-    // from the knob to each hub move with it, so a player watching the lever sees the fans follow.
-    expect(right.some((r) => r.ink === '#F07A2A' && r.w === 12 && r.h === 12 && r.x === 276 && r.y === 164), 'knob right').toBe(true)
-    expect(left.some((r) => r.ink === '#F07A2A' && r.w === 12 && r.h === 12 && r.x === 212 && r.y === 164), 'knob left').toBe(true)
-    const rods = (rs: typeof right): string => rs.filter((r) => r.ink === '#8A93A0' && r.w === 2 && r.h === 2).map((r) => `${r.x},${r.y}`).sort().join(' ')
-    expect(rods(right).length, 'rods drawn').toBeGreaterThan(40)
-    expect(rods(right), 'the rods follow the lever').not.toBe(rods(left))
+    // The knob goes from one side of him to the other with the lever, and nothing of it is left where it was.
+    const knob = (rs: typeof right, side: 1 | -1): number => {
+      const at = oxKnob(side)
+      return rs.filter((r) => r.ink === OX_INK.knob && Math.abs(r.x + r.w / 2 - at.x) <= 9 && Math.abs(r.y - at.y) <= 9).reduce((n, r) => n + r.w, 0)
+    }
+    expect(knob(right, 1), 'knob right').toBeGreaterThan(80)
+    expect(knob(left, -1), 'knob left').toBeGreaterThan(80)
+    expect(knob(right, -1), 'no knob left while the lever is right').toBe(0)
+    expect(knob(left, 1), 'no knob right while the lever is left').toBe(0)
+    // The shafts beside the fans and the chain between them move while the lever does, and hold still with it.
+    const drive = (rs: typeof right): string => rs.filter((r) => (r.ink === '#456E7E' || r.ink === '#2B4959') && r.h === 2).map((r) => `${r.x},${r.y}`).sort().join(' ')
+    expect(drive(right).length, 'drive drawn').toBeGreaterThan(40)
+    expect(drive(drawn(90)), 'the drive follows the lever').not.toBe(drive(right))
+    expect(drive(drawn(20)), 'the drive stands while the lever does').toBe(drive(right))
   })
 })
 
@@ -874,7 +883,7 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
       drawOx(ctx, oxView(state), 192, 194)
       return rects
     }
-    // At the haul: both hands on the lever and the steam puff are drawn.
+    // At the haul: he throws himself into it, and steam shoots from his nose.
     const haul = createOxState()
     haul.round = 3
     for (let f = 0; f < OX_LOOK_F; f++) {
@@ -883,23 +892,30 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     }
     expect(oxView(haul).pull).toBe(0)
     expect(OX_PULL_F).toBe(30)
-    const haulRects = drawn(haul)
-    // Both hands on the lever, 16 x 12 each, gripping either side of the knob.
-    const hands = haulRects.filter((r) => r.ink === '#7A5A4A')
-    expect(hands.length).toBe(2)
-    expect(hands.every((r) => r.w === 16 && r.h === 12)).toBe(true)
-    // The steam puff: 8 x 6 puffs on both sides of the snout (x 176-208).
-    const steam = haulRects.filter((r) => r.ink === '#E8E4DC')
-    expect(steam.some((r) => r.x < 176), 'steam left of the snout').toBe(true)
-    expect(steam.some((r) => r.x > 208), 'steam right of the snout').toBe(true)
-    expect(steam.every((r) => r.w === 8 && r.h === 6)).toBe(true)
+    // The whole ox hauls: at the height of it his head and his shoulders have gone the lever's way.
+    const steamRects = (state: OxState): { x: number; w: number }[] => drawn(state).filter((r) => r.ink === '#E8E4DC')
+    const calm = { ...oxPose(oxView({ ...createOxState(), round: 3, frames: 10 })) }
+    for (let f = 0; f < 9; f++) advanceOx(haul)
+    const hauling = oxView(haul)
+    expect(oxHaul(hauling.pull)).toBe(1)
+    const pose = { ...oxPose(hauling) }
+    expect(pose.mood).toBe('strain')
+    expect(Math.sign(pose.bx)).toBe(Math.sign(hauling.lever))
+    expect(Math.abs(pose.bx - calm.bx)).toBeGreaterThanOrEqual(8)
+    expect(Math.abs(pose.hx - calm.hx)).toBeGreaterThanOrEqual(12)
+    expect(pose.hy - calm.hy).toBeGreaterThanOrEqual(6)
+    // The steam shoots out on both sides of his snout.
+    const steam = steamRects(haul)
+    const nose = 192 + pose.hx
+    expect(steam.some((r) => r.x + r.w < nose - 23), 'steam left of the snout').toBe(true)
+    expect(steam.some((r) => r.x > nose + 23), 'steam right of the snout').toBe(true)
     // On the usual clock — and while he only looks — there is no pull pose.
     const clock = createOxState()
     clock.round = 3
     clock.frames = 10
-    const clockRects = drawn(clock)
-    expect(clockRects.some((r) => r.ink === '#7A5A4A')).toBe(false)
-    expect(clockRects.some((r) => r.ink === '#E8E4DC')).toBe(false)
+    expect(calm.mood).toBe('tired')
+    expect([calm.bx, calm.by, calm.grip]).toEqual([0, 0, 0])
+    expect(steamRects(clock)).toEqual([])
     const look = createOxState()
     look.round = 3
     look.lookWind = 1
@@ -910,9 +926,9 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     look.echoX = 192
     look.echoY = OX_RIDE_TOP_Y
     look.frames = 10
-    const lookRects = drawn(look)
-    expect(lookRects.some((r) => r.ink === '#7A5A4A')).toBe(false)
-    expect(lookRects.some((r) => r.ink === '#E8E4DC')).toBe(false)
+    expect(oxPose(oxView(look)).mood).toBe('stare')
+    expect(oxPose(oxView(look)).bx).toBe(0)
+    expect(steamRects(look)).toEqual([])
   })
 
   it('from the cast on his eyes and head follow the Echo in round 3; in rounds 1 and 2 they do not', () => {
@@ -962,10 +978,12 @@ describe('round 3: the duel, he answers the ride, not the cast', () => {
     const r3Pupils = pupils(drawn(r3State, 340, 100))
     const r1Pupils = pupils(drawn(r1State, 340, 100))
     expect(r3Pupils, 'round 3 eyes follow the Echo on the left').toBeLessThan(r1Pupils)
-    const faces = (rs: { ink: string; x: number; y: number; w: number; h: number }[]): number[] =>
-      rs.filter((r) => r.ink === '#4A3F50' && r.w === 56 && r.h === 64).map((r) => r.x)
-    expect(faces(drawn(r3State, 340, 100))).toContain(160)
-    expect(faces(drawn(r1State, 340, 100))).toContain(164)
+    // His forehead is the widest run of his face: it stands 4 px further left with the Echo there.
+    const face = (rs: { ink: string; x: number; y: number; w: number; h: number }[]): number => {
+      const runs = rs.filter((r) => r.ink === OX_INK.face && r.y > 88 && r.y < 96)
+      return runs.reduce((a, r) => a + (r.x + r.w / 2) * r.w, 0) / runs.reduce((a, r) => a + r.w, 0)
+    }
+    expect(face(drawn(r3State, 340, 100))).toBeLessThan(face(drawn(r1State, 340, 100)) - 3)
   })
 
   it('a death in the middle of his look clears it: the clock restarts at 0, the look is gone, and a new Echo gets a new answer', () => {
@@ -1848,7 +1866,7 @@ describe('the whole fight: three rounds, six lamps', () => {
     const hitRects = drawn(hit)
     expect(near(hitRects, 1).some((r) => r.ink === '#FFD27A' && r.w === 12 && r.h === 12)).toBe(true)
     expect(near(hitRects, 0).some((r) => r.ink === '#FFD27A' && r.w === 12 && r.h === 12)).toBe(false)
-    expect(hitRects.some((r) => r.ink === '#1B1720' && r.w === 16 && r.h === 7)).toBe(true)
+    expect(oxPose(oxView(hit)).mood).toBe('wince')
     // A clang on the left generator (shut at frame 10): cool white burst on the left only.
     const clang = createOxState()
     clang.frames = 10
@@ -1858,7 +1876,7 @@ describe('the whole fight: three rounds, six lamps', () => {
     const clangRects = drawn(clang)
     expect(near(clangRects, 0).some((r) => r.ink === '#E8F4FF')).toBe(true)
     expect(near(clangRects, 1).some((r) => r.ink === '#E8F4FF')).toBe(false)
-    expect(clangRects.some((r) => r.ink === '#1B1720' && r.w === 16 && r.h === 7)).toBe(false)
+    expect(oxPose(oxView(clang)).mood).not.toBe('wince')
   })
 })
 

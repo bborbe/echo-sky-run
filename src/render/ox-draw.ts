@@ -1,11 +1,10 @@
-// The Stormwright's wind fight in plain shapes: the old ox behind the play, his horns reaching to the
-// two generators, the lever that turns the fans, and the six lamps in the floor under the grate. No
-// artwork beyond rectangles and triangles — honest blocks the size of the rules' own boxes, so the
-// drawing and the fight cannot disagree.
+// The Stormwright's wind fight on screen: the old ox behind the play, his horns with the two generators, the lever
+// that turns the fans, and the six lamps in the floor under the grate. His parts are painted once
+// (`art/ox.ts`) and moved here.
 //
-// His face is kept dim so Pip and the Echo stand out clearly in front of him. Everything drawn here
-// comes from the fight's own view (`oxView`): the lids, the glow, the red arrow, the lever, the lamps
-// and the pose are the rules' state, never a second clock.
+// Everything drawn here comes from the fight's own view (`oxView`): the lids, the glow, the red arrow, the lever,
+// the lamps and every pose are the rules' state, never a second clock. What a landing counts on (the two
+// generators) is still drawn at the size of the rules' own boxes and never moves.
 
 import type { OxView } from '../boss/ox.ts'
 import {
@@ -22,27 +21,23 @@ import {
   OX_HINT_JUMP_F,
   OX_HINT_LEAP_DRIFT,
   OX_HINT_WIND_P,
+  OX_HIT_POSE_F,
   OX_LAMPS,
   OX_LEVER_F,
   OX_MIDDLE_X,
+  OX_PULL_F,
   OX_RIDE_TOP_Y,
   OX_ROOM_W,
 } from '../boss/ox.ts'
 import { PIP_SMALL } from './art/pip.ts'
+import { OX_EYES, OX_EYES_OPEN, OX_NOSE, oxArms, oxBody, oxHat, oxHead, oxHorn, type OxMood } from './art/ox.ts'
+import { OxSheet } from './art/ox-sheet.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 
-const BODY = '#1E566A'
 const BODY_DARK = '#153F4F'
 const BODY_LIGHT = '#2A7188'
-const FACE = '#4A3F50'
-const FACE_LIGHT = '#5C4F63'
-const SNOUT = '#6A5A70'
 const EYE = '#D6E2DC'
 const PUPIL = '#1B1720'
-const HAT = '#E8782A'
-const HAT_DARK = '#B8581C'
-const HORN = '#E6D6AE'
-const HORN_DARK = '#B7A47A'
 const BRASS = '#B8892E'
 const BRASS_LIGHT = '#E8C45A'
 const BRASS_DARK = '#6E4E18'
@@ -56,14 +51,12 @@ const WARN = '#FFB052'
 const HINT = '#9FD4E8'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
-const LEVER = '#8A93A0'
-const LEVER_DARK = '#5A626E'
 const KNOB = '#F07A2A'
 const LAMP_DARK = '#5C4B26'
 const LAMP_LIT = '#FFD27A'
-/** Round 3's pull pose: both hands on the lever, and the short puff of steam on both sides of his snout. */
-const HAND = '#7A5A4A'
+/** The steam of round 3's haul. */
 const STEAM = '#E8E4DC'
+const STEAM_SHADE = '#AFC3C8'
 
 /** A triangle of one ink. */
 function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
@@ -342,6 +335,245 @@ const FAN_HUBS: readonly (readonly [number, number])[] = [
   [10, 80],
   [358, 80],
 ]
+/** The post beside each fan, down which its drive shaft runs. */
+const SHAFT_X = [24, 360] as const
+const SHAFT_TOP = 100
+const DRIVE = { edge: '#14273A', dark: '#1F3A4D', mid: '#2B4959', lit: '#456E7E' } as const
+
+/**
+ * How the lever turns the fans: a shaft runs down the post beside each fan, and a chain along the foot of the wall
+ * joins both to the lever. It lies in the wall's own dark tones, so nobody stands on it or shies from it; its
+ * thread and its links move only while the lever does.
+ */
+function drawDrive(ctx: CanvasRenderingContext2D, lever: number): void {
+  const turn = (((Math.round(lever * 20) % 8) + 8) % 8)
+  for (const x of SHAFT_X) {
+    ctx.fillStyle = DRIVE.edge
+    ctx.fillRect(x - 4, SHAFT_TOP, 8, OX_FLOOR_Y - SHAFT_TOP)
+    ctx.fillStyle = DRIVE.mid
+    ctx.fillRect(x - 3, SHAFT_TOP, 6, OX_FLOOR_Y - SHAFT_TOP)
+    ctx.fillStyle = DRIVE.lit
+    for (let y = SHAFT_TOP + turn; y < OX_FLOOR_Y - 12; y += 8) {
+      ctx.fillRect(x - 3, y + 2, 2, 2)
+      ctx.fillRect(x - 1, y + 1, 2, 2)
+      ctx.fillRect(x + 1, y, 2, 2)
+    }
+    for (const y of [SHAFT_TOP + 8, 150, OX_FLOOR_Y - 11]) {
+      const foot = y > 190 ? 11 : 5
+      ctx.fillStyle = DRIVE.edge
+      ctx.fillRect(x - 7, y, 14, foot)
+      ctx.fillStyle = DRIVE.dark
+      ctx.fillRect(x - 6, y + 1, 12, foot - 2)
+    }
+  }
+  // The chain at the foot of the wall.
+  ctx.fillStyle = DRIVE.edge
+  ctx.fillRect(SHAFT_X[0] + 7, OX_FLOOR_Y - 5, SHAFT_X[1] - SHAFT_X[0] - 14, 5)
+  ctx.fillStyle = DRIVE.mid
+  for (let x = SHAFT_X[0] + 8 + turn; x < SHAFT_X[1] - 11; x += 8) ctx.fillRect(x, OX_FLOOR_Y - 4, 4, 2)
+  // Each fan's hub, the same orange as the lever's knob: one machine.
+  for (const [fx, fy] of FAN_HUBS) {
+    ctx.fillStyle = HINT_RIM
+    ctx.fillRect(fx - 4, fy - 4, 8, 8)
+    ctx.fillStyle = KNOB
+    ctx.fillRect(fx - 3, fy - 3, 6, 6)
+    ctx.fillStyle = '#FFB050'
+    ctx.fillRect(fx - 2, fy - 2, 2, 2)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// His parts, painted once
+// ---------------------------------------------------------------------------------------------------
+
+interface Baked {
+  readonly sheet: OxSheet
+  readonly canvas: HTMLCanvasElement | null
+}
+/** Every picture of him that has been shown, by its name and its place. There are a few hundred small ones at most. */
+const BAKED = new Map<number, Baked>()
+
+function bake(sheet: OxSheet): Baked {
+  // Without a page (the tests) the pixels themselves are drawn, row by row.
+  if (typeof document === 'undefined') return { sheet, canvas: null }
+  const canvas = document.createElement('canvas')
+  canvas.width = sheet.w
+  canvas.height = sheet.h
+  const ctx = canvas.getContext('2d')
+  if (ctx === null) throw new Error('no 2d context')
+  const image = ctx.createImageData(sheet.w, sheet.h)
+  const data = new Uint32Array(image.data.buffer)
+  const inks = sheet.inks.map((hex) => {
+    if (hex === '') return 0
+    const n = parseInt(hex.slice(1), 16)
+    return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+  })
+  for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
+  ctx.putImageData(image, 0, 0)
+  return { sheet, canvas }
+}
+
+function part(key: number, paint: () => OxSheet): Baked {
+  let art = BAKED.get(key)
+  if (art === undefined) {
+    art = bake(paint())
+    BAKED.set(key, art)
+  }
+  return art
+}
+
+/** Lay a part down, moved by (dx, dy) from its place at rest; nothing of him goes under the floor. */
+function lay(ctx: CanvasRenderingContext2D, { sheet, canvas }: Baked, dx: number, dy: number): void {
+  const x = sheet.left + dx
+  const y = sheet.top + dy
+  const h = Math.min(sheet.h, OX_FLOOR_Y - y)
+  if (canvas !== null) {
+    ctx.drawImage(canvas, 0, 0, sheet.w, h, x, y, sheet.w, h)
+    return
+  }
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < sheet.w; ) {
+      const ink = sheet.px[j * sheet.w + i]
+      let to = i + 1
+      while (to < sheet.w && sheet.px[j * sheet.w + to] === ink) to++
+      if (ink !== 0) {
+        ctx.fillStyle = sheet.inks[ink]
+        ctx.fillRect(x + i, y + j, to - i, 1)
+      }
+      i = to
+    }
+  }
+}
+
+const PART = { body: 0, hat: 1, head: 10, puff: 30, horn: 10_000, arms: 100_000 } as const
+const MOOD_AT: Readonly<Record<OxMood, number>> = { tired: 0, blink: 1, stare: 2, strain: 3, wince: 4, yawn: 5, asleep: 6, wonder: 7 }
+/** The lever's places his arms are painted for, either side of the middle. */
+const LEVER_STEPS = 20
+
+/** Where every part of him is this frame. */
+export interface OxPose {
+  mood: OxMood
+  /** The head and the hat, px from rest; the horns follow with their roots, never with their tips. */
+  hx: number
+  hy: number
+  /** The hat's own way up. */
+  hat: number
+  /** The shoulders. */
+  bx: number
+  by: number
+  /** 1 while he hauls. */
+  grip: number
+}
+
+const POSE: OxPose = { mood: 'tired', hx: 0, hy: 0, hat: 0, bx: 0, by: 0, grip: 0 }
+/** How far his head goes towards the Echo he stares at, and with the haul. */
+const STARE_PX = 9
+const HAUL_HEAD_PX = 12
+const HAUL_BODY_PX = 8
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+
+/** How hard he hauls, 0 to 1, `p` frames into the pull: a jerk, held, and back. */
+export function oxHaul(p: number): number {
+  if (p < 0) return 0
+  if (p < 5) return 1 - (1 - (p + 1) / 5) ** 2
+  return p < 20 ? 1 : clamp((OX_PULL_F - p) / 10, 0, 1)
+}
+
+/** His pose for this view. The object is the same one every time. */
+export function oxPose(view: OxView, reducedMotion = false): OxPose {
+  const small = reducedMotion ? 0.35 : 1
+  const breath = !reducedMotion && view.frames % 100 >= 50 ? 1 : 0
+  const towards = view.following ? clamp(Math.round((view.echoX - OX_MIDDLE_X) / 14), -4, 4) : 0
+  POSE.mood = !reducedMotion && view.frames % 150 >= 143 ? 'blink' : 'tired'
+  POSE.hx = Math.round(towards * small)
+  POSE.hy = breath
+  POSE.hat = 0
+  POSE.bx = 0
+  POSE.by = 0
+  POSE.grip = 0
+  if (view.looking) {
+    // He stares at the Echo: brows down, his whole head pushed towards it.
+    const t = Math.min(1, view.look / 8)
+    POSE.mood = 'stare'
+    POSE.hx = Math.round((towards + (Math.sign(view.lean) * STARE_PX - towards) * t) * small)
+    POSE.hy = Math.round(3 * t * small)
+  } else if (view.pull >= 0) {
+    // And hauls: head, shoulders, arms and the roots of his horns all go the lever's way.
+    const e = oxHaul(view.pull)
+    const way = view.lever < 0 ? -1 : 1
+    const from = view.following && view.pull < 15 ? (view.echoX < OX_MIDDLE_X ? -STARE_PX : STARE_PX) : towards
+    const shake = !reducedMotion && e === 1 && view.pull % 4 < 2 ? way : 0
+    POSE.mood = 'strain'
+    POSE.hx = Math.round((from + (way * HAUL_HEAD_PX - from) * e) * small) + shake
+    POSE.hy = Math.round((3 + 5 * e) * small)
+    POSE.bx = Math.round(way * HAUL_BODY_PX * e * small)
+    POSE.by = Math.round(4 * e * small)
+    POSE.grip = 1
+  }
+  if (view.hitAge >= 0) {
+    POSE.mood = 'wince'
+    POSE.hy = reducedMotion ? 1 : 3
+    if (!reducedMotion) POSE.hat = Math.round(14 * Math.sin((Math.PI * view.hitAge) / OX_HIT_POSE_F))
+  }
+  return POSE
+}
+
+/** A ball of steam, `r` px across half of it: pale, with its shade below. */
+function puffSheet(r: number): OxSheet {
+  const s = new OxSheet(-r - 2, -r - 2, 2 * r + 5, 2 * r + 5, STEAM_SHADE)
+  s.disc(0, 0, r, r, STEAM_SHADE)
+  s.on = true
+  s.disc(-r * 0.15, -r * 0.25, r * 0.85, r * 0.75, STEAM)
+  return s.close(false)
+}
+const PUFF_F = 20
+const PUFF_EVERY_F = 2
+const PUFFS = 8
+
+/** Steam shoots from both nostrils, out to the sides and up to where Pip rides. */
+function drawSteam(ctx: CanvasRenderingContext2D, pull: number, dx: number, dy: number, reducedMotion: boolean): void {
+  for (let i = 0; i < (reducedMotion ? 2 : PUFFS); i++) {
+    const t = (pull - i * PUFF_EVERY_F) / PUFF_F
+    if (t < 0 || t >= 1) continue
+    const out = 1 - (1 - t) ** 2
+    const size = reducedMotion ? 4 : 5 + Math.floor(t * 5) * 2
+    const puff = part(PART.puff + size, () => puffSheet(size))
+    ctx.globalAlpha = t < 0.5 ? 0.95 : 1.9 * (1 - t)
+    for (const [k, [x, y]] of OX_NOSE.entries()) {
+      const d = k === 0 ? -1 : 1
+      lay(ctx, puff, Math.round(x + dx + d * (12 + 50 * out * (reducedMotion ? 0.3 : 1))), Math.round(y + dy + 3 - (50 + (i % 3) * 8) * out ** 1.3 * (reducedMotion ? 0.3 : 1)))
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** Him, from his coat to his hat, in this pose. The lever and the arms on it come later (`drawOxArms`). */
+function drawOxBody(ctx: CanvasRenderingContext2D, pose: OxPose): void {
+  lay(ctx, part(PART.body, oxBody), pose.bx, pose.by)
+  for (let side = 0; side < 2; side++) lay(ctx, part(PART.horn + (side * 64 + pose.hx + 32) * 64 + pose.hy + 16, () => oxHorn(side, pose.hx, pose.hy)), 0, 0)
+  lay(ctx, part(PART.head + MOOD_AT[pose.mood], () => oxHead(pose.mood)), pose.hx, pose.hy)
+  lay(ctx, part(PART.hat, oxHat), pose.hx, pose.hy - pose.hat)
+}
+
+/** His pupils, looking at (x, y). */
+function drawPupils(ctx: CanvasRenderingContext2D, pose: OxPose, x: number, y: number): void {
+  if (!OX_EYES_OPEN[pose.mood]) return
+  for (const [ex, ey] of OX_EYES) {
+    const px = Math.round(ex + pose.hx + clamp((x - ex) / 40, -1, 1) * 3)
+    const py = Math.round(ey + pose.hy + 1 + clamp((y - ey) / 50, -1, 1) * 2)
+    ctx.fillStyle = PUPIL
+    ctx.fillRect(px - 2, py - 2, 4, 4)
+    ctx.fillStyle = EYE
+    ctx.fillRect(px - 2, py - 2, 1, 1)
+  }
+}
+
+/** The lever with both hands on it. */
+function drawOxArms(ctx: CanvasRenderingContext2D, lever: number, pose: OxPose): void {
+  const step = Math.round(lever * LEVER_STEPS)
+  const key = PART.arms + ((step + 32) * 64 + pose.bx + 32) * 64 + (pose.by + 16) * 2 + pose.grip
+  lay(ctx, part(key, () => oxArms(step / LEVER_STEPS, pose.bx, pose.by, pose.grip)), 0, 0)
+}
 
 /**
  * The run-key sign, shown in round 2 above the outer half of each belt: a dark board with a cyan
@@ -393,158 +625,17 @@ function runKeySign(ctx: CanvasRenderingContext2D, x: number, y: number, runKey:
 
 /**
  * The ox, his horns, the generators, the lever and the lamps, behind the play. `pipX`/`pipY` are Pip's
- * middle: his eyes follow. `reducedMotion` holds the hat jump still. `runKey` is the run key's name,
+ * middle: his eyes follow. `reducedMotion` keeps the big moves small and the hat on. `runKey` is the run key's name,
  * shown on the round 2 sign near the belts.
  */
 export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number, pipY: number, reducedMotion = false, runKey = 'SHIFT'): void {
-  // --- body: the blue oilskin, filling the middle of the room behind the play
-  ctx.fillStyle = BODY_DARK
-  ctx.fillRect(96, 140, 192, 68)
-  ctx.fillStyle = BODY
-  ctx.fillRect(100, 132, 184, 76)
-  ctx.fillStyle = BODY_LIGHT
-  ctx.fillRect(112, 136, 20, 72)
-  ctx.fillRect(252, 136, 20, 72)
-  // a quiet collar at his throat: a flat dark band, not orange, not lit and not pointing down, so
-  // nobody takes it for a nozzle or a target — the two generators up on the horns are the targets
-  ctx.fillStyle = BODY_DARK
-  ctx.fillRect(168, 132, 48, 5)
-
-  // --- horns: from the head's sides out to the generator tips
-  tri(ctx, HORN, 164, 116, OX_GEN_X[0], OX_GEN_TOP_Y + 8, OX_GEN_X[0], OX_GEN_TOP_Y + 20)
-  tri(ctx, HORN, 220, 116, OX_GEN_X[1], OX_GEN_TOP_Y + 8, OX_GEN_X[1], OX_GEN_TOP_Y + 20)
-  ctx.fillStyle = HORN_DARK
-  ctx.fillRect(OX_GEN_X[0], OX_GEN_TOP_Y + 16, 12, 4)
-  ctx.fillRect(OX_GEN_X[1] - 12, OX_GEN_TOP_Y + 16, 12, 4)
-  // the band of the horn near the head
-  ctx.fillStyle = HORN_DARK
-  ctx.fillRect(132, 100, 6, 20)
-  ctx.fillRect(246, 100, 6, 20)
-
-  // --- head: dim, so Pip and the Echo read in front of it. In round 3 his head and eyes follow the
-  // Echo from the cast on (the rule's own state, `view.following`); in rounds 1 and 2 they follow
-  // Pip. While he looks at the Echo up in the fan wind he leans in towards it (`view.lean`).
-  const followX = view.following ? view.echoX : pipX
-  const followY = view.following ? view.echoY : pipY
-  const hx = (view.following ? Math.max(-4, Math.min(4, Math.round((view.echoX - OX_MIDDLE_X) / 14))) : 0) + Math.round(view.lean * 4)
-  const hy = view.looking ? -1 : 0
-  ctx.fillStyle = FACE
-  ctx.fillRect(164 + hx, 84 + hy, 56, 64)
-  ctx.fillStyle = FACE_LIGHT
-  ctx.fillRect(166 + hx, 86 + hy, 52, 6)
-  // ears
-  ctx.fillStyle = FACE
-  ctx.fillRect(152 + hx, 104 + hy, 12, 10)
-  ctx.fillRect(220 + hx, 104 + hy, 12, 10)
-  // the hat, jumping on a hit; on the hit he squeezes his eyes shut and opens his mouth (the yelp)
-  const yelping = view.hitAge >= 0
-  const jump = yelping && !reducedMotion ? Math.round(14 * Math.sin((Math.PI * view.hitAge) / 18)) : 0
-  ctx.fillStyle = HAT
-  ctx.fillRect(168 + hx, 62 + hy - jump, 48, 18)
-  ctx.fillStyle = HAT_DARK
-  ctx.fillRect(168 + hx, 76 + hy - jump, 48, 4)
-  ctx.fillRect(158 + hx, 78 + hy - jump, 68, 6)
-
-  // --- eyes follow the Echo in round 3 and Pip in the other rounds (shut in a yelp on a hit)
-  const eyes: readonly (readonly [number, number])[] = [[178, 100], [206, 100]]
-  for (const [ex0, ey0] of eyes) {
-    const ex = ex0 + hx
-    const ey = ey0 + hy
-    if (yelping) {
-      ctx.fillStyle = EYE
-      ctx.fillRect(ex, ey + 3, 10, 5)
-      ctx.fillStyle = PUPIL
-      ctx.fillRect(ex + 1, ey + 5, 8, 2)
-      continue
-    }
-    ctx.fillStyle = EYE
-    ctx.fillRect(ex, ey, 10, 11)
-    const dx = Math.max(-1, Math.min(1, (followX - (ex + 5)) / 48))
-    const dy = Math.max(-1, Math.min(1, (followY - (ey + 5)) / 60))
-    const px = Math.round(ex + 3 + dx * 3)
-    const py = Math.round(ey + 3 + dy * 3)
-    ctx.fillStyle = PUPIL
-    ctx.fillRect(px, py, 4, 4)
-  }
-  // snout, low and dim; the mouth opens on a hit
-  ctx.fillStyle = SNOUT
-  ctx.fillRect(176 + hx, 124 + hy, 32, 20)
-  ctx.fillStyle = FACE
-  ctx.fillRect(182 + hx, 130 + hy, 4, 4)
-  ctx.fillRect(198 + hx, 130 + hy, 4, 4)
-  if (yelping) {
-    ctx.fillStyle = '#1B1720'
-    ctx.fillRect(184 + hx, 137 + hy, 16, 7)
-    ctx.fillStyle = HAT_DARK
-    ctx.fillRect(188 + hx, 142 + hy, 8, 2)
-  } else {
-    ctx.fillRect(180 + hx, 140 + hy, 24, 3)
-  }
-
-  // --- the lever: a rod from his hand, its knob swinging across 60 f before the wind stops
-  const pivotX = 250
-  const pivotY = 198
-  const reach = 42
-  const angle = view.lever * 0.85
-  const knobX = Math.round(pivotX + Math.sin(angle) * reach)
-  const knobY = Math.round(pivotY - Math.cos(angle) * reach)
-  // --- the lever's rods: from the knob out to the hub of each wall fan, so the wind follows the lever
-  for (const [fx, fy] of FAN_HUBS) {
-    const len = Math.hypot(fx - knobX, fy - knobY)
-    const steps = Math.max(1, Math.round(len / 3))
-    ctx.fillStyle = LEVER_DARK
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 2, Math.round(knobY + (fy - knobY) * t) - 2, 4, 4)
-    }
-    ctx.fillStyle = LEVER
-    for (let i = 0; i <= steps; i += 2) {
-      const t = i / steps
-      ctx.fillRect(Math.round(knobX + (fx - knobX) * t) - 1, Math.round(knobY + (fy - knobY) * t) - 1, 2, 2)
-    }
-    // the fan's hub, the same orange as the knob: the lever and the fans are one machine
-    ctx.fillStyle = HINT_RIM
-    ctx.fillRect(fx - 4, fy - 4, 8, 8)
-    ctx.fillStyle = KNOB
-    ctx.fillRect(fx - 3, fy - 3, 6, 6)
-    ctx.fillStyle = '#FFB050'
-    ctx.fillRect(fx - 2, fy - 2, 2, 2)
-  }
-  ctx.fillStyle = LEVER_DARK
-  ctx.fillRect(pivotX - 5, pivotY - 5, 10, 10)
-  // the rod, stepped in 4 px pieces
-  ctx.fillStyle = LEVER
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10
-    ctx.fillRect(Math.round(pivotX + (knobX - pivotX) * t) - 2, Math.round(pivotY + (knobY - pivotY) * t) - 2, 4, 4)
-  }
-  ctx.fillStyle = KNOB
-  ctx.fillRect(knobX - 6, knobY - 6, 12, 12)
-  ctx.fillStyle = '#FFB050'
-  ctx.fillRect(knobX - 4, knobY - 4, 4, 4)
-
-  // --- round 3's pull pose, only when he hauls the lever as his answer: both hands on the lever
-  // (gripping either side of the knob) and a short puff of steam on both sides of his snout, both
-  // from `view.pull`
-  if (view.pull >= 0) {
-    ctx.fillStyle = HAND
-    ctx.fillRect(knobX - 22, knobY - 6, 16, 12)
-    ctx.fillRect(knobX + 6, knobY - 6, 16, 12)
-    ctx.fillStyle = FACE_LIGHT
-    ctx.fillRect(knobX - 20, knobY - 4, 12, 4)
-    ctx.fillRect(knobX + 8, knobY - 4, 12, 4)
-    // the steam puff: three pale puffs on each side of the snout, rising and fading
-    ctx.fillStyle = STEAM
-    for (let i = 0; i < 3; i++) {
-      const a = view.pull - i * 3
-      if (a < 0 || a > 20) continue
-      ctx.globalAlpha = 0.9 * (1 - a / 21)
-      const rise = Math.floor(a / 2)
-      ctx.fillRect(166 + hx - i * 2 - Math.floor(a / 5), 128 + hy - rise, 8, 6)
-      ctx.fillRect(210 + hx + i * 2 + Math.floor(a / 5), 128 + hy - rise, 8, 6)
-    }
-    ctx.globalAlpha = 1
-  }
+  const pose = oxPose(view, reducedMotion)
+  drawDrive(ctx, view.lever)
+  drawOxBody(ctx, pose)
+  // In round 3 his eyes follow the Echo from the cast on (`view.following`), in the other rounds Pip.
+  drawPupils(ctx, pose, view.following ? view.echoX : pipX, view.following ? view.echoY : pipY)
+  if (view.pull >= 0) drawSteam(ctx, view.pull, pose.hx, pose.hy, reducedMotion)
+  drawOxArms(ctx, view.lever, pose)
 
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)
