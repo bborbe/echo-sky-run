@@ -52,6 +52,27 @@ the wind blows towards it again. If the blow ends by itself while he is still lo
 answer and he does not haul. Once per Echo: without an Echo up there the fans run on his clock, and he
 watches only an Echo cast in the running round — one left over from the round before is ignored.
 
+## The attack
+
+In every round he slams an aimed fist down on the floor at Pip's place: the place is Pip's middle x at
+the wind-up's first frame, clamped to `OX_SLAM_MIN_X` to `OX_SLAM_MAX_X`, and the band is
+`[place - OX_SLAM_HALF_W, place + OX_SLAM_HALF_W]` — `OX_SLAM_HALF_W` px each side, 96 px wide — at
+`OX_SLAM_TOP_Y` to `OX_SLAM_TOP_Y + OX_SLAM_H` (y 194..208; a jump above 194 clears it). The wind-up
+lasts `OX_SLAM_WINDUP_F` frames and shows the shadow band and his raised fist; the blow lasts
+`OX_SLAM_BLOW_F` frames and shows the bright band and the fist on the floor. In round 1 only, the
+heads-up shows `OX_SLAM_HEADS_UP_F` frames before the wind-up: his fist closes. The wind-up starts at
+round frame `OX_SLAM_R1_WINDUP`, then every `OX_CYCLE_F`; in round 2 at `OX_SLAM_R2_WINDUP` and then
+every `OX_BLADE_PERIOD_F`; in round 3 at `OX_SLAM_R3_WINDUP` and then every `OX_HALF_F`, skipped
+while he looks or hauls at an Echo. A blow costs a hit like the other attacks; a lethal blow restarts
+only the round. The floor blow shakes the picture a little (`OX_SLAM_SHAKE_F` frames, off with reduced
+motion); the strip does not. The sounds are `fists-fist-up` at the wind-up and `fists-slam` at the
+blow. The drawing is his own arm, the floor shadow, the bright band, the strip's edge and the steam in
+the wind's look.
+
+In round 3 the steam of his haul is live across the ride: the box `OX_STRIP_X0` to `OX_STRIP_X1` by
+`OX_STRIP_Y0` to `OX_STRIP_Y1` hurts in pull frames `OX_STRIP_FROM_F` to `OX_STRIP_TO_F`, and is
+marked from the look's first frame.
+
 ## Hits
 
 `OX_HITS_TO_WIN` hits win a round, and three rounds win the fight: `OX_LAMPS` lamps in the floor under
@@ -126,6 +147,23 @@ stands at the sixth hit.
 | `OX_RIDE_TOP_Y` | 92 |
 | `OX_LOOK_F` | 20 |
 | `OX_PULL_F` | 30 |
+| `OX_SLAM_HALF_W` | 48 |
+| `OX_SLAM_MIN_X` | 64 |
+| `OX_SLAM_MAX_X` | 320 |
+| `OX_SLAM_H` | 14 |
+| `OX_SLAM_TOP_Y` | 194 |
+| `OX_SLAM_WINDUP_F` | 44 |
+| `OX_SLAM_BLOW_F` | 6 |
+| `OX_SLAM_HEADS_UP_F` | 40 |
+| `OX_SLAM_R1_WINDUP` | 310 |
+| `OX_SLAM_R2_WINDUP` | 290 |
+| `OX_SLAM_R3_WINDUP` | 160 |
+| `OX_STRIP_X0` | 128 |
+| `OX_STRIP_X1` | 256 |
+| `OX_STRIP_Y0` | 76 |
+| `OX_STRIP_Y1` | 96 |
+| `OX_STRIP_FROM_F` | 24 |
+| `OX_STRIP_TO_F` | 29 |
 | `OX_THROW_VX` | 3 |
 | `OX_THROW_VY` | -2 |
 | `OX_HITS_TO_WIN` | 2 |
