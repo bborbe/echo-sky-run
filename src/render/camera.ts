@@ -152,6 +152,7 @@ export class Camera {
     this.x = 0
     this.y = 0
     this.over = 0
+    this.topLift = 0
     this.unsettled = true
   }
 
@@ -222,19 +223,21 @@ export class Camera {
     const top = playerY
     const bottom = playerY + playerH
     const rest = bottom - CAMERA_REST_LINE_Y
-    let wantY = this.y
-    if (settles) {
-      const gap = rest - wantY
-      if (this.unsettled || Math.abs(gap) < 0.5) wantY = rest
-      else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
-      this.unsettled = false
-    }
     // A look may also lift the view to a row above it (`keepTop`): the top eases up until that row is in the picture
     // and eases back once the look is gone.
     const lift = keepTop !== undefined && rest > keepTop ? rest - keepTop : 0
     const liftGap = lift - this.topLift
     this.topLift = Math.abs(liftGap) < 0.5 ? lift : this.topLift + liftGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
-    if (this.topLift > 0) wantY -= this.topLift
+    let wantY = this.y
+    if (settles) {
+      // The lift belongs to the line the view settles on, so it is applied once to the rest line and
+      // never subtracted again from a `wantY` that already carries last frame's lift.
+      const target = rest - this.topLift
+      const gap = target - wantY
+      if (this.unsettled || Math.abs(gap) < 0.5) wantY = target
+      else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
+      this.unsettled = false
+    }
     // The edge margin holds on every frame, standing or not: the ease can never leave Pip nearer an
     // edge than the margin, and in the air it is the only thing that moves the view.
     if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)

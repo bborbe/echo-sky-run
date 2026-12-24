@@ -328,6 +328,46 @@ describe('a level whose look also lifts the view to a row above', () => {
     for (let f = 0; f < 180; f++) cam.update(5 * TILE, y, 14, WORLD_W, TALL, 0, true, 1)
     expect(cam.y).toBeCloseTo(y + 14 - 144, 0)
   })
+
+  it('holds the view still through a jump while the look is active', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const TALL = 40 * TILE
+    const x = 24 * TILE
+    const y = 21 * TILE - 14
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1, undefined, lookRight(looks, x), lookTop(looks, x))
+    const standing = cam.y
+    expect(standing).toBe(160)
+    for (let rise = 0; rise <= 67; rise += 3) cam.update(x, y - rise, 14, WORLD_W, TALL, 0, false, 1, undefined, lookRight(looks, x), lookTop(looks, x))
+    expect(cam.y).toBe(standing)
+  })
+
+  it('settles at the rest line minus the lift where the edge margin is not the binding floor', () => {
+    // Feet on row 20: rest is 176 and the lift is 16, so the view settles at 160, above the bottom
+    // margin's floor of 144. Before, the lift was subtracted every frame and the view sank to 144.
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const TALL = 40 * TILE
+    const x = 24 * TILE
+    const y = 20 * TILE - 14
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1, undefined, lookRight(looks, x), lookTop(looks, x))
+    const rest = y + 14 - CAMERA_REST_LINE_Y
+    expect(rest).toBe(176)
+    expect(cam.y).toBeCloseTo(rest - (rest - 10 * TILE), 6)
+  })
+
+  it('clears the lift on reset', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const TALL = 40 * TILE
+    const x = 24 * TILE
+    const y = 21 * TILE - 14
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1, undefined, lookRight(looks, x), lookTop(looks, x))
+    expect(cam.y).toBeLessThan(y + 14 - CAMERA_REST_LINE_Y)
+    cam.reset()
+    cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1)
+    expect(cam.y).toBe(y + 14 - CAMERA_REST_LINE_Y)
+  })
 })
 
 describe('a line that stays in the picture', () => {
