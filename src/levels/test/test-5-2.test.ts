@@ -335,7 +335,9 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     for (let col: number = C.deckFirst; col <= C.deckLast; col++) {
       for (let row = 17; row <= 18; row++) {
         const inHole = col >= C.holeFirst && col <= C.holeLast
-        expect(tileAt(map, col, row), `${col},${row}`).toBe(inHole ? '.' : '#')
+        // Over the shaft the deck is one row thin: five free rows there, four everywhere else.
+        const high = row === 18 && col >= C.highFirst && col <= C.highLast
+        expect(tileAt(map, col, row), `${col},${row}`).toBe(inHole || high ? '.' : '#')
       }
     }
     for (let col: number = C.holeFirst; col <= C.holeLast; col++) {
@@ -344,7 +346,7 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     // The wall at col 150 reaches row 0; the lane passes under it (rows 19..22 free).
     for (let row = 0; row <= 18; row++) expect(tileAt(map, C.wall2b, row), `${C.wall2b},${row}`).toBe('#')
     for (let row = 19; row <= 22; row++) expect(tileAt(map, C.wall2b, row), `${C.wall2b},${row}`).toBe('.')
-    // Lane cols 131..156, floor row 23, with the open shaft cols 143..145 (rows 24..28 open, row 29 solid).
+    // Lane cols 131..156, floor row 23, with the open shaft cols 143..144 (rows 24..28 open, row 29 solid).
     for (let col: number = C.lane2bFirst; col <= C.lane2bLast; col++) {
       for (let row = 19; row <= 22; row++) {
         const ch = tileAt(map, col, row)
@@ -357,16 +359,16 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       for (let row = 24; row <= 28; row++) expect(tileAt(map, col, row), `${col},${row}`).toBe('.')
       expect(tileAt(map, col, 29)).toBe('#')
     }
-    // The lift: a chaser-called pallet 3 wide at cols 143..145, row 23, sinking 6 tiles at 4 px/f.
+    // The lift: a chaser-called pallet 2 wide at cols 143..144, row 23, sinking 6 tiles at 4 px/f.
     expect(CARGO).toHaveLength(3)
     expect(CARGO[2]).toMatchObject({
       look: 'pallet',
       col: G + 143,
       row: 23,
-      cols: 3,
+      cols: 2,
       rows: 1,
       path: { axis: 'y', tiles: 6, speed: 4, holdF: 0 },
-      calls: { by: 'chaser', standF: 20 },
+      calls: { by: 'chaser', standF: 14 },
     })
     // Exit ledge cols 157..168, top row 17, solid below; flags at (128,16) and (166,16); won cols 157..168 rows 3..16.
     for (let col: number = C.exitLedgeFirst; col <= C.exitLedgeLast; col++) {

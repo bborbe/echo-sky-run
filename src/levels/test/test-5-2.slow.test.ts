@@ -508,6 +508,83 @@ describe('the intended way through step 2b', () => {
     }
   })
 
+  /** Pip on a floor row, standing, small or grown. */
+  const stand = (sim: SimState, x: number, floorRow: number, grown: boolean): SimState => {
+    const h = grown ? SUPER_H : SMALL_H
+    sim.player = createPlayer(x, floorRow * TILE - h, h)
+    sim.player.grounded = true
+    sim.power = grown ? 'super' : 'small'
+    return sim
+  }
+
+  it('the shaft can be jumped without a run-up, from 22 px before its edge to its very edge', () => {
+    // The old shaft, three tiles under four rows: from standing 5 of 18 take-offs small, 0 of 18 grown; with any
+    // run-up grown 7 to 11 of 18. Now two tiles under five rows.
+    for (const grown of [false, true]) {
+      const down = toRoom2b(grown)
+      play(down, room2bPlan(), { cap: 1200, stop: (s) => s.cargo.cargo[2]!.callState === 2 })
+      for (const runUp of [0, 8, 16, 32, 64, 96]) {
+        let over = 0
+        for (let before = -10; before <= 24; before += 2) {
+          const x = C.shaftFirst * TILE - PLAYER_W - before
+          const sim = stand(cloneSim(down), x - runUp, C.lane2bFloorRow, grown)
+          play(sim, [wait(3), runTo(x, 1, false), jump(1, { hold: 30 })], { cap: 200, stop: (s) => s.deaths > 0 })
+          if (sim.deaths === 0 && sim.player.x + PLAYER_W > (C.shaftLast + 1) * TILE && sim.player.y + sim.player.h === C.lane2bFloorRow * TILE) over += 1
+        }
+        expect(over, `grown ${grown}, run-up ${runUp} px, of 18 take-offs`).toBeGreaterThanOrEqual(grown && runUp === 0 ? 16 : 18)
+      }
+    }
+  })
+
+  it('the lift takes the Chaser for the same places of Pip as the old one: from 7 px left of it to the wall', () => {
+    for (const grown of [false, true]) {
+      const start = toRoom2b(grown)
+      const sinks: number[] = []
+      for (let x = (C.shaftFirst - 3) * TILE; x <= C.wall2b * TILE - PLAYER_W; x += 1) {
+        const sim = stand(cloneSim(start), x, C.deckRow, grown)
+        play(sim, [wait(200)], { cap: 200 })
+        if (sim.cargo.cargo[2]!.callState === 2) sinks.push(x + PLAYER_W / 2 - C.shaftFirst * TILE)
+      }
+      const last = C.wall2b * TILE - PLAYER_W / 2 - C.shaftFirst * TILE
+      expect([sinks[0], sinks.at(-1), sinks.length], `grown ${grown}`).toEqual([-7, last, last + 8])
+    }
+  })
+
+  it('luring him onto the lift stays the way: nobody gets over the shaft while he is up, in 2 x 750 random runs', () => {
+    for (const grown of [false, true]) {
+      const start = toRoom2b(grown)
+      let past = 0
+      let pastAfter = 0
+      for (let i = 0; i < 750; i++) {
+        const sim = cloneSim(start)
+        const rnd = seeded(100 + i)
+        // Every other run begins in the lane, left of the shaft.
+        if (i % 2 === 1) stand(sim, C.lane2bFirst * TILE + 4 + rnd() * 170, C.lane2bFloorRow, grown)
+        let dir: -1 | 0 | 1 = 1
+        let hold = 0
+        for (let f = 0; f < 600 && sim.deaths === 0; f++) {
+          if (rnd() < 0.08) dir = rnd() < 0.7 ? 1 : rnd() < 0.7 ? -1 : 0
+          let pressed = false
+          if (hold > 0) hold -= 1
+          else if (sim.player.grounded && rnd() < 0.08) {
+            pressed = true
+            hold = 4 + Math.floor(rnd() * 26)
+          }
+          const up = sim.cargo.cargo[2]!.callState === 0
+          stepSim(sim, key(dir, hold > 0, pressed, rnd() < 0.8, rnd() < 0.01))
+          const p = sim.player
+          if (sim.deaths === 0 && p.grounded && p.y > (C.deckRow + 1) * TILE && p.x > (C.shaftLast + 1) * TILE) {
+            if (up) past += 1
+            else pastAfter += 1
+            break
+          }
+        }
+      }
+      console.log(`step 2b random (${grown ? 'grown' : 'small'}): over the shaft with him up ${past}, with him down ${pastAfter} of 750`)
+      expect(past).toBe(0)
+    }
+  })
+
   it('1,500 random runs from the lane while the Chaser is up get 0 out', () => {
     // Page: "from the lane while he is up 0 out."
     let out = 0

@@ -28,8 +28,9 @@
 //                                      rows shift +3. Deck cols 127..150 (top row 17) with the hole at
 //                                      cols 132..133, the stair of four tiles up to it (cols 124..127),
 //                                      wall col 150 up to row 0, the Chaser's lane cols 131..156 (floor
-//                                      row 23) with the lift at cols 143..145 (a chaser-called pallet over
-//                                      the open shaft rows 24..28), lamp at col 151, exit ledge cols
+//                                      row 23) with the lift at cols 143..144 (a chaser-called pallet over
+//                                      the open shaft rows 24..28; the deck over cols 141..147 is one row
+//                                      thin), lamp at col 151, exit ledge cols
 //                                      157..168 (top row 17). Flags C at (128,16) and (166,16). Won:
 //                                      cols 157..168, rows 3..16.
 //   3 TO THE WALL         cols 166..203 step 3's sketch: its columns shift +91 and its rows +3. Dock
@@ -131,9 +132,12 @@ export const ROOM_5_2_COLS = {
   lane2bLast: G + 156,
   lane2bFloorRow: 23,
   chaser2b: { col: G + 137, row: 22 },
-  lift: { col: G + 143, row: 23, cols: 3, tiles: 6 },
+  lift: { col: G + 143, row: 23, cols: 2, tiles: 6 },
   shaftFirst: G + 143,
-  shaftLast: G + 145,
+  shaftLast: G + 144,
+  /** Over the shaft the deck is one row thin, so that a jump over it has five rows to rise in. */
+  highFirst: G + 141,
+  highLast: G + 147,
   lamp2b: { col: G + 151, row: 23 },
   exitLedgeFirst: G + 157,
   exitLedgeLast: G + 168,
@@ -178,8 +182,9 @@ export const ROOM_5_2_COLS = {
 export const CARGO: readonly CargoSpec[] = [
   { look: 'container', finish: 'timber', col: ROOM_5_2_COLS.containerA.col, row: ROOM_5_2_COLS.containerA.row, cols: 4, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 30 } },
   { look: 'container', finish: 'teal', col: ROOM_5_2_COLS.containerB.col, row: ROOM_5_2_COLS.containerB.row, cols: 4, rows: 2, path: { axis: 'x', tiles: -6, speed: 1, holdF: 30 } },
-  // Step 2b's lift: three tiles wide in the Chaser's floor, sinks 6 tiles when he has stood on it
-  // for 20 frames, carries him down and stays down until a restart (4 px/f: 24 frames to sink).
+  // Step 2b's lift: two tiles wide in the Chaser's floor, sinks 6 tiles when he has been on it for 14
+  // frames, carries him down and stays down until a restart (4 px/f: 24 frames to sink). Rolling all the
+  // way across takes him 16 frames, so it also sinks when Pip stands further right, up to the wall.
   {
     look: 'pallet',
     col: ROOM_5_2_COLS.lift.col,
@@ -187,7 +192,7 @@ export const CARGO: readonly CargoSpec[] = [
     cols: ROOM_5_2_COLS.lift.cols,
     rows: 1,
     path: { axis: 'y', tiles: ROOM_5_2_COLS.lift.tiles, speed: 4, holdF: 0 },
-    calls: { by: 'chaser', standF: 20 },
+    calls: { by: 'chaser', standF: 14 },
   },
 ]
 
@@ -241,17 +246,17 @@ const SKETCH_2B: Readonly<Record<number, string>> = {
   12: '#......................#..................',
   13: '#C.....................#...............C..',
   14: '#####..#################......############',
-  15: '#####..#################......############',
+  15: '#####..#######.......###......############',
   16: '####..........................############',
   17: '####..........................############',
   18: '####..........................############',
   19: '####......u...................############',
-  20: '################LLL#######################',
-  21: '################...#######################',
-  22: '################...#######################',
-  23: '################...#######################',
-  24: '################...#######################',
-  25: '################...#######################',
+  20: '################LL########################',
+  21: '################..########################',
+  22: '################..########################',
+  23: '################..########################',
+  24: '################..########################',
+  25: '################..########################',
   26: '##########################################',
 }
 const SKETCH_4: Readonly<Record<number, string>> = {

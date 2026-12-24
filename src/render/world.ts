@@ -154,6 +154,7 @@ import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
+import { ceilingOver, drawWeightLift } from './weight-lift.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CrownArt } from './crown-draw.ts'
@@ -2936,6 +2937,10 @@ export class WorldPainter {
       }
       if (this.tempest !== null && c.spec.look !== 'ship') {
         this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
+        continue
+      }
+      if (c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' && state.map !== undefined) {
+        drawWeightLift(ctx, x, deck, c.w, ceilingOver(state.map, c.spec.col * TILE, c.spec.row * TILE), this.palette)
         continue
       }
       let art = this.cargoArt.get(c.spec)
