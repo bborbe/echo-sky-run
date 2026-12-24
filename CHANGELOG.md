@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.53.0
+## Unreleased
 
 - feat: the Stormwright attacks: an aimed fist slam in every round — a shadow band on the floor at Pip's place with a raised fist for 44 f, then a 6 f low shock 96 px wide that is jumped over or stepped out of (round 1 every 300 f with a fist-closing heads-up 40 f before, round 2 every 180 f between the blades, round 3 every 150 f, skipped while he looks or hauls at an Echo); and in round 3 the steam of his haul is live across the ride at x 128-256, y 76-96 in the pull's last 6 frames, marked from the start of his look. Plain shapes, the existing fist-up and slam sounds, a small shake of the picture that is off with reduced motion
 
@@ -32,6 +32,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the Stormwright is no longer plain shapes: a huge, tired old ox in a blue oilskin and an orange storm hat, whose horns carry the two generators and whose hands hold the lever. In round 3 he stares at the Echo and then hauls with his whole body, steam shooting from his nose up to where Pip rides. The hat ends above Pip's ears and the forehead behind him stands off his dark outline. The rods across the picture are gone: shafts beside the fans and a chain at the foot of the wall join them to the lever.
 
+## v0.53.0
 
 - feat: Echo Sky Run 1-1 stores the player's best run's inputs in the save (`bestRuns` under the level's revision key `1-1@2`, written in the same step as the best time) and draws that stored run on retry and after a reload as a `BEST` ghost beside Pip, built from the stored inputs through the simulation's own step and drawn like the medal ghosts; the ghost's position at the current frame is exposed on `window.__echoSkyRun.ghosts()` (`x`, `y`); `?ghosts=` and `?challenge=` pages draw only the ghosts they ask for, a slower clear keeps the old ghost and a faster one replaces it, a restart starts the ghost at frame 0 with Pip, an assisted 1-1 clear keeps its best time but drops the stored ghost, a best run longer than five minutes (18,000 frames) keeps its best time but stores no ghost, a debug-start clear is not recorded, and an old save without the field loads as no best run
 
