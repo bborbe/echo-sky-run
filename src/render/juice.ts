@@ -513,7 +513,7 @@ export class Juice {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if ((f.grounded || f.onNet === true) && !walled) {
+      if ((f.grounded || f.onNet === true) && (!walled || f.wallSignOnGround !== true)) {
         this.refusedCue = ECHO_REFUSED_F
         // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
         // press must never show that.

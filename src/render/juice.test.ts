@@ -327,6 +327,13 @@ describe('juice', () => {
       expect(j.refusedCue).toBe(ECHO_REFUSED_F)
     })
 
+    it('without the room rule shows JUMP THEN C on a net beside a wall, as master does', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: false, wasGrounded: false, onNet: true }))
+      expect(j.wallSign).toEqual(echoWall)
+      expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    })
+
     it('leaves the word to JUMP THEN C when Pip has landed on the step of the press', () => {
       const j = new Juice()
       step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: false }))
