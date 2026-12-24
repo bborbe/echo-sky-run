@@ -45,8 +45,9 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
+import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -905,6 +906,8 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   if (sim.lampGhost === 'carried' && lampBefore !== 'carried') audio.play('lamp-take')
+  if (sim.lampGhost === 'carried' && lampBefore === 'home') lampTake = { room: lampNearest(sim.player.x), frames: 0 }
+  else if (lampTake !== null && (++lampTake.frames >= TAKE_F || sim.lampGhost !== 'carried')) lampTake = null
   if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
     audio.play('lamp-home')
     const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
@@ -1056,6 +1059,19 @@ let prevX = sim.player.x
 let prevY = sim.player.y
 /** Display only: the small blue light flying from a faded Echo back to its lamp. */
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
+/** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
+let lampTake: { room: number; frames: number } | null = null
+/** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
+function lampNearest(x: number): number {
+  let nearest = 0
+  let best = Number.POSITIVE_INFINITY
+  sim.rules.echoRooms?.forEach(({ lamp }, room) => {
+    if (lamp === undefined) return
+    const away = Math.abs(lampBox(lamp).x - x)
+    if (away < best) [nearest, best] = [room, away]
+  })
+  return nearest
+}
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
@@ -1102,6 +1118,7 @@ function resetGame(): void {
   prevX = sim.player.x
   prevY = sim.player.y
   lampFly = null
+  lampTake = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -1871,6 +1888,8 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -1895,6 +1914,7 @@ function frame(now: number): void {
       lampFly === null
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
+    lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
     keeperLook: bossStatus?.keeperLook,
@@ -1951,7 +1971,8 @@ function frame(now: number): void {
     viewShare: bossStatus?.viewShare,
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
-    keepRight: bossStatus?.viewRight,
+    keepRight: bossStatus?.viewRight ?? lookKeep,
+    keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

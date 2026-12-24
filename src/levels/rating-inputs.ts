@@ -91,6 +91,10 @@ import { LEVEL_META as META_4_4 } from './level4-4.level.ts'
 import { createLevel44RouteDriver, LEVEL_4_4_PROFILE, runLevel44FastRoute, runLevel44Route } from './level4-4.route.ts'
 import { LEVEL_4_4_SPEC } from './level4-4.spec.ts'
 import { LEVEL_4_4_REPLAY } from './level4-4.replay.ts'
+import { LEVEL_META as META_5_1 } from './level5-1.level.ts'
+import { createLevel51RouteDriver, LEVEL_5_1_PROFILE, runLevel51Route } from './level5-1.route.ts'
+import { LEVEL_5_1_SPEC } from './level5-1.spec.ts'
+import { LEVEL_5_1_REPLAY } from './level5-1.replay.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -501,6 +505,26 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_4_4_REPLAY.finish.deaths,
     },
     fastRoute: runLevel44FastRoute,
+  },
+  {
+    id: '5-1',
+    name: META_5_1.name,
+    role: META_5_1.role,
+    profile: LEVEL_5_1_PROFILE,
+    route: { run: runLevel51Route, driver: createLevel51RouteDriver, sprint: 'route' },
+    spec: LEVEL_5_1_SPEC,
+    replay: {
+      // The Royal Beetles and the turtle are the level's mechanism: its replay is recorded on its own populated rows.
+      rows: LEVEL_5_1_PROFILE.rows,
+      inputs: decodeInputs(LEVEL_5_1_REPLAY.inputs),
+      frames: LEVEL_5_1_REPLAY.frames,
+      finishX: LEVEL_5_1_REPLAY.finish.x,
+      finishY: LEVEL_5_1_REPLAY.finish.y,
+      finishVx: LEVEL_5_1_REPLAY.finish.vx,
+      finishVy: LEVEL_5_1_REPLAY.finish.vy,
+      score: LEVEL_5_1_REPLAY.finish.score,
+      deaths: LEVEL_5_1_REPLAY.finish.deaths,
+    },
   },
 ]
 

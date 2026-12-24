@@ -12,13 +12,14 @@ export const WIRE_LIFT_PX = 6
 /** How faint a wire is while its door is shut. */
 export const WIRE_DIM_ALPHA = 0.6
 
-/** Draw the wire of every switch-started door. Four filled boxes a door; a cycling door gets none. */
+/** Draw the wire of every switch-started door. Four filled boxes a door; a cycling door gets none. `dim` is how faint it is while its door is shut. */
 export function drawDoorWires(
   ctx: CanvasRenderingContext2D,
   doors: readonly TimedDoor[],
   switches: SwitchField,
   frames: number,
   palette: Palette,
+  dim = WIRE_DIM_ALPHA,
 ): void {
   for (let i = 0; i < doors.length; i++) {
     const door = doors[i]
@@ -34,7 +35,7 @@ export function drawDoorWires(
     const span = Math.abs(x1 - x0)
     const top = Math.min(y0, y1)
     const rise = Math.abs(y1 - y0)
-    ctx.globalAlpha = running ? 1 : WIRE_DIM_ALPHA
+    ctx.globalAlpha = running ? 1 : dim
     // A dark casing first, so the line reads against the cavern behind it.
     ctx.fillStyle = palette.outline
     ctx.fillRect(left - 2, y0 - 2, span + 4, 4)
