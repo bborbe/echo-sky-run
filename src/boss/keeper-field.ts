@@ -196,7 +196,7 @@ function keeperMoleFrame(f: number): number {
   return Math.floor((f - KEEPER_ENDING_EXIT_F) / 24) % 2 === 1 ? 3 : 2
 }
 export const KEEPER_MOLE_DX = 24
-/** The bubble that shows the dial after a clang on the shut dome, and where it sits above his head. */
+/** The bubble that shows the dial (until its first ring, after a clang, and while he waits), and where it sits above his head. */
 export const KEEPER_BUBBLE_W = 28
 export const KEEPER_BUBBLE_H = 24
 /** One lamp on the shutter, 4 x 3. */
@@ -281,11 +281,11 @@ export function keeperStuckBodyX(ringX: number): number {
   return keeperStuckSide(ringX) > 0 ? ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W : ringX - KEEPER_STUCK_DOME_DX - KEEPER_DOME_BACK_PX
 }
 
-/** The lesson's picture beside the cage: 36 x 26, the size of its mask in the drawing. */
-export const KEEPER_CAGE_HINT_W = 36
-export const KEEPER_CAGE_HINT_H = 26
+/** The lesson's picture beside the cage: 64 x 46, the size of its mask in the drawing. */
+export const KEEPER_CAGE_HINT_W = 64
+export const KEEPER_CAGE_HINT_H = 46
 /** How high the cage picture's bottom edge stands above the floor. */
-const KEEPER_CAGE_HINT_Y = 34
+const KEEPER_CAGE_HINT_Y = 54
 /** The edge tolerance the sim's box overlaps use. */
 const EPS = 1e-9
 

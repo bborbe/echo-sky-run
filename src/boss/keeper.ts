@@ -220,7 +220,7 @@ export const KEEPER_R3_THROW_VY = 3.0
 /** The wall falls and grows again in front of the Keeper: melted this long, grown at his side, then the next pull. */
 export const KEEPER_CLOCK_MELT_F = KEEPER_TURN_GROW_F
 export const KEEPER_CLOCK_RESET_F = KEEPER_TURN_F
-/** Frames the bubble that shows the dial stays up after a clang on the shut dome. */
+/** Frames the bubble that shows the dial stays up after a clang on the shut dome. It is also up until the first ring, and while he waits. */
 export const KEEPER_DIAL_BUBBLE_F = 90
 /** Where the exit stands in the room (column 22 of the 24-column arena), and its drawn size. */
 export const KEEPER_EXIT_X = 22 * 16
@@ -388,7 +388,7 @@ export interface KeeperState {
   dialArmed: boolean
   /** Frames into the light that runs from the dome to the dial when the shutter first closes, or -1. */
   wirePulse: number
-  /** Frames left on the bubble that shows the dial after a clang on the shut dome. */
+  /** Frames left on the bubble that shows the dial. */
   dialBubble: number
   /** The end scene: frames since the last hit began it, or -1. */
   endingFrame: number
@@ -840,6 +840,10 @@ function stepClock(state: KeeperState, px: number, py: number, pw: number, ph: n
     if (state.wirePulse >= KEEPER_WIRE_PULSE_F) state.wirePulse = -1
   }
   if (state.dialBubble > 0) state.dialBubble -= 1
+  // He thinks of the dial until it has rung once in this fight, and again for as long as Pip stands at or
+  // behind him and he waits with no wall: then it is Pip's move, and the bubble says which.
+  const waits = state.phase === 'clock-reset' && !state.wallOn && state.phaseFrame > KEEPER_CLOCK_MELT_F
+  if ((state.dialRings === 0 || waits) && state.dialBubble === 0) state.dialBubble = 1
   const on = keeperPipOnDial(px, py, pw, ph)
   // Pip's touch opens the shutter for 240 frames, but only while the wall stands between the dial and
   // the Keeper: so the wall is always between the two as long as the shutter is open. A ghost on the
