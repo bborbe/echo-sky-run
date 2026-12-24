@@ -132,6 +132,19 @@ export const KEEPER_LAMP_PAIR_GAP = 14
 /** One lamp's pitch inside its pair, and one pair's pitch to the next. */
 export const KEEPER_LAMP_STEP = KEEPER_LAMP_W + KEEPER_LAMP_GAP
 export const KEEPER_LAMP_PAIR_PITCH = 2 * KEEPER_LAMP_W + KEEPER_LAMP_GAP + KEEPER_LAMP_PAIR_GAP
+/**
+ * The plate the lamps hang in, as the Fists' plate hangs their pips: a basalt bar from the roof with his crown at
+ * its left and a steel socket for each lamp. It starts 22 px left of the first lamp (the crown's room) and 6 px
+ * above it, so the lamps sit in their sockets at the same places as before.
+ */
+export const KEEPER_LAMP_PLATE_X = KEEPER_LAMP_X - 22
+export const KEEPER_LAMP_PLATE_Y = KEEPER_LAMP_Y - 6
+export const KEEPER_LAMP_PLATE_W = 128
+export const KEEPER_LAMP_PLATE_H = 24
+/** The frame round the pair of the round he is in: 30 x 16, 3 px outside its two lamps. */
+export const KEEPER_LAMP_FRAME_W = 30
+export const KEEPER_LAMP_FRAME_H = 16
+export const KEEPER_LAMP_FRAME_PAD = 3
 
 /** How many lamps of `round` (1..3) are lit: the hits still to land in that round; 0 once it is won. */
 export function keeperRoundLampsLeft(state: KeeperState, round: number): number {
@@ -322,9 +335,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
   // The player's reduced-motion setting: the impatient gesture keeps one still frame while it is on.
   let reducedMotion = false
-  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, six lamps,
-  // glow, shards, the shutter, the dial bubble, the exit, and the end scene's cracked dome, light and
-  // eight armour pieces with the small mole.
+  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, its target ring and
+  // arrow, the lamp plate with its frame and six lamps, glow, shards, the shutter, the dial bubble, the exit,
+  // and the end scene's cracked dome, light and eight armour pieces with the small mole.
   const pool: MutableSprite[] = Array.from({ length: 38 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
@@ -564,6 +577,9 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         )
       }
     }
+    // The hits' plate first, behind the lamps: his crown at its left and a socket under every lamp, so the
+    // six lamps read as his own count and not as decoration on the roof.
+    n = put(pool, n, 'keeper-lamp-plate', KEEPER_LAMP_PLATE_X, KEEPER_LAMP_PLATE_Y, KEEPER_LAMP_PLATE_W, KEEPER_LAMP_PLATE_H)
     for (let pair = 0; pair < KEEPER_LAMP_PAIRS; pair += 1) {
       const left = keeperRoundLampsLeft(state, pair + 1)
       for (let i = 0; i < KEEPER_HITS_PER_ROUND; i += 1) {
@@ -578,6 +594,17 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         )
       }
     }
+    // The bright frame round the pair of the round he is in, as the Fists' plate frames theirs.
+    const roundPair = Math.max(1, Math.min(KEEPER_LAMP_PAIRS, state.round))
+    n = put(
+      pool,
+      n,
+      'keeper-lamp-frame',
+      KEEPER_LAMP_X + (roundPair - 1) * KEEPER_LAMP_PAIR_PITCH - KEEPER_LAMP_FRAME_PAD,
+      KEEPER_LAMP_Y - KEEPER_LAMP_FRAME_PAD,
+      KEEPER_LAMP_FRAME_W,
+      KEEPER_LAMP_FRAME_H,
+    )
     const corner = keeperCorner(state)
     const cornerW = corner.x1 - corner.x0
     const wide = state.round === 3

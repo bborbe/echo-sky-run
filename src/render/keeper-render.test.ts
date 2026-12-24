@@ -40,10 +40,20 @@ import {
   KEEPER_CAGE_WALL_H,
   KEEPER_DOME_TARGET_H,
   KEEPER_DOME_TARGET_W,
+  KEEPER_LAMP_FRAME_H,
+  KEEPER_LAMP_FRAME_PAD,
+  KEEPER_LAMP_FRAME_W,
   KEEPER_LAMP_GAP,
   KEEPER_LAMP_H,
   KEEPER_LAMP_PAIR_GAP,
+  KEEPER_LAMP_PAIR_PITCH,
+  KEEPER_LAMP_PLATE_H,
+  KEEPER_LAMP_PLATE_W,
+  KEEPER_LAMP_PLATE_X,
+  KEEPER_LAMP_PLATE_Y,
   KEEPER_LAMP_W,
+  KEEPER_LAMP_X,
+  KEEPER_LAMP_Y,
   KEEPER_TARGET_PULSE_F,
   type KeeperField,
 } from '../boss/keeper-field.ts'
@@ -340,6 +350,48 @@ describe('the Prism Keeper and his boxes', () => {
     expect(sim.goalReached).toBe(true)
     check()
     for (const key of ['1:0:2', '1:1:1', '2:2:2', '2:3:1', '3:4:2', '3:5:1']) expect(seen.has(key), key).toBe(true)
+  })
+
+  it('the six lamps sit in a plate of his own, his crown at its left, and a bright frame marks the pair of the round he is in', () => {
+    const { sim, field } = makeSim('small', 176)
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    const seen = new Set<number>()
+    const check = () => {
+      const state = field.state
+      const sprites = field.status().sprites ?? []
+      const plate = sprites.find((s) => s.name === 'keeper-lamp-plate')
+      expect(plate).toMatchObject({ x: KEEPER_LAMP_PLATE_X, y: KEEPER_LAMP_PLATE_Y, w: KEEPER_LAMP_PLATE_W, h: KEEPER_LAMP_PLATE_H })
+      const frame = sprites.find((s) => s.name === 'keeper-lamp-frame')
+      const round = Math.min(3, state.round)
+      const first = KEEPER_LAMP_X + (round - 1) * KEEPER_LAMP_PAIR_PITCH
+      expect(frame).toMatchObject({
+        x: first - KEEPER_LAMP_FRAME_PAD,
+        y: KEEPER_LAMP_Y - KEEPER_LAMP_FRAME_PAD,
+        w: KEEPER_LAMP_FRAME_W,
+        h: KEEPER_LAMP_FRAME_H,
+      })
+      // The frame encloses both lamps of the round he is in, and no lamp of another round.
+      const lamps = sprites.filter((s) => s.name === 'keeper-lamp-lit' || s.name === 'keeper-lamp-dark')
+      for (const l of lamps) {
+        const inside =
+          frame !== undefined && l.x >= frame.x && l.x + l.w <= frame.x + frame.w && l.y >= frame.y && l.y + l.h <= frame.y + frame.h
+        expect(inside, `lamp at ${l.x}`).toBe(l.x >= first && l.x < first + 2 * KEEPER_LAMP_W + KEEPER_LAMP_GAP)
+      }
+      // The plate is behind the lamps and the frame, and the frame is the last of the three.
+      const order = sprites.map((s) => s.name)
+      expect(order.indexOf('keeper-lamp-plate')).toBeLessThan(order.indexOf('keeper-lamp-frame'))
+      seen.add(state.round)
+    }
+    check()
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
+      const k = player.next(viewOf(sim, field))
+      held = k.echoHeld ? held + 1 : 0
+      stepSim(sim, { ...k, echoHeldF: held })
+      check()
+    }
+    expect(sim.goalReached).toBe(true)
+    expect([...seen].sort()).toEqual([1, 2, 3])
   })
 
   it('round 2’s ring, cage walls, hammer and flattened mushroom are the exact sizes of their boxes, and the stuck dome is lit', () => {

@@ -366,17 +366,14 @@ export class KeeperPainter {
     for (let i = 4; i < long; i += 7) this.fill(ctx, p.timberDark, x + i, y + 2, 3, 1)
   }
 
-  /** What a hit lamp hangs from: a stub of iron in the roof. */
+  /** What a hit lamp gives off: a soft halo round it while it is lit. It sits in its socket on the plate. */
   private hanger(ctx: Ctx, s: FixtureSprite, lit: boolean): void {
+    if (!lit) return
     const mid = Math.round(s.x + s.w / 2)
-    if (lit) {
-      const halo = (this.halo ??= this.makeHalo())
-      ctx.globalAlpha = 0.6
-      ctx.drawImage(halo, mid - 13, s.y + 5 - 13, 26, 26)
-      ctx.globalAlpha = 1
-    }
-    this.fill(ctx, this.palette.outline, mid - 2, ROOF_Y, 4, s.y - ROOF_Y)
-    this.fill(ctx, this.palette.steelLight, mid - 1, ROOF_Y, 2, s.y - ROOF_Y)
+    const halo = (this.halo ??= this.makeHalo())
+    ctx.globalAlpha = 0.6
+    ctx.drawImage(halo, mid - 13, s.y + 5 - 13, 26, 26)
+    ctx.globalAlpha = 1
   }
 
   /** Rose light standing over a stretch of floor that is about to hurt, or does. */

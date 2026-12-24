@@ -60,6 +60,16 @@ function mask(g: string[][]): Mask {
   return g.map((row) => row.join(''))
 }
 
+/** Fill a disc of radius `r` round (cx, cy). */
+function disc(g: string[][], cx: number, cy: number, r: number, ch: string): void {
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+    for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if (g[y]?.[x] === undefined) continue
+      if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) g[y][x] = ch
+    }
+  }
+}
+
 /**
  * The dome on his back, 36 x 16: all the light of the Hollow under glass, or cold and dark after a hit. The glass is
  * as wide as a landing on it counts; the crystal inside is what glows.
@@ -305,6 +315,66 @@ function hitLamp(lit: boolean): Mask {
 }
 export const KEEPER_LAMP_LIT: Mask = hitLamp(true)
 export const KEEPER_LAMP_DARK: Mask = hitLamp(false)
+
+/**
+ * The hits' plate, 128 x 24: a basalt bar hung from the roof with his crown at the left and a steel socket for each
+ * lamp. The lamps hang in the sockets and count down; the plate is what makes them his.
+ */
+export const KEEPER_LAMP_PLATE: Mask = (() => {
+  const W = 128
+  const H = 24
+  const g = blank(W, H)
+  // The bar: cut corners, basalt with a lit top and a shaded underside, as his armour is.
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = Math.min(x, W - 1 - x)
+      const dy = Math.min(y, H - 1 - y)
+      if (dx + dy < 2) continue
+      g[y][x] = dy === 0 ? 'L' : dy === H - 2 ? 'n' : 'g'
+    }
+  }
+  // The dark panel inside the bar, and its iron rim.
+  rect(g, 2, 3, W - 3, H - 4, 'k')
+  rect(g, 2, 3, W - 3, 3, 'd')
+  rect(g, 2, H - 4, W - 3, H - 4, 'd')
+  // A steel socket for every lamp: the dark well shows at the lamp's corners, the rim round it.
+  for (const cx of [27, 41, 65, 79, 103, 117]) {
+    disc(g, cx, 11, 6.8, 's')
+    disc(g, cx, 11, 5.6, 'd')
+  }
+  // His crown at the left: four crystal points in an iron band, rose and violet as on his head.
+  const crown = (cx: number, base: number, top: number, half: number, lit: string, mid: string): void => {
+    for (let y = top; y <= base; y++) {
+      const w = Math.round((half * (y - top)) / Math.max(1, base - top))
+      for (let x = cx - w; x <= cx + w; x++) g[y][x] = x <= cx ? lit : mid
+    }
+  }
+  crown(6, 15, 9, 2, 'V', 'v')
+  crown(9, 15, 6, 2, 'r', 'R')
+  crown(13, 15, 7, 2, 'V', 'v')
+  crown(16, 15, 10, 2, 'r', 'R')
+  rect(g, 4, 15, 18, 17, 's')
+  rect(g, 4, 15, 18, 15, 'l')
+  rect(g, 4, 17, 18, 17, 'p')
+  for (const x of [7, 11, 15]) rect(g, x, 16, x, 16, 'o')
+  return mask(g)
+})()
+
+/** The frame round the pair of the round he is in, 30 x 16: a bright brass line with white corners. */
+export const KEEPER_LAMP_FRAME: Mask = (() => {
+  const W = 30
+  const H = 16
+  const g = blank(W, H)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = Math.min(x, W - 1 - x)
+      const dy = Math.min(y, H - 1 - y)
+      if (dx === 0 && dy === 0) continue
+      if (dx === 0 || dy === 0) g[y][x] = dx + dy <= 1 ? 'w' : 'y'
+    }
+  }
+  return mask(g)
+})()
 
 /** The shards: 48 x 16 in round 1's corner, 96 x 16 in round 3's, crystal beside crystal over the whole box that hurts. */
 function shardsMask(w: number): Mask {
