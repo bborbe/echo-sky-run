@@ -42,6 +42,8 @@ export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/** The slime-only plate's refusal: the plate wears the slime's mark and answers the Mirror-Slime alone. */
+export const SLIME_PLATE_TEXT = 'ONLY THE SLIME'
 /**
  * Frames the boss's ghost hint takes to fade in: at three frames a bubble of age 3 is fully opaque, as a
  * refusal's is, and the cue then holds at ECHO_REFUSED_F - 4 while the hint is asked for.
@@ -129,6 +131,8 @@ export interface StepFacts {
   readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
   readonly echoLimitRefused?: boolean
+  /** An Echo sits on a slime-only plate: the plate refuses the ghost (the bubble says why). */
+  readonly plateRefused?: boolean
   /**
    * The Echo a wall refused this step: its box, and the parts of it that stick in the wall. Absent or
    * null for every other refusal, and for none.
@@ -531,7 +535,13 @@ export class Juice {
       this.wallSignF = WALL_SIGN_F
     }
 
-    if (f.echoLimitRefused === true) {
+    if (f.plateRefused === true) {
+      // A ghost left on a slime-only plate: the plate answers the Mirror-Slime alone and refuses it,
+      // with the same bubble and fizzle as every other refusal, held while the ghost sits there.
+      this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      this.refusedCue = ECHO_REFUSED_F
+      this.refusedText = SLIME_PLATE_TEXT
+    } else if (f.echoLimitRefused === true) {
       // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F
@@ -560,7 +570,7 @@ export class Juice {
     // The Prism Keeper's ring follows with no ghost out: the same bubble, JUMP THEN C, raised while
     // the hint is asked for and with no fizzle or sound — nothing was refused. It goes the frame the
     // ring stops following (the cage locks, a ghost comes out): it is not a refusal that lingers.
-    const otherCue = f.echoLimitRefused === true || (f.echoRefused === true && (f.grounded || f.onNet === true)) || warpText !== null
+    const otherCue = f.plateRefused === true || f.echoLimitRefused === true || (f.echoRefused === true && (f.grounded || f.onNet === true)) || warpText !== null
     if (f.ghostHint === true) {
       // Held while it is asked for, and aged over its first frames so the bubble fades in and stays readable:
       // the draw reads the age as ECHO_REFUSED_F - cue.

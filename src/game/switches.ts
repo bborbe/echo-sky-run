@@ -31,7 +31,8 @@ export interface EchoSwitch {
   readonly hangs?: boolean
   /**
    * Only a resting Mirror-Slime presses it (`PlateSpec.slimeOnly`): Pip, an Echo and every other enemy
-   * do not. 5-4 step 3's plate: the slime brought to it by the warp is the only way to open the gate.
+   * do not, and an Echo on it is refused (the shell's refusal bubble and sound, `sim.plateRefused`).
+   * 5-4 step 3's plate: the slime brought to it by the warp is the only way to open the gate.
    */
   slimeOnly?: boolean
 }
@@ -101,7 +102,7 @@ export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches
 
 /** True when a resting Mirror-Slime overlaps this switch: it presses while it sits there (resting or
  * announcing its leap), not while it is mid-leap or squashed flat. */
-function mirrorSlimePresses(sw: EchoSwitch, enemies: readonly Enemy[]): boolean {
+export function mirrorSlimePresses(sw: EchoSwitch, enemies: readonly Enemy[]): boolean {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.kind !== 'mirror-slime') continue
@@ -132,18 +133,7 @@ export function switchPressed(
   // A slime-only plate answers the resting Mirror-Slime alone: not Pip, not an Echo, not the others.
   if (sw.slimeOnly === true) return mirrorSlimePresses(sw, enemies)
   if (overlaps(player, sw)) return true
-  for (let i = 0; i < echoes.length; i++) {
-    const e = echoes[i]
-    if (overlaps(e, sw)) return true
-    // In a level with echoRooms the whole ghost presses: its plank and the body standing on it, as
-    // wide as Pip (centred on the plank) and as tall as Pip was when he left it. Nothing sideways.
-    if (wholeGhost && (e.ghostH ?? 0) > 0) {
-      const bx = e.x + (e.w - PLAYER_W) / 2
-      const bottom = e.y + e.h
-      const top = e.y - (e.ghostH as number)
-      if (bx + PLAYER_W > sw.x + EPS && bx < sw.x + sw.w - EPS && bottom > sw.y + EPS && top < sw.y + sw.h - EPS) return true
-    }
-  }
+  if (ghostPressesSwitch(sw, echoes, wholeGhost)) return true
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     // A Royal Chaser presses a plate only while he stands still on it (level 5-2 § 5 rule 9): with
@@ -159,6 +149,26 @@ export function switchPressed(
     }
     // A raised Royal Beetle presses a switch it touches; folded, it walks under one.
     if (e.kind === 'royal-beetle' && (e.royalState ?? 'walk') === 'spiked' && overlaps(e, sw)) return true
+  }
+  return false
+}
+
+/**
+ * True when an Echo presses this switch: its plank overlaps it, or in a level with echoRooms the whole
+ * ghost does — the body standing on the plank, as wide as Pip (centred on the plank) and as tall as
+ * Pip was when he left it. Nothing sideways. Shared by `switchPressed` and the slime-only plate's
+ * refusal read, so the refusal is exactly the press a slime-only plate would have taken.
+ */
+export function ghostPressesSwitch(sw: EchoSwitch, echoes: readonly EchoPressBox[], wholeGhost = false): boolean {
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    if (overlaps(e, sw)) return true
+    if (wholeGhost && (e.ghostH ?? 0) > 0) {
+      const bx = e.x + (e.w - PLAYER_W) / 2
+      const bottom = e.y + e.h
+      const top = e.y - (e.ghostH as number)
+      if (bx + PLAYER_W > sw.x + EPS && bx < sw.x + sw.w - EPS && bottom > sw.y + EPS && top < sw.y + sw.h - EPS) return true
+    }
   }
   return false
 }

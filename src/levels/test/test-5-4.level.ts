@@ -416,6 +416,10 @@ export const LEVEL_META = {
       won: [{ col: ROOM_5_4_COLS.exit3bFirst, row: 6, cols: 8, rows: 26 }],
       lamps: [ROOM_5_4_COLS.lamp3bBack, ROOM_5_4_COLS.lamp3bFront],
       enemiesReturn: true,
+      // A ghost left on the deck (six tiles over the Chaser's lane) is out of his reach and does not
+      // draw him: taking both lamps and leaving a ghost is the page's wrong idea and fails — he stays
+      // after Pip, so going down at the deck's end without leading him away is caught.
+      chaserReach: true,
     },
     {
       // Step 4 be there first: the ghost drifts in the stream past the switch while Pip waits at the gate.
@@ -433,9 +437,11 @@ export const LEVEL_META = {
       lamp: ROOM_5_4_COLS.lamp5,
     },
   ],
-  // Step 3's plate at (84,27) answers only the Mirror-Slime: Pip and an Echo standing on it do not
-  // open the gate, so the slime brought there by the warp is the only way through (a ghost left on
-  // the plate was a no-warp shortcut).
+  // Step 3's plate at (84,27) answers only the Mirror-Slime: the plate wears the slime's mark (its
+  // roomPicture) and a ghost on it is refused with the usual bubble and sound (`sim.plateRefused`),
+  // so the slime brought there by the warp is the only way through. A narrow slot at the cell was
+  // tried and rejected: the walls would stand between the plate and the lamp at col 80, and the hop
+  // over the lamp from the slot cannot reach the ring within the slime's 128 px leap.
   plates: [{ col: ROOM_5_4_COLS.plate3.col, row: ROOM_5_4_COLS.plate3.row, slimeOnly: true }] satisfies readonly PlateSpec[],
   // Step 2's jump picture: the worn strip on the chamber floor at the jump columns (cols 47..53) and
   // one clear arrow above its middle showing the ghost's travel direction (right, the run key's way),

@@ -170,6 +170,8 @@ export class SoundWatcher {
   /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
+  /** Last frame's slime-only plate refusal: the refusal sound speaks on the edge only. */
+  private plateRefused = false
   private taken = 0
   private seeds = 0
   private seedGates = 0
@@ -249,6 +251,7 @@ export class SoundWatcher {
     this.flat = slimesIn(sim, 'squashed')
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
+    this.plateRefused = sim.plateRefused
     this.taken = takenCoins(sim)
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
@@ -430,6 +433,7 @@ export class SoundWatcher {
         else if (!this.warpReady) out.push('echo-refuse')
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
+      if (sim.plateRefused && !this.plateRefused) out.push('echo-refuse')
       // A Relic Coin wakes its well with the low rumble; a glow seed has its own sprouting chime,
       // and its gate speaks when it opens for the seed's picture.
       if (takenCoins(sim) > this.taken) out.push('well-wake')

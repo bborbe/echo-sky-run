@@ -57,6 +57,20 @@ export const ROYAL_CHASER_SPEED = 3
 export const ROYAL_CHASER_TURN_F = 18
 /** Frames he stands at his start after a restart or a death, 30 f = 0.5 s. */
 export const ROYAL_CHASER_STAND_F = 30
+/** How far above his own body or below it (px) a ghost still draws the Royal Chaser: one tile. */
+export const ROYAL_CHASER_GHOST_REACH_PX = TILE
+
+/**
+ * True when the Royal Chaser could reach this ghost: the ghost's body (its ghost-height outline
+ * standing on the 4 px plank) comes within `ROYAL_CHASER_GHOST_REACH_PX` of his own box, above or
+ * below. The ghost on 5-2 step 4's lift is at his side of the lane; a ghost left on a deck six tiles
+ * over his lane (5-4 step 3b) is out of reach and does not draw him.
+ */
+function chaserReachesGhost(e: Enemy, ghost: EchoBox): boolean {
+  const bodyTop = ghost.y - (ghost.ghostH ?? 14)
+  const bodyBottom = ghost.y + ghost.h
+  return bodyBottom >= e.y - ROYAL_CHASER_GHOST_REACH_PX && bodyTop <= e.y + e.h + ROYAL_CHASER_GHOST_REACH_PX
+}
 /** How close his centre must be to his aim to count as arrived and stand still (no float jitter). */
 const ROYAL_CHASER_ARRIVE_PX = 0.01
 /** A Gust-Wing flies at one pixel per frame. */
@@ -331,6 +345,8 @@ export interface DeckPlace {
 /** An Echo as the enemies read it: its box, plus the horizontal speed a momentum Echo carries. */
 export interface EchoBox extends Box {
   readonly vx?: number
+  /** The ghost's outline height above the plank (its body); absent reads as the small 14 px. */
+  readonly ghostH?: number
 }
 
 /** What a frame of enemy movement did to Pip, so the caller can apply the player's own rules. */
@@ -1306,6 +1322,7 @@ function stepRoyalChaser(
   echoes: readonly EchoBox[],
   lampsOut: boolean,
   room: number,
+  chaserReach: boolean,
 ): void {
   // Rule 3: awake only while Pip is in the room that holds his start cell, or in a later one that keeps
   // him; otherwise at his start.
@@ -1329,9 +1346,13 @@ function stepRoyalChaser(
     return
   }
   const state = e.chaserState ?? 'home'
-  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost. That holds in every room
-  // he is awake in, the ride of 5-2 step 4 included: while Pip rides the ghost, he runs along below it.
-  const ghost = lampsOut && echoes.length > 0 ? echoes[echoes.length - 1] : null
+  // Rule 4: Pip, unless the room's ghost is out and alive — then the newest ghost, when he could
+  // reach it: within one tile of his own body above or below. That holds in every room he is awake
+  // in, the ride of 5-2 step 4 included: while Pip rides the ghost, he runs along below it. A ghost
+  // left on a deck above his lane, out of his reach (5-4 step 3b), does not draw him: he stays after
+  // Pip, so the wrong idea (take both lamps and leave a ghost on the deck) fails.
+  const newest = lampsOut && echoes.length > 0 ? echoes[echoes.length - 1] : null
+  const ghost = newest !== null && (!chaserReach || chaserReachesGhost(e, newest)) ? newest : null
   const prey: RoyalChaserPrey = ghost !== null ? 'ghost' : 'pip'
   const target: Box = ghost ?? player
   const targetCentre = target.x + target.w / 2
@@ -1431,6 +1452,7 @@ export function stepEnemies(
   gullGuards = false,
   lampsOut = false,
   room = 0,
+  chaserReach = false,
   solids: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
@@ -1487,7 +1509,7 @@ export function stepEnemies(
     // along the floor found at load; he has no gravity and never leaves it.
     if (e.kind === 'royal-chaser') {
       e.age += 1
-      stepRoyalChaser(e, player, echoes, lampsOut, room)
+      stepRoyalChaser(e, player, echoes, lampsOut, room, chaserReach)
       continue
     }
 

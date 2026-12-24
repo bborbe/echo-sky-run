@@ -40,8 +40,12 @@ export interface ShortcutHunt {
   readonly grown?: boolean
   /** True when the room is cleared: its flag claimed (or, for the last room, the goal reached). */
   readonly goal: (sim: SimState) => boolean
-  /** True on a frame whose step performed the room's intended move: the branch is pruned. */
-  readonly avoid: (sim: SimState) => boolean
+  /**
+   * True on a frame whose step performed the room's intended move: the branch is pruned. `ctx.warped`
+   * is true only on the frame a warp really fired and arrived (the latch edge, not refused): a held
+   * Echo key after a refused warp is not a warp (the latch stays set until the key is released).
+   */
+  readonly avoid: (sim: SimState, ctx: StepCtx) => boolean
   /** Columns the search may stand in: [first, last]. */
   readonly bounds: readonly [number, number]
   /** Expansions to try. */
@@ -51,6 +55,12 @@ export interface ShortcutHunt {
   readonly echoes?: number
   /** Start from this state instead of the room's own entry state. */
   readonly start?: SimState
+}
+
+/** What one step did that the room's `avoid` may ask about. */
+export interface StepCtx {
+  /** A warp fired and arrived on this frame: the hold crossed `WARP_HOLD_F` and the arrival was accepted. */
+  readonly warped: boolean
 }
 
 export interface ShortcutResult {
@@ -162,6 +172,7 @@ export function huntShortcut(o: ShortcutHunt): ShortcutResult {
   })
   const pool: Node[] = [{ sim: start, used: 0, parent: null, inputs: [] }]
   const seen = new Set([key(start)])
+  const ctx: { warped: boolean } = { warped: false }
   let tried = 0
   for (; tried < o.steps; ) {
     tried += 1
@@ -186,11 +197,16 @@ export function huntShortcut(o: ShortcutHunt): ShortcutResult {
         const held = warpHold ? t + 1 : 0
         const inp = input(dir, jump && t < hold, jump && t === 0, sprint, echoPressed, held)
         moveInputs.push(inp)
+        const firedBefore = sim.warpFired
         stepSim(sim, inp)
+        // A real warp is the frame the latch goes up with the arrival accepted; the latch stays up
+        // while the key is held, and a refused warp resets `warpRefused` on the next frame, so
+        // `warpFired && !warpRefused` alone would count a held key after a refusal as a warp.
+        ctx.warped = sim.warpFired && !firedBefore && !sim.warpRefused
         if (echoPressed) used += 1
         const p = sim.player
         if (sim.deaths > deaths0 || p.x < minX || p.x > maxX) break tries
-        if (o.avoid(sim)) break tries
+        if (o.avoid(sim, ctx)) break tries
         if (o.goal(sim)) return { found: sim, path: trace(cursor, moveInputs), tried, states: seen.size }
       }
       const next: Node = { sim: cloneSim(sim), used, parent: cursor, inputs: moveInputs }
@@ -221,9 +237,9 @@ export function chaserAfterGhost(sim: SimState): boolean {
   return false
 }
 
-/** True when a warp fires and is not refused: the warp is the room's move (rooms 2 and 4). */
-export function warped(sim: SimState): boolean {
-  return sim.warpFired && !sim.warpRefused
+/** True when a warp really fired and arrived on this frame: the warp is the room's move (rooms 2 and 4). */
+export function warped(_sim: SimState, ctx: StepCtx): boolean {
+  return ctx.warped
 }
 
 /** The gate of step 4: its door box at col 163 rows 18..20, and the switch nearest it (the one at (160,23)). */
@@ -239,7 +255,7 @@ export function echoPressesGateSwitch(sim: SimState): boolean {
 }
 
 /** The intended move each room's search must never perform (room 3 has none: the stair needs no Echo). */
-export const ROOM_AVOID: readonly ((sim: SimState) => boolean)[] = [
+export const ROOM_AVOID: readonly ((sim: SimState, ctx: StepCtx) => boolean)[] = [
   standsOnEcho,
   chaserAfterGhost,
   warped,

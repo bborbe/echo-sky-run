@@ -132,11 +132,22 @@ function paint54(
   frames: number,
   camX: number,
   camY: number,
-  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out'; echoMiss?: { x: number; y: number; t: number }; lampHint?: boolean } = {},
+  o: {
+    echoRoom?: number
+    lampGhost?: 'home' | 'carried' | 'out'
+    echoMiss?: { x: number; y: number; t: number }
+    lampHint?: boolean
+    refusal?: { cue: number; text: string }
+  } = {},
 ): void {
   fills = []
   arcs = []
   const sim: SimState = createSim(map54, NO_ASSISTS, rules54)
+  const juice = new Juice()
+  if (o.refusal !== undefined) {
+    juice.refusedCue = o.refusal.cue
+    juice.refusedText = o.refusal.text
+  }
   const state: WorldState = {
     map: sim.map,
     player: sim.player,
@@ -159,7 +170,7 @@ function paint54(
     pose: 'idle',
     poseFrame: 0,
     facing: 1,
-    juice: new Juice(),
+    juice,
     echoRooms: sim.rules.echoRooms,
     echoRoom: o.echoRoom ?? 1,
     lampGhost: o.lampGhost ?? 'carried',
@@ -365,6 +376,17 @@ describe('the plain look of the lamp hint', () => {
     paint54(2, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
     const a2 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
     expect(a0.alpha).not.toBe(a2.alpha)
+  })
+})
+
+describe('the plain look of the refusal bubble', () => {
+  it('paints the slime-only plate refusal ONLY THE SLIME over Pip while its cue is up, and nothing without it', () => {
+    const refuse = (): Fill[] => fills.filter((f) => f.ink === 'refuse')
+    paint54(0, 700, 400, { echoRoom: 2, refusal: { cue: 72, text: 'ONLY THE SLIME' } })
+    expect(refuse().length, 'the bubble border is painted').toBeGreaterThan(0)
+    expect(refuse()[0]!.w, 'the bubble is as wide as the text').toBeGreaterThan(40)
+    paint54(0, 700, 400, { echoRoom: 2 })
+    expect(refuse().length, 'no bubble without a cue').toBe(0)
   })
 })
 

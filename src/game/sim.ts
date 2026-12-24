@@ -98,7 +98,7 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, ghostPressesSwitch, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
   FAN_CLOCK,
@@ -130,6 +130,7 @@ import {
   roomMomentumEcho,
   roomStartSupply,
   roomWarp,
+  roomChaserReach,
   type EchoLamp,
   type EchoRoomRule,
 } from './echo-rooms.ts'
@@ -811,6 +812,12 @@ export interface SimState {
    * because holding the key warps to it.
    */
   echoLimitRefused: boolean
+  /**
+   * True on a frame an Echo overlaps a slime-only plate (`PlateSpec.slimeOnly`): the plate answers the
+   * Mirror-Slime alone and refuses the ghost. The shell raises the usual refusal bubble and sound from
+   * this, held while the ghost sits on the plate; cleared at the top of every step.
+   */
+  plateRefused: boolean
   /** Set on any frame an Echo press was refused because the supply is spent (with or without a live Echo). */
   echoLimitBlocked: boolean
   /**
@@ -1246,6 +1253,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
+    plateRefused: false,
     echoLimitBlocked: false,
     restartHold: 0,
     props,
@@ -3027,6 +3035,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.rules.gullGuards === true,
     lampsOut,
     sim.echoRoom,
+    roomChaserReach(sim.rules.echoRooms, sim.echoRoom),
     SHELL_DOORS,
   )
   sim.stomped = events.stomped
@@ -3190,6 +3199,19 @@ export function stepSim(sim: SimState, input: SimInput): void {
   tickEchoes(sim.field)
   settleLampGhost(sim)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined)
+  // A ghost left on a slime-only plate is refused: the plate answers the Mirror-Slime alone, and the
+  // shell raises its usual refusal bubble and sound while the ghost sits on it (`plateRefused`).
+  sim.plateRefused = false
+  if (sim.field.echoes.length > 0) {
+    const echoesNow = echoPlatforms(sim.field)
+    for (let i = 0; i < sim.switches.switches.length; i++) {
+      const sw = sim.switches.switches[i]!
+      if (sw.slimeOnly === true && ghostPressesSwitch(sw, echoesNow, true)) {
+        sim.plateRefused = true
+        break
+      }
+    }
+  }
   pushOutOfShutDoors(sim)
   stepLampHint(sim)
   stepSwitchTimedDoors(sim)

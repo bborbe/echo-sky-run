@@ -545,6 +545,7 @@ describe('step 3’s plate answers only the Mirror-Slime', () => {
     expect(placed, 'an Echo is placed over the plate').toBe(true)
     for (let f = 0; f < 3; f++) stepSim(sim, key(0))
     expect(gate.open, 'an Echo on the plate does not open the gate').toBe(false)
+    expect(sim.plateRefused, 'the ghost on the plate is refused (the bubble and the sound)').toBe(true)
     // The room's own way: the slime is brought to the plate by the two warps, and it opens the gate.
     const room = toRoom2(false)
     let openedBy: string | null = null
@@ -565,5 +566,53 @@ describe('step 3’s plate answers only the Mirror-Slime', () => {
     })
     expect(openedBy, 'the slime opens the gate').toBe('slime')
     expect([room.echoRoom >= 3, room.deaths], 'the intended way still clears step 3').toEqual([true, 0])
+  })
+})
+
+describe('3b: the wrong idea (both lamps taken, a ghost left on the deck)', () => {
+  it('does not hold the Chaser: he stays after Pip and catches the player who goes down at the deck\'s end', () => {
+    for (const grown of [false, true]) {
+      const sim = toDeck3b(grown)
+      let phase = 0
+      let jumpF = -1
+      let f = 0
+      let ghostPrey = 0
+      let warped = false
+      let prevWarp = false
+      play(sim, [(s) => {
+        const p = s.player
+        if (phase === 0) {
+          if (s.lampGhosts[0] === 'carried') phase = 1
+          return key(-1)
+        }
+        if (phase === 1) {
+          if (p.x >= 115 * TILE) { jumpF = f; phase = 2; f++; return key(1, true, true) }
+          if (p.x < 108 * TILE && p.grounded) { jumpF = f; f++; return key(1, true, true) }
+          f++
+          return key(1, p.x < 108 * TILE && f - jumpF < 14)
+        }
+        if (phase === 2) {
+          const jf = f - jumpF
+          f++
+          if (s.field.echoes.length > 0 && jf > 12) phase = 3
+          return key(1, jf < 14, false, false, jf === 10)
+        }
+        f++
+        return key(1)
+      }], {
+        cap: 500,
+        stop: (s) => s.deaths > 0 || s.echoRoom >= 5,
+        watch: (s) => {
+          const ch = s.enemies.enemies.find((e) => e.kind === 'royal-chaser')
+          if (ch?.chaserPrey === 'ghost') ghostPrey += 1
+          // A real warp is the latch edge with the arrival accepted, not a held key after a refusal.
+          if (s.warpFired && !prevWarp && !s.warpRefused) warped = true
+          prevWarp = s.warpFired
+        },
+      })
+      expect([sim.deaths, sim.echoRoom], `${grown ? 'grown' : 'small'}: caught at the deck's end, not out`).toEqual([1, 4])
+      expect(ghostPrey, 'the ghost on the deck never draws the Chaser').toBe(0)
+      expect(warped, 'no warp was used').toBe(false)
+    }
   })
 })
