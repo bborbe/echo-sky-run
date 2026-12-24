@@ -490,7 +490,9 @@ export class Juice {
 
     // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
     // above the floor that he has landed from by now is told to jump instead, as every press down there is.
-    const walled = f.echoWall != null && !f.grounded && !f.died
+    // A press in the air beside a wall, or a press on the ground at a wall corner where a jump would
+    // leave the Echo in the wall too: the wall sign explains it, and no "jump then C" is shown there.
+    const walled = f.echoWall != null && !f.died && (!f.grounded || f.wasGrounded === true)
     if (walled) {
       this.wallSign = f.echoWall ?? null
       this.wallSignF = WALL_SIGN_F
@@ -505,7 +507,7 @@ export class Juice {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded || f.onNet === true) {
+      if ((f.grounded || f.onNet === true) && !walled) {
         this.refusedCue = ECHO_REFUSED_F
         // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
         // press must never show that.

@@ -862,7 +862,10 @@ function advance(input: SimInput): void {
   const refusal = input.echoPressed && !roped
     ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
     : null
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
+  // A grounded press at a wall corner is refused by the wall, not by the floor: the sign stands where
+  // the Echo would be left after a jump, on the wall that is in the way.
+  const echoWallBox = refusal === 'wall' && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)

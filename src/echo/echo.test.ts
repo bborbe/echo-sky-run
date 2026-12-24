@@ -137,6 +137,21 @@ describe('why a placement is refused', () => {
   it('never decides by the grounded flag, only names with it', () => {
     expect(echoRefusal(createEchoField(), airborne(), OPEN, false, true)).toBeNull()
   })
+
+  it('names the wall, not the ground, when he stands at a wall corner where a jump cannot help', () => {
+    const CORNER = parseLevel([
+      '#...............',
+      '#...............',
+      '#...............',
+      '#...............',
+      '################',
+    ])
+    const atCorner: Box = { x: 16, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoRefusal(createEchoField(), atCorner, CORNER, false, true)).toBe('wall')
+    // One step clear of the wall the ground is the reason again: there a jump is the fix.
+    const clear: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoRefusal(createEchoField(), clear, CORNER, false, true)).toBe('ground')
+  })
 })
 
 describe('the parts of a refused Echo that stick in the wall', () => {

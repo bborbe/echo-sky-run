@@ -130,8 +130,17 @@ export function echoRefusal(
 ): EchoRefusal | null {
   if (field.airCharges <= 0) return 'charge'
   if (oneAtATime && field.echoes.length > 0) return 'one-echo'
-  if (!overlapsSolid(echoBoxAt(player), map)) return null
-  return grounded ? 'ground' : 'wall'
+  const box = echoBoxAt(player)
+  if (!overlapsSolid(box, map)) return null
+  if (!grounded) return 'wall'
+  // On the ground the box is in the floor under his feet, so "jump then C" is the fix — unless a
+  // wall stands where he is: there the Echo would stick in the wall even in the air, so the wall is
+  // the reason, never a jump that cannot help.
+  const row = Math.floor(box.y / TILE) - 1
+  const first = Math.floor(box.x / TILE)
+  const last = Math.floor((box.x + box.w - EPS) / TILE)
+  for (let col = first; col <= last; col++) if (isSolid(tileAt(map, col, row))) return 'wall'
+  return 'ground'
 }
 
 /**

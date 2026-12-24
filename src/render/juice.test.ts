@@ -305,6 +305,14 @@ describe('juice', () => {
       }
     })
 
+    it('stands for a grounded press at a wall corner too, where a jump would still leave the Echo in the wall', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: true }))
+      expect(j.wallSign).toEqual(echoWall)
+      expect(j.refusedCue).toBe(0)
+      expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(false)
+    })
+
     it('leaves the word to JUMP THEN C when Pip has landed on the step of the press', () => {
       const j = new Juice()
       step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: false }))
