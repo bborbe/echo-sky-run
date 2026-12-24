@@ -98,6 +98,12 @@ export interface EchoRoomRule {
    * declared, so a level whose killed beetle stays dead (5-1) keeps its enemies as they were.
    */
   readonly enemiesReturn?: boolean
+  /**
+   * Show the miss mark after a death in this room: for a few seconds, where the ghost was when the
+   * Chaser caught Pip (or where it faded), so the player sees where the ghost was when it was needed
+   * (5-4 step 2). Drawing only — the sim never reads it.
+   */
+  readonly missMark?: boolean
 }
 
 /**

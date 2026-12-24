@@ -126,12 +126,12 @@ function paint(frames: number, camX: number, camY: number, echoes: readonly obje
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
 
-/** Paint the 5-4 room: the step 2 jump picture, the room and the lamp ghost's state by hand. */
+/** Paint the 5-4 room: the step 2 jump picture, the miss mark, the room and the lamp ghost's state by hand. */
 function paint54(
   frames: number,
   camX: number,
   camY: number,
-  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out' } = {},
+  o: { echoRoom?: number; lampGhost?: 'home' | 'carried' | 'out'; echoMiss?: { x: number; y: number; t: number } } = {},
 ): void {
   fills = []
   arcs = []
@@ -163,6 +163,7 @@ function paint54(
     echoRoom: o.echoRoom ?? 1,
     lampGhost: o.lampGhost ?? 'carried',
     jumpStrips: LEVEL_META_54.jumpStrips,
+    echoMiss: o.echoMiss,
   }
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
@@ -345,5 +346,37 @@ describe('the plain look of 5-4 step 2’s jump picture', () => {
       // The strip stays on the floor either way.
       expect(fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W), 'the strip stays').toHaveLength(1)
     }
+  })
+})
+
+describe('the plain look of 5-4 step 2’s miss mark', () => {
+  // Where the ghost was when the Chaser caught Pip: the low moving ghost at (880, 552).
+  const MISS = { x: 880, y: 552 }
+
+  it('draws the ghost outline, its dashed platform and a ring where the ghost was, holding bright then fading', () => {
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 0.1 } })
+    // The ghost outline (11 x 10) floating over the spot, in the Echo's light blue.
+    const ghost = fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y)
+    expect(ghost.length, 'the ghost outline over the spot').toBeGreaterThan(20)
+    // The dashed platform: four bright 4-px dashes along the top (y 551) and four along the bottom (y 556) of the 32 x 4 box.
+    const top = fillsOf('echoRim', MISS.x, MISS.x + 32, MISS.y - 2, MISS.y)
+    const bottom = fillsOf('echoRim', MISS.x, MISS.x + 32, MISS.y + 3, MISS.y + 5)
+    expect(top.map((f) => [f.x, f.w, f.h])).toEqual([[880, 4, 1], [888, 4, 1], [896, 4, 1], [904, 4, 1]])
+    expect(bottom.map((f) => [f.x, f.w, f.h])).toEqual([[880, 4, 1], [888, 4, 1], [896, 4, 1], [904, 4, 1]])
+    // The bright ring round the mark: radius 17 round (896, 546).
+    expect(
+      arcs.some((a) => a.stroke === 'echoRim' && a.r === 17 && Math.abs(a.x - (MISS.x + 16)) < 0.01 && Math.abs(a.y - (MISS.y - 6)) < 0.01),
+      'the ring round the mark',
+    ).toBe(true)
+    // Bright early, faded late, gone at t = 1.
+    const early = ghost.map((f) => f.alpha)
+    expect(Math.max(...early), 'bright at the start').toBe(1)
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 0.9 } })
+    const late = fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y)
+    expect(late.length, 'still drawn late').toBe(ghost.length)
+    expect(Math.max(...late.map((f) => f.alpha)), 'faded late').toBeLessThan(0.4)
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 1 } })
+    expect(fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y).length, 'gone at t = 1').toBe(0)
+    expect(arcs.some((a) => a.r === 17), 'no ring at t = 1').toBe(false)
   })
 })

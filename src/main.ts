@@ -884,6 +884,11 @@ function advance(input: SimInput): void {
   const echoBefore = sim.field.echoes[0]
   const echoBeforeX = echoBefore?.x ?? 0
   const echoBeforeY = echoBefore?.y ?? 0
+  // The newest ghost before the step: the one a Royal Chaser chases, and so the one the miss mark
+  // points at when Pip is caught or the ghost fades.
+  const ghostBefore = sim.field.echoes[sim.field.echoes.length - 1]
+  const ghostBeforeX = ghostBefore?.x ?? 0
+  const ghostBeforeY = ghostBefore?.y ?? 0
   const wasGrounded = before.grounded
   const wasClimbing = before.climb
   const prevVy = before.vy
@@ -989,6 +994,27 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // The miss mark: after the Chaser catches Pip (or the room restarts), remember where the ghost was
+  // — the ghost that was out at that moment, or where the last one faded in this room — for a few
+  // seconds so the player sees where the ghost was when it was needed. A new room clears it; a new
+  // ghost placed leaves the mark to fade.
+  if (sim.echoRoom !== roomBefore) {
+    echoMiss = null
+    ghostFade = null
+  } else if (died || sim.roomRestarts > roomRestartsBefore) {
+    // Only a room that declares the miss mark shows it (5-4 step 2): other rooms keep their look.
+    if (sim.rules.echoRooms?.[sim.echoRoom]?.missMark === true) {
+      const at = ghostBefore !== undefined ? { x: ghostBeforeX, y: ghostBeforeY } : ghostFade
+      if (at !== null) echoMiss = { x: at.x, y: at.y, frames: 0 }
+    }
+  } else {
+    if (ghostBefore !== undefined && sim.field.echoes.length === 0) ghostFade = { x: ghostBeforeX, y: ghostBeforeY }
+    else if (sim.field.echoes.length > 0) ghostFade = null
+    if (echoMiss !== null) {
+      echoMiss.frames += 1
+      if (echoMiss.frames >= ECHO_MISS_F) echoMiss = null
+    }
+  }
   // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
   if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
@@ -1090,6 +1116,16 @@ const lampsBefore: ('home' | 'carried' | 'out')[] = []
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
 /** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
 let lampTake: { room: number; frames: number } | null = null
+/** Frames the miss mark stays after the Chaser catches Pip (3 s), then it is gone. */
+const ECHO_MISS_F = 180
+/**
+ * Display only: where the ghost was when the Chaser caught Pip in the room that restarted (or where
+ * the last ghost faded in that room), shown for a few seconds so the player sees where the ghost was
+ * when it was needed (5-4 step 2).
+ */
+let echoMiss: { x: number; y: number; frames: number } | null = null
+/** Display only: where the last ghost faded in the current room, for a catch after the fade. */
+let ghostFade: { x: number; y: number } | null = null
 /** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
 function lampNearest(x: number): number {
   let nearest = 0
@@ -1148,6 +1184,8 @@ function resetGame(): void {
   prevY = sim.player.y
   lampFly = null
   lampTake = null
+  echoMiss = null
+  ghostFade = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -1950,6 +1988,7 @@ function frame(now: number): void {
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
+    echoMiss: echoMiss === null ? undefined : { x: echoMiss.x, y: echoMiss.y, t: echoMiss.frames / ECHO_MISS_F },
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
     keeperLook: bossStatus?.keeperLook,

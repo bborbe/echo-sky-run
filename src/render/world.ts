@@ -279,6 +279,11 @@ export interface WorldState {
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
   readonly lampTake?: { readonly room: number; readonly t: number }
+  /**
+   * Display-only: where the ghost was when the Chaser caught Pip (or where it faded), shown for a few
+   * seconds after the room restarts as a mark that fades out (t 0..1). Absent on every other room.
+   */
+  readonly echoMiss?: { readonly x: number; readonly y: number; readonly t: number }
   /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
   readonly timedDoors?: readonly TimedDoor[]
   /** The Prism Keeper's round 3 clock: its dial, shutter and wire. Absent on every other room. */
@@ -2388,6 +2393,7 @@ export class WorldPainter {
     this.drawEchoRoomLampsWorld(ctx, state)
     this.drawPendulums(ctx, state)
     this.drawPendulumRings(ctx, state)
+    this.drawEchoMiss(ctx, state)
     this.drawOpenings(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
@@ -2986,6 +2992,41 @@ export class WorldPainter {
       ctx.fillStyle = pal.white
       ctx.fillRect(gx - 1, gy - 1, 2, 2)
     }
+  }
+
+  /**
+   * The miss mark (5-4 step 2): after the Chaser catches Pip and the room restarts, a ghost outline
+   * on a dashed Echo platform with a bright ring, on the spot where the ghost was when it was needed
+   * — the ghost that was out at the catch, or where the last one faded — holding bright for the first
+   * three fifths of its life and fading out over the rest (t 0..1). Drawing only.
+   */
+  private drawEchoMiss(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const miss = state.echoMiss
+    if (miss === undefined || miss.t < 0 || miss.t >= 1) return
+    const pal = this.palette
+    const px = Math.round(miss.x)
+    const py = Math.round(miss.y)
+    const alpha = miss.t <= 0.6 ? 1 : 1 - (miss.t - 0.6) / 0.4
+    ctx.globalAlpha = alpha
+    // The ghost itself, the Echo's light-blue outline, over the spot where it was.
+    this.drawEchoGhost(ctx, px + Math.floor((ECHO_W - 11) / 2), py - 14, 'recall')
+    // Its platform, dashed: four bright dashes along the top and bottom of the 32 x 4 box.
+    for (let u = 0; u < ECHO_W; u += 8) {
+      ctx.fillStyle = pal.outline
+      ctx.fillRect(px + u - 1, py - 2, 6, 3)
+      ctx.fillRect(px + u - 1, py + ECHO_H - 1, 6, 3)
+      ctx.fillStyle = pal.echoRim
+      ctx.fillRect(px + u, py - 1, 4, 1)
+      ctx.fillRect(px + u, py + ECHO_H, 4, 1)
+    }
+    // A bright ring round the mark, so it reads as "here" from across the room.
+    ctx.globalAlpha = alpha * 0.85
+    ctx.strokeStyle = pal.echoRim
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(px + ECHO_W / 2, py - 6, 17, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
   }
 
   /** The permanent worn strip on a floor: a bright gold band with a dark edge, a shine and scuffs. */

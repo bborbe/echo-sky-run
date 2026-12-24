@@ -377,6 +377,7 @@ export const LEVEL_META = {
       momentumEcho: true,
       echoByRunKey: true,
       echoRunSpeed: STEP2_ECHO_RUN_SPEED,
+      missMark: true,
       sign: ROOM_5_4_COLS.sign1,
       won: [{ col: ROOM_5_4_COLS.netFirst, row: 0, cols: 4, rows: 34 }],
       lamp: ROOM_5_4_COLS.lamp1,
