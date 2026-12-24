@@ -3,6 +3,7 @@ import { OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_RIDE_TOP_Y, advanc
 import { paletteFor } from './art/palette.ts'
 import { PIP_SMALL } from './art/pip.ts'
 import { drawOx } from './ox-draw.ts'
+import { shaftBesideFace } from './tempest-draw.ts'
 
 function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16)
@@ -105,5 +106,17 @@ describe('the picture and the rule', () => {
       for (let x = 90; x < 294; x += 3) expect(at(x, OX_FLOOR_Y), `frame ${f}, ${x}`).toBeUndefined()
       advanceOx(state)
     }
+  })
+})
+
+describe('the updraft in front of him', () => {
+  const lanes = [164, 172, 180, 188, 196, 204, 212, 220]
+  it('leaves his eyes and his snout free, and is as strong as anywhere below his chin', () => {
+    for (let floor = 112; floor <= 144; floor += 16) for (const x of lanes.slice(1, -1)) expect(shaftBesideFace(x, floor), `${x},${floor}`).toBe(0)
+    for (let floor = 176; floor <= OX_FLOOR_Y; floor += 16) for (const x of lanes) expect(shaftBesideFace(x, floor), `${x},${floor}`).toBe(1)
+  })
+
+  it('is one shaft up to the fans’ air: its outer lanes never break off', () => {
+    for (let floor = 112; floor <= OX_FLOOR_Y; floor += 16) for (const x of [lanes[0], lanes[7]]) expect(shaftBesideFace(x, floor), `${x},${floor}`).toBeGreaterThanOrEqual(0.7)
   })
 })
