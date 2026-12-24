@@ -594,9 +594,12 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       // A Royal Beetle's spikes change its box and its rule; the phase and its shake timer decide both.
       const royal =
         e.kind === 'royal-beetle' ? `:${e.royalState ?? 'walk'}:${e.royalTimer ?? 0}:${e.h}` : ''
+      // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
+      // that flag set has a different future from one without it; an unset flag adds nothing to the key.
+      const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${own}`
       )
     })
     .join(';')

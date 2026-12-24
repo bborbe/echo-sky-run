@@ -5,7 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
-//   E2E_PART  run one of the three parts only: 1, 2 or 3 (default: all of them)
+//   E2E_PART  run one of the four parts only: 1, 2, 3 or 4 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -29,10 +29,10 @@ const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
 const BEST_1_1 = timesKey('1-1')
 const BEST_1_3 = timesKey('1-3')
 
-// The check runs in PARTS parts, each about a third of the time, so CI can run them side by side. E2E_PART
+// The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
 // picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
 // it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
-const PARTS = 3
+const PARTS = 4
 const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
 if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
@@ -1545,109 +1545,6 @@ try {
     'the list opens on the newest open level, its row in view with its live preview running',
     JSON.stringify(newestAt),
   )
-
-  // The list never covers Pip in the preview, with four rows and with six, at 960x540 and at
-  // 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and on every
-  // frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
-  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
-  const previewClear = async (query, width, height) => {
-    const clearPage = await browser.newPage({ viewport: { width, height } })
-    await clearPage.addInitScript(() => {
-      window.__now = 1000
-      window.__q = []
-      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
-      window.cancelAnimationFrame = () => {}
-      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
-      window.__drive = (n) => {
-        for (let i = 0; i < n; i++) {
-          window.__now += 1000 / 60
-          const q = window.__q
-          window.__q = []
-          for (const cb of q) cb(window.__now)
-        }
-      }
-    })
-    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
-    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
-    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
-    const results = []
-    const checkedLevels = new Set()
-    for (let i = 0; i < count; i++) {
-      if (i > 0) await clearPage.keyboard.press('ArrowRight')
-      await clearPage.evaluate(() => window.__drive(2))
-      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
-      if (level !== null && checkedLevels.has(level)) continue
-      if (level !== null) checkedLevels.add(level)
-      results.push(
-        await clearPage.evaluate((n) => {
-          const api = window.__echoSkyRun
-          const item = api.menu().items[api.menu().index]
-          let overlaps = 0
-          let missing = 0
-          let out = 0
-          let played = 0
-          let minGap = Infinity
-          let hidden = 0
-          let stopped = 0
-          let frozen = 0
-          let jump = 0
-          let before = null
-          for (let f = 0; f < n; f++) {
-            if (f === 300) {
-              before = api.previewPipBox()
-              const sc = api.tileScroll()
-              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
-              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
-              const deltaY = ((target - sc.offset) * innerHeight) / 224
-              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
-            }
-            window.__drive(1)
-            const box = api.overlayBox()
-            const pip = api.previewPipBox()
-            const run = api.previewRun()
-            if (run.frames > 0) played++
-            if (!box || !pip) {
-              missing++
-              continue
-            }
-            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
-            if (pip.y < 0 || pip.y + pip.h > 224) out++
-            minGap = Math.min(minGap, pip.y - (box.y + box.h))
-            if (f === 300 && !api.tileScroll().selectedVisible) {
-              hidden++
-              if (run.activeRuns === 0) stopped++
-              if (before && pip) {
-                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
-                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
-              }
-            }
-          }
-          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
-        }, 305),
-      )
-    }
-    await clearPage.close()
-    return results
-  }
-  const clearAll = async (query, width, height, hiddenExpected) => {
-    const rows = await previewClear(query, width, height)
-    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
-    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
-    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
-    check(
-      rows.length === SHIPPED_TILES.length &&
-        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
-        hidden === hiddenExpected &&
-        stopped === hiddenExpected &&
-        frozen === hiddenExpected,
-      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
-      JSON.stringify({ hidden, stopped, frozen, rows }),
-    )
-  }
-  await clearAll('', 960, 540, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
-  await clearAll('', 1024, 768, FOUR_HIDDEN)
-  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
 
   // Gamepad: the D-pad reaches the last row, the list follows it, and A starts the level.
   const padPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
@@ -3728,7 +3625,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -4245,9 +4142,33 @@ try {
   await page.waitForTimeout(200)
   const after43 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after43.screen === 'results' && !after43.items?.includes('CONTINUE') && after43.save?.bestTimes?.[timesKey('4-3')] > 20,
-    '4-3 ends on its results with a first best time, and offers no level that is not built',
+    after43.screen === 'results' && after43.items?.includes('CONTINUE') && after43.save?.bestTimes?.[timesKey('4-3')] > 20,
+    '4-3 ends on its results with a first best time, and leads on to 4-4',
     JSON.stringify({ screen: after43.screen, items: after43.items, bestTimes: after43.save?.bestTimes }),
+  )
+
+  // ---- level 4-4 on its own route ----------------------------------------------------------
+  // The exam: one Echo handed from force to force, a saw, a timed door, a fan and eels, then the flood: played by the careful route's keys.
+  await page.goto(`${URL}?level=4-4`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const storm = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(storm.won, 'level 4-4 is cleared in the browser on its own route', JSON.stringify(storm))
+  await page.waitForTimeout(200)
+  const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after44.screen === 'results' && !after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
+    '4-4 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
@@ -6116,6 +6037,114 @@ try {
     'a blocked-spot warp leaves Pip exactly where he was',
     `before=${JSON.stringify(warpBlocked.before)} after=${JSON.stringify(warpBlocked.after)}`,
   )
+
+  }
+
+  if (inPart(4)) {
+  // ---- the level selection over every preview --------------------------------------------------
+  // Four slow checks, five minutes in all: a part of their own, so that part 1 stays clear of CI's time limit.
+  // The list never covers Pip in the preview, with four rows and with six, at 960x540 and at
+  // 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and on every
+  // frame Pip's box stays clear of the panel and inside the view. At 5 s the wheel turns to hide the
+  // selected tile where it can; the frozen last frame must keep Pip in the same band without a jump.
+  const previewClear = async (query, width, height) => {
+    const clearPage = await browser.newPage({ viewport: { width, height } })
+    await clearPage.addInitScript(() => {
+      window.__now = 1000
+      window.__q = []
+      window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length }
+      window.cancelAnimationFrame = () => {}
+      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__now })
+      window.__drive = (n) => {
+        for (let i = 0; i < n; i++) {
+          window.__now += 1000 / 60
+          const q = window.__q
+          window.__q = []
+          for (const cb of q) cb(window.__now)
+        }
+      }
+    })
+    await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
+    await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
+    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+    const results = []
+    const checkedLevels = new Set()
+    for (let i = 0; i < count; i++) {
+      if (i > 0) await clearPage.keyboard.press('ArrowRight')
+      await clearPage.evaluate(() => window.__drive(2))
+      const level = await clearPage.evaluate(() => window.__echoSkyRun.previewRun().level)
+      if (level !== null && checkedLevels.has(level)) continue
+      if (level !== null) checkedLevels.add(level)
+      results.push(
+        await clearPage.evaluate((n) => {
+          const api = window.__echoSkyRun
+          const item = api.menu().items[api.menu().index]
+          let overlaps = 0
+          let missing = 0
+          let out = 0
+          let played = 0
+          let minGap = Infinity
+          let hidden = 0
+          let stopped = 0
+          let frozen = 0
+          let jump = 0
+          let before = null
+          for (let f = 0; f < n; f++) {
+            if (f === 300) {
+              before = api.previewPipBox()
+              const sc = api.tileScroll()
+              const visibleRows = Math.max(1, Math.floor(sc.viewport / sc.pitch))
+              const target = sc.selectedRow < sc.rows - visibleRows ? sc.max : 0
+              const deltaY = ((target - sc.offset) * innerHeight) / 224
+              window.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+            }
+            window.__drive(1)
+            const box = api.overlayBox()
+            const pip = api.previewPipBox()
+            const run = api.previewRun()
+            if (run.frames > 0) played++
+            if (!box || !pip) {
+              missing++
+              continue
+            }
+            if (pip.x < box.x + box.w && pip.x + pip.w > box.x && pip.y < box.y + box.h && pip.y + pip.h > box.y) overlaps++
+            if (pip.y < 0 || pip.y + pip.h > 224) out++
+            minGap = Math.min(minGap, pip.y - (box.y + box.h))
+            if (f === 300 && !api.tileScroll().selectedVisible) {
+              hidden++
+              if (run.activeRuns === 0) stopped++
+              if (before && pip) {
+                jump = Math.max(jump, Math.abs(pip.x - before.x) + Math.abs(pip.y - before.y))
+                if (pip.x === before.x && pip.y === before.y && pip.h === before.h) frozen++
+              }
+            }
+          }
+          return { item, level: api.previewRun().level, overlaps, missing, out, played, minGap, hidden, stopped, frozen, jump }
+        }, 305),
+      )
+    }
+    await clearPage.close()
+    return results
+  }
+  const clearAll = async (query, width, height, hiddenExpected) => {
+    const rows = await previewClear(query, width, height)
+    const hidden = rows.reduce((sum, r) => sum + r.hidden, 0)
+    const stopped = rows.reduce((sum, r) => sum + r.stopped, 0)
+    const frozen = rows.reduce((sum, r) => sum + r.frozen, 0)
+    check(
+      rows.length === SHIPPED_TILES.length &&
+        rows.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0 && r.jump === 0) &&
+        hidden === hiddenExpected &&
+        stopped === hiddenExpected &&
+        frozen === hiddenExpected,
+      `${query ? 'six' : 'four'} rows at ${width}x${height}: the list never overlaps Pip in any preview level, and a wheel notch hides the tile without moving or covering him`,
+      JSON.stringify({ hidden, stopped, frozen, rows }),
+    )
+  }
+  await clearAll('', 960, 540, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 960, 540, SIX_HIDDEN)
+  await clearAll('', 1024, 768, FOUR_HIDDEN)
+  await clearAll('?tileRows=6', 1024, 768, SIX_HIDDEN)
 
   }
 
