@@ -13,7 +13,7 @@ import {
 } from '../save/save.ts'
 import { BEST_GHOST_LABEL, bestRunTrace, onlyRequestedGhosts } from './best-run-ghost.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
-import { level11FastRouteInputs } from './level1-1.route.ts'
+import { level11FastRouteInputs, level11RouteInputs } from './level1-1.route.ts'
 import { profileRules } from './level-rules.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
 
@@ -23,6 +23,9 @@ const INPUTS = level11FastRouteInputs()
 const ENCODED = encodeInputs(INPUTS, RULES.warp === true)
 const FRAMES = INPUTS.length
 const SECONDS = FRAMES / 60
+const SLOW_INPUTS = level11RouteInputs()
+const SLOW_ENCODED = encodeInputs(SLOW_INPUTS, RULES.warp === true)
+const SLOW_SECONDS = SLOW_INPUTS.length / 60
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -49,9 +52,9 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(bestTimeFor(loaded, '1-1')).toBe(SECONDS)
 
     // The baseline is the simulation's own step, never the trace builder: the ghost must agree with
-    // the replayed run, not with itself.
+    // the replayed run, not with itself. Tick 0 is the spawn before any input is stepped.
     const sim = createSim(MAP, undefined, RULES)
-    const baseline: { x: number; y: number }[] = []
+    const baseline: { x: number; y: number }[] = [{ x: sim.player.x, y: sim.player.y }]
     for (const input of decodeInputs(stored!)) {
       stepSim(sim, input)
       baseline.push({ x: sim.player.x, y: sim.player.y })
@@ -59,17 +62,19 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(sim.goalReached).toBe(true)
     expect(sim.frames).toBe(FRAMES)
     expect(sim.frames / 60).toBe(bestTimeFor(loaded, '1-1'))
-    expect(baseline).toHaveLength(FRAMES)
+    expect(baseline).toHaveLength(FRAMES + 1)
 
     const trace = bestRunTrace(loaded, '1-1', MAP, RULES)
     expect(trace).not.toBeNull()
     expect(trace!.frames).toHaveLength(FRAMES)
-    for (let frame = 0; frame < FRAMES; frame++) {
-      expect(trace!.frames[frame].x, `frame ${frame + 1} x`).toBe(baseline[frame].x)
-      expect(trace!.frames[frame].y, `frame ${frame + 1} y`).toBe(baseline[frame].y)
-      expect(ghostFrameAt(trace!, frame)).toBe(trace!.frames[frame])
+    expect(trace!.spawn).toEqual({ x: baseline[0].x, y: baseline[0].y, facing: 1 })
+    for (let tick = 0; tick <= FRAMES; tick++) {
+      const at = ghostFrameAt(trace!, tick)
+      expect(at, `tick ${tick}`).not.toBeNull()
+      expect(at!.x, `tick ${tick} x`).toBe(baseline[tick].x)
+      expect(at!.y, `tick ${tick} y`).toBe(baseline[tick].y)
     }
-    expect(ghostFrameAt(trace!, FRAMES + 60)).toBe(trace!.frames[FRAMES - 1])
+    expect(ghostFrameAt(trace!, FRAMES + 60)).toEqual(trace!.frames[FRAMES - 1])
     expect(BEST_GHOST_LABEL).toBe('BEST')
   })
 
@@ -84,6 +89,15 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     expect(other.frames).toHaveLength(good.frames.length)
     expect(other.frames.some((frame, index) => frame.x !== good.frames[index].x || frame.y !== good.frames[index].y)).toBe(true)
   })
+
+  it('shows no ghost when the stored inputs do not finish at the stored best time', () => {
+    const cut = INPUTS.slice(0, 700)
+    const cutSave = storedBestSave(cut.length / 60, encodeInputs(cut))
+    expect(bestRunTrace(cutSave, '1-1', MAP, RULES)).toBeNull()
+
+    const shortSave = storedBestSave(1 / 60, '1x0')
+    expect(bestRunTrace(shortSave, '1-1', MAP, RULES)).toBeNull()
+  })
 })
 
 describe('which best-run ghost shows', () => {
@@ -95,23 +109,28 @@ describe('which best-run ghost shows', () => {
   it('keeps the old ghost on a slower clear and replaces it on a faster one', () => {
     const first = storedBestSave()
     const firstTrace = bestRunTrace(first, '1-1', MAP, RULES)!
-    expect(recordBestRun(first, '1-1', SECONDS + 5, '1x1')).toBe(first)
+    expect(recordBestRun(first, '1-1', SLOW_SECONDS, SLOW_ENCODED)).toBe(first)
     expect(bestRunTrace(first, '1-1', MAP, RULES)!.frames).toEqual(firstTrace.frames)
 
-    const fasterEncoded = encodeInputs(INPUTS.slice(0, 700))
-    const faster = recordBestRun(first, '1-1', SECONDS - 1, fasterEncoded)
-    expect(bestRunFor(faster, '1-1')).toBe(fasterEncoded)
+    const slow = storedBestSave(SLOW_SECONDS, SLOW_ENCODED)
+    const faster = recordLevelBest(recordBestRun(slow, '1-1', SECONDS, ENCODED), '1-1', SECONDS)
+    expect(bestRunFor(faster, '1-1')).toBe(ENCODED)
     const fasterTrace = bestRunTrace(faster, '1-1', MAP, RULES)
     expect(fasterTrace).not.toBeNull()
-    expect(fasterTrace!.frames).toHaveLength(700)
+    expect(fasterTrace!.frames).toHaveLength(FRAMES)
   })
 
-  it('starts the ghost at frame 0 on a restart, and holds the last frame past the end', () => {
+  it('starts the ghost at the spawn on a restart, and holds the last frame past the end', () => {
     const trace = bestRunTrace(storedBestSave(), '1-1', MAP, RULES)!
     const restart = createSim(MAP, undefined, RULES)
     expect(restart.frames).toBe(0)
-    expect(ghostFrameAt(trace, restart.frames)).toBe(trace.frames[0])
-    expect(ghostFrameAt(trace, FRAMES + 30)).toBe(trace.frames[FRAMES - 1])
+    expect(ghostFrameAt(trace, restart.frames)).toEqual(trace.spawn)
+    expect(ghostFrameAt(trace, restart.frames)).toEqual({
+      x: restart.player.x,
+      y: restart.player.y,
+      facing: 1,
+    })
+    expect(ghostFrameAt(trace, FRAMES + 30)).toEqual(trace.frames[FRAMES - 1])
   })
 
   it('turns the BEST ghost off on a page that asks for its own ghosts', () => {

@@ -463,9 +463,9 @@ function bestGhostViewNow(): GhostView | null {
     bestGhost = null
     return null
   }
-  const key = `${currentLevel}\u0000${encoded}`
+  const key = `${currentLevel}\u0000${JSON.stringify(settings.assists)}\u0000${encoded}`
   if (key === bestGhostKey && bestGhost !== null) return bestGhost
-  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel))
+  const trace = bestRunTrace(save, currentLevel, map, simRulesFor(currentLevel), settings.assists)
   bestGhostKey = key
   bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
   return bestGhost
@@ -1885,8 +1885,10 @@ function frame(now: number): void {
     if (!isTestRoomId(currentLevel)) {
       // 1-1 stores its best run's inputs beside the best time, so a retry can race it as a ghost.
       // `recordBestRun` applies the same faster-than-the-stored-best rule as `recordLevelBest`.
+      // A debug spawn is not a run of the level from its start: its inputs cannot replay on a
+      // normal page, so they are not stored as the level's best run.
       let base = save
-      if (currentLevel === '1-1' && finishedInputs !== null && finishedInputs.length > 0) {
+      if (currentLevel === '1-1' && spawnPoint === null && finishedInputs !== null && finishedInputs.length > 0) {
         base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
       }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,

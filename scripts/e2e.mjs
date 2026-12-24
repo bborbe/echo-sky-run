@@ -1952,6 +1952,8 @@ try {
     if (msg.type() === 'error') challengeErrors.push(msg.text())
   })
   challengePage.on('pageerror', (err) => challengeErrors.push(String(err)))
+  // Seed the stored best run too, so a regression that draws BEST beside RIVAL on a challenge page fails.
+  await challengePage.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(stored))
   await challengePage.goto(shareUrl, { waitUntil: 'load' })
   await challengePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const race = await challengePage.evaluate(() => ({
@@ -1992,11 +1994,11 @@ try {
     'RETRY starts a fresh run with the timer back at its start',
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
-  const ghostIndex = Math.min(Math.max(retried.frames, 0), (storedBestInputs?.length ?? 1) - 1)
+  const ghostTicks = Math.min(Math.max(retried.frames, 0), storedBestInputs?.length ?? 0)
   const ghostExpected = (() => {
     if (storedBestInputs === null) return null
     const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
-    for (let i = 0; i <= ghostIndex; i++) stepSim(sim, storedBestInputs[i])
+    for (let i = 0; i < ghostTicks; i++) stepSim(sim, storedBestInputs[i])
     return { x: sim.player.x, y: sim.player.y }
   })()
   const bestGhost = retried.ghosts.find((ghost) => ghost.label === 'BEST')
@@ -2024,7 +2026,6 @@ try {
   const startExpected = (() => {
     if (storedBestInputs === null) return null
     const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
-    stepSim(sim, storedBestInputs[0])
     return { x: sim.player.x, y: sim.player.y }
   })()
   const restartedGhost = restarted.ghosts.find((ghost) => ghost.label === 'BEST')
