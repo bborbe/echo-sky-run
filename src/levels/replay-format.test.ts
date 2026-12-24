@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SimInput } from '../game/sim.ts'
-import { MAX_REPLAY_FRAMES, decodeInputs, encodeInputs } from './replay-format.ts'
+import { MAX_REPLAY_FRAMES, decodeInputs, encodeInputs, encodedFrameCount } from './replay-format.ts'
 
 function input(overrides: Partial<SimInput> = {}): SimInput {
   return {
@@ -88,6 +88,16 @@ describe('replay format', () => {
     expect(encoded).toBe('2xx1')
     expect(decodeInputs(encoded)).toEqual([both, both])
     expect(decodeInputs('1xx')[0]).toEqual(input({ left: true, right: true }))
+  })
+
+  it('counts the frames of an encoded stream without expanding it', () => {
+    expect(encodedFrameCount('')).toBe(0)
+    expect(encodedFrameCount('3x1,1xe,1xM')).toBe(5)
+    expect(encodedFrameCount('2x11,1x02,1x03')).toBe(4)
+    expect(encodedFrameCount(`${MAX_REPLAY_FRAMES}x0`)).toBe(MAX_REPLAY_FRAMES)
+    expect(() => encodedFrameCount(`${MAX_REPLAY_FRAMES + 1}x0`)).toThrow(/longer than/)
+    expect(() => encodedFrameCount('nonsense')).toThrow(/bad replay segment/)
+    expect(() => encodedFrameCount('5x!')).toThrow(/bad replay segment/)
   })
 
   it('refuses a count no run can have, before expanding it', () => {

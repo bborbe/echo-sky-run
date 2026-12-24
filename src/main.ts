@@ -82,7 +82,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordBestRun, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, clearBestRun, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -1154,7 +1154,7 @@ const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
-/** Set if any fixed step of this run ran with an assist on, so an assisted clear is not a record. */
+/** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
 const held = new Set<string>()
@@ -1213,12 +1213,11 @@ function resetGame(): void {
 }
 
 /**
- * True when this run may set a record for 1-1: no assist was on during it and it started from the
- * level's own start, with no debug modifier that moves Pip or injects an Echo. A 1-1 record and its
- * run inputs are written together, so the stored ghost always replays the stored best time.
+ * True when the page started with a debug modifier that moves Pip, injects an Echo or freezes the
+ * sim. A clear from such a page is not a run of the level from its own start, so it is not a record.
  */
-function recordEligibleRun(): boolean {
-  return !runUsedAssists && spawnPoint === null && echoSpot === null && !fixtureMode && !frozenAtLoad
+function debugStartRun(): boolean {
+  return spawnPoint !== null || echoSpot !== null || fixtureMode || frozenAtLoad
 }
 
 /**
@@ -1896,10 +1895,9 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      const recordable = currentLevel !== '1-1' || recordEligibleRun()
-      if (!recordable) {
-        // An assisted or debug-start clear of 1-1 is not a record: keep the clear's unlocks and Relic
-        // Coins, but leave the best time, section bests and best run alone so they stay in sync.
+      if (currentLevel === '1-1' && debugStartRun()) {
+        // A debug-start clear is not a run of the level from its own start: keep its unlocks and
+        // Relic Coins, but leave the best time, section bests and best run alone.
         let next = recordRelics(save, currentLevel, sim.relicCoins.collected)
         for (const id of openedBy(currentLevel)) next = unlockLevel(next, id)
         if (next !== save) {
@@ -1907,11 +1905,16 @@ function frame(now: number): void {
           storeSave(storage(), save)
         }
       } else {
-        // 1-1 stores its best run's inputs beside the best time, so a retry can race it as a ghost.
-        // `recordBestRun` applies the same faster-than-the-stored-best rule as `recordLevelBest`.
+        // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
+        // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
+        // assist state the save does not carry, so a new assisted best drops the stored ghost.
         let base = save
-        if (currentLevel === '1-1' && finishedInputs !== null && finishedInputs.length > 0) {
-          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+        if (currentLevel === '1-1') {
+          if (!runUsedAssists && finishedInputs !== null && finishedInputs.length > 0) {
+            base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+          } else if (recordLevelBest(base, currentLevel, finish) !== base) {
+            base = clearBestRun(base, currentLevel)
+          }
         }
         // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
         // the best run's inputs (1-1 only), and the Baron's defeat.

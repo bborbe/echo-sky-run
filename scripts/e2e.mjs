@@ -1994,26 +1994,41 @@ try {
     'RETRY starts a fresh run with the timer back at its start',
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
-  const ghostTicks = Math.min(Math.max(retried.frames, 0), storedBestInputs?.length ?? 0)
+  const spawnExpected = (() => {
+    if (storedBestInputs === null) return null
+    const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
+    return { x: sim.player.x, y: sim.player.y }
+  })()
+
+  // Advance the retry through the test seam to a tick where the stored run has moved well past the
+  // spawn, so a ghost that never moves cannot pass. Empty inputs keep Pip at the spawn.
+  const retryGhost = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    for (let i = 0; i < 300; i++) api.step({})
+    return { frames: api.state().frames, ghosts: api.ghosts() }
+  })
+  const ghostTicks = Math.min(Math.max(retryGhost.frames, 0), storedBestInputs?.length ?? 0)
   const ghostExpected = (() => {
     if (storedBestInputs === null) return null
     const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
     for (let i = 0; i < ghostTicks; i++) stepSim(sim, storedBestInputs[i])
     return { x: sim.player.x, y: sim.player.y }
   })()
-  const bestGhost = retried.ghosts.find((ghost) => ghost.label === 'BEST')
+  const bestGhost = retryGhost.ghosts.find((ghost) => ghost.label === 'BEST')
   check(
     bestGhost !== undefined && bestGhost.frames === run.frames && bestGhost.x !== null && bestGhost.y !== null,
     'RETRY draws the stored best run as a BEST ghost',
-    JSON.stringify({ ghosts: retried.ghosts, frames: run.frames }),
+    JSON.stringify({ ghosts: retryGhost.ghosts, frames: run.frames }),
   )
   check(
     ghostExpected !== null &&
+      spawnExpected !== null &&
+      (ghostExpected.x !== spawnExpected.x || ghostExpected.y !== spawnExpected.y) &&
       bestGhost !== undefined &&
       bestGhost.x === ghostExpected.x &&
       bestGhost.y === ghostExpected.y,
-    "the BEST ghost stands at the replayed run's position on the retry frame",
-    JSON.stringify({ ghost: bestGhost, expected: ghostExpected, frames: retried.frames }),
+    "the BEST ghost moves to the replayed run's position at frame 300 on the retry",
+    JSON.stringify({ ghost: bestGhost, expected: ghostExpected, spawn: spawnExpected, frames: retryGhost.frames }),
   )
 
   // A restart puts the ghost back at frame 0 with Pip: the stored run's first frame.
@@ -2023,20 +2038,15 @@ try {
     api.pause()
     return { frames: api.state().frames, ghosts: api.ghosts() }
   })
-  const startExpected = (() => {
-    if (storedBestInputs === null) return null
-    const sim = createSim(parseLevel(LEVEL_1_1_ROWS), undefined, profileRules(LEVEL_META))
-    return { x: sim.player.x, y: sim.player.y }
-  })()
   const restartedGhost = restarted.ghosts.find((ghost) => ghost.label === 'BEST')
   check(
     restarted.frames === 0 &&
       restartedGhost !== undefined &&
-      startExpected !== null &&
-      restartedGhost.x === startExpected.x &&
-      restartedGhost.y === startExpected.y,
+      spawnExpected !== null &&
+      restartedGhost.x === spawnExpected.x &&
+      restartedGhost.y === spawnExpected.y,
     'a restart puts the BEST ghost back at the start with Pip',
-    JSON.stringify({ restarted, expected: startExpected }),
+    JSON.stringify({ restarted, expected: spawnExpected }),
   )
 
   // A reload keeps the stored best run as the BEST ghost on a plain page.

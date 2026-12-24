@@ -12,7 +12,7 @@
  */
 
 import { sectionKey } from '../game/splits.ts'
-import { decodeInputs } from '../levels/replay-format.ts'
+import { encodedFrameCount } from '../levels/replay-format.ts'
 import { isTimeOfLevel, relicsKey, timesKey } from '../levels/revisions.ts'
 
 export const SAVE_KEY = 'echo-sky-run.v1'
@@ -199,7 +199,7 @@ function storedBestRuns(value: unknown): Readonly<Record<string, string>> | unde
   for (const [key, raw] of Object.entries(value)) {
     if (key === '' || typeof raw !== 'string' || raw === '') return undefined
     try {
-      if (decodeInputs(raw).length === 0) return undefined
+      if (encodedFrameCount(raw) === 0) return undefined
     } catch {
       return undefined
     }
@@ -366,6 +366,23 @@ export function recordBestRun(save: Save, id: string, seconds: number, inputs: s
   if (recordLevelBest(save, id, seconds) === save) return save
   const key = timesKey(id)
   return { ...save, bestRuns: { ...(save.bestRuns ?? {}), [key]: inputs } }
+}
+
+/**
+ * The save with `id`'s stored best-run inputs removed. An assisted clear that sets a new best time
+ * cannot be replayed under the default rules, so its ghost is not kept; returns the same object when
+ * there is nothing to remove, so a caller can skip the write.
+ */
+export function clearBestRun(save: Save, id: string): Save {
+  if (id === '' || save.bestRuns?.[timesKey(id)] === undefined) return save
+  const remaining: Record<string, string> = {}
+  for (const [key, inputs] of Object.entries(save.bestRuns ?? {})) {
+    if (key !== timesKey(id)) remaining[key] = inputs
+  }
+  if (Object.keys(remaining).length > 0) return { ...save, bestRuns: remaining }
+  const rest: { -readonly [K in keyof Save]: Save[K] } = { ...save }
+  delete rest.bestRuns
+  return rest
 }
 
 /**

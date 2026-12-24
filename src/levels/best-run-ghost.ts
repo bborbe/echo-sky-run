@@ -2,7 +2,7 @@ import { buildGhostTrace, type GhostTrace } from '../game/ghost.ts'
 import type { SimRules } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { bestRunFor, bestTimeFor, type Save } from '../save/save.ts'
-import { decodeInputs } from './replay-format.ts'
+import { decodeInputs, encodedFrameCount } from './replay-format.ts'
 
 /** The name tag the player's own best run carries. Uppercase: the font has no lowercase. */
 export const BEST_GHOST_LABEL = 'BEST'
@@ -28,9 +28,10 @@ export function bestRunTrace(save: Save, levelId: string, map: TileMap, rules: S
   const bestTime = bestTimeFor(save, levelId)
   if (encoded === null || bestTime === null) return null
   try {
-    const inputs = decodeInputs(encoded)
     const expectedFrames = Math.round(bestTime * 60)
-    if (inputs.length === 0 || inputs.length !== expectedFrames) return null
+    if (encodedFrameCount(encoded) !== expectedFrames) return null
+    const inputs = decodeInputs(encoded)
+    if (inputs.length !== expectedFrames) return null
     const trace = buildGhostTrace(map, inputs, rules, { spawn: true, goalFrames: true })
     if (trace.goalFrames !== expectedFrames) return null
     return trace

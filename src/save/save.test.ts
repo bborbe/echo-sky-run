@@ -3,6 +3,7 @@ import {
   bestRunFor,
   bestTimeFor,
   bestTimesFor,
+  clearBestRun,
   EMPTY_SAVE,
   freshSave,
   hasClearTime,
@@ -780,6 +781,30 @@ describe("the best run's stored inputs", () => {
     const save = freshSave()
     expect(recordBestRun(save, '', 10, ENCODED)).toBe(save)
     expect(recordBestRun(save, '1-1', 10, '')).toBe(save)
+  })
+
+  it('drops the stored run when an assisted clear sets a new best time', () => {
+    const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 13.4, ENCODED), '1-1', 13.4)
+    const cleared = clearBestRun(first, '1-1')
+    expect(bestRunFor(cleared, '1-1')).toBeNull()
+    expect(cleared.bestRuns).toBeUndefined()
+    expect(bestTimeFor(cleared, '1-1')).toBe(13.4)
+    expect(clearBestRun(cleared, '1-1')).toBe(cleared)
+    expect(clearBestRun(first, '')).toBe(first)
+
+    const other = { ...first, bestRuns: { '1-1@2': ENCODED, '9-1': '1x1' } }
+    expect(clearBestRun(other, '1-1').bestRuns).toEqual({ '9-1': '1x1' })
+  })
+
+  it('rejects an oversized stored replay without expanding it', () => {
+    const loaded = loadSave(
+      memoryStorage({
+        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '216001x0' } }),
+      }),
+    )
+    expect(loaded.bestRuns).toBeUndefined()
+    expect(bestRunFor(loaded, '1-1')).toBeNull()
+    expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
   })
 })
 
