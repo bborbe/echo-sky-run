@@ -2385,9 +2385,11 @@ export class WorldPainter {
 
   /**
    * One Echo ghost. `full` is filled in the Echo's light blue with dark eyes; `spent` is only the
-   * closed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
+   * closed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent;
+   * `recall` is the same outline in the Echo's light blue, the ghost waiting in a dark lamp to be
+   * called back.
    */
-  private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash'): void {
+  private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash' | 'recall'): void {
     const mask = WorldPainter.ECHO_GHOST
     const solid = (col: number, row: number): boolean =>
       row >= 0 && row < mask.length && col >= 0 && col < mask[row]!.length && mask[row]![col] !== '.'
@@ -2401,10 +2403,10 @@ export class WorldPainter {
           ctx.fillRect(x + col, y + row, 1, 1)
           continue
         }
-        if (look === 'spent') {
+        if (look === 'spent' || look === 'recall') {
           const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
           if (!edge) continue
-          ctx.fillStyle = this.palette.echoDeep
+          ctx.fillStyle = look === 'recall' ? this.palette.echo : this.palette.echoDeep
           ctx.fillRect(x + col, y + row, 1, 1)
           continue
         }
@@ -2572,6 +2574,13 @@ export class WorldPainter {
         ctx.fill()
         ctx.globalAlpha = 1
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'full')
+      } else if (i === current && state.lampGhost === 'out') {
+        // The ghost is out at work: the dark lamp shows he can be called back by touching it — a
+        // quiet pulsing outline of the ghost inside the glass, still under reduced motion.
+        const still = state.juice.reducedMotion
+        ctx.globalAlpha = still ? 0.55 : 0.55 + 0.2 * Math.sin((state.frames / 90) * Math.PI * 2)
+        this.drawEchoGhost(ctx, cx - 5, headY - 5, 'recall')
+        ctx.globalAlpha = 1
       } else {
         ctx.globalAlpha = 0.35
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'spent')
