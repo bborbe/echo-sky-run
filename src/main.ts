@@ -42,7 +42,6 @@ import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import {
   BEST_GHOST_LABEL,
   onlyRequestedGhosts,
-  validateStoredRun,
   type BestRunGhostRequest,
   type BestRunGhostResponse,
 } from './levels/best-run-ghost.ts'
@@ -479,18 +478,12 @@ if (bestGhostWorker !== null) {
     bestGhostReady = true
     refreshGhostViews()
   }
-  // A worker that cannot start must not strand a stored run with no ghost: mark it unavailable and
-  // validate this request on the main thread, bounded by the five-minute frame limit.
+  // A worker that cannot start must not stall gameplay on a full replay: fail closed (no BEST
+  // ghost) and keep the frame loop free. The worker is the only place a stored run is validated.
   bestGhostWorker.onerror = () => {
     bestGhostWorker = null
-    if (bestGhostPending === null) return
     bestGhostPending = null
-    const encoded = bestRunFor(save, currentLevel)
-    const bestTime = bestTimeFor(save, currentLevel)
-    const trace = encoded !== null && bestTime !== null
-      ? validateStoredRun(encoded, bestTime, map, simRulesFor(currentLevel))
-      : null
-    bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+    bestGhost = null
     bestGhostReady = true
     refreshGhostViews()
   }
@@ -548,14 +541,14 @@ function bestGhostViewNow(): GhostView | null {
           bestGhostPending = { id, key }
           bestGhostWorker.postMessage(request)
         } catch {
+          bestGhostWorker = null
           bestGhostPending = null
-          const trace = validateStoredRun(encoded, bestTime, map, rules)
-          bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+          bestGhost = null
           bestGhostReady = true
         }
       } else {
-        const trace = validateStoredRun(encoded, bestTime, map, rules)
-        bestGhost = trace === null ? null : { trace, label: BEST_GHOST_LABEL }
+        // No worker: fail closed instead of replaying a stored run on the main thread.
+        bestGhost = null
         bestGhostReady = true
       }
     } else {
@@ -2017,10 +2010,15 @@ function frame(now: number): void {
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
       let base = save
-      if (currentLevel === '1-1') {
-        if (!runUsedAssists && finishedInputs !== null && finishedInputs.length > 0) {
+      if (currentLevel === '1-1' && recordLevelBest(save, currentLevel, finish) !== save) {
+        if (
+          !runUsedAssists &&
+          finishedInputs !== null &&
+          finishedInputs.length > 0 &&
+          finishedInputs.length <= MAX_BEST_RUN_FRAMES
+        ) {
           base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
-        } else if (recordLevelBest(base, currentLevel, finish) !== base) {
+        } else {
           base = clearBestRun(base, currentLevel)
         }
       }
