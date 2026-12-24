@@ -32,8 +32,15 @@
 //                                      cols 166..178 (floor row 21), lamp at col 171, sign at col 164,
 //                                      deadly 16-tile pit cols 179..194, the Hook-Gull at (193,11), the
 //                                      far wall cols 195..203 with its top row 15 (6 tiles up), open
-//                                      above. Goal F at col 200 on the wall top (while this is the last
-//                                      room). Won: cols 195..199.
+//                                      above. Flag C at col 200 on the wall top. Won: cols 195..199.
+//   4 MINUTE HAND         cols 198..267 step 4's sketch: its columns shift +91 and its rows +3. The
+//                                      shoulder cols 198..217 (top row 15) with its sign at 198 and lamp
+//                                      at 203, deadly 14-tile pit cols 218..231, the post col 232 (top
+//                                      row 16), the Chaser's lane cols 233..247 (floor row 21) with the
+//                                      Relic Coin at 238 and the Chaser at 242, the island cols 243..247
+//                                      (rows 15..17) with the second lamp at 244, the wall col 248..267
+//                                      up to row 0, the exit step col 248 (floor row 20). Goal F at col
+//                                      261. Won: cols 248..267.
 //
 // Map: 130 x 31. Highest standing place: row 18 (the bank and the grating top), so 18 free rows above.
 // Lamps: the page's foot cells (5,17), 1b's (5,17) of its sketch (= map 35,17) and step 2's (34,17) of
@@ -42,7 +49,7 @@
 
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 205
+const COLS = 268
 const ROWS = 31
 
 /** Where the steps sit in the joined map. */
@@ -120,7 +127,26 @@ export const ROOM_5_2_COLS = {
   wall3First: 195,
   wall3Last: 203,
   wall3Top: 15,
-  goal3: { col: 200, row: 14 },
+  checkpoint3: { col: 200, row: 14 },
+  /** Step 4: old columns shift +91 and old rows +3. */
+  sign4: { col: 198, row: 14 },
+  lamp4a: { col: 203, row: 15 },
+  lamp4b: { col: 244, row: 15 },
+  shoulderFirst: 198,
+  shoulderLast: 217,
+  pit4First: 218,
+  pit4Last: 231,
+  post4: 232,
+  lane4First: 233,
+  lane4Last: 247,
+  chaser4: { col: 242, row: 20 },
+  coin4: { col: 238, row: 20 },
+  islandFirst: 243,
+  islandLast: 247,
+  islandTopRow: 15,
+  wall4: 248,
+  exitFloorRow: 20,
+  goal4: { col: 261, row: 19 },
   rightWall: COLS - 1,
 } as const
 
@@ -204,6 +230,21 @@ const SKETCH_2B: Readonly<Record<number, string>> = {
   25: '################...#######################',
   26: '##########################################',
 }
+const SKETCH_4: Readonly<Record<number, string>> = {
+  8: '..................................................####################',
+  9: '..................................................####################',
+  10: '..................................................####################',
+  11: '..C...............................................####################',
+  12: '####################.........................#########################',
+  13: '####################..............#..........#########################',
+  14: '####################..............#..........#########################',
+  15: '####################..............#..................................#',
+  16: '####################..............#............................F.....#',
+  17: '####################..............#.....c...u.....####################',
+  18: '####################..............####################################',
+  19: '####################..............####################################',
+  20: '####################..............####################################',
+}
 const SKETCH_3: Readonly<Record<number, string>> = {
   6: '.....................................',
   7: '.....................................',
@@ -277,10 +318,15 @@ function buildRows(): readonly string[] {
     const line = SKETCH_3[sr]!
     for (let k = 2; k <= 36; k++) put(167 + k, r, line[k]!, 'step 3')
   }
+  // Step 4: old col = k + 107, shifted +91 = k + 198; k = 2..69 (old cols 109..176). Old rows +3:
+  // rows 0..10 are old row 8, rows 11..23 old rows 8..20, rows 24..30 old row 20.
+  for (let r = 0; r < ROWS; r++) {
+    const sr = r <= 10 ? 8 : r <= 23 ? r - 3 : 20
+    const line = SKETCH_4[sr]!
+    for (let k = 2; k <= 69; k++) put(198 + k, r, line[k]!, 'step 4')
+  }
   // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
-  // Step 3's end flag is the goal while it is the last room.
-  g[ROOM_5_2_COLS.goal3.row]![ROOM_5_2_COLS.goal3.col] = 'F'
   // The closing wall for this test room (the full level goes on to step 2b).
   for (let r = 0; r < ROWS; r++) g[r]![COLS - 1] = '#'
   return g.map((row) => row.join(''))
@@ -342,6 +388,18 @@ export const LEVEL_META = {
       // Won on the far wall's top: old 104,0,5,28 = map cols 195..199.
       won: [{ col: ROOM_5_2_COLS.wall3First, row: 0, cols: 5, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp3.col, row: ROOM_5_2_COLS.lamp3.row },
+    },
+    {
+      echoes: 2,
+      picture: 'moves',
+      sign: { col: ROOM_5_2_COLS.sign4.col, row: ROOM_5_2_COLS.sign4.row },
+      // Won past the wall on the exit side: old 157,0,20,28 = map cols 248..267.
+      won: [{ col: ROOM_5_2_COLS.wall4, row: 0, cols: 20, rows: ROWS }],
+      // Two lamps, one ghost each (5-2 page § 9): (112,11) on the shoulder and (153,11) on the island.
+      lamps: [
+        { col: ROOM_5_2_COLS.lamp4a.col, row: ROOM_5_2_COLS.lamp4a.row },
+        { col: ROOM_5_2_COLS.lamp4b.col, row: ROOM_5_2_COLS.lamp4b.row },
+      ],
     },
   ],
 } as const

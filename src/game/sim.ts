@@ -116,7 +116,7 @@ import {
   inWonPlace,
   lampBox,
   roomEchoLimit,
-  roomLamp,
+  roomLamps,
   roomStartSupply,
   type EchoRoomRule,
 } from './echo-rooms.ts'
@@ -594,10 +594,17 @@ export interface SimState {
   /** The current room's index (0 = level start to the first checkpoint). Used with `rules.echoRooms`. */
   echoRoom: number
   /**
-   * The ghost lamp's state in a room that has one: home in the lamp, carried by Pip, or out as the
-   * Echo he left. A room without a lamp keeps `home` and never reads it.
+   * The first ghost lamp's state in a room that has one (kept in step with `lampGhosts[0]`): home in
+   * the lamp, carried by Pip, or out as the Echo he left. A room without a lamp keeps `home` and never
+   * reads it.
    */
   lampGhost: 'home' | 'carried' | 'out'
+  /**
+   * One state per lamp of the current room, in its lamp order (5-2 step 4 has two lamps, one ghost
+   * each): the smallest extension of the one-ghost state — a one-lamp room is a list of one, and
+   * `lampGhost` is its first entry.
+   */
+  lampGhosts: ('home' | 'carried' | 'out')[]
   /** Frames left on the just-spent lamp's flash, for the renderer's lamp animation. */
   echoLampFlashF: number
   /** Frames since the last room restart's relight animation began, -1 when not animating. */
@@ -841,21 +848,30 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       if (room.echoes !== null && (!Number.isInteger(room.echoes) || room.echoes < 1)) {
         throw new Error(`echoRooms[${i}]: echoes must be null or a whole number of at least 1, got ${String(room.echoes)}`)
       }
-      if (room.lamp !== undefined) {
-        if (room.echoes !== 1) {
-          throw new Error(`echoRooms[${i}]: a room with a lamp must declare echoes 1, got ${String(room.echoes)}`)
+      if (room.lamp !== undefined && room.lamps !== undefined) {
+        throw new Error(`echoRooms[${i}]: a room declares either lamp or lamps, not both`)
+      }
+      const lamps = room.lamps !== undefined ? room.lamps : room.lamp !== undefined ? [room.lamp] : []
+      if (room.lamps !== undefined && room.lamps.length === 0) {
+        throw new Error(`echoRooms[${i}].lamps: a room with lamps must declare at least one`)
+      }
+      if (lamps.length > 0) {
+        if (room.echoes !== lamps.length) {
+          throw new Error(`echoRooms[${i}]: a room with ${lamps.length} lamp(s) must declare echoes ${lamps.length}, got ${String(room.echoes)}`)
         }
-        if (
-          !Number.isInteger(room.lamp.col) ||
-          !Number.isInteger(room.lamp.row) ||
-          room.lamp.col < 0 ||
-          room.lamp.col >= map.cols ||
-          room.lamp.row < 2 ||
-          room.lamp.row >= map.rows
-        ) {
-          throw new Error(
-            `echoRooms[${i}].lamp: a lamp foot must be a whole tile on the map (${map.cols}x${map.rows}) with two tiles above it, got col ${room.lamp.col}, row ${room.lamp.row}`,
-          )
+        for (const lamp of lamps) {
+          if (
+            !Number.isInteger(lamp.col) ||
+            !Number.isInteger(lamp.row) ||
+            lamp.col < 0 ||
+            lamp.col >= map.cols ||
+            lamp.row < 2 ||
+            lamp.row >= map.rows
+          ) {
+            throw new Error(
+              `echoRooms[${i}].lamp: a lamp foot must be a whole tile on the map (${map.cols}x${map.rows}) with two tiles above it, got col ${lamp.col}, row ${lamp.row}`,
+            )
+          }
         }
       }
       for (let b = 0; b < room.won.length; b++) {
@@ -954,6 +970,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     echoesLeft: rules.echoLimit ?? roomStartSupply(rules.echoRooms, 0),
     echoRoom: 0,
     lampGhost: 'home',
+    lampGhosts: roomLamps(rules.echoRooms, 0).map(() => 'home' as const),
     echoLampFlashF: 0,
     echoRelightF: -1,
     roomRestarts: 0,
@@ -991,7 +1008,7 @@ export function respawnPlayer(sim: SimState): void {
   // moving wall returns to its start of the sweep.
   if (sim.rules.echoRooms !== undefined) {
     sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
-    sim.lampGhost = 'home'
+    resetLampGhosts(sim)
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
   } else {
@@ -1898,34 +1915,82 @@ export function warpReady(sim: SimState): boolean {
   return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
 }
 
-/** The current room's lamp, or undefined when the room has none. */
-function currentRoomLamp(sim: SimState) {
-  return roomLamp(sim.rules.echoRooms, sim.echoRoom)
+/** Every lamp of the current room, in its lamp order. */
+function currentRoomLamps(sim: SimState) {
+  return roomLamps(sim.rules.echoRooms, sim.echoRoom)
+}
+
+/** Keep `lampGhost` (the first lamp's state) in step with the per-lamp list. */
+function syncLampGhost(sim: SimState): void {
+  sim.lampGhost = sim.lampGhosts[0] ?? 'home'
+}
+
+/** Every lamp of the current room lit again with its ghost home (restart, death, next flag). */
+function resetLampGhosts(sim: SimState): void {
+  const lamps = currentRoomLamps(sim)
+  sim.lampGhosts.length = lamps.length
+  for (let i = 0; i < lamps.length; i++) sim.lampGhosts[i] = 'home'
+  syncLampGhost(sim)
 }
 
 /** True when Pip's box touches the lamp's glass and post (one tile wide, two tiles high above its foot). */
-function touchesLamp(sim: SimState): boolean {
-  const lamp = currentRoomLamp(sim)
-  if (lamp === undefined) return false
+function touchesLampBox(lamp: { readonly col: number; readonly row: number }, p: { readonly x: number; readonly y: number; readonly h: number }): boolean {
   const box = lampBox(lamp)
-  const p = sim.player
   return p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h
 }
 
-/** Home -> carried: touching the lamp gives Pip the one ghost. Carried -> out is the Echo placement. */
-function touchLamp(sim: SimState): void {
-  if (sim.lampGhost !== 'home' || !touchesLamp(sim)) return
-  sim.lampGhost = 'carried'
-  sim.echoesLeft = 1
+/** True when Pip touches any of the current room's lamps. */
+function touchesLamp(sim: SimState): boolean {
+  const lamps = currentRoomLamps(sim)
+  for (let i = 0; i < lamps.length; i++) if (touchesLampBox(lamps[i]!, sim.player)) return true
+  return false
 }
 
-/** Out -> home on the first frame without a living Echo; a lamp room never restarts. */
-function settleLampGhost(sim: SimState): void {
-  if (currentRoomLamp(sim) === undefined) return
-  if (sim.lampGhost === 'out' && sim.field.echoes.length === 0) {
-    sim.lampGhost = 'home'
-    sim.echoesLeft = 0
+/**
+ * Home -> carried: touching a lamp gives Pip its ghost (one per lamp, so a two-lamp room can give two;
+ * a lamp already carried or out gives nothing). Carried -> out is the Echo placement.
+ */
+function touchLamp(sim: SimState): void {
+  if (!touchesLamp(sim)) return
+  const lamps = currentRoomLamps(sim)
+  for (let i = 0; i < lamps.length; i++) {
+    if (sim.lampGhosts[i] !== 'home' || !touchesLampBox(lamps[i]!, sim.player)) continue
+    sim.lampGhosts[i] = 'carried'
+    sim.echoesLeft += 1
   }
+  syncLampGhost(sim)
+}
+
+/**
+ * Out -> home on the first frame without a living Echo; a lamp room never restarts. Every lamp that
+ * was out comes home together, so the last ghost means no lamp of the room still lit.
+ */
+function settleLampGhost(sim: SimState): void {
+  const lamps = currentRoomLamps(sim)
+  if (lamps.length === 0) return
+  if (sim.field.echoes.length !== 0) return
+  let out = false
+  for (let i = 0; i < lamps.length; i++) {
+    if (sim.lampGhosts[i] === 'out') {
+      sim.lampGhosts[i] = 'home'
+      out = true
+    }
+  }
+  if (out) {
+    sim.echoesLeft = 0
+    for (let i = 0; i < lamps.length; i++) if (sim.lampGhosts[i] === 'carried') sim.echoesLeft += 1
+    syncLampGhost(sim)
+  }
+}
+
+/**
+ * True when the room's supply is spent and no lamp of it still burns: every lamp is out (none home,
+ * none carried) and no Echo is left to place. A one-lamp room is `lampGhost === 'out'`.
+ */
+export function roomLampsOut(sim: SimState): boolean {
+  if (sim.echoesLeft > 0 || sim.lampGhosts.length === 0) return false
+  for (let i = 0; i < sim.lampGhosts.length; i++) if (sim.lampGhosts[i] === 'home') return false
+  return true
 }
 
 /**
@@ -1949,7 +2014,7 @@ function claimNextCheckpoint(sim: SimState): void {
       sim.field.echoes.length = 0
       sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
       sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
-      sim.lampGhost = 'home'
+      resetLampGhosts(sim)
       sim.restartHold = 0
       sim.echoLampFlashF = 0
       sim.echoRelightF = -1
@@ -2048,7 +2113,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
-        if (currentRoomLamp(sim) !== undefined) sim.lampGhost = 'out'
+        const lamps = currentRoomLamps(sim)
+        if (lamps.length > 0) {
+          // The ghost placed is the newest one in hand: its lamp goes out.
+          for (let i = sim.lampGhosts.length - 1; i >= 0; i--) {
+            if (sim.lampGhosts[i] === 'carried') {
+              sim.lampGhosts[i] = 'out'
+              break
+            }
+          }
+          syncLampGhost(sim)
+        }
         if (sim.rules.echoRooms !== undefined) sim.echoLampFlashF = ECHO_LAMP_FLASH_F
       }
       if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
@@ -2205,8 +2280,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A Royal Beetle's spikes come up when the room's last lamp goes out — the moment the Echo is left,
   // not when it fades — and stay up while the supply is empty. A room without a limit never raises them.
   const roomLimit = currentRoomEchoLimit(sim)
-  const lampRoom = currentRoomLamp(sim) !== undefined
-  const lampsOut = roomLimit !== undefined && (lampRoom ? sim.lampGhost === 'out' : sim.echoesLeft <= 0)
+  const lampRoom = currentRoomLamps(sim).length > 0
+  const lampsOut = roomLimit !== undefined && (lampRoom ? roomLampsOut(sim) : sim.echoesLeft <= 0)
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),

@@ -752,6 +752,7 @@ export function cloneSim(sim: SimState): SimState {
     boss: sim.boss?.copy?.() ?? sim.boss,
     player: { ...sim.player },
     respawn: { ...sim.respawn },
+    lampGhosts: sim.lampGhosts.slice(),
     field: { echoes, airCharges: sim.field.airCharges },
     // The moving walls and the timed doors (a switch-started door's `openUntil` and `armed`) are
     // mutated in place by the step, so each branch needs its own.

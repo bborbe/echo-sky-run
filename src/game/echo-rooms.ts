@@ -45,6 +45,11 @@ export interface EchoRoomRule {
    * is home in the lamp again. Such a room never restarts automatically.
    */
   readonly lamp?: EchoLamp
+  /**
+   * The room's ghost lamps when it has more than one (5-2 step 4: two lamps, one ghost each). A room
+   * declares either `lamp` or `lamps`, never both; its `echoes` equals the number of lamps.
+   */
+  readonly lamps?: readonly EchoLamp[]
 }
 
 /** The lamp's box in pixels: one tile wide, two tiles high above its foot. */
@@ -52,14 +57,24 @@ export function lampBox(lamp: EchoLamp): { readonly x: number; readonly y: numbe
   return { x: lamp.col * TILE, y: (lamp.row - 2) * TILE, w: TILE, h: 2 * TILE }
 }
 
-/** The room's lamp, or undefined when the room has none. */
+/** The room's lamp, or undefined when the room has none or more than one (`roomLamps` for those). */
 export function roomLamp(rooms: readonly EchoRoomRule[] | undefined, index: number): EchoLamp | undefined {
   return rooms?.[index]?.lamp
 }
 
+/** Every lamp of the room, in order: its `lamps`, or its single `lamp`, or none. */
+export function roomLamps(rooms: readonly EchoRoomRule[] | undefined, index: number): readonly EchoLamp[] {
+  const room = rooms?.[index]
+  if (room === undefined) return NO_LAMPS
+  if (room.lamps !== undefined) return room.lamps
+  return room.lamp !== undefined ? [room.lamp] : NO_LAMPS
+}
+
+const NO_LAMPS: readonly EchoLamp[] = []
+
 /** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
 export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
-  return rooms?.[index]?.lamp !== undefined ? 0 : roomEchoSupply(rooms, index)
+  return roomLamps(rooms, index).length > 0 ? 0 : roomEchoSupply(rooms, index)
 }
 
 /** True when a player's box occupies any tile of `box` (the tile under his feet counts). */

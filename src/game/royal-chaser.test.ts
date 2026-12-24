@@ -26,6 +26,11 @@ import { switchPressed } from './switches.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 
+function setLamp(sim: SimState, state: 'home' | 'carried' | 'out'): void {
+  sim.lampGhost = state
+  if (sim.lampGhosts.length > 0) sim.lampGhosts[0] = state
+}
+
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 const RIGHT: SimInput = { ...STILL, right: true }
 const LEFT: SimInput = { ...STILL, left: true }
@@ -184,13 +189,13 @@ describe('his two prey (rule 4)', () => {
     expect(c!.chaserPrey).toBe('pip')
     expect(c!.x + c!.w / 2).toBeLessThan(20 * TILE + 8)
     // Ghost carried (lamp still burning, no ghost out): he still hunts Pip.
-    sim.lampGhost = 'carried'
+    setLamp(sim, 'carried')
     sim.echoesLeft = 1
     for (let i = 0; i < 30; i++) stepSim(sim, STILL)
     expect(c!.chaserPrey).toBe('pip')
     // The ghost is out over col 14: the lamp is dark — he turns to the ghost.
     sim.field.echoes.push({ x: 14 * TILE - 10, y: SHELF_ROW * TILE, w: 32, h: 4, life: 240, maxLife: 240 })
-    sim.lampGhost = 'out'
+    setLamp(sim, 'out')
     sim.echoesLeft = 0
     for (let i = 0; i < 4; i++) stepSim(sim, STILL)
     expect(c!.chaserPrey).toBe('ghost')
@@ -201,7 +206,7 @@ describe('his two prey (rule 4)', () => {
     expect(Math.abs(c!.x + c!.w / 2 - (14 * TILE - 10 + 16))).toBeLessThan(1)
     // The ghost fades: back to Pip, after the turn.
     sim.field.echoes.length = 0
-    sim.lampGhost = 'home'
+    setLamp(sim, 'home')
     for (let i = 0; i < ROYAL_CHASER_TURN_F + 2; i++) stepSim(sim, STILL)
     expect(c!.chaserPrey).toBe('pip')
   })
@@ -237,7 +242,7 @@ describe('the turn and the chase (rule 5)', () => {
     const at = c!.x
     // Target changes to a ghost left of him: 18 frames standing and turning, no move.
     sim.field.echoes.push({ x: 6 * TILE - 10, y: SHELF_ROW * TILE, w: 32, h: 4, life: 240, maxLife: 240 })
-    sim.lampGhost = 'out'
+    setLamp(sim, 'out')
     sim.echoesLeft = 0
     for (let i = 0; i < ROYAL_CHASER_TURN_F; i++) {
       stepSim(sim, STILL)
@@ -258,7 +263,7 @@ describe('the turn and the chase (rule 5)', () => {
     const [c] = chasers(sim)
     placePip(sim, 10 * TILE, { shelf: true })
     sim.field.echoes.push({ x: 25 * TILE - 10, y: FLOOR * TILE - 10, w: 32, h: 4, life: 240, maxLife: 240 })
-    sim.lampGhost = 'out'
+    setLamp(sim, 'out')
     sim.echoesLeft = 0
     let last = c!.x
     let moved = 0

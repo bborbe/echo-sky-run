@@ -27,7 +27,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
+import { echoRoomAtColumn, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -688,6 +688,7 @@ function newSim(): SimState {
     if (next.rules.echoRooms !== undefined) {
       next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
       next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
+      next.lampGhosts = roomLamps(next.rules.echoRooms, next.echoRoom).map(() => 'home')
       next.lampGhost = 'home'
       next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
       next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
@@ -808,8 +809,13 @@ function advance(input: SimInput): void {
   // the flag does nothing, so it is not recorded.
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
-  const lampBefore = sim.lampGhost
   const roomBefore = sim.echoRoom
+  let carriedBefore = 0
+  let outBefore = 0
+  for (let i = 0; i < sim.lampGhosts.length; i++) {
+    if (sim.lampGhosts[i] === 'carried') carriedBefore += 1
+    else if (sim.lampGhosts[i] === 'out') outBefore += 1
+  }
   const echoBefore = sim.field.echoes[0]
   const echoBeforeX = echoBefore?.x ?? 0
   const echoBeforeY = echoBefore?.y ?? 0
@@ -840,10 +846,16 @@ function advance(input: SimInput): void {
   const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
-  if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
-  if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
+  let carriedAfter = 0
+  let outAfter = 0
+  for (let i = 0; i < sim.lampGhosts.length; i++) {
+    if (sim.lampGhosts[i] === 'carried') carriedAfter += 1
+    else if (sim.lampGhosts[i] === 'out') outAfter += 1
+  }
+  if (carriedAfter > carriedBefore) audio.play('lamp-take')
+  if (outBefore > 0 && outAfter === 0 && roomBefore === sim.echoRoom) {
     audio.play('lamp-home')
-    const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
+    const lamp = roomLamps(sim.rules.echoRooms, sim.echoRoom)[0]
     if (lamp !== undefined) {
       const box = lampBox(lamp)
       lampFly = { fromX: echoBeforeX + PLAYER_W / 2, fromY: echoBeforeY + 8, toX: box.x + TILE / 2, toY: box.y + box.h - 24, frames: 0 }
@@ -1782,7 +1794,8 @@ function frame(now: number): void {
     echoRooms: sim.rules.echoRooms,
     echoFlashF: sim.echoLampFlashF,
     echoRelightF: sim.echoRelightF,
-    lampGhost: roomLamp(sim.rules.echoRooms, sim.echoRoom) === undefined ? undefined : sim.lampGhost,
+    lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
+    lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     lampFly:
       lampFly === null
@@ -1888,6 +1901,7 @@ function snapshot() {
         : (roomEchoLimit(sim.rules.echoRooms, sim.echoRoom) ?? null),
     echoRoom: sim.echoRoom,
     lampGhost: sim.lampGhost,
+    lampGhosts: sim.lampGhosts,
     roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,

@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -235,8 +235,10 @@ export interface WorldState {
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
-  /** The current room's ghost-lamp state, when the level has lamp rooms. */
+  /** The current room's first ghost-lamp state, when the level has lamp rooms. */
   readonly lampGhost?: 'home' | 'carried' | 'out'
+  /** Every lamp's state in the current room, in lamp order (one entry for a one-lamp room). */
+  readonly lampGhosts?: readonly ('home' | 'carried' | 'out')[]
   readonly echoRoom?: number
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
@@ -2362,6 +2364,7 @@ export class WorldPainter {
           state.echoFlashF ?? 0,
           state.echoRelightF ?? -1,
           state.lampGhost,
+          state.lampGhosts,
         )
       }
     } else if (state.echoLimit !== undefined && state.echoesLeft !== undefined) {
@@ -2547,13 +2550,15 @@ export class WorldPainter {
     if (rooms === undefined) return
     const current = state.echoRoom ?? 0
     for (let i = 0; i < rooms.length; i++) {
-      const lamp = rooms[i]!.lamp
-      if (lamp === undefined) continue
+      const lamps = roomLamps(rooms, i)
+      for (let j = 0; j < lamps.length; j++) {
+      const lamp = lamps[j]!
       const box = lampBox(lamp)
       const cx = box.x + TILE / 2
       const ground = box.y + box.h
       const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
-      const home = i !== current || state.lampGhost === undefined || state.lampGhost === 'home'
+      const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : undefined
+      const home = i !== current || lampState === undefined || lampState === 'home'
       const glowing = home && !flyActive
       const bob = glowing ? Math.round(Math.sin((state.frames / 24) * Math.PI * 2)) : 0
       const headY = ground - 24 + bob
@@ -2590,6 +2595,7 @@ export class WorldPainter {
         this.drawEchoGhost(ctx, cx - 5, headY - 5, 'spent')
         ctx.globalAlpha = 1
       }
+      }
     }
     const fly = state.lampFly
     if (fly !== undefined && fly.t < 1) {
@@ -2622,6 +2628,7 @@ export class WorldPainter {
     flashF: number,
     relightF: number,
     lampGhost?: 'home' | 'carried' | 'out',
+    lampGhosts?: readonly ('home' | 'carried' | 'out')[],
   ): void {
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -2638,7 +2645,11 @@ export class WorldPainter {
     for (let i = 0; i < limit; i++) {
       const gx = px + pad + i * (ghostW + gap)
       const gy = py + pad
-      if (lampGhost !== undefined) {
+      if (lampGhosts !== undefined) {
+        // A lamp room: one slot per lamp, full while its ghost is in Pip's hand.
+        if (lampGhosts[i] === 'carried') this.drawEchoGhost(ctx, gx, gy, 'full')
+        else this.drawEchoGhost(ctx, gx, gy, 'spent')
+      } else if (lampGhost !== undefined) {
         // A lamp room: the little ghost while Pip carries it, the outline while he does not.
         if (lampGhost === 'carried' && i === 0) this.drawEchoGhost(ctx, gx, gy, 'full')
         else this.drawEchoGhost(ctx, gx, gy, 'spent')
