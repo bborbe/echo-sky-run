@@ -312,6 +312,7 @@ export const LEVEL_META = {
       lamp: ROOM_5_1_COLS.lamp3,
     },
   ],
+  music: 'world-5',
 } as const
 
 function C_sign(
