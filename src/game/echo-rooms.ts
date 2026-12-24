@@ -14,7 +14,7 @@
 // Pure and DOM-free: the sim reads these rules, the renderer draws the sign and the lamps, and the
 // toolkit checks the rooms against the level's geometry.
 
-import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 
 /**
  * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
@@ -69,6 +69,43 @@ export interface EchoRoomRule {
    * Pip is still in the room before, this room's lamp burns, so he hunts Pip there and looks at a ghost only here.
    */
   readonly keepsChaser?: boolean
+  /** World 2's momentum Echo in this room: a placed Echo keeps Pip's horizontal speed at placement. */
+  readonly momentumEcho?: boolean
+  /** The run key picks the momentum Echo's speed in this room (held: Pip's speed, not held: a walk at most). */
+  readonly echoByRunKey?: boolean
+  /** The cap on a momentum Echo's speed in this room when the run key is held, px per frame. */
+  readonly echoRunSpeed?: number
+  /** World 3's warp in this room: holding the Echo key returns Pip to the newest live Echo and consumes it. */
+  readonly warp?: boolean
+}
+
+/** The room's momentum Echo rule: the room's own value when it declares one, else the level's. */
+export function roomMomentumEcho(
+  rooms: readonly EchoRoomRule[] | undefined,
+  index: number,
+  level: boolean | undefined,
+): boolean {
+  return rooms?.[index]?.momentumEcho ?? level === true
+}
+
+/** The room's run-key Echo speed cap, px per frame: its `echoRunSpeed`, else `SPRINT_MAX`. */
+export function roomEchoRunSpeed(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  const cap = rooms?.[index]?.echoRunSpeed
+  return cap !== undefined && cap > 0 ? Math.min(cap, SPRINT_MAX) : SPRINT_MAX
+}
+
+/** The room's run-key rule for the momentum Echo: the room's own value when declared, else the level's. */
+export function roomEchoByRunKey(
+  rooms: readonly EchoRoomRule[] | undefined,
+  index: number,
+  level: boolean | undefined,
+): boolean {
+  return rooms?.[index]?.echoByRunKey ?? level === true
+}
+
+/** The room's warp rule: the room's own value when declared, else the level's. */
+export function roomWarp(rooms: readonly EchoRoomRule[] | undefined, index: number, level: boolean | undefined): boolean {
+  return rooms?.[index]?.warp ?? level === true
 }
 
 /** The lamp's box in pixels: one tile wide, two tiles high above its foot. */

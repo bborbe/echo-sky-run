@@ -15,7 +15,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
-import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -107,6 +107,8 @@ import {
   findForceZones,
   momentumForceKinds,
   updraftZones,
+  windZones,
+  type WindSpec,
   zoneOfKind,
   type FanClock,
   type ForceControl,
@@ -122,8 +124,12 @@ import {
   ECHO_LAMP_RELIGHT_F,
   inWonPlace,
   lampBox,
+  roomEchoByRunKey,
   roomEchoLimit,
+  roomEchoRunSpeed,
   roomLamps,
+  roomMomentumEcho,
+  roomWarp,
   roomStartSupply,
   type EchoLamp,
   type EchoRoomRule,
@@ -198,6 +204,8 @@ export interface SimRules {
    * the plank `a` or a Glow-Bat `G` standing in it, so the column has no hole. Absent on every other level.
    */
   readonly updrafts?: readonly UpdraftSpec[]
+  /** Wind areas declared beside the tiles (the Clockmaker's room 4). Absent on every shipped level. */
+  readonly windZones?: readonly WindSpec[]
   /**
    * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
    * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
@@ -403,6 +411,11 @@ export interface BossHook {
    * every fan on the level clock, `FAN_CLOCK`, exactly as before.
    */
   readonly fanClock?: FanClock
+  /**
+   * The pendulum clock the boss owns (the Clockmaker's room 3: its bob runs on the room's cycle plus a
+   * phase, reset with the cycle on a death). Absent leaves every pendulum on the level clock, `sim.frames`.
+   */
+  readonly pendulumClock?: { frame: number }
   /**
    * What the boss changes about the level's forces this frame (the Stormwright's round 2 belts that
    * turn round and stop). Absent on every other boss, so no level's forces change.
@@ -1214,7 +1227,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     props,
     cargo,
     cargoRiding: -1,
-    forceZones: [...findForceZones(map), ...updraftZones(rules.updrafts ?? [])],
+    forceZones: [...findForceZones(map), ...updraftZones(rules.updrafts ?? []), ...windZones(rules.windZones ?? [])],
     timedDoors,
     walls,
     roomRegions,
@@ -1471,11 +1484,27 @@ const RIDE_EPS = 0.01
  * standing Pip's Echo stands.
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
-  if (sim.rules.echoByRunKey !== true && sim.cargo.cargo.length === 0) return sim.player.vx
+  const byRunKey = simRoomEchoByRunKey(sim)
+  if (!byRunKey && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
-  const limit = sim.rules.echoByRunKey === true && !runHeld ? WALK_MAX : SPRINT_MAX
+  const limit = byRunKey && !runHeld ? WALK_MAX : roomEchoRunSpeed(sim.rules.echoRooms, sim.echoRoom)
   return Math.max(-limit, Math.min(limit, speed))
+}
+
+/** The current room's momentum Echo rule: the room's own when declared, else the level's. */
+export function simRoomMomentumEcho(sim: SimState): boolean {
+  return roomMomentumEcho(sim.rules.echoRooms, sim.echoRoom, sim.rules.momentumEcho)
+}
+
+/** The current room's run-key rule for the momentum Echo: the room's own when declared, else the level's. */
+export function simRoomEchoByRunKey(sim: SimState): boolean {
+  return roomEchoByRunKey(sim.rules.echoRooms, sim.echoRoom, sim.rules.echoByRunKey)
+}
+
+/** The current room's warp rule: the room's own when declared, else the level's. */
+export function simRoomWarp(sim: SimState): boolean {
+  return roomWarp(sim.rules.echoRooms, sim.echoRoom, sim.rules.warp)
 }
 
 /** The Echo that carried Pip in the force pass this frame, or null — read by `stepMomentumEchoes`. */
@@ -1654,7 +1683,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
   // below is exactly the World 2 rule.
   let carriedBy = hasForces ? FORCE_CARRIED_DX : 0
   let carrier: Echo | null = hasForces ? FORCE_CARRIER : null
-  if (sim.rules.momentumEcho !== true) return carriedBy
+  if (!simRoomMomentumEcho(sim)) return carriedBy
   let carriedKinds = hasForces ? FORCE_CARRIED_KINDS : 0
   const p = sim.player
   const echoes = sim.field.echoes
@@ -2265,7 +2294,7 @@ export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
   return (
-    sim.rules.warp === true &&
+    simRoomWarp(sim) &&
     !pendulumHoldsGhost(sim) &&
     canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
   )
@@ -2311,7 +2340,7 @@ function stepPendulums(sim: SimState): void {
   const list = sim.pendulums
   if (list.length === 0) return
   const echoes = sim.field.echoes
-  const frame = sim.frames
+  const frame = sim.boss?.pendulumClock?.frame ?? sim.frames
   const swing = ((frame % 160) + 160) % 160
   // Carried ghosts follow their bob, and are set down at the far turning point.
   for (let i = 0; i < echoes.length; i++) {
@@ -2372,12 +2401,13 @@ function stepPendulumBlow(sim: SimState): void {
   if (list.length === 0 || sim.blowCooldownF > 0) return
   const player = sim.player
   const pbox = playerBox(player)
+  const frame = sim.boss?.pendulumClock?.frame ?? sim.frames
   for (let i = 0; i < list.length; i++) {
     const pivot = list[i]
-    pendulumBobInto(pivot.x, pivot.y, sim.frames, PENDULUM_BOB)
+    pendulumBobInto(pivot.x, pivot.y, frame, PENDULUM_BOB)
     if (!pendulumOverlaps(pbox, PENDULUM_BOB)) continue
     const stood = player.grounded
-    player.vx = PENDULUM_BLOW_VX * pendulumDirection(sim.frames)
+    player.vx = PENDULUM_BLOW_VX * pendulumDirection(frame)
     if (stood) {
       player.vy = PENDULUM_BLOW_VY
       sim.thrown = true
@@ -2652,7 +2682,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         map,
         sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
         sim.rules.oneEcho === true,
-        sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
+        simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) {
@@ -2725,7 +2755,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
   let warpFrom: Box | null = null
   sim.warpRefused = false
-  if (sim.rules.warp === true) {
+  if (simRoomWarp(sim)) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
     const heldF = input.echoHeldF ?? 0
