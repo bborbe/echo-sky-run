@@ -420,6 +420,12 @@ export interface BossHook {
    * false when it does not, null while he is in none (then the warp's own first hint decides).
    */
   cageHint?(): boolean | null
+  /**
+   * True on the frame the boss has just begun a round that ends every live Echo (the Prism Keeper's round 3:
+   * a ghost left over the dome from round 2 would make the warp itself the hit). Asked once after the step's
+   * boss calls; true clears the live Echoes. Optional, so every boss without it changes nothing.
+   */
+  endsEchoes?(): boolean
 }
 
 /** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
@@ -533,6 +539,8 @@ export interface KeeperLook {
   readonly diveX: number
   /** Frames into the end, or -1. */
   readonly ending: number
+  /** Frames into his entrance, or -1 while it is not playing. */
+  readonly entrance: number
 }
 
 /**
@@ -2596,6 +2604,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, on
     // 1-B, the ending) exactly as a flag touch does for every other level.
     if (sim.boss.defeated()) sim.goalReached = true
+    // A round that ends every live Echo (the Prism Keeper's round 3): they end here, before this step's
+    // Echo aging and before the next frame's warp, so a ghost left over the dome cannot carry the hit.
+    if (sim.boss.endsEchoes?.() === true) sim.field.echoes.length = 0
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops

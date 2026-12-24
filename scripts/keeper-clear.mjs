@@ -76,6 +76,8 @@ async function openRoom(query) {
   await page.clock.pauseAt(60000)
   await page.evaluate(() => {
     window.__echoSkyRun.hideControls()
+    // The fight at frame 0: the entrance is skipped, as any key does.
+    window.__echoSkyRun.skipEntrance()
     window.__echoSkyRun.resume()
   })
 }

@@ -16,7 +16,10 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
-import { keeperEndingCue, keeperEndingInput } from './boss/keeper-field.ts'
+import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
+import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperStrikeAnnounce, keeperShutterLeft } from './boss/keeper.ts'
+import { KeeperPlayer, type KeeperView } from './boss/keeper-player.ts'
+import { keeperEntranceCue, KEEPER_ENTRANCE_RIBBON_F } from './boss/keeper-entrance.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { FERRY_DECK_Y } from './boss/ferry.ts'
 import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
@@ -809,11 +812,16 @@ function advance(input: SimInput): void {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
-      const fists = entrance.bossX !== undefined
+      const keeper = entrance.endingKind === 'keeper'
+      const fists = !keeper && entrance.bossX !== undefined
       if (fists && (entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
       sim.boss.entranceStep?.(skip)
       const after = sim.boss.status()
       if (after.entrance === true && after.cue) audio.play(after.cue)
+      if (keeper && !skip && after.entrance === true) {
+        const cue = keeperEntranceCue(after.entranceFrame ?? 0)
+        if (cue !== null) audio.play(cue)
+      }
       if (fists && !skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
         juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
       }
@@ -1964,7 +1972,10 @@ function frame(now: number): void {
     gullGuards: sim.rules.gullGuards,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
-    fistsEntrance: bossStatus?.entrance === true,
+    // The ribbon goes up only from its own frame of the Keeper's entrance (60 to 96); the Baron's is up at once.
+    fistsEntrance:
+      bossStatus?.entrance === true &&
+      (bossStatus.endingKind !== 'keeper' || (bossStatus.entranceFrame ?? 0) >= KEEPER_ENTRANCE_RIBBON_F),
     ribbon: bossStatus?.ribbon,
     bossShows: (bossStatus?.endingFrame ?? -1) >= 0,
     viewAt: bossStatus?.viewAt,
@@ -2051,6 +2062,8 @@ interface EchoSkyRunTestApi {
   pause(): void
   resume(): void
   reset(): void
+  /** End a boss's entrance at once, as any key does: a script that expects the fight at frame 0 skips it. */
+  skipEntrance(): void
   /** The screen that is up. Only `level` steps the simulation. */
   screen(): GameScreen
   /** Where the rows of the menu were drawn last, in the picture's pixels, and on which screen. */
@@ -2108,6 +2121,11 @@ interface EchoSkyRunTestApi {
    * assert the ending the game shows without playing the fight frame by frame.
    */
   winBoss(): boolean
+  /**
+   * Win the Prism Keeper's fight through the real step with the scripted `KeeperPlayer`, skipping the
+   * entrance first. Returns true only when the sim's goal is reached and the Keeper is defeated.
+   */
+  winKeeper(): boolean
   /**
    * The level's doors in level order, so a check can assert a door's own state rather than infer it
    * from the aggregate `echo-door` cue, which is one count across every door in the level.
@@ -2253,6 +2271,21 @@ interface EchoSkyRunTestApi {
   } | null
 }
 
+/** The Keeper's view for the scripted player, read straight off the sim and the field (as the unit tests do). */
+function keeperViewOf(sim: SimState, field: KeeperField): KeeperView {
+  const s = field.state
+  const echoes = sim.field.echoes
+  return {
+    px: sim.player.x, py: sim.player.y, pw: PLAYER_W, ph: sim.player.h, vx: sim.player.vx, vy: sim.player.vy,
+    grounded: sim.player.grounded, frames: sim.frames, echoes: echoes.length,
+    echoX: echoes.length > 0 ? echoes[echoes.length - 1].x + 16 : -1,
+    phase: s.phase, dir: s.dir, bodyX: s.bodyX, wallX: s.wallX, wallOn: s.wallOn, domeX: keeperDomeCenterX(s),
+    domeLit: keeperDomeLit(s), shardsUp: keeperShardsUp(s), strikeAnnounce: keeperStrikeAnnounce(s), hits: s.hitsLanded,
+    round: s.round, shutterLeft: keeperShutterLeft(s),
+    ringX: s.ringX, ringOn: s.ringOn, ghostAge: s.ghostAge, ghostX: s.ghostX, cageCaught: s.cageCaught,
+  }
+}
+
 const api: EchoSkyRunTestApi = {
   echoAtX: null,
   /** The colours of the level being played — the browser check reads these, not the base table. */
@@ -2284,6 +2317,9 @@ const api: EchoSkyRunTestApi = {
     screen = 'level'
     selected = 0
     renderAlpha = null
+  },
+  skipEntrance() {
+    sim.boss?.entranceStep?.(true)
   },
   screen: () => screen,
   menu: () => {
@@ -2380,6 +2416,25 @@ const api: EchoSkyRunTestApi = {
     const player = carefulPlayer(sim)
     for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
     return sim.goalReached && boss.defeated()
+  },
+  /**
+   * Win the Prism Keeper's three rounds through the real step with the scripted player, skipping the
+   * entrance. The winning hit sets `goalReached`; the frame loop then plays his end scene (keys keep
+   * controlling Pip, so it is not skipped) and only after it shows the results screen.
+   */
+  winKeeper: () => {
+    const boss = sim.boss
+    if (boss === null || boss.status().endingKind !== 'keeper') return false
+    boss.entranceStep?.(true)
+    const field = boss as KeeperField
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    for (let f = 0; f < 6000 && !sim.goalReached; f++) {
+      const keys = player.next(keeperViewOf(sim, field))
+      held = keys.echoHeld ? held + 1 : 0
+      advance({ ...keys, echoHeldF: held })
+    }
+    return sim.goalReached && field.defeated()
   },
   doors: () =>
     sim.switches.doors.map((door) => ({

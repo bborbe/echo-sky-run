@@ -205,6 +205,8 @@ export class SoundWatcher {
   private keeperClockAnnounces = 0
   private keeperWallStops = 0
   private keeperShutterCloses = 0
+  /** Round 3's open shutter: frames it stays open before the step. */
+  private keeperShutterLeft = 0
   private spikedBeetles = 0
   private bumped = false
 
@@ -278,6 +280,7 @@ export class SoundWatcher {
       this.keeperClockAnnounces = boss.clockAnnounces ?? 0
       this.keeperWallStops = boss.wallStops ?? 0
       this.keeperShutterCloses = boss.shutterCloses ?? 0
+      this.keeperShutterLeft = boss.keeperClock?.left ?? 0
     }
   }
 
@@ -554,7 +557,9 @@ export class SoundWatcher {
       if (boss.rings !== undefined && boss.rings > this.keeperRings) out.push('baron-telegraph')
       if (boss.cages !== undefined && boss.cages > this.keeperCages) out.push('fists-step')
       if (boss.hammers !== undefined && boss.hammers > this.keeperHammers) out.push('fists-fist-up')
-      if (boss.stucks !== undefined && boss.stucks > this.keeperStucks) out.push('fists-slam')
+      // The hammer stuck in the empty cage is good for Pip: the dome lights up with the lamp's own fifth up.
+      if (boss.stucks !== undefined && boss.stucks > this.keeperStucks) out.push('fists-lamp-on')
+      // The hammer on Pip is the bad one: the heavy slam, and the blow's own hurt follows.
       if (boss.bursts !== undefined && boss.bursts > this.keeperBursts) out.push('fists-slam')
       if (boss.scratches !== undefined && boss.scratches > this.keeperScratches) out.push('fists-stuck')
       if (boss.rounds !== undefined && boss.rounds > this.keeperRounds) out.push('fists-change')
@@ -565,6 +570,20 @@ export class SoundWatcher {
       if (boss.clockAnnounces !== undefined && boss.clockAnnounces > this.keeperClockAnnounces) out.push('baron-telegraph')
       if (boss.wallStops !== undefined && boss.wallStops > this.keeperWallStops) out.push('fists-wall')
       if (boss.shutterCloses !== undefined && boss.shutterCloses > this.keeperShutterCloses) out.push('door-shut')
+      // The open shutter ticks once a second while it stays open: the game's own quiet clock tick, one for
+      // each whole second left (three ticks in its 240 frames; the opening itself is the dial's door).
+      const shutterLeft = boss.keeperClock?.left ?? 0
+      const shutterTotal = boss.keeperClock?.total ?? 0
+      if (
+        shutterTotal > 0 &&
+        shutterLeft > 0 &&
+        shutterLeft < this.keeperShutterLeft &&
+        shutterLeft < shutterTotal &&
+        shutterLeft % 60 === 0 &&
+        !out.includes('clock-tick')
+      ) {
+        out.push('clock-tick')
+      }
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).

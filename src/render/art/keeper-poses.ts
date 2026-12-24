@@ -5,6 +5,7 @@
 // he pushes, holds his face right up against the wall to search, and looks worried whenever he is not sure.
 
 import { KEEPER_SEARCH_F } from '../../boss/keeper.ts'
+import { KEEPER_ENTRANCE_SETTLE_F } from '../../boss/keeper-entrance.ts'
 import type { KeeperLook } from '../../game/sim.ts'
 import { KEEPER_STAND, type KeeperPose } from './keeper-rig.ts'
 
@@ -57,6 +58,7 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
   if (!still && clock % 170 < 6) p.lid = 1
 
   if (look.ending >= 0) return ending(look.ending, still, p)
+  if (look.entrance >= 0) return entrancePose(look.entrance, p)
   if (look.hurt >= 0 && look.hurt < KEEPER_HURT_F) {
     // The yelp: everything flies up but the glasses.
     const back = smooth(look.hurt, 18, KEEPER_HURT_F)
@@ -82,16 +84,7 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
     case 'push-announce':
     case 'clock-announce': {
       // He plants his feet, swells up with a breath, and lays himself against the wall.
-      const lay = smooth(t, 14, 36)
-      hands(p)
-      p.turn = 0.52
-      p.brow = 0.9
-      p.lid = 0.22
-      p.lean = -6 + 6 * lay
-      p.duck = -4 + 7 * lay
-      p.smile = 0.7
-      p.f1 = -4
-      p.f2 = 3
+      announce(t, p)
       if (look.phase === 'clock-announce') {
         // Like a man with a skittle ball: the wall is drawn right back.
         p.lean = -8
@@ -333,6 +326,38 @@ export function keeperPose(look: KeeperLook, clock: number, still: boolean, p: M
     default:
       return 0.2
   }
+}
+
+/**
+ * His entrance: the planted push-announce pose as he comes up out of the floor, the standing pose as he
+ * settles, and then the push-announce's first frames as his wall grows and his name goes up — the fight's
+ * own first frame starts from there. Existing poses only.
+ */
+function entrancePose(f: number, p: Mutable): number {
+  if (f >= KEEPER_ENTRANCE_SETTLE_F) return announce(Math.min(f - KEEPER_ENTRANCE_SETTLE_F, 10), p)
+  if (f < 52) return announce(0, p)
+  // He has settled: standing (the turn's own pose), then planting his feet.
+  if (f < 56) {
+    p.brow = 0.5
+    p.duck = 2
+    return 0.25
+  }
+  return announce(Math.min(f - 56, 4), p)
+}
+
+/** The push-announce: he plants his feet, swells up with a breath, and lays himself against the wall. */
+function announce(t: number, p: Mutable): number {
+  const lay = smooth(t, 14, 36)
+  hands(p)
+  p.turn = 0.52
+  p.brow = 0.9
+  p.lid = 0.22
+  p.lean = -6 + 6 * lay
+  p.duck = -4 + 7 * lay
+  p.smile = 0.7
+  p.f1 = -4
+  p.f2 = 3
+  return 0.2
 }
 
 /** The claw goes up and stays there, shaking; then it comes down, and the shards stand up. */

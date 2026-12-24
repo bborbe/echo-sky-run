@@ -8,6 +8,18 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the browser gate clears the shipped Prism Keeper level 3-B through the real step and checks that its 4-1 unlock survives a reload; the QUIT double-click fixture unlocks 3-2; the entrance's wall constant names the frame the wall is full (71)
+
+- fix: the Prism Keeper's hammer in the empty cage (good for Pip) and the hammer on Pip (bad) no longer play the same sound: the stuck hammer sounds the dome lighting up (the lamp's fifth up) and the hammer on Pip stays the heavy slam; the open shutter in round 3 ticks once a second while it stays open (the game's own clock tick, three ticks in its 240 frames). No new sounds
+
+- feat: the Prism Keeper's entrance: the floor at his home place shakes and dust rises for 30 frames, he comes up out of the floor (30-45, drawn with the dive's own sink, hidden under the floor's edge), settles in his existing poses (45-60), his crystal wall grows in front of him with the cage walls' own rise (60-72) and the ribbon with THE PRISM KEEPER goes up in the Baron's banner and place, in the violet of his cave (60-96). It plays once per visit, any key skips it, and a death and the `?phase=` links start the fight at once; the fight's own frames after it are frame for frame what they were without it. Its sounds are the game's existing ones
+
+- fix: when round 2's second hit starts the Prism Keeper's round 3, every live ghost ends, so a ghost left over the dome late in round 2 cannot live into round 3 and make a warp to it the hit by itself; rounds 1 and 2 are unchanged
+
+- feat: the Prism Keeper is level 3-B, "THE PRISM KEEPER", on the World 3 map behind 3-4: the test room `test-keeper`'s rows and kit are the level's own (one source, no copied rows), with World 3's warp and one Echo, the `world-3` track and the keeper fight; 3-4 opens 3-B and is World 3's twist (as 1-4 and 2-4 are), 3-B is its exam and the results name World 3 complete on him; World 4's 4-1 now opens through 3-B instead of the Baron, and a save that already has 4-1 keeps it. No medal table (2-B has none either), no Relic Coins and no golden replay, as 2-B
+
 ## v0.50.0
 
 - feat: level 5-1, Borrowed Time, behind 4-4 in the level list: the accepted room `?level=test-5-1` as a shipped level with the same seven-room map, one ghost per room living in a lamp, in World 5's Crown of Hours look with its golden gallery, music "Loose Springs", its own medal times (52.9 / 70.5 / 88.2 / 105.8 s; author 3173, gold 4231, silver 5289, bronze 6347 frames), a careful route that holds with every jump up to 3 frames late (the Echo left low over the pit in "The bait" and the view settled before the jump across, the beetle hop and the "Two jumps" Echo timed by Pip's own rise), an all-coins route, a golden replay and three Relic Coins; in "Make it big" the view shows the switch and its gate together from two tiles before the room's flag on; a level's look lets Pip come 16 px from the left edge of the view.
