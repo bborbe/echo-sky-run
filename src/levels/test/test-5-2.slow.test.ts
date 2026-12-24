@@ -1060,34 +1060,45 @@ describe('step 1 needs the ghost', () => {
 
   it('no sequence of keys without the ghost reaches past the door (a frame-by-frame search)', () => {
     // Every input, three directions, jump held or pressed, walk or run, never pressing the Echo key.
+    //
+    // Without a ghost the only thing besides Pip that can press the plate is the Chaser, and he presses
+    // only while he stands still on it (`chaserWay === 0` and his 16 px box over the plate at x 224..240,
+    // so e.x in (208, 240)). In his hunt he stands still only when |delta| < ROYAL_CHASER_ARRIVE_PX —
+    // his centre under Pip's, so e.x = player.x - 2 — or when held at an end of his floor (x 128 or 400),
+    // and neither floor end overlaps the plate. So on every frame the real door is open, player.x is
+    // within 0.01 px of e.x + 2 with e.x in (208, 240), i.e. player.x in (210, 242) — rounded x in
+    // [210, 242]. (He is in 'hunt' throughout: 'home' is at x 320, 'stand' only follows a death, and
+    // 'turn' needs a ghost as prey.)
+    //
+    // The search therefore opens the door on every frame whose keyed (rounded) Pip x is in [210, 242],
+    // whether or not the Chaser is actually there: an over-approximation that opens the door at least
+    // as often as the real Chaser can, and one that depends only on Pip's keyed x. If no sequence gets
+    // past the door even then, none does with the real Chaser. That is why the key carries no Chaser
+    // position at all: two states it merges agree on the door every frame (the door is a function of the
+    // keyed Pip x), and the Chaser cannot reach Pip otherwise — the trench is sealed by the one-way
+    // grating, and the search stops on any death. (The old 1 px `Math.round(e.x)` merged distinct
+    // Chaser positions on either side of the plate's edge; the search no longer depends on his x.)
     const sim = createSim(map, NO_ASSISTS, rules)
     const door = sim.switches.doors[0]!
     const id = (s: SimState): string => {
-      // The Chaser's own state decides whether he stands still on the plate (and so whether the door
-      // opens); the doors, the timed doors and their clock are the rest of what the next step reads.
-      const chasers = s.enemies.enemies
-        .filter((e) => e.kind === 'royal-chaser')
-        .map(
-          (e) =>
-            `${Math.round(e.x)},${e.chaserState ?? ''},${e.chaserTimer ?? 0},${(e.chaserWay ?? 0) === 0 ? 0 : 1},${e.chaserPrey ?? ''},${e.chaserRoom ?? 0}`,
-        )
-        .join(';')
+      // The doors, the timed doors and their clock are the rest of what the next step reads; the
+      // Chaser is deliberately absent (see above), so no two Chaser positions are merged.
       const doors = s.switches.doors.map((d) => `${d.open ? 1 : 0}${d.latched ? 1 : 0}`).join('')
       const timed = s.timedDoors.map((d) => `${d.openUntil < 0 ? -1 : d.openUntil - s.frames},${d.armed ? 1 : 0}`).join(';')
       const clock = s.timedDoors.length > 0 ? s.frames : 0
       return (
         `${Math.round(s.player.x)},${Math.round(s.player.y)},${Math.round(s.player.vx)},${Math.round(s.player.vy)},` +
         `${s.player.grounded ? 1 : 0},${s.player.coyote > 0 ? 1 : 0},${s.player.jumpBuffer > 0 ? 1 : 0},${s.echoRoom},` +
-        `${chasers}|${doors}|${timed}|${clock}`
+        `${doors}|${timed}|${clock}`
       )
     }
     const seen = new Set<string>([id(sim)])
     let layer: SimState[] = [sim]
-    let frames = 0
     let found = false
-    while (layer.length > 0 && frames < 130 && !found) {
+    // The key is finite (no frame counter is keyed while there are no timed doors), so the frontier
+    // empties and the search is exhaustive, not cut off at a frame cap.
+    while (layer.length > 0 && !found) {
       const next: SimState[] = []
-      frames++
       for (const s of layer) {
         for (const dir of [1, 0, -1] as const) {
           for (const held of [false, true]) {
@@ -1095,6 +1106,13 @@ describe('step 1 needs the ghost', () => {
               for (const sprint of [false, true]) {
                 const c = cloneSim(s)
                 stepSim(c, key(dir, held, pressed, sprint, false))
+                const rx = Math.round(c.player.x)
+                const openByRange = rx >= 210 && rx <= 242
+                if (c.switches.doors[0]!.open && !openByRange) {
+                  throw new Error(`the Chaser opened the door away from the plate range: player x ${c.player.x}`)
+                }
+                // The over-approximated door: open on every frame Pip's keyed x is in the plate range.
+                c.switches.doors[0]!.open = openByRange
                 if (c.deaths > 0 || c.echoRoom > 0 || c.player.x + PLAYER_W > door.x) {
                   found = true
                   break
