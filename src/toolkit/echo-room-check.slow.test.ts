@@ -262,7 +262,7 @@ describe('the per-room Echo check, slow cases', () => {
   // Maps that stand in the game twice, as a level and as its test room. The check runs once for both,
   // so this must stay true: when a level's rows or rules move away from its test room, this turns red
   // and the pair has to be taken out of SAME_MAP, so that both are asked.
-  const SAME_MAP: Readonly<Record<string, string>> = { '5-1': 'test-5-1', '5-2': 'test-5-2', '5-3': 'test-5-3' }
+  const SAME_MAP: Readonly<Record<string, string>> = { '5-1': 'test-5-1', '5-2': 'test-5-2', '5-3': 'test-5-3', '5-4': 'test-5-4' }
 
   it('a level checked through its test room has exactly that room\'s map and rules', () => {
     for (const [level, testRoom] of Object.entries(SAME_MAP)) {
