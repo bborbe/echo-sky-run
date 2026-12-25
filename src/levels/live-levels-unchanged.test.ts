@@ -37,7 +37,8 @@ import { echoRoomAtColumn, roomEchoLimit, roomLamps, roomStartSupply } from '../
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
+import * as cameraModule from '../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H, type CameraLook } from '../render/camera.ts'
 import { levelDrawMeta, type LevelDrawMeta } from '../render/draw-meta.ts'
 import { Juice } from '../render/juice.ts'
 import { installPixelCanvas, Pixels } from '../render/pixel-canvas.ts'
@@ -77,6 +78,12 @@ const MESSAGE_KEYS = [
 /** What an event-driven frame is scheduled after. */
 const EVENT_KINDS = ['enemy', 'lamp', 'ghost', 'switch', 'door', 'room', 'power', 'popup'] as const
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+/** The camera's downward-look opt-in, read only when the camera has it (older branches do not). */
+function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
+  const fn = (cameraModule as unknown as { lookTopDown?: (l: readonly CameraLook[] | undefined, x: number) => boolean })
+    .lookTopDown
+  return fn === undefined ? false : fn(looks, playerX)
+}
 /** Named spots a level's look is checked at, beyond the spread and event frames. */
 const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
   '5-3': [
@@ -113,6 +120,9 @@ const SHELL_FIELDS: Readonly<Record<string, string>> = {
   hideGoal: 'boss only',
   keepY: 'boss only',
   dusk: 'boss only',
+  echoMiss: 'display-only ghost miss mark, advanced by the shell outside the sim',
+  jumpStrips: '5-4 branch drawing metadata, not in the 5-3 base this lock is built on',
+  roomPictures: '5-4 branch drawing metadata, not in the 5-3 base this lock is built on',
 }
 
 const BASELINE_PATH = fileURLToPath(new URL('./live-levels-unchanged.baseline.json', import.meta.url))
@@ -292,6 +302,7 @@ function drawState(
   harbour: HarbourWatch | null,
 ): WorldState {
   const meta = levelDrawMeta(id)
+  const extra = meta as unknown as { openings?: unknown; lureCue?: unknown }
   const lookKeep = lookRight(meta.looks, sim.player.x)
   const settings = defaultSettings()
   return {
@@ -314,9 +325,9 @@ function drawState(
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: meta.glassCases,
-    openings: meta.openings,
+    openings: extra.openings,
     throwStrips: meta.throwStrips,
-    lureCue: meta.lureCue,
+    lureCue: extra.lureCue,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
@@ -789,6 +800,8 @@ describe('every live level looks and plays as on master', () => {
       if (match !== null) keys.add(match[1]!)
     }
     const sim = createSim(parseLevel(['S..F', '####']), undefined, simRulesFor('1-1'))
+    const record = sim as unknown as Record<string, unknown>
+    for (const key of MESSAGE_KEYS) if (key in record) record[key] = true
     const state = drawState('1-1', sim, sim.player.x, sim.player.y, 0, new PipAnimator(), new Juice(), new WarpFx(), null)
     const produced = new Set(Object.keys(state))
     const missing = [...keys].filter((key) => !produced.has(key) && SHELL_FIELDS[key] === undefined).sort()
