@@ -310,7 +310,7 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
     rect(ctx, INK, at, railY - 4, 3, 9)
     rect(ctx, BRASS, at + 1, railY - 3, 1, 7)
   }
-  // Won: planks lie on the wire from bank to bank, each a little apart, with the bright edge of every floor.
+  // Won: planks lie from bank to bank at the banks' height, each a little apart, with the bright edge of every floor.
   if (v.bridge !== null) {
     const b = v.bridge
     rect(ctx, INK, b.x, b.y - 1, b.w, b.h + 1)

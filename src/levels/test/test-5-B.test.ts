@@ -437,7 +437,7 @@ describe('the joined map test-5-B', () => {
     expect(inside, 'inside the room the blow hits').toBeGreaterThan(20)
   })
 
-  it('nobody loses a life after winning room 2: from every hop that wins, hands off or running either way, he ends up standing (small and big)', () => {
+  it('nobody loses a life after winning room 2: from every hop that wins, hands off, running either way or turning back on the far side, he ends up standing (small and big)', () => {
     const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
     for (const grown of [false, true]) {
       for (const hop of [0, 1] as const) {
@@ -463,8 +463,14 @@ describe('the joined map test-5-B', () => {
             }
             if (!joinedField(sim).roomWon(2)) continue
             wins += 1
+            const who = `${grown ? 'big' : 'small'}, hop ${hop} at ${at}, then ${after}`
             for (let f = 0; f < 200; f++) stepSim(sim, key(after))
-            expect([sim.deaths, p.grounded], `${grown ? 'big' : 'small'}, hop ${hop} at ${at}, then ${after}`).toEqual([0, true])
+            expect([sim.deaths, p.grounded], who).toEqual([0, true])
+            // Back over the whole pit from the bank he reached: the planks lie level with both banks.
+            if (after === 0) continue
+            const from = p.x
+            for (let f = 0; f < 300; f++) stepSim(sim, key(after === 1 ? -1 : 1))
+            expect([sim.deaths, p.grounded, Math.abs(p.x - from) > 18 * TILE], `${who}, and back`).toEqual([0, true, true])
           }
         }
         expect(wins, 'the sweep holds winning hops').toBeGreaterThan(6)
@@ -480,6 +486,9 @@ describe('the joined map test-5-B', () => {
     expect(joinedField(sim).active, 'the fight is free for the next room at once').toBeNull()
     for (let f = 0; f < CM_FAREWELL_F; f++) stepSim(sim, IDLE)
     expect(joinedField(sim).draw!.farewell).toBeNull()
+    // Room 3 starts at its own flag, with its clock at the beginning.
+    for (let f = 0; f < 600 && joinedField(sim).active === null; f++) stepSim(sim, key(1, f % 40 < 20, f % 40 === 0))
+    expect([joinedField(sim).active, joinedField(sim).stateOf(3)!.cycleF, sim.deaths]).toEqual([3, 0, 0])
   })
 
   it('room 2’s won key stays out as a step solid from above: he lands on it after the bounce and a jump to the right reaches the far bank (small and big); before the win he falls through it', () => {

@@ -6765,11 +6765,15 @@ try {
     JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
   )
 
-  // ---- level 5-B boots the Clockmaker ---------------------------------------------------------
-  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => window.__echoSkyRun?.boss?.() !== null, null, { timeout: 15000 })
+  // ---- CONTINUE on 5-4's results starts the Clockmaker ----------------------------------------
+  // The results take no key in their first moments: press until the level is there (in it the key is only a jump).
+  const clockmakerThere = () => page.evaluate(() => Boolean(window.__echoSkyRun?.boss?.()?.clockmaker))
+  for (let i = 0; i < 20 && !(await clockmakerThere()); i++) {
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(500)
+  }
   const clockmaker = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), boss: window.__echoSkyRun.boss() }))
-  check(clockmaker.screen === 'level' && clockmaker.boss?.hitsLanded === 0, '5-B boots the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
+  check(clockmaker.screen === 'level' && clockmaker.boss?.hitsLanded === 0, 'CONTINUE after 5-4 starts the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
