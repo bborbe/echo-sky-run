@@ -7,7 +7,7 @@ import { SoundWatcher } from '../audio/events.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { NO_ASSISTS } from './assists.ts'
-import { ROYAL_BEETLE_FOLD_F, ROYAL_BEETLE_RAISED_H, ROYAL_BEETLE_SHAKE_F, ROYAL_BEETLE_SPIKES_PX, type RoyalBeetleState } from './enemies.ts'
+import { ROYAL_BEETLE_RAISED_H, ROYAL_BEETLE_SHAKE_F, ROYAL_BEETLE_SPIKES_PX, type RoyalBeetleState } from './enemies.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
 
@@ -284,10 +284,8 @@ describe('the spikes stay up while the supply is empty and fold when the lamps b
     expect(sim.deaths).toBe(1)
     expect(sim.echoesLeft).toBe(1)
     stepSim(sim, STILL)
-    expect(b.royalState, 'folds when the lamps lit again').toBe('fold')
+    expect(b.royalState, 'folded when the lamps lit again').toBe('walk')
     expect(b.h).toBe(16)
-    for (let i = 0; i < ROYAL_BEETLE_FOLD_F + 1; i++) stepSim(sim, STILL)
-    expect(b.royalState, 'folded: an ordinary walker again').toBe('walk')
   })
 
   it('goes back to its start when it stands where Pip comes back, so one death does not become many', () => {

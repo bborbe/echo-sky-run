@@ -44,8 +44,6 @@ export const SPIKE_BEETLE_SPEED = 0.5
 export const ROYAL_BEETLE_SPEED = 0.5
 /** Frames a Royal Beetle shakes with its spikes still folded before they push out, 18 f = 0.3 s. */
 export const ROYAL_BEETLE_SHAKE_F = 18
-/** Frames the spikes take to retract when the lamps burn again: the visible fold (5-4 3b's tunnel). */
-export const ROYAL_BEETLE_FOLD_F = 12
 
 // ---- Royal Chaser (world 5, level 5-2 § 5) -----------------------------------------------------
 // A tower of a guard, 16 wide and 36 high (a crowned helmet): a passage three tiles high leaves 12 px
@@ -166,7 +164,7 @@ export type EnemyKind =
   | 'royal-beetle'
   | 'royal-chaser'
 /** The Royal Beetle's phase: walking while a lamp burns, shaking when the last goes out, spikes up. */
-export type RoyalBeetleState = 'walk' | 'shake' | 'spiked' | 'fold'
+export type RoyalBeetleState = 'walk' | 'shake' | 'spiked'
 /**
  * The Royal Chaser's state (level 5-2 § 6): `home` asleep at his start (Pip is in another room),
  * `stand` the 30 f he stands after a restart or a death, `hunt` rolling after Pip, `ghost` rolling
@@ -1179,25 +1177,15 @@ const SPIKED_TOUCH = { x: 0, y: 0, w: 0, h: 0 }
 function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean): void {
   const state = e.royalState ?? 'walk'
   if (!lampsOut) {
-    if (state === 'spiked') {
-      // The spikes retract visibly over ROYAL_BEETLE_FOLD_F frames: a player waiting at the tunnel
-      // sees the beetle fold when the ghost fades, so the way opening reads.
-      e.royalState = 'fold'
+    if (state !== 'walk') {
+      // Folds at once in the sim (the golden replays' frames stay as they were); the renderer shows
+      // the fold (the shake picture for a few frames) when it sees spiked -> walk.
+      e.royalState = 'walk'
       e.royalTimer = 0
       e.h = ROYAL_BEETLE_H
       e.y += ROYAL_BEETLE_SPIKES_PX
-    } else if (state === 'fold') {
-      if ((e.royalTimer ?? 0) < ROYAL_BEETLE_FOLD_F) e.royalTimer = (e.royalTimer ?? 0) + 1
-      else {
-        e.royalState = 'walk'
-        e.royalTimer = 0
-      }
-    } else if (state === 'shake') {
-      e.royalState = 'walk'
-      e.royalTimer = 0
     }
-  } else if (state === 'walk' || state === 'fold') {
-    // A folding beetle rears again at once if the lamps go out while it folds.
+  } else if (state === 'walk') {
     e.royalState = 'shake'
     e.royalTimer = 0
   } else if (state === 'shake') {
@@ -1212,7 +1200,7 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
       }
     }
   }
-  if (e.royalState === 'shake' || e.royalState === 'fold') return
+  if (e.royalState === 'shake') return
   if (e.vy === 0) {
     // Turn at the end of its floor, as the Crate-Crab does: it never walks off.
     const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01

@@ -8,7 +8,6 @@ import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { NO_ASSISTS } from './assists.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
-import { ROYAL_BEETLE_FOLD_F } from './enemies.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
 
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -149,7 +148,7 @@ describe('the ghost lamp faster fetch', () => {
     expect(sim.echoesLeft).toBe(0)
   })
 
-  it('a raised Royal Beetle folds when the dark lamp takes the ghost back: the spikes retract visibly over ROYAL_BEETLE_FOLD_F frames, then it walks', () => {
+  it('a raised Royal Beetle folds in the same frame the dark lamp takes the ghost back (the renderer shows the fold)', () => {
     const rows = flatMap({ beetleCol: 20 })
     const sim = simOf(rows)
     touchLampAt(sim, LAMP_COL)
@@ -160,12 +159,8 @@ describe('the ghost lamp faster fetch', () => {
     expect(beetle.royalState).toBe('spiked')
     walkTo(sim, LAMP_COL)
     expect(sim.lampGhost).toBe('carried')
-    expect(beetle.royalState, 'the fold starts in the same frame').toBe('fold')
+    expect(beetle.royalState, 'folded in the same frame').toBe('walk')
     expect(beetle.h, 'the spikes are gone at once (soft and 16 px tall)').toBe(16)
-    for (let i = 0; i < 3; i++) stepSim(sim, STILL)
-    expect(beetle.royalState, 'still folding').toBe('fold')
-    for (let i = 0; i < ROYAL_BEETLE_FOLD_F + 1; i++) stepSim(sim, STILL)
-    expect(beetle.royalState, 'folded: an ordinary walker again').toBe('walk')
   })
 
   it('in a room with two lamps the take-back is per lamp: each dark lamp ends only the Echo it gave', () => {

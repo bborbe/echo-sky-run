@@ -2197,6 +2197,9 @@ interface BakedLevel {
   readonly pad: number
 }
 
+/** Frames a folded Royal Beetle is drawn shaking (the visible fold, drawing only). */
+const BEETLE_FOLD_SHOW_F = 12
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -2281,6 +2284,9 @@ export class WorldPainter {
   private readonly tempest: TempestArt | null
   /** What a Crown of Hours level adds to the shared look; null in every other kit. */
   private readonly crown: CrownArt | null
+  /** The beetle's last drawn state and the frame its visible fold ends (spiked -> walk), per enemy. */
+  private readonly beetleWas = new Map<object, 'walk' | 'shake' | 'spiked'>()
+  private readonly beetleFoldUntil = new Map<object, number>()
   /** The saws of every other level; Tempest Works draws its own. */
   private readonly saws: SawPictures
 
@@ -2718,6 +2724,28 @@ export class WorldPainter {
   }
 
   /** How many px this Royal Beetle stretches up right now, at whichever switch hangs over his back. */
+  /**
+   * The beetle picture's state, with the visible fold: a Royal Beetle the sim folded (its lamp lit
+   * again: spiked -> walk) is drawn shaking for `BEETLE_FOLD_SHOW_F` frames before it walks, so a
+   * player waiting at the tunnel sees why the way opens. Drawing only: the sim folds at once.
+   */
+  private beetleLook(enemy: Enemy, state: 'walk' | 'shake' | 'spiked', frames: number): 'walk' | 'shake' | 'spiked' {
+    const key = enemy as unknown as object
+    const was = this.beetleWas.get(key)
+    let until = this.beetleFoldUntil.get(key) ?? -1
+    if (state === 'spiked') until = -1
+    else if (was === 'spiked' && state === 'walk') until = frames + BEETLE_FOLD_SHOW_F
+    this.beetleWas.set(key, state)
+    if (until >= 0) {
+      if (frames < until) {
+        this.beetleFoldUntil.set(key, until)
+        return 'shake'
+      }
+      this.beetleFoldUntil.delete(key)
+    }
+    return state
+  }
+
   private beetleStretch(enemy: Enemy, state: WorldState): number {
     let reach = 0
     for (const sw of state.switches.switches) reach = Math.max(reach, beetleReach(sw, enemy))
@@ -5111,7 +5139,7 @@ export class WorldPainter {
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (this.crown !== null && enemy.kind === 'royal-beetle') {
-      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState === 'fold' ? 'shake' : (enemy.royalState ?? 'walk'), enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
+      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, this.beetleLook(enemy, enemy.royalState ?? 'walk', state.frames), enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
       return
     }
     if (this.crown !== null && enemy.kind === 'royal-chaser') {
@@ -5152,10 +5180,12 @@ export class WorldPainter {
         ctx.globalAlpha = 1
       }
     } else if (enemy.kind === 'royal-beetle') {
-      // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up.
-      const state = enemy.royalState ?? 'walk'
-      if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
-      else if (state === 'shake' || state === 'fold') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
+      // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up. A beetle
+      // the sim folded (spiked -> walk, its lamp lit again) is drawn shaking for a few frames.
+      const royal = enemy.royalState ?? 'walk'
+      const look = this.beetleLook(enemy, royal, state.frames)
+      if (look === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
+      else if (look === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
       else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'royal-chaser') {
       // The Crown look's own names: stand, roll, turn, reach, lookUp, with the eyes on Pip or on the
