@@ -7,7 +7,7 @@
 
 import type { ArtKit, CrownDecor, CrownHall, CrownKit, TileRegion } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { QUESTION, isOneWay, isRigging, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import { CROWN_DECOR, CROWN_TERRAIN, type Palette } from './palette.ts'
@@ -465,6 +465,37 @@ function drawDecor(pen: Pen, d: CrownDecor): void {
   else drawHourglass(pen, x, d.floorRow * TILE)
 }
 
+/**
+ * A rope-net rigging tile in the palace's gold: a diamond mesh between the net's side ropes, lashed to a gilt spar
+ * across its top. Drawn from global pixels so the mesh runs on across tiles, the side ropes only on the net's own
+ * outer edges. It uses the decor's gold inks (never a solid's) and stays sparse, so Pip reads in front of it.
+ */
+function drawNet(pen: Pen, map: TileMap, col: number, row: number): void {
+  const x0 = col * TILE
+  const y0 = row * TILE
+  const leftOpen = !isRigging(tileAt(map, col - 1, row))
+  const rightOpen = !isRigging(tileAt(map, col + 1, row))
+  const topOpen = !isRigging(tileAt(map, col, row - 1))
+  for (let v = 0; v < TILE; v++) {
+    for (let u = 0; u < TILE; u++) {
+      const gx = x0 + u
+      const gy = y0 + v
+      if (topOpen && v < 2) {
+        pen.dot(gx, gy, v === 0 ? 'd-giltLit' : 'd-gilt')
+        continue
+      }
+      if ((leftOpen && u < 2) || (rightOpen && u >= TILE - 2)) {
+        const edge = leftOpen && u < 2 ? u : TILE - 1 - u
+        pen.dot(gx, gy, edge === 0 ? 'd-gilt' : 'd-giltShade')
+        continue
+      }
+      const a = (gx + gy) % 8
+      const b = (gx - gy + 8000) % 8
+      if (a === 0 || b === 0) pen.dot(gx, gy, a === 0 && b === 0 ? 'd-giltShade' : 'd-gilt')
+    }
+  }
+}
+
 /** The level's whole static play layer: halls and decoration first, so a solid's own edge is always on top. */
 export function crownGrid(map: TileMap, kit: CrownKit, pad: Pad = NO_PAD): KitGrid {
   const pen: Pen = new KitPen((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
@@ -481,6 +512,7 @@ export function crownGrid(map: TileMap, kit: CrownKit, pad: Pad = NO_PAD): KitGr
       if (fenced(col, row)) continue
       if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, clear, col, row, air)
       else if (isOneWay(ch)) drawBoard(pen, map, col, row)
+      else if (isRigging(ch)) drawNet(pen, map, col, row)
     }
   }
   drawInlays(pen, clear)
