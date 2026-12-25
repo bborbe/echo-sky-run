@@ -1,15 +1,19 @@
 // The whole game in one run: a new save, every level and boss from the map to the credits, on one page load.
-//   node scripts/whole-game.mjs [url]        (default: the public page)
+//   node scripts/whole-game.mjs [url] [--lock=3-1]        (default: the public page)
 // The menus are worked with real keys. The levels are played by their own recorded or scripted runs, frame by frame
 // through the game's real step (`__echoSkyRun.step`), so it takes minutes and not the hours a player needs. The way
 // leads by 1-3's secret switch, which opens 1-S. The level selection does not offer 1-S, only the map (`?map=1`) does, so it
 // is played there, on a page of its own with the save of that moment. 2-S and 4-S are test rooms by link only: not played.
-// Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on.
+// Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on to World 5.
+// `--lock=<id>` proves that the run can fail: the level before `<id>` is left without a win, so the game keeps `<id>`
+// locked, and the run has to stop there with FAIL.
 // The last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const ADDRESS = process.argv[2] ?? 'https://bborbe.github.io/echo-sky-run/'
+const args = process.argv.slice(2)
+const ADDRESS = args.find((arg) => !arg.startsWith('--')) ?? 'https://bborbe.github.io/echo-sky-run/'
+const LOCKED = args.find((arg) => arg.startsWith('--lock='))?.slice('--lock='.length) ?? null
 const json = (name) => JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'))
 const RECORDED = { ...json('secret-way.json'), '5-B': json('clockmaker-win.json') }
 const PATH = [1, 2, 3, 4, 5].flatMap((world) => ['1', '2', '3', '4', 'B'].map((n) => `${world}-${n}`))
@@ -82,18 +86,71 @@ async function playOldSave() {
   const old = json('old-save-v0.11.0.json')
   const later = await open(old)
   const kept = await saveOf(later)
-  const lost = [
-    ...old.unlockedLevels.filter((id) => !kept.unlockedLevels.includes(id)),
-    ...Object.entries(old.bestTimes).filter(([key, value]) => kept.bestTimes[key] !== value).map(([key]) => `time ${key}`),
-    ...Object.entries(old.relics).filter(([key, value]) => kept.relics[key] !== value).map(([key]) => `coins ${key}`),
-    ...old.skipped.filter((id) => !kept.skipped.includes(id)).map((id) => `skip ${id}`),
+  const lostFrom = (save) => [
+    ...old.unlockedLevels.filter((id) => !save.unlockedLevels.includes(id)),
+    ...Object.entries(old.bestTimes).filter(([key, value]) => save.bestTimes[key] !== value).map(([key]) => `time ${key}`),
+    ...Object.entries(old.relics).filter(([key, value]) => save.relics[key] !== value).map(([key]) => `coins ${key}`),
+    ...old.skipped.filter((id) => !save.skipped.includes(id)).map((id) => `skip ${id}`),
   ]
+  const lost = lostFrom(kept)
   check(lost.length === 0, 'a save from v0.11.0 loads and loses nothing', lost.join(', ') || `version ${old.version} to ${kept.version}, levels ${old.unlockedLevels.join(' ')}, ${Object.keys(old.bestTimes).length} times, ${Object.keys(old.relics).length} coin entries, skipped ${old.skipped.join(' ')}`)
-  const target = old.unlockedLevels.at(-1)
-  const goesOn = (await choose(later, target)) ? await play(later, target) : { won: false }
-  check(goesOn.won && (await until(later, ['results', 'ending'])) && hasTime(await saveOf(later), target), `it is played on: ${target} from the map to the goal`, JSON.stringify(goesOn))
+  const way = PATH.slice(PATH.indexOf(old.unlockedLevels.at(-1)), PATH.indexOf('5-1'))
+  const { played } = await playPath(later, way, 'old save: ')
+  check(played === way.length && (await choose(later, '5-1')), 'World 5 is reached from the old save', `${played} levels played on, then 5-1`)
+  const after = lostFrom(await saveOf(later))
+  check(after.length === 0, 'what the old save held is still there', after.join(', '))
   check(later.problems.length === 0, 'no error on the page with the old save', later.problems.slice(0, 3).join(' | '))
   await later.context().close()
+}
+
+/** Quit the level that is up without a win, back to the map. */
+async function leave(page) {
+  // The first key may close the controls card or skip a boss's entrance.
+  for (let n = 0; n < 5 && (await now(page)).screen !== 'pause'; n++) {
+    await page.keyboard.press('KeyP')
+    await page.waitForTimeout(100)
+  }
+  for (let n = 0; n < 9 && (await now(page)).item !== 'QUIT'; n++) await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  return until(page, ['tiles'], 5000)
+}
+
+let secret = null
+/** Play `ids` in order, by CONTINUE where the results offer it and from the map where not; stop at the first that fails. */
+async function playPath(page, ids, name = '') {
+  let played = 0
+  let seconds = 0
+  for (const [index, id] of ids.entries()) {
+    const fromMap = (await now(page)).screen === 'tiles'
+    const inside = fromMap ? await choose(page, id) : (await now(page)).screen === 'level'
+    const isNew = !hasTime(await saveOf(page), id)
+    if (!check(inside && isNew, `${name}${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew ? '' : JSON.stringify(await now(page)))) break
+    if (LOCKED !== null && ids[index + 1] === LOCKED) {
+      if (!check(await leave(page), `${name}${id} is left without a win, so ${LOCKED} stays locked`)) break
+      continue
+    }
+    const run = await play(page, id)
+    const shown = run.won && (await until(page, ['results', 'ending', 'clockending']))
+    const after = await now(page)
+    // His time under this id also proves that it was this level.
+    const timed = hasTime(await saveOf(page), id)
+    if (!check(run.won && run.deaths === 0 && shown && timed, `${name}${id} cleared, no life lost, time saved`, `${run.seconds} s, then ${after.screen}${after.item == null ? '' : ` [${after.item}]`}`)) break
+    played += 1
+    seconds += run.seconds
+    if (id === '1-B' && name === '') secret = playSecret(await saveOf(page))
+    if (after.screen === 'clockending') break
+    if (after.item === 'CONTINUE') {
+      await page.keyboard.press('Space')
+      await until(page, ['level'], 5000)
+    } else {
+      // World 1's ending, or a level nothing follows: back to the map.
+      for (let n = 0; n < 8 && (await now(page)).screen !== 'tiles'; n++) {
+        await page.keyboard.press(after.screen === 'results' ? 'KeyP' : 'Space')
+        await page.waitForTimeout(400)
+      }
+    }
+  }
+  return { played, seconds }
 }
 
 /** The secret level, from the map, with the save the run had once World 1 was done. */
@@ -114,35 +171,7 @@ console.log(`page ${ADDRESS}, commit ${await page.evaluate(() => document.queryS
 const first = await saveOf(page)
 check(Object.keys(first?.bestTimes ?? {}).length === 0 && first?.unlockedLevels?.join() === '1-1', 'starts with a new save: only 1-1 is open, no time', JSON.stringify(first))
 
-let played = 0
-let seconds = 0
-let secret = null
-for (const id of PATH) {
-  const fromMap = (await now(page)).screen === 'tiles'
-  const inside = fromMap ? await choose(page, id) : (await now(page)).screen === 'level'
-  const isNew = !hasTime(await saveOf(page), id)
-  if (!check(inside && isNew, `${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew ? '' : JSON.stringify(await now(page)))) break
-  const run = await play(page, id)
-  const shown = run.won && (await until(page, ['results', 'ending', 'clockending']))
-  const after = await now(page)
-  // His time under this id also proves that it was this level.
-  const timed = hasTime(await saveOf(page), id)
-  if (!check(run.won && run.deaths === 0 && shown && timed, `${id} cleared, no life lost, time saved`, `${run.seconds} s, then ${after.screen}${after.item == null ? '' : ` [${after.item}]`}`)) break
-  played += 1
-  seconds += run.seconds
-  if (id === '1-B') secret = playSecret(await saveOf(page))
-  if (after.screen === 'clockending') break
-  if (after.item === 'CONTINUE') {
-    await page.keyboard.press('Space')
-    await until(page, ['level'], 5000)
-  } else {
-    // World 1's ending, or a level nothing follows: back to the map.
-    for (let n = 0; n < 8 && (await now(page)).screen !== 'tiles'; n++) {
-      await page.keyboard.press(after.screen === 'results' ? 'KeyP' : 'Space')
-      await page.waitForTimeout(400)
-    }
-  }
-}
+const { played, seconds } = await playPath(page, PATH)
 check(played === PATH.length, `all ${PATH.length} levels and bosses cleared in one run`, `${played} cleared, ${Math.round(seconds)} s of play`)
 
 if ((await now(page)).screen === 'clockending') {
