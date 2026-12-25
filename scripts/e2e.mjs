@@ -6565,7 +6565,7 @@ try {
   }
 
   // ---- level 5-4 on its own route -------------------------------------------------------------
-  // World 5's fourth level: the ghost changes at every flag and the crown's pendulum strikes at the last. The last World 5 level built.
+  // World 5's fourth level: the ghost changes at every flag and the crown's pendulum strikes at the last. The Clockmaker's 5-B follows it.
   await page.goto(`${URL}?level=5-4`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const eleventh = await page.evaluate(() => {
@@ -6583,10 +6583,16 @@ try {
   await page.waitForTimeout(200)
   const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after54.screen === 'results' && after54.items?.includes('RETRY') && !after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
-    '5-4 ends on its results with a first best time, and offers no level that is not built',
+    after54.screen === 'results' && after54.items?.includes('RETRY') && after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
+    '5-4 ends on its results with a first best time, and CONTINUE offers the Clockmaker',
     JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
   )
+
+  // ---- level 5-B boots the Clockmaker ---------------------------------------------------------
+  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => window.__echoSkyRun?.boss?.() !== null, null, { timeout: 15000 })
+  const clockmaker = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), boss: window.__echoSkyRun.boss() }))
+  check(clockmaker.screen === 'level' && clockmaker.boss?.hitsLanded === 0, '5-B boots the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {

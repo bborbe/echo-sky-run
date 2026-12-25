@@ -18,8 +18,8 @@ export const LEVEL_5_B_ID = '5-B'
 const [R1, R2, R3, R4] = CM_JOINED_LAYOUT.rooms.map((r) => r.col) as [number, number, number, number]
 const FLOOR = 12
 
-/** The tile view's picture: room 1's hammer floor with him at its end. */
-export const LEVEL_5_B_HERO = { x: (R1 + 20) * TILE, y: FLOOR * TILE } as const
+/** The tile view's picture: the big wall clock and the window of his hall. */
+export const LEVEL_5_B_HERO = { x: 6 * TILE, y: 10 * TILE } as const
 
 const arch = (col: number, row: number, tiles: number, height: number): HallWindow => ({ col, row, tiles, height, arch: true })
 
