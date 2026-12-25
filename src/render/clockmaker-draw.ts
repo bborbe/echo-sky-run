@@ -4,7 +4,7 @@
 // past him. Pure canvas drawing in level px (the painter's ctx is already translated by the camera);
 // it reads the field's own view (`ClockmakerDraw`) and never advances anything.
 
-import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
+import { CM_FAREWELL_F, CM_REEL_F, type ClockmakerDraw } from '../boss/clockmaker-joined.ts'
 import type { Box } from '../physics/collision.ts'
 import {
   CM1_STOOL_TOP,
@@ -47,6 +47,9 @@ type Ctx = CanvasRenderingContext2D
 
 const INK = '#2A1E14'
 const INK_CROWN = '#1A1330'
+/** Room 3: where the box hangs once it is through the bars (the wall ends at x 336), in room px. */
+const CM3_BOX_X = 339
+const CM3_BOX_Y = 102
 const WHITE = '#FFFFFF'
 const BRASS = '#D4A52A'
 const BRASS_LIGHT = '#FFE07A'
@@ -113,17 +116,21 @@ function sprite(ctx: Ctx, name: string, mask: () => Mask, x: number, y: number):
 }
 
 /** What he does this frame, from the fight's own view: the pose shows the beat before the blow lands. */
-export function harePoseOf(v: Pick<ClockmakerDraw, 'preview' | 'room' | 'beat' | 'cycleF' | 'frames' | 'roomWon' | 'roomsWon' | 'quarters'>): HarePoseName {
+export function harePoseOf(v: Pick<ClockmakerDraw, 'preview' | 'room' | 'beat' | 'cycleF' | 'frames' | 'roomWon' | 'roomsWon' | 'quarters'>, toFar: boolean | null = null): HarePoseName {
   if (v.roomsWon >= v.quarters) return 'beaten'
   if (v.roomWon) return 'hit'
-  if (v.preview) return v.room === 2 ? 'ride' : v.room === 4 ? 'duck' : 'wind'
+  if (v.preview) return v.room === 2 ? 'ride' : v.room >= 3 ? 'duck' : 'wind'
   const f = v.cycleF % CM_BEAT_F
-  if (v.room === 2) return 'ride'
-  if (v.room === 4) return v.beat === 4 ? 'duckPoint' : 'duck'
+  if (v.room === 2) {
+    // The gear comes from his hand: he lifts it, throws it, and rides on.
+    const throws = v.beat <= 3 && f < 2 * GEAR_HOLD_F
+    if (!throws || toFar === null) return 'ride'
+    return f < GEAR_HOLD_F ? (toFar ? 'rideBackFar' : 'rideBack') : toFar ? 'rideOutFar' : 'rideOut'
+  }
+  // Rooms 3 and 4: his key hangs at his head's height, so he ducks and it never covers his face.
+  if (v.room >= 3) return v.beat === 8 ? 'duckLaugh' : v.room === 3 ? (v.beat <= 4 ? 'duckPoint' : 'duck') : v.beat === 4 ? 'duckPoint' : 'duck'
   if (v.beat === 8) return 'laugh'
   if (v.room === 1 && (v.beat === 1 || v.beat === 3)) return f < CM_BLOW_AT ? 'hammerUp' : 'hammerDown'
-  if (v.room === 3 && v.beat <= 3) return 'point'
-  if (v.beat === 4 && v.room === 3) return 'reach'
   return v.frames % 190 < 7 ? 'blink' : 'stand'
 }
 
@@ -297,10 +304,21 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   const railX1 = v.railOriginX + CM2_FAR_X
   // A thin wire across the pit, held by a hook at each bank: nobody can stand on it, so it must not look like a floor.
   rect(ctx, INK, railX0, railY, railX1 - railX0, 1)
-  for (let x = railX0 + 6; x < railX1 - 4; x += 12) rect(ctx, BRASS, x, railY, 2, 1)
+  rect(ctx, INK, railX0, railY + 1, railX1 - railX0, 1)
+  for (let x = railX0 + 4; x < railX1 - 4; x += 8) rect(ctx, BRASS_LIGHT, x, railY, 4, 1)
   for (const at of [railX0, railX1 - 3]) {
     rect(ctx, INK, at, railY - 4, 3, 9)
     rect(ctx, BRASS, at + 1, railY - 3, 1, 7)
+  }
+  // Won: planks lie on the wire from bank to bank, each a little apart, with the bright edge of every floor.
+  if (v.bridge !== null) {
+    const b = v.bridge
+    rect(ctx, INK, b.x, b.y - 1, b.w, b.h + 1)
+    for (let x = b.x; x < b.x + b.w; x += 12) {
+      rect(ctx, TIMBER, x + 1, b.y, 10, b.h - 1)
+      rect(ctx, '#FFF7E2', x + 1, b.y, 10, 2)
+      rect(ctx, TIMBER_DARK, x + 1, b.y + b.h - 2, 10, 1)
+    }
   }
   // His trolley: a low deck on two wheels; he stands on it, and holds the tray while it is beside him.
   const cart = v.cartX
@@ -342,8 +360,9 @@ function drawGears(ctx: Ctx, v: ClockmakerDraw): void {
   const t = Math.max(0, (f - GEAR_HOLD_F) / (CM_BLOW_AT - GEAR_HOLD_F))
   const x1 = mark.box.x + 6
   // From the hand on the side he throws to.
-  const x0 = x1 < v.body.x ? v.body.x - 6 : v.body.x + v.body.w + 6
-  const y0 = v.body.y + 16
+  const mid = v.body.x + v.body.w / 2
+  const x0 = x1 < v.body.x ? mid - 19 : mid + 19
+  const y0 = v.body.y + v.body.h - 34
   drawGear(ctx, x0 + (x1 - x0) * t, y0 + (CM_FLOOR_Y - 6 - y0) * t * t)
 }
 
@@ -363,11 +382,15 @@ function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw): void {
 
 /** The Clockmaker: a simple clock figure with his chest dial of 8 beats and the big face's quarters. */
 function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
+  if (v.farewell !== null) {
+    drawFarewell(ctx, v, v.farewell)
+    return
+  }
   const b = v.body
-  const pose = harePoseOf(v)
-  // Drawing only: in room 3 he stands beside his key and not under it, in room 4 he ducks into the low doorway behind
-  // it, so the open key with its ring never covers his face.
-  const x = Math.round(b.x + b.w / 2) + (v.room === 3 ? 28 : v.room === 4 ? 22 : 0)
+  const thrown = v.room === 2 ? v.tells[0] : undefined
+  const pose = harePoseOf(v, thrown === undefined ? null : thrown.box.x > b.x)
+  // Drawing only: in room 4 he ducks into the low doorway behind his key, so the open key never covers his face.
+  const x = Math.round(b.x + b.w / 2) + besideOf(v.room)
   const foot = Math.round(b.y + b.h)
   // The crank on his side while he waits: the one look at him winding himself up.
   if (pose === 'wind') {
@@ -386,6 +409,29 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
   const beat = v.preview || pose === 'beaten' || v.roomWon ? 0 : v.beat
   const sink = Math.round(HARE_POSES[pose].sink / 2)
   sprite(ctx, `dial-${beat}-${v.roomsWon}`, () => hareDial(beat, v.roomsWon), x + HARE_DIAL.x - m, foot - HARE_DIAL.up - m + sink)
+}
+
+/** How far beside the model's body he is drawn: in room 4 in the low doorway behind his key; a hit in room 3 knocks him out from under it. */
+const besideOf = (room: number, hit = false): number => (room === 4 ? 22 : room === 3 && hit ? 28 : 0)
+
+/**
+ * His hit, where it happened: he reels with his crown in the air while one lamp of the dial flickers out, then he hops
+ * off to the next room. After the last room the crown slips and he sinks down for good.
+ */
+function drawFarewell(ctx: Ctx, v: ClockmakerDraw, w: NonNullable<ClockmakerDraw['farewell']>): void {
+  const last = v.roomsWon >= v.quarters
+  const reel = w.f < CM_REEL_F
+  const pose: HarePoseName = reel ? 'hit' : last ? 'slip' : 'leap'
+  const t = reel ? 0 : (w.f - CM_REEL_F) / (CM_FAREWELL_F - CM_REEL_F)
+  const shake = reel ? [0, 2, 0, -2][Math.floor(w.f / 3) % 4]! * (w.f < 18 ? 1 : 0) : 0
+  const x = Math.round(w.body.x + w.body.w / 2 + besideOf(w.room, true) + shake + (last ? 0 : t * 70))
+  const foot = Math.round(w.body.y + w.body.h - (last ? 0 : Math.sin(t * Math.PI * 0.8) * 52))
+  ctx.globalAlpha = last ? 1 : Math.min(1, (1 - t) * 3)
+  sprite(ctx, pose, () => hareMask(HARE_POSES[pose]), x - HARE_X, foot - HARE_FOOT)
+  const out = reel && Math.floor(w.f / 4) % 2 === 0 ? v.roomsWon - 1 : v.roomsWon
+  const m = (HARE_DIAL.size - 1) / 2
+  sprite(ctx, `dial-0-${out}`, () => hareDial(0, out), x + HARE_DIAL.x - m, foot - HARE_DIAL.up - m + Math.round(HARE_POSES[pose].sink / 2))
+  ctx.globalAlpha = 1
 }
 
 /** Room 1's hammer waves: the low front running along the floor, jumped over. */
@@ -561,7 +607,11 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw, crown = false): void
   if (v.room !== 2) for (const m of v.tells) if (!onFloor(m)) drawTell(ctx, m, v.frames)
   drawOutline(ctx, v)
   if (v.room === 1) drawStool(ctx, v)
-  else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
+  else if (v.room === 3 && v.parcel !== null) {
+    // Once it is through it hangs on the bars' far side: in the picture at every window shape, clear of the key's arrow.
+    const held = v.beat >= 5
+    drawParcel(ctx, held ? { ...v.parcel, x: v.originX + CM3_BOX_X, y: CM3_BOX_Y } : v.parcel)
+  }
   const keyOf = (k: Box): boolean => k.x === v.key.x && k.y === v.key.y
   const drawKeys = (): void => {
     for (const k of v.keys) {
@@ -577,7 +627,7 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw, crown = false): void
     drawKeys()
     drawFigure(ctx, v)
   }
-  if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)
+  if (v.room === 1 && !v.preview && v.farewell === null) drawHammer(ctx, v.body, v)
 }
 
 /** A warning on the floor itself, as low as the blow it announces. */

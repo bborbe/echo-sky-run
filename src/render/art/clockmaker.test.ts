@@ -25,6 +25,10 @@ describe('the Clockmaker, the court hare', () => {
     expect(topOf(hareMask(HARE_POSES.stand))).toBeLessThan(HARE_FOOT - 44)
   })
 
+  it('ducks under his key in rooms 3 and 4: his crown stays below the key’s lower edge (y 150, 42 px over the floor)', () => {
+    for (const n of ['duck', 'duckPoint', 'duckLaugh'] as const) expect(topOf(hareMask(HARE_POSES[n])), n).toBeGreaterThanOrEqual(HARE_FOOT - 41)
+  })
+
   it('keeps the chest free for the dial', () => {
     const m = hareMask(HARE_POSES.stand)
     expect(inked(m, HARE_X + HARE_DIAL.x, HARE_FOOT - HARE_DIAL.up)).toBe(true)
@@ -41,7 +45,7 @@ describe('the Clockmaker, the court hare', () => {
       const [shut, open] = [hareKey(w, false), hareKey(w, true)]
       expect(shut.map((r) => r.replace(/[^.]/g, '#'))).toEqual(open.map((r) => r.replace(/[^.]/g, '#')))
       const x = KEY_PAD.x + w - 10
-      expect([-1, 0, 1, 2, 3].map((dy) => shut[KEY_PAD.top + dy]![x])).toEqual(['o', 'S', 's', 'q', 'o'])
+      expect([-1, 0, 1, 2, 3].map((dy) => shut[KEY_PAD.top + dy]![x])).toEqual(['o', '1', '2', '3', 'o'])
       expect(shut[KEY_PAD.top + 1]![KEY_PAD.x + 5], 'the ring is open').toBe('.')
     }
   })
@@ -52,7 +56,10 @@ describe('the Clockmaker, the court hare', () => {
     expect(at({ cycleF: 42 })).toBe('hammerDown')
     expect(at({ beat: 8, cycleF: 430 })).toBe('laugh')
     expect(at({ preview: true })).toBe('wind')
-    expect(at({ room: 2 })).toBe('ride')
+    expect(at({ room: 2, beat: 4 })).toBe('ride')
+    expect(harePoseOf({ preview: false, room: 2, beat: 2, cycleF: 60, frames: 0, roomWon: false, roomsWon: 1, quarters: 4 }, false)).toBe('rideBack')
+    expect(harePoseOf({ preview: false, room: 2, beat: 2, cycleF: 75, frames: 0, roomWon: false, roomsWon: 1, quarters: 4 }, false)).toBe('rideOut')
+    for (const room of [3, 4]) for (let beat = 1; beat <= 8; beat++) expect(at({ room, beat }), `room ${room}, beat ${beat}`).toMatch(/^duck/)
     expect(at({ roomWon: true, roomsWon: 1 })).toBe('hit')
     expect(at({ roomWon: true, roomsWon: 4 })).toBe('beaten')
   })

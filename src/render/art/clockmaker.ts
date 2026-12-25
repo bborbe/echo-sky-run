@@ -20,6 +20,8 @@ export const HARE_INKS: Readonly<Record<string, string>> = {
   L: '#D9F3FF', l: '#7FB6E0', W: '#FFFFFF',
   // timber, tin and the Echo's face on the box
   T: '#EFC38C', t: '#D08E58', u: '#96603A', S: '#C9C0DC', s: '#8A80A6', q: '#5A5278',
+  // the shut key: cool dark steel with a bright upper edge, so it stands off the rosy clouds
+  '1': '#FFFFFF', '2': '#5E6A9C', '3': '#2F3566',
   E: '#9FE8FF', e: '#E9FBFF', N: '#24386E',
   // the dial: attack, show, key out, rest, each dark and lit
   a: '#8A3B34', A: '#FF8A5A', b: '#8A6A1A', c: '#2C5C99', C: '#A8DCFF', k: '#6A5F86', K: '#F0EAF6', n: '#4B4168',
@@ -227,7 +229,7 @@ export const KEY_PAD = { x: 4, top: 6, bottom: 4 } as const
 export function hareKey(w: number, open: boolean): Mask {
   const s = new Sketch(w + 2 * KEY_PAD.x, 12 + KEY_PAD.top + KEY_PAD.bottom)
   const [x, y] = [KEY_PAD.x, KEY_PAD.top]
-  const [lit, mid, dark] = open ? ['I', 'G', 'g'] : ['S', 's', 'q']
+  const [lit, mid, dark] = open ? ['I', 'G', 'g'] : ['1', '2', '3']
   disc(s, x + 5.5, y + 1.5, 6.4, 6.4, (dx, dy) => (Math.hypot(dx, dy) < 4.1 ? null : dx + dy < -4 ? lit : dx + dy < 4 ? mid : dark))
   s.rect(x + 11, y, w - 11, 1, lit).rect(x + 11, y + 1, w - 11, 1, mid).rect(x + 11, y + 2, w - 11, 1, dark).rect(x + 12, y - 1, 2, 5, mid)
   s.rect(x + w - 3, y + 3, 3, 6, mid).rect(x + w - 3, y + 3, 1, 6, lit).rect(x + w - 7, y + 3, 2, 4, mid).rect(x + w - 7, y + 3, 1, 4, lit)
@@ -247,13 +249,16 @@ export const HARE_POSES = {
   laugh: { ...HARE_STAND, eye: 'shut', mouth: 'laugh', left: [-13, -16], right: [13, -16], head: [1, -1] },
   hammerUp: { ...HARE_STAND, left: [-17, -30], right: [6, -26], head: [2, 0] },
   hammerDown: { ...HARE_STAND, left: [-17, -31], right: [12, -10], head: [-2, 2], sink: 2 },
-  throwBack: { ...HARE_STAND, left: [-12, -30], right: [15, -12], head: [2, 0] },
-  throwOut: { ...HARE_STAND, left: [-19, -20], right: [14, -9], head: [-2, 1] },
   ride: { ...HARE_STAND, ears: 'folded', left: [-15, -13], right: [15, -13], head: [0, 0] },
   duck: { ...HARE_STAND, ears: 'folded', left: [-14, -8], right: [14, -8], head: [0, 2], sink: 5 },
+  duckLaugh: { ...HARE_STAND, ears: 'folded', eye: 'shut', mouth: 'laugh', left: [-12, -11], right: [12, -11], head: [1, 1], sink: 5 },
   duckPoint: { ...HARE_STAND, ears: 'folded', left: [-18, -13], right: [14, -8], head: [0, 2], sink: 5 },
-  reach: { ...HARE_STAND, left: [-18, -27], head: [-1, 0] },
-  point: { ...HARE_STAND, left: [-19, -18], head: [-1, 0] },
+  rideBack: { ...HARE_STAND, ears: 'folded', left: [-15, -26], right: [15, -13], head: [2, 0] },
+  rideOut: { ...HARE_STAND, ears: 'folded', left: [-20, -18], right: [14, -10], head: [-2, 1] },
+  rideBackFar: { ...HARE_STAND, ears: 'folded', left: [-15, -13], right: [15, -26], head: [-1, 0] },
+  rideOutFar: { ...HARE_STAND, ears: 'folded', left: [-14, -10], right: [20, -18], head: [2, 1] },
+  leap: { ...HARE_STAND, ears: 'folded', eye: 'hurt', left: [-15, -20], right: [16, -22], head: [2, 0] },
+  slip: { ...HARE_STAND, eye: 'shut', left: [-14, -8], right: [14, -8], head: [-1, 2], crown: [-7, 3], sink: 2 },
   hit: { ...HARE_STAND, ears: 'shock', eye: 'hurt', mouth: 'ouch', left: [-19, -25], right: [18, -25], head: [1, -1], crown: [2, -7] },
   beaten: { ...HARE_STAND, ears: 'folded', eye: 'shut', left: [-14, -4], right: [14, -4], head: [-2, 4], crown: null, sink: 4 },
 } as const satisfies Record<string, HarePose>

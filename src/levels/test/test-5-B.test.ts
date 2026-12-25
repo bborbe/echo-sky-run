@@ -11,7 +11,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
-import { CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
+import { CM_FAREWELL_F, CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerBodyBox,
   clockmakerHit,
@@ -437,34 +437,49 @@ describe('the joined map test-5-B', () => {
     expect(inside, 'inside the room the blow hits').toBeGreaterThan(20)
   })
 
-  it('whoever falls into the pit after winning room 2 comes back at its flag, gets the ghost again and crosses (small and big)', () => {
+  it('nobody loses a life after winning room 2: from every hop that wins, hands off or running either way, he ends up standing (small and big)', () => {
     const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
     for (const grown of [false, true]) {
-      const who = grown ? 'big' : 'small'
-      const sim = startJoinedRoom(2, grown)
-      const plan = joinedRoomPlan(2, CM_JOINED_LAYOUT, { joinedHop: true })
-      for (let f = 0; f < 2000 && !joinedField(sim).roomWon(2); f++) stepSim(sim, plan(sim, f) ?? IDLE)
-      expect([joinedField(sim).roomWon(2), sim.deaths], `${who}: won`).toEqual([true, 0])
-      // Off the won key to the left, into the pit.
-      for (let f = 0; f < 600 && sim.deaths === 0; f++) stepSim(sim, key(-1))
-      for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
-      expect([sim.deaths, sim.player.x < O + CM2_MARK_X, sim.lampGhost, joinedField(sim).roomWon(2)], `${who}: back before the pit`).toEqual([1, true, 'home', true])
-      // Lamp, running jump off the bank with the ghost left at its top, ride, one jump onto the key's end, one to the far bank.
-      let first = -1
-      let hop = -1
-      for (let n = 0; n < 700 && sim.deaths === 1 && !(sim.player.grounded && sim.player.x > O + CM2_FAR_X); n++) {
-        const p = sim.player
-        const ghost = sim.field.echoes[0]
-        if (first < 0 && p.x >= O + 104) first = n
-        const j = n - first
-        if (first >= 0 && j > 40 && p.grounded && (hop < 0 ? ghost !== undefined && ghost.x > O + 236 : n - hop > 30 && p.x > O + 312)) hop = n
-        const h = n - hop
-        if (first < 0) stepSim(sim, key(1))
-        else if (hop >= 0) stepSim(sim, key(1, h < 30, h === 0))
-        else stepSim(sim, { ...key(j < 26 ? 1 : 0, j < 26, j === 0), echoPressed: j === 24 })
+      for (const hop of [0, 1] as const) {
+        let wins = 0
+        for (let at = 20; at < 115; at += 3) {
+          for (const after of [-1, 0, 1] as const) {
+            const sim = startJoinedRoom(2, grown, 222)
+            const p = sim.player
+            p.x = O + 78
+            sim.echoesLeft = 1
+            sim.lampGhost = 'carried'
+            sim.lampGhosts = ['carried']
+            let first = -1
+            let landed = -1
+            for (let n = 0; n < 420 && sim.deaths === 0 && !joinedField(sim).roomWon(2); n++) {
+              if (first < 0 && p.x >= O + 104) first = n
+              const j = n - first
+              if (first >= 0 && landed < 0 && j > 28 && p.grounded) landed = n
+              const h = landed < 0 ? -1 : n - landed - at
+              if (first < 0) stepSim(sim, key(1))
+              else if (landed < 0) stepSim(sim, { ...key(j < 26 ? 1 : 0, j < 26, j === 0), echoPressed: j === 25 })
+              else stepSim(sim, key(h >= 0 ? hop : 0, h >= 0 && h < 14, h === 0))
+            }
+            if (!joinedField(sim).roomWon(2)) continue
+            wins += 1
+            for (let f = 0; f < 200; f++) stepSim(sim, key(after))
+            expect([sim.deaths, p.grounded], `${grown ? 'big' : 'small'}, hop ${hop} at ${at}, then ${after}`).toEqual([0, true])
+          }
+        }
+        expect(wins, 'the sweep holds winning hops').toBeGreaterThan(6)
       }
-      expect([sim.deaths, sim.player.grounded, sim.player.x > O + CM2_FAR_X], `${who}: on the far bank`).toEqual([1, true, true])
     }
+  })
+
+  it('shows his hit where it happened and never holds up the fight: the next room starts as before', () => {
+    const sim = startJoinedRoom(2, false)
+    const plan = joinedRoomPlan(2, CM_JOINED_LAYOUT, { joinedHop: true })
+    for (let f = 0; f < 2000 && !joinedField(sim).roomWon(2); f++) stepSim(sim, plan(sim, f) ?? IDLE)
+    expect(joinedField(sim).draw!.farewell).toMatchObject({ room: 2, f: expect.any(Number) })
+    expect(joinedField(sim).active, 'the fight is free for the next room at once').toBeNull()
+    for (let f = 0; f < CM_FAREWELL_F; f++) stepSim(sim, IDLE)
+    expect(joinedField(sim).draw!.farewell).toBeNull()
   })
 
   it('room 2’s won key stays out as a step solid from above: he lands on it after the bounce and a jump to the right reaches the far bank (small and big); before the win he falls through it', () => {
@@ -497,7 +512,8 @@ describe('the joined map test-5-B', () => {
         for (let f = 0; f < 60 && p.x < O + 316; f++) stepSim(sim, key(1))
         for (let f = 0; f < 30 + wait; f++) stepSim(sim, key(0))
         expect([p.grounded, round(p.y + p.h)], `${who}: still on the key at its right end`).toEqual([true, 128])
-        for (let f = 0; f < 90 && !(f > 3 && p.grounded); f++) stepSim(sim, key(1, f < 30, f === 0))
+        // He may come down on the last planks of the bridge first: he runs on until he stands on the bank.
+        for (let f = 0; f < 120 && !(f > 3 && p.grounded && round(p.y + p.h) === CM_FLOOR_Y); f++) stepSim(sim, key(1, f < 30, f === 0))
         expect([p.grounded, round(p.y + p.h), sim.deaths], `${who}, wait ${wait}: lands on the far bank`).toEqual([true, CM_FLOOR_Y, 0])
         expect(p.x, `${who}, wait ${wait}: past the pit`).toBeGreaterThan(O + CM2_FAR_X - 12)
       }

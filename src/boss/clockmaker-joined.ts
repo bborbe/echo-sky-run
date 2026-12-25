@@ -70,6 +70,16 @@ import {
 
 // --- The joined map's layout ----------------------------------------------------------------------
 
+/**
+ * Room 2's bridge in room px: once the room is won, planks lie on the wire from bank to bank (the pit's 18 tiles). The
+ * winning hit throws Pip up over the pit, and nobody loses a life after he has won.
+ */
+export const CM2_BRIDGE: Box = { x: 8 * TILE, y: CM_FLOOR_Y - CM2_HEIGHT + 18, w: 18 * TILE, h: 6 }
+
+/** His hit is shown this long: he reels, then he hops off to the next room. The next room does not wait for it. */
+export const CM_REEL_F = 32
+export const CM_FAREWELL_F = 64
+
 /** Rows of the joined map: the single rooms' own rows (the model's spec). */
 export const CM_JOINED_ROWS = clockmakerRoomSpec(1).rows
 /** The short entrance before room 1: long enough for the Clockmaker to be fully in view for 60 f of running. */
@@ -273,6 +283,10 @@ export interface ClockmakerDraw {
   readonly keys: readonly Box[]
   /** Room 2's key after its win: a firm step, solid from above (drawn bright, no ring); null before. */
   readonly keyStep: Box | null
+  /** Room 2's bridge over the pit after its win; null before. */
+  readonly bridge: Box | null
+  /** His hit, shown where it happened: the room, his body there and the frames since; null once he is gone. Drawing only. */
+  readonly farewell: { readonly room: ClockmakerRoomId; readonly body: Box; readonly f: number } | null
   /** The field's own frame counter (the target ring's pulse). */
   readonly frames: number
 }
@@ -306,6 +320,7 @@ interface JoinedSnapshot {
   readonly feetNow: number
   readonly feetBefore: number
   readonly pendulumFrame: number
+  readonly wonAt?: number
   readonly frames: number
   readonly lastPipX: number
 }
@@ -409,6 +424,7 @@ export function createClockmakerJoinedField(
   let feetNow = from?.feetNow ?? Number.NaN
   let feetBefore = from?.feetBefore ?? Number.NaN
   let frames = from?.frames ?? 0
+  let wonAt = from?.wonAt ?? -1
   let lastPipX = from?.lastPipX ?? Number.NaN
   const lastGate = joinedLastGate(layout)
   // Room 3: a ghost lies where the bob sets it down behind the wall. Read by the HOLD C label only.
@@ -478,6 +494,13 @@ export function createClockmakerJoinedField(
   function viewGetter(): ClockmakerView {
     const r = bossRoomOf() ?? rooms[rooms.length - 1]!
     return shiftClockmakerView(clockmakerView(r.state), r.originX)
+  }
+
+  function farewell(): ClockmakerDraw['farewell'] {
+    const r = lastWon === null || wonAt < 0 ? undefined : roomOf(lastWon)
+    const f = frames - wonAt
+    if (r === undefined || f >= CM_FAREWELL_F) return null
+    return { room: r.room, body: r.room === 2 ? shifted(clockmakerBodyBox(2, r.state.cycleF), r.originX) : r.body, f }
   }
 
   function buildDraw(): ClockmakerDraw | undefined {
@@ -573,6 +596,8 @@ export function createClockmakerJoinedField(
       railMark: r2 === undefined ? null : shifted(r2.spec.mark, r2.originX),
       keys: rooms.map((q) => q.key),
       keyStep: r2 !== undefined && r2.state.roomWon ? r2.key : null,
+      bridge: r2 !== undefined && r2.state.roomWon ? shifted(CM2_BRIDGE, r2.originX) : null,
+      farewell: farewell(),
       frames,
     }
   }
@@ -728,6 +753,7 @@ export function createClockmakerJoinedField(
       clockmakerStomp(r.state)
       active = null
       lastWon = r.room
+      wonAt = frames
       return true
     },
     respawn(): void {
@@ -755,7 +781,7 @@ export function createClockmakerJoinedField(
       // Room 2's won key stays out (288..333, top 128) as a firm one-way step, also after a death in a
       // later room: the boss's own one-way top hook.
       const r2 = roomOf(2)
-      if (r2 !== undefined && r2.state.roomWon) out.push(r2.key)
+      if (r2 !== undefined && r2.state.roomWon) out.push(r2.key, shifted(CM2_BRIDGE, r2.originX))
     },
     defeated(): boolean {
       // The goal tile behind the last room ends the level, not the last stomp.
@@ -770,6 +796,7 @@ export function createClockmakerJoinedField(
         feetBefore,
         pendulumFrame: pendulumClock.frame,
         frames,
+        wonAt,
         lastPipX,
       })
     },
