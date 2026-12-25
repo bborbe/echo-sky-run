@@ -138,6 +138,7 @@ function compareRoom(room: 1 | 2 | 3, grown: boolean, watch: boolean): number {
   expect(joinedField(joined).roomWon(room), `joined room ${room} won`).toBe(true)
   expect(single.deaths, `single room ${room} no death`).toBe(0)
   expect(joined.deaths, `joined room ${room} no death`).toBe(0)
+  console.log(`CLOCKMAKER proof room ${room} ${grown ? 'big' : 'small'} ${watch ? 'watch' : 'direct'}: ${frames} frames identical`)
   return frames
 }
 
@@ -179,7 +180,7 @@ describe('the joined map test-5-B', () => {
     const rules = simRulesFor('test-5-B')
     expect(rules.boss).toBeDefined()
     expect(rules.echoRooms).toEqual(LEVEL_META.echoRooms)
-    expect(LEVEL_ROWS).toHaveLength(14)
+    expect(LEVEL_ROWS).toHaveLength(CM_JOINED_LAYOUT.rows)
     for (const row of LEVEL_ROWS) expect(row).toHaveLength(CM_JOINED_LAYOUT.cols)
     for (const row of LEVEL_ROWS) {
       expect(row.startsWith('#')).toBe(true)

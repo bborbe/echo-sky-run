@@ -20,6 +20,7 @@
 // field (`src/boss/clockmaker-joined.ts`), which runs the single-room model at each room's offset.
 
 import { clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { TILE } from '../../physics/constants.ts'
 import { CM_JOINED_LAYOUT, joinedWayStepCols, type ClockmakerJoinedRoom } from '../../boss/clockmaker-joined.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
@@ -106,8 +107,14 @@ export const LEVEL_META = {
   boss: true,
   bossId: 'clockmaker',
   // From the entrance on the view is held over so the player sees room 1 ahead — the key, the barrier
-  // and the Clockmaker winding himself up — before he reaches the room's flag.
-  looks: [{ fromCol: 0, showCol: 36 }],
+  // and the Clockmaker winding himself up — before he reaches the room's flag. The look ends at the
+  // right edge of room 1's barrier (the model's own box).
+  looks: [
+    {
+      fromCol: 0,
+      showCol: entry(1).col + Math.ceil((clockmakerRoomSpec(1).barrier.x + clockmakerRoomSpec(1).barrier.w) / TILE),
+    },
+  ],
   echoRooms: [
     // The entrance before room 1: no lamp and no Echo.
     {

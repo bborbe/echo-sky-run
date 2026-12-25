@@ -182,17 +182,19 @@ function drawKey(ctx: Ctx, v: ClockmakerDraw): void {
 /** Room 1's stool on beat 4: it stands at the mark's place, its top at the height he showed. */
 function drawStool(ctx: Ctx, v: ClockmakerDraw): void {
   if (v.stoolTop < 0) return
+  // The stool fills the mark's own place (the model's box): its top at the height he showed.
+  const w = v.mark.w
   const x = v.mark.x + 2
   const top = v.stoolTop
-  rect(ctx, INK, x, top, 28, 8)
-  rect(ctx, TIMBER, x + 1, top + 1, 26, 6)
-  rect(ctx, TIMBER_DARK, x + 1, top + 5, 26, 2)
+  rect(ctx, INK, x, top, w - 4, 8)
+  rect(ctx, TIMBER, x + 1, top + 1, w - 6, 6)
+  rect(ctx, TIMBER_DARK, x + 1, top + 5, w - 6, 2)
   rect(ctx, INK, x + 3, top + 8, 6, CM_FLOOR_Y - top - 8)
   rect(ctx, TIMBER, x + 4, top + 8, 4, CM_FLOOR_Y - top - 8)
-  rect(ctx, INK, x + 19, top + 8, 6, CM_FLOOR_Y - top - 8)
-  rect(ctx, TIMBER, x + 20, top + 8, 4, CM_FLOOR_Y - top - 8)
-  rect(ctx, INK, x + 8, top + 22, 12, 4)
-  rect(ctx, TIMBER_DARK, x + 9, top + 23, 10, 2)
+  rect(ctx, INK, x + w - 9, top + 8, 6, CM_FLOOR_Y - top - 8)
+  rect(ctx, TIMBER, x + w - 8, top + 8, 4, CM_FLOOR_Y - top - 8)
+  rect(ctx, INK, x + 8, top + 22, w - 20, 4)
+  rect(ctx, TIMBER_DARK, x + 9, top + 23, w - 22, 2)
 }
 
 /** Room 2's cart and tray on the rail over the pit, and the gears rolling along the banks. */
@@ -219,11 +221,13 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   circle(ctx, BRASS, cart - 20, top + 18, 3)
   circle(ctx, INK, cart - 2, top + 18, 5)
   circle(ctx, BRASS, cart - 2, top + 18, 3)
-  // The tray: a 32 x 4 plate at the ghost's own place and height, with the oil can on it.
+  // The tray: the mark's own plate at the ghost's place and height, with the oil can on it.
   const tray = v.trayX
-  rect(ctx, INK, tray - 1, top - 1, 34, 6)
-  rect(ctx, BRASS, tray, top, 32, 4)
-  rect(ctx, BRASS_LIGHT, tray + 1, top, 30, 1)
+  const tw = v.mark.w
+  const th = Math.max(v.mark.h, 4)
+  rect(ctx, INK, tray - 1, top - 1, tw + 2, th + 2)
+  rect(ctx, BRASS, tray, top, tw, th)
+  rect(ctx, BRASS_LIGHT, tray + 1, top, tw - 2, 1)
   rect(ctx, INK, tray + 10, top - 13, 13, 13)
   rect(ctx, COPPER, tray + 11, top - 12, 11, 11)
   rect(ctx, BRASS_LIGHT, tray + 12, top - 11, 9, 2)
