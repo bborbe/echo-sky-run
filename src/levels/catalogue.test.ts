@@ -213,23 +213,23 @@ describe('the level catalogue', () => {
     expect(world2?.items.map((item) => item.level)).toEqual(['2-1', '2-2', '2-3', '2-4', '2-B'])
   })
 
-  it('makes 4-4 the end of World 4 now its whole path is built, and every World 4 clear still shows results', () => {
-    for (const id of ['4-1', '4-2', '4-3']) {
+  it('makes the Stormwright’s rig (4-B) the end of World 4, and every World 4 clear still shows results', () => {
+    for (const id of ['4-1', '4-2', '4-3', '4-4']) {
       expect(isLastLevelOfWorld(id), id).toBe(false)
       expect(clearOutcome(id), id).toBe('results')
     }
-    expect(isLastLevelOfWorld('4-4')).toBe(true)
-    expect(clearOutcome('4-4')).toBe('results')
-    // Also without the old boss, which is unlisted and reached by link only.
-    const withoutBoss = LEVEL_CATALOGUE.filter((level) => level.id !== '4-B')
-    expect(isLastLevelOfWorld('4-3', withoutBoss)).toBe(false)
-    expect(isLastLevelOfWorld('4-4', withoutBoss)).toBe(true)
-    expect(clearOutcome('4-4', withoutBoss)).toBe('results')
+    expect(isLastLevelOfWorld('4-B')).toBe(true)
+    expect(clearOutcome('4-B')).toBe('results')
+    // The exam is the world's boss: 4-B, not 4-4, which is the twist before it.
+    expect(findLevel('4-B')?.role).toBe('exam')
+    expect(findLevel('4-4')?.role).toBe('twist')
   })
 
-  it('gives World 5 no end while 5-2 to 5-4 are not built: 5-1 ends on its results', () => {
+  it('gives World 5 no end while 5-3 and 5-4 are not built: 5-1 and 5-2 end on their results', () => {
     expect(isLastLevelOfWorld('5-1')).toBe(false)
+    expect(isLastLevelOfWorld('5-2')).toBe(false)
     expect(clearOutcome('5-1')).toBe('results')
+    expect(clearOutcome('5-2')).toBe('results')
   })
 
   it('makes 3-B the end of World 3 now its boss is there, and every World 3 clear still shows results, not the ending', () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createFerryField } from '../boss/ferry-field.ts'
-import { createStormwrightField } from '../boss/stormwright-field.ts'
+import { createOxField } from '../boss/ox-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
@@ -90,10 +90,10 @@ describe('the goal pole', () => {
     expect(shown.filter((d) => d.x === GOAL_X).length).toBeGreaterThan(0)
   })
 
-  it('stays drawn on the other bosses’ levels: FISTS and the ferry hide it, the Stormwright does not', () => {
+  it('stays drawn on the other bosses’ levels: FISTS and the ferry hide it, the ox does not', () => {
     expect(createFistsField().hidesGoal).toBe(true)
     expect(createFerryField().hidesGoal).toBe(true)
-    expect(createStormwrightField().hidesGoal).not.toBe(true)
+    expect(createOxField().hidesGoal).not.toBe(true)
   })
 })
 

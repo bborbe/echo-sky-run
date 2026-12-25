@@ -14,7 +14,9 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { UpdraftSpec } from '../game/forces.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
+import type { PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -58,12 +60,12 @@ export interface EchoGoggles {
 
 /**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
- * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
+ * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `ox` World 4's Stormwright.
  */
-export type BossId = 'fists' | 'ferry' | 'stormwright' | 'keeper' | 'ox'
+export type BossId = 'fists' | 'ferry' | 'keeper' | 'ox'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'keeper', 'ox']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'keeper', 'ox']
 
 export interface LevelMeta {
   readonly id: string
@@ -123,6 +125,12 @@ export interface LevelMeta {
   readonly oneEcho?: boolean
   /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
   readonly wells?: readonly GlowWellSpec[]
+  /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
+  readonly updrafts?: readonly UpdraftSpec[]
+  /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
+  readonly smoothPendulums?: readonly PendulumCell[]
+  /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
+  readonly throwStrips?: readonly ThrowStrip[]
   /** Echo switches that share their cell with something else (`SimRules.plates`). */
   readonly plates?: readonly PlateSpec[]
   /**
@@ -234,7 +242,7 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
  * that world. The results screen reads it to give a world's last level the ending and a world-clear
  * heading; every other clear keeps the normal results screen.
  *
- * A world ends on its EXAM when it has one (1-B, 2-B, 3-B), whatever sorts last in the set: world 2's set
+ * A world ends on its EXAM when it has one (1-B, 2-B, 3-B, 4-B), whatever sorts last in the set: world 2's set
  * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
  * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
  * built: a level that is only the last one built so far does not end its world. World 3's path is whole

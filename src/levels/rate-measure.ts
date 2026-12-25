@@ -23,6 +23,8 @@ import {
   parseLevel,
   QUESTION,
   PISTON,
+  ROYAL_BEETLE,
+  ROYAL_CHASER,
   SPAWN,
   SPIKE_BEETLE,
   STEAM_TURTLE,
@@ -57,6 +59,8 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [HOOK_GULL, 'hook-gull'],
   [HOOK_GULL_ON_NET, 'hook-gull'],
   [PISTON, 'piston'],
+  [ROYAL_BEETLE, 'royal-beetle'],
+  [ROYAL_CHASER, 'royal-chaser'],
 ])
 
 /** Lethal-capable mechanics check L (`encounters.ts`) does not model — their first meeting is unchecked. */
@@ -68,6 +72,8 @@ const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
   [HOOK_GULL, 'hook-gull'],
   [HOOK_GULL_ON_NET, 'hook-gull'],
   [PISTON, 'piston'],
+  [ROYAL_BEETLE, 'royal-beetle'],
+  [ROYAL_CHASER, 'royal-chaser'],
 ])
 
 function tileKinds(map: TileMap): Set<string> {

@@ -12,15 +12,24 @@
  */
 
 import { sectionKey } from '../game/splits.ts'
+import { encodedFrameCount } from '../levels/replay-format.ts'
 import { isTimeOfLevel, relicsKey, timesKey } from '../levels/revisions.ts'
 
 export const SAVE_KEY = 'echo-sky-run.v1'
 
 /**
+ * The longest best run kept as a ghost: five minutes at 60 fixed steps per second. A longer clear
+ * still sets the best time, but its inputs are not stored (and an older stored run is dropped), so
+ * the save never keeps a ghost the replay validation would have to expand past this bound.
+ */
+export const MAX_BEST_RUN_FRAMES = 60 * 60 * 5
+
+/**
  * The schema this build writes. Version 0 is G1's unversioned `{ "bestSeconds": 42 }` store;
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
  * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
- * secret-exit record.
+ * secret-exit record and the optional best-run inputs map (absent on a save that recorded no run, so
+ * adding it does not bump the version).
  */
 export const SAVE_VERSION = 5
 
@@ -69,6 +78,13 @@ export interface Save {
    * than a boolean so a level that ever ships a second exit needs no schema change.
    */
   readonly secretExits?: LevelCounts
+  /**
+   * The encoded inputs of a level's best run, under the same revision key as `bestTimes` (`1-1@2`).
+   * Optional and absent until a best run is recorded: a save without it, or with a value that does
+   * not decode, reads as "no best run" and keeps everything else. Read with `bestRunFor`, never by
+   * indexing this map with an id.
+   */
+  readonly bestRuns?: Readonly<Record<string, string>>
 }
 
 /** A save with nothing in it: what a first run starts from. */
@@ -102,6 +118,7 @@ interface StoredSave {
   readonly skipped?: unknown
   readonly baronDefeated?: unknown
   readonly secretExits?: unknown
+  readonly bestRuns?: unknown
 }
 
 function isRecord(value: unknown): value is StoredSave {
@@ -178,6 +195,27 @@ function storedBaronDefeated(stored: StoredSave): boolean {
 }
 
 /**
+ * A stored best-run inputs map, or undefined when the payload carries none, holds an entry this build
+ * could not have written, or holds inputs that do not decode. One broken value degrades the whole map
+ * to "no best run" — the rest of the save is still read — rather than throwing on load or building a
+ * ghost from garbage.
+ */
+function storedBestRuns(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (!isPlainObject(value)) return undefined
+  const out: Record<string, string> = {}
+  for (const [key, raw] of Object.entries(value)) {
+    if (key === '' || typeof raw !== 'string' || raw === '') return undefined
+    try {
+      if (encodedFrameCount(raw, MAX_BEST_RUN_FRAMES) === 0) return undefined
+    } catch {
+      return undefined
+    }
+    out[key] = raw
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/**
  * The per-level best-time map with the entry for 1-1's first layout (`1-1`) materialised from
  * `bestSeconds`. That time predates the map, so it is the one entry that can exist without a map key;
  * filling it on every read and write means a round-trip is stable. The key is the old layout's, so
@@ -211,6 +249,7 @@ export function migrate(raw: unknown): Save {
   const skipped = storedSkipped(raw)
   const baronDefeated = storedBaronDefeated(raw)
   const secretExits = storedCounts(raw.secretExits)
+  const bestRuns = storedBestRuns(raw.bestRuns)
 
   // A payload carrying nothing this build understands is not a save at all: it degrades to the empty
   // save rather than inventing a 1-1-only lock state from garbage.
@@ -222,7 +261,8 @@ export function migrate(raw: unknown): Save {
     bestTimes !== undefined ||
     skipped !== undefined ||
     baronDefeated ||
-    secretExits !== undefined
+    secretExits !== undefined ||
+    bestRuns !== undefined
   if (!hasContent) return EMPTY_SAVE
 
   // A v0/v1 save that never carried an unlock list starts with 1-1 open. A list that is present but
@@ -240,6 +280,7 @@ export function migrate(raw: unknown): Save {
     skipped: skipped ?? [],
     baronDefeated,
     secretExits: secretExits ?? {},
+    ...(bestRuns === undefined ? {} : { bestRuns }),
   }
 }
 
@@ -260,6 +301,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       skipped: save.skipped ?? [],
       baronDefeated: save.baronDefeated === true,
       secretExits: save.secretExits ?? {},
+      ...(save.bestRuns === undefined || Object.keys(save.bestRuns).length === 0 ? {} : { bestRuns: save.bestRuns }),
     }),
   )
 }
@@ -306,6 +348,59 @@ export function recordLevelBest(save: Save, id: string, seconds: number): Save {
   const current = times[key]
   if (current !== undefined && seconds >= current) return save
   return { ...save, bestTimes: { ...times, [key]: seconds } }
+}
+
+/**
+ * The encoded inputs of `id`'s stored best run on its current layout, or null when there is none.
+ * Only the current revision's key is read, so a run recorded on an older layout is never replayed
+ * on the rebuilt level.
+ */
+export function bestRunFor(save: Save, id: string): string | null {
+  const raw = save.bestRuns?.[timesKey(id)]
+  return typeof raw === 'string' && raw !== '' ? raw : null
+}
+
+/**
+ * The save with `id`'s best-run inputs recorded when this run beats the level's stored best — the
+ * same rule `recordLevelBest` applies, and the two are called together so the time and the run it
+ * belongs to can never disagree. Returns the same object when the run did not beat the best, so a
+ * caller can skip the write. An inputs string that does not decode or is longer than
+ * `MAX_BEST_RUN_FRAMES` is refused: a faster clear with one drops the stale run instead, so a new
+ * best time is never paired with an older ghost.
+ */
+export function recordBestRun(save: Save, id: string, seconds: number, inputs: string): Save {
+  if (id === '') return save
+  // The beat check is `recordLevelBest`'s own, so the time and the run it belongs to can never
+  // disagree about which clear was faster.
+  if (recordLevelBest(save, id, seconds) === save) return save
+  let valid = false
+  if (inputs !== '') {
+    try {
+      valid = encodedFrameCount(inputs, MAX_BEST_RUN_FRAMES) > 0
+    } catch {
+      valid = false
+    }
+  }
+  if (!valid) return clearBestRun(save, id)
+  const key = timesKey(id)
+  return { ...save, bestRuns: { ...(save.bestRuns ?? {}), [key]: inputs } }
+}
+
+/**
+ * The save with `id`'s stored best-run inputs removed. An assisted clear that sets a new best time
+ * cannot be replayed under the default rules, so its ghost is not kept; returns the same object when
+ * there is nothing to remove, so a caller can skip the write.
+ */
+export function clearBestRun(save: Save, id: string): Save {
+  if (id === '' || save.bestRuns?.[timesKey(id)] === undefined) return save
+  const remaining: Record<string, string> = {}
+  for (const [key, inputs] of Object.entries(save.bestRuns ?? {})) {
+    if (key !== timesKey(id)) remaining[key] = inputs
+  }
+  if (Object.keys(remaining).length > 0) return { ...save, bestRuns: remaining }
+  const rest: { -readonly [K in keyof Save]: Save[K] } = { ...save }
+  delete rest.bestRuns
+  return rest
 }
 
 /**

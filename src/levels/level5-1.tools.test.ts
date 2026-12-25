@@ -26,7 +26,7 @@ describe('the tools on 5-1', () => {
 
   it('finds the turtle, and no hazard it cannot place', () => {
     const measured = measureLevel(findRatingInputs('5-1')!, { solver: false })
-    expect(measured.hazards.present).toEqual(['steam-turtle'])
+    expect(measured.hazards.present).toEqual(['steam-turtle', 'royal-beetle'])
     expect(measured.hazards.unchecked).toEqual([])
   })
 

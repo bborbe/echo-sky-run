@@ -10,6 +10,7 @@ import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
+import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
@@ -439,9 +440,8 @@ export class Renderer {
     if (ghosts === undefined) return
     for (const ghost of ghosts) {
       if (ghost.label === '') continue
-      const frames = ghost.trace.frames
-      if (frames.length === 0) continue
-      const at = frames[Math.min(Math.max(state.frames, 0), frames.length - 1)]
+      const at = ghostFrameAt(ghost.trace, state.frames)
+      if (at === null) continue
       this.centred(ghost.label, at.x - camX + SMALL_W / 2, at.y - camY - 10, 'brassLight')
     }
   }

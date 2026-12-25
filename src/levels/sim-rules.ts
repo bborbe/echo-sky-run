@@ -11,7 +11,6 @@
  * Both namespaces are consulted in `resolveLevel`'s order: a shipped level wins an id collision.
  */
 import type { BossHook, SimRules } from '../game/sim.ts'
-import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { createFerryField } from '../boss/ferry-field.ts'
 import { createKeeperField } from '../boss/keeper-field.ts'
@@ -29,8 +28,6 @@ import { findTestRoom } from './test-rooms.ts'
 export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): BossHook | undefined {
   if (meta.boss !== true) return undefined
   switch (meta.bossId) {
-    case 'stormwright':
-      return createStormwrightField()
     case 'fists':
       return createFistsField()
     case 'ferry':
@@ -40,7 +37,7 @@ export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): B
     case 'ox':
       return createOxField()
     default:
-      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'stormwright', 'keeper', 'ox')`)
+      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'keeper', 'ox')`)
   }
 }
 

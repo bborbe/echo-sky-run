@@ -31,7 +31,10 @@ import {
   MIRROR_SLIME,
   NIMBUS,
   ONEWAY,
+  PENDULUM_PIVOT,
+  PENDULUM_PIVOT_IN_WALL,
   PISTON,
+  PLANK,
   PISTON_PHASE_1,
   PISTON_PHASE_2,
   PISTON_PHASE_3,
@@ -51,7 +54,7 @@ import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCe
  * A character the level format draws no sprite for because it is not an object: open sky, a solid
  * block, a one-way ledge, or a ? block (solid, and drawn by the block pass rather than as a prop).
  */
-const STRUCTURAL: readonly string[] = [EMPTY, SOLID, ONEWAY, QUESTION]
+const STRUCTURAL: readonly string[] = [EMPTY, SOLID, ONEWAY, QUESTION, PLANK, PENDULUM_PIVOT, PENDULUM_PIVOT_IN_WALL]
 
 /**
  * The characters only the harbour kit draws, in its terrain pass: the rope net. A level without that kit would

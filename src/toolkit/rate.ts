@@ -147,7 +147,7 @@ const GAP_GOOD_S = 30
 const RESPAWN_MAX_F = 18
 const SAFE_SPOT_GOOD_S = 20
 const SAFE_SPOT_MAX_S = 30
-const TELEGRAPH_MIN_F = 18
+export const TELEGRAPH_MIN_F = 18
 
 type Scored = { readonly score: Score | Unscored; readonly evidence: string; readonly ceiling?: Score }
 

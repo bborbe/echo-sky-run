@@ -70,12 +70,46 @@ describe('a finished level opens what stands behind it today, on load', () => {
   })
 
   it.each([
-    ['finished', { bestTimes: { [timesKey('4-4')]: 70 } }],
-    ['skipped', { skipped: ['4-4'] }],
-  ])('opens 5-1 on a save that %s Eye of the Storm before World 5 existed, with nothing won in it', (_name, done) => {
-    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'], baronDefeated: true, ...done })
+    ['finished', { bestTimes: { [timesKey('4-B')]: 70 } }],
+    ['skipped', { skipped: ['4-B'] }],
+  ])('opens 5-1 on a save that %s the Stormwright’s Rig before World 5 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '4-B'], baronDefeated: true, ...done })
     expect(isUnlocked(save, '5-1')).toBe(true)
     expect(bestTimeFor(save, '5-1')).toBeNull()
+  })
+
+  it.each([
+    ['finished', { bestTimes: { [timesKey('5-1')]: 80 } }],
+    ['skipped', { skipped: ['5-1'] }],
+  ])('opens 5-2 on a save that %s Borrowed Time before 5-2 existed, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '5-2')).toBe(true)
+    expect(bestTimeFor(save, '5-2')).toBeNull()
+  })
+
+  it('keeps 5-1 open on a save that finished 4-4 after World 5 existed, and opens 4-B too', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'],
+      bestTimes: { [timesKey('4-4')]: 70 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
+  it('keeps 5-1 open with its best time on a save that cleared 5-1 before 4-B stood behind 4-4, and opens 4-B too', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'],
+      bestTimes: { [timesKey('4-4')]: 70, [timesKey('5-1')]: 55 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(bestTimeFor(save, '5-1')).toBe(55)
+    expect(isUnlocked(save, '4-B')).toBe(true)
   })
 
   it('opens the Ferrier on a save that finished 2-4 before he stood behind it', () => {
@@ -161,6 +195,64 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(isUnlocked(save, '4-1')).toBe(false)
   })
 
+  it.each([
+    ['finished', { bestTimes: { [timesKey('4-4')]: 70 } }],
+    ['skipped', { skipped: ['4-4'] }],
+  ])('opens the Stormwright’s rig (4-B) on a save that %s 4-4 before it stood behind it, with nothing won in it', (_name, done) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+    expect(isUnlocked(save, '5-1')).toBe(false)
+    expect(bestTimeFor(save, '4-B')).toBeNull()
+    expect(relicsFor(save, '4-B')).toBe(0)
+  })
+
+  it('leaves the Stormwright’s rig shut while 4-4 is only open', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'], baronDefeated: true })
+    expect(isUnlocked(save, '4-B')).toBe(false)
+  })
+
+  it('opens 4-B on a save that cleared 5-1 through its link with no 4-4 evidence, and keeps 5-1 open with its time', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      bestTimes: { [timesKey('5-1')]: 55 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(bestTimeFor(save, '5-1')).toBe(55)
+  })
+
+  it('opens 4-B on a save that cleared 5-1 and 4-4 but never unlocked 5-1, and keeps 5-1 open with its best time', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      bestTimes: { [timesKey('4-4')]: 70, [timesKey('5-1')]: 55 },
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+    expect(isUnlocked(save, '5-1')).toBe(true)
+    expect(bestTimeFor(save, '5-1')).toBe(55)
+  })
+
+  it('opens 4-B on a save that only has 5-1 unlocked, with no 4-4 evidence', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1'], baronDefeated: true })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
+  it('opens 4-B on a save that skipped 5-1 with no 4-4 evidence', () => {
+    const save = boot({
+      version: 5,
+      bestSeconds: null,
+      unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'],
+      skipped: ['5-1'],
+      baronDefeated: true,
+    })
+    expect(isUnlocked(save, '4-B')).toBe(true)
+  })
+
   it('opens 3-3 on a save that finished or skipped 3-2 before 3-3 existed, and not 3-4', () => {
     for (const done of [{ bestTimes: { '3-1': 60, '3-2': 70 } }, { bestTimes: { '3-1': 60 }, skipped: ['3-2'] }]) {
       const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2'], ...done, baronDefeated: true })
@@ -229,6 +321,31 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(isUnlocked(boot({ version: 5, bestSeconds: null, unlockedLevels: ['1-3'], bestTimes: { '1-3': 50 }, secretExits: { '1-3': 1 } }), '1-S')).toBe(false)
     const sections = recordSectionBests(freshSave(), '1-1', [10, 12])
     expect(openBehindFinished(sections)).toBe(sections)
+  })
+
+  it('inserts 4-B before 5-1 in the unlock list so the tile list still opens on 5-1', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-1'], baronDefeated: true })
+    // 2-1 opens behind the Baron; 4-B sits before 5-1, not after it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-1', '2-1'])
+  })
+
+  it('moves 4-B before 5-1 when a preview save holds it after 5-1', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-1', '4-B'], baronDefeated: true })
+    // 2-1 opens behind the Baron; 4-B is moved from after 5-1 to before it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-1', '2-1'])
+  })
+
+  it('inserts 4-B before the first World 5 entry on a save that cleared 5-1 through its link', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1', '5-2'], bestTimes: { [timesKey('5-1')]: 55 }, baronDefeated: true })
+    // The loop adds 5-1 itself; 4-B still stands before 5-2, and 5-1 stays last so the tile list opens on it.
+    expect(save.unlockedLevels).toEqual(['1-1', '4-B', '5-2', '2-1', '5-1'])
+    expect(save.unlockedLevels?.at(-1)).toBe('5-1')
+  })
+
+  it('inserts 4-B before the World 5 entries that 5-1 being skipped opens', () => {
+    const save = boot({ version: 5, unlockedLevels: ['1-1'], skipped: ['5-1'], baronDefeated: true })
+    expect(save.unlockedLevels).toEqual(['1-1', '2-1', '4-B', '5-1', '5-2'])
+    expect(isUnlocked(save, '4-B')).toBe(true)
   })
 
   it('returns the same save when nothing is missing, so nothing is written', () => {

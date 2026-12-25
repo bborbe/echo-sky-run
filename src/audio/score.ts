@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, World 5's, the Baron's, the ending, the Ferrier's two. */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'world-5', 'boss', 'ending', 'ferrier', 'ferrier-chase'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, World 5's, the Baron's, the ending, the Ferrier's two, the Stormwright's. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'world-5', 'boss', 'ending', 'ferrier', 'ferrier-chase', 'stormwright'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -922,7 +922,7 @@ const HAMMER_PARTIALS: readonly (readonly [number, number, number])[] = [
 ]
 
 /** A big hammer on steel: a low thud, a short dull ring and the click of the strike. */
-function hammer(voices: Voice[], at: number, gain: number, freq = 620): void {
+export function hammer(voices: Voice[], at: number, gain: number, freq = 620): void {
   voices.push({ wave: 'sine', at, dur: 0.13, freq: 190, freqEnd: 62, gain: gain * 0.9, attack: 0.001, decay: 0.13, sustain: 0 })
   for (const [ratio, amp, ring] of HAMMER_PARTIALS) {
     voices.push({ wave: 'sine', at, dur: ring, freq: freq * ratio, gain: gain * amp, attack: 0.001, decay: ring, sustain: 0 })
@@ -974,7 +974,7 @@ export const THUNDER_LOOP_SECONDS = (THUNDER_BARS * 4 * 60) / THUNDER_BPM
 /** A fixed scale from the raw mix, set to sound as loud as World 1's track. */
 export const THUNDER_LEVEL = 1.08
 
-const THUNDER_CHORDS: Readonly<Record<string, Chord>> = {
+export const THUNDER_CHORDS: Readonly<Record<string, Chord>> = {
   Cm: { bass: 36, tones: [60, 63, 67] },
   F: { bass: 41, tones: [60, 65, 69] },
   Gm: { bass: 43, tones: [62, 67, 70] },
