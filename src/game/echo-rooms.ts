@@ -20,9 +20,11 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
  * `drifts` is the stream's sign (5-4 step 4); `throws` is the pendulum's two panels (5-3 step 3): the bob
  * throws Pip up, then he stands on the Echo beside the ledge. `lures` is 4b's two panels: the Echo above
- * the deck lures the Royal Chaser to it, then the bob throws Pip up.
+ * the deck lures the Royal Chaser to it, then the bob throws Pip up. `carried` is two panels too: the bob
+ * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
+ * the boss's passage under a low block and its slit.
  */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures'
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the

@@ -121,6 +121,10 @@ export interface ForceControl {
   beltPipSpeed?(zone: ForceZone): number | undefined
   /** An updraft's lift of an Echo this frame, px: the boss's own when he sets one. */
   echoRise?(zone: ForceZone): number | undefined
+  /** A wind zone's push on Pip this frame, px: the boss's own when he sets one (0 stops the wind). */
+  windPipSpeed?(zone: ForceZone): number | undefined
+  /** A wind zone's drift of a static Echo this frame, px: the boss's own when he sets one (0 stops the wind). */
+  windEchoSpeed?(zone: ForceZone): number | undefined
 }
 
 /** The way a belt runs this frame: the boss's own direction when it sets one. */
@@ -317,6 +321,37 @@ export interface UpdraftSpec {
   readonly row: number
   readonly cols: number
   readonly rows: number
+}
+
+/**
+ * A wind area a level declares beside its tiles (the Clockmaker's room 4): a rectangle of cells whose
+ * wind pushes Pip and drifts Echoes, with a direction (+1 right, -1 left). The strength comes from the
+ * boss's `forceControl`, or the world's own when none sets one.
+ */
+export interface WindSpec {
+  readonly col: number
+  readonly row: number
+  readonly cols: number
+  readonly rows: number
+  readonly dir: 1 | -1
+}
+
+/** The force zones for a level's declared wind areas, one per rectangle. */
+export function windZones(specs: readonly WindSpec[]): ForceZone[] {
+  const zones: ForceZone[] = []
+  for (const spec of specs) {
+    if (spec.cols < 1 || spec.rows < 1) continue
+    zones.push({
+      kind: 'wind',
+      dir: spec.dir,
+      phase: 0,
+      x: spec.col * TILE,
+      y: spec.row * TILE,
+      w: spec.cols * TILE,
+      h: spec.rows * TILE,
+    })
+  }
+  return zones
 }
 
 /** The force zones for a level's declared updraft areas, one per rectangle. */
@@ -832,11 +867,14 @@ export function applyForcesToEcho(
     if (!onSurface && !inEel && !inZone(echo, z)) continue
     applied |= bit
     switch (z.kind) {
-      case 'wind':
+      case 'wind': {
+        const speed = control?.windEchoSpeed?.(z) ?? WIND_ECHO_DRIFT_PX_F
+        if (speed === 0) break
         if (echo.vx === undefined) {
-          if (moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids, ride)) carried = bit
+          if (moveEcho(echo, speed * z.dir, 0, map, solids, ride)) carried = bit
         } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
+      }
       case 'conveyor': {
         // A belt the boss has stopped this frame carries and pulls nothing (round 2's flip).
         if (beltStopped(z, control)) break
@@ -1008,7 +1046,9 @@ export function applyForcesToPip(
     switch (z.kind) {
       case 'wind': {
         if ((carriedKinds & bit) !== 0) break
-        const moved = moveBox(PIP_BOX, WIND_PIP_PX_F * z.dir, 0, map, NO_BOXES, solids)
+        const speed = control?.windPipSpeed?.(z) ?? WIND_PIP_PX_F
+        if (speed === 0) break
+        const moved = moveBox(PIP_BOX, speed * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break

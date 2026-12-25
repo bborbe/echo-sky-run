@@ -24,8 +24,8 @@ import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
-  holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall,
-  pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
+  holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, LAMP_SIGN_RULE,
+  OTHER_REASONS_RULE, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
 } from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -4204,6 +4204,8 @@ try {
   check(holdsVaultSignRule(vaultSign), VAULT_SIGN_RULE, JSON.stringify(vaultSign))
   const supplySign = await pressWithoutSupply(page, URL)
   check(holdsSupplySignRule(supplySign), SUPPLY_SIGN_RULE, JSON.stringify(supplySign))
+  const lampSign = await pressBeforeTheLamp(page, URL)
+  check(holdsLampSignRule(lampSign), LAMP_SIGN_RULE, JSON.stringify(lampSign))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are

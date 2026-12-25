@@ -14,7 +14,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
-import type { UpdraftSpec } from '../game/forces.ts'
+import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
 import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
@@ -61,12 +61,13 @@ export interface EchoGoggles {
 
 /**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
- * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `ox` World 4's Stormwright.
+ * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier, `ox` World 4's Stormwright and
+ * `clockmaker` the final boss's joined rooms.
  */
-export type BossId = 'fists' | 'ferry' | 'keeper' | 'ox'
+export type BossId = 'fists' | 'ferry' | 'keeper' | 'ox' | 'clockmaker'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'keeper', 'ox']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'keeper', 'ox', 'clockmaker']
 
 export interface LevelMeta {
   readonly id: string
@@ -130,6 +131,8 @@ export interface LevelMeta {
   readonly wells?: readonly GlowWellSpec[]
   /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
   readonly updrafts?: readonly UpdraftSpec[]
+  /** Wind areas declared beside the tiles (`SimRules.windZones`, `src/game/forces.ts`), e.g. the Clockmaker's room 4 duct. */
+  readonly windZones?: readonly WindSpec[]
   /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
   readonly smoothPendulums?: readonly PendulumCell[]
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */

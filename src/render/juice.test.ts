@@ -347,6 +347,15 @@ describe('juice', () => {
       expect(left).toBe(WALL_SIGN_F - 30)
     })
 
+    it('an empty press names the lamp while one burns, and says NO ECHOES only when none does', () => {
+      const cue = (lampBurns: boolean): string => {
+        const j = new Juice()
+        step(j, facts({ echoPressed: true, echoLimitRefused: true, lampBurns }))
+        return j.refusedText
+      }
+      expect([cue(true), cue(false)]).toEqual(['TOUCH THE LAMP', 'NO ECHOES'])
+    })
+
     it('ends at once on a new press that does not place a ghost, and starts fresh on one the wall refuses', () => {
       const other = { box: { x: 200, y: 150, w: 32, h: 4 }, parts: [{ x: 200, y: 150, w: 10, h: 4 }] }
       for (const next of [
