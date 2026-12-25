@@ -353,6 +353,44 @@ const runFlicker = async (query, row, fromCol, toCol) => {
   }, { row, fromCol, toCol })
 }
 
+// The tile view's scroll signs: the boxes, their ink and their clearance from the title, the hint
+// and every drawn tile. A sign that touches any of them (gap < 3 game pixels, or negative overlap)
+// fails the check below.
+const signReport = (target) =>
+  target.evaluate(() => {
+    const api = window.__echoSkyRun
+    const { up, down, title, hint } = api.scrollSigns()
+    const canvas = document.querySelector('#game')
+    const ctx = canvas.getContext('2d')
+    const hex = (x, y) => {
+      const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
+      return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
+    }
+    const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
+    const tiles = api.menuRows().rows.filter((row) => row.h > 0)
+    const signs = []
+    const boxes = [...up.map((box) => ['up', box]), ...(down === null ? [] : [['down', down]])]
+    for (const [name, box] of boxes) {
+      let minGap = Math.min(gap(box, title), gap(box, hint))
+      for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
+      signs.push({ name, x: box.x, y: box.y, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
+    }
+    return { up: up.length, down: down !== null, signs, echo: api.palette.echoFill }
+  })
+const signsClear = (report) =>
+  report.signs.length > 0 &&
+  (report.up === 0 || report.up === 2) &&
+  report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
+// Records every wheel event after the game's own listener has run, so defaultPrevented is the
+// real answer to "did the menu keep this wheel from the browser?".
+const watchWheel = (target) =>
+  target.evaluate(() => {
+    window.__wheelLog = []
+    window.addEventListener('wheel', (e) => {
+      window.__wheelLog.push({ deltaY: e.deltaY, deltaMode: e.deltaMode, prevented: e.defaultPrevented, ctrl: e.ctrlKey, meta: e.metaKey })
+    })
+  })
+
 try {
   // The parts are not indented, so that a branch which adds a check still merges cleanly.
   if (inPart(1)) {
@@ -951,653 +989,6 @@ try {
     JSON.stringify({ overRetry, backAtTiles }),
   )
   await mousePage.close()
-
-  // The tile view's scroll signs: the boxes, their ink and their clearance from the title, the hint
-  // and every drawn tile. A sign that touches any of them (gap < 3 game pixels, or negative overlap)
-  // fails the check below.
-  const signReport = (target) =>
-    target.evaluate(() => {
-      const api = window.__echoSkyRun
-      const { up, down, title, hint } = api.scrollSigns()
-      const canvas = document.querySelector('#game')
-      const ctx = canvas.getContext('2d')
-      const hex = (x, y) => {
-        const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
-        return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
-      }
-      const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
-      const tiles = api.menuRows().rows.filter((row) => row.h > 0)
-      const signs = []
-      const boxes = [...up.map((box) => ['up', box]), ...(down === null ? [] : [['down', down]])]
-      for (const [name, box] of boxes) {
-        let minGap = Math.min(gap(box, title), gap(box, hint))
-        for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
-        signs.push({ name, x: box.x, y: box.y, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
-      }
-      return { up: up.length, down: down !== null, signs, echo: api.palette.echoFill }
-    })
-  const signsClear = (report) =>
-    report.signs.length > 0 &&
-    (report.up === 0 || report.up === 2) &&
-    report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
-  // Records every wheel event after the game's own listener has run, so defaultPrevented is the
-  // real answer to "did the menu keep this wheel from the browser?".
-  const watchWheel = (target) =>
-    target.evaluate(() => {
-      window.__wheelLog = []
-      window.addEventListener('wheel', (e) => {
-        window.__wheelLog.push({ deltaY: e.deltaY, deltaMode: e.deltaMode, prevented: e.defaultPrevented, ctrl: e.ctrlKey, meta: e.metaKey })
-      })
-    })
-
-  // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
-  // row below the shipped catalogue, each tile starting a real level. The shipped
-  // list is checked above without the parameter.
-  const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await sixPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await sixPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  const sixAtTop = await sixPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    return {
-      items: api.menu().items,
-      scroll: api.tileScroll(),
-      tiles: api.tileBoxes().length,
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    }
-  })
-  check(
-    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
-      sixAtTop.items.includes('5-1') &&
-      sixAtTop.items.includes('B-2') &&
-      sixAtTop.scroll.rows === SIX_ROWS &&
-      sixAtTop.scroll.offset === 0 &&
-      sixAtTop.scroll.max > 0 &&
-      sixAtTop.scroll.selectedVisible &&
-      sixAtTop.lines.join() === '▼' &&
-      sixAtTop.tiles < sixAtTop.items.length,
-    'six rows: the tile view opens at the top with the selected level in view, a sign below, and only in-view tiles drawn',
-    JSON.stringify(sixAtTop),
-  )
-  const sixTopSigns = await signReport(sixPage)
-  check(
-    sixTopSigns.up === 0 && sixTopSigns.down === true && signsClear(sixTopSigns),
-    'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
-    JSON.stringify(sixTopSigns),
-  )
-  const sixFrame = await measureFrames(sixPage)
-  check(
-    holdsLimit(sixFrame.work, MENU_FRAME_LIMIT),
-    "six rows: a tile-view frame's own work still holds the 16.8 ms 60 Hz budget",
-    describeFrames(sixFrame),
-  )
-
-  // Keyboard to the last row and back: the list follows the selection and the last tile is fully
-  // on screen, then returning to the first row scrolls back to the top.
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
-  await sixPage.keyboard.press('ArrowRight')
-  await sixPage.waitForFunction(
-    ([last]) => {
-      const api = window.__echoSkyRun
-      return (
-        api.menu().index === last &&
-        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▲' &&
-        api.menuRows().rows[last]?.h === 26 &&
-        api.menuRows().rows[0]?.h === 0
-      )
-    },
-    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    { timeout: 5000 },
-  )
-  const sixAtEnd = await sixPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    const row = api.menuRows().rows[api.menu().index]
-    return {
-      scroll: api.tileScroll(),
-      item: api.menu().items[api.menu().index],
-      row,
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-      run: api.previewRun(),
-    }
-  })
-  const sixEndSigns = await signReport(sixPage)
-  check(
-    sixAtEnd.scroll.selectedRow === SIX_ROWS - 1 &&
-      sixAtEnd.scroll.offset === sixAtEnd.scroll.max &&
-      sixAtEnd.scroll.selectedVisible &&
-      sixAtEnd.row.h === 26 &&
-      sixAtEnd.lines.join() === '▲' &&
-      sixEndSigns.up === 2 &&
-      sixEndSigns.down === false &&
-      signsClear(sixEndSigns) &&
-      sixAtEnd.run.activeRuns === 1 &&
-      sixAtEnd.run.level === '1-1',
-    'keyboard: the last of six rows scrolls fully into view, with a clear sign above and its live preview playing',
-    JSON.stringify({ sixAtEnd, sixEndSigns }),
-  )
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
-  // World 5's row has one level so far, so the way up already ends in the first column.
-  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
-  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
-  await sixPage.waitForFunction(
-    ([last]) => {
-      const api = window.__echoSkyRun
-      return (
-        api.menu().index === 0 &&
-        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▼' &&
-        api.menuRows().rows[0]?.h === 26 &&
-        api.menuRows().rows[last]?.h === 0
-      )
-    },
-    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    { timeout: 5000 },
-  )
-  const sixBackAtTop = await sixPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-  }))
-  const sixBackSigns = await signReport(sixPage)
-  check(
-    sixBackAtTop.scroll.offset === 0 &&
-      sixBackAtTop.scroll.selectedVisible &&
-      sixBackAtTop.lines.join() === '▼' &&
-      signsClear(sixBackSigns),
-    'keyboard: moving back to the first of six rows scrolls back to the top',
-    JSON.stringify({ sixBackAtTop, sixBackSigns }),
-  )
-  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
-  await sixPage.keyboard.press('ArrowRight')
-  await sixPage.keyboard.press('Space')
-  await sixPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  check(
-    (await sixPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
-    'keyboard: Space starts the level from the last of six rows',
-  )
-  await sixPage.close()
-
-  // The wheel scrolls the list to the end; a click on the last row starts its level, hovering
-  // selects the tile under the mouse while scrolled, and a tile scrolled out of view is never hit.
-  // The selected row scrolled out of view stops playing its live preview, and the frozen last frame
-  // keeps Pip in the same band. Wheel events are judged by defaultPrevented, not by scrollY.
-  const wheelPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await wheelPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await wheelPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await wheelPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await watchWheel(wheelPage)
-  await wheelPage.mouse.move(480, 270)
-  // One ordinary notch: the delta is converted to picture pixels (100 * 224 / 540 ≈ 41.48), the
-  // fraction is kept for trackpads, and what is drawn is rounded so the signs and rims stay crisp.
-  await wheelPage.mouse.wheel(0, 100)
-  await wheelPage.waitForTimeout(150)
-  const wheelMiddle = await wheelPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  const wheelMiddleSigns = await signReport(wheelPage)
-  check(
-    wheelMiddle.scroll.offset > 41 &&
-      wheelMiddle.scroll.offset < 42 &&
-      wheelMiddle.lines.join() === '▲,▼' &&
-      wheelMiddle.prevented === true &&
-      wheelMiddleSigns.up === 2 &&
-      wheelMiddleSigns.down === true &&
-      signsClear(wheelMiddleSigns),
-    'one wheel notch moves by picture pixels, keeps its fraction, and draws crisp echo-blue signs at a middle position',
-    JSON.stringify({ wheelMiddle, wheelMiddleSigns }),
-  )
-  await wheelPage.mouse.wheel(0, 2000)
-  await wheelPage.waitForTimeout(150)
-  const wheelAtEnd = await wheelPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    return {
-      scroll: api.tileScroll(),
-      index: api.menu().index,
-      run: api.previewRun(),
-      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
-      prevented: window.__wheelLog.at(-1)?.prevented,
-    }
-  })
-  const wheelSigns = await signReport(wheelPage)
-  check(
-    wheelAtEnd.scroll.offset === wheelAtEnd.scroll.max &&
-      wheelAtEnd.index === 0 &&
-      !wheelAtEnd.scroll.selectedVisible &&
-      wheelAtEnd.run.activeRuns === 0 &&
-      wheelAtEnd.lines.join() === '▲' &&
-      wheelAtEnd.prevented === true &&
-      wheelSigns.up === 2 &&
-      wheelSigns.down === false &&
-      signsClear(wheelSigns),
-    'the wheel scrolls six rows to the end without moving the selection, keeps the page from scrolling, and the off-screen tile stops playing',
-    JSON.stringify({ wheelAtEnd, wheelSigns }),
-  )
-  const wheelRowPoint = async (index) =>
-    wheelPage.evaluate((i) => {
-      const api = window.__echoSkyRun
-      const canvas = document.querySelector('#game')
-      const row = api.menuRows().rows[i]
-      const sx = innerWidth / canvas.width
-      const sy = innerHeight / canvas.height
-      return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy, row }
-    }, index)
-  const lastRow = await wheelRowPoint(SHIPPED_TILES.length + TEST_TILE_COUNT - 1)
-  await wheelPage.mouse.move(lastRow.x, lastRow.y)
-  await wheelPage.waitForTimeout(150)
-  const wheelHover = await wheelPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
-  }))
-  check(
-    wheelHover.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 &&
-      wheelHover.item === 'B-2' &&
-      wheelHover.scroll.selectedVisible &&
-      wheelHover.row.h === 26,
-    'hovering the last tile while scrolled selects the tile drawn there and keeps it in view',
-    JSON.stringify(wheelHover),
-  )
-  const hiddenRow = await wheelRowPoint(0)
-  await wheelPage.mouse.move(hiddenRow.x, hiddenRow.row.y + 1)
-  await wheelPage.waitForTimeout(150)
-  const hoverHidden = await wheelPage.evaluate(() => window.__echoSkyRun.menu().index)
-  check(
-    hoverHidden === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && hiddenRow.row.h === 0,
-    'a tile scrolled out of view has no hit area and never takes the selection',
-    JSON.stringify({ hoverHidden, hiddenRow }),
-  )
-  await wheelPage.mouse.move(lastRow.x, lastRow.y)
-  await wheelPage.mouse.click(lastRow.x, lastRow.y)
-  await wheelPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  const wheelClick = await wheelPage.evaluate(() => ({
-    level: window.__echoSkyRun.debug().fields.level,
-    offset: window.__echoSkyRun.tileScroll().offset,
-  }))
-  await wheelPage.mouse.wheel(0, 500)
-  await wheelPage.waitForTimeout(100)
-  const wheelOutside = await wheelPage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  check(
-    wheelClick.level === FIRST_TILE && wheelOutside.prevented === false,
-    'clicking the last tile while scrolled starts its level, and the wheel outside the menu is left to the browser',
-    JSON.stringify({ wheelClick, wheelOutside }),
-  )
-  check(
-    wheelOutside.screen === 'level' && wheelOutside.offset === wheelClick.offset,
-    'the wheel does nothing outside the tile view',
-    JSON.stringify(wheelOutside),
-  )
-  await wheelPage.close()
-
-  // Space while the selected tile is out of view brings it back into view and starts nothing; the
-  // next Space starts it.
-  const spacePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await spacePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await spacePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await spacePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await spacePage.mouse.move(480, 270)
-  await spacePage.mouse.wheel(0, 2000)
-  await spacePage.waitForTimeout(150)
-  const spaceBefore = await spacePage.evaluate(() => window.__echoSkyRun.tileScroll())
-  await spacePage.keyboard.press('Space')
-  await spacePage.waitForFunction(() => window.__echoSkyRun.tileScroll().offset === 0, null, { timeout: 5000 })
-  const spaceAfter = await spacePage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await spacePage.keyboard.press('Space')
-  await spacePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  const spaceStarted = await spacePage.evaluate(() => window.__echoSkyRun.debug().fields.level)
-  check(
-    !spaceBefore.selectedVisible &&
-      spaceAfter.screen === 'tiles' &&
-      spaceAfter.index === 0 &&
-      spaceAfter.scroll.selectedVisible &&
-      spaceAfter.scroll.offset === 0 &&
-      spaceStarted === FIRST_TILE,
-    'Space with the selected tile out of view brings it back and starts nothing; the next Space starts it',
-    JSON.stringify({ spaceBefore, spaceAfter, spaceStarted }),
-  )
-  await spacePage.close()
-
-  // The same for a selected tile that is still locked: Space brings it back into view and starts nothing.
-  const lockedTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await lockedTilePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await lockedTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await lockedTilePage.keyboard.press('ArrowRight')
-  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menu().index === 1, null, { timeout: 5000 })
-  await lockedTilePage.mouse.move(480, 500)
-  await lockedTilePage.mouse.wheel(0, 2000)
-  await lockedTilePage.waitForFunction(() => !window.__echoSkyRun.tileScroll().selectedVisible, null, { timeout: 5000 })
-  await lockedTilePage.keyboard.press('Space')
-  await lockedTilePage.waitForTimeout(300)
-  await lockedTilePage.keyboard.press('Space')
-  await lockedTilePage.waitForTimeout(300)
-  const lockedTileAfter = await lockedTilePage.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  check(
-    lockedTileAfter.screen === 'tiles' && lockedTileAfter.index === 1 && lockedTileAfter.scroll.selectedVisible,
-    'Space with a locked tile out of view brings it back and never starts it',
-    JSON.stringify(lockedTileAfter),
-  )
-  await lockedTilePage.close()
-
-  // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
-  // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
-  const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await halfPage.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]],
-  )
-  await halfPage.goto(URL, { waitUntil: 'load' })
-  await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await halfPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await halfPage.mouse.move(480, 270)
-  await halfPage.mouse.wheel(0, 80)
-  await halfPage.waitForTimeout(150)
-  const halfState = await halfPage.evaluate(() => {
-    const api = window.__echoSkyRun
-    const canvas = document.querySelector('#game')
-    const sx = innerWidth / canvas.width
-    const sy = innerHeight / canvas.height
-    const row = api.menuRows().rows[1]
-    const other = api.menuRows().rows[0]
-    return {
-      scroll: api.tileScroll(),
-      index: api.menu().index,
-      row,
-      point: { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy },
-      hiddenOfOther: { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy },
-    }
-  })
-  await halfPage.mouse.click(halfState.hiddenOfOther.x, halfState.hiddenOfOther.y)
-  await halfPage.waitForTimeout(120)
-  const halfHiddenClick = await halfPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), index: window.__echoSkyRun.menu().index }))
-  await halfPage.mouse.move(halfState.point.x, halfState.point.y)
-  await halfPage.waitForTimeout(120)
-  const halfHover = await halfPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    offset: window.__echoSkyRun.tileScroll().offset,
-  }))
-  await halfPage.mouse.click(halfState.point.x, halfState.point.y)
-  await halfPage.waitForFunction(
-    ([expected]) => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === expected,
-    [SHIPPED_TILES[1]],
-    { timeout: 5000 },
-  )
-  const halfStarted = await halfPage.evaluate(() => window.__echoSkyRun.debug().fields.level)
-  check(
-    halfState.row.h > 0 &&
-      halfState.row.h < 26 &&
-      halfHiddenClick.screen === 'tiles' &&
-      halfHiddenClick.index === 2 &&
-      halfHover.index === 1 &&
-      Math.abs(halfHover.offset - halfState.scroll.offset) < 0.01 &&
-      halfStarted === SHIPPED_TILES[1],
-    'a half-visible tile keeps the list still under the mouse and starts the tile under it; its hidden part is not clickable',
-    JSON.stringify({ halfState, halfHiddenClick, halfHover, halfStarted }),
-  )
-  await halfPage.close()
-
-  // Four rows now show three at once and scroll to the fourth; the wheel moves them without
-  // scrolling the page, and a sign marks the row below.
-  const fourPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await fourPage.goto(URL, { waitUntil: 'load' })
-  await fourPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await fourPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await watchWheel(fourPage)
-  const fourAtTop = await fourPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    tiles: window.__echoSkyRun.tileBoxes().length,
-    items: window.__echoSkyRun.menu().items.length,
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-  }))
-  // The wheel behind the open controls card does nothing.
-  await fourPage.keyboard.press('KeyH')
-  await fourPage.waitForFunction(() => window.__echoSkyRun.controls().visible, null, { timeout: 5000 })
-  await fourPage.mouse.move(480, 270)
-  await fourPage.mouse.wheel(0, 500)
-  await fourPage.waitForTimeout(120)
-  const behindCard = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  await fourPage.evaluate(() => window.__echoSkyRun.hideControls())
-  check(
-    behindCard.offset === 0 && behindCard.prevented === false,
-    'the wheel does nothing behind the open controls card',
-    JSON.stringify(behindCard),
-  )
-  // One notch: the last row is already fully in view though the offset is below the pitch limit, so
-  // the lower sign goes off.
-  await fourPage.mouse.move(480, 270)
-  await fourPage.mouse.wheel(0, FOUR_NOTCH_DELTA)
-  await fourPage.waitForTimeout(150)
-  const fourNotch = await fourPage.evaluate((last) => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    lastRow: window.__echoSkyRun.menuRows().rows[last],
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }), SHIPPED_TILES.length - 1)
-  const fourNotchSigns = await signReport(fourPage)
-  check(
-    fourNotch.scroll.offset > FOUR_NOTCH_TARGET - 1 &&
-      fourNotch.scroll.offset < FOUR_NOTCH_TARGET + 1 &&
-      fourNotch.scroll.offset < fourNotch.scroll.max &&
-      fourNotch.lines.join() === '▲' &&
-      fourNotch.lastRow.h === 26 &&
-      fourNotch.prevented === true &&
-      fourNotchSigns.up === 2 &&
-      fourNotchSigns.down === false &&
-      signsClear(fourNotchSigns),
-    'one wheel notch puts the last row fully in view and takes the lower sign off, with crisp echo-blue signs',
-    JSON.stringify({ fourNotch, fourNotchSigns }),
-  )
-  await fourPage.mouse.wheel(0, 500)
-  await fourPage.waitForTimeout(150)
-  const fourWheel = await fourPage.evaluate(() => ({
-    scroll: window.__echoSkyRun.tileScroll(),
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  const fourTopSigns = await signReport(fourPage)
-  // Ctrl+wheel and Meta+wheel stay with the browser.
-  await fourPage.evaluate(() => {
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, ctrlKey: true, cancelable: true }))
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, metaKey: true, cancelable: true }))
-  })
-  await fourPage.waitForTimeout(100)
-  const fourCtrl = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    log: window.__wheelLog.slice(-2),
-  }))
-  await fourPage.mouse.wheel(0, -500)
-  await fourPage.waitForTimeout(150)
-  const fourTopSignsAfter = await signReport(fourPage)
-  const fourEnd = await fourPage.evaluate(() => ({
-    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  // A wheel that reports lines instead of pixels still moves the list by that many line steps.
-  await fourPage.evaluate(() => {
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, cancelable: true }))
-  })
-  await fourPage.waitForTimeout(120)
-  const fourLines = await fourPage.evaluate(() => ({
-    offset: window.__echoSkyRun.tileScroll().offset,
-    prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
-  check(
-    fourAtTop.scroll.rows === SHIPPED_ROWS &&
-      fourAtTop.scroll.offset === 0 &&
-      fourAtTop.scroll.max === FOUR_MAX &&
-      fourAtTop.tiles < fourAtTop.items &&
-      fourAtTop.lines.join() === '▼' &&
-      fourWheel.scroll.offset === FOUR_MAX &&
-      fourWheel.prevented === true &&
-      fourWheel.lines.join() === '▲' &&
-      signsClear(fourTopSigns) &&
-      fourTopSigns.up === 2 &&
-      fourTopSigns.down === false &&
-      fourCtrl.offset === FOUR_MAX &&
-      fourCtrl.log.every((e) => e.prevented === false) &&
-      fourEnd.prevented === true &&
-      fourEnd.lines.join() === '▼' &&
-      fourLines.offset > 10 &&
-      fourLines.prevented === true &&
-      signsClear(fourTopSignsAfter) &&
-      fourTopSignsAfter.up === 0 &&
-      fourTopSignsAfter.down === true,
-    'four rows: the wheel scrolls to both ends, keeps Ctrl and Meta with the browser, reads line wheels, and clear signs mark both ends',
-    JSON.stringify({ fourAtTop, fourWheel, fourCtrl, fourEnd, fourLines, fourTopSigns, fourTopSignsAfter }),
-  )
-  await fourPage.close()
-
-  // Coming back from a level scrolls its tile into view, even the last row's 4-1.
-  const returnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await returnPage.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [FIRST_TILE, LAST_TILE],
-  )
-  await returnPage.goto(URL, { waitUntil: 'load' })
-  await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await returnPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  const startPoint = await returnPage.evaluate((last) => {
-    const api = window.__echoSkyRun
-    const canvas = document.querySelector('#game')
-    const row = api.menuRows().rows[last]
-    const sx = innerWidth / canvas.width
-    const sy = innerHeight / canvas.height
-    return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy }
-  }, SHIPPED_TILES.length - 1)
-  await returnPage.mouse.move(startPoint.x, startPoint.y)
-  await returnPage.mouse.click(startPoint.x, startPoint.y)
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  await returnPage.keyboard.press('KeyP')
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
-  for (let i = 0; i < 3; i++) await returnPage.keyboard.press('ArrowDown')
-  await returnPage.keyboard.press('Space')
-  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
-  await returnPage.waitForFunction(
-    ([lastTile, lastIndex, max]) => {
-      const api = window.__echoSkyRun
-      return api.menu().items[api.menu().index] === lastTile && api.menuRows().rows[lastIndex]?.h === 26 && api.tileScroll().offset === max
-    },
-    [LAST_TILE, SHIPPED_TILES.length - 1, FOUR_MAX],
-    { timeout: 5000 },
-  )
-  const returned = await returnPage.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  check(
-    returned.item === LAST_TILE && returned.scroll.selectedRow === SHIPPED_ROWS - 1 && returned.scroll.selectedVisible && returned.scroll.offset === FOUR_MAX,
-    'returning from the last tile scrolls its last-row tile into view',
-    JSON.stringify(returned),
-  )
-  await returnPage.close()
-
-  // Where the list opens: a fresh save on 1-1; a save with several levels open on the newest one,
-  // scrolled into view with its preview running; an old save without the list on the first tile.
-  const freshWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await freshWhere.goto(URL, { waitUntil: 'load' })
-  await freshWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const freshAt = await freshWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await freshWhere.close()
-  const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await newestWhere.addInitScript(
-    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
-    [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE],
-  )
-  await newestWhere.goto(URL, { waitUntil: 'load' })
-  await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await newestWhere.waitForFunction(([last]) => window.__echoSkyRun.previewRun().level === last && window.__echoSkyRun.previewRun().frames > 0, [LAST_TILE], { timeout: 10000 })
-  const newestAt = await newestWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-    run: window.__echoSkyRun.previewRun(),
-  }))
-  await newestWhere.close()
-  const oldWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await oldWhere.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ bestSeconds: null })))
-  await oldWhere.goto(URL, { waitUntil: 'load' })
-  await oldWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const oldAt = await oldWhere.evaluate(() => ({
-    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
-    scroll: window.__echoSkyRun.tileScroll(),
-  }))
-  await oldWhere.close()
-  check(
-    freshAt.item === FIRST_TILE && oldAt.item === FIRST_TILE && oldAt.scroll.offset === 0,
-    'the list opens on 1-1 for a fresh save and on the first tile for an old save without a list',
-    JSON.stringify({ freshAt, oldAt }),
-  )
-  check(
-    newestAt.item === LAST_TILE &&
-      newestAt.scroll.selectedRow === SHIPPED_ROWS - 1 &&
-      newestAt.scroll.selectedVisible &&
-      newestAt.scroll.offset === FOUR_MAX &&
-      newestAt.run.activeRuns === 1 &&
-      newestAt.run.frames > 0,
-    'the list opens on the newest open level, its row in view with its live preview running',
-    JSON.stringify(newestAt),
-  )
-
-  // Gamepad: the D-pad reaches the last row, the list follows it, and A starts the level.
-  const padPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await padPage.addInitScript(() => {
-    window.__pads = []
-    window.__makePad = (pressed = []) => ({
-      id: 'Xbox Wireless Controller',
-      connected: true,
-      mapping: 'standard',
-      axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
-    })
-    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
-  })
-  await padPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
-  await padPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await padPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
-  const padPress = async (button) => {
-    await padPage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
-    await padPage.waitForTimeout(80)
-    await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
-    await padPage.waitForTimeout(80)
-  }
-  for (let i = 0; i < SIX_ROWS - 1; i++) await padPress(13) // D-pad down
-  await padPress(15) // D-pad right
-  const padEnd = await padPage.evaluate(() => ({
-    index: window.__echoSkyRun.menu().index,
-    scroll: window.__echoSkyRun.tileScroll(),
-    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
-  }))
-  check(
-    padEnd.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && padEnd.scroll.selectedRow === SIX_ROWS - 1 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
-    'gamepad: the D-pad reaches the last of six rows and scrolls it fully into view',
-    JSON.stringify(padEnd),
-  )
-  await padPress(0) // A
-  await padPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  check(
-    (await padPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
-    'gamepad: A starts the level from the last of six rows',
-  )
-  await padPage.close()
 
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
@@ -6353,10 +5744,620 @@ try {
   }
 
   if (inPart(4)) {
-  // Part 4 is the short work that runs long: the preview checks below, the per-level music tracks (each a fresh
-  // page playing for a second of real time, about 3.5 minutes) and level 5-1's own route. The music tracks and
-  // 5-1's route were moved here from part 2, which ran past CI's 15-minute job limit; each opens its own page
-  // and starts from its own state, so nothing they need is left in part 2.
+  // Part 4 is the short work that runs long: the six-row tile view (it opens its own pages), the preview checks
+  // below, the per-level music tracks (each a fresh page playing for a second of real time, about 3.5 minutes)
+  // and level 5-1's own route. The six rows, the music tracks and 5-1's route moved here from part 1 and part 2,
+  // which ran past CI's 15-minute job limit; each opens its own page and starts from its own state, so nothing
+  // they need is left in the part before.
+  // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
+  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
+  // row below the shipped catalogue, each tile starting a real level. The shipped
+  // list is checked above without the parameter.
+  const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await sixPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await sixPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const sixAtTop = await sixPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    return {
+      items: api.menu().items,
+      scroll: api.tileScroll(),
+      tiles: api.tileBoxes().length,
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    }
+  })
+  check(
+    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
+      sixAtTop.items.includes('5-1') &&
+      sixAtTop.items.includes('B-2') &&
+      sixAtTop.scroll.rows === SIX_ROWS &&
+      sixAtTop.scroll.offset === 0 &&
+      sixAtTop.scroll.max > 0 &&
+      sixAtTop.scroll.selectedVisible &&
+      sixAtTop.lines.join() === '▼' &&
+      sixAtTop.tiles < sixAtTop.items.length,
+    'six rows: the tile view opens at the top with the selected level in view, a sign below, and only in-view tiles drawn',
+    JSON.stringify(sixAtTop),
+  )
+  const sixTopSigns = await signReport(sixPage)
+  check(
+    sixTopSigns.up === 0 && sixTopSigns.down === true && signsClear(sixTopSigns),
+    'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
+    JSON.stringify(sixTopSigns),
+  )
+  const sixFrame = await measureFrames(sixPage)
+  check(
+    holdsLimit(sixFrame.work, MENU_FRAME_LIMIT),
+    "six rows: a tile-view frame's own work still holds the 16.8 ms 60 Hz budget",
+    describeFrames(sixFrame),
+  )
+
+  // Keyboard to the last row and back: the list follows the selection and the last tile is fully
+  // on screen, then returning to the first row scrolls back to the top.
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
+  await sixPage.keyboard.press('ArrowRight')
+  await sixPage.waitForFunction(
+    ([last]) => {
+      const api = window.__echoSkyRun
+      return (
+        api.menu().index === last &&
+        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▲' &&
+        api.menuRows().rows[last]?.h === 26 &&
+        api.menuRows().rows[0]?.h === 0
+      )
+    },
+    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
+    { timeout: 5000 },
+  )
+  const sixAtEnd = await sixPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const row = api.menuRows().rows[api.menu().index]
+    return {
+      scroll: api.tileScroll(),
+      item: api.menu().items[api.menu().index],
+      row,
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+      run: api.previewRun(),
+    }
+  })
+  const sixEndSigns = await signReport(sixPage)
+  check(
+    sixAtEnd.scroll.selectedRow === SIX_ROWS - 1 &&
+      sixAtEnd.scroll.offset === sixAtEnd.scroll.max &&
+      sixAtEnd.scroll.selectedVisible &&
+      sixAtEnd.row.h === 26 &&
+      sixAtEnd.lines.join() === '▲' &&
+      sixEndSigns.up === 2 &&
+      sixEndSigns.down === false &&
+      signsClear(sixEndSigns) &&
+      sixAtEnd.run.activeRuns === 1 &&
+      sixAtEnd.run.level === '1-1',
+    'keyboard: the last of six rows scrolls fully into view, with a clear sign above and its live preview playing',
+    JSON.stringify({ sixAtEnd, sixEndSigns }),
+  )
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
+  // World 5's row has one level so far, so the way up already ends in the first column.
+  await sixPage.waitForFunction(() => window.__echoSkyRun.tileScroll().selectedRow === 0, null, { timeout: 5000 })
+  if ((await sixPage.evaluate(() => window.__echoSkyRun.menu().index)) !== 0) await sixPage.keyboard.press('ArrowLeft')
+  await sixPage.waitForFunction(
+    ([last]) => {
+      const api = window.__echoSkyRun
+      return (
+        api.menu().index === 0 &&
+        api.overlayLines().filter((l) => l === '▲' || l === '▼').join() === '▼' &&
+        api.menuRows().rows[0]?.h === 26 &&
+        api.menuRows().rows[last]?.h === 0
+      )
+    },
+    [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
+    { timeout: 5000 },
+  )
+  const sixBackAtTop = await sixPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+  }))
+  const sixBackSigns = await signReport(sixPage)
+  check(
+    sixBackAtTop.scroll.offset === 0 &&
+      sixBackAtTop.scroll.selectedVisible &&
+      sixBackAtTop.lines.join() === '▼' &&
+      signsClear(sixBackSigns),
+    'keyboard: moving back to the first of six rows scrolls back to the top',
+    JSON.stringify({ sixBackAtTop, sixBackSigns }),
+  )
+  for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowDown')
+  await sixPage.keyboard.press('ArrowRight')
+  await sixPage.keyboard.press('Space')
+  await sixPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  check(
+    (await sixPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
+    'keyboard: Space starts the level from the last of six rows',
+  )
+  await sixPage.close()
+
+  // The wheel scrolls the list to the end; a click on the last row starts its level, hovering
+  // selects the tile under the mouse while scrolled, and a tile scrolled out of view is never hit.
+  // The selected row scrolled out of view stops playing its live preview, and the frozen last frame
+  // keeps Pip in the same band. Wheel events are judged by defaultPrevented, not by scrollY.
+  const wheelPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await wheelPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await wheelPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await wheelPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await watchWheel(wheelPage)
+  await wheelPage.mouse.move(480, 270)
+  // One ordinary notch: the delta is converted to picture pixels (100 * 224 / 540 ≈ 41.48), the
+  // fraction is kept for trackpads, and what is drawn is rounded so the signs and rims stay crisp.
+  await wheelPage.mouse.wheel(0, 100)
+  await wheelPage.waitForTimeout(150)
+  const wheelMiddle = await wheelPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  const wheelMiddleSigns = await signReport(wheelPage)
+  check(
+    wheelMiddle.scroll.offset > 41 &&
+      wheelMiddle.scroll.offset < 42 &&
+      wheelMiddle.lines.join() === '▲,▼' &&
+      wheelMiddle.prevented === true &&
+      wheelMiddleSigns.up === 2 &&
+      wheelMiddleSigns.down === true &&
+      signsClear(wheelMiddleSigns),
+    'one wheel notch moves by picture pixels, keeps its fraction, and draws crisp echo-blue signs at a middle position',
+    JSON.stringify({ wheelMiddle, wheelMiddleSigns }),
+  )
+  await wheelPage.mouse.wheel(0, 2000)
+  await wheelPage.waitForTimeout(150)
+  const wheelAtEnd = await wheelPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    return {
+      scroll: api.tileScroll(),
+      index: api.menu().index,
+      run: api.previewRun(),
+      lines: api.overlayLines().filter((l) => l === '▲' || l === '▼'),
+      prevented: window.__wheelLog.at(-1)?.prevented,
+    }
+  })
+  const wheelSigns = await signReport(wheelPage)
+  check(
+    wheelAtEnd.scroll.offset === wheelAtEnd.scroll.max &&
+      wheelAtEnd.index === 0 &&
+      !wheelAtEnd.scroll.selectedVisible &&
+      wheelAtEnd.run.activeRuns === 0 &&
+      wheelAtEnd.lines.join() === '▲' &&
+      wheelAtEnd.prevented === true &&
+      wheelSigns.up === 2 &&
+      wheelSigns.down === false &&
+      signsClear(wheelSigns),
+    'the wheel scrolls six rows to the end without moving the selection, keeps the page from scrolling, and the off-screen tile stops playing',
+    JSON.stringify({ wheelAtEnd, wheelSigns }),
+  )
+  const wheelRowPoint = async (index) =>
+    wheelPage.evaluate((i) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[i]
+      const sx = innerWidth / canvas.width
+      const sy = innerHeight / canvas.height
+      return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy, row }
+    }, index)
+  const lastRow = await wheelRowPoint(SHIPPED_TILES.length + TEST_TILE_COUNT - 1)
+  await wheelPage.mouse.move(lastRow.x, lastRow.y)
+  await wheelPage.waitForTimeout(150)
+  const wheelHover = await wheelPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
+  }))
+  check(
+    wheelHover.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 &&
+      wheelHover.item === 'B-2' &&
+      wheelHover.scroll.selectedVisible &&
+      wheelHover.row.h === 26,
+    'hovering the last tile while scrolled selects the tile drawn there and keeps it in view',
+    JSON.stringify(wheelHover),
+  )
+  const hiddenRow = await wheelRowPoint(0)
+  await wheelPage.mouse.move(hiddenRow.x, hiddenRow.row.y + 1)
+  await wheelPage.waitForTimeout(150)
+  const hoverHidden = await wheelPage.evaluate(() => window.__echoSkyRun.menu().index)
+  check(
+    hoverHidden === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && hiddenRow.row.h === 0,
+    'a tile scrolled out of view has no hit area and never takes the selection',
+    JSON.stringify({ hoverHidden, hiddenRow }),
+  )
+  await wheelPage.mouse.move(lastRow.x, lastRow.y)
+  await wheelPage.mouse.click(lastRow.x, lastRow.y)
+  await wheelPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const wheelClick = await wheelPage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    offset: window.__echoSkyRun.tileScroll().offset,
+  }))
+  await wheelPage.mouse.wheel(0, 500)
+  await wheelPage.waitForTimeout(100)
+  const wheelOutside = await wheelPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  check(
+    wheelClick.level === FIRST_TILE && wheelOutside.prevented === false,
+    'clicking the last tile while scrolled starts its level, and the wheel outside the menu is left to the browser',
+    JSON.stringify({ wheelClick, wheelOutside }),
+  )
+  check(
+    wheelOutside.screen === 'level' && wheelOutside.offset === wheelClick.offset,
+    'the wheel does nothing outside the tile view',
+    JSON.stringify(wheelOutside),
+  )
+  await wheelPage.close()
+
+  // Space while the selected tile is out of view brings it back into view and starts nothing; the
+  // next Space starts it.
+  const spacePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await spacePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await spacePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await spacePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await spacePage.mouse.move(480, 270)
+  await spacePage.mouse.wheel(0, 2000)
+  await spacePage.waitForTimeout(150)
+  const spaceBefore = await spacePage.evaluate(() => window.__echoSkyRun.tileScroll())
+  await spacePage.keyboard.press('Space')
+  await spacePage.waitForFunction(() => window.__echoSkyRun.tileScroll().offset === 0, null, { timeout: 5000 })
+  const spaceAfter = await spacePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await spacePage.keyboard.press('Space')
+  await spacePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const spaceStarted = await spacePage.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(
+    !spaceBefore.selectedVisible &&
+      spaceAfter.screen === 'tiles' &&
+      spaceAfter.index === 0 &&
+      spaceAfter.scroll.selectedVisible &&
+      spaceAfter.scroll.offset === 0 &&
+      spaceStarted === FIRST_TILE,
+    'Space with the selected tile out of view brings it back and starts nothing; the next Space starts it',
+    JSON.stringify({ spaceBefore, spaceAfter, spaceStarted }),
+  )
+  await spacePage.close()
+
+  // The same for a selected tile that is still locked: Space brings it back into view and starts nothing.
+  const lockedTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await lockedTilePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await lockedTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await lockedTilePage.keyboard.press('ArrowRight')
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menu().index === 1, null, { timeout: 5000 })
+  await lockedTilePage.mouse.move(480, 500)
+  await lockedTilePage.mouse.wheel(0, 2000)
+  await lockedTilePage.waitForFunction(() => !window.__echoSkyRun.tileScroll().selectedVisible, null, { timeout: 5000 })
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  const lockedTileAfter = await lockedTilePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  check(
+    lockedTileAfter.screen === 'tiles' && lockedTileAfter.index === 1 && lockedTileAfter.scroll.selectedVisible,
+    'Space with a locked tile out of view brings it back and never starts it',
+    JSON.stringify(lockedTileAfter),
+  )
+  await lockedTilePage.close()
+
+  // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
+  // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
+  const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await halfPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]],
+  )
+  await halfPage.goto(URL, { waitUntil: 'load' })
+  await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await halfPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await halfPage.mouse.move(480, 270)
+  await halfPage.mouse.wheel(0, 80)
+  await halfPage.waitForTimeout(150)
+  const halfState = await halfPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const sx = innerWidth / canvas.width
+    const sy = innerHeight / canvas.height
+    const row = api.menuRows().rows[1]
+    const other = api.menuRows().rows[0]
+    return {
+      scroll: api.tileScroll(),
+      index: api.menu().index,
+      row,
+      point: { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy },
+      hiddenOfOther: { x: (other.x + other.w / 2) * sx, y: (other.y - 3) * sy },
+    }
+  })
+  await halfPage.mouse.click(halfState.hiddenOfOther.x, halfState.hiddenOfOther.y)
+  await halfPage.waitForTimeout(120)
+  const halfHiddenClick = await halfPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), index: window.__echoSkyRun.menu().index }))
+  await halfPage.mouse.move(halfState.point.x, halfState.point.y)
+  await halfPage.waitForTimeout(120)
+  const halfHover = await halfPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    offset: window.__echoSkyRun.tileScroll().offset,
+  }))
+  await halfPage.mouse.click(halfState.point.x, halfState.point.y)
+  await halfPage.waitForFunction(
+    ([expected]) => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === expected,
+    [SHIPPED_TILES[1]],
+    { timeout: 5000 },
+  )
+  const halfStarted = await halfPage.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(
+    halfState.row.h > 0 &&
+      halfState.row.h < 26 &&
+      halfHiddenClick.screen === 'tiles' &&
+      halfHiddenClick.index === 2 &&
+      halfHover.index === 1 &&
+      Math.abs(halfHover.offset - halfState.scroll.offset) < 0.01 &&
+      halfStarted === SHIPPED_TILES[1],
+    'a half-visible tile keeps the list still under the mouse and starts the tile under it; its hidden part is not clickable',
+    JSON.stringify({ halfState, halfHiddenClick, halfHover, halfStarted }),
+  )
+  await halfPage.close()
+
+  // Four rows now show three at once and scroll to the fourth; the wheel moves them without
+  // scrolling the page, and a sign marks the row below.
+  const fourPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await fourPage.goto(URL, { waitUntil: 'load' })
+  await fourPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await fourPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await watchWheel(fourPage)
+  const fourAtTop = await fourPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    tiles: window.__echoSkyRun.tileBoxes().length,
+    items: window.__echoSkyRun.menu().items.length,
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+  }))
+  // The wheel behind the open controls card does nothing.
+  await fourPage.keyboard.press('KeyH')
+  await fourPage.waitForFunction(() => window.__echoSkyRun.controls().visible, null, { timeout: 5000 })
+  await fourPage.mouse.move(480, 270)
+  await fourPage.mouse.wheel(0, 500)
+  await fourPage.waitForTimeout(120)
+  const behindCard = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  await fourPage.evaluate(() => window.__echoSkyRun.hideControls())
+  check(
+    behindCard.offset === 0 && behindCard.prevented === false,
+    'the wheel does nothing behind the open controls card',
+    JSON.stringify(behindCard),
+  )
+  // One notch: the last row is already fully in view though the offset is below the pitch limit, so
+  // the lower sign goes off.
+  await fourPage.mouse.move(480, 270)
+  await fourPage.mouse.wheel(0, FOUR_NOTCH_DELTA)
+  await fourPage.waitForTimeout(150)
+  const fourNotch = await fourPage.evaluate((last) => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    lastRow: window.__echoSkyRun.menuRows().rows[last],
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }), SHIPPED_TILES.length - 1)
+  const fourNotchSigns = await signReport(fourPage)
+  check(
+    fourNotch.scroll.offset > FOUR_NOTCH_TARGET - 1 &&
+      fourNotch.scroll.offset < FOUR_NOTCH_TARGET + 1 &&
+      fourNotch.scroll.offset < fourNotch.scroll.max &&
+      fourNotch.lines.join() === '▲' &&
+      fourNotch.lastRow.h === 26 &&
+      fourNotch.prevented === true &&
+      fourNotchSigns.up === 2 &&
+      fourNotchSigns.down === false &&
+      signsClear(fourNotchSigns),
+    'one wheel notch puts the last row fully in view and takes the lower sign off, with crisp echo-blue signs',
+    JSON.stringify({ fourNotch, fourNotchSigns }),
+  )
+  await fourPage.mouse.wheel(0, 500)
+  await fourPage.waitForTimeout(150)
+  const fourWheel = await fourPage.evaluate(() => ({
+    scroll: window.__echoSkyRun.tileScroll(),
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  const fourTopSigns = await signReport(fourPage)
+  // Ctrl+wheel and Meta+wheel stay with the browser.
+  await fourPage.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, ctrlKey: true, cancelable: true }))
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, metaKey: true, cancelable: true }))
+  })
+  await fourPage.waitForTimeout(100)
+  const fourCtrl = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    log: window.__wheelLog.slice(-2),
+  }))
+  await fourPage.mouse.wheel(0, -500)
+  await fourPage.waitForTimeout(150)
+  const fourTopSignsAfter = await signReport(fourPage)
+  const fourEnd = await fourPage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  // A wheel that reports lines instead of pixels still moves the list by that many line steps.
+  await fourPage.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, cancelable: true }))
+  })
+  await fourPage.waitForTimeout(120)
+  const fourLines = await fourPage.evaluate(() => ({
+    offset: window.__echoSkyRun.tileScroll().offset,
+    prevented: window.__wheelLog.at(-1)?.prevented,
+  }))
+  check(
+    fourAtTop.scroll.rows === SHIPPED_ROWS &&
+      fourAtTop.scroll.offset === 0 &&
+      fourAtTop.scroll.max === FOUR_MAX &&
+      fourAtTop.tiles < fourAtTop.items &&
+      fourAtTop.lines.join() === '▼' &&
+      fourWheel.scroll.offset === FOUR_MAX &&
+      fourWheel.prevented === true &&
+      fourWheel.lines.join() === '▲' &&
+      signsClear(fourTopSigns) &&
+      fourTopSigns.up === 2 &&
+      fourTopSigns.down === false &&
+      fourCtrl.offset === FOUR_MAX &&
+      fourCtrl.log.every((e) => e.prevented === false) &&
+      fourEnd.prevented === true &&
+      fourEnd.lines.join() === '▼' &&
+      fourLines.offset > 10 &&
+      fourLines.prevented === true &&
+      signsClear(fourTopSignsAfter) &&
+      fourTopSignsAfter.up === 0 &&
+      fourTopSignsAfter.down === true,
+    'four rows: the wheel scrolls to both ends, keeps Ctrl and Meta with the browser, reads line wheels, and clear signs mark both ends',
+    JSON.stringify({ fourAtTop, fourWheel, fourCtrl, fourEnd, fourLines, fourTopSigns, fourTopSignsAfter }),
+  )
+  await fourPage.close()
+
+  // Coming back from a level scrolls its tile into view, even the last row's 4-1.
+  const returnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await returnPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, LAST_TILE],
+  )
+  await returnPage.goto(URL, { waitUntil: 'load' })
+  await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await returnPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const startPoint = await returnPage.evaluate((last) => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const row = api.menuRows().rows[last]
+    const sx = innerWidth / canvas.width
+    const sy = innerHeight / canvas.height
+    return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy }
+  }, SHIPPED_TILES.length - 1)
+  await returnPage.mouse.move(startPoint.x, startPoint.y)
+  await returnPage.mouse.click(startPoint.x, startPoint.y)
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await returnPage.keyboard.press('KeyP')
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 3; i++) await returnPage.keyboard.press('ArrowDown')
+  await returnPage.keyboard.press('Space')
+  await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await returnPage.waitForFunction(
+    ([lastTile, lastIndex, max]) => {
+      const api = window.__echoSkyRun
+      return api.menu().items[api.menu().index] === lastTile && api.menuRows().rows[lastIndex]?.h === 26 && api.tileScroll().offset === max
+    },
+    [LAST_TILE, SHIPPED_TILES.length - 1, FOUR_MAX],
+    { timeout: 5000 },
+  )
+  const returned = await returnPage.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  check(
+    returned.item === LAST_TILE && returned.scroll.selectedRow === SHIPPED_ROWS - 1 && returned.scroll.selectedVisible && returned.scroll.offset === FOUR_MAX,
+    'returning from the last tile scrolls its last-row tile into view',
+    JSON.stringify(returned),
+  )
+  await returnPage.close()
+
+  // Where the list opens: a fresh save on 1-1; a save with several levels open on the newest one,
+  // scrolled into view with its preview running; an old save without the list on the first tile.
+  const freshWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await freshWhere.goto(URL, { waitUntil: 'load' })
+  await freshWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const freshAt = await freshWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await freshWhere.close()
+  const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await newestWhere.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE],
+  )
+  await newestWhere.goto(URL, { waitUntil: 'load' })
+  await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await newestWhere.waitForFunction(([last]) => window.__echoSkyRun.previewRun().level === last && window.__echoSkyRun.previewRun().frames > 0, [LAST_TILE], { timeout: 10000 })
+  const newestAt = await newestWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  await newestWhere.close()
+  const oldWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await oldWhere.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ bestSeconds: null })))
+  await oldWhere.goto(URL, { waitUntil: 'load' })
+  await oldWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const oldAt = await oldWhere.evaluate(() => ({
+    item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  await oldWhere.close()
+  check(
+    freshAt.item === FIRST_TILE && oldAt.item === FIRST_TILE && oldAt.scroll.offset === 0,
+    'the list opens on 1-1 for a fresh save and on the first tile for an old save without a list',
+    JSON.stringify({ freshAt, oldAt }),
+  )
+  check(
+    newestAt.item === LAST_TILE &&
+      newestAt.scroll.selectedRow === SHIPPED_ROWS - 1 &&
+      newestAt.scroll.selectedVisible &&
+      newestAt.scroll.offset === FOUR_MAX &&
+      newestAt.run.activeRuns === 1 &&
+      newestAt.run.frames > 0,
+    'the list opens on the newest open level, its row in view with its live preview running',
+    JSON.stringify(newestAt),
+  )
+
+  // Gamepad: the D-pad reaches the last row, the list follows it, and A starts the level.
+  const padPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await padPage.addInitScript(() => {
+    window.__pads = []
+    window.__makePad = (pressed = []) => ({
+      id: 'Xbox Wireless Controller',
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    })
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+  })
+  await padPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await padPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await padPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
+  const padPress = async (button) => {
+    await padPage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
+    await padPage.waitForTimeout(80)
+    await padPage.evaluate(() => { window.__pads = [window.__makePad()] })
+    await padPage.waitForTimeout(80)
+  }
+  for (let i = 0; i < SIX_ROWS - 1; i++) await padPress(13) // D-pad down
+  await padPress(15) // D-pad right
+  const padEnd = await padPage.evaluate(() => ({
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+    row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
+  }))
+  check(
+    padEnd.index === SHIPPED_TILES.length + TEST_TILE_COUNT - 1 && padEnd.scroll.selectedRow === SIX_ROWS - 1 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
+    'gamepad: the D-pad reaches the last of six rows and scrolls it fully into view',
+    JSON.stringify(padEnd),
+  )
+  await padPress(0) // A
+  await padPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  check(
+    (await padPage.evaluate(() => window.__echoSkyRun.debug().fields.level)) === FIRST_TILE,
+    'gamepad: A starts the level from the last of six rows',
+  )
+  await padPage.close()
+
   // ---- the level selection over every preview --------------------------------------------------
   // Four slow checks, five minutes in all: the list never covers Pip in the preview, with four rows and with
   // six, at 960x540 and at 1024x768: each preview level plays for 5 s (300 frames driven deterministically) and
@@ -6464,7 +6465,7 @@ try {
   // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
   // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -6502,9 +6503,34 @@ try {
   await page.waitForTimeout(200)
   const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after51.screen === 'results' && !after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
-    '5-1 ends on its results with a first best time, and offers no level that is not built',
+    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
     JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+  )
+
+  // ---- level 5-2 on its own route -------------------------------------------------------------
+  // World 5's second level: one ghost per lamp room, the crossing on the containers, the lift under the Chaser, and the
+  // ride and the throw on the island.
+  await page.goto(`${URL}?level=5-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const minute = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
+  await page.waitForTimeout(200)
+  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
+    '5-2 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
   )
 
   }

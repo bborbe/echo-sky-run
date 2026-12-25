@@ -191,6 +191,14 @@ const POSES = [
   { name: '5-1-shell', query: '?level=5-1&x=2560&y=274' },
   { name: '5-1-gallery', query: '?level=5-1&x=3184&y=178' },
   { name: '5-1-chamber', query: '?level=5-1&x=3344&y=274' },
+  // 5-2's: the spawn under the grating, 1b's bank, the crossing's containers, the far bank, 2b's deck, step 3's dock and the ride's shoulder.
+  { name: '5-2', query: '?level=5-2' },
+  { name: '5-2-1b', query: '?level=5-2&x=560&y=274' },
+  { name: '5-2-crossing', query: '?level=5-2&x=1360&y=322' },
+  { name: '5-2-far-bank', query: '?level=5-2&x=1880&y=322' },
+  { name: '5-2-2b', query: '?level=5-2&x=2304&y=258' },
+  { name: '5-2-step3', query: '?level=5-2&x=2992&y=322' },
+  { name: '5-2-ride', query: '?level=5-2&x=3536&y=226' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

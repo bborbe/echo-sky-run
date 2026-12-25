@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { BEETLE_BOX, BEETLE_H, BEETLE_LEGS, BEETLE_SHAKE_F, BEETLE_W, GUARD_INKS, CHASER_BOX, CHASER_H, CHASER_HAND, CHASER_TURN_F, CHASER_W, ROLLER_STEPS, beetleFolded, beetleShaking, beetleSpiked, chaserMask, type ChaserPose } from './crown-guards.ts'
-import { CrownGuards } from '../crown-guards.ts'
+import { chaserLookOf, CrownGuards } from '../crown-guards.ts'
 import { rollingAt } from '../crown-shown.ts'
 import { installPixelCanvas } from '../pixel-canvas.ts'
 import { opaqueBounds, pixelDiff, type Mask } from './mask.ts'
@@ -73,6 +73,15 @@ describe('a Royal Beetle straining up at a switch', () => {
     expect(legs[5] + legs[7]).toBe(200)
     // The rows that stretch are legs and gaps, not shell.
     for (const step of [0, 1] as const) for (const row of beetleFolded(step).slice(-BEETLE_LEGS)) expect(row).toMatch(/^[.ol]+$/)
+  })
+})
+
+describe('the Royal Chaser’s look from the sim', () => {
+  it('maps his state, his prey, the side he faces, his turn and his step', () => {
+    expect(chaserLookOf({})).toEqual({ does: 'stand', prey: 'pip', right: false, turn: 0, way: 0 })
+    expect(chaserLookOf({ chaserLook: 'roll', chaserPrey: 'ghost', chaserDir: 1, chaserWay: -3 })).toEqual({ does: 'roll', prey: 'ghost', right: true, turn: 0, way: -3 })
+    expect(chaserLookOf({ chaserLook: 'turn', chaserTimer: 7, chaserDir: -1 })).toEqual({ does: 'turn', prey: 'pip', right: false, turn: 7, way: 0 })
+    expect(chaserLookOf({ chaserLook: 'lookUp', chaserDir: 1 })).toEqual({ does: 'lookUp', prey: 'pip', right: true, turn: 0, way: 0 })
   })
 })
 
