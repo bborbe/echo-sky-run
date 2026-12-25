@@ -8,6 +8,8 @@ import type { Box } from '../physics/collision.ts'
 import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
   CM4_LEVER_POST,
+  CM4_STRONG_FROM_X,
+  cm4ZoneWindAt,
   CM_FLOOR_Y,
   clockmakerBeat,
   clockmakerRoomSpec,
@@ -41,8 +43,10 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
   // last step set (one frame behind the clock's own frame). The model measures the real sim, so the
   // numbers in the tests are the sim's own.
   const wind: ForceControl = {
-    windPipSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? state.windSpeed : undefined),
-    windEchoSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? state.windSpeed : undefined),
+    windPipSpeed: (z: ForceZone): number | undefined =>
+      state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
+    windEchoSpeed: (z: ForceZone): number | undefined =>
+      state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
   }
   let feetNow = Number.NaN
   let feetBefore = Number.NaN

@@ -223,9 +223,12 @@ export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
   cols: 30,
   rows: 14,
-  spawn: { col: 16, row: 11 },
-  lamp: { col: 15, row: 12 },
-  sign: { col: 17, row: 11 },
+  // The flag stands at the standing line (x 208, 48 px from the near edge); the lamp is BEHIND the
+  // standing line (col 11, x 176..192), away from the way to the key, so a run to the key never
+  // crosses it.
+  spawn: { col: 13, row: 11 },
+  lamp: { col: 11, row: 12 },
+  sign: { col: 14, row: 11 },
   bossX: 28 * TILE + 8,
   key: { x: 26 * TILE, y: CM_FLOOR_Y - 64, w: 24, h: 12 },
   keyHeight: 64,
@@ -252,13 +255,18 @@ export const CM1_BLOW_BEATS = [1, 3] as const
 // --- Room 4: The bellows ---------------------------------------------------------------------------
 
 /**
- * The steady wind, px/f (G): just faster than a sprint (3.0), so no run and no jump gets through it.
- * A sprinting Pip loses ground at 0.05 px/f, a walking Pip at 1.8 px/f; the standing line is 48 px
- * from the near edge, so a sprinting Pip holds on for 960 f (two cycles) and can wait for the show.
- * The page's "a walking Pip just holds his place" would be 1.25 px/f, and then a sprint (3.0) would
- * advance at 1.75 px/f and reach the key without a ghost — the two cannot both be true.
+ * The two wind zones (G):
+ * - the weak zone, x 16..352 (cols 1..21), blows at a run (2.25 px/f = RUN_MAX), so a Pip holding
+ *   right without the run key holds his place there and a sprinting Pip gains 0.75 px/f;
+ * - the strong zone, x 352..464 (cols 22..28), just before the key (col 26), blows at 3.05 px/f, just
+ *   above a sprint (3.0), so no run, no jump and no running start out of the weak zone gets through it.
+ * The gusts on beats 1 to 3 are 3.5 px/f in both zones. Standing still at the flag is carried off the
+ * near edge by the weak wind (48 px in 38 f, beat 1).
  */
+export const CM4_WEAK_WIND = 2.25
 export const CM4_STEADY_WIND = 3.05
+/** The strong zone begins here, x (col 22): four tiles before the key. */
+export const CM4_STRONG_FROM_X = 22 * TILE
 /** The gust on beats 1 to 3, px/f (G): the page's 3.5, stronger than the steady wind. */
 export const CM4_GUST_WIND = 3.5
 /** The tin birds' speed with the wind, px/f (G). */
@@ -272,9 +280,9 @@ export const CM4_BIRD_START_X = 30 * TILE
 /** The blow beats: 1, 2 and 3. */
 export const CM4_BLOW_BEATS = [1, 2, 3] as const
 /** The lever's box at the near side, over the drop: a ghost blown left into it holds it down. */
-export const CM4_LEVER: Box = { x: 32, y: 96, w: 24, h: 96 }
+export const CM4_LEVER: Box = { x: 64, y: 96, w: 24, h: 96 }
 /** The lever's post (solid, over the drop): the ghost stops against it and holds the lever. */
-export const CM4_LEVER_POST: Box = { x: 32, y: 96, w: 16, h: 96 }
+export const CM4_LEVER_POST: Box = { x: 64, y: 96, w: 16, h: 96 }
 /** The near edge: the floor starts at col 10 (x 160); 48 px behind the standing line at x 208. */
 export const CM4_NEAR_EDGE_X = 10 * TILE
 /** The standing line, x: 48 px in front of the near edge. */
@@ -391,11 +399,17 @@ export function cm4GustAt(cycleF: number): boolean {
   return inBeat >= CM_BLOW_AT && inBeat < CM_BEAT_F
 }
 
-/** The room 4 wind speed at a cycle frame, px/f, before the lever is considered. */
-export function cm4WindAt(cycleF: number): number {
+/** The room 4 wind speed in one zone at a cycle frame, px/f, before the lever is considered. */
+export function cm4ZoneWindAt(cycleF: number, strong: boolean): number {
   const f = clockmakerCycleF(cycleF)
   if (f >= CM4_STUTTER_FROM && f < CM4_STUTTER_TO) return 0
-  return cm4GustAt(f) ? CM4_GUST_WIND : CM4_STEADY_WIND
+  if (cm4GustAt(f)) return CM4_GUST_WIND
+  return strong ? CM4_STEADY_WIND : CM4_WEAK_WIND
+}
+
+/** The room 4 strong-zone wind speed at a cycle frame, px/f (the view's `windSpeed`). */
+export function cm4WindAt(cycleF: number): number {
+  return cm4ZoneWindAt(cycleF, true)
 }
 
 /** True when an Echo's box overlaps the lever's box: the ghost holds the lever down. */
@@ -671,7 +685,8 @@ export function clockmakerHit(
     return null
   }
   if (s.room === 4) {
-    // A tin bird riding the wind.
+    // A tin bird riding the wind; with the wind off (the lever held) the birds hang harmless.
+    if (s.windSpeed === 0) return null
     for (const b of s.birds) {
       if (!b.alive) continue
       if (px + pw > b.x && px < b.x + CM4_BIRD_W && py + ph > b.y && py < b.y + CM4_BIRD_H) return 'bird'

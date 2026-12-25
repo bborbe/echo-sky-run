@@ -49,7 +49,13 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
         ...(room === 3 ? { warp: true } : {}),
       },
     ],
-    windZones: room === 4 ? [{ col: 1, row: 0, cols: 28, rows: 12, dir: -1 as const }] : undefined,
+    windZones:
+      room === 4
+        ? [
+            { col: 1, row: 0, cols: 21, rows: 12, dir: -1 as const },
+            { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
+          ]
+        : undefined,
     boss: createClockmakerField(room),
   }
 }
@@ -221,12 +227,14 @@ export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: nu
  * Pip runs right to under the key, jumps over any tin bird in the way, waits for the key to stand out
  * and jumps straight up onto it.
  */
-export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: number; noJumpAfterPlace?: boolean } = {}): (sim: SimState, f: number) => SimInput | null {
   const actAt = o.actAt ?? CM_KEY_FROM
   const actCycle = o.actCycle ?? 0
   const stopAtX = o.stopAtX ?? Infinity
+  const noJumpAfterPlace = o.noJumpAfterPlace === true
   const keyX = 428 - 6
-  let mode: 'wait' | 'placing' | 'toKey' | 'atKey' = 'wait'
+  const standX = 13 * TILE // the flag at the standing line (x 208), 48 px from the near edge
+  let mode: 'toLamp' | 'toStand' | 'wait' | 'placing' | 'toKey' | 'atKey' = 'toLamp'
   let jumpF = -1
   let hold = 0
   let cycle = 0
@@ -246,42 +254,57 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
     }
     lastEchoes = echoes
     const groundedFloor = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01
-    // A tin bird in the way: jump it.
+    // Tin birds only hurt while the wind blows; after the ghost is placed the no-jump run ignores them.
     const birdNear = () => {
+      if (noJumpAfterPlace && placed) return false
       const bx = p.x + 6
-      // Only a bird still to his right and close: one already behind him is flying away.
       for (const b of v.birds) if (b.x + 16 > bx + 2 && b.x < bx + 34) return true
       return false
     }
     if (mode !== 'placing' && groundedFloor && jumpF < 0 && birdNear()) {
       jumpF = f
       hold = 12
+      return key(1, true, true, true)
     }
     if (jumpF >= 0 && mode !== 'placing') {
       const j = f - jumpF
       if (p.grounded && j > 2) jumpF = -1
       else return key(1, j < hold, j === 0, true)
     }
-    if (mode === 'wait') {
-      // Hold right and sprint so the steady wind does not carry him off; take the lamp on the way.
-      const birdComing = v.birds.some((b) => b.x + 16 > p.x - 10 && b.x < p.x + 200)
-      if (!placed && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt && !birdComing) {
+    if (mode === 'toLamp') {
+      // Fetch the lamp behind the standing line (col 12, x 192..208): let the weak wind drift him
+      // one step left onto it, then sprint right (no leftward run-up to recover from).
+      if (sim.lampGhost === 'carried') {
+        mode = 'toStand'
+        return key(1, false, false, true)
+      }
+      return key(0)
+    }
+    if (mode === 'toStand' || mode === 'wait') {
+      // Hover at the standing line: walk right holds against the weak wind (1.25); when a gust or the
+      // start carries him left, sprint right to recover. He stays right of the lamp (x >= 200).
+      if (mode === 'toStand') {
+        if (Math.abs(p.x - standX) < 3) mode = 'wait'
+        else if (p.x < standX) return key(1, false, false, true)
+        else return key(-1)
+      }
+      const placedNow = placed
+      if (!placedNow && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt - 8) {
         mode = 'placing'
         jumpF = f
         hold = 30
-        return key(0, true, true)
+        // Sprint held in the placement jump: in a gust he drifts at most ~9 px left (not 22), so he
+        // never drifts back into the lamp.
+        return key(1, true, true, true)
       }
-      // Take the lamp beside the flag (to his left), then hold right and sprint against the wind:
-      // he drifts left only 0.05 px/f.
-      if (sim.lampGhost !== 'carried' && !placed) return key(-1, false, false, true)
-      return key(1, false, false, true)
+      if (p.x < standX - 2) return key(1, false, false, true)
+      return key(1)
     }
     if (mode === 'placing') {
       const j = f - jumpF
       const h = feetHeight(sim)
-      if (h >= 24 && h <= 60 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
+      if (h >= 18 && h <= 36 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
         mode = 'wait'
-        jumpF = -1
         return key(1, true, false, true, true)
       }
       if (p.grounded && j > 4) {
@@ -291,17 +314,11 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
       return key(1, j < hold, false, true)
     }
     if (mode === 'toKey') {
-      if (!v.leverHeld && !v.frozen) {
-        // The wind is on again: hold right to stay on the floor.
+      if (!v.leverHeld) {
+        // The wind is still on: hold right and sprint (stays off the near edge and away from the lamp).
         return key(1, false, false, true)
       }
-      // Jump over the lamp beside the flag: touching it while the ghost is out recalls the ghost.
-      const lampX = CM_ROOM4.lamp.col * TILE
-      if (groundedFloor && jumpF < 0 && p.x > lampX - 40 && p.x < lampX - 2) {
-        jumpF = f
-        hold = 16
-        return key(1, true, true, true)
-      }
+      // The wind is off: run right to under the key. No jump is needed (the lamp is behind).
       if (p.x >= stopAtX) return key(0)
       if (p.x < keyX - 2) {
         const target = Math.min(keyX, stopAtX)
@@ -312,7 +329,6 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
       return key(0)
     }
     if (mode === 'atKey') {
-      // Stand under the key; wait for it to stand out, then jump straight up onto it.
       if (p.x < keyX - 3) return key(1, false, false, false)
       if (p.x > keyX + 3) return key(-1, false, false, false)
       if (p.grounded && v.keyOpen && jumpF < 0) {
@@ -326,6 +342,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
   }
 }
 
+/** A plain standing run: Pip does nothing at all. Returns the room's state after `frames` frames. */
 /**
  * Room 2's scripted player. He takes the lamp beside the flag, walks to the near bank's edge (the
  * mark), jumps over the gears that roll at him, and at `actAt` (cycle frame, in cycle `actCycle`)
@@ -599,13 +616,14 @@ export function room4WindProbe(
   style: 'stand' | 'walk' | 'sprint' | 'sprint-jump',
   startCol: number | null,
   frames = 480,
+  startVx = 0,
 ): { readonly maxX: number; readonly won: boolean; readonly deaths: number; readonly endX: number } {
   const sim = startClockmakerRoom(4, grown)
   if (startCol !== null) {
     const p = sim.player
     p.x = startCol * TILE
     p.y = CM_FLOOR_Y - p.h
-    p.vx = 0
+    p.vx = startVx
     p.vy = 0
     p.grounded = true
   }

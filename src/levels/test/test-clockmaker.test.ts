@@ -27,6 +27,7 @@ import {
   CM_ROOM4,
   CM4_GUST_WIND,
   CM4_STEADY_WIND,
+  CM4_WEAK_WIND,
   clockmakerBeat,
   clockmakerBlowWindows,
   clockmakerKeyOpen,
@@ -159,19 +160,19 @@ describe('room 1 The stool', () => {
 })
 
 describe('room 4 The bellows', () => {
-  it('clears small and grown, acting after the show (216) and 0.6 s late (276), and early in the gust', () => {
+  it('clears small and grown: after the show (216), 0.6 s late (276), and in cycle 2', () => {
     for (const grown of [false, true]) {
-      for (const actAt of [42, 216, 276]) {
+      for (const [actAt, actCycle] of [[216, 0], [276, 0], [42, 0], [42, 1], [216, 1]] as const) {
         const sim = startClockmakerRoom(4, grown)
         let placedAt = -1
         let leverAt = -1
-        const r = playClockmaker(sim, room4Plan({ actAt }), { cap: 1600, watch: (s) => {
+        const r = playClockmaker(sim, room4Plan({ actAt, actCycle }), { cap: 2400, watch: (s) => {
           const fld = clockmakerField(s)
           if (placedAt < 0 && s.field.echoes.length > 0) placedAt = fld.state.cycleF
           if (leverAt < 0 && fld.state.leverHeld) leverAt = fld.state.cycleF
         } })
-        expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} actAt ${actAt}`).toEqual([true, 0])
-        if (actAt === 216) {
+        expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} actAt ${actAt} cycle ${actCycle}`).toEqual([true, 0])
+        if (actAt === 216 && actCycle === 0) {
           const travel = leverAt - placedAt
           console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}): ghost placed ${placedAt}, lever held ${leverAt} (${travel} f)`)
           expect(travel, 'the ghost reaches the lever in 40 to 60 f').toBeGreaterThanOrEqual(40)
@@ -181,27 +182,31 @@ describe('room 4 The bellows', () => {
     }
   })
 
-  it('the steady wind holds a sprint to a loss and a walk to a faster loss; no run or jump gets through', () => {
-    console.log(`CLOCKMAKER room 4: steady wind ${CM4_STEADY_WIND} px/f (gust ${CM4_GUST_WIND}); walk 1.25, sprint 3.0`)
+  it('the two wind zones: a runner holds in the weak zone, the strong zone stops every run, jump and running start; no ghost never stomps', () => {
+    console.log(`CLOCKMAKER room 4: weak ${CM4_WEAK_WIND} px/f, strong ${CM4_STEADY_WIND} px/f (gust ${CM4_GUST_WIND}); run 2.25, sprint 3.0`)
     for (const grown of [false, true]) {
-      // The places he can get to from the flag against the wind: at most the flag's own column.
-      for (const startCol of [10, 11, 12, 13, 14, 15, 16]) {
+      // Every standing place he can get to: the weak zone (cols 10..21) and its boundary (col 22).
+      for (const startCol of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]) {
         for (const style of ['stand', 'walk', 'sprint', 'sprint-jump'] as const) {
           const r = room4WindProbe(grown, style, startCol, 480)
           expect(r.won, `${grown ? 'grown' : 'small'} col ${startCol} ${style}: no ghost, never the key`).toBe(false)
-          if (startCol === 16) console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}) from the flag, ${style}: max x ${r.maxX.toFixed(1)}, deaths ${r.deaths}`)
+          if (startCol === 13) console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}) from the flag, ${style}: max x ${r.maxX.toFixed(1)}, deaths ${r.deaths}`)
         }
       }
-    }
-    // From the flag itself, holding right and sprinting: never reaches the key.
-    for (const grown of [false, true]) {
+      // A running start out of the weak zone: sprint from col 19..21 with vx 3.0 into the strong zone.
+      for (const startCol of [19, 20, 21]) {
+        const r = room4WindProbe(grown, 'sprint-jump', startCol, 480, 3.0)
+        expect(r.won, `${grown ? 'grown' : 'small'} running start from col ${startCol}: never the key`).toBe(false)
+        expect(r.maxX, `${grown ? 'grown' : 'small'} running start from col ${startCol}: stops before the key`).toBeLessThan(CM_ROOM4.key.x)
+      }
+      // From the flag itself, holding right and sprinting: never reaches the key.
       const r = room4WindProbe(grown, 'sprint-jump', null, 900)
       expect(r.won).toBe(false)
       expect(r.maxX).toBeLessThan(CM_ROOM4.key.x - 32)
     }
   })
 
-  it('standing still loses the room on beat 1: the steady wind carries him off the near edge', () => {
+  it('standing still loses the room on beat 1: the weak wind carries him off the near edge', () => {
     for (const grown of [false, true]) {
       const sim = startClockmakerRoom(4, grown)
       for (let f = 0; f < 120 && sim.deaths === 0; f++) stepSim(sim, key(0))
@@ -226,6 +231,18 @@ describe('room 4 The bellows', () => {
     }
   })
 
+  it('the lamp is behind the standing line, away from the way to the key: the run to the key without a jump wins and never recalls the ghost', () => {
+    expect(CM_ROOM4.lamp.col * 16 + 16, 'the lamp is left of the flag').toBeLessThanOrEqual(CM_ROOM4.spawn.col * 16)
+    expect(CM_ROOM4.key.x, 'the key is to the right of the flag').toBeGreaterThan(CM_ROOM4.spawn.col * 16)
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown)
+      const fld = clockmakerField(sim)
+      const r = playClockmaker(sim, room4Plan({ actAt: 172, noJumpAfterPlace: true }), { cap: 1600 })
+      expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} run without a jump`).toEqual([true, 0])
+      expect(fld.state.roomWon).toBe(true)
+    }
+  })
+
   it('the clock stands still only while the key is out: before that only the wind stops, and the key stays out while held', () => {
     const sim = startClockmakerRoom(4, false)
     const fld = clockmakerField(sim)
@@ -236,7 +253,7 @@ describe('room 4 The bellows', () => {
     const runningWhileHeld: number[] = []
     const seen: number[] = []
     let placed = false
-    for (let f = 0; f < 600 && !sim.goalReached; f++) {
+    for (let f = 0; f < 700 && !sim.goalReached; f++) {
       stepSim(sim, plan(sim, f) ?? key(0))
       if (sim.field.echoes.length > 0) placed = true
       if (placed && leverAt < 0 && fld.state.leverHeld) leverAt = fld.state.cycleF
@@ -410,6 +427,52 @@ describe('room 3 The parcel', () => {
     const r = playClockmaker(win, room3Plan({ placeAt: 242 }), { cap: 1600 })
     expect(r.won).toBe(true)
     expect(clockmakerField(win).barrier()).toBeNull()
+  })
+})
+
+describe('watching cycle 1 once, then acting in cycle 2', () => {
+  it('each room clears in cycle 2, small and big, from the watching place, with the hits left and the clear frame', () => {
+    const rows: string[] = []
+    let sumBig = 0
+    let sumSmall = 0
+    for (const grown of [false, true]) {
+      const results: Record<number, { frames: number; deaths: number; hits: number; won: boolean }> = {}
+      // Room 1: waits at the mark (x 338), jumps the hammer waves on beats 1 and 3.
+      {
+        const sim = startClockmakerRoom(1, grown)
+        const r = playClockmaker(sim, room1Plan({ actAt: 180, actCycle: 1 }), { cap: 2600 })
+        results[1] = { frames: r.frames, deaths: r.deaths, hits: r.deaths + (grown && sim.power === 'small' ? 1 : 0), won: r.won }
+      }
+      // Room 2: waits on the near bank at x 72, jumps the gears aimed at his lane.
+      {
+        const sim = startClockmakerRoom(2, grown)
+        const r = playClockmaker(sim, room2Plan({ actAt: 240, actCycle: 1 }), { cap: 2600 })
+        results[2] = { frames: r.frames, deaths: r.deaths, hits: r.deaths + (grown && sim.power === 'small' ? 1 : 0), won: r.won }
+      }
+      // Room 3: waits off the strip at x 161, jumps the floor sweeps at 162 and 322.
+      {
+        const sim = startClockmakerRoom(3, grown)
+        const r = playClockmaker(sim, room3Plan({ placeAt: 242, actCycle: 1 }), { cap: 2600 })
+        results[3] = { frames: r.frames, deaths: r.deaths, hits: r.deaths + (grown && sim.power === 'small' ? 1 : 0), won: r.won }
+      }
+      // Room 4: waits at the standing line (x 208), holds right, sprints right after gusts, jumps the birds.
+      {
+        const sim = startClockmakerRoom(4, grown)
+        const r = playClockmaker(sim, room4Plan({ actAt: 42, actCycle: 1 }), { cap: 2600 })
+        results[4] = { frames: r.frames, deaths: r.deaths, hits: r.deaths + (grown && sim.power === 'small' ? 1 : 0), won: r.won }
+      }
+      const total = results[1]!.frames + results[2]!.frames + results[3]!.frames + results[4]!.frames
+      if (grown) sumBig = total
+      else sumSmall = total
+      rows.push(`${grown ? 'big' : 'small'}: ` + [1, 2, 3, 4].map((room) => `r${room} ${results[room]!.won ? 'won' : 'LOST'} ${results[room]!.frames}f deaths ${results[room]!.deaths} hits ${results[room]!.hits}`).join(' | ') + ` | total ${total} f = ${(total / 60).toFixed(1)} s`)
+      for (const room of [1, 2, 3, 4]) expect([results[room]!.won, results[room]!.deaths], `${grown ? 'big' : 'small'} room ${room} cycle 2`).toEqual([true, 0])
+    }
+    for (const row of rows) console.log('CLOCKMAKER cycle 2', row)
+    console.log(`CLOCKMAKER watch-once fight: small ${sumSmall} f = ${(sumSmall / 60).toFixed(1)} s, big ${sumBig} f = ${(sumBig / 60).toFixed(1)} s`)
+    // The watch-once sum measured 53.4 s (the ways between the rooms are not modelled yet); the
+    // concept's goal is 60 to 90 s including those ways.
+    expect(sumBig / 60).toBeGreaterThanOrEqual(50)
+    expect(sumBig / 60).toBeLessThanOrEqual(90)
   })
 })
 
