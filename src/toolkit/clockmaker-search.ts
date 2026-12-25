@@ -210,6 +210,7 @@ export function randomClockmakerRun(
   seed: number,
   frames = 960,
   start?: SimState,
+  noEcho = false,
 ): { readonly won: boolean; readonly deaths: number } {
   const sim = start !== undefined ? cloneSim(start) : cmSearchStart(room, grown, 0)
   let s = seed >>> 0
@@ -234,7 +235,7 @@ export function randomClockmakerRun(
       holdF = 0
     }
     framesLeft -= 1
-    const echoPressed = random() < 0.02 && !warp
+    const echoPressed = !noEcho && random() < 0.02 && !warp
     holdF = warp ? holdF + 1 : 0
     stepSim(sim, {
       left: dir < 0,
