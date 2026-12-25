@@ -393,6 +393,36 @@ describe('the joined map test-5-B', () => {
     expect(joinedField(win).draw!.barriers.some((b) => b.x === barrierX)).toBe(false)
   })
 
+  it('whoever falls into the pit after winning room 2 comes back at its flag, gets the ghost again and crosses (small and big)', () => {
+    const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const sim = startJoinedRoom(2, grown)
+      const plan = joinedRoomPlan(2, CM_JOINED_LAYOUT, { joinedHop: true })
+      for (let f = 0; f < 2000 && !joinedField(sim).roomWon(2); f++) stepSim(sim, plan(sim, f) ?? IDLE)
+      expect([joinedField(sim).roomWon(2), sim.deaths], `${who}: won`).toEqual([true, 0])
+      // Off the won key to the left, into the pit.
+      for (let f = 0; f < 600 && sim.deaths === 0; f++) stepSim(sim, key(-1))
+      for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
+      expect([sim.deaths, sim.player.x < O + CM2_MARK_X, sim.lampGhost, joinedField(sim).roomWon(2)], `${who}: back before the pit`).toEqual([1, true, 'home', true])
+      // Lamp, running jump off the bank with the ghost left at its top, ride, one jump onto the key's end, one to the far bank.
+      let first = -1
+      let hop = -1
+      for (let n = 0; n < 700 && sim.deaths === 1 && !(sim.player.grounded && sim.player.x > O + CM2_FAR_X); n++) {
+        const p = sim.player
+        const ghost = sim.field.echoes[0]
+        if (first < 0 && p.x >= O + 104) first = n
+        const j = n - first
+        if (first >= 0 && j > 40 && p.grounded && (hop < 0 ? ghost !== undefined && ghost.x > O + 236 : n - hop > 30 && p.x > O + 312)) hop = n
+        const h = n - hop
+        if (first < 0) stepSim(sim, key(1))
+        else if (hop >= 0) stepSim(sim, key(1, h < 30, h === 0))
+        else stepSim(sim, { ...key(j < 26 ? 1 : 0, j < 26, j === 0), echoPressed: j === 24 })
+      }
+      expect([sim.deaths, sim.player.grounded, sim.player.x > O + CM2_FAR_X], `${who}: on the far bank`).toEqual([1, true, true])
+    }
+  })
+
   it('room 2’s won key stays out as a step solid from above: he lands on it after the bounce and a jump to the right reaches the far bank (small and big); before the win he falls through it', () => {
     const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
     const drop = (sim: SimState, x: number): void => {
