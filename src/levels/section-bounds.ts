@@ -9,3 +9,8 @@ import { findLevel } from './catalogue.ts'
 export function sectionBoundsFor(levelId: string): readonly number[] {
   return findLevel(levelId)?.sectionBounds ?? []
 }
+
+/** The boundaries that record on the flag's claim rather than the first x crossing. Empty for a level with none. */
+export function sectionClaimBoundsFor(levelId: string): readonly number[] {
+  return findLevel(levelId)?.sectionClaimBounds ?? []
+}

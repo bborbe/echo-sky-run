@@ -46,6 +46,9 @@ import {
   MOVING_WALL,
   ONEWAY,
   parseLevel,
+  PENDULUM_PIVOT,
+  PENDULUM_PIVOT_IN_WALL,
+  PLANK,
   PISTON,
   PISTON_PHASE_1,
   PISTON_PHASE_2,
@@ -150,6 +153,10 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   PISTON_PHASE_3,
   // World 5's Royal Beetle.
   ROYAL_BEETLE,
+  // World 5's pendulum pivots (in the air and in a wall) and the one-way plank in an updraft.
+  PENDULUM_PIVOT,
+  PENDULUM_PIVOT_IN_WALL,
+  PLANK,
 ])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */

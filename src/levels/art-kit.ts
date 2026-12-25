@@ -825,6 +825,8 @@ export interface CrownKit {
   readonly halls?: readonly CrownHall[]
   /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
   readonly fences?: readonly TileRegion[]
+  /** Checkpoint flags drawn this many px off their column (drawing only; the trigger stays on the column). */
+  readonly flagDx?: readonly { readonly col: number; readonly dx: number }[]
   readonly decor?: readonly CrownDecor[]
   /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
   readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]
@@ -851,6 +853,8 @@ export type CrownPicture = { readonly col: number; readonly floorRow: number } &
 export interface CrownHall extends TileRegion {
   readonly posts?: readonly number[]
   readonly windows?: readonly HallWindow[]
+  /** Draw a cornice along the hall's open top edge (where the row above is sky): drawing only. */
+  readonly cornice?: boolean
 }
 
 /** One piece of Crown decoration. It never has a dark edge: that is what marks a solid. */

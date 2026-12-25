@@ -18,7 +18,7 @@ import { EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, lookTop, type CameraLook } from '../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, lookTop, lookTopDown, type CameraLook } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
 
 export type RouteDirection = 'left' | 'right' | 'none'
@@ -341,7 +341,7 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
     const look = lookRight(options.looks, p.x)
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(options.looks, p.x))
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     // A leap off a net is a take-off, and catching one is a landing.

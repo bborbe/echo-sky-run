@@ -53,13 +53,17 @@ export const CAMERA_LOOK_MARGIN_X = 16
  * A place from which the player must see further to the right than the plain view shows: a jump whose landing would
  * otherwise lie outside the picture. From `fromCol` on, the view is held over until the left edge of `showCol` is in it.
  * A look may also name `showRow`, a row above the plain view that must be in the picture too (5-2 step 3: the gull
- * hovering over the pit): the view top eases up to that row while Pip is in the look's range.
+ * hovering over the pit): the view top eases up to that row while Pip is in the look's range. A look that names a row
+ * below the rest line must opt in with `showRowDown` (4b's deck: the Chaser below is in view); every other look only
+ * ever lifts the view.
  */
 export interface CameraLook {
   readonly fromCol: number
   readonly showCol: number
   /** A row whose top must be in the picture from the look's range on; absent leaves the view's height alone. */
   readonly showRow?: number
+  /** True when `showRow` lies below the rest line and the view shifts down to it; absent keeps the look lift-only. */
+  readonly showRowDown?: boolean
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
@@ -72,6 +76,12 @@ export function lookRight(looks: readonly CameraLook[] | undefined, playerX: num
 export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
   const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
   return look?.showRow === undefined ? undefined : look.showRow * TILE
+}
+
+/** True when the look in range opts in to shifting the view down to its `showRow` (`showRowDown`). */
+export function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
+  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+  return look?.showRow !== undefined && look.showRowDown === true
 }
 
 /** The share of the way over to `keepRight`, and back, that the view covers per 60 Hz frame. */
@@ -200,6 +210,7 @@ export class Camera {
     keepRight?: number,
     keepTop?: number,
     keepRightMargin: number = CAMERA_KEEP_MARGIN_X,
+    keepTopDown = false,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
@@ -223,9 +234,10 @@ export class Camera {
     const top = playerY
     const bottom = playerY + playerH
     const rest = bottom - CAMERA_REST_LINE_Y
-    // A look may also lift the view to a row above it (`keepTop`): the top eases up until that row is in the picture
-    // and eases back once the look is gone.
-    const lift = keepTop !== undefined && rest > keepTop ? rest - keepTop : 0
+    // A look may also move the view to a row (`keepTop`): the top eases up until that row is in the picture, and
+    // eases back once the look is gone. A row below the rest line moves the view down only for a look that opts in
+    // (`keepTopDown`, 4b's deck, where the Chaser below must be seen looking up); every other look is lift-only.
+    const lift = keepTop !== undefined && (keepTopDown || rest > keepTop) ? rest - keepTop : 0
     const liftGap = lift - this.topLift
     this.topLift = Math.abs(liftGap) < 0.5 ? lift : this.topLift + liftGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     let wantY = this.y

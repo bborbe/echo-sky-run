@@ -37,7 +37,7 @@ import { echoRoomAtColumn, roomEchoLimit, roomLamps, roomStartSupply } from '../
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from '../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
 import { levelDrawMeta, type LevelDrawMeta } from '../render/draw-meta.ts'
 import { Juice } from '../render/juice.ts'
 import { installPixelCanvas, Pixels } from '../render/pixel-canvas.ts'
@@ -77,6 +77,43 @@ const MESSAGE_KEYS = [
 /** What an event-driven frame is scheduled after. */
 const EVENT_KINDS = ['enemy', 'lamp', 'ghost', 'switch', 'door', 'room', 'power', 'popup'] as const
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+/** Named spots a level's look is checked at, beyond the spread and event frames. */
+const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
+  '5-3': [
+    { name: '3b window', when: (sim) => sim.player.x >= 81 * TILE && sim.player.x <= 84 * TILE },
+    { name: '4b deck', when: (sim, meta) => lookTopDown(meta.looks, sim.player.x) },
+  ],
+}
+/**
+ * Fields the shell hands `renderer.draw` that this lock does not pass, each with its reason. Every
+ * other field main.ts builds must be produced by `drawState` — the check below enforces it.
+ */
+const SHELL_FIELDS: Readonly<Record<string, string>> = {
+  level: 'the renderer picks the painter from level; the lock calls painterForLevel(id) directly',
+  paused: 'Renderer shell field; the lock paints through WorldPainter',
+  runSeconds: 'Renderer shell field; the lock paints through WorldPainter',
+  bestSeconds: 'Renderer shell field; the lock paints through WorldPainter',
+  menu: 'Renderer shell field; the lock paints through WorldPainter',
+  preview: 'Renderer shell field; the lock paints through WorldPainter',
+  lampFly: 'display-only lamp flight, advanced by the shell outside the sim',
+  lampTake: 'display-only lamp take, advanced by the shell outside the sim',
+  ghosts: 'recorded best-run ghosts, shell state',
+  fixture: 'test-only fixture scene',
+  keeperClock: 'Prism Keeper boss only',
+  keeperLook: 'Prism Keeper boss only',
+  fanClock: 'Stormwright boss only',
+  beltsFlipped: 'Stormwright boss only',
+  beltsStopped: 'Stormwright boss only',
+  ox: 'Stormwright boss only',
+  fistsEntrance: 'boss only',
+  ribbon: 'boss only',
+  bossShows: 'boss only',
+  viewAt: 'boss only',
+  viewShare: 'boss only',
+  hideGoal: 'boss only',
+  keepY: 'boss only',
+  dusk: 'boss only',
+}
 
 const BASELINE_PATH = fileURLToPath(new URL('./live-levels-unchanged.baseline.json', import.meta.url))
 const RECORD = process.env.RECORD_LIVE_LEVELS === '1'
@@ -106,7 +143,7 @@ interface IdleLock {
 type Baseline = Record<string, LevelLock & { readonly idle?: IdleLock }>
 
 function hashText(text: string): string {
-  return createHash('sha256').update(text).digest('hex').slice(0, 12)
+  return createHash('sha256').update(text).digest('hex').slice(0, 10)
 }
 
 /** The sim's message fields — hints, popups — that are true this frame. Absent keys read as false. */
@@ -277,7 +314,9 @@ function drawState(
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: meta.glassCases,
+    openings: meta.openings,
     throwStrips: meta.throwStrips,
+    lureCue: meta.lureCue,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
@@ -288,7 +327,6 @@ function drawState(
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     frames: sim.frames,
-    ghosts: undefined,
     usedBlocks: sim.usedBlocks,
     tick,
     alpha: 1,
@@ -315,6 +353,7 @@ function drawState(
     bossSprites: [],
     keepRight: lookKeep,
     keepTop: lookTop(meta.looks, sim.player.x),
+    keepTopDown: lookTopDown(meta.looks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     ...simMessages(sim),
   } as unknown as WorldState
@@ -389,6 +428,7 @@ class LevelDriver {
     this.juice.tick()
     const keepRight = lookRight(this.meta.looks, p.x)
     const keepTop = lookTop(this.meta.looks, p.x)
+    const keepTopDown = lookTopDown(this.meta.looks, p.x)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -405,6 +445,7 @@ class LevelDriver {
         keepRight,
         keepTop,
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+        keepTopDown,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }
@@ -494,8 +535,16 @@ function runLevel(id: string): ReplayRun {
   const enemies = (sim: SimState): string[] => sim.enemies.enemies.map((e) => `${e.kind} ${e.royalState ?? e.mode}`)
   let prevEnemies = enemies(first.sim)
   let prev = eventSignatures(first.sim, [])
+  const named = new Map<string, number[]>()
+  const samples = NAMED_SAMPLES[id] ?? []
   for (const input of replay.inputs) {
     const events = first.step(input)
+    for (const sample of samples) {
+      if (!sample.when(first.sim, first.meta)) continue
+      const list = named.get(sample.name) ?? []
+      list.push(first.frame)
+      named.set(sample.name, list)
+    }
     const sig = eventSignatures(first.sim, events)
     for (const kind of EVENT_KINDS) {
       if (sig[kind] === prev[kind]) continue
@@ -518,6 +567,14 @@ function runLevel(id: string): ReplayRun {
 
   // Pass 2: paint the spread frames and the chosen event frames, in frame order.
   const eventNotes = new Map(chooseEventFrames(hits, replay.frames).map((entry) => [entry.frame, entry.note]))
+  for (const [name, list] of named) {
+    for (const index of [0, Math.floor((list.length - 1) / 2), list.length - 1]) {
+      const frame = list[index]
+      if (frame === undefined) continue
+      const note = `sample: ${name}`
+      eventNotes.set(frame, eventNotes.has(frame) ? `${eventNotes.get(frame)}; ${note}` : note)
+    }
+  }
   const paintAt = new Set<number>([...spreadFrames(replay.frames), ...eventNotes.keys()])
   const draw: DrawSample[] = []
   const second = new LevelDriver(id, createSim(map, undefined, simRulesFor(id)))
@@ -720,6 +777,24 @@ describe('every live level looks and plays as on master', () => {
     const listed = new Set<string>([...replayIds, ...NOT_COVERED])
     expect(live.filter((id) => !listed.has(id))).toEqual([])
     for (const id of NOT_COVERED) expect(live, `${id} is listed as not covered but is not a live level`).toContain(id)
+  })
+
+  it('passes every field of the shell draw state or names why not', () => {
+    const source = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
+    const start = source.indexOf('renderer.draw({')
+    const end = source.indexOf('\n  })\n', start)
+    const keys = new Set<string>()
+    for (const line of source.slice(start, end).split('\n')) {
+      const match = /^    ([A-Za-z_]\w*)(?::|,)/.exec(line)
+      if (match !== null) keys.add(match[1]!)
+    }
+    const sim = createSim(parseLevel(['S..F', '####']), undefined, simRulesFor('1-1'))
+    const state = drawState('1-1', sim, sim.player.x, sim.player.y, 0, new PipAnimator(), new Juice(), new WarpFx(), null)
+    const produced = new Set(Object.keys(state))
+    const missing = [...keys].filter((key) => !produced.has(key) && SHELL_FIELDS[key] === undefined).sort()
+    expect(missing, 'fields main.ts draws that the lock neither passes nor explains').toEqual([])
+    const stale = Object.keys(SHELL_FIELDS).filter((key) => produced.has(key)).sort()
+    expect(stale, 'fields listed as shell-only but passed by the lock').toEqual([])
   })
 
   it('matches the stored baseline for sim, view and drawing', () => {

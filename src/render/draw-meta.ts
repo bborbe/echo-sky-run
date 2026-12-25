@@ -3,14 +3,16 @@
 // level wins an id collision, as `resolveLevel` does.
 
 import type { ThrowStrip } from '../game/pendulum.ts'
-import { findLevel } from '../levels/catalogue.ts'
+import { findLevel, type LevelMeta } from '../levels/catalogue.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import type { CameraLook } from './camera.ts'
 import type { GlassCase } from './glass-case.ts'
 
 export interface LevelDrawMeta {
   readonly glassCases?: readonly GlassCase[]
+  readonly openings?: LevelMeta['openings']
   readonly throwStrips?: readonly ThrowStrip[]
+  readonly lureCue?: LevelMeta['lureCue']
   readonly looks?: readonly CameraLook[]
   readonly goggles: boolean
 }
@@ -20,7 +22,9 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
   const meta = findLevel(levelId) ?? findTestRoom(levelId)
   return {
     glassCases: meta?.glassCases,
+    openings: meta?.openings,
     throwStrips: meta?.throwStrips,
+    lureCue: meta?.lureCue,
     looks: meta?.looks,
     goggles: findLevel(levelId)?.goggles !== undefined,
   }
