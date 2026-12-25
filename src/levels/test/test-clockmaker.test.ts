@@ -486,15 +486,23 @@ describe('room 2 The tray', () => {
 
   it('a rider who never jumps passes the key without a win; a frozen ghost at the mark and no ghost at all do not win either', () => {
     // Riding the ghost under the key at a constant height: the feet never come down across the key's top.
-    const ride = startClockmakerRoom(2, false, 239)
-    ride.field.echoes.push({ x: 268, y: 128.8, w: 32, h: 4, life: 400, vx: 1.25 })
-    ride.player.x = 278
-    ride.player.y = 128.8 - ride.player.h
-    ride.player.vx = 1.25
-    ride.player.vy = 0
-    ride.player.grounded = true
-    for (let f = 0; f < 30; f++) stepSim(ride, key(0))
-    expect(clockmakerField(ride).state.roomWon, 'a rider at a constant height never wins').toBe(false)
+    // He starts left of the key and is carried under its whole width, small and big.
+    for (const grown of [false, true]) {
+      const ride = startClockmakerRoom(2, grown, 239)
+      ride.field.echoes.push({ x: 250, y: 128.8, w: 32, h: 4, life: 400, vx: 1.25 })
+      ride.player.x = 260
+      ride.player.y = 128.8 - ride.player.h
+      ride.player.vx = 0
+      ride.player.vy = 0
+      ride.player.grounded = true
+      ride.player.onPlatform = true
+      for (let f = 0; f < 80 && ride.player.x < 334; f++) {
+        stepSim(ride, key(0))
+        expect(ride.player.y + ride.player.h, `${grown ? 'big' : 'small'} rider stays on the ghost`).toBeCloseTo(128.8, 1)
+      }
+      expect(ride.player.x, `${grown ? 'big' : 'small'} rider was carried past the key`).toBeGreaterThanOrEqual(334)
+      expect(clockmakerField(ride).state.roomWon, `a ${grown ? 'big' : 'small'} rider at a constant height never wins`).toBe(false)
+    }
     // A frozen ghost at the mark: the player stands under the mark, far left of the key.
     const frozen = startClockmakerRoom(2, false, 239)
     frozen.field.echoes.push({ x: 128, y: 128, w: 32, h: 4, life: 400 })

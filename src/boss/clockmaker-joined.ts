@@ -258,6 +258,8 @@ export interface ClockmakerDraw {
   readonly railMark: Box | null
   /** Every room's key, level px (each is drawn as soon as it is in the picture). */
   readonly keys: readonly Box[]
+  /** Room 2's key after its win: a firm step, solid from above (drawn bright, no ring); null before. */
+  readonly keyStep: Box | null
   /** The field's own frame counter (the target ring's pulse). */
   readonly frames: number
 }
@@ -548,6 +550,7 @@ export function createClockmakerJoinedField(
       railOriginX: r2?.originX ?? null,
       railMark: r2 === undefined ? null : shifted(r2.spec.mark, r2.originX),
       keys: rooms.map((q) => q.key),
+      keyStep: r2 !== undefined && r2.state.roomWon ? r2.key : null,
       frames,
     }
   }
@@ -703,6 +706,12 @@ export function createClockmakerJoinedField(
         for (const extra of r.extraSolids) out.push(extra)
         if (r.room === 4 && !r.state.leverHeld) out.push(r.barrier)
       }
+    },
+    solidTops(out: Box[]): void {
+      // Room 2's won key stays out (288..333, top 128) as a firm one-way step, also after a death in a
+      // later room: the boss's own one-way top hook.
+      const r2 = roomOf(2)
+      if (r2 !== undefined && r2.state.roomWon) out.push(r2.key)
     },
     defeated(): boolean {
       // The goal tile behind the last room ends the level, not the last stomp.

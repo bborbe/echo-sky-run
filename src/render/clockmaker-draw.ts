@@ -219,6 +219,15 @@ function drawKeyAt(ctx: Ctx, k: Box, open: boolean, frames: number): void {
   }
 }
 
+/** Room 2's won key: a bright brass step to stand on, with no ring and no arrow (it is no target now). */
+function drawKeyStep(ctx: Ctx, k: Box): void {
+  rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
+  rect(ctx, BRASS_LIGHT, k.x, k.y, k.w, k.h)
+  rect(ctx, WHITE, k.x, k.y, k.w, 2)
+  circle(ctx, INK, k.x + 7, k.y + 7, 3.5)
+  for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
+}
+
 /** Room 1's stool on beat 4: it stands at the mark's place, its top at the height he showed. */
 function drawStool(ctx: Ctx, v: ClockmakerDraw): void {
   if (v.stoolTop < 0) return
@@ -551,12 +560,18 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
   if (v.room === 1) drawStool(ctx, v)
   else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
   const keyOf = (k: Box): boolean => k.x === v.key.x && k.y === v.key.y
+  const drawKeys = (): void => {
+    for (const k of v.keys) {
+      if (v.keyStep !== null && k.x === v.keyStep.x && k.y === v.keyStep.y) drawKeyStep(ctx, k)
+      else drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
+    }
+  }
   if (v.room === 4) {
     // Room 4: the Clockmaker stands behind the key, so the key with its ring and red arrow stays clear.
     drawFigure(ctx, v)
-    for (const k of v.keys) drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
+    drawKeys()
   } else {
-    for (const k of v.keys) drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
+    drawKeys()
     drawFigure(ctx, v)
   }
   if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)

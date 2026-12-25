@@ -396,6 +396,53 @@ describe('the joined map test-5-B', () => {
     expect(joinedField(win).draw!.barriers.some((b) => b.x === barrierX)).toBe(false)
   })
 
+  it('room 2’s won key stays out as a step solid from above: he lands on it after the bounce and a jump to the right reaches the far bank (small and big); before the win he falls through it', () => {
+    const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
+    const drop = (sim: SimState, x: number): void => {
+      const p = sim.player
+      p.x = O + x
+      p.y = 128 - p.h - 2
+      p.vx = 0
+      p.vy = 0
+      p.grounded = false
+    }
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const before = startJoinedRoom(2, grown)
+      drop(before, 300)
+      for (let f = 0; f < 12; f++) stepSim(before, key(0))
+      expect(before.player.y + before.player.h, `${who}: no step before the win`).toBeGreaterThan(140)
+      expect(joinedField(before).draw?.keyStep, `${who}: no step drawn before the win`).toBeNull()
+      for (const wait of [0, 1, 2, 3, 4, 5]) {
+        const sim = startJoinedRoom(2, grown, 239)
+        const p = sim.player
+        drop(sim, 288)
+        for (let f = 0; f < 20 && !joinedField(sim).roomWon(2); f++) stepSim(sim, key(0))
+        expect(joinedField(sim).roomWon(2), `${who}: the landing wins`).toBe(true)
+        expect(joinedField(sim).draw?.keyStep, `${who}: the won key is drawn as the step it is`).toEqual({ x: O + 288, y: 128, w: 45, h: 12 })
+        for (let f = 0; f < 80; f++) stepSim(sim, key(0))
+        expect([p.grounded, round(p.y + p.h), sim.deaths], `${who}: stands on the won key`).toEqual([true, 128, 0])
+        // To the key's right end (333), a short stand, and an ordinary jump to the right.
+        for (let f = 0; f < 60 && p.x < O + 316; f++) stepSim(sim, key(1))
+        for (let f = 0; f < 30 + wait; f++) stepSim(sim, key(0))
+        expect([p.grounded, round(p.y + p.h)], `${who}: still on the key at its right end`).toEqual([true, 128])
+        for (let f = 0; f < 90 && !(f > 3 && p.grounded); f++) stepSim(sim, key(1, f < 30, f === 0))
+        expect([p.grounded, round(p.y + p.h), sim.deaths], `${who}, wait ${wait}: lands on the far bank`).toEqual([true, CM_FLOOR_Y, 0])
+        expect(p.x, `${who}, wait ${wait}: past the pit`).toBeGreaterThan(O + CM2_FAR_X - 12)
+      }
+      // From below he goes up through it: a step from above only.
+      const under = startJoinedRoom(2, grown, 239)
+      drop(under, 288)
+      for (let f = 0; f < 20 && !joinedField(under).roomWon(2); f++) stepSim(under, key(0))
+      under.player.x = O + 300
+      under.player.y = 136
+      under.player.vy = -4
+      under.player.grounded = false
+      stepSim(under, key(0, true))
+      expect(under.player.y, `${who}: the key does not stop him from below`).toBeLessThan(134)
+    }
+  })
+
   it('a death in each room puts Pip back at that room’s own flag only, with the lamp full and the cycle at its start', () => {
     // Every room once, small Pip standing still at the flag: the room’s own hazard kills him.
     for (const room of [1, 2, 3, 4] as const) {
