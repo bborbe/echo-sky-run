@@ -1,4 +1,4 @@
-// The Clockmaker in plain shapes: a simple clock figure with his chest dial of 8 beats, the winding
+// The Clockmaker, the court hare (`art/clockmaker.ts`), with his chest dial of 8 beats, the winding
 // key (dark and flat when shut, the game's open target look when out), his tool in each room, the
 // 42 f warning marks, the outline that stays where the stool, tray or parcel was, and the shut way
 // past him. Pure canvas drawing in level px (the painter's ctx is already translated by the camera);
@@ -22,12 +22,31 @@ import {
   type CmMark,
 } from '../boss/clockmaker.ts'
 import { TILE } from '../physics/constants.ts'
+import {
+  HARE_DIAL,
+  HARE_FOOT,
+  HARE_GEAR,
+  HARE_INKS,
+  HARE_PARCEL,
+  HARE_POSES,
+  HARE_X,
+  KEY_PAD,
+  crankEnd,
+  hareBird,
+  hareDial,
+  hareHammer,
+  hareKey,
+  hareMask,
+  type HarePoseName,
+} from './art/clockmaker.ts'
+import { CLEAR, type Mask } from './art/mask.ts'
+import { CROWN_TERRAIN } from './art/palette.ts'
 import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
 
 type Ctx = CanvasRenderingContext2D
 
 const INK = '#2A1E14'
-const CREAM = '#FFF3E2'
+const INK_CROWN = '#1A1330'
 const WHITE = '#FFFFFF'
 const BRASS = '#D4A52A'
 const BRASS_LIGHT = '#FFE07A'
@@ -35,15 +54,12 @@ const BRASS_DARK = '#8E6A12'
 const COPPER = '#B5562E'
 const TIMBER = '#D08E58'
 const TIMBER_DARK = '#96603A'
-const DARK = '#3A3A36'
-const DARKER = '#262622'
 const RED = '#E03A2A'
 const WARN_LIGHT = '#FFF3B8'
 /** The blows' orange; every room's warnings wear it too, so the warning and the blow read as one. */
 const BLOW = '#FF8A3D'
 /** Room 1's hammer: its handle stands this far left of his body. */
 const HAMMER_DX = 6
-const BLUE_DARK = '#2C5C99'
 const ECHO = '#9FE8FF'
 const ECHO_RIM = '#E9FBFF'
 // Room 4's duct, in the same plain colours as the model's own room picture (clockmaker-plain.ts).
@@ -60,7 +76,6 @@ const SHUTTER_OPEN = '#8e3b2f'
 const WIRE_CASE = '#6b5a2a'
 const WIRE_DARK = '#4a4430'
 const WIRE_LIT = '#ffe66b'
-const BIRD = '#e8a33d'
 // The map's own ground-tile colours (the base palette the plain test rooms are drawn in), so room 2's
 // hanging low passage is drawn with the same ground masks as room 3's hanging walls.
 const TILE_INK: Readonly<Record<string, string>> = {
@@ -72,6 +87,44 @@ const TILE_INK: Readonly<Record<string, string>> = {
   p: '#94705A',
   P: '#7A5A48',
   o: '#2A1E14',
+}
+
+/** His sprites, each baked once: a mask never changes, only which one is shown. */
+const baked = new Map<string, HTMLCanvasElement>()
+function sprite(ctx: Ctx, name: string, mask: () => Mask, x: number, y: number): void {
+  let canvas = baked.get(name)
+  if (canvas === undefined) {
+    const rows = mask()
+    canvas = document.createElement('canvas')
+    canvas.width = Math.max(...rows.map((r) => r.length))
+    canvas.height = rows.length
+    const c = canvas.getContext('2d')
+    if (c === null) return
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] === CLEAR) continue
+        c.fillStyle = HARE_INKS[row[i]!]!
+        c.fillRect(i, j, 1, 1)
+      }
+    })
+    baked.set(name, canvas)
+  }
+  ctx.drawImage(canvas, Math.round(x), Math.round(y))
+}
+
+/** What he does this frame, from the fight's own view: the pose shows the beat before the blow lands. */
+export function harePoseOf(v: Pick<ClockmakerDraw, 'preview' | 'room' | 'beat' | 'cycleF' | 'frames' | 'roomWon' | 'roomsWon' | 'quarters'>): HarePoseName {
+  if (v.roomsWon >= v.quarters) return 'beaten'
+  if (v.roomWon) return 'hit'
+  if (v.preview) return v.room === 2 ? 'ride' : v.room === 4 ? 'duck' : 'wind'
+  const f = v.cycleF % CM_BEAT_F
+  if (v.room === 2) return 'ride'
+  if (v.room === 4) return v.beat === 4 ? 'duckPoint' : 'duck'
+  if (v.beat === 8) return 'laugh'
+  if (v.room === 1 && (v.beat === 1 || v.beat === 3)) return f < CM_BLOW_AT ? 'hammerUp' : 'hammerDown'
+  if (v.room === 3 && v.beat <= 3) return 'point'
+  if (v.beat === 4 && v.room === 3) return 'reach'
+  return v.frames % 190 < 7 ? 'blink' : 'stand'
 }
 
 function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, alpha = 1): void {
@@ -182,26 +235,10 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw): void {
 function drawKeyAt(ctx: Ctx, box: Box, open: boolean, frames: number, touched = false): void {
   // Pip rides through it: it rattles, and its arrow hammers down over his head ("from above").
   const k = touched ? { ...box, x: box.x + (frames % 6 < 3 ? -2 : 2) } : box
-  if (!open) {
-    // Shut: it lies flat and dark.
-    rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
-    rect(ctx, DARK, k.x, k.y, k.w, k.h)
-    rect(ctx, DARKER, k.x + 2, k.y + 2, k.w - 4, k.h - 4)
-    rect(ctx, '#55554C', k.x + 2, k.y, k.w - 4, 1)
-    // The bow (left) and the teeth (right) as darker notches, so it reads as a key.
-    circle(ctx, INK, k.x + 6, k.y + k.h / 2, Math.min(5, k.h / 2 - 1))
-    circle(ctx, DARKER, k.x + 6, k.y + k.h / 2, Math.min(3.5, k.h / 2 - 2.5))
-    for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
-    return
-  }
+  // The same key shut and open: dull steel, or gold with the target ring.
+  sprite(ctx, `key-${k.w}-${open}`, () => hareKey(k.w, open), k.x - KEY_PAD.x, k.y - KEY_PAD.top)
+  if (!open) return
   const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(((frames % 60) / 60) * Math.PI * 2))
-  // The bright key itself.
-  rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
-  rect(ctx, BRASS_LIGHT, k.x, k.y, k.w, k.h)
-  rect(ctx, WHITE, k.x + 1, k.y + 1, k.w - 2, 2)
-  circle(ctx, INK, k.x + 7, k.y + k.h / 2, Math.min(5.5, k.h / 2 - 0.5))
-  circle(ctx, WHITE, k.x + 7, k.y + k.h / 2, Math.min(3.5, k.h / 2 - 2))
-  for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
   // The target ring: a slow breath round the key, as every boss's open target has.
   const g = 4
   ctx.globalAlpha = pulse
@@ -230,11 +267,7 @@ function drawKeyAt(ctx: Ctx, box: Box, open: boolean, frames: number, touched = 
 
 /** Room 2's won key: a bright brass step to stand on, with no ring and no arrow (it is no target now). */
 function drawKeyStep(ctx: Ctx, k: Box): void {
-  rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
-  rect(ctx, BRASS_LIGHT, k.x, k.y, k.w, k.h)
-  rect(ctx, WHITE, k.x, k.y, k.w, 2)
-  circle(ctx, INK, k.x + 7, k.y + 7, 3.5)
-  for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
+  sprite(ctx, `key-${k.w}-true`, () => hareKey(k.w, true), k.x - KEY_PAD.x, k.y - KEY_PAD.top)
 }
 
 /** Room 1's stool on beat 4: it stands at the mark's place, its top at the height he showed. */
@@ -293,10 +326,7 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
 }
 
 function drawGear(ctx: Ctx, cx: number, cy: number): void {
-  circle(ctx, INK, cx, cy, 6)
-  circle(ctx, BRASS, cx, cy, 4.5)
-  circle(ctx, DARKER, cx, cy, 1.5)
-  for (const [dx, dy] of [[0, -6], [6, 0], [0, 6], [-6, 0]] as const) rect(ctx, INK, cx + dx - 1, cy + dy - 1, 2, 2)
+  sprite(ctx, 'gear', () => HARE_GEAR, cx - 7, cy - 7)
 }
 
 /** The wind-up's first frames he holds the gear up; the rest of it the gear flies to its warning mark. */
@@ -319,119 +349,43 @@ function drawGears(ctx: Ctx, v: ClockmakerDraw): void {
 
 /** Room 3's parcel: riding the bob on beat 4, then set down above his head while the key is out. */
 function drawParcel(ctx: Ctx, b: Box): void {
-  rect(ctx, INK, b.x - 1, b.y - 1, b.w + 2, b.h + 2)
-  rect(ctx, TIMBER, b.x, b.y, b.w, b.h)
-  rect(ctx, TIMBER_DARK, b.x + 1, b.y + b.h - 4, b.w - 2, 3)
-  rect(ctx, INK, b.x + b.w / 2 - 1, b.y, 2, b.h)
-  rect(ctx, INK, b.x, b.y + b.h / 2 - 1, b.w, 2)
-  rect(ctx, BRASS_LIGHT, b.x + 2, b.y + 2, 3, 3)
+  sprite(ctx, 'parcel', () => HARE_PARCEL, b.x - 2, b.y - 8)
 }
 
 /** The hammer on the player's side of him, clear of the golden gate: raised through the wind-up, down on the floor when the blow lands. */
 function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw): void {
-  if (v.preview) return
-  const inBeat = v.cycleF % 60
-  const attacking = v.beat === 1 || v.beat === 3
-  const raised = attacking && inBeat < 42
-  const down = attacking && inBeat >= 42
-  const hx = body.x - HAMMER_DX
-  if (raised) {
-    // Raised over his head, shaking a little as it winds up.
-    const shake = Math.round(Math.sin(v.cycleF * 1.4))
-    rect(ctx, INK, hx - 2 + shake, body.y - 16, 4, body.y + 30 - (body.y - 16))
-    rect(ctx, TIMBER, hx - 1 + shake, body.y - 15, 2, body.y + 28 - (body.y - 15))
-    rect(ctx, INK, hx - 12 + shake, body.y - 24, 24, 12)
-    rect(ctx, BRASS, hx - 11 + shake, body.y - 23, 22, 10)
-    rect(ctx, BRASS_LIGHT, hx - 10 + shake, body.y - 22, 20, 2)
-  } else if (down) {
-    // Struck down onto the floor at his side.
-    rect(ctx, INK, hx - 1, body.y + 18, 4, CM_FLOOR_Y - (body.y + 18) - 8)
-    rect(ctx, TIMBER, hx, body.y + 19, 2, CM_FLOOR_Y - (body.y + 19) - 10)
-    rect(ctx, INK, hx - 11, CM_FLOOR_Y - 16, 24, 12)
-    rect(ctx, BRASS, hx - 10, CM_FLOOR_Y - 15, 22, 10)
-    rect(ctx, BRASS_LIGHT, hx - 9, CM_FLOOR_Y - 14, 20, 2)
-  } else {
-    // Resting at his side.
-    rect(ctx, INK, hx - 1, body.y + 20, 4, 20)
-    rect(ctx, TIMBER, hx, body.y + 21, 2, 18)
-    rect(ctx, INK, hx - 6, body.y + 36, 14, 8)
-    rect(ctx, BRASS, hx - 5, body.y + 37, 12, 6)
-  }
+  const pose = harePoseOf(v)
+  const x = body.x - HAMMER_DX - 13
+  if (pose === 'hammerUp') sprite(ctx, 'hammer-up', () => hareHammer(false), x + Math.round(Math.sin(v.cycleF * 1.4)), body.y - 24)
+  else if (pose === 'hammerDown') sprite(ctx, 'hammer-down', () => hareHammer(true), x, CM_FLOOR_Y - 41)
+  else if (pose !== 'hit' && pose !== 'beaten') sprite(ctx, 'hammer-down', () => hareHammer(true), x, CM_FLOOR_Y - 41)
 }
 
 /** The Clockmaker: a simple clock figure with his chest dial of 8 beats and the big face's quarters. */
 function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
   const b = v.body
-  const x = b.x
-  const y = b.y
-  const w = b.w
-  // The winding crank on his side in the entrance: the one look at him winding himself up.
-  if (v.preview) {
-    const a = ((v.cycleF % 480) / 480) * Math.PI * 2
-    const cx = x + w + 4
-    const cy = y + 22
+  const pose = harePoseOf(v)
+  // Drawing only: in room 3 he stands beside his key and not under it, in room 4 he ducks into the low doorway behind
+  // it, so the open key with its ring never covers his face.
+  const x = Math.round(b.x + b.w / 2) + (v.room === 3 ? 28 : v.room === 4 ? 22 : 0)
+  const foot = Math.round(b.y + b.h)
+  // The crank on his side while he waits: the one look at him winding himself up.
+  if (pose === 'wind') {
+    const [dx, dy] = crankEnd(Math.floor(v.frames / 6) % 8)
     ctx.strokeStyle = INK
     ctx.lineWidth = 3
     ctx.beginPath()
-    ctx.moveTo(cx - 4, cy)
-    ctx.lineTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10)
+    ctx.moveTo(x + 12, foot - 17)
+    ctx.lineTo(x + dx, foot + dy)
     ctx.stroke()
-    circle(ctx, INK, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 4)
-    circle(ctx, BRASS_LIGHT, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 2.5)
+    circle(ctx, BRASS_LIGHT, x + dx, foot + dy, 2)
   }
-  // Body: a dark clock case in brass, standing on the floor.
-  rect(ctx, INK, x, y + 12, w, b.h - 12)
-  rect(ctx, BRASS_DARK, x + 1, y + 13, w - 2, b.h - 14)
-  rect(ctx, BRASS, x + 2, y + 14, w - 4, b.h - 16)
-  rect(ctx, BRASS_LIGHT, x + 2, y + 14, w - 4, 2)
-  // Feet.
-  rect(ctx, INK, x + 2, y + b.h - 4, 8, 4)
-  rect(ctx, INK, x + w - 10, y + b.h - 4, 8, 4)
-  // Head: a round clock face with two eyes looking towards Pip.
-  circle(ctx, INK, x + w / 2, y + 10, 11)
-  circle(ctx, CREAM, x + w / 2, y + 10, 9)
-  rect(ctx, INK, x + w / 2 - 5, y + 8, 3, 3)
-  rect(ctx, INK, x + w / 2 + 2, y + 8, 3, 3)
-  rect(ctx, INK, x + w / 2 - 2, y + 14, 4, 2)
-  // The chest dial of 8 beats: one wedge per beat, the current beat bright, beats 5 to 7 blue.
-  const cx = x + w / 2
-  const cy = y + 14 + (b.h - 14) / 2
-  const r = w <= 28 ? 8 : 9
-  circle(ctx, INK, cx, cy, r + 1.5)
-  for (let i = 0; i < 8; i++) {
-    const beat = i + 1
-    // Before the room starts he only winds himself up: the dial stays dark, no beat is lit.
-    const current = !v.preview && beat === v.beat
-    let color: string
-    if (beat <= 3) color = current ? '#FF8A5A' : '#7A3A2A'
-    else if (beat === 4) color = current ? BRASS_LIGHT : '#8A6A1A'
-    else if (beat <= 7) color = current ? '#A8DCFF' : BLUE_DARK
-    else color = current ? '#D8D8D0' : '#55554E'
-    const a0 = -Math.PI / 2 + i * (Math.PI / 4) + 0.06
-    const a1 = -Math.PI / 2 + (i + 1) * (Math.PI / 4) - 0.06
-    ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.moveTo(cx, cy)
-    ctx.arc(cx, cy, r, a0, a1)
-    ctx.closePath()
-    ctx.fill()
-  }
-  circle(ctx, INK, cx, cy, 2)
-  circle(ctx, v.preview ? BRASS_DARK : BRASS_LIGHT, cx, cy, 1)
-  // The big clock face's four quarters round the dial: one goes out for each room won.
-  for (let q = 0; q < v.quarters; q++) {
-    const won = q < v.roomsWon
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 3.5
-    ctx.beginPath()
-    ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
-    ctx.stroke()
-    ctx.strokeStyle = won ? DARKER : v.preview ? BRASS_DARK : BRASS_LIGHT
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
-    ctx.stroke()
-  }
+  sprite(ctx, pose, () => hareMask(HARE_POSES[pose]), x - HARE_X, foot - HARE_FOOT)
+  // The dial goes down with him when he sinks; before the room starts and after the end no beat is lit.
+  const m = (HARE_DIAL.size - 1) / 2
+  const beat = v.preview || pose === 'beaten' || v.roomWon ? 0 : v.beat
+  const sink = Math.round(HARE_POSES[pose].sink / 2)
+  sprite(ctx, `dial-${beat}-${v.roomsWon}`, () => hareDial(beat, v.roomsWon), x + HARE_DIAL.x - m, foot - HARE_DIAL.up - m + sink)
 }
 
 /** Room 1's hammer waves: the low front running along the floor, jumped over. */
@@ -457,16 +411,20 @@ function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
  * picture while shut; raised while the lever is held; lifted a little under the beat 4 bird) and
  * the beat 4 bird. All boxes come from the model's own view, in level px.
  */
-function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
+function drawRoom4(ctx: Ctx, v: ClockmakerDraw, crown: boolean): void {
+  const wall = crown ? CROWN_TERRAIN.bodyDark : DUCT_WALL
+  const glass = crown ? '#4B4168' : DUCT_GLASS
+  const rim = crown ? CROWN_TERRAIN.gold : DUCT_RIM
+  const [shut, bar, raised] = crown ? ['#9C2540', '#D79B35', '#741A34'] as const : [SHUTTER, SHUTTER_BAR, SHUTTER_OPEN] as const
   const dx = v.ductOriginX ?? v.originX
   // The duct: the two fillers that narrow the cavity to the 13 px slit, the glazed slit and the
   // streaks drifting left with the wind (their drift stops while the lever is held).
-  rect(ctx, DUCT_WALL, dx + CM4_TOP_FILLER.x, CM4_TOP_FILLER.y, CM4_TOP_FILLER.w, CM4_TOP_FILLER.h)
-  rect(ctx, DUCT_WALL, dx + CM4_BOTTOM_FILLER.x, CM4_BOTTOM_FILLER.y, CM4_BOTTOM_FILLER.w, CM4_BOTTOM_FILLER.h)
-  rect(ctx, DUCT_GLASS, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, CM4_SLIT.h)
-  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, 1)
-  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x, CM4_SLIT.y + CM4_SLIT.h - 1, CM4_SLIT.w, 1)
-  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x + CM4_SLIT.w - 1, CM4_SLIT.y, 1, CM4_SLIT.h)
+  rect(ctx, wall, dx + CM4_TOP_FILLER.x, CM4_TOP_FILLER.y, CM4_TOP_FILLER.w, CM4_TOP_FILLER.h)
+  rect(ctx, wall, dx + CM4_BOTTOM_FILLER.x, CM4_BOTTOM_FILLER.y, CM4_BOTTOM_FILLER.w, CM4_BOTTOM_FILLER.h)
+  rect(ctx, glass, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, CM4_SLIT.h)
+  rect(ctx, rim, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, 1)
+  rect(ctx, rim, dx + CM4_SLIT.x, CM4_SLIT.y + CM4_SLIT.h - 1, CM4_SLIT.w, 1)
+  rect(ctx, rim, dx + CM4_SLIT.x + CM4_SLIT.w - 1, CM4_SLIT.y, 1, CM4_SLIT.h)
   const shift = Math.floor(v.streakShift) % 16
   for (let i = 0; i < 8; i++) {
     const y = CM4_SLIT.y + 2 + (i % 4) * 3
@@ -501,20 +459,44 @@ function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
     const sh = v.shutter
     const x = sh.box.x
     if (sh.open) {
-      rect(ctx, SHUTTER_OPEN, x, 0, sh.box.w, 5)
-      rect(ctx, SHUTTER_BAR, x, 0, sh.box.w, 1)
+      rect(ctx, raised, x, 0, sh.box.w, 5)
+      rect(ctx, bar, x, 0, sh.box.w, 1)
     } else {
       const foot = CM_FLOOR_Y - sh.liftPx
-      rect(ctx, SHUTTER, x, 0, sh.box.w, foot)
-      for (let y = -sh.liftPx; y < foot; y += 8) rect(ctx, SHUTTER_BAR, x, y, sh.box.w, 2)
+      rect(ctx, shut, x, 0, sh.box.w, foot)
+      for (let y = -sh.liftPx; y < foot; y += 8) rect(ctx, bar, x, y, sh.box.w, 2)
     }
   }
   // The tin bird of the beat 4 show, flying from the duct mouth to the lever.
-  for (const b of v.birds) rect(ctx, BIRD, b.x, b.y, 16, 12)
+  const wing = Math.floor(v.frames / 6) % 2 === 0 ? 'up' : 'down'
+  for (const b of v.birds) sprite(ctx, `bird-${wing}`, () => hareBird(wing), b.x - 2, b.y - 3)
+}
+
+/** The same block in the Crown's materials: blue lacquer in a running bond, gold along its open sides and its underside. */
+function bakeCrownPassage(b: Box): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = b.w
+  canvas.height = b.h
+  const c = canvas.getContext('2d')
+  if (c === null) return canvas
+  const T = CROWN_TERRAIN
+  const trim = [INK_CROWN, T.goldLit, T.gold, T.goldDeep]
+  for (let y = 0; y < b.h; y++) {
+    const row = Math.floor(y / TILE)
+    for (let x = 0; x < b.w; x++) {
+      const edge = Math.min(x, b.w - 1 - x, b.h - 1 - y)
+      const u = (x + (row & 1) * 24) % 48
+      const v = y % TILE
+      const deep = (Math.floor((x + (row & 1) * 24) / 48) * 7 + row * 5) % 3 === 0
+      c.fillStyle = trim[edge] ?? (u === 0 || v === 0 ? T.bodyDeep : v === 1 ? T.shine : deep ? T.bodyDark : T.body)
+      c.fillRect(x, y, 1, 1)
+    }
+  }
+  return canvas
 }
 
 /** The room 2 hanging block baked once from the ground-tile masks (it never moves). */
-let passageArt: { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly canvas: HTMLCanvasElement } | null = null
+let passageArt: { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly crown: boolean; readonly canvas: HTMLCanvasElement } | null = null
 
 /**
  * Bake room 2's hanging low passage in the map's own ground-tile look: the same masks the tiles use
@@ -553,9 +535,9 @@ function bakePassage(b: Box): HTMLCanvasElement {
 }
 
 /** Room 2's hanging low passage over the pit: drawn like room 3's hanging walls, running out at the picture's top. */
-function drawRoom2Passage(ctx: Ctx, b: Box): void {
-  if (passageArt === null || passageArt.x !== b.x || passageArt.y !== b.y || passageArt.w !== b.w || passageArt.h !== b.h) {
-    passageArt = { x: b.x, y: b.y, w: b.w, h: b.h, canvas: bakePassage(b) }
+function drawRoom2Passage(ctx: Ctx, b: Box, crown: boolean): void {
+  if (passageArt === null || passageArt.x !== b.x || passageArt.y !== b.y || passageArt.w !== b.w || passageArt.h !== b.h || passageArt.crown !== crown) {
+    passageArt = { x: b.x, y: b.y, w: b.w, h: b.h, crown, canvas: crown ? bakeCrownPassage(b) : bakePassage(b) }
   }
   ctx.drawImage(passageArt.canvas, Math.round(b.x), Math.round(b.y))
 }
@@ -565,7 +547,7 @@ function drawRoom2Passage(ctx: Ctx, b: Box): void {
  * the tool of his room, the figure and the hazards. The view is in level px and the painter's ctx is
  * already moved by the camera.
  */
-export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
+export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw, crown = false): void {
   for (const b of v.barriers) {
     // Room 4's barrier is its shutter, drawn as the shutter (drawRoom4), not as a gate.
     if (v.shutter !== null && b.x === v.shutter.box.x && b.y === v.shutter.box.y) continue
@@ -573,8 +555,8 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
   }
   // Every room's machines are drawn as soon as they are in the picture, whether the room has started
   // or not: the duct, the rail with the cart and the tray, the hanging passage, every room's key.
-  if (v.ductOriginX !== null) drawRoom4(ctx, v)
-  if (v.passage !== null) drawRoom2Passage(ctx, v.passage)
+  if (v.ductOriginX !== null) drawRoom4(ctx, v, crown)
+  if (v.passage !== null) drawRoom2Passage(ctx, v.passage, crown)
   if (v.railOriginX !== null) drawCartAndTray(ctx, v)
   if (v.room !== 2) for (const m of v.tells) if (!onFloor(m)) drawTell(ctx, m, v.frames)
   drawOutline(ctx, v)
