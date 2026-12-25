@@ -15,6 +15,7 @@
  */
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { anyRoomMomentumEcho } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { echoHoldsSwitch, echoPressesSwitch } from '../game/switches.ts'
 import {
@@ -327,7 +328,7 @@ export function echoMarginLine(spec: LevelSpec, completions: readonly Completion
   const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]
   const searched = chosen === undefined ? null : readMargins(chosen.completion.label, chosen.placements)
 
-  if (spec.rules.momentumEcho === true && spec.route !== undefined) {
+  if (anyRoomMomentumEcho(spec.rules.echoRooms, spec.rules.momentumEcho) && spec.route !== undefined) {
     const stripped = parseLevel(stripEnemiesAndItems(spec.rows))
     const inputs = spec.route()
     if (!replay(stripped, inputs, { kind: 'goal' }, spec.rules).won) {

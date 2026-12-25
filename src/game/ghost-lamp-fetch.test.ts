@@ -148,7 +148,7 @@ describe('the ghost lamp faster fetch', () => {
     expect(sim.echoesLeft).toBe(0)
   })
 
-  it('a raised Royal Beetle folds in the same frame the dark lamp takes the ghost back', () => {
+  it('a raised Royal Beetle folds in the same frame the dark lamp takes the ghost back (the renderer shows the fold)', () => {
     const rows = flatMap({ beetleCol: 20 })
     const sim = simOf(rows)
     touchLampAt(sim, LAMP_COL)
@@ -159,7 +159,8 @@ describe('the ghost lamp faster fetch', () => {
     expect(beetle.royalState).toBe('spiked')
     walkTo(sim, LAMP_COL)
     expect(sim.lampGhost).toBe('carried')
-    expect(beetle.royalState).toBe('walk')
+    expect(beetle.royalState, 'folded in the same frame').toBe('walk')
+    expect(beetle.h, 'the spikes are gone at once (soft and 16 px tall)').toBe(16)
   })
 
   it('in a room with two lamps the take-back is per lamp: each dark lamp ends only the Echo it gave', () => {

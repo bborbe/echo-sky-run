@@ -1,4 +1,5 @@
 import type { SimInput } from '../game/sim.ts'
+import { anyRoomWarp } from '../game/echo-rooms.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { decodeInputs, encodeInputs, readSegment } from './replay-format.ts'
@@ -39,7 +40,8 @@ export const MAX_CHALLENGE_FRAMES = 20000
 
 /** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
 export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
-  return { level, frames, inputs: encodeInputs(inputs, simRulesFor(level).warp === true) }
+  const rules = simRulesFor(level)
+  return { level, frames, inputs: encodeInputs(inputs, anyRoomWarp(rules.echoRooms, rules.warp)) }
 }
 
 /** Encode a challenge as the single string the URL carries. */

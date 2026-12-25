@@ -121,8 +121,6 @@ const SHELL_FIELDS: Readonly<Record<string, string>> = {
   keepY: 'boss only',
   dusk: 'boss only',
   echoMiss: 'display-only ghost miss mark, advanced by the shell outside the sim',
-  jumpStrips: '5-4 branch drawing metadata, not in the 5-3 base this lock is built on',
-  roomPictures: '5-4 branch drawing metadata, not in the 5-3 base this lock is built on',
 }
 
 const BASELINE_PATH = fileURLToPath(new URL('./live-levels-unchanged.baseline.json', import.meta.url))
@@ -328,6 +326,11 @@ function drawState(
     openings: extra.openings,
     throwStrips: meta.throwStrips,
     lureCue: extra.lureCue,
+    roomPictures: meta.roomPictures,
+    launchStrips: meta.launchStrips,
+    jumpStrips: meta.jumpStrips,
+    beetleFold: meta.beetleFold,
+    gazeDeckOnly: meta.gazeDeckOnly,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
