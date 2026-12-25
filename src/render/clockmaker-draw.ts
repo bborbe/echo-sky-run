@@ -18,6 +18,7 @@ import {
   CM_FLOOR_Y,
   type CmMark,
 } from '../boss/clockmaker.ts'
+import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -53,6 +54,18 @@ const WIRE_CASE = '#6b5a2a'
 const WIRE_DARK = '#4a4430'
 const WIRE_LIT = '#ffe66b'
 const BIRD = '#e8a33d'
+// The map's own ground-tile colours (the base palette the plain test rooms are drawn in), so room 2's
+// hanging low passage is drawn with the same ground masks as room 3's hanging walls.
+const TILE_INK: Readonly<Record<string, string>> = {
+  L: '#2F5E33',
+  G: '#8FCB76',
+  g: '#4F9A4E',
+  d: '#5E4436',
+  D: '#46322A',
+  p: '#94705A',
+  P: '#7A5A48',
+  o: '#2A1E14',
+}
 
 function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, alpha = 1): void {
   if (w <= 0 || h <= 0) return
@@ -469,6 +482,53 @@ function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
   for (const b of v.birds) rect(ctx, BIRD, b.x, b.y, 16, 12)
 }
 
+/** The room 2 hanging block baked once from the ground-tile masks (it never moves). */
+let passageArt: { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly canvas: HTMLCanvasElement } | null = null
+
+/**
+ * Bake room 2's hanging low passage in the map's own ground-tile look: the same masks the tiles use
+ * (GROUND_TOP at the top edge, the two earth fills below, the open sides darkened, the lower edge
+ * earthDark then the outline), clipped to the solid's own box so the drawn block is the solid.
+ */
+function bakePassage(b: Box): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = b.w
+  canvas.height = b.h
+  const c = canvas.getContext('2d')
+  if (c === null) return canvas
+  const x0 = Math.round(b.x)
+  for (let y = 0; y < b.h; y++) {
+    const row = Math.floor(y / 16)
+    for (let x = 0; x < b.w; x++) {
+      const col = Math.floor((x0 + x) / 16)
+      const base = row === 0 ? GROUND_TOP : GROUND_FILL[(col * 7 + row * 3) % GROUND_FILL.length]!
+      const px = (x0 + x) % 16
+      let ch = base[y % 16]![px]!
+      const top = row === 0
+      if (x === 0 || x === b.w - 1) {
+        if (top && y === 0) ch = '.'
+        else if (top && y === 1) ch = 'L'
+        else ch = ch === 'G' || ch === 'g' || ch === 'L' ? 'L' : 'D'
+      }
+      if (y === b.h - 1) ch = ch === '.' ? '.' : 'o'
+      else if (y === b.h - 2) ch = ch === '.' ? '.' : 'D'
+      const ink = TILE_INK[ch]
+      if (ink === undefined) continue
+      c.fillStyle = ink
+      c.fillRect(x, y, 1, 1)
+    }
+  }
+  return canvas
+}
+
+/** Room 2's hanging low passage over the pit: drawn like room 3's hanging walls, running out at the picture's top. */
+function drawRoom2Passage(ctx: Ctx, b: Box): void {
+  if (passageArt === null || passageArt.x !== b.x || passageArt.y !== b.y || passageArt.w !== b.w || passageArt.h !== b.h) {
+    passageArt = { x: b.x, y: b.y, w: b.w, h: b.h, canvas: bakePassage(b) }
+  }
+  ctx.drawImage(passageArt.canvas, Math.round(b.x), Math.round(b.y))
+}
+
 /**
  * Draw the whole Clockmaker fight for one frame: the shut gates, the warnings, the outline, the key,
  * the tool of his room, the figure and the hazards. The view is in level px and the painter's ctx is
@@ -481,14 +541,21 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
     drawBarrier(ctx, b)
   }
   if (v.room === 4) drawRoom4(ctx, v)
+  if (v.room === 2 && v.passage !== null) drawRoom2Passage(ctx, v.passage)
   for (const m of v.tells) drawTell(ctx, m, v.frames)
   for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
   drawOutline(ctx, v)
   if (v.room === 1) drawStool(ctx, v)
   else if (v.room === 2) drawCartAndTray(ctx, v)
   else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
-  drawKey(ctx, v)
-  drawFigure(ctx, v)
+  if (v.room === 4) {
+    // Room 4: the Clockmaker stands behind the key, so the key with its ring and red arrow stays clear.
+    drawFigure(ctx, v)
+    drawKey(ctx, v)
+  } else {
+    drawKey(ctx, v)
+    drawFigure(ctx, v)
+  }
   if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)
   if (v.room === 1) drawWaves(ctx, v)
 }

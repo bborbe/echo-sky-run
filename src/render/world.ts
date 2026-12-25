@@ -2556,9 +2556,10 @@ export class WorldPainter {
   /**
    * What the Echo does in a room, as a 24 x 10 picture on the sign's board:
    *   stands — the blue platform with Pip standing on it;
-   *   moves  — the platform with two speed lines and an arrowhead to the right;
+   *   moves  — the platform under a low hanging block, with two speed lines and an arrowhead to the right;
    *   warps  — Pip, a dotted curve, the platform;
-   *   rises  — the platform with two arrowheads up.
+   *   rises  — the platform with two arrowheads up;
+   *   duct   — the slit with the ghost blown left to the lever, the glowing wire, the shutter raised.
    */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
     const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
@@ -2572,6 +2573,10 @@ export class WorldPainter {
       this.drawMiniPip(ctx, x + 9, y + 1)
     } else if (picture === 'moves') {
       this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
+      // The low hanging block over the ghost (room 2's passage): grass top, earth, a dark lower edge.
+      rect('outline', 4, 0, 8, 3)
+      rect('earth', 5, 0, 6, 2)
+      rect('grass', 5, 0, 6, 1)
       // Two speed lines trailing behind, and a clear arrowhead pointing right.
       rect('echoRim', 0, 3, 4, 1)
       rect('echoRim', 0, 6, 5, 1)
@@ -2579,6 +2584,20 @@ export class WorldPainter {
       rect('echoRim', 15, 3, 3, 5)
       rect('echoRim', 15, 4, 4, 3)
       rect('echoRim', 15, 5, 6, 1)
+    } else if (picture === 'duct') {
+      // The bellows duct: the slit with the ghost blown left to the lever (the streaks), the glowing
+      // wire up the wall and along the ceiling, and the shutter raised (up) at the right.
+      rect('steel', 1, 6, 16, 4)
+      rect('copper', 1, 6, 3, 4)
+      rect('brass', 1, 6, 3, 1)
+      rect('echo', 11, 7, 4, 2)
+      rect('echoRim', 11, 7, 4, 1)
+      rect('echoRim', 5, 7, 4, 1)
+      rect('echoRim', 7, 9, 3, 1)
+      rect('brassLight', 2, 2, 1, 4)
+      rect('brassLight', 2, 1, 17, 1)
+      rect('copperDark', 19, 0, 4, 3)
+      rect('copper', 20, 0, 2, 2)
     } else if (picture === 'warps') {
       this.drawMiniPip(ctx, x + 1, y + 1)
       this.drawMiniPlatform(ctx, x + 12, y + 7)

@@ -1374,7 +1374,7 @@ export function respawnPlayer(sim: SimState): void {
 }
 
 /** Grow or shrink Pip, keeping his feet where they are. */
-function setTier(sim: SimState, tier: PowerTier): void {
+export function setTier(sim: SimState, tier: PowerTier): void {
   const oldH = sim.player.h
   const oldY = sim.player.y
   const newH = heightOf(tier)

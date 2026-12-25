@@ -32,7 +32,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { bossSolidsInto, createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -2332,6 +2332,10 @@ interface EchoSkyRunTestApi {
   /** The scripted route of the level being played as per-frame inputs, empty when it has none, for the browser playthrough's deterministic clear. */
   routeInputs(): readonly SimInput[]
   state(): ReturnType<typeof snapshot>
+  /** The live Echoes' boxes, in level px (a test driver's read of the ghost's place). */
+  echoBoxes(): readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly life: number; readonly pendulumSide: number | null }[]
+  /** Set Pip's power tier directly (the grown start the room tests use; no player input does this). */
+  setPower(power: 'small' | 'super'): void
   /**
    * The fight's live state, or null on a level with no boss. Every field advances with the fixed
    * step, so a check that reads it twice and sees identical values is looking at a stalled sim.
@@ -2616,6 +2620,8 @@ const api: EchoSkyRunTestApi = {
   },
   routeInputs: () => levelRouteFor(currentLevel)?.inputs() ?? [],
   state: snapshot,
+  echoBoxes: () => sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, life: e.life, pendulumSide: e.pendulumSide ?? null })),
+  setPower: (power) => setTier(sim, power),
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
    * Win the FISTS fight through the real step with the scripted player, skipping the entrance. The

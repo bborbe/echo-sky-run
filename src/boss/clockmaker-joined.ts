@@ -41,13 +41,12 @@ import {
   CM_KEY_FROM,
   CM_KEY_TO,
   CM_LAUGH_FROM,
-  CM_ROOM1,
-  CM_ROOM4,
   CM_SHOW_FROM,
   cm2CartX,
   cm2TrayX,
   cm3ThrowAt,
   clockmakerBeat,
+  clockmakerBodyBox,
   clockmakerHit,
   clockmakerKeyOpen,
   clockmakerKeyStrike,
@@ -345,14 +344,6 @@ export function shiftClockmakerView(v: ClockmakerView, dx: number): ClockmakerVi
     shutter: v.shutter === null ? null : { ...v.shutter, box: shifted(v.shutter.box, dx) },
     wire: v.wire === null ? null : { ...v.wire, x0: v.wire.x0 + dx, x1: v.wire.x1 + dx },
   }
-}
-
-/** The Clockmaker's body box of one room, in the room's own px: where the figure stands and hurts. */
-export function clockmakerBodyBox(room: ClockmakerRoomId): Box {
-  if (room === 1) return { x: CM_ROOM1.bossX - 14, y: CM_FLOOR_Y - 44, w: 28, h: 44 }
-  if (room === 3) return { x: clockmakerRoomSpec(3).bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
-  // Rooms 2 and 4: the model's body box (CM_ROOM4.bossX - 16 .. + 16) is the one that hurts in room 2.
-  return { x: CM_ROOM4.bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
 }
 
 function makeJoinedRoom(entry: ClockmakerJoinedRoom, from?: ClockmakerState): JoinedRoomState {
@@ -758,5 +749,5 @@ export function createClockmakerJoinedField(
 }
 
 // Constants re-exported for the drawing and the level tests.
-export { CM1_STOOL_TOP, CM2_HEIGHT, CM2_MARK_X, CM_FLOOR_Y, CM_KEY_FROM, CM_KEY_TO, CM_LAUGH_FROM, CM_SHOW_FROM }
+export { CM1_STOOL_TOP, CM2_HEIGHT, CM2_MARK_X, CM_FLOOR_Y, CM_KEY_FROM, CM_KEY_TO, CM_LAUGH_FROM, CM_SHOW_FROM, clockmakerBodyBox }
 export type { CmGear, CmMark, CmWave }

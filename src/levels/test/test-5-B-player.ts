@@ -72,6 +72,43 @@ export function startJoinedRoom(room: ClockmakerRoomId, grown = false, phase = 0
   return sim
 }
 
+/**
+ * The joined sim as if Pip had walked from the entrance through rooms 1 to 3 and now stands on room
+ * 4's corridor at its right edge (the wall face): every flag up to room 3 claimed (echo room 3, the
+ * respawn at room 3's flag), room 4's own flag not yet reached. For the falls before room 4's flag.
+ */
+export function startJoinedCorridor(grown = false): SimState {
+  const sim = createSim(joinedMap(), NO_ASSISTS, joinedRules())
+  const field = joinedField(sim)
+  const origin = field.originOf(4)
+  const x = origin + CM4_SLIT.x + CM4_SLIT.w - 12
+  const y = CM4_LEDGE.y - 14
+  sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, origin - 1)
+  sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
+  sim.lampGhosts = roomLamps(sim.rules.echoRooms, sim.echoRoom).map(() => 'home')
+  sim.lampClears = sim.lampGhosts.map(() => true)
+  sim.lampEchoes = sim.lampGhosts.map(() => null)
+  sim.lampGhost = 'home'
+  sim.lampClear = true
+  const cp = sim.checkpoints[sim.echoRoom - 1]
+  sim.nextCheckpointIndex = Math.min(sim.echoRoom, sim.checkpoints.length - 1)
+  sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
+  sim.checkpoint = cp ?? null
+  sim.respawn = cp !== undefined ? { x: cp.x, y: cp.y } : { x, y }
+  const p = sim.player
+  p.x = x
+  p.y = y
+  p.vx = 0
+  p.vy = 0
+  p.grounded = true
+  if (grown) {
+    p.h = SUPER_H
+    p.y = CM4_LEDGE.y - SUPER_H
+    sim.power = 'super'
+  }
+  return sim
+}
+
 /** The single-room plan of a room, placed in the joined map at the room's origin. */
 export function joinedRoomPlan(
   room: 1 | 2 | 3 | 4,

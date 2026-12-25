@@ -3,16 +3,17 @@
 // hits, same key), small and big; the joined map's shape; and the scripted full runs.
 
 import { describe, expect, it } from 'vitest'
-import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../../game/sim.ts'
 import { SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
-import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedRoom } from './test-5-B-player.ts'
+import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
 import { CM_JOINED_LAYOUT, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
+  clockmakerBodyBox,
   clockmakerRoomSpec,
   clockmakerTells,
   clockmakerView,
@@ -323,6 +324,35 @@ describe('the joined map test-5-B', () => {
     for (let c = wallFaceCol; c < CM4_LEDGE.x / TILE; c++) expect(tileAt(map, e4.col + c, ledgeRow), `the gap at ${c}`).toBe('.')
   })
 
+  it('each room draws the Clockmaker where his body hurts: the model’s own body box, the same place in all four rooms', () => {
+    for (const room of [1, 2, 3, 4] as const) {
+      // Grown Pip: the first touch costs him Super, not a life, so the hit stays readable on the state.
+      const sim = startJoinedRoom(room, true, 29)
+      const field = joinedField(sim)
+      const origin = field.originOf(room)
+      stepSim(sim, key(0))
+      expect(field.stateOf(room)!.cycleF, `room ${room} beat 1 wind-up`).toBe(30)
+      const body = shiftBox(clockmakerBodyBox(room), origin)
+      expect(field.draw!.body, `room ${room}: the drawn figure is the model’s body box`).toEqual(body)
+      const p = sim.player
+      const stand = (x: number): string | null => {
+        p.x = x
+        p.y = CM_FLOOR_Y - p.h
+        p.vx = 0
+        p.vy = 0
+        p.grounded = true
+        stepSim(sim, key(0))
+        return field.stateOf(room)!.hitBy
+      }
+      // Touching the drawn figure on beat 1: his body hurts in rooms 1, 2 and 4 (room 3: only the bob).
+      const inside = stand(body.x - 12 + 1)
+      if (room === 3) expect(inside, 'room 3: his body does not hurt (only the bob)').not.toBe('body')
+      else expect(inside, `room ${room}: touching the drawn figure hurts`).toBe('body')
+      // 1 px clear of the drawn figure: no body hit.
+      expect(stand(body.x - 12 - 1), `room ${room}: 1 px clear of the drawn figure is no body hit`).not.toBe('body')
+    }
+  })
+
   it('the entrance is safe, shows the Clockmaker winding himself up, and room 1 starts at its flag', () => {
     const sim = createSim(parseLevel(LEVEL_ROWS), NO_ASSISTS, joinedRules())
     const field = joinedField(sim)
@@ -416,6 +446,180 @@ describe('the joined map test-5-B', () => {
       expect(field.active).toBe(2)
       expect(field.stateOf(2)!.cycleF).toBe(0)
     }
+  })
+})
+
+describe('room 4 before its flag: holding C, the falls and the corners', () => {
+  it('holding C does nothing in the duct: no warp at the slit, on the way or at the lever (small and big); he never enters the wall or passes the shutter', () => {
+    for (const grown of [false, true]) {
+      for (const point of ['slit', 'on its way', 'at the lever'] as const) {
+        const sim = startJoinedRoom(4, grown)
+        const field = joinedField(sim)
+        const origin = field.originOf(4)
+        const plan = joinedRoomPlan(4, CM_JOINED_LAYOUT)
+        let placedF = -1
+        for (let f = 0; f < 1400; f++) {
+          const e = sim.field.echoes[0]
+          if (e !== undefined) {
+            if (placedF < 0) placedF = f
+            const lx = e.x - origin
+            if (point === 'slit' && placedF === f) break
+            if (point === 'on its way' && lx <= 120 && lx >= 100) break
+            if (point === 'at the lever' && field.stateOf(4)!.leverHeld) break
+          }
+          stepSim(sim, plan(sim, f) ?? IDLE)
+        }
+        const tag = `${grown ? 'big' : 'small'} ${point}`
+        expect(warpReady(sim), `${tag}: room 4 has no warp`).toBe(false)
+        let fired = false
+        let refused = false
+        for (let h = 1; h <= 30; h++) {
+          stepSim(sim, key(0, false, false, false, false, h))
+          const lx = sim.player.x - origin
+          expect(lx, `${tag} h${h}: never inside the wall`).toBeGreaterThanOrEqual(CM4_SLIT.x + CM4_SLIT.w - 0.01)
+          expect(lx + 12, `${tag} h${h}: never past the shutter`).toBeLessThanOrEqual(CM4_SHUTTER.x + 0.01)
+          fired = fired || sim.warpFired
+          refused = refused || sim.warpRefused
+        }
+        expect(fired, `${tag}: holding C fires no warp`).toBe(false)
+        expect(refused, `${tag}: no warp refused`).toBe(false)
+      }
+    }
+  })
+
+  it('a missed jump: standing left of the flag’s column the room waits; walking right under the flag starts it, the floor blows reach him and the death returns him to room 4’s flag on the ledge within a cycle', () => {
+    for (const grown of [false, true]) {
+      const sim = startJoinedCorridor(grown)
+      const field = joinedField(sim)
+      const origin = field.originOf(4)
+      const flag = origin + clockmakerRoomSpec(4).spawn.col * TILE
+      const wallFace = origin + CM4_SLIT.x + CM4_SLIT.w
+      let landed = false
+      for (let f = 0; f < 200 && !landed; f++) {
+        stepSim(sim, key(1))
+        const p = sim.player
+        landed = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01
+      }
+      expect(landed, `${grown ? 'big' : 'small'} lands on the floor in the gap`).toBe(true)
+      expect(sim.player.x, 'the landing is left of the ledge').toBeGreaterThanOrEqual(wallFace)
+      expect(sim.player.x).toBeLessThan(origin + CM4_LEDGE.x)
+      const deaths = sim.deaths
+      for (let f = 0; f < 120; f++) stepSim(sim, key(0))
+      expect(field.active, 'standing left of the flag’s column: the room does not start').toBeNull()
+      expect(sim.deaths, 'no blow reaches him before the room starts').toBe(deaths)
+      // Walk right along the floor: the room 4 checkpoint is claimed under the flag and the room starts.
+      let cpAt = -1
+      let startAt = -1
+      for (let f = 0; f < 200 && startAt < 0; f++) {
+        stepSim(sim, key(1))
+        if (cpAt < 0 && sim.respawn.x === flag) cpAt = f
+        if (field.active === 4) startAt = f
+      }
+      expect(cpAt, 'the room 4 checkpoint is claimed under the flag’s column').toBeGreaterThanOrEqual(0)
+      expect(startAt, 'the room starts at its flag’s column (under the ledge)').toBeGreaterThanOrEqual(0)
+      expect(sim.player.x).toBeGreaterThanOrEqual(flag - 0.5)
+      // Stand still: the floor blows reach him; within a cycle he dies and is back at room 4's flag on the ledge.
+      let deathAt = -1
+      for (let f = 0; f < 480 && deathAt < 0; f++) {
+        stepSim(sim, key(0))
+        if (sim.deaths > deaths) deathAt = f
+      }
+      expect(deathAt, `${grown ? 'big' : 'small'}: the blows reach him on the floor within a cycle`).toBeGreaterThanOrEqual(0)
+      expect(sim.deaths).toBe(deaths + 1)
+      expect(sim.player.x, 'back at room 4’s flag').toBe(flag)
+      expect(sim.player.y + sim.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
+      expect(field.stateOf(4)!.cycleF, 'the room restarts at its entry frame').toBe(CM4_ENTRY_CYCLE_F)
+    }
+  })
+
+  it('falling off the ledge after the room started without the lamp: the blows reach him on the floor and the death returns him to the room’s flag on the ledge', () => {
+    for (const grown of [false, true]) {
+      const sim = startJoinedRoom(4, grown)
+      const field = joinedField(sim)
+      const origin = field.originOf(4)
+      const flag = origin + clockmakerRoomSpec(4).spawn.col * TILE
+      // Jump left over the lamp (the lamp stands between the flag and the ledge's left edge).
+      let lampTaken = false
+      for (let j = 0; j < 24; j++) {
+        stepSim(sim, key(-1, j < 20, j === 0))
+        if (sim.lampGhost !== 'home') lampTaken = true
+      }
+      for (let f = 0; f < 200 && !(sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01) && sim.deaths === 0; f++) {
+        stepSim(sim, key(-1))
+        if (sim.lampGhost !== 'home') lampTaken = true
+      }
+      expect(lampTaken, 'the lamp was not taken').toBe(false)
+      const deaths = sim.deaths
+      let deathAt = -1
+      for (let f = 0; f < 480 && deathAt < 0; f++) {
+        stepSim(sim, key(0))
+        if (sim.lampGhost !== 'home') lampTaken = true
+        if (sim.deaths > deaths) deathAt = f
+      }
+      expect(lampTaken, 'the lamp was not taken').toBe(false)
+      expect(deathAt, `${grown ? 'big' : 'small'}: the blows reach him on the floor within a cycle`).toBeGreaterThanOrEqual(0)
+      expect(sim.player.x, 'back at room 4’s flag').toBe(flag)
+      expect(sim.player.y + sim.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
+    }
+  })
+
+  it('the farthest corners (behind the board, at the shutter, under the ledge): the room starts on the way there, the blows reach him and the death returns him to the room’s flag on the ledge', () => {
+    for (const grown of [false, true]) {
+      for (const [name, corner] of [['behind the board', 310], ['at the shutter', 324], ['under the ledge', 290]] as const) {
+        const sim = startJoinedCorridor(grown)
+        const field = joinedField(sim)
+        const origin = field.originOf(4)
+        const flag = origin + clockmakerRoomSpec(4).spawn.col * TILE
+        let placed = false
+        for (let f = 0; f < 400 && !placed; f++) {
+          stepSim(sim, key(1))
+          const p = sim.player
+          placed = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01 && Math.abs(p.x - origin - corner) < 6
+        }
+        expect(placed, `${grown ? 'big' : 'small'} ${name}: reached`).toBe(true)
+        expect(field.active, `${grown ? 'big' : 'small'} ${name}: the room is running there`).toBe(4)
+        const deaths = sim.deaths
+        let deathAt = -1
+        for (let f = 0; f < 480 && deathAt < 0; f++) {
+          stepSim(sim, key(0))
+          if (sim.deaths > deaths) deathAt = f
+        }
+        expect(deathAt, `${grown ? 'big' : 'small'} ${name}: the blows reach him within a cycle`).toBeGreaterThanOrEqual(0)
+        expect(sim.player.x, `${grown ? 'big' : 'small'} ${name}: back at the flag`).toBe(flag)
+        expect(sim.player.y + sim.player.h, `${grown ? 'big' : 'small'} ${name}: on the ledge`).toBe(CM4_LEDGE.y - 2)
+      }
+    }
+  })
+
+  it('the corridor jump: a tap falls short; at running speed the key held 9 frames from the edge lands on the ledge, a full hold (30 f) from up to 27 px before it', () => {
+    const jump = (hold: number, pxBeforeEdge: number): 'ledge' | 'floor' => {
+      const sim = startJoinedCorridor(false)
+      const field = joinedField(sim)
+      const origin = field.originOf(4)
+      const p = sim.player
+      const edge = origin + CM4_SLIT.x + CM4_SLIT.w // the corridor floor's right end (the wall face)
+      p.x = edge - 12 - pxBeforeEdge
+      p.y = CM4_LEDGE.y - 14
+      p.vx = 2.25 // running right along the corridor (the run key's speed)
+      p.vy = 0
+      p.grounded = true
+      for (let j = 0; j < 90; j++) {
+        stepSim(sim, key(1, j < hold, j === 0))
+        if (j > 2 && p.grounded) {
+          const feet = p.y + p.h
+          if (Math.abs(feet - CM4_LEDGE.y) < 0.01 && p.x + 12 > origin + CM4_LEDGE.x) return 'ledge'
+          return 'floor'
+        }
+      }
+      return 'floor'
+    }
+    for (let hold = 1; hold <= 8; hold++) expect(jump(hold, 0), `tap hold ${hold} falls short`).toBe('floor')
+    expect(jump(9, 0), 'hold 9 from the edge reaches the ledge').toBe('ledge')
+    expect(jump(30, 0)).toBe('ledge')
+    expect(jump(30, 27), 'a full hold works from 27 px before the edge').toBe('ledge')
+    expect(jump(30, 28), 'and not from 28 px before').toBe('floor')
+    expect(jump(15, 12), 'hold 15 works from 12 px before').toBe('ledge')
+    expect(jump(15, 13), 'hold 15 not from 13 px before').toBe('floor')
   })
 })
 
