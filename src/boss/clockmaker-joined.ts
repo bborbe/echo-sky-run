@@ -30,6 +30,7 @@ import {
   CM2_PASSAGE,
   CM3_RIGHT_DROP,
   CM3_SWEEP_WINDOWS,
+  CM3_WELL_FIRST,
   CM4_BOTTOM_FILLER,
   CM4_LEDGE,
   CM4_TOP_FILLER,
@@ -178,6 +179,14 @@ export function joinedStairSteps(layout: ClockmakerJoinedLayout, index: number):
   const jumps = (CM_FLOOR_ROW - ledgeRow) / 2
   for (let k = 0; k < jumps - 1; k++) steps.push({ col: first + 2 + 2 * k, row: ledgeRow + 2 * (jumps - 1 - k) })
   return steps
+}
+
+/**
+ * The gate behind room 4, shut until its key is hit: the shutter opens for a held lever, so without this gate a
+ * player could run past the Clockmaker to the goal and leave the boss unbeaten.
+ */
+export function joinedLastGate(layout: ClockmakerJoinedLayout): Box {
+  return { x: layout.goalCol * TILE, y: 0, w: TILE, h: CM_FLOOR_Y }
 }
 
 /** The room's origin x in level px. */
@@ -397,6 +406,9 @@ export function createClockmakerJoinedField(
   let feetBefore = from?.feetBefore ?? Number.NaN
   let frames = from?.frames ?? 0
   let lastPipX = from?.lastPipX ?? Number.NaN
+  const lastGate = joinedLastGate(layout)
+  // Room 3: a ghost lies where the bob sets it down behind the wall. Read by the HOLD C label only.
+  let ghostDelivered = false
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
   const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
@@ -527,7 +539,10 @@ export function createClockmakerJoinedField(
       // Room 4's barrier is its shutter: open (null) while a ghost holds the lever, as the model's
       // own field answers it; the other rooms' barriers stand until the room is won.
       barrier: won || (r.room === 4 && state.leverHeld) ? null : r.barrier,
-      barriers: rooms.filter((q) => !q.state.roomWon && !(q.room === 4 && q.state.leverHeld)).map((q) => q.barrier),
+      barriers: [
+        ...rooms.filter((q) => !q.state.roomWon && !(q.room === 4 && q.state.leverHeld)).map((q) => q.barrier),
+        ...(r4 !== undefined && !r4.state.roomWon ? [lastGate] : []),
+      ],
       tells: v !== null && !won ? v.tellMarks : [],
       waves: v !== null && !won ? v.waves : [],
       gears: v !== null && !won ? v.gears : [],
@@ -642,7 +657,18 @@ export function createClockmakerJoinedField(
       if (r3 === undefined) return true
       return active === 3 || active === null ? cm3ThrowAt(r3.state.cycleF) : true
     },
+    // The HOLD C label in room 3: up while the key is out and the ghost lies behind the wall with Pip
+    // still before it, and never earlier, so it says what to do when it can be done. Elsewhere the
+    // warp's own first hint decides.
+    cageHint(): boolean | null {
+      if (active !== 3) return null
+      const r = roomOf(3)!
+      return ghostDelivered && clockmakerKeyOpen(r.state.cycleF) && lastPipX + PLAYER_W <= r.originX + CM3_WELL_FIRST * TILE
+    },
     step(echoes: readonly BossEcho[]): void {
+      const r3 = active === 3 ? roomOf(3) : undefined
+      ghostDelivered = r3 !== undefined
+        && echoes.some((e) => Math.abs(e.x - r3.originX - CM3_RIGHT_DROP.x) <= 2 && Math.abs(e.y - CM3_RIGHT_DROP.y) <= 2)
       if (active !== null) {
         const r = roomOf(active)
         if (r !== undefined) {
@@ -705,6 +731,7 @@ export function createClockmakerJoinedField(
         if (r.room !== 4 && !r.state.roomWon) out.push(r.barrier)
         for (const extra of r.extraSolids) out.push(extra)
         if (r.room === 4 && !r.state.leverHeld) out.push(r.barrier)
+        if (r.room === 4 && !r.state.roomWon) out.push(lastGate)
       }
     },
     solidTops(out: Box[]): void {

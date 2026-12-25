@@ -11,7 +11,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
-import { CM_JOINED_LAYOUT, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
+import { CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerBodyBox,
   clockmakerRoomSpec,
@@ -829,7 +829,7 @@ describe('what the player sees: the draw view of test-5-B', () => {
     expect(d.waves).toEqual([])
     expect(d.gears).toEqual([])
     expect(d.key).toEqual(shiftBox(clockmakerRoomSpec(1).key, field.originOf(1)))
-    expect(d.barriers).toHaveLength(4)
+    expect(d.barriers, 'one gate per room and the last one before the goal').toHaveLength(5)
     expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(1).barrier, field.originOf(1)))
     // The winding dial turns through the beats while Pip stands in the entrance.
     expect(d.cycleF).toBe(field.frames % 480)
@@ -1372,4 +1372,124 @@ describe('room 3 from its flag: he and his key are in the picture', () => {
       expect(pipX - (right - viewW), 'the fox keeps his margin').toBeGreaterThanOrEqual(16)
     })
   }
+})
+
+describe('the goal behind room 4 is shut until the key is hit', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: past the held shutter, running right, nobody gets by the last gate; after the win it is open`, () => {
+      const gate = joinedLastGate(CM_JOINED_LAYOUT)
+      // From beat 4 on: no blow falls while he runs.
+      const sim = startJoinedRoom(4, grown, 181)
+      const field = joinedField(sim)
+      const p = sim.player
+      // The worst case: he stands behind the shutter already, right beside the doorway.
+      p.x = joinedRoomOriginX(CM_JOINED_LAYOUT, 4) + 404
+      p.y = CM_FLOOR_Y - p.h
+      p.vx = 0
+      let far = 0
+      for (let f = 0; f < 50; f++) {
+        stepSim(sim, key(1, false, false, true))
+        far = Math.max(far, p.x + 12)
+      }
+      expect(field.roomWon(4)).toBe(false)
+      expect(far, 'stopped by the gate').toBeLessThanOrEqual(gate.x + 0.01)
+      expect(far, 'and really reached it').toBeGreaterThan(gate.x - 1)
+      expect(field.draw!.barriers).toContainEqual(gate)
+      field.stateOf(4)!.roomWon = true
+      stepSim(sim, key(1))
+      const solids: Box[] = []
+      field.solidsFor?.(p, solids)
+      expect(solids).not.toContainEqual(gate)
+      expect(field.draw?.barriers ?? []).not.toContainEqual(gate)
+    })
+  }
+})
+
+describe('between the shutter and the last gate nobody is stuck', () => {
+  // The shutter falls with him anywhere behind it, at any moment of the cycle.
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: he clears the blows there and still hits the key, without a death or a hit`, () => {
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+      for (const at of [354, 384, 404, 418]) {
+        for (const phase of [1, 61, 121, 181, 241, 361, 421]) {
+          const sim = startJoinedRoom(4, grown, phase)
+          const field = joinedField(sim)
+          const p = sim.player
+          p.x = origin + at
+          p.y = CM_FLOOR_Y - p.h
+          p.vx = 0
+          p.vy = 0
+          let was = false
+          let f = 0
+          for (; f < 1100 && !field.roomWon(4); f++) {
+            const c = field.stateOf(4)!.cycleF
+            // He steps out of the low doorway to under the key (its middle: 384) and only jumps there:
+            // before frame 42 of beats 1 to 3 over the blow, and while the key is out up through it.
+            const off = 384 - (p.x - origin + 6)
+            const dir: -1 | 0 | 1 = p.grounded && Math.abs(off) > 6 ? (off < 0 ? -1 : 1) : 0
+            const jump = c < 180 ? c % 60 >= 34 && c % 60 < 58 : c >= 250 && c < 274
+            stepSim(sim, key(dir, jump, jump && !was))
+            was = jump
+          }
+          const say = `x ${at} from cycle frame ${phase}`
+          expect(field.roomWon(4), `${say}: the key is hit`).toBe(true)
+          expect(sim.deaths, `${say}: deaths`).toBe(0)
+          expect(sim.power, `${say}: still his size`).toBe(grown ? 'super' : 'small')
+        }
+      }
+    })
+  }
+})
+
+describe('the shutter falls on him', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: he walks out to a side, unhurt`, () => {
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+      for (const at of [326, 332, 338, 344, 350]) for (const dir of [-1, 1] as const) {
+        const sim = startJoinedRoom(4, grown, 181)
+        const p = sim.player
+        p.x = origin + at
+        p.y = CM_FLOOR_Y - p.h
+        p.vx = 0
+        for (let f = 0; f < 60; f++) stepSim(sim, key(dir))
+        const x = p.x - origin
+        expect(x + 12 <= 336 || x >= 352, `from ${at} going ${dir}: free at ${x.toFixed(1)}`).toBe(true)
+        expect(sim.deaths).toBe(0)
+        expect(sim.power).toBe(grown ? 'super' : 'small')
+      }
+    })
+  }
+})
+
+describe('room 3: the HOLD C label comes up when the ghost lies behind the wall', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: not while he leaves the ghost or the bob carries it, then until he is there`, () => {
+      const sim = startJoinedRoom(3, grown)
+      const field = joinedField(sim)
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 3)
+      const plan = joinedRoomPlan(3, CM_JOINED_LAYOUT)
+      let up = 0
+      let ghosts = 0
+      for (let f = 0; f < 900 && !field.roomWon(3); f++) {
+        stepSim(sim, plan(sim, f) ?? IDLE)
+        if (field.active !== 3) continue
+        const e = sim.field.echoes[0]
+        if (e !== undefined) ghosts++
+        const shown = field.cageHint!()
+        if (shown !== true) continue
+        up++
+        expect(e, `frame ${f}`).toBeDefined()
+        expect(e!.x, `frame ${f}: the ghost is behind the wall`).toBeGreaterThan(origin + 20 * TILE)
+        expect(sim.player.x + 12, `frame ${f}: he is before it`).toBeLessThanOrEqual(origin + 20 * TILE)
+        expect(field.roomKeyOpen(3), `frame ${f}: the key is out`).toBe(true)
+      }
+      expect(field.roomWon(3)).toBe(true)
+      expect(up, 'the label was up').toBeGreaterThan(0)
+      expect(up, 'and not all the time').toBeLessThan(ghosts)
+    })
+  }
+
+  it('in the other rooms the warp hint keeps its own rule', () => {
+    for (const room of [1, 2, 4] as const) expect(joinedField(startJoinedRoom(room, false, 1)).cageHint!()).toBeNull()
+  })
 })

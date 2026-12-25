@@ -19,8 +19,9 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 /**
  * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
  * `throws` is the pendulum's two panels: the bob throws Pip up, then he stands on the Echo beside the ledge.
+ * `carried` is two panels too: the bob takes the ghost along, then Pip goes to the ghost behind the wall.
  */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'throws' | 'duct'
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'throws' | 'duct' | 'carried'
 
 /** A box of tiles: its top-left cell and its size in tiles. */
 export interface EchoTileBox {
