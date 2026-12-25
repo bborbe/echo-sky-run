@@ -3652,7 +3652,7 @@ try {
   // The tile screen a player really sees carries no finished mark before the Clockmaker is beaten.
   await page.goto(URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
   const tileBefore = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileBefore === 0, 'the tile screen before the Clockmaker is beaten carries no finished mark', JSON.stringify({ finishedMarks: tileBefore }))
 
@@ -3736,12 +3736,12 @@ try {
   // a tile in this branch, so the tile mark waits for it; the title mark is what a player sees now.
   await page.goto(URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
   const tileAfter = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileAfter === 1, 'the tile screen after the Clockmaker is beaten carries the finished mark by its title', JSON.stringify({ finishedMarks: tileAfter }))
   await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
   const tileReload = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileReload === 1, 'a reload keeps the finished mark on the tile screen', JSON.stringify({ finishedMarks: tileReload }))
 
