@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the "never stuck" gate of World 5's one-ghost rooms now decides 5-1's rooms 0-3 and 5-2's rooms 0-1: a chamber walled off on every side is no longer asked about when a timed door stands elsewhere in the map, a level and its test room with the same map are asked once, and a place no answer was found for is asked a second time with a larger limit. The four heavy rooms run in full only with `ECHO_GATE_FULL=1` (all their places pass, 2026-12-25); the regular run stops them at its budget and says so. It does not prove that a ghost is needed.
+
 ## v0.58.0
 
 - fix: the browser's draw state reads every drawing-only field from the level or test room metadata in one place (`levelDrawMeta`, `src/render/draw-meta.ts`): `launchStrips` was dropped, so the crown's launch mark never showed in `?level=test-5-4`; `roomPictures` and `openings` now come from the catalogue-or-test-room lookup too (`LevelMeta` gains both).
