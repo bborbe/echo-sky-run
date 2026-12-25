@@ -147,10 +147,19 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
       // search at (200,100), echo (190,114) with no speed, wins in 251 frames; room 2's rule always gives
       // a placed ghost Pip's speed, so that static ghost cannot be left by a player.)
       if (part !== 'ghostless' && room === 2 && (process.env.CM_PLACE === undefined || Number(process.env.CM_PLACE) === 0)) {
+        // Known positive: the Echo-enabled beam must find the planned way by itself (the ghost left
+        // with a real momentum speed, Pip riding it beside the cart) — small, 298 frames.
+        if (grownList.includes(false)) {
+          const kp = beamClockmaker({ room: 2, grown: false, maxFrames: 960, beam: 2000 })
+          console.log(`CLOCKMAKER slow room 2 known positive (small, beam 2000, Echo key enabled): ${kp.expansions} expansions, found ${kp.found}${kp.frames !== null ? ` in ${kp.frames} frames` : ''}`)
+          expect(kp.found, 'room 2 known positive: the beam finds the planned way by itself').toBe(true)
+        }
+        // Stepping-stone check: the planned way forbidden (never on his ghost within 48 px of the cart
+        // or tray while on it); no win expected.
         for (const grown of grownList) {
-          const w = beamClockmaker({ room: 2, grown, maxFrames: 960, beam: 2000 })
-          console.log(`CLOCKMAKER slow room 2 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
-          expect(w.found, `room 2 ${grown ? 'big' : 'small'}: no key-press way in ${w.expansions} expansions`).toBe(false)
+          const w = beamClockmaker({ room: 2, grown, maxFrames: 960, beam: 2000, steppingOnly: true })
+          console.log(`CLOCKMAKER slow room 2 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled, planned way forbidden): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
+          expect(w.found, `room 2 ${grown ? 'big' : 'small'}: no key-press stepping-stone way in ${w.expansions} expansions`).toBe(false)
         }
       }
       if (part !== 'ghostless' && room !== 3) for (const [pi, [gx, gy]] of places[room]!.entries()) {
