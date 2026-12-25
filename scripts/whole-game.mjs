@@ -6,8 +6,10 @@
 // is played there, on a page of its own with the save of that moment. 2-S and 4-S are test rooms by link only: not played.
 // Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on to World 5.
 // `--lock=<id>` proves that the run can fail: the level before `<id>` is left without a win, so the game keeps `<id>`
-// locked, and the run has to stop there with FAIL.
-// The last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same.
+// locked, and the run has to stop there with FAIL. The key is pressed on the locked tile too; the line `LOCK <id>:`
+// says whether the lock held.
+// The last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same. An error or a run that hangs
+// for ten minutes is a FAIL as well.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
@@ -27,20 +29,30 @@ const check = (ok, what, detail = '') => {
   return ok
 }
 
+const stop = (why) => {
+  console.log(`FAIL  ${why}\nWHOLE GAME: FAIL`)
+  process.exit(1)
+}
+process.on('uncaughtException', (error) => stop(`the run threw — ${error}`))
+process.on('unhandledRejection', (error) => stop(`the run threw — ${error}`))
+setTimeout(() => stop('no end after ten minutes'), 600000).unref()
+
 const browser = await chromium.launch({ args: ['--mute-audio'] })
 
 /** A page of its own storage: empty, or holding `save`. */
-async function open(save, query = '') {
+async function open(save, map = false) {
   const context = await browser.newContext({ viewport: { width: 960, height: 540 } })
   const page = await context.newPage()
   page.problems = []
-  page.loads = 0
   page.on('pageerror', (error) => page.problems.push(String(error)))
   page.on('console', (message) => message.type() === 'error' && page.problems.push(message.text()))
-  page.on('load', () => (page.loads += 1))
   if (save !== undefined) await context.addInitScript(([key, text]) => localStorage.getItem(key) ?? localStorage.setItem(key, text), [KEY, JSON.stringify(save)])
-  await page.goto(ADDRESS + query, { waitUntil: 'load' })
+  const address = new URL(ADDRESS)
+  if (map) address.searchParams.set('map', '1')
+  await page.goto(address.href, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 20000 })
+  // Gone after any reload, also one that is still loading.
+  await page.evaluate(() => (window.__sameDocument = true))
   return page
 }
 
@@ -53,13 +65,13 @@ const until = (page, screens, timeout = 60000) =>
   page.waitForFunction((list) => list.includes(window.__echoSkyRun.screen()), screens, { timeout }).then(() => true, () => false)
 const saveOf = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY)
 
-/** From the level selection: choose `id` with the arrow key and start it. */
+/** From the level selection: choose `id` with the arrow key and press the key on it, locked or not. */
 async function choose(page, id) {
   for (let n = 0; n < 60 && (await now(page)).item !== id; n++) await page.keyboard.press('ArrowRight')
   const at = await now(page)
-  if (at.item !== id || at.locked) return false
+  if (at.item !== id) return false
   await page.keyboard.press('Space')
-  return until(page, ['level'], 5000)
+  return until(page, ['level'], at.locked ? 1500 : 5000)
 }
 
 /** Play the level that is up to its goal: a recorded run, a boss's scripted player, or the level's own route. */
@@ -94,13 +106,19 @@ async function playOldSave() {
   ]
   const lost = lostFrom(kept)
   check(lost.length === 0, 'a save from v0.11.0 loads and loses nothing', lost.join(', ') || `version ${old.version} to ${kept.version}, levels ${old.unlockedLevels.join(' ')}, ${Object.keys(old.bestTimes).length} times, ${Object.keys(old.relics).length} coin entries, skipped ${old.skipped.join(' ')}`)
-  const way = PATH.slice(PATH.indexOf(old.unlockedLevels.at(-1)), PATH.indexOf('5-1'))
+  const way = PATH.slice(PATH.indexOf(old.unlockedLevels.at(-1)), PATH.indexOf('5-1') + 1)
   const { played } = await playPath(later, way, 'old save: ')
-  check(played === way.length && (await choose(later, '5-1')), 'World 5 is reached from the old save', `${played} levels played on, then 5-1`)
+  check(played === way.length && hasTime(await saveOf(later), '5-1'), 'World 5 is reached from the old save', `${played} of ${way.length} levels played on, the last is 5-1`)
   const after = lostFrom(await saveOf(later))
   check(after.length === 0, 'what the old save held is still there', after.join(', '))
   check(later.problems.length === 0, 'no error on the page with the old save', later.problems.slice(0, 3).join(' | '))
   await later.context().close()
+  // v0.11.0 had the coins' field but never filled it: the save above has its counts put in, a real one is empty here.
+  const real = await open({ ...old, relics: {} })
+  const { relics: _, ...rest } = await saveOf(real)
+  const gone = lostFrom({ ...rest, relics: old.relics })
+  check(gone.length === 0, 'a save from v0.11.0 without coins loads and loses nothing', gone.join(', '))
+  await real.context().close()
 }
 
 /** Quit the level that is up without a win, back to the map. */
@@ -123,6 +141,7 @@ async function playPath(page, ids, name = '') {
   for (const [index, id] of ids.entries()) {
     const fromMap = (await now(page)).screen === 'tiles'
     const inside = fromMap ? await choose(page, id) : (await now(page)).screen === 'level'
+    if (id === LOCKED) console.log(`LOCK ${id}: ${inside ? 'BROKEN, the level opened' : 'held, the key does not open it'}`)
     const isNew = !hasTime(await saveOf(page), id)
     if (!check(inside && isNew, `${name}${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew ? '' : JSON.stringify(await now(page)))) break
     if (LOCKED !== null && ids[index + 1] === LOCKED) {
@@ -155,7 +174,7 @@ async function playPath(page, ids, name = '') {
 
 /** The secret level, from the map, with the save the run had once World 1 was done. */
 async function playSecret(save) {
-  const map = await open(save, '?map=1')
+  const map = await open(save, true)
   const run = (await choose(map, '1-S')) ? await play(map, '1-S') : { won: false, at: await now(map) }
   const saved = run.won && (await until(map, ['results'])) && hasTime(await saveOf(map), '1-S')
   check(saved && run.deaths === 0, '1-S, opened by 1-3’s switch, cleared from the map (?map=1), no life lost, time saved', JSON.stringify(run))
@@ -171,6 +190,10 @@ console.log(`page ${ADDRESS}, commit ${await page.evaluate(() => document.queryS
 const first = await saveOf(page)
 check(Object.keys(first?.bestTimes ?? {}).length === 0 && first?.unlockedLevels?.join() === '1-1', 'starts with a new save: only 1-1 is open, no time', JSON.stringify(first))
 
+const tiles = await page.evaluate(() => (window.__echoSkyRun.screen() === 'tiles' ? window.__echoSkyRun.menu().items : []))
+const grid = tiles.filter((id) => !id.endsWith('-S'))
+check(grid.join() === PATH.join(), 'the run plays every level the selection offers', `${grid.length} levels`)
+
 const { played, seconds } = await playPath(page, PATH)
 check(played === PATH.length, `all ${PATH.length} levels and bosses cleared in one run`, `${played} cleared, ${Math.round(seconds)} s of play`)
 
@@ -183,7 +206,7 @@ if ((await now(page)).screen === 'clockending') {
 } else check(false, 'the win over the Clockmaker opens the ending', JSON.stringify(await now(page)))
 const closed = [...PATH, '1-S'].filter(((save) => (id) => !(save?.unlockedLevels ?? []).includes(id))(await saveOf(page)))
 check(closed.length === 0, 'every level is open in the save', closed.join(' '))
-check(page.loads === 1, 'the page was never reloaded', `${page.loads} load`)
+check(await page.evaluate(() => window.__sameDocument === true), 'the page was never reloaded')
 check(page.problems.length === 0, 'no error on the page', page.problems.slice(0, 3).join(' | '))
 await page.context().close()
 
