@@ -40,7 +40,7 @@ describe('level 5-4 is the accepted room', () => {
 })
 
 describe('the routes and the medals of 5-4', () => {
-  it('clears without a death, with one ghost in every room, in the stored time', () => {
+  it('clears without a death, with seven presses of the Echo key (none on the stair, two in step 3), in the stored time', () => {
     const run = runLevel54Route()
     expect([run.won, run.deaths, run.echoesPlaced, run.frames]).toEqual([true, 0, 7, LEVEL_5_4_AUTOPILOT_FRAMES])
   })
@@ -69,7 +69,12 @@ describe('the routes and the medals of 5-4', () => {
   })
 
   it('hands the browser the same run', () => {
-    expect(level54RouteInputs()).toHaveLength(LEVEL_5_4_AUTOPILOT_FRAMES)
+    const inputs = level54RouteInputs()
+    expect(inputs).toHaveLength(LEVEL_5_4_AUTOPILOT_FRAMES)
+    const sim = createSim(MAP, undefined, LEVEL_5_4_PROFILE.rules)
+    for (const input of inputs) stepSim(sim, input)
+    const run = runLevel54Route()
+    expect([sim.goalReached, sim.deaths, sim.frames]).toEqual([run.won, run.deaths, run.frames])
   })
 })
 

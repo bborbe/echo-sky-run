@@ -6581,7 +6581,7 @@ try {
   await page.waitForTimeout(200)
   const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after54.screen === 'results' && !after54.items?.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
+    after54.screen === 'results' && after54.items?.includes('RETRY') && !after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
     '5-4 ends on its results with a first best time, and offers no level that is not built',
     JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
   )

@@ -32,7 +32,7 @@ describe('the tools on 5-4', () => {
   })
 
   it('cuts the run at the declared bounds into six sections following one another', () => {
-    // The fun rubric merges bounds closer than 4 tiles: the stair's bound (col 106) folds into 3b's (col 144), so
+    // The fun rubric merges bounds closer than 4 tiles: the bound at col 106 folds into the midpoint flag's (col 103), so
     // the stair and 3b are one section; the declared edges are cols 0, 44, 67, 103, 144, 173, 199.
     const { sections, edgesCols } = measureFun(LEVEL)
     expect(edgesCols).toEqual([0, 44, 67, 103, 144, 173, 199])

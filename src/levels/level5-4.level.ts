@@ -1,4 +1,4 @@
-// Level 5-4 "THE ELEVENTH HOUR", World 5's fourth and last level. It is the accepted room `?level=test-5-4` as a
+// Level 5-4 "THE ELEVENTH HOUR", World 5's fourth level, before the boss. It is the accepted room `?level=test-5-4` as a
 // level: the same map, lamps, signs and rules, in World 5's look, with its catalogue entry, its medal table, its
 // routes, its replay and its tests. The room module is the single source of the map; what each room is and why its
 // measures are what they are stands there.

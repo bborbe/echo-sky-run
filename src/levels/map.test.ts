@@ -938,6 +938,7 @@ describe('the world 5 map area', () => {
     const after2 = completeLevel(after1, '5-2', 80)
     expect(isUnlocked(after2, '5-3')).toBe(true)
     expect(continueLevel('5-2', (id) => isUnlocked(after2, id))).toBe('5-3')
+    expect(isUnlocked(after2, '5-4')).toBe(false)
     const after3 = completeLevel(after2, '5-3', 80)
     expect(isUnlocked(after3, '5-4')).toBe(true)
     expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBe('5-4')
@@ -948,7 +949,7 @@ describe('the world 5 map area', () => {
     expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBeUndefined()
   })
 
-  it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {
+  it('lays world 5 out on its own five spots, with four connectors', () => {
     const layout = layoutMap(mapNodes(() => true, () => true, WORLD5_AREA), {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD5_AREA)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['5-1', '5-2'],
