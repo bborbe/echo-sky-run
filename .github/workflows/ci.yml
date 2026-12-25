@@ -22,7 +22,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # The fast test tier, in three parts side by side: vitest gives every test file to exactly one part.
+  test-part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    outputs:
+      part1: ${{ steps.done.outputs.part1 }}
+      part2: ${{ steps.done.outputs.part2 }}
+      part3: ${{ steps.done.outputs.part3 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Test (fast tier, part ${{ matrix.part }} of 3)
+        run: npm test -- --shard=${{ matrix.part }}/3
+      # Each part says itself that its tests ran: the joint result can read `success` when a part never got a machine.
+      - name: This part is done
+        id: done
+        run: echo "part${{ matrix.part }}=done" >> "$GITHUB_OUTPUT"
+
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,10 +64,25 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
-      - name: Test (fast tier)
-        run: npm test
       - name: Build
         run: npm run build
+
+  # One name for the tests and the build: the merge rule asks for `test`. It runs even when a part failed, was
+  # cancelled or was skipped, and is green only when every part and the build passed: a skipped job would count as green.
+  test:
+    needs: [test-part, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part and the build passed
+        env:
+          TESTS: ${{ needs.test-part.result }}
+          BUILD: ${{ needs.build.result }}
+          DONE: ${{ needs.test-part.outputs.part1 }} ${{ needs.test-part.outputs.part2 }} ${{ needs.test-part.outputs.part3 }}
+        run: |
+          echo "test parts: $TESTS ($DONE), build: $BUILD"
+          [ "$TESTS" = success ] && [ "$BUILD" = success ] && [ "$DONE" = "done done done" ]
 
   # The browser check, in four parts side by side; scripts/e2e.mjs says which checks belong to which part.
   e2e-part:
