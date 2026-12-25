@@ -283,7 +283,7 @@ export const CM_ROOM4: ClockmakerRoomSpec = {
   // The outline stands where leaving the ghost really works: the mouth of the slit, where the ghost
   // sticks 10 px into the duct wind.
   mark: { x: 120, y: 124, w: 24, h: 13 },
-  barrier: { x: 336, y: -32, w: 16, h: 224 },
+  barrier: { x: 336, y: -192, w: 16, h: 384 },
   goal: { col: 25, row: 11 },
   restBeat: 0,
 }
@@ -321,9 +321,11 @@ export const CM4_TOP_FILLER: Box = { x: 16, y: 112, w: 128, h: 12 }
 export const CM4_BOTTOM_FILLER: Box = { x: 16, y: 137, w: 128, h: 7 }
 /** The lever spans the slit at x 96..112: a live Echo overlapping it holds it down. */
 export const CM4_LEVER: Box = { x: 96, y: 124, w: 16, h: 13 }
-/** The full-height shutter in front of the key: solid while the lever is not held. Its top lies
- * above the room's top edge so a jump from the ledge can never land on it. */
-export const CM4_SHUTTER: Box = { x: 21 * TILE, y: -32, w: 16, h: 224 }
+/** The full-height shutter in front of the key: solid while the lever is not held. Its top lies 85 px
+ * above the highest feet anyone can reach in the room with a ghost and the lamp (feet -106.6: a
+ * sprint jump from the ledge to a ghost at the apex, then a sprint jump from that ghost), so no
+ * jump clears it; the visible part is y 0..192 (the picture runs it out at the top edge). */
+export const CM4_SHUTTER: Box = { x: 21 * TILE, y: -192, w: 16, h: 384 }
 /** The ledge above the way: cols 18..22 (x 288..368), top at row 4 (y 64). */
 export const CM4_LEDGE: Box = { x: 14 * TILE, y: 4 * TILE, w: 5 * TILE, h: TILE }
 /** The tin bird of the beat 4 show: launched at the duct mouth, it flies left to the lever and taps it. */

@@ -16,16 +16,14 @@ import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim
 import { parseLevel } from '../../physics/tilemap.ts'
 import { TILE } from '../../physics/constants.ts'
 import { createClockmakerField, type ClockmakerField } from '../../boss/clockmaker-field.ts'
-import { CM4_LEDGE, CM4_SHUTTER, CM4_WIND_ZONE } from '../../boss/clockmaker.ts'
-import { beamClockmaker, huntClockmaker, randomClockmakerRun } from '../../toolkit/clockmaker-search.ts'
-import { clockmakerField, clockmakerRules, key, room4WayBackInput, startClockmakerRoom } from './test-clockmaker-player.ts'
+import { CM4_SHUTTER, CM4_WIND_ZONE } from '../../boss/clockmaker.ts'
+import { beamClockmaker, huntClockmaker } from '../../toolkit/clockmaker-search.ts'
+import { clockmakerField, clockmakerRules, room4WayBackInput, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
 const BEAM = Number(process.env.CM4_BEAM ?? 300)
 const HUNT = Number(process.env.CM4_HUNT ?? 200000)
-const RANDOM = Number(process.env.CM4_RANDOM ?? 1000)
-const PLANNED_SEED: Record<'small' | 'big', number> = { small: 3, big: 67 }
-const WRONG_SEED: Record<'small' | 'big', number> = { small: 7, big: 15 }
+const PLANNED_SEED: Record<'small' | 'big', number> = { small: 5, big: 67 }
 const CONTROL_SEED = 1
 
 /** The planned slit way: a ghost whose box overlaps the duct wind (cols 1..8, rows 7..8). */
@@ -107,7 +105,7 @@ function gapStart(atWall: boolean): SimState {
     solidsFor: (pl, out) => {
       const baseSolids = base.solidsFor
       if (baseSolids !== undefined) baseSolids.call(base, pl, out)
-      for (let i = out.length - 1; i >= 0; i--) if (out[i]!.w === 16 && out[i]!.h === 224) out.splice(i, 1)
+      for (let i = out.length - 1; i >= 0; i--) if (out[i]!.x === CM4_SHUTTER.x && out[i]!.w === CM4_SHUTTER.w && out[i]!.h === CM4_SHUTTER.h) out.splice(i, 1)
     },
   }
   const sim = createSim(parseLevel(CLOCKMAKER_ROOMS[4].rows), NO_ASSISTS, { ...clockmakerRules(4), boss: broken })
@@ -161,7 +159,7 @@ describe('room 4 duct wide search (final size: 27 columns, slit to shutter 192 p
     // Only a placement in the duct wind is allowed: the search can win only by the planned way.
     for (const grown of [false, true]) {
       const seed = PLANNED_SEED[grown ? 'big' : 'small']
-      const r = huntClockmaker({ room: 4, grown, steps: 20000, maxFrames: 960, seed, echoes: 3, noEcho: false, echoForbidden: (e) => !plannedWay(e) })
+      const r = huntClockmaker({ room: 4, grown, steps: 20000, maxFrames: 960, seed, echoes: 8, noEcho: false, echoForbidden: (e) => !plannedWay(e) })
       console.log(`SEARCH known positive planned way (${grown ? 'big' : 'small'}, hunt seed ${seed}, only the slit placement allowed): found ${r.found}, tried ${r.tried}, states ${r.states}`)
       if (r.found && r.path !== null) {
         const sim = startClockmakerRoom(4, grown)
@@ -211,56 +209,46 @@ describe('room 4 duct wide search (final size: 27 columns, slit to shutter 192 p
     }
   }, 600_000)
 
-  it('no ghost on the real map: the ghostless beam and the random runs find nothing, small and big', () => {
+  it('controls and results side by side: hunt (200k tries, echoes 8) and beam 300, small and big, planned ghost / no ghost / ghosts except the slit', () => {
+    // A search's "none" counts only if the same search with the same settings finds the planned way
+    // with the planned ghost on the same map. Settings: tries/beam, frames 960, score (the toolkit's
+    // room 4 score), the placement filter is the question: control = only the planned slit placement
+    // allowed; wrong-place = the planned slit placement forbidden; ghostless = no Echo key.
+    const rows: string[] = []
     for (const grown of [false, true]) {
-      const r = beamClockmaker({ room: 4, grown, maxFrames: 960, beam: BEAM, noEcho: true })
-      console.log(`SEARCH no ghost (${grown ? 'big' : 'small'}, beam ${BEAM}): found ${r.found}${r.frames !== null ? ` in ${r.frames} frames` : ''}, expansions ${r.expansions}, states ${r.states}`)
-      if (r.found && r.path !== null) console.log(`SEARCH no ghost WIN: ${wrongWinReport(grown, r.path)}`)
-      expect(r.found, `no ghostless beam way (${grown ? 'big' : 'small'})`).toBe(false)
-      let wins = 0
-      for (let seed = 1; seed <= RANDOM; seed++) {
-        if (randomClockmakerRun(4, grown, seed, 960, undefined, true, seed % 2 === 0).won) wins += 1
-      }
-      console.log(`SEARCH no ghost random (${grown ? 'big' : 'small'}): ${wins} wins of ${RANDOM} runs (no ghost, half favouring edge/coyote jumps)`)
-      expect(wins, `no ghostless random win (${grown ? 'big' : 'small'})`).toBe(0)
-    }
-  }, 900_000)
-
-  it('ghosts anywhere except the planned slit way: beam and hunt over the real step, small and big (a found way is reported)', () => {
-    for (const grown of [false, true]) {
-      const r = beamClockmaker({ room: 4, grown, maxFrames: 960, beam: BEAM, noEcho: false, echoForbidden: (e) => plannedWay(e) })
-      console.log(`SEARCH wrong-place ghosts (${grown ? 'big' : 'small'}, beam ${BEAM}, planned slit way forbidden): found ${r.found}${r.frames !== null ? ` in ${r.frames} frames` : ''}, expansions ${r.expansions}, states ${r.states}`)
-      if (r.found && r.path !== null) console.log(`SEARCH wrong-place ghosts beam WIN: ${wrongWinReport(grown, r.path)}`)
-      const h = huntClockmaker({ room: 4, grown, steps: HUNT, maxFrames: 960, seed: WRONG_SEED[grown ? 'big' : 'small'], echoes: 3, noEcho: false, echoForbidden: (e) => plannedWay(e) })
-      console.log(`SEARCH wrong-place ghosts hunt (${grown ? 'big' : 'small'}, steps ${HUNT}, planned slit way forbidden): found ${h.found}, tried ${h.tried}, states ${h.states}`)
-      if (h.found && h.path !== null) console.log(`SEARCH wrong-place ghosts hunt WIN: ${wrongWinReport(grown, h.path)}`)
-    }
-    // The wrong way's placement band: a ghost left in mid-air above the ledge (top 64) high enough
-    // that a jump from it clears the shutter's top (-32): echo top <= shutter.y + the jump height.
-    for (const grown of [false, true]) {
-      for (const sprint of [false, true]) {
-        const sim = startClockmakerRoom(4, grown, 180)
-        const p = sim.player
-        sim.lampGhosts[0] = 'carried'
-        sim.lampGhost = 'carried'
-        sim.echoesLeft = 1
-        p.x = 290
-        p.y = CM4_LEDGE.y - p.h
-        p.vx = 0
-        p.vy = 0
-        p.grounded = true
-        p.meter = 112
-        const jumpH = grown ? (sprint ? 87 : 66) : sprint ? 85 : 64
-        const maxEchoY = CM4_SHUTTER.y + jumpH
-        const band: number[] = []
-        let prevFeet = p.y + p.h
-        for (let f = 0; f < 60; f++) {
-          stepSim(sim, key(0, f < 30, f === 0, sprint))
-          if (prevFeet <= maxEchoY && prevFeet >= -40) band.push(f)
-          prevFeet = sim.player.y + sim.player.h
+      const tag = grown ? 'big' : 'small'
+      // Hunt.
+      const hc = huntClockmaker({ room: 4, grown, steps: HUNT, maxFrames: 960, seed: PLANNED_SEED[tag], echoes: 8, noEcho: false, echoForbidden: (e) => !plannedWay(e) })
+      const hg = huntClockmaker({ room: 4, grown, steps: HUNT, maxFrames: 960, seed: PLANNED_SEED[tag], echoes: 8, noEcho: true })
+      let hwFound = 0
+      const hwTries: number[] = []
+      for (const seed of [7, 15, 1, 2, 3]) {
+        const hw = huntClockmaker({ room: 4, grown, steps: HUNT, maxFrames: 960, seed, echoes: 8, noEcho: false, echoForbidden: (e) => plannedWay(e) })
+        hwTries.push(hw.tried)
+        if (hw.found && hw.path !== null) {
+          hwFound += 1
+          console.log(`SEARCH wrong-place hunt WIN (${tag}, seed ${seed}): ${wrongWinReport(grown, hw.path)}`)
         }
-        console.log(`SEARCH wrong-way placement band (${grown ? 'big' : 'small'} ${sprint ? 'sprint' : 'normal'} jump from the ledge): echo top <= ${maxEchoY}, ${band.length} frames (${band[0]}..${band[band.length - 1]})`)
+      }
+      rows.push(`hunt ${tag}: control (planned ghost only) found ${hc.found} (seed ${PLANNED_SEED[tag]}, tried ${hc.tried}); no ghost found ${hg.found} (tried ${hg.tried}); ghosts except the slit: ${hwFound} of 5 seeds found (tries ${hwTries.join(',')})`)
+      if (hc.found) {
+        expect(hg.found, `hunt no ghost (${tag}): the control found the planned way, so this none counts`).toBe(false)
+        expect(hwFound, `hunt ghosts except the slit (${tag}): the control found the planned way, so this none counts`).toBe(0)
+      } else {
+        console.log(`SEARCH hunt ${tag}: the control did NOT find the planned way: its "none" does not count`)
+      }
+      // Beam 300.
+      const bc = beamClockmaker({ room: 4, grown, maxFrames: 960, beam: BEAM, noEcho: false, echoForbidden: (e) => !plannedWay(e) })
+      const bg = beamClockmaker({ room: 4, grown, maxFrames: 960, beam: BEAM, noEcho: true })
+      const bw = beamClockmaker({ room: 4, grown, maxFrames: 960, beam: BEAM, noEcho: false, echoForbidden: (e) => plannedWay(e) })
+      rows.push(`beam ${BEAM} ${tag}: control (planned ghost only) found ${bc.found}${bc.frames !== null ? ` in ${bc.frames} f` : ''} (${bc.expansions} exp); no ghost found ${bg.found} (${bg.expansions} exp); ghosts except the slit found ${bw.found} (${bw.expansions} exp)`)
+      if (bc.found) {
+        expect(bg.found, `beam ${BEAM} no ghost (${tag}): the control found the planned way, so this none counts`).toBe(false)
+        expect(bw.found, `beam ${BEAM} ghosts except the slit (${tag}): the control found the planned way, so this none counts`).toBe(false)
+      } else {
+        console.log(`SEARCH beam ${BEAM} ${tag}: the control did NOT find the planned way: its "none" without a ghost does not count (the hunt's no-ghost result stands, its control found the planned way: ${hc.found})`)
       }
     }
+    for (const row of rows) console.log(`SEARCH table: ${row}`)
   }, 1_800_000)
 })

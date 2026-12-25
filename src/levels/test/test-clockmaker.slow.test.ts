@@ -243,6 +243,7 @@ describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the 
           sim.player.grounded = true
           let jumpF = -1
           let died = false
+          const deaths0 = sim.deaths
           for (let f = 0; f < 960; f++) {
             const p = sim.player
             const v = clockmakerField(sim).view
@@ -261,7 +262,7 @@ describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the 
               }
             }
             stepSim(sim, inp)
-            if (sim.deaths > 0) {
+            if (sim.deaths > deaths0) {
               died = true
               break
             }
