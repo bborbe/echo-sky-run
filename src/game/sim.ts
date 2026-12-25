@@ -15,7 +15,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
-import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -98,7 +98,7 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, ghostPressesSwitch, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
   FAN_CLOCK,
@@ -120,11 +120,16 @@ import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, typ
 import {
   ECHO_LAMP_FLASH_F,
   ECHO_LAMP_RELIGHT_F,
+  echoRoomAtColumn,
   inWonPlace,
   lampBox,
+  roomEchoByRunKey,
   roomEchoLimit,
+  roomEchoRunSpeed,
   roomLamps,
+  roomMomentumEcho,
   roomStartSupply,
+  roomWarp,
   type EchoLamp,
   type EchoRoomRule,
 } from './echo-rooms.ts'
@@ -242,6 +247,18 @@ export interface SimRules {
    * clears, the ground stays the reason. Off by default, so every other level keeps the shipped refusal.
    */
   readonly wallSignOnGround?: boolean
+  /**
+   * A shut Echo door that stands on a floor pushes a Pip below that floor out of the door's column
+   * to its left (5-4 step 4: the stream under the gate), so he is never left inside the shut gate
+   * and can walk back. Off by default, so every other level's doors are untouched.
+   */
+  readonly shutGatePush?: boolean
+  /**
+   * The lamp hint (5-4): after a wasted ghost the room's lamp holds its ghost again, and a player who
+   * makes no progress for `LAMP_HINT_F` frames is shown the way back (`sim.lampHint`). Opt-in, so
+   * shipped 5-1 and 5-2 lamps never show it.
+   */
+  readonly lampHint?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -682,6 +699,15 @@ const NO_RULES: SimRules = {}
  */
 export const RESTART_GRACE_F = 30
 
+/**
+ * Frames without progress (Pip's x within one tile of where he last moved on) before the lamp hint
+ * shows, when the room's lamp holds its ghost again and no Echo is out: 3 s. A player who stands
+ * still after a wasted ghost sees that the way back to the lamp is open.
+ */
+export const LAMP_HINT_F = 180
+/** How far Pip must move on in x to reset the lamp hint's no-progress clock: one tile. */
+export const LAMP_HINT_STEP_PX = 16
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -715,6 +741,21 @@ export interface SimState {
   readonly hintStone: { x: number; y: number } | null
   /** Set the first time Pip jumps into the hint stone's `?`; the shell shows its hint while he is near. */
   hintSeen: boolean
+  /** Frames Pip has gone without moving on by a tile in the current room: the lamp hint's clock. */
+  lampHintF: number
+  /** Where the no-progress clock is anchored: Pip's x when he last moved on by a tile. */
+  lampHintX: number
+  /**
+   * True once the current room's lamp has given its ghost (taken or left): the lamp hint is only for
+   * the way back, never for a player who has not touched the lamp yet.
+   */
+  lampUsed: boolean
+  /**
+   * True while the lamp hint applies: the room's lamp holds its ghost again, no Echo is out, the lamp
+   * has given its ghost in this room, and Pip has made no progress for `LAMP_HINT_F` frames. Drawing
+   * only: the renderer lights the lamp and the shell shows the hint line; the sim never reads it.
+   */
+  lampHint: boolean
   /** Where a death puts Pip back: the level start until a checkpoint is touched. */
   respawn: { x: number; y: number }
   player: PlayerState
@@ -781,6 +822,12 @@ export interface SimState {
    * because holding the key warps to it.
    */
   echoLimitRefused: boolean
+  /**
+   * True on a frame an Echo overlaps a slime-only plate (`PlateSpec.slimeOnly`): the plate answers the
+   * Mirror-Slime alone and refuses the ghost. The shell raises the usual refusal bubble and sound from
+   * this, held while the ghost sits on the plate; cleared at the top of every step.
+   */
+  plateRefused: boolean
   /** Set on any frame an Echo press was refused because the supply is spent (with or without a live Echo). */
   echoLimitBlocked: boolean
   /**
@@ -1038,9 +1085,12 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
   }
   for (const spec of rules.plates ?? []) {
-    // An `s` in one of its cells is that switch already, and so is the same place named twice.
+    // An `s` in one of its cells is that switch already, and so is the same place named twice. A
+    // slime-only spec on an `s` tile's cell makes that switch slime-only (5-4 step 3's plate).
     const plate = createPlate(spec)
-    if (!switches.switches.some((sw) => sw.y === plate.y && sw.x < plate.x + plate.w && sw.x + sw.w > plate.x)) switches.switches.push(plate)
+    const existing = switches.switches.find((sw) => sw.y === plate.y && sw.x < plate.x + plate.w && sw.x + sw.w > plate.x)
+    if (existing === undefined) switches.switches.push(plate)
+    else if (spec.slimeOnly === true) existing.slimeOnly = true
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
@@ -1183,6 +1233,10 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     signSeen: false,
     hintStone: findHintStoneSpawns(map)[0] ?? null,
     hintSeen: false,
+    lampHintF: 0,
+    lampHintX: spawn.x,
+    lampUsed: false,
+    lampHint: false,
     respawn: { x: spawn.x, y: spawn.y },
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
@@ -1209,6 +1263,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
+    plateRefused: false,
     echoLimitBlocked: false,
     restartHold: 0,
     props,
@@ -1282,6 +1337,44 @@ function resetRoomEnemies(sim: SimState): void {
   }
 }
 
+/**
+ * Put the room's enemies back at their start cells (5-4 § 6 point 3, § 10 point 1): a room that
+ * declares `enemiesReturn` gets its beetles, slimes and the rest back where the map placed them — a
+ * stomped one included — at its restart and at a death, and when its lamp is lit again after a wasted
+ * Echo. At the lamp lit again only a stomped enemy comes back (`onlyMissing`): a live slime the warp
+ * just moved stays where it is, and the lamp lights again when the warp consumes the ghost too. A Royal
+ * Chaser is put back by `resetRoyalChasers` (his own rule), and a level whose rooms do not declare it
+ * keeps its enemies as they were (5-1's killed beetle stays dead).
+ */
+function restoreRoomEnemies(sim: SimState, room: number, onlyMissing = false): void {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined || rooms[room]?.enemiesReturn !== true) return
+  const field = sim.enemies
+  for (const spawn of findEnemySpawns(sim.map)) {
+    if (spawn.kind === 'royal-chaser') continue
+    if (echoRoomAtColumn(rooms, sim.checkpoints, spawn.x) !== room) continue
+    let existing: Enemy | undefined
+    for (const e of field.enemies) {
+      if (e.kind === spawn.kind && e.baseX === spawn.x && e.baseY === spawn.y) {
+        existing = e
+        break
+      }
+    }
+    const fresh = createEnemy(spawn.kind, spawn.x, spawn.y)
+    if (existing === undefined) {
+      // A stomped enemy is dropped from the list; the spawn the map placed it at brings it back.
+      field.enemies.push(fresh)
+      continue
+    }
+    if (onlyMissing) continue
+    const target = existing as unknown as Record<string, unknown>
+    const source = fresh as unknown as Record<string, unknown>
+    for (const key of Object.keys(target)) if (!(key in source)) delete target[key]
+    Object.assign(target, source)
+  }
+  if (field.carried !== null && !field.enemies.includes(field.carried)) field.carried = null
+}
+
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   sim.power = 'small'
@@ -1301,8 +1394,9 @@ export function respawnPlayer(sim: SimState): void {
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
     // A room of its own is a puzzle that starts over with the death: a stomped turtle is a turtle again
-    // and its shell is gone.
+    // and its shell is gone. A room that declares `enemiesReturn` gets its own enemies back too.
     resetRoomEnemies(sim)
+    restoreRoomEnemies(sim, sim.echoRoom)
   } else {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
   }
@@ -1468,14 +1562,31 @@ const RIDE_EPS = 0.01
  * The speed a momentum Echo placed now sets off with: Pip's own. In a level with cargo it is his over the
  * ground — on a deck that is the deck's plus his own — and never faster than a sprint. In a level where the run key picks it
  * (`echoByRunKey`), an Echo placed without the key goes at a walk at most, whatever Pip's speed is; a
- * standing Pip's Echo stands.
+ * standing Pip's Echo stands. A room may cap the held-key speed below a sprint with its `echoRunSpeed`
+ * (5-4 step 2's slightly slower ghost).
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
-  if (sim.rules.echoByRunKey !== true && sim.cargo.cargo.length === 0) return sim.player.vx
+  const byRunKey = simRoomEchoByRunKey(sim)
+  if (!byRunKey && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
-  const limit = sim.rules.echoByRunKey === true && !runHeld ? WALK_MAX : SPRINT_MAX
+  const limit = byRunKey && !runHeld ? WALK_MAX : roomEchoRunSpeed(sim.rules.echoRooms, sim.echoRoom)
   return Math.max(-limit, Math.min(limit, speed))
+}
+
+/** The current room's momentum Echo rule: the room's own when declared, else the level's (5-4 § 6 point 1). */
+export function simRoomMomentumEcho(sim: SimState): boolean {
+  return roomMomentumEcho(sim.rules.echoRooms, sim.echoRoom, sim.rules.momentumEcho)
+}
+
+/** The current room's run-key rule for the momentum Echo: the room's own when declared, else the level's. */
+export function simRoomEchoByRunKey(sim: SimState): boolean {
+  return roomEchoByRunKey(sim.rules.echoRooms, sim.echoRoom, sim.rules.echoByRunKey)
+}
+
+/** The current room's warp rule: the room's own when declared, else the level's (5-4 § 6 point 1). */
+export function simRoomWarp(sim: SimState): boolean {
+  return roomWarp(sim.rules.echoRooms, sim.echoRoom, sim.rules.warp)
 }
 
 /** The Echo that carried Pip in the force pass this frame, or null — read by `stepMomentumEchoes`. */
@@ -1654,7 +1765,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
   // below is exactly the World 2 rule.
   let carriedBy = hasForces ? FORCE_CARRIED_DX : 0
   let carrier: Echo | null = hasForces ? FORCE_CARRIER : null
-  if (sim.rules.momentumEcho !== true) return carriedBy
+  if (!simRoomMomentumEcho(sim)) return carriedBy
   let carriedKinds = hasForces ? FORCE_CARRIED_KINDS : 0
   const p = sim.player
   const echoes = sim.field.echoes
@@ -2265,7 +2376,7 @@ export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
   return (
-    sim.rules.warp === true &&
+    simRoomWarp(sim) &&
     !pendulumHoldsGhost(sim) &&
     canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
   )
@@ -2421,6 +2532,12 @@ function syncLampGhost(sim: SimState): void {
 /** Every lamp of the current room lit again with its ghost home (restart, death, next flag). */
 function resetLampGhosts(sim: SimState): void {
   const lamps = currentRoomLamps(sim)
+  // The lamp hint starts over with the lamps: a death or a restart is a fresh attempt, and the
+  // previous attempt's wasted ghost must not prompt Pip to walk back to the lamp from the flag.
+  sim.lampHintF = 0
+  sim.lampUsed = false
+  sim.lampHint = false
+  sim.lampHintX = sim.player.x
   sim.lampGhost = 'home'
   sim.lampGhosts.length = lamps.length
   sim.lampClears.length = lamps.length
@@ -2523,6 +2640,67 @@ function settleLampGhost(sim: SimState): void {
     sim.echoesLeft = 0
     for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) === 'carried') sim.echoesLeft += 1
     syncLampGhost(sim)
+    // The lamp is lit again: a room whose enemies return brings a stomped beetle back at its start
+    // cell (5-4 § 10 point 1), so a wasted ghost does not leave the room without its step. A live enemy
+    // the warp just moved (3's Mirror-Slime) stays where it is.
+    restoreRoomEnemies(sim, sim.echoRoom, true)
+  }
+}
+
+/**
+ * The lamp hint: after a wasted ghost the room's lamp holds its ghost again, and a player who has
+ * made no progress for `LAMP_HINT_F` frames (3 s) is shown that the way back is open. It applies
+ * only once the room's lamp has given its ghost (taken or left), with every lamp of the room home and
+ * no Echo out, and it clears the moment Pip moves on by a tile or takes the ghost. Drawing only: the
+ * renderer lights the lamp and the shell shows the hint line; the sim never reads `lampHint`.
+ */
+function stepLampHint(sim: SimState): void {
+  if (sim.rules.lampHint !== true) {
+    sim.lampHint = false
+    return
+  }
+  const lamps = currentRoomLamps(sim)
+  if (lamps.length === 0) {
+    sim.lampHint = false
+    return
+  }
+  let home = true
+  for (let i = 0; i < lamps.length; i++) if (lampStateOf(sim, i) !== 'home') home = false
+  if (!home) sim.lampUsed = true
+  if (Math.abs(sim.player.x - sim.lampHintX) >= LAMP_HINT_STEP_PX) {
+    sim.lampHintX = sim.player.x
+    sim.lampHintF = 0
+  } else if (home && sim.lampUsed && sim.field.echoes.length === 0 && !sim.goalReached) {
+    sim.lampHintF += 1
+  } else {
+    sim.lampHintF = 0
+  }
+  sim.lampHint = sim.lampHintF >= LAMP_HINT_F
+}
+
+/**
+ * A shut gate never holds Pip inside its column when he is below it: a door that stands on a floor
+ * (a solid tile under its bottom edge) and is shut while Pip is in its column, below that floor (in
+ * 5-4 step 4's stream, under the gate), pushes him out to its left, the side he came from, so he is
+ * not inside the shut gate and can walk back. A player in the doorway holds the door open
+ * (`stepSwitches`); a player above the door, under a door that hangs in the air, or beside one is
+ * left alone — 1-2's doors and the door-seal faults are untouched.
+ */
+function pushOutOfShutDoors(sim: SimState): void {
+  if (sim.rules.shutGatePush !== true) return
+  const p = sim.player
+  const doors = sim.switches.doors
+  for (let i = 0; i < doors.length; i++) {
+    const door = doors[i]!
+    if (door.open) continue
+    if (p.x + PLAYER_W <= door.x + EPS || p.x >= door.x + door.w - EPS) continue
+    const floorRow = Math.round((door.y + door.h) / TILE)
+    if (!isSolid(tileAt(sim.map, Math.floor((door.x + door.w / 2) / TILE), floorRow))) continue
+    if (p.y < (floorRow + 1) * TILE - EPS) continue
+    const target = door.x - PLAYER_W
+    if (target >= p.x) continue
+    const moved = moveBox(playerBox(p), target - p.x, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
   }
 }
 
@@ -2652,7 +2830,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         map,
         sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
         sim.rules.oneEcho === true,
-        sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
+        simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) {
@@ -2725,7 +2903,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
   let warpFrom: Box | null = null
   sim.warpRefused = false
-  if (sim.rules.warp === true) {
+  if (simRoomWarp(sim)) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
     const heldF = input.echoHeldF ?? 0
@@ -3035,6 +3213,21 @@ export function stepSim(sim: SimState, input: SimInput): void {
   tickEchoes(sim.field)
   settleLampGhost(sim)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined)
+  // A ghost left on a slime-only plate is refused: the plate answers the Mirror-Slime alone, and the
+  // shell raises its usual refusal bubble and sound while the ghost sits on it (`plateRefused`).
+  sim.plateRefused = false
+  if (sim.field.echoes.length > 0) {
+    const echoesNow = echoPlatforms(sim.field)
+    for (let i = 0; i < sim.switches.switches.length; i++) {
+      const sw = sim.switches.switches[i]!
+      if (sw.slimeOnly === true && ghostPressesSwitch(sw, echoesNow, true)) {
+        sim.plateRefused = true
+        break
+      }
+    }
+  }
+  pushOutOfShutDoors(sim)
+  stepLampHint(sim)
   stepSwitchTimedDoors(sim)
   // A deck is ground to launch from again, unlike an Echo or a windmill's tread. An Echo can be placed
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.

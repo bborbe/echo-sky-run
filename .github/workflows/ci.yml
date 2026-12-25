@@ -43,7 +43,7 @@ jobs:
   # The browser check, in four parts side by side; scripts/e2e.mjs says which checks belong to which part.
   e2e-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

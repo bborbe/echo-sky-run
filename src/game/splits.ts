@@ -24,14 +24,47 @@ export function crossedBoundaries(bounds: readonly number[], fromX: number, toX:
 }
 
 /**
+ * The checkpoint claimed on this step, its column x, or undefined when none was claimed. The first
+ * claim does not move `checkpoint` (it starts on the first flag), so it is read from the index advance.
+ */
+export function claimedThisStep(
+  before: { readonly checkpoint: { readonly x: number } | null; readonly nextCheckpointIndex: number },
+  after: { readonly checkpoint: { readonly x: number } | null; readonly nextCheckpointIndex: number },
+): { readonly x: number } | undefined {
+  if (after.checkpoint !== null && after.checkpoint !== before.checkpoint && after.checkpoint.x !== before.checkpoint?.x) return { x: after.checkpoint.x }
+  if (after.nextCheckpointIndex === before.nextCheckpointIndex + 1 && after.checkpoint !== null && before.checkpoint !== null && after.checkpoint.x === before.checkpoint.x) {
+    return { x: before.checkpoint.x }
+  }
+  return undefined
+}
+
+/**
  * Note the time `at` for every boundary this step crossed, in play order: a boundary counts only once
  * the one before it has. On a level that turns round, a boundary's x can also lie on another storey the
  * player walks earlier; without the order, a step back there would store a section of zero length. The
  * first crossing stands.
+ *
+ * A boundary listed in `claimBounds` does not record on its x crossing but on the flag's claim (`claim`,
+ * the checkpoint claimed this step): an at-height flag can be crossed earlier on a storey above (5-3's
+ * 3b left-chamber flag on the roof), so the crossing is not the claim.
  */
-export function recordSplits(splits: (number | null)[], bounds: readonly number[], fromX: number, toX: number, at: number): void {
+export function recordSplits(
+  splits: (number | null)[],
+  bounds: readonly number[],
+  fromX: number,
+  toX: number,
+  at: number,
+  claim?: { readonly x: number },
+  claimBounds: readonly number[] = [],
+): void {
   for (const i of crossedBoundaries(bounds, fromX, toX)) {
-    if (splits[i] === null && (i === 0 || splits[i - 1] !== null)) splits[i] = at
+    if (splits[i] !== null || (i > 0 && splits[i - 1] === null)) continue
+    if (claimBounds.includes(bounds[i]!)) continue
+    splits[i] = at
+  }
+  if (claim !== undefined && claimBounds.includes(claim.x)) {
+    const i = bounds.indexOf(claim.x)
+    if (i >= 0 && splits[i] === null && (i === 0 || splits[i - 1] !== null)) splits[i] = at
   }
 }
 

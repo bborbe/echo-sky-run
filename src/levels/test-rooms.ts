@@ -65,6 +65,7 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps" grown to seven rooms in one map, each
  * with one ghost in its lamp: the ledge, the bait, the beetle's tunnel, the glass case, two jumps, the shell and the gallery.
+ * `test-5-4` is level 5-4's plain room, "THE ELEVENTH HOUR".
  * `test-5-2` is level 5-2's plain room, "MINUTE HAND", all seven rooms: step 1 (the Royal Chaser under the
  * grating opens the gate when he stands on the plate), step 1b (a slow ghost carries Pip over the pit while the
  * Chaser crawls along under it), step 2 (two containers over the pit and 5-1's beetle tunnel), step 2b (a lift
@@ -74,11 +75,14 @@
  * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { ThrowStrip } from '../game/pendulum.ts'
+import type { LaunchStrip, ThrowStrip } from '../game/pendulum.ts'
+import type { JumpStrip } from '../game/echo-rooms.ts'
 import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
+import type { LureCue } from '../game/echo-rooms.ts'
+import type { RoomPicture } from '../render/room-pictures.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
@@ -91,10 +95,22 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** Plain-look pictures beyond the tiles (`src/render/room-pictures.ts`): floor rings, slime marks, plate wires. Drawing only. */
+  readonly roomPictures?: readonly RoomPicture[]
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
   readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** An in-room lure cue: a faint ghost outline at the Echo's stand spot and the Chaser's look-up mark. Drawing only. */
+  readonly lureCue?: LureCue
+  /** The crown's launch mark (5-4 step 5): the worn strip and arrow that light while the run can start. Drawing only. */
+  readonly launchStrips?: readonly LaunchStrip[]
+  /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. Drawing only. */
+  readonly jumpStrips?: readonly JumpStrip[]
+  /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
+  readonly beetleFold?: boolean
+  /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
+  readonly gazeDeckOnly?: boolean
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

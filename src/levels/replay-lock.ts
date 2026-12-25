@@ -1,5 +1,5 @@
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
-import { recordSplits } from '../game/splits.ts'
+import { claimedThisStep, recordSplits } from '../game/splits.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import type { RecordedFinish, RecordedSection } from './record.ts'
 
@@ -24,13 +24,17 @@ export function replayLocked(
   inputs: readonly SimInput[],
   sectionBounds: readonly number[],
   rules: SimRules,
+  sectionClaimBounds: readonly number[] = [],
 ): ReplayLock {
   const sim = createSim(map, undefined, rules)
   const crossed: (number | null)[] = sectionBounds.map(() => null)
   let fromX = sim.player.x
   for (const input of inputs) {
+    const checkpointBefore = sim.checkpoint
+    const checkpointIndexBefore = sim.nextCheckpointIndex
     stepSim(sim, input)
-    recordSplits(crossed, sectionBounds, fromX, sim.player.x, sim.frames)
+    const claim = claimedThisStep({ checkpoint: checkpointBefore, nextCheckpointIndex: checkpointIndexBefore }, sim)
+    recordSplits(crossed, sectionBounds, fromX, sim.player.x, sim.frames, claim, sectionClaimBounds)
     fromX = sim.player.x
   }
   return {

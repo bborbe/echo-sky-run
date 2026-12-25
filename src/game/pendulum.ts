@@ -30,6 +30,21 @@ export const PENDULUM_HANG_GAP_PX = 4
 export const PENDULUM_HANG_DX = PENDULUM.box + PENDULUM_HANG_GAP_PX
 
 /** A pendulum pivot's cell: the `o` or `O` tile. */
+/**
+ * A launch mark on the floor before a pendulum's lip (5-4 step 5, the crown): the worn strip and a
+ * right arrow that lights while the beat allows the run to start — from the strike at the left end
+ * (`frame % PENDULUM.period <= windowF`) — and is dim otherwise. Drawing only; the window itself is
+ * the game's own.
+ */
+export interface LaunchStrip {
+  readonly firstCol: number
+  readonly lastCol: number
+  readonly floorRow: number
+  readonly dir: 'right'
+  /** Frames after the strike at the left end during which starting the run works (the page: 0..32 f). */
+  readonly windowF: number
+}
+
 export interface PendulumCell {
   readonly col: number
   readonly row: number

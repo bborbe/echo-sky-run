@@ -303,14 +303,59 @@ function seedLinkRuns(well: GlowWell, map: TileMap): LinkRun[] | null {
   return [linkAcross(seedX, faceX, floorY), linkDown(faceX, floorY, gateFloorY), linkAcross(faceX, gateX, gateFloorY), linkDown(gateX, gateFloorY, gateY)]
 }
 
+/** The link's runs per map and well, computed once: the tile path never changes while the map lives. */
+const LINK_RUNS = new WeakMap<TileMap, WeakMap<GlowWell, readonly LinkRun[] | null>>()
+
+function cachedLinkRuns(well: GlowWell, map: TileMap): readonly LinkRun[] | null {
+  let per = LINK_RUNS.get(map)
+  if (per === undefined) {
+    per = new WeakMap()
+    LINK_RUNS.set(map, per)
+  }
+  let runs = per.get(well)
+  if (runs === undefined) {
+    runs = seedLinkRuns(well, map)
+    per.set(well, runs)
+  }
+  return runs
+}
+
+/** A rectangle in world px the link's runs cover, or null when the well has no link. */
+export function seedLinkBounds(well: GlowWell, map: TileMap): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null {
+  const runs = cachedLinkRuns(well, map)
+  if (runs === null || runs.length === 0) return null
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (const run of runs) {
+    x0 = Math.min(x0, run.x - 2)
+    y0 = Math.min(y0, run.y - 2)
+    x1 = Math.max(x1, run.x + run.w + 2)
+    y1 = Math.max(y1, run.y + run.h + 2)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
 /**
  * The seed's link: a wire in the seed's own cyan from its well to the gate its taking opens, so the
  * pair reads as one object before the seed flies. Drawing only, and only where the way runs along a
- * floor and up a wall (see `seedLinkRuns`); a deep well's gate up a shaft gets none.
+ * floor and up a wall (see `seedLinkRuns`); a deep well's gate up a shaft gets none. The runs are cached
+ * per well and map, and a view skips a link whose bounds lie outside it.
  */
-export function drawSeedLink(ctx: CanvasRenderingContext2D, well: GlowWell, map: TileMap, palette: Palette): void {
-  const runs = seedLinkRuns(well, map)
+export function drawSeedLink(
+  ctx: CanvasRenderingContext2D,
+  well: GlowWell,
+  map: TileMap,
+  palette: Palette,
+  view?: { readonly camX: number; readonly camY: number; readonly viewW: number; readonly viewH: number },
+): void {
+  const runs = cachedLinkRuns(well, map)
   if (runs === null) return
+  if (view !== undefined) {
+    const b = seedLinkBounds(well, map)
+    if (b === null || b.x >= view.camX + view.viewW || b.x + b.w <= view.camX || b.y >= view.camY + view.viewH || b.y + b.h <= view.camY) return
+  }
   // A dark casing first, so the line reads against the cavern and the rock behind it.
   ctx.fillStyle = palette.outline
   for (const run of runs) ctx.fillRect(run.x - 1, run.y - 1, run.w + 2, run.h + 2)

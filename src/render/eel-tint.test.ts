@@ -1,6 +1,7 @@
 // The Spark-Eel's stretch tint: painted by each water cell's own painter (so the tiles to the eel's
-// right cannot cover it), dark in the calm, a slow warning blink in the announcement (at most three
-// a second, steady with reduced motion) and bright white-blue in the shock.
+// right cannot cover it). In the calm it is not tinted at all — the stream looks harmless because it
+// is — then a slow warning blink in the announcement (at most three a second, steady with reduced
+// motion) and bright white-blue in the shock.
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim } from '../game/sim.ts'
@@ -78,22 +79,22 @@ function tintAt(col: number, frame: number, reducedMotion = false): Dab | undefi
 
 describe('the Spark-Eel stretch tint', () => {
   it('is painted on the water tile to the right of the eel and to its left alike', () => {
-    const right = tintAt(WATER_RIGHT_OF_EEL, 100)
-    const left = tintAt(WATER_LEFT_OF_EEL, 100)
-    expect(right, 'the water right of the eel is tinted').toBeDefined()
-    expect(left, 'the water left of the eel is tinted').toBeDefined()
+    const right = tintAt(WATER_RIGHT_OF_EEL, 160)
+    const left = tintAt(WATER_LEFT_OF_EEL, 160)
+    expect(right, 'the water right of the eel is tinted in the warning').toBeDefined()
+    expect(left, 'the water left of the eel is tinted in the warning').toBeDefined()
     expect([right!.ink, right!.alpha]).toEqual([left!.ink, left!.alpha])
     // Outside the stretch no tint is painted.
-    expect(tintAt(EEL_COL + 4, 100)).toBeUndefined()
+    expect(tintAt(EEL_COL + 4, 160)).toBeUndefined()
   })
 
-  it('is dark in the calm, a warning colour in the announcement, and bright white-blue in the shock', () => {
-    const calm = tintAt(WATER_RIGHT_OF_EEL, 100)!
+  it('looks like the rest of the stream in the calm (untinted), a warning colour in the announcement, and bright white-blue in the shock', () => {
+    // The calm water is safe for Pip and the ghost: the stretch is not tinted, so the stream reads harmless.
+    expect(tintAt(WATER_RIGHT_OF_EEL, 100), 'the calm stretch is not tinted').toBeUndefined()
+    expect(tintAt(WATER_LEFT_OF_EEL, 100), 'the calm stretch is not tinted on the left either').toBeUndefined()
     const announce = tintAt(WATER_RIGHT_OF_EEL, 160)!
     const shock = tintAt(WATER_RIGHT_OF_EEL, 200)!
-    expect(calm.ink).toBe(INK.steelDeep)
     expect(shock.ink).toBe(INK.white)
-    expect(announce.ink).not.toBe(calm.ink)
     expect(announce.ink).not.toBe(shock.ink)
   })
 
@@ -137,10 +138,10 @@ describe('the Spark-Eel stretch tint', () => {
     }
     expect(seen.size).toBe(1)
     const steady = tintAt(WATER_RIGHT_OF_EEL, 160, true)!
-    const calm = tintAt(WATER_RIGHT_OF_EEL, 100, true)!
     const shock = tintAt(WATER_RIGHT_OF_EEL, 200, true)!
-    expect(steady.ink).not.toBe(calm.ink)
     expect(steady.ink).not.toBe(shock.ink)
+    // With reduced motion too, the calm stretch is untinted: the stream looks harmless while it is.
+    expect(tintAt(WATER_RIGHT_OF_EEL, 100, true)).toBeUndefined()
   })
 
   it('the eel tile itself paints its water and the tint once, under the body', () => {

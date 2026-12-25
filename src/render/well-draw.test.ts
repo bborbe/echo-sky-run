@@ -41,17 +41,18 @@ describe("a glow seed's link to its gate", () => {
     expect(covers(dabs, well.gate.x + well.gate.w / 2, well.gate.y + well.gate.h / 2), 'gate').toBe(true)
   })
 
-  it('runs from the seed pit in 3-3 to the gate beside it, and draws nothing for a coin well or the deep seed wells up a shaft', () => {
+  it('runs from the seed pit in 3-3 and 3b in 5-3 to their gates, and draws nothing for a coin well or the deep seed wells up a shaft', () => {
     for (const level of LEVEL_CATALOGUE) {
       const sim = createSim(parseLevel(level.rows), NO_ASSISTS, simRulesFor(level.id))
       for (const well of sim.wells ?? []) {
         const dabs = record(well, sim)
-        if (level.id !== '3-3') {
+        if (level.id !== '3-3' && level.id !== '5-3') {
           expect(dabs, level.id).toEqual([])
           continue
         }
         expect(dabs.length, level.id).toBeGreaterThan(0)
-        expect(covers(dabs, well.coin.x + 8, 266), 'seed pit floor').toBe(true)
+        if (level.id === '3-3') expect(covers(dabs, well.coin.x + 8, 266), 'seed pit floor').toBe(true)
+        else expect(covers(dabs, well.coin.x + 8, 826), '3b seed floor').toBe(true)
         expect(covers(dabs, well.gate.x + well.gate.w / 2, well.gate.y + well.gate.h / 2), 'gate').toBe(true)
       }
     }
