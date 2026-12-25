@@ -253,6 +253,12 @@ export interface SimRules {
    * and can walk back. Off by default, so every other level's doors are untouched.
    */
   readonly shutGatePush?: boolean
+  /**
+   * The lamp hint (5-4): after a wasted ghost the room's lamp holds its ghost again, and a player who
+   * makes no progress for `LAMP_HINT_F` frames is shown the way back (`sim.lampHint`). Opt-in, so
+   * shipped 5-1 and 5-2 lamps never show it.
+   */
+  readonly lampHint?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -2526,6 +2532,12 @@ function syncLampGhost(sim: SimState): void {
 /** Every lamp of the current room lit again with its ghost home (restart, death, next flag). */
 function resetLampGhosts(sim: SimState): void {
   const lamps = currentRoomLamps(sim)
+  // The lamp hint starts over with the lamps: a death or a restart is a fresh attempt, and the
+  // previous attempt's wasted ghost must not prompt Pip to walk back to the lamp from the flag.
+  sim.lampHintF = 0
+  sim.lampUsed = false
+  sim.lampHint = false
+  sim.lampHintX = sim.player.x
   sim.lampGhost = 'home'
   sim.lampGhosts.length = lamps.length
   sim.lampClears.length = lamps.length
@@ -2643,6 +2655,10 @@ function settleLampGhost(sim: SimState): void {
  * renderer lights the lamp and the shell shows the hint line; the sim never reads `lampHint`.
  */
 function stepLampHint(sim: SimState): void {
+  if (sim.rules.lampHint !== true) {
+    sim.lampHint = false
+    return
+  }
   const lamps = currentRoomLamps(sim)
   if (lamps.length === 0) {
     sim.lampHint = false
@@ -2720,11 +2736,6 @@ function claimNextCheckpoint(sim: SimState): void {
       sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
       sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
       resetLampGhosts(sim)
-      // The lamp hint starts over in the next room: its lamp has not given its ghost yet.
-      sim.lampHintF = 0
-      sim.lampUsed = false
-      sim.lampHint = false
-      sim.lampHintX = sim.player.x
       sim.restartHold = 0
       sim.echoLampFlashF = 0
       sim.echoRelightF = -1

@@ -57,6 +57,8 @@ import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-lin
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
 import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { levelDrawFields } from './render/level-fields.ts'
+import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -1181,23 +1183,14 @@ function advance(input: SimInput): void {
   // — the ghost that was out at that moment, or where the last one faded in this room — for a few
   // seconds so the player sees where the ghost was when it was needed. A new room clears it; a new
   // ghost placed leaves the mark to fade.
-  if (sim.echoRoom !== roomBefore) {
-    echoMiss = null
-    ghostFade = null
-  } else if (died || sim.roomRestarts > roomRestartsBefore) {
+  stepEchoMiss(echoMissState, {
+    roomChanged: sim.echoRoom !== roomBefore,
+    diedOrRestarted: died || sim.roomRestarts > roomRestartsBefore,
     // Only a room that declares the miss mark shows it (5-4 step 2): other rooms keep their look.
-    if (sim.rules.echoRooms?.[sim.echoRoom]?.missMark === true) {
-      const at = ghostBefore !== undefined ? { x: ghostBeforeX, y: ghostBeforeY } : ghostFade
-      if (at !== null) echoMiss = { x: at.x, y: at.y, frames: 0 }
-    }
-  } else {
-    if (ghostBefore !== undefined && sim.field.echoes.length === 0) ghostFade = { x: ghostBeforeX, y: ghostBeforeY }
-    else if (sim.field.echoes.length > 0) ghostFade = null
-    if (echoMiss !== null) {
-      echoMiss.frames += 1
-      if (echoMiss.frames >= ECHO_MISS_F) echoMiss = null
-    }
-  }
+    missMark: sim.rules.echoRooms?.[sim.echoRoom]?.missMark === true,
+    ghostBefore: ghostBefore !== undefined ? { x: ghostBeforeX, y: ghostBeforeY } : undefined,
+    ghostOutAfter: sim.field.echoes.length > 0,
+  })
   // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
   if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
@@ -1300,16 +1293,12 @@ const lampsBefore: ('home' | 'carried' | 'out')[] = []
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
 /** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
 let lampTake: { room: number; frames: number } | null = null
-/** Frames the miss mark stays after the Chaser catches Pip (3 s), then it is gone. */
-const ECHO_MISS_F = 180
 /**
  * Display only: where the ghost was when the Chaser caught Pip in the room that restarted (or where
  * the last ghost faded in that room), shown for a few seconds so the player sees where the ghost was
- * when it was needed (5-4 step 2).
+ * when it was needed (5-4 step 2). Its state machine lives in `src/game/echo-miss.ts`.
  */
-let echoMiss: { x: number; y: number; frames: number } | null = null
-/** Display only: where the last ghost faded in the current room, for a catch after the fade. */
-let ghostFade: { x: number; y: number } | null = null
+const echoMissState: EchoMissState = { echoMiss: null, ghostFade: null }
 /** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
 function lampNearest(x: number): number {
   let nearest = 0
@@ -1374,8 +1363,8 @@ function resetGame(): void {
   prevY = sim.player.y
   lampFly = null
   lampTake = null
-  echoMiss = null
-  ghostFade = null
+  echoMissState.echoMiss = null
+  echoMissState.ghostFade = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -2180,8 +2169,11 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // Every drawing-only field the level or test room declares, read in one place: the strips, the room
+  // pictures, the openings, the beetle fold cue and the camera looks.
+  const { looks: drawLooks, ...drawFields } = levelDrawFields(findLevel(currentLevel) ?? findTestRoom(currentLevel))
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawLooks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2203,17 +2195,16 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
-    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
-    roomPictures: findTestRoom(currentLevel)?.roomPictures,
-    openings: findTestRoom(currentLevel)?.openings,
-    throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
-    jumpStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.jumpStrips,
+    ...drawFields,
     lampFly:
       lampFly === null
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
-    echoMiss: echoMiss === null ? undefined : { x: echoMiss.x, y: echoMiss.y, t: echoMiss.frames / ECHO_MISS_F },
+    echoMiss:
+      echoMissState.echoMiss === null
+        ? undefined
+        : { x: echoMissState.echoMiss.x, y: echoMissState.echoMiss.y, t: echoMissState.echoMiss.frames / ECHO_MISS_F },
     lampHint: sim.lampHint,
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
@@ -2275,7 +2266,7 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepTop: lookTop(drawLooks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

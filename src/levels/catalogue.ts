@@ -19,6 +19,7 @@ import type { EchoRoomRule, JumpStrip } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
+import type { RoomPicture } from '../render/room-pictures.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -154,6 +155,20 @@ export interface LevelMeta {
   readonly echoRooms?: readonly EchoRoomRule[]
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
+  /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */
+  readonly roomPictures?: readonly RoomPicture[]
+  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
+  readonly openings?: readonly TileRegion[]
+  /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
+  readonly beetleFold?: boolean
+  /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
+  readonly gazeDeckOnly?: boolean
+  /**
+   * The lamp hint (5-4): after a wasted ghost, the room's lamp holds its ghost again and Pip makes no
+   * progress for `LAMP_HINT_F` frames: the lamp is ringed and the shell shows the hint line. Opt-in, so
+   * shipped 5-1 and 5-2 keep their look.
+   */
+  readonly lampHint?: boolean
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

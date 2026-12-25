@@ -104,6 +104,10 @@ interface TestRoomMeta extends RuleMeta {
   readonly launchStrips?: readonly LaunchStrip[]
   /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. Drawing only. */
   readonly jumpStrips?: readonly JumpStrip[]
+  /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
+  readonly beetleFold?: boolean
+  /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
+  readonly gazeDeckOnly?: boolean
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

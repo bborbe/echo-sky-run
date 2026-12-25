@@ -362,6 +362,12 @@ export const LEVEL_META = {
   // stream runs under the gate at (163,18..20), and a player who ends at the stream's end under the
   // shut gate is pushed out to its left (col 162.25) so he can walk back.
   shutGatePush: true,
+  // The lamp hint (5-4's own): after a wasted ghost, a player who waits is shown the way back.
+  lampHint: true,
+  // The Royal Beetle's visible fold in 3b's tunnel (drawing only): the sim folds it at once.
+  beetleFold: true,
+  // The chaser gaze is lifted only onto a real deck: the step 2 Chaser's hall lies under the room 2 bank's rock.
+  gazeDeckOnly: true,
   // The ghost's behaviour changes at a flag (§ 11): stands, moves, warps, warps, warps, drifts, stands.
   // Each sign's picture shows what really solves its room (the page's § 2): the ghost a step across the
   // pit (stands), running ahead to draw the Chaser (moves), warping back to bring the slime to the plate
