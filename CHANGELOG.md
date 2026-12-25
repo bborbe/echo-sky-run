@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.61.0
 
 - feat: The Clockmaker's ending: its own `clockending` screen with five pictures (the key turns; the case opens; the sky runs with Pip and one ghost from each of the five worlds; the five worlds together as islands with pennants and lit lamps under a ribbon; The End on the map with the finished mark and the credits "Echo Sky Run", "a game by Benjamin Borbe", "Thank you for playing"), 27 s from the last hit to the map again; any key skips to the map after the first second (keys are ignored inside it), and without a key it returns to the map by itself; music is World 5's existing track "Loose Springs", with picture 1's slowed clock tick and last beat from the existing clock sounds; the Clockmaker in pictures 1 and 2 is the court hare of his level. It follows the win of 5-B; `?ending=clockmaker` (with `?endingAt=<s>` to hold a moment) only shows it and leaves the save alone.
 - feat: the finished game in the save and on the map: the save has no new field and stays version 5, a time in 5-B is the finished game (only a win writes one, so wins from before the ending count too); then the map draws World 5 with the finished mark by the title and on the last level's tile (still there after a reload; every level stays playable).
