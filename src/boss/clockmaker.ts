@@ -128,6 +128,8 @@ export const CM2_CART_SPEED = 1.25
 export const CM2_MARK_X = 8 * TILE
 /** The pit's far edge: the far bank begins at col 26. */
 export const CM2_FAR_X = 26 * TILE
+/** Where he stands in room 2: on the far bank, clear of the pit's edge and of the key. */
+export const CM2_BODY_X = 28 * TILE + 8
 /** The cart's and tray's top, and the ghost's place: the top of a normal jump, px above the floor. */
 export const CM2_HEIGHT = 64
 /** The gear roll, px/f (G). */
@@ -709,6 +711,19 @@ export function cm1Waves(cycleF: number): CmWave[] {
   return out
 }
 
+/**
+ * The Clockmaker's own body, which hurts by touch on beats 1 to 4 (room 3: only the bob hurts). Each room names its own
+ * place: room 2's is on the far bank and must not follow room 4's when that room changes its size.
+ */
+export function clockmakerBodyBox(room: ClockmakerRoomId): Box {
+  const h = 44
+  const y = CM_FLOOR_Y - h
+  if (room === 1) return { x: CM_ROOM1.bossX - 14, y, w: 28, h }
+  if (room === 2) return { x: CM2_BODY_X - 16, y, w: 32, h }
+  if (room === 3) return { x: CM_ROOM3.bossX - 16, y, w: 32, h }
+  return { x: CM_ROOM4.bossX - 16, y, w: 32, h }
+}
+
 /** What hit Pip on this step, or null. Called from the field's hits with Pip's box and feet. */
 export function clockmakerHit(
   s: ClockmakerState,
@@ -721,7 +736,7 @@ export function clockmakerHit(
   const feet = py + ph
   // His body hurts by touch only on beats 1 to 4.
   const beat = clockmakerBeat(s.cycleF)
-  const bodyBox = s.room === 1 ? { x: CM_ROOM1.bossX - 14, y: CM_FLOOR_Y - 44, w: 28, h: 44 } : { x: CM_ROOM4.bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
+  const bodyBox = clockmakerBodyBox(s.room)
   if (s.room !== 3 && beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
   if (s.room === 1) {
     // The hammer wave: a grounded Pip is hit when a front crosses him; a jump clears it.
