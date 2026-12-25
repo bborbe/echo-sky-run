@@ -664,6 +664,11 @@ export function createLevel51RouteDriver(): AutopilotDriver {
   return level51Driver(false)
 }
 
+/** A stateful driver for one all-coins run. */
+export function createLevel51CoinDriver(): AutopilotDriver {
+  return level51Driver(true)
+}
+
 /** Play 5-1 to the goal through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel51Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(level51Driver(false), { rows: LEVEL_5_1_ROWS, rules: LEVEL_5_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
