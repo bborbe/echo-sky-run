@@ -84,7 +84,7 @@ const ART_KIT: CrownKit = {
   ],
   decor: [
     { kind: 'hourglass', col: 7.5, floorRow: 38 },
-    { kind: 'hourglass', col: 55.5, floorRow: 36 },
+    { kind: 'hourglass', col: 57.4, floorRow: 36 },
     { kind: 'hourglass', col: 74.5, floorRow: 37 },
     { kind: 'hourglass', col: 68.5, floorRow: 28 },
     { kind: 'hourglass', col: 89.5, floorRow: 28 },

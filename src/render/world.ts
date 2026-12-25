@@ -3244,7 +3244,7 @@ export class WorldPainter {
       const floorY = strip.floorRow * TILE
       if (!pictureInView(view, x0, w, floorY)) continue
       this.drawWornStrip(ctx, x0, w, floorY)
-      drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, phase <= strip.windowF)
+      drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, phase <= strip.windowF, true)
     }
   }
 
