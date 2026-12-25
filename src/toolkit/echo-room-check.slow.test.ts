@@ -25,6 +25,10 @@ function room(
     : { echoes, picture: 'stands', sign: { col: 1, row: 1 }, won, lamp }
 }
 
+// The small maps of these cases are asked to the end: the default budget bounds whole levels and would
+// stop here before the failing place is reached.
+const SMALL_MAP_BUDGET = 1_000_000
+
 describe('the per-room Echo check, slow cases', () => {
   it('an at-height flag is only the claim: the lower floor under it does not claim it', () => {
     // The `f` flag stands on a deck 8 rows up; the whole lower floor is declared won, but the exit
@@ -47,7 +51,7 @@ describe('the per-room Echo check, slow cases', () => {
     const rules: ProfileRules = {
       echoRooms: [room(1, [{ col: 0, row: 0, cols: 20, rows: 13 }]), room(null, [])],
     }
-    const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 4000 } })
+    const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 4000 }, roomStateBudget: SMALL_MAP_BUDGET })
     expect(report.verdict).toBe('fail')
   })
 
@@ -73,7 +77,7 @@ describe('the per-room Echo check, slow cases', () => {
     const rules: ProfileRules = {
       echoRooms: [room(1, [{ col: 0, row: 0, cols: 8, rows: 13 }]), room(null, [])],
     }
-    const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 4000 } })
+    const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 4000 }, roomStateBudget: SMALL_MAP_BUDGET })
     expect(report.verdict).toBe('fail')
     expect(report.rooms[0]!.spots.some((s) => s.col >= 8 && !s.won && s.verdict === 'reachable')).toBe(true)
   })
