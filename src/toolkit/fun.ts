@@ -17,6 +17,7 @@
 
 import type { Enemy } from '../game/enemies.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { claimedThisStep } from '../game/splits.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isCheckpoint, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
@@ -274,8 +275,19 @@ function measure(input: FunInput): FunResult {
   const engagements: Engagement[] = []
   const engaged = new Set<string>()
   let previousEchoes = 0
+  // A boundary listed in `sectionClaimBounds` starts its section at the flag's claim, not the first x
+  // crossing: an at-height flag can be crossed earlier on a storey above (5-3's 3b left-chamber flag on
+  // the roof). The claims are read from the same replay.
+  const claimBounds = input.profile.sectionClaimBounds ?? []
+  const claimFrames = new Map<number, number>()
   for (let f = 0; f < inputs.length; f++) {
+    const checkpointBefore = sim.checkpoint
+    const checkpointIndexBefore = sim.nextCheckpointIndex
     stepSim(sim, inputs[f])
+    if (claimBounds.length > 0) {
+      const claim = claimedThisStep({ checkpoint: checkpointBefore, nextCheckpointIndex: checkpointIndexBefore }, sim)
+      if (claim !== undefined && claimBounds.includes(claim.x) && !claimFrames.has(claim.x)) claimFrames.set(claim.x, f)
+    }
     const p = sim.player
     const lead = p.x + PLAYER_W
     const feet = p.y + p.h
@@ -386,6 +398,9 @@ function measure(input: FunInput): FunResult {
   const edges = sectionEdges(input.declaredBounds, findPits(map), checkpoints, widthPx)
   const entryFrame = (px: number): number => {
     if (px <= 0) return 0
+    // A boundary that records on the flag's claim uses the claim frame (the same rule as the game's splits).
+    const claimed = claimFrames.get(px)
+    if (claimed !== undefined) return claimed
     // A crossing from the left, as the game's own splits count it: 1-2 starts right of its first two bounds.
     for (let f = 1; f <= lastF; f++) if (frames[f - 1].x < px && frames[f].x >= px) return f
     return lastF

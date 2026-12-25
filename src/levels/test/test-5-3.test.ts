@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../../physics/constants.ts'
-import { Camera, lookRight, VIEW_H } from '../../render/camera.ts'
+import { Camera, lookRight, lookTop, lookTopDown, VIEW_H } from '../../render/camera.ts'
 import { findCheckpoints, findPendulumSpawns, findTiles, isSolid, isOneWay, parseLevel, PLANK, tileAt } from '../../physics/tilemap.ts'
 import { createSim } from '../../game/sim.ts'
 import { flagRules } from '../level-rules.ts'
@@ -36,7 +36,8 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
       { pivot: { col: 140, row: 34 }, firstCol: 139, lastCol: 141, floorRow: 44, lip: { col: 145, row: 34 }, lights: { col: 145, rows: [37, 40, 43] } },
     ])
     expect(LEVEL_META.echoRooms[2]!.picture).toBe('throws')
-    expect(LEVEL_META.echoRooms[6]!.picture).toBe('throws')
+    // 4b's sign keeps only the second half (ball, one arrow, Chaser): the lure is shown in the room.
+    expect(LEVEL_META.echoRooms[6]!.picture).toBe('lures')
     expect(LEVEL_META.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, 1, 1, 1, 1, 2])
     expect(LEVEL_META.echoRooms[7]!.lamps).toEqual([C.lamp5a, C.lamp5b])
@@ -136,6 +137,25 @@ describe('test room test-5-3 "THE PENDULUM"', () => {
       [119, 39],
       [120, 39],
     ])
+  })
+
+  it('keeps 4b’s landing lip in view while Pip waits on the strip for the bob, small and grown, at 398 and 358 px', () => {
+    for (const viewW of [398, 358]) {
+      for (const h of [14, 26]) {
+        for (const col of [C.strip4bFirst, C.strip4bLast]) {
+          const x = col * TILE + 8
+          const y = C.hall4bFloorRow * TILE - h
+          const cam = new Camera()
+          cam.setViewWidth(viewW)
+          for (let f = 0; f < 180; f++) {
+            cam.update(x, y, h, map.cols * TILE, map.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x), lookTop(LEVEL_META.looks, x), undefined, lookTopDown(LEVEL_META.looks, x))
+          }
+          // The landing lip: the ledge's top row (34) at col 145 is in the picture, its top edge below the view top.
+          expect(cam.y, `width ${viewW} h ${h} col ${col}: view top`).toBeLessThanOrEqual(C.ledge4bRow * TILE)
+          expect(C.ledge4bRow * TILE, `width ${viewW} h ${h} col ${col}: lip in view`).toBeLessThan(cam.y + VIEW_H)
+        }
+      }
+    }
   })
 
   it('keeps every landing in the picture at view widths 398 and 358 px, from where Pip decides', () => {

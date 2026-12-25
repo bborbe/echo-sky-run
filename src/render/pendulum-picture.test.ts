@@ -4,7 +4,8 @@
 //   - the guide lights stand on the ledge's wall and the lip is marked at the near top corner;
 //   - the bob wears an arrow in its travel direction;
 //   - a carrier bob marks both drop points, lighting the one a carried ghost is headed for;
-//   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge).
+//   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge),
+//     and 4b's sign keeps only the second half (ball, one arrow, Chaser) with the lure shown in the room.
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_W } from '../echo/echo.ts'
@@ -163,22 +164,39 @@ describe('the plain look of the pendulum', () => {
     }
   })
 
-  it('draws the two-panel throw sign at room 2 and room 6: the ball throws the fox up, then the fox on the ghost beside the ledge', () => {
-    for (const sign of [{ col: 45, row: 47 }, { col: 123, row: 37 }]) {
-      const boardW = 44
-      const boardH = 42
-      const left = sign.col * TILE + TILE / 2 - boardW / 2
-      const top = (sign.row + 1) * TILE - 6 - boardH
-      paint(0, left - 40, top - 20)
-      expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
-      const px = left + (boardW - 24) / 2
-      const py = top + 15
-      // Top panel: the brass ball (a bright disc with a dark outline) and the fox above-right.
-      expect(arcs.some((a) => a.ink === 'brassLight' && a.r === 3.4 && a.x === px + 6.5 && a.y === py + 7.5), `ball at ${sign.col},${sign.row}`).toBe(true)
-      // Bottom panel: the Echo's platform, the fox on it and the solid ledge with its bright lip.
-      expect(fills.some((f) => f.ink === 'echoEdge' && f.x === px + 1 && f.y === py + 20 && f.w === 12 && f.h === 3), `platform at ${sign.col},${sign.row}`).toBe(true)
-      expect(fills.some((f) => f.ink === 'white' && f.x === px + 19 && f.y === py + 14 && f.w === 2 && f.h === 2), `ledge lip at ${sign.col},${sign.row}`).toBe(true)
-    }
+  it('draws the two-panel throw sign at room 2: the ball throws the fox up, then the fox on the ghost beside the ledge', () => {
+    const sign = { col: 45, row: 47 }
+    const boardW = 44
+    const boardH = 42
+    const left = sign.col * TILE + TILE / 2 - boardW / 2
+    const top = (sign.row + 1) * TILE - 6 - boardH
+    paint(0, left - 40, top - 20)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
+    const px = left + (boardW - 24) / 2
+    const py = top + 15
+    // Top panel: the brass ball (a bright disc with a dark outline) and the fox above-right.
+    expect(arcs.some((a) => a.ink === 'brassLight' && a.r === 3.4 && a.x === px + 6.5 && a.y === py + 7.5), `ball at ${sign.col},${sign.row}`).toBe(true)
+    // Bottom panel: the Echo's platform, the fox on it and the solid ledge with its bright lip.
+    expect(fills.some((f) => f.ink === 'echoEdge' && f.x === px + 1 && f.y === py + 20 && f.w === 12 && f.h === 3), `platform at ${sign.col},${sign.row}`).toBe(true)
+    expect(fills.some((f) => f.ink === 'white' && f.x === px + 19 && f.y === py + 14 && f.w === 2 && f.h === 2), `ledge lip at ${sign.col},${sign.row}`).toBe(true)
+  })
+
+  it('draws 4b\'s lure sign: the second half only — the ball, one right arrow, the Chaser', () => {
+    const sign = { col: 123, row: 37 }
+    const boardW = 56
+    const boardH = 51
+    const left = sign.col * TILE + TILE / 2 - boardW / 2
+    const top = (sign.row + 1) * TILE - 6 - boardH
+    paint(0, left - 40, top - 20)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
+    const px = left + (boardW - 52) / 2
+    const py = top + 15
+    // The pendulum's iron ball, the one right arrow, and the Royal Chaser at the right.
+    expect(arcs.some((a) => a.ink === 'steelLight' && a.r === 5.5 && a.x === px + 8 && a.y === py + 15), 'the pendulum ball').toBe(true)
+    expect(fills.some((f) => f.ink === 'echoRim' && f.x === px + 15 && f.y === py + 14 && f.w === 8 && f.h === 2), 'the right arrow shaft').toBe(true)
+    expect(fills.some((f) => f.ink === 'echoRim' && f.x === px + 29 && f.y === py + 14 && f.w === 1 && f.h === 2), 'the right arrow tip').toBe(true)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === px + 31 && f.y === py + 18 && f.w === 20 && f.h === 10), 'the Chaser').toBe(true)
+    expect(fills.some((f) => f.ink === 'capRed' && f.x === px + 36 && f.y === py + 21 && f.w === 2 && f.h === 2), 'the Chaser eye').toBe(true)
   })
 
   it('points the bob arrow the way it is going, and no badge rides on the smooth bob', () => {

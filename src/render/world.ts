@@ -20,7 +20,7 @@ import {
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type LureCue } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -220,6 +220,22 @@ const GOGGLES_BADGE_Y = 4
 const ECHO_BADGE_X = 4
 const ECHO_BADGE_Y = 4
 
+/** The launch arrow's pixels in the strip's middle: [x, y, isHead] from its top-left, built once. */
+const THROW_ARROW: readonly (readonly [number, number, boolean])[] = (() => {
+  const pixels = new Map<string, boolean>()
+  for (let y = 0; y <= 8; y++) for (let x = 0; x <= 12; x++) if (x >= 12 - y) pixels.set(`${x},${y}`, true)
+  for (let k = 0; k <= 5; k++) {
+    for (const [x, y] of [[1 + k, 11 - k], [2 + k, 11 - k], [1 + k, 10 - k]] as const) {
+      const key = `${x},${y}`
+      if (!pixels.has(key)) pixels.set(key, false)
+    }
+  }
+  return [...pixels.entries()].map(([key, head]) => {
+    const [x, y] = key.split(',').map(Number) as [number, number]
+    return [x, y, head] as const
+  })
+})()
+
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -270,6 +286,8 @@ export interface WorldState {
   readonly openings?: readonly TileRegion[]
   /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** An in-room lure cue: a faint ghost outline at the Echo's stand spot and the Chaser's look-up mark. */
+  readonly lureCue?: LureCue
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
@@ -382,6 +400,8 @@ export interface WorldState {
   readonly keepRight?: number
   /** A row's top in level px that the view eases up to so it is in the picture (`Camera.update`, `looks[].showRow`). */
   readonly keepTop?: number
+  /** True when the look's row lies below the rest line and the view shifts down to it (`looks[].showRowDown`). */
+  readonly keepTopDown?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
 }
@@ -2370,6 +2390,9 @@ export class WorldPainter {
     // The Stormwright's ox sits behind the play and behind the wind: the streaks of the air rows are
     // painted over him by `drawProps` next, and Pip and the Echo over both.
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
+    // A glow seed's link wire lies on the floor and climbs the wall behind what stands on it: the board,
+    // the flag and the lamp are drawn over it by drawProps next.
+    if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette, { camX, camY, viewW, viewH: VIEW_H })
     this.drawProps(ctx, viewW, camX, state)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
@@ -2378,8 +2401,9 @@ export class WorldPainter {
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
-    this.drawPendulums(ctx, state)
+    this.drawPendulums(ctx, state, camX, camY, viewW)
     this.drawPendulumRings(ctx, state)
+    this.drawLureCue(ctx, state, camX, camY, viewW)
     this.drawOpenings(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
@@ -2389,7 +2413,6 @@ export class WorldPainter {
     }
     if (state.wells !== undefined) {
       for (const well of state.wells) {
-        drawSeedLink(ctx, well, state.map, this.palette)
         drawTreasure(ctx, well, this.palette, kitFrames)
         drawWellGate(ctx, well, this.palette, kitFrames)
       }
@@ -2560,6 +2583,8 @@ export class WorldPainter {
     }
     if (picture === 'throws') {
       this.drawThrowPicture(ctx, x, y)
+    } else if (picture === 'lures') {
+      this.drawLurePicture(ctx, x, y)
     } else if (picture === 'stands') {
       this.drawMiniPlatform(ctx, x + 6, y + 7)
       this.drawMiniPip(ctx, x + 9, y + 1)
@@ -2598,24 +2623,74 @@ export class WorldPainter {
    *            arrow to a solid ledge with a bright lip.
    */
   private drawThrowPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
-      ctx.fillStyle = this.palette[ink]
-      ctx.fillRect(x + px, y + py, w, h)
-    }
-    const arrow = (ink: InkName, fromX: number, fromY: number, toX: number, toY: number): void => {
-      const steps = Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY))
-      for (let i = 0; i <= steps; i++) {
-        const px = Math.round(fromX + ((toX - fromX) * i) / steps)
-        const py = Math.round(fromY + ((toY - fromY) * i) / steps)
-        rect(ink, px, py, 2, 2)
-      }
-      // An up-right head at the end: its top edge and its right edge.
-      for (let k = 0; k <= 2; k++) {
-        rect(ink, toX - k + 1, toY, k + 2, 2)
-        rect(ink, toX + 1, toY + k, 2, k + 2)
-      }
-    }
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
     // Top panel: the ball throws the fox up.
+    this.drawBobThrowPanel(ctx, x, y)
+    // Bottom panel: Pip stands on the Echo beside the ledge.
+    const by = 12
+    this.drawMiniPlatform(ctx, x + 1, y + by + 8, 12)
+    this.drawMiniPip(ctx, x + 4, y + by + 1)
+    this.pictureArrow(ctx, x, y, 'echoRim', 12, by + 6, 17, by + 3)
+    rect('outline', 19, by + 2, 5, 9)
+    rect('earthLight', 20, by + 4, 3, 6)
+    rect('brassLight', 19, by + 2, 5, 2)
+    rect('white', 19, by + 2, 2, 2)
+  }
+
+  /**
+   * 4b's sign picture: the second half only — the pendulum's ball (pivot, rod, iron ball) swinging
+   * right, one full right arrow in the swing direction, and the Royal Chaser at the right. The first
+   * half (the Echo's spot above the deck and the Chaser looking up at it) is shown in the room by
+   * `drawLureCue`.
+   */
+  private drawLurePicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    const by = 0
+    rect('outline', 0, by + 26, 52, 1)
+    rect('earthLight', 0, by + 27, 52, 3)
+    rect('outline', 0, by, 11, 3)
+    rect('brass', 1, by + 1, 9, 1)
+    rect('steelLight', 4, by + 3, 2, 2)
+    rect('steel', 4, by + 5, 2, 2)
+    rect('steelLight', 4, by + 7, 2, 2)
+    rect('steel', 4, by + 9, 2, 2)
+    ctx.fillStyle = this.palette.outline
+    ctx.beginPath()
+    ctx.arc(x + 8, y + by + 15, 6.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = this.palette.steelLight
+    ctx.beginPath()
+    ctx.arc(x + 8, y + by + 15, 5.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = this.palette.steel
+    ctx.beginPath()
+    ctx.arc(x + 9, y + by + 16, 4, 0, Math.PI * 2)
+    ctx.fill()
+    rect('white', 4, by + 12, 2, 2)
+    // One full right arrow in the swing direction, free of ball and Chaser.
+    rect('echoRim', 15, by + 14, 8, 2)
+    rect('echoRim', 23, by + 12, 2, 6)
+    rect('echoRim', 25, by + 13, 2, 4)
+    rect('echoRim', 27, by + 14, 2, 2)
+    rect('echoRim', 29, by + 14, 1, 2)
+    // The Royal Chaser at the right: a dark horned creature with white eyes and red pupils.
+    rect('outline', 33, by + 16, 4, 3)
+    rect('outline', 45, by + 16, 4, 3)
+    rect('outline', 31, by + 18, 20, 10)
+    rect('steel', 32, by + 19, 18, 8)
+    rect('white', 34, by + 20, 5, 4)
+    rect('white', 43, by + 20, 5, 4)
+    rect('capRed', 36, by + 21, 2, 2)
+    rect('capRed', 45, by + 21, 2, 2)
+    rect('outline', 35, by + 25, 2, 2)
+    rect('outline', 38, by + 25, 2, 2)
+    rect('outline', 41, by + 25, 2, 2)
+    rect('outline', 44, by + 25, 2, 2)
+  }
+
+  /** The ball throws the fox up: the throw picture's top panel, and the lure picture's bottom panel. */
+  private drawBobThrowPanel(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
     rect('steelLight', 1, 3, 2, 2)
     rect('steelLight', 3, 5, 2, 2)
     ctx.fillStyle = this.palette.outline
@@ -2632,17 +2707,29 @@ export class WorldPainter {
     ctx.fill()
     rect('white', 4, 6, 2, 2)
     rect('steelPale', 0, 10, 3, 1)
-    arrow('echoRim', 11, 8, 16, 3)
+    this.pictureArrow(ctx, x, y, 'echoRim', 11, 8, 16, 3)
     this.drawMiniPip(ctx, x + 18, y)
-    // Bottom panel: Pip stands on the Echo beside the ledge.
-    const by = 12
-    this.drawMiniPlatform(ctx, x + 1, y + by + 8, 12)
-    this.drawMiniPip(ctx, x + 4, y + by + 1)
-    arrow('echoRim', 12, by + 6, 17, by + 3)
-    rect('outline', 19, by + 2, 5, 9)
-    rect('earthLight', 20, by + 4, 3, 6)
-    rect('brassLight', 19, by + 2, 5, 2)
-    rect('white', 19, by + 2, 2, 2)
+  }
+
+  /** One ink rectangle of a sign picture, at the picture's origin (x, y). */
+  private pictureRect(ctx: CanvasRenderingContext2D, x: number, y: number, ink: InkName, px: number, py: number, w: number, h: number): void {
+    ctx.fillStyle = this.palette[ink]
+    ctx.fillRect(x + px, y + py, w, h)
+  }
+
+  /** The up-right arrow of the pendulum sign pictures, from (fromX, fromY) to (toX, toY). */
+  private pictureArrow(ctx: CanvasRenderingContext2D, x: number, y: number, ink: InkName, fromX: number, fromY: number, toX: number, toY: number): void {
+    const steps = Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY))
+    for (let i = 0; i <= steps; i++) {
+      const px = Math.round(fromX + ((toX - fromX) * i) / steps)
+      const py = Math.round(fromY + ((toY - fromY) * i) / steps)
+      this.pictureRect(ctx, x, y, ink, px, py, 2, 2)
+    }
+    // An up-right head at the end: its top edge and its right edge.
+    for (let k = 0; k <= 2; k++) {
+      this.pictureRect(ctx, x, y, ink, toX - k + 1, toY, k + 2, 2)
+      this.pictureRect(ctx, x, y, ink, toX + 1, toY + k, 2, k + 2)
+    }
   }
 
   /**
@@ -2656,9 +2743,9 @@ export class WorldPainter {
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
-    const picW = 24
+    const picW = room.picture === 'lures' ? 52 : 24
     const boardW = Math.max(44, rowW + 8, picW + 4)
-    const boardH = room.picture === 'throws' ? 42 : 28
+    const boardH = room.picture === 'throws' ? 42 : room.picture === 'lures' ? 51 : 28
     const postH = 6
     const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
     const ground = (room.sign.row + 1) * TILE
@@ -2701,6 +2788,53 @@ export class WorldPainter {
 
   /** The release frame of a ghost carried by a bob, as a WeakMap: the first frame the painter saw it hung. */
   private readonly hungAt = new WeakMap<Echo, number>()
+
+  /**
+   * An in-room lure cue: a faint ghost outline on the exact spot where the Echo should stand (drawn
+   * like the faint warp ring at a drop point), and a small "!" over the room's Royal Chaser, so the
+   * player sees that he looks up at the ghost above him.
+   */
+  /** The room's Royal Chaser for the lure cue, found once per enemies list and room (the list is the live array). */
+  private lureChaser: { readonly enemies: unknown; readonly room: number; readonly enemy: Enemy | null } | null = null
+
+  private drawLureCue(ctx: CanvasRenderingContext2D, state: WorldState, camX: number, camY: number, viewW: number): void {
+    const cue = state.lureCue
+    if (cue === undefined) return
+    const inView = (x: number, y: number, w: number, h: number): boolean => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H
+    const cx = cue.echo.x + 16
+    const cy = cue.echo.y - 8
+    if (inView(cue.echo.x - 20, cy - 20, 72, 36)) {
+      ctx.globalAlpha = 0.35
+      ctx.strokeStyle = this.palette.echoRim
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = 0.55
+      this.drawEchoGhost(ctx, Math.round(cx - 5.5), Math.round(cy - 5), 'spent')
+      ctx.fillStyle = this.palette.echo
+      ctx.fillRect(cue.echo.x, cue.echo.y, 32, 4)
+      ctx.globalAlpha = 1
+    }
+    let hit = this.lureChaser
+    if (hit === null || hit.enemies !== state.enemies || hit.room !== cue.chaserRoom) {
+      const enemy = state.enemies.find((e) => e.kind === 'royal-chaser' && (e.chaserRoom ?? 0) === cue.chaserRoom) ?? null
+      hit = { enemies: state.enemies, room: cue.chaserRoom, enemy }
+      this.lureChaser = hit
+    }
+    const enemy = hit.enemy
+    if (enemy === null || enemy.dead || !inView(enemy.x, enemy.y - 16, enemy.w, enemy.h + 16)) return
+    const ex = Math.round(enemy.x + enemy.w / 2)
+    // The "!" stands right above the Chaser's crown, below the hall's ceiling (the deck's underside), so the
+    // player sees it over him, not on the deck above.
+    const markY = enemy.y - 13
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(ex - 2, markY - 1, 4, 12)
+    ctx.fillStyle = this.palette.echoRim
+    ctx.fillRect(ex - 1, markY, 2, 7)
+    ctx.fillRect(ex - 1, markY + 8, 2, 2)
+  }
+
 
   /**
    * A faint warp ring at the far-side drop point while a bob carries a ghost: it fills as the swing
@@ -2792,7 +2926,7 @@ export class WorldPainter {
    * a dark outline, and the pivot as a brass disc. Drawn over the tiles and behind Pip and the Echoes, so
    * a carried ghost hangs visibly in front of the bob.
    */
-  private drawPendulums(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawPendulums(ctx: CanvasRenderingContext2D, state: WorldState, camX: number, camY: number, viewW: number): void {
     const list = state.pendulums
     if (list === undefined || list.length === 0) return
     for (let i = 0; i < list.length; i++) {
@@ -2813,7 +2947,7 @@ export class WorldPainter {
       // The declared throw picture beside this pivot: the permanent worn strip, the launch chevron on
       // it, the ledge's lip and the guide lights up its wall.
       const strip = state.throwStrips?.find((s) => s.pivot.col === p.col && s.pivot.row === p.row)
-      if (strip !== undefined) this.drawThrowMarks(ctx, state, p, strip)
+      if (strip !== undefined) this.drawThrowMarks(ctx, state, p, strip, camX, camY, viewW)
       // A carrier bob shows both its drop points; the one a carried ghost is headed for lights on pickup.
       if (p.carries) {
         let selected: 1 | -1 | 0 = 0
@@ -2930,11 +3064,16 @@ export class WorldPainter {
    * in the middle of the strip (bright while the rightward pass can still strike a standing Pip on the
    * strip, dim on the return pass), the ledge's lip and the three guide lights up its wall.
    */
-  private drawThrowMarks(ctx: CanvasRenderingContext2D, state: WorldState, p: Pendulum, strip: ThrowStrip): void {
+  private drawThrowMarks(ctx: CanvasRenderingContext2D, state: WorldState, p: Pendulum, strip: ThrowStrip, camX: number, camY: number, viewW: number): void {
     const pal = this.palette
     const x0 = strip.firstCol * TILE
     const w = (strip.lastCol - strip.firstCol + 1) * TILE
     const floorY = strip.floorRow * TILE
+    // Cull the whole picture (strip, arrow, lip and guide lights) when it lies outside the view.
+    const bx0 = Math.min(x0, strip.lip.col * TILE, strip.lights.col * TILE) - 8
+    const bx1 = Math.max(x0 + w, strip.lip.col * TILE + 3 * TILE, strip.lights.col * TILE + 16) + 8
+    const by0 = Math.min(floorY, strip.lip.row * TILE, ...strip.lights.rows.map((r) => r * TILE)) - 32
+    if (bx1 <= camX || bx0 >= camX + viewW || floorY + 8 <= camY || by0 >= camY + VIEW_H) return
     // The permanent strip: a bright gold band with a dark edge, a shine and scuffs, never hidden by the swing.
     ctx.fillStyle = pal.outline
     ctx.fillRect(x0 - 2, floorY - 4, w + 4, 5)
@@ -2944,29 +3083,17 @@ export class WorldPainter {
     ctx.fillRect(x0 + Math.round(w * 0.3), floorY - 3, Math.round(w * 0.4), 1)
     ctx.fillStyle = pal.brass
     for (let u = 4; u < w - 4; u += 8) ctx.fillRect(x0 + u, floorY - 1, 4, 1)
-    // One clear up-right arrow in the middle of the strip, about as big as the fox (10 x 10 px): a solid
-    // arrowhead at the top-right corner with a thick shaft from the bottom-left. Bright while launchable,
-    // dim otherwise, with a dark shadow so it reads on the pale sky.
+    // One clear up-right arrow in the middle of the strip (13 x 13 px, about the fox's size): a wide
+    // solid arrowhead (9 px at its base) at the top-right corner with a thick 3-px shaft from the
+    // bottom-left. Bright while launchable, dim otherwise, with a dark shadow so it reads on the pale sky.
     const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
-    const ax = Math.round(x0 + w / 2) - 5
-    const ay = floorY - 18
-    const head = new Set<string>()
-    for (let y = 0; y <= 6; y++) for (let x = 3; x <= 9; x++) if (x + y <= 9) head.add(`${x},${y}`)
-    const shaft = new Set<string>()
-    for (let k = 0; k <= 5; k++) {
-      shaft.add(`${k},${9 - k}`)
-      shaft.add(`${k + 1},${9 - k}`)
-    }
-    const arrow: string[] = [...new Set([...head, ...shaft])]
+    const ax = Math.round(x0 + w / 2) - 6
+    const ay = floorY - 21
     // All shadows first, then all bright pixels, so no later shadow darkens an earlier pixel.
     ctx.fillStyle = pal.outline
-    for (const key of arrow) {
-      const [x, y] = key.split(',').map(Number) as [number, number]
-      ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
-    }
-    for (const key of arrow) {
-      const [x, y] = key.split(',').map(Number) as [number, number]
-      ctx.fillStyle = lit ? (head.has(key) ? pal.white : pal.echoRim) : pal.steelLight
+    for (const [x, y] of THROW_ARROW) ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
+    for (const [x, y, head] of THROW_ARROW) {
+      ctx.fillStyle = lit ? (head ? pal.white : pal.echoRim) : pal.steelLight
       ctx.fillRect(ax + x, ay + y, 1, 1)
     }
     // The lip: a bright top edge on the ledge's first tiles and a bright line down its left face.
@@ -4541,7 +4668,10 @@ export class WorldPainter {
       const sw = switchAt(state, x, floor - TILE)
       const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
       crown.machines.drawSwitch(ctx, x, floor - TILE, pressed, sw !== undefined && switchNudged(sw, state.enemies))
-    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
+    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
+      const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
+      crown.machines.drawFlag(ctx, x + dx, floor, flagClaimed(state, x), clock)
+    }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false
     return true
