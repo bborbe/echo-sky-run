@@ -756,8 +756,15 @@ export function clockmakerHit(
     // The hammer wave: a grounded Pip is hit when a front crosses him; a jump clears it.
     if (!grounded) return null
     if (feet <= CM_FLOOR_Y - CM1_WAVE_H) return null
-    for (const wave of cm1Waves(s.cycleF)) {
-      if (px + pw > wave.x - 8 && px < wave.x + 8) return 'wave'
+    // The same fronts as `cm1Waves`, as plain numbers: this runs on every step and makes no objects.
+    const cycle = clockmakerCycleF(s.cycleF)
+    for (const blow of CM1_BLOW_BEATS) {
+      const reach = (cycle - ((blow - 1) * CM_BEAT_F + CM_BLOW_AT)) * CM1_WAVE_SPEED
+      if (reach < 0) continue
+      const left = CM_ROOM1.bossX - reach
+      const right = CM_ROOM1.bossX + reach
+      if (left > 0 && px + pw > left - 8 && px < left + 8) return 'wave'
+      if (right < CM_ROOM1.cols * TILE && px + pw > right - 8 && px < right + 8) return 'wave'
     }
     return null
   }
@@ -783,8 +790,9 @@ export function clockmakerHit(
   }
   if (s.room === 4) {
     // The floor blow sweeps every walkable surface: the floor (top 192) and the ledge (top 64), each
-    // with the beat's own reach (8, 10, 14 px). A jump clears it.
-    if (beat >= 1 && beat <= 3) {
+    // with the beat's own reach (8, 10, 14 px). A jump clears it. Left of the room (the stair back to
+    // room 3 in the joined map) nothing reaches him.
+    if (beat >= 1 && beat <= 3 && px + pw > 0) {
       const inBeat = s.cycleF % CM_BEAT_F
       if (inBeat >= CM_BLOW_AT) {
         const surface = cm4SurfaceY(px, pw, feet)
@@ -819,8 +827,8 @@ export function clockmakerKeyStrike(
   void falling
   const key = keyOverride ?? clockmakerRoomSpec(s.room).key
   const feet = py + ph
-  // A landing counts when the feet came down across the key's top this step: above it before, at or
-  // below it now, and lower than before. A ride along at a constant height never counts (the feet
+  // A landing counts when the feet came down onto the key's top this step: above it before, or at most
+  // 4 px under it (a small kindness at the top of a jump), at or below it now, and lower than before. A ride along at a constant height never counts (the feet
   // equal), and a ghost or the floor that stopped the fall in the same step (the falling flag is
   // false then) does not stop the landing counting.
   if (!(prevFeet <= key.y + 4 && feet >= key.y && feet > prevFeet)) return false

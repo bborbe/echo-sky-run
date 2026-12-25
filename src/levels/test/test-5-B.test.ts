@@ -14,6 +14,7 @@ import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, sta
 import { CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerBodyBox,
+  clockmakerHit,
   clockmakerRoomSpec,
   clockmakerTells,
   clockmakerView,
@@ -169,7 +170,8 @@ function compareRoom(room: 1 | 2 | 3 | 4, grown: boolean, watch: boolean): numbe
     const stateA = clockmakerField(single).state
     const stateB = joinedField(joined).stateOf(room)!
     const viewA = clockmakerView(stateA)
-    const viewB = shiftClockmakerView(clockmakerView(stateB), origin)
+    // The joined field's own view while the room is fought; on the winning step it already shows the next room.
+    const viewB = stateB.roomWon ? shiftClockmakerView(clockmakerView(stateB), origin) : joinedField(joined).view
     const withPendulum = room === 3
     const sa = snapshot(single, 0, stateA, viewA, withPendulum)
     const sb = snapshot(joined, origin, stateB, viewB, withPendulum)
@@ -393,6 +395,30 @@ describe('the joined map test-5-B', () => {
     expect(joinedField(win).draw!.barriers.some((b) => b.x === barrierX)).toBe(false)
   })
 
+  it('with the invincible assist nobody is stuck on room 4’s floor: he comes back to the flag on the ledge without losing a life; without the assist the blow does it', () => {
+    for (const grown of [false, true]) for (const invincible of [true, false]) {
+      const who = `${grown ? 'big' : 'small'}, invincible ${invincible}`
+      const sim = startJoinedCorridor(grown)
+      sim.assists = { ...sim.assists, invincible }
+      const flag = joinedField(sim).originOf(4) + clockmakerRoomSpec(4).spawn.col * TILE
+      for (let f = 0; f < 240 && joinedField(sim).active !== 4; f++) stepSim(sim, key(1))
+      expect([joinedField(sim).active, sim.player.y > CM4_LEDGE.y + 40], `${who}: on the floor, the room runs`).toEqual([4, true])
+      for (let f = 0; f < 480 && sim.player.y > CM4_LEDGE.y; f++) stepSim(sim, key(0))
+      expect([sim.player.x, sim.player.y + sim.player.h <= CM4_LEDGE.y, sim.deaths, sim.roomRestarts], who).toEqual([flag, true, invincible ? 0 : 1, invincible ? 1 : 0])
+    }
+  })
+
+  it('room 4’s floor blow reaches nobody on the stair back to room 3', () => {
+    const state = joinedField(startJoinedRoom(4)).stateOf(4)!
+    let inside = 0
+    for (let c = 0; c < 480; c++) {
+      state.cycleF = c
+      expect(clockmakerHit(state, -40, CM_FLOOR_Y - 14, 12, 14, true), `cycle ${c}: left of the room`).toBeNull()
+      if (clockmakerHit(state, 200, CM_FLOOR_Y - 14, 12, 14, true) !== null) inside += 1
+    }
+    expect(inside, 'inside the room the blow hits').toBeGreaterThan(20)
+  })
+
   it('whoever falls into the pit after winning room 2 comes back at its flag, gets the ghost again and crosses (small and big)', () => {
     const O = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
     for (const grown of [false, true]) {
@@ -582,7 +608,6 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
       expect(landed, `${grown ? 'big' : 'small'} lands on the floor in the gap`).toBe(true)
       expect(sim.player.x, 'the landing is left of the ledge').toBeGreaterThanOrEqual(wallFace)
       expect(sim.player.x).toBeLessThan(origin + CM4_LEDGE.x)
-      const deaths = sim.deaths
       // The landing at the ledge's left edge (local ~223) is at the flag's column: the checkpoint is
       // claimed on the landing and the room starts as he slides past the start line (223.5).
       for (let f = 0; f < 120 && field.active !== 4; f++) stepSim(sim, key(0))
@@ -604,24 +629,24 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
       let cpAt = -1
       let startAt = -1
       for (let f = 0; f < 200 && startAt < 0; f++) {
-        stepSim(sim, key(1))
-        if (cpAt < 0 && sim.respawn.x === flag) cpAt = f
-        if (field.active === 4) startAt = f
+        stepSim(left, key(1))
+        if (cpAt < 0 && left.respawn.x === flag) cpAt = f
+        if (leftField.active === 4) startAt = f
       }
       expect(cpAt, 'the room 4 checkpoint is claimed under the flag’s column').toBeGreaterThanOrEqual(0)
       expect(startAt, 'the room starts at its flag’s column (under the ledge)').toBeGreaterThanOrEqual(0)
-      expect(sim.player.x).toBeGreaterThanOrEqual(flag - 0.5)
+      expect(left.player.x).toBeGreaterThanOrEqual(flag - 0.5)
       // Stand still: the floor blows reach him; within a cycle he dies and is back at room 4's flag on the ledge.
       let deathAt = -1
       for (let f = 0; f < 480 && deathAt < 0; f++) {
-        stepSim(sim, key(0))
-        if (sim.deaths > deaths) deathAt = f
+        stepSim(left, key(0))
+        if (left.deaths > 0) deathAt = f
       }
       expect(deathAt, `${grown ? 'big' : 'small'}: the blows reach him on the floor within a cycle`).toBeGreaterThanOrEqual(0)
-      expect(sim.deaths).toBe(deaths + 1)
-      expect(sim.player.x, 'back at room 4’s flag').toBe(flag)
-      expect(sim.player.y + sim.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
-      expect(field.stateOf(4)!.cycleF, 'the room restarts at its entry frame').toBe(CM4_ENTRY_CYCLE_F)
+      expect(left.deaths).toBe(1)
+      expect(left.player.x, 'back at room 4’s flag').toBe(flag)
+      expect(left.player.y + left.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
+      expect(leftField.stateOf(4)!.cycleF, 'the room restarts at its entry frame').toBe(CM4_ENTRY_CYCLE_F)
     }
   })
 
@@ -825,7 +850,8 @@ describe('the scripted full runs: entrance, rooms 1 to 4, the ways and the goal'
         expect(r.goalReached, 'the goal is reached').toBe(true)
         expect(r.deaths, 'no death').toBe(0)
         expect(r.won, 'all four rooms won').toEqual([true, true, true, true])
-        expect(joinedField(sim).draw, 'the last room won: the fight is over').toBeUndefined()
+        const after = joinedField(sim).draw!
+        expect([after.room, after.roomsWon, after.keyOpen, after.tells.length, after.barriers.length], 'the last room stays drawn: his face is dark, the way is open, no key, no warning').toEqual([4, 4, false, 0, 0])
         expect(r.total).toBeGreaterThan(60)
         expect(r.total).toBeLessThan(7000)
         for (const f of r.perRoom) expect(f).toBeGreaterThan(60)

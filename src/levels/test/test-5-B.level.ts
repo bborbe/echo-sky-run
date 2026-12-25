@@ -1,6 +1,6 @@
 // Test room "THE CLOCKMAKER" (the plain boss room, test-5-B): the short entrance, rooms 1 to 4 (the
 // stool, the tray, the parcel, the bellows duct) and the ways between them in ONE map, with a goal
-// behind room 4. Loaded from `?level=test-5-B`. Plain look, no scenery, no music.
+// behind room 4. Loaded from `?level=test-5-B`. Plain look, no scenery, no music of its own (World 1's plays).
 //
 //   entrance  cols 0..11    spawn, a sign; the Clockmaker winds himself up in room 1, safe, the way past
 //                           him is shut.

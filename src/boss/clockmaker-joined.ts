@@ -33,6 +33,7 @@ import {
   CM3_WELL_FIRST,
   CM4_BOTTOM_FILLER,
   CM4_LEDGE,
+  CM4_SLIT,
   CM4_TOP_FILLER,
   CM4_WIND,
   CM_CYCLE_F,
@@ -479,7 +480,8 @@ export function createClockmakerJoinedField(
   }
 
   function buildDraw(): ClockmakerDraw | undefined {
-    const r = bossRoomOf()
+    // After the last win the last room stays drawn (its open shutter and duct) on the way to the goal.
+    const r = bossRoomOf() ?? (lastWon === null ? undefined : roomOf(lastWon))
     if (r === undefined) return undefined
     const preview = active !== r.room
     const state = r.state
@@ -656,6 +658,13 @@ export function createClockmakerJoinedField(
             },
           } satisfies ForceControl),
     pendulumClock,
+    // Room 4's lamp and lever are out of reach from its floor. The floor blow sends him back up; with the
+    // invincible assist nothing would, so the sim asks here and brings him back to the flag.
+    stranded(player): boolean {
+      const r4 = roomOf(4)
+      if (active !== 4 || r4 === undefined) return false
+      return player.grounded && player.x + PLAYER_W > r4.originX + CM4_SLIT.x + CM4_SLIT.w && Math.abs(player.y + player.h - CM_FLOOR_Y) < 0.01
+    },
     pendulumBlow(): boolean {
       const r3 = roomOf(3)
       if (r3 === undefined) return true

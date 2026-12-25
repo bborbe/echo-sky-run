@@ -378,6 +378,8 @@ export interface BossHook {
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
   /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
   solidsFor?(player: PlayerState, out: Box[]): void
+  /** True where Pip can never win from and only a blow would send him back: with the invincible assist the room restarts instead. */
+  stranded?(player: PlayerState): boolean
   /**
    * Put the fight where a debug spawn starts it before any step runs, so a `&freeze=1` still shows the
    * round's berth and evening instead of the first one. Optional, so no other boss changes.
@@ -3372,16 +3374,22 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.player.grounded ||
       zoneOfKind(water, sim.forceZones, 'water') !== null ||
       zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
-    if (
+    const spent =
       limited &&
       room !== undefined &&
       currentRoomLamps(sim).length === 0 &&
-      !sim.goalReached &&
       sim.echoesLeft <= 0 &&
       sim.field.echoes.length === 0 &&
       standing &&
       !inWonPlace(room, sim.player.x, sim.player.y, sim.player.h)
-    ) {
+    // A boss may name a place nobody can win from (the Clockmaker's last floor): with the invincible assist
+    // no blow sends Pip back from there, so the room does, unless he still has a ghost to use.
+    const stranded =
+      sim.assists.invincible &&
+      sim.echoesLeft <= 0 &&
+      sim.field.echoes.length === 0 &&
+      sim.boss?.stranded?.(sim.player) === true
+    if (!sim.goalReached && (spent || stranded)) {
       sim.restartHold += 1
       if (sim.restartHold >= RESTART_GRACE_F) {
         sim.restartHold = 0
