@@ -21,6 +21,7 @@ import {
   CM_FLOOR_Y,
   type CmMark,
 } from '../boss/clockmaker.ts'
+import { TILE } from '../physics/constants.ts'
 import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -37,7 +38,6 @@ const TIMBER_DARK = '#96603A'
 const DARK = '#3A3A36'
 const DARKER = '#262622'
 const RED = '#E03A2A'
-const WARN = '#FFD27A'
 const WARN_LIGHT = '#FFF3B8'
 /** The blows' orange; every room's warnings wear it too, so the warning and the blow read as one. */
 const BLOW = '#FF8A3D'
@@ -130,7 +130,7 @@ function drawTell(ctx: Ctx, m: CmMark, frames: number): void {
     const cy = b.y + b.h - 6
     circle(ctx, INK, cx, cy, 6.5, 0.9)
     for (const [dx, dy] of [[0, -6.5], [6.5, 0], [0, 6.5], [-6.5, 0]] as const) rect(ctx, INK, cx + dx - 2, cy + dy - 2, 4, 4, 0.9)
-    circle(ctx, WARN, cx, cy, 5, 0.55 + 0.4 * pulse)
+    circle(ctx, BLOW, cx, cy, 5, 0.55 + 0.4 * pulse)
     circle(ctx, WARN_LIGHT, cx, cy, 2.5, 0.65 + 0.3 * pulse)
     circle(ctx, INK, cx, cy, 1.2, 0.9)
     return
@@ -179,7 +179,9 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw): void {
 }
 
 /** One room's winding key: dark and flat when shut, the open target look (bright, ring, red arrow) when out. */
-function drawKeyAt(ctx: Ctx, k: Box, open: boolean, frames: number): void {
+function drawKeyAt(ctx: Ctx, box: Box, open: boolean, frames: number, touched = false): void {
+  // Pip rides through it: it rattles, and its arrow hammers down over his head ("from above").
+  const k = touched ? { ...box, x: box.x + (frames % 6 < 3 ? -2 : 2) } : box
   if (!open) {
     // Shut: it lies flat and dark.
     rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
@@ -207,13 +209,13 @@ function drawKeyAt(ctx: Ctx, k: Box, open: boolean, frames: number): void {
   ctx.strokeStyle = INK
   ctx.strokeRect(k.x - g - 1, k.y - g - 1, k.w + 2 * g + 2, k.h + 2 * g + 2)
   ctx.lineWidth = 2
-  ctx.strokeStyle = WHITE
+  ctx.strokeStyle = touched ? BLOW : WHITE
   ctx.strokeRect(k.x - g, k.y - g, k.w + 2 * g, k.h + 2 * g)
   ctx.globalAlpha = 1
   // The red arrow above it, pointing down and bobbing.
-  const cx = k.x + k.w / 2
-  const bob = Math.round(2 * Math.sin((frames % 40) / 40 * Math.PI * 2))
-  const top = k.y - 20 - bob
+  const cx = box.x + k.w / 2
+  const bob = touched ? Math.round(16 - 14 * ((frames % 20) / 20)) : Math.round(2 * Math.sin((frames % 40) / 40 * Math.PI * 2))
+  const top = k.y - (touched ? 36 : 20) - bob
   rect(ctx, INK, cx - 3, top, 6, 7)
   rect(ctx, RED, cx - 2, top + 1, 4, 5)
   for (let r = 0; r < 8; r++) {
@@ -574,7 +576,7 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
   if (v.ductOriginX !== null) drawRoom4(ctx, v)
   if (v.passage !== null) drawRoom2Passage(ctx, v.passage)
   if (v.railOriginX !== null) drawCartAndTray(ctx, v)
-  for (const m of v.tells) if (!onFloor(m)) drawTell(ctx, m, v.frames)
+  if (v.room !== 2) for (const m of v.tells) if (!onFloor(m)) drawTell(ctx, m, v.frames)
   drawOutline(ctx, v)
   if (v.room === 1) drawStool(ctx, v)
   else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
@@ -582,7 +584,7 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
   const drawKeys = (): void => {
     for (const k of v.keys) {
       if (v.keyStep !== null && k.x === v.keyStep.x && k.y === v.keyStep.y) drawKeyStep(ctx, k)
-      else drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
+      else drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames, keyOf(k) && v.keyTouched)
     }
   }
   if (v.room === 4) {
@@ -601,7 +603,16 @@ const onFloor = (m: CmMark): boolean => m.box.h <= 8
 
 /** What runs along the floor and its warnings, painted after the boards and lamps: neither may hide them. */
 export function drawClockmakerFloor(ctx: Ctx, v: ClockmakerDraw): void {
-  for (const m of v.tells) if (onFloor(m)) drawTell(ctx, m, v.frames)
+  // Room 2: the floor the gear will roll along, from where it lands to that bank's wall.
+  if (v.room === 2) {
+    for (const m of v.tells) {
+      const near = m.box.x + m.box.w <= v.originX + CM2_MARK_X
+      const from = near ? v.originX + TILE : m.box.x
+      const to = near ? m.box.x + m.box.w : v.originX + 33 * TILE
+      drawTell(ctx, { ...m, box: { x: from, y: CM_FLOOR_Y - 8, w: to - from, h: 8 } }, v.frames)
+      drawTell(ctx, m, v.frames)
+    }
+  } else for (const m of v.tells) if (onFloor(m)) drawTell(ctx, m, v.frames)
   for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
   drawGears(ctx, v)
   if (v.room === 1) drawWaves(ctx, v)

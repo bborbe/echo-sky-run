@@ -211,6 +211,8 @@ export interface ClockmakerDraw {
   readonly cycleF: number
   readonly beat: number
   readonly keyOpen: boolean
+  /** Pip is in the open key without having come down on it (a ride through it): it rattles. Drawing only. */
+  readonly keyTouched: boolean
   readonly showing: boolean
   readonly roomWon: boolean
   /** Rooms won so far (a quarter of the big clock face goes out for each). */
@@ -409,6 +411,7 @@ export function createClockmakerJoinedField(
   const lastGate = joinedLastGate(layout)
   // Room 3: a ghost lies where the bob sets it down behind the wall. Read by the HOLD C label only.
   let ghostDelivered = false
+  let keyTouched = false
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
   const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
@@ -528,6 +531,7 @@ export function createClockmakerJoinedField(
       cycleF,
       beat,
       keyOpen: v !== null && !won && v.keyOpen,
+      keyTouched: v !== null && !won && v.keyOpen && keyTouched,
       showing,
       roomWon: won,
       roomsWon: rooms.filter((q) => q.state.roomWon).length,
@@ -682,6 +686,8 @@ export function createClockmakerJoinedField(
       feetBefore = feetNow
       feetNow = py + ph
       lastPipX = px
+      const k = active === null ? undefined : roomOf(active)?.key
+      keyTouched = k !== undefined && px + pw > k.x && px < k.x + k.w && py + ph > k.y && py < k.y + k.h
       if (active === null) {
         // The room starts at its flag: once Pip's left edge is at the flag cell's own x (the room's
         // spawn x), inside the room's span — the same place a death puts him back. The checkpoint

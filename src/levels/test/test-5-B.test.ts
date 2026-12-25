@@ -1493,3 +1493,24 @@ describe('room 3: the HOLD C label comes up when the ghost lies behind the wall'
     for (const room of [1, 2, 4] as const) expect(joinedField(startJoinedRoom(room, false, 1)).cageHint!()).toBeNull()
   })
 })
+
+describe('the open key rattles while Pip is in it without having come down on it', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: only the open key, only while he is in it, and it does not win the room`, () => {
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 2)
+      const key2 = clockmakerRoomSpec(2).key
+      const touched = (phase: number, x: number, feet: number): boolean => {
+        const field = joinedField(startJoinedRoom(2, grown, phase))
+        const h = grown ? 26 : 14
+        field.hits(origin + x, feet - h, 12, h)
+        expect(field.roomWon(2)).toBe(false)
+        return field.draw!.keyTouched
+      }
+      // Riding a ghost left a little low: his feet 6 px under the key's top.
+      expect(touched(300, key2.x + 10, key2.y + 6)).toBe(true)
+      expect(touched(300, key2.x - 13, key2.y + 6), 'before it').toBe(false)
+      expect(touched(300, key2.x + 10, key2.y - 1), 'above it').toBe(false)
+      expect(touched(200, key2.x + 10, key2.y + 6), 'the shut key').toBe(false)
+    })
+  }
+})
