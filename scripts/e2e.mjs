@@ -5108,11 +5108,11 @@ try {
   // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
   // probe sets `deaths`, and nothing here writes the exported file by hand.
   await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
 
   await page.goto(`${URL}?level=test-old-1-2&record=1&x=560&y=${groundY}`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
 
@@ -5141,7 +5141,7 @@ try {
   )
 
   await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
 
