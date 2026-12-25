@@ -8,6 +8,11 @@
 // The search (`src/toolkit/clockmaker-search.ts`) is the seeded random-key search with the Echo key
 // enabled; its random jumps include coyote-time jumps, and the physics includes walls, the
 // full-height barriers and the pit edges (where Codex found the ways the first checks missed).
+//
+// Named gaps. "Nothing beside the planned way" for a fox who may leave a ghost does not cover:
+//   room 2, small fox, a win before cycle 295 (big is covered)
+//   room 3, small fox, a win before cycle 150 (big is covered)
+// The searches without a ghost cover both sizes from the start.
 
 import { describe, expect, it } from 'vitest'
 import { stepSim, type SimInput, type SimState } from '../../game/sim.ts'
