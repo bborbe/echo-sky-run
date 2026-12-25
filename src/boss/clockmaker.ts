@@ -327,13 +327,26 @@ export const CM4_BIRD_SPEED = 4
 /** The birds' box: 16 x 12 px, at body height so a standing Pip is hit and a jump clears it. */
 export const CM4_BIRD_W = 16
 export const CM4_BIRD_H = 12
-export const CM4_BIRD_Y = CM_FLOOR_Y - 22
+export const CM4_BIRD_Y = CM_FLOOR_Y - 14
 /** Where the birds start: the mark near the standing line (the place the boss shows). */
 export const CM4_BIRD_START_X = 196
 /** The blow beats: 1, 2 and 3. */
 export const CM4_BLOW_BEATS = [1, 2, 3] as const
 /** The lever's box at the near side, over the drop: a ghost blown left into it holds it down. */
 export const CM4_LEVER: Box = { x: 64, y: 96, w: 24, h: 96 }
+/**
+ * The windbreak roof over the entrance: a thin solid over the lamp and the flag (x 160..224), its
+ * underside at y 144 (9 tiles up) and its top at 136. The weak wind blows left of the platform and
+ * right of the roof at full height and only ABOVE the roof over it, so a ghost left under the roof
+ * stays where it is and a ghost left above the roof in a jump beyond its open right edge rides over
+ * it to the lever.
+ */
+export const CM4_ROOF: Box = { x: 160, y: 136, w: 64, h: 8 }
+/** The roof's first and last columns (10..13), the wind zone's split. */
+export const CM4_ROOF_COL0 = 10
+export const CM4_ROOF_COL1 = 14
+/** The rows the wind blows above the roof: rows 0..8, down to the roof's underside at y 144. */
+export const CM4_ABOVE_ROOF_ROWS = 9
 /** The lever's post (solid, over the drop): the ghost stops against it and holds the lever. */
 export const CM4_LEVER_POST: Box = { x: 64, y: 96, w: 16, h: 96 }
 /** The near edge: the floor starts at col 10 (x 160); 48 px behind the standing line at x 208. */
@@ -655,8 +668,10 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
     for (const w of clockmakerBlowWindows(4)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
         // A streak of dust on the floor showing the gust's line: from the near edge to the far side.
-        // The streak starts exactly at the wind zone's edge, so the player sees the border.
-        out.push({ kind: 'tell', box: { x: CM4_WIND_FROM_COL * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_WIND_FROM_COL) * TILE, h: 8 }, beat: w.beat })
+        // The streaks are drawn exactly where the wind zones reach the floor: left of the platform
+        // (cols 1..9) and right of the roof (cols 14..28); under the roof there is no wind, no streak.
+        out.push({ kind: 'tell', box: { x: 1 * TILE, y: CM_FLOOR_Y - 8, w: (CM4_ROOF_COL0 - 1) * TILE, h: 8 }, beat: w.beat })
+        out.push({ kind: 'tell', box: { x: CM4_ROOF_COL1 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_ROOF_COL1) * TILE, h: 8 }, beat: w.beat })
       }
     }
   }

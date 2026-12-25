@@ -8,6 +8,7 @@ import type { Box } from '../physics/collision.ts'
 import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
   CM4_LEVER_POST,
+  CM4_ROOF,
   CM4_STRONG_FROM_X,
   cm3ThrowAt,
   cm4ZoneWindAt,
@@ -117,7 +118,10 @@ export function createClockmakerField(
     },
     solidsFor(_player, out: Box[]): void {
       if (!state.roomWon) out.push(barrierBox)
-      if (state.room === 4) out.push(CM4_LEVER_POST)
+      if (state.room === 4) {
+        out.push(CM4_LEVER_POST)
+        out.push(CM4_ROOF)
+      }
     },
     defeated(): boolean {
       return state.roomWon

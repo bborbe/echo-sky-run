@@ -52,8 +52,11 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
     windZones:
       room === 4
         ? [
-            // The weak wind starts at the standing line (col 13, x 208), for Pip and ghost alike.
-            { col: 13, row: 0, cols: 9, rows: 12, dir: -1 as const },
+            // The windbreak roof splits the weak wind: full height left of the platform (cols 1..9)
+            // and right of the roof (cols 14..21), only ABOVE the roof over it (cols 10..13, rows 0..8).
+            { col: 1, row: 0, cols: 9, rows: 12, dir: -1 as const },
+            { col: 10, row: 0, cols: 4, rows: 9, dir: -1 as const },
+            { col: 14, row: 0, cols: 8, rows: 12, dir: -1 as const },
             { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
           ]
         : undefined,
@@ -230,14 +233,14 @@ export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: nu
  * Pip runs right to under the key, jumps over any tin bird in the way, waits for the key to stand out
  * and jumps straight up onto it.
  */
-export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: number; noJumpAfterPlace?: boolean } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: number; noJumpAfterPlace?: boolean; placeFrame?: number } = {}): (sim: SimState, f: number) => SimInput | null {
   const actAt = o.actAt ?? CM_KEY_FROM
   const actCycle = o.actCycle ?? 0
   const stopAtX = o.stopAtX ?? Infinity
   const noJumpAfterPlace = o.noJumpAfterPlace === true
   const keyX = 428 - 6
   const standX = 13 * TILE // the flag at the standing line (x 208), 48 px from the near edge
-  let mode: 'toLamp' | 'toStand' | 'wait' | 'placing' | 'toKey' | 'atKey' = 'toLamp'
+  let mode: 'toLamp' | 'toStand' | 'wait' | 'toEdge' | 'placing' | 'toKey' | 'atKey' = 'toLamp'
   let jumpF = -1
   let hold = 0
   let cycle = 0
@@ -286,55 +289,56 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
       else return key(p.x < 370 ? 1 : 0, j < hold, j === 0, true)
     }
     if (mode === 'toLamp') {
-      // Fetch the lamp behind the standing line (col 12, x 192..208): let the weak wind drift him
-      // one step left onto it, then sprint right (no leftward run-up to recover from).
+      // Fetch the lamp behind the standing line (col 11, x 176..192): under the roof it is calm, so
+      // he walks left onto it, then walks right to the standing line.
       if (sim.lampGhost === 'carried') {
         mode = 'toStand'
-        return key(1, false, false, true)
+        return key(1)
       }
-      return key(0)
+      return key(-1)
     }
     if (mode === 'toStand' || mode === 'wait') {
-      // Hover at the standing line: walk right holds against the weak wind (1.25); when a gust or the
-      // start carries him left, sprint right to recover. He stays right of the lamp (x >= 200).
+      // The roof is calm: hover at the standing line (x 208) and wait for the placement.
       if (mode === 'toStand') {
         if (Math.abs(p.x - standX) < 3) mode = 'wait'
-        else if (p.x < standX) return key(1, false, false, true)
+        else if (p.x < standX) return key(1)
         else return key(-1)
       }
       const placedNow = placed
-      // The jump waits for the run: the ghost is placed at the low height 5 frames into the jump, and
-      // the wind catches it only from the standing line on, so he jumps with x + 5*vx >= 220 (the
-      // ghost's left edge lands at or past x 208).
-      // The ghost is placed 5 frames into the jump at the player's x - 10 (its left edge): the wind
-      // (2.25 px/f) drifts the player 5*2.25 px left in those frames, so its left edge is
-      // p.x + 5*(vx - 2.25) - 10; the jump waits until that is at or past the standing line (x 208).
-      if (!placedNow && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt - 8 && (p.x + 5 * (p.vx - 2.25) >= 219 || v.cycleF >= actAt + 60)) {
-        mode = 'placing'
-        jumpF = f
-        hold = 30
-        // Sprint held in the placement jump: in a gust he drifts at most ~9 px left (not 22), so he
-        // never drifts back into the lamp.
-        return key(1, true, true, true)
+      // Run right beyond the roof's open edge (x 224) and jump there: the ghost is placed above the
+      // roof at the normal jump's top (feet <= 132, the roof top is 136) and the wind over the roof
+      // carries it to the lever.
+      if (!placedNow && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt - 56) {
+        mode = 'toEdge'
+        return key(1, false, false, true)
       }
-      // A run-up to the placement: from 70 frames before it he sprints right, so at the jump he
-      // carries rightward speed and the ghost is left beyond the standing line.
-      if (!placedNow && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt - 70) return key(1, false, false, true)
-      if (p.x < standX - 2) return key(1, false, false, true)
-      return key(1)
+      if (p.x < standX - 1) return key(1)
+      if (p.x > standX + 1) return key(-1)
+      return key(0)
+    }
+    if (mode === 'toEdge') {
+      if (p.x < 232 && v.cycleF < actAt - 2) return key(1, false, false, true)
+      mode = 'placing'
+      jumpF = f
+      hold = 30
+      // A NORMAL jump (no sprint key): its top is feet 127.81 (small) / 125.81 (big), above the
+      // roof's top 136.
+      return key(1, true, true, false)
     }
     if (mode === 'placing') {
       const j = f - jumpF
       const h = feetHeight(sim)
-      if (h >= 18 && h <= 36 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
-        mode = 'wait'
-        return key(1, true, false, true, true)
+      // Place the ghost at the jump's top: feet <= 132 (height >= 60), above the roof's top 136 (or
+      // at a fixed frame of the jump, for the frames-of-the-jump measurement).
+      if ((o.placeFrame !== undefined ? j === o.placeFrame : h >= 60) && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
+        mode = 'toKey'
+        return key(1, j < hold, false, false, true)
       }
       if (p.grounded && j > 4) {
-        mode = 'wait'
+        mode = 'toEdge'
         jumpF = -1
       }
-      return key(1, j < hold, false, true)
+      return key(1, j < hold, false, false)
     }
     if (mode === 'toKey') {
       if (!v.leverHeld) {
