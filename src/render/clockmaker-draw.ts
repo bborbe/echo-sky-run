@@ -256,11 +256,12 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   const railY = top + 18
   const railX0 = v.railOriginX + CM2_MARK_X
   const railX1 = v.railOriginX + CM2_FAR_X
-  // The rail across the pit (from the near bank's edge to the far bank's edge).
-  rect(ctx, INK, railX0, railY, railX1 - railX0, 4)
-  rect(ctx, BRASS_DARK, railX0, railY + 1, railX1 - railX0, 2)
-  for (const at of [railX0 - 2, railX1 - 2]) {
-    rect(ctx, INK, at, railY - 2, 4, 8)
+  // A thin wire across the pit, held by a hook at each bank: nobody can stand on it, so it must not look like a floor.
+  rect(ctx, INK, railX0, railY, railX1 - railX0, 1)
+  for (let x = railX0 + 6; x < railX1 - 4; x += 12) rect(ctx, BRASS, x, railY, 2, 1)
+  for (const at of [railX0, railX1 - 3]) {
+    rect(ctx, INK, at, railY - 4, 3, 9)
+    rect(ctx, BRASS, at + 1, railY - 3, 1, 7)
   }
   // His trolley: a low deck on two wheels; he stands on it, and holds the tray while it is beside him.
   const cart = v.cartX

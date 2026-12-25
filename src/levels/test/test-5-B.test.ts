@@ -11,7 +11,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
-import { CM_JOINED_LAYOUT, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
+import { CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerBodyBox,
   clockmakerRoomSpec,
@@ -829,7 +829,7 @@ describe('what the player sees: the draw view of test-5-B', () => {
     expect(d.waves).toEqual([])
     expect(d.gears).toEqual([])
     expect(d.key).toEqual(shiftBox(clockmakerRoomSpec(1).key, field.originOf(1)))
-    expect(d.barriers).toHaveLength(4)
+    expect(d.barriers, 'one gate per room and the last one before the goal').toHaveLength(5)
     expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(1).barrier, field.originOf(1)))
     // The winding dial turns through the beats while Pip stands in the entrance.
     expect(d.cycleF).toBe(field.frames % 480)
@@ -1370,6 +1370,37 @@ describe('room 3 from its flag: he and his key are in the picture', () => {
       expect(right).toBeGreaterThanOrEqual(origin + clockmakerBodyBox(3).x + clockmakerBodyBox(3).w)
       expect(right).toBeGreaterThanOrEqual(origin + spec.key.x + spec.key.w)
       expect(pipX - (right - viewW), 'the fox keeps his margin').toBeGreaterThanOrEqual(16)
+    })
+  }
+})
+
+describe('the goal behind room 4 is shut until the key is hit', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: past the held shutter, running right, nobody gets by the last gate; after the win it is open`, () => {
+      const gate = joinedLastGate(CM_JOINED_LAYOUT)
+      // From beat 4 on: no blow falls while he runs.
+      const sim = startJoinedRoom(4, grown, 181)
+      const field = joinedField(sim)
+      const p = sim.player
+      // The worst case: he stands behind the shutter already, right beside the doorway.
+      p.x = joinedRoomOriginX(CM_JOINED_LAYOUT, 4) + 404
+      p.y = CM_FLOOR_Y - p.h
+      p.vx = 0
+      let far = 0
+      for (let f = 0; f < 50; f++) {
+        stepSim(sim, key(1, false, false, true))
+        far = Math.max(far, p.x + 12)
+      }
+      expect(field.roomWon(4)).toBe(false)
+      expect(far, 'stopped by the gate').toBeLessThanOrEqual(gate.x + 0.01)
+      expect(far, 'and really reached it').toBeGreaterThan(gate.x - 1)
+      expect(field.draw!.barriers).toContainEqual(gate)
+      field.stateOf(4)!.roomWon = true
+      stepSim(sim, key(1))
+      const solids: Box[] = []
+      field.solidsFor?.(p, solids)
+      expect(solids).not.toContainEqual(gate)
+      expect(field.draw?.barriers ?? []).not.toContainEqual(gate)
     })
   }
 })

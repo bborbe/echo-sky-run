@@ -180,6 +180,14 @@ export function joinedStairSteps(layout: ClockmakerJoinedLayout, index: number):
   return steps
 }
 
+/**
+ * The gate behind room 4, shut until its key is hit: the shutter opens for a held lever, so without this gate a
+ * player could run past the Clockmaker to the goal and leave the boss unbeaten.
+ */
+export function joinedLastGate(layout: ClockmakerJoinedLayout): Box {
+  return { x: layout.goalCol * TILE, y: 0, w: TILE, h: CM_FLOOR_Y }
+}
+
 /** The room's origin x in level px. */
 export function joinedRoomOriginX(layout: ClockmakerJoinedLayout, room: ClockmakerRoomId): number {
   const r = layout.rooms.find((q) => q.room === room)
@@ -397,6 +405,7 @@ export function createClockmakerJoinedField(
   let feetBefore = from?.feetBefore ?? Number.NaN
   let frames = from?.frames ?? 0
   let lastPipX = from?.lastPipX ?? Number.NaN
+  const lastGate = joinedLastGate(layout)
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
   const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
@@ -527,7 +536,10 @@ export function createClockmakerJoinedField(
       // Room 4's barrier is its shutter: open (null) while a ghost holds the lever, as the model's
       // own field answers it; the other rooms' barriers stand until the room is won.
       barrier: won || (r.room === 4 && state.leverHeld) ? null : r.barrier,
-      barriers: rooms.filter((q) => !q.state.roomWon && !(q.room === 4 && q.state.leverHeld)).map((q) => q.barrier),
+      barriers: [
+        ...rooms.filter((q) => !q.state.roomWon && !(q.room === 4 && q.state.leverHeld)).map((q) => q.barrier),
+        ...(r4 !== undefined && !r4.state.roomWon ? [lastGate] : []),
+      ],
       tells: v !== null && !won ? v.tellMarks : [],
       waves: v !== null && !won ? v.waves : [],
       gears: v !== null && !won ? v.gears : [],
@@ -705,6 +717,7 @@ export function createClockmakerJoinedField(
         if (r.room !== 4 && !r.state.roomWon) out.push(r.barrier)
         for (const extra of r.extraSolids) out.push(extra)
         if (r.room === 4 && !r.state.leverHeld) out.push(r.barrier)
+        if (r.room === 4 && !r.state.roomWon) out.push(lastGate)
       }
     },
     solidTops(out: Box[]): void {
