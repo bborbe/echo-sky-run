@@ -112,7 +112,10 @@ export const CM_ROOM2: ClockmakerRoomSpec = {
   sign: { col: 4, row: 11 },
   // The cart is not a fixed place: bossX is the near bank's mark (its x at frame 240).
   bossX: 8 * TILE,
-  key: { x: 8 * TILE + 152, y: CM_FLOOR_Y - 64, w: 45, h: 12 },
+  // 8 px further right than the first model: a braking ghost left over the pit (vx 0.19, the farthest
+  // x 214.1 at height 25.9) could be jumped from to the key at 280..325 on 6 key frames; at 288..333
+  // its stomp (x 269.7..281.7) misses the key.
+  key: { x: 8 * TILE + 160, y: CM_FLOOR_Y - 64, w: 45, h: 12 },
   keyHeight: 64,
   mark: { x: 8 * TILE, y: CM_FLOOR_Y - 64, w: 32, h: 4 },
   barrier: { x: 32 * TILE, y: 0, w: TILE, h: CM_FLOOR_Y },
