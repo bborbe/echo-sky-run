@@ -903,21 +903,26 @@ describe('the world 4 map area', () => {
 })
 
 describe('the world 5 map area', () => {
-  it('draws 5-1 to 5-4, exactly the levels on its path', () => {
-    expect(WORLD5_PATH).toEqual(['5-1', '5-2', '5-3', '5-4'])
+  it('draws 5-1 to 5-4 and the Clockmaker\'s tile 5-B after them, exactly the levels on its path', () => {
+    expect(WORLD5_PATH).toEqual(['5-1', '5-2', '5-3', '5-4', '5-B'])
     expect(WORLD5_NODE_IDS).toEqual(WORLD5_PATH)
     expect(WORLD5_AREA.heading).toBe('WORLD 5')
     expect(areaForLevel('5-1')?.world).toBe('5')
+    expect(areaForLevel('5-B')?.world).toBe('5')
   })
 
-  it('draws 5-1 to 5-4 open: every level on the path is built', () => {
+  it('draws 5-1 to 5-4 open and 5-B NOT BUILT YET while it does not ship', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD5_NODE_IDS), id), undefined, WORLD5_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['5-1', 'open'],
       ['5-2', 'open'],
       ['5-3', 'open'],
       ['5-4', 'open'],
+      ['5-B', 'unbuilt'],
     ])
+    // 5-B is not built, so no CONTINUE is offered into it.
+    expect(nextLevel('5-4')).toBeUndefined()
+    expect(continueLevel('5-4', () => true)).toBeUndefined()
   })
 
   it('opens with World 4’s last level, and with no other level of World 4', () => {
@@ -937,18 +942,20 @@ describe('the world 5 map area', () => {
     expect(isUnlocked(after3, '5-4')).toBe(true)
     expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBe('5-4')
     const after4 = completeLevel(after3, '5-4', 80)
-    // 5-4 is the last level of World 5's path: no CONTINUE is offered, and nothing that does not exist.
+    // Clearing 5-4 unlocks the Clockmaker's tile 5-B on the save, but 5-B is not built: no CONTINUE is offered.
+    expect(isUnlocked(after4, '5-B')).toBe(true)
     expect(nextLevel('5-4')).toBeUndefined()
     expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBeUndefined()
   })
 
-  it('lays world 5 out on its own four spots, with three connectors and no overlap', () => {
+  it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {
     const layout = layoutMap(mapNodes(() => true, () => true, WORLD5_AREA), {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD5_AREA)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['5-1', '5-2'],
       ['5-2', '5-3'],
       ['5-3', '5-4'],
+      ['5-4', '5-B'],
     ])
-    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
   })
 })

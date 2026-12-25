@@ -80,12 +80,16 @@ const WORLD4_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.49 },
 ]
 
-/** World 5's four spots: the same climb again, with no branch node. */
+/**
+ * World 5's five spots: the same climb again; the fifth is the Clockmaker's tile 5-B, on the left below
+ * 5-3 as 1-B, 2-B and 4-B sit below their world's third level.
+ */
 const WORLD5_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
 ]
 
 /** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
@@ -188,7 +192,7 @@ export const WORLD4_AREA: MapArea = {
   edges: WORLD4_PATH.slice(0, -1).map((id, i) => [id, WORLD4_PATH[i + 1]] as const),
 }
 
-/** World 5's area: the Crown of Hours' four levels, in a straight climb with no branch. */
+/** World 5's area: the Crown of Hours' four levels and the Clockmaker's tile 5-B, in a straight climb with no branch. */
 export const WORLD5_AREA: MapArea = {
   world: '5',
   heading: 'WORLD 5',
