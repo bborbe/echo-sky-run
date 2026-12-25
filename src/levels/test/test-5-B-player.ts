@@ -63,7 +63,11 @@ export function startJoinedRoom(room: ClockmakerRoomId, grown = false, phase = 0
     sim.power = 'super'
   }
   sim.player.meter = METER_MAX
-  if (phase !== 0) field.startAtPhase(phase)
+  if (phase !== 0) {
+    // Tell the field where Pip stands (a debug start's `prime`) so the phase lands on this room.
+    field.prime(sim.cargo, x)
+    field.startAtPhase(phase)
+  }
   return sim
 }
 

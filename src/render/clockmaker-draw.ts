@@ -1,0 +1,393 @@
+// The Clockmaker in plain shapes: a simple clock figure with his chest dial of 8 beats, the winding
+// key (dark and flat when shut, the game's open target look when out), his tool in each room, the
+// 42 f warning marks, the outline that stays where the stool, tray or parcel was, and the shut way
+// past him. Pure canvas drawing in level px (the painter's ctx is already translated by the camera);
+// it reads the field's own view (`ClockmakerDraw`) and never advances anything.
+
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
+import type { Box } from '../physics/collision.ts'
+import { CM1_STOOL_TOP, CM1_WAVE_H, CM2_FAR_X, CM2_HEIGHT, CM2_MARK_X, CM_FLOOR_Y, type CmMark } from '../boss/clockmaker.ts'
+
+type Ctx = CanvasRenderingContext2D
+
+const INK = '#2A1E14'
+const CREAM = '#FFF3E2'
+const WHITE = '#FFFFFF'
+const BRASS = '#D4A52A'
+const BRASS_LIGHT = '#FFE07A'
+const BRASS_DARK = '#8E6A12'
+const COPPER = '#B5562E'
+const TIMBER = '#D08E58'
+const TIMBER_DARK = '#96603A'
+const DARK = '#3A3A36'
+const DARKER = '#262622'
+const RED = '#E03A2A'
+const WARN = '#FFD27A'
+const WARN_LIGHT = '#FFF3B8'
+const BLUE_DARK = '#2C5C99'
+const ECHO = '#9FE8FF'
+const ECHO_RIM = '#E9FBFF'
+
+function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, alpha = 1): void {
+  if (w <= 0 || h <= 0) return
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
+  ctx.globalAlpha = 1
+}
+
+function frame(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, t = 1, alpha = 1): void {
+  rect(ctx, color, x, y, w, t, alpha)
+  rect(ctx, color, x, y + h - t, w, t, alpha)
+  rect(ctx, color, x, y, t, h, alpha)
+  rect(ctx, color, x + w - t, y, t, h, alpha)
+}
+
+function circle(ctx: Ctx, color: string, cx: number, cy: number, r: number, alpha = 1): void {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.globalAlpha = 1
+}
+
+/** A closed gate at a room's barrier: the way past him stays shut until the key is stomped. */
+function drawBarrier(ctx: Ctx, b: Box): void {
+  rect(ctx, INK, b.x, b.y, b.w, b.h)
+  rect(ctx, BRASS_DARK, b.x + 1, b.y, b.w - 2, b.h)
+  for (const at of [2, 6, 10, 14]) rect(ctx, BRASS, b.x + at, b.y + 1, 2, b.h - 2)
+  for (const y of [24, b.h / 2 - 2, b.h - 28]) {
+    rect(ctx, INK, b.x, b.y + y - 1, b.w, 6)
+    rect(ctx, BRASS_LIGHT, b.x + 1, b.y + y, b.w - 2, 4)
+  }
+  // The lock plate in the middle: a dark square with a brass keyhole.
+  rect(ctx, INK, b.x + 1, b.y + b.h / 2 - 10, b.w - 2, 18)
+  rect(ctx, BRASS, b.x + 4, b.y + b.h / 2 - 6, b.w - 8, 10)
+  rect(ctx, INK, b.x + b.w / 2 - 1, b.y + b.h / 2 - 4, 2, 5)
+}
+
+/** The 42 f warning marks: a bright pulsing mark at the place the blow will land. */
+function drawTell(ctx: Ctx, m: CmMark, frames: number): void {
+  const b = m.box
+  const pulse = 0.5 + 0.5 * Math.sin(frames / 4)
+  const a = 0.35 + 0.4 * pulse
+  rect(ctx, WARN, b.x, b.y, b.w, b.h, a)
+  // Stripes so the mark reads as a warning band and not as part of the floor.
+  if (b.w > 40) {
+    for (let x = b.x + 3; x < b.x + b.w - 3; x += 9) rect(ctx, WARN_LIGHT, x, b.y + 1, 3, b.h - 2, 0.65 + 0.3 * pulse)
+  } else if (b.h > 40) {
+    for (let y = b.y + 3; y < b.y + b.h - 3; y += 10) rect(ctx, WARN_LIGHT, b.x + 2, y, b.w - 4, 3, 0.65 + 0.3 * pulse)
+  } else {
+    // A small mark (room 2's gear shadow): a gear-shaped warning standing on the floor where it lands.
+    const cx = b.x + b.w / 2
+    const cy = b.y + b.h - 6
+    circle(ctx, INK, cx, cy, 6.5, 0.9)
+    for (const [dx, dy] of [[0, -6.5], [6.5, 0], [0, 6.5], [-6.5, 0]] as const) rect(ctx, INK, cx + dx - 2, cy + dy - 2, 4, 4, 0.9)
+    circle(ctx, WARN, cx, cy, 5, 0.55 + 0.4 * pulse)
+    circle(ctx, WARN_LIGHT, cx, cy, 2.5, 0.65 + 0.3 * pulse)
+    circle(ctx, INK, cx, cy, 1.2, 0.9)
+    return
+  }
+  frame(ctx, INK, b.x - 1, b.y - 1, b.w + 2, b.h + 2, 1)
+}
+
+/** A live floor sweep: the strip that hurts right now. */
+function drawSweep(ctx: Ctx, b: Box, frames: number): void {
+  const pulse = 0.5 + 0.5 * Math.sin(frames / 3)
+  rect(ctx, RED, b.x, b.y, b.w, b.h, 0.45 + 0.35 * pulse)
+  for (let x = b.x + 2; x < b.x + b.w - 2; x += 8) rect(ctx, WARN_LIGHT, x, b.y + 1, 3, b.h - 2, 0.55 + 0.4 * pulse)
+  frame(ctx, INK, b.x - 1, b.y - 1, b.w + 2, b.h + 2, 1)
+}
+
+/** The outline that stays where the stool, tray or parcel was, until the key goes in. */
+function drawOutline(ctx: Ctx, v: ClockmakerDraw): void {
+  const b = v.outline
+  if (b === null) return
+  rect(ctx, ECHO, b.x, b.y, b.w, b.h, 0.12)
+  // A faint silhouette of the tool he showed, inside the dashed box.
+  if (v.room === 1) {
+    const top = CM_FLOOR_Y - CM1_STOOL_TOP
+    rect(ctx, ECHO, b.x + 4, top, 24, 5, 0.3)
+    rect(ctx, ECHO, b.x + 7, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
+    rect(ctx, ECHO, b.x + 21, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
+  } else if (v.room === 2) {
+    rect(ctx, ECHO, b.x, b.y, 32, 4, 0.35)
+    rect(ctx, ECHO, b.x + 10, b.y - 12, 12, 12, 0.3)
+  } else {
+    const px = b.x + b.w / 2 - 7
+    const py = b.y + b.h / 2 - 7
+    rect(ctx, ECHO, px, py, 14, 14, 0.3)
+  }
+  ctx.save()
+  ctx.setLineDash([4, 3])
+  ctx.lineWidth = 3
+  ctx.strokeStyle = INK
+  ctx.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2)
+  ctx.lineWidth = 2
+  ctx.strokeStyle = ECHO_RIM
+  ctx.strokeRect(b.x - 0.5, b.y - 0.5, b.w + 1, b.h + 1)
+  ctx.restore()
+}
+
+/** The winding key: dark and flat when shut, the open target look (bright, ring, red arrow) when out. */
+function drawKey(ctx: Ctx, v: ClockmakerDraw): void {
+  const k = v.key
+  if (!v.keyOpen) {
+    // Shut: it lies flat and dark.
+    rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
+    rect(ctx, DARK, k.x, k.y, k.w, k.h)
+    rect(ctx, DARKER, k.x + 2, k.y + 2, k.w - 4, k.h - 4)
+    rect(ctx, '#55554C', k.x + 2, k.y, k.w - 4, 1)
+    // The bow (left) and the teeth (right) as darker notches, so it reads as a key.
+    circle(ctx, INK, k.x + 6, k.y + k.h / 2, Math.min(5, k.h / 2 - 1))
+    circle(ctx, DARKER, k.x + 6, k.y + k.h / 2, Math.min(3.5, k.h / 2 - 2.5))
+    for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
+    return
+  }
+  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(((v.frames % 60) / 60) * Math.PI * 2))
+  // The bright key itself.
+  rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
+  rect(ctx, BRASS_LIGHT, k.x, k.y, k.w, k.h)
+  rect(ctx, WHITE, k.x + 1, k.y + 1, k.w - 2, 2)
+  circle(ctx, INK, k.x + 7, k.y + k.h / 2, Math.min(5.5, k.h / 2 - 0.5))
+  circle(ctx, WHITE, k.x + 7, k.y + k.h / 2, Math.min(3.5, k.h / 2 - 2))
+  for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
+  // The target ring: a slow breath round the key, as every boss's open target has.
+  const g = 4
+  ctx.globalAlpha = pulse
+  ctx.lineWidth = 3
+  ctx.strokeStyle = INK
+  ctx.strokeRect(k.x - g - 1, k.y - g - 1, k.w + 2 * g + 2, k.h + 2 * g + 2)
+  ctx.lineWidth = 2
+  ctx.strokeStyle = WHITE
+  ctx.strokeRect(k.x - g, k.y - g, k.w + 2 * g, k.h + 2 * g)
+  ctx.globalAlpha = 1
+  // The red arrow above it, pointing down and bobbing.
+  const cx = k.x + k.w / 2
+  const bob = Math.round(2 * Math.sin((v.frames % 40) / 40 * Math.PI * 2))
+  const top = k.y - 20 - bob
+  rect(ctx, INK, cx - 3, top, 6, 7)
+  rect(ctx, RED, cx - 2, top + 1, 4, 5)
+  for (let r = 0; r < 8; r++) {
+    const w = 14 - r * 1.8
+    rect(ctx, INK, cx - w / 2, top + 6 + r, w, 1)
+  }
+  for (let r = 1; r < 7; r++) {
+    const w = 10 - r * 1.6
+    rect(ctx, RED, cx - w / 2, top + 7 + r, w, 1)
+  }
+}
+
+/** Room 1's stool on beat 4: it stands at the mark's place, its top at the height he showed. */
+function drawStool(ctx: Ctx, v: ClockmakerDraw): void {
+  if (v.stoolTop < 0) return
+  const x = v.mark.x + 2
+  const top = v.stoolTop
+  rect(ctx, INK, x, top, 28, 8)
+  rect(ctx, TIMBER, x + 1, top + 1, 26, 6)
+  rect(ctx, TIMBER_DARK, x + 1, top + 5, 26, 2)
+  rect(ctx, INK, x + 3, top + 8, 6, CM_FLOOR_Y - top - 8)
+  rect(ctx, TIMBER, x + 4, top + 8, 4, CM_FLOOR_Y - top - 8)
+  rect(ctx, INK, x + 19, top + 8, 6, CM_FLOOR_Y - top - 8)
+  rect(ctx, TIMBER, x + 20, top + 8, 4, CM_FLOOR_Y - top - 8)
+  rect(ctx, INK, x + 8, top + 22, 12, 4)
+  rect(ctx, TIMBER_DARK, x + 9, top + 23, 10, 2)
+}
+
+/** Room 2's cart and tray on the rail over the pit, and the gears rolling along the banks. */
+function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
+  const top = CM_FLOOR_Y - CM2_HEIGHT
+  const railY = top + 18
+  const railX0 = v.originX + CM2_MARK_X
+  const railX1 = v.originX + CM2_FAR_X
+  // The rail across the pit (from the near bank's edge to the far bank's edge).
+  rect(ctx, INK, railX0, railY, railX1 - railX0, 4)
+  rect(ctx, BRASS_DARK, railX0, railY + 1, railX1 - railX0, 2)
+  for (const at of [railX0 - 2, railX1 - 2]) {
+    rect(ctx, INK, at, railY - 2, 4, 8)
+  }
+  const cart = v.cartX
+  // The cart: a box on the rail with a hopper on top, beside the tray.
+  rect(ctx, INK, cart - 28, top, 34, 18)
+  rect(ctx, TIMBER, cart - 27, top + 1, 32, 16)
+  rect(ctx, TIMBER_DARK, cart - 27, top + 13, 32, 4)
+  rect(ctx, INK, cart - 24, top - 12, 26, 12)
+  rect(ctx, TIMBER_DARK, cart - 23, top - 11, 24, 10)
+  rect(ctx, INK, cart - 22, top - 9, 22, 5)
+  circle(ctx, INK, cart - 20, top + 18, 5)
+  circle(ctx, BRASS, cart - 20, top + 18, 3)
+  circle(ctx, INK, cart - 2, top + 18, 5)
+  circle(ctx, BRASS, cart - 2, top + 18, 3)
+  // The tray: a 32 x 4 plate at the ghost's own place and height, with the oil can on it.
+  const tray = v.trayX
+  rect(ctx, INK, tray - 1, top - 1, 34, 6)
+  rect(ctx, BRASS, tray, top, 32, 4)
+  rect(ctx, BRASS_LIGHT, tray + 1, top, 30, 1)
+  rect(ctx, INK, tray + 10, top - 13, 13, 13)
+  rect(ctx, COPPER, tray + 11, top - 12, 11, 11)
+  rect(ctx, BRASS_LIGHT, tray + 12, top - 11, 9, 2)
+  rect(ctx, INK, tray + 20, top - 16, 5, 4)
+  rect(ctx, BRASS, tray + 21, top - 15, 3, 2)
+  // The gears rolling on the banks.
+  for (const g of v.gears) {
+    if (!g.alive) continue
+    const cx = g.x + 6
+    const cy = CM_FLOOR_Y - 6
+    circle(ctx, INK, cx, cy, 6)
+    circle(ctx, BRASS, cx, cy, 4.5)
+    circle(ctx, DARKER, cx, cy, 1.5)
+    for (const [dx, dy] of [[0, -6], [6, 0], [0, 6], [-6, 0]] as const) rect(ctx, INK, cx + dx - 1, cy + dy - 1, 2, 2)
+  }
+}
+
+/** Room 3's parcel: riding the bob on beat 4, then set down above his head while the key is out. */
+function drawParcel(ctx: Ctx, b: Box): void {
+  rect(ctx, INK, b.x - 1, b.y - 1, b.w + 2, b.h + 2)
+  rect(ctx, TIMBER, b.x, b.y, b.w, b.h)
+  rect(ctx, TIMBER_DARK, b.x + 1, b.y + b.h - 4, b.w - 2, 3)
+  rect(ctx, INK, b.x + b.w / 2 - 1, b.y, 2, b.h)
+  rect(ctx, INK, b.x, b.y + b.h / 2 - 1, b.w, 2)
+  rect(ctx, BRASS_LIGHT, b.x + 2, b.y + 2, 3, 3)
+}
+
+/** The hammer in his body: raised through the wind-up, down on the floor when the blow lands. */
+function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw): void {
+  if (v.preview) return
+  const inBeat = v.cycleF % 60
+  const attacking = v.beat === 1 || v.beat === 3
+  const raised = attacking && inBeat < 42
+  const down = attacking && inBeat >= 42
+  const hx = body.x + body.w + 4
+  if (raised) {
+    // Raised over his head, shaking a little as it winds up.
+    const shake = Math.round(Math.sin(v.cycleF * 1.4))
+    rect(ctx, INK, hx - 2 + shake, body.y - 16, 4, body.y + 30 - (body.y - 16))
+    rect(ctx, TIMBER, hx - 1 + shake, body.y - 15, 2, body.y + 28 - (body.y - 15))
+    rect(ctx, INK, hx - 12 + shake, body.y - 24, 24, 12)
+    rect(ctx, BRASS, hx - 11 + shake, body.y - 23, 22, 10)
+    rect(ctx, BRASS_LIGHT, hx - 10 + shake, body.y - 22, 20, 2)
+  } else if (down) {
+    // Struck down onto the floor at his side.
+    rect(ctx, INK, hx - 1, body.y + 18, 4, CM_FLOOR_Y - (body.y + 18) - 8)
+    rect(ctx, TIMBER, hx, body.y + 19, 2, CM_FLOOR_Y - (body.y + 19) - 10)
+    rect(ctx, INK, hx - 11, CM_FLOOR_Y - 16, 24, 12)
+    rect(ctx, BRASS, hx - 10, CM_FLOOR_Y - 15, 22, 10)
+    rect(ctx, BRASS_LIGHT, hx - 9, CM_FLOOR_Y - 14, 20, 2)
+  } else {
+    // Resting at his side.
+    rect(ctx, INK, hx - 1, body.y + 20, 4, 20)
+    rect(ctx, TIMBER, hx, body.y + 21, 2, 18)
+    rect(ctx, INK, hx - 6, body.y + 36, 14, 8)
+    rect(ctx, BRASS, hx - 5, body.y + 37, 12, 6)
+  }
+}
+
+/** The Clockmaker: a simple clock figure with his chest dial of 8 beats and the big face's quarters. */
+function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
+  const b = v.body
+  const x = b.x
+  const y = b.y
+  const w = b.w
+  // The winding crank on his side in the entrance: the one look at him winding himself up.
+  if (v.preview) {
+    const a = ((v.cycleF % 480) / 480) * Math.PI * 2
+    const cx = x + w + 4
+    const cy = y + 22
+    ctx.strokeStyle = INK
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(cx - 4, cy)
+    ctx.lineTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10)
+    ctx.stroke()
+    circle(ctx, INK, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 4)
+    circle(ctx, BRASS_LIGHT, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 2.5)
+  }
+  // Body: a dark clock case in brass, standing on the floor.
+  rect(ctx, INK, x, y + 12, w, b.h - 12)
+  rect(ctx, BRASS_DARK, x + 1, y + 13, w - 2, b.h - 14)
+  rect(ctx, BRASS, x + 2, y + 14, w - 4, b.h - 16)
+  rect(ctx, BRASS_LIGHT, x + 2, y + 14, w - 4, 2)
+  // Feet.
+  rect(ctx, INK, x + 2, y + b.h - 4, 8, 4)
+  rect(ctx, INK, x + w - 10, y + b.h - 4, 8, 4)
+  // Head: a round clock face with two eyes looking towards Pip.
+  circle(ctx, INK, x + w / 2, y + 10, 11)
+  circle(ctx, CREAM, x + w / 2, y + 10, 9)
+  rect(ctx, INK, x + w / 2 - 5, y + 8, 3, 3)
+  rect(ctx, INK, x + w / 2 + 2, y + 8, 3, 3)
+  rect(ctx, INK, x + w / 2 - 2, y + 14, 4, 2)
+  // The chest dial of 8 beats: one wedge per beat, the current beat bright, beats 5 to 7 blue.
+  const cx = x + w / 2
+  const cy = y + 14 + (b.h - 14) / 2
+  const r = w <= 28 ? 8 : 9
+  circle(ctx, INK, cx, cy, r + 1.5)
+  for (let i = 0; i < 8; i++) {
+    const beat = i + 1
+    const current = beat === v.beat
+    let color: string
+    if (beat <= 3) color = current ? '#FF8A5A' : '#7A3A2A'
+    else if (beat === 4) color = current ? BRASS_LIGHT : '#8A6A1A'
+    else if (beat <= 7) color = current ? '#A8DCFF' : BLUE_DARK
+    else color = current ? '#D8D8D0' : '#55554E'
+    const a0 = -Math.PI / 2 + i * (Math.PI / 4) + 0.06
+    const a1 = -Math.PI / 2 + (i + 1) * (Math.PI / 4) - 0.06
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.arc(cx, cy, r, a0, a1)
+    ctx.closePath()
+    ctx.fill()
+  }
+  circle(ctx, INK, cx, cy, 2)
+  circle(ctx, BRASS_LIGHT, cx, cy, 1)
+  // The big clock face's four quarters round the dial: one goes out for each room won.
+  for (let q = 0; q < v.quarters; q++) {
+    const won = q < v.roomsWon
+    ctx.strokeStyle = INK
+    ctx.lineWidth = 3.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
+    ctx.stroke()
+    ctx.strokeStyle = won ? DARKER : BRASS_LIGHT
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
+    ctx.stroke()
+  }
+  // His body hurts by touch on beats 1 to 4 in rooms 1 and 2: a red rim says so.
+  if (!v.preview && (v.room === 1 || v.room === 2) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
+}
+
+/** Room 1's hammer waves: the low front running along the floor, jumped over. */
+function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
+  for (const w of v.waves) {
+    const x = w.x
+    const top = CM_FLOOR_Y - CM1_WAVE_H
+    // A short tail behind the front, on the side it came from.
+    const tail = w.dir < 0 ? x + 8 : x - 8 - 14
+    rect(ctx, BRASS_LIGHT, tail, top + 2, 14, 6, 0.55)
+    rect(ctx, INK, x - 8, top, 16, CM1_WAVE_H)
+    rect(ctx, '#FF8A3D', x - 7, top + 1, 14, CM1_WAVE_H - 2)
+    rect(ctx, WHITE, x - 6, top + 1, 12, 2)
+  }
+}
+
+/**
+ * Draw the whole Clockmaker fight for one frame: the shut gates, the warnings, the outline, the key,
+ * the tool of his room, the figure and the hazards. The view is in level px and the painter's ctx is
+ * already moved by the camera.
+ */
+export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
+  for (const b of v.barriers) drawBarrier(ctx, b)
+  for (const m of v.tells) drawTell(ctx, m, v.frames)
+  for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
+  drawOutline(ctx, v)
+  if (v.room === 1) drawStool(ctx, v)
+  else if (v.room === 2) drawCartAndTray(ctx, v)
+  else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
+  drawKey(ctx, v)
+  drawFigure(ctx, v)
+  if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)
+  if (v.room === 1) drawWaves(ctx, v)
+}

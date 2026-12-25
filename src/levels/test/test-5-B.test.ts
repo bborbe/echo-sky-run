@@ -13,7 +13,7 @@ import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedRoom } from './test-5-B-player.ts'
 import { CM_JOINED_LAYOUT, joinedRoomOriginX, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
-import { clockmakerRoomSpec, clockmakerView, type ClockmakerState, type ClockmakerView } from '../../boss/clockmaker.ts'
+import { clockmakerRoomSpec, clockmakerTells, clockmakerView, CM_FLOOR_ROW, CM_FLOOR_Y, type ClockmakerState, type ClockmakerView } from '../../boss/clockmaker.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-5-B.level.ts'
 import { findTestRoom } from '../test-rooms.ts'
@@ -206,10 +206,10 @@ describe('the joined map test-5-B', () => {
       const expected: string[] = [
         `${spec.spawn.col},${spec.spawn.row}:S->C`,
         `${spec.goal.col},${spec.goal.row}:F->.`,
-        `0,10:#->.`,
-        `0,11:#->.`,
-        `${entry.cols - 1},10:#->.`,
-        `${entry.cols - 1},11:#->.`,
+        `0,${CM_FLOOR_ROW - 2}:#->.`,
+        `0,${CM_FLOOR_ROW - 1}:#->.`,
+        `${entry.cols - 1},${CM_FLOOR_ROW - 2}:#->.`,
+        `${entry.cols - 1},${CM_FLOOR_ROW - 1}:#->.`,
       ].sort()
       expect(diffs.sort(), `room ${entry.room}`).toEqual(expected)
     }
@@ -348,3 +348,89 @@ describe('the scripted full runs: entrance, rooms 1 to 3, the ways and the goal'
     expect(watchBig + 746, 'the watched run with room 4 added is 60 s or more').toBeGreaterThanOrEqual(60 * 60)
   })
 })
+
+
+describe('what the player sees: the draw view of test-5-B', () => {
+  it('the entrance shows him winding himself up in room 1, safe, the way past him shut, the key dark', () => {
+    const sim = createSim(parseLevel(LEVEL_ROWS), NO_ASSISTS, joinedRules())
+    const field = joinedField(sim)
+    for (let f = 0; f < 30; f++) stepSim(sim, key(0))
+    expect(sim.deaths).toBe(0)
+    const d = field.draw!
+    expect(d.room).toBe(1)
+    expect(d.preview).toBe(true)
+    expect(d.keyOpen).toBe(false)
+    expect(d.tells).toEqual([])
+    expect(d.waves).toEqual([])
+    expect(d.gears).toEqual([])
+    expect(d.key).toEqual(shiftBox(clockmakerRoomSpec(1).key, field.originOf(1)))
+    expect(d.barriers).toHaveLength(3)
+    expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(1).barrier, field.originOf(1)))
+    // The winding dial turns through the beats while Pip stands in the entrance.
+    expect(d.cycleF).toBe(field.frames % 480)
+    expect(d.beat).toBe(Math.floor((field.frames % 480) / 60) + 1)
+  })
+
+  it('every blow warns 42 f before it lands: the draw view carries the model’s own tell boxes, in level px', () => {
+    for (const room of [1, 2, 3] as const) {
+      const sim = startJoinedRoom(room, false)
+      const field = joinedField(sim)
+      const origin = field.originOf(room)
+      // Step to cycle frame 30 (beat 1's wind-up: the tell is up; no blow has landed).
+      for (let f = 0; f <= 30; f++) stepSim(sim, key(0))
+      const state = field.stateOf(room)!
+      expect(state.cycleF).toBe(30)
+      expect(sim.deaths, `room ${room} safe at the wind-up`).toBe(0)
+      const d = field.draw!
+      expect(d.preview, `room ${room} fighting`).toBe(false)
+      expect(d.tells.length).toBeGreaterThan(0)
+      const model = clockmakerTells(room, 30, state.pipX)
+      expect(d.tells.map((t) => ({ beat: t.beat, box: t.box }))).toEqual(model.map((t) => ({ beat: t.beat, box: shiftBox(t.box, origin) })))
+      // The warning is in the room, on the floor or at Pip's side, and the room's barrier is still shut.
+      for (const t of d.tells) {
+        expect(t.box.x).toBeGreaterThanOrEqual(origin)
+        expect(t.box.x + t.box.w).toBeLessThanOrEqual(origin + clockmakerRoomSpec(room).cols * TILE)
+        expect(t.box.y + t.box.h).toBeLessThanOrEqual(CM_FLOOR_Y)
+      }
+      expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(room).barrier, origin))
+    }
+  })
+
+  it('the outline shows on beat 4 at the mark, the key is open on beats 5 to 7, and a won room opens its way', () => {
+    for (const room of [1, 2, 3] as const) {
+      const sim = startJoinedRoom(room, false, 180)
+      const field = joinedField(sim)
+      const origin = field.originOf(room)
+      stepSim(sim, key(0))
+      const d = field.draw!
+      expect(d.outline, `room ${room} outline on beat 4`).toEqual(shiftBox(clockmakerRoomSpec(room).mark, origin))
+      expect(d.keyOpen).toBe(false)
+      // Key open (cycle frame 250): the key is out, the target look is on, and the outline still stays.
+      const open = startJoinedRoom(room, false, 250)
+      const f2 = joinedField(open)
+      stepSim(open, key(0))
+      const d2 = f2.draw!
+      expect(d2.cycleF).toBe(251)
+      expect(d2.keyOpen, `room ${room} key open`).toBe(true)
+      expect(d2.key).toEqual(shiftBox(clockmakerRoomSpec(room).key, origin))
+    }
+    // Win room 1: the way opens and he is drawn in room 2 winding himself up.
+    const win = createSim(parseLevel(LEVEL_ROWS), NO_ASSISTS, joinedRules())
+    const wf = joinedField(win)
+    for (let f = 0; f < 600 && wf.active !== 1; f++) stepSim(win, key(1))
+    const plan = joinedRoomPlan(1, CM_JOINED_LAYOUT)
+    for (let f = 0; f < 1600 && !wf.roomWon(1); f++) stepSim(win, plan(win, f) ?? IDLE)
+    expect(wf.roomWon(1)).toBe(true)
+    const d = wf.draw!
+    expect(d.room).toBe(2)
+    expect(d.preview).toBe(true)
+    expect(d.roomsWon).toBe(1)
+    expect(d.quarters).toBe(4)
+    expect(d.barriers.some((b) => b.x === wf.originOf(1) + clockmakerRoomSpec(1).barrier.x)).toBe(false)
+    expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(2).barrier, wf.originOf(2)))
+  })
+})
+
+function shiftBox(b: Box, dx: number): Box {
+  return { x: b.x + dx, y: b.y, w: b.w, h: b.h }
+}

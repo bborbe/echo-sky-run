@@ -2156,6 +2156,8 @@ function frame(now: number): void {
     beltsFlipped: bossStatus?.ox?.beltsFlipped,
     beltsStopped: bossStatus?.ox?.beltsStopped,
     ox: oxDrawView(oxFlash, bossStatus),
+    clockmaker: bossStatus?.clockmaker,
+    pendulumFrame: sim.boss?.pendulumClock?.frame,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),

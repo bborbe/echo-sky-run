@@ -52,6 +52,8 @@ import { KeeperPainter } from './keeper-draw.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
+import { drawClockmaker } from './clockmaker-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -314,6 +316,10 @@ export interface WorldState {
   readonly beltsStopped?: boolean
   /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other room. */
   readonly ox?: OxView
+  /** The Clockmaker's joined fight in plain shapes: figure, dial, key, tool, warnings and outline. Absent on every other room. */
+  readonly clockmaker?: ClockmakerDraw
+  /** The frame a boss's pendulum swings on (the Clockmaker's room 3 clock); absent is the level clock. */
+  readonly pendulumFrame?: number
   /** The level's moving cargo, as the sim holds it. */
   readonly cargo?: readonly Cargo[]
   /**
@@ -2371,6 +2377,7 @@ export class WorldPainter {
     // painted over him by `drawProps` next, and Pip and the Echo over both.
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
     this.drawProps(ctx, viewW, camX, state)
+    if (state.clockmaker !== undefined) drawClockmaker(ctx, state.clockmaker)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
@@ -2708,11 +2715,12 @@ export class WorldPainter {
    * down, so a player who placed the ghost on the near side sees where the warp will take them.
    */
   private drawPendulumRings(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const pframe = state.pendulumFrame ?? state.frames
     for (let i = 0; i < state.echoes.length; i++) {
       const e = state.echoes[i]!
       if (e.pendulumSide !== undefined && e.pendulumPivotX !== undefined && e.pendulumPivotY !== undefined) {
         const releaseAt = e.pendulumReleaseAt === 80 ? 80 : 0
-        const delta = pendulumFramesToRelease(state.frames, releaseAt)
+        const delta = pendulumFramesToRelease(pframe, releaseAt)
         const drops = pendulumDropPoints({ x: e.pendulumPivotX, y: e.pendulumPivotY })
         const drop = e.pendulumSide > 0 ? drops.right : drops.left
         const cx = drop.x + e.w / 2
@@ -2752,7 +2760,7 @@ export class WorldPainter {
       for (let p = 0; p < state.pendulums.length; p++) {
         const pend = state.pendulums[p]!
         if (pend.carries) continue
-        const bob = pendulumBob(pend, state.frames)
+        const bob = pendulumBob(pend, pframe)
         for (let i = 0; i < state.echoes.length; i++) {
           const e = state.echoes[i]!
           if (!pendulumOverlaps(e, bob)) continue
@@ -2795,14 +2803,15 @@ export class WorldPainter {
   private drawPendulums(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const list = state.pendulums
     if (list === undefined || list.length === 0) return
+    const pframe = state.pendulumFrame ?? state.frames
     for (let i = 0; i < list.length; i++) {
       const p = list[i]!
-      const at = pendulumAt(state.frames)
+      const at = pendulumAt(pframe)
       const cx = p.x + at.x
       const cy = p.y + at.y
       // A short fading motion trail behind the bob: it fades at each turnaround and comes back on the return.
       for (const back of [6, 4, 2]) {
-        const was = pendulumAt(state.frames - back)
+        const was = pendulumAt(pframe - back)
         ctx.globalAlpha = 0.06 + (6 - back) * 0.025
         ctx.fillStyle = this.palette.brass
         ctx.beginPath()
@@ -2824,7 +2833,7 @@ export class WorldPainter {
         const drops = pendulumDropPoints(p)
         for (const drop of [drops.left, drops.right]) {
           if (!this.dropIsClear(state.map, drop.x, drop.y)) continue
-          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, state.frames)
+          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, pframe)
         }
       }
       // Rod: a dark bar with a thin steel highlight.
@@ -2864,7 +2873,7 @@ export class WorldPainter {
       ctx.fillRect(Math.round(cx) - 6, Math.round(cy) - 7, 3, 3)
       ctx.fillRect(Math.round(cx) - 9, Math.round(cy) - 3, 2, 2)
       // The way the bob is going, as a high-contrast arrow on its face (at a turn, the way it leaves).
-      this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(state.frames))
+      this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(pframe))
     }
   }
 

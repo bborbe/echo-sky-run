@@ -19,7 +19,7 @@
 // its flag and one lamp right beside it, at the single room's own places. The fight is the joined
 // field (`src/boss/clockmaker-joined.ts`), which runs the single-room model at each room's offset.
 
-import { clockmakerRoomSpec, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import { CM_JOINED_LAYOUT, joinedWayStepCols, type ClockmakerJoinedRoom } from '../../boss/clockmaker-joined.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
@@ -34,16 +34,17 @@ function entry(room: ClockmakerRoomId): ClockmakerJoinedRoom {
 
 function buildRows(): string[] {
   const L = CM_JOINED_LAYOUT
+  const F = CM_FLOOR_ROW // the rooms' floor row, from the model
   const g = Array.from({ length: L.rows }, () => Array.from({ length: L.cols }, () => '.'))
 
   // The entrance: left wall, floor, spawn and sign.
   for (let r = 0; r < L.rows; r++) g[r]![0] = '#'
   for (let c = 0; c < L.entranceCols; c++) {
-    g[12]![c] = '#'
-    g[13]![c] = '#'
+    g[F]![c] = '#'
+    g[F + 1]![c] = '#'
   }
-  g[11]![2] = 'S'
-  g[11]![4] = 'i'
+  g[F - 1]![2] = 'S'
+  g[F - 1]![4] = 'i'
 
   // Each room: its own single-room tiles, then the doorway cells, its flag and the goal cell cleared.
   for (const e of L.rooms) {
@@ -54,7 +55,7 @@ function buildRows(): string[] {
     const spec = clockmakerRoomSpec(e.room)
     g[spec.spawn.row]![e.col + spec.spawn.col] = 'C'
     g[spec.goal.row]![e.col + spec.goal.col] = '.'
-    for (const row of [10, 11]) {
+    for (const row of [F - 2, F - 1]) {
       g[row]![e.col] = '.'
       g[row]![e.col + e.cols - 1] = '.'
     }
@@ -64,20 +65,20 @@ function buildRows(): string[] {
   for (let i = 0; i < L.rooms.length - 1; i++) {
     const first = L.rooms[i]!.col + L.rooms[i]!.cols
     for (let c = first; c < first + L.wayCols; c++) {
-      g[12]![c] = '#'
-      g[13]![c] = '#'
+      g[F]![c] = '#'
+      g[F + 1]![c] = '#'
     }
     const step = joinedWayStepCols(L, i)
-    for (let c = step.first; c <= step.last; c++) g[11]![c] = '#'
+    for (let c = step.first; c <= step.last; c++) g[F - 1]![c] = '#'
   }
 
   // The goal area behind the last room: floor, the right wall and the goal flag.
   for (let c = L.goalCol; c < L.cols; c++) {
-    g[12]![c] = '#'
-    g[13]![c] = '#'
+    g[F]![c] = '#'
+    g[F + 1]![c] = '#'
   }
   for (let r = 0; r < L.rows; r++) g[r]![L.cols - 1] = '#'
-  g[11]![L.goalCol + 3] = 'F'
+  g[F - 1]![L.goalCol + 3] = 'F'
 
   return g.map((row) => row.join(''))
 }
@@ -104,12 +105,15 @@ export const LEVEL_META = {
   name: 'THE CLOCKMAKER',
   boss: true,
   bossId: 'clockmaker',
+  // From the entrance on the view is held over so the player sees room 1 ahead — the key, the barrier
+  // and the Clockmaker winding himself up — before he reaches the room's flag.
+  looks: [{ fromCol: 0, showCol: 36 }],
   echoRooms: [
     // The entrance before room 1: no lamp and no Echo.
     {
       echoes: 0,
       picture: 'stands' as const,
-      sign: { col: 4, row: 11 },
+      sign: { col: 4, row: CM_FLOOR_ROW - 1 },
       won: [{ col: 0, row: 0, cols: CM_JOINED_LAYOUT.entranceCols, rows: CM_JOINED_LAYOUT.rows }],
     },
     roomRule(1),

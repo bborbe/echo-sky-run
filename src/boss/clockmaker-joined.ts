@@ -19,12 +19,14 @@ import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
 import type { ForceControl } from '../game/forces.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { ECHO_W } from '../echo/echo.ts'
 import {
   CM1_STOOL_TOP,
   CM2_HEIGHT,
   CM2_FAR_X,
   CM2_MARK_X,
   CM3_RIGHT_DROP,
+  CM3_SWEEP_WINDOWS,
   CM4_LEVER_POST,
   CM4_ROOF,
   CM4_STRONG_FROM_X,
@@ -46,6 +48,7 @@ import {
   clockmakerKeyStrike,
   clockmakerRoomSpec,
   clockmakerStomp,
+  clockmakerTells,
   clockmakerView,
   createClockmakerState,
   respawnClockmaker,
@@ -62,8 +65,8 @@ import {
 
 // --- The joined map's layout ----------------------------------------------------------------------
 
-/** Rows of the joined map: the single rooms' own 14. */
-export const CM_JOINED_ROWS = 14
+/** Rows of the joined map: the single rooms' own rows (the model's spec). */
+export const CM_JOINED_ROWS = clockmakerRoomSpec(1).rows
 /** The short entrance before room 1. */
 export const CM_JOINED_ENTRANCE_COLS = 8
 /** The way between two rooms (a short floor with a one-tile step to jump). */
@@ -72,6 +75,8 @@ export const CM_JOINED_WAY_COLS = 5
 export const CM_JOINED_GOAL_COLS = 8
 /** The big clock face's quarters: one goes out for each room won (room 4 included when it joins). */
 export const CM_QUARTERS = 4
+/** The parcel's drawn box, px. */
+const PARCEL_SIZE = 14
 
 export interface ClockmakerJoinedRoom {
   readonly room: ClockmakerRoomId
@@ -225,6 +230,7 @@ interface JoinedSnapshot {
   readonly feetBefore: number
   readonly pendulumFrame: number
   readonly frames: number
+  readonly lastPipX: number
 }
 
 export interface ClockmakerJoinedField extends BossHook {
@@ -329,10 +335,19 @@ export function createClockmakerJoinedField(
   let feetNow = from?.feetNow ?? Number.NaN
   let feetBefore = from?.feetBefore ?? Number.NaN
   let frames = from?.frames ?? 0
+  let lastPipX = from?.lastPipX ?? Number.NaN
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
   const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
   const noEchoes: readonly CmEchoLike[] = []
+  // Room 3's floor sweep strip: the model's own tell box for the sweep (its last tell frame), so the
+  // drawn live sweep covers exactly the floor the model's sweep hits.
+  let sweepBox: Box | null = null
+  if (rooms.some((r) => r.room === 3)) {
+    const lastTell = CM3_SWEEP_WINDOWS[0]![0] - 1
+    const tell = clockmakerTells(3, lastTell, 0).find((t) => t.box.h === 8 && t.box.w > TILE * 4)
+    sweepBox = tell === undefined ? null : tell.box
+  }
 
   const roomOf = (room: ClockmakerRoomId): JoinedRoomState | undefined => rooms.find((r) => r.room === room)
   const roomAt = (x: number): JoinedRoomState | undefined =>
@@ -364,6 +379,11 @@ export function createClockmakerJoinedField(
 
   function bossRoomOf(): JoinedRoomState | undefined {
     if (active !== null) return roomOf(active)
+    // Between fights: the unwon room Pip is in (a debug start or a respawn there), else the next unwon room.
+    if (!Number.isNaN(lastPipX)) {
+      const here = roomAt(lastPipX + PLAYER_W / 2)
+      if (here !== undefined && !here.state.roomWon) return here
+    }
     return rooms.find((r) => !r.state.roomWon)
   }
 
@@ -394,15 +414,16 @@ export function createClockmakerJoinedField(
     const showing = v !== null && !won && v.showing
     const bob = v !== null && !won ? v.bob : null
     const sweeps: Box[] = []
-    if (r.room === 3 && v !== null && !won) {
+    if (r.room === 3 && v !== null && !won && sweepBox !== null) {
       const f = state.cycleF
-      if ((f >= 162 && f < 180) || (f >= 322 && f < 340)) sweeps.push({ x: r.originX + TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 })
+      for (const [from, to] of CM3_SWEEP_WINDOWS) if (f >= from && f < to) sweeps.push(shifted(sweepBox, r.originX))
     }
     let parcel: Box | null = null
     if (r.room === 3 && v !== null && !won) {
-      if (showing && bob !== null) parcel = { x: bob.x + bob.w / 2 - 7, y: bob.y + bob.h - 6, w: 14, h: 14 }
+      if (showing && bob !== null) parcel = { x: bob.x + bob.w / 2 - PARCEL_SIZE / 2, y: bob.y + bob.h - 6, w: PARCEL_SIZE, h: PARCEL_SIZE }
       else if (state.cycleF >= CM_KEY_FROM && state.cycleF < CM_KEY_TO) {
-        parcel = { x: r.originX + CM3_RIGHT_DROP.x + 9, y: CM3_RIGHT_DROP.y - 14, w: 14, h: 14 }
+        // Set down on the ghost's own drop point above his head (the model's right set-down place).
+        parcel = { x: r.originX + CM3_RIGHT_DROP.x + (ECHO_W - PARCEL_SIZE) / 2, y: CM3_RIGHT_DROP.y - PARCEL_SIZE - 4, w: PARCEL_SIZE, h: PARCEL_SIZE }
       }
     }
     const cartX = r.room === 2 ? (preview ? r.originX + cm2CartX(0) : (v?.cartX ?? r.originX + CM2_FAR_X)) : 0
@@ -491,10 +512,13 @@ export function createClockmakerJoinedField(
       if (r === undefined) return
       r.state.cycleF = ((cycleF % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
       r.state.stepped = true
+      // The show's outline is latched by the step; a jumped-to cycle frame shows it as the clock would.
+      r.state.outlineShown = r.state.cycleF >= CM_SHOW_FROM && r.state.cycleF < CM_LAUGH_FROM
       if (r.room === 3) pendulumClock.frame = r.state.cycleF + 1 + 38
       active = r.room
     },
     prime(_cargo, playerX: number): void {
+      lastPipX = playerX
       const r = roomAt(playerX + PLAYER_W / 2) ?? roomAt(playerX)
       if (r !== undefined && !r.state.roomWon && !r.state.stepped) startRoomWith(r, noEchoes)
     },
@@ -530,10 +554,13 @@ export function createClockmakerJoinedField(
     hits(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): boolean {
       feetBefore = feetNow
       feetNow = py + ph
+      lastPipX = px
       if (active === null) {
-        // The room starts at its flag: the checkpoint's own column test (any height).
+        // The room starts at its flag: once Pip's left edge is at the flag cell's own x (the room's
+        // spawn x), inside the room's span — the same place a death puts him back. The checkpoint
+        // itself was claimed a little earlier, on its column, so the lamp is already the room's.
         const r = roomAt(px + pw / 2)
-        if (r !== undefined && !r.state.roomWon && !r.state.stepped && px + pw > r.flagX && px < r.flagX + TILE) {
+        if (r !== undefined && !r.state.roomWon && !r.state.stepped && px >= r.flagX - 0.5 && px < r.originX + r.cols * TILE) {
           startRoomWith(r, echoes ?? noEchoes)
         }
       }
@@ -588,6 +615,7 @@ export function createClockmakerJoinedField(
         feetBefore,
         pendulumFrame: pendulumClock.frame,
         frames,
+        lastPipX,
       })
     },
     key(): string {
