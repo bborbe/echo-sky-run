@@ -7,15 +7,18 @@
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../../physics/constants.ts'
 import { findCheckpoints, findPendulumSpawns, findTiles, isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { createSim } from '../../game/sim.ts'
+import { createSim, type SimState } from '../../game/sim.ts'
+import { NO_ASSISTS } from '../../game/assists.ts'
 import { flagRules } from '../level-rules.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { findTestRoom } from '../test-rooms.ts'
 import { fuzzLevel } from '../../toolkit/fuzz.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_4_COLS as C } from './test-5-4.level.ts'
+import { toDeck3b, toRoom1, toRoom2, toRoom3, toRoom5, toRoom6 } from './test-5-4-player.ts'
 
 const map = parseLevel(LEVEL_ROWS)
 const meta = LEVEL_META as never
+const rules = flagRules(meta)
 
 describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
   it('loads as a test room with seven echo rooms, each with its sign, lamp and won place, and the per-room Echo rules', () => {
@@ -170,30 +173,47 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
 })
 
 describe('check K: random input finds no soft-lock, solid overlap or crash in any room', () => {
-  it('fuzzes every one of the seven rooms: 42 runs, 2400 frames, no finding', () => {
-    // One spot inside each room, beside the six flags: run n begins at the start, a flag, or a spot,
-    // so 42 runs cover all 14 starting places three times. The rooms are the seven echo rooms of the
-    // map (0: spawn to col 44, 1: step 2, 2: step 3, 3: the stair, 4: 3b's deck, 5: step 4, 6: step 5).
-    const spots = [
-      { col: 20, row: 38 }, // step 1, past the wheel
-      { col: 50, row: 36 }, // step 2, the chamber
-      { col: 88, row: 28 }, // step 3, by the plate
-      { col: 104, row: 19 }, // 3b, the stair
-      { col: 118, row: 18 }, // 3b, the deck
-      { col: 147, row: 24 }, // step 4, the bank
-      { col: 178, row: 17 }, // step 5, the terrace
+  it('fuzzes every one of the seven rooms from its real entry state: 42 runs, 2400 frames, held Echo input, warps tried, no finding', () => {
+    // Each room's own entry state, reached through the level's route: its flags claimed, its room rule,
+    // lamp, Echo supply and enemies as they stand there (a spot placed by hand inherits the last room's
+    // rule and the wrong lamps, and the run never sees a warp: the hold input needs the room's real warp rule).
+    const entries: (() => SimState)[] = [
+      () => createSim(map, NO_ASSISTS, rules), // step 1, the spawn
+      () => toRoom1(false), // step 2
+      () => toRoom2(false), // step 3
+      () => toRoom3(false), // the stair (small, before the midpoint flag)
+      () => toDeck3b(true), // 3b's deck (grown)
+      () => toRoom5(true), // step 4
+      () => toRoom6(true), // step 5
     ]
+    const seen = new WeakSet<SimState>()
     const rooms = new Set<number>()
+    let warps = 0
+    let lastSim: SimState | null = null
+    let prevFired = false
     const findings = fuzzLevel(LEVEL_ROWS, {
       runs: 42,
       frames: 2400,
-      spots,
+      entries,
+      holdEcho: true,
       rulesFor: () => flagRules(meta),
       watch: (s) => {
-        if (s.frames === 1) rooms.add(s.echoRoom)
+        if (s !== lastSim) {
+          lastSim = s
+          prevFired = false
+        }
+        if (!seen.has(s)) {
+          seen.add(s)
+          rooms.add(s.echoRoom)
+        }
+        // A warp fired this step: the latch goes up on the threshold frame and stays until the key is
+        // let go, so the edge is one warp; a refused warp is not one.
+        if (s.warpFired && !s.warpRefused && !prevFired) warps += 1
+        prevFired = s.warpFired
       },
     })
     expect(findings, JSON.stringify(findings)).toEqual([])
-    expect([...rooms].sort((a, b) => a - b), 'every room was fuzzed').toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect([...rooms].sort((a, b) => a - b), 'every room was fuzzed from its own state').toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(warps, 'the held Echo input really tried a warp').toBeGreaterThan(0)
   })
 })
