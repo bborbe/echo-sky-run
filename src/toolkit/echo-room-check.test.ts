@@ -225,6 +225,46 @@ describe('the per-room Echo check: rooms with a ghost lamp', () => {
     expect(report.rooms[0]!.verdict).toBe('pass')
   })
 
+  it('does not ask about a chamber walled off on every side, also when a later room holds a timed door', () => {
+    // Room 0 with a closed chamber (cols 8..9, floor row 5) that nothing can enter, as 5-1's glass
+    // case has; the timed door K stands in room 1 only. A solid chamber floor would read as stuck.
+    const rows = [
+      '......................',
+      '......................',
+      '.......####...........',
+      '.......#..#...........',
+      '.......#..#...........',
+      'S......####.....C..K.F',
+      '######################',
+    ]
+    const rules: ProfileRules = {
+      echoRooms: [room(1, [{ col: 12, row: 0, cols: 4, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
+    }
+    const report = checkEchoRooms({ rows, rules }, { rooms: [0], roomStateBudget: 1_000_000 })
+    const inside = report.rooms[0]!.spots.filter((spot) => (spot.col === 8 || spot.col === 9) && spot.row === 5)
+    expect(inside).toEqual([])
+    // The places round the chamber and on its roof are still asked.
+    expect(report.rooms[0]!.spots.some((spot) => spot.col === 8 && spot.row === 2)).toBe(true)
+    expect(report.rooms[0]!.verdict).toBe('pass')
+  })
+
+  it('asks a place it could not decide once more with the retry caps, and only then calls it decided', () => {
+    const rows = ['................', '................', '................', '................', '................', 'S..........C...F', '################']
+    const rules: ProfileRules = {
+      echoRooms: [room(1, [{ col: 9, row: 0, cols: 2, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
+    }
+    const tight = { caps: { maxStates: 4 }, rooms: [0], roomStateBudget: 1_000_000 }
+    const once = checkEchoRooms({ rows, rules }, tight).rooms[0]!
+    const undecided = once.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive').length
+    expect(undecided).toBeGreaterThan(0)
+    const twice = checkEchoRooms({ rows, rules }, { ...tight, retryCaps: { maxStates: 20_000 } }).rooms[0]!
+    expect(twice.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive')).toEqual([])
+    expect(twice.spots.some((spot) => spot.verdict === 'unreachable')).toBe(false)
+    // A second try that is too small as well stays undecided, never a pass.
+    const small = checkEchoRooms({ rows, rules }, { ...tight, retryCaps: { maxStates: 4 } }).rooms[0]!
+    expect(small.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive')).toHaveLength(undecided)
+  })
+
   it('fails when the lamp is behind a one-way drop: a place cannot get back to the lamp or the exit and cannot die', () => {
     // Upper floor cols 3..17 at row 2, the lamp and the exit on it; a drop at its left edge into a
     // sealed pocket (cols 1..2, floor row 10) that cannot climb the 7-tile wall and has no pit.

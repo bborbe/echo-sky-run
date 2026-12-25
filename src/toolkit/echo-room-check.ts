@@ -53,7 +53,7 @@ import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt, type TileMap } 
 import { inWonPlace, lampBox, roomLamps, type EchoLamp, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { solve, stripEnemiesAndItems, type ReachTarget, type ReachVerdict } from './reachability.ts'
-import { flood, floodCovers, proveDeathUnreachable, proveJumpSealed } from './climb-seal.ts'
+import { flood, openSpaceCovers, proveDeathUnreachable, proveJumpSealed } from './climb-seal.ts'
 import type { ProfileRules } from './level.ts'
 
 export interface EchoRoomSpotCheck {
@@ -107,8 +107,15 @@ export const ECHO_ROOM_CHECK_ROOM_STATE_BUDGET = 15_000
 export interface EchoRoomCheckOptions {
   /** Caps handed to the solver; an inconclusive answer is reported, never counted as a pass. */
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
+  /**
+   * Caps for a second try, in a lamp room only: a place no answer decided within `caps` is asked once more with these, a
+   * death first (the short way out behind a gate), then a lamp, then the exit. Absent: no second try.
+   */
+  readonly retryCaps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /** Solver states one room may spend; default is ECHO_ROOM_CHECK_ROOM_STATE_BUDGET. */
   readonly roomStateBudget?: number
+  /** Rooms with a budget of their own, by room number; every other room keeps `roomStateBudget`. */
+  readonly roomStateBudgets?: Readonly<Record<number, number>>
   /** Only check these room indices; default is every room with an Echo limit. */
   readonly rooms?: readonly number[]
 }
@@ -335,7 +342,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
   const map = parseLevel(input.rows)
   const checkpoints = findCheckpoints(map)
   const caps = options.caps ?? ECHO_ROOM_CHECK_CAPS
-  const roomStateBudget = options.roomStateBudget ?? ECHO_ROOM_CHECK_ROOM_STATE_BUDGET
+  const defaultBudget = options.roomStateBudget ?? ECHO_ROOM_CHECK_ROOM_STATE_BUDGET
   const roomChecks: EchoRoomCheck[] = []
   for (let room = 0; room < rooms.length; room++) {
     const rule = rooms[room]
@@ -368,7 +375,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     let spots = allSpots
     if (lamp !== undefined) {
       const landing = respawnLanding(geometryMap, rules, room)
-      if (landing !== null && floodCovers(geometryMap, rules)) {
+      if (landing !== null && openSpaceCovers(geometryMap, rules)) {
         const reached = flood(geometryMap, Infinity, new Set(), [{ col: landing.col, row: landing.row - 1 }], false)
         spots = allSpots.filter((spot) => reached.has(`${spot.col},${spot.row - 1}`))
       }
@@ -377,8 +384,9 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     // The solver states this room has spent so far; the room's own budget bounds them, so a heavy room
     // cannot eat the rooms after it.
     let spent = 0
-    const ask = (start: SimState, askTarget: ReachTarget) => {
-      const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps, rules, start })
+    const roomStateBudget = options.roomStateBudgets?.[room] ?? defaultBudget
+    const ask = (start: SimState, askTarget: ReachTarget, askCaps = caps) => {
+      const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps: askCaps, rules, start })
       spent += result.stats.visited
       return result
     }
@@ -501,11 +509,14 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
               reason = `stuck: neither the lamp nor the exit nor a death is reachable from col ${spot.col}, row ${spot.row} (height ${spot.height})`
               failed = true
             } else {
-              verdict = 'inconclusive'
-              reason =
+              const again = (t: ReachTarget): boolean =>
+                options.retryCaps !== undefined && ask(startOnSpot(geometryMap, rules, room, spot, 0), t, options.retryCaps).verdict === 'reachable'
+              const decided = (respawnCanLeave === 'yes' && again({ kind: 'death' })) || lampTargets.some(again) || again(target)
+              verdict = decided ? 'reachable' : 'inconclusive'
+              if (!decided) reason =
                 [toLamp, toExit, toDeath].find((r) => r.verdict === 'inconclusive')?.reason ??
                 'no answer within the limit'
-              noteInconclusive(reason)
+              if (!decided) noteInconclusive(reason)
             }
           }
         }

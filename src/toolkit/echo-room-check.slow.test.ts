@@ -3,7 +3,7 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { TEST_ROOMS } from '../levels/test-rooms.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
-import { checkEchoRooms, ECHO_ROOM_CHECK_ROOM_STATE_BUDGET } from './echo-room-check.ts'
+import { checkEchoRooms, type EchoRoomCheckOptions, ECHO_ROOM_CHECK_ROOM_STATE_BUDGET } from './echo-room-check.ts'
 import type { ProfileRules } from './level.ts'
 
 interface PinnedRoom {
@@ -178,25 +178,34 @@ describe('the per-room Echo check, slow cases', () => {
     verdict: 'inconclusive',
     reason: 'the room holds cargo at col 93, a place to stand on that is not a tile',
   }
+  // Rooms whose every place is decided only by a long run: ECHO_GATE_FULL=1 asks them in full, the
+  // regular run stops them at the ordinary budget and says so. Full run of 2026-12-25, with other work
+  // on the laptop: test-5-1 room 1 passes (136 places, 348 s), room 2 (192, 1363 s), room 3 (236,
+  // 3181 s); test-5-2 room 1 (168, 468 s). Run it again after a change to one of these maps:
+  // ECHO_GATE_FULL=1 npx vitest run --project slow src/toolkit/echo-room-check.slow.test.ts
+  const FULL = process.env.ECHO_GATE_FULL === '1'
+  const heavy = (room: number): PinnedRoom => (FULL ? PASS : budget(room))
+  const HEAVY: Readonly<Record<string, readonly number[]>> = { 'test-5-1': [1, 2, 3], 'test-5-2': [1] }
+  const fullOptions = (id: string): EchoRoomCheckOptions =>
+    FULL && HEAVY[id] !== undefined
+      ? {
+          retryCaps: { maxStates: 60_000, maxFrames: 900 },
+          roomStateBudgets: Object.fromEntries(HEAVY[id].map((room) => [room, 4_000_000])),
+        }
+      : {}
   const PINNED: Readonly<Record<string, PinnedEntry>> = {
-    // 5-1 "BORROWED TIME": rooms 0-3 spend their whole per-room state budget; rooms 4-6 hold the timed
-    // door K at col 141, row 11. Cleared: the scripted clears, small and grown, in test-5-1-long.test.ts
+    // test-5-1, and with it level 5-1 "BORROWED TIME" (SAME_MAP): room 0 passes; rooms 1-3 are heavy (HEAVY below) and spend their
+    // budget in the regular run; rooms 4-6 hold the timed door K at col 141, row 11. Cleared: the scripted clears, small and grown, in test-5-1-long.test.ts
     // ("the intended way of each of the seven rooms": "clears every room small and grown, and with
     // 0.6 s hesitation; frames from the Echo to its last use are within 180") and test-5-1-lamp.test.ts
     // ("3: never stuck: without a ghost and with every gate shut, he gets back to the lamp (small and
     // grown)"). Ghost needed: not proven for these seven rooms.
-    '5-1': {
-      verdict: 'inconclusive',
-      reason: budget(0).reason,
-      rooms: [budget(0), budget(1), budget(2), budget(3), timedDoor(141, 11), timedDoor(141, 11), timedDoor(141, 11)],
-    },
-    // test-5-1 is the same seven-room map as level 5-1 (the level loads the room's own rows and rules).
     'test-5-1': {
       verdict: 'inconclusive',
-      reason: budget(0).reason,
-      rooms: [budget(0), budget(1), budget(2), budget(3), timedDoor(141, 11), timedDoor(141, 11), timedDoor(141, 11)],
+      reason: FULL ? timedDoor(141, 11).reason : budget(1).reason,
+      rooms: [PASS, heavy(1), heavy(2), heavy(3), timedDoor(141, 11), timedDoor(141, 11), timedDoor(141, 11)],
     },
-    // test-5-2 "MINUTE HAND": rooms 0-1 pass; rooms 2-7 hold the cargo at col 93 — the check plays the
+    // test-5-2, and with it level 5-2 "MINUTE HAND" (SAME_MAP): room 0 passes, room 1 is heavy (HEAVY below); rooms 2-7 hold the cargo at col 93 — the check plays the
     // map without its moving cargo (and without its enemies), so the rooms whose standing places are the
     // containers and the lift cannot be asked about, never a silent pass. Cleared: the scripted clears in
     // test-5-2.slow.test.ts ("the intended way through MINUTE HAND": "clears both rooms in one script
@@ -204,8 +213,8 @@ describe('the per-room Echo check, slow cases', () => {
     // the ghost: a jump from every place, at every speed, and 300 random runs".
     'test-5-2': {
       verdict: 'inconclusive',
-      reason: CARGO.reason,
-      rooms: [PASS, PASS, CARGO, CARGO, CARGO, CARGO, CARGO, CARGO],
+      reason: FULL ? CARGO.reason : budget(1).reason,
+      rooms: [PASS, heavy(1), CARGO, CARGO, CARGO, CARGO, CARGO, CARGO],
     },
     // test-5-3 "THE PENDULUM" (on its own branch): room 0 passes; rooms 1-7 hold the timed door K at col
     // 43, row 47. Cleared: the scripted clear, small and grown, in test-5-3.slow.test.ts ("the intended
@@ -229,18 +238,40 @@ describe('the per-room Echo check, slow cases', () => {
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
   }
 
+  // Maps that stand in the game twice, as a level and as its test room. The check runs once for both,
+  // so this must stay true: when a level's rows or rules move away from its test room, this turns red
+  // and the pair has to be taken out of SAME_MAP, so that both are asked.
+  const SAME_MAP: Readonly<Record<string, string>> = { '5-1': 'test-5-1', '5-2': 'test-5-2' }
+
+  it('a level checked through its test room has exactly that room\'s map and rules', () => {
+    for (const [level, testRoom] of Object.entries(SAME_MAP)) {
+      const a = LEVEL_CATALOGUE.find((entry) => entry.id === level)
+      const b = TEST_ROOMS.find((entry) => entry.id === testRoom)
+      expect(a, level).toBeDefined()
+      expect(b, testRoom).toBeDefined()
+      expect(a!.rows, `${level} rows`).toEqual(b!.rows)
+      expect(simRulesFor(level), `${level} rules`).toEqual(simRulesFor(testRoom))
+    }
+  })
+
   it('runs the check over every level and test room that declares echoRooms', () => {
     const declaring = [
       ...LEVEL_CATALOGUE.filter((level) => level.echoRooms !== undefined).map((level) => ({ id: level.id, rows: level.rows })),
       ...TEST_ROOMS.filter((room) => room.echoRooms !== undefined).map((room) => ({ id: room.id, rows: room.rows })),
     ]
     expect(declaring.map((entry) => entry.id)).toContain('test-echo-rooms')
+    // Every pair's test room must itself be asked, or skipping the level would skip the map.
+    for (const testRoom of Object.values(SAME_MAP)) expect(declaring.map((entry) => entry.id)).toContain(testRoom)
     // Every entry is asked before anything is asserted: every failure is collected and reported at the
     // end, so one run tells the whole story instead of stopping at the first entry.
     const failures: string[] = []
     const outcomes: string[] = []
     for (const entry of declaring) {
-      const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules })
+      if (SAME_MAP[entry.id] !== undefined) {
+        outcomes.push(`${entry.id}: the same map and rules as ${SAME_MAP[entry.id]}, asked there`)
+        continue
+      }
+      const report = checkEchoRooms({ rows: entry.rows, rules: simRulesFor(entry.id) as ProfileRules }, fullOptions(entry.id))
       outcomes.push(`${entry.id}: ${report.verdict}${report.reason !== null ? ` — ${report.reason}` : ''}`)
       // Compare the level's result and every room's verdict and reason with the pinned table; an entry
       // with no pinned result fails loudly.
@@ -275,7 +306,7 @@ describe('the per-room Echo check, slow cases', () => {
     expect(failures, failures.join('\n')).toEqual([])
     // The per-room state budget keeps each level well under five minutes; the gate runs the seven-room
     // map twice (5-1 and test-5-1), so the slow tier's thirty minutes covers it.
-  }, 1_800_000)
+  }, FULL ? 10_800_000 : 1_800_000)
 })
 
 describe('the per-room Echo check: a place behind the flag that can only get out through an earlier lamp', () => {
