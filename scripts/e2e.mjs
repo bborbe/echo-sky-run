@@ -3647,32 +3647,49 @@ try {
     JSON.stringify(beforeFinish),
   )
 
-  // A key inside the first second does not skip; the ending still shows picture 1.
+  // The debug start opens the ending directly, with the finished flag written at once.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
   await page.goto(ENDING_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
-  await page.waitForTimeout(120)
-  await page.keyboard.press('Space')
-  await page.waitForTimeout(120)
-  const earlyKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending() }))
+  const bootEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending() }))
   check(
-    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.picture === 1,
-    'a key in the first second does not skip the Clockmaker ending',
+    bootEnding.screen === 'clockending' && bootEnding.ending !== null && bootEnding.ending.total === 27,
+    '?ending=clockmaker opens the Clockmaker ending directly',
+    JSON.stringify(bootEnding),
+  )
+
+  // A key inside the first second does not skip; after it, any key goes straight to the map with the flag saved.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.evaluate(() => window.__echoSkyRun.startEnding())
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(100)
+  const earlyKey = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    ending: window.__echoSkyRun.ending(),
+    flag: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.clockmakerDefeated,
+  }))
+  check(
+    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.clock < earlyKey.ending.ignoreSkip && earlyKey.flag === true,
+    'a key in the first second does not skip the Clockmaker ending, and the finished flag is already saved',
     JSON.stringify(earlyKey),
   )
-  // After the first second any key goes straight to the map, with the finished flag already saved.
   await page.waitForTimeout(1000)
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
   const skipped = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+    flag: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.clockmakerDefeated,
   }))
   check(
-    skipped.screen === 'tiles' && skipped.ending === null && skipped.save?.clockmakerDefeated === true,
-    'after the first second a key skips the ending to the map, the finished flag already saved',
-    JSON.stringify({ screen: skipped.screen, ending: skipped.ending, flag: skipped.save?.clockmakerDefeated }),
+    skipped.screen === 'tiles' && skipped.ending === null && skipped.flag === true,
+    'after the first second a key skips the ending to the map',
+    JSON.stringify(skipped),
   )
 
   // The map after the ending: World 5, finished, and a reload keeps it; its levels still start.
@@ -3696,8 +3713,10 @@ try {
 
   // The ending's sounds: the slowed tick, the last beat, then World 5's track after the silence.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(`${ENDING_URL}&audiolog=1`, { waitUntil: 'load' })
+  await page.goto(`${MAP_URL}&audiolog=1`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.evaluate(() => window.__echoSkyRun.startEnding())
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
   await page.keyboard.press('KeyK') // unlocks audio; inside the first second, so it does not skip
   await page.waitForTimeout(5200)

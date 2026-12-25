@@ -287,27 +287,37 @@ function ghostSprite(index: number): HTMLCanvasElement {
   return sprite(`ghost-${index}`, frame[0].length, frame.length, (b) => b.mask(frame, ECHO_KEYS, 0, 0))
 }
 
+/** Paint one line of pixel-font text onto a brush at (dx, dy), one `#` per glyph pixel block. */
+function paintGlyphs(b: Brush, text: string, scale: number, dx: number, dy: number, colour: string): void {
+  let cx = dx
+  for (const ch of text) {
+    const g = FONT[ch]
+    if (g !== undefined) {
+      for (let j = 0; j < GLYPH_H; j++) {
+        for (let i = 0; i < GLYPH_W; i++) {
+          if (g[j][i] === '#') b.fill(cx + i * scale, dy + j * scale, scale, scale, colour)
+        }
+      }
+    }
+    cx += (GLYPH_W + GLYPH_GAP) * scale
+  }
+}
+
 /** A line of pixel text baked once: `#` ink in the given colour, with an optional 1 px shadow. */
 function textSprite(text: string, hex: string, scale = 1, shadow: string | null = null): HTMLCanvasElement {
   const w = textWidth(text) * scale + (shadow === null ? 0 : scale)
   const h = GLYPH_H * scale + (shadow === null ? 0 : scale)
   return sprite(`text|${text}|${hex}|${scale}|${shadow ?? ''}`, w, h, (b) => {
-    const draw = (dx: number, colour: string): void => {
-      let cx = dx
-      for (const ch of text) {
-        const g = FONT[ch]
-        if (g !== undefined) {
-          for (let j = 0; j < GLYPH_H; j++) {
-            for (let i = 0; i < GLYPH_W; i++) {
-              if (g[j][i] === '#') b.fill(cx + i * scale, j * scale, scale, scale, colour)
-            }
-          }
-        }
-        cx += (GLYPH_W + GLYPH_GAP) * scale
-      }
-    }
-    if (shadow !== null) draw(scale, shadow)
-    draw(0, hex)
+    if (shadow !== null) paintGlyphs(b, text, scale, scale, scale, shadow)
+    paintGlyphs(b, text, scale, 0, 0, hex)
+  })
+}
+
+/** A line of pixel text with a 1 px outline all round, for text over a pale sky. 1 px wider each side. */
+function outlinedTextSprite(text: string, hex: string, outline: string): HTMLCanvasElement {
+  return sprite(`oltext|${text}|${hex}|${outline}`, textWidth(text) + 2, GLYPH_H + 2, (b) => {
+    for (const [ox, oy] of [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1]]) paintGlyphs(b, text, 1, ox, oy, outline)
+    paintGlyphs(b, text, 1, 1, 1, hex)
   })
 }
 
@@ -500,17 +510,29 @@ function keyUpright(b: Brush, cx: number, top: number, foot: number, glow = 1): 
 // ---- picture 1: The key turns -------------------------------------------------------------------
 
 const CLOCK_R = 52
+const CLOCK_Y = 84
+
+/** Picture 1's layout: the sketch's spacing at 16:9, pulled in at 4:3 so nothing is cut off at the edges. */
+function pic1Geom(viewW: number): { readonly cx: number; readonly clockX: number; readonly makerX: number; readonly keyX: number; readonly gearX: number } {
+  const cx = Math.round(viewW / 2)
+  const k = clamp01((viewW - 299) / 99)
+  return {
+    cx,
+    clockX: Math.round(cx - (76 + 15 * k)),
+    makerX: Math.round(cx + (84 + 35 * k)),
+    keyX: Math.round(cx - (12 + 3 * k)),
+    gearX: Math.round(cx + (80 + 30 * k)),
+  }
+}
 
 function bakePicture1(viewW: number): HTMLCanvasElement {
   return layer('p1', viewW, (b) => {
-    const cx = Math.round(viewW / 2)
-    const clockX = cx - 91
-    const clockY = 84
-    const makerX = cx + 119
+    const { cx, clockX, makerX, keyX, gearX } = pic1Geom(viewW)
+    const clockY = CLOCK_Y
     b.grad(0, 0, viewW, 204, [[0, '#15112A'], [0.55, '#241B40'], [1, '#30224A']])
-    gear(b, cx + 110, 46, 22, '#2A2148', '#1B1535')
-    gear(b, cx - 135, 132, 16, '#2A2148', '#1B1535')
-    gear(b, cx - 3, 30, 12, '#2A2148', '#1B1535')
+    gear(b, gearX, 46, 22, '#2A2148', '#1B1535')
+    gear(b, Math.round(cx - 135), 132, 16, '#2A2148', '#1B1535')
+    gear(b, Math.round(cx - 3), 30, 12, '#2A2148', '#1B1535')
     floorTiles(b, viewW, 204, 2)
 
     // the big clock face: rim, a dark dial with all four quarters out, dividers, ticks, hub
@@ -531,13 +553,13 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
     b.disc(clockX, clockY, 2.5, '#2A1E14')
 
     // the open key on the floor
-    keyFlat(b, cx - 15, 194)
+    keyFlat(b, keyX, 194)
 
     // the Clockmaker, run down, still (placeholder look)
     drawClockmaker(b.ctx, makerX, 204, { dialLit: false })
 
     // hammer, cart, parcel and tin birds hang still
-    hammer(b, makerX + 22, 52)
+    hammer(b, makerX + 20, 52)
     parcel(b, makerX - 66, 54)
     tinBird(b, makerX - 68, 24, 'up')
     tinBird(b, makerX - 42, 30, 'down')
@@ -562,10 +584,9 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
 }
 
 function drawPicture1(ctx: CanvasRenderingContext2D, viewW: number, t: number): void {
-  const cx = Math.round(viewW / 2)
-  const clockX = cx - 91
-  const clockY = 84
-  const pipX = cx - 15 + 21
+  const { clockX, keyX } = pic1Geom(viewW)
+  const clockY = CLOCK_Y
+  const pipX = keyX + 21
   ctx.drawImage(bakePicture1(viewW), 0, 0)
   const b = new Brush(ctx)
 
@@ -985,10 +1006,9 @@ function bakePicture4(viewW: number): HTMLCanvasElement {
       b.fill(lx, s - 4, 2, 2, '#8E6A12')
       b.disc(lx + 0.5, s - 9.5, 3.2, '#8E6A12')
     }
-    // world names under the islands
+    // world names under the islands: cream with a dark outline, so they read on the pale sky
     for (let i = 0; i < 5; i++) {
-      const img = textSprite(WORLDS[i].name, INK.cream, 1, '#3A2418')
-      ctxDrawCentred(b.ctx, img, centres[i], 190, textWidth(WORLDS[i].name))
+      b.ctx.drawImage(outlinedTextSprite(WORLDS[i].name, INK.cream, '#3A2418'), Math.round(centres[i] - textWidth(WORLDS[i].name) / 2) - 1, 189)
     }
     // low clouds between the islands
     cloud(b, viewW * 0.21, 150, 5)
@@ -996,11 +1016,6 @@ function bakePicture4(viewW: number): HTMLCanvasElement {
     cloud(b, viewW * 0.6, 152, 5)
     cloud(b, viewW * 0.8, 138, 5)
   })
-}
-
-/** Draw a baked text sprite centred on `cx` on a bake context (no alpha, no shadow tricks). */
-function ctxDrawCentred(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, cx: number, y: number, w: number): void {
-  ctx.drawImage(img, Math.round(cx - w / 2), Math.round(y))
 }
 
 function drawPicture4(ctx: CanvasRenderingContext2D, viewW: number, t: number): void {

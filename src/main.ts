@@ -2588,6 +2588,12 @@ interface EchoSkyRunTestApi {
    */
   ending(): { clock: number; picture: number; total: number; ignoreSkip: number } | null
   /**
+   * Begin The Clockmaker's ending now through the shell's own start path (the debug start's path):
+   * records the finished flag and starts the clock at once, so the browser check can test the first
+   * second's skip guard without a page load racing it. True when the ending screen is now up.
+   */
+  startEnding(): boolean
+  /**
    * The whole-level map for one level, as PNG data URLs: the overview and its overlapping section
    * crops. `rendererSha` and `levelRev` are stamped on it — the caller reads both from git, because
    * the page cannot know the revision its own code came from.
@@ -2660,6 +2666,10 @@ const api: EchoSkyRunTestApi = {
   ending: () => {
     if (screen !== 'clockending') return null
     return { clock: clockEndingClock(), picture: renderer.endingPicture, total: CLOCKMAKER_ENDING_TOTAL_S, ignoreSkip: CLOCKMAKER_ENDING_IGNORE_SKIP_S }
+  },
+  startEnding: () => {
+    startClockmakerEnding()
+    return screen === 'clockending'
   },
   menu: () => {
     if (screen === 'level') return null
