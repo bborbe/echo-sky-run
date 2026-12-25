@@ -32,6 +32,7 @@ import { createLevel42RouteDriver, level42RouteInputs, runLevel42Route } from '.
 import { createLevel43RouteDriver, level43RouteInputs, runLevel43Route } from './level4-3.route.ts'
 import { createLevel44RouteDriver, level44RouteInputs, runLevel44Route } from './level4-4.route.ts'
 import { createLevel51RouteDriver, level51RouteInputs, runLevel51Route } from './level5-1.route.ts'
+import { createLevel52RouteDriver, level52RouteInputs, runLevel52Route } from './level5-2.route.ts'
 import { createLevel53RouteDriver, level53RouteInputs, runLevel53Route } from './level5-3.route.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
@@ -71,6 +72,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '4-3': { driver: createLevel43RouteDriver, run: runLevel43Route, inputs: () => level43RouteInputs() },
   '4-4': { driver: createLevel44RouteDriver, run: runLevel44Route, inputs: () => level44RouteInputs() },
   '5-1': { driver: createLevel51RouteDriver, run: runLevel51Route, inputs: () => level51RouteInputs() },
+  '5-2': { driver: createLevel52RouteDriver, run: runLevel52Route, inputs: () => level52RouteInputs() },
   '5-3': { driver: createLevel53RouteDriver, run: runLevel53Route, inputs: () => level53RouteInputs() },
 }
 

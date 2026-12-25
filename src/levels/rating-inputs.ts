@@ -95,6 +95,10 @@ import { LEVEL_META as META_5_1 } from './level5-1.level.ts'
 import { createLevel51RouteDriver, LEVEL_5_1_PROFILE, runLevel51Route } from './level5-1.route.ts'
 import { LEVEL_5_1_SPEC } from './level5-1.spec.ts'
 import { LEVEL_5_1_REPLAY } from './level5-1.replay.ts'
+import { LEVEL_META as META_5_2 } from './level5-2.level.ts'
+import { createLevel52RouteDriver, LEVEL_5_2_PROFILE, runLevel52FastRoute, runLevel52Route } from './level5-2.route.ts'
+import { LEVEL_5_2_SPEC } from './level5-2.spec.ts'
+import { LEVEL_5_2_REPLAY } from './level5-2.replay.ts'
 import { LEVEL_META as META_5_3 } from './level5-3.level.ts'
 import { createLevel53RouteDriver, LEVEL_5_3_PROFILE, runLevel53Route } from './level5-3.route.ts'
 import { LEVEL_5_3_SPEC } from './level5-3.spec.ts'
@@ -529,6 +533,28 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_5_1_REPLAY.finish.score,
       deaths: LEVEL_5_1_REPLAY.finish.deaths,
     },
+  },
+  {
+    id: '5-2',
+    name: META_5_2.name,
+    role: META_5_2.role,
+    profile: LEVEL_5_2_PROFILE,
+    route: { run: runLevel52Route, driver: createLevel52RouteDriver, sprint: 'route' },
+    spec: LEVEL_5_2_SPEC,
+    replay: {
+      // The Royal Chasers, the Royal Beetle and the moving containers are the level's mechanism: its replay is recorded
+      // on its own populated rows.
+      rows: LEVEL_5_2_PROFILE.rows,
+      inputs: decodeInputs(LEVEL_5_2_REPLAY.inputs),
+      frames: LEVEL_5_2_REPLAY.frames,
+      finishX: LEVEL_5_2_REPLAY.finish.x,
+      finishY: LEVEL_5_2_REPLAY.finish.y,
+      finishVx: LEVEL_5_2_REPLAY.finish.vx,
+      finishVy: LEVEL_5_2_REPLAY.finish.vy,
+      score: LEVEL_5_2_REPLAY.finish.score,
+      deaths: LEVEL_5_2_REPLAY.finish.deaths,
+    },
+    fastRoute: runLevel52FastRoute,
   },
   {
     id: '5-3',

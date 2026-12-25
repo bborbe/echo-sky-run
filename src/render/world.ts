@@ -176,6 +176,7 @@ import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
 import { liveLamp } from './crown-machines.ts'
+import { chaserLookOf } from './crown-guards.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
@@ -3508,6 +3509,12 @@ export class WorldPainter {
         this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
         continue
       }
+      if (this.crown !== null && c.spec.look !== 'ship' && c.spec.calls?.by !== 'chaser') {
+        // The Crown's own containers: a lacquered chest under a gold sling, its finish telling the two apart.
+        const finish = c.spec.finish === 'teal' ? 'teal' : 'timber'
+        this.crown.machines.drawContainer(ctx, x, deck, c.spec.cols, c.spec.rows, finish)
+        continue
+      }
       if (c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' && state.map !== undefined) {
         drawWeightLift(ctx, x, deck, c.w, ceilingOver(state.map, c.spec.col * TILE, c.spec.row * TILE), this.palette)
         continue
@@ -4610,7 +4617,12 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
+    if (this.crown !== null) {
+      for (const sw of state.switches.switches) {
+        if (sw.plate !== true) continue
+        this.crown.machines.drawPlate(ctx, state.switches, sw, switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined))
+      }
+    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
@@ -5097,6 +5109,11 @@ export class WorldPainter {
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (this.crown !== null && enemy.kind === 'royal-beetle') {
       this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState ?? 'walk', enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
+      return
+    }
+    if (this.crown !== null && enemy.kind === 'royal-chaser') {
+      // World 5's own guard: the Crown's rollers, eyes on his prey, and the dust where they grip.
+      this.crown.guards.drawChaser(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, chaserLookOf(enemy), tick)
       return
     }
     if (enemy.kind === 'mirror-slime') {

@@ -231,9 +231,9 @@ describe('the ground of the Crown', () => {
   })
 })
 
-describe('no other place wears the look yet', () => {
-  it('is asked for by its own room alone', () => {
-    expect(LEVEL_CATALOGUE.filter((level) => isCrown(level.artKit)).map((level) => level.id)).toEqual(['5-1', '5-3'])
+describe('World 5’s levels wear the look, and no other place yet', () => {
+  it('is asked for by 5-1, 5-2 and 5-3 and its own room alone', () => {
+    expect(LEVEL_CATALOGUE.filter((level) => isCrown(level.artKit)).map((level) => level.id)).toEqual(['5-1', '5-2', '5-3'])
     expect(TEST_ROOMS.filter((room) => isCrown(room.artKit)).map((room) => room.id)).toEqual([ID])
   })
 })
