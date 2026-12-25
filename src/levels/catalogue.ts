@@ -302,14 +302,23 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
   return linear.length > 0 && linear[linear.length - 1].id === id
 }
 
-/** What a clear opens: the normal results screen, or the ending when the level finishes its world. */
-export type ClearOutcome = 'results' | 'ending'
+/**
+ * The Clockmaker's level id: his own tile after 5-4, named as World 4's boss tile is (4-B). It is the
+ * one place his win is named. 5-4, The Eleventh Hour, is a normal level and keeps its results screen.
+ */
+export const CLOCKMAKER_LEVEL_ID = '5-B'
+
+/** What a clear opens: the normal results screen, the ending when the level finishes its world, or The Clockmaker's own ending. */
+export type ClearOutcome = 'results' | 'ending' | 'clockmaker-ending'
 
 /**
- * The screen a clear of `levelId` opens: the ending is World 1's own finale, for the Clockwork Baron. Every
- * other level keeps its results, with the time and the medal; the last one of a world names the world there.
+ * The screen a clear of `levelId` opens. The Clockmaker's own level opens his own ending — one clear
+ * case, by the level id — and World 1's last level keeps its `ending` screen for the Clockwork Baron.
+ * Every other level keeps its results, with the time and the medal; the last one of a world names the
+ * world there.
  */
 export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
+  if (levelId === CLOCKMAKER_LEVEL_ID) return 'clockmaker-ending'
   return levelSet(levelId, levels) === 'WORLD 1' && isLastLevelOfWorld(levelId, levels) ? 'ending' : 'results'
 }
 

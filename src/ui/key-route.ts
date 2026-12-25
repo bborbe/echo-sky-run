@@ -8,7 +8,7 @@
  * its fall to shorten, H / F / E, then the menu for any non-level screen, then pause, R, and the level's own keys.
  */
 import type { Bindings } from './bindings.ts'
-import { allCodes } from './bindings.ts'
+import { allCodes, backCodes } from './bindings.ts'
 import { PAD_DOWN, PAD_UP } from './gamepad.ts'
 import type { GameScreen } from './screens.ts'
 
@@ -17,6 +17,7 @@ export type KeyRoute =
   | { readonly kind: 'capture'; readonly code: string }
   | { readonly kind: 'skip-entrance' }
   | { readonly kind: 'skip-fall' }
+  | { readonly kind: 'skip-ending' }
   | { readonly kind: 'controls' }
   | { readonly kind: 'fullscreen' }
   | { readonly kind: 'export-deaths' }
@@ -48,6 +49,9 @@ export interface KeyRouteOptions {
   readonly escapeLeavesFullscreen?: boolean
 }
 
+/** The keys that confirm a menu's row (the shell's `menuKey`). */
+const CONFIRM_CODES: ReadonlySet<string> = new Set(['Space', 'Enter', 'KeyK'])
+
 /** True for a code the level's own handler claims: a bound action's key, or the pad's vertical codes. */
 export function isLevelKey(bindings: Bindings, code: string): boolean {
   return allCodes(bindings).has(code) || code === PAD_UP || code === PAD_DOWN
@@ -59,7 +63,8 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // reading the controls costs the player a jump.
   if (state.controlsVisible) return { kind: 'dismiss-controls' }
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  if (state.capturing) return { kind: 'capture', code }
+  // The key that chose the row may still be down: its repeats are not the answer.
+  if (state.capturing) return options.repeat === true ? { kind: 'repeat' } : { kind: 'capture', code }
   // Esc leaves fullscreen natively; swallowing it as a pause or a skip would make one press do two things.
   if (code === 'Escape' && options.escapeLeavesFullscreen === true) return { kind: 'ignore' }
   // After the card and the rebind row, so a key meant for them does not skip what plays behind them.
@@ -68,14 +73,23 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
     return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-entrance' }
   }
   if (state.screen === 'level' && state.fall === true) return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-fall' }
+  // The Clockmaker's ending: any key skips it to the map, once its first second has passed (the shell
+  // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it. Only a fresh
+  // press skips: the jump key of the last hit may still be down.
+  if (state.screen === 'clockending') return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-ending' }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
   // A menu screen owns every key: a stray press on the title must not start a run, and one on the
   // pause must not move Pip.
-  if (state.screen !== 'level') return { kind: 'menu', code }
-  if (state.bindings.pause.includes(code)) return { kind: 'pause' }
+  // A held key moves the selection on, but it never confirms or goes back: that takes a fresh press.
+  if (state.screen !== 'level') {
+    const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code)
+    return options.repeat === true && once ? { kind: 'repeat' } : { kind: 'menu', code }
+  }
+  // Held, the pause key would open and close the pause menu in turns.
+  if (state.bindings.pause.includes(code)) return options.repeat === true ? { kind: 'repeat' } : { kind: 'pause' }
   // R restarts the run; it is a fixed key, not a bindable action.
   if (code === 'KeyR') return { kind: 'reset' }
   if (!isLevelKey(state.bindings, code)) return { kind: 'ignore' }

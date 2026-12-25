@@ -211,3 +211,37 @@ describe('Escape that leaves fullscreen', () => {
     expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape')).toEqual({ kind: 'skip-entrance' })
   })
 })
+
+describe("The Clockmaker's ending screen", () => {
+  const base: KeyRouteState = { screen: 'clockending', controlsVisible: false, capturing: false, bindings: DEFAULT_BINDINGS, deathRecorder: true }
+
+  it('routes any key as the skip, before the controls, fullscreen or export keys', () => {
+    for (const code of ['Space', 'Enter', 'KeyH', 'KeyF', 'KeyE', 'Escape', 'ArrowRight', 'KeyW']) {
+      expect(routeKeyDown(base, code), code).toEqual({ kind: 'skip-ending' })
+    }
+    // The jump key held through the last hit neither skips it nor starts the tile that is chosen after it.
+    expect(routeKeyDown(base, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+
+  it('opens the pause menu once while its key is held', () => {
+    for (const code of ['Escape', 'KeyP']) {
+      expect(routeKeyDown({ ...base, screen: 'level' }, code), code).toEqual({ kind: 'pause' })
+      expect(routeKeyDown({ ...base, screen: 'level' }, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+    }
+  })
+
+  it('confirms a menu row or goes back only on a fresh press, while a held arrow moves on', () => {
+    const tiles: KeyRouteState = { ...base, screen: 'tiles' }
+    for (const code of ['Space', 'Enter', 'KeyK', 'Escape', 'KeyP', 'KeyX']) {
+      expect(routeKeyDown(tiles, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+      expect(routeKeyDown(tiles, code), code).toEqual({ kind: 'menu', code })
+    }
+    expect(routeKeyDown(tiles, 'ArrowRight', { repeat: true })).toEqual({ kind: 'menu', code: 'ArrowRight' })
+  })
+
+  it('still lets the controls card and a rebind row take their press first', () => {
+    expect(routeKeyDown({ ...base, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    expect(routeKeyDown({ ...base, capturing: true }, 'KeyK')).toEqual({ kind: 'capture', code: 'KeyK' })
+    expect(routeKeyDown({ ...base, capturing: true }, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+})

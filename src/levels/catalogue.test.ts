@@ -4,6 +4,7 @@ import { GATE, LEVEL_1_2_HERO } from './level1-2.level.ts'
 import { COURT, HATCH, LEVEL_1_3_HERO } from './level1-3.level.ts'
 import { GATE as MILL_GATE, LEVEL_1_4_HERO, LIFTS, SWITCH } from './level1-4.level.ts'
 import {
+  CLOCKMAKER_LEVEL_ID,
   LEVEL_CATALOGUE,
   LEVEL_ROLES,
   findLevel,
@@ -225,15 +226,29 @@ describe('the level catalogue', () => {
     expect(findLevel('4-4')?.role).toBe('twist')
   })
 
-  it('makes the Clockmaker (5-B) the end of World 5: 5-1 to 5-4 end on their results, and so does his own clear', () => {
+  it('makes the Clockmaker (5-B) the end of World 5: 5-1 to 5-4 end on their results, his own clear on his ending', () => {
     for (const id of ['5-1', '5-2', '5-3', '5-4']) {
       expect(isLastLevelOfWorld(id), id).toBe(false)
       expect(clearOutcome(id), id).toBe('results')
     }
     expect(isLastLevelOfWorld('5-B')).toBe(true)
-    expect(clearOutcome('5-B')).toBe('results')
+    expect(clearOutcome('5-B')).toBe('clockmaker-ending')
     expect(findLevel('5-B')?.role).toBe('exam')
     expect(findLevel('5-4')?.role).toBe('twist')
+  })
+
+  it("opens The Clockmaker's ending on his own tile 5-B and nowhere else: 5-4 keeps its results", () => {
+    expect(CLOCKMAKER_LEVEL_ID).toBe('5-B')
+    expect(clearOutcome(CLOCKMAKER_LEVEL_ID)).toBe('clockmaker-ending')
+    // 5-4 is The Eleventh Hour, a normal level: its clear shows the results screen, built or not.
+    expect(clearOutcome('5-4')).toBe('results')
+    const fifth = (id: string, role: LevelEntry['role']): LevelEntry => ({ id, name: id, set: 'WORLD 5', role, hero: { x: 8, y: 16 }, rows: ['#S#'] })
+    const with54 = [fifth('5-1', 'intro'), fifth('5-2', 'develop'), fifth('5-3', 'twist'), fifth('5-4', 'twist')]
+    expect(clearOutcome('5-4', with54)).toBe('results')
+    // Of all the tiles only his leads to his ending.
+    const ids = tileGroups().flatMap((group) => group.items.map((item) => item.level ?? ''))
+    expect(ids.filter((id) => clearOutcome(id) === 'clockmaker-ending')).toEqual([CLOCKMAKER_LEVEL_ID])
+    expect(clearOutcome('1-B')).toBe('ending')
   })
 
   it('makes 3-B the end of World 3 now its boss is there, and every World 3 clear still shows results, not the ending', () => {

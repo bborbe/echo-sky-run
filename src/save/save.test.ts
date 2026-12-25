@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { CLOCKMAKER_LEVEL_ID } from '../levels/catalogue.ts'
+import { completeLevel } from '../levels/map.ts'
+import { timesKey } from '../levels/revisions.ts'
 import {
   bestRunFor,
   bestTimeFor,
@@ -20,6 +23,7 @@ import {
   recordRelics,
   recordSecretExit,
   recordSectionBests,
+  isClockmakerDefeated,
   relicCountsFor,
   relicsFor,
   SAVE_KEY,
@@ -293,7 +297,7 @@ describe('recording per-section bests', () => {
 describe('a rebuilt level starts with fresh times', () => {
   /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 and 1-3 reached and 1-S cleared in 31 s. */
   const OLD = {
-    version: 5,
+    version: SAVE_VERSION,
     bestSeconds: 7.4,
     unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
     relics: { '1-1': 2 },
@@ -869,5 +873,59 @@ describe('4-1, which got a new layout', () => {
     const save = loadSave(storage)
     expect(relicsFor(save, '4-1')).toBe(1)
     expect(bestTimeFor(save, '4-1')).toBe(80)
+  })
+})
+
+describe('the finished game in the save', () => {
+  it('reads a save without a time of his level as not finished and keeps every field it had', () => {
+    const m = migrate({
+      version: 5,
+      bestSeconds: 42.3,
+      unlockedLevels: ['1-1', '1-2'],
+      relics: { '1-1': 2 },
+      bestTimes: { '1-1': 42.3, '1-2': 31 },
+      skipped: ['1-3'],
+      baronDefeated: true,
+      secretExits: { '1-3': 1 },
+    })
+    expect(m.version).toBe(SAVE_VERSION)
+    expect(isClockmakerDefeated(m)).toBe(false)
+    expect(m.baronDefeated).toBe(true)
+    expect(m.relics).toEqual({ '1-1': 2 })
+    expect(m.secretExits).toEqual({ '1-3': 1 })
+    expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
+  })
+
+  it('leaves the version at 5: the live game shares the save and reads a newer one as empty', () => {
+    const storage = memoryStorage()
+    storeSave(storage, completeLevel(freshSave(), CLOCKMAKER_LEVEL_ID, 40))
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
+    expect(isClockmakerDefeated(loadSave(storage))).toBe(true)
+  })
+
+  it('reads what an early preview wrote as version 6, with everything in it, and stores it as version 5 again', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60, '5-B': 40 }, clockmakerDefeated: true }) })
+    const loaded = loadSave(storage)
+    expect([loaded.unlockedLevels, loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([['1-1', '5-B'], { '5-4': 60, '5-B': 40 }, true])
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
+    expect(migrate({ ...freshSave(), version: 7 })).toEqual(EMPTY_SAVE)
+  })
+
+  it('reads the finished game from a time of his level, not from 5-4, the Baron or a skip', () => {
+    const save = (bestTimes: Record<string, number>, skipped: string[] = []) => migrate({ ...freshSave(), bestTimes, skipped })
+    expect(isClockmakerDefeated(save({ [timesKey(CLOCKMAKER_LEVEL_ID)]: 40 }))).toBe(true)
+    expect(isClockmakerDefeated(save({ '5-4': 60, '4-B': 40 }, [CLOCKMAKER_LEVEL_ID]))).toBe(false)
+  })
+
+  it('drops the time of a debug start beside his flag, so the real win still counts', () => {
+    const loaded = migrate({ ...freshSave(), bestTimes: { '5-4': 60, [timesKey(CLOCKMAKER_LEVEL_ID)]: 1.5 } })
+    expect([loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([{ '5-4': 60 }, false])
+    expect(isClockmakerDefeated(completeLevel(loaded, CLOCKMAKER_LEVEL_ID, 40))).toBe(true)
+  })
+
+  it('keeps what it read from a version 6 save when the store refuses the rewrite', () => {
+    const raw = JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60 } })
+    const refusing = { getItem: () => raw, setItem: () => { throw new Error('full') } }
+    expect(loadSave(refusing).bestTimes).toEqual({ '5-4': 60 })
   })
 })

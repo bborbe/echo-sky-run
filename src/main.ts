@@ -14,6 +14,7 @@ import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
+import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
@@ -62,14 +63,14 @@ import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -93,7 +94,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -226,6 +227,18 @@ const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', '
  */
 const endingEntry = params.get('ending') === '1'
 /**
+ * `?ending=clockmaker` boots straight onto The Clockmaker’s ending, the debug start for it
+ * (his level is 5-B). `?endingAt=<seconds>` holds that ending on one moment for captures.
+ */
+const clockEndingEntry = params.get('ending') === 'clockmaker'
+const clockEndingHoldS = (() => {
+  if (!clockEndingEntry) return null
+  const raw = params.get('endingAt')
+  if (raw === null) return null
+  const v = Number.parseFloat(raw)
+  return Number.isFinite(v) && v >= 0 ? v : null
+})()
+/**
  * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
  * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
  * so no buffer exists and the per-step path is one null-check.
@@ -234,7 +247,7 @@ const endingEntry = params.get('ending') === '1'
  * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
  */
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
-let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
+let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
 /** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
@@ -278,7 +291,10 @@ const overlay = mountDebugOverlay({
  * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
  * returned value would clobber those; seeding on key-absence preserves them.
  */
-const bootStorage = storage()
+// `?ending=clockmaker` only shows a picture show, on an address that shares its save with the live game: it writes nothing.
+const realStorage = storage()
+const bootStorage: Pick<Storage, 'getItem' | 'setItem'> | null =
+  clockEndingEntry && realStorage !== null ? { getItem: (key) => realStorage.getItem(key), setItem: () => {} } : realStorage
 let save: Save = loadSave(bootStorage)
 if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
@@ -291,6 +307,53 @@ if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
 }
+
+/** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */
+let clockEndingStartMs = performance.now()
+let clockTicksPlayed = 0
+let clockLastTickPlayed = false
+
+/** Seconds into The Clockmaker's ending: held at `?endingAt=` when that is set. */
+function clockEndingClock(): number {
+  return clockEndingHoldS !== null ? clockEndingHoldS : (performance.now() - clockEndingStartMs) / 1000
+}
+
+/**
+ * Begin The Clockmaker's ending. It only shows: the win itself wrote the finished game to the save with the run's
+ * times, before this starts. The music is asked for at once and starts after the slowed tick and a silence.
+ */
+function startClockmakerEnding(): void {
+  clockEndingStartMs = performance.now()
+  clockTicksPlayed = 0
+  clockLastTickPlayed = false
+  audio.requestTrack(CLOCKMAKER_ENDING_MUSIC)
+  show('clockending')
+}
+
+/** True when the run that stands has won all of the Clockmaker's rooms, in his own level. */
+function clockmakerBeaten(): boolean {
+  return currentLevel === CLOCKMAKER_LEVEL_ID && sim.boss !== null && sim.boss.status().hp === 0
+}
+
+/** Leave The Clockmaker's ending for the map (the tile view; the map itself when `?map=1`). */
+function finishClockmakerEnding(): void {
+  if (screen !== 'clockending') return
+  // A looping autopilot starts its next run instead, as it does from the results. The ending's link only shows.
+  if (loopAutopilot && !clockEndingEntry) {
+    resetGame()
+    show('level')
+    return
+  }
+  show('tiles')
+}
+
+/** A key pressed during the ending: ignored for the first second, then it skips straight to the map. */
+function skipClockmakerEnding(): void {
+  if (!clockmakerEndingSkippable(clockEndingClock())) return
+  finishClockmakerEnding()
+}
+// The debug start only shows the ending: the save stays as it is, because nothing was won.
+if (clockEndingEntry) startClockmakerEnding()
 
 /**
  * The tile view's rows, grouped under their set headings, and the same rows flattened for selection.
@@ -321,7 +384,27 @@ function tileRowSizesNow() {
  * a level writes an unlock, and the map must show it on the next frame without a reload.
  */
 function mapNodesNow() {
-  return mapNodes((id) => isUnlocked(save, id))
+  return mapNodes((id) => isUnlocked(save, id), undefined, mapAreaNow())
+}
+
+/**
+ * The world's map the map screen draws: World 5's once The Clockmaker is beaten (the finished game,
+ * its last level's tile marked), World 1's otherwise. Read from the save on every call, so a reload
+ * keeps the finished map and every level stays playable.
+ */
+function mapAreaNow() {
+  return isClockmakerDefeated(save) ? WORLD5_AREA : WORLD1_AREA
+}
+
+/** The node ids of the map being drawn. */
+function mapNodeIdsNow(): readonly string[] {
+  return mapAreaNow().nodeIds
+}
+
+/** The last level of the map being drawn: the finished mark sits on its tile when the game is finished. */
+function mapFinishedNodeNow(): string {
+  const ids = mapNodeIdsNow()
+  return ids[ids.length - 1]
 }
 
 /** The map's rows as menu items, so the shell's selection and `canActivate` gate serve it unchanged. */
@@ -337,7 +420,7 @@ function mapItemsNow() {
  */
 function mapCompletionNow() {
   const worlds = worldCompletion(save)
-  return worlds.find((world) => world.set === WORLD1_AREA.heading) ?? worlds[0]
+  return worlds.find((world) => world.set === mapAreaNow().heading) ?? worlds[0]
 }
 
 /**
@@ -357,7 +440,7 @@ function tileScreenItems() {
 
 /** The focus grid for the tile screen: one row of map nodes (path plus secret branch), or the catalogue's set rows. */
 function tileScreenRows() {
-  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
+  return mapMode ? [mapNodeIdsNow().length] : tileRowSizesNow()
 }
 
 /**
@@ -367,7 +450,7 @@ function tileScreenRows() {
  */
 function tileScreenIndexFor(level: string | null): number {
   if (!mapMode) return level === null ? newestOpenTileIndex(tilesNow(), save.unlockedLevels) : tileIndexFor(tilesNow(), level)
-  const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
+  const i = level === null ? -1 : mapNodeIdsNow().indexOf(level)
   return i >= 0 ? i : 0
 }
 /** The tile view's scrolling window, in logical pixels, from the number of rows it is showing. */
@@ -1463,7 +1546,7 @@ function show(next: GameScreen): void {
   selected = next === 'tiles' ? tileScreenIndexFor(focusedLevel) : 0
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
-  audio.play(next === 'level' ? 'ui-close' : 'ui-open')
+  if (next !== 'clockending') audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
 /**
@@ -1491,6 +1574,12 @@ function menuItems(): readonly MenuItem[] {
  * unknown press on the title does nothing rather than falling through to the game's own handler.
  */
 function menuKey(code: string): void {
+  // The Clockmaker's ending takes any key as its skip (the key route sends it to `skip-ending`; this
+  // covers a click or pad path reaching the menu keys directly).
+  if (screen === 'clockending') {
+    skipClockmakerEnding()
+    return
+  }
   // Esc, P and the pad's B (KeyX) are all "back": P is the spec's pause key, so it has to close the
   // pause it opened rather than doing nothing. The set follows a rebind of pause or spin.
   if (backCodes(settings.bindings).has(code)) {
@@ -1759,16 +1848,26 @@ function menuView(): MenuView | null {
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
+    endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
+    // The tile screen a player really sees: once the game is finished, the finished mark sits by its
+    // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
+    finished: screen === 'tiles' && !mapMode && isClockmakerDefeated(save) ? true : undefined,
+    finishedNode: CLOCKMAKER_LEVEL_ID,
     map:
       screen === 'tiles' && mapMode
         ? {
             nodes: mapNodesNow(),
+            area: mapAreaNow(),
             counts: {
-              relics: relicCountsFor(save, MAP_NODE_IDS),
-              bestTimes: bestTimesFor(save, MAP_NODE_IDS),
+              relics: relicCountsFor(save, mapNodeIdsNow()),
+              bestTimes: bestTimesFor(save, mapNodeIdsNow()),
               baronDefeated: save.baronDefeated,
             },
-            cleared: worldCleared(save),
+            // World 1 keeps its own heading; a finished game draws World 5 with its last level named.
+            heading: mapAreaNow() === WORLD1_AREA ? undefined : `${mapAreaNow().heading} · ${mapFinishedNodeNow()}`,
+            finished: isClockmakerDefeated(save),
+            finishedNode: mapFinishedNodeNow(),
+            cleared: mapAreaNow() === WORLD1_AREA ? worldCleared(save) : undefined,
             completion: mapCompletionNow(),
             bonusUnlocked: bonusWorldUnlocked(save),
             secretExit: secretExitStateNow,
@@ -1827,6 +1926,12 @@ window.addEventListener('keydown', (event) => {
     case 'skip-fall':
       event.preventDefault()
       fistsFallSkipped = true
+      return
+    case 'skip-ending':
+      // The Clockmaker's ending: ignored for its first second, then any key goes straight to the map.
+      event.preventDefault()
+      overlay.onKeyDown(event)
+      skipClockmakerEnding()
       return
     case 'controls':
       event.preventDefault()
@@ -2050,11 +2155,31 @@ function frame(now: number): void {
     })
   }
 
+  // The Clockmaker's ending runs on its own clock: the tick slows to one last beat, a short silence,
+  // then its music; when the credits have run out it returns to the map by itself.
+  if (screen === 'clockending') {
+    const clock = clockEndingClock()
+    // Over first: a page that slept through the end must not sound its last beats over the map.
+    const over = clockEndingHoldS === null && clockmakerEndingDone(clock)
+    while (!over && clockTicksPlayed < CLOCKMAKER_TICK_S.length && clock >= CLOCKMAKER_TICK_S[clockTicksPlayed]) {
+      audio.play('clock-tick')
+      clockTicksPlayed += 1
+    }
+    if (!over && !clockLastTickPlayed && clock >= CLOCKMAKER_LAST_TICK_S) {
+      clockLastTickPlayed = true
+      audio.play('clock-last')
+    }
+    if (over) finishClockmakerEnding()
+  }
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
-  // not after the flag. The ending screen carries its own track; every other screen keeps the
+  // not after the flag. The ending screens carry their own track; every other screen keeps the
   // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
-  const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : roundTrack(trackOfLevel(currentLevel), sim.boss?.status().phase))
+  const clockEndingMusic = screen === 'clockending' && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
+  const musicOn = !controls.visible() && (screen === 'ending' || clockEndingMusic || (screen !== 'clockending' && !isHalted() && !sim.goalReached))
+  audio.setMusic(
+    musicOn,
+    screen === 'ending' ? 'ending' : screen === 'clockending' ? CLOCKMAKER_ENDING_MUSIC : roundTrack(trackOfLevel(currentLevel), sim.boss?.status().phase),
+  )
   // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
   // frames stop at the comparison.
   if (screen === 'tiles' && selected !== askedRow) {
@@ -2098,8 +2223,10 @@ function frame(now: number): void {
       })),
     }
     // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
-    // not a run of the level from its own start either: both leave the save untouched.
-    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun())) {
+    // not a run of the level from its own start either, and the Clockmaker's flag touched without his fight is no
+    // clear of his level (his time stands for the win): all three leave the save untouched.
+    const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
+    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
       // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
@@ -2117,7 +2244,7 @@ function frame(now: number): void {
         }
       }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's defeat.
+      // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
       let next = completeLevel(
         recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
         currentLevel,
@@ -2154,7 +2281,11 @@ function frame(now: number): void {
   const fistsEndingRunning =
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
-    show(clearOutcome(currentLevel))
+    const outcome = clearOutcome(currentLevel)
+    if (outcome !== 'clockmaker-ending') show(outcome)
+    else if (clockmakerBeaten()) startClockmakerEnding()
+    // A debug start behind his last room touches the flag without a fight: an ordinary clear.
+    else show('results')
     if (loopAutopilot) scheduleLoopRestart()
   }
 
@@ -2561,6 +2692,19 @@ interface EchoSkyRunTestApi {
     menu: { open: boolean; row: string }
   }
   /**
+   * The Clockmaker's ending, while its screen is up: its clock in seconds, the picture drawn last
+   * frame, its total length and the seconds its skip guard ignores keys. Null on every other screen.
+   */
+  ending(): { clock: number; picture: number; total: number; ignoreSkip: number } | null
+  /**
+   * Begin The Clockmaker's ending now through the shell's own start path (the debug start's path):
+   * starts the clock at once and leaves the save alone, so the browser check can test the first
+   * second's skip guard without a page load racing it. True when the ending screen is now up.
+   */
+  startEnding(): boolean
+  /** Finished marks drawn on the screen last frame (title and level tile), for the browser check. */
+  finishedMarks(): number
+  /**
    * The whole-level map for one level, as PNG data URLs: the overview and its overlapping section
    * crops. `rendererSha` and `levelRev` are stamped on it — the caller reads both from git, because
    * the page cannot know the revision its own code came from.
@@ -2630,6 +2774,15 @@ const api: EchoSkyRunTestApi = {
     sim.boss?.entranceStep?.(true)
   },
   screen: () => screen,
+  ending: () => {
+    if (screen !== 'clockending') return null
+    return { clock: clockEndingClock(), picture: renderer.endingPicture, total: CLOCKMAKER_ENDING_TOTAL_S, ignoreSkip: CLOCKMAKER_ENDING_IGNORE_SKIP_S }
+  },
+  startEnding: () => {
+    startClockmakerEnding()
+    return screen === 'clockending'
+  },
+  finishedMarks: () => renderer.finishedMarks,
   menu: () => {
     if (screen === 'level') return null
     const items = menuItems()

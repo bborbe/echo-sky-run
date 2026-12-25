@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { canActivate } from '../ui/screens.ts'
-import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, recordRelics, recordSectionBests, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
+import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, recordRelics, recordSectionBests, relicsFor, SAVE_KEY, SAVE_VERSION, storeSave } from '../save/save.ts'
 import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
@@ -529,7 +529,7 @@ describe('the Clockwork Baron opens World 2, the Ferrier World 3 and the Prism K
     // The save format is unchanged: the same version, and the old fields untouched.
     storeSave(storage, open)
     const raw = JSON.parse(storage.data.get(SAVE_KEY) ?? '{}')
-    expect(raw.version).toBe(5)
+    expect(raw.version).toBe(SAVE_VERSION)
     expect(raw.bestTimes['1-B']).toBe(42.3)
     expect(raw.unlockedLevels).not.toContain('3-1')
     expect(raw.unlockedLevels).not.toContain('4-1')
@@ -947,7 +947,7 @@ describe('the world 5 map area', () => {
     expect(nextLevel('5-B')).toBeUndefined()
   })
 
-  it('lays world 5 out on its own five spots, with four connectors', () => {
+  it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {
     const layout = layoutMap(mapNodes(() => true, () => true, WORLD5_AREA), {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD5_AREA)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['5-1', '5-2'],

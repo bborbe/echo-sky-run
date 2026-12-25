@@ -9,7 +9,7 @@
  * first screen is the game's shop window rather than a START button that always begins 1-1.
  */
 
-export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending'
+export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending' | 'clockending'
 
 /** What a menu row does. `music` and `effects` are the settings screen's volume sliders. */
 export type MenuId =
@@ -77,6 +77,9 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
   // The ending's only exit is back to the map: the world is finished, so there is no RETRY or
   // CONTINUE. The row id is `menu`, which `activate` already routes to the tile view.
   ending: [{ id: 'menu', label: 'MAP' }],
+  // The Clockmaker's own ending has no rows: any key skips it to the map once its first second has
+  // passed, and without a key it returns to the map by itself when the credits have run out.
+  clockending: [],
 }
 
 const NO_ITEMS: readonly MenuItem[] = []
@@ -339,6 +342,7 @@ export function backTarget(screen: GameScreen): GameScreen | null {
     case 'results':
       return 'tiles'
     case 'ending':
+    case 'clockending':
       return 'tiles'
     case 'tiles':
       return null

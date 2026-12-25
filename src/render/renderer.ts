@@ -13,6 +13,7 @@ import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from 
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
+import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
 import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import {
@@ -36,7 +37,7 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
-import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
@@ -115,13 +116,30 @@ export interface MenuView {
   readonly groups?: readonly MenuGroupView[]
   /** The tile view's vertical scroll, in logical pixels, kept by the shell so the wheel can move it. */
   readonly tileScroll?: number
+  /** Seconds into The Clockmaker's ending, while the `clockending` screen is up. */
+  readonly endingClock?: number
+  /**
+   * True once The Clockmaker is beaten: the tile screen draws the finished mark by its title and on
+   * the finished level's tile (`finishedNode`), the screen a normal player really sees.
+   */
+  readonly finished?: boolean
+  /** The finished level's id: the tile that carries the finished mark on the tile screen. */
+  readonly finishedNode?: string
   /**
    * The overworld map, when the tile screen is showing the map (`?map=1`) rather than the catalogue
    * grid. The nodes come from the save, so an unlock or a new best time shows on the next frame.
    */
   readonly map?: {
     readonly nodes: readonly MapNode[]
+    /** The world the nodes are of: its spots and its trail; World 1 when absent. */
+    readonly area?: MapArea
     readonly counts: MapCounts
+    /** The title drawn over the map; World 1's own heading when absent. */
+    readonly heading?: string
+    /** True once The Clockmaker is beaten: the finished mark sits by the title and on the last level's tile. */
+    readonly finished?: boolean
+    /** The finished level's node id: the tile the finished mark sits on. */
+    readonly finishedNode?: string
     /** True when every world-1 level is cleared, so the map draws its 100 % marker. */
     readonly cleared?: boolean
     /**
@@ -151,7 +169,7 @@ export interface SectionLine {
 }
 
 /** Each screen's heading and its one footer line. */
-const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level' | 'clockending'>, string>> = {
   tiles: OVERLAY_TEXT.gameTitle,
   pause: OVERLAY_TEXT.paused,
   settings: OVERLAY_TEXT.settings,
@@ -159,7 +177,7 @@ const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
   ending: OVERLAY_TEXT.ending,
 }
 
-const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level' | 'clockending'>, string>> = {
   tiles: OVERLAY_TEXT.selectHint,
   pause: OVERLAY_TEXT.pausedControls,
   settings: OVERLAY_TEXT.settingsHint,
@@ -349,6 +367,16 @@ export class Renderer {
   }
 
   draw(state: RenderState): void {
+    // The Clockmaker's ending fills the whole view with its own picture: no world behind it.
+    if (state.menu?.screen === 'clockending') {
+      this.overlayBox = null
+      this.overlayLines.length = 0
+      this.endingArt.length = 0
+      this.tileRects.length = 0
+      this.menuRows = { screen: 'clockending', rows: [] }
+      this.drawClockmakerEnding(state.menu)
+      return
+    }
     // The tile view shows its focused level — live when a preview run is up, a rendered still before
     // the run's first step and for any level it cannot drive.
     if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu, state.preview ?? null)) return
@@ -607,6 +635,10 @@ export class Renderer {
   readonly overlayLines: string[] = []
   /** The ending sprites drawn last frame, for the browser/unit check. */
   readonly endingArt: string[] = []
+  /** The picture of The Clockmaker's ending drawn last frame (1 to 5), or 0 when that screen is not up. */
+  endingPicture = 0
+  /** Finished marks drawn last frame, for the browser check: 0 on a game that is not finished. */
+  finishedMarks = 0
   /** The ending sprites, painted once and cached — the screen is static, so a per-frame paint is waste. */
   private readonly endingArtCache = new Map<string, HTMLCanvasElement>()
   /** The tiles drawn this frame, for the browser check's thumbnail probe. */
@@ -668,9 +700,15 @@ export class Renderer {
     this.tileRects.length = 0
     this.menuRows = { screen: view.screen, rows: [] }
     this.endingArt.length = 0
+    this.endingPicture = 0
+    this.finishedMarks = 0
     if (view.screen === 'tiles') {
       if (view.map) this.drawMap(view)
       else this.drawTiles(view)
+      return
+    }
+    if (view.screen === 'clockending') {
+      this.drawClockmakerEnding(view)
       return
     }
     const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
@@ -749,6 +787,13 @@ export class Renderer {
     this.centred(hint, cx, cy, 'echo')
   }
 
+  /** Draw The Clockmaker's ending at its own clock and record the lines it drew for the browser check. */
+  private drawClockmakerEnding(view: MenuView): void {
+    const drawn = drawClockmakerEnding(this.ctx, this.viewW, view.endingClock ?? 0)
+    this.endingPicture = drawn.picture
+    for (const line of drawn.lines) this.overlayLines.push(line)
+  }
+
   /** Draw the ending's crown and star above the panel, recording each name for the check. */
   private drawEndingArt(cx: number, panelY: number): void {
     const names = ['ending-crown', 'ending-star']
@@ -803,6 +848,11 @@ export class Renderer {
     const cx = x + w / 2
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
+    // The finished mark sits by the title when the game is finished.
+    if (view.finished === true) {
+      drawFinishedMark(this.ctx, Math.round(cx - textWidth(heading) / 2) - 22, y + PANEL_PAD_TOP - 4)
+      this.finishedMarks += 1
+    }
     this.signTitleBox.x = Math.round(cx - textWidth(heading) / 2)
     this.signTitleBox.y = y + PANEL_PAD_TOP
     this.signTitleBox.w = textWidth(heading)
@@ -859,6 +909,11 @@ export class Renderer {
         for (const item of group.items) {
           if (tileVisible) {
             this.tile(item, index === view.index, tx, tileTop)
+            // The finished mark sits on the finished level's tile, over the thumbnail's corner so the number stays readable.
+            if (view.finished === true && item.level === view.finishedNode) {
+              drawFinishedMark(this.ctx, tx + TILE_W - 16, tileTop - 4)
+              this.finishedMarks += 1
+            }
             const box = this.tileRowBox
             box.x = tx
             box.y = tileTop
@@ -994,7 +1049,7 @@ export class Renderer {
   private drawMap(view: MenuView): void {
     const map = view.map
     if (map === undefined) return
-    const heading = OVERLAY_TEXT.world
+    const heading = map.heading ?? OVERLAY_TEXT.world
     const hint = MENU_HINT.tiles
     const w = Math.min(this.viewW - 16, 240)
     const h = Math.min(VIEW_H - 16, 200)
@@ -1005,6 +1060,11 @@ export class Renderer {
     const cx = x + w / 2
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
+    // The finished mark sits by the title when the game is finished.
+    if (map.finished === true) {
+      drawFinishedMark(this.ctx, Math.round(cx - textWidth(heading) / 2) - 22, y + PANEL_PAD_TOP - 4)
+      this.finishedMarks += 1
+    }
 
     // The world's collection totals first — the map's answer to "what is left" for both dimensions.
     let rowsTop = y + PANEL_PAD_TOP + 12
@@ -1027,7 +1087,7 @@ export class Renderer {
     }
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
-    const layout = layoutMap(map.nodes, map.counts, box, undefined, map.secretExit)
+    const layout = layoutMap(map.nodes, map.counts, box, map.area, map.secretExit)
 
     // The trail first, so every disc and every line of text sits over it.
     const ctx = this.ctx
@@ -1044,7 +1104,10 @@ export class Renderer {
     ctx.setLineDash([])
     ctx.restore()
 
-    for (let i = 0; i < layout.nodes.length; i++) this.mapNode(layout.nodes[i], i === view.index)
+    for (let i = 0; i < layout.nodes.length; i++) {
+      const node = layout.nodes[i]
+      this.mapNode(node, i === view.index, map.finished === true && node.id === map.finishedNode)
+    }
 
     this.centred(hint, cx, hintY, 'echo')
   }
@@ -1053,7 +1116,7 @@ export class Renderer {
    * One map node: a disc carrying the level id, then its line underneath. An open node wears the
    * brass inks; a locked or unbuilt one wears steel, so it reads as unstartable at a glance.
    */
-  private mapNode(node: MapNodeBox, selected: boolean): void {
+  private mapNode(node: MapNodeBox, selected: boolean, finished = false): void {
     const playable = node.state === 'open'
     const discW = 30
     const dx = Math.round(node.x + (node.w - discW) / 2)
@@ -1069,6 +1132,11 @@ export class Renderer {
     this.text(node.label, lx, ly, playable ? (selected ? 'brassLight' : 'cream') : 'steelLight')
     const mx = Math.round(node.x + (node.w - textWidth(node.meta)) / 2)
     this.text(node.meta, mx, dy + MAP_DISC_H + 2, playable ? 'cream' : 'steelLight')
+    // The finished mark sits on the finished level's tile, just right of the disc so the level's number stays readable.
+    if (finished) {
+      drawFinishedMark(this.ctx, dx + 32, dy - 4)
+      this.finishedMarks += 1
+    }
     // One recorded line per node, so the browser check reads the map exactly as it is on screen.
     this.overlayLines.push(`${node.label} ${node.meta}`)
   }

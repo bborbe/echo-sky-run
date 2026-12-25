@@ -29,9 +29,17 @@ export const MAX_BEST_RUN_FRAMES = 60 * 60 * 5
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
  * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
  * secret-exit record and the optional best-run inputs map (absent on a save that recorded no run, so
- * adding it does not bump the version).
+ * adding it does not bump the version), and since then the optional Clockmaker-defeated flag, absent
+ * until he is beaten.
+ *
+ * Raising this number is dangerous: a build reads a newer save as empty, and every preview shares its save with
+ * the live game (one address), so a player who looks at a preview would find an empty live game. Add an optional
+ * field instead.
  */
 export const SAVE_VERSION = 5
+
+/** The newest save this build reads: an early preview of the ending wrote the same schema as version 6. */
+const NEWEST_READABLE_VERSION = 6
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -194,6 +202,22 @@ function storedBaronDefeated(stored: StoredSave): boolean {
   return stored.baronDefeated === true
 }
 
+/** The Clockmaker's level (`CLOCKMAKER_LEVEL_ID`; the catalogue is not loaded here, a test holds the two together). */
+const CLOCKMAKER_LEVEL = '5-B'
+/** Seconds no win over him is faster than; a clean run takes about 40. */
+const CLOCKMAKER_WIN_MIN_SECONDS = 20
+
+/**
+ * The stored times without one of the Clockmaker's level that no fight can have. A build from before the ending
+ * stored the second a debug start beside his flag takes; kept, it would read as the win and hide the real time.
+ */
+function withoutFalseWin(bestTimes: LevelCounts | undefined): LevelCounts | undefined {
+  if (bestTimes === undefined) return undefined
+  return Object.fromEntries(
+    Object.entries(bestTimes).filter(([key, seconds]) => !isTimeOfLevel(key, CLOCKMAKER_LEVEL) || seconds >= CLOCKMAKER_WIN_MIN_SECONDS),
+  )
+}
+
 /**
  * A stored best-run inputs map, or undefined when the payload carries none, holds an entry this build
  * could not have written, or holds inputs that do not decode. One broken value degrades the whole map
@@ -240,12 +264,12 @@ function bestTimesWithAlias(bestSeconds: number | null, bestTimes: LevelCounts |
 export function migrate(raw: unknown): Save {
   if (!isRecord(raw)) return EMPTY_SAVE
   const version = storedVersion(raw)
-  if (version > SAVE_VERSION) return EMPTY_SAVE
+  if (version > NEWEST_READABLE_VERSION) return EMPTY_SAVE
 
   const bestSeconds = storedBest(raw)
   const storedList = storedUnlocked(raw)
   const relics = storedCounts(raw.relics)
-  const bestTimes = storedCounts(raw.bestTimes)
+  const bestTimes = withoutFalseWin(storedCounts(raw.bestTimes))
   const skipped = storedSkipped(raw)
   const baronDefeated = storedBaronDefeated(raw)
   const secretExits = storedCounts(raw.secretExits)
@@ -286,7 +310,7 @@ export function migrate(raw: unknown): Save {
 
 /** True when `raw` is an older payload that `migrate` upgrades, so `loadSave` can rewrite it once. */
 function isLegacy(raw: unknown): boolean {
-  return isRecord(raw) && storedVersion(raw) < SAVE_VERSION
+  return isRecord(raw) && storedVersion(raw) !== SAVE_VERSION && storedVersion(raw) <= NEWEST_READABLE_VERSION
 }
 
 function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
@@ -320,7 +344,13 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): 
     if (raw == null) return EMPTY_SAVE
     const parsed: unknown = JSON.parse(raw)
     const save = migrate(parsed)
-    if (storage !== null && isLegacy(parsed)) write(storage, save)
+    if (storage !== null && isLegacy(parsed)) {
+      try {
+        write(storage, save)
+      } catch {
+        // Full or read-only storage: what was read still counts for this visit.
+      }
+    }
     return save
   } catch {
     return EMPTY_SAVE
@@ -562,4 +592,12 @@ export function isBaronDefeated(save: Save): boolean {
 export function recordBaronDefeated(save: Save): Save {
   if (isBaronDefeated(save)) return save
   return { ...save, baronDefeated: true }
+}
+
+/**
+ * True once The Clockmaker has been beaten: the game is finished. Read from the time of his level, which only a
+ * win writes, so the save needs no field that an older build sharing it would drop.
+ */
+export function isClockmakerDefeated(save: Save): boolean {
+  return Object.keys(save.bestTimes ?? {}).some((key) => isTimeOfLevel(key, CLOCKMAKER_LEVEL))
 }

@@ -3622,6 +3622,213 @@ try {
     'confirming the unlocked 1-S node starts the secret level from the map',
   )
 
+  // ---- The Clockmaker's ending (?ending=clockmaker) and the finished map -------------------------
+  // The debug start only shows the ending; the finished game comes from a real win of 5-B, played from a
+  // recorded run. The save starts without the flag, so the map before and after can be compared in one browser.
+  const ENDING_URL = `${URL}${URL.includes('?') ? '&' : '?'}ending=clockmaker`
+  const UNFINISHED_SAVE = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '5-1', '5-2', '5-3', '5-4'],
+    relics: {},
+    bestTimes: {},
+    skipped: [],
+    baronDefeated: false,
+    secretExits: {},
+  }
+  const CREDITS = ['ECHO SKY RUN', 'A GAME BY BENJAMIN BORBE', 'THANK YOU FOR PLAYING']
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  const beforeFinish = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    beforeFinish.includes('WORLD 1 · 1-1') && !beforeFinish.some((l) => l.startsWith('WORLD 5')),
+    'the map before the Clockmaker is beaten is World 1 and carries no finished mark',
+    JSON.stringify(beforeFinish),
+  )
+  // The tile screen a player really sees carries no finished mark before the Clockmaker is beaten.
+  await page.goto(URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  const tileBefore = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileBefore === 0, 'the tile screen before the Clockmaker is beaten carries no finished mark', JSON.stringify({ finishedMarks: tileBefore }))
+
+  // The debug start opens the ending directly and writes nothing: no unfinished game becomes a finished one.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(ENDING_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const bootEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending() }))
+  check(
+    bootEnding.screen === 'clockending' && bootEnding.ending !== null && bootEnding.ending.total === 27,
+    '?ending=clockmaker opens the Clockmaker ending directly',
+    JSON.stringify(bootEnding),
+  )
+  const shownOnly = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(shownOnly === JSON.stringify(UNFINISHED_SAVE), '?ending=clockmaker leaves the save as it was, byte for byte', shownOnly)
+
+  // A key inside the first second does not skip; after it, any key goes straight to the map.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.evaluate(() => window.__echoSkyRun.startEnding())
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(100)
+  const earlyKey = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    ending: window.__echoSkyRun.ending(),
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
+  }))
+  check(
+    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.clock < earlyKey.ending.ignoreSkip && !earlyKey.won,
+    'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
+    JSON.stringify(earlyKey),
+  )
+  await page.waitForTimeout(1000)
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const skipped = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    ending: window.__echoSkyRun.ending(),
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
+  }))
+  check(
+    skipped.screen === 'tiles' && skipped.ending === null && !skipped.won,
+    'after the first second a key skips the ending to the map',
+    JSON.stringify(skipped),
+  )
+
+  // The real way: beat the Clockmaker in 5-B. The jump key stays down through the win and the ending's first second.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun?.boss?.()?.clockmaker), null, { timeout: 15000 })
+  const winRuns = JSON.parse(readFileSync(new globalThis.URL('./clockmaker-win.json', import.meta.url), 'utf8'))
+  const fight = await page.evaluate((runs) => {
+    const game = window.__echoSkyRun
+    game.reset()
+    for (const [frames, input] of runs) {
+      for (let i = 0; i < frames; i++) {
+        const next = game.step(input)
+        if (next.goalReached || next.deaths > 0) return { won: next.goalReached, deaths: next.deaths, hits: game.boss().hitsLanded }
+      }
+    }
+    return { won: false, deaths: 0, hits: game.boss().hitsLanded }
+  }, winRuns)
+  check(fight.won && fight.deaths === 0 && fight.hits === 4, 'the recorded run beats the Clockmaker in 5-B', JSON.stringify(fight))
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 5000 }).catch(() => {})
+  await page.keyboard.down('Space')
+  for (let i = 0; i < 16; i++) {
+    await page.waitForTimeout(100)
+    await page.keyboard.down('Space') // a second down without an up is the browser's auto-repeat
+  }
+  const heldKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending(), save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  await page.keyboard.up('Space')
+  check(
+    heldKey.screen === 'clockending' && heldKey.ending.clock > heldKey.ending.ignoreSkip && heldKey.save.bestTimes[timesKey('5-B')] > 30,
+    'his win opens the ending, is saved with its time, and a key held through it does not skip it',
+    JSON.stringify(heldKey),
+  )
+  await page.keyboard.press('Space')
+  const leftEnding = await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).then(() => true, () => false)
+  check(leftEnding, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding }))
+
+  // The map after the ending: World 5, finished, and a reload keeps it; its levels still start.
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
+  const afterLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    afterLines.some((l) => l.startsWith('WORLD 5')) &&
+      afterLines.some((l) => l.startsWith('5-1 ')) &&
+      afterLines.some((l) => l.startsWith('5-4 ')) &&
+      afterLines.some((l) => l.startsWith('5-B ')),
+    'the map shows World 5, ending with 5-B, as finished after the Clockmaker ending',
+    JSON.stringify(afterLines),
+  )
+  const mapMarks = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(mapMarks === 2, 'the finished map draws the mark by the title and on the 5-B tile', JSON.stringify({ finishedMarks: mapMarks }))
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
+  const reloadLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(reloadLines.some((l) => l.startsWith('WORLD 5')), 'a reload keeps the finished map', JSON.stringify(reloadLines))
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 3000 }).catch(() => {})
+  const again = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), clockmaker: Boolean(window.__echoSkyRun.boss?.()?.clockmaker) }))
+  check(again.screen === 'level' && again.clockmaker, 'the Clockmaker can be played again from the finished map', JSON.stringify(again))
+
+  // The tile screen after the ending: the finished mark by its title and on the Clockmaker's tile, kept after a reload.
+  await page.goto(URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  const tileAfter = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileAfter === 2, 'the tile screen after the Clockmaker is beaten carries the finished mark by its title and on 5-B', JSON.stringify({ finishedMarks: tileAfter }))
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  const tileReload = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileReload === 2, 'a reload keeps both finished marks on the tile screen', JSON.stringify({ finishedMarks: tileReload }))
+
+  // The ending's sounds: the slowed tick, the last beat, then World 5's track after the silence.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
+  await page.goto(`${MAP_URL}&audiolog=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.evaluate(() => window.__echoSkyRun.startEnding())
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
+  await page.keyboard.press('KeyK') // unlocks audio; inside the first second, so it does not skip
+  await page.waitForTimeout(5200)
+  const sound = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), audio: window.__echoSkyRun.audio() }))
+  const recipes = (sound.audio.log ?? []).filter((e) => e.played).map((e) => e.recipe)
+  check(
+    sound.screen === 'clockending' &&
+      recipes.filter((r) => r === 'clock-tick').length === 5 &&
+      recipes.includes('clock-last') &&
+      sound.audio.tracksStarted.includes('world-5'),
+    'the Clockmaker ending slows the tick to one last beat, then starts World 5’s track',
+    JSON.stringify({ screen: sound.screen, ticks: recipes.filter((r) => r === 'clock-tick').length, last: recipes.includes('clock-last'), tracks: sound.audio.tracksStarted }),
+  )
+
+  // Played to the end without a key: all five pictures, the three credits, then back to the map by itself.
+  const FINISHED_SAVE = JSON.stringify({ ...UNFINISHED_SAVE, bestTimes: { '5-B': 40 } })
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', save), FINISHED_SAVE)
+  await page.goto(ENDING_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
+  const playedOut = await page.evaluate(async (credits) => {
+    const api = window.__echoSkyRun
+    const pictures = []
+    let creditsSeen = false
+    let length = 0
+    const t0 = performance.now()
+    while (performance.now() - t0 < 32000) {
+      const e = api.ending()
+      if (e !== null) {
+        length = e.total
+        if (pictures.length === 0 || pictures[pictures.length - 1] !== e.picture) pictures.push(e.picture)
+        if (credits.every((line) => api.overlayLines().includes(line))) creditsSeen = true
+      }
+      if (api.screen() !== 'clockending') break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    return { pictures, creditsSeen, length, screen: api.screen(), endedAt: Math.round((performance.now() - t0) / 100) / 10 }
+  }, CREDITS)
+  check(
+    playedOut.screen === 'tiles' &&
+      JSON.stringify(playedOut.pictures) === '[1,2,3,4,5]' &&
+      playedOut.creditsSeen &&
+      playedOut.endedAt >= 25 &&
+      playedOut.endedAt <= 30,
+    'played to the end without a key: five pictures, the three credits, then the map by itself',
+    JSON.stringify(playedOut),
+  )
+  const finishedSave = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(finishedSave === FINISHED_SAVE, 'playing the ending to the end keeps the finished save as it was', finishedSave)
+
   // ---- level 4-1 on its own route, and its Relic Coin in the save after the finish ----------
   // World 4's first level. Its careful route takes the coin on the slab. The
   // coins reach the save only through the shell's completion write, so reading them back off the real key after
@@ -6596,7 +6803,7 @@ try {
     await page.waitForTimeout(500)
   }
   const clockmaker = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), boss: window.__echoSkyRun.boss() }))
-  check(clockmaker.screen === 'level' && clockmaker.boss?.hitsLanded === 0, 'CONTINUE after 5-4 starts the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
+  check(clockmaker.screen === 'level' && Boolean(clockmaker.boss?.clockmaker) && clockmaker.boss.hitsLanded === 0, 'CONTINUE after 5-4 starts the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
