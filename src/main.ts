@@ -57,6 +57,7 @@ import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-lin
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
 import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { levelDrawMeta } from './render/draw-meta.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -2109,8 +2110,10 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // The level's drawing metadata, resolved the same way for the shell and the live-level lock.
+  const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2132,9 +2135,9 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
-    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
+    glassCases: drawMeta.glassCases,
     openings: findTestRoom(currentLevel)?.openings,
-    throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
+    throwStrips: drawMeta.throwStrips,
     lampFly:
       lampFly === null
         ? undefined
@@ -2173,7 +2176,7 @@ function frame(now: number): void {
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
-    goggles: findLevel(currentLevel)?.goggles !== undefined,
+    goggles: drawMeta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
@@ -2200,7 +2203,7 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
