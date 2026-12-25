@@ -6586,8 +6586,6 @@ try {
     JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
   )
 
-  }
-
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
   failed = true
