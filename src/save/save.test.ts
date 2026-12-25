@@ -48,7 +48,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('the save schema', () => {
   it('is versioned, and a first run starts from the empty save', () => {
     expect(SAVE_KEY).toBe('echo-sky-run.v1')
-    expect(SAVE_VERSION).toBe(6)
+    expect(SAVE_VERSION).toBe(5)
     expect(EMPTY_SAVE).toEqual({ version: SAVE_VERSION, bestSeconds: null })
 
     const storage = memoryStorage()
@@ -79,7 +79,6 @@ describe('the save schema', () => {
       bestTimes: { '1-1': 42 },
       skipped: [],
       baronDefeated: false,
-      clockmakerDefeated: false,
       secretExits: {},
     }
     expect(loadSave(storage)).toEqual(expected)
@@ -96,7 +95,6 @@ describe('the save schema', () => {
       bestTimes: { '1-1': 12.5 },
       skipped: [],
       baronDefeated: false,
-      clockmakerDefeated: false,
       secretExits: {},
     })
   })
@@ -104,7 +102,7 @@ describe('the save schema', () => {
   it('round-trips a save it wrote itself', () => {
     const storage = memoryStorage()
     storeSave(storage, { version: SAVE_VERSION, bestSeconds: 31.25 })
-    const written = { version: SAVE_VERSION, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [], baronDefeated: false, clockmakerDefeated: false, secretExits: {} }
+    const written = { version: SAVE_VERSION, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [], baronDefeated: false, secretExits: {} }
     expect(JSON.parse(storage.data.get(SAVE_KEY)!)).toEqual(written)
     expect(loadSave(storage)).toEqual(written)
   })
@@ -304,7 +302,6 @@ describe('a rebuilt level starts with fresh times', () => {
     bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-S': 31, '1-S#0': 9 },
     skipped: ['1-4'],
     baronDefeated: true,
-    clockmakerDefeated: false,
     secretExits: { '1-3': 1 },
   }
   const load = (payload: unknown) => {
@@ -877,8 +874,8 @@ describe('4-1, which got a new layout', () => {
   })
 })
 
-describe('the v5 → v6 migration', () => {
-  it('reads a v5 save as not finished and keeps every field it had', () => {
+describe('the finished game in the save', () => {
+  it('reads a save without the flag as not finished and keeps every field it had', () => {
     const m = migrate({
       version: 5,
       bestSeconds: 42.3,
@@ -890,11 +887,27 @@ describe('the v5 → v6 migration', () => {
       secretExits: { '1-3': 1 },
     })
     expect(m.version).toBe(SAVE_VERSION)
-    expect(m.clockmakerDefeated).toBe(false)
+    expect(isClockmakerDefeated(m)).toBe(false)
     expect(m.baronDefeated).toBe(true)
     expect(m.relics).toEqual({ '1-1': 2 })
     expect(m.secretExits).toEqual({ '1-3': 1 })
     expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
+  })
+
+  it('leaves the version at 5 and an unfinished save as it was: the live game shares it and reads a newer one as empty', () => {
+    const storage = memoryStorage()
+    storeSave(storage, freshSave())
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!)).not.toHaveProperty('clockmakerDefeated')
+    storeSave(storage, recordClockmakerDefeated(freshSave()))
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
+  })
+
+  it('reads what an early preview wrote as version 6, with everything in it, and stores it as version 5 again', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60 }, clockmakerDefeated: true }) })
+    const loaded = loadSave(storage)
+    expect([loaded.unlockedLevels, loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([['1-1', '5-B'], { '5-4': 60 }, true])
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
+    expect(migrate({ ...freshSave(), version: 7 })).toEqual(EMPTY_SAVE)
   })
 
   it('keeps clockmakerDefeated: true through a store round-trip', () => {

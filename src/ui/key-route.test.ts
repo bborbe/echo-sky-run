@@ -219,8 +219,17 @@ describe("The Clockmaker's ending screen", () => {
     for (const code of ['Space', 'Enter', 'KeyH', 'KeyF', 'KeyE', 'Escape', 'ArrowRight', 'KeyW']) {
       expect(routeKeyDown(base, code), code).toEqual({ kind: 'skip-ending' })
     }
-    // A repeat of a held key is the same skip: after the first second the ending still lets go.
-    expect(routeKeyDown(base, 'Space', { repeat: true })).toEqual({ kind: 'skip-ending' })
+    // The jump key held through the last hit neither skips it nor starts the tile that is chosen after it.
+    expect(routeKeyDown(base, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+
+  it('confirms a menu row only on a fresh press, while a held arrow moves on', () => {
+    const tiles: KeyRouteState = { ...base, screen: 'tiles' }
+    for (const code of ['Space', 'Enter', 'KeyK']) {
+      expect(routeKeyDown(tiles, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+      expect(routeKeyDown(tiles, code), code).toEqual({ kind: 'menu', code })
+    }
+    expect(routeKeyDown(tiles, 'ArrowRight', { repeat: true })).toEqual({ kind: 'menu', code: 'ArrowRight' })
   })
 
   it('still lets the controls card and a rebind row take their press first', () => {

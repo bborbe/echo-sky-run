@@ -203,7 +203,7 @@ function corridorGapAhead(sim: SimState, layout: ClockmakerJoinedLayout): boolea
  */
 export function playJoinedRun(
   sim: SimState,
-  o: { watch?: boolean; cap?: number; layout?: ClockmakerJoinedLayout } = {},
+  o: { watch?: boolean; cap?: number; layout?: ClockmakerJoinedLayout; onInput?: (input: SimInput) => void } = {},
 ): JoinedRunResult {
   const field = joinedField(sim)
   const layout = o.layout ?? CM_JOINED_LAYOUT
@@ -231,6 +231,7 @@ export function playJoinedRun(
     } else {
       input = walkerInput(sim, f, jump, layout, lastWon)
     }
+    o.onInput?.(input)
     stepSim(sim, input)
     steps = f + 1
     const after = field.active

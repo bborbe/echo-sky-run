@@ -37,7 +37,7 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
-import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
@@ -131,6 +131,8 @@ export interface MenuView {
    */
   readonly map?: {
     readonly nodes: readonly MapNode[]
+    /** The world the nodes are of: its spots and its trail; World 1 when absent. */
+    readonly area?: MapArea
     readonly counts: MapCounts
     /** The title drawn over the map; World 1's own heading when absent. */
     readonly heading?: string
@@ -1085,7 +1087,7 @@ export class Renderer {
     }
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
-    const layout = layoutMap(map.nodes, map.counts, box, undefined, map.secretExit)
+    const layout = layoutMap(map.nodes, map.counts, box, map.area, map.secretExit)
 
     // The trail first, so every disc and every line of text sits over it.
     const ctx = this.ctx

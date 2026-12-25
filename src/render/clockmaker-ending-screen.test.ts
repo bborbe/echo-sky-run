@@ -110,6 +110,7 @@ describe("The Clockmaker's ending screen in the renderer", () => {
     const renderer = new Renderer(made.canvas, makeCanvas().canvas)
     const starts = CLOCKMAKER_PICTURE_S.map((_, i) => CLOCKMAKER_PICTURE_S.slice(0, i).reduce((a, b) => a + b, 0))
     for (let i = 0; i < starts.length; i++) {
+      made.images.length = 0
       renderer.draw(stateWith(endingView(starts[i] + 1.5)))
       expect(renderer.endingPicture).toBe(i + 1)
       // One full-view layer (the baked picture) is blitted each frame.

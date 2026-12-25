@@ -231,6 +231,7 @@ class Brush {
 // ---- baked layers and sprites -------------------------------------------------------------------
 
 const layerCache = new Map<string, HTMLCanvasElement>()
+let layerViewW = -1
 const spriteCache = new Map<string, HTMLCanvasElement>()
 
 function newCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -245,13 +246,17 @@ function newCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Canv
 
 /** A full-view picture layer, baked once per view width and drawn with one blit a frame. */
 function layer(key: string, viewW: number, paint: (b: Brush) => void): HTMLCanvasElement {
-  const id = `${key}|${viewW}`
-  let img = layerCache.get(id)
+  // Only the current width's pictures are kept: a window dragged wider must not pile them up.
+  if (viewW !== layerViewW) {
+    layerCache.clear()
+    layerViewW = viewW
+  }
+  let img = layerCache.get(key)
   if (img === undefined) {
     const made = newCanvas(viewW, VIEW_H)
     paint(new Brush(made.ctx))
     img = made.canvas
-    layerCache.set(id, img)
+    layerCache.set(key, img)
   }
   return img
 }
@@ -281,8 +286,11 @@ function ghostFrame(index: number): Mask {
 }
 
 function ghostSprite(index: number): HTMLCanvasElement {
+  const key = `ghost-${index}`
+  const baked = spriteCache.get(key)
+  if (baked !== undefined) return baked
   const frame = ghostFrame(index)
-  return sprite(`ghost-${index}`, frame[0].length, frame.length, (b) => b.mask(frame, ECHO_KEYS, 0, 0))
+  return sprite(key, frame[0].length, frame.length, (b) => b.mask(frame, ECHO_KEYS, 0, 0))
 }
 
 /** Paint one line of pixel-font text onto a brush at (dx, dy), one `#` per glyph pixel block. */

@@ -29,9 +29,17 @@ export const MAX_BEST_RUN_FRAMES = 60 * 60 * 5
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
  * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
  * secret-exit record and the optional best-run inputs map (absent on a save that recorded no run, so
- * adding it does not bump the version); version 6 adds the Clockmaker-defeated flag.
+ * adding it does not bump the version), and since then the optional Clockmaker-defeated flag, absent
+ * until he is beaten.
+ *
+ * Raising this number is dangerous: a build reads a newer save as empty, and every preview shares its save with
+ * the live game (one address), so a player who looks at a preview would find an empty live game. Add an optional
+ * field instead.
  */
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 5
+
+/** The newest save this build reads: an early preview of the ending wrote the same schema as version 6. */
+const NEWEST_READABLE_VERSION = 6
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -73,9 +81,9 @@ export interface Save {
    */
   readonly baronDefeated?: boolean
   /**
-   * True once The Clockmaker has been beaten — the last hit landed. Written before his ending
-   * starts, so a skip or a reload cannot lose it, and the flag the finished map reads. Absent (the
-   * default) means the game is not finished.
+   * True once The Clockmaker has been beaten in his own level. Written with the win's times, before his
+   * ending starts, so a skip or a reload cannot lose it, and the flag the finished map reads. Absent (the
+   * default, and the only other value written) means the game is not finished.
    */
   readonly clockmakerDefeated?: boolean
   /**
@@ -110,7 +118,6 @@ export function freshSave(): Save {
     bestTimes: {},
     skipped: [],
     baronDefeated: false,
-    clockmakerDefeated: false,
     secretExits: {},
   }
 }
@@ -253,7 +260,7 @@ function bestTimesWithAlias(bestSeconds: number | null, bestTimes: LevelCounts |
 export function migrate(raw: unknown): Save {
   if (!isRecord(raw)) return EMPTY_SAVE
   const version = storedVersion(raw)
-  if (version > SAVE_VERSION) return EMPTY_SAVE
+  if (version > NEWEST_READABLE_VERSION) return EMPTY_SAVE
 
   const bestSeconds = storedBest(raw)
   const storedList = storedUnlocked(raw)
@@ -294,7 +301,7 @@ export function migrate(raw: unknown): Save {
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
     skipped: skipped ?? [],
     baronDefeated,
-    clockmakerDefeated,
+    ...(clockmakerDefeated ? { clockmakerDefeated } : {}),
     secretExits: secretExits ?? {},
     ...(bestRuns === undefined ? {} : { bestRuns }),
   }
@@ -302,7 +309,7 @@ export function migrate(raw: unknown): Save {
 
 /** True when `raw` is an older payload that `migrate` upgrades, so `loadSave` can rewrite it once. */
 function isLegacy(raw: unknown): boolean {
-  return isRecord(raw) && storedVersion(raw) < SAVE_VERSION
+  return isRecord(raw) && storedVersion(raw) !== SAVE_VERSION && storedVersion(raw) <= NEWEST_READABLE_VERSION
 }
 
 function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
@@ -316,7 +323,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
       skipped: save.skipped ?? [],
       baronDefeated: save.baronDefeated === true,
-      clockmakerDefeated: save.clockmakerDefeated === true,
+      ...(save.clockmakerDefeated === true ? { clockmakerDefeated: true } : {}),
       secretExits: save.secretExits ?? {},
       ...(save.bestRuns === undefined || Object.keys(save.bestRuns).length === 0 ? {} : { bestRuns: save.bestRuns }),
     }),

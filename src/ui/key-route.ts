@@ -49,6 +49,9 @@ export interface KeyRouteOptions {
   readonly escapeLeavesFullscreen?: boolean
 }
 
+/** The keys that confirm a menu's row (the shell's `menuKey`). */
+const CONFIRM_CODES: ReadonlySet<string> = new Set(['Space', 'Enter', 'KeyK'])
+
 /** True for a code the level's own handler claims: a bound action's key, or the pad's vertical codes. */
 export function isLevelKey(bindings: Bindings, code: string): boolean {
   return allCodes(bindings).has(code) || code === PAD_UP || code === PAD_DOWN
@@ -70,15 +73,17 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   }
   if (state.screen === 'level' && state.fall === true) return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-fall' }
   // The Clockmaker's ending: any key skips it to the map, once its first second has passed (the shell
-  // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it.
-  if (state.screen === 'clockending') return { kind: 'skip-ending' }
+  // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it. Only a fresh
+  // press skips: the jump key of the last hit may still be down.
+  if (state.screen === 'clockending') return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-ending' }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
   // A menu screen owns every key: a stray press on the title must not start a run, and one on the
   // pause must not move Pip.
-  if (state.screen !== 'level') return { kind: 'menu', code }
+  // A held key moves the selection on, but it never confirms: that takes a fresh press.
+  if (state.screen !== 'level') return options.repeat === true && CONFIRM_CODES.has(code) ? { kind: 'repeat' } : { kind: 'menu', code }
   if (state.bindings.pause.includes(code)) return { kind: 'pause' }
   // R restarts the run; it is a fixed key, not a bindable action.
   if (code === 'KeyR') return { kind: 'reset' }

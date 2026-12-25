@@ -291,7 +291,10 @@ const overlay = mountDebugOverlay({
  * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
  * returned value would clobber those; seeding on key-absence preserves them.
  */
-const bootStorage = storage()
+// `?ending=clockmaker` only shows a picture show, on an address that shares its save with the live game: it writes nothing.
+const realStorage = storage()
+const bootStorage: Pick<Storage, 'getItem' | 'setItem'> | null =
+  clockEndingEntry && realStorage !== null ? { getItem: (key) => realStorage.getItem(key), setItem: () => {} } : realStorage
 let save: Save = loadSave(bootStorage)
 if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
@@ -316,15 +319,10 @@ function clockEndingClock(): number {
 }
 
 /**
- * Begin The Clockmaker's ending. The finished game is written to the save first, so a skip or a
- * reload cannot lose it; the music is asked for at once and starts after the slowed tick and a silence.
+ * Begin The Clockmaker's ending. It only shows: the win itself wrote the finished game to the save with the run's
+ * times, before this starts. The music is asked for at once and starts after the slowed tick and a silence.
  */
 function startClockmakerEnding(): void {
-  const next = recordClockmakerDefeated(save)
-  if (next !== save) {
-    save = next
-    storeSave(storage(), save)
-  }
   clockEndingStartMs = performance.now()
   clockTicksPlayed = 0
   clockLastTickPlayed = false
@@ -332,9 +330,20 @@ function startClockmakerEnding(): void {
   show('clockending')
 }
 
+/** True when the run that stands has won all of the Clockmaker's rooms, in his own level. */
+function clockmakerBeaten(): boolean {
+  return currentLevel === CLOCKMAKER_LEVEL_ID && sim.boss !== null && sim.boss.status().hp === 0
+}
+
 /** Leave The Clockmaker's ending for the map (the tile view; the map itself when `?map=1`). */
 function finishClockmakerEnding(): void {
   if (screen !== 'clockending') return
+  // A looping autopilot starts its next run instead, as it does from the results.
+  if (loopAutopilot) {
+    resetGame()
+    show('level')
+    return
+  }
   show('tiles')
 }
 
@@ -343,7 +352,7 @@ function skipClockmakerEnding(): void {
   if (!clockmakerEndingSkippable(clockEndingClock())) return
   finishClockmakerEnding()
 }
-// The debug start opens the ending at once, with the same save write a real win makes.
+// The debug start only shows the ending: the save stays as it is, because nothing was won.
 if (clockEndingEntry) startClockmakerEnding()
 
 /**
@@ -1848,6 +1857,7 @@ function menuView(): MenuView | null {
       screen === 'tiles' && mapMode
         ? {
             nodes: mapNodesNow(),
+            area: mapAreaNow(),
             counts: {
               relics: relicCountsFor(save, mapNodeIdsNow()),
               bestTimes: bestTimesFor(save, mapNodeIdsNow()),
@@ -2149,15 +2159,17 @@ function frame(now: number): void {
   // then its music; when the credits have run out it returns to the map by itself.
   if (screen === 'clockending') {
     const clock = clockEndingClock()
-    while (clockTicksPlayed < CLOCKMAKER_TICK_S.length && clock >= CLOCKMAKER_TICK_S[clockTicksPlayed]) {
+    // Over first: a page that slept through the end must not sound its last beats over the map.
+    const over = clockEndingHoldS === null && clockmakerEndingDone(clock)
+    while (!over && clockTicksPlayed < CLOCKMAKER_TICK_S.length && clock >= CLOCKMAKER_TICK_S[clockTicksPlayed]) {
       audio.play('clock-tick')
       clockTicksPlayed += 1
     }
-    if (!clockLastTickPlayed && clock >= CLOCKMAKER_LAST_TICK_S) {
+    if (!over && !clockLastTickPlayed && clock >= CLOCKMAKER_LAST_TICK_S) {
       clockLastTickPlayed = true
       audio.play('clock-last')
     }
-    if (clockEndingHoldS === null && clockmakerEndingDone(clock)) finishClockmakerEnding()
+    if (over) finishClockmakerEnding()
   }
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screens carry their own track; every other screen keeps the
@@ -2230,7 +2242,7 @@ function frame(now: number): void {
         }
       }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's defeat.
+      // the best run's inputs (1-1 only), and the Baron's or the Clockmaker's defeat.
       let next = completeLevel(
         recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
         currentLevel,
@@ -2238,6 +2250,7 @@ function frame(now: number): void {
       )
       // Other worlds' bosses are not the Baron: only his fall opens what he opens.
       if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
+      if (clockmakerBeaten()) next = recordClockmakerDefeated(next)
       if (next !== save) {
         save = next
         storeSave(storage(), save)
@@ -2268,8 +2281,10 @@ function frame(now: number): void {
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
     const outcome = clearOutcome(currentLevel)
-    if (outcome === 'clockmaker-ending') startClockmakerEnding()
-    else show(outcome)
+    if (outcome !== 'clockmaker-ending') show(outcome)
+    else if (clockmakerBeaten()) startClockmakerEnding()
+    // A debug start behind his last room touches the flag without a fight: an ordinary clear.
+    else show('results')
     if (loopAutopilot) scheduleLoopRestart()
   }
 
@@ -2682,7 +2697,7 @@ interface EchoSkyRunTestApi {
   ending(): { clock: number; picture: number; total: number; ignoreSkip: number } | null
   /**
    * Begin The Clockmaker's ending now through the shell's own start path (the debug start's path):
-   * records the finished flag and starts the clock at once, so the browser check can test the first
+   * starts the clock at once and leaves the save alone, so the browser check can test the first
    * second's skip guard without a page load racing it. True when the ending screen is now up.
    */
   startEnding(): boolean
