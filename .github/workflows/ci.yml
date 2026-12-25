@@ -63,7 +63,15 @@ jobs:
       - name: Install the browser
         run: npx playwright install chromium
       - name: Build
-        run: npm run build
+        # Only part 3 reads the per-section review artifacts (`artifacts/sections`, written by `npm run fun`,
+        # about 4.5 minutes of the job); the other parts build the app alone, which keeps each part well inside
+        # its 15-minute limit.
+        run: |
+          if [ "${{ matrix.part }}" = "3" ]; then
+            npm run build
+          else
+            npx tsc && npx vite build
+          fi
       - name: Play level 1-1 in a real browser
         run: |
           npx vite preview --port 4187 --strictPort &

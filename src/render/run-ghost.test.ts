@@ -159,6 +159,38 @@ describe('the run ghost in the live frame', () => {
     expect(ghosts[0].y).toBe(expected.y)
   })
 
+  it('draws a spawn frame at tick 0 and each later tick at its own step', () => {
+    const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
+    const trace = buildGhostTrace(MAP, inputs, {}, { spawn: true })
+    const spawn = createSim(MAP)
+    const sim = createSim(MAP)
+    const painter = new WorldPainter()
+    const { ctx, draws } = makeContext()
+
+    draws.length = 0
+    painter.draw(ctx, 320, 0, 0, stateFor(sim, trace, 0))
+    const atSpawn = ghostDraws(draws)
+    expect(atSpawn).toHaveLength(1)
+    const spawnImg = atSpawn[0].img as { width: number; height: number }
+    const spawnOrigin = spriteOrigin(
+      { x: spawn.player.x, y: spawn.player.y, w: SMALL_W, h: 14 },
+      spawnImg.width,
+      spawnImg.height,
+    )
+    expect(atSpawn[0].x).toBe(spawnOrigin.x)
+    expect(atSpawn[0].y).toBe(spawnOrigin.y)
+
+    stepSim(sim, inputs[0])
+    draws.length = 0
+    painter.draw(ctx, 320, 0, 0, stateFor(sim, trace, 1))
+    const atOne = ghostDraws(draws)
+    expect(atOne).toHaveLength(1)
+    const oneImg = atOne[0].img as { width: number; height: number }
+    const oneOrigin = spriteOrigin({ x: sim.player.x, y: sim.player.y, w: SMALL_W, h: 14 }, oneImg.width, oneImg.height)
+    expect(atOne[0].x).toBe(oneOrigin.x)
+    expect(atOne[0].y).toBe(oneOrigin.y)
+  })
+
   it('draws nothing when no ghost is switched on', () => {
     const sim = createSim(MAP)
     const painter = new WorldPainter()

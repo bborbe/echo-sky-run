@@ -6,6 +6,7 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
+import { restartOxRoom, skipOxEnding } from './audio/ox-sounds.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
@@ -27,6 +28,7 @@ import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
@@ -37,9 +39,15 @@ import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs } from './levels/replay-format.ts'
+import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
-import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
+import {
+  BEST_GHOST_LABEL,
+  onlyRequestedGhosts,
+  type BestRunGhostRequest,
+  type BestRunGhostResponse,
+} from './levels/best-run-ghost.ts'
+import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
@@ -66,6 +74,7 @@ import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
+import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -81,7 +90,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -437,11 +446,139 @@ function buildMedalGhostViews(): readonly GhostView[] | undefined {
 }
 
 /**
- * The ghosts the level races. A valid challenge takes precedence: its ghost is the shared run, so
- * the player races exactly the run the link carries.
+ * The ghosts the address asks for: a valid challenge takes precedence, so the player races exactly
+ * the run the link carries, and the medal tiers come from `?ghosts=`.
  */
-const ghostViews: readonly GhostView[] | undefined =
+const urlGhostViews: readonly GhostView[] | undefined =
   challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
+/** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
+const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
+
+/** The worker that validates a stored best run off the main thread, or null when unavailable. */
+let bestGhostWorker: Worker | null = null
+try {
+  bestGhostWorker =
+    typeof Worker === 'undefined'
+      ? null
+      : new Worker(new URL('./levels/best-run-ghost.worker.ts', import.meta.url), { type: 'module' })
+} catch {
+  bestGhostWorker = null
+}
+
+/** The stored run the current BEST ghost belongs to: level, time and encoded inputs. */
+let bestGhostKey: string | null = null
+let bestGhost: GhostView | null = null
+/** True once the current key has a result (a ghost or a rejection), so a rejected run is not rebuilt. */
+let bestGhostReady = true
+let bestGhostPending: { id: number; key: string } | null = null
+let bestGhostRequestId = 0
+
+if (bestGhostWorker !== null) {
+  bestGhostWorker.onmessage = (event: MessageEvent<BestRunGhostResponse>) => {
+    if (bestGhostPending === null || event.data.id !== bestGhostPending.id) return
+    bestGhostPending = null
+    bestGhost = event.data.trace === null ? null : { trace: event.data.trace, label: BEST_GHOST_LABEL }
+    bestGhostReady = true
+    refreshGhostViews()
+  }
+  // A worker that cannot start must not stall gameplay on a full replay: fail closed (no BEST
+  // ghost) and keep the frame loop free. The worker is the only place a stored run is validated.
+  bestGhostWorker.onerror = () => {
+    bestGhostWorker = null
+    bestGhostPending = null
+    bestGhost = null
+    bestGhostReady = true
+    refreshGhostViews()
+  }
+}
+
+/**
+ * The player's stored best run on this level as a ghost view, built from the save's encoded inputs
+ * through the simulation's own step. Null when the page asked for specific ghosts, no best run is
+ * stored, the stored value cannot be decoded, or the replay does not finish at the stored best time.
+ * BEST is published only after that validation succeeds; a rejected run is cached as no ghost.
+ */
+function bestGhostViewNow(): GhostView | null {
+  if (requestedOnlyGhosts) return null
+  const encoded = bestRunFor(save, currentLevel)
+  if (encoded === null) {
+    bestGhostKey = null
+    bestGhost = null
+    bestGhostReady = true
+    bestGhostPending = null
+    return null
+  }
+  const bestTime = bestTimeFor(save, currentLevel)
+  const key = `${currentLevel}\u0000${String(bestTime)}\u0000${encoded}`
+  if (key !== bestGhostKey) {
+    bestGhostKey = key
+    bestGhost = null
+    bestGhostReady = false
+    bestGhostPending = null
+    let frames = 0
+    try {
+      frames = encodedFrameCount(encoded, MAX_BEST_RUN_FRAMES)
+    } catch {
+      frames = 0
+    }
+    const expectedFrames = bestTime === null ? 0 : Math.round(bestTime * 60)
+    const validShape =
+      bestTime !== null &&
+      frames > 0 &&
+      Number.isSafeInteger(expectedFrames) &&
+      expectedFrames > 0 &&
+      expectedFrames === frames &&
+      expectedFrames / 60 === bestTime
+    if (validShape) {
+      const rules = simRulesFor(currentLevel)
+      if (bestGhostWorker !== null) {
+        const id = ++bestGhostRequestId
+        const request: BestRunGhostRequest = {
+          id,
+          rows: rowsFor(currentLevel) ?? [],
+          rules,
+          encoded,
+          bestTime,
+        }
+        try {
+          bestGhostPending = { id, key }
+          bestGhostWorker.postMessage(request)
+        } catch {
+          bestGhostWorker = null
+          bestGhostPending = null
+          bestGhost = null
+          bestGhostReady = true
+        }
+      } else {
+        // No worker: fail closed instead of replaying a stored run on the main thread.
+        bestGhost = null
+        bestGhostReady = true
+      }
+    } else {
+      bestGhostReady = true
+    }
+  }
+  return bestGhostReady ? bestGhost : null
+}
+
+/**
+ * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
+ * a plain page. `?ghosts=` and `?challenge=` are exclusive; the legacy `?ghost=1` AUTHOR ghost
+ * still shows beside BEST. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ */
+let ghostViews: readonly GhostView[] | undefined = urlGhostViews
+
+function refreshGhostViews(): void {
+  if (requestedOnlyGhosts) {
+    ghostViews = urlGhostViews
+    return
+  }
+  const views: GhostView[] = urlGhostViews === undefined ? [] : [...urlGhostViews]
+  const best = bestGhostViewNow()
+  if (best !== null) views.push(best)
+  ghostViews = views.length === 0 ? undefined : views
+}
+refreshGhostViews()
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -745,6 +882,9 @@ function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
 }
 
+/** An entrance has begun to play since the player came into this level; a restart leaves it, a choice on the map clears it. */
+let entranceSeen = false
+
 /** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
@@ -794,6 +934,8 @@ function newSim(): SimState {
   if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
     next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
   }
+  // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
+  if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
   next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
 }
@@ -803,6 +945,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** The Stormwright's killing blow, latched for one frame's draw: the hold can clear its record before the frame draws. */
+const oxFlash = newOxDeathFlash()
 /** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
 let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
@@ -840,10 +984,12 @@ function carryThroughEnding(boss: BossHook): void {
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  if (anyAssist(sim.assists)) runUsedAssists = true
   // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
   if (sim.boss !== null) {
     const entrance = sim.boss.status()
     if (entrance.entrance === true) {
+      entranceSeen = true
       const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
       const keeper = entrance.endingKind === 'keeper'
       const fists = !keeper && entrance.bossX !== undefined
@@ -864,6 +1010,7 @@ function advance(input: SimInput): void {
   }
   // FISTS: the short clear ending after the winning hit, before the results screen.
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
+    const skipping = fistsFallSkipped
     if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
     fistsFallSkipped = false
     // The sim is held from here on, so the rope is over; a trip back that landed the winning hit is still seen to its end.
@@ -888,8 +1035,12 @@ function advance(input: SimInput): void {
     }
     if (fall.bossX === undefined) {
       carryThroughEnding(sim.boss)
-      if (fall.cue) audio.play(fall.cue)
-      if (fallFrame === FERRY_AGROUND_F) juice.fistsLand((fall.viewRight ?? 0) - 120, (fall.viewRight ?? 0) - 30, FERRY_DECK_Y + 24)
+      // The ox's ending: a key that skips it silences his still-sounding effects (the yawn) and drops
+      // queued ones before the cue of the frame it lands on (the snore); otherwise the cue just plays.
+      if (skipping && fall.ox !== undefined) skipOxEnding(audio, fall.cue)
+      else if (fall.cue) audio.play(fall.cue)
+      // Only the ferry runs aground: the Stormwright's ending has no ship to shake the picture.
+      if (fallFrame === FERRY_AGROUND_F && fall.viewRight !== undefined) juice.fistsLand(fall.viewRight - 120, fall.viewRight - 30, FERRY_DECK_Y + 24)
       juice.tick()
       return
     }
@@ -1006,10 +1157,12 @@ function advance(input: SimInput): void {
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
-  juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
-  // A finished run does not step; there is nothing for the juice to read.
-  if (sim.frames === framesBefore) return
+  // A finished run does not step; there is nothing for the juice to read (the step's tick still runs).
+  if (sim.frames === framesBefore) {
+    juice.tick()
+    return
+  }
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
@@ -1102,7 +1255,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
-  juice.observe(facts)
+  oxStepJuice(juice, bossBefore, bossAfter, facts, oxFlash)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
   // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
@@ -1197,15 +1350,21 @@ const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
+/** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
+let runUsedAssists = false
 
 const held = new Set<string>()
 const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
+/** The ox's room (the Stormwright's fight): the only room that reuses the two fist sounds. */
+const oxRoom = (id: string): boolean => (findLevel(id) ?? findTestRoom(id))?.bossId === 'ox'
+
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
+  refreshGhostViews()
   harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
@@ -1226,6 +1385,7 @@ function resetGame(): void {
   edge.jumpShared = false
   tick = 0
   recorded = false
+  runUsedAssists = false
   signShown = false
   dropSignCaption()
   fistsEndingStarted = false
@@ -1245,12 +1405,24 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
+  // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
+  // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
+  restartOxRoom(audio, oxRoom(currentLevel))
   stepper.reset()
   animator.reset()
   juice.reset()
+  oxFlash.view = null
   renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
+}
+
+/**
+ * True when the page started with a debug modifier that moves Pip, injects an Echo or freezes the
+ * sim. A clear from such a page is not a run of the level from its own start, so it is not a record.
+ */
+function debugStartRun(): boolean {
+  return spawnPoint !== null || echoSpot !== null || fixtureMode || frozenAtLoad
 }
 
 /**
@@ -1556,6 +1728,7 @@ function confirm(item: MenuItem | undefined): void {
   if (item.level !== undefined) {
     currentLevel = item.level
     focusedLevel = item.level
+    entranceSeen = false
   }
   if (outcome.restart) resetGame()
   show(outcome.screen)
@@ -1864,7 +2037,7 @@ function frame(now: number): void {
       // Hit-stop and the death pop hold the world still for a few fixed steps. A press made
       // meanwhile stays latched and lands on the first step after the hold.
       if (juice.holding()) {
-        juice.tickHold()
+        oxHoldTick(juice, sim.boss)
         prevX = sim.player.x
         prevY = sim.player.y
         worldHeld = true
@@ -1927,13 +2100,29 @@ function frame(now: number): void {
         delta: deltas[index] ?? null,
       })),
     }
-    // A test room is not a shipped level: it has no place in the save. Its results screen still
-    // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
-    if (!isTestRoomId(currentLevel)) {
+    // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
+    // not a run of the level from its own start either: both leave the save untouched.
+    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun())) {
+      // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
+      // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
+      // assist state the save does not carry, so a new assisted best drops the stored ghost.
+      let base = save
+      if (currentLevel === '1-1' && recordLevelBest(save, currentLevel, finish) !== save) {
+        if (
+          !runUsedAssists &&
+          finishedInputs !== null &&
+          finishedInputs.length > 0 &&
+          finishedInputs.length <= MAX_BEST_RUN_FRAMES
+        ) {
+          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
+        } else {
+          base = clearBestRun(base, currentLevel)
+        }
+      }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // and the Baron's defeat.
+      // the best run's inputs (1-1 only), and the Baron's defeat.
       let next = completeLevel(
-        recordRelics(recordSectionBests(save, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
         currentLevel,
         finish,
       )
@@ -1943,6 +2132,9 @@ function frame(now: number): void {
         save = next
         storeSave(storage(), save)
       }
+      // Start validating the next BEST ghost while the results screen is up; the next attempt waits
+      // at tick 0 until the replay is validated or rejected.
+      if (currentLevel === '1-1') refreshGhostViews()
     }
   }
 
@@ -2038,7 +2230,7 @@ function frame(now: number): void {
     fanClock: bossStatus?.fanClock,
     beltsFlipped: bossStatus?.ox?.beltsFlipped,
     beltsStopped: bossStatus?.ox?.beltsStopped,
-    ox: bossStatus?.ox,
+    ox: oxDrawView(oxFlash, bossStatus),
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
@@ -2307,8 +2499,8 @@ interface EchoSkyRunTestApi {
     medal: string | null
     sections: { label: string; seconds: number; delta: number | null }[]
   } | null
-  /** The ghosts racing the level: each one's name tag and the frame count of its trace. */
-  ghosts(): { label: string; frames: number }[]
+  /** The ghosts racing the level: each one's name tag, its frame count, and its x and y at the current frame. */
+  ghosts(): { label: string; frames: number; x: number | null; y: number | null }[]
   /** The challenge the page loaded and whether it verified, or null when the URL carried none. */
   challenge(): { level: string; frames: number; inputs: string; valid: boolean } | null
   /** The last challenge URL the results SHARE button produced. */
@@ -2508,6 +2700,12 @@ const api: EchoSkyRunTestApi = {
     const boss = sim.boss
     if (boss === null || boss.beginEnding === undefined) return false
     boss.entranceStep?.(true)
+    if (boss.status().ox !== undefined) {
+      // The ox: the scripted player wins his three rounds through the same step.
+      const player = oxPlayer(sim, { react: 36, air: 14, fight: true, limit: 6000 })
+      for (let f = 0; f < 6000 && !sim.goalReached; f++) advance(player())
+      return sim.goalReached && boss.defeated()
+    }
     if (boss.status().cue === undefined) {
       const field = boss as FistsField
       const autopilot = createFistsAutopilot(sim, field)
@@ -2638,7 +2836,11 @@ const api: EchoSkyRunTestApi = {
           medal: runSummary.medal ?? null,
           sections: runSummary.sections.map((section) => ({ ...section })),
         },
-  ghosts: () => (ghostViews ?? []).map((view) => ({ label: view.label, frames: view.trace.frames.length })),
+  ghosts: () =>
+    (ghostViews ?? []).map((view) => {
+      const at = ghostFrameAt(view.trace, sim.frames)
+      return { label: view.label, frames: view.trace.frames.length, x: at?.x ?? null, y: at?.y ?? null }
+    }),
   challenge: () =>
     challenge === null
       ? null

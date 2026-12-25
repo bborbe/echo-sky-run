@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bestRunFor,
   bestTimeFor,
   bestTimesFor,
+  clearBestRun,
   EMPTY_SAVE,
   freshSave,
   hasClearTime,
@@ -10,8 +12,10 @@ import {
   isSkipped,
   loadSave,
   markSkipped,
+  MAX_BEST_RUN_FRAMES,
   migrate,
   recordBaronDefeated,
+  recordBestRun,
   recordLevelBest,
   recordRelics,
   recordSecretExit,
@@ -710,6 +714,137 @@ describe('recording Relic Coins', () => {
     const storage = memoryStorage()
     storeSave(storage, recordRelics(freshSave(), '2-3', 2))
     expect(relicsFor(loadSave(storage), '2-3')).toBe(2)
+  })
+})
+
+describe("the best run's stored inputs", () => {
+  const ENCODED = '3x1,1xe,1xM'
+  // The exact shape the previous build wrote: v5, with best times but no best-run inputs.
+  const V5 = JSON.stringify({
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1'],
+    relics: {},
+    bestTimes: { '1-1@2': 13.4, '1-1@2#0': 3 },
+    skipped: [],
+    baronDefeated: false,
+    secretExits: {},
+  })
+
+  it('loads a real version 5 save without bestRuns and keeps its best times', () => {
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: V5 }))
+    expect(loaded.version).toBe(SAVE_VERSION)
+    expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
+    expect(bestRunFor(loaded, '1-1')).toBeNull()
+    expect(loaded.bestRuns).toBeUndefined()
+  })
+
+  it('records a best run under the current revision key and round-trips it through a reload', () => {
+    const storage = memoryStorage()
+    const saved = recordLevelBest(recordBestRun(freshSave(), '1-1', 13.4, ENCODED), '1-1', 13.4)
+    expect(saved.bestRuns).toEqual({ '1-1@2': ENCODED })
+    storeSave(storage, saved)
+    const loaded = loadSave(storage)
+    expect(bestRunFor(loaded, '1-1')).toBe(ENCODED)
+    expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).bestRuns).toEqual({ '1-1@2': ENCODED })
+  })
+
+  it('keeps the old run on a slower or equal clear and replaces it on a faster one', () => {
+    const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 13.4, ENCODED), '1-1', 13.4)
+    expect(recordBestRun(first, '1-1', 14, '1x1')).toBe(first)
+    expect(recordBestRun(first, '1-1', 13.4, '1x1')).toBe(first)
+    expect(bestRunFor(first, '1-1')).toBe(ENCODED)
+    const faster = recordBestRun(first, '1-1', 12, '1x1')
+    expect(bestRunFor(faster, '1-1')).toBe('1x1')
+    expect(bestTimeFor(faster, '1-1')).toBe(13.4)
+  })
+
+  it('ignores a best run recorded on an older layout revision', () => {
+    const old = migrate({ version: 5, bestSeconds: null, bestTimes: { '1-1@2': 13.4 }, bestRuns: { '1-1': ENCODED } })
+    expect(bestRunFor(old, '1-1')).toBeNull()
+    expect(bestTimeFor(old, '1-1')).toBe(13.4)
+  })
+
+  it('treats a broken stored value as no best run and keeps everything else', () => {
+    for (const broken of ['nonsense', '', 7, null]) {
+      const loaded = loadSave(
+        memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': broken } }) }),
+      )
+      expect(loaded.bestRuns, String(broken)).toBeUndefined()
+      expect(bestRunFor(loaded, '1-1')).toBeNull()
+      expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
+      expect(loaded.unlockedLevels).toEqual(['1-1'])
+    }
+  })
+
+  it('refuses an empty id or empty inputs', () => {
+    const save = freshSave()
+    expect(recordBestRun(save, '', 10, ENCODED)).toBe(save)
+    expect(recordBestRun(save, '1-1', 10, '')).toBe(save)
+  })
+
+  it('drops the stored run when an assisted clear sets a new best time', () => {
+    const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 13.4, ENCODED), '1-1', 13.4)
+    const cleared = clearBestRun(first, '1-1')
+    expect(bestRunFor(cleared, '1-1')).toBeNull()
+    expect(cleared.bestRuns).toBeUndefined()
+    expect(bestTimeFor(cleared, '1-1')).toBe(13.4)
+    expect(clearBestRun(cleared, '1-1')).toBe(cleared)
+    expect(clearBestRun(first, '')).toBe(first)
+
+    const other = { ...first, bestRuns: { '1-1@2': ENCODED, '9-1': '1x1' } }
+    expect(clearBestRun(other, '1-1').bestRuns).toEqual({ '9-1': '1x1' })
+  })
+
+  it('keeps a stored run at the five-minute limit, and ignores one over it or malformed without expanding it', () => {
+    expect(MAX_BEST_RUN_FRAMES).toBe(18000)
+    const atLimit = loadSave(
+      memoryStorage({
+        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '18000x0' } }),
+      }),
+    )
+    expect(bestRunFor(atLimit, '1-1')).toBe('18000x0')
+    expect(bestTimeFor(atLimit, '1-1')).toBe(13.4)
+
+    const overLimit = loadSave(
+      memoryStorage({
+        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '18001x0' } }),
+      }),
+    )
+    expect(overLimit.bestRuns).toBeUndefined()
+    expect(bestRunFor(overLimit, '1-1')).toBeNull()
+    expect(bestTimeFor(overLimit, '1-1')).toBe(13.4)
+
+    const bad = loadSave(
+      memoryStorage({
+        [SAVE_KEY]: JSON.stringify({
+          ...JSON.parse(V5),
+          bestRuns: { '1-1@2': '999999999999999999999x0' },
+        }),
+      }),
+    )
+    expect(bad.bestRuns).toBeUndefined()
+    expect(bestRunFor(bad, '1-1')).toBeNull()
+    expect(bestTimeFor(bad, '1-1')).toBe(13.4)
+  })
+
+  it('stores a run at the limit and drops the old run when a faster clear is over the limit or malformed', () => {
+    const first = recordLevelBest(recordBestRun(freshSave(), '1-1', 20, ENCODED), '1-1', 20)
+    expect(bestRunFor(first, '1-1')).toBe(ENCODED)
+
+    const atLimit = recordBestRun(first, '1-1', 19, '18000x0')
+    expect(bestRunFor(atLimit, '1-1')).toBe('18000x0')
+    // A faster clear over the limit cannot store its inputs, so the stale run goes with the new best time.
+    const overLimit = recordBestRun(first, '1-1', 19, '18001x0')
+    expect(bestRunFor(overLimit, '1-1')).toBeNull()
+    expect(overLimit.bestRuns).toBeUndefined()
+    // A malformed faster clear does the same; a slower one leaves the stored run alone.
+    const malformed = recordBestRun(first, '1-1', 19, 'nonsense')
+    expect(bestRunFor(malformed, '1-1')).toBeNull()
+    expect(malformed.bestRuns).toBeUndefined()
+    expect(recordBestRun(first, '1-1', 21, '18001x0')).toBe(first)
+    expect(recordBestRun(first, '1-1', 21, 'nonsense')).toBe(first)
   })
 })
 

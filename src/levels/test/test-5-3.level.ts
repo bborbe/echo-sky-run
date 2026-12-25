@@ -18,7 +18,8 @@
 //                         rows 34..49, plank a row 38, bats G row 39, updraft rule cols 117..120 rows 34..49;
 //                         tunnel row 37 cols 121..129 with flag (125,37).
 //   4b      cols 126..163 4b's sketch cols 2..39 (col k at map col 124+k, rows +18): deck rows 38..39 cols
-//                         125..130 and 133..136 with hole cols 131..132, lamp col 126 foot row 38, Chaser
+//                         125..130 and 133..136 with hole cols 131..132, fence col 136 rows 18..37 (20 tiles
+//                         above the deck, as step 1's and step 5's), lamp col 126 foot row 38, Chaser
 //                         (136,43), hall rows 40..43 floor rows 44..45, pivot o (140,34), strip cols 139..141,
 //                         ledge cols 145..163 top row 34, flag (161,33). What follows moves 4 rows up.
 //   step 5  cols 123..125 and 164..211: flag (125,37); bank cols 164..174 top row 34 with two lamps (166,34)
@@ -364,6 +365,10 @@ function buildRows(): readonly string[] {
     for (let k = 2; k <= 39; k++) put(124 + k, r + 18, S4B[r]![k]!, '4b', true)
   }
   for (let r = 46; r < ROWS; r++) for (let k = 2; k <= 39; k++) put(124 + k, r, S4B[27]![k]!, '4b', true)
+  // 4b's fence rises as high as step 1's and step 5's (20 tiles above its deck): an Echo left at the
+  // crest beside a low fence must not spring Pip onto it and over the gap to the ledge, skipping the
+  // Chaser and the pendulum.
+  for (let r = 18; r < 30; r++) put(136, r, '#', '4b fence')
   return g.map((row) => row.join(''))
 }
 

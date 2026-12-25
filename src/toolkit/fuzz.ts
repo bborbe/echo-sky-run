@@ -48,6 +48,13 @@ export interface FuzzOptions {
    * a random player does not get far into. Absent begins every run at the start.
    */
   readonly spots?: readonly { readonly col: number; readonly row: number }[]
+  /**
+   * Real starting states, one per run (cycled): a caller that reached a room's entry through the level's own
+   * route hands a fresh sim in here, so each run starts from that room's real state — its flags claimed, its lamp,
+   * Echo supply and enemies as they stand. Takes the place of `spots`: a spot placed on a level with per-room Echo
+   * rules inherits the last room's state (`beginAt`), which is not the room's own.
+   */
+  readonly entries?: readonly (() => SimState)[]
   /** Sees the sim after every step: how a test reads where the runs got to. */
   readonly watch?: (sim: SimState) => void
 }
@@ -163,9 +170,9 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFi
     let frozenF = 0
 
     try {
-      const sim = createSim(map, undefined, options.rulesFor())
-      const { spots } = options
-      if (spots !== undefined) beginAt(sim, run % (1 + sim.checkpoints.length + spots.length), spots)
+      const { spots, entries } = options
+      const sim = entries !== undefined ? entries[run % entries.length]!() : createSim(map, undefined, options.rulesFor())
+      if (entries === undefined && spots !== undefined) beginAt(sim, run % (1 + sim.checkpoints.length + spots.length), spots)
       for (let frame = 0; frame < frames; frame++) {
         // Hold an input for a stretch, then pick a new one: frame-by-frame noise is not a player.
         if (framesSinceChange >= 8 + Math.floor(rand() * 12)) {

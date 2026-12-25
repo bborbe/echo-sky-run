@@ -602,23 +602,27 @@ function letters(g: Grid, text: string, x: number, y: number, scale: number, ch:
 }
 
 /** His name on a ribbon: a navy pennant with gold braid, where the Baron's is red. */
-export const FERRY_RIBBON: Mask = (() => {
-  const text = 'THE FERRIER'
+export const FERRY_RIBBON: Mask = ribbon('THE FERRIER', 'n', 'N')
+/** The Stormwright's hangs in the orange of his hat. */
+export const OX_RIBBON: Mask = ribbon('THE STORMWRIGHT', 'D', 'T')
+
+/** A name on a pennant in two inks: the cloth and its shade. */
+function ribbon(text: string, cloth: string, shade: string): Mask {
   const inner = text.length * (GLYPH_W + GLYPH_GAP) * 2 + 18
   const w = inner + 28
   const g = blank(w, 26)
   for (let y = 4; y <= 23; y++) {
     const cut = Math.round(7 * (1 - Math.abs(y - 13.5) / 10))
-    put(g, Math.max(0, cut), y, 16, y, 'N')
-    put(g, w - 17, y, w - 1 - Math.max(0, cut), y, 'N')
+    put(g, Math.max(0, cut), y, 16, y, shade)
+    put(g, w - 17, y, w - 1 - Math.max(0, cut), y, shade)
   }
-  put(g, 14, 0, w - 15, 23, 'n')
+  put(g, 14, 0, w - 15, 23, cloth)
   put(g, 14, 2, w - 15, 2, 'y')
   put(g, 14, 21, w - 15, 21, 'b')
-  put(g, 14, 22, w - 15, 23, 'N')
+  put(g, 14, 22, w - 15, 23, shade)
   letters(g, text, 24, 5, 2, 'w')
   return mask(g)
-})()
+}
 
 /** The brass whistle behind his cap. */
 export const FERRY_WHISTLE: Mask = (() => {

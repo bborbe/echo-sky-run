@@ -3,6 +3,7 @@ import { buildGhostTrace } from '../game/ghost.ts'
 import { createSim, type SimState } from '../game/sim.ts'
 import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
 import { LEVEL_1_1_REPLAY } from '../levels/level1-1.replay.ts'
+import { BEST_GHOST_LABEL } from '../levels/best-run-ghost.ts'
 import { decodeInputs } from '../levels/replay-format.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { OVERLAY_TEXT } from './art/font.ts'
@@ -120,6 +121,15 @@ describe('ghost name tags', () => {
 
     // Glyph image identity cannot tell AUTHOR from GOLD; the exact strings can.
     expect(renderer.overlayLines).toEqual(['AUTHOR', 'GOLD', 'SILVER', 'BRONZE'])
+  })
+
+  it('draws the best-run tag through the same label path as the medal ghosts', () => {
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), {})
+    const renderer = new Renderer(makeCanvas(), makeCanvas())
+
+    renderer.draw(stateWith([{ trace, label: BEST_GHOST_LABEL }], 100))
+
+    expect(renderer.overlayLines).toEqual(['BEST'])
   })
 
   it('draws no label when every tier is off', () => {

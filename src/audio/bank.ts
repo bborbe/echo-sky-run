@@ -17,6 +17,7 @@ import {
   type MusicTrack,
 } from './score.ts'
 import { renderFerrierChaseMusic, renderFerrierMusic } from './ferrier-score.ts'
+import { renderStormwrightMusic } from './stormwright-score.ts'
 import { renderSound } from './synth.ts'
 
 export const EFFECT_SAMPLE_RATE = 32000
@@ -51,6 +52,7 @@ export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>>
   ferrier: () => renderFerrierMusic(),
   'ferrier-chase': () => renderFerrierChaseMusic(),
   'world-4': () => renderThunderShiftMusic(),
+  stormwright: () => renderStormwrightMusic(),
   'world-5': () => renderLooseSpringsMusic(),
 }
 

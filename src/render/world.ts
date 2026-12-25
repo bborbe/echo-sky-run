@@ -24,7 +24,7 @@ import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type 
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
-import type { GhostTrace } from '../game/ghost.ts'
+import { ghostFrameAt, ghostFrameIndexAt, type GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
@@ -179,6 +179,7 @@ import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
 import { liveLamp } from './crown-machines.ts'
+import { chaserLookOf } from './crown-guards.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
@@ -2431,7 +2432,8 @@ export class WorldPainter {
       for (const echo of state.echoes) {
         paintBeltPull(ctx, echo, state, this.tempest === null ? this.palette.copper : TEMPEST_PULL)
       }
-      for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+      // In the Stormwright's ending the Echo that won it fades with the storm.
+      if ((state.ox?.ending ?? 0) < 24) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     }
     this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
@@ -3508,6 +3510,12 @@ export class WorldPainter {
       }
       if (this.tempest !== null && c.spec.look !== 'ship') {
         this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
+        continue
+      }
+      if (this.crown !== null && c.spec.look !== 'ship' && c.spec.calls?.by !== 'chaser') {
+        // The Crown's own containers: a lacquered chest under a gold sling, its finish telling the two apart.
+        const finish = c.spec.finish === 'teal' ? 'teal' : 'timber'
+        this.crown.machines.drawContainer(ctx, x, deck, c.spec.cols, c.spec.rows, finish)
         continue
       }
       if (c.spec.look !== 'ship' && c.spec.calls?.by === 'chaser' && state.map !== undefined) {
@@ -4612,7 +4620,12 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
+    if (this.crown !== null) {
+      for (const sw of state.switches.switches) {
+        if (sw.plate !== true) continue
+        this.crown.machines.drawPlate(ctx, state.switches, sw, switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined))
+      }
+    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
@@ -5101,6 +5114,11 @@ export class WorldPainter {
       this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, enemy.royalState === 'fold' ? 'shake' : (enemy.royalState ?? 'walk'), enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
       return
     }
+    if (this.crown !== null && enemy.kind === 'royal-chaser') {
+      // World 5's own guard: the Crown's rollers, eyes on his prey, and the dust where they grip.
+      this.crown.guards.drawChaser(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, chaserLookOf(enemy), tick)
+      return
+    }
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -5425,10 +5443,10 @@ export class WorldPainter {
     if (ghosts === undefined) return
     for (const ghost of ghosts) {
       const trace = ghost.trace
-      if (trace.frames.length === 0) continue
-      const index = Math.min(Math.max(state.frames, 0), trace.frames.length - 1)
-      const at = trace.frames[index]
-      const { pose, frame } = this.poseAt(trace, index)
+      const at = ghostFrameAt(trace, state.frames)
+      if (at === null) continue
+      const index = ghostFrameIndexAt(trace, state.frames)
+      const { pose, frame } = index < 0 ? { pose: 'idle' as PipPose, frame: 0 } : this.poseAt(trace, index)
       const img = this.runGhost(pose, frame, at.facing)
       const origin = spriteOrigin({ x: at.x, y: at.y, w: SMALL_W, h: 14 }, img.width, img.height)
       ctx.globalAlpha = RUN_GHOST_ALPHA

@@ -154,7 +154,6 @@ import {
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, WORLD2_KEYS } from './world2.ts'
-import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
   KEEPER_CAGE_BROKEN,
   KEEPER_CAGE_WALLS,
@@ -265,7 +264,7 @@ import {
   FERRY_LIDS,
   FERRY_PUFF,
   FERRY_PUPIL,
-  FERRY_RIBBON,
+  FERRY_RIBBON, OX_RIBBON,
   FERRY_SHADOW,
   FERRY_SOOT,
   FERRY_SURRENDER,
@@ -310,8 +309,6 @@ const DRAWN: readonly Animation[] = [
   ...pip('super', PIP_SUPER),
 
   { name: 'echo-platform', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM], moves: false },
-  // World 4's boss: the Stormwright's storm-rig hull, one held pose.
-  { name: 'stormwright-hull', kind: 'prop', keys: STORMWRIGHT_KEYS, frames: [STORMWRIGHT_HULL], moves: false },
   { name: 'echo-ghost', kind: 'echo', keys: ECHO_KEYS, frames: [ghostMask(PIP_SMALL.idle[0])], moves: false },
   { name: 'echo-fading', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM, ECHO_PLATFORM_FADING], moves: true },
   { name: 'echo-refused', kind: 'fx', keys: FIZZLE_KEYS, frames: FIZZLE, moves: true },
@@ -535,6 +532,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'ferry-hatch', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_HATCH, moves: true },
   { name: 'ferry-soot', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_SOOT, moves: true },
   { name: 'ferry-ribbon', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_RIBBON], moves: false },
+  { name: 'ox-ribbon', kind: 'prop', keys: FERRY_KEYS, frames: [OX_RIBBON], moves: false },
   { name: 'ferry-whistle', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_WHISTLE], moves: false },
   { name: 'ferry-toot', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_TOOT], moves: false },
   { name: 'ferry-surrender', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_SURRENDER, moves: true },

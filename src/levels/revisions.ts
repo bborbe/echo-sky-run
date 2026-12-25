@@ -21,6 +21,8 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '2-B': 2,
   // Updraft replaced Gale Crossing.
   '4-1': 2,
+  // The ox replaced the old Stormwright fight: its times are not comparable.
+  '4-B': 2,
 }
 
 /**
