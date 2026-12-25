@@ -4,7 +4,6 @@
 // boss's own clock.
 
 import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
-import type { Echo } from '../echo/echo.ts'
 import type { Box } from '../physics/collision.ts'
 import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
@@ -12,7 +11,6 @@ import {
   CM4_STRONG_FROM_X,
   cm3ThrowAt,
   cm4ZoneWindAt,
-  CM4_STAND_LINE_X,
   CM_FLOOR_Y,
   clockmakerBeat,
   clockmakerRoomSpec,
@@ -58,17 +56,8 @@ export function createClockmakerField(
   const wind: ForceControl = {
     windPipSpeed: (z: ForceZone): number | undefined =>
       state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
-    // The weak wind that carries a ghost starts at the standing line: a ghost left at the flag or
-    // lamp is never caught and the wind does not move it; one caught beyond the line rides the wind
-    // to the lever.
-    windEchoSpeed: (z: ForceZone, echo?: Echo): number | undefined =>
-      state.room === 4
-        ? state.leverHeld
-          ? 0
-          : echo !== undefined && echo.windCaught !== true
-            ? 0
-            : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)
-        : undefined,
+    windEchoSpeed: (z: ForceZone): number | undefined =>
+      state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
   }
   // A copied sim carries the previous feet height: the key stomp tests the crossing (prevFeet <= key.y + 4
   // and feet >= key.y), so a copy that lost it would never stomp on its first frame.
@@ -100,14 +89,6 @@ export function createClockmakerField(
     },
     sealsGoal: true,
     step(echoes: readonly BossEcho[]): void {
-      // Room 4: the wind catches a ghost only from the standing line on (its left edge at or beyond
-      // the flag's column), decided once when the ghost first appears and kept for its life.
-      if (state.room === 4) {
-        for (const e of echoes) {
-          const echo = e as Echo
-          if (echo.windCaught === undefined) echo.windCaught = echo.x >= CM4_STAND_LINE_X
-        }
-      }
       stepClockmaker(state, echoes)
       // The next step's pendulum clock: the cycle frame it will be at plus the room 3 phase (38), so
       // the bob's low passes fall at cycle frames 162, 242, 322 and 402.

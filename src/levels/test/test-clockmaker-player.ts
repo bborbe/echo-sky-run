@@ -52,7 +52,8 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
     windZones:
       room === 4
         ? [
-            { col: 1, row: 0, cols: 21, rows: 12, dir: -1 as const },
+            // The weak wind starts at the standing line (col 13, x 208), for Pip and ghost alike.
+            { col: 13, row: 0, cols: 9, rows: 12, dir: -1 as const },
             { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
           ]
         : undefined,

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   clockmakerField,
+  clockmakerRules,
   playClockmaker,
   room1Plan,
   room2Plan,
@@ -27,6 +28,7 @@ import {
   CM_ROOM3,
   CM_ROOM4,
   CM4_BIRD_START_X,
+  CM4_WIND_FROM_COL,
   CM4_GUST_WIND,
   CM4_STEADY_WIND,
   CM4_WEAK_WIND,
@@ -254,6 +256,13 @@ describe('room 4 The bellows', () => {
       }
       expect(clockmakerTells(4, w.landF).some((t) => t.beat === w.beat), `tell gone at ${w.landF}`).toBe(false)
     }
+    // The drawn streaks start exactly at the wind zone's edge (the standing line), so the player sees
+    // the border: the tell's first column equals the weak wind zone's column.
+    const zones: readonly { col: number }[] = (clockmakerRules(4)?.windZones ?? []).filter((z) => z.col < 22)
+    expect(zones.length, 'one weak wind zone').toBe(1)
+    expect(zones[0]!.col, 'the weak wind starts at the standing line').toBe(CM4_WIND_FROM_COL)
+    expect(zones[0]!.col * TILE, 'the standing line').toBe(CM_ROOM4.spawn.col * TILE)
+    for (let f = 0; f < 42; f++) expect(clockmakerTells(4, f)[0]!.box.x, `streak start at frame ${f}`).toBe(zones[0]!.col * TILE)
   })
 
   it('the lamp is behind the standing line, away from the way to the key: the run to the key needs no lamp jump and never recalls the ghost', () => {

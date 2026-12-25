@@ -318,8 +318,8 @@ export const CM4_WEAK_WIND = 2.25
 export const CM4_STEADY_WIND = 3.05
 /** The strong zone begins here, x (col 22): four tiles before the key. */
 export const CM4_STRONG_FROM_X = 22 * TILE
-/** The standing line (the flag's column): the bellows' wind catches a ghost only from here on. */
-export const CM4_STAND_LINE_X = 13 * TILE
+/** The weak wind zone's first column (the standing line): the wind blows only from here to the right. */
+export const CM4_WIND_FROM_COL = 13
 /** The gust on beats 1 to 3, px/f (G): the page's 3.5, stronger than the steady wind. */
 export const CM4_GUST_WIND = 3.5
 /** The tin birds' speed with the wind, px/f (G). */
@@ -655,7 +655,8 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
     for (const w of clockmakerBlowWindows(4)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
         // A streak of dust on the floor showing the gust's line: from the near edge to the far side.
-        out.push({ kind: 'tell', box: { x: CM4_NEAR_EDGE_X, y: CM_FLOOR_Y - 8, w: 20 * TILE, h: 8 }, beat: w.beat })
+        // The streak starts exactly at the wind zone's edge, so the player sees the border.
+        out.push({ kind: 'tell', box: { x: CM4_WIND_FROM_COL * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_WIND_FROM_COL) * TILE, h: 8 }, beat: w.beat })
       }
     }
   }
