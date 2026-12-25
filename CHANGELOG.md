@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.57.0
 
 - fix: the seed wire is culled by its cached bounds against the viewport; the fun rubric's 3b section starts at the flag's claim, not the roof crossing
 - fix: 5-3's throw-strip arrow is built once, the seed wire's tile path is cached per well and map, the lure cue finds its Chaser once, and all three are culled off screen; the ghost-inclusive shortcut sweep asks every seed instead of stopping at the first hit
