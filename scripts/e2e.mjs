@@ -6537,7 +6537,7 @@ try {
   )
 
   // ---- level 5-3 on its own route -------------------------------------------------------------
-  // World 5's third level: the great pendulum carries the ghosts and throws Pip. The last World 5 level built so far.
+  // World 5's third level: the great pendulum carries the ghosts and throws Pip.
   await page.goto(`${URL}?level=5-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const pendulum = await page.evaluate(() => {
@@ -6555,8 +6555,8 @@ try {
   await page.waitForTimeout(200)
   const after53 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after53.screen === 'results' && !after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
-    '5-3 ends on its results with a first best time, and offers no level that is not built',
+    after53.screen === 'results' && after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
+    '5-3 ends on its results with a first best time, and CONTINUE offers 5-4',
     JSON.stringify({ screen: after53.screen, items: after53.items, bestTimes: after53.save?.bestTimes }),
   )
 
