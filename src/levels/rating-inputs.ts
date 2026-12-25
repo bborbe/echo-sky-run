@@ -103,6 +103,10 @@ import { LEVEL_META as META_5_3 } from './level5-3.level.ts'
 import { createLevel53RouteDriver, LEVEL_5_3_PROFILE, runLevel53Route } from './level5-3.route.ts'
 import { LEVEL_5_3_SPEC } from './level5-3.spec.ts'
 import { LEVEL_5_3_REPLAY } from './level5-3.replay.ts'
+import { LEVEL_META as META_5_4 } from './level5-4.level.ts'
+import { createLevel54RouteDriver, LEVEL_5_4_PROFILE, runLevel54Route } from './level5-4.route.ts'
+import { LEVEL_5_4_SPEC } from './level5-4.spec.ts'
+import { LEVEL_5_4_REPLAY } from './level5-4.replay.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -575,6 +579,27 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       finishVy: LEVEL_5_3_REPLAY.finish.vy,
       score: LEVEL_5_3_REPLAY.finish.score,
       deaths: LEVEL_5_3_REPLAY.finish.deaths,
+    },
+  },
+  {
+    id: '5-4',
+    name: META_5_4.name,
+    role: META_5_4.role,
+    profile: LEVEL_5_4_PROFILE,
+    route: { run: runLevel54Route, driver: createLevel54RouteDriver, sprint: 'route' },
+    spec: LEVEL_5_4_SPEC,
+    replay: {
+      // The windmill, the Royal Chasers, the Royal Beetles, the Mirror-Slime, the Spark-Eel and the pendulum are the
+      // level's mechanism: its replay is recorded on its own populated rows.
+      rows: LEVEL_5_4_PROFILE.rows,
+      inputs: decodeInputs(LEVEL_5_4_REPLAY.inputs),
+      frames: LEVEL_5_4_REPLAY.frames,
+      finishX: LEVEL_5_4_REPLAY.finish.x,
+      finishY: LEVEL_5_4_REPLAY.finish.y,
+      finishVx: LEVEL_5_4_REPLAY.finish.vx,
+      finishVy: LEVEL_5_4_REPLAY.finish.vy,
+      score: LEVEL_5_4_REPLAY.finish.score,
+      deaths: LEVEL_5_4_REPLAY.finish.deaths,
     },
   },
 ]

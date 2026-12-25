@@ -98,11 +98,24 @@ export function drawPictureArrow(
   centreX: number,
   floorY: number,
   lit: boolean,
+  ring = false,
 ): void {
   const shape = pictureArrow(dir)
   const { ax, ay } = pictureArrowAt(dir, centreX, floorY)
   ctx.fillStyle = palette.outline
-  for (const [x, y] of shape.cells) ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
+  if (ring) {
+    // A dark edge all round the arrow, for a picture on a bright ground (the crown's launch mark over the sun).
+    const cells = new Set(shape.cells.map(([x, y]) => `${x},${y}`))
+    for (const [x, y] of shape.cells) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if ((dx !== 0 || dy !== 0) && !cells.has(`${x + dx},${y + dy}`)) ctx.fillRect(ax + x + dx, ay + y + dy, 1, 1)
+        }
+      }
+    }
+  } else {
+    for (const [x, y] of shape.cells) ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
+  }
   for (const [x, y, head] of shape.cells) {
     ctx.fillStyle = lit ? (head ? palette.white : palette.echoRim) : palette.steelLight
     ctx.fillRect(ax + x, ay + y, 1, 1)

@@ -142,6 +142,22 @@ export function room0Plan(o: { rideF?: number; echoAfterStomp?: number } = {}): 
   return [boardWheel, wait(o.rideF ?? 75), afterStomp]
 }
 
+/**
+ * Room 0 with the wheel's Relic Coin (16,28): ride to the top, jump straight up for it (16 f hold), land
+ * back on the wheel, ride to the top again, then the normal way off it.
+ */
+export function room0CoinPlan(): Move[] {
+  let left = false
+  const jumpUp: Move = (s, f) => {
+    if (f > 0 && !s.player.grounded && s.riding < 0) left = true
+    if (left && s.player.grounded) return null
+    if (f > 100) return null
+    return key(0, f < 16, f === 0)
+  }
+  const backOnWheel: Move = (s) => (s.riding >= 0 ? null : key(0))
+  return [boardWheel, wait(63), jumpUp, backOnWheel, wait(72), room0Plan()[2]!]
+}
+
 export function clearRoom0(o: { grown?: boolean; rideF?: number; echoAfterStomp?: number } = {}): RoomResult {
   const sim = createSim(map, NO_ASSISTS, rules)
   if (o.grown === true) forceTier(sim, true)
@@ -354,6 +370,149 @@ export const room2Way = (o: Room2Options = {}): Move => {
 
 export function room2Plan(o: Room2Options = {}): Move[] {
   return [room2Way(o)]
+}
+
+/**
+ * Room 2 with the shelf's Relic Coin (71,24), in the slime's empty nest. After the first warp (the slime
+ * rests on the ring at cols 78..79) Pip takes the ghost at the lamp, walks back to col 79.5, jumps left
+ * over the slime onto the shelf (cols 71..73, top row 25), takes the coin at col 71, walks off the shelf,
+ * jumps right over the slime again and goes on with the room's second ghost and the plate.
+ */
+export const room2CoinWay = (): Move => {
+  const ghostX = 90.5 * TILE
+  const echoDelay = 10
+  const plateX = C.plate3.col * TILE + 8
+  const jumpFrom = 1272
+  const shelfStop = 1140
+  const backJumpFrom = 1200
+  let phase = 0
+  let jumpF = -1
+  let hopF = -1
+  let holdCount = 0
+  let f = 0
+  let sub = 0
+  let coinJumpF = -1
+  let backJumpF = -1
+  return (s) => {
+    const p = s.player
+    const slime = s.enemies.enemies.find((e) => e.kind === 'mirror-slime')
+    const gate = s.switches.doors.find((d) => d.x === C.gate3.col * TILE)
+    let input: SimInput
+    if (phase === 0) {
+      if (s.lampGhost === 'carried' && p.x >= ghostX) {
+        jumpF = f
+        phase = 1
+        input = key(1, true, true)
+      } else input = key(1)
+    } else if (phase === 1) {
+      const jf = f - jumpF
+      input = key(0, jf < 20, false, false, jf === echoDelay)
+      if (s.field.echoes.length > 0 && jf > 12) phase = 2
+    } else if (phase === 2) {
+      if (hopF < 0 && p.x <= 84.5 * TILE && p.grounded) {
+        hopF = f
+        phase = 3
+        holdCount = 0
+        input = key(-1, true, true)
+      } else input = key(-1)
+    } else if (phase === 3) {
+      const holding = p.x <= 79.75 * TILE
+      if (holding) holdCount++
+      input = key(-1, f - hopF < 10, false, false, false, holding ? holdCount : 0)
+      if (s.warpFired) {
+        phase = 4
+        sub = 0
+        holdCount = 0
+        input = key(0)
+      }
+    } else if (phase === 4) {
+      if (sub === 0) {
+        // Walk left to the lamp (taking its ghost) and on to the jump spot at col 79.5.
+        const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+        if (s.lampGhost === 'carried' && Math.abs(p.x - jumpFrom) < 2 && p.vx === 0) {
+          sub = 1
+          input = key(0)
+        } else if (Math.abs(stop - jumpFrom) < 2) input = key(0)
+        else input = key(stop < jumpFrom ? 1 : -1)
+      } else if (sub === 1) {
+        // Jump left over the slime onto the shelf; a jump that lands on the floor tries again.
+        if (coinJumpF < 0) coinJumpF = f
+        const cf = f - coinJumpF
+        if (p.grounded && cf > 4) {
+          if (p.y + p.h <= 25 * TILE + 1) {
+            sub = 2
+            input = key(0)
+          } else {
+            sub = 0
+            coinJumpF = -1
+            input = key(0)
+          }
+        } else input = key(-1, cf < 30, cf === 0, true)
+      } else if (sub === 2) {
+        // On the shelf: walk left to the coin at col 71.
+        if (s.relicCoins.collected >= 2) {
+          sub = 3
+          input = key(0)
+        } else input = key(p.x > shelfStop ? -1 : 0)
+      } else if (sub === 3) {
+        // Walk right off the shelf and drop to the floor.
+        if (p.grounded && p.x >= backJumpFrom) {
+          sub = 4
+          backJumpF = f + 1
+          input = key(0)
+        } else input = key(1)
+      } else if (sub === 4) {
+        // Jump right over the slime again.
+        const bf = f - backJumpF
+        if (p.grounded && bf > 4 && p.x >= 1290) {
+          sub = 5
+          input = key(0)
+        } else input = key(1, bf >= 0 && bf < 30, bf === 0, true)
+      } else {
+        if (s.lampGhost === 'carried' && p.x >= ghostX) {
+          jumpF = f
+          phase = 5
+          input = key(1, true, true)
+        } else if (s.lampGhost !== 'carried') input = key(p.x > C.lamp2.col * TILE + 8 ? -1 : 1)
+        else input = key(1)
+      }
+    } else if (phase === 5) {
+      const jf = f - jumpF
+      input = key(0, jf < 20, false, false, jf === 10)
+      if (s.field.echoes.length > 0 && jf > 12) phase = 6
+    } else if (phase === 6) {
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      if (Math.abs(p.x - plateX) < 2 && p.vx === 0) {
+        phase = 7
+        holdCount = 0
+        input = key(0)
+      } else input = Math.abs(stop - plateX) < 2 ? key(0) : key(stop < plateX ? 1 : -1)
+    } else if (phase === 7) {
+      holdCount++
+      input = key(0, false, false, false, false, holdCount)
+      if (s.warpFired) phase = 8
+    } else if (phase === 8) {
+      input = key(0)
+      if (slime !== undefined && slime.slimeState === 'rest' && Math.abs(slime.x - C.plate3.col * TILE) < 30 && gate?.open === true) phase = 9
+    } else if (phase === 9) {
+      if (p.grounded) {
+        jumpF = f
+        phase = 10
+        input = key(1, true, true)
+      } else input = key(1)
+    } else {
+      if (p.grounded && f - jumpF > 4) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, f - jumpF < 30)
+    }
+    f++
+    return input
+  }
+}
+
+export function room2CoinPlan(): Move[] {
+  return [room2CoinWay()]
 }
 
 export const toRoom2 = entered((grown) => {
@@ -817,6 +976,91 @@ export const room5Way = (o: Room5Options = {}): Move => {
 
 export function room5Plan(o: Room5Options = {}): Move[] {
   return [room5Way(o)]
+}
+
+/**
+ * Step 4 with the stream's Relic Coin (158,23): wait at the water's edge for the eel's shock to end,
+ * swim right under the walk to the coin's column, and swim back out onto the bank before the next shock;
+ * then the room's own way: wait for the next calm, leave the ghost in the stream, stand on it, jump up
+ * to the walk, wait at the gate and slip in.
+ */
+export const room5CoinWay = (o: Room5Options = {}): Move => {
+  const eelPhaseF = o.eelPhaseF ?? 10
+  const jumpX = 2528
+  const jumpDelay = o.jumpDelay ?? 5
+  let phase = 0
+  let f0 = -1
+  let jumpF = -1
+  let f = 0
+  return (s) => {
+    const p = s.player
+    const gate = s.switches.doors.find((d) => d.x === C.gate4.col * TILE)
+    let input: SimInput
+    if (phase === 0) {
+      const target = 150 * TILE
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      if (Math.abs(p.x - target) < 2 && p.vx === 0) {
+        phase = 1
+        input = key(0)
+      } else input = Math.abs(stop - target) < 2 ? key(0) : key(stop < target ? 1 : -1)
+    } else if (phase === 1) {
+      if (s.frames % 240 === eelPhaseF) {
+        phase = 2
+        input = key(1)
+      } else input = key(0)
+    } else if (phase === 2) {
+      if (p.x >= jumpX) {
+        phase = 3
+        input = key(-1)
+      } else input = key(1)
+    } else if (phase === 3) {
+      input = key(-1)
+      if (p.grounded && p.x < 151 * TILE && p.y + p.h <= 24 * TILE + 1) {
+        phase = 4
+        input = key(0)
+      }
+    } else if (phase === 4) {
+      if (s.frames % 240 === eelPhaseF) {
+        phase = 5
+        input = key(1)
+      } else input = key(0)
+    } else if (phase === 5) {
+      if (p.x >= 152 * TILE) {
+        f0 = f
+        phase = 6
+        input = key(0, false, false, false, true)
+      } else input = key(1)
+    } else if (phase === 6) {
+      if (f - f0 === jumpDelay) {
+        jumpF = f
+        phase = 7
+        input = key(1, true, true)
+      } else input = key(0)
+    } else if (phase === 7) {
+      const d = f - jumpF
+      input = key(1, d < 30)
+      if (p.grounded && d > 4) phase = 8
+    } else if (phase === 8) {
+      if (p.x >= C.gate4.col * TILE - 16) {
+        phase = 9
+        input = key(0)
+      } else input = key(1)
+    } else if (phase === 9) {
+      input = gate?.open === true ? key(1) : key(0)
+      if (p.x >= (C.gate4.col + 1) * TILE + 4) phase = 10
+    } else {
+      if (p.grounded) {
+        jumpF = f
+        input = key(1, true, true)
+      } else input = key(1, f - jumpF < 30)
+    }
+    f++
+    return input
+  }
+}
+
+export function room5CoinPlan(o: Room5Options = {}): Move[] {
+  return [room5CoinWay(o)]
 }
 
 export const toRoom5 = entered((grown) => {

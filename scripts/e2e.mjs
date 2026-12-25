@@ -6537,7 +6537,7 @@ try {
   )
 
   // ---- level 5-3 on its own route -------------------------------------------------------------
-  // World 5's third level: the great pendulum carries the ghosts and throws Pip. The last World 5 level built so far.
+  // World 5's third level: the great pendulum carries the ghosts and throws Pip.
   await page.goto(`${URL}?level=5-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const pendulum = await page.evaluate(() => {
@@ -6555,12 +6555,36 @@ try {
   await page.waitForTimeout(200)
   const after53 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after53.screen === 'results' && !after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
-    '5-3 ends on its results with a first best time, and offers no level that is not built',
+    after53.screen === 'results' && after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
+    '5-3 ends on its results with a first best time, and CONTINUE offers 5-4',
     JSON.stringify({ screen: after53.screen, items: after53.items, bestTimes: after53.save?.bestTimes }),
   )
 
   }
+
+  // ---- level 5-4 on its own route -------------------------------------------------------------
+  // World 5's fourth level: the ghost changes at every flag and the crown's pendulum strikes at the last. The last World 5 level built.
+  await page.goto(`${URL}?level=5-4`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const eleventh = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(eleventh.won, 'level 5-4 is cleared in the browser on its own route', JSON.stringify(eleventh))
+  await page.waitForTimeout(200)
+  const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after54.screen === 'results' && after54.items?.includes('RETRY') && !after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
+    '5-4 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
+  )
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
