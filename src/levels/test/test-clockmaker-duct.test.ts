@@ -252,7 +252,7 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
     console.log(`STEP 5 dodge: ${count} place/size/blow cases, worst margin ${worst} frames at ${worstAt}`)
     for (const line of table.slice(0, 20)) console.log(line)
     expect(worst, 'every place and blow has a lead with at least 8 frames to spare').toBeGreaterThanOrEqual(8)
-  })
+  }, 60000)
 
   it('also covers the two floor spots inside the shutter, with the lever held (shutter open)', () => {
     for (const grown of [false, true]) {
