@@ -12,6 +12,7 @@
 
 import { PLAYER_W, SPRINT_MAX, SUPER_H, WALK_MAX, SMALL_H, TILE } from '../physics/constants.ts'
 import type { Box } from '../physics/collision.ts'
+import { pendulumBob, pendulumDropPoints, PENDULUM, type PendulumBox } from '../game/pendulum.ts'
 
 // --- The clock -------------------------------------------------------------------------------------
 
@@ -152,26 +153,70 @@ export function cm2TrayX(cycleF: number): number {
   return cm2CartX(cycleF)
 }
 
+/** Room 3: the 5-3 pendulum's pivot (col 14, row 2) and its phase: the bob's low passes fall at
+ * cycle frames 2, 82, 162, 242, 322, 402 (internal frame = cycle frame + 38). */
+export const CM3_PIVOT = { col: 14, row: 2, x: 14 * TILE + 8, y: 2 * TILE + 8 } as const
+export const CM3_PHASE = 38
+/** The pendulum's internal frame for a cycle frame: cycle frame + 38. */
+export function cm3PendulumFrame(cycleF: number): number {
+  return cycleF + CM3_PHASE
+}
+/** The low passes of the bob, every 80 f: 2, 82, 162, 242, 322, 402. */
+export const CM3_LOW_PASSES = [2, 82, 162, 242, 322, 402] as const
+/** The sweep blow at beat 3 (162) and the late sweep (322, the room's exception to rule 1). */
+export const CM3_SWEEPS = [162, 322] as const
+/** The strip the bob sweeps: cols 13 to 15 under the pivot. */
+export const CM3_STRIP = { x: 13 * TILE, y: CM_FLOOR_Y - 8, w: 3 * TILE, h: 8 } as const
+/** The set-down places: a ghost hanging left goes to the left end; one hanging right to the right end. */
+export const CM3_LEFT_DROP = pendulumDropPoints({ x: CM3_PIVOT.x, y: CM3_PIVOT.y }).left
+export const CM3_RIGHT_DROP = pendulumDropPoints({ x: CM3_PIVOT.x, y: CM3_PIVOT.y }).right
+/** The key hangs 3 tiles (48 px) under the set-down place (the right end: the ghost left left of the pivot). */
+export const CM3_KEY_Y = CM3_RIGHT_DROP.y + 48
+/** The well's bar walls: col 21 and the room's right wall col 27, full height, so no jump can climb in. */
+export const CM3_WELL_FIRST = 20
+export const CM3_WELL_LAST = 27
+/** The mark: the strip under the pivot, where the bob's low pass takes the ghost (8-40 px up). */
+export const CM3_MARK_LOW = 8
+export const CM3_MARK_HIGH = 40
+
 /** Room 3, The parcel: 28 columns, the 5-3 pendulum with its phase chosen for the 162 and 322 sweeps. */
 export const CM_ROOM3: ClockmakerRoomSpec = {
   room: 3,
   cols: 28,
   rows: 14,
-  // The flag stands on the strip, under the pendulum: standing still is swept on beat 3.
-  spawn: { col: 13, row: 11 },
-  lamp: { col: 12, row: 12 },
-  sign: { col: 15, row: 11 },
-  // The boss stands under the left set-down place (pivot x 232 - 150 = 82).
-  bossX: 82,
-  // The key hangs 3 tiles (48 px) under the ghost's set-down place (y 122.28 + 48 = 170.28).
-  key: { x: 70, y: 170, w: 24, h: 12 },
-  keyHeight: 22,
+  // The flag stands left of the strip, in the bob's low zone: standing still is hit on beat 2. The
+  // lamp is further left (col 9), so the way between the waiting spot (x 161) and the strip never
+  // crosses it.
+  spawn: { col: 11, row: 11 },
+  lamp: { col: 9, row: 12 },
+  sign: { col: 12, row: 11 },
+  // The boss stands in the well under the right set-down place's middle.
+  bossX: CM3_RIGHT_DROP.x + 16,
+  // The key hangs 3 tiles (48 px) under the ghost's set-down place, in the well, centred on where the
+  // warping player lands (the ghost's middle, 16 px in from its left edge).
+  key: { x: CM3_RIGHT_DROP.x + 4, y: CM3_KEY_Y, w: 24, h: 12 },
+  keyHeight: CM_FLOOR_Y - CM3_KEY_Y,
   // The mark: the strip under the pivot, where the bob's low pass takes the ghost.
-  mark: { x: 216, y: 152, w: 32, h: 24 },
+  mark: { x: 13 * TILE, y: CM_FLOOR_Y - CM3_MARK_HIGH, w: 3 * TILE, h: CM3_MARK_HIGH - CM3_MARK_LOW },
   barrier: { x: 26 * TILE, y: CM_FLOOR_Y - 80, w: TILE, h: 80 },
   goal: { col: 26, row: 11 },
   restBeat: 0,
 }
+
+/** The bob's box at a cycle frame (the room 3 pendulum runs on the boss's clock, cycle + 38). */
+const CM3_BOB: PendulumBox = { x: 0, y: 0, w: 0, h: 0 }
+export function cm3Bob(cycleF: number): Box {
+  pendulumBobInto3(cycleF, CM3_BOB)
+  return { x: CM3_BOB.x, y: CM3_BOB.y, w: CM3_BOB.w, h: CM3_BOB.h }
+}
+function pendulumBobInto3(cycleF: number, out: PendulumBox): void {
+  const at = pendulumBob({ x: CM3_PIVOT.x, y: CM3_PIVOT.y }, cm3PendulumFrame(cycleF))
+  out.x = at.x
+  out.y = at.y
+  out.w = at.w
+  out.h = at.h
+}
+void PENDULUM
 
 /** Room 4, The bellows: 30 columns, flat floor, the near edge a drop 48 px behind the standing line. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
@@ -402,7 +447,7 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
     }
   }
   // Room 1: the stool show leaves its outline on beat 4; it stays until the key goes in.
-  if ((s.room === 1 || s.room === 2) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
+  if ((s.room === 1 || s.room === 2 || s.room === 3) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
   // Room 4: the wind, the birds and the lever.
   if (s.room === 4) {
     const wind = s.leverHeld ? 0 : cm4WindAt(s.cycleF)
@@ -507,6 +552,22 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
       }
     }
   }
+  if (room === 3) {
+    // Beats 1 and 2: a pale arc at Pip's side 42 f before the bob reaches his column. Beat 3 and
+    // the late sweep (322, the room's exception): the strip on the floor where it will sweep.
+    for (const w of clockmakerBlowWindows(3)) {
+      if (f >= w.tellFrom && f <= w.tellTo) {
+        if (w.beat < 3) {
+          const x = Math.max(16, Math.min(26 * TILE, pipX - 8))
+          out.push({ kind: 'tell', box: { x, y: CM_FLOOR_Y - 140, w: 32, h: 140 }, beat: w.beat })
+        } else {
+          out.push({ kind: 'tell', box: { x: TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 }, beat: 3 })
+        }
+      }
+    }
+    // The late sweep at 322 gets its full 42 f tell although the key is out.
+    if (f >= 280 && f <= 321) out.push({ kind: 'tell', box: { x: TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 }, beat: 6 })
+  }
   if (room === 1) {
     for (const w of clockmakerBlowWindows(1)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
@@ -530,6 +591,7 @@ export function clockmakerOutline(s: ClockmakerState): CmMark | null {
   if (!s.outlineShown || s.roomWon) return null
   if (s.room === 1) return { kind: 'outline', box: CM_ROOM1.mark, beat: 0 }
   if (s.room === 2) return { kind: 'outline', box: CM_ROOM2.mark, beat: 0 }
+  if (s.room === 3) return { kind: 'outline', box: CM_ROOM3.mark, beat: 0 }
   if (s.room === 4) return { kind: 'outline', box: CM_ROOM4.mark, beat: 0 }
   return null
 }
@@ -577,7 +639,7 @@ export function clockmakerHit(
   // His body hurts by touch only on beats 1 to 4.
   const beat = clockmakerBeat(s.cycleF)
   const bodyBox = s.room === 1 ? { x: CM_ROOM1.bossX - 14, y: CM_FLOOR_Y - 44, w: 28, h: 44 } : { x: CM_ROOM4.bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
-  if (beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
+  if (s.room !== 3 && beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
   if (s.room === 1) {
     // The hammer wave: a grounded Pip is hit when a front crosses him; a jump clears it.
     if (!grounded) return null
@@ -585,6 +647,19 @@ export function clockmakerHit(
     for (const wave of cm1Waves(s.cycleF)) {
       if (px + pw > wave.x - 8 && px < wave.x + 8) return 'wave'
     }
+    return null
+  }
+  if (s.room === 3) {
+    // Beats 1 and 2: the bob passes at Pip's side and hurts by touch.
+    if (beat <= 2) {
+      const bob = cm3Bob(s.cycleF)
+      if (px + pw > bob.x && px < bob.x + bob.w && py + ph > bob.y && py < bob.y + bob.h) return 'bob'
+    }
+    // The sweeps at 162 (beat 3's blow) and 322 (the room's exception, with its tell): a grounded
+    // Pip anywhere on the floor is hit (the floor line is marked 42 f before).
+    const onFloor = grounded && feet > CM_FLOOR_Y - 14 && px + pw > TILE && px < 27 * TILE
+    if (onFloor && s.cycleF === 162) return 'sweep'
+    if (onFloor && s.cycleF === 322 && s.sweepLateHurts) return 'sweep-late'
     return null
   }
   if (s.room === 2) {
@@ -661,6 +736,8 @@ export interface ClockmakerView {
   readonly cartX: number
   readonly trayX: number
   readonly gears: readonly CmGear[]
+  /** Room 3: the bob's box this frame. */
+  readonly bob: Box | null
   readonly barrier: Box | null
   readonly tellMarks: readonly CmMark[]
   /** True on the show frames of beat 4. */
@@ -690,6 +767,7 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     cartX: s.room === 2 ? cm2CartX(s.cycleF) : 0,
     trayX: s.room === 2 ? cm2TrayX(s.cycleF) : 0,
     gears: s.gears,
+    bob: s.room === 3 ? cm3Bob(s.cycleF) : null,
     barrier: s.roomWon ? null : spec.barrier,
     tellMarks: clockmakerTells(s.room, s.cycleF, s.pipX),
     showing: s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM,

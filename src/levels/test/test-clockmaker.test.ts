@@ -8,21 +8,23 @@ import {
   playClockmaker,
   room1Plan,
   room2Plan,
+  room3Plan,
   room4Plan,
   room4WindProbe,
   startClockmakerRoom,
   standingRun,
-  waveNear,
   key,
 } from './test-clockmaker-player.ts'
 import {
+  CM3_RIGHT_DROP,
+  clockmakerHit,
+  createClockmakerState,
   CM_FLOOR_Y,
   CM_KEY_FROM,
   CM_KEY_TO,
   CM_ROOM1,
+  CM_ROOM3,
   CM_ROOM4,
-  CM1_MARK_HIGH,
-  CM1_MARK_LOW,
   CM4_GUST_WIND,
   CM4_STEADY_WIND,
   clockmakerBeat,
@@ -30,7 +32,7 @@ import {
   clockmakerKeyOpen,
   clockmakerOutline,
   clockmakerTells,
-  cm4WindAt,
+  cm3Bob,
 } from '../../boss/clockmaker.ts'
 import { stepSim } from '../../game/sim.ts'
 
@@ -313,6 +315,99 @@ describe('room 2 The tray', () => {
     expect(fld.barrier()).not.toBeNull()
     const win = startClockmakerRoom(2, false)
     const r = playClockmaker(win, room2Plan({ actAt: 240 }), { cap: 1600 })
+    expect(r.won).toBe(true)
+    expect(clockmakerField(win).barrier()).toBeNull()
+  })
+})
+
+describe('room 3 The parcel', () => {
+  it('clears small and grown: on time at the 242 low pass and 0.6 s late at the 322 pass (set down 362, stomp 391)', () => {
+    for (const grown of [false, true]) {
+      for (const placeAt of [242, 322]) {
+        const sim = startClockmakerRoom(3, grown)
+        let placed = -1
+        let set = -1
+        let warped = -1
+        const r = playClockmaker(sim, room3Plan({ placeAt }), { cap: 1600, watch: (s) => {
+          const fl = clockmakerField(s)
+          const e = s.field.echoes[0]
+          if (placed < 0 && s.field.echoes.length > 0) placed = fl.state.cycleF
+          if (set < 0 && e !== undefined && e.pendulumSide === undefined && e.x > 300) set = fl.state.cycleF
+          if (warped < 0 && s.warpFired && !s.warpRefused) warped = fl.state.cycleF
+        } })
+        expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} placeAt ${placeAt}`).toEqual([true, 0])
+        expect(r.wonAt, 'the stomp is before the key closes (420)').toBeLessThan(CM_KEY_TO)
+        expect(set, 'set down at the right turning point (362)').toBe(362)
+        expect(warped, 'warps after the set-down').toBeGreaterThanOrEqual(set)
+        if (placeAt === 242) expect(placed, 'on time: placed for the 242 pass').toBeLessThan(242)
+        else expect(placed, 'late: placed after the 242 pass, for the 322 pass').toBeGreaterThan(242)
+      }
+    }
+  })
+
+  it('clears in cycle 2 too (the player watches cycle 1 and acts in the second)', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(3, grown)
+      const r = playClockmaker(sim, room3Plan({ placeAt: 242, actCycle: 1 }), { cap: 2600 })
+      expect([r.won, r.deaths], `${grown ? 'grown' : 'small'} cycle 2`).toEqual([true, 0])
+      expect(r.frames).toBeGreaterThan(480)
+    }
+  })
+
+  it('the bob passes the low point at 162, 242, 322 and 402; the key hangs 3 tiles (48 px) under the set-down place', () => {
+    for (const cf of [162, 242, 322, 402]) {
+      const bob = cm3Bob(cf)
+      expect(bob.x, `bob x at cycle frame ${cf}`).toBeCloseTo(216, 3)
+      expect(bob.y, `bob y at cycle frame ${cf}`).toBeCloseTo(152, 3)
+    }
+    expect(CM_ROOM3.key.y - CM3_RIGHT_DROP.y).toBeCloseTo(48, 5)
+  })
+
+  it('standing still loses the room: the bob hurts by touch on beats 1 to 2 and the beat 3 sweep sweeps the strip', () => {
+    for (const grown of [false, true]) {
+      const sim = standingRun(3, grown, 3 * 480)
+      expect(clockmakerField(sim).state.roomWon, `${grown ? 'grown' : 'small'} standing still never wins`).toBe(false)
+      expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still dies`).toBeGreaterThan(0)
+    }
+  })
+
+  it('every blow has its tell for all 42 f before it lands, and the 322 sweep gets its full 42 f tell', () => {
+    for (const w of clockmakerBlowWindows(3)) {
+      for (let f = w.tellFrom; f <= w.tellTo; f++) {
+        const tell = clockmakerTells(3, f, 176).find((t) => t.beat === w.beat)
+        expect(tell, `tell at cycle frame ${f} for beat ${w.beat}`).toBeDefined()
+        expect(tell!.box.w).toBeGreaterThan(0)
+      }
+      expect(clockmakerTells(3, w.landF, 176).some((t) => t.beat === w.beat), `tell gone at ${w.landF}`).toBe(false)
+    }
+    for (let f = 280; f <= 321; f++) {
+      const tell = clockmakerTells(3, f, 176).find((t) => t.beat === 6)
+      expect(tell, `322 sweep tell at cycle frame ${f}`).toBeDefined()
+      expect(tell!.box.y + tell!.box.h).toBeLessThanOrEqual(CM_FLOOR_Y)
+      expect(tell!.box.w).toBeGreaterThan(16)
+    }
+    expect(clockmakerTells(3, 322, 176).some((t) => t.beat === 6)).toBe(false)
+  })
+
+  it('the late sweep at 322 hurts a grounded Pip on the strip, and does no harm with sweepLateHurts off; the late clear wins either way', () => {
+    for (const hurts of [true, false]) {
+      const st = createClockmakerState(3)
+      st.cycleF = 322
+      st.sweepLateHurts = hurts
+      const hit = clockmakerHit(st, 220, CM_FLOOR_Y - 14, 12, 14, true)
+      expect(hit, `sweep at 322 hurts: ${hurts}`).toBe(hurts ? 'sweep-late' : null)
+      const win = startClockmakerRoom(3, false)
+      clockmakerField(win).state.sweepLateHurts = hurts
+      const r = playClockmaker(win, room3Plan({ placeAt: 322 }), { cap: 1600 })
+      expect([r.won, r.deaths], `late clear, sweep hurts ${hurts}`).toEqual([true, 0])
+    }
+  })
+
+  it('the way past stays shut until the key is stomped', () => {
+    const sim = startClockmakerRoom(3, false)
+    expect(clockmakerField(sim).barrier()).not.toBeNull()
+    const win = startClockmakerRoom(3, false)
+    const r = playClockmaker(win, room3Plan({ placeAt: 242 }), { cap: 1600 })
     expect(r.won).toBe(true)
     expect(clockmakerField(win).barrier()).toBeNull()
   })

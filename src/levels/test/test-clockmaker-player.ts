@@ -443,6 +443,140 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
   }
 }
 
+/**
+ * Room 3's scripted player. He steps left off the strip to the lamp (col 12) and waits clear of the
+ * bob at x 180; at `placeAt` (cycle frame in `actCycle`, e.g. 242 on time or 322 0.6 s late) he walks
+ * onto the strip, jumps and leaves the ghost at the mark (height ~24 px) just as the bob's low pass
+ * takes it. The bob carries the ghost to the left set-down place above the boss's head (the well);
+ * when it is set down he holds the Echo key to warp to it, falls 48 px onto the key and stomps it.
+ */
+export function room3Plan(o: { placeAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+  const placeAt = o.placeAt ?? 242
+  const actCycle = o.actCycle ?? 0
+  const waitX = 161
+  const markX = 206 // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
+  // On time: walk from the wait spot early enough to jump the 162 sweep and reach the mark by 234. Late:
+  // wait until after the 242 pass's throw window (233-251), then walk to the mark for the 322 pass.
+  const walkAt = placeAt <= 242 ? placeAt - 100 : Math.max(placeAt - 100, 252)
+  let mode: 'toWait' | 'wait' | 'toMark' | 'atMark' | 'placing' | 'warps' | 'warping' = 'toWait'
+  let jumpF = -1
+  let hold = 0
+  let cycle = 0
+  let lastCycleF = 0
+  let placed = false
+  let lastEchoes = 0
+  let holdF = 0
+  return (sim, f) => {
+    const p = sim.player
+    const v = clockmakerField(sim).view
+    const settle = (target: number, sprint = false): SimInput => {
+      if (Math.abs(p.x - target) < 2 && Math.abs(p.vx) < 0.1) return key(0)
+      const stop = p.x + Math.sign(p.vx) * ((p.vx * p.vx) / (2 * 0.0625))
+      if (Math.abs(stop - target) < 2) return key(0)
+      return key(stop < target ? 1 : -1, false, false, sprint)
+    }
+    if (v.cycleF < lastCycleF) cycle += 1
+    lastCycleF = v.cycleF
+    const echoes = sim.field.echoes.length
+    if (echoes > lastEchoes) {
+      placed = true
+      if (mode === 'placing') mode = 'wait'
+      jumpF = -1
+    }
+    lastEchoes = echoes
+    // The floor sweep at 162 and the late sweep at 322: a grounded Pip anywhere on the floor is hit,
+    // so jump over them (keeping right while walking to the mark).
+    const sweepComing = (v.cycleF >= 156 && v.cycleF <= 161) || (v.cycleF >= 316 && v.cycleF <= 321)
+    if (mode !== 'placing' && mode !== 'warps' && mode !== 'warping' && sweepComing && p.grounded && jumpF < 0) {
+      jumpF = f
+      hold = 14
+      return key(mode === 'toMark' ? 1 : 0, true, true)
+    }
+    if (jumpF >= 0 && mode !== 'placing' && mode !== 'warps' && mode !== 'warping') {
+      const j = f - jumpF
+      if (p.grounded && j > 2) jumpF = -1
+      else return key(mode === 'toMark' ? 1 : 0, j < hold, j === 0)
+    }
+    if (mode === 'toWait') {
+      // Fetch the lamp (col 9, x 144..160) and wait at x 161 (clear of the bob and the lamp).
+      const target = sim.lampGhost !== 'carried' ? 150 : waitX
+      if (sim.lampGhost === 'carried' && Math.abs(p.x - waitX) < 2 && Math.abs(p.vx) < 0.1) {
+        mode = 'wait'
+        return key(0)
+      }
+      return settle(target, true)
+    }
+    if (mode === 'wait') {
+      // The ghost set down in the well (right drop, x 350): warp to it.
+      const e0 = sim.field.echoes[0]
+      if (placed && e0 !== undefined && e0.pendulumSide === undefined && e0.x > 300) {
+        mode = 'warps'
+        return key(0)
+      }
+      // Once the ghost is left, step back off the strip (the 322 sweep would hit a grounded Pip there).
+      if (placed && Math.abs(p.x - waitX) > 2) return settle(waitX)
+      // Walk to the mark in time for the placement jump (placeAt - 8); the settle takes ~50 f.
+      if (!placed && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= walkAt) {
+        mode = 'toMark'
+        return key(1)
+      }
+      if (!placed && Math.abs(p.x - waitX) > 2) return settle(waitX)
+      return key(0)
+    }
+    if (mode === 'toMark') {
+      if (Math.abs(p.x - markX) < 3 && Math.abs(p.vx) < 0.1) {
+        mode = 'atMark'
+        return key(0)
+      }
+      return settle(markX)
+    }
+    if (mode === 'atMark') {
+      // The bob throws a Pip it touches: if he was thrown off the mark, walk back to it.
+      if (Math.abs(p.x - markX) > 8 && p.grounded) {
+        mode = 'toMark'
+        return key(p.x < markX ? 1 : -1)
+      }
+      if (Math.abs(p.x - markX) <= 8 && v.cycleF >= placeAt - 8 && v.cycleF < placeAt + 20) {
+        mode = 'placing'
+        jumpF = f
+        hold = 30
+        return key(0, true, true)
+      }
+      return key(0)
+    }
+    if (mode === 'placing') {
+      const j = f - jumpF
+      const h = feetHeight(sim)
+      // The ghost left at the low centre, 18-36 px up (the bob's low box is 152..184); static Echo.
+      if (h >= 18 && h <= 36 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
+        mode = 'wait'
+        return key(0, true, false, false, true)
+      }
+      if (p.grounded && j > 4) {
+        mode = 'atMark'
+        jumpF = -1
+      }
+      return key(0, j < hold)
+    }
+    if (mode === 'warps') {
+      const e = sim.field.echoes[0]
+      if (e === undefined) return key(0)
+      if (e.pendulumSide === undefined) {
+        mode = 'warping'
+        holdF = 1
+        return key(0, false, false, false, false, 1)
+      }
+      return key(0)
+    }
+    if (mode === 'warping') {
+      holdF += 1
+      if (holdF > 20) return key(0)
+      return key(0, false, false, false, false, holdF)
+    }
+    return key(0)
+  }
+}
+
 /** A plain standing run: Pip does nothing at all. Returns the room's state after `frames` frames. */
 export function standingRun(room: ClockmakerRoomId, grown: boolean, frames = 3 * 480): SimState {
   const sim = startClockmakerRoom(room, grown)
