@@ -135,11 +135,13 @@ export function waveNear(sim: SimState, dist = 26): boolean {
  * jumps from the ghost onto it. If the ghost fades before the key is stomped, he fetches the lamp and
  * tries again.
  */
-export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: number; originX?: number } = {}): (sim: SimState, f: number) => SimInput | null {
   const actAt = o.actAt ?? CM_KEY_FROM
   const actCycle = o.actCycle ?? 0
-  const markX = 344 - 6 // Pip's left edge so the ghost (32 px wide, 10 px left of him) sits on the mark
-  const lampX = CM_ROOM1.lamp.col * TILE + 8
+  // `originX` places the room in a joined map: the room's own x targets move by its origin.
+  const originX = o.originX ?? 0
+  const markX = 344 - 6 + originX // Pip's left edge so the ghost (32 px wide, 10 px left of him) sits on the mark
+  const lampX = CM_ROOM1.lamp.col * TILE + 8 + originX
   let mode: 'toMark' | 'atMark' | 'placing' | 'onGhost' | 'toLamp' = 'toMark'
   let jumpF = -1
   let hold = 0
@@ -388,12 +390,13 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
  * without the run key held so the ghost glides at 1.25 px/f. He lands on the ghost, rides it, and
  * jumps onto the key as soon as the ghost is under it (108-144 f after it starts).
  */
-export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: number; joinedHop?: boolean } = {}): (sim: SimState, f: number) => SimInput | null {
   const placeAt = o.actAt ?? CM_KEY_FROM
   const actCycle = o.actCycle ?? 0
-  const waitX = 72
-  const edgeX = 7 * TILE - 8 // 104: Pip's left edge at the bank's edge
-  let mode: 'toWait' | 'wait' | 'toEdge' | 'placing' | 'onGhost' | 'hopping' = 'toWait'
+  const originX = o.originX ?? 0
+  const waitX = 72 + originX
+  const edgeX = 7 * TILE - 8 + originX // 104: Pip's left edge at the bank's edge
+  let mode: 'toWait' | 'wait' | 'toEdge' | 'placing' | 'onGhost' | 'hopping' | 'hopRide' = 'toWait'
   let jumpF = -1
   let hold = 0
   let cycle = 0
@@ -427,7 +430,7 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
       hold = 12
       return key(0, true, true)
     }
-    if (jumpF >= 0 && mode !== 'placing' && mode !== 'hopping') {
+    if (jumpF >= 0 && mode !== 'placing' && mode !== 'hopping' && mode !== 'hopRide') {
       const j = f - jumpF
       if (p.grounded && j > 2) jumpF = -1
       else return key(0, j < hold, j === 0)
@@ -475,11 +478,28 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
       // its left edge and fall the 2 px onto the key.
       const e = sim.field.echoes[0]
       if (e === undefined) return key(0)
-      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 262) {
+      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 262 + originX) {
+        if (o.joinedHop === true) {
+          // In the joined room the fight goes on after the stomp: jump straight up off the ghost (the
+          // momentum Echo gives the jump its 1.25 px/f), fall onto the key and land back on the ghost.
+          mode = 'hopRide'
+          jumpF = f
+          hold = 3
+          // Hold right on the jump frame: the Echo grips at 1.5, so a neutral jump would zero the
+          // speed the Echo hands the jump; right on this frame keeps it and nothing more is pressed.
+          return key(1, true, true)
+        }
         mode = 'hopping'
         jumpF = f
       }
       return key(0)
+    }
+    if (mode === 'hopRide') {
+      // The jump holds 3 f and nothing else is pressed: the jump keeps the ghost's 1.25 px/f, so Pip
+      // falls onto the key and bounces back onto the ghost beside him.
+      const j = f - jumpF
+      if (j === 0) return key(1, true, true)
+      return key(0, j < 3, false)
     }
     if (mode === 'hopping') {
       // Walk off the ghost's left edge onto the key; no jump needed: the key is at the ghost's height.
@@ -505,12 +525,13 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
  * takes it. The bob carries the ghost to the left set-down place above the boss's head (the well);
  * when it is set down he holds the Echo key to warp to it, falls 48 px onto the key and stomps it.
  */
-export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: number; originX?: number } = {}): (sim: SimState, f: number) => SimInput | null {
   const placeAt = o.placeAt ?? 242
   const actCycle = o.actCycle ?? 0
   const warpDelay = o.warpDelay ?? 0
-  const waitX = 161
-  const markX = 206 // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
+  const originX = o.originX ?? 0
+  const waitX = 161 + originX
+  const markX = 206 + originX // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
   // On time: walk from the wait spot early enough to jump the 162 sweep and reach the mark by 234. Late:
   // wait until after the 242 pass's throw window (233-251), then walk to the mark for the 322 pass.
   const walkAt = placeAt <= 242 ? placeAt - 100 : Math.max(placeAt - 100, 252)
@@ -556,7 +577,7 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: 
     }
     if (mode === 'toWait') {
       // Fetch the lamp (col 9, x 144..160) and wait at x 161 (clear of the bob and the lamp).
-      const target = sim.lampGhost !== 'carried' ? 150 : waitX
+      const target = sim.lampGhost !== 'carried' ? 150 + originX : waitX
       if (sim.lampGhost === 'carried' && Math.abs(p.x - waitX) < 2 && Math.abs(p.vx) < 0.1) {
         mode = 'wait'
         return key(0)
@@ -566,7 +587,7 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: 
     if (mode === 'wait') {
       // The ghost set down in the well (right drop, x 350): warp to it.
       const e0 = sim.field.echoes[0]
-      if (placed && e0 !== undefined && e0.pendulumSide === undefined && e0.x > 300) {
+      if (placed && e0 !== undefined && e0.pendulumSide === undefined && e0.x > 300 + originX) {
         mode = 'warps'
         if (setF < 0) setF = f
         return key(0)

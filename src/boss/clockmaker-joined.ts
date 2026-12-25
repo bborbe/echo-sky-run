@@ -1,0 +1,638 @@
+// The Clockmaker's joined fight: one map with the entrance, rooms 1 to 3 and the ways between them,
+// run as ONE boss field. The single-room model (`clockmaker.ts`) is untouched: every room keeps its
+// own `ClockmakerState`, and every rule is the model's own call — `stepClockmaker`, `clockmakerHit`,
+// `clockmakerKeyStrike`, `clockmakerStomp`, `clockmakerView` — with the room's world x offset
+// subtracted on the way in and added on the way out. Nothing of the model's timing, sizes, attacks or
+// windows is copied here.
+//
+// Each room starts at its own flag (the checkpoint at the room's spawn cell) and its own lamp stands
+// beside it. The room's clock starts at cycle frame 0 on the step after Pip's box reaches the flag's
+// column, exactly as the single room starts at its spawn. A death or restart resets the active room
+// to cycle frame 0 at that flag; a room already won stays won. When a key is stomped the room is won,
+// its barrier opens and he flees to the next room (drawn there winding himself up until Pip arrives).
+// The goal behind the last room ends the level; `defeated()` stays false so the goal tile is the end.
+//
+// Room 4 joins as the fourth entry of the layout: the field is generic over the layout's rooms, and
+// its barrier, body, lever post, roof and wind are shifted by the room's own origin like every other.
+
+import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
+import type { Box } from '../physics/collision.ts'
+import type { ForceControl } from '../game/forces.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import {
+  CM1_STOOL_TOP,
+  CM2_HEIGHT,
+  CM2_FAR_X,
+  CM2_MARK_X,
+  CM3_RIGHT_DROP,
+  CM4_LEVER_POST,
+  CM4_ROOF,
+  CM4_STRONG_FROM_X,
+  CM_CYCLE_F,
+  CM_FLOOR_Y,
+  CM_KEY_FROM,
+  CM_KEY_TO,
+  CM_LAUGH_FROM,
+  CM_ROOM1,
+  CM_ROOM4,
+  CM_SHOW_FROM,
+  cm2CartX,
+  cm2TrayX,
+  cm3ThrowAt,
+  cm4ZoneWindAt,
+  clockmakerBeat,
+  clockmakerHit,
+  clockmakerKeyOpen,
+  clockmakerKeyStrike,
+  clockmakerRoomSpec,
+  clockmakerStomp,
+  clockmakerView,
+  createClockmakerState,
+  respawnClockmaker,
+  stepClockmaker,
+  type ClockmakerRoomId,
+  type ClockmakerRoomSpec,
+  type ClockmakerState,
+  type ClockmakerView,
+  type CmEchoLike,
+  type CmGear,
+  type CmMark,
+  type CmWave,
+} from './clockmaker.ts'
+
+// --- The joined map's layout ----------------------------------------------------------------------
+
+/** Rows of the joined map: the single rooms' own 14. */
+export const CM_JOINED_ROWS = 14
+/** The short entrance before room 1. */
+export const CM_JOINED_ENTRANCE_COLS = 8
+/** The way between two rooms (a short floor with a one-tile step to jump). */
+export const CM_JOINED_WAY_COLS = 5
+/** The goal area behind the last room. */
+export const CM_JOINED_GOAL_COLS = 8
+/** The big clock face's quarters: one goes out for each room won (room 4 included when it joins). */
+export const CM_QUARTERS = 4
+
+export interface ClockmakerJoinedRoom {
+  readonly room: ClockmakerRoomId
+  /** The room's first column in the joined map. */
+  readonly col: number
+  /** The room's width in tiles (the width of its own map). */
+  readonly cols: number
+}
+
+export interface ClockmakerJoinedLayout {
+  readonly rows: number
+  readonly entranceCols: number
+  readonly wayCols: number
+  readonly goalCols: number
+  /** The rooms in play order, each at its own column. Room 4 joins as the fourth entry. */
+  readonly rooms: readonly ClockmakerJoinedRoom[]
+  /** The first column of the goal area behind the last room. */
+  readonly goalCol: number
+  /** The map's full width in tiles. */
+  readonly cols: number
+}
+
+/** The joined layout for a list of rooms: entrance, room, way, room, …, last room, goal area. */
+export function clockmakerJoinedLayout(roomIds: readonly ClockmakerRoomId[]): ClockmakerJoinedLayout {
+  const rooms: ClockmakerJoinedRoom[] = []
+  let col = CM_JOINED_ENTRANCE_COLS
+  for (let i = 0; i < roomIds.length; i++) {
+    const room = roomIds[i]!
+    const cols = clockmakerRoomSpec(room).cols
+    rooms.push({ room, col, cols })
+    col += cols
+    if (i < roomIds.length - 1) col += CM_JOINED_WAY_COLS
+  }
+  return {
+    rows: CM_JOINED_ROWS,
+    entranceCols: CM_JOINED_ENTRANCE_COLS,
+    wayCols: CM_JOINED_WAY_COLS,
+    goalCols: CM_JOINED_GOAL_COLS,
+    rooms,
+    goalCol: col,
+    cols: col + CM_JOINED_GOAL_COLS,
+  }
+}
+
+/** The rooms joined today (the plain room test-5-B); room 4 joins as the fourth entry when it is ready. */
+export const CM_JOINED_ROOM_IDS: readonly ClockmakerRoomId[] = [1, 2, 3]
+
+/** The plain room's layout: entrance cols 0..7, room 1 at 8, way, room 2, way, room 3, goal behind it. */
+export const CM_JOINED_LAYOUT: ClockmakerJoinedLayout = clockmakerJoinedLayout(CM_JOINED_ROOM_IDS)
+
+/** The way's step block (one tile high, two tiles wide) in the way after room `i`: the way's cols 2..3. */
+export function joinedWayStepCols(layout: ClockmakerJoinedLayout, index: number): { readonly first: number; readonly last: number } {
+  const room = layout.rooms[index]
+  const first = (room?.col ?? 0) + (room?.cols ?? 0)
+  return { first: first + 2, last: first + 3 }
+}
+
+/** The way's first column after room `index`. */
+export function joinedWayFirstCol(layout: ClockmakerJoinedLayout, index: number): number {
+  const room = layout.rooms[index]
+  return (room?.col ?? 0) + (room?.cols ?? 0)
+}
+
+/** The room's origin x in level px. */
+export function joinedRoomOriginX(layout: ClockmakerJoinedLayout, room: ClockmakerRoomId): number {
+  const r = layout.rooms.find((q) => q.room === room)
+  return r === undefined ? 0 : r.col * TILE
+}
+
+// --- The view the drawing reads -------------------------------------------------------------------
+
+/**
+ * Everything the plain drawing needs for one frame, all in level px. One object, written anew each
+ * call; nothing of the fight reads it.
+ */
+export interface ClockmakerDraw {
+  /** The room he is drawn in: the fight's room, or the room he has fled to. */
+  readonly room: ClockmakerRoomId
+  readonly originX: number
+  /** True in the entrance and in the ways: he only winds himself up (the dial turns, nothing hurts). */
+  readonly preview: boolean
+  /** Cycle frame on his chest dial: the fight's cycle, or the winding preview's. */
+  readonly cycleF: number
+  readonly beat: number
+  readonly keyOpen: boolean
+  readonly showing: boolean
+  readonly roomWon: boolean
+  /** Rooms won so far (a quarter of the big clock face goes out for each). */
+  readonly roomsWon: number
+  /** The four quarters of the big clock face. */
+  readonly quarters: number
+  /** His body box: the figure stands here and, in rooms 1 and 2, this is what hurts on beats 1 to 4. */
+  readonly body: Box
+  /** The winding key's box (dark closed, open target look when open). */
+  readonly key: Box
+  /** Where he showed the ghost (the tool's place): the stool, tray or parcel outline. */
+  readonly mark: Box
+  readonly outline: Box | null
+  /** The barrier of the room he is in, or null once won. */
+  readonly barrier: Box | null
+  /** Every unwon room's barrier (the way past each of them is shut). */
+  readonly barriers: readonly Box[]
+  /** The 42 f warning marks of the blows. */
+  readonly tells: readonly CmMark[]
+  /** Room 1: the hammer waves running along the floor. */
+  readonly waves: readonly CmWave[]
+  /** Room 2: the gears rolling along the banks. */
+  readonly gears: readonly CmGear[]
+  /** Room 3: the floor sweep strips while the sweep is live. */
+  readonly sweeps: readonly Box[]
+  /** Room 3: the bob's box this frame (the engine's pendulum draws the same box). */
+  readonly bob: Box | null
+  /** Room 3: the parcel (riding the bob on beat 4, then set down above his head). */
+  readonly parcel: Box | null
+  /** Room 2: the cart's and the tray's left edge this frame. */
+  readonly cartX: number
+  readonly trayX: number
+  /** Room 1: the stool's top y while it stands on beat 4, or -1. */
+  readonly stoolTop: number
+  /** The field's own frame counter (the target ring's pulse). */
+  readonly frames: number
+}
+
+// --- The field -------------------------------------------------------------------------------------
+
+interface JoinedRoomState {
+  readonly room: ClockmakerRoomId
+  readonly originX: number
+  readonly cols: number
+  readonly spec: ClockmakerRoomSpec
+  readonly state: ClockmakerState
+  /** The barrier box in level px (the way past him while the room is not won). */
+  readonly barrier: Box
+  /** The key's box in level px. */
+  readonly key: Box
+  /** The mark's box in level px (the tool's place, where the outline stays). */
+  readonly mark: Box
+  /** The body box in level px: where the figure is drawn and, in rooms 1 and 2, what hurts. */
+  readonly body: Box
+  /** The room's flag column x in level px: the room's clock starts when Pip's box reaches it. */
+  readonly flagX: number
+  /** Room 4 only: the lever post and the windbreak roof in level px. */
+  readonly extraSolids: readonly Box[]
+}
+
+interface JoinedSnapshot {
+  readonly rooms: readonly { readonly room: ClockmakerRoomId; readonly state: ClockmakerState }[]
+  readonly active: ClockmakerRoomId | null
+  readonly lastWon: ClockmakerRoomId | null
+  readonly feetNow: number
+  readonly feetBefore: number
+  readonly pendulumFrame: number
+  readonly frames: number
+}
+
+export interface ClockmakerJoinedField extends BossHook {
+  readonly layout: ClockmakerJoinedLayout
+  /** The room whose fight is running, or null in the entrance, in a way, or after a win. */
+  readonly active: ClockmakerRoomId | null
+  /** The room he is in this frame: the fight's room, or the room he has fled to (preview). */
+  readonly bossRoom: ClockmakerRoomId | null
+  /** The boss room's view in level px (boxes shifted by its origin). */
+  readonly view: ClockmakerView
+  /** The fight's state: the active room's, else the room just won, else the boss room's. */
+  readonly state: ClockmakerState
+  /** What the plain drawing needs this frame, or undefined after the last room is won. */
+  readonly draw: ClockmakerDraw | undefined
+  /** Frames the field has stepped (the winding preview's clock). */
+  readonly frames: number
+  /** The room's state by id (undefined when the layout has no such room). */
+  stateOf(room: ClockmakerRoomId): ClockmakerState | undefined
+  /** The room's origin x in level px. */
+  originOf(room: ClockmakerRoomId): number
+  /** The room's barrier box this frame in level px, or null once won. */
+  barrier(): Box | null
+  /** Start a room's clock at cycle frame 0 now (a debug start or a test). */
+  startRoom(room: ClockmakerRoomId): void
+  /** Start the boss room's clock at a cycle frame (the room arrived mid-cycle). */
+  startAtPhase(cycleF: number): void
+  /** Jump the active room's cycle to a cycle frame (the `?phase=` capture; 0 to 479). */
+  setPhase(cycleF: number): void
+  /** True when the room's key is out this frame (the room's own view). */
+  roomKeyOpen(room: ClockmakerRoomId): boolean
+  /** True once the room's key was stomped. */
+  roomWon(room: ClockmakerRoomId): boolean
+}
+
+/** A shifted copy of a box (the model's boxes are room-local). */
+function shifted(b: Box, dx: number): Box {
+  return { x: b.x + dx, y: b.y, w: b.w, h: b.h }
+}
+
+/** The model's view with every box and x moved to level px by the room's origin. */
+export function shiftClockmakerView(v: ClockmakerView, dx: number): ClockmakerView {
+  return {
+    ...v,
+    outline: v.outline === null ? null : { ...v.outline, box: shifted(v.outline.box, dx) },
+    waves: v.waves.map((w) => ({ ...w, x: w.x + dx })),
+    birds: v.birds.map((b) => ({ ...b, x: b.x + dx })),
+    cartX: v.room === 2 ? v.cartX + dx : 0,
+    trayX: v.room === 2 ? v.trayX + dx : 0,
+    gears: v.gears.map((g) => ({ ...g, x: g.x + dx })),
+    bob: v.bob === null ? null : shifted(v.bob, dx),
+    barrier: v.barrier === null ? null : shifted(v.barrier, dx),
+    tellMarks: v.tellMarks.map((t) => ({ ...t, box: shifted(t.box, dx) })),
+  }
+}
+
+/** The Clockmaker's body box of one room, in the room's own px: where the figure stands and hurts. */
+export function clockmakerBodyBox(room: ClockmakerRoomId): Box {
+  if (room === 1) return { x: CM_ROOM1.bossX - 14, y: CM_FLOOR_Y - 44, w: 28, h: 44 }
+  if (room === 3) return { x: clockmakerRoomSpec(3).bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
+  // Rooms 2 and 4: the model's body box (CM_ROOM4.bossX - 16 .. + 16) is the one that hurts in room 2.
+  return { x: CM_ROOM4.bossX - 16, y: CM_FLOOR_Y - 44, w: 32, h: 44 }
+}
+
+function makeJoinedRoom(entry: ClockmakerJoinedRoom, from?: ClockmakerState): JoinedRoomState {
+  const originX = entry.col * TILE
+  const spec = clockmakerRoomSpec(entry.room)
+  const state = from !== undefined ? from : createClockmakerState(entry.room)
+  const bodyLocal = clockmakerBodyBox(entry.room)
+  return {
+    room: entry.room,
+    originX,
+    cols: entry.cols,
+    spec,
+    state,
+    barrier: shifted(spec.barrier, originX),
+    key: shifted(spec.key, originX),
+    mark: shifted(spec.mark, originX),
+    body: shifted(bodyLocal, originX),
+    flagX: originX + spec.spawn.col * TILE,
+    extraSolids:
+      entry.room === 4
+        ? [shifted(CM4_LEVER_POST, originX), shifted(CM4_ROOF, originX)]
+        : [],
+  }
+}
+
+function cloneState(s: ClockmakerState): ClockmakerState {
+  return { ...s, birds: s.birds.map((b) => ({ ...b })), gears: s.gears.map((g) => ({ ...g })) }
+}
+
+/** One joined field over the model. `layout` is the joined map's layout (the plain room's by default). */
+export function createClockmakerJoinedField(
+  layout: ClockmakerJoinedLayout = CM_JOINED_LAYOUT,
+  from?: JoinedSnapshot,
+): ClockmakerJoinedField {
+  const rooms: JoinedRoomState[] = layout.rooms.map((entry) => {
+    const prev = from?.rooms.find((r) => r.room === entry.room)
+    return makeJoinedRoom(entry, prev === undefined ? undefined : cloneState(prev.state))
+  })
+  let active: ClockmakerRoomId | null = from?.active ?? null
+  let lastWon: ClockmakerRoomId | null = from?.lastWon ?? null
+  let feetNow = from?.feetNow ?? Number.NaN
+  let feetBefore = from?.feetBefore ?? Number.NaN
+  let frames = from?.frames ?? 0
+  const hasRoom3 = rooms.some((r) => r.room === 3)
+  const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
+  const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
+  const noEchoes: readonly CmEchoLike[] = []
+
+  const roomOf = (room: ClockmakerRoomId): JoinedRoomState | undefined => rooms.find((r) => r.room === room)
+  const roomAt = (x: number): JoinedRoomState | undefined =>
+    rooms.find((r) => x >= r.originX && x < r.originX + r.cols * TILE)
+
+  /** The Echoes as the room's model sees them (only room 4 reads them: the lever's hold). */
+  function localEchoes(r: JoinedRoomState, echoes: readonly BossEcho[] | readonly CmEchoLike[]): readonly CmEchoLike[] {
+    if (r.room !== 4) return echoes
+    echoScratch.length = echoes.length
+    for (let i = 0; i < echoes.length; i++) {
+      const e = echoes[i]!
+      const o = echoScratch[i] ?? (echoScratch[i] = { x: 0, y: 0, w: 0, h: 0 })
+      o.x = e.x - r.originX
+      o.y = e.y
+      o.w = e.w
+      o.h = e.h
+      o.life = (e as { readonly life?: number }).life
+    }
+    return echoScratch
+  }
+
+  /** The room's clock starts at cycle frame 0 (the model's own first step: beat 1's tick). */
+  function startRoomWith(r: JoinedRoomState, echoes: readonly BossEcho[] | readonly CmEchoLike[]): void {
+    if (r.state.roomWon) return
+    if (!r.state.stepped) stepClockmaker(r.state, localEchoes(r, echoes))
+    active = r.room
+    if (r.room === 3) pendulumClock.frame = r.state.cycleF + 1 + 38
+  }
+
+  function bossRoomOf(): JoinedRoomState | undefined {
+    if (active !== null) return roomOf(active)
+    return rooms.find((r) => !r.state.roomWon)
+  }
+
+  function stateGetter(): ClockmakerState {
+    if (active !== null) return roomOf(active)!.state
+    if (lastWon !== null) {
+      const won = roomOf(lastWon)
+      if (won !== undefined) return won.state
+    }
+    const boss = bossRoomOf()
+    return (boss ?? rooms[rooms.length - 1]!).state
+  }
+
+  function viewGetter(): ClockmakerView {
+    const r = bossRoomOf() ?? rooms[rooms.length - 1]!
+    return shiftClockmakerView(clockmakerView(r.state), r.originX)
+  }
+
+  function buildDraw(): ClockmakerDraw | undefined {
+    const r = bossRoomOf()
+    if (r === undefined) return undefined
+    const preview = active !== r.room
+    const state = r.state
+    const cycleF = preview ? frames % CM_CYCLE_F : state.cycleF
+    const beat = clockmakerBeat(cycleF)
+    const v = preview ? null : shiftClockmakerView(clockmakerView(state), r.originX)
+    const won = state.roomWon
+    const showing = v !== null && !won && v.showing
+    const bob = v !== null && !won ? v.bob : null
+    const sweeps: Box[] = []
+    if (r.room === 3 && v !== null && !won) {
+      const f = state.cycleF
+      if ((f >= 162 && f < 180) || (f >= 322 && f < 340)) sweeps.push({ x: r.originX + TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 })
+    }
+    let parcel: Box | null = null
+    if (r.room === 3 && v !== null && !won) {
+      if (showing && bob !== null) parcel = { x: bob.x + bob.w / 2 - 7, y: bob.y + bob.h - 6, w: 14, h: 14 }
+      else if (state.cycleF >= CM_KEY_FROM && state.cycleF < CM_KEY_TO) {
+        parcel = { x: r.originX + CM3_RIGHT_DROP.x + 9, y: CM3_RIGHT_DROP.y - 14, w: 14, h: 14 }
+      }
+    }
+    const cartX = r.room === 2 ? (preview ? r.originX + cm2CartX(0) : (v?.cartX ?? r.originX + CM2_FAR_X)) : 0
+    const trayX = r.room === 2 ? (preview ? r.originX + cm2TrayX(0) : (v?.trayX ?? r.originX + CM2_FAR_X)) : 0
+    return {
+      room: r.room,
+      originX: r.originX,
+      preview,
+      cycleF,
+      beat,
+      keyOpen: v !== null && !won && v.keyOpen,
+      showing,
+      roomWon: won,
+      roomsWon: rooms.filter((q) => q.state.roomWon).length,
+      quarters: CM_QUARTERS,
+      body: r.body,
+      key: r.key,
+      mark: r.mark,
+      outline: v !== null && !won && v.outline !== null ? v.outline.box : null,
+      barrier: won ? null : r.barrier,
+      barriers: rooms.filter((q) => !q.state.roomWon).map((q) => q.barrier),
+      tells: v !== null && !won ? v.tellMarks : [],
+      waves: v !== null && !won ? v.waves : [],
+      gears: v !== null && !won ? v.gears : [],
+      sweeps,
+      bob,
+      parcel,
+      cartX,
+      trayX,
+      stoolTop: v !== null && !won ? v.stoolTop : -1,
+      frames,
+    }
+  }
+
+  const field: ClockmakerJoinedField = {
+    layout,
+    get active(): ClockmakerRoomId | null {
+      return active
+    },
+    get bossRoom(): ClockmakerRoomId | null {
+      return bossRoomOf()?.room ?? null
+    },
+    get view(): ClockmakerView {
+      return viewGetter()
+    },
+    get state(): ClockmakerState {
+      return stateGetter()
+    },
+    get draw(): ClockmakerDraw | undefined {
+      return buildDraw()
+    },
+    get frames(): number {
+      return frames
+    },
+    stateOf(room: ClockmakerRoomId): ClockmakerState | undefined {
+      return roomOf(room)?.state
+    },
+    originOf(room: ClockmakerRoomId): number {
+      return roomOf(room)?.originX ?? 0
+    },
+    roomWon(room: ClockmakerRoomId): boolean {
+      return roomOf(room)?.state.roomWon === true
+    },
+    roomKeyOpen(room: ClockmakerRoomId): boolean {
+      const r = roomOf(room)
+      return r !== undefined && !r.state.roomWon && r.state.stepped && clockmakerKeyOpen(r.state.cycleF)
+    },
+    barrier(): Box | null {
+      const r = bossRoomOf()
+      return r === undefined || r.state.roomWon ? null : r.barrier
+    },
+    startRoom(room: ClockmakerRoomId): void {
+      const r = roomOf(room)
+      if (r !== undefined) startRoomWith(r, noEchoes)
+    },
+    startAtPhase(cycleF: number): void {
+      const r = bossRoomOf()
+      if (r === undefined) return
+      if (!r.state.stepped) startRoomWith(r, noEchoes)
+      r.state.cycleF = ((cycleF % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
+      r.state.stepped = true
+      if (r.room === 3) pendulumClock.frame = r.state.cycleF + 1 + 38
+    },
+    setPhase(cycleF: number): void {
+      const r = active !== null ? roomOf(active) : bossRoomOf()
+      if (r === undefined) return
+      r.state.cycleF = ((cycleF % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
+      r.state.stepped = true
+      if (r.room === 3) pendulumClock.frame = r.state.cycleF + 1 + 38
+      active = r.room
+    },
+    prime(_cargo, playerX: number): void {
+      const r = roomAt(playerX + PLAYER_W / 2) ?? roomAt(playerX)
+      if (r !== undefined && !r.state.roomWon && !r.state.stepped) startRoomWith(r, noEchoes)
+    },
+    forceControl:
+      roomOf(4) === undefined
+        ? undefined
+        : ({
+            windPipSpeed: (z) => {
+              const r4 = roomOf(4)!
+              return r4.state.leverHeld ? 0 : cm4ZoneWindAt(r4.state.cycleF, z.x - r4.originX >= CM4_STRONG_FROM_X)
+            },
+            windEchoSpeed: (z) => {
+              const r4 = roomOf(4)!
+              return r4.state.leverHeld ? 0 : cm4ZoneWindAt(r4.state.cycleF, z.x - r4.originX >= CM4_STRONG_FROM_X)
+            },
+          } satisfies ForceControl),
+    pendulumClock,
+    pendulumBlow(): boolean {
+      const r3 = roomOf(3)
+      if (r3 === undefined) return true
+      return active === 3 || active === null ? cm3ThrowAt(r3.state.cycleF) : true
+    },
+    step(echoes: readonly BossEcho[]): void {
+      if (active !== null) {
+        const r = roomOf(active)
+        if (r !== undefined) {
+          stepClockmaker(r.state, localEchoes(r, echoes))
+          if (r.room === 3) pendulumClock.frame = r.state.cycleF + 1 + 38
+        }
+      }
+      frames += 1
+    },
+    hits(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): boolean {
+      feetBefore = feetNow
+      feetNow = py + ph
+      if (active === null) {
+        // The room starts at its flag: the checkpoint's own column test (any height).
+        const r = roomAt(px + pw / 2)
+        if (r !== undefined && !r.state.roomWon && !r.state.stepped && px + pw > r.flagX && px < r.flagX + TILE) {
+          startRoomWith(r, echoes ?? noEchoes)
+        }
+      }
+      if (active !== null) {
+        const r = roomOf(active)
+        if (r !== undefined) {
+          const localX = px - r.originX
+          r.state.pipX = localX
+          const hit = clockmakerHit(r.state, localX, py, pw, ph, Math.abs(py + ph - CM_FLOOR_Y) < 0.01)
+          r.state.hitBy = hit
+          return hit !== null
+        }
+      }
+      return false
+    },
+    strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
+      if (active === null) return false
+      const r = roomOf(active)
+      if (r === undefined) return false
+      if (!clockmakerKeyStrike(r.state, px - r.originX, py, pw, ph, falling, feetBefore)) return false
+      clockmakerStomp(r.state)
+      active = null
+      lastWon = r.room
+      return true
+    },
+    respawn(): void {
+      if (active !== null) {
+        const r = roomOf(active)
+        if (r !== undefined) respawnClockmaker(r.state)
+        active = null
+      }
+      feetNow = Number.NaN
+      feetBefore = Number.NaN
+      pendulumClock.frame = hasRoom3 ? 38 : 0
+    },
+    solidsFor(_player, out: Box[]): void {
+      for (const r of rooms) {
+        if (!r.state.roomWon) out.push(r.barrier)
+        for (const extra of r.extraSolids) out.push(extra)
+      }
+    },
+    defeated(): boolean {
+      // The goal tile behind the last room ends the level, not the last stomp.
+      return false
+    },
+    copy(): BossHook {
+      return createClockmakerJoinedField(layout, {
+        rooms: rooms.map((r) => ({ room: r.room, state: cloneState(r.state) })),
+        active,
+        lastWon,
+        feetNow,
+        feetBefore,
+        pendulumFrame: pendulumClock.frame,
+        frames,
+      })
+    },
+    key(): string {
+      const r = active !== null ? roomOf(active) : bossRoomOf()
+      if (r === undefined) return ''
+      const s = r.state
+      return [
+        s.room,
+        s.cycleF,
+        s.stepped ? 1 : 0,
+        s.roomWon ? 1 : 0,
+        s.wonF,
+        s.leverHeld ? 1 : 0,
+        s.leverHeldF,
+        s.windSpeed,
+        s.birds.map((b) => `${Math.round(b.x)}`).join(','),
+        s.outlineShown ? 1 : 0,
+        Number.isNaN(feetNow) ? 'n' : Math.round(feetNow),
+        Number.isNaN(feetBefore) ? 'n' : Math.round(feetBefore),
+        Math.round(pendulumClock.frame),
+      ].join(':')
+    },
+    status(): BossStatus {
+      const r = active === null ? undefined : roomOf(active)
+      const v = r === undefined ? null : shiftClockmakerView(clockmakerView(r.state), r.originX)
+      const won = rooms.filter((q) => q.state.roomWon).length
+      return {
+        phase: won,
+        hp: Math.max(0, rooms.length - won),
+        telegraph: v !== null && v.tellMarks.length > 0 ? 'windup' : null,
+        frames: v !== null ? v.cycleF : frames % CM_CYCLE_F,
+        hitsLanded: won,
+        damageTaken: 0,
+        intro: false,
+        invulnFrames: 0,
+        window: v !== null && v.tellMarks.length > 0 ? 'windup' : v !== null && v.showing ? 'recovery' : null,
+        sprites: [],
+        ownHitSound: true,
+        clockmaker: buildDraw(),
+      }
+    },
+  }
+  return field
+}
+
+// Constants re-exported for the drawing and the level tests.
+export { CM1_STOOL_TOP, CM2_HEIGHT, CM2_MARK_X, CM_FLOOR_Y, CM_KEY_FROM, CM_KEY_TO, CM_LAUGH_FROM, CM_SHOW_FROM }
+export type { CmGear, CmMark, CmWave }

@@ -154,6 +154,7 @@ import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowW
 import type { DeathCause } from './death-record.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
 import type { OxView } from '../boss/ox.ts'
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -692,6 +693,8 @@ export interface BossStatus {
   readonly ribbon?: string
   /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other boss. */
   readonly ox?: OxView
+  /** The Clockmaker's joined fight in plain shapes: figure, chest dial, key, tool, warnings and outline. Absent on every other boss. */
+  readonly clockmaker?: ClockmakerDraw
   /** The fan clock a boss owns, for the drawn wind; absent is the level clock, `FAN_CLOCK`. */
   readonly fanClock?: FanClock
 }
