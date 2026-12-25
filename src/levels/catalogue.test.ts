@@ -4,6 +4,7 @@ import { GATE, LEVEL_1_2_HERO } from './level1-2.level.ts'
 import { COURT, HATCH, LEVEL_1_3_HERO } from './level1-3.level.ts'
 import { GATE as MILL_GATE, LEVEL_1_4_HERO, LIFTS, SWITCH } from './level1-4.level.ts'
 import {
+  CLOCKMAKER_LEVEL_ID,
   LEVEL_CATALOGUE,
   LEVEL_ROLES,
   findLevel,
@@ -230,6 +231,20 @@ describe('the level catalogue', () => {
     expect(isLastLevelOfWorld('5-2')).toBe(false)
     expect(clearOutcome('5-1')).toBe('results')
     expect(clearOutcome('5-2')).toBe('results')
+  })
+
+  it("opens The Clockmaker's ending on his own level and nowhere else", () => {
+    expect(CLOCKMAKER_LEVEL_ID).toBe('5-4')
+    expect(clearOutcome(CLOCKMAKER_LEVEL_ID)).toBe('clockmaker-ending')
+    // He is not in this branch: his level is not built, so no clear a player can reach returns his ending.
+    expect(findLevel(CLOCKMAKER_LEVEL_ID)).toBeUndefined()
+    for (const group of tileGroups()) {
+      for (const item of group.items) {
+        const id = item.level ?? ''
+        expect(clearOutcome(id), id).not.toBe('clockmaker-ending')
+      }
+    }
+    expect(clearOutcome('1-B')).toBe('ending')
   })
 
   it('makes 3-B the end of World 3 now its boss is there, and every World 3 clear still shows results, not the ending', () => {
