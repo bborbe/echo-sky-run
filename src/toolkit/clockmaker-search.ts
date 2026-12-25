@@ -39,6 +39,8 @@ export interface CmSearchOptions {
   readonly phase?: number
   /** True: the Echo key is never pressed (the ghostless run). */
   readonly noEcho?: boolean
+  /** True: the pre-review geometry (room 1 barrier 80 px, room 2 key at mark+135): the known positives. */
+  readonly old?: boolean
 }
 
 export interface CmSearchResult {
@@ -49,7 +51,7 @@ export interface CmSearchResult {
 }
 
 /** The room's own rules with the Clockmaker's field for the room. */
-export function cmSearchRules(room: ClockmakerRoomId): Parameters<typeof createSim>[2] {
+export function cmSearchRules(room: ClockmakerRoomId, old = false): Parameters<typeof createSim>[2] {
   const { spec } = CLOCKMAKER_ROOMS[room]
   return {
     echoRooms: [
@@ -70,14 +72,14 @@ export function cmSearchRules(room: ClockmakerRoomId): Parameters<typeof createS
             { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
           ]
         : undefined,
-    boss: createClockmakerField(room),
+    boss: createClockmakerField(room, undefined, old),
   }
 }
 
 /** A fresh sim for the room (grown or small), optionally started at a cycle phase. */
-export function cmSearchStart(room: ClockmakerRoomId, grown: boolean, phase = 0): SimState {
+export function cmSearchStart(room: ClockmakerRoomId, grown: boolean, phase = 0, old = false): SimState {
   const map = parseLevel(CLOCKMAKER_ROOMS[room].rows)
-  const sim = createSim(map, NO_ASSISTS, cmSearchRules(room))
+  const sim = createSim(map, NO_ASSISTS, cmSearchRules(room, old))
   if (grown) {
     const p = sim.player
     p.h = 26
@@ -107,7 +109,7 @@ const input = (dir: -1 | 0 | 1, jump: boolean, pressed: boolean, sprint: boolean
 
 /** Run the seeded random search for one room. A found way is a real win, replayable from the start. */
 export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
-  const start = o.start !== undefined ? cloneSim(o.start) : cmSearchStart(o.room, o.grown, o.phase ?? 0)
+  const start = o.start !== undefined ? cloneSim(o.start) : cmSearchStart(o.room, o.grown, o.phase ?? 0, o.old === true)
   const maxFrames = o.maxFrames ?? 960
   const maxEchoes = o.echoes ?? 2
   let seed = (o.seed ?? 12345) >>> 0
@@ -127,14 +129,15 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
     for (let n = node; n !== null; n = n.parent) out.unshift(...n.inputs)
     return out
   }
-  // 5-4's grain: pixels rounded to 6, the clock to frames % 240 / 8, the boss state and the Echoes.
+  // 5-4's grain, fine enough for a 16 px barrier top and a coyote jump: pixels rounded to 4, vx to a
+  // half, vy to a sign and a bucket, the clock to frames % 240 / 8, the boss state and the Echoes.
   const key = (sim: SimState): string => {
     const p = sim.player
     const fld = sim.boss as ClockmakerField
     const parts: (string | number)[] = [
-      Math.floor(p.x / 6),
-      Math.floor(p.y / 6),
-      Math.round(p.vx * 1.5),
+      Math.floor(p.x / 4),
+      Math.floor(p.y / 4),
+      Math.round(p.vx * 2),
       Math.sign(Math.round(p.vy / 2)),
       p.grounded ? 1 : 0,
       sim.field.airCharges,
@@ -142,10 +145,17 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
       fld.state.cycleF,
       fld.state.roomWon ? 1 : 0,
     ]
-    for (const e of sim.field.echoes) parts.push(Math.floor(e.x / 6), Math.floor(e.y / 6), Math.floor(e.life / 30))
+    for (const e of sim.field.echoes) parts.push(Math.floor(e.x / 4), Math.floor(e.y / 4), Math.floor(e.life / 30))
     return parts.join()
   }
   const pool: Node[] = [{ sim: start, used: 0, parent: null, inputs: [], frames: 0 }]
+  // A bounded pool: the search is a random walk over the latest states, so memory stays flat at 200k
+  // expansions (a ring replaces a random old node once the pool is full).
+  const MAX_POOL = 4000
+  const addNode = (n: Node): void => {
+    if (pool.length < MAX_POOL) pool.push(n)
+    else pool[Math.floor(random() * MAX_POOL)] = n
+  }
   const seen = new Set([key(start)])
   let tried = 0
   for (; tried < o.steps; tried++) {
@@ -155,20 +165,26 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
     let cursor = node
     let used = node.used
     const deaths0 = sim.deaths
-    tries: for (let move = 0; move < 4; move++) {
+    tries: for (let move = 0; move < 6; move++) {
       const way = random()
-      const dir: -1 | 0 | 1 = way < 0.5 ? 1 : way < 0.85 ? -1 : 0
-      const sprint = random() < 0.75
-      const jump = random() < 0.5
-      const press = !o.noEcho && random() < 0.4 && used < maxEchoes
+      const waitMove = random() < 0.12
+      const dir: -1 | 0 | 1 = waitMove ? 0 : way < 0.45 ? 1 : way < 0.8 ? -1 : 0
+      const sprint = random() < 0.7
+      // 1-frame edges: the jump press lands at a random early frame of the move (0 for a coyote jump),
+      // the hold is 1 to 30 frames, and the direction can change at the move's edge.
+      const inCoyote = !sim.player.grounded && sim.player.coyote > 0
+      const jump = random() < (inCoyote ? 0.85 : 0.5)
+      const frames = 1 + Math.floor(random() * 12)
+      const pressAt = jump ? Math.floor(random() * Math.min(frames, inCoyote ? 1 : 6)) : -1
+      const hold = jump ? 1 + Math.floor(random() * 30) : 0
+      const press = !o.noEcho && random() < 0.35 && used < maxEchoes
       const warpHold = !o.noEcho && sim.field.echoes.length > 0 && random() < 0.2
-      const frames = 1 + Math.floor(random() * 36)
-      const hold = 3 + Math.floor(random() * 40)
       const moveInputs: SimInput[] = []
       for (let t = 0; t < frames; t++) {
         const echoPressed = press && t === frames - 1
         const held = warpHold ? t + 1 : 0
-        const inp = input(dir, jump && t < hold, jump && t === 0, sprint, echoPressed, held)
+        const jumpNow = jump && t >= pressAt && t < pressAt + hold
+        const inp = input(dir, jumpNow, jump && t === pressAt, sprint, echoPressed, held)
         moveInputs.push(inp)
         const px0 = sim.player.x
         const firedBefore = sim.warpFired
@@ -191,7 +207,7 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
       const place = key(next.sim)
       if (!seen.has(place)) {
         seen.add(place)
-        pool.push(next)
+        addNode(next)
       }
       cursor = next
     }
@@ -211,6 +227,7 @@ export function randomClockmakerRun(
   frames = 960,
   start?: SimState,
   noEcho = false,
+  favourEdges = false,
 ): { readonly won: boolean; readonly deaths: number } {
   const sim = start !== undefined ? cloneSim(start) : cmSearchStart(room, grown, 0)
   let s = seed >>> 0
@@ -224,6 +241,9 @@ export function randomClockmakerRun(
   let holdF = 0
   let warp = false
   let framesLeft = 0
+  let pressAt = 0
+  let age = 0
+  let prevJump = false
   for (let f = 0; f < frames && !sim.goalReached; f++) {
     if (framesLeft <= 0) {
       const way = random()
@@ -231,17 +251,26 @@ export function randomClockmakerRun(
       sprint = random() < 0.75
       jump = random() < 0.5
       warp = sim.field.echoes.length > 0 && random() < 0.2
-      framesLeft = 1 + Math.floor(random() * 36)
+      // Favour edge jumps: short moves (1-frame direction edges) and the jump press on an early
+      // frame of the move, so a jump right at an edge or inside the coyote window is common.
+      framesLeft = favourEdges ? 1 + Math.floor(random() * random() * 36) : 1 + Math.floor(random() * 36)
+      pressAt = favourEdges ? Math.floor(random() * Math.min(4, framesLeft)) : Math.floor(random() * 8)
+      age = 0
       holdF = 0
     }
     framesLeft -= 1
     const echoPressed = !noEcho && random() < 0.02 && !warp
     holdF = warp ? holdF + 1 : 0
+    // A coyote jump: airborne, the coyote window open, and the jump key goes down this frame.
+    const coyotePress = favourEdges && jump && !prevJump && !sim.player.grounded && sim.player.coyote > 0
+    const press = jump && (favourEdges ? age === pressAt || coyotePress : framesLeft > 0 && framesLeft % 8 === 0)
+    age += 1
+    prevJump = jump
     stepSim(sim, {
       left: dir < 0,
       right: dir > 0,
       jump,
-      jumpPressed: jump && framesLeft > 0 && framesLeft % 8 === 0,
+      jumpPressed: press,
       sprint,
       echoPressed,
       echoHeldF: holdF,
@@ -250,9 +279,149 @@ export function randomClockmakerRun(
   return { won: sim.goalReached || (sim.boss as ClockmakerField).state.roomWon, deaths: sim.deaths }
 }
 
+export interface CmBeamOptions {
+  readonly room: ClockmakerRoomId
+  readonly grown: boolean
+  /** Frames to search (960 = two cycles). */
+  readonly maxFrames?: number
+  /** States kept per frame. */
+  readonly beam?: number
+  /** True: the Echo key is never pressed (the ghostless run). */
+  readonly noEcho?: boolean
+  /** Start from this state instead of the room's own start. */
+  readonly start?: SimState
+  readonly old?: boolean
+}
+
+export interface CmBeamResult {
+  readonly found: boolean
+  readonly path: readonly SimInput[] | null
+  readonly frames: number | null
+  /** States expanded (frames x beam x actions). */
+  readonly expansions: number
+  readonly states: number
+}
+
+/**
+ * A beam search over one-frame actions (direction, sprint, jump edge, Echo edge/hold): every frame it
+ * expands the kept states with all actions, prunes deaths (the strict blow prune), dedupes on a fine
+ * state key (x/4, y/4, vx to an eighth, vy to a quarter, grounded, air charge, jump edge, Echo hold,
+ * Echoes, cycle frame) and keeps a diverse beam: most of it nearest the key, plus the highest grounded
+ * states, the barrier zone (on top of the barrier, stepping off it), the farthest-right-high states
+ * and the highest airborne ones. Because it tries every jump and direction edge on every frame, it
+ * finds coyote jumps, landings on a barrier top and a jump off it by itself.
+ */
+export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
+  const maxFrames = o.maxFrames ?? 960
+  const beamWidth = o.beam ?? 2000
+  const start = o.start !== undefined ? cloneSim(o.start) : cmSearchStart(o.room, o.grown, 0, o.old === true)
+  const spec = CLOCKMAKER_ROOMS[o.room].spec
+  const keyBox = o.old === true && o.room === 2 ? { x: 8 * 16 + 135, y: 192 - 64, w: 45, h: 12 } : spec.key
+  const barrierBox = o.old === true && o.room <= 2 ? { x: spec.barrier.x, y: 192 - 80, w: spec.barrier.w, h: 80 } : spec.barrier
+  const keyCX = keyBox.x + keyBox.w / 2
+  const keyTop = keyBox.y
+  interface BNode {
+    readonly sim: SimState
+    readonly parent: BNode | null
+    readonly inp: SimInput
+    readonly jumpHeld: boolean
+    readonly heldF: number
+    readonly score: number
+  }
+  const trace = (n: BNode): SimInput[] => {
+    const out: SimInput[] = []
+    for (let x: BNode | null = n; x !== null && x.parent !== null; x = x.parent) out.unshift(x.inp)
+    return out
+  }
+  const stateKey = (sim: SimState, jumpHeld: boolean, heldF: number): string => {
+    const p = sim.player
+    const fld = sim.boss as ClockmakerField
+    const parts: (string | number)[] = [
+      Math.floor(p.x / 4),
+      Math.floor(p.y / 4),
+      Math.round(p.vx * 8),
+      Math.round(p.vy * 4),
+      p.grounded ? 1 : 0,
+      sim.field.airCharges,
+      jumpHeld ? 1 : 0,
+      Math.min(heldF, 12),
+      fld.state.cycleF,
+    ]
+    for (const e of sim.field.echoes) parts.push(Math.floor(e.x / 4), Math.floor(e.y / 4), Math.floor(e.life / 30))
+    return parts.join()
+  }
+  const score = (sim: SimState): number => {
+    const p = sim.player
+    // Height matters more than horizontal distance: the key is stomped from above, so a high perch
+    // near it (the barrier top) must beat standing under it on the floor.
+    return 0.5 * Math.abs(p.x + 6 - keyCX) + Math.abs(p.y + p.h - keyTop)
+  }
+  const dirs: readonly (-1 | 0 | 1)[] = [-1, 0, 1]
+  let beam: BNode[] = [{ sim: start, parent: null, inp: input(0, false, false, false, false, 0), jumpHeld: false, heldF: 0, score: score(start) }]
+  let expansions = 0
+  let states = 0
+  for (let f = 0; f < maxFrames; f++) {
+    // Dedupe within the frame only: across frames the cycle frame in the key differs, and a global
+    // set would grow with every expansion (76M expansions is a normal budget here).
+    const seen = new Set<string>()
+    let next: BNode[] = []
+    for (const node of beam) {
+      for (const dir of dirs) {
+        for (const sprint of [false, true]) {
+          for (const jump of [false, true]) {
+            const echoChoices: readonly number[] = o.noEcho === true ? [0] : node.heldF > 0 ? [0, 1, node.heldF + 1] : [0, 1]
+            for (const echo of echoChoices) {
+              const echoPressed = echo === 1
+              const heldF = echo === 0 ? 0 : echo === 1 ? 1 : echo
+              const inp: SimInput = input(dir, jump, jump && !node.jumpHeld, sprint, echoPressed, heldF)
+              const sim = cloneSim(node.sim)
+              stepSim(sim, inp)
+              expansions += 1
+              if (sim.deaths > 0) continue
+              const fld = sim.boss as ClockmakerField
+              if (sim.goalReached || fld.state.roomWon) {
+                const n: BNode = { sim, parent: node, inp, jumpHeld: jump, heldF, score: 0 }
+                return { found: true, path: trace(n), frames: f + 1, expansions, states }
+              }
+              const k = stateKey(sim, jump, heldF)
+              if (seen.has(k)) continue
+              seen.add(k)
+              states += 1
+              next.push({ sim, parent: node, inp, jumpHeld: jump, heldF, score: score(sim) })
+            }
+          }
+        }
+      }
+      // Keep memory bounded while the frame's states are collected: a partial prune to 2x the beam.
+      if (next.length > beamWidth * 3) {
+        next.sort((a, b) => a.score - b.score)
+        next = next.slice(0, beamWidth * 2)
+      }
+    }
+    if (next.length === 0) break
+    next.sort((a, b) => a.score - b.score)
+    if (next.length > beamWidth) {
+      const keep = new Set<BNode>(next.slice(0, Math.floor(beamWidth * 0.45)))
+      // Progress = far right and high; the highest grounded states; the barrier zone (on top of the
+      // barrier, stepping off it, the slot beside it); the highest airborne.
+      const byProg = [...next].sort((a, b) => (b.sim.player.x - (b.sim.player.y + b.sim.player.h)) - (a.sim.player.x - (a.sim.player.y + a.sim.player.h)))
+      const byGround = next.filter((b) => b.sim.player.grounded).sort((a, b) => a.sim.player.y - b.sim.player.y)
+      const inZone = (b: BNode): boolean => b.sim.player.x >= barrierBox.x - 16 && b.sim.player.x <= barrierBox.x + barrierBox.w + 16 && b.sim.player.y + b.sim.player.h <= barrierBox.y + 24
+      const byZone = next.filter(inZone).sort((a, b) => a.sim.player.y - b.sim.player.y)
+      const byY = [...next].sort((a, b) => a.sim.player.y + a.sim.player.h - (b.sim.player.y + b.sim.player.h))
+      for (let i = 0; i < byProg.length && keep.size < Math.floor(beamWidth * 0.6); i++) keep.add(byProg[i]!)
+      for (let i = 0; i < byGround.length && keep.size < Math.floor(beamWidth * 0.72); i++) keep.add(byGround[i]!)
+      for (let i = 0; i < byZone.length && keep.size < Math.floor(beamWidth * 0.9); i++) keep.add(byZone[i]!)
+      for (let i = 0; i < byY.length && keep.size < beamWidth; i++) keep.add(byY[i]!)
+      beam = [...keep]
+    } else beam = next
+  }
+  return { found: false, path: null, frames: null, expansions, states }
+}
+
 /** Replay a found path from the room's start and report whether it wins. */
-export function replayClockmaker(room: ClockmakerRoomId, grown: boolean, path: readonly SimInput[], phase = 0): boolean {
-  const sim = cmSearchStart(room, grown, phase)
+export function replayClockmaker(room: ClockmakerRoomId, grown: boolean, path: readonly SimInput[], phase = 0, old = false): boolean {
+  const sim = cmSearchStart(room, grown, phase, old)
   for (const inp of path) stepSim(sim, inp)
   return sim.goalReached || (sim.boss as ClockmakerField).state.roomWon
 }

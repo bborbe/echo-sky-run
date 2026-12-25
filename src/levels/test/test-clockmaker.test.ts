@@ -15,6 +15,7 @@ import {
   standingRun,
   key,
 } from './test-clockmaker-player.ts'
+import { cmPlaceGhost } from '../../toolkit/clockmaker-search.ts'
 import {
   CM3_RIGHT_DROP,
   clockmakerHit,
@@ -31,6 +32,9 @@ import {
   CM4_WEAK_WIND,
   clockmakerBeat,
   clockmakerBlowWindows,
+  CM3_TOUCH_WINDOWS,
+  CM3_THROW_WINDOWS,
+  CM3_SWEEP_WINDOWS,
   clockmakerKeyOpen,
   clockmakerOutline,
   clockmakerTells,
@@ -180,7 +184,10 @@ describe('room 1 The stool', () => {
 describe('room 4 The bellows', () => {
   it('clears small and grown: after the show (216), 0.6 s late (276), and in cycle 2', () => {
     for (const grown of [false, true]) {
-      for (const [actAt, actCycle] of [[216, 0], [276, 0], [42, 0], [42, 1], [216, 1]] as const) {
+      // The wind catches a ghost only from the standing line on: the early placements are the show's
+      // last frames (172) and cycle 2; a placement in beats 1 to 3 drifts left of the line and is not
+      // caught (the entrance table in the slow proofs).
+      for (const [actAt, actCycle] of [[172, 0], [216, 0], [276, 0], [216, 1], [172, 1]] as const) {
         const sim = startClockmakerRoom(4, grown)
         let placedAt = -1
         let leverAt = -1
@@ -193,8 +200,8 @@ describe('room 4 The bellows', () => {
         if (actAt === 216 && actCycle === 0) {
           const travel = leverAt - placedAt
           console.log(`CLOCKMAKER room 4 (${grown ? 'grown' : 'small'}): ghost placed ${placedAt}, lever held ${leverAt} (${travel} f)`)
-          expect(travel, 'the ghost reaches the lever in 40 to 65 f (48 with a gust, 61 after the beat 4 stutter)').toBeGreaterThanOrEqual(40)
-          expect(travel).toBeLessThanOrEqual(65)
+          expect(travel, 'the ghost reaches the lever in 40 to 80 f (the placement run-up leaves it a few px further right; 48 with a gust, 61 after the beat 4 stutter)').toBeGreaterThanOrEqual(40)
+          expect(travel).toBeLessThanOrEqual(80)
         }
       }
     }
@@ -264,7 +271,6 @@ describe('room 4 The bellows', () => {
   it('the clock stands still only while the key is out: before that only the wind stops, and the key stays out while held', () => {
     const sim = startClockmakerRoom(4, false)
     const fld = clockmakerField(sim)
-    const plan = room4Plan({ actAt: 42, stopAtX: 300 })
     let leverAt = -1
     let frozeAt = -1
     let resumeAt = -1
@@ -272,7 +278,20 @@ describe('room 4 The bellows', () => {
     const seen: number[] = []
     let placed = false
     for (let f = 0; f < 700 && !sim.goalReached; f++) {
-      stepSim(sim, plan(sim, f) ?? key(0))
+      // A ghost left just beyond the standing line (its left edge at x 208) at f 100: the wind catches
+      // it and carries it to the lever well before the key is out. Pip stands well right of the lamp
+      // (x 300) so the lamp's recall never touches the ghost while it is out.
+      if (f === 100) {
+        cmPlaceGhost(sim, 218, 170)
+        sim.player.x = 300
+        sim.player.y = CM_FLOOR_Y - sim.player.h
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = true
+      }
+      // Stop under the key (the sprint slide is ~72 px: stop the run at x 340, slide to ~412), short
+      // of the boss's body box (x 432): no jump here.
+      stepSim(sim, sim.player.x < 340 ? key(1, false, false, true) : key(0))
       if (sim.field.echoes.length > 0) placed = true
       if (placed && leverAt < 0 && fld.state.leverHeld) leverAt = fld.state.cycleF
       if (leverAt >= 0 && frozeAt < 0 && fld.state.leverHeld && !fld.view.frozen) runningWhileHeld.push(fld.state.cycleF)
@@ -634,5 +653,37 @@ describe('the fight’s time', () => {
         expect(s).toBeLessThan(16)
       }
     }
+  })
+})
+
+describe('every attack warns at least 30 frames before it can first hit', () => {
+  // The first cycle frame (searching back cyclically, up to a full cycle) where a warning for the
+  // attack is visible in the view's tells; the first frame the attack can hit; the difference.
+  // How many consecutive frames immediately before the hit frame the warning is visible: that is the
+  // time from the first frame any warning shows to the first frame the attack can hit.
+  const firstTellBefore = (room: 1 | 2 | 3 | 4, hitF: number, beat: number, pipX = 176): number => {
+    let back = 0
+    while (back < 480) {
+      const f = (((hitF - 1 - back) % 480) + 480) % 480
+      if (!clockmakerTells(room, f, pipX).some((t) => t.kind === 'tell' && t.beat === beat)) break
+      back += 1
+    }
+    return back
+  }
+  it('every attack: first warning frame, first hit frame, difference', () => {
+    const rows: string[] = []
+    const check = (room: 1 | 2 | 3 | 4, name: string, hitF: number, beat: number, pipX = 176): void => {
+      const lead = firstTellBefore(room, hitF, beat, pipX)
+      rows.push(`room ${room} ${name}: warning ${((hitF - lead) % 480 + 480) % 480} (${lead} f before), first hit ${hitF}`)
+      expect(lead, `room ${room} ${name}: a warning at least 30 f before the first hit frame ${hitF}`).toBeGreaterThanOrEqual(30)
+    }
+    for (const w of clockmakerBlowWindows(1)) check(1, `wave beat ${w.beat}`, w.landF, w.beat)
+    for (const w of clockmakerBlowWindows(2)) check(2, `gear beat ${w.beat}`, w.landF, w.beat, 60)
+    for (const w of clockmakerBlowWindows(4)) check(4, `bird beat ${w.beat}`, w.landF, w.beat)
+    // Room 3: the bob's touch and throw windows, and the two floor sweeps.
+    for (const [a] of CM3_TOUCH_WINDOWS) check(3, `bob touch at ${a}`, a, a < 60 ? 1 : 2)
+    for (const [a] of CM3_THROW_WINDOWS) check(3, `bob throw at ${a}`, a, a < 60 ? 1 : a < 120 ? 2 : 3)
+    for (const [a] of CM3_SWEEP_WINDOWS) check(3, `sweep at ${a}`, a, a === 322 ? 6 : 3)
+    for (const r of rows) console.log('CLOCKMAKER warning', r)
   })
 })
