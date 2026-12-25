@@ -41,6 +41,8 @@ export interface CmSearchOptions {
   readonly noEcho?: boolean
   /** True: the pre-review geometry (room 1 barrier 80 px, room 2 key at mark+135): the known positives. */
   readonly old?: boolean
+  /** A placement this returns true for is dropped (the planned area forbidden, or only it allowed). */
+  readonly echoForbidden?: (echo: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, sim: SimState) => boolean
 }
 
 export interface CmSearchResult {
@@ -180,6 +182,7 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
       const press = !o.noEcho && random() < 0.35 && used < maxEchoes
       const warpHold = !o.noEcho && sim.field.echoes.length > 0 && random() < 0.2
       const moveInputs: SimInput[] = []
+      const echoesBefore = sim.field.echoes.length
       for (let t = 0; t < frames; t++) {
         const echoPressed = press && t === frames - 1
         const held = warpHold ? t + 1 : 0
@@ -202,6 +205,10 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
           return { found: true, path: trace(cursor, moveInputs), tried: tried + 1, states: seen.size }
         }
         if (node.frames + t + 1 >= maxFrames) break tries
+      }
+      if (o.echoForbidden !== undefined && sim.field.echoes.length > echoesBefore) {
+        const placed = sim.field.echoes[sim.field.echoes.length - 1]!
+        if (o.echoForbidden(placed, sim)) break tries
       }
       const next: Node = { sim: cloneSim(sim), used, parent: cursor, inputs: moveInputs, frames: node.frames + frames }
       const place = key(next.sim)
@@ -298,6 +305,8 @@ export interface CmBeamOptions {
   readonly steppingOnly?: boolean
   /** True: the plain score only (the one that found the old map's fault in 3.76 M), no room 2 terms. */
   readonly plainScore?: boolean
+  /** A placement this returns true for is dropped (the planned area forbidden, or only it allowed). */
+  readonly echoForbidden?: (echo: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, sim: SimState) => boolean
 }
 
 export interface CmBeamResult {
@@ -405,9 +414,14 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
               const heldF = echo === 0 ? 0 : echo === 1 ? 1 : echo
               const inp: SimInput = input(dir, jump, jump && !node.jumpHeld, sprint, echoPressed, heldF)
               const sim = cloneSim(node.sim)
+              const echoesBefore = sim.field.echoes.length
               stepSim(sim, inp)
               expansions += 1
               if (sim.deaths > 0) continue
+              if (o.echoForbidden !== undefined && sim.field.echoes.length > echoesBefore) {
+                const placed = sim.field.echoes[sim.field.echoes.length - 1]!
+                if (o.echoForbidden(placed, sim)) continue
+              }
               const fld = sim.boss as ClockmakerField
               if (sim.goalReached || fld.state.roomWon) {
                 const n: BNode = { sim, parent: node, inp, jumpHeld: jump, heldF, score: 0 }
