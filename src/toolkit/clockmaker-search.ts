@@ -296,6 +296,8 @@ export interface CmBeamOptions {
    * tray — the stepping-stone way alone, the planned way (ride beside the cart) forbidden.
    */
   readonly steppingOnly?: boolean
+  /** True: the plain score only (the one that found the old map's fault in 3.76 M), no room 2 terms. */
+  readonly plainScore?: boolean
 }
 
 export interface CmBeamResult {
@@ -360,7 +362,7 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
     // Height matters more than horizontal distance: the key is stomped from above, so a high perch
     // near it (the barrier top) must beat standing under it on the floor.
     let s = 0.5 * Math.abs(p.x + 6 - keyCX) + Math.abs(p.y + p.h - keyTop)
-    if (o.room === 2) {
+    if (o.room === 2 && o.plainScore !== true) {
       // Room 2's planned way: a ghost out, Pip on his ghost, the ghost and Pip beside the cart.
       const cf = (sim.boss as ClockmakerField).state.cycleF
       const cartX = cm2CartX(cf)
