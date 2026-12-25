@@ -9,16 +9,17 @@ import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { echoRoomAtColumn, roomLamps, roomStartSupply } from '../../game/echo-rooms.ts'
-import { clockmakerRoomSpec, CM2_FAR_X, CM_FLOOR_Y, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { clockmakerRoomSpec, CM2_FAR_X, CM4_LEDGE, CM4_SLIT, CM_FLOOR_Y, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import {
   CM_JOINED_LAYOUT,
+  joinedStairSteps,
   joinedWayStepCols,
   type ClockmakerJoinedField,
   type ClockmakerJoinedLayout,
 } from '../../boss/clockmaker-joined.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { LEVEL_ROWS } from './test-5-B.level.ts'
-import { IDLE, key, room1Plan, room2Plan, room3Plan } from './test-clockmaker-player.ts'
+import { IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan } from './test-clockmaker-player.ts'
 
 /** The joined map, parsed. */
 export function joinedMap() {
@@ -73,14 +74,16 @@ export function startJoinedRoom(room: ClockmakerRoomId, grown = false, phase = 0
 
 /** The single-room plan of a room, placed in the joined map at the room's origin. */
 export function joinedRoomPlan(
-  room: 1 | 2 | 3,
+  room: 1 | 2 | 3 | 4,
   layout: ClockmakerJoinedLayout,
   o: { watch?: boolean; joinedHop?: boolean } = {},
 ): (sim: SimState, f: number) => SimInput | null {
   const originX = layout.rooms.find((r) => r.room === room)!.col * TILE
   if (room === 1) return room1Plan({ originX, actAt: o.watch === true ? 180 : 240, actCycle: o.watch === true ? 1 : 0 })
   if (room === 2) return room2Plan({ originX, actAt: 240, actCycle: o.watch === true ? 1 : 0, joinedHop: o.joinedHop === true })
-  return room3Plan({ originX, placeAt: 242, actCycle: o.watch === true ? 1 : 0 })
+  if (room === 3) return room3Plan({ originX, placeAt: 242, actCycle: o.watch === true ? 1 : 0 })
+  // Room 4's clock starts at the model's entry frame (462); the plan acts at 216 of the next cycle.
+  return room4Plan({ originX, actAt: 216, actCycle: o.watch === true ? 1 : 0 })
 }
 
 export interface JoinedRunResult {
@@ -111,11 +114,49 @@ function stepAhead(sim: SimState, layout: ClockmakerJoinedLayout): number {
   if (!p.grounded) return -1
   if (Math.abs(p.y + p.h - CM_FLOOR_Y) > 0.01) return -1
   for (let i = 0; i < layout.rooms.length - 1; i++) {
+    // The stair way into room 4 is climbed step by step (stairAhead), not jumped as a one-tile step.
+    if (joinedStairSteps(layout, i).length > 0) continue
     const step = joinedWayStepCols(layout, i)
     const leftX = step.first * TILE
     if (p.x + 12 >= leftX - 10 && p.x < leftX + 4) return leftX
   }
   return -1
+}
+
+/**
+ * The next landing of the stair way into room 4 the walker is at the face of, or null: each of the
+ * stair's steps and then room 4's corridor floor (its own wall block's row at the ledge's height).
+ */
+function stairAhead(sim: SimState, layout: ClockmakerJoinedLayout): { readonly faceX: number; readonly topY: number } | null {
+  const p = sim.player
+  if (!p.grounded) return null
+  const feet = p.y + p.h
+  const r4Index = layout.rooms.findIndex((r) => r.room === 4)
+  if (r4Index < 0) return null
+  const r4 = layout.rooms[r4Index]!
+  const landings = [
+    ...joinedStairSteps(layout, r4Index - 1).map((st) => ({ faceX: st.col * TILE, topY: st.row * TILE })),
+    { faceX: r4.col * TILE, topY: CM4_LEDGE.y },
+  ]
+  for (const l of landings) {
+    if (p.x >= r4.col * TILE) break
+    if (l.topY >= feet - 0.01) continue
+    if (p.x + 12 >= l.faceX - 2 && p.x + 12 <= l.faceX + 4) return l
+  }
+  return null
+}
+
+/** The corridor gap: the walker at the corridor's right edge (the duct mouth, the wall face) jumps onto the ledge. */
+function corridorGapAhead(sim: SimState, layout: ClockmakerJoinedLayout): boolean {
+  const p = sim.player
+  if (!p.grounded) return false
+  if (Math.abs(p.y + p.h - CM4_LEDGE.y) > 0.01) return false
+  const r4 = layout.rooms.find((r) => r.room === 4)
+  if (r4 === undefined) return false
+  const ledgeX = r4.col * TILE + CM4_LEDGE.x
+  const corridorEnd = r4.col * TILE + CM4_SLIT.x + CM4_SLIT.w // the corridor floor's right end: the wall face
+  if (p.x < r4.col * TILE || p.x >= ledgeX) return false
+  return p.x + 12 >= corridorEnd - 4
 }
 
 /**
@@ -228,6 +269,25 @@ function walkerInput(sim: SimState, f: number, jump: JumpState, layout: Clockmak
     jump.f = f
     jump.hold = 12
     return key(1, true, true)
+  }
+  if (stairAhead(sim, layout) !== null) {
+    jump.f = f
+    jump.hold = 12
+    return key(1, true, true)
+  }
+  if (corridorGapAhead(sim, layout)) {
+    // The gap from the corridor's right edge to the ledge: a held jump clears it at a run.
+    jump.f = f
+    jump.hold = 30
+    return key(1, true, true)
+  }
+  // Room 4 starts at its flag on the ledge: come to the flag slowly, so the room's own plan (written
+  // for a standing start at the flag) takes over with the fox at rest, not sliding off the ledge.
+  const r4 = layout.rooms.find((r) => r.room === 4)
+  if (r4 !== undefined && p.grounded && Math.abs(p.y + p.h - CM4_LEDGE.y) < 0.01) {
+    const ledgeX = r4.col * TILE + CM4_LEDGE.x
+    const flagX = r4.col * TILE + clockmakerRoomSpec(4).spawn.col * TILE
+    if (p.x >= ledgeX && p.x < flagX - 0.5) return p.vx > 0.5 ? key(0) : key(1)
   }
   return key(1)
 }

@@ -269,17 +269,18 @@ function room4ApproachDir(p: SimState['player'], target: number): -1 | 0 | 1 {
 }
 
 /** One frame of the way back: run right to the key spot, dodge floor blows, jump onto the key. */
-export function room4WayBackInput(sim: SimState, f: number, st: Room4RunState): SimInput {
+export function room4WayBackInput(sim: SimState, f: number, st: Room4RunState, originX = 0): SimInput {
   const p = sim.player
   const v = clockmakerField(sim).view
   const feet = p.y + p.h
   // Grounded on the floor or the ledge only: standing on the ghost (his own feet high) is not a dodge place.
   const grounded = p.grounded && (Math.abs(feet - CM_FLOOR_Y) < 0.01 || Math.abs(feet - CM4_LEDGE.y) < 0.01)
   const d = room4FramesToBlow(v.cycleF)
-  const atKey = Math.abs(p.x - ROOM4_KEY_STAND_X) < 4
+  const keyX = ROOM4_KEY_STAND_X + originX
+  const atKey = Math.abs(p.x - keyX) < 4
   const keyJump = grounded && v.keyOpen && atKey
   const dodge = grounded && d > 0 && d <= ROOM4_DODGE_LEAD && !keyJump
-  const dir = keyJump ? 0 : room4ApproachDir(p, ROOM4_KEY_STAND_X)
+  const dir = keyJump ? 0 : room4ApproachDir(p, keyX)
   if (keyJump || dodge) {
     st.jumpAt = f
     st.holdUntil = f + 30
@@ -298,9 +299,13 @@ export function room4WayBackInput(sim: SimState, f: number, st: Room4RunState): 
  * and leave the ghost at `ROOM4_PLACE_FRAME` of the normal jump (10 px into the slit), then run the
  * way back under the ledge and stomp the key. `actCycle` = complete cycles to wait first.
  */
-export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput {
+export function room4Plan(o: { actAt?: number; actCycle?: number; originX?: number } = {}): (sim: SimState, f: number) => SimInput {
   const actAt = o.actAt ?? ROOM4_ACT_F
   const actCycle = o.actCycle ?? 0
+  // `originX` places the room in a joined map: the room's own x targets move by its origin.
+  const originX = o.originX ?? 0
+  const ledgeX = CM4_LEDGE.x + originX
+  const wallX = 9 * TILE + originX
   type Mode = 'toLamp' | 'toWall' | 'wait' | 'jumpPlace' | 'run'
   let mode: Mode = 'toLamp'
   let jumpAt = -1
@@ -315,7 +320,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
     const feet = p.y + p.h
     if (lastCycleF >= 0 && v.cycleF < lastCycleF) cycles += 1
     lastCycleF = v.cycleF
-    const onLedge = p.grounded && Math.abs(feet - CM4_LEDGE.y) < 0.01 && p.x + 12 > CM4_LEDGE.x && p.x < CM4_LEDGE.x + CM4_LEDGE.w
+    const onLedge = p.grounded && Math.abs(feet - CM4_LEDGE.y) < 0.01 && p.x + 12 > ledgeX && p.x < ledgeX + CM4_LEDGE.w
     const onFloor = p.grounded && Math.abs(feet - CM_FLOOR_Y) < 0.01
     const inJump = f < holdUntil
     const d = room4FramesToBlow(v.cycleF)
@@ -326,7 +331,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
     }
     // On the ledge: walking left off the edge and falling (36 f to the floor) can carry him over a
     // whole blow window; otherwise he waits on the ledge for the dodge moment and jumps in place.
-    const tLeave = Math.max(0, (p.x - (CM4_LEDGE.x - 12)) / 2.25)
+    const tLeave = Math.max(0, (p.x - (ledgeX - 12)) / 2.25)
     const walkSafe = d > 0 && ((d >= tLeave + 1 && d + 18 <= tLeave + 32) || d >= tLeave + 37)
     const ledgeStep = (): SimInput => {
       if (d > 0 && !walkSafe) {
@@ -342,7 +347,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
       else return key(-1)
     }
     if (mode === 'toWall') {
-      if (onFloor && p.x <= 9 * TILE + 0.01) {
+      if (onFloor && p.x <= wallX + 0.01) {
         mode = 'wait'
         holdUntil = -1
       } else if (inJump) return key(jumpDir, true)
@@ -368,7 +373,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
       }
       return key(-1, true)
     }
-    return room4WayBackInput(sim, f, run)
+    return room4WayBackInput(sim, f, run, originX)
   }
 }
 

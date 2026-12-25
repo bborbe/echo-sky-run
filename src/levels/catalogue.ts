@@ -14,7 +14,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
-import type { UpdraftSpec } from '../game/forces.ts'
+import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import type { PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
@@ -128,6 +128,8 @@ export interface LevelMeta {
   readonly wells?: readonly GlowWellSpec[]
   /** Updraft areas declared beside the tiles (`SimRules.updrafts`, `src/game/forces.ts`). */
   readonly updrafts?: readonly UpdraftSpec[]
+  /** Wind areas declared beside the tiles (`SimRules.windZones`, `src/game/forces.ts`), e.g. the Clockmaker's room 4 duct. */
+  readonly windZones?: readonly WindSpec[]
   /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
   readonly smoothPendulums?: readonly PendulumCell[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */

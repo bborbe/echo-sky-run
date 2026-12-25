@@ -9,9 +9,9 @@ import { NO_ASSISTS } from '../../game/assists.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
-import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
+import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedRoom } from './test-5-B-player.ts'
-import { CM_JOINED_LAYOUT, joinedRoomOriginX, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
+import { CM_JOINED_LAYOUT, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerRoomSpec,
   clockmakerTells,
@@ -22,8 +22,24 @@ import {
   CM2_HEIGHT,
   CM2_MARK_X,
   CM3_PIVOT,
+  CM4_BIRD_FROM_X,
+  CM4_BIRD_SPEED,
+  CM4_BOTTOM_FILLER,
+  CM4_ENTRY_CYCLE_F,
+  CM4_LEDGE,
+  CM4_LEVER,
+  CM4_SHUTTER,
+  CM4_SLIT,
+  CM4_TAP_F,
+  CM4_TAP_TO,
+  CM4_TOP_FILLER,
+  CM4_WIND_ZONE,
+  CM4_WIRE_X0,
+  CM4_WIRE_X1,
+  CM4_WIRE_Y,
   CM_FLOOR_ROW,
   CM_FLOOR_Y,
+  CM_SHOW_FROM,
   type ClockmakerState,
   type ClockmakerView,
 } from '../../boss/clockmaker.ts'
@@ -88,6 +104,8 @@ function snapshot(sim: SimState, origin: number, s: ClockmakerState, v: Clockmak
       leverHeld: s.leverHeld,
       leverHeldF: s.leverHeldF,
       windSpeed: round(s.windSpeed),
+      streakShift: round(s.streakShift),
+      lastLaunchF: s.lastLaunchF,
     },
     view: {
       beat: v.beat,
@@ -109,6 +127,10 @@ function snapshot(sim: SimState, origin: number, s: ClockmakerState, v: Clockmak
       leverHeld: v.leverHeld,
       frozen: v.frozen,
       leverClick: v.leverClick,
+      shutter: v.shutter === null ? null : { box: relBox(v.shutter.box, origin), open: v.shutter.open, twitchPx: v.shutter.twitchPx },
+      wire: v.wire === null ? null : { x0: round(v.wire.x0 - origin), y0: v.wire.y0, x1: round(v.wire.x1 - origin), y1: v.wire.y1, lit: v.wire.lit, twitchPx: v.wire.twitchPx },
+      lever: relBox(v.lever, origin),
+      viewBirds: v.birds.map((b) => ({ x: round(b.x - origin), y: round(b.y), alive: b.alive })),
     },
     // Only room 3 has the pendulum; in rooms 1 and 2 the joined map's room 3 pendulum is far away.
     pendulum: !withPendulum || pend === null ? null : { ...relBox(pendulumBob({ x: pend.x - origin, y: pend.y }, pframe), 0)! },
@@ -116,17 +138,18 @@ function snapshot(sim: SimState, origin: number, s: ClockmakerState, v: Clockmak
   }
 }
 
-function singlePlan(room: 1 | 2 | 3, watch: boolean): (sim: SimState, f: number) => SimInput | null {
+function singlePlan(room: 1 | 2 | 3 | 4, watch: boolean): (sim: SimState, f: number) => SimInput | null {
   if (room === 1) return room1Plan({ actAt: watch ? 180 : 240, actCycle: watch ? 1 : 0 })
   if (room === 2) return room2Plan({ actAt: 240, actCycle: watch ? 1 : 0 })
-  return room3Plan({ placeAt: 242, actCycle: watch ? 1 : 0 })
+  if (room === 3) return room3Plan({ placeAt: 242, actCycle: watch ? 1 : 0 })
+  return room4Plan({ actAt: 216, actCycle: watch ? 1 : 0 })
 }
 
 /**
  * Play one room in the single room and the same room inside the joined map with the same key presses,
  * frame by frame, and return the frames compared.
  */
-function compareRoom(room: 1 | 2 | 3, grown: boolean, watch: boolean): number {
+function compareRoom(room: 1 | 2 | 3 | 4, grown: boolean, watch: boolean): number {
   const single = startClockmakerRoom(room, grown)
   const joined = startJoinedRoom(room, grown)
   const origin = joinedField(joined).originOf(room)
@@ -159,8 +182,9 @@ function compareRoom(room: 1 | 2 | 3, grown: boolean, watch: boolean): number {
   return frames
 }
 
+// One room alone: `npx vitest run --project fast src/levels/test/test-5-B.test.ts -t "room 2"`.
 describe('test-5-B frame by frame: each room in the joined map is its single room', () => {
-  for (const room of [1, 2, 3] as const) {
+  for (const room of [1, 2, 3, 4] as const) {
     for (const grown of [false, true]) {
       for (const watch of [false, true]) {
         it(`room ${room} ${grown ? 'big' : 'small'} ${watch ? 'watching one cycle' : 'acting at once'}`, () => {
@@ -186,14 +210,14 @@ function startJoinedLevel(grown: boolean): SimState {
 }
 
 describe('the joined map test-5-B', () => {
-  it('loads as a test room: the Clockmaker boss, four echo rooms, one spawn, one goal, three flags, one pivot', () => {
+  it('loads as a test room: the Clockmaker boss, five echo rooms, one spawn, one goal, four flags, one pivot', () => {
     const room = findTestRoom('test-5-B')
     expect(room).toBeDefined()
     expect(room?.id).toBe('test-5-B')
     expect(room?.boss).toBe(true)
     expect(room?.bossId).toBe('clockmaker')
     expect(room?.rows).toEqual(LEVEL_ROWS)
-    expect(LEVEL_META.echoRooms).toHaveLength(4)
+    expect(LEVEL_META.echoRooms).toHaveLength(5)
     const rules = simRulesFor('test-5-B')
     expect(rules.boss).toBeDefined()
     expect(rules.echoRooms).toEqual(LEVEL_META.echoRooms)
@@ -207,8 +231,17 @@ describe('the joined map test-5-B', () => {
     const count = (ch: string): number => cells.split(ch).length - 1
     expect(count('S')).toBe(1)
     expect(count('F')).toBe(1)
-    expect(count('C')).toBe(3)
+    expect(count('C')).toBe(4)
     expect(count('o')).toBe(1)
+    expect(rules.windZones).toEqual([
+      {
+        col: CM_JOINED_LAYOUT.rooms.find((e) => e.room === 4)!.col + CM4_WIND_ZONE.col,
+        row: CM4_WIND_ZONE.row,
+        cols: CM4_WIND_ZONE.cols,
+        rows: CM4_WIND_ZONE.rows,
+        dir: CM4_WIND_ZONE.dir,
+      },
+    ])
   })
 
   it('keeps every room tile for tile as its single room, except its doorways, its flag and its inner goal', () => {
@@ -221,16 +254,27 @@ describe('the joined map test-5-B', () => {
           if (LEVEL_ROWS[r]![entry.col + c] !== single[r]![c]) diffs.push(`${c},${r}:${single[r]![c]}->${LEVEL_ROWS[r]![entry.col + c]}`)
         }
       }
-      const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(entry) + 1] as { readonly sign: { readonly col: number; readonly row: number } }
+      const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(entry) + 1] as {
+        readonly sign: { readonly col: number; readonly row: number }
+      }
       const boardLocal = rule.sign.col - entry.col
+      const boardRow = rule.sign.row
+      // Room 4's way in is the corridor its stair leads to: the top of its left wall block (cols 0..8
+      // above the ledge's row) is opened; the rest of its left side stays as the single room's.
+      const corridor: string[] = []
+      if (entry.room === 4) {
+        const ledgeRow = CM4_LEDGE.y / TILE
+        const wallFaceCol = (CM4_SLIT.x + CM4_SLIT.w) / TILE
+        for (let r = 0; r < ledgeRow; r++) for (let c = 0; c < wallFaceCol; c++) corridor.push(`${c},${r}:${single[r]![c]}->.`)
+      }
       const expected: string[] = [
         `${spec.spawn.col},${spec.spawn.row}:S->C`,
         `${spec.goal.col},${spec.goal.row}:F->.`,
-        `0,${CM_FLOOR_ROW - 2}:#->.`,
-        `0,${CM_FLOOR_ROW - 1}:#->.`,
+        ...(entry.room === 4 ? [] : [`0,${CM_FLOOR_ROW - 2}:#->.`, `0,${CM_FLOOR_ROW - 1}:#->.`]),
         `${entry.cols - 1},${CM_FLOOR_ROW - 2}:#->.`,
         `${entry.cols - 1},${CM_FLOOR_ROW - 1}:#->.`,
-        ...(boardLocal === spec.sign.col ? [] : [`${spec.sign.col},${spec.sign.row}:i->.`, `${boardLocal},${spec.sign.row}:.->i`]),
+        ...corridor,
+        ...(boardLocal === spec.sign.col && boardRow === spec.sign.row ? [] : [`${spec.sign.col},${spec.sign.row}:i->.`, `${boardLocal},${boardRow}:.->i`]),
       ].sort()
       expect(diffs.sort(), `room ${entry.room}`).toEqual(expected)
     }
@@ -248,11 +292,35 @@ describe('the joined map test-5-B', () => {
       const spec = clockmakerRoomSpec(e.room)
       const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(e) + 1] as { lamp?: { col: number; row: number }; sign?: { col: number; row: number }; echoes: number }
       expect(rule.lamp).toEqual({ col: e.col + spec.lamp.col, row: spec.lamp.row })
-      // The board stands on its own sign tile ('i'), at the single room's sign row.
-      expect(rule.sign?.row).toBe(spec.sign.row)
+      // The board stands on its own sign tile ('i'): the single room's sign row (room 4's board stands
+      // on the floor below its ledge, row 11).
+      expect(rule.sign?.row).toBe(e.room === 4 ? 11 : spec.sign.row)
       expect(tileAt(map, rule.sign!.col, rule.sign!.row)).toBe('i')
       expect(rule.echoes).toBe(1)
     }
+  })
+
+  it('the way into room 4 is the stair: three 2-tile steps up to the corridor floor at the ledge’s row', () => {
+    const i = CM_JOINED_LAYOUT.rooms.findIndex((e) => e.room === 4) - 1
+    const first = joinedWayFirstCol(CM_JOINED_LAYOUT, i)
+    const steps = joinedStairSteps(CM_JOINED_LAYOUT, i)
+    expect(steps.map((st) => st.col - first)).toEqual([2, 4, 6])
+    expect(steps.map((st) => st.row)).toEqual([CM_FLOOR_ROW - 2, CM_FLOOR_ROW - 4, CM_FLOOR_ROW - 6])
+    expect(steps[steps.length - 1]!.row - 2, 'the corridor floor is the step above the last').toBe(CM4_LEDGE.y / TILE)
+    const map = parseLevel(LEVEL_ROWS)
+    for (const st of steps) {
+      expect(tileAt(map, st.col, st.row), `step at ${st.col},${st.row}`).toBe('#')
+      expect(tileAt(map, st.col, st.row - 1), `above step ${st.col},${st.row}`).toBe('.')
+    }
+    // The corridor floor: room 4's own left wall block at the ledge's row, clear to the gap at col 13.
+    const e4 = CM_JOINED_LAYOUT.rooms.find((e) => e.room === 4)!
+    const ledgeRow = CM4_LEDGE.y / TILE
+    const wallFaceCol = (CM4_SLIT.x + CM4_SLIT.w) / TILE // the duct mouth: the corridor floor is the wall block's top up to it
+    for (let c = 0; c < wallFaceCol; c++) {
+      expect(tileAt(map, e4.col + c, ledgeRow), `corridor floor ${c}`).toBe('#')
+      expect(tileAt(map, e4.col + c, ledgeRow - 1), `corridor air ${c}`).toBe('.')
+    }
+    for (let c = wallFaceCol; c < CM4_LEDGE.x / TILE; c++) expect(tileAt(map, e4.col + c, ledgeRow), `the gap at ${c}`).toBe('.')
   })
 
   it('the entrance is safe, shows the Clockmaker winding himself up, and room 1 starts at its flag', () => {
@@ -297,23 +365,34 @@ describe('the joined map test-5-B', () => {
     expect(joinedField(win).draw!.barriers.some((b) => b.x === barrierX)).toBe(false)
   })
 
-  it('a death brings Pip back to the room’s own flag with the cycle at its start, never to the start of the fight', () => {
-    // Die in room 1 by standing still: back at room 1's flag, cycle restarts at 0.
-    {
-      const sim = startJoinedRoom(1, false)
+  it('a death in each room puts Pip back at that room’s own flag only, with the lamp full and the cycle at its start', () => {
+    // Every room once, small Pip standing still at the flag: the room’s own hazard kills him.
+    for (const room of [1, 2, 3, 4] as const) {
+      const sim = startJoinedRoom(room, false)
       const field = joinedField(sim)
-      for (let f = 0; f < 700 && sim.deaths === 0; f++) stepSim(sim, key(0))
-      expect(sim.deaths).toBeGreaterThan(0)
-      const flag = field.originOf(1) + clockmakerRoomSpec(1).spawn.col * TILE
-      expect(sim.player.x).toBe(flag)
-      expect(field.stateOf(1)!.roomWon).toBe(false)
-      expect(field.stateOf(1)!.stepped).toBe(false)
-      expect(field.stateOf(1)!.cycleF).toBe(0)
-      expect(field.active).toBeNull()
-      // The next step starts the room again at beat 1, cycle frame 0.
+      const spec = clockmakerRoomSpec(room)
+      const flag = field.originOf(room) + spec.spawn.col * TILE
+      const startCycle = room === 4 ? CM4_ENTRY_CYCLE_F : 0
+      expect(sim.player.x, `room ${room} starts at its flag`).toBe(flag)
+      for (let f = 0; f < 900 && sim.deaths === 0; f++) stepSim(sim, key(0))
+      expect(sim.deaths, `room ${room} kills a standing Pip`).toBeGreaterThan(0)
+      // Back at this room's own flag only, at its spawn cell (room 3's flag makes Pip big, so his box
+      // is taller there and his feet stand at the same height: the spawn cell's bottom).
+      expect(sim.player.x, `room ${room} respawn x`).toBe(flag)
+      expect(sim.player.y + sim.player.h, `room ${room} respawn feet`).toBe(spec.spawn.row * TILE + 14)
+      expect(field.stateOf(room)!.roomWon, `room ${room} not won`).toBe(false)
+      expect(field.stateOf(room)!.stepped, `room ${room} not stepped`).toBe(false)
+      expect(field.stateOf(room)!.cycleF, `room ${room} cycle at its start`).toBe(startCycle)
+      expect(field.active, `room ${room} waiting for the flag again`).toBeNull()
+      // The lamp is full again: its ghost at home and its lamp clear (a lamp room's supply is its lamp).
+      expect(sim.lampGhosts, `room ${room} lamp home`).toEqual(['home'])
+      expect(sim.lampClears, `room ${room} lamp clear`).toEqual([true])
+      expect(sim.lampGhost, `room ${room} lampGhost`).toBe('home')
+      expect(sim.echoesLeft, `room ${room} no spent echo left`).toBe(0)
+      // The next step starts the same room again at its own start cycle.
       stepSim(sim, key(0))
-      expect(field.active).toBe(1)
-      expect(field.stateOf(1)!.cycleF).toBe(0)
+      expect(field.active, `room ${room} restarts`).toBe(room)
+      expect(field.stateOf(room)!.cycleF).toBe(startCycle)
     }
     // Win room 1, enter room 2 and die there: back at room 2's flag; room 1 stays won.
     {
@@ -326,7 +405,7 @@ describe('the joined map test-5-B', () => {
       expect(field.roomWon(1)).toBe(true)
       for (let f = 0; f < 600 && field.active !== 2; f++) stepSim(sim, key(1, f % 30 < 12, f % 30 === 0))
       expect(field.active).toBe(2)
-      for (let f = 0; f < 700 && sim.deaths === 0; f++) stepSim(sim, key(0))
+      for (let f = 0; f < 900 && sim.deaths === 0; f++) stepSim(sim, key(0))
       expect(sim.deaths).toBeGreaterThan(0)
       const flag2 = field.originOf(2) + clockmakerRoomSpec(2).spawn.col * TILE
       expect(sim.player.x).toBe(flag2)
@@ -340,35 +419,38 @@ describe('the joined map test-5-B', () => {
   })
 })
 
-describe('the scripted full runs: entrance, rooms 1 to 3, the ways and the goal', () => {
+describe('the scripted full runs: entrance, rooms 1 to 4, the ways and the goal', () => {
   const rows: string[] = []
+  const totals: { readonly watch: boolean; readonly grown: boolean; readonly total: number }[] = []
   for (const watch of [false, true]) {
     for (const grown of [false, true]) {
       it(`${watch ? 'watching one cycle in each room' : 'acting at once'}, ${grown ? 'big' : 'small'}`, () => {
         const sim = startJoinedLevel(grown)
         const r = playJoinedRun(sim, { watch })
+        totals.push({ watch, grown, total: r.total })
         const s = (f: number): string => `${f} f = ${(f / 60).toFixed(1)} s`
         rows.push(
-          `${watch ? 'watch' : 'direct'} ${grown ? 'big' : 'small'}: entrance ${s(r.entrance)} | room 1 ${s(r.perRoom[0]!)} | way 1 ${s(r.perWay[0]!)} | room 2 ${s(r.perRoom[1]!)} | way 2 ${s(r.perWay[1]!)} | room 3 ${s(r.perRoom[2]!)} | goal ${s(r.goal)} | total ${s(r.total)}`,
+          `${watch ? 'watch' : 'direct'} ${grown ? 'big' : 'small'}: entrance ${s(r.entrance)} | room 1 ${s(r.perRoom[0]!)} | way 1 ${s(r.perWay[0]!)} | room 2 ${s(r.perRoom[1]!)} | way 2 ${s(r.perWay[1]!)} | room 3 ${s(r.perRoom[2]!)} | way 3 ${s(r.perWay[2]!)} | room 4 ${s(r.perRoom[3]!)} | goal ${s(r.goal)} | total ${s(r.total)}`,
         )
         expect(r.goalReached, 'the goal is reached').toBe(true)
         expect(r.deaths, 'no death').toBe(0)
-        expect(r.won, 'all three rooms won').toEqual([true, true, true])
+        expect(r.won, 'all four rooms won').toEqual([true, true, true, true])
+        expect(joinedField(sim).draw, 'the last room won: the fight is over').toBeUndefined()
         expect(r.total).toBeGreaterThan(60)
-        expect(r.total).toBeLessThan(6000)
+        expect(r.total).toBeLessThan(7000)
         for (const f of r.perRoom) expect(f).toBeGreaterThan(60)
+        for (const f of r.perWay) expect(f).toBeGreaterThan(30)
+        expect(r.goal).toBeGreaterThan(0)
       })
     }
   }
-  it('prints the timings and checks the watch-once total with room 4 (746 f) added', () => {
-    // The watch-once total measured in the single rooms was 49.0 s without room 4; the ways and the
-    // entrance add to it. Room 4's watched cycle is 746 f = 12.4 s (built later).
+  it('prints the timings and checks the full length: the watched run is 60 s or more', () => {
     for (const row of rows) console.log('CLOCKMAKER joined', row)
     expect(rows).toHaveLength(4)
-    const watchSmall = Number(/watch small:.*total (\d+) f/.exec(rows[2]!)?.[1])
-    const watchBig = Number(/watch big:.*total (\d+) f/.exec(rows[3]!)?.[1])
-    expect(watchSmall + 746, 'the watched run with room 4 added is 60 s or more').toBeGreaterThanOrEqual(60 * 60)
-    expect(watchBig + 746, 'the watched run with room 4 added is 60 s or more').toBeGreaterThanOrEqual(60 * 60)
+    expect(totals).toHaveLength(4)
+    for (const t of totals) {
+      if (t.watch) expect(t.total, `the watched full run (${t.grown ? 'big' : 'small'}) is 60 s or more`).toBeGreaterThanOrEqual(60 * 60)
+    }
   })
 })
 
@@ -387,7 +469,7 @@ describe('what the player sees: the draw view of test-5-B', () => {
     expect(d.waves).toEqual([])
     expect(d.gears).toEqual([])
     expect(d.key).toEqual(shiftBox(clockmakerRoomSpec(1).key, field.originOf(1)))
-    expect(d.barriers).toHaveLength(3)
+    expect(d.barriers).toHaveLength(4)
     expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(1).barrier, field.originOf(1)))
     // The winding dial turns through the beats while Pip stands in the entrance.
     expect(d.cycleF).toBe(field.frames % 480)
@@ -395,12 +477,13 @@ describe('what the player sees: the draw view of test-5-B', () => {
   })
 
   it('every blow warns 42 f before it lands: the draw view carries the model’s own tell boxes, in level px', () => {
-    for (const room of [1, 2, 3] as const) {
-      const sim = startJoinedRoom(room, false)
+    for (const room of [1, 2, 3, 4] as const) {
+      // Room 4's clock starts at its own entry frame (462), so step into beat 1's wind-up at 30.
+      const sim = room === 4 ? startJoinedRoom(4, false, 29) : startJoinedRoom(room, false)
       const field = joinedField(sim)
       const origin = field.originOf(room)
       // Step to cycle frame 30 (beat 1's wind-up: the tell is up; no blow has landed).
-      for (let f = 0; f <= 30; f++) stepSim(sim, key(0))
+      for (let f = 0; f <= (room === 4 ? 0 : 30); f++) stepSim(sim, key(0))
       const state = field.stateOf(room)!
       expect(state.cycleF).toBe(30)
       expect(sim.deaths, `room ${room} safe at the wind-up`).toBe(0)
@@ -420,7 +503,7 @@ describe('what the player sees: the draw view of test-5-B', () => {
   })
 
   it('the outline shows on beat 4 at the mark, the key is open on beats 5 to 7, and a won room opens its way', () => {
-    for (const room of [1, 2, 3] as const) {
+    for (const room of [1, 2, 3, 4] as const) {
       const sim = startJoinedRoom(room, false, 180)
       const field = joinedField(sim)
       const origin = field.originOf(room)
@@ -451,6 +534,167 @@ describe('what the player sees: the draw view of test-5-B', () => {
     expect(d.quarters).toBe(4)
     expect(d.barriers.some((b) => b.x === wf.originOf(1) + clockmakerRoomSpec(1).barrier.x)).toBe(false)
     expect(d.barrier).toEqual(shiftBox(clockmakerRoomSpec(2).barrier, wf.originOf(2)))
+  })
+})
+
+describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
+  const origin4 = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+
+  it('the shutter stands shut to the top of the picture, the streaks drift, the wire is dark and the lever waits in the slit', () => {
+    const sim = startJoinedRoom(4, false, 29)
+    const field = joinedField(sim)
+    stepSim(sim, key(0))
+    const d = field.draw!
+    expect(d.room).toBe(4)
+    expect(d.preview).toBe(false)
+    expect(d.shutter).not.toBeNull()
+    expect(d.shutter!.box).toEqual(shiftBox(CM4_SHUTTER, origin4))
+    // The shutter's solid reaches far above the picture's top (its box starts above y 0); its visible
+    // part runs from the picture's top edge down to the floor.
+    expect(d.shutter!.box.y).toBeLessThan(0)
+    expect(d.shutter!.box.y + d.shutter!.box.h).toBe(CM_FLOOR_Y)
+    expect(d.shutter!.open).toBe(false)
+    expect(d.shutter!.twitchPx).toBe(0)
+    expect(d.wire).toEqual({ x0: CM4_WIRE_X0 + origin4, y0: CM4_LEVER.y, x1: CM4_WIRE_X1 + origin4, y1: CM4_WIRE_Y, lit: false, twitchPx: 0 })
+    expect(d.lever).toEqual(shiftBox(CM4_LEVER, origin4))
+    expect(d.leverClick).toBe(false)
+    expect(d.birds).toEqual([])
+    // The duct's streaks drift with the wind (CM4_WIND px/f), the same shift the model keeps.
+    expect(d.streakShift).toBe(field.stateOf(4)!.streakShift)
+    expect(d.streakShift).toBeGreaterThan(0)
+    // The barrier is the shutter, shut; the way past is closed; the duct's fillers and the shutter are solids.
+    expect(d.barrier).toEqual(shiftBox(CM4_SHUTTER, origin4))
+    expect(d.barriers).toContainEqual(shiftBox(CM4_SHUTTER, origin4))
+    const solids: Box[] = []
+    field.solidsFor?.(sim.player, solids)
+    expect(solids).toContainEqual(shiftBox(CM4_SHUTTER, origin4))
+    expect(solids).toContainEqual(shiftBox(CM4_TOP_FILLER, origin4))
+    expect(solids).toContainEqual(shiftBox(CM4_BOTTOM_FILLER, origin4))
+  })
+
+  it('beat 4: the bird is fed into the duct at 180 and taps the lever at 188; the lever, the wire and the shutter twitch 8 frames (drawing only)', () => {
+    const sim = startJoinedRoom(4, false, 179)
+    const field = joinedField(sim)
+    stepSim(sim, key(0))
+    expect(field.stateOf(4)!.cycleF).toBe(CM_SHOW_FROM)
+    const d0 = field.draw!
+    expect(d0.showing).toBe(true)
+    expect(d0.birds).toHaveLength(1)
+    // Fed in at the duct mouth at 180 and already one step on its way left (CM4_BIRD_SPEED px/f).
+    expect(d0.birds[0]!.x).toBe(origin4 + CM4_BIRD_FROM_X - CM4_BIRD_SPEED)
+    let twitched = 0
+    for (let f = 0; f < 30 && field.stateOf(4)!.cycleF !== CM4_TAP_TO; f++) {
+      stepSim(sim, key(0))
+      const d = field.draw!
+      if (d.leverClick) {
+        twitched += 1
+        expect(d.shutter!.twitchPx).not.toBe(0)
+        expect(d.wire!.twitchPx).toBe(d.shutter!.twitchPx)
+        expect(d.wire!.lit).toBe(false)
+        expect(d.shutter!.open).toBe(false)
+        // Drawing only: the shutter's solid is still the closed full box on every twitch frame.
+        const solids: Box[] = []
+        field.solidsFor?.(sim.player, solids)
+        expect(solids).toContainEqual(shiftBox(CM4_SHUTTER, origin4))
+      }
+    }
+    expect(twitched, 'the tap twitches for its 8 frames').toBe(CM4_TAP_TO - CM4_TAP_F)
+  })
+
+  it('a ghost in the slit holds the lever: the wire lights, the shutter opens, the way is open, the wind and streaks stop; the win ends the fight', () => {
+    const sim = startJoinedRoom(4, false)
+    const field = joinedField(sim)
+    const plan = joinedRoomPlan(4, CM_JOINED_LAYOUT)
+    let heldAt = -1
+    let shiftAtHold = -1
+    for (let f = 0; f < 1400 && !field.roomWon(4); f++) {
+      stepSim(sim, plan(sim, f) ?? IDLE)
+      const st = field.stateOf(4)!
+      const d = field.draw!
+      if (st.leverHeld) {
+        expect(d.shutter!.open, 'shutter open while the lever is held').toBe(true)
+        expect(d.wire!.lit, 'wire lit while the lever is held').toBe(true)
+        expect(d.wire!.twitchPx).toBe(0)
+        expect(d.barrier, 'the way past is open while the lever is held').toBeNull()
+        expect(d.barriers.some((b) => b.x === origin4 + CM4_SHUTTER.x)).toBe(false)
+        const solids: Box[] = []
+        field.solidsFor?.(sim.player, solids)
+        expect(solids.some((b) => b.x === origin4 + CM4_SHUTTER.x), 'the shutter is no solid while held').toBe(false)
+        expect(solids).toContainEqual(shiftBox(CM4_TOP_FILLER, origin4))
+        expect(st.windSpeed, 'the wind is off while the lever is held').toBe(0)
+        if (heldAt < 0) {
+          heldAt = f
+          shiftAtHold = st.streakShift
+        } else expect(st.streakShift, 'the streaks stop while the lever is held').toBe(shiftAtHold)
+      }
+    }
+    expect(heldAt, 'the ghost reached the lever').toBeGreaterThanOrEqual(0)
+    expect(field.roomWon(4), 'the key was stomped').toBe(true)
+    // The room 4 barrier is gone from the shut ways and the shutter's solid is back behind Pip (the
+    // model's own solidsFor after the win); the way out is the right doorway to the goal.
+    expect(field.draw!.barriers.some((b) => b.x === origin4 + CM4_SHUTTER.x)).toBe(false)
+    const after: Box[] = []
+    field.solidsFor?.(sim.player, after)
+    expect(after).toContainEqual(shiftBox(CM4_SHUTTER, origin4))
+  })
+})
+
+describe('room 4’s view: the entry shows the shutter and the key; the slit has no view shift', () => {
+  const VIEWS = [logicalViewWidth(960, 540), logicalViewWidth(960, 600), logicalViewWidth(720, 540)] as const // 16:9, 16:10, 4:3
+  const origin4 = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+  const visible = (b: Box, left: number, viewW: number): number => Math.max(0, Math.min(b.x + b.w, left + viewW) - Math.max(b.x, left))
+
+  it('at the flag on the ledge the shutter and the key are fully in view at 16:9, 16:10 and 4:3', () => {
+    for (const viewW of VIEWS) {
+      const sim = startJoinedRoom(4, false)
+      const map = sim.map
+      const cam = new Camera()
+      cam.setViewWidth(viewW)
+      cam.reset()
+      const p = sim.player
+      for (let f = 0; f < 240; f++) {
+        const keep = lookRight(LEVEL_META.looks, p.x)
+        cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, 0, true, 1, undefined, keep, undefined, keep === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+      }
+      const shutter = shiftBox(CM4_SHUTTER, origin4)
+      const key = shiftBox(clockmakerRoomSpec(4).key, origin4)
+      console.log(
+        `CLOCKMAKER room 4 entry view ${viewW}: camera left ${(cam.x - origin4).toFixed(1)} room px, picture ${(cam.x - origin4).toFixed(1)}..${(cam.x - origin4 + viewW).toFixed(1)}: shutter ${visible(shutter, cam.x, viewW)}/16, key ${visible(key, cam.x, viewW)}/32`,
+      )
+      expect(visible(shutter, cam.x, viewW), `view ${viewW}: the shutter is fully in view`).toBe(16)
+      expect(visible(key, cam.x, viewW), `view ${viewW}: the key is fully in view`).toBe(32)
+    }
+  })
+
+  it('no look covers room 4, and at the slit the view is the ordinary following view (no shift); the lever and the wire are in the picture', () => {
+    const r4 = CM_JOINED_LAYOUT.rooms.find((e) => e.room === 4)!
+    for (const l of LEVEL_META.looks) expect(l.fromCol >= r4.col + r4.cols || l.showCol <= r4.col, `look ${l.fromCol}..${l.showCol} stays out of room 4`).toBe(true)
+    for (const viewW of VIEWS) {
+      const sim = startJoinedRoom(4, false)
+      const map = sim.map
+      const slitX = origin4 + CM4_SLIT.x + CM4_SLIT.w // the wall face at the slit
+      expect(lookRight(LEVEL_META.looks, slitX), 'no look holds the view at the slit').toBeUndefined()
+      const cam = new Camera()
+      cam.setViewWidth(viewW)
+      cam.reset()
+      for (let f = 0; f < 240; f++) {
+        cam.update(slitX, CM_FLOOR_Y - 14, 14, map.cols * TILE, map.rows * TILE, 0, true, 1)
+      }
+      // The ordinary following view: Pip 16 px inside the left deadzone, nothing held over.
+      expect(cam.x).toBeCloseTo(slitX + 6 - 16 - viewW / 2, 6)
+      const duct = shiftBox(CM4_SLIT, origin4)
+      const lever = shiftBox(CM4_LEVER, origin4)
+      const wireX0 = origin4 + CM4_WIRE_X0
+      const wireX1 = origin4 + CM4_WIRE_X1
+      const wireRun = Math.max(0, Math.min(wireX1, cam.x + viewW) - Math.max(wireX0, cam.x))
+      const wireUp = cam.x <= wireX0 && wireX0 < cam.x + viewW ? CM4_LEVER.y - 6 : 0
+      console.log(
+        `CLOCKMAKER room 4 slit view ${viewW}: camera left ${(cam.x - origin4).toFixed(1)} room px, picture ${(cam.x - origin4).toFixed(1)}..${(cam.x - origin4 + viewW).toFixed(1)}: duct ${visible(duct, cam.x, viewW)}/128, lever ${visible(lever, cam.x, viewW)}/16, wire ceiling run ${wireRun.toFixed(1)}/${CM4_WIRE_X1 - CM4_WIRE_X0}, wire up-leg ${wireUp}/${CM4_LEVER.y - 6}, shutter ${visible(shiftBox(CM4_SHUTTER, origin4), cam.x, viewW)}/16`,
+      )
+      expect(visible(lever, cam.x, viewW), `view ${viewW}: the lever in the slit is in view`).toBe(16)
+      expect(visible(duct, cam.x, viewW), `view ${viewW}: the duct is in view`).toBe(128)
+      expect(wireRun + wireUp, `view ${viewW}: the glowing wire is visible from the slit`).toBeGreaterThan(100)
+    }
   })
 })
 
@@ -506,6 +750,16 @@ describe('the boards stand where nothing covers them', () => {
         boxes.push(['bob at rest', pendulumBob(pivot, 38)])
         const drops = pendulumDropPoints(pivot)
         boxes.push(['left drop', { x: drops.left.x, y: drops.left.y - 2, w: 32, h: 9 }], ['right drop', { x: drops.right.x, y: drops.right.y - 2, w: 32, h: 9 }])
+      }
+      if (e.room === 4) {
+        // The glowing wire (the plain picture's own boxes): up the wall from the lever, along the
+        // ceiling to the shutter, down to the shutter's top; and the lever in the slit.
+        boxes.push(
+          ['wire ceiling run', { x: origin + CM4_WIRE_X0, y: CM4_WIRE_Y - 1, w: CM4_WIRE_X1 - CM4_WIRE_X0, h: 2 }],
+          ['wire up-leg', { x: origin + CM4_WIRE_X0 - 1, y: CM4_WIRE_Y, w: 2, h: CM4_LEVER.y - CM4_WIRE_Y }],
+          ['wire down-leg', { x: origin + CM4_WIRE_X1 - 1, y: CM4_WIRE_Y, w: 2, h: 8 }],
+          ['lever in the slit', shiftBox(CM4_LEVER, origin)],
+        )
       }
       for (const [name, b] of boxes) {
         expect(overlaps(board, b), `room ${e.room} board ${JSON.stringify(board)} vs ${name} ${JSON.stringify(b)}`).toBe(false)

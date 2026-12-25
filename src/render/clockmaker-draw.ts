@@ -6,7 +6,18 @@
 
 import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
 import type { Box } from '../physics/collision.ts'
-import { CM1_STOOL_TOP, CM1_WAVE_H, CM2_FAR_X, CM2_HEIGHT, CM2_MARK_X, CM_FLOOR_Y, type CmMark } from '../boss/clockmaker.ts'
+import {
+  CM1_STOOL_TOP,
+  CM1_WAVE_H,
+  CM2_FAR_X,
+  CM2_HEIGHT,
+  CM2_MARK_X,
+  CM4_BOTTOM_FILLER,
+  CM4_SLIT,
+  CM4_TOP_FILLER,
+  CM_FLOOR_Y,
+  type CmMark,
+} from '../boss/clockmaker.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -27,6 +38,21 @@ const WARN_LIGHT = '#FFF3B8'
 const BLUE_DARK = '#2C5C99'
 const ECHO = '#9FE8FF'
 const ECHO_RIM = '#E9FBFF'
+// Room 4's duct, in the same plain colours as the model's own room picture (clockmaker-plain.ts).
+const DUCT_WALL = '#4a525e'
+const DUCT_GLASS = '#2d4a63'
+const DUCT_RIM = '#7fd4ff'
+const STREAK = '#bfe9ff'
+const LEVER = '#e06c3a'
+const LEVER_DOWN = '#b5502a'
+const LEVER_KNOB = '#ffd166'
+const SHUTTER = '#c0392b'
+const SHUTTER_BAR = '#7b241c'
+const SHUTTER_OPEN = '#8e3b2f'
+const WIRE_CASE = '#6b5a2a'
+const WIRE_DARK = '#4a4430'
+const WIRE_LIT = '#ffe66b'
+const BIRD = '#e8a33d'
 
 function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, alpha = 1): void {
   if (w <= 0 || h <= 0) return
@@ -114,11 +140,13 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw): void {
   } else if (v.room === 2) {
     rect(ctx, ECHO, b.x, b.y, 32, 4, 0.35)
     rect(ctx, ECHO, b.x + 10, b.y - 12, 12, 12, 0.3)
-  } else {
+  } else if (v.room === 3) {
     const px = b.x + b.w / 2 - 7
     const py = b.y + b.h / 2 - 7
     rect(ctx, ECHO, px, py, 14, 14, 0.3)
   }
+  // Room 4's outline marks the slit's mouth: the dashed box alone.
+
   ctx.save()
   ctx.setLineDash([4, 3])
   ctx.lineWidth = 3
@@ -360,8 +388,8 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
     ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
     ctx.stroke()
   }
-  // His body hurts by touch on beats 1 to 4 in rooms 1 and 2: a red rim says so.
-  if (!v.preview && (v.room === 1 || v.room === 2) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
+  // His body hurts by touch on beats 1 to 4 in rooms 1, 2 and 4: a red rim says so.
+  if (!v.preview && (v.room === 1 || v.room === 2 || v.room === 4) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
 }
 
 /** Room 1's hammer waves: the low front running along the floor, jumped over. */
@@ -379,12 +407,80 @@ function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
 }
 
 /**
+ * Room 4 (the bellows duct): the duct's slit and its drifting streaks, the lever, the glowing wire
+ * up the wall and along the ceiling to the shutter, the shutter itself (drawn to the top edge of the
+ * picture while shut; raised while the lever is held; twitching with the wire on the beat 4 tap) and
+ * the beat 4 bird. All boxes come from the model's own view, in level px.
+ */
+function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
+  const dx = v.originX
+  // The duct: the two fillers that narrow the cavity to the 13 px slit, the glazed slit and the
+  // streaks drifting left with the wind (their drift stops while the lever is held).
+  rect(ctx, DUCT_WALL, dx + CM4_TOP_FILLER.x, CM4_TOP_FILLER.y, CM4_TOP_FILLER.w, CM4_TOP_FILLER.h)
+  rect(ctx, DUCT_WALL, dx + CM4_BOTTOM_FILLER.x, CM4_BOTTOM_FILLER.y, CM4_BOTTOM_FILLER.w, CM4_BOTTOM_FILLER.h)
+  rect(ctx, DUCT_GLASS, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, CM4_SLIT.h)
+  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x, CM4_SLIT.y, CM4_SLIT.w, 1)
+  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x, CM4_SLIT.y + CM4_SLIT.h - 1, CM4_SLIT.w, 1)
+  rect(ctx, DUCT_RIM, dx + CM4_SLIT.x + CM4_SLIT.w - 1, CM4_SLIT.y, 1, CM4_SLIT.h)
+  const shift = Math.floor(v.streakShift) % 16
+  for (let i = 0; i < 8; i++) {
+    const y = CM4_SLIT.y + 2 + (i % 4) * 3
+    const x = dx + CM4_SLIT.x + ((i * 16 + 16 - shift + 128) % 128)
+    rect(ctx, STREAK, x, y, 9, 1)
+    rect(ctx, STREAK, x, y - 1, 1, 3)
+    rect(ctx, STREAK, x + 1, y, 1, 1)
+  }
+  // The lever in the slit: pressed down while held, half down on the beat 4 tap (drawing only).
+  if (v.lever !== null) {
+    const down = v.leverClick ? 1 : 0
+    const held = v.shutter?.open === true
+    rect(ctx, INK, v.lever.x - 1, v.lever.y + (held ? 2 : down) - 1, v.lever.w + 2, v.lever.h - (held ? 2 : down) + 2)
+    rect(ctx, held ? LEVER_DOWN : LEVER, v.lever.x, v.lever.y + (held ? 2 : down), v.lever.w, v.lever.h - (held ? 2 : down))
+    rect(ctx, LEVER_KNOB, v.lever.x + 6, v.lever.y + (held ? 4 : down + 3), 4, 6)
+  }
+  // The glowing wire: up the wall from the lever, along the ceiling, down to the shutter's top. It
+  // lights in the same frame the ghost holds the lever and twitches with the shutter on the tap.
+  if (v.wire !== null) {
+    const w = v.wire
+    const tw = w.twitchPx
+    const core = w.lit ? WIRE_LIT : WIRE_DARK
+    rect(ctx, WIRE_CASE, w.x0 - 1, w.y1, 2, w.y0 - w.y1)
+    rect(ctx, core, w.x0, w.y1, 1, w.y0 - w.y1)
+    rect(ctx, WIRE_CASE, w.x0, w.y1 + tw - 1, w.x1 - w.x0, 2)
+    rect(ctx, core, w.x0, w.y1 + tw, w.x1 - w.x0, 1)
+    rect(ctx, WIRE_CASE, w.x1 - 1, w.y1, 2, 8)
+    rect(ctx, core, w.x1, w.y1, 1, 8)
+    if (w.lit) rect(ctx, WIRE_LIT, w.x0 - 2, w.y1 - 2, 4, 4)
+  }
+  // The shutter: full height and drawn to the top edge of the picture while closed (its solid runs
+  // above the picture, to -192); raised (open) while the lever is held; the tap twitches it sideways.
+  if (v.shutter !== null) {
+    const sh = v.shutter
+    const x = sh.box.x + sh.twitchPx
+    if (sh.open) {
+      rect(ctx, SHUTTER_OPEN, x, 0, sh.box.w, 5)
+      rect(ctx, SHUTTER_BAR, x, 0, sh.box.w, 1)
+    } else {
+      rect(ctx, SHUTTER, x, 0, sh.box.w, CM_FLOOR_Y)
+      for (let y = 0; y < CM_FLOOR_Y; y += 8) rect(ctx, SHUTTER_BAR, x, y, sh.box.w, 2)
+    }
+  }
+  // The tin bird of the beat 4 show, flying from the duct mouth to the lever.
+  for (const b of v.birds) rect(ctx, BIRD, b.x, b.y, 16, 12)
+}
+
+/**
  * Draw the whole Clockmaker fight for one frame: the shut gates, the warnings, the outline, the key,
  * the tool of his room, the figure and the hazards. The view is in level px and the painter's ctx is
  * already moved by the camera.
  */
 export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
-  for (const b of v.barriers) drawBarrier(ctx, b)
+  for (const b of v.barriers) {
+    // Room 4's barrier is its shutter, drawn as the shutter (drawRoom4), not as a gate.
+    if (v.shutter !== null && b.x === v.shutter.box.x && b.y === v.shutter.box.y) continue
+    drawBarrier(ctx, b)
+  }
+  if (v.room === 4) drawRoom4(ctx, v)
   for (const m of v.tells) drawTell(ctx, m, v.frames)
   for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
   drawOutline(ctx, v)

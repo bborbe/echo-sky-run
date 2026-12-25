@@ -1,4 +1,4 @@
-// The Clockmaker's joined fight: one map with the entrance, rooms 1 to 3 and the ways between them,
+// The Clockmaker's joined fight: one map with the entrance, rooms 1 to 4 and the ways between them,
 // run as ONE boss field. The single-room model (`clockmaker.ts`) is untouched: every room keeps its
 // own `ClockmakerState`, and every rule is the model's own call — `stepClockmaker`, `clockmakerHit`,
 // `clockmakerKeyStrike`, `clockmakerStomp`, `clockmakerView` — with the room's world x offset
@@ -12,8 +12,11 @@
 // its barrier opens and he flees to the next room (drawn there winding himself up until Pip arrives).
 // The goal behind the last room ends the level; `defeated()` stays false so the goal tile is the end.
 //
-// Room 4 joins as the fourth entry of the layout: the field is generic over the layout's rooms, and
-// its barrier, body, lever post, roof and wind are shifted by the room's own origin like every other.
+// Room 4 (the bellows duct) joins as the fourth entry of the layout: the field is generic over the
+// layout's rooms, and its shutter (the barrier), duct fillers, lever, wire, streaks and wind are
+// shifted by the room's own origin like every other. Its clock starts at the model's entry frame
+// (CM4_ENTRY_CYCLE_F, 462), its barrier is the shutter (open while a ghost holds the lever), and its
+// wind is the model's own (CM4_WIND, off while the lever is held or the room is won).
 
 import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
@@ -28,9 +31,11 @@ import {
   CM3_RIGHT_DROP,
   CM3_SWEEP_WINDOWS,
   CM4_BOTTOM_FILLER,
+  CM4_LEDGE,
   CM4_TOP_FILLER,
   CM4_WIND,
   CM_CYCLE_F,
+  CM_FLOOR_ROW,
   CM_FLOOR_Y,
   CM_KEY_FROM,
   CM_KEY_TO,
@@ -56,6 +61,7 @@ import {
   type ClockmakerRoomSpec,
   type ClockmakerState,
   type ClockmakerView,
+  type CmBird,
   type CmEchoLike,
   type CmGear,
   type CmMark,
@@ -74,6 +80,8 @@ export const CM_JOINED_ENTRANCE_SPAWN_COL = 2
 export const CM_JOINED_ENTRANCE_SIGN_COL = 4
 /** The way between two rooms (a short floor with a one-tile step to jump). */
 export const CM_JOINED_WAY_COLS = 5
+/** The way into room 4: a floor out of room 3, then three 2-tile steps up to the corridor floor at the ledge's height. */
+export const CM_JOINED_STAIR_COLS = 8
 /** The goal area behind the last room. */
 export const CM_JOINED_GOAL_COLS = 8
 /** The big clock face's quarters: one goes out for each room won (room 4 included when it joins). */
@@ -102,6 +110,11 @@ export interface ClockmakerJoinedLayout {
   readonly cols: number
 }
 
+/** The width of the way that leads into `room` (the stair for room 4, the short floor for the rest). */
+export function joinedWayWidthBefore(room: ClockmakerRoomId): number {
+  return room === 4 ? CM_JOINED_STAIR_COLS : CM_JOINED_WAY_COLS
+}
+
 /** The joined layout for a list of rooms: entrance, room, way, room, …, last room, goal area. */
 export function clockmakerJoinedLayout(roomIds: readonly ClockmakerRoomId[]): ClockmakerJoinedLayout {
   const rooms: ClockmakerJoinedRoom[] = []
@@ -111,7 +124,7 @@ export function clockmakerJoinedLayout(roomIds: readonly ClockmakerRoomId[]): Cl
     const cols = clockmakerRoomSpec(room).cols
     rooms.push({ room, col, cols })
     col += cols
-    if (i < roomIds.length - 1) col += CM_JOINED_WAY_COLS
+    if (i < roomIds.length - 1) col += joinedWayWidthBefore(roomIds[i + 1]!)
   }
   return {
     rows: CM_JOINED_ROWS,
@@ -124,10 +137,10 @@ export function clockmakerJoinedLayout(roomIds: readonly ClockmakerRoomId[]): Cl
   }
 }
 
-/** The rooms joined today (the plain room test-5-B); room 4 joins as the fourth entry when it is ready. */
-export const CM_JOINED_ROOM_IDS: readonly ClockmakerRoomId[] = [1, 2, 3]
+/** The rooms joined today (the plain room test-5-B): the stool, the tray, the parcel and the duct. */
+export const CM_JOINED_ROOM_IDS: readonly ClockmakerRoomId[] = [1, 2, 3, 4]
 
-/** The plain room's layout: entrance cols 0..7, room 1 at 8, way, room 2, way, room 3, goal behind it. */
+/** The plain room's layout: entrance, room 1, way, room 2, way, room 3, the stair way, room 4, goal. */
 export const CM_JOINED_LAYOUT: ClockmakerJoinedLayout = clockmakerJoinedLayout(CM_JOINED_ROOM_IDS)
 
 /** The way's step block (one tile high, two tiles wide) in the way after room `i`: the way's cols 2..3. */
@@ -141,6 +154,33 @@ export function joinedWayStepCols(layout: ClockmakerJoinedLayout, index: number)
 export function joinedWayFirstCol(layout: ClockmakerJoinedLayout, index: number): number {
   const room = layout.rooms[index]
   return (room?.col ?? 0) + (room?.cols ?? 0)
+}
+
+/** The way's own width after room `index` (the stair way before room 4 is wider). */
+export function joinedWayCols(layout: ClockmakerJoinedLayout, index: number): number {
+  const next = layout.rooms[index + 1]
+  return next === undefined ? 0 : joinedWayWidthBefore(next.room)
+}
+
+/** One step of the stair way before room 4: its first column and the row of its top surface. */
+export interface JoinedStairStep {
+  readonly col: number
+  readonly row: number
+}
+
+/** The stair way's steps after room `index` (empty for a plain way): three 2-tile steps up to the corridor floor. */
+export function joinedStairSteps(layout: ClockmakerJoinedLayout, index: number): readonly JoinedStairStep[] {
+  const next = layout.rooms[index + 1]
+  if (next === undefined || next.room !== 4) return []
+  const first = joinedWayFirstCol(layout, index)
+  const steps: JoinedStairStep[] = []
+  // The way's first two columns are the floor out of room 3; then 2-tile steps climb to the corridor
+  // floor at the ledge's own row (the top of room 4's left wall block, the model's CM4_LEDGE.y):
+  // three steps of two columns each, the corridor floor being the fourth landing.
+  const ledgeRow = CM4_LEDGE.y / TILE
+  const jumps = (CM_FLOOR_ROW - ledgeRow) / 2
+  for (let k = 0; k < jumps - 1; k++) steps.push({ col: first + 2 + 2 * k, row: ledgeRow + 2 * (jumps - 1 - k) })
+  return steps
 }
 
 /** The room's origin x in level px. */
@@ -199,6 +239,18 @@ export interface ClockmakerDraw {
   readonly trayX: number
   /** Room 1: the stool's top y while it stands on beat 4, or -1. */
   readonly stoolTop: number
+  /** Room 4: the glowing wire from the lever up the wall and along the ceiling to the shutter. */
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean; readonly twitchPx: number } | null
+  /** Room 4: the lever in the slit. */
+  readonly lever: Box | null
+  /** Room 4: the lever is clicked half down by the bird on beat 4 (drawing only). */
+  readonly leverClick: boolean
+  /** Room 4: the shutter in front of the key (its solid runs above the picture; open while the lever is held). */
+  readonly shutter: { readonly box: Box; readonly open: boolean; readonly twitchPx: number } | null
+  /** Room 4: the duct streaks' drift, 0..15 px (stops while the lever is held). */
+  readonly streakShift: number
+  /** Room 4: the tin birds in the duct. */
+  readonly birds: readonly CmBird[]
   /** The field's own frame counter (the target ring's pulse). */
   readonly frames: number
 }
@@ -286,6 +338,9 @@ export function shiftClockmakerView(v: ClockmakerView, dx: number): ClockmakerVi
     bob: v.bob === null ? null : shifted(v.bob, dx),
     barrier: v.barrier === null ? null : shifted(v.barrier, dx),
     tellMarks: v.tellMarks.map((t) => ({ ...t, box: shifted(t.box, dx) })),
+    lever: v.lever === null ? null : shifted(v.lever, dx),
+    shutter: v.shutter === null ? null : { ...v.shutter, box: shifted(v.shutter.box, dx) },
+    wire: v.wire === null ? null : { ...v.wire, x0: v.wire.x0 + dx, x1: v.wire.x1 + dx },
   }
 }
 
@@ -412,7 +467,8 @@ export function createClockmakerJoinedField(
     const state = r.state
     const cycleF = preview ? frames % CM_CYCLE_F : state.cycleF
     const beat = clockmakerBeat(cycleF)
-    const v = preview ? null : shiftClockmakerView(clockmakerView(state), r.originX)
+    const sv = shiftClockmakerView(clockmakerView(state), r.originX)
+    const v = preview ? null : sv
     const won = state.roomWon
     const showing = v !== null && !won && v.showing
     const bob = v !== null && !won ? v.bob : null
@@ -459,8 +515,10 @@ export function createClockmakerJoinedField(
       key: r.key,
       mark: r.mark,
       outline: v !== null && !won && v.outline !== null ? v.outline.box : null,
-      barrier: won ? null : r.barrier,
-      barriers: rooms.filter((q) => !q.state.roomWon).map((q) => q.barrier),
+      // Room 4's barrier is its shutter: open (null) while a ghost holds the lever, as the model's
+      // own field answers it; the other rooms' barriers stand until the room is won.
+      barrier: won || (r.room === 4 && state.leverHeld) ? null : r.barrier,
+      barriers: rooms.filter((q) => !q.state.roomWon && !(q.room === 4 && q.state.leverHeld)).map((q) => q.barrier),
       tells: v !== null && !won ? v.tellMarks : [],
       waves: v !== null && !won ? v.waves : [],
       gears: v !== null && !won ? v.gears : [],
@@ -470,6 +528,14 @@ export function createClockmakerJoinedField(
       cartX,
       trayX,
       stoolTop: v !== null && !won ? v.stoolTop : -1,
+      // Room 4's own picture: the wire, the lever, the shutter, the streaks and the birds. In a preview
+      // (the room not yet started) the model's state is untouched: the shutter is shut, the wire dark.
+      wire: sv.wire,
+      lever: sv.lever,
+      leverClick: sv.leverClick,
+      shutter: sv.shutter,
+      streakShift: sv.streakShift,
+      birds: sv.birds,
       frames,
     }
   }
@@ -617,10 +683,13 @@ export function createClockmakerJoinedField(
       pendulumClock.frame = hasRoom3 ? 38 : 0
     },
     solidsFor(_player, out: Box[]): void {
+      // The single room's own rule: an unwon room's barrier blocks the way past it; room 4's barrier
+      // is its shutter, which is open while a ghost holds the lever (and still drawn shut after the
+      // win, as the model's own solidsFor has it); the duct's fillers are always solid.
       for (const r of rooms) {
-        // Room 4's barrier is the shutter: open while a ghost holds the lever, as in the single room.
-        if (!r.state.roomWon && !(r.room === 4 && r.state.leverHeld)) out.push(r.barrier)
+        if (r.room !== 4 && !r.state.roomWon) out.push(r.barrier)
         for (const extra of r.extraSolids) out.push(extra)
+        if (r.room === 4 && !r.state.leverHeld) out.push(r.barrier)
       }
     },
     defeated(): boolean {
