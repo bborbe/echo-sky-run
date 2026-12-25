@@ -265,6 +265,21 @@ describe('the per-room Echo check: rooms with a ghost lamp', () => {
     expect(small.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive')).toHaveLength(undecided)
   })
 
+  it('gives the flag\'s landing place the second try too: an island whose only way out is a death', () => {
+    // The island (cols 20..22) lies past a pit too wide to jump and in front of a wall up to the sky.
+    const open = '.'.repeat(23) + '#' + '.'.repeat(6)
+    const rows = [...Array.from({ length: 5 }, () => open), 'S' + '.'.repeat(22) + '#.C..F', '######..............####' + '#'.repeat(6)]
+      .map((row) => row.padEnd(30, '.'))
+    const rules: ProfileRules = {
+      echoRooms: [room(1, [{ col: 24, row: 0, cols: 2, rows: 6 }], { col: 4, row: 6 }), room(null, [])],
+    }
+    const island = (retry: number) =>
+      checkEchoRooms({ rows, rules }, { caps: { maxStates: 4 }, retryCaps: { maxStates: retry }, rooms: [0], roomStateBudget: 1_000_000 })
+        .rooms[0]!.spots.filter((spot) => spot.col >= 20 && spot.col <= 22 && spot.row === 6)
+    expect(island(20_000).length).toBeGreaterThan(0)
+    expect(island(20_000).map((spot) => spot.verdict)).toEqual(island(20_000).map(() => 'reachable'))
+  })
+
   it('fails when the lamp is behind a one-way drop: a place cannot get back to the lamp or the exit and cannot die', () => {
     // Upper floor cols 3..17 at row 2, the lamp and the exit on it; a drop at its left edge into a
     // sealed pocket (cols 1..2, floor row 10) that cannot climb the 7-tile wall and has no pit.

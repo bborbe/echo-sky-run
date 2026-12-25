@@ -304,8 +304,8 @@ describe('the per-room Echo check, slow cases', () => {
     // eslint-disable-next-line no-console
     console.log(`echo-room gate outcomes:\n${outcomes.join('\n')}`)
     expect(failures, failures.join('\n')).toEqual([])
-    // The per-room state budget keeps each level well under five minutes; the gate runs the seven-room
-    // map twice (5-1 and test-5-1), so the slow tier's thirty minutes covers it.
+    // The per-room state budget keeps each level well under five minutes, and a map that stands in the
+    // game twice is asked once (SAME_MAP): the regular run takes about 3 minutes, the full one (FULL) 77.
   }, FULL ? 10_800_000 : 1_800_000)
 })
 

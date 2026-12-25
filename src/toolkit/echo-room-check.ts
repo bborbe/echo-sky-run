@@ -108,7 +108,7 @@ export interface EchoRoomCheckOptions {
   /** Caps handed to the solver; an inconclusive answer is reported, never counted as a pass. */
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /**
-   * Caps for a second try, in a lamp room only: a place no answer decided within `caps` is asked once more with these, a
+   * Caps for a second try, in a lamp room only: a place (or the flag's landing place) no answer decided within `caps` is asked once more with these, a
    * death first (the short way out behind a gate), then a lamp, then the exit. Absent: no second try.
    */
   readonly retryCaps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
@@ -444,7 +444,12 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
           const toExit = ask(startOnSpot(geometryMap, rules, room, landing, 0), target)
           if (toExit.verdict === 'reachable') respawnCanLeave = 'yes'
           else if (toLamp.verdict === 'unreachable' && toExit.verdict === 'unreachable') respawnCanLeave = 'no'
-          else respawnCanLeave = 'unknown'
+          else {
+            // Undecided within the caps: the same second try as a place gets, a lamp first, then the exit.
+            const again = (t: ReachTarget): boolean =>
+              options.retryCaps !== undefined && ask(startOnSpot(geometryMap, rules, room, landing, 0), t, options.retryCaps).verdict === 'reachable'
+            respawnCanLeave = lampTargets.some(again) || again(target) ? 'yes' : 'unknown'
+          }
         }
       }
     }
