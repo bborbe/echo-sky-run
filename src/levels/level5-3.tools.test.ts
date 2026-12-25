@@ -41,6 +41,15 @@ describe('the tools on 5-3', () => {
     for (let i = 1; i < sections.length; i++) expect(sections[i]!.f0).toBe(sections[i - 1]!.f1)
   })
 
+  it('starts the 3b left-chamber section at the flag’s claim, not at the roof crossing above it', () => {
+    // The 4th section ends at the 3b flag's bound (x 1232): the roof crossing is at 1081, the claim happens on
+    // step 1473 (frames are 0-based here, so frames[1472] is the first frame after the claim).
+    const { sections } = measureFun(LEVEL)
+    expect(sections[3]!.f0).toBe(1009) // the x crossing of the previous bound (1136)
+    expect(sections[3]!.f1).toBe(1472) // the flag's claim (step 1473), not the roof crossing (1081)
+    expect(sections[3]!.f1 - sections[3]!.f0).toBe(463)
+  })
+
   it('has no imperfect player, says so, and names the level that has one', () => {
     expect(imperfectPlays('5-3')).toBe(false)
     expect(imperfectLevel('5-3')).toBeUndefined()
