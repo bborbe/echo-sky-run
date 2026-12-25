@@ -47,6 +47,7 @@ import {
   parseLevel,
   tileAt,
 } from '../physics/tilemap.ts'
+import { isCrown } from './art/crown.ts'
 import { harbourGrid, isHarbour } from './art/harbour.ts'
 import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
@@ -57,10 +58,10 @@ import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCe
 const STRUCTURAL: readonly string[] = [EMPTY, SOLID, ONEWAY, QUESTION, PLANK, PENDULUM_PIVOT, PENDULUM_PIVOT_IN_WALL]
 
 /**
- * The characters only the harbour kit draws, in its terrain pass: the rope net. A level without that kit would
- * ship an invisible net, so there it counts as uncovered.
+ * The characters only a kit's terrain pass draws: the rope net, drawn by the harbour kit and by World 5's Crown kit
+ * (5-4 step 2's net). A level without one of those kits would ship an invisible net, so there it counts as uncovered.
  */
-const HARBOUR_TILES: readonly string[] = [RIGGING]
+const KIT_TILES: readonly string[] = [RIGGING]
 
 /**
  * The characters a set of levels uses that no renderer covers. Pure and exported to the assertions
@@ -73,7 +74,7 @@ export function uncoveredTiles(
   for (const level of levels) {
     for (const ch of new Set(level.rows.join(''))) {
       if (STRUCTURAL.includes(ch) || PROP_TILES.has(ch) || ENTITY_TILES.has(ch)) continue
-      if (HARBOUR_TILES.includes(ch) && isHarbour(level.artKit)) continue
+      if (KIT_TILES.includes(ch) && (isHarbour(level.artKit) || isCrown(level.artKit))) continue
       uncovered.push(`${level.id} uses '${ch}'`)
     }
   }
@@ -188,6 +189,9 @@ describe('the level tile alphabet', () => {
     expect(uncoveredTiles([{ id: '9-9', rows }])).toEqual(["9-9 uses 'R'"])
     expect(uncoveredTiles([{ id: '9-9', rows, artKit: meadow }])).toEqual(["9-9 uses 'R'"])
     expect(uncoveredTiles([{ id: '9-9', rows, artKit: harbour }])).toEqual([])
+    // The Crown kit draws the net too (5-4 step 2), in its own gold.
+    const crown = LEVEL_CATALOGUE.find((entry) => entry.id === '5-4')!.artKit
+    expect(uncoveredTiles([{ id: '9-9', rows, artKit: crown }])).toEqual([])
   })
 
   it('draws every character the piston gym uses, phase tiles included', () => {

@@ -16,7 +16,7 @@ describe('test-5-4 keeps every landing or its mark in the picture at view widths
   it('shows the far bank, the net and the way out, the plate and gate, and 3b’s deck’s end from where Pip decides', () => {
     // [view width, Pip's column at the decision, floor row, column that must be in view, its landing row]
     const cases = [
-      [398, 24, 36, 42, 36], // step 1: the far bank from the pillar
+      [398, 24, 36, 42, 36], // step 1: the far bank from the pillar (the look starts at the wheel, col 15)
       [398, 50, 36, 67, 28], // step 2: the net and the way out from the chamber
       [398, 76, 28, 94, 28], // step 3: the plate and the gate from the first warp spot
       [398, 107, 18, 126, 18], // 3b: the deck's end from the front lamp

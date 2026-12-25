@@ -580,6 +580,13 @@ export class Background {
     const landmark = horizon?.mill
     const { approach, sails } = horizon ?? {}
     const sink = (Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) - (horizon?.rise ?? 0)) * k
+    // A kit may ask for its sun and dial to be paler while the view is inside a column (5-4's wheel room), easing
+    // back to full over the six tiles after it.
+    const sunOpt = (this.kit?.horizon as { readonly sunAlpha?: { readonly untilCol: number; readonly alpha: number } } | undefined)?.sunAlpha
+    const sunAlpha =
+      sunOpt === undefined
+        ? undefined
+        : sunOpt.alpha + (1 - sunOpt.alpha) * Math.max(0, Math.min(1, (cameraX - (sunOpt.untilCol * TILE - this.viewW)) / (6 * TILE)))
     for (const { layer, canvas, top } of strips) {
       if (layer.name === 'land' && horizon?.chasm === true) this.drawValley(cameraX, sink)
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
@@ -593,6 +600,11 @@ export class Background {
         const w = Math.min(canvas.width, layer.once * k)
         if (x + w > 0) ctx.drawImage(canvas, 0, 0, w, canvas.height, x, y, w, canvas.height)
         continue
+      }
+      const pale = layer.name === 'sun' && sunAlpha !== undefined && sunAlpha < 1
+      if (pale) {
+        ctx.save()
+        ctx.globalAlpha = sunAlpha!
       }
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
@@ -609,6 +621,7 @@ export class Background {
           ctx.restore()
         }
       }
+      if (pale) ctx.restore()
       if (layer.name === lightOver && light !== null) ctx.drawImage(light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
       if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined && approach === undefined) {

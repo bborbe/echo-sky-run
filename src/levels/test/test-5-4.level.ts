@@ -484,10 +484,11 @@ export const LEVEL_META = {
     { kind: 'wire', plate: ROOM_5_4_COLS.switch4, gate: ROOM_5_4_COLS.gate4 },
   ],
   // The landings that lie outside the plain view (5-4 § 10 point 5): step 1 the far bank from the
-  // pillar (the place he decides to leave the ghost), step 2 the net and the way out from the chamber,
+  // wheel (the look starts at the windmill, so the jump off the wheel's top shows the Echo step and the
+  // far bank is in view by the time he leaves the ghost), step 2 the net and the way out from the chamber,
   // step 3 plate and gate from the first warp spot, 3b the deck's end and the wall from the front lamp.
   looks: [
-    { fromCol: ROOM_5_4_COLS.pillar, showCol: ROOM_5_4_COLS.bank1First + 1 },
+    { fromCol: ROOM_5_4_COLS.windmill.col, showCol: ROOM_5_4_COLS.bank1First + 1 },
     { fromCol: ROOM_5_4_COLS.chamberFirst, showCol: ROOM_5_4_COLS.checkpoint1.col + 1 },
     { fromCol: 76, showCol: ROOM_5_4_COLS.gate3.col + 1 },
     // 3b: the deck's end is in view by the time Pip stands at the front lamp (the choice is made
