@@ -25,6 +25,7 @@ import {
   type ClockmakerRoomId,
   type ClockmakerState,
   type ClockmakerView,
+  CM2_PASSAGE,
 } from './clockmaker.ts'
 
 export interface ClockmakerField extends BossHook {
@@ -40,6 +41,16 @@ export interface ClockmakerField extends BossHook {
  * Build the fight for one room of one sim. Allocates once; the step reuses its scratch objects.
  * `from` copies another field, so a copied sim fights on alone.
  */
+/**
+ * Room 2's low passage override (test-only): undefined = the map's own CM2_PASSAGE, null = no passage
+ * (the old map, for the red-first test), a box = a sweep setting.
+ */
+let cm2Passage: Box | null | undefined = undefined
+
+export function setCm2Passage(box: Box | null | undefined): void {
+  cm2Passage = box
+}
+
 export function createClockmakerField(
   room: ClockmakerRoomId,
   from?: { readonly state: ClockmakerState; readonly feetNow?: number; readonly feetBefore?: number; readonly pendulumFrame?: number },
@@ -118,6 +129,10 @@ export function createClockmakerField(
     },
     solidsFor(_player, out: Box[]): void {
       if (!state.roomWon) out.push(barrierBox)
+      if (state.room === 2 && !old) {
+        const passage = cm2Passage === undefined ? CM2_PASSAGE : cm2Passage
+        if (passage !== null) out.push(passage)
+      }
       if (state.room === 4) {
         out.push(CM4_LEVER_POST)
         out.push(CM4_ROOF)
