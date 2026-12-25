@@ -19,9 +19,21 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 /**
  * What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour.
  * `drifts` is the stream's sign (5-4 step 4); `throws` is the pendulum's two panels (5-3 step 3): the bob
- * throws Pip up, then he stands on the Echo beside the ledge.
+ * throws Pip up, then he stands on the Echo beside the ledge. `lures` is 4b's two panels: the Echo above
+ * the deck lures the Royal Chaser to it, then the bob throws Pip up.
  */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws'
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures'
+
+/**
+ * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the
+ * exact spot where the Echo should stand, and the room's Royal Chaser looking up at it.
+ */
+export interface LureCue {
+  /** The Echo's stand spot in level pixels: the Echo box's top-left (32 x 4 px). */
+  readonly echo: { readonly x: number; readonly y: number }
+  /** The room whose Royal Chaser wears the look-up mark. */
+  readonly chaserRoom: number
+}
 
 /** A box of tiles: its top-left cell and its size in tiles. */
 export interface EchoTileBox {

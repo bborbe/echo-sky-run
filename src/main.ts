@@ -37,7 +37,7 @@ import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roo
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
+import { claimedThisStep, recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -56,14 +56,14 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
 import { levelDrawMeta } from './render/draw-meta.ts'
 import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
-import { sectionBoundsFor } from './levels/section-bounds.ts'
+import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
@@ -1094,6 +1094,8 @@ function advance(input: SimInput): void {
   worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
+  const checkpointBefore = sim.checkpoint
+  const checkpointIndexBefore = sim.nextCheckpointIndex
   const roped = warpFx.rope.on
   // Asked before the step too, of the same state the placement is judged on.
   const wallSignOnGround = sim.rules.wallSignOnGround === true
@@ -1157,7 +1159,7 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60, claimedThisStep({ checkpoint: checkpointBefore, nextCheckpointIndex: checkpointIndexBefore }, sim), sectionClaimBounds)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
@@ -1315,6 +1317,7 @@ function lampNearest(x: number): number {
 }
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
+let sectionClaimBounds: readonly number[] = sectionClaimBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
 /** The finished run's results, or null until a run reaches the flag. Reset with the run. */
 let runSummary: RunSummary | null = null
@@ -1384,6 +1387,7 @@ function resetGame(): void {
   fistsEndingDone = false
   fistsFallSkipped = false
   sectionBounds = sectionBoundsFor(currentLevel)
+  sectionClaimBounds = sectionClaimBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
   runInputs = []
@@ -2270,6 +2274,7 @@ function frame(now: number): void {
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
     keepTop: lookTop(drawLooks, sim.player.x),
+    keepTopDown: lookTopDown(drawLooks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

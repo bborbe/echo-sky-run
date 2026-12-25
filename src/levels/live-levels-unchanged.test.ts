@@ -439,6 +439,7 @@ class LevelDriver {
     this.juice.tick()
     const keepRight = lookRight(this.meta.looks, p.x)
     const keepTop = lookTop(this.meta.looks, p.x)
+    const keepTopDown = lookTopDown(this.meta.looks, p.x)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -455,6 +456,7 @@ class LevelDriver {
         keepRight,
         keepTop,
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+        keepTopDown,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }

@@ -36,12 +36,13 @@ describe('simRulesFor', () => {
     }
   })
 
-  it('turns the wall sign on the ground on for the ox’s room and 4-B alone, and for no other catalogue level', () => {
+  it('turns the wall sign on the ground on for the ox’s room, 4-B and 5-3 alone, and for no other catalogue level', () => {
     expect(findTestRoom('test-stormwright')?.wallSignOnGround).toBe(true)
     expect(simRulesFor('test-stormwright').wallSignOnGround).toBe(true)
     expect(simRulesFor('4-B').wallSignOnGround).toBe(true)
+    expect(simRulesFor('5-3').wallSignOnGround).toBe(true)
     for (const level of LEVEL_CATALOGUE) {
-      if (level.id === '4-B') continue
+      if (level.id === '4-B' || level.id === '5-3') continue
       expect(simRulesFor(level.id).wallSignOnGround, level.id).toBeUndefined()
     }
   })

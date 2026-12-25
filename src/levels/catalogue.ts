@@ -15,7 +15,7 @@ import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec } from '../game/forces.ts'
-import type { EchoRoomRule, JumpStrip } from '../game/echo-rooms.ts'
+import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
@@ -98,6 +98,8 @@ export interface LevelMeta {
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]
+  /** Section bounds that record on the flag's claim rather than the first x crossing (an at-height flag crossed earlier above). */
+  readonly sectionClaimBounds?: readonly number[]
   /**
    * Opt the level into the world 2 momentum Echo: a placed Echo keeps Pip's horizontal speed, stops at
    * walls and carries a standing Pip. Absent (the default) keeps the static Echo every world 1 level
@@ -130,8 +132,12 @@ export interface LevelMeta {
   readonly updrafts?: readonly UpdraftSpec[]
   /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
   readonly smoothPendulums?: readonly PendulumCell[]
+  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
+  readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
   readonly throwStrips?: readonly ThrowStrip[]
+  /** An in-room lure cue: a faint ghost outline at the Echo's stand spot and the Chaser's look-up mark. Drawing only. */
+  readonly lureCue?: LureCue
   /** The crown's launch mark (5-4 step 5): the worn strip and arrow that light while the run can start. Drawing only. */
   readonly launchStrips?: readonly LaunchStrip[]
   /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. Drawing only. */
@@ -157,8 +163,6 @@ export interface LevelMeta {
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */
   readonly roomPictures?: readonly RoomPicture[]
-  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
-  readonly openings?: readonly TileRegion[]
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
@@ -418,4 +422,5 @@ export function newestOpenTileIndex(
   }
   return 0
 }
+
 

@@ -4,8 +4,7 @@
 
 import type { JumpStrip } from '../game/echo-rooms.ts'
 import type { LaunchStrip, ThrowStrip } from '../game/pendulum.ts'
-import type { TileRegion } from '../levels/art-kit.ts'
-import { findLevel } from '../levels/catalogue.ts'
+import { findLevel, type LevelMeta } from '../levels/catalogue.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import type { CameraLook } from './camera.ts'
 import type { GlassCase } from './glass-case.ts'
@@ -15,9 +14,10 @@ export interface LevelDrawMeta {
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. */
   readonly roomPictures?: readonly RoomPicture[]
-  /** Tile regions drawn as a bright frame: an opening that must read as a passage. */
-  readonly openings?: readonly TileRegion[]
+  readonly openings?: LevelMeta['openings']
   readonly throwStrips?: readonly ThrowStrip[]
+  /** 5-3's lure cue: the mark that shows where a ghost draws the chaser or the slime. */
+  readonly lureCue?: LevelMeta['lureCue']
   /** The crown's launch mark (5-4 step 5): the worn strip and arrow lit while the run can start. */
   readonly launchStrips?: readonly LaunchStrip[]
   /** The jump picture's marks for a moving-Echo room (`JumpStrip`): the worn strip and its arrow. */
@@ -39,6 +39,7 @@ export const LEVEL_DRAW_META_FIELDS = [
   'roomPictures',
   'openings',
   'throwStrips',
+  'lureCue',
   'launchStrips',
   'jumpStrips',
   'beetleFold',
@@ -54,6 +55,7 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     roomPictures: meta?.roomPictures,
     openings: meta?.openings,
     throwStrips: meta?.throwStrips,
+    lureCue: meta?.lureCue,
     launchStrips: meta?.launchStrips,
     jumpStrips: meta?.jumpStrips,
     beetleFold: meta?.beetleFold === true ? true : undefined,
