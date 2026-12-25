@@ -517,6 +517,14 @@ function pic1Geom(viewW: number): { readonly cx: number; readonly clockX: number
   }
 }
 
+/** Picture 1's hammer box: 44 wide (head 17, handle 27), hung still above the floor to the Clockmaker's right. */
+export function picture1Hammer(viewW: number): { readonly x0: number; readonly x1: number; readonly gearX: number } {
+  const { makerX, gearX } = pic1Geom(viewW)
+  const k = clamp01((viewW - 299) / 99)
+  const x0 = makerX + Math.round(14 + 6 * k)
+  return { x0, x1: x0 + 44, gearX }
+}
+
 function bakePicture1(viewW: number): HTMLCanvasElement {
   return layer('p1', viewW, (b) => {
     const { cx, clockX, makerX, keyX, gearX } = pic1Geom(viewW)
@@ -551,7 +559,7 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
     drawClockmaker(b.ctx, makerX, 204, { dialLit: false })
 
     // hammer, cart, parcel and tin birds hang still
-    hammer(b, makerX + 20, 52)
+    hammer(b, picture1Hammer(viewW).x0, 52)
     parcel(b, makerX - 66, 54)
     tinBird(b, makerX - 68, 24, 'up')
     tinBird(b, makerX - 42, 30, 'down')
@@ -959,7 +967,7 @@ function drawPicture3(ctx: CanvasRenderingContext2D, viewW: number, t: number): 
 
 // ---- picture 4: The worlds together -------------------------------------------------------------
 
-const PICTURE4_TOPS = [96, 84, 104, 88, 100]
+const PICTURE4_TOPS = [116, 104, 124, 108, 120]
 
 function ribbonHalf(viewW: number): number {
   return Math.min(129, Math.round(viewW / 2 - 32))
@@ -991,7 +999,7 @@ export function picture4Clouds(viewW: number): readonly Picture4Cloud[] {
     { cx: viewW * 0.05, cy: 86, r: 8 },
     { cx: viewW * 0.95, cy: 84, r: 8 },
   ]
-  for (let i = 0; i + 1 < 5; i++) clouds.push({ cx: (centres[i] + centres[i + 1]) / 2, cy: 154, r: 4 })
+  for (let i = 0; i + 1 < 5; i++) clouds.push({ cx: (centres[i] + centres[i + 1]) / 2, cy: 174, r: 4 })
   return clouds
 }
 

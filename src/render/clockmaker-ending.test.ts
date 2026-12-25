@@ -17,6 +17,7 @@ import {
   drawClockmakerEnding,
   drawFinishedMark,
   cloudBox,
+  picture1Hammer,
   picture4Clouds,
   picture4Names,
   picture5Nodes,
@@ -113,6 +114,17 @@ describe('the Clockmaker ending pictures', () => {
         expect(n.x0, `${n.name} at ${viewW}px`).toBeGreaterThanOrEqual(4)
         expect(n.x1, `${n.name} at ${viewW}px`).toBeLessThanOrEqual(viewW - 4)
       }
+    }
+  })
+
+  it('keeps picture 1’s hammer clear of the right edge and off the big gear’s middle at 16:9, 16:10 and 4:3', () => {
+    for (const viewW of WIDTHS) {
+      const h = picture1Hammer(viewW)
+      // At least 6 px of picture between the handle's end and the right edge.
+      expect(viewW - h.x1, `hammer at ${viewW}px`).toBeGreaterThanOrEqual(6)
+      // The head starts right of the gear's hub (its middle), never on it.
+      expect(h.x0, `hammer at ${viewW}px`).toBeGreaterThan(h.gearX)
+      expect(h.x0).toBeGreaterThanOrEqual(0)
     }
   })
 
