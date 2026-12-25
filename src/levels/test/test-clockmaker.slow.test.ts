@@ -219,7 +219,7 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
   }
 })
 
-describe('§ 5 point 3: standing still never wins the room at any legal standing place (some places are also safe from every blow) — 0 of 100 standing runs per room', () => {
+describe('§ 5 point 3: standing still on the floor never wins the room (some places are also safe from every blow; the ledge of room 4 is not in it) — 0 of 100 standing runs per room', () => {
   for (const room of ROOMS) {
     it(`slow room ${room} standing`, () => {
       const spec = room === 1 ? CM_ROOM1 : room === 2 ? CM_ROOM2 : room === 3 ? CM_ROOM3 : CM_ROOM4

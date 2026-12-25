@@ -33,6 +33,7 @@ import {
   CM3_WELL_FIRST,
   CM4_BOTTOM_FILLER,
   CM4_LEDGE,
+  CM4_SHUTTER,
   CM4_SLIT,
   CM4_TOP_FILLER,
   CM4_WIND,
@@ -483,7 +484,7 @@ export function createClockmakerJoinedField(
     // After the last win the last room stays drawn (its open shutter and duct) on the way to the goal.
     const r = bossRoomOf() ?? (lastWon === null ? undefined : roomOf(lastWon))
     if (r === undefined) return undefined
-    const preview = active !== r.room
+    const preview = active !== r.room && !r.state.roomWon
     const state = r.state
     const cycleF = preview ? frames % CM_CYCLE_F : state.cycleF
     const beat = clockmakerBeat(cycleF)
@@ -663,7 +664,8 @@ export function createClockmakerJoinedField(
     stranded(player): boolean {
       const r4 = roomOf(4)
       if (active !== 4 || r4 === undefined) return false
-      return player.grounded && player.x + PLAYER_W > r4.originX + CM4_SLIT.x + CM4_SLIT.w && Math.abs(player.y + player.h - CM_FLOOR_Y) < 0.01
+      // Only before the shutter: whoever is past it stands under the key and needs no ghost any more.
+      return player.grounded && player.x + PLAYER_W > r4.originX + CM4_SLIT.x + CM4_SLIT.w && player.x < r4.originX + CM4_SHUTTER.x && Math.abs(player.y + player.h - CM_FLOOR_Y) < 0.01
     },
     pendulumBlow(): boolean {
       const r3 = roomOf(3)

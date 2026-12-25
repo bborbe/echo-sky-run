@@ -405,6 +405,24 @@ describe('the joined map test-5-B', () => {
       expect([joinedField(sim).active, sim.player.y > CM4_LEDGE.y + 40], `${who}: on the floor, the room runs`).toEqual([4, true])
       for (let f = 0; f < 480 && sim.player.y > CM4_LEDGE.y; f++) stepSim(sim, key(0))
       expect([sim.player.x, sim.player.y + sim.player.h <= CM4_LEDGE.y, sim.deaths, sim.roomRestarts], who).toEqual([flag, true, invincible ? 0 : 1, invincible ? 1 : 0])
+      if (!invincible) continue
+      // Past the shutter he can win without a ghost: nothing sends him back, and he does win.
+      const past = startJoinedRoom(4, grown)
+      past.assists = { ...past.assists, invincible: true }
+      const O = joinedField(past).originOf(4)
+      const p = past.player
+      stepSim(past, key(0))
+      p.x = O + 366
+      p.y = CM_FLOOR_Y - p.h
+      p.vx = 0
+      p.vy = 0
+      p.grounded = true
+      for (let f = 0; f < 1000 && !joinedField(past).roomWon(4); f++) {
+        const open = joinedField(past).draw!.keyOpen
+        const at = p.x - O
+        stepSim(past, key(p.grounded ? 0 : at < 366 ? 1 : at > 388 ? -1 : 0, open, open && p.grounded))
+      }
+      expect([joinedField(past).roomWon(4), past.roomRestarts, past.deaths], `${who}: past the shutter`).toEqual([true, 0, 0])
     }
   })
 
@@ -851,7 +869,7 @@ describe('the scripted full runs: entrance, rooms 1 to 4, the ways and the goal'
         expect(r.deaths, 'no death').toBe(0)
         expect(r.won, 'all four rooms won').toEqual([true, true, true, true])
         const after = joinedField(sim).draw!
-        expect([after.room, after.roomsWon, after.keyOpen, after.tells.length, after.barriers.length], 'the last room stays drawn: his face is dark, the way is open, no key, no warning').toEqual([4, 4, false, 0, 0])
+        expect([after.room, after.roomsWon, after.preview, after.keyOpen, after.tells.length, after.barriers.length], 'the last room stays drawn: his face is dark, the way is open, no key, no warning').toEqual([4, 4, false, false, 0, 0])
         expect(r.total).toBeGreaterThan(60)
         expect(r.total).toBeLessThan(7000)
         for (const f of r.perRoom) expect(f).toBeGreaterThan(60)
