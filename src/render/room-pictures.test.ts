@@ -47,15 +47,18 @@ function context(): { ctx: CanvasRenderingContext2D; dabs: Dab[] } {
 const covers = (dabs: readonly Dab[], x: number, y: number): boolean =>
   dabs.some((d) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h)
 
-const behind = (pictures: readonly RoomPicture[], doors: readonly Door[] = []): Dab[] => {
+/** The whole map in view: every picture lies inside it. */
+const ALL = { x: 0, y: 0, w: 199 * TILE, h: 52 * TILE }
+
+const behind = (pictures: readonly RoomPicture[], doors: readonly Door[] = [], view = ALL): Dab[] => {
   const { ctx, dabs } = context()
-  drawRoomPicturesBehind(ctx, pictures, doors, INK)
+  drawRoomPicturesBehind(ctx, pictures, doors, INK, view)
   return dabs
 }
 
-const over = (pictures: readonly RoomPicture[]): Dab[] => {
+const over = (pictures: readonly RoomPicture[], view = ALL): Dab[] => {
   const { ctx, dabs } = context()
-  drawRoomPicturesOver(ctx, pictures, INK)
+  drawRoomPicturesOver(ctx, pictures, INK, view)
   return dabs
 }
 
@@ -193,4 +196,27 @@ describe('the room pictures in the world painter', () => {
     // The wire's brass core along the floor from the plate to the gate (px 104..168, y ~ 122).
     expect(dabs.some((d) => d.fill === INK.brass && d.y >= 120 && d.y <= 128 && d.x >= 100 && d.x <= 170), 'wire').toBe(true)
   })
+  it('culls by world bounds: a view far from a picture draws nothing and looks up no door; a view showing it draws it', () => {
+    const pictures: RoomPicture[] = [
+      { kind: 'slime-ring', col: 76, cols: 4, row: 28 },
+      { kind: 'slime-mark', col: 84, row: 27 },
+      { kind: 'wire', plate: { col: 84, row: 27 }, gate: { col: 94, row: 27 } },
+    ]
+    // The opening room's view (cols 0..24, rows 25..39): every picture lies far to the right.
+    const far = { x: 0, y: 25 * TILE, w: 398, h: 224 }
+    expect(behind(pictures, [], far).length, 'off screen: the ring and the wires draw nothing').toBe(0)
+    expect(over(pictures, far).length, 'off screen: the slime mark draws nothing').toBe(0)
+    // A view over the ring (cols 70..94): the ring and the wire show.
+    const near = { x: 70 * TILE, y: 20 * TILE, w: 398, h: 224 }
+    expect(behind(pictures, [], near).length, 'on screen: the pictures draw').toBeGreaterThan(0)
+    expect(over(pictures, near).length, 'on screen: the mark draws').toBeGreaterThan(0)
+    // The door list is read only for a visible wire: a door far away (its gate at col 163) is not looked up
+    // when the view shows only the ring at cols 76..79.
+    const ringOnly: RoomPicture[] = [{ kind: 'slime-ring', col: 76, cols: 4, row: 28 }]
+    const wireFar: RoomPicture[] = [{ kind: 'wire', plate: { col: 160, row: 23 }, gate: { col: 163, row: 20 } }]
+    const ringView = { x: 70 * TILE, y: 20 * TILE, w: 398, h: 224 }
+    expect(behind(ringOnly, [], ringView).length).toBeGreaterThan(0)
+    expect(behind(wireFar, [], ringView).length, 'the far wire draws nothing').toBe(0)
+  })
+
 })

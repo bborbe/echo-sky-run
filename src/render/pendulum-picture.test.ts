@@ -138,6 +138,8 @@ function paint54(
     echoMiss?: { x: number; y: number; t: number }
     lampHint?: boolean
     refusal?: { cue: number; text: string }
+    enemies?: readonly import('../game/enemies.ts').Enemy[]
+    gazeDeckOnly?: boolean
   } = {},
 ): void {
   fills = []
@@ -154,7 +156,7 @@ function paint54(
     prevX: sim.player.x,
     prevY: sim.player.y,
     echoes: [],
-    enemies: [],
+    enemies: o.enemies ?? [],
     mushrooms: [],
     switches: sim.switches,
     nimbus: sim.nimbus,
@@ -178,6 +180,7 @@ function paint54(
     launchStrips: LEVEL_META_54.launchStrips,
     echoMiss: o.echoMiss,
     lampHint: o.lampHint,
+    gazeDeckOnly: o.gazeDeckOnly,
   }
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
@@ -209,6 +212,24 @@ describe('the plain look of the pendulum', () => {
         expect(dim.length, 'frame 100: the dim arrow is still drawn').toBeGreaterThan(20)
       }
     }
+  })
+
+  it('keeps test-5-3\'s own throw arrow exactly as on master: 37 px in a 10 x 10 box at (891, 750), not the thicker 5-4 arrow', () => {
+    // The old throw arrow: head 28 px (white when lit), shaft 9 px (echoRim), a shadow under each (outline),
+    // its box the 10 x 10 at (891, 750). The 5-4 arrow (16 x 16 at (888, 747)) would add 81 px and lift
+    // the head to row 749; none of that may appear on 5-3's strip.
+    paint(40, 800, 560)
+    const box = (ink: InkName): Fill[] => fillsOf(ink, 891, 902, 750, 761)
+    expect(box('white').length, 'frame 40: the lit head, 28 px').toBe(28)
+    expect(box('echoRim').length, 'frame 40: the lit shaft, 9 px').toBe(9)
+    expect(box('outline').length, 'frame 40: one shadow per arrow px, 37').toBe(37)
+    expect(fills.filter((f) => f.x === 897 && f.y === 749).length, 'no 5-4 arrow px above the old box').toBe(0)
+    expect(fills.filter((f) => f.x === 888 && f.y === 762).length, 'no 5-4 arrow px below the old box').toBe(0)
+    expect(fills.filter((f) => f.x === 903 && f.y === 747).length, 'no 5-4 arrow px right of the old box').toBe(0)
+    paint(100, 800, 560)
+    expect(box('steelLight').length, 'frame 100: the dim arrow, 37 px').toBe(37)
+    expect(box('white').length, 'frame 100: no lit head').toBe(0)
+    expect(box('echoRim').length, 'frame 100: no lit shaft').toBe(0)
   })
 
   it('marks the lip at col 65 row 37 and stands three guide lights on its wall at rows 40, 43, 46', () => {
@@ -416,6 +437,46 @@ describe('the plain look of the refusal bubble', () => {
 describe('the plain look of 5-4 step 2’s miss mark', () => {
   // Where the ghost was when the Chaser caught Pip: the low moving ghost at (880, 552).
   const MISS = { x: 880, y: 552 }
+
+  it('lifts the chaser gaze only onto a deck: under thick rock the eyes stay over his head, not inside the rock', () => {
+    // The step 2 chaser sits in the hall under the room 2 bank's rock (cols 65..75, rows 28..33 at col 68:
+    // six solid tiles). Its gaze must stay in the hall's air just over his head (y 552..555), not be lifted
+    // into the rock (the old lift put it at y 507, four tiles under the bank's surface).
+    const sim = createSim(map54, NO_ASSISTS, rules54)
+    const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && e.x < 1100)!
+    expect(chaser, 'the step 2 chaser').toBeDefined()
+    expect([chaser.x, chaser.y]).toEqual([976, 556])
+    const cx = chaser.x + chaser.w / 2
+    // The hall in view: cols 50..74, rows 22..36. With 5-4's deck-only lift the eyes stay over his head.
+    paint54(0, 800, 360, { enemies: [chaser], gazeDeckOnly: true })
+    const eyes = fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= chaser.y - 8 && f.y <= chaser.y + 4)
+    expect(eyes.length, 'the gaze in the hall air over his head').toBe(2)
+    expect(eyes.every((f) => f.y === chaser.y - 4), 'gaze y = his top - 4').toBe(true)
+    expect(fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= 490 && f.y <= 530).length, 'no eyes inside the rock').toBe(0)
+    // Without the opt-in (every other level): master's lift, two tiles up the rock as before.
+    paint54(0, 800, 360, { enemies: [chaser] })
+    const old = fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= 490 && f.y <= 530)
+    expect(old.map((f) => f.y), 'master lift: y = (topRow - 2) * 16 - 5 = 507').toEqual([507, 507])
+  })
+
+  it('culls the 5-4 strips and the miss mark by the view: a camera far from them draws none of their pixels', () => {
+    // The opening room's view (cols 0..24, rows 25..39): the jump strip (cols 47..53), the crown's launch
+    // strip (cols 179..181) and the miss mark at (880, 552) all lie outside it.
+    paint54(0, 0, 400)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 47 * TILE && f.y === 36 * TILE - 3).length, 'the jump strip off screen').toBe(0)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 179 * TILE && f.y === 17 * TILE - 3).length, 'the launch strip off screen').toBe(0)
+    expect(fills.filter((f) => f.ink === 'white' && f.y >= 17 * TILE - 20 && f.y <= 17 * TILE && f.x >= 179 * TILE && f.x <= 182 * TILE).length, 'no launch arrow off screen').toBe(0)
+    paint54(0, 0, 0, { echoMiss: { x: 880, y: 552, t: 0.1 } })
+    expect(fills.filter((f) => f.ink === 'echo' && f.x >= 880 && f.x <= 912 && f.y >= 536 && f.y <= 552).length, 'the miss mark off screen').toBe(0)
+    expect(arcs.filter((a) => a.stroke === 'echoRim' && a.r === 17).length, 'no miss ring off screen').toBe(0)
+    // The same strips and the mark in view draw as before.
+    paint54(0, 740, 400)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 47 * TILE && f.y === 36 * TILE - 3).length, 'the jump strip in view').toBe(1)
+    paint54(0, 2800, 120)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 179 * TILE && f.y === 17 * TILE - 3).length, 'the launch strip in view').toBe(1)
+    paint54(0, 700, 400, { echoMiss: { x: 880, y: 552, t: 0.1 } })
+    expect(fills.filter((f) => f.ink === 'echo' && f.x >= 880 && f.x <= 912 && f.y >= 536 && f.y <= 552).length, 'the miss mark in view').toBeGreaterThan(0)
+  })
 
   it('draws the ghost outline, its dashed platform and a ring where the ghost was, holding bright then fading', () => {
     paint54(0, 700, 400, { echoMiss: { ...MISS, t: 0.1 } })

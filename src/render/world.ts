@@ -170,7 +170,9 @@ import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts
 import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
-import { drawRoomPicturesBehind, drawRoomPicturesOver, type RoomPicture } from './room-pictures.ts'
+import { drawRoomPicturesBehind, drawRoomPicturesOver, type PictureView, type RoomPicture } from './room-pictures.ts'
+import { BeetleFold } from './beetle-fold.ts'
+import { chaserGazeY } from './chaser-gaze.ts'
 import { drawPictureArrow } from './picture-arrow.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
@@ -279,6 +281,10 @@ export interface WorldState {
   readonly launchStrips?: readonly LaunchStrip[]
   /** The jump pictures for moving-Echo rooms: the worn strip on the floor and its one clear arrow. */
   readonly jumpStrips?: readonly JumpStrip[]
+  /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
+  readonly beetleFold?: boolean
+  /** 5-4's chaser gaze: lifted only onto a real deck, never into thick rock. Drawing only. */
+  readonly gazeDeckOnly?: boolean
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
@@ -2197,8 +2203,29 @@ interface BakedLevel {
   readonly pad: number
 }
 
-/** Frames a folded Royal Beetle is drawn shaking (the visible fold, drawing only). */
-const BEETLE_FOLD_SHOW_F = 12
+/**
+ * The throw picture's own arrow (5-3, as on master): a 10 x 10 up-right arrow, one pixel per cell — the
+ * head at the top-right corner (28 px) and the shaft from the bottom-left (9 px). Precomputed once, so
+ * the strip draws no per-frame set or string construction.
+ */
+/** True when a floor picture at (x0, floorY) `w` wide meets the view: the worn strip and its arrow above it. */
+function pictureInView(view: PictureView, x0: number, w: number, floorY: number): boolean {
+  return x0 + w + 2 > view.x && x0 - 2 < view.x + view.w && floorY + 2 > view.y && floorY - 24 < view.y + view.h
+}
+
+const THROW_ARROW_CELLS: readonly (readonly [number, number, boolean])[] = (() => {
+  const head = new Set<string>()
+  for (let y = 0; y <= 6; y++) for (let x = 3; x <= 9; x++) if (x + y <= 9) head.add(`${x},${y}`)
+  const all = new Set(head)
+  for (let k = 0; k <= 5; k++) {
+    all.add(`${k},${9 - k}`)
+    all.add(`${k + 1},${9 - k}`)
+  }
+  return [...all].map((key) => {
+    const [x, y] = key.split(',').map(Number) as [number, number]
+    return [x, y, head.has(key)] as const
+  })
+})()
 
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
@@ -2284,9 +2311,8 @@ export class WorldPainter {
   private readonly tempest: TempestArt | null
   /** What a Crown of Hours level adds to the shared look; null in every other kit. */
   private readonly crown: CrownArt | null
-  /** The beetle's last drawn state and the frame its visible fold ends (spiked -> walk), per enemy. */
-  private readonly beetleWas = new Map<object, 'walk' | 'shake' | 'spiked'>()
-  private readonly beetleFoldUntil = new Map<object, number>()
+  /** The Royal Beetle's visible fold, per enemy (WeakMaps): used only where the level opts in. */
+  private readonly beetleFold = new BeetleFold()
   /** The saws of every other level; Tempest Works draws its own. */
   private readonly saws: SawPictures
 
@@ -2363,7 +2389,8 @@ export class WorldPainter {
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
     if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM, state.map)
-    if (state.roomPictures !== undefined) drawRoomPicturesBehind(ctx, state.roomPictures, state.switches.doors, this.palette)
+    const view = { x: camX, y: camY, w: viewW, h: VIEW_H }
+    if (state.roomPictures !== undefined) drawRoomPicturesBehind(ctx, state.roomPictures, state.switches.doors, this.palette, view)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
@@ -2395,19 +2422,19 @@ export class WorldPainter {
     // painted over him by `drawProps` next, and Pip and the Echo over both.
     if (state.ox !== undefined) drawOx(ctx, state.ox, state.player.x + PLAYER_W / 2, state.player.y + state.player.h / 2, juice.reducedMotion, state.runKey ?? DEFAULT_RUN_KEY)
     this.drawProps(ctx, viewW, camX, state)
-    if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette)
+    if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
     for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
-    this.drawJumpStrips(ctx, state)
-    this.drawLaunchStrips(ctx, state)
+    this.drawJumpStrips(ctx, state, view)
+    this.drawLaunchStrips(ctx, state, view)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
     this.drawPendulums(ctx, state)
     this.drawPendulumRings(ctx, state)
-    this.drawEchoMiss(ctx, state)
+    this.drawEchoMiss(ctx, state, view)
     this.drawOpenings(ctx, state)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
@@ -2724,27 +2751,6 @@ export class WorldPainter {
   }
 
   /** How many px this Royal Beetle stretches up right now, at whichever switch hangs over his back. */
-  /**
-   * The beetle picture's state, with the visible fold: a Royal Beetle the sim folded (its lamp lit
-   * again: spiked -> walk) is drawn shaking for `BEETLE_FOLD_SHOW_F` frames before it walks, so a
-   * player waiting at the tunnel sees why the way opens. Drawing only: the sim folds at once.
-   */
-  private beetleLook(enemy: Enemy, state: 'walk' | 'shake' | 'spiked', frames: number): 'walk' | 'shake' | 'spiked' {
-    const key = enemy as unknown as object
-    const was = this.beetleWas.get(key)
-    let until = this.beetleFoldUntil.get(key) ?? -1
-    if (state === 'spiked') until = -1
-    else if (was === 'spiked' && state === 'walk') until = frames + BEETLE_FOLD_SHOW_F
-    this.beetleWas.set(key, state)
-    if (until >= 0) {
-      if (frames < until) {
-        this.beetleFoldUntil.set(key, until)
-        return 'shake'
-      }
-      this.beetleFoldUntil.delete(key)
-    }
-    return state
-  }
 
   private beetleStretch(enemy: Enemy, state: WorldState): number {
     let reach = 0
@@ -2997,10 +3003,20 @@ export class WorldPainter {
     const floorY = strip.floorRow * TILE
     // The permanent strip: a bright gold band with a dark edge, a shine and scuffs, never hidden by the swing.
     this.drawWornStrip(ctx, x0, w, floorY)
-    // One clear up-right arrow in the middle of the strip, the same drawing as the jump picture: a thick
-    // shaft and a wide head. Bright while launchable, dim otherwise, with a dark shadow so it reads on the sky.
+    // One clear up-right arrow in the middle of the strip, about as big as the fox (10 x 10 px): a solid
+    // arrowhead at the top-right corner with a thick shaft from the bottom-left. Bright while launchable,
+    // dim otherwise, with a dark shadow so it reads on the pale sky. 5-3's own arrow (as on master); the
+    // thicker 16 x 16 picture arrow belongs to 5-4's jump and launch strips alone.
     const lit = pendulumLaunchesRight(p, state.frames, strip.firstCol, strip.lastCol, strip.floorRow)
-    drawPictureArrow(ctx, pal, 'up-right', Math.round(x0 + w / 2), floorY, lit)
+    const ax = Math.round(x0 + w / 2) - 5
+    const ay = floorY - 18
+    // All shadows first, then all bright pixels, so no later shadow darkens an earlier pixel.
+    ctx.fillStyle = pal.outline
+    for (const [x, y] of THROW_ARROW_CELLS) ctx.fillRect(ax + x + 1, ay + y + 1, 1, 1)
+    for (const [x, y, head] of THROW_ARROW_CELLS) {
+      ctx.fillStyle = lit ? (head ? pal.white : pal.echoRim) : pal.steelLight
+      ctx.fillRect(ax + x, ay + y, 1, 1)
+    }
     // The lip: a bright top edge on the ledge's first tiles and a bright line down its left face.
     const lx = strip.lip.col * TILE
     const ly = strip.lip.row * TILE
@@ -3037,12 +3053,14 @@ export class WorldPainter {
    * — the ghost that was out at the catch, or where the last one faded — holding bright for the first
    * three fifths of its life and fading out over the rest (t 0..1). Drawing only.
    */
-  private drawEchoMiss(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawEchoMiss(ctx: CanvasRenderingContext2D, state: WorldState, view: PictureView): void {
     const miss = state.echoMiss
     if (miss === undefined || miss.t < 0 || miss.t >= 1) return
     const pal = this.palette
     const px = Math.round(miss.x)
     const py = Math.round(miss.y)
+    // The mark's bounds: the ghost outline above the spot and the ring round (px + ECHO_W/2, py - 6).
+    if (px - 4 > view.x + view.w || px + ECHO_W + 4 < view.x || py - 26 > view.y + view.h || py + ECHO_H + 8 < view.y) return
     const alpha = miss.t <= 0.6 ? 1 : 1 - (miss.t - 0.6) / 0.4
     ctx.globalAlpha = alpha
     // The ghost itself, the Echo's light-blue outline, over the spot where it was.
@@ -3090,7 +3108,7 @@ export class WorldPainter {
    * allows the run to start — from the strike at the left end for `windowF` frames — and dim otherwise.
    * The window is the game's own; the mark only shows the moment (5-4 step 5).
    */
-  private drawLaunchStrips(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawLaunchStrips(ctx: CanvasRenderingContext2D, state: WorldState, view: PictureView): void {
     const list = state.launchStrips
     if (list === undefined || list.length === 0) return
     const phase = ((state.frames % PENDULUM.period) + PENDULUM.period) % PENDULUM.period
@@ -3098,18 +3116,20 @@ export class WorldPainter {
       const x0 = strip.firstCol * TILE
       const w = (strip.lastCol - strip.firstCol + 1) * TILE
       const floorY = strip.floorRow * TILE
+      if (!pictureInView(view, x0, w, floorY)) continue
       this.drawWornStrip(ctx, x0, w, floorY)
       drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, phase <= strip.windowF)
     }
   }
 
-  private drawJumpStrips(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawJumpStrips(ctx: CanvasRenderingContext2D, state: WorldState, view: PictureView): void {
     const list = state.jumpStrips
     if (list === undefined || list.length === 0) return
     for (const strip of list) {
       const x0 = strip.firstCol * TILE
       const w = (strip.lastCol - strip.firstCol + 1) * TILE
       const floorY = strip.floorRow * TILE
+      if (!pictureInView(view, x0, w, floorY)) continue
       this.drawWornStrip(ctx, x0, w, floorY)
       const lit = state.echoRoom === strip.room && state.lampGhost === 'carried'
       drawPictureArrow(ctx, this.palette, strip.dir, Math.round(x0 + w / 2), floorY, lit)
@@ -5139,7 +5159,8 @@ export class WorldPainter {
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (this.crown !== null && enemy.kind === 'royal-beetle') {
-      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, this.beetleLook(enemy, enemy.royalState ?? 'walk', state.frames), enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
+      const crownLook = this.beetleFold.look(enemy, enemy.royalState ?? 'walk', state.frames, state.beetleFold === true)
+      this.crown.guards.drawBeetle(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, crownLook, enemy.royalTimer ?? 0, enemy.vx > 0, tick, this.beetleStretch(enemy, state))
       return
     }
     if (this.crown !== null && enemy.kind === 'royal-chaser') {
@@ -5183,7 +5204,7 @@ export class WorldPainter {
       // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up. A beetle
       // the sim folded (spiked -> walk, its lamp lit again) is drawn shaking for a few frames.
       const royal = enemy.royalState ?? 'walk'
-      const look = this.beetleLook(enemy, royal, state.frames)
+      const look = this.beetleFold.look(enemy, royal, state.frames, state.beetleFold === true)
       if (look === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
       else if (look === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
       else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
@@ -5292,16 +5313,9 @@ export class WorldPainter {
       ctx.globalAlpha = 1
     }
     const col = Math.floor(cx / TILE)
-    const topRow = Math.floor(enemy.y / TILE)
-    let gazeY = enemy.y - 4
-    for (let r = topRow - 1; r >= 0; r--) {
-      if (!isSolid(tileAt(state.map, col, r))) continue
-      let runTop = r
-      // A deck is at most two tiles thick: stop at its top surface even when a post rises above it.
-      if (runTop > 0 && isSolid(tileAt(state.map, col, runTop - 1))) runTop--
-      if (topRow - runTop <= 6) gazeY = runTop * TILE - 5
-      break
-    }
+    // 5-4 opts into the deck-only lift (`gazeDeckOnly`): its step 2 Chaser sits in the hall under the
+    // room 2 bank's rock, where master's lift put the eyes inside the rock. Other levels keep master's lift.
+    const gazeY = chaserGazeY(state.map, col, enemy.y, state.gazeDeckOnly === true)
     ctx.fillStyle = this.palette.outline
     ctx.fillRect(cx - 6, gazeY - 1, 12, 5)
     ctx.fillStyle = ghost ? this.palette.echoRim : this.palette.capRed

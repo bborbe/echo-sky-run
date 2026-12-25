@@ -144,24 +144,62 @@ function drawPlateWire(ctx: CanvasRenderingContext2D, p: PlateWirePicture, open:
   ctx.globalAlpha = 1
 }
 
-/** Draw the pictures that lie behind the play's props: the floor rings and the plate wires. */
+/** The part of the world the camera shows, in world pixels: the cull box. */
+export interface PictureView {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** True when the box (x, y, w, h) meets the view at all. */
+function inView(view: PictureView, x: number, y: number, w: number, h: number): boolean {
+  return x + w > view.x && x < view.x + view.w && y + h > view.y && y < view.y + view.h
+}
+
+/** The picture's world bounds: the box it can paint in (a little wider than its marks). */
+function pictureBounds(p: RoomPicture): readonly [x: number, y: number, w: number, h: number] {
+  if (p.kind === 'slime-ring') {
+    return [p.col * TILE - 2, p.row * TILE - RING_RY - 2, p.cols * TILE + 4, RING_RY * 2 + 4]
+  }
+  if (p.kind === 'slime-mark') return [p.col * TILE, p.row * TILE, TILE, TILE]
+  const x0 = p.gate.col * TILE + TILE / 2
+  const x1 = p.plate.col * TILE + TILE / 2
+  const y0 = (p.gate.row + 1) * TILE - WIRE_LIFT_PX
+  const y1 = p.plate.row * TILE + TILE / 2
+  return [Math.min(x0, x1) - 2, Math.min(y0, y1) - 2, Math.abs(x1 - x0) + 4, Math.abs(y1 - y0) + 4]
+}
+
+/**
+ * Draw the pictures that lie behind the play's props: the floor rings and the plate wires. Only the
+ * pictures that meet the view are drawn, and a wire's gate is looked up in the door list only then.
+ */
 export function drawRoomPicturesBehind(
   ctx: CanvasRenderingContext2D,
   pictures: readonly RoomPicture[],
   doors: readonly Door[],
   palette: Palette,
+  view: PictureView,
 ): void {
   for (const p of pictures) {
+    const [x, y, w, h] = pictureBounds(p)
+    if (!inView(view, x, y, w, h)) continue
     if (p.kind === 'wire') drawPlateWire(ctx, p, gateOpen(doors, p.gate), palette)
     else if (p.kind === 'slime-ring') drawSlimeRing(ctx, p, palette)
   }
 }
 
-/** Draw the pictures that lie over the props: the slime's mark on its plate. */
+/** Draw the pictures that lie over the props: the slime's mark on its plate (only what meets the view). */
 export function drawRoomPicturesOver(
   ctx: CanvasRenderingContext2D,
   pictures: readonly RoomPicture[],
   palette: Palette,
+  view: PictureView,
 ): void {
-  for (const p of pictures) if (p.kind === 'slime-mark') drawSlimeMark(ctx, p, palette)
+  for (const p of pictures) {
+    if (p.kind !== 'slime-mark') continue
+    const [x, y, w, h] = pictureBounds(p)
+    if (!inView(view, x, y, w, h)) continue
+    drawSlimeMark(ctx, p, palette)
+  }
 }
