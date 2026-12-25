@@ -325,7 +325,7 @@ describe('the joined map test-5-B', () => {
     for (let c = wallFaceCol; c < CM4_LEDGE.x / TILE; c++) expect(tileAt(map, e4.col + c, ledgeRow), `the gap at ${c}`).toBe('.')
   })
 
-  it('each room draws the Clockmaker where his body hurts: the model’s own body box, the same place in all four rooms', () => {
+  it('touching the Clockmaker never hurts, in any room: one rule for all four, and he is drawn at the model’s own body box', () => {
     for (const room of [1, 2, 3, 4] as const) {
       // Grown Pip: the first touch costs him Super, not a life, so the hit stays readable on the state.
       const sim = startJoinedRoom(room, true, 29)
@@ -345,12 +345,9 @@ describe('the joined map test-5-B', () => {
         stepSim(sim, key(0))
         return field.stateOf(room)!.hitBy
       }
-      // Touching the drawn figure on beat 1: his body hurts in rooms 1 and 4 (room 2: only the gears, room 3: only the bob).
-      const inside = stand(body.x - 12 + 1)
-      if (room === 2 || room === 3) expect(inside, `room ${room}: his body does not hurt`).not.toBe('body')
-      else expect(inside, `room ${room}: touching the drawn figure hurts`).toBe('body')
-      // 1 px clear of the drawn figure: no body hit.
-      expect(stand(body.x - 12 - 1), `room ${room}: 1 px clear of the drawn figure is no body hit`).not.toBe('body')
+      // The wind-up frame after this one, no machine of his is at this place: the touch itself is all there is.
+      expect(stand(body.x + body.w / 2 - 6), `room ${room}: touching him does not hurt`).toBeNull()
+      expect([sim.deaths, sim.power], `room ${room}`).toEqual([0, 'super'])
     }
   })
 

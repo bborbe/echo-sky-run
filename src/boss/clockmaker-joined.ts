@@ -208,7 +208,7 @@ export interface ClockmakerDraw {
   readonly roomsWon: number
   /** The four quarters of the big clock face. */
   readonly quarters: number
-  /** His body box: the figure stands here and, in rooms 1 and 4, this is what hurts on beats 1 to 4. */
+  /** His body box: the figure stands here. Touching it never hurts. */
   readonly body: Box
   /** The winding key's box (dark closed, open target look when open). */
   readonly key: Box

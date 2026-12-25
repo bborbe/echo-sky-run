@@ -725,7 +725,7 @@ export function cm1Waves(cycleF: number): CmWave[] {
 }
 
 /**
- * The Clockmaker's own body. It hurts by touch on beats 1 to 4 in rooms 1 and 4 (`clockmakerBodyHurts`). In room 2 he
+ * The Clockmaker's own body: where he is drawn. Touching him never hurts. In room 2 he
  * rides his trolley under the hanging passage, so his place there depends on the cycle frame.
  */
 export function clockmakerBodyBox(room: ClockmakerRoomId, cycleF = 0): Box {
@@ -735,11 +735,6 @@ export function clockmakerBodyBox(room: ClockmakerRoomId, cycleF = 0): Box {
   if (room === 2) return { x: cm2CartX(cycleF), y: CM2_PASSAGE.h, w: CM2_TROLLEY_W, h }
   if (room === 3) return { x: CM_ROOM3.bossX - 16, y, w: 32, h }
   return { x: CM_ROOM4.bossX - 16, y, w: 32, h }
-}
-
-/** The rooms where touching him hurts on beats 1 to 4: in room 2 only his gears hurt, in room 3 only the bob. */
-export function clockmakerBodyHurts(room: ClockmakerRoomId): boolean {
-  return room === 1 || room === 4
 }
 
 /** What hit Pip on this step, or null. Called from the field's hits with Pip's box and feet. */
@@ -752,10 +747,8 @@ export function clockmakerHit(
   grounded: boolean,
 ): string | null {
   const feet = py + ph
-  // His body hurts by touch only on beats 1 to 4.
+  // Touching him never hurts, in any room: only his machines do.
   const beat = clockmakerBeat(s.cycleF)
-  const bodyBox = clockmakerBodyBox(s.room)
-  if (clockmakerBodyHurts(s.room) && beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
   if (s.room === 1) {
     // The hammer wave: a grounded Pip is hit when a front crosses him; a jump clears it.
     if (!grounded) return null

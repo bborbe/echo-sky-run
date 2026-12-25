@@ -19,7 +19,6 @@ import {
   CM_BEAT_F,
   CM_BLOW_AT,
   CM_FLOOR_Y,
-  clockmakerBodyHurts,
   type CmMark,
 } from '../boss/clockmaker.ts'
 import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
@@ -426,8 +425,6 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
     ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
     ctx.stroke()
   }
-  // His body hurts by touch on beats 1 to 4 in rooms 1 and 4: a red rim says so.
-  if (!v.preview && clockmakerBodyHurts(v.room) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
 }
 
 /** Room 1's hammer waves: the low front running along the floor, jumped over. */
