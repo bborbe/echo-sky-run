@@ -29,9 +29,9 @@ export const MAX_BEST_RUN_FRAMES = 60 * 60 * 5
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
  * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
  * secret-exit record and the optional best-run inputs map (absent on a save that recorded no run, so
- * adding it does not bump the version).
+ * adding it does not bump the version); version 6 adds the Clockmaker-defeated flag.
  */
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -73,6 +73,12 @@ export interface Save {
    */
   readonly baronDefeated?: boolean
   /**
+   * True once The Clockmaker has been beaten — the last hit landed. Written before his ending
+   * starts, so a skip or a reload cannot lose it, and the flag the finished map reads. Absent (the
+   * default) means the game is not finished.
+   */
+  readonly clockmakerDefeated?: boolean
+  /**
    * Secret exits found per level; a level with no entry has found none. The count is what the map
    * reads to draw a node's secret marker, and what the 100 % predicate sums. Kept as a count rather
    * than a boolean so a level that ever ships a second exit needs no schema change.
@@ -104,6 +110,7 @@ export function freshSave(): Save {
     bestTimes: {},
     skipped: [],
     baronDefeated: false,
+    clockmakerDefeated: false,
     secretExits: {},
   }
 }
@@ -117,6 +124,7 @@ interface StoredSave {
   readonly bestTimes?: unknown
   readonly skipped?: unknown
   readonly baronDefeated?: unknown
+  readonly clockmakerDefeated?: unknown
   readonly secretExits?: unknown
   readonly bestRuns?: unknown
 }
@@ -194,6 +202,11 @@ function storedBaronDefeated(stored: StoredSave): boolean {
   return stored.baronDefeated === true
 }
 
+/** True only when the payload carries an explicit `true`: an old save reads as not finished. */
+function storedClockmakerDefeated(stored: StoredSave): boolean {
+  return stored.clockmakerDefeated === true
+}
+
 /**
  * A stored best-run inputs map, or undefined when the payload carries none, holds an entry this build
  * could not have written, or holds inputs that do not decode. One broken value degrades the whole map
@@ -248,6 +261,7 @@ export function migrate(raw: unknown): Save {
   const bestTimes = storedCounts(raw.bestTimes)
   const skipped = storedSkipped(raw)
   const baronDefeated = storedBaronDefeated(raw)
+  const clockmakerDefeated = storedClockmakerDefeated(raw)
   const secretExits = storedCounts(raw.secretExits)
   const bestRuns = storedBestRuns(raw.bestRuns)
 
@@ -261,6 +275,7 @@ export function migrate(raw: unknown): Save {
     bestTimes !== undefined ||
     skipped !== undefined ||
     baronDefeated ||
+    clockmakerDefeated ||
     secretExits !== undefined ||
     bestRuns !== undefined
   if (!hasContent) return EMPTY_SAVE
@@ -279,6 +294,7 @@ export function migrate(raw: unknown): Save {
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
     skipped: skipped ?? [],
     baronDefeated,
+    clockmakerDefeated,
     secretExits: secretExits ?? {},
     ...(bestRuns === undefined ? {} : { bestRuns }),
   }
@@ -300,6 +316,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
       skipped: save.skipped ?? [],
       baronDefeated: save.baronDefeated === true,
+      clockmakerDefeated: save.clockmakerDefeated === true,
       secretExits: save.secretExits ?? {},
       ...(save.bestRuns === undefined || Object.keys(save.bestRuns).length === 0 ? {} : { bestRuns: save.bestRuns }),
     }),
@@ -562,4 +579,18 @@ export function isBaronDefeated(save: Save): boolean {
 export function recordBaronDefeated(save: Save): Save {
   if (isBaronDefeated(save)) return save
   return { ...save, baronDefeated: true }
+}
+
+/** True once The Clockmaker has been beaten: the game is finished. */
+export function isClockmakerDefeated(save: Save): boolean {
+  return save.clockmakerDefeated === true
+}
+
+/**
+ * The save with The Clockmaker marked defeated. Returns the same object when it already is, so a
+ * caller can skip the write — the same shape `recordBaronDefeated` uses.
+ */
+export function recordClockmakerDefeated(save: Save): Save {
+  if (isClockmakerDefeated(save)) return save
+  return { ...save, clockmakerDefeated: true }
 }
