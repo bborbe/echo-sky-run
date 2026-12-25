@@ -71,10 +71,10 @@ import {
 // --- The joined map's layout ----------------------------------------------------------------------
 
 /**
- * Room 2's bridge in room px: once the room is won, planks lie on the wire from bank to bank (the pit's 18 tiles). The
- * winning hit throws Pip up over the pit, and nobody loses a life after he has won.
+ * Room 2's bridge in room px: once the room is won, planks lie over the pit's 18 tiles, level with both banks. The winning
+ * hit throws Pip up over the pit; he comes down on them and walks off either way, or back again.
  */
-export const CM2_BRIDGE: Box = { x: 8 * TILE, y: CM_FLOOR_Y - CM2_HEIGHT + 18, w: 18 * TILE, h: 6 }
+export const CM2_BRIDGE: Box = { x: 8 * TILE, y: CM_FLOOR_Y, w: 18 * TILE, h: 6 }
 
 /** His hit is shown this long: he reels, then he hops off to the next room. The next room does not wait for it. */
 export const CM_REEL_F = 32
@@ -444,6 +444,7 @@ export function createClockmakerJoinedField(
   }
 
   const roomOf = (room: ClockmakerRoomId): JoinedRoomState | undefined => rooms.find((r) => r.room === room)
+  const bridge = shifted(CM2_BRIDGE, roomOf(2)?.originX ?? 0)
   const roomAt = (x: number): JoinedRoomState | undefined =>
     rooms.find((r) => x >= r.originX && x < r.originX + r.cols * TILE)
 
@@ -596,7 +597,7 @@ export function createClockmakerJoinedField(
       railMark: r2 === undefined ? null : shifted(r2.spec.mark, r2.originX),
       keys: rooms.map((q) => q.key),
       keyStep: r2 !== undefined && r2.state.roomWon ? r2.key : null,
-      bridge: r2 !== undefined && r2.state.roomWon ? shifted(CM2_BRIDGE, r2.originX) : null,
+      bridge: r2 !== undefined && r2.state.roomWon ? bridge : null,
       farewell: farewell(),
       frames,
     }
@@ -781,7 +782,7 @@ export function createClockmakerJoinedField(
       // Room 2's won key stays out (288..333, top 128) as a firm one-way step, also after a death in a
       // later room: the boss's own one-way top hook.
       const r2 = roomOf(2)
-      if (r2 !== undefined && r2.state.roomWon) out.push(r2.key, shifted(CM2_BRIDGE, r2.originX))
+      if (r2 !== undefined && r2.state.roomWon) out.push(r2.key, bridge)
     },
     defeated(): boolean {
       // The goal tile behind the last room ends the level, not the last stomp.
