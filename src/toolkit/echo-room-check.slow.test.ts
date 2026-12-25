@@ -12,6 +12,8 @@ interface PinnedRoom {
 }
 
 interface PinnedEntry extends PinnedRoom {
+  /** The asked rooms' numbers, when a room without an Echo limit in between is not asked. */
+  readonly ids?: readonly number[]
   readonly rooms: readonly PinnedRoom[]
 }
 
@@ -178,6 +180,14 @@ describe('the per-room Echo check, slow cases', () => {
     verdict: 'inconclusive',
     reason: 'the room holds cargo at col 93, a place to stand on that is not a tile',
   }
+  const WINDMILL: PinnedRoom = {
+    verdict: 'inconclusive',
+    reason: 'the room holds a piston or windmill at col 15, row 36, a place to stand on that is not a tile',
+  }
+  const EEL: PinnedRoom = {
+    verdict: 'inconclusive',
+    reason: 'the room holds water or a Spark-Eel at col 151, row 24, whose surface is not a tile',
+  }
   // Rooms whose every place is decided only by a long run: ECHO_GATE_FULL=1 asks them in full, the
   // regular run stops them at the ordinary budget and says so. Full run of 2026-12-25, with other work
   // on the laptop: test-5-1 room 1 passes (136 places, 348 s), room 2 (192, 1363 s), room 3 (236,
@@ -216,7 +226,7 @@ describe('the per-room Echo check, slow cases', () => {
       reason: FULL ? CARGO.reason : budget(1).reason,
       rooms: [PASS, heavy(1), CARGO, CARGO, CARGO, CARGO, CARGO, CARGO],
     },
-    // test-5-3 "THE PENDULUM" (on its own branch): room 0 passes; rooms 1-7 hold the timed door K at col
+    // test-5-3, and with it level 5-3 "THE PENDULUM" (SAME_MAP): room 0 passes; rooms 1-7 hold the timed door K at col
     // 43, row 47. Cleared: the scripted clear, small and grown, in test-5-3.slow.test.ts ("the intended
     // way through THE PENDULUM": "clears every room small and grown, with no death, and all eight in one
     // run"). Ghost needed: test-5-3-search, the ghost-inclusive shortcut hunt.
@@ -234,6 +244,17 @@ describe('the per-room Echo check, slow cases', () => {
         timedDoor(43, 47),
       ],
     },
+    // test-5-4 "THE ELEVENTH HOUR": no room can be asked. The windmill at col 15, row 36 and the eel's
+    // water at col 151, row 24 are places to stand on or in that are not tiles. Room 3, the
+    // stair without a lamp or a limit, is not asked. Cleared: the scripted clears in test-5-4.slow.test.ts ("the intended way through THE
+    // ELEVENTH HOUR": "clears every room small and grown, with no death, and all six in one run"). Ghost
+    // needed: test-5-4-shortcut.slow.test.ts, the ghost-inclusive shortcut sweep.
+    'test-5-4': {
+      verdict: 'inconclusive',
+      reason: WINDMILL.reason,
+      ids: [0, 1, 2, 4, 5, 6],
+      rooms: [WINDMILL, EEL, WINDMILL, WINDMILL, EEL, EEL],
+    },
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
   }
@@ -241,7 +262,7 @@ describe('the per-room Echo check, slow cases', () => {
   // Maps that stand in the game twice, as a level and as its test room. The check runs once for both,
   // so this must stay true: when a level's rows or rules move away from its test room, this turns red
   // and the pair has to be taken out of SAME_MAP, so that both are asked.
-  const SAME_MAP: Readonly<Record<string, string>> = { '5-1': 'test-5-1', '5-2': 'test-5-2' }
+  const SAME_MAP: Readonly<Record<string, string>> = { '5-1': 'test-5-1', '5-2': 'test-5-2', '5-3': 'test-5-3' }
 
   it('a level checked through its test room has exactly that room\'s map and rules', () => {
     for (const [level, testRoom] of Object.entries(SAME_MAP)) {
@@ -292,7 +313,8 @@ describe('the per-room Echo check, slow cases', () => {
       for (let i = 0; i < Math.min(report.rooms.length, pinned.rooms.length); i++) {
         const room = report.rooms[i]!
         const want = pinned.rooms[i]!
-        if (room.room !== i) failures.push(`${entry.id}: room at index ${i} is room ${room.room}`)
+        const id = pinned.ids?.[i] ?? i
+        if (room.room !== id) failures.push(`${entry.id}: room at index ${i} is room ${room.room}, expected ${id}`)
         if (room.verdict !== want.verdict) {
           failures.push(`${entry.id} room ${i}: expected ${want.verdict}, got ${room.verdict}: ${room.reason ?? ''}`)
         }
