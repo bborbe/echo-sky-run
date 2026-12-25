@@ -910,12 +910,12 @@ describe('the world 5 map area', () => {
     expect(areaForLevel('5-1')?.world).toBe('5')
   })
 
-  it('draws 5-1 and 5-2 open and the levels behind them NOT BUILT YET while they do not ship', () => {
+  it('draws 5-1 to 5-3 open and 5-4 NOT BUILT YET while it does not ship', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD5_NODE_IDS), id), undefined, WORLD5_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['5-1', 'open'],
       ['5-2', 'open'],
-      ['5-3', 'unbuilt'],
+      ['5-3', 'open'],
       ['5-4', 'unbuilt'],
     ])
   })
@@ -926,14 +926,17 @@ describe('the world 5 map area', () => {
     for (const id of WORLD4_PATH.slice(0, -1)) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
   })
 
-  it('opens 5-2 by clearing 5-1, and offers no CONTINUE into a level that is not built', () => {
+  it('opens 5-2 by clearing 5-1, offers CONTINUE into the built 5-3, and none into the unbuilt 5-4', () => {
     const after1 = completeLevel(saveWith(['5-1']), '5-1', 80)
     expect(isUnlocked(after1, '5-2')).toBe(true)
     expect(continueLevel('5-1', (id) => isUnlocked(after1, id))).toBe('5-2')
     const after2 = completeLevel(after1, '5-2', 80)
-    // Clearing 5-2 unlocks 5-3 on the save, but no CONTINUE is offered into a level that is not built.
     expect(isUnlocked(after2, '5-3')).toBe(true)
-    expect(continueLevel('5-2', (id) => isUnlocked(after2, id))).toBeUndefined()
+    expect(continueLevel('5-2', (id) => isUnlocked(after2, id))).toBe('5-3')
+    const after3 = completeLevel(after2, '5-3', 80)
+    // Clearing 5-3 unlocks 5-4 on the save, but no CONTINUE is offered into a level that is not built.
+    expect(isUnlocked(after3, '5-4')).toBe(true)
+    expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBeUndefined()
   })
 
   it('lays world 5 out on its own four spots, with three connectors and no overlap', () => {

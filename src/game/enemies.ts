@@ -1178,6 +1178,8 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
   const state = e.royalState ?? 'walk'
   if (!lampsOut) {
     if (state !== 'walk') {
+      // Folds at once in the sim (the golden replays' frames stay as they were); the renderer shows
+      // the fold (the shake picture for a few frames) when it sees spiked -> walk.
       e.royalState = 'walk'
       e.royalTimer = 0
       e.h = ROYAL_BEETLE_H

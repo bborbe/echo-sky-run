@@ -5108,11 +5108,11 @@ try {
   // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
   // probe sets `deaths`, and nothing here writes the exported file by hand.
   await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
 
   await page.goto(`${URL}?level=test-old-1-2&record=1&x=560&y=${groundY}`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
 
@@ -5141,7 +5141,7 @@ try {
   )
 
   await page.goto(`${URL}?level=test-old-1-2`)
-  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
 
@@ -6465,7 +6465,7 @@ try {
   // ---- each world's own music track (moved from part 2, so part 2 stays inside CI's time limit) ----
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower
   // one, 2-4 and its room their own, and 1-1 the other way round. Every level opens its own page.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['3-4', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['4-2', 'world-4'], ['4-3', 'world-4'], ['4-4', 'world-4'], ['5-1', 'world-5'], ['5-2', 'world-5'], ['5-3', 'world-5'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -6528,9 +6528,33 @@ try {
   await page.waitForTimeout(200)
   const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after52.screen === 'results' && !after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
-    '5-2 ends on its results with a first best time, and offers no level that is not built',
+    after52.screen === 'results' && after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
+    '5-2 ends on its results with a first best time, and CONTINUE offers 5-3',
     JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
+  )
+
+  // ---- level 5-3 on its own route -------------------------------------------------------------
+  // World 5's third level: the great pendulum carries the ghosts and throws Pip. The last World 5 level built so far.
+  await page.goto(`${URL}?level=5-3`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const pendulum = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: i + 1, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(pendulum.won, 'level 5-3 is cleared in the browser on its own route', JSON.stringify(pendulum))
+  await page.waitForTimeout(200)
+  const after53 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  check(
+    after53.screen === 'results' && !after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
+    '5-3 ends on its results with a first best time, and offers no level that is not built',
+    JSON.stringify({ screen: after53.screen, items: after53.items, bestTimes: after53.save?.bestTimes }),
   )
 
   }

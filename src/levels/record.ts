@@ -1,4 +1,5 @@
 import type { SimInput, SimRules } from '../game/sim.ts'
+import { anyRoomWarp } from '../game/echo-rooms.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
@@ -76,10 +77,11 @@ export function recordRun(
   inputs: readonly SimInput[],
   sectionBounds: readonly number[],
   rules: SimRules,
+  sectionClaimBounds: readonly number[] = [],
 ): RecordedRun {
-  const lock = replayLocked(map, inputs, sectionBounds, rules)
+  const lock = replayLocked(map, inputs, sectionBounds, rules, sectionClaimBounds)
   return {
-    inputs: encodeInputs(inputs, rules.warp === true),
+    inputs: encodeInputs(inputs, anyRoomWarp(rules.echoRooms, rules.warp)),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),
@@ -132,7 +134,7 @@ export function recordLevelRun(
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
-  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], profile.rules)
+  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], profile.rules, profile.sectionClaimBounds ?? [])
   const replay = createSim(parseLevel(rows), undefined, profile.rules)
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =

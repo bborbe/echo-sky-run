@@ -11,8 +11,11 @@ import {
   CAMERA_REST_LINE_Y,
   lookRight,
   lookTop,
+  lookTopDown,
   VIEW_H,
 } from './camera.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { TEST_ROOMS } from '../levels/test-rooms.ts'
 
 const WORLD_W = 400 * TILE
 const WORLD_H = 14 * TILE
@@ -386,5 +389,55 @@ describe('a line that stays in the picture', () => {
     expect(viewAt([294, 200, 160, 124, 160, 200], 344)).toEqual([160, 152, 120, 108, 120, 120])
     // Without the line the view goes up with him and stays there.
     expect(viewAt([294, 200, 160, 124, 160, 200])).toEqual([160, 152, 112, 76, 76, 76])
+  })
+})
+
+describe('a look whose row lies below the rest line', () => {
+  const TALL = 80 * TILE
+
+  /** The view's top after Pip has stood at `y` in the look's range for two seconds. */
+  const settledTop = (look: { readonly showRow?: number; readonly showRowDown?: boolean }, y: number): number => {
+    const looks = [{ fromCol: 20, showCol: 45, ...look }]
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const x = 24 * TILE
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1, undefined, lookRight(looks, x), lookTop(looks, x), undefined, lookTopDown(looks, x))
+    return cam.y
+  }
+
+  it('shifts the view down only when the look opts in with showRowDown', () => {
+    // Feet on row 24: rest is 240. Row 20 (320) lies below the rest line: a plain showRow is lift-only and the
+    // view stays at the rest line; the opt-in shifts the view down until the row is at the top.
+    const y = 24 * TILE - 14
+    const rest = y + 14 - CAMERA_REST_LINE_Y
+    expect(rest).toBe(240)
+    expect(settledTop({ showRow: 20 }, y)).toBeCloseTo(rest, 0)
+    expect(settledTop({ showRow: 20, showRowDown: true }, y)).toBeCloseTo(20 * TILE, 0)
+    // A row above the rest line still lifts the view as before, with or without the opt-in.
+    const above = 20 * TILE - 14
+    expect(settledTop({ showRow: 10 }, above)).toBeCloseTo(10 * TILE, 0)
+    expect(settledTop({ showRow: 10, showRowDown: true }, above)).toBeCloseTo(10 * TILE, 0)
+    expect(lookTopDown([{ fromCol: 20, showCol: 45, showRow: 10 }], 24 * TILE)).toBe(false)
+    expect(lookTopDown([{ fromCol: 20, showCol: 45, showRow: 20, showRowDown: true }], 24 * TILE)).toBe(true)
+  })
+
+  it('leaves every other level’s looks lift-only: only 5-3’s 4b deck look opts in to a downward shift', () => {
+    const optIn: string[] = []
+    for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
+      for (const look of level.looks ?? []) {
+        if (look.showRow === undefined) continue
+        for (const x of [look.fromCol * TILE, ((look.fromCol + look.showCol) / 2) * TILE, look.showCol * TILE - 1]) {
+          expect(lookTopDown([look], x), `${level.id} look ${look.fromCol}..${look.showCol} at ${x}`).toBe(look.showRowDown === true)
+        }
+        if (look.showRowDown === true) optIn.push(`${level.id}:${look.fromCol}..${look.showCol}`)
+        // Where the row lies below the rest line, a look without the opt-in leaves the view at its rest line.
+        if (look.showRowDown !== true) {
+          const restFeetRow = look.showRow + 8
+          const y = restFeetRow * TILE - 14
+          expect(settledTop(look, y), `${level.id} ${look.fromCol}..${look.showCol}`).toBeCloseTo(y + 14 - CAMERA_REST_LINE_Y, 0)
+        }
+      }
+    }
+    expect(optIn).toEqual(['5-3:127..142', 'test-5-3:127..142'])
   })
 })
