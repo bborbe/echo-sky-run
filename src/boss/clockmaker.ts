@@ -3,8 +3,7 @@
 // body and on the floor where it will land), the blow lands at frame 42 and lasts to frame 60. Beat 4 he
 // shows the answer (frames 180 to 240); beats 5 to 7 the key stands out and turns (frames 240 to 420);
 // beat 8 he laughs and pulls it in. The cycle never waits for Pip and never changes with what he does,
-// with one exception (room 4): the ghost holds the bellows' lever; while it holds and the key is out,
-// his clock stands still and the key stays out (the ghost's own 240 f keep ticking).
+// in any room: the clock never stops.
 //
 // Pure rules, no DOM, no randomness, nothing allocated per step. One room per level (the rooms are
 // joined into one fight by the model's full run): every room's numbers are named constants, and every
@@ -268,23 +267,23 @@ function pendulumBobInto3(cycleF: number, out: PendulumBox): void {
 }
 void PENDULUM
 
-/** Room 4, The bellows: 30 columns, flat floor, the near edge a drop 48 px behind the standing line. */
+/** Room 4, The bellows duct: 30 columns, flat floor from col 9, the duct in the left end wall. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
   cols: 30,
   rows: 14,
-  // The flag stands at the standing line (x 208, 48 px from the near edge); the lamp is BEHIND the
-  // standing line (col 11, x 176..192), away from the way to the key, so a run to the key never
-  // crosses it.
-  spawn: { col: 13, row: 11 },
-  lamp: { col: 11, row: 12 },
-  sign: { col: 14, row: 11 },
+  // The flag and the lamp stand on a small ledge above the way (cols 18..22, top y 64); Pip starts
+  // there and runs back underneath it, so the way to the key never touches the lamp.
+  spawn: { col: 21, row: 3 },
+  lamp: { col: 19, row: 4 },
+  sign: { col: 22, row: 3 },
   bossX: 28 * TILE + 8,
-  key: { x: 26 * TILE, y: CM_FLOOR_Y - 64, w: 24, h: 12 },
-  keyHeight: 64,
-  // The outline stands where leaving the ghost really works: the release point at the standing line.
-  mark: { x: 196, y: CM_FLOOR_Y - 36, w: 32, h: 20 },
-  barrier: { x: 28 * TILE, y: 0, w: TILE, h: CM_FLOOR_Y },
+  key: { x: 26 * TILE, y: CM_FLOOR_Y - 40, w: 32, h: 12 },
+  keyHeight: 40,
+  // The outline stands where leaving the ghost really works: the mouth of the slit, where the ghost
+  // sticks 10 px into the duct wind.
+  mark: { x: 120, y: 124, w: 24, h: 13 },
+  barrier: { x: 384, y: -32, w: 16, h: 224 },
   goal: { col: 28, row: 11 },
   restBeat: 0,
 }
@@ -303,67 +302,59 @@ export const CM1_MARK_HIGH = 72
 /** The beats that carry the hammer blow: 1 and 3; beat 2 rests (the hammer rises again, no blow). */
 export const CM1_BLOW_BEATS = [1, 3] as const
 
-// --- Room 4: The bellows ---------------------------------------------------------------------------
+// --- Room 4: The bellows duct ---------------------------------------------------------------------
 
 /**
- * The two wind zones (G):
- * - the weak zone, x 16..352 (cols 1..21), blows at a run (2.25 px/f = RUN_MAX), so a Pip holding
- *   right without the run key holds his place there and a sprinting Pip gains 0.75 px/f;
- * - the strong zone, x 352..464 (cols 22..28), just before the key (col 26), blows at 3.05 px/f, just
- *   above a sprint (3.0), so no run, no jump and no running start out of the weak zone gets through it.
- * The gusts on beats 1 to 3 are 3.5 px/f in both zones. Standing still at the flag is carried off the
- * near edge by the weak wind (48 px in 38 f, beat 1).
+ * The duct cut into the left end wall: a 13 px slit at y 124..137 from x 16 to its mouth at the wall
+ * face x 144. The wall tiles above and below the cavity are solid, and two boss solids (the top and
+ * bottom fillers) narrow the cavity to the slit. The wind blows left inside the duct only (cols 1..8,
+ * rows 7..8) at 2.25 px/f; it stops while the lever is held. 13 < 14 < 26: the 4 px Echo and the
+ * 12 px tin bird fit the slit, neither small (14 px) nor big (26 px) Pip does.
  */
-export const CM4_WEAK_WIND = 2.25
-export const CM4_STEADY_WIND = 3.05
-/** The strong zone begins here, x (col 22): four tiles before the key. */
-export const CM4_STRONG_FROM_X = 22 * TILE
-/** The weak wind zone's first column (the standing line): the wind blows only from here to the right. */
-export const CM4_WIND_FROM_COL = 13
-/** The gust on beats 1 to 3, px/f (G): the page's 3.5, stronger than the steady wind. */
-export const CM4_GUST_WIND = 3.5
-/** The tin birds' speed with the wind, px/f (G). */
+export const CM4_WIND = 2.25
+/** The wind zone in the duct: cols 1..8 (x 16..144), rows 7..8 (y 112..144), leftward. */
+export const CM4_WIND_ZONE = { col: 1, row: 7, cols: 8, rows: 2, dir: -1 as const }
+/** The slit in the wall: x 16..144, y 124..137 (13 px high). */
+export const CM4_SLIT: Box = { x: 16, y: 124, w: 128, h: 13 }
+/** The wall fillers above and below the slit: boss solids, so the slit is a real 13 px gap. */
+export const CM4_TOP_FILLER: Box = { x: 16, y: 112, w: 128, h: 12 }
+export const CM4_BOTTOM_FILLER: Box = { x: 16, y: 137, w: 128, h: 7 }
+/** The lever spans the slit at x 96..112: a live Echo overlapping it holds it down. */
+export const CM4_LEVER: Box = { x: 96, y: 124, w: 16, h: 13 }
+/** The full-height shutter in front of the key: solid while the lever is not held. Its top lies
+ * above the room's top edge so a jump from the ledge can never land on it. */
+export const CM4_SHUTTER: Box = { x: 384, y: -32, w: 16, h: 224 }
+/** The ledge above the way: cols 18..22 (x 288..368), top at row 4 (y 64). */
+export const CM4_LEDGE: Box = { x: 18 * TILE, y: 4 * TILE, w: 5 * TILE, h: TILE }
+/** The tin bird of the beat 4 show: launched at the duct mouth, it flies left to the lever and taps it. */
 export const CM4_BIRD_SPEED = 4
-/** The birds' box: 16 x 12 px, at body height so a standing Pip is hit and a jump clears it. */
 export const CM4_BIRD_W = 16
 export const CM4_BIRD_H = 12
-export const CM4_BIRD_Y = CM_FLOOR_Y - 14
-/** Where the birds start: the mark near the standing line (the place the boss shows). */
-/**
- * The tin birds start beyond the roof's open edge (right of x 224) and fly left through the whole
- * entrance, past the edge, the flag and the lamp.
- */
-export const CM4_BIRD_START_X = 232
+export const CM4_BIRD_Y = 125
+/** The duct mouth, where the bird is fed in on beat 4 (cycle frame 180). */
+export const CM4_BIRD_FROM_X = 144
+/** Where the bird stops: its left edge on the lever's right edge (x 112); it taps it at cycle 188. */
+export const CM4_BIRD_STOP_X = 112
+/** The cycle frame the bird taps the lever, and the frames the wire and shutter twitch (drawing only). */
+export const CM4_TAP_F = 188
+export const CM4_TAP_TO = 196
+/** The glowing wire's path: up the wall from the lever (x 104) to the ceiling line (y 6), along it to
+ * the shutter (x 392), down to the shutter's visible top. Drawing only. */
+export const CM4_WIRE_X0 = 104
+export const CM4_WIRE_X1 = 392
+export const CM4_WIRE_Y = 6
 /** Room 4's clock starts at this cycle frame on entry and on respawn: the first blow lands 60 f later. */
-export const CM4_ENTRY_CYCLE_F = 480 - (60 - CM_BLOW_AT)
+export const CM4_ENTRY_CYCLE_F = CM_CYCLE_F - (60 - CM_BLOW_AT)
 /** The blow beats: 1, 2 and 3. */
 export const CM4_BLOW_BEATS = [1, 2, 3] as const
-/** The lever's box at the near side, over the drop: a ghost blown left into it holds it down. */
-export const CM4_LEVER: Box = { x: 64, y: 96, w: 24, h: 96 }
-/**
- * The windbreak roof over the entrance: a thin solid over the lamp and the flag (x 160..224), its
- * underside at y 144 (9 tiles up) and its top at 136. The weak wind blows left of the platform and
- * right of the roof at full height and only ABOVE the roof over it, so a ghost left under the roof
- * stays where it is and a ghost left above the roof in a jump beyond its open right edge rides over
- * it to the lever.
- */
-export const CM4_ROOF: Box = { x: 160, y: 136, w: 64, h: 8 }
-/** The roof's first and last columns (10..13), the wind zone's split. */
-export const CM4_ROOF_COL0 = 10
-export const CM4_ROOF_COL1 = 14
-/** The rows the wind blows above the roof: rows 0..8, down to the roof's underside at y 144. */
-export const CM4_ABOVE_ROOF_ROWS = 9
-/** The lever's post (solid, over the drop): the ghost stops against it and holds the lever. */
-export const CM4_LEVER_POST: Box = { x: 64, y: 96, w: 16, h: 96 }
-/** The near edge: the floor starts at col 10 (x 160); 48 px behind the standing line at x 208. */
-export const CM4_NEAR_EDGE_X = 10 * TILE
-/** The standing line, x: 48 px in front of the near edge. */
-export const CM4_STANDING_LINE_X = CM4_NEAR_EDGE_X + 48
-/** The show's stutter on beat 4: the wind stops for these frames and comes back (G). */
-export const CM4_STUTTER_FROM = 196
-export const CM4_STUTTER_TO = 205
-/** The lever's click pose on the show: the bird clicks it half down at this cycle frame. */
-export const CM4_CLICK_F = 207
+/** Each blow's reach above the surface it sweeps (the floor and the ledge), px: beat 1, 2, 3. */
+export const CM4_BLOW_H = [8, 10, 14] as const
+
+/** The surface a blow sweeps under a player box: the ledge top when he is on or above the ledge, else the floor. */
+export function cm4SurfaceY(px: number, pw: number, feet: number): number {
+  if (px + pw > CM4_LEDGE.x && px < CM4_LEDGE.x + CM4_LEDGE.w && feet <= CM4_LEDGE.y + CM4_LEDGE.h) return CM4_LEDGE.y
+  return CM_FLOOR_Y
+}
 
 // --- State -----------------------------------------------------------------------------------------
 
@@ -396,6 +387,8 @@ export interface ClockmakerState {
   leverHeldF: number
   /** Room 4: the wind speed this frame, px/f, 0 when it is off. */
   windSpeed: number
+  /** Room 4: the suction streaks' drift, px (0..15); advances while the wind blows, stops while held. */
+  streakShift: number
   /** Room 4: the tin birds in the air. */
   birds: CmBird[]
   /** Room 2: the gears rolling along the banks. */
@@ -414,6 +407,8 @@ export interface ClockmakerState {
   prevFeet: number
   /** A blow that hurt on the step just run (for the tests and the picture). */
   hitBy: string | null
+  /** Every hit landed on Pip so far; survives a respawn (the probes count it). */
+  hitCount: number
   /** True on the step the key was stomped. */
   stompedNow: boolean
 }
@@ -428,6 +423,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     leverHeld: false,
     leverHeldF: 0,
     windSpeed: 0,
+    streakShift: 0,
     birds: [],
     gears: [],
     lastGearF: -1,
@@ -437,6 +433,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     outlineShown: false,
     prevFeet: Number.NaN,
     hitBy: null,
+    hitCount: 0,
     stompedNow: false,
   }
 }
@@ -450,6 +447,7 @@ export function respawnClockmaker(s: ClockmakerState): void {
   s.leverHeld = false
   s.leverHeldF = 0
   s.windSpeed = 0
+  s.streakShift = 0
   s.birds.length = 0
   s.lastLaunchF = -1
   s.gears.length = 0
@@ -462,28 +460,6 @@ export function respawnClockmaker(s: ClockmakerState): void {
 }
 
 // --- Room 4: the wind and the lever ----------------------------------------------------------------
-
-/** True on the frames the gust blows: beats 1 to 3, frames 42 to 59 of the beat. */
-export function cm4GustAt(cycleF: number): boolean {
-  const f = clockmakerCycleF(cycleF)
-  const beat = clockmakerBeat(f)
-  if (beat < 1 || beat > 3) return false
-  const inBeat = f % CM_BEAT_F
-  return inBeat >= CM_BLOW_AT && inBeat < CM_BEAT_F
-}
-
-/** The room 4 wind speed in one zone at a cycle frame, px/f, before the lever is considered. */
-export function cm4ZoneWindAt(cycleF: number, strong: boolean): number {
-  const f = clockmakerCycleF(cycleF)
-  if (f >= CM4_STUTTER_FROM && f < CM4_STUTTER_TO) return 0
-  if (cm4GustAt(f)) return CM4_GUST_WIND
-  return strong ? CM4_STEADY_WIND : CM4_WEAK_WIND
-}
-
-/** The room 4 strong-zone wind speed at a cycle frame, px/f (the view's `windSpeed`). */
-export function cm4WindAt(cycleF: number): number {
-  return cm4ZoneWindAt(cycleF, true)
-}
 
 /** True when an Echo's box overlaps the lever's box: the ghost holds the lever down. */
 export function cm4EchoHoldsLever(
@@ -512,8 +488,7 @@ export interface CmEchoLike {
 export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]): void {
   s.hitBy = null
   s.stompedNow = false
-  // Room 4: the lever is held while a ghost overlaps it. The wind is off then; the clock stands still
-  // only while the key is out; before that only the wind stops.
+  // Room 4: the lever is held while a ghost overlaps it. The wind is off then; the clock never stops.
   if (s.room === 4) {
     s.leverHeld = !s.roomWon && cm4EchoHoldsLever(echoes)
     if (s.leverHeld) s.leverHeldF += 1
@@ -524,12 +499,11 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   if (!s.stepped) {
     s.stepped = true
   } else {
-    const frozen = s.room === 4 && s.leverHeld && clockmakerKeyOpen(s.cycleF)
-    if (!frozen) {
+    {
       const before = s.cycleF
       s.cycleF = (s.cycleF + 1) % CM_CYCLE_F
       if (s.cycleF === 0 || s.cycleF < before) {
-        // A new cycle: the tin birds and the gears of the last one are gone.
+        // A new cycle: the tin bird and the gears of the last one are gone.
         s.birds.length = 0
         s.lastLaunchF = -1
         s.gears.length = 0
@@ -541,33 +515,32 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   // death and a room entry clear it.
   if ((s.room === 1 || s.room === 2 || s.room === 3 || s.room === 4) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
   if (s.cycleF === CM_LAUGH_FROM) s.outlineShown = false
-  // Room 4: the wind, the birds and the lever. At retraction (420) the hold clears.
+  // Room 4: the duct wind, the beat 4 show's bird and the lever. The wind is off while the lever is
+  // held; the streaks' drift stops with it.
   if (s.room === 4) {
     if (s.cycleF === CM_LAUGH_FROM) {
       s.leverHeld = false
       s.leverHeldF = 0
     }
-    const wind = s.leverHeld ? 0 : cm4WindAt(s.cycleF)
+    const wind = s.roomWon || s.leverHeld ? 0 : CM4_WIND
     s.windSpeed = wind
-    const beat = clockmakerBeat(s.cycleF)
-    const inBeat = s.cycleF % CM_BEAT_F
-    // A bird is launched at frame 42 of each of beats 1 to 3, while the wind blows.
-    if (wind > 0 && inBeat === CM_BLOW_AT && beat >= 1 && beat <= 3 && s.lastLaunchF !== s.cycleF) {
+    if (wind > 0) s.streakShift = (s.streakShift + wind) % 16
+    // Beat 4's show: a tin bird is fed into the duct mouth at 180, flies left at 4 px/f and stops on
+    // the lever's right edge at 188 (it taps it; the wire and shutter twitch, drawing only). It never
+    // holds the lever and never hurts.
+    if (s.cycleF === CM_SHOW_FROM) {
+      s.birds.length = 0
+      s.birds.push({ x: CM4_BIRD_FROM_X, y: CM4_BIRD_Y, alive: true })
       s.lastLaunchF = s.cycleF
-      s.birds.push({ x: CM4_BIRD_START_X, y: CM4_BIRD_Y, alive: true })
     }
-    // The birds ride the wind at 4 px/f; with the wind off they hang still.
-    if (wind > 0) {
+    if (s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) {
       for (let i = 0; i < s.birds.length; i++) {
         const b = s.birds[i]!
-        if (!b.alive) continue
-        b.x -= CM4_BIRD_SPEED
-        if (b.x + CM4_BIRD_W < 0) b.alive = false
+        if (b.x > CM4_BIRD_STOP_X) b.x = Math.max(CM4_BIRD_STOP_X, b.x - CM4_BIRD_SPEED)
       }
+    } else if (s.birds.length > 0) {
+      s.birds.length = 0
     }
-    let live = 0
-    for (let i = 0; i < s.birds.length; i++) if (s.birds[i]!.alive) s.birds[live++] = s.birds[i]!
-    s.birds.length = live
   }
   // Room 2: a gear is launched at frame 42 of each of beats 1 to 3, aimed at the lane in front of Pip
   // on the bank he stands on; it rolls at him at 2 px/f. Over the pit no gear is dropped.
@@ -671,18 +644,13 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
       }
     }
   } else if (room === 4) {
-    const streaks = (beat: number): void => {
-      // The streaks are drawn exactly where the wind zones reach the floor: left of the platform
-      // (cols 1..9) and right of the roof (cols 14..28); under the roof there is no wind, no streak.
-      out.push({ kind: 'tell', box: { x: 1 * TILE, y: CM_FLOOR_Y - 8, w: (CM4_ROOF_COL0 - 1) * TILE, h: 8 }, beat })
-      out.push({ kind: 'tell', box: { x: CM4_ROOF_COL1 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_ROOF_COL1) * TILE, h: 8 }, beat })
-    }
+    // Each blow's 42 f warning: the floor from the wall (x 144) to the right wall, and the ledge.
     for (const w of clockmakerBlowWindows(4)) {
-      if (f >= w.tellFrom && f <= w.tellTo) streaks(w.beat)
+      if (f >= w.tellFrom && f <= w.tellTo) {
+        out.push({ kind: 'tell', box: { x: 9 * TILE, y: CM_FLOOR_Y - 8, w: 20 * TILE, h: 8 }, beat: w.beat })
+        out.push({ kind: 'tell', box: { x: CM4_LEDGE.x, y: CM4_LEDGE.y - 8, w: CM4_LEDGE.w, h: 8 }, beat: w.beat })
+      }
     }
-    // The steady wind that blows a Pip off the roof resumes at 206 after the beat 4 stutter (196..205):
-    // its streaks show for the 42 f before it, 164..205.
-    if (f >= 164 && f <= 205) streaks(4)
   }
   return out
 }
@@ -771,11 +739,14 @@ export function clockmakerHit(
     return null
   }
   if (s.room === 4) {
-    // A tin bird riding the wind; with the wind off (the lever held) the birds hang harmless.
-    if (s.windSpeed === 0) return null
-    for (const b of s.birds) {
-      if (!b.alive) continue
-      if (px + pw > b.x && px < b.x + CM4_BIRD_W && py + ph > b.y && py < b.y + CM4_BIRD_H) return 'bird'
+    // The floor blow sweeps every walkable surface: the floor (top 192) and the ledge (top 64), each
+    // with the beat's own reach (8, 10, 14 px). A jump clears it.
+    if (beat >= 1 && beat <= 3) {
+      const inBeat = s.cycleF % CM_BEAT_F
+      if (inBeat >= CM_BLOW_AT) {
+        const surface = cm4SurfaceY(px, pw, feet)
+        if (feet > surface - CM4_BLOW_H[beat - 1]!) return 'blow'
+      }
     }
     return null
   }
@@ -849,6 +820,14 @@ export interface ClockmakerView {
   readonly showing: boolean
   /** Room 4: the lever is shown clicking half down by the bird on beat 4. */
   readonly leverClick: boolean
+  /** Room 4: the duct wind's streaks: drift px 0..15 (advances while the wind blows, stops while held). */
+  readonly streakShift: number
+  /** Room 4: the lever in the slit. */
+  readonly lever: Box | null
+  /** Room 4: the shutter in front of the key; open while the lever is held, twitching on the tap. */
+  readonly shutter: { readonly box: Box; readonly open: boolean; readonly twitchPx: number } | null
+  /** Room 4: the wire from the lever along the ceiling to the shutter; lit while the lever is held. */
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean; readonly twitchPx: number } | null
 }
 
 export function clockmakerView(s: ClockmakerState): ClockmakerView {
@@ -864,7 +843,7 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     windOn: !s.roomWon && s.room === 4 && s.windSpeed > 0,
     windSpeed: s.roomWon ? 0 : s.windSpeed,
     leverHeld: !s.roomWon && s.leverHeld,
-    frozen: !s.roomWon && s.room === 4 && s.leverHeld && clockmakerKeyOpen(s.cycleF),
+    frozen: false,
     outline: clockmakerOutline(s),
     stoolTop: cm1StoolTop(s),
     waves: s.room === 1 ? cm1Waves(s.cycleF) : [],
@@ -876,8 +855,18 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     barrier: s.roomWon ? null : spec.barrier,
     tellMarks: clockmakerTells(s.room, s.cycleF, s.pipX),
     showing: s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM,
-    leverClick: s.room === 4 && s.cycleF >= CM4_CLICK_F && s.cycleF < CM_KEY_FROM,
+    leverClick: s.room === 4 && s.cycleF >= CM4_TAP_F && s.cycleF < CM4_TAP_TO,
+    streakShift: s.room === 4 ? s.streakShift : 0,
+    lever: s.room === 4 ? CM4_LEVER : null,
+    shutter: s.room === 4 ? { box: CM4_SHUTTER, open: !s.roomWon && s.leverHeld, twitchPx: cm4TwitchPx(s) } : null,
+    wire: s.room === 4 ? { x0: CM4_WIRE_X0, y0: CM4_LEVER.y, x1: CM4_WIRE_X1, y1: CM4_WIRE_Y, lit: !s.roomWon && s.leverHeld, twitchPx: cm4TwitchPx(s) } : null,
   }
+}
+
+/** The beat 4 tap's twitch offset, px (drawing only; the shutter's solid never changes with it). */
+function cm4TwitchPx(s: ClockmakerState): number {
+  if (s.cycleF < CM4_TAP_F || s.cycleF >= CM4_TAP_TO) return 0
+  return (s.cycleF - CM4_TAP_F) % 2 === 0 ? 2 : -2
 }
 
 // --- Re-exports the tests and the player read ------------------------------------------------------

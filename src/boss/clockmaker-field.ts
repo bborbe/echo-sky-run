@@ -7,11 +7,11 @@ import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
 import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
-  CM4_LEVER_POST,
-  CM4_ROOF,
-  CM4_STRONG_FROM_X,
+  CM4_BOTTOM_FILLER,
+  CM4_SHUTTER,
+  CM4_TOP_FILLER,
+  CM4_WIND,
   cm3ThrowAt,
-  cm4ZoneWindAt,
   CM_FLOOR_Y,
   clockmakerBeat,
   clockmakerRoomSpec,
@@ -54,11 +54,11 @@ export function createClockmakerField(
   // The force pass runs before this step's `stepClockmaker`, so the wind it applies is the wind the
   // last step set (one frame behind the clock's own frame). The model measures the real sim, so the
   // numbers in the tests are the sim's own.
+  // Room 4's duct wind: left at 2.25 px/f for Pip and Echo alike, off while the lever is held (or the
+  // room is won). The same speed for both: no rule only for the ghost.
   const wind: ForceControl = {
-    windPipSpeed: (z: ForceZone): number | undefined =>
-      state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
-    windEchoSpeed: (z: ForceZone): number | undefined =>
-      state.room === 4 ? (state.leverHeld ? 0 : cm4ZoneWindAt(state.cycleF, z.x >= CM4_STRONG_FROM_X)) : undefined,
+    windPipSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? (state.roomWon || state.leverHeld ? 0 : CM4_WIND) : undefined),
+    windEchoSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? (state.roomWon || state.leverHeld ? 0 : CM4_WIND) : undefined),
   }
   // A copied sim carries the previous feet height: the key stomp tests the crossing (prevFeet <= key.y + 4
   // and feet >= key.y), so a copy that lost it would never stomp on its first frame.
@@ -76,7 +76,10 @@ export function createClockmakerField(
       return clockmakerView(state)
     },
     barrier(): Box | null {
-      return state.roomWon ? null : barrierBox
+      // Room 4's barrier is the shutter: it is open while a ghost holds the lever.
+      if (state.roomWon) return null
+      if (state.room === 4 && state.leverHeld) return null
+      return barrierBox
     },
     startAtPhase(cycleF: number): void {
       state.cycleF = ((cycleF % 480) + 480) % 480
@@ -103,6 +106,7 @@ export function createClockmakerField(
       // The lever is read in `step` (the echoes as the step left them); the hit test reads the model.
       const hit = clockmakerHit(state, px, py, pw, ph, Math.abs(py + ph - CM_FLOOR_Y) < 0.01)
       state.hitBy = hit
+      if (hit !== null) state.hitCount += 1
       return hit !== null
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
@@ -117,10 +121,13 @@ export function createClockmakerField(
       pendulumClock.frame = 38
     },
     solidsFor(_player, out: Box[]): void {
-      if (!state.roomWon) out.push(barrierBox)
+      if (!state.roomWon && state.room !== 4) out.push(barrierBox)
       if (state.room === 4) {
-        out.push(CM4_LEVER_POST)
-        out.push(CM4_ROOF)
+        // The duct's 13 px slit: the wall fillers above and below it, and the shutter in front of the
+        // key while the lever is not held (the shutter's solid never changes on the beat 4 tap).
+        out.push(CM4_TOP_FILLER)
+        out.push(CM4_BOTTOM_FILLER)
+        if (!state.leverHeld) out.push(CM4_SHUTTER)
       }
     },
     defeated(): boolean {

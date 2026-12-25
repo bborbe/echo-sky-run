@@ -7,8 +7,10 @@
 //   room 1 The stool    30 x 14, flat floor, hammer wave 4 px/f on beats 1 and 3, stool 56-72 px, key 120 px
 //   room 2 The tray     to come
 //   room 3 The parcel   to come
-//   room 4 The bellows  30 x 14, flat floor, a drop at col 10, steady wind 3.25 px/f, gusts 3.5 px/f on
-//                       beats 1 to 3, tin birds 4 px/f, the lever over the drop, key 64 px
+//   room 4 The bellows duct  30 x 14, floor from col 9, the duct cut into the left end wall (slit
+//                       y 124..137, x 16..144), duct wind 2.25 px/f left, lever in the slit, shutter at
+//                       x 384..400, key x 416..448, ledge cols 18..22 (top y 64) with lamp and flag,
+//                       floor blows on beats 1 to 3 (8, 10, 14 px reach)
 
 import { CM3_PIVOT, CM_FLOOR_Y, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, type ClockmakerRoomId, type ClockmakerRoomSpec } from '../../boss/clockmaker.ts'
 
@@ -86,10 +88,25 @@ function room3Rows(): string[] {
 }
 
 function room4Rows(): string[] {
-  const g = blankRoom(10)
-  g[11]![CM_ROOM4.spawn.col] = 'S'
-  g[11]![CM_ROOM4.sign.col] = 'i'
-  g[11]![CM_ROOM4.goal.col] = 'F'
+  // The left end wall block: cols 1..8 solid except the duct cavity rows 7 and 8 (two boss solids
+  // narrow the cavity to the 13 px slit at y 124..137).
+  const g = Array.from({ length: ROWS }, () => Array.from({ length: CM_ROOM4.cols }, () => '.'))
+  for (let r = 0; r < ROWS; r++) {
+    g[r]![0] = '#'
+    g[r]![CM_ROOM4.cols - 1] = '#'
+  }
+  for (let r = 0; r < 7; r++) for (let c = 1; c <= 8; c++) g[r]![c] = '#'
+  for (let r = 9; r < ROWS; r++) for (let c = 1; c <= 8; c++) g[r]![c] = '#'
+  // The floor: rows 12 and 13, cols 9..28.
+  for (let c = 9; c <= 28; c++) {
+    g[12]![c] = '#'
+    g[13]![c] = '#'
+  }
+  // The ledge above the way: cols 18..22, row 4 (top y 64).
+  for (let c = 18; c <= 22; c++) g[4]![c] = '#'
+  g[CM_ROOM4.spawn.row]![CM_ROOM4.spawn.col] = 'S'
+  g[CM_ROOM4.sign.row]![CM_ROOM4.sign.col] = 'i'
+  g[CM_ROOM4.goal.row]![CM_ROOM4.goal.col] = 'F'
   return g.map((r) => r.join(''))
 }
 

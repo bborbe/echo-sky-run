@@ -1,12 +1,86 @@
 // Room 4 "The bellows duct": the measurements, in order, each runnable again with vitest:
 //   npx vitest run --project fast src/levels/test/test-clockmaker-duct.test.ts
-// The model is test-clockmaker-duct.ts over the real stepSim; no file outside these new test files
-// is changed. Every probe prints its own numbers; the assertions are the plan's bars.
+// They run on the Clockmaker model's own room 4 (clockmaker.ts, clockmaker-field.ts,
+// test-clockmaker.level.ts, test-clockmaker-player.ts) over the real stepSim; the sizes are the
+// model's constants, nothing is copied here. Every probe prints its own numbers; the assertions are
+// the plan's bars.
 
 import { describe, expect, it } from 'vitest'
-import { stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { DUCT_CONTROL_LEDGE, DUCT_CONTROL_SPAWN, DUCT_FLOOR_Y, DUCT_LEDGE, DUCT_SHUTTER, DUCT_SLIT, DUCT_SPAWN, DUCT_WALL_X, ductField, framesToNextBlow, IDLE, inBlowWindow, key, startDuctRoom, type DuctLedge } from './test-clockmaker-duct.ts'
-import { TILE } from '../../physics/constants.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { NO_ASSISTS } from '../../game/assists.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { createClockmakerField, type ClockmakerField } from '../../boss/clockmaker-field.ts'
+import { CM4_LEDGE, CM4_SHUTTER, CM4_SLIT, CM_FLOOR_Y, CM_ROOM4 } from '../../boss/clockmaker.ts'
+import {
+  clockmakerField,
+  clockmakerRules,
+  key,
+  room4EntrancePlan,
+  room4InBlowWindow,
+  room4Plan,
+  room4WayBackInput,
+  ROOM4_PLACE_FRAME,
+  startClockmakerRoom,
+  type Room4RunState,
+} from './test-clockmaker-player.ts'
+import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
+
+const DUCT_FLOOR_Y = CM_FLOOR_Y
+const DUCT_WALL_X = CM4_SLIT.x + CM4_SLIT.w // 144, the wall face and the duct mouth
+const IDLE: SimInput = key(0)
+
+/** The control: a deliberately broken map with a ledge right at the slit (x 144..192, top y 137). */
+const CONTROL_LEDGE = { x: DUCT_WALL_X, y: 137, w: 48, h: 8 }
+
+/** A field that is the model's room 4 plus the control ledge as a real solid (the broken map). */
+function controlField(): ClockmakerField {
+  const base = createClockmakerField(4)
+  const field: ClockmakerField = {
+    ...base,
+    state: base.state,
+    get view() {
+      return base.view
+    },
+    barrier: () => base.barrier(),
+    startAtPhase: (c: number) => base.startAtPhase(c),
+    step: (echoes, props) => base.step(echoes, props),
+    hits: (px, py, pw, ph, echoes, props) => base.hits(px, py, pw, ph, echoes, props),
+    strike: (px, py, pw, ph, falling, echoes, props) => base.strike(px, py, pw, ph, falling, echoes, props),
+    respawn: () => base.respawn(),
+    defeated: () => base.defeated(),
+    key: () => base.key?.() ?? '',
+    status: () => base.status(),
+    solidsFor: (player, out) => {
+      const baseSolids = base.solidsFor
+      if (baseSolids !== undefined) baseSolids.call(base, player, out)
+      out.push(CONTROL_LEDGE)
+    },
+  }
+  return field
+}
+
+function controlSim(grown: boolean, phase: number): SimState {
+  const rules = { ...clockmakerRules(4), boss: controlField() }
+  const sim = createSim(parseLevel(CLOCKMAKER_ROOMS[4].rows), NO_ASSISTS, rules)
+  ;(sim.boss as ClockmakerField).startAtPhase(phase)
+  if (grown) {
+    const p = sim.player
+    p.h = 26
+    p.y = sim.respawn.y + 14 - 26
+    sim.power = 'super'
+  }
+  sim.player.meter = 112
+  // On the control ledge at the slit with the ghost in hand (the lamp's ghost, already carried).
+  sim.lampGhosts[0] = 'carried'
+  sim.lampGhost = 'carried'
+  sim.echoesLeft = 1
+  sim.player.x = DUCT_WALL_X
+  sim.player.y = CONTROL_LEDGE.y - sim.player.h
+  sim.player.vx = 0
+  sim.player.vy = 0
+  sim.player.grounded = true
+  return sim
+}
 
 /** Walk left from the flag on the ledge: touch the lamp, drop off the ledge, run to the wall. */
 function walkToWall(sim: SimState, cap = 400): number {
@@ -31,7 +105,7 @@ interface PlaceResult {
 
 /** Jump at the wall from frame 0, press the Echo at frame `placeFrame`, then wait for the lever. */
 function tryPlace(grown: boolean, sprint: boolean, placeFrame: number): PlaceResult {
-  const sim = startDuctRoom({ grown, phase: 180 })
+  const sim = startClockmakerRoom(4, grown, 180)
   walkToWall(sim)
   let placedAt = -1
   let echoX = 0
@@ -46,17 +120,17 @@ function tryPlace(grown: boolean, sprint: boolean, placeFrame: number): PlaceRes
       echoX = sim.field.echoes[0]!.prevX ?? sim.field.echoes[0]!.x
       echoY = sim.field.echoes[0]!.prevY ?? sim.field.echoes[0]!.y
     }
-    if (leverAt < 0 && ductField(sim).view.leverHeld) leverAt = f
+    if (leverAt < 0 && clockmakerField(sim).view.leverHeld) leverAt = f
   }
-  const view = ductField(sim).view
+  const view = clockmakerField(sim).view
   return {
     accepted: placedAt >= 0,
     echoX,
     echoY,
-    inSlit: echoY >= DUCT_SLIT.y && echoY + 4 <= DUCT_SLIT.y + DUCT_SLIT.h,
+    inSlit: echoY >= CM4_SLIT.y && echoY + 4 <= CM4_SLIT.y + CM4_SLIT.h,
     overhang: DUCT_WALL_X - echoX,
     leverHeldAt: leverAt,
-    shutterOpen: view.shutterOpen,
+    shutterOpen: view.shutter?.open === true,
     framesToHold: placedAt >= 0 && leverAt >= 0 ? leverAt - placedAt : -1,
   }
 }
@@ -112,18 +186,16 @@ interface DodgeResult {
 function sweepDodge(grown: boolean, x: number, surface: number, beat: 1 | 2 | 3, leverHeld = false): DodgeResult {
   const safe: number[] = []
   for (let lead = 1; lead <= 42; lead++) {
-    const sim = startDuctRoom({ grown, phase: (beat - 1) * 60 - 1 })
+    const sim = startClockmakerRoom(4, grown, (beat - 1) * 60 - 1)
     standAt(sim, x, surface)
     if (leverHeld) sim.field.echoes.push({ x: 111.5, y: 124, w: 32, h: 4, life: 240 })
     const jumpFrame = 42 - lead
-    let hit = false
+    const hits0 = clockmakerField(sim).state.hitCount
     for (let f = 0; f < 70; f++) {
       const input: SimInput = f >= jumpFrame ? key(0, true, f === jumpFrame) : IDLE
       stepSim(sim, input)
-      const cf = ductField(sim).view.cycleF
-      if (cf >= (beat - 1) * 60 + 42 && cf < (beat - 1) * 60 + 60 && ductField(sim).state.hitBy === 'blow') hit = true
     }
-    if (!hit) safe.push(lead)
+    if (clockmakerField(sim).state.hitCount === hits0) safe.push(lead)
   }
   const runs: [number, number][] = []
   for (const l of safe) {
@@ -145,14 +217,15 @@ function sweepDodge(grown: boolean, x: number, surface: number, beat: 1 | 2 | 3,
   return { runs, best, bestLead, safe }
 }
 
-/** Every place Pip can stand, sampled every 8 px: the floor 144..428 and the ledge 288..360. */
+/** Every place Pip can stand, sampled every 8 px: the floor from the wall to the boss's body, and the ledge. */
 function standPlaces(): { x: number; surface: number; where: string }[] {
   const out: { x: number; surface: number; where: string }[] = []
-  for (let x = DUCT_WALL_X; x <= 428; x += 8) {
-    if (x > DUCT_SHUTTER.x && x < DUCT_SHUTTER.x + DUCT_SHUTTER.w - 1) continue // inside the shut shutter
+  const bodyLeft = CM_ROOM4.bossX - 16
+  for (let x = DUCT_WALL_X; x <= bodyLeft - 12; x += 8) {
+    if (x > CM4_SHUTTER.x && x < CM4_SHUTTER.x + CM4_SHUTTER.w - 1) continue // inside the shut shutter
     out.push({ x, surface: DUCT_FLOOR_Y, where: 'floor' })
   }
-  for (let x = DUCT_LEDGE.x; x < DUCT_LEDGE.x + DUCT_LEDGE.w - 4; x += 8) out.push({ x, surface: DUCT_LEDGE.y, where: 'ledge' })
+  for (let x = CM4_LEDGE.x; x < CM4_LEDGE.x + CM4_LEDGE.w - 4; x += 8) out.push({ x, surface: CM4_LEDGE.y, where: 'ledge' })
   return out
 }
 
@@ -183,7 +256,7 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
 
   it('also covers the two floor spots inside the shutter, with the lever held (shutter open)', () => {
     for (const grown of [false, true]) {
-      for (const x of [384, 392]) {
+      for (const x of [CM4_SHUTTER.x + 8, CM4_SHUTTER.x + 16]) {
         for (const beat of [1, 2, 3] as const) {
           const r = sweepDodge(grown, x, DUCT_FLOOR_Y, beat, true)
           const runs = r.runs.map(([a, b]) => `${a}..${b}`).join(',')
@@ -198,12 +271,12 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
     const bad: string[] = []
     for (const grown of [false, true]) {
       for (const place of standPlaces()) {
-        const sim = startDuctRoom({ grown, phase: 0 })
+        const sim = startClockmakerRoom(4, grown, 0)
         standAt(sim, place.x, place.surface)
         let firstHit = -1
         for (let f = 0; f < 960 && firstHit < 0; f++) {
           stepSim(sim, IDLE)
-          if (ductField(sim).state.hitBy !== null) firstHit = f + 1
+          if (clockmakerField(sim).state.hitCount > 0) firstHit = f + 1
         }
         if (firstHit < 0) bad.push(`${grown ? 'big' : 'small'} ${place.where} x=${place.x}`)
       }
@@ -214,27 +287,28 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
 
   it('first hit is not before 60 frames after entry, nor after a restart', () => {
     for (const grown of [false, true]) {
-      const sim = startDuctRoom({ grown })
+      const sim = startClockmakerRoom(4, grown)
       let entryHit = -1
       for (let f = 0; f < 200 && entryHit < 0; f++) {
         stepSim(sim, IDLE)
-        if (ductField(sim).state.hitBy !== null) entryHit = f + 1
+        if (clockmakerField(sim).state.hitCount > 0) entryHit = f + 1
       }
       console.log(`STEP 5 first hit after entry (${grown ? 'big' : 'small'}): frame ${entryHit}`)
       expect(entryHit, 'first hit after entry').toBeGreaterThanOrEqual(60)
     }
     // A restart: small dies on the first hit and respawns at the flag; the next hit comes >= 60 f later.
-    const sim = startDuctRoom({})
+    const sim = startClockmakerRoom(4, false)
     let deathF = -1
     let restartHit = -1
     for (let f = 0; f < 400; f++) {
       const before = sim.deaths
+      const hitsBefore = clockmakerField(sim).state.hitCount
       stepSim(sim, IDLE)
       if (deathF < 0 && sim.deaths > before) {
         deathF = f
         continue
       }
-      if (deathF >= 0 && ductField(sim).state.hitBy !== null) {
+      if (deathF >= 0 && clockmakerField(sim).state.hitCount > hitsBefore) {
         restartHit = f - deathF
         break
       }
@@ -244,51 +318,10 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
   })
 })
 
-const PLACE_FRAME = 23
-const DODGE_LEAD = 14
-const KEY_STAND_X = 420
-
-/** Steering toward a target x: right while the braking distance still stops short of it, else brake. */
-function approachDir(p: SimState['player'], target: number): -1 | 0 | 1 {
-  const brake = (p.vx * p.vx) / (2 * 0.09375)
-  if (p.x + (p.vx > 0 ? brake : 0) < target - 1) return 1
-  if (p.x - (p.vx < 0 ? brake : 0) > target + 1) return -1
-  return Math.abs(p.vx) > 0.25 ? (p.vx > 0 ? -1 : 1) : 0
-}
-
-export interface WayBackState {
-  jumpAt: number
-  holdUntil: number
-  jumpKind: 'none' | 'dodge' | 'key'
-}
-
-/** One frame of the way back: run right to the key spot, dodge floor blows, jump onto the key. */
-function wayBackInput(sim: SimState, f: number, st: WayBackState): SimInput {
-  const p = sim.player
-  const v = ductField(sim).view
-  const feet = p.y + p.h
-  const surface = feet > DUCT_LEDGE.y + DUCT_LEDGE.h ? DUCT_FLOOR_Y : ductField(sim) !== null ? (p.x + 12 > DUCT_LEDGE.x && p.x < DUCT_LEDGE.x + DUCT_LEDGE.w && feet <= DUCT_LEDGE.y + DUCT_LEDGE.h ? DUCT_LEDGE.y : DUCT_FLOOR_Y) : DUCT_FLOOR_Y
-  const grounded = p.grounded && Math.abs(feet - surface) < 0.01
-  const d = framesToNextBlow(v.cycleF)
-  const atKey = Math.abs(p.x - KEY_STAND_X) < 4
-  const keyJump = grounded && v.keyOpen && atKey
-  const dodge = grounded && d > 0 && d <= DODGE_LEAD && !keyJump
-  const dir = keyJump ? 0 : approachDir(p, KEY_STAND_X)
-  if (keyJump || dodge) {
-    st.jumpAt = f
-    st.holdUntil = f + 30
-    st.jumpKind = keyJump ? 'key' : 'dodge'
-    // The key jump is a normal jump (short airtime: it lands on the key inside the 240-420 window).
-    return key(dir, true, true, !keyJump)
-  }
-  if (f < st.holdUntil) return key(dir, true, false, st.jumpKind === 'dodge')
-  return key(dir, false, false, true)
-}
-
 interface WayBackResult {
   placedAt: number
   won: boolean
-  wonAt: number
+  wonCycleF: number
   stompF: number
   framesFromPlace: number
   echoAliveAtStomp: boolean
@@ -297,34 +330,33 @@ interface WayBackResult {
   deaths: number
   hits: number
   blowsAt: string[]
-  wonCycleF: number
 }
 
-/** Walk to the wall, jump and place at PLACE_FRAME of the jump, then run the way back. */
+/** Walk to the wall, jump and place at ROOM4_PLACE_FRAME of the jump, then run the way back. */
 function runWayBack(o: { grown: boolean; cycleAtJump: number }): WayBackResult {
-  const sim = startDuctRoom({ grown: o.grown, phase: 180 })
+  const sim = startClockmakerRoom(4, o.grown, 180)
   walkToWall(sim)
-  ductField(sim).startAtPhase(o.cycleAtJump)
-  const st: WayBackState = { jumpAt: -1, holdUntil: -1, jumpKind: 'none' }
+  clockmakerField(sim).startAtPhase(o.cycleAtJump)
+  const st: Room4RunState = { jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
   let placedAt = -1
   let lampRecalled = false
   let leverHeldBeforeStomp = false
   let echoAliveAtStomp = false
   let prevLeverHeld = false
   let prevInWindow = false
-  const blowsAt: string[] = []
+  let hits = 0
   let stompF = -1
+  const blowsAt: string[] = []
   let f = 0
   for (; f < 600 && !sim.goalReached; f++) {
     let input: SimInput
     if (placedAt < 0) {
-      input = key(-1, f < 45, f === 0, false, f === PLACE_FRAME)
+      input = key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME)
     } else {
-      input = wayBackInput(sim, f, st)
+      input = room4WayBackInput(sim, f, st)
     }
-    const deathsBefore = sim.deaths
     stepSim(sim, input)
-    const v = ductField(sim).view
+    const v = clockmakerField(sim).view
     if (placedAt < 0 && sim.field.echoes.length > 0) {
       placedAt = f
       if (sim.lampGhost !== 'out') throw new Error('lamp not out after placing')
@@ -332,11 +364,13 @@ function runWayBack(o: { grown: boolean; cycleAtJump: number }): WayBackResult {
     if (placedAt >= 0) {
       if (sim.lampGhost === 'carried' && v.wonF < 0) lampRecalled = true
       if (v.leverHeld) prevLeverHeld = true
-      const nowInWindow = inBlowWindow(v.cycleF)
-      if (nowInWindow && !prevInWindow) blowsAt.push(`${ductField(sim).state.hitBy ?? 'dodged'}@${f}(cyc${v.cycleF},x${sim.player.x.toFixed(0)})`)
+      const nowInWindow = room4InBlowWindow(v.cycleF)
+      if (nowInWindow && !prevInWindow) blowsAt.push(`${clockmakerField(sim).state.hitBy ?? 'dodged'}@${f}(cyc${v.cycleF},x${sim.player.x.toFixed(0)})`)
       prevInWindow = nowInWindow
-      if (sim.deaths > deathsBefore) blowsAt.push(`death@${f}`)
-      if (ductField(sim).state.hitBy !== null) blowsAt.push(`${ductField(sim).state.hitBy}@${f}(cyc${v.cycleF},x${sim.player.x.toFixed(0)})`)
+      if (clockmakerField(sim).state.hitBy !== null) {
+        hits += 1
+        blowsAt.push(`${clockmakerField(sim).state.hitBy}@${f}(cyc${v.cycleF},x${sim.player.x.toFixed(0)})`)
+      }
     }
     if (sim.goalReached) {
       stompF = f
@@ -348,15 +382,14 @@ function runWayBack(o: { grown: boolean; cycleAtJump: number }): WayBackResult {
   return {
     placedAt,
     won: sim.goalReached,
-    wonAt: ductField(sim).state.wonF,
-    wonCycleF: ductField(sim).state.wonF,
+    wonCycleF: clockmakerField(sim).state.wonF,
     stompF,
     framesFromPlace: sim.goalReached ? f - placedAt : -1,
     echoAliveAtStomp,
     leverHeldBeforeStomp,
     lampRecalled,
     deaths: sim.deaths,
-    hits: ductField(sim).state.hitCount,
+    hits,
     blowsAt,
   }
 }
@@ -378,16 +411,15 @@ describe('step 2: way back from the wall to the key under the ledge and lamp, gh
 
   it('also wins when a floor blow lands right under the ledge and lamp and he jumps over it there', () => {
     for (const grown of [false, true]) {
-      // Find a start cycle at the jump whose way back meets a blow hit while he is under the ledge.
       let found: { cycleAtJump: number; r: WayBackResult; underAt: string } | null = null
       for (let c0 = 0; c0 < 480 && found === null; c0 += 8) {
         const r = runWayBack({ grown, cycleAtJump: c0 })
         if (!r.won || r.deaths > 0 || r.hits > 0 || r.framesFromPlace >= 240 || !r.echoAliveAtStomp) continue
-          const under = r.blowsAt.find((e) => {
+        const under = r.blowsAt.find((e) => {
           const m = /x(\d+)/.exec(e)
           if (m === null) return false
           const x = Number(m[1])
-          return x >= DUCT_LEDGE.x && x <= DUCT_LEDGE.x + DUCT_LEDGE.w
+          return x >= CM4_LEDGE.x && x <= CM4_LEDGE.x + CM4_LEDGE.w
         })
         if (under !== undefined) found = { cycleAtJump: c0, r, underAt: under }
       }
@@ -407,83 +439,33 @@ describe('step 2: way back from the wall to the key under the ledge and lamp, gh
   })
 })
 
-type EntrancePlace = { kind: 'jumpAtFlag' | 'jumpAtLamp' | 'jumpOff' | 'jumpOffRight'; frame: number } | { kind: 'walkOff'; frame: number }
+/** The walk-off entrance placement: take the lamp, walk off the ledge, place k frames after leaving. */
+function walkOffPlan(frame: number): (sim: SimState, f: number) => SimInput {
+  const run: Room4RunState = { jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
+  let leftAt = -1
+  let placed = false
+  return (sim, f) => {
+    const p = sim.player
+    const onLedge = p.grounded && Math.abs(p.y + p.h - CM4_LEDGE.y) < 0.01 && p.x + 12 > CM4_LEDGE.x && p.x < CM4_LEDGE.x + CM4_LEDGE.w
+    if (placed) return room4WayBackInput(sim, f, run)
+    if (leftAt < 0 && !onLedge && p.x < CM4_LEDGE.x && sim.lampGhost === 'carried') leftAt = f
+    if (leftAt >= 0 && f - leftAt === frame) {
+      placed = true
+      return key(-1, false, false, false, true)
+    }
+    return key(-1)
+  }
+}
 
-/** The entrance player: take the lamp, leave the ghost at the entrance, then try to win from there. */
-function runEntrance(o: { grown: boolean; phase: number; ledge: DuctLedge; place: EntrancePlace }): { placed: boolean; leverHeld: boolean; won: boolean } {
-  const sim = startDuctRoom({ grown: o.grown, phase: o.phase, ledge: o.ledge })
-  const control = o.ledge === 'at-slit'
-  const flagX = (control ? DUCT_CONTROL_SPAWN.col : DUCT_SPAWN.col) * TILE
-  const ledgeX = control ? DUCT_CONTROL_LEDGE.x : DUCT_LEDGE.x
-  const ledgeRight = control ? DUCT_CONTROL_LEDGE.x + DUCT_CONTROL_LEDGE.w : DUCT_LEDGE.x + DUCT_LEDGE.w
-  const ledgeTop = control ? DUCT_CONTROL_LEDGE.y : DUCT_LEDGE.y
-  const st: WayBackState = { jumpAt: -1, holdUntil: -1, jumpKind: 'none' }
-  let mode: 'toLamp' | 'toSpot' | 'jump' | 'walkOff' | 'run' = 'toLamp'
-  let jumpAt = -1
-  let jumpDir: -1 | 0 | 1 = 0
-  let leftLedgeAt = -1
+/** Run one entrance placement on the model's room and judge it: did the ghost open the shutter, did he win? */
+function runEntranceModel(o: { grown: boolean; phase: number; plan: (sim: SimState, f: number) => SimInput }): { placed: boolean; leverHeld: boolean; won: boolean } {
+  const sim = startClockmakerRoom(4, o.grown, o.phase)
   let placedAt = -1
   let placedBoxInWind = false
   let leverHeld = false
   let framesAfterPlace = 0
   for (let f = 0; f < 1600 && !sim.goalReached; f++) {
-    const p = sim.player
-    const feet = p.y + p.h
-    const onLedge = p.grounded && Math.abs(feet - ledgeTop) < 0.01 && p.x + 12 > ledgeX && p.x < ledgeRight
-    let input: SimInput = IDLE
-    if (mode === 'toLamp') {
-      input = key(control ? 1 : -1)
-      if (sim.lampGhost === 'carried') {
-        if (o.place.kind === 'jumpAtLamp') {
-          mode = 'jump'
-          jumpAt = f
-          jumpDir = 0
-          input = key(0, true, true)
-        } else if (o.place.kind === 'jumpAtFlag') {
-          mode = 'toSpot'
-        } else if (o.place.kind === 'walkOff') {
-          mode = 'walkOff'
-        } else {
-          mode = 'toSpot'
-        }
-      }
-    } else if (mode === 'toSpot') {
-      const spot =
-        o.place.kind === 'jumpAtFlag'
-          ? flagX
-          : o.place.kind === 'jumpOff'
-            ? ledgeX + 1
-            : o.place.kind === 'jumpOffRight'
-              ? ledgeRight - 13
-              : flagX
-      if (Math.abs(p.x - spot) <= 1.5 && onLedge) {
-        mode = 'jump'
-        jumpAt = f
-        jumpDir = o.place.kind === 'jumpOff' ? -1 : o.place.kind === 'jumpOffRight' ? 1 : 0
-        input = key(jumpDir, true, true)
-      } else {
-        input = key(p.x < spot ? 1 : -1)
-      }
-    } else if (mode === 'jump') {
-      if (f - jumpAt === o.place.frame) {
-        input = key(jumpDir, true, false, false, true)
-        mode = 'run'
-      } else {
-        input = key(jumpDir, true)
-      }
-    } else if (mode === 'walkOff') {
-      if (leftLedgeAt < 0 && !onLedge && p.x < ledgeX) leftLedgeAt = f
-      if (leftLedgeAt >= 0 && f - leftLedgeAt === o.place.frame) {
-        input = key(-1, false, false, false, true)
-        mode = 'run'
-      } else {
-        input = key(-1)
-      }
-    } else {
-      input = wayBackInput(sim, f, st)
-      framesAfterPlace += 1
-    }
-    stepSim(sim, input)
+    stepSim(sim, o.plan(sim, f))
     if (placedAt < 0 && sim.deaths > 0) break // died before leaving the entrance ghost: no ghost to judge
     if (placedAt < 0 && sim.field.echoes.length > 0) {
       placedAt = f
@@ -491,7 +473,8 @@ function runEntrance(o: { grown: boolean; phase: number; ledge: DuctLedge; place
       placedBoxInWind = e.x + e.w > 16 && e.x < DUCT_WALL_X && e.y + e.h > 112 && e.y < 144
     }
     if (placedAt >= 0) {
-      if (ductField(sim).view.leverHeld) leverHeld = true
+      framesAfterPlace += 1
+      if (clockmakerField(sim).view.leverHeld) leverHeld = true
       // A ghost outside the duct wind zone never moves: it can never reach the lever.
       if (!leverHeld && !placedBoxInWind && framesAfterPlace > 2) break
       if (!leverHeld && placedBoxInWind && framesAfterPlace > 120) break
@@ -501,163 +484,69 @@ function runEntrance(o: { grown: boolean; phase: number; ledge: DuctLedge; place
   return { placed: placedAt >= 0, leverHeld, won: sim.goalReached }
 }
 
-function entranceCases(): EntrancePlace[] {
-  const cases: EntrancePlace[] = []
-  for (let j = 0; j <= 45; j++) cases.push({ kind: 'jumpAtFlag', frame: j })
-  for (let j = 0; j <= 45; j++) cases.push({ kind: 'jumpAtLamp', frame: j })
-  for (let k = 0; k <= 40; k++) cases.push({ kind: 'walkOff', frame: k })
-  for (let j = 0; j <= 45; j++) cases.push({ kind: 'jumpOff', frame: j })
-  for (let j = 0; j <= 45; j++) cases.push({ kind: 'jumpOffRight', frame: j })
-  return cases
+/** The control: the ledge right at the slit, the ghost in hand; jump at the flag and place at jump frame j. */
+function runControlEntrance(grown: boolean, phase: number, jumpFrame: number): boolean {
+  const sim = controlSim(grown, phase)
+  const run: Room4RunState = { jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
+  let placedAt = -1
+  for (let f = 0; f < 1600 && !sim.goalReached; f++) {
+    let input: SimInput
+    if (placedAt < 0) {
+      if (f <= jumpFrame) input = key(0, true, f === 0, false, f === jumpFrame)
+      else input = key(0, true)
+    } else input = room4WayBackInput(sim, f, run)
+    stepSim(sim, input)
+    if (placedAt < 0 && sim.field.echoes.length > 0) placedAt = f
+  }
+  return sim.goalReached
 }
 
 describe('step 3: entrance ghost (flag, lamp, walking off, jumping off every frame; 180 start frames; small and big): 0 wins', () => {
-  it('control first: with the ledge right at the slit the probe reports wins (48 start phases, both sizes)', () => {
+  it('control first: with a ledge right at the slit the probe reports wins (48 start phases, both sizes)', () => {
     for (const grown of [false, true]) {
       let wins = 0
-      let placed = 0
-      let held = 0
       let runs = 0
       for (let phase = 0; phase < 48; phase++) {
-        for (const kind of ['jumpAtFlag', 'jumpAtLamp'] as const) {
-          for (let j = 0; j <= 45; j++) {
-            const r = runEntrance({ grown, phase, ledge: 'at-slit', place: { kind, frame: j } })
-            runs += 1
-            if (r.placed) placed += 1
-            if (r.leverHeld) held += 1
-            if (r.won) wins += 1
-          }
+        for (let j = 0; j <= 45; j++) {
+          runs += 1
+          if (runControlEntrance(grown, phase, j)) wins += 1
         }
       }
-      console.log(`STEP 3 control (ledge right at the slit, ${grown ? 'big' : 'small'}): ${runs} runs, placed ${placed}, lever held ${held}, WINS ${wins}`)
+      console.log(`STEP 3 control (ledge right at the slit, ${grown ? 'big' : 'small'}): ${runs} runs, WINS ${wins}`)
       expect(wins, `control: the probe must report wins when the ledge is at the slit (${grown ? 'big' : 'small'})`).toBeGreaterThan(0)
     }
   }, 300000)
 
   for (const grown of [false, true]) {
     it(`the real ledge, ${grown ? 'big' : 'small'}: 0 wins across 180 start frames, flag, lamp, walking off and every jump-off frame`, () => {
-      const cases = entranceCases()
       let wins = 0
       let runs = 0
       let placed = 0
       let held = 0
       const winCases: string[] = []
+      const judge = (phase: number, name: string, plan: (sim: SimState, f: number) => SimInput): void => {
+        const r = runEntranceModel({ grown, phase, plan })
+        runs += 1
+        if (r.placed) placed += 1
+        if (r.leverHeld) held += 1
+        if (r.won) {
+          wins += 1
+          if (winCases.length < 10) winCases.push(`phase ${phase} ${name}`)
+        }
+      }
       for (let phase = 0; phase < 180; phase++) {
-        for (const place of cases) {
-          const r = runEntrance({ grown, phase, ledge: 'normal', place })
-          runs += 1
-          if (r.placed) placed += 1
-          if (r.leverHeld) held += 1
-          if (r.won) {
-            wins += 1
-            if (winCases.length < 10) winCases.push(`phase ${phase} ${place.kind} ${place.frame}`)
+        for (const placeAt of ['flag', 'lamp', 'ledge-edge'] as const) {
+          for (let j = 0; j <= 45; j++) {
+            judge(phase, `${placeAt} jump ${j}`, room4EntrancePlan({ placeAt, jumpFrame: j, dodges: false }))
           }
         }
+        for (let k = 0; k <= 30; k++) judge(phase, `walk-off ${k}`, walkOffPlan(k))
       }
       console.log(`STEP 3 real ledge (${grown ? 'big' : 'small'}): ${runs} runs, placed ${placed}, lever held ${held}, WINS ${wins}${winCases.length > 0 ? ' (' + winCases.join(', ') + ')' : ''}`)
       expect(wins, `entrance ghost must never win (${grown ? 'big' : 'small'})`).toBe(0)
-    }, 300000)
+    }, 600000)
   }
 })
-
-const ACT_CYCLE = 216 // 0.6 s (36 f) after the show starts at cycle 180
-
-interface FullRoomState {
-  mode: 'toLamp' | 'toWall' | 'wait' | 'jumpPlace' | 'run'
-  jumpAt: number
-  holdUntil: number
-  jumpDir: -1 | 0 | 1
-  kind: 'none' | 'full' | 'key' | 'dodge'
-}
-
-/** The whole room from the flag with key presses only: lamp, drop off the ledge, wall, watch the
- * show, act 0.6 s late (cycle 216), place at PLACE_FRAME of the jump, then the way back. */
-function fullRoomInput(sim: SimState, f: number, st: FullRoomState): SimInput {
-  const p = sim.player
-  const v = ductField(sim).view
-  const feet = p.y + p.h
-  const onLedge = p.grounded && Math.abs(feet - DUCT_LEDGE.y) < 0.01 && p.x + 12 > DUCT_LEDGE.x && p.x < DUCT_LEDGE.x + DUCT_LEDGE.w
-  const onFloor = p.grounded && Math.abs(feet - DUCT_FLOOR_Y) < 0.01
-  const inJump = f < st.holdUntil
-  const d = framesToNextBlow(v.cycleF)
-  const startJump = (dir: -1 | 0 | 1, kind: FullRoomState['kind'], hold: number): SimInput => {
-    st.holdUntil = f + hold
-    st.kind = kind
-    st.jumpDir = dir
-    return key(dir, true, true)
-  }
-  // On the ledge, walking left off the edge and falling can carry him over a whole blow window.
-  const walkOffCovers = (): boolean => {
-    if (d <= 0) return false
-    const tLeave = Math.max(0, (p.x - (DUCT_LEDGE.x - 12)) / 2.25)
-    return d >= tLeave + 1 && d + 18 <= tLeave + 36
-  }
-  if (st.mode === 'toLamp') {
-    if (sim.lampGhost === 'carried') st.mode = 'toWall'
-    else if (inJump) return key(st.jumpDir, true)
-    else if (onLedge && d > 0 && d <= DODGE_LEAD && !walkOffCovers()) return startJump(0, 'full', 30)
-    else return key(-1)
-  }
-  if (st.mode === 'toWall') {
-    if (onFloor && p.x <= DUCT_WALL_X + 0.01) {
-      st.mode = 'wait'
-      st.holdUntil = -1
-    } else if (inJump) return key(st.jumpDir, true)
-    else if ((onLedge || onFloor) && d > 0 && d <= DODGE_LEAD && !(onLedge && walkOffCovers())) return startJump(onLedge ? 0 : -1, 'full', 30)
-    else return key(-1)
-  }
-  if (st.mode === 'wait') {
-    if (inJump) return key(st.jumpDir, true)
-    if (d > 0 && d <= DODGE_LEAD) return startJump(0, 'full', 30)
-    if (v.cycleF === ACT_CYCLE) {
-      st.mode = 'jumpPlace'
-      st.jumpAt = f
-      return startJump(-1, 'full', 45)
-    }
-    return IDLE
-  }
-  if (st.mode === 'jumpPlace') {
-    if (f - st.jumpAt === PLACE_FRAME) {
-      st.mode = 'run'
-      st.holdUntil = -1
-      return key(-1, true, false, false, true)
-    }
-    return key(-1, true)
-  }
-  const atKey = Math.abs(p.x - KEY_STAND_X) < 4
-  const keyJump = p.grounded && v.keyOpen && atKey
-  const dodge = p.grounded && d > 0 && d <= DODGE_LEAD && !keyJump
-  const dir = keyJump ? 0 : approachDir(p, KEY_STAND_X)
-  if (keyJump || dodge) return startJump(dir, keyJump ? 'key' : 'dodge', 30)
-  if (inJump) return key(dir, true, false, st.kind === 'dodge')
-  return key(dir, false, false, true)
-}
-
-function runFullRoom(grown: boolean, phase: number): { won: boolean; wonCycleF: number; placedAt: number; placedCycle: number; frames: number; deaths: number; hits: number; fromPlace: number } {
-  const sim = startDuctRoom({ grown, phase })
-  const st: FullRoomState = { mode: 'toLamp', jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
-  let placedAt = -1
-  let placedCycle = -1
-  let f = 0
-  for (; f < 2400 && !sim.goalReached; f++) {
-    stepSim(sim, fullRoomInput(sim, f, st))
-    if (placedAt < 0 && sim.field.echoes.length > 0) {
-      placedAt = f
-      placedCycle = ductField(sim).view.cycleF
-    }
-    if (sim.deaths > 0) break
-  }
-  return {
-    won: sim.goalReached,
-    wonCycleF: ductField(sim).state.wonF,
-    placedAt,
-    placedCycle,
-    frames: f,
-    deaths: sim.deaths,
-    hits: ductField(sim).state.hitCount,
-    fromPlace: sim.goalReached ? f - placedAt : -1,
-  }
-}
 
 describe('step 4: the whole room from the flag, 10 start phases 48 f apart, acting 0.6 s late', () => {
   it('wins at least 8 of 10 phases, small and big, and the placing window is at least 12 frames in a row', () => {
@@ -667,10 +556,28 @@ describe('step 4: the whole room from the flag, 10 start phases 48 f apart, acti
       const lines: string[] = []
       for (let i = 0; i < 10; i++) {
         const phase = 48 * i
-        const r = runFullRoom(grown, phase)
-        if (r.won) wins += 1
-        if (r.won && r.deaths === 0 && r.hits === 0) clean += 1
-        lines.push(`phase ${phase}: won ${r.won} at cycle ${r.wonCycleF}, placed at f ${r.placedAt} (cycle ${r.placedCycle}), ${r.frames} f, deaths ${r.deaths}, hits ${r.hits}, ${r.fromPlace} f after placing`)
+        const sim = startClockmakerRoom(4, grown, phase)
+        // Phase 0 is a real start phase of the sweep (startClockmakerRoom's 0 means the room's entry
+        // cycle 462), so set the clock explicitly for every phase.
+        ;(sim.boss as ClockmakerField).startAtPhase(phase)
+        const plan = room4Plan({ actAt: 216 })
+        let placedAt = -1
+        let placedCycle = -1
+        let hits = 0
+        let f = 0
+        for (; f < 2400 && !sim.goalReached && sim.deaths === 0; f++) {
+          stepSim(sim, plan(sim, f))
+          if (placedAt < 0 && sim.field.echoes.length > 0) {
+            placedAt = f
+            placedCycle = clockmakerField(sim).view.cycleF
+          }
+          if (clockmakerField(sim).state.hitBy !== null) hits += 1
+        }
+        const won = sim.goalReached
+        const wonCycleF = clockmakerField(sim).state.wonF
+        if (won) wins += 1
+        if (won && sim.deaths === 0 && hits === 0) clean += 1
+        lines.push(`phase ${phase}: won ${won} at cycle ${wonCycleF}, placed at f ${placedAt} (cycle ${placedCycle}), ${f} f, deaths ${sim.deaths}, hit frames ${hits}, ${won ? f - placedAt : -1} f after placing`)
       }
       console.log(`STEP 4 ${grown ? 'big' : 'small'}: wins ${wins}/10, clean (no death, no hit) ${clean}/10`)
       for (const l of lines) console.log('  ' + l)

@@ -1,30 +1,18 @@
-// A plain picture of the bellows duct room (simple shapes only, no artwork): the left wall with the
-// glazed slit and the duct, the wind streaks into it, the lever, the shutter, the key, the ledge with
-// the flag and the lamp, Pip jumping at the wall and his ghost 10 px into the slit. Writes a PNG to
-// /tmp/w5-duct/room4-duct.png. Run: npx vitest run --project fast src/levels/test/test-clockmaker-duct-picture.test.ts
+// The plain pictures of room 4 (the bellows duct), drawn from the model's view with
+// src/render/clockmaker-plain.ts: the entry at 16:9 and 4:3, the slit before and after the lever is
+// held (both views), and the beat 4 tap's twitch. Written to /tmp/w5-duct/. Run:
+//   npx vitest run --project fast src/levels/test/test-clockmaker-duct-picture.test.ts
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import { Pixels } from '../../render/pixel-canvas.ts'
-import {
-  DUCT_BODY,
-  DUCT_BOTTOM_FILLER,
-  DUCT_COLS,
-  DUCT_FLOOR_Y,
-  DUCT_KEY,
-  DUCT_LAMP,
-  DUCT_LEDGE,
-  DUCT_LEVER,
-  DUCT_ROWS,
-  DUCT_SHUTTER,
-  DUCT_SLIT,
-  DUCT_SPAWN,
-  DUCT_TOP_FILLER,
-  DUCT_WALL_X,
-} from './test-clockmaker-duct.ts'
+import { paintClockmakerRoom4, type PlainBox } from '../../render/clockmaker-plain.ts'
+import { Camera, logicalViewWidth } from '../../render/camera.ts'
+import { stepSim, type SimState } from '../../game/sim.ts'
+import { CM_FLOOR_Y, CM4_SLIT } from '../../boss/clockmaker.ts'
 import { TILE } from '../../physics/constants.ts'
-
-const S = 2
+import { clockmakerField, key, ROOM4_PLACE_FRAME, startClockmakerRoom } from './test-clockmaker-player.ts'
+import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
 function crc32(data: Uint8Array): number {
   let c = ~0
@@ -59,72 +47,15 @@ function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
   return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', new Uint8Array(0))])
 }
 
-export function paintDuctRoom(): string {
-  const W = DUCT_COLS * TILE
-  const H = DUCT_ROWS * TILE
-  const px = new Pixels(W * S, H * S)
-  const ctx = px.ctx
-  const rect = (x: number, y: number, w: number, h: number, color: string): void => {
-    ctx.fillStyle = color
-    ctx.fillRect(Math.round(x * S), Math.round(y * S), Math.round(w * S), Math.round(h * S))
-  }
-  // Sky.
-  rect(0, 0, W, H, '#1b2440')
-  // Room walls and floor from the map: solid cells.
-  for (let r = 0; r < DUCT_ROWS; r++) {
-    for (let c = 0; c < DUCT_COLS; c++) {
-      const wall = c === 0 || c === DUCT_COLS - 1
-      const leftBlock = c >= 1 && c <= 8 && (r <= 6 || r >= 9)
-      const floor = r >= 12 && c >= 9 && c <= 28
-      const ledge = r === 4 && c >= 18 && c <= 22
-      if (wall || leftBlock || floor || ledge) rect(c * TILE, r * TILE, TILE, TILE, ledge ? '#8a5a3c' : '#5b6472')
-    }
-  }
-  // The slit's wall fillers (real solids narrowing the duct to 13 px).
-  rect(DUCT_TOP_FILLER.x, DUCT_TOP_FILLER.y, DUCT_TOP_FILLER.w, DUCT_TOP_FILLER.h, '#5b6472')
-  rect(DUCT_BOTTOM_FILLER.x, DUCT_BOTTOM_FILLER.y, DUCT_BOTTOM_FILLER.w, DUCT_BOTTOM_FILLER.h, '#5b6472')
-  // The glazed duct cavity: x 16..144, y 124..137, a light glass tint with a border.
-  rect(DUCT_SLIT.x, DUCT_SLIT.y, DUCT_SLIT.w, DUCT_SLIT.h, '#2d4a63')
-  rect(DUCT_SLIT.x, DUCT_SLIT.y, DUCT_SLIT.w, 1, '#7fd4ff')
-  rect(DUCT_SLIT.x, DUCT_SLIT.y + DUCT_SLIT.h - 1, DUCT_SLIT.w, 1, '#7fd4ff')
-  // Wind streaks into the duct, always visible, blowing left: arrows at 4 heights.
-  for (let i = 0; i < 7; i++) {
-    const y = 126 + (i % 3) * 3
-    const x0 = 132 - i * 16
-    rect(x0, y, 10, 1, '#bfe9ff')
-    rect(x0 - 2, y - 1, 1, 3, '#bfe9ff')
-    rect(x0 - 1, y, 1, 1, '#bfe9ff')
-  }
-  // The lever spanning the slit at x 96..112.
-  rect(DUCT_LEVER.x, DUCT_LEVER.y, DUCT_LEVER.w, DUCT_LEVER.h, '#e06c3a')
-  rect(DUCT_LEVER.x + 6, DUCT_LEVER.y + 4, 4, DUCT_LEVER.h - 8, '#ffd166')
-  // The shutter (drawn closed: red bars) and the key behind it.
-  rect(DUCT_SHUTTER.x, 0, DUCT_SHUTTER.w, DUCT_FLOOR_Y, '#c0392b')
-  for (let y = 0; y < DUCT_FLOOR_Y; y += 8) rect(DUCT_SHUTTER.x, y, DUCT_SHUTTER.w, 2, '#7b241c')
-  rect(DUCT_KEY.x, DUCT_KEY.y, DUCT_KEY.w, DUCT_KEY.h, '#f4d03f')
-  rect(DUCT_KEY.x + 8, DUCT_KEY.y + 4, 6, 4, '#9a7d0a')
-  // The Clockmaker's body at the right end.
-  rect(DUCT_BODY.x, DUCT_BODY.y, DUCT_BODY.w, DUCT_BODY.h, '#4a235a')
-  // The ledge's underside line, the lamp on the ledge, the flag on the ledge.
-  rect(DUCT_LEDGE.x, DUCT_LEDGE.y + DUCT_LEDGE.h - 2, DUCT_LEDGE.w, 2, '#5a3a24')
-  rect(DUCT_LAMP.col * TILE, (DUCT_LAMP.row - 2) * TILE, TILE, 2 * TILE, '#f1c40f')
-  rect(DUCT_LAMP.col * TILE + 5, (DUCT_LAMP.row - 2) * TILE + 8, 6, 10, '#fff2a8')
-  rect(DUCT_SPAWN.col * TILE + 2, (DUCT_SPAWN.row - 1) * TILE, 2, 2 * TILE, '#ecf0f1')
-  rect(DUCT_SPAWN.col * TILE + 4, (DUCT_SPAWN.row - 1) * TILE + 2, 10, 6, '#2ecc71')
-  // Pip jumping against the wall at the slit height (small: 12 x 14, feet at 128) and his ghost
-  // (32 x 4 at his feet: x 134..166, y 128..132, 10 px inside the slit).
-  rect(DUCT_WALL_X, 128 - 14, 12, 14, '#3498db')
-  rect(DUCT_WALL_X - 10, 128, 32, 4, '#8fe3ff')
-  rect(DUCT_WALL_X - 10, 128, 10, 4, '#d6f5ff')
-  // A second, translucent mark of the mouth line.
-  rect(DUCT_WALL_X - 1, DUCT_SLIT.y, 1, DUCT_SLIT.h, '#7fd4ff')
-
-  const rgba = new Uint8Array(W * S * H * S * 4)
-  for (let y = 0; y < H * S; y++) {
-    for (let x = 0; x < W * S; x++) {
+function savePng(px: Pixels, path: string): string {
+  const w = px.wide
+  const h = px.high
+  const rgba = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       const hex = px.at(x, y)
       const n = parseInt(hex.slice(1), 16)
-      const at = (y * W * S + x) * 4
+      const at = (y * w + x) * 4
       rgba[at] = (n >> 16) & 255
       rgba[at + 1] = (n >> 8) & 255
       rgba[at + 2] = n & 255
@@ -132,7 +63,105 @@ export function paintDuctRoom(): string {
     }
   }
   mkdirSync('/tmp/w5-duct', { recursive: true })
-  const path = '/tmp/w5-duct/room4-duct.png'
-  writeFileSync(path, encodePng(W * S, H * S, rgba))
+  writeFileSync(path, encodePng(w, h, rgba))
   return path
+}
+
+/** The camera's left edge for a player box standing still, settled for 240 frames at this view width. */
+function cameraLeftFor(player: PlainBox, viewW: number): number {
+  const cam = new Camera()
+  cam.setViewWidth(viewW)
+  cam.reset()
+  const roomW = CLOCKMAKER_ROOMS[4].spec.cols * TILE
+  for (let f = 0; f < 240; f++) cam.update(player.x, player.y, player.h, roomW, 14 * TILE, 0, true, 1)
+  return cam.x
+}
+
+function boxOf(sim: SimState): PlainBox {
+  const p = sim.player
+  return { x: p.x, y: p.y, w: 12, h: p.h }
+}
+
+/** Walk left to the wall at the slit, jump and place the ghost at ROOM4_PLACE_FRAME. */
+function toSlitSim(): { sim: SimState; placeF: number } {
+  const sim = startClockmakerRoom(4, false, 180)
+  for (let f = 0; f < 400; f++) {
+    const p = sim.player
+    if (p.grounded && p.x <= CM4_SLIT.x + CM4_SLIT.w + 0.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01) break
+    stepSim(sim, key(-1))
+  }
+  for (let f = 0; f <= ROOM4_PLACE_FRAME; f++) {
+    stepSim(sim, key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME))
+  }
+  return { sim, placeF: ROOM4_PLACE_FRAME }
+}
+
+export interface PictureResult {
+  readonly path: string
+  readonly width: number
+  readonly height: number
+  readonly note: string
+}
+
+export function paintDuctPictures(): PictureResult[] {
+  const out: PictureResult[] = []
+  const shot = (name: string, scene: Parameters<typeof paintClockmakerRoom4>[0], note: string): void => {
+    const px = paintClockmakerRoom4(scene)
+    out.push({ path: savePng(px, `/tmp/w5-duct/${name}.png`), width: px.wide, height: px.high, note })
+  }
+  // 1. Entry at the flag: 16:9 and 4:3.
+  for (const [name, w, h] of [
+    ['entry-16x9', 1920, 1080],
+    ['entry-4x3', 1024, 768],
+  ] as const) {
+    const sim = startClockmakerRoom(4, false)
+    for (let f = 0; f < 30; f++) stepSim(sim, key(0))
+    const viewW = logicalViewWidth(w, h)
+    const left = cameraLeftFor(boxOf(sim), viewW)
+    shot(name, { view: clockmakerField(sim).view, player: boxOf(sim), echoes: [], cameraLeft: left, cameraWidth: viewW }, `entry at the flag, view ${viewW} px, camera left ${left}`)
+  }
+  // 2. At the slit before and after the lever is held, 16:9 and 4:3.
+  const slit = toSlitSim()
+  const before = {
+    view: clockmakerField(slit.sim).view,
+    player: boxOf(slit.sim),
+    echoes: slit.sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h })),
+  }
+  let after: typeof before | null = null
+  for (let f = 0; f < 60; f++) {
+    stepSim(slit.sim, key(-1, f < 20))
+    if (clockmakerField(slit.sim).view.leverHeld) {
+      after = {
+        view: clockmakerField(slit.sim).view,
+        player: boxOf(slit.sim),
+        echoes: slit.sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h })),
+      }
+      break
+    }
+  }
+  if (after === null) throw new Error('the lever was never held in the slit picture run')
+  for (const [name, w, h] of [
+    ['slit-before-16x9', 1920, 1080],
+    ['slit-before-4x3', 1024, 768],
+  ] as const) {
+    const viewW = logicalViewWidth(w, h)
+    const left = cameraLeftFor(before.player, viewW)
+    shot(name, { ...before, cameraLeft: left, cameraWidth: viewW }, `slit before the lever is held, view ${viewW} px, camera left ${left}`)
+  }
+  for (const [name, w, h] of [
+    ['slit-after-16x9', 1920, 1080],
+    ['slit-after-4x3', 1024, 768],
+  ] as const) {
+    const viewW = logicalViewWidth(w, h)
+    const left = cameraLeftFor(after.player, viewW)
+    shot(name, { ...after, cameraLeft: left, cameraWidth: viewW }, `slit after the lever is held, view ${viewW} px, camera left ${left}`)
+  }
+  // 3. Beat 4: the bird taps the lever and the wire and shutter twitch (drawing only).
+  const tap = startClockmakerRoom(4, false, 180)
+  for (let f = 0; f < 20 && clockmakerField(tap).view.cycleF !== 188; f++) stepSim(tap, key(0))
+  const tv = clockmakerField(tap).view
+  const viewW = logicalViewWidth(1920, 1080)
+  const tleft = cameraLeftFor(boxOf(tap), viewW)
+  shot('beat4-twitch-16x9', { view: tv, player: boxOf(tap), echoes: [], cameraLeft: tleft, cameraWidth: viewW }, `beat 4 tap at cycle ${tv.cycleF}: leverClick ${tv.leverClick}, wire twitch ${tv.wire?.twitchPx ?? 0}, shutter twitch ${tv.shutter?.twitchPx ?? 0}, shutter open ${tv.shutter?.open === true}, wire lit ${tv.wire?.lit === true}`)
+  return out
 }
