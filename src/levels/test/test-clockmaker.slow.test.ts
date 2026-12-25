@@ -313,3 +313,54 @@ describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the 
     }
   }, 300_000)
 })
+
+describe('room 2: the quick way — the planned way is what the ghost does', () => {
+  // The planned way in room 2 is a ghost with |vx| 0.5..1.5 px/f that carries Pip at least 64 px across
+  // the pit. The quick way (the ghost left early at col 3, presses 26..42, small and big) is kept:
+  // the room asks for a ghost that glides at walking speed, rides beside the cart, hops onto the key;
+  // the quick way does the same, only left before the mark — the same idea, wider window.
+  it('room 2 quick way', () => {
+    for (const grown of [false, true]) {
+      for (const [col, press] of [[3, 30], [3, 36]] as const) {
+        const sim0 = startClockmakerRoom(2, grown)
+        sim0.player.x = col * 16
+        sim0.player.y = 192 - sim0.player.h
+        sim0.player.vx = 0
+        sim0.player.vy = 0
+        sim0.player.grounded = true
+        let e: { x: number; y: number; vx?: number } | undefined
+        for (let j = 0; j <= press; j++) {
+          stepSim(sim0, key(1, j < 30, j === 0, false, j === press))
+          if (j === press) e = sim0.field.echoes[0] as { x: number; y: number; vx?: number } | undefined
+        }
+        expect(e, `col ${col} press ${press}: the ghost is left`).toBeDefined()
+        expect(Math.abs(e!.vx ?? 0), 'the quick way: a walking-speed ghost (|vx| 0.5..1.5)').toBeGreaterThanOrEqual(0.5)
+        expect(Math.abs(e!.vx ?? 0)).toBeLessThanOrEqual(1.5)
+        const start = cmSearchStart(2, grown)
+        start.field.echoes.push({ x: e!.x, y: e!.y, prevX: e!.x, prevY: e!.y, w: 32, h: 4, life: 240, maxLife: 240, vx: e!.vx ?? 0 })
+        start.field.airCharges = 0
+        const r = beamClockmaker({ room: 2, grown, maxFrames: 360, beam: 800, noEcho: true, start })
+        expect(r.found, `${grown ? 'big' : 'small'} col ${col} press ${press}: the quick way wins`).toBe(true)
+        const sim = cmSearchStart(2, grown)
+        sim.field.echoes.push({ x: e!.x, y: e!.y, prevX: e!.x, prevY: e!.y, w: 32, h: 4, life: 240, maxLife: 240, vx: e!.vx ?? 0 })
+        sim.field.airCharges = 0
+        let lo = 1e9
+        let hi = -1e9
+        for (const inp of r.path!) {
+          stepSim(sim, inp)
+          const pl = sim.player
+          for (const ec of sim.field.echoes) {
+            const on = Math.abs(pl.y + pl.h - ec.y) <= 2 && pl.x + 12 > ec.x && pl.x < ec.x + ec.w
+            if (on && ec.x + ec.w > 128 && ec.x < 416) {
+              lo = Math.min(lo, pl.x)
+              hi = Math.max(hi, pl.x)
+            }
+          }
+        }
+        const carried = hi > lo ? hi - lo : 0
+        console.log(`CLOCKMAKER room 2 quick way ${grown ? 'big' : 'small'} col ${col} press ${press}: echo (${e!.x.toFixed(1)},${e!.y.toFixed(1)}) vx ${(e!.vx ?? 0).toFixed(2)}, win ${r.frames} f, carried ${carried.toFixed(0)} px across the pit`)
+        expect(carried, 'the quick way carries Pip at least 64 px across the pit').toBeGreaterThanOrEqual(64)
+      }
+    }
+  }, 600_000)
+})
