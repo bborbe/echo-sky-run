@@ -2560,6 +2560,7 @@ export class WorldPainter {
    *   moves  — the platform under a low hanging block, with two speed lines and an arrowhead to the right;
    *   warps  — Pip, a dotted curve, the platform;
    *   rises  — the platform with two arrowheads up;
+   *   carried — two panels, see `drawCarriedPicture`;
    *   duct   — the slit with the ghost blown left to the lever, the glowing wire, the shutter raised.
    */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
@@ -2569,6 +2570,8 @@ export class WorldPainter {
     }
     if (picture === 'throws') {
       this.drawThrowPicture(ctx, x, y)
+    } else if (picture === 'carried') {
+      this.drawCarriedPicture(ctx, x, y)
     } else if (picture === 'stands') {
       this.drawMiniPlatform(ctx, x + 6, y + 7)
       this.drawMiniPip(ctx, x + 9, y + 1)
@@ -2673,6 +2676,39 @@ export class WorldPainter {
   }
 
   /**
+   * The Clockmaker's parcel room, two panels one above the other (24 x 22 px):
+   *   top — the bob on its rod with the ghost hanging under it, and an arrow to the right;
+   *   bottom — Pip before a wall, the ghost high behind it, and an arrow from him over the wall to the ghost.
+   */
+  private drawCarriedPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    // Top panel: the bob on its rod takes the ghost along at its side.
+    rect('steelLight', 6, 0, 1, 2)
+    rect('outline', 2, 1, 7, 7)
+    rect('brassLight', 3, 2, 5, 5)
+    rect('brass', 5, 4, 3, 3)
+    rect('white', 3, 2, 2, 1)
+    this.drawMiniPlatform(ctx, x + 9, y + 5, 8)
+    rect('echoRim', 18, 5, 3, 1)
+    rect('echoRim', 20, 3, 1, 5)
+    rect('echoRim', 21, 4, 1, 3)
+    rect('echoRim', 22, 5, 1, 1)
+    // Bottom panel: Pip goes over the wall to the ghost behind it.
+    this.drawMiniPip(ctx, x, y + 17)
+    rect('grass', 9, 13, 4, 1)
+    rect('earthLight', 9, 14, 4, 10)
+    this.drawMiniPlatform(ctx, x + 14, y + 20, 10)
+    for (const [px, py] of [[3, 14], [5, 12], [7, 11], [9, 10], [11, 10], [13, 10], [15, 11], [17, 12]] as const) rect('white', px, py, 1, 1)
+    // The arrowhead, down onto the ghost.
+    rect('white', 16, 14, 5, 1)
+    rect('white', 17, 15, 3, 1)
+    rect('white', 18, 16, 1, 2)
+  }
+
+  /**
    * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
    * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
    * what the Echo does there. No words. The board widens for more than three ghosts and for the
@@ -2685,7 +2721,7 @@ export class WorldPainter {
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
     const picW = 24
     const boardW = Math.max(44, rowW + 8, picW + 4)
-    const boardH = room.picture === 'throws' ? 42 : 28
+    const boardH = room.picture === 'throws' || room.picture === 'carried' ? 42 : 28
     const postH = 6
     const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
     const ground = (room.sign.row + 1) * TILE

@@ -30,6 +30,7 @@ import {
   CM2_PASSAGE,
   CM3_RIGHT_DROP,
   CM3_SWEEP_WINDOWS,
+  CM3_WELL_FIRST,
   CM4_BOTTOM_FILLER,
   CM4_LEDGE,
   CM4_TOP_FILLER,
@@ -406,6 +407,8 @@ export function createClockmakerJoinedField(
   let frames = from?.frames ?? 0
   let lastPipX = from?.lastPipX ?? Number.NaN
   const lastGate = joinedLastGate(layout)
+  // Room 3: a ghost lies where the bob sets it down behind the wall. Read by the HOLD C label only.
+  let ghostDelivered = false
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
   const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
@@ -654,7 +657,18 @@ export function createClockmakerJoinedField(
       if (r3 === undefined) return true
       return active === 3 || active === null ? cm3ThrowAt(r3.state.cycleF) : true
     },
+    // The HOLD C label in room 3: up while the key is out and the ghost lies behind the wall with Pip
+    // still before it, and never earlier, so it says what to do when it can be done. Elsewhere the
+    // warp's own first hint decides.
+    cageHint(): boolean | null {
+      if (active !== 3) return null
+      const r = roomOf(3)!
+      return ghostDelivered && clockmakerKeyOpen(r.state.cycleF) && lastPipX + PLAYER_W <= r.originX + CM3_WELL_FIRST * TILE
+    },
     step(echoes: readonly BossEcho[]): void {
+      const r3 = active === 3 ? roomOf(3) : undefined
+      ghostDelivered = r3 !== undefined
+        && echoes.some((e) => Math.abs(e.x - r3.originX - CM3_RIGHT_DROP.x) <= 2 && Math.abs(e.y - CM3_RIGHT_DROP.y) <= 2)
       if (active !== null) {
         const r = roomOf(active)
         if (r !== undefined) {

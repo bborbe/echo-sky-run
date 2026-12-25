@@ -1404,3 +1404,92 @@ describe('the goal behind room 4 is shut until the key is hit', () => {
     })
   }
 })
+
+describe('between the shutter and the last gate nobody is stuck', () => {
+  // The shutter falls with him anywhere behind it, at any moment of the cycle.
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: he clears the blows there and still hits the key, without a death or a hit`, () => {
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+      for (const at of [354, 384, 404, 418]) {
+        for (const phase of [1, 61, 121, 181, 241, 361, 421]) {
+          const sim = startJoinedRoom(4, grown, phase)
+          const field = joinedField(sim)
+          const p = sim.player
+          p.x = origin + at
+          p.y = CM_FLOOR_Y - p.h
+          p.vx = 0
+          p.vy = 0
+          let was = false
+          let f = 0
+          for (; f < 1100 && !field.roomWon(4); f++) {
+            const c = field.stateOf(4)!.cycleF
+            // He steps out of the low doorway to under the key (its middle: 384) and only jumps there:
+            // before frame 42 of beats 1 to 3 over the blow, and while the key is out up through it.
+            const off = 384 - (p.x - origin + 6)
+            const dir: -1 | 0 | 1 = p.grounded && Math.abs(off) > 6 ? (off < 0 ? -1 : 1) : 0
+            const jump = c < 180 ? c % 60 >= 34 && c % 60 < 58 : c >= 250 && c < 274
+            stepSim(sim, key(dir, jump, jump && !was))
+            was = jump
+          }
+          const say = `x ${at} from cycle frame ${phase}`
+          expect(field.roomWon(4), `${say}: the key is hit`).toBe(true)
+          expect(sim.deaths, `${say}: deaths`).toBe(0)
+          expect(sim.power, `${say}: still his size`).toBe(grown ? 'super' : 'small')
+        }
+      }
+    })
+  }
+})
+
+describe('the shutter falls on him', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: he walks out to a side, unhurt`, () => {
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
+      for (const at of [326, 332, 338, 344, 350]) for (const dir of [-1, 1] as const) {
+        const sim = startJoinedRoom(4, grown, 181)
+        const p = sim.player
+        p.x = origin + at
+        p.y = CM_FLOOR_Y - p.h
+        p.vx = 0
+        for (let f = 0; f < 60; f++) stepSim(sim, key(dir))
+        const x = p.x - origin
+        expect(x + 12 <= 336 || x >= 352, `from ${at} going ${dir}: free at ${x.toFixed(1)}`).toBe(true)
+        expect(sim.deaths).toBe(0)
+        expect(sim.power).toBe(grown ? 'super' : 'small')
+      }
+    })
+  }
+})
+
+describe('room 3: the HOLD C label comes up when the ghost lies behind the wall', () => {
+  for (const grown of [false, true]) {
+    it(`${grown ? 'big' : 'small'}: not while he leaves the ghost or the bob carries it, then until he is there`, () => {
+      const sim = startJoinedRoom(3, grown)
+      const field = joinedField(sim)
+      const origin = joinedRoomOriginX(CM_JOINED_LAYOUT, 3)
+      const plan = joinedRoomPlan(3, CM_JOINED_LAYOUT)
+      let up = 0
+      let ghosts = 0
+      for (let f = 0; f < 900 && !field.roomWon(3); f++) {
+        stepSim(sim, plan(sim, f) ?? IDLE)
+        if (field.active !== 3) continue
+        const e = sim.field.echoes[0]
+        if (e !== undefined) ghosts++
+        const shown = field.cageHint!()
+        if (shown !== true) continue
+        up++
+        expect(e, `frame ${f}`).toBeDefined()
+        expect(e!.x, `frame ${f}: the ghost is behind the wall`).toBeGreaterThan(origin + 20 * TILE)
+        expect(sim.player.x + 12, `frame ${f}: he is before it`).toBeLessThanOrEqual(origin + 20 * TILE)
+        expect(field.roomKeyOpen(3), `frame ${f}: the key is out`).toBe(true)
+      }
+      expect(field.roomWon(3)).toBe(true)
+      expect(up, 'the label was up').toBeGreaterThan(0)
+      expect(up, 'and not all the time').toBeLessThan(ghosts)
+    })
+  }
+
+  it('in the other rooms the warp hint keeps its own rule', () => {
+    for (const room of [1, 2, 4] as const) expect(joinedField(startJoinedRoom(room, false, 1)).cageHint!()).toBeNull()
+  })
+})

@@ -39,6 +39,10 @@ const DARKER = '#262622'
 const RED = '#E03A2A'
 const WARN = '#FFD27A'
 const WARN_LIGHT = '#FFF3B8'
+/** The blows' orange; every room's warnings wear it too, so the warning and the blow read as one. */
+const BLOW = '#FF8A3D'
+/** Room 1's hammer: its handle stands this far left of his body. */
+const HAMMER_DX = 6
 const BLUE_DARK = '#2C5C99'
 const ECHO = '#9FE8FF'
 const ECHO_RIM = '#E9FBFF'
@@ -113,8 +117,8 @@ function drawBarrier(ctx: Ctx, b: Box): void {
 function drawTell(ctx: Ctx, m: CmMark, frames: number): void {
   const b = m.box
   const pulse = 0.5 + 0.5 * Math.sin(frames / 4)
-  const a = 0.35 + 0.4 * pulse
-  rect(ctx, WARN, b.x, b.y, b.w, b.h, a)
+  // Orange, against the pale sky; on the floor, where the band is thin, nearly solid.
+  rect(ctx, BLOW, b.x, b.y, b.w, b.h, onFloor(m) ? 0.65 + 0.3 * pulse : 0.35 + 0.4 * pulse)
   // Stripes so the mark reads as a warning band and not as part of the floor.
   if (b.w > 40) {
     for (let x = b.x + 3; x < b.x + b.w - 3; x += 9) rect(ctx, WARN_LIGHT, x, b.y + 1, 3, b.h - 2, 0.65 + 0.3 * pulse)
@@ -321,14 +325,14 @@ function drawParcel(ctx: Ctx, b: Box): void {
   rect(ctx, BRASS_LIGHT, b.x + 2, b.y + 2, 3, 3)
 }
 
-/** The hammer in his body: raised through the wind-up, down on the floor when the blow lands. */
+/** The hammer on the player's side of him, clear of the golden gate: raised through the wind-up, down on the floor when the blow lands. */
 function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw): void {
   if (v.preview) return
   const inBeat = v.cycleF % 60
   const attacking = v.beat === 1 || v.beat === 3
   const raised = attacking && inBeat < 42
   const down = attacking && inBeat >= 42
-  const hx = body.x + body.w + 4
+  const hx = body.x - HAMMER_DX
   if (raised) {
     // Raised over his head, shaking a little as it winds up.
     const shake = Math.round(Math.sin(v.cycleF * 1.4))
@@ -435,9 +439,12 @@ function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
     const top = CM_FLOOR_Y - CM1_WAVE_H
     // A short tail behind the front, on the side it came from.
     const tail = w.dir < 0 ? x + 8 : x - 8 - 14
-    rect(ctx, BRASS_LIGHT, tail, top + 2, 14, 6, 0.55)
+    // The hammer makes the wave, not his body: nothing is drawn before it has left the hammer's head
+    // (to the left) or his far side (to the right).
+    if (w.dir < 0 ? x > v.body.x - HAMMER_DX : x < v.body.x + v.body.w) continue
+    if (w.dir < 0 ? tail + 14 <= v.body.x : tail >= v.body.x + v.body.w) rect(ctx, BRASS_LIGHT, tail, top + 2, 14, 6, 0.55)
     rect(ctx, INK, x - 8, top, 16, CM1_WAVE_H)
-    rect(ctx, '#FF8A3D', x - 7, top + 1, 14, CM1_WAVE_H - 2)
+    rect(ctx, BLOW, x - 7, top + 1, 14, CM1_WAVE_H - 2)
     rect(ctx, WHITE, x - 6, top + 1, 12, 2)
   }
 }
