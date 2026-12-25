@@ -580,7 +580,7 @@ describe('watching must mean dodging: every standing place on every surface is a
       1: [[1, 26]],
       2: [[1, 7], [26, 31]],
       3: [[1, 19], [21, 25]],
-      4: [[10, 27]],
+      4: [[9, 25]],
     }
     for (const room of [1, 2, 3, 4] as const) {
       for (const grown of [false, true]) {

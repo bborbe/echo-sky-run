@@ -270,21 +270,21 @@ void PENDULUM
 /** Room 4, The bellows duct: 30 columns, flat floor from col 9, the duct in the left end wall. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
-  cols: 30,
+  cols: 27,
   rows: 14,
-  // The flag and the lamp stand on a small ledge above the way (cols 18..22, top y 64); Pip starts
+  // The flag and the lamp stand on a small ledge above the way (cols 14..18, top y 64); Pip starts
   // there and runs back underneath it, so the way to the key never touches the lamp.
-  spawn: { col: 21, row: 3 },
-  lamp: { col: 19, row: 4 },
-  sign: { col: 22, row: 3 },
-  bossX: 28 * TILE + 8,
-  key: { x: 26 * TILE, y: CM_FLOOR_Y - 40, w: 32, h: 12 },
+  spawn: { col: 17, row: 3 },
+  lamp: { col: 15, row: 4 },
+  sign: { col: 18, row: 3 },
+  bossX: 25 * TILE + 8,
+  key: { x: 23 * TILE, y: CM_FLOOR_Y - 40, w: 32, h: 12 },
   keyHeight: 40,
   // The outline stands where leaving the ghost really works: the mouth of the slit, where the ghost
   // sticks 10 px into the duct wind.
   mark: { x: 120, y: 124, w: 24, h: 13 },
-  barrier: { x: 384, y: -32, w: 16, h: 224 },
-  goal: { col: 28, row: 11 },
+  barrier: { x: 336, y: -32, w: 16, h: 224 },
+  goal: { col: 25, row: 11 },
   restBeat: 0,
 }
 
@@ -323,9 +323,9 @@ export const CM4_BOTTOM_FILLER: Box = { x: 16, y: 137, w: 128, h: 7 }
 export const CM4_LEVER: Box = { x: 96, y: 124, w: 16, h: 13 }
 /** The full-height shutter in front of the key: solid while the lever is not held. Its top lies
  * above the room's top edge so a jump from the ledge can never land on it. */
-export const CM4_SHUTTER: Box = { x: 384, y: -32, w: 16, h: 224 }
+export const CM4_SHUTTER: Box = { x: 21 * TILE, y: -32, w: 16, h: 224 }
 /** The ledge above the way: cols 18..22 (x 288..368), top at row 4 (y 64). */
-export const CM4_LEDGE: Box = { x: 18 * TILE, y: 4 * TILE, w: 5 * TILE, h: TILE }
+export const CM4_LEDGE: Box = { x: 14 * TILE, y: 4 * TILE, w: 5 * TILE, h: TILE }
 /** The tin bird of the beat 4 show: launched at the duct mouth, it flies left to the lever and taps it. */
 export const CM4_BIRD_SPEED = 4
 export const CM4_BIRD_W = 16
@@ -341,7 +341,7 @@ export const CM4_TAP_TO = 196
 /** The glowing wire's path: up the wall from the lever (x 104) to the ceiling line (y 6), along it to
  * the shutter (x 392), down to the shutter's visible top. Drawing only. */
 export const CM4_WIRE_X0 = 104
-export const CM4_WIRE_X1 = 392
+export const CM4_WIRE_X1 = 344
 export const CM4_WIRE_Y = 6
 /** Room 4's clock starts at this cycle frame on entry and on respawn: the first blow lands 60 f later. */
 export const CM4_ENTRY_CYCLE_F = CM_CYCLE_F - (60 - CM_BLOW_AT)
@@ -647,7 +647,7 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
     // Each blow's 42 f warning: the floor from the wall (x 144) to the right wall, and the ledge.
     for (const w of clockmakerBlowWindows(4)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
-        out.push({ kind: 'tell', box: { x: 9 * TILE, y: CM_FLOOR_Y - 8, w: 20 * TILE, h: 8 }, beat: w.beat })
+        out.push({ kind: 'tell', box: { x: 9 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - 1 - 9) * TILE, h: 8 }, beat: w.beat })
         out.push({ kind: 'tell', box: { x: CM4_LEDGE.x, y: CM4_LEDGE.y - 8, w: CM4_LEDGE.w, h: 8 }, beat: w.beat })
       }
     }

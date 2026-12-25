@@ -97,13 +97,13 @@ function room4Rows(): string[] {
   }
   for (let r = 0; r < 7; r++) for (let c = 1; c <= 8; c++) g[r]![c] = '#'
   for (let r = 9; r < ROWS; r++) for (let c = 1; c <= 8; c++) g[r]![c] = '#'
-  // The floor: rows 12 and 13, cols 9..28.
-  for (let c = 9; c <= 28; c++) {
+  // The floor: rows 12 and 13, cols 9..cols-2.
+  for (let c = 9; c <= CM_ROOM4.cols - 2; c++) {
     g[12]![c] = '#'
     g[13]![c] = '#'
   }
-  // The ledge above the way: cols 18..22, row 4 (top y 64).
-  for (let c = 18; c <= 22; c++) g[4]![c] = '#'
+  // The ledge above the way: cols 14..18, row 4 (top y 64).
+  for (let c = 14; c <= 18; c++) g[4]![c] = '#'
   g[CM_ROOM4.spawn.row]![CM_ROOM4.spawn.col] = 'S'
   g[CM_ROOM4.sign.row]![CM_ROOM4.sign.col] = 'i'
   g[CM_ROOM4.goal.row]![CM_ROOM4.goal.col] = 'F'
