@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: 5-4's scripted routes, medals and golden replay: the clear 2799 f (46.6 s, the page's clean run) with 7 ghosts and the wheel's coin on the way, the all-coins run 3279 f taking the shelf's coin in the slime's empty nest and the stream's under the walk; medal thresholds 3172 / 4230 / 5287 / 6344 (silver 88.1 s, the page's normal clear); the recorded replay on the populated rows, every split on its flag's claim (the midpoint flag claimed in the air over the stair, 1503, not its column crossing 1518)
+- fix: the Crown kit draws the rope net (5-4 step 2's net) in its gold; the step-1 look starts at the wheel, so the jump off its top shows the Echo step (the toolkit's blind-jump check)
+- fix: the Clockmaker's tile 5-B stands after 5-4 on World 5's path: 5-4 shows the ordinary LEVEL CLEAR result, not a world clear, and CONTINUE is offered only when the next level is built; the map draws the 5-B tile NOT BUILT YET
+- fix: 5-4's look notes: a great golden crown round the goal plank, the dial paler behind the wheel, the crown's launch arrow with a dark ring, the chamber hourglass clear of the plaque, flags and sign boards clear of each other
 - feat: level 5-4 The Eleventh Hour as a finished World 5 level behind 5-3 on the map: the accepted room `?level=test-5-4` as a shipped level in World 5's Crown look, its own picture per room (the palace's halls and windows, the dial paler behind the wheel, the great golden crown round the goal plank), six section bounds at the flags
 
 ## v0.58.1

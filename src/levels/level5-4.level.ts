@@ -33,6 +33,13 @@ export const FLAG_COLS: readonly number[] = [
 /** Where the level's sections end, in x pixels: at each flag. */
 export const LEVEL_5_4_SECTION_BOUNDS: readonly number[] = FLAG_COLS.map((col) => col * TILE)
 
+/**
+ * Every one of the six splits records on its flag's claim, not on the first x crossing: the midpoint flag
+ * (103,20) is claimed in the air over the stair, 15 frames before Pip's left edge crosses its column, and the
+ * echo rooms themselves change at the claim — so each section is exactly one room.
+ */
+export const LEVEL_5_4_SECTION_CLAIM_BOUNDS: readonly number[] = LEVEL_5_4_SECTION_BOUNDS
+
 /** The spot the tile view's thumbnail is framed on: the crown's plank under the pendulum. */
 export const LEVEL_5_4_HERO = { x: (C.crownFirst + 1) * TILE, y: C.crownRow * TILE } as const
 
@@ -127,6 +134,7 @@ export const LEVEL_META = {
   role: 'twist',
   hero: LEVEL_5_4_HERO,
   sectionBounds: LEVEL_5_4_SECTION_BOUNDS,
+  sectionClaimBounds: LEVEL_5_4_SECTION_CLAIM_BOUNDS,
   shutGatePush: ROOM_META.shutGatePush,
   lampHint: ROOM_META.lampHint,
   beetleFold: ROOM_META.beetleFold,
