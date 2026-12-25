@@ -384,6 +384,8 @@ export interface WorldState {
   readonly keepRight?: number
   /** A row's top in level px that the view eases up to so it is in the picture (`Camera.update`, `looks[].showRow`). */
   readonly keepTop?: number
+  /** True when the look's row lies below the rest line and the view shifts down to it (`looks[].showRowDown`). */
+  readonly keepTopDown?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
 }

@@ -488,11 +488,13 @@ export const LEVEL_META = {
     { fromCol: 8, showCol: ROOM_5_3_COLS.coin1.col + 1 },
     { fromCol: ROOM_5_3_COLS.strip3First - 1, showCol: ROOM_5_3_COLS.ledge3Last + 1 },
     { fromCol: ROOM_5_3_COLS.right3bFirst, showCol: 95 },
-    { fromCol: ROOM_5_3_COLS.strip4bFirst, showCol: ROOM_5_3_COLS.ledge4bFirst + 1 },
+    // 4b's strip: the same row as the deck's look, so the landing lip (row 34) stays in view while Pip waits
+    // there for the bob; the look above takes the view down to row 32 from the strip on.
+    { fromCol: ROOM_5_3_COLS.strip4bFirst, showCol: ROOM_5_3_COLS.ledge4bFirst + 1, showRow: 32 },
     // 4b on the deck near the ghost spot: the view shifts down 3 tiles so the Royal Chaser below the deck is in
     // view with the ghost spot above and the pendulum ball, and shifts right to the ball. The strip's look above
     // still wins from col 139 on, so the throw keeps its view.
-    { fromCol: ROOM_5_3_COLS.lamp4b.col + 1, showCol: ROOM_5_3_COLS.strip4bFirst + 3, showRow: 32 },
+    { fromCol: ROOM_5_3_COLS.lamp4b.col + 1, showCol: ROOM_5_3_COLS.strip4bFirst + 3, showRow: 32, showRowDown: true },
     { fromCol: ROOM_5_3_COLS.pit5aFirst - 3, showCol: ROOM_5_3_COLS.ledge5First + 2 },
   ],
 } as const
