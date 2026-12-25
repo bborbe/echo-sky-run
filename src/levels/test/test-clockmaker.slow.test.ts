@@ -146,7 +146,7 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
       // sprint, 3.00 big sprint), small and big; no win expected. (The static ghost of the wrong-place
       // search at (200,100), echo (190,114) with no speed, wins in 251 frames; room 2's rule always gives
       // a placed ghost Pip's speed, so that static ghost cannot be left by a player.)
-      if (part !== 'ghostless' && room === 2) {
+      if (part !== 'ghostless' && room === 2 && (process.env.CM_PLACE === undefined || Number(process.env.CM_PLACE) === 0)) {
         for (const grown of grownList) {
           const w = beamClockmaker({ room: 2, grown, maxFrames: 960, beam: 2000 })
           console.log(`CLOCKMAKER slow room 2 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
