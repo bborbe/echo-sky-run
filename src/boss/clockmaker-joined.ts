@@ -208,7 +208,7 @@ export interface ClockmakerDraw {
   readonly roomsWon: number
   /** The four quarters of the big clock face. */
   readonly quarters: number
-  /** His body box: the figure stands here and, in rooms 1 and 2, this is what hurts on beats 1 to 4. */
+  /** His body box: the figure stands here and, in rooms 1 and 4, this is what hurts on beats 1 to 4. */
   readonly body: Box
   /** The winding key's box (dark closed, open target look when open). */
   readonly key: Box
@@ -501,7 +501,7 @@ export function createClockmakerJoinedField(
     // His first drawn place is two tiles past the entrance's own sign column: clear of that 44 px
     // board, of the fox, and of room 1's wall, flag, lamp and board. The slope is set so the straight
     // line lands on his real place exactly at the start line.
-    let body = r.body
+    let body = r.room === 2 ? shifted(clockmakerBodyBox(2, state.cycleF), r.originX) : r.body
     if (preview && r.room === 1 && !Number.isNaN(lastPipX)) {
       const startLine = r.flagX - 0.5
       const spawnX = CM_JOINED_ENTRANCE_SPAWN_COL * TILE

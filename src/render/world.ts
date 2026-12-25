@@ -53,7 +53,7 @@ import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTrave
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
-import { drawClockmaker } from './clockmaker-draw.ts'
+import { drawClockmaker, drawClockmakerFloor } from './clockmaker-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -2385,6 +2385,7 @@ export class WorldPainter {
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
+    if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker)
     this.drawPendulums(ctx, state)
     this.drawPendulumRings(ctx, state)
     this.drawOpenings(ctx, state)

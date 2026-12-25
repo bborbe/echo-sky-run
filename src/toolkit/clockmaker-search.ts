@@ -20,7 +20,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from './reachability.ts'
 import { createClockmakerField, type ClockmakerField } from '../boss/clockmaker-field.ts'
 import { CLOCKMAKER_ROOMS } from '../levels/test/test-clockmaker.level.ts'
-import { CM4_WIND_ZONE, cm2CartX, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
+import { CM4_WIND_ZONE, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
 
 export interface CmSearchOptions {
   readonly room: ClockmakerRoomId
@@ -378,17 +378,16 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
       return dx + (dx < 56 ? Math.abs(p.y + p.h - keyTop) : 0)
     }
     if (o.room === 2 && o.plainScore !== true) {
-      // Room 2's planned way: a ghost out, Pip on his ghost, the ghost and Pip beside the cart.
+      // Room 2's planned way: a ghost out, Pip on his ghost, the ghost and Pip beside the tray.
       const cf = (sim.boss as ClockmakerField).state.cycleF
-      const cartX = cm2CartX(cf)
-      s += 0.25 * Math.abs(p.x - cartX)
+      s += 0.25 * Math.abs(p.x - cm2TrayX(cf))
       if (sim.field.echoes.length > 0) s -= 12
       const onGhost = sim.field.echoes.some((e) => Math.abs(p.y + p.h - e.y) <= 2 && p.x + 12 > e.x && p.x < e.x + e.w)
       if (onGhost) s -= 25
     }
     return s
   }
-  // Room 2 stepping-stone filter: true when Pip stood on his ghost within 48 px of the cart or tray.
+  // Room 2 stepping-stone filter: true when Pip stood on his ghost within 48 px of the tray.
   const plannedWayTouched = (path: readonly SimInput[]): boolean => {
     const sim = cloneSim(start)
     for (const inp of path) {
@@ -397,7 +396,7 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
       const onGhost = sim.field.echoes.some((e) => Math.abs(p.y + p.h - e.y) <= 2 && p.x + 12 > e.x && p.x < e.x + e.w)
       if (!onGhost) continue
       const cf = (sim.boss as ClockmakerField).state.cycleF
-      if (Math.abs(p.x - cm2CartX(cf)) <= 48 || Math.abs(p.x - cm2TrayX(cf)) <= 48) return true
+      if (Math.abs(p.x - cm2TrayX(cf)) <= 48) return true
     }
     return false
   }

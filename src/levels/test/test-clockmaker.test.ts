@@ -46,7 +46,13 @@ import {
   clockmakerKeyOpen,
   clockmakerOutline,
   clockmakerTells,
+  cm2CartX,
   cm2GearAim,
+  cm2TrayX,
+  CM2_TROLLEY_W,
+  CM2_WAIT_X,
+  CM_CYCLE_F,
+  clockmakerRoomSpec,
   cm3Bob,
   cm4EchoHoldsLever,
 } from '../../boss/clockmaker.ts'
@@ -424,21 +430,32 @@ describe('room 2 The tray', () => {
     }
   })
 
-  it('the cart rolls back to the mark on beat 4, reaches it at 240 beside the tray, turns, and glides out at 1.25 px/f', () => {
+  it('he waits with the tray through beats 1 to 3, brings it to the mark at 240, lets it glide out at 1.25 px/f and is clear of the key', () => {
     const sim = startClockmakerRoom(2, false)
     const fld = clockmakerField(sim)
     const plan = room2Plan({ actAt: 9999 })
-    for (let f = 0; f < 180; f++) stepSim(sim, plan(sim, f) ?? key(0))
-    const at180 = fld.view.cartX
-    for (let f = 180; f < 241; f++) stepSim(sim, plan(sim, f) ?? key(0))
-    const at240 = fld.view.cartX
-    expect(at180).toBeGreaterThan(at240)
-    expect(at240).toBeCloseTo(8 * 16, 1)
-    expect(fld.view.trayX).toBeCloseTo(fld.view.cartX, 5)
-    for (let f = 241; f < 261; f++) stepSim(sim, plan(sim, f) ?? key(0))
-    expect(fld.view.cartX - at240).toBeCloseTo(20 * 1.25, 0)
+    const run = (from: number, to: number): void => { for (let f = from; f < to; f++) stepSim(sim, plan(sim, f) ?? key(0)) }
+    run(0, 1)
+    expect([fld.view.trayX, fld.view.cartX]).toEqual([CM2_WAIT_X, CM2_WAIT_X + CM2_TROLLEY_W])
+    run(1, 180)
+    expect([fld.view.trayX, fld.view.cartX]).toEqual([CM2_WAIT_X, CM2_WAIT_X + CM2_TROLLEY_W])
+    run(180, 241)
+    expect(fld.view.trayX).toBeCloseTo(8 * 16, 5)
+    expect(fld.view.cartX).toBeCloseTo(8 * 16 + CM2_TROLLEY_W, 5)
+    run(241, 261)
+    expect(fld.view.trayX - 8 * 16).toBeCloseTo(20 * 1.25, 5)
     expect(fld.view.outline, 'the tray outline stays at the mark').not.toBeNull()
     expect(fld.view.outline!.box.x).toBe(8 * 16)
+    const { key: k } = clockmakerRoomSpec(2)
+    // From the moment the gliding ghost can reach the key, until it goes in, he covers no part of it.
+    for (let f = 310; f < 420; f++) expect(cm2CartX(f), `frame ${f}`).toBeGreaterThan(k.x + k.w)
+  })
+
+  it('he and the tray never jump: one frame moves them 3 px at most, the turn of the cycle included', () => {
+    for (let f = 0; f < CM_CYCLE_F; f++) {
+      expect(Math.abs(cm2CartX(f + 1) - cm2CartX(f)), `cart ${f}`).toBeLessThanOrEqual(3)
+      expect(Math.abs(cm2TrayX(f + 1) - cm2TrayX(f)), `tray ${f}`).toBeLessThanOrEqual(3)
+    }
   })
 
   it('standing still loses the room: the gear is aimed at his lane on beat 1', () => {

@@ -12,10 +12,14 @@ import {
   CM2_FAR_X,
   CM2_HEIGHT,
   CM2_MARK_X,
+  CM2_TROLLEY_W,
   CM4_BOTTOM_FILLER,
   CM4_SLIT,
   CM4_TOP_FILLER,
+  CM_BEAT_F,
+  CM_BLOW_AT,
   CM_FLOOR_Y,
+  clockmakerBodyHurts,
   type CmMark,
 } from '../boss/clockmaker.ts'
 import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
@@ -259,18 +263,15 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   for (const at of [railX0 - 2, railX1 - 2]) {
     rect(ctx, INK, at, railY - 2, 4, 8)
   }
+  // His trolley: a low deck on two wheels; he stands on it, and holds the tray while it is beside him.
   const cart = v.cartX
-  // The cart: a box on the rail with a hopper on top, beside the tray.
-  rect(ctx, INK, cart - 28, top, 34, 18)
-  rect(ctx, TIMBER, cart - 27, top + 1, 32, 16)
-  rect(ctx, TIMBER_DARK, cart - 27, top + 13, 32, 4)
-  rect(ctx, INK, cart - 24, top - 12, 26, 12)
-  rect(ctx, TIMBER_DARK, cart - 23, top - 11, 24, 10)
-  rect(ctx, INK, cart - 22, top - 9, 22, 5)
-  circle(ctx, INK, cart - 20, top + 18, 5)
-  circle(ctx, BRASS, cart - 20, top + 18, 3)
-  circle(ctx, INK, cart - 2, top + 18, 5)
-  circle(ctx, BRASS, cart - 2, top + 18, 3)
+  const deck = top + 13
+  rect(ctx, INK, cart - 1, deck, CM2_TROLLEY_W + 2, 5)
+  rect(ctx, TIMBER, cart, deck + 1, CM2_TROLLEY_W, 3)
+  for (const at of [cart + 6, cart + CM2_TROLLEY_W - 6]) {
+    circle(ctx, INK, at, railY, 4)
+    circle(ctx, BRASS, at, railY, 2.5)
+  }
   // The tray: the mark's own plate at the ghost's place and height, with the oil can on it.
   const tray = v.trayX
   const tw = v.railMark?.w ?? v.mark.w
@@ -283,16 +284,31 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   rect(ctx, BRASS_LIGHT, tray + 12, top - 11, 9, 2)
   rect(ctx, INK, tray + 20, top - 16, 5, 4)
   rect(ctx, BRASS, tray + 21, top - 15, 3, 2)
-  // The gears rolling on the banks.
-  for (const g of v.gears) {
-    if (!g.alive) continue
-    const cx = g.x + 6
-    const cy = CM_FLOOR_Y - 6
-    circle(ctx, INK, cx, cy, 6)
-    circle(ctx, BRASS, cx, cy, 4.5)
-    circle(ctx, DARKER, cx, cy, 1.5)
-    for (const [dx, dy] of [[0, -6], [6, 0], [0, 6], [-6, 0]] as const) rect(ctx, INK, cx + dx - 1, cy + dy - 1, 2, 2)
-  }
+}
+
+function drawGear(ctx: Ctx, cx: number, cy: number): void {
+  circle(ctx, INK, cx, cy, 6)
+  circle(ctx, BRASS, cx, cy, 4.5)
+  circle(ctx, DARKER, cx, cy, 1.5)
+  for (const [dx, dy] of [[0, -6], [6, 0], [0, 6], [-6, 0]] as const) rect(ctx, INK, cx + dx - 1, cy + dy - 1, 2, 2)
+}
+
+/** The wind-up's first frames he holds the gear up; the rest of it the gear flies to its warning mark. */
+const GEAR_HOLD_F = 12
+
+/** Room 2's gears: held up and thrown through the wind-up, on the mark when the blow lands, then rolling. */
+function drawGears(ctx: Ctx, v: ClockmakerDraw): void {
+  for (const g of v.gears) if (g.alive) drawGear(ctx, g.x + 6, CM_FLOOR_Y - 6)
+  if (v.room !== 2 || v.preview || v.beat > 3) return
+  const f = v.cycleF % CM_BEAT_F
+  const mark = v.tells[0]
+  if (mark === undefined || f >= CM_BLOW_AT) return
+  const t = Math.max(0, (f - GEAR_HOLD_F) / (CM_BLOW_AT - GEAR_HOLD_F))
+  const x1 = mark.box.x + 6
+  // From the hand on the side he throws to.
+  const x0 = x1 < v.body.x ? v.body.x - 6 : v.body.x + v.body.w + 6
+  const y0 = v.body.y + 16
+  drawGear(ctx, x0 + (x1 - x0) * t, y0 + (CM_FLOOR_Y - 6 - y0) * t * t)
 }
 
 /** Room 3's parcel: riding the bob on beat 4, then set down above his head while the key is out. */
@@ -410,8 +426,8 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
     ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
     ctx.stroke()
   }
-  // His body hurts by touch on beats 1 to 4 in rooms 1, 2 and 4: a red rim says so.
-  if (!v.preview && (v.room === 1 || v.room === 2 || v.room === 4) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
+  // His body hurts by touch on beats 1 to 4 in rooms 1 and 4: a red rim says so.
+  if (!v.preview && clockmakerBodyHurts(v.room) && v.beat <= 4) frame(ctx, RED, x - 1, y + 11, w + 2, b.h - 10, 1, 0.85)
 }
 
 /** Room 1's hammer waves: the low front running along the floor, jumped over. */
@@ -554,8 +570,7 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
   if (v.ductOriginX !== null) drawRoom4(ctx, v)
   if (v.passage !== null) drawRoom2Passage(ctx, v.passage)
   if (v.railOriginX !== null) drawCartAndTray(ctx, v)
-  for (const m of v.tells) drawTell(ctx, m, v.frames)
-  for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
+  for (const m of v.tells) if (!onFloor(m)) drawTell(ctx, m, v.frames)
   drawOutline(ctx, v)
   if (v.room === 1) drawStool(ctx, v)
   else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
@@ -575,5 +590,15 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
     drawFigure(ctx, v)
   }
   if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)
+}
+
+/** A warning on the floor itself, as low as the blow it announces. */
+const onFloor = (m: CmMark): boolean => m.box.h <= 8
+
+/** What runs along the floor and its warnings, painted after the boards and lamps: neither may hide them. */
+export function drawClockmakerFloor(ctx: Ctx, v: ClockmakerDraw): void {
+  for (const m of v.tells) if (onFloor(m)) drawTell(ctx, m, v.frames)
+  for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
+  drawGears(ctx, v)
   if (v.room === 1) drawWaves(ctx, v)
 }

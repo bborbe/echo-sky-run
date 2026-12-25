@@ -28,7 +28,7 @@
 // joined field (`src/boss/clockmaker-joined.ts`), which runs the single-room model at each room's
 // offset.
 
-import { CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { CM2_TROLLEY_W, CM2_WAIT_X, CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import { TILE } from '../../physics/constants.ts'
 import {
   CM_JOINED_ENTRANCE_SIGN_COL,
@@ -190,6 +190,11 @@ export const LEVEL_META = {
     {
       fromCol: 6,
       showCol: entry(1).col + Math.ceil((clockmakerRoomSpec(1).barrier.x + clockmakerRoomSpec(1).barrier.w) / TILE),
+    },
+    // Room 2: from the doorway on, the Clockmaker on his trolley and the tray are in the picture, at every view width.
+    {
+      fromCol: entry(2).col,
+      showCol: entry(2).col + Math.ceil((CM2_WAIT_X + 2 * CM2_TROLLEY_W) / TILE),
     },
   ],
   // Room 4's duct wind: the model's own zone (cols 1..8, rows 7..8, leftward), moved to the room's

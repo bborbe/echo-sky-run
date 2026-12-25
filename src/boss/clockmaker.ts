@@ -128,8 +128,6 @@ export const CM2_CART_SPEED = 1.25
 export const CM2_MARK_X = 8 * TILE
 /** The pit's far edge: the far bank begins at col 26. */
 export const CM2_FAR_X = 26 * TILE
-/** Where he stands in room 2: on the far bank, clear of the pit's edge and of the key. */
-export const CM2_BODY_X = 28 * TILE + 8
 /** The cart's and tray's top, and the ghost's place: the top of a normal jump, px above the floor. */
 export const CM2_HEIGHT = 64
 /** The gear roll, px/f (G). */
@@ -138,18 +136,33 @@ export const CM2_GEAR_SPEED = 2
 export const CM2_GEAR_SIZE = 12
 /** The blow beats: 1, 2 and 3. */
 export const CM2_BLOW_BEATS = [1, 2, 3] as const
-/** The cart's x at a cycle frame: on beat 4 it rolls back toward the near bank, reaches the mark at
- * frame 240, turns, and glides out beside the ghost. One cycle 480 f. */
+/** Where the tray hangs still through beats 1 to 3, px: beat 4's 60 f at the cart's speed from the mark. */
+export const CM2_WAIT_X = CM2_MARK_X + CM2_CART_SPEED * CM_BEAT_F
+/** The tray's x at a cycle frame. Beats 1 to 3 it hangs still at the waiting place, in the picture from the
+ * flag; beat 4 it comes to the mark (frame 240); beats 5 to 7 it glides out as the ghost will; beat 8 it is
+ * pulled back to the waiting place. */
+export function cm2TrayX(cycleF: number): number {
+  const f = clockmakerCycleF(cycleF)
+  if (f < CM_SHOW_FROM) return CM2_WAIT_X
+  if (f < CM_KEY_FROM) return CM2_WAIT_X - (f - CM_SHOW_FROM) * CM2_CART_SPEED
+  const out = CM2_MARK_X + (Math.min(f, CM_LAUGH_FROM) - CM_KEY_FROM) * CM2_CART_SPEED
+  if (f <= CM_LAUGH_FROM) return out
+  return out + ((CM2_WAIT_X - out) * (f - CM_LAUGH_FROM)) / (CM_CYCLE_F - CM_LAUGH_FROM)
+}
+
+/** The trolley's width, px: he stands on it, so it is his own box. */
+export const CM2_TROLLEY_W = 32
+/** He flees from the mark to the far end of the rail at this speed, px/f, clear of the key before Pip comes. */
+export const CM2_FLEE_SPEED = 3
+/** His trolley's left edge at a cycle frame. Through beat 4 he holds the tray at his left hand; from beat 5 he
+ * lets it go and flees to the far end of the rail; beat 8 he comes back with it. */
 export function cm2CartX(cycleF: number): number {
   const f = clockmakerCycleF(cycleF)
-  const leg = (CM2_FAR_X - CM2_MARK_X) / CM2_CART_SPEED // 230.4 f
-  if (f >= 240) {
-    const u = f - 240
-    return u <= leg ? CM2_MARK_X + u * CM2_CART_SPEED : CM2_FAR_X
-  }
-  // Left leg: pauses 9.6 f at the far bank, then rolls back to the mark at frame 240.
-  const u = f - 9.6
-  return u <= 0 ? CM2_FAR_X : CM2_FAR_X - Math.min(leg, u) * CM2_CART_SPEED
+  if (f <= CM_KEY_FROM) return cm2TrayX(f) + CM2_TROLLEY_W
+  const end = CM2_FAR_X - CM2_TROLLEY_W - 2
+  if (f <= CM_LAUGH_FROM) return Math.min(end, CM2_MARK_X + CM2_TROLLEY_W + (f - CM_KEY_FROM) * CM2_FLEE_SPEED)
+  const wait = CM2_WAIT_X + CM2_TROLLEY_W
+  return end + ((wait - end) * (f - CM_LAUGH_FROM)) / (CM_CYCLE_F - CM_LAUGH_FROM)
 }
 
 /** Where a gear is dropped for a Pip whose left edge is at `pipLeft`: the bank he stands on (any part
@@ -162,11 +175,6 @@ export function cm2GearAim(pipLeft: number): { readonly dir: -1 | 1; readonly x:
     return { dir: 1, x: Math.max(CM2_FAR_X - CM2_GEAR_SIZE, pipLeft - 24) }
   }
   return null
-}
-
-/** The tray's x: beside the cart, at its height and speed. */
-export function cm2TrayX(cycleF: number): number {
-  return cm2CartX(cycleF)
 }
 
 /** Room 3: the 5-3 pendulum's pivot (col 14, row 2) and its phase: the bob's low passes fall at
@@ -717,16 +725,21 @@ export function cm1Waves(cycleF: number): CmWave[] {
 }
 
 /**
- * The Clockmaker's own body, which hurts by touch on beats 1 to 4 (room 3: only the bob hurts). Each room names its own
- * place: room 2's is on the far bank and must not follow room 4's when that room changes its size.
+ * The Clockmaker's own body. It hurts by touch on beats 1 to 4 in rooms 1 and 4 (`clockmakerBodyHurts`). In room 2 he
+ * rides his trolley under the hanging passage, so his place there depends on the cycle frame.
  */
-export function clockmakerBodyBox(room: ClockmakerRoomId): Box {
+export function clockmakerBodyBox(room: ClockmakerRoomId, cycleF = 0): Box {
   const h = 44
   const y = CM_FLOOR_Y - h
   if (room === 1) return { x: CM_ROOM1.bossX - 14, y, w: 28, h }
-  if (room === 2) return { x: CM2_BODY_X - 16, y, w: 32, h }
+  if (room === 2) return { x: cm2CartX(cycleF), y: CM2_PASSAGE.h, w: CM2_TROLLEY_W, h }
   if (room === 3) return { x: CM_ROOM3.bossX - 16, y, w: 32, h }
   return { x: CM_ROOM4.bossX - 16, y, w: 32, h }
+}
+
+/** The rooms where touching him hurts on beats 1 to 4: in room 2 only his gears hurt, in room 3 only the bob. */
+export function clockmakerBodyHurts(room: ClockmakerRoomId): boolean {
+  return room === 1 || room === 4
 }
 
 /** What hit Pip on this step, or null. Called from the field's hits with Pip's box and feet. */
@@ -742,7 +755,7 @@ export function clockmakerHit(
   // His body hurts by touch only on beats 1 to 4.
   const beat = clockmakerBeat(s.cycleF)
   const bodyBox = clockmakerBodyBox(s.room)
-  if (s.room !== 3 && beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
+  if (clockmakerBodyHurts(s.room) && beat <= 4 && px + pw > bodyBox.x && px < bodyBox.x + bodyBox.w && py + ph > bodyBox.y && py < bodyBox.y + bodyBox.h) return 'body'
   if (s.room === 1) {
     // The hammer wave: a grounded Pip is hit when a front crosses him; a jump clears it.
     if (!grounded) return null

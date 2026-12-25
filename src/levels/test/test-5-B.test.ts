@@ -333,7 +333,7 @@ describe('the joined map test-5-B', () => {
       const origin = field.originOf(room)
       stepSim(sim, key(0))
       expect(field.stateOf(room)!.cycleF, `room ${room} beat 1 wind-up`).toBe(30)
-      const body = shiftBox(clockmakerBodyBox(room), origin)
+      const body = shiftBox(clockmakerBodyBox(room, 30), origin)
       expect(field.draw!.body, `room ${room}: the drawn figure is the model’s body box`).toEqual(body)
       const p = sim.player
       const stand = (x: number): string | null => {
@@ -345,9 +345,9 @@ describe('the joined map test-5-B', () => {
         stepSim(sim, key(0))
         return field.stateOf(room)!.hitBy
       }
-      // Touching the drawn figure on beat 1: his body hurts in rooms 1, 2 and 4 (room 3: only the bob).
+      // Touching the drawn figure on beat 1: his body hurts in rooms 1 and 4 (room 2: only the gears, room 3: only the bob).
       const inside = stand(body.x - 12 + 1)
-      if (room === 3) expect(inside, 'room 3: his body does not hurt (only the bob)').not.toBe('body')
+      if (room === 2 || room === 3) expect(inside, `room ${room}: his body does not hurt`).not.toBe('body')
       else expect(inside, `room ${room}: touching the drawn figure hurts`).toBe('body')
       // 1 px clear of the drawn figure: no body hit.
       expect(stand(body.x - 12 - 1), `room ${room}: 1 px clear of the drawn figure is no body hit`).not.toBe('body')
@@ -1141,7 +1141,7 @@ describe('the boards stand where nothing covers them', () => {
       if (e.room === 2) {
         const cart = origin + cm2CartX(0)
         boxes.push(
-          ['cart at rest', { x: cart - 28, y: CM_FLOOR_Y - CM2_HEIGHT, w: 34, h: 18 }],
+          ['cart at rest', { x: cart, y: CM_FLOOR_Y - CM2_HEIGHT, w: 32, h: 22 }],
           ['tray at rest', { x: origin + cm2TrayX(0), y: CM_FLOOR_Y - CM2_HEIGHT, w: spec.mark.w, h: spec.mark.h }],
           ['rail', { x: origin + CM2_MARK_X, y: CM_FLOOR_Y - CM2_HEIGHT + 18, w: CM2_FAR_X - CM2_MARK_X, h: 4 }],
         )
@@ -1338,6 +1338,26 @@ describe('the entrance look: the Clockmaker is fully in view before room 1 start
       }
       if (viewW === logicalViewWidth(720, 540)) {
         expect(waveFramesInView, 'on 4:3 the wave is in view at least 45 frames before it reaches the fox').toBeGreaterThanOrEqual(45)
+      }
+    })
+  }
+})
+
+describe('room 2 from its flag: he, his tray and where the gears come from are in the picture', () => {
+  for (const [name, w, h] of [['16:9', 960, 540], ['16:10', 960, 600], ['4:3', 720, 540]] as const) {
+    it(`${name}: from beat 1's throw to the tray gliding out, the fox at the flag`, () => {
+      const viewW = logicalViewWidth(w, h)
+      const e = CM_JOINED_LAYOUT.rooms.find((r) => r.room === 2)!
+      const origin = e.col * TILE
+      const pipX = origin + clockmakerRoomSpec(2).spawn.col * TILE
+      const keep = lookRight(LEVEL_META.looks, pipX)
+      expect(keep, 'the room has its own look').toBeDefined()
+      const right = keep!
+      expect(pipX - (right - viewW), 'the fox keeps his margin').toBeGreaterThanOrEqual(16)
+      for (let f = 0; f <= 250; f++) {
+        const him = shiftBox(clockmakerBodyBox(2, f), origin)
+        expect(him.x + him.w, `frame ${f}: him`).toBeLessThanOrEqual(right)
+        expect(origin + cm2TrayX(f), `frame ${f}: the tray`).toBeGreaterThanOrEqual(right - viewW)
       }
     })
   }
