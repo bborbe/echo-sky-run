@@ -124,7 +124,7 @@ export interface ForceControl {
   /** A wind zone's push on Pip this frame, px: the boss's own when he sets one (0 stops the wind). */
   windPipSpeed?(zone: ForceZone): number | undefined
   /** A wind zone's drift of a static Echo this frame, px: the boss's own when he sets one (0 stops the wind). */
-  windEchoSpeed?(zone: ForceZone): number | undefined
+  windEchoSpeed?(zone: ForceZone, echo?: Echo): number | undefined
 }
 
 /** The way a belt runs this frame: the boss's own direction when it sets one. */
@@ -868,7 +868,7 @@ export function applyForcesToEcho(
     applied |= bit
     switch (z.kind) {
       case 'wind': {
-        const speed = control?.windEchoSpeed?.(z) ?? WIND_ECHO_DRIFT_PX_F
+        const speed = control?.windEchoSpeed?.(z, echo) ?? WIND_ECHO_DRIFT_PX_F
         if (speed === 0) break
         if (echo.vx === undefined) {
           if (moveEcho(echo, speed * z.dir, 0, map, solids, ride)) carried = bit

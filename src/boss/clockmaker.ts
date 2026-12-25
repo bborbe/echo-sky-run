@@ -318,6 +318,8 @@ export const CM4_WEAK_WIND = 2.25
 export const CM4_STEADY_WIND = 3.05
 /** The strong zone begins here, x (col 22): four tiles before the key. */
 export const CM4_STRONG_FROM_X = 22 * TILE
+/** The standing line (the flag's column): the bellows' wind catches a ghost only from here on. */
+export const CM4_STAND_LINE_X = 13 * TILE
 /** The gust on beats 1 to 3, px/f (G): the page's 3.5, stronger than the steady wind. */
 export const CM4_GUST_WIND = 3.5
 /** The tin birds' speed with the wind, px/f (G). */
@@ -627,19 +629,19 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
     }
   }
   if (room === 3) {
-    // Beats 1 and 2: a pale arc at Pip's side 42 f before the bob reaches his column. Beat 3 and
-    // the late sweep (322, the room's exception): the strip on the floor where it will sweep.
-    for (const w of clockmakerBlowWindows(3)) {
-      if (f >= w.tellFrom && f <= w.tellTo) {
-        if (w.beat < 3) {
-          const x = Math.max(16, Math.min(26 * TILE, pipX - 8))
-          out.push({ kind: 'tell', box: { x, y: CM_FLOOR_Y - 140, w: 32, h: 140 }, beat: w.beat })
-        } else {
-          out.push({ kind: 'tell', box: { x: TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 }, beat: 3 })
-        }
+    // The bob's touch windows are [0, 12) and [73, 92): each gets its pale arc at Pip's side for the
+    // full 42 f before its first hit frame, so the beat 1 arc starts at 438 (the previous cycle) and
+    // the beat 2 arc at 31. The beat 3 blow and the late sweep (322, the room's exception) show the
+    // strip on the floor where it will sweep, from 120 and 280.
+    const arcX = Math.max(16, Math.min(26 * TILE, pipX - 8))
+    const arc = (from: number, to: number, beat: number): void => {
+      if (from <= to ? f >= from && f <= to : f >= from || f <= to) {
+        out.push({ kind: 'tell', box: { x: arcX, y: CM_FLOOR_Y - 140, w: 32, h: 140 }, beat })
       }
     }
-    // The late sweep at 322 gets its full 42 f tell although the key is out.
+    arc(438, 41, 1)
+    arc(31, 101, 2)
+    if (f >= 120 && f <= 161) out.push({ kind: 'tell', box: { x: TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 }, beat: 3 })
     if (f >= 280 && f <= 321) out.push({ kind: 'tell', box: { x: TILE, y: CM_FLOOR_Y - 8, w: 26 * TILE, h: 8 }, beat: 6 })
   }
   if (room === 1) {
@@ -772,10 +774,11 @@ export function clockmakerKeyStrike(
   ph: number,
   falling: boolean,
   prevFeet: number,
+  keyOverride?: Box,
 ): boolean {
   if (s.roomWon || !clockmakerKeyOpen(s.cycleF)) return false
   if (!falling) return false
-  const key = clockmakerRoomSpec(s.room).key
+  const key = keyOverride ?? clockmakerRoomSpec(s.room).key
   const feet = py + ph
   if (!(prevFeet <= key.y + 4 && feet >= key.y)) return false
   return px + pw > key.x && px < key.x + key.w

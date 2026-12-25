@@ -77,6 +77,13 @@ export interface Echo {
    */
   vx?: number
   /**
+   * The bellows' wind catches a ghost only beyond the standing line: set on the first step after the
+   * Echo appears, from its left edge against the room's standing line (room 4). A ghost left at the
+   * flag or lamp is not caught and the wind never moves it; a ghost caught in the wind rides it to the
+   * lever. Absent on every level without a boss that sets it.
+   */
+  windCaught?: boolean
+  /**
    * The top of the belt that pulls this Echo from below this frame, and the widest free stretch it pulls through, in
    * px. Set and cleared by the force pass (`applyForcesToEcho`) for the picture. The simulation reads only
    * `pullY`, within the same step. Absent on every level without a belt.
