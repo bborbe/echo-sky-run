@@ -247,6 +247,16 @@ export function floodCovers(map: TileMap, rules: SimRules): boolean {
 }
 
 /**
+ * True when the flood without gravity (`climb` = `Infinity`) may say that a place is walled off. It
+ * accepts more maps than `floodCovers`, because it needs less: it only follows open cells, so a timed door
+ * (`K`), which is no solid tile and may stand open, is simply walked through.
+ */
+export function openSpaceCovers(map: TileMap, rules: SimRules): boolean {
+  if (!covered(map, rules, 'K')) return false
+  return !map.tiles.some((row) => [...row].some((ch) => FORCE_TILES.has(ch)))
+}
+
+/**
  * Prove that Pip cannot die without the Echo: the generous flood from `from` (or from the spawn and
  * every checkpoint it can claim, when `from` is absent) never reaches a free cell in the map's bottom
  * row, so he cannot fall out of the map. Enemies are stripped from the map the caller passes, as the

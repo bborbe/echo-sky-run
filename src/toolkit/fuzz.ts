@@ -20,6 +20,7 @@ import { moveBox, overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import { roomStartSupply } from '../game/echo-rooms.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Runs and length. Sixteen runs of 40 s reaches the late stretch on a lucky line. */
@@ -55,6 +56,12 @@ export interface FuzzOptions {
    * rules inherits the last room's state (`beginAt`), which is not the room's own.
    */
   readonly entries?: readonly (() => SimState)[]
+  /**
+   * Also hold the Echo key for a while, long enough to cross the warp threshold (`WARP_HOLD_F`): a hold
+   * with no press on it warps back to the newest Echo where the room's rule allows a warp. Off by
+   * default, so every existing fuzz run keeps the exact random stream it always had.
+   */
+  readonly holdEcho?: boolean
   /** Sees the sim after every step: how a test reads where the runs got to. */
   readonly watch?: (sim: SimState) => void
 }
@@ -164,6 +171,11 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFi
     const rand = mulberry32(seed)
     let input = nextInput(rand)
     let framesSinceChange = 0
+    // The held-Echo stretch (holdEcho only): frames left, frames held so far, and whether the hold
+    // opens with a press (which spends it on placing an Echo instead of warping).
+    let holdLeft = 0
+    let heldF = 0
+    let holdPresses = false
     // The window's anchor: the spot Pip has to leave to prove he is not stuck.
     let anchorX = Number.NaN
     let anchorY = Number.NaN
@@ -175,13 +187,24 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFi
       if (entries === undefined && spots !== undefined) beginAt(sim, run % (1 + sim.checkpoints.length + spots.length), spots)
       for (let frame = 0; frame < frames; frame++) {
         // Hold an input for a stretch, then pick a new one: frame-by-frame noise is not a player.
-        if (framesSinceChange >= 8 + Math.floor(rand() * 12)) {
+        if (holdLeft === 0 && framesSinceChange >= 8 + Math.floor(rand() * 12)) {
           input = nextInput(rand)
           framesSinceChange = 0
+          if (options.holdEcho === true && rand() < 0.4) {
+            holdLeft = WARP_HOLD_F + 2 + Math.floor(rand() * 24)
+            heldF = 0
+            holdPresses = rand() < 0.4
+          }
         }
         framesSinceChange += 1
 
-        stepSim(sim, input)
+        let step = input
+        if (holdLeft > 0) {
+          heldF += 1
+          holdLeft -= 1
+          step = { ...input, echoPressed: holdPresses && heldF === 1, echoHeldF: heldF }
+        }
+        stepSim(sim, step)
         options.watch?.(sim)
 
         const p = sim.player

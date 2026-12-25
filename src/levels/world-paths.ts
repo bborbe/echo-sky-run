@@ -23,8 +23,12 @@ export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4', LEVEL
 /** World 4's path, in play order — Tempest Works' four levels and the Stormwright's rig. */
 export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4', LEVEL_4_B_ID]
 
-/** World 5's path, in play order — the Crown of Hours' four levels. */
-export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4']
+/**
+ * World 5's path, in play order — the Crown of Hours' four levels and the Clockmaker's tile 5-B after them,
+ * as World 4's path ends on the Stormwright's 4-B. While 5-B is not built the path still has an unbuilt
+ * level, so 5-4 is not the world's last level: its clear shows the ordinary results, never a world clear.
+ */
+export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4', '5-B']
 
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {

@@ -85,7 +85,8 @@ import { canPlaceEcho, ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { cargoPeriodF, isCalledCargo, type CargoField } from '../game/cargo.ts'
 import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
-import { bossSolidsInto, createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { anyRoomWarp } from '../game/echo-rooms.ts'
+import { bossSolidsInto, createSim, simRoomWarp, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { EEL_PERIOD_F, FAN_PERIOD_F, SAW_PERIOD_F } from '../game/forces.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
@@ -712,7 +713,7 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     // how many frames the Echo key has been held, saturated at the threshold because the sim reads
     // `echoHeldF` only as `0` or `>= WARP_HOLD_F`. Appended only on a warp level, so every other
     // level keeps the exact key string it had.
-    ...(sim.rules.warp === true
+    ...(simRoomWarp(sim)
       ? [`w${sim.warpFired ? 1 : 0}:${sim.placingHold ? 1 : 0}:${Math.min(heldF, WARP_HOLD_F)}`]
       : []),
     // Whether Pip holds a net, whether he must clear it before he may grab again, and whether he let go of it
@@ -975,7 +976,7 @@ export function footholdKey(sim: SimState): string {
   // Without those in the key a foothold reached before and after the change merged, so the finder
   // could never step forward in time or walk back through the gate it opened. Every level with no
   // such state (every catalogue level without the warp) keeps the exact key it had.
-  const warp = sim.rules.warp === true
+  const warp = simRoomWarp(sim)
   const stateful =
     warp ||
     sim.wells.length > 0 ||
@@ -1857,7 +1858,7 @@ export function solve(options: ReachOptions): ReachResult {
   const probe = options.start ?? createSim(map, undefined, options.rules)
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
-  const warp = options.rules.warp === true
+  const warp = anyRoomWarp(options.rules.echoRooms, options.rules.warp)
   // A room with a gate or state to change (warp, a well, a moving wall, a switch-started door, an
   // Echo limit) gets the door/coin-aware orderings; every other level keeps the two it always ran.
   const structured =

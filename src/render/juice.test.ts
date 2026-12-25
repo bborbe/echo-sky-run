@@ -18,6 +18,7 @@ import {
   SHAKE_F,
   baronHitThisStep,
   SHAKE_PX,
+  SLIME_PLATE_TEXT,
   WALL_SIGN_F,
   WALL_SIGN_FADE_F,
   type StepFacts,
@@ -235,6 +236,22 @@ describe('juice', () => {
   it('carries the fix — jump — and the font can draw every glyph of it', () => {
     expect(ECHO_REFUSED_TEXT).toContain('JUMP')
     expect(missingGlyphs(ECHO_REFUSED_TEXT)).toEqual([])
+  })
+
+  it('the slime-only plate refuses a ghost on it: ONLY THE SLIME is up while the ghost sits there, and clears once it is gone', () => {
+    expect(missingGlyphs(SLIME_PLATE_TEXT), 'every glyph of the plate refusal is in the font').toEqual([])
+    const j = new Juice()
+    // Fades in over its first frames (the draw reads the age as ECHO_REFUSED_F - cue) and is held readable.
+    step(j, facts({ plateRefused: true }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F - 1, SLIME_PLATE_TEXT])
+    for (let i = 1; i < GHOST_HINT_FADE_F; i++) step(j, facts({ plateRefused: true }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F - GHOST_HINT_FADE_F, SLIME_PLATE_TEXT])
+    expect(ECHO_REFUSED_F - j.refusedCue, 'the fade-in has advanced (alpha > 0)').toBeGreaterThanOrEqual(3)
+    for (let i = 0; i < 30; i++) step(j, facts({ plateRefused: true }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F - GHOST_HINT_FADE_F, SLIME_PLATE_TEXT])
+    // The ghost gone (recalled or faded): the bubble counts down like any refusal and clears.
+    for (let i = 0; i < ECHO_REFUSED_F; i++) step(j, facts())
+    expect(j.refusedCue).toBe(0)
   })
 
   it('stays up for ECHO_REFUSED_F frames after a grounded refusal, then clears', () => {

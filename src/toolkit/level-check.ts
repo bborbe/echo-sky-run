@@ -15,6 +15,7 @@
  */
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { anyRoomMomentumEcho } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { echoHoldsSwitch, echoPressesSwitch } from '../game/switches.ts'
 import {
@@ -46,6 +47,9 @@ import {
   MOVING_WALL,
   ONEWAY,
   parseLevel,
+  PENDULUM_PIVOT,
+  PENDULUM_PIVOT_IN_WALL,
+  PLANK,
   PISTON,
   PISTON_PHASE_1,
   PISTON_PHASE_2,
@@ -150,6 +154,10 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   PISTON_PHASE_3,
   // World 5's Royal Beetle.
   ROYAL_BEETLE,
+  // World 5's pendulum pivots (in the air and in a wall) and the one-way plank in an updraft.
+  PENDULUM_PIVOT,
+  PENDULUM_PIVOT_IN_WALL,
+  PLANK,
 ])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */
@@ -320,7 +328,7 @@ export function echoMarginLine(spec: LevelSpec, completions: readonly Completion
   const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]
   const searched = chosen === undefined ? null : readMargins(chosen.completion.label, chosen.placements)
 
-  if (spec.rules.momentumEcho === true && spec.route !== undefined) {
+  if (anyRoomMomentumEcho(spec.rules.echoRooms, spec.rules.momentumEcho) && spec.route !== undefined) {
     const stripped = parseLevel(stripEnemiesAndItems(spec.rows))
     const inputs = spec.route()
     if (!replay(stripped, inputs, { kind: 'goal' }, spec.rules).won) {

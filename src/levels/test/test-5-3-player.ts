@@ -332,6 +332,8 @@ export function room0CoinPlan(): Move[] {
     jump(-1, { hold: 20 }),
     (s) => (s.player.grounded ? null : key(0)),
     (s) => (s.thrown ? null : key(0)),
+    (s) => (s.player.grounded ? null : key(0)),
+    runTo(C.checkpoint0.col * TILE + 8, 1, true),
   ]
 }
 
@@ -525,6 +527,28 @@ export function room4Plan(): Move[] {
   ]
 }
 
+/**
+ * Room 4's second correct way: being thrown by the ball is this level's own idea, so standing on an Echo in the
+ * left chamber and being thrown through the window is a second way. From the flag at (77,51) fetch the seed at
+ * col 74, settle at col 80, jump with a short hold and leave the Echo near the top, land on it, wait to be thrown
+ * right through the window into the right chamber, and run out through the open gate to the flag at (110,49).
+ */
+export function room4ThrowPlan(): Move[] {
+  return [
+    runTo(C.seed3b.col * TILE + 8, -1, false),
+    settle(80 * TILE),
+    jump(0, { hold: 8, echoAt: 12 }),
+    (s) => (s.player.grounded ? null : key(0)),
+    (s) => {
+      const e = s.field.echoes[0]
+      return s.player.grounded && e !== undefined && Math.abs(e.y - (s.player.y + s.player.h)) < 0.6 ? null : key(0)
+    },
+    (s) => (s.thrown ? null : key(0)),
+    (s) => (s.player.grounded ? null : key(0)),
+    runTo(C.checkpoint3b.col * TILE + 8, 1, true),
+  ]
+}
+
 export const toRoom4 = entered((grown) => {
   const sim = toRoom3(grown)
   play(sim, room3Plan(), { cap: 2500, stop: (s) => s.echoRoom >= 4 || s.deaths > 0 })
@@ -556,6 +580,31 @@ export function room5Plan(o: { shaftX?: number } = {}): Move[] {
   ]
 }
 
+/**
+ * Room 5's second correct way: riding the Echo up the wind. From the flag at (110,49) take the lamp at
+ * col 112, jump in the shaft and leave the Echo while rising so he lands on it, stand on it while the
+ * updraft lifts it through the plank to the tunnel floor, and walk right to the flag at (125,37).
+ * No warp is used. The page says it openly: two ways, warp or ride.
+ */
+export function room5RidePlan(o: { shaftX?: number; echoAt?: number } = {}): Move[] {
+  const x = o.shaftX ?? C.shaftFirst * TILE + 26
+  return [
+    runTo(C.lamp4.col * TILE + 12, 1, false),
+    settle(x),
+    jump(0, { hold: 30, echoAt: o.echoAt ?? 10 }),
+    (s) => (s.player.grounded ? null : key(0)),
+    (s) => {
+      const e = s.field.echoes[0]
+      return s.player.grounded && e !== undefined && Math.abs(e.y - (s.player.y + s.player.h)) < 0.6 ? null : key(0)
+    },
+    (s) => {
+      const e = s.field.echoes[0]
+      return e !== undefined && e.y <= C.tunnelRow * TILE ? null : key(0)
+    },
+    runTo(C.checkpoint4.col * TILE + 8, 1, true),
+  ]
+}
+
 export const toRoom5 = entered((grown) => {
   const sim = toRoom4(grown)
   play(sim, room4Plan(), { cap: 2500, stop: (s) => s.echoRoom >= 5 || s.deaths > 0 })
@@ -574,11 +623,11 @@ export function clearRoom5(o: { grown?: boolean } = {}): RoomResult {
  * ghost over cols 127..129, wait until the Chaser is held under it, drop through the hole, run to the
  * strip and be thrown right onto the ledge, then walk to the flag at (161,33).
  */
-export function room6Plan(o: { leaveSwing?: number } = {}): Move[] {
+export function room6Plan(o: { leaveSwing?: number; waitSwing?: number } = {}): Move[] {
   return [
     runTo(C.lamp4b.col * TILE + 12, 1, false),
     settle(128 * TILE + 8),
-    waitSwing(o.leaveSwing ?? 102),
+    waitSwing(o.waitSwing ?? 102),
     jump(0, { hold: 26, echoAt: 24 }),
     (s) => (s.player.grounded ? null : key(0)),
     waitChaserAt(2070),

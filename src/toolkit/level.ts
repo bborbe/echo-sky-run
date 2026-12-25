@@ -74,6 +74,8 @@ export interface LevelToolkitProfile {
    * reported against the section it happened in rather than only against the level's final frame.
    */
   readonly sectionBounds?: readonly number[]
+  /** Section bounds that record on the flag's claim rather than the first x crossing. */
+  readonly sectionClaimBounds?: readonly number[]
   /**
    * The sim rules the shipped level runs with, so the toolkit's sims play the level the way the game
    * does. A level's profile derives them: `rules: profileRules(LEVEL_META)` (`src/levels/level-rules.ts`).

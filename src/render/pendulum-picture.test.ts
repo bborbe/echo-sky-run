@@ -4,7 +4,8 @@
 //   - the guide lights stand on the ledge's wall and the lip is marked at the near top corner;
 //   - the bob wears an arrow in its travel direction;
 //   - a carrier bob marks both drop points, lighting the one a carried ghost is headed for;
-//   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge).
+//   - the pendulum room's sign is the two-panel picture (ball throws the fox up; fox on the ghost beside the ledge),
+//     and 4b's sign keeps only the second half (ball, one arrow, Chaser) with the lure shown in the room.
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_W } from '../echo/echo.ts'
@@ -13,10 +14,12 @@ import { NO_ASSISTS } from '../game/assists.ts'
 import { pendulumDropPoints } from '../game/pendulum.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-5-3.level.ts'
+import { LEVEL_META as LEVEL_META_54, LEVEL_ROWS as LEVEL_ROWS_54 } from '../levels/test/test-5-4.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK, type InkName } from './art/palette.ts'
 import { Juice } from './juice.ts'
+import { pictureArrow } from './picture-arrow.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
 interface Fill {
@@ -33,6 +36,7 @@ interface Arc {
   readonly r: number
   readonly ink: InkName
   readonly stroke: InkName
+  readonly alpha: number
 }
 
 let fills: Fill[] = []
@@ -69,7 +73,7 @@ function context(): CanvasRenderingContext2D {
     },
     beginPath: (): void => {},
     arc: (x: number, y: number, r: number): void => {
-      arcs.push({ x, y, r, ink: ink(), stroke: strokeInk() })
+      arcs.push({ x, y, r, ink: ink(), stroke: strokeInk(), alpha })
     },
     fill: (): void => {},
     stroke: (): void => {},
@@ -85,6 +89,8 @@ function context(): CanvasRenderingContext2D {
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
+const map54 = parseLevel(LEVEL_ROWS_54)
+const rules54 = flagRules(LEVEL_META_54 as never)
 let painter: WorldPainter | null = null
 
 function paint(frames: number, camX: number, camY: number, echoes: readonly object[] = []): void {
@@ -118,6 +124,64 @@ function paint(frames: number, camX: number, camY: number, echoes: readonly obje
     echoRoom: 0,
     pendulums: sim.pendulums,
     throwStrips: LEVEL_META.throwStrips,
+  }
+  ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
+}
+
+/** Paint the 5-4 room: the step 2 jump picture, the miss mark, the lamp hint, the room and the lamp ghost's state by hand. */
+function paint54(
+  frames: number,
+  camX: number,
+  camY: number,
+  o: {
+    echoRoom?: number
+    lampGhost?: 'home' | 'carried' | 'out'
+    echoMiss?: { x: number; y: number; t: number }
+    lampHint?: boolean
+    refusal?: { cue: number; text: string }
+    enemies?: readonly import('../game/enemies.ts').Enemy[]
+    gazeDeckOnly?: boolean
+  } = {},
+): void {
+  fills = []
+  arcs = []
+  const sim: SimState = createSim(map54, NO_ASSISTS, rules54)
+  const juice = new Juice()
+  if (o.refusal !== undefined) {
+    juice.refusedCue = o.refusal.cue
+    juice.refusedText = o.refusal.text
+  }
+  const state: WorldState = {
+    map: sim.map,
+    player: sim.player,
+    prevX: sim.player.x,
+    prevY: sim.player.y,
+    echoes: [],
+    enemies: o.enemies ?? [],
+    mushrooms: [],
+    switches: sim.switches,
+    nimbus: sim.nimbus,
+    props: sim.props,
+    frames,
+    usedBlocks: sim.usedBlocks,
+    tick: 0,
+    alpha: 1,
+    power: sim.power,
+    invuln: 0,
+    checkpointClaimed: false,
+    respawnX: 0,
+    pose: 'idle',
+    poseFrame: 0,
+    facing: 1,
+    juice,
+    echoRooms: sim.rules.echoRooms,
+    echoRoom: o.echoRoom ?? 1,
+    lampGhost: o.lampGhost ?? 'carried',
+    jumpStrips: LEVEL_META_54.jumpStrips,
+    launchStrips: LEVEL_META_54.launchStrips,
+    echoMiss: o.echoMiss,
+    lampHint: o.lampHint,
+    gazeDeckOnly: o.gazeDeckOnly,
   }
   ;(painter ??= new WorldPainter(INK)).draw(context(), 398, camX, camY, state)
 }
@@ -163,22 +227,39 @@ describe('the plain look of the pendulum', () => {
     }
   })
 
-  it('draws the two-panel throw sign at room 2 and room 6: the ball throws the fox up, then the fox on the ghost beside the ledge', () => {
-    for (const sign of [{ col: 45, row: 47 }, { col: 123, row: 37 }]) {
-      const boardW = 44
-      const boardH = 42
-      const left = sign.col * TILE + TILE / 2 - boardW / 2
-      const top = (sign.row + 1) * TILE - 6 - boardH
-      paint(0, left - 40, top - 20)
-      expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
-      const px = left + (boardW - 24) / 2
-      const py = top + 15
-      // Top panel: the brass ball (a bright disc with a dark outline) and the fox above-right.
-      expect(arcs.some((a) => a.ink === 'brassLight' && a.r === 3.4 && a.x === px + 6.5 && a.y === py + 7.5), `ball at ${sign.col},${sign.row}`).toBe(true)
-      // Bottom panel: the Echo's platform, the fox on it and the solid ledge with its bright lip.
-      expect(fills.some((f) => f.ink === 'echoEdge' && f.x === px + 1 && f.y === py + 20 && f.w === 12 && f.h === 3), `platform at ${sign.col},${sign.row}`).toBe(true)
-      expect(fills.some((f) => f.ink === 'white' && f.x === px + 19 && f.y === py + 14 && f.w === 2 && f.h === 2), `ledge lip at ${sign.col},${sign.row}`).toBe(true)
-    }
+  it('draws the two-panel throw sign at room 2: the ball throws the fox up, then the fox on the ghost beside the ledge', () => {
+    const sign = { col: 45, row: 47 }
+    const boardW = 44
+    const boardH = 42
+    const left = sign.col * TILE + TILE / 2 - boardW / 2
+    const top = (sign.row + 1) * TILE - 6 - boardH
+    paint(0, left - 40, top - 20)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
+    const px = left + (boardW - 24) / 2
+    const py = top + 15
+    // Top panel: the brass ball (a bright disc with a dark outline) and the fox above-right.
+    expect(arcs.some((a) => a.ink === 'brassLight' && a.r === 3.4 && a.x === px + 6.5 && a.y === py + 7.5), `ball at ${sign.col},${sign.row}`).toBe(true)
+    // Bottom panel: the Echo's platform, the fox on it and the solid ledge with its bright lip.
+    expect(fills.some((f) => f.ink === 'echoEdge' && f.x === px + 1 && f.y === py + 20 && f.w === 12 && f.h === 3), `platform at ${sign.col},${sign.row}`).toBe(true)
+    expect(fills.some((f) => f.ink === 'white' && f.x === px + 19 && f.y === py + 14 && f.w === 2 && f.h === 2), `ledge lip at ${sign.col},${sign.row}`).toBe(true)
+  })
+
+  it('draws 4b\'s lure sign: the second half only — the ball, one right arrow, the Chaser', () => {
+    const sign = { col: 123, row: 37 }
+    const boardW = 56
+    const boardH = 51
+    const left = sign.col * TILE + TILE / 2 - boardW / 2
+    const top = (sign.row + 1) * TILE - 6 - boardH
+    paint(0, left - 40, top - 20)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === left && f.y === top && f.w === boardW && f.h === boardH), `sign at ${sign.col},${sign.row}`).toBe(true)
+    const px = left + (boardW - 52) / 2
+    const py = top + 15
+    // The pendulum's iron ball, the one right arrow, and the Royal Chaser at the right.
+    expect(arcs.some((a) => a.ink === 'steelLight' && a.r === 5.5 && a.x === px + 8 && a.y === py + 15), 'the pendulum ball').toBe(true)
+    expect(fills.some((f) => f.ink === 'echoRim' && f.x === px + 15 && f.y === py + 14 && f.w === 8 && f.h === 2), 'the right arrow shaft').toBe(true)
+    expect(fills.some((f) => f.ink === 'echoRim' && f.x === px + 29 && f.y === py + 14 && f.w === 1 && f.h === 2), 'the right arrow tip').toBe(true)
+    expect(fills.some((f) => f.ink === 'outline' && f.x === px + 31 && f.y === py + 18 && f.w === 20 && f.h === 10), 'the Chaser').toBe(true)
+    expect(fills.some((f) => f.ink === 'capRed' && f.x === px + 36 && f.y === py + 21 && f.w === 2 && f.h === 2), 'the Chaser eye').toBe(true)
   })
 
   it('points the bob arrow the way it is going, and no badge rides on the smooth bob', () => {
@@ -237,5 +318,190 @@ describe('the plain look of the pendulum', () => {
     paint(0, 2080, 520)
     expect(fillsOf('echoRim', drops.left.x - 2, drops.left.x + ECHO_W + 2, drops.left.y - 4, drops.left.y + ECHO_H + 5).length, '4b left drop blocked').toBe(0)
     expect(fillsOf('echoRim', drops.right.x - 2, drops.right.x + ECHO_W + 2, drops.right.y - 4, drops.right.y + ECHO_H + 5).length, '4b right drop inside the wall').toBe(0)
+  })
+})
+
+describe('the picture arrows are one clear drawing: a thick shaft and a wide head', () => {
+  it('the right arrow is a 16 x 12 arrow: a 4-px shaft (7 px long) and a head 12 px tall at its base, 9 px long', () => {
+    const right = pictureArrow('right')
+    expect([right.w, right.h]).toEqual([16, 12])
+    const shaft = right.cells.filter(([, , head]) => !head)
+    const head = right.cells.filter(([, , head]) => head)
+    // Shaft: rows 4..7, columns 0..6.
+    expect([...new Set(shaft.map(([, y]) => y))].sort((a, b) => a - b)).toEqual([4, 5, 6, 7])
+    expect([Math.min(...shaft.map(([x]) => x)), Math.max(...shaft.map(([x]) => x))]).toEqual([0, 6])
+    // Head: 12 px tall at its base (column 7, rows 0..11), tapering to the tip at column 15.
+    expect(head.filter(([x]) => x === 7).map(([, y]) => y).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(Math.max(...head.map(([x]) => x))).toBe(15)
+    expect(head.filter(([x]) => x === 15).map(([, y]) => y)).toEqual([5, 6])
+    // The left arrow is the same drawing mirrored.
+    const left = pictureArrow('left')
+    expect(left.cells.length).toBe(right.cells.length)
+    expect(left.cells.some(([x, y, h]) => x === 0 && y === 5 && h)).toBe(true)
+    expect(left.cells.some(([x, y, h]) => x === 15 && y === 5 && !h)).toBe(true)
+  })
+
+  it('the up-right arrow is a 16 x 16 arrow: a 4-px diagonal shaft and a wide head (12 px base) at the top-right', () => {
+    const up = pictureArrow('up-right')
+    expect([up.w, up.h]).toEqual([16, 16])
+    const shaft = up.cells.filter(([, , head]) => !head)
+    const head = up.cells.filter(([, , head]) => head)
+    // The shaft's bottom row is 4 px wide (columns 0..3), running up the diagonal to the head's base.
+    expect(shaft.filter(([, y]) => y === 15).map(([x]) => x).sort((a, b) => a - b)).toEqual([0, 1, 2, 3])
+    // The head's base line (x - y = -1) is 9 cells, about 12 px long, from (3,4) to (11,12); the tip is (15,0).
+    expect(head.filter(([x, y]) => x - y === -1).length).toBeGreaterThanOrEqual(9)
+    expect(head.some(([x, y]) => x === 15 && y === 0)).toBe(true)
+    expect(head.length).toBeGreaterThan(shaft.length)
+  })
+})
+
+describe('the plain look of 5-4 step 2’s jump picture', () => {
+  const X0 = 47 * TILE
+  const W = 7 * TILE
+  const FLOOR = 36 * TILE
+  // The arrow's box: 16 x 12 centred on the strip (x 800..815) and 5 px above the floor (y 559..570).
+  const ARROW = [800, 816, 556, 572] as const
+
+  it('keeps the worn strip on cols 47-53 and lights the right arrow only while Pip is in the room with the ghost in hand', () => {
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'carried' })
+    // The strip: a bright brass band on the floor top (y 576), the seven tiles of cols 47-53.
+    const band = fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W)
+    expect(band, 'the permanent 7-tile strip').toHaveLength(1)
+    // The arrow: white head and echoRim shaft, bright with the ghost in hand in room 1.
+    const lit = [...fillsOf('white', ...ARROW), ...fillsOf('echoRim', ...ARROW)]
+    expect(lit.length, 'ghost in hand in room 1: the arrow is bright').toBeGreaterThan(20)
+    expect(fillsOf('steelLight', ...ARROW).length, 'ghost in hand: no dim arrow').toBe(0)
+    // The head is on the right: bright cells reach the arrow's right end.
+    expect(lit.some((f) => f.x + f.w >= 815), 'the arrow points right').toBe(true)
+    // Dim otherwise: the lamp's ghost still home, the ghost out, or Pip in another room.
+    for (const [echoRoom, lampGhost] of [[1, 'home'], [1, 'out'], [0, 'carried']] as const) {
+      paint54(0, 700, 400, { echoRoom, lampGhost })
+      expect(fillsOf('white', ...ARROW).length + fillsOf('echoRim', ...ARROW).length, `room ${echoRoom}, lamp ${lampGhost}: no bright arrow`).toBe(0)
+      expect(fillsOf('steelLight', ...ARROW).length, `room ${echoRoom}, lamp ${lampGhost}: the dim arrow is drawn`).toBeGreaterThan(20)
+      // The strip stays on the floor either way.
+      expect(fills.filter((f) => f.ink === 'brassLight' && f.y === FLOOR - 3 && f.x === X0 && f.w === W), 'the strip stays').toHaveLength(1)
+    }
+  })
+})
+
+describe('the plain look of the lamp hint', () => {
+  it('draws a bright pulsing ring round the lit lamp of the current room while the hint applies, and none otherwise', () => {
+    // The lamp at col 49 row 36: its glass head sits at (792, 552) at frame 0 (bob 0); the hint's ring has radius 13.
+    const ring = (): boolean => arcs.some((a) => a.stroke === 'echoRim' && a.r === 13 && Math.abs(a.x - 792) < 0.01 && Math.abs(a.y - 552) < 0.01)
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    expect(ring(), 'the hint ring round the lamp').toBe(true)
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: false })
+    expect(ring(), 'no ring without the hint').toBe(false)
+    // The ring pulses: its alpha differs over the frames (unless reduced motion).
+    paint54(0, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    const a0 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
+    paint54(2, 700, 400, { echoRoom: 1, lampGhost: 'home', lampHint: true })
+    const a2 = arcs.find((a) => a.stroke === 'echoRim' && a.r === 13)!
+    expect(a0.alpha).not.toBe(a2.alpha)
+  })
+})
+
+describe('the plain look of the crown launch mark (step 5)', () => {
+  it('keeps the worn strip on cols 179..181 and lights its right arrow only in the 32 f after the strike at the left end', () => {
+    const x0 = 179 * TILE
+    const w = 3 * TILE
+    const floorY = 17 * TILE
+    const lit = (): number => [...fillsOf('white', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4), ...fillsOf('echoRim', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4)].length
+    const dim = (): number => fillsOf('steelLight', x0 + 4, x0 + w - 4, floorY - 22, floorY - 4).length
+    for (const frame of [0, 16, 32]) {
+      paint54(frame, 2700, 100)
+      const band = fills.filter((f) => f.ink === 'brassLight' && f.y === floorY - 3 && f.x === x0 && f.w === w)
+      expect(band, `frame ${frame}: the permanent 3-tile strip`).toHaveLength(1)
+      expect(lit(), `frame ${frame}: the arrow is lit in the window`).toBeGreaterThan(20)
+      expect(dim(), `frame ${frame}: the dim arrow is painted over`).toBe(0)
+    }
+    for (const frame of [33, 40, 100, 159]) {
+      paint54(frame, 2700, 100)
+      expect(lit(), `frame ${frame}: the arrow is dim outside the window`).toBe(0)
+      expect(dim(), `frame ${frame}: the dim arrow is still drawn`).toBeGreaterThan(20)
+    }
+  })
+})
+
+describe('the plain look of the refusal bubble', () => {
+  it('paints the slime-only plate refusal ONLY THE SLIME over Pip while its cue is up, and nothing without it', () => {
+    const refuse = (): Fill[] => fills.filter((f) => f.ink === 'refuse')
+    paint54(0, 700, 400, { echoRoom: 2, refusal: { cue: 72, text: 'ONLY THE SLIME' } })
+    expect(refuse().length, 'the bubble border is painted').toBeGreaterThan(0)
+    expect(refuse()[0]!.w, 'the bubble is as wide as the text').toBeGreaterThan(40)
+    paint54(0, 700, 400, { echoRoom: 2 })
+    expect(refuse().length, 'no bubble without a cue').toBe(0)
+  })
+})
+
+describe('the plain look of 5-4 step 2’s miss mark', () => {
+  // Where the ghost was when the Chaser caught Pip: the low moving ghost at (880, 552).
+  const MISS = { x: 880, y: 552 }
+
+  it('lifts the chaser gaze only onto a deck: under thick rock the eyes stay over his head, not inside the rock', () => {
+    // The step 2 chaser sits in the hall under the room 2 bank's rock (cols 65..75, rows 28..33 at col 68:
+    // six solid tiles). Its gaze must stay in the hall's air just over his head (y 552..555), not be lifted
+    // into the rock (the old lift put it at y 507, four tiles under the bank's surface).
+    const sim = createSim(map54, NO_ASSISTS, rules54)
+    const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && e.x < 1100)!
+    expect(chaser, 'the step 2 chaser').toBeDefined()
+    expect([chaser.x, chaser.y]).toEqual([976, 556])
+    const cx = chaser.x + chaser.w / 2
+    // The hall in view: cols 50..74, rows 22..36. With 5-4's deck-only lift the eyes stay over his head.
+    paint54(0, 800, 360, { enemies: [chaser], gazeDeckOnly: true })
+    const eyes = fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= chaser.y - 8 && f.y <= chaser.y + 4)
+    expect(eyes.length, 'the gaze in the hall air over his head').toBe(2)
+    expect(eyes.every((f) => f.y === chaser.y - 4), 'gaze y = his top - 4').toBe(true)
+    expect(fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= 490 && f.y <= 530).length, 'no eyes inside the rock').toBe(0)
+    // Without the opt-in (every other level): master's lift, two tiles up the rock as before.
+    paint54(0, 800, 360, { enemies: [chaser] })
+    const old = fills.filter((f) => f.ink === 'capRed' && f.x >= cx - 8 && f.x <= cx + 8 && f.y >= 490 && f.y <= 530)
+    expect(old.map((f) => f.y), 'master lift: y = (topRow - 2) * 16 - 5 = 507').toEqual([507, 507])
+  })
+
+  it('culls the 5-4 strips and the miss mark by the view: a camera far from them draws none of their pixels', () => {
+    // The opening room's view (cols 0..24, rows 25..39): the jump strip (cols 47..53), the crown's launch
+    // strip (cols 179..181) and the miss mark at (880, 552) all lie outside it.
+    paint54(0, 0, 400)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 47 * TILE && f.y === 36 * TILE - 3).length, 'the jump strip off screen').toBe(0)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 179 * TILE && f.y === 17 * TILE - 3).length, 'the launch strip off screen').toBe(0)
+    expect(fills.filter((f) => f.ink === 'white' && f.y >= 17 * TILE - 20 && f.y <= 17 * TILE && f.x >= 179 * TILE && f.x <= 182 * TILE).length, 'no launch arrow off screen').toBe(0)
+    paint54(0, 0, 0, { echoMiss: { x: 880, y: 552, t: 0.1 } })
+    expect(fills.filter((f) => f.ink === 'echo' && f.x >= 880 && f.x <= 912 && f.y >= 536 && f.y <= 552).length, 'the miss mark off screen').toBe(0)
+    expect(arcs.filter((a) => a.stroke === 'echoRim' && a.r === 17).length, 'no miss ring off screen').toBe(0)
+    // The same strips and the mark in view draw as before.
+    paint54(0, 740, 400)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 47 * TILE && f.y === 36 * TILE - 3).length, 'the jump strip in view').toBe(1)
+    paint54(0, 2800, 120)
+    expect(fills.filter((f) => f.ink === 'brassLight' && f.x === 179 * TILE && f.y === 17 * TILE - 3).length, 'the launch strip in view').toBe(1)
+    paint54(0, 700, 400, { echoMiss: { x: 880, y: 552, t: 0.1 } })
+    expect(fills.filter((f) => f.ink === 'echo' && f.x >= 880 && f.x <= 912 && f.y >= 536 && f.y <= 552).length, 'the miss mark in view').toBeGreaterThan(0)
+  })
+
+  it('draws the ghost outline, its dashed platform and a ring where the ghost was, holding bright then fading', () => {
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 0.1 } })
+    // The ghost outline (11 x 10) floating over the spot, in the Echo's light blue.
+    const ghost = fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y)
+    expect(ghost.length, 'the ghost outline over the spot').toBeGreaterThan(20)
+    // The dashed platform: four bright 4-px dashes along the top (y 551) and four along the bottom (y 556) of the 32 x 4 box.
+    const top = fillsOf('echoRim', MISS.x, MISS.x + 32, MISS.y - 2, MISS.y)
+    const bottom = fillsOf('echoRim', MISS.x, MISS.x + 32, MISS.y + 3, MISS.y + 5)
+    expect(top.map((f) => [f.x, f.w, f.h])).toEqual([[880, 4, 1], [888, 4, 1], [896, 4, 1], [904, 4, 1]])
+    expect(bottom.map((f) => [f.x, f.w, f.h])).toEqual([[880, 4, 1], [888, 4, 1], [896, 4, 1], [904, 4, 1]])
+    // The bright ring round the mark: radius 17 round (896, 546).
+    expect(
+      arcs.some((a) => a.stroke === 'echoRim' && a.r === 17 && Math.abs(a.x - (MISS.x + 16)) < 0.01 && Math.abs(a.y - (MISS.y - 6)) < 0.01),
+      'the ring round the mark',
+    ).toBe(true)
+    // Bright early, faded late, gone at t = 1.
+    const early = ghost.map((f) => f.alpha)
+    expect(Math.max(...early), 'bright at the start').toBe(1)
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 0.9 } })
+    const late = fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y)
+    expect(late.length, 'still drawn late').toBe(ghost.length)
+    expect(Math.max(...late.map((f) => f.alpha)), 'faded late').toBeLessThan(0.4)
+    paint54(0, 700, 400, { echoMiss: { ...MISS, t: 1 } })
+    expect(fillsOf('echo', MISS.x, MISS.x + 32, MISS.y - 16, MISS.y).length, 'gone at t = 1').toBe(0)
+    expect(arcs.some((a) => a.r === 17), 'no ring at t = 1').toBe(false)
   })
 })

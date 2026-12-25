@@ -37,7 +37,7 @@ import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roo
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
+import { claimedThisStep, recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -56,11 +56,14 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
+import { levelDrawMeta } from './render/draw-meta.ts'
+import { lampHintShown } from './render/lamp-hint.ts'
+import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
-import { sectionBoundsFor } from './levels/section-bounds.ts'
+import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
@@ -732,6 +735,38 @@ function updateHintStone(sim: SimState): void {
   hintEl.textContent = levelHint() ?? ECHO_HINT
 }
 
+/** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
+const LAMP_HINT = 'the ghost is back in its lamp — walk back and take it'
+/** The lamp hint's popup, kept between frames while it applies. */
+let lampHintEl: HTMLDivElement | null = null
+
+/**
+ * The lamp hint: the same line at the bottom of the screen as the sign's and the hint stone's, up
+ * while `sim.lampHint` applies (the room's lamp holds its ghost again, no Echo is out, and Pip has
+ * made no progress for `LAMP_HINT_F` frames) and gone the moment he moves on or takes the ghost.
+ * Visual only: the simulation never reads it.
+ */
+function updateLampHint(sim: SimState): void {
+  // The line belongs on the play field only: never over the pause menu, the settings, the results, the
+  // ending or the controls card.
+  if (!lampHintShown(sim.lampHint, screen, controls.visible())) {
+    if (lampHintEl !== null) {
+      lampHintEl.remove()
+      lampHintEl = null
+    }
+    return
+  }
+  if (lampHintEl === null) {
+    lampHintEl = document.createElement('div')
+    lampHintEl.id = 'echo-lamp-hint'
+    lampHintEl.style.cssText =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
+    document.body.append(lampHintEl)
+  }
+  lampHintEl.textContent = LAMP_HINT
+}
+
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
 let toastEl: HTMLDivElement | null = null
 let toastTimer = 0
@@ -1035,6 +1070,11 @@ function advance(input: SimInput): void {
   const echoBefore = sim.field.echoes[0]
   const echoBeforeX = echoBefore?.x ?? 0
   const echoBeforeY = echoBefore?.y ?? 0
+  // The newest ghost before the step: the one a Royal Chaser chases, and so the one the miss mark
+  // points at when Pip is caught or the ghost fades.
+  const ghostBefore = sim.field.echoes[sim.field.echoes.length - 1]
+  const ghostBeforeX = ghostBefore?.x ?? 0
+  const ghostBeforeY = ghostBefore?.y ?? 0
   const wasGrounded = before.grounded
   const wasClimbing = before.climb
   const prevVy = before.vy
@@ -1054,6 +1094,8 @@ function advance(input: SimInput): void {
   worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
+  const checkpointBefore = sim.checkpoint
+  const checkpointIndexBefore = sim.nextCheckpointIndex
   const roped = warpFx.rope.on
   // Asked before the step too, of the same state the placement is judged on.
   const wallSignOnGround = sim.rules.wallSignOnGround === true
@@ -1117,7 +1159,7 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60, claimedThisStep({ checkpoint: checkpointBefore, nextCheckpointIndex: checkpointIndexBefore }, sim), sectionClaimBounds)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
@@ -1142,6 +1184,18 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // The miss mark: after the Chaser catches Pip (or the room restarts), remember where the ghost was
+  // — the ghost that was out at that moment, or where the last one faded in this room — for a few
+  // seconds so the player sees where the ghost was when it was needed. A new room clears it; a new
+  // ghost placed leaves the mark to fade.
+  stepEchoMiss(echoMissState, {
+    roomChanged: sim.echoRoom !== roomBefore,
+    diedOrRestarted: died || sim.roomRestarts > roomRestartsBefore,
+    // Only a room that declares the miss mark shows it (5-4 step 2): other rooms keep their look.
+    missMark: sim.rules.echoRooms?.[sim.echoRoom]?.missMark === true,
+    ghostBefore: ghostBefore !== undefined ? { x: ghostBeforeX, y: ghostBeforeY } : undefined,
+    ghostOutAfter: sim.field.echoes.length > 0,
+  })
   // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
   if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
@@ -1180,6 +1234,7 @@ function advance(input: SimInput): void {
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
     lampBurns: sim.lampGhosts.includes('home'),
+    plateRefused: sim.plateRefused,
     ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
@@ -1244,6 +1299,12 @@ const lampsBefore: ('home' | 'carried' | 'out')[] = []
 let lampFly: { fromX: number; fromY: number; toX: number; toY: number; frames: number } | null = null
 /** Display only: the ghost Pip has just taken out of a room's lamp, on his way to him. */
 let lampTake: { room: number; frames: number } | null = null
+/**
+ * Display only: where the ghost was when the Chaser caught Pip in the room that restarted (or where
+ * the last ghost faded in that room), shown for a few seconds so the player sees where the ghost was
+ * when it was needed (5-4 step 2). Its state machine lives in `src/game/echo-miss.ts`.
+ */
+const echoMissState: EchoMissState = { echoMiss: null, ghostFade: null }
 /** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
 function lampNearest(x: number): number {
   let nearest = 0
@@ -1257,6 +1318,7 @@ function lampNearest(x: number): number {
 }
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
+let sectionClaimBounds: readonly number[] = sectionClaimBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
 /** The finished run's results, or null until a run reaches the flag. Reset with the run. */
 let runSummary: RunSummary | null = null
@@ -1308,6 +1370,8 @@ function resetGame(): void {
   prevY = sim.player.y
   lampFly = null
   lampTake = null
+  echoMissState.echoMiss = null
+  echoMissState.ghostFade = null
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -1324,6 +1388,7 @@ function resetGame(): void {
   fistsEndingDone = false
   fistsFallSkipped = false
   sectionBounds = sectionBoundsFor(currentLevel)
+  sectionClaimBounds = sectionClaimBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
   runInputs = []
@@ -2006,6 +2071,8 @@ function frame(now: number): void {
   updateSignHint(sim)
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
+  // The lamp hint's line: the lamp holds its ghost again and Pip has made no progress for 3 s.
+  updateLampHint(sim)
 
   // Record the run once it is finished: the level's best time, and the next node unlocked, through
   // the map's own completion path — so the map reads them on the next frame and a reload keeps them.
@@ -2110,8 +2177,11 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
+  // The level's drawing metadata, resolved the same way for the shell and the live-level lock: the
+  // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
+  const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2133,14 +2203,25 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
-    glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
-    openings: findTestRoom(currentLevel)?.openings,
-    throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
+    glassCases: drawMeta.glassCases,
+    roomPictures: drawMeta.roomPictures,
+    openings: drawMeta.openings,
+    throwStrips: drawMeta.throwStrips,
+    lureCue: drawMeta.lureCue,
+    launchStrips: drawMeta.launchStrips,
+    jumpStrips: drawMeta.jumpStrips,
+    beetleFold: drawMeta.beetleFold,
+    gazeDeckOnly: drawMeta.gazeDeckOnly,
     lampFly:
       lampFly === null
         ? undefined
         : { fromX: lampFly.fromX, fromY: lampFly.fromY, toX: lampFly.toX, toY: lampFly.toY, t: lampFly.frames / 24 },
     lampTake: lampTake === null ? undefined : { room: lampTake.room, t: lampTake.frames / TAKE_F },
+    echoMiss:
+      echoMissState.echoMiss === null
+        ? undefined
+        : { x: echoMissState.echoMiss.x, y: echoMissState.echoMiss.y, t: echoMissState.echoMiss.frames / ECHO_MISS_F },
+    lampHint: sim.lampHint,
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
     keeperLook: bossStatus?.keeperLook,
@@ -2176,7 +2257,7 @@ function frame(now: number): void {
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
-    goggles: findLevel(currentLevel)?.goggles !== undefined,
+    goggles: drawMeta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
@@ -2203,7 +2284,8 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x),
+    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

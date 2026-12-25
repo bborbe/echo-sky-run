@@ -820,11 +820,19 @@ export interface TempestKit {
  */
 export interface CrownKit {
   readonly name: 'crown-of-hours'
-  readonly horizon?: Pick<Horizon, 'sink'>
+  /**
+   * `sunAlpha` makes the sun and its dial paler while the view is inside the given column (fading back to full over
+   * the six tiles after it): 5-4's wheel room, where the dial would stand right behind the wheel.
+   */
+  readonly horizon?: Pick<Horizon, 'sink'> & { readonly sunAlpha?: { readonly untilCol: number; readonly alpha: number } }
   /** Rooms of the palace: the evening falls in through their windows. */
   readonly halls?: readonly CrownHall[]
   /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
   readonly fences?: readonly TileRegion[]
+  /** Checkpoint flags drawn this many px off their column (drawing only; the trigger stays on the column). */
+  readonly flagDx?: readonly { readonly col: number; readonly dx: number }[]
+  /** Sign boards drawn this many px off their cell (drawing only; the board's sign cell stays where it is). */
+  readonly boardDx?: readonly { readonly col: number; readonly dx: number }[]
   readonly decor?: readonly CrownDecor[]
   /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
   readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]
@@ -851,6 +859,8 @@ export type CrownPicture = { readonly col: number; readonly floorRow: number } &
 export interface CrownHall extends TileRegion {
   readonly posts?: readonly number[]
   readonly windows?: readonly HallWindow[]
+  /** Draw a cornice along the hall's open top edge (where the row above is sky): drawing only. */
+  readonly cornice?: boolean
 }
 
 /** One piece of Crown decoration. It never has a dark edge: that is what marks a solid. */
@@ -863,6 +873,8 @@ export type CrownDecor =
   | { readonly kind: 'hourglass'; readonly col: number; readonly floorRow: number }
   /** An engraved plaque on a back wall, two tiles wide: its middle. */
   | { readonly kind: 'plaque'; readonly col: number; readonly row: number }
+  /** A great crown round the goal: a gilt band on `row` (the plank's row) and five points rising `height` px, `tiles` wide. */
+  | { readonly kind: 'crown'; readonly col: number; readonly row: number; readonly tiles: number; readonly height: number }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
 export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit

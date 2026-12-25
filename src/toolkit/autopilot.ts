@@ -9,7 +9,7 @@
  */
 
 import { canPlaceEcho, EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
-import { bossSolidsInto, createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { bossSolidsInto, createSim, simRoomMomentumEcho, simRoomWarp, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
@@ -201,7 +201,7 @@ function pistonAhead(sim: SimState): boolean {
  */
 function ridingMomentumEcho(sim: SimState): boolean {
   const p = sim.player
-  if (!p.grounded || sim.rules.momentumEcho !== true) return false
+  if (!p.grounded || !simRoomMomentumEcho(sim)) return false
   const first = Math.floor((p.x + PLAYER_W) / TILE)
   const fromRow = Math.floor((p.y + p.h) / TILE)
   for (let col = first; col <= first + 2; col++) {
@@ -225,7 +225,7 @@ function ridingMomentumEcho(sim: SimState): boolean {
  */
 function landingOnMomentumEcho(sim: SimState): boolean {
   const p = sim.player
-  if (p.grounded || p.vy < 0 || sim.rules.momentumEcho !== true) return false
+  if (p.grounded || p.vy < 0 || !simRoomMomentumEcho(sim)) return false
   for (const echo of sim.field.echoes) {
     if ((echo.vx ?? 0) === 0) continue
     if (p.x + PLAYER_W <= echo.x + EPS || p.x >= echo.x + echo.w - EPS) continue
@@ -485,7 +485,7 @@ export function autopilotDecision(
   // on it the key is released, because holding it walks him off the 32 px ledge; and where the ground
   // resumes he holds the key again to step off onto the deck. A world 4 level with force zones rides
   // the generic path instead (a held jump reaches a mid-air placement; the Echo is pushed by wind).
-  if (sim.rules.momentumEcho === true && mill === null && !riding && sim.forceZones.length === 0) {
+  if (simRoomMomentumEcho(sim) && mill === null && !riding && sim.forceZones.length === 0) {
     const overSolid = groundBelow(sim, p.x + PLAYER_W / 2, p.y + p.h)
     // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
     // would read the pit ahead as a missing lip and jump him straight back off the platform.
@@ -618,7 +618,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
       jumpPressed,
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
       echoPressed: wantEcho,
-      ...(sim.rules.warp === true ? { echoHeldF } : {}),
+      ...(simRoomWarp(sim) ? { echoHeldF } : {}),
     }
     options.record?.push(input)
     stepSim(sim, input)
