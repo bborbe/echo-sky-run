@@ -7,7 +7,8 @@
 //   3. with ghosts the search places anywhere it can stand or jump, EXCEPT the planned slit way (a
 //      placement whose ghost box overlaps the duct wind is dropped): the beam and the random hunt
 //      find no win. A found way is printed with its place, frames and placement window.
-// Run: npx vitest run --project fast src/levels/test/test-clockmaker-duct-search.test.ts
+// About six minutes, so it runs in the slow tier (nightly and release), not on every pull request.
+// Run: npx vitest run --project slow src/levels/test/test-clockmaker-duct-search.slow.test.ts
 // Knobs: CM4_BEAM (default 300), CM4_HUNT (default 200000), CM4_RANDOM (default 1000).
 
 import { describe, expect, it } from 'vitest'
