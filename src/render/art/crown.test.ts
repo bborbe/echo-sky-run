@@ -232,8 +232,8 @@ describe('the ground of the Crown', () => {
 })
 
 describe('World 5’s levels wear the look, and no other place yet', () => {
-  it('is asked for by 5-1, 5-2, 5-3 and 5-4 and its own room alone', () => {
-    expect(LEVEL_CATALOGUE.filter((level) => isCrown(level.artKit)).map((level) => level.id)).toEqual(['5-1', '5-2', '5-3', '5-4'])
+  it('is asked for by 5-1 to 5-4, the Clockmaker’s 5-B and its own room alone', () => {
+    expect(LEVEL_CATALOGUE.filter((level) => isCrown(level.artKit)).map((level) => level.id)).toEqual(['5-1', '5-2', '5-3', '5-4', '5-B'])
     expect(TEST_ROOMS.filter((room) => isCrown(room.artKit)).map((room) => room.id)).toEqual([ID])
   })
 })

@@ -225,14 +225,14 @@ describe('the level catalogue', () => {
     expect(findLevel('4-4')?.role).toBe('twist')
   })
 
-  it('gives World 5 no end while its boss 5-B is not built: 5-1 to 5-4 all end on their results, not a world clear', () => {
-    // 5-B, the Clockmaker, stands after 5-4 on the world's path and is not built yet: the path still has an
-    // unbuilt level, so 5-4 is not the world's last level and its clear shows the ordinary results screen.
+  it('makes the Clockmaker (5-B) the end of World 5: 5-1 to 5-4 end on their results, and so does his own clear', () => {
     for (const id of ['5-1', '5-2', '5-3', '5-4']) {
       expect(isLastLevelOfWorld(id), id).toBe(false)
       expect(clearOutcome(id), id).toBe('results')
     }
-    expect(findLevel('5-B')).toBeUndefined()
+    expect(isLastLevelOfWorld('5-B')).toBe(true)
+    expect(clearOutcome('5-B')).toBe('results')
+    expect(findLevel('5-B')?.role).toBe('exam')
     expect(findLevel('5-4')?.role).toBe('twist')
   })
 

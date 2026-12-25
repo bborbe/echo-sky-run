@@ -414,14 +414,18 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
 /** How far beside the model's body he is drawn: in room 4 in the low doorway behind his key; a hit in room 3 knocks him out from under it. */
 const besideOf = (room: number, hit = false): number => (room === 4 ? 22 : room === 3 && hit ? 28 : 0)
 
+const LAST_REEL_F = 18
+const LAST_SLIP_F = 12
+
 /**
  * His hit, where it happened: he reels with his crown in the air while one lamp of the dial flickers out, then he hops
  * off to the next room. After the last room the crown slips and he sinks down for good.
  */
 function drawFarewell(ctx: Ctx, v: ClockmakerDraw, w: NonNullable<ClockmakerDraw['farewell']>): void {
   const last = v.roomsWon >= v.quarters
-  const reel = w.f < CM_REEL_F
-  const pose: HarePoseName = reel ? 'hit' : last ? 'slip' : 'leap'
+  // At the end he goes down faster than Pip runs past him to the goal, so that the player sees it.
+  const reel = w.f < (last ? LAST_REEL_F : CM_REEL_F)
+  const pose: HarePoseName = reel ? 'hit' : !last ? 'leap' : w.f < LAST_REEL_F + LAST_SLIP_F ? 'slip' : 'beaten'
   const t = reel ? 0 : (w.f - CM_REEL_F) / (CM_FAREWELL_F - CM_REEL_F)
   const shake = reel ? [0, 2, 0, -2][Math.floor(w.f / 3) % 4]! * (w.f < 18 ? 1 : 0) : 0
   const x = Math.round(w.body.x + w.body.w / 2 + besideOf(w.room, true) + shake + (last ? 0 : t * 70))
