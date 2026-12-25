@@ -119,6 +119,13 @@ export interface MenuView {
   /** Seconds into The Clockmaker's ending, while the `clockending` screen is up. */
   readonly endingClock?: number
   /**
+   * True once The Clockmaker is beaten: the tile screen draws the finished mark by its title and on
+   * the finished level's tile (`finishedNode`), the screen a normal player really sees.
+   */
+  readonly finished?: boolean
+  /** The finished level's id: the tile that carries the finished mark on the tile screen. */
+  readonly finishedNode?: string
+  /**
    * The overworld map, when the tile screen is showing the map (`?map=1`) rather than the catalogue
    * grid. The nodes come from the save, so an unlock or a new best time shows on the next frame.
    */
@@ -627,6 +634,8 @@ export class Renderer {
   readonly endingArt: string[] = []
   /** The picture of The Clockmaker's ending drawn last frame (1 to 5), or 0 when that screen is not up. */
   endingPicture = 0
+  /** Finished marks drawn last frame, for the browser check: 0 on a game that is not finished. */
+  finishedMarks = 0
   /** The ending sprites, painted once and cached — the screen is static, so a per-frame paint is waste. */
   private readonly endingArtCache = new Map<string, HTMLCanvasElement>()
   /** The tiles drawn this frame, for the browser check's thumbnail probe. */
@@ -689,6 +698,7 @@ export class Renderer {
     this.menuRows = { screen: view.screen, rows: [] }
     this.endingArt.length = 0
     this.endingPicture = 0
+    this.finishedMarks = 0
     if (view.screen === 'tiles') {
       if (view.map) this.drawMap(view)
       else this.drawTiles(view)
@@ -835,6 +845,11 @@ export class Renderer {
     const cx = x + w / 2
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
+    // The finished mark sits by the title when the game is finished.
+    if (view.finished === true) {
+      drawFinishedMark(this.ctx, Math.round(cx - textWidth(heading) / 2) - 22, y + PANEL_PAD_TOP - 4)
+      this.finishedMarks += 1
+    }
     this.signTitleBox.x = Math.round(cx - textWidth(heading) / 2)
     this.signTitleBox.y = y + PANEL_PAD_TOP
     this.signTitleBox.w = textWidth(heading)
@@ -891,6 +906,11 @@ export class Renderer {
         for (const item of group.items) {
           if (tileVisible) {
             this.tile(item, index === view.index, tx, tileTop)
+            // The finished mark sits on the finished level's tile, over the thumbnail's corner so the number stays readable.
+            if (view.finished === true && item.level === view.finishedNode) {
+              drawFinishedMark(this.ctx, tx + TILE_W - 16, tileTop - 4)
+              this.finishedMarks += 1
+            }
             const box = this.tileRowBox
             box.x = tx
             box.y = tileTop
@@ -1038,7 +1058,10 @@ export class Renderer {
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
     // The finished mark sits by the title when the game is finished.
-    if (map.finished === true) drawFinishedMark(this.ctx, Math.round(cx - textWidth(heading) / 2) - 22, y + PANEL_PAD_TOP - 4)
+    if (map.finished === true) {
+      drawFinishedMark(this.ctx, Math.round(cx - textWidth(heading) / 2) - 22, y + PANEL_PAD_TOP - 4)
+      this.finishedMarks += 1
+    }
 
     // The world's collection totals first — the map's answer to "what is left" for both dimensions.
     let rowsTop = y + PANEL_PAD_TOP + 12
@@ -1106,8 +1129,11 @@ export class Renderer {
     this.text(node.label, lx, ly, playable ? (selected ? 'brassLight' : 'cream') : 'steelLight')
     const mx = Math.round(node.x + (node.w - textWidth(node.meta)) / 2)
     this.text(node.meta, mx, dy + MAP_DISC_H + 2, playable ? 'cream' : 'steelLight')
-    // The finished mark sits on the finished level's tile.
-    if (finished) drawFinishedMark(this.ctx, dx + 22, dy - 9)
+    // The finished mark sits on the finished level's tile, just right of the disc so the level's number stays readable.
+    if (finished) {
+      drawFinishedMark(this.ctx, dx + 32, dy - 4)
+      this.finishedMarks += 1
+    }
     // One recorded line per node, so the browser check reads the map exactly as it is on screen.
     this.overlayLines.push(`${node.label} ${node.meta}`)
   }

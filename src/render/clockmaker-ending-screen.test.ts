@@ -97,9 +97,9 @@ function mapView(finished: boolean): MenuView {
     map: {
       nodes,
       counts: {},
-      heading: 'WORLD 5 · 5-4',
+      heading: 'WORLD 5 · 5-B',
       finished,
-      finishedNode: '5-4',
+      finishedNode: '5-B',
     },
   }
 }
@@ -134,13 +134,14 @@ describe('the finished mark on the map', () => {
     const made = makeCanvas()
     const renderer = new Renderer(made.canvas, makeCanvas().canvas)
     renderer.draw(stateWith(mapView(true)))
-    expect(renderer.overlayLines).toContain('WORLD 5 · 5-4')
+    expect(renderer.overlayLines).toContain('WORLD 5 · 5-B')
+    expect(renderer.overlayLines).toContain('5-B LOCKED')
     expect(renderer.overlayLines).toContain('5-4 LOCKED')
-    // Two gold seals: one by the title, one on the 5-4 tile.
+    // Two gold seals: one by the title, one on the 5-B tile.
     const seals = made.gold.filter((r) => r.w === 1 && r.h === 1)
     expect(seals.length).toBeGreaterThan(40)
-    const titleSeal = seals.filter((r) => r.y < 30)
-    const tileSeal = seals.filter((r) => r.y > 30)
+    const titleSeal = seals.filter((r) => r.y < 60)
+    const tileSeal = seals.filter((r) => r.y > 60)
     expect(titleSeal.length).toBeGreaterThan(20)
     expect(tileSeal.length).toBeGreaterThan(20)
   })
@@ -150,5 +151,40 @@ describe('the finished mark on the map', () => {
     const renderer = new Renderer(made.canvas, makeCanvas().canvas)
     renderer.draw(stateWith(mapView(false)))
     expect(made.gold.length).toBe(0)
+  })
+})
+
+describe('the finished mark on the tile screen a player sees', () => {
+  const groups = [
+    {
+      set: 'WORLD 5',
+      items: [
+        { id: 'level' as const, label: '5-1', level: '5-1' },
+        { id: 'level' as const, label: '5-2', level: '5-2' },
+        { id: 'level' as const, label: '5-3', level: '5-3' },
+        { id: 'level' as const, label: '5-4', level: '5-4' },
+      ],
+    },
+  ]
+
+  it('draws the mark by the title and on the 5-B tile when that tile exists', () => {
+    const made = makeCanvas()
+    const renderer = new Renderer(made.canvas, makeCanvas().canvas)
+    const withB = [{ set: 'WORLD 5', items: [...groups[0].items, { id: 'level' as const, label: '5-B', level: '5-B' }] }]
+    renderer.draw(stateWith({ screen: 'tiles', items: withB[0].items, index: 0, groups: withB, music: 0.5, effects: 0.5, runSeconds: 0, bestSeconds: null, finished: true, finishedNode: '5-B' }))
+    expect(renderer.finishedMarks).toBe(2)
+    expect(made.gold.filter((r) => r.w === 1 && r.h === 1).length).toBeGreaterThan(40)
+  })
+
+  it('draws only the title mark while 5-B is not a tile, and none before the game is finished', () => {
+    const made = makeCanvas()
+    const renderer = new Renderer(made.canvas, makeCanvas().canvas)
+    renderer.draw(stateWith({ screen: 'tiles', items: groups[0].items, index: 0, groups, music: 0.5, effects: 0.5, runSeconds: 0, bestSeconds: null, finished: true, finishedNode: '5-B' }))
+    expect(renderer.finishedMarks).toBe(1)
+    const before = makeCanvas()
+    const renderer2 = new Renderer(before.canvas, makeCanvas().canvas)
+    renderer2.draw(stateWith({ screen: 'tiles', items: groups[0].items, index: 0, groups, music: 0.5, effects: 0.5, runSeconds: 0, bestSeconds: null }))
+    expect(renderer2.finishedMarks).toBe(0)
+    expect(before.gold.length).toBe(0)
   })
 })

@@ -3646,6 +3646,12 @@ try {
     'the map before the Clockmaker is beaten is World 1 and carries no finished mark',
     JSON.stringify(beforeFinish),
   )
+  // The tile screen a player really sees carries no finished mark before the Clockmaker is beaten.
+  await page.goto(URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  const tileBefore = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileBefore === 0, 'the tile screen before the Clockmaker is beaten carries no finished mark', JSON.stringify({ finishedMarks: tileBefore }))
 
   // The debug start opens the ending directly, with the finished flag written at once.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
@@ -3698,18 +3704,43 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
   const afterLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    afterLines.some((l) => l.startsWith('WORLD 5')) && afterLines.some((l) => l.startsWith('5-1 ')) && afterLines.some((l) => l.startsWith('5-4 ')),
-    'the map shows World 5 as finished after the Clockmaker ending',
+    afterLines.some((l) => l.startsWith('WORLD 5')) &&
+      afterLines.some((l) => l.startsWith('5-1 ')) &&
+      afterLines.some((l) => l.startsWith('5-4 ')) &&
+      afterLines.some((l) => l.startsWith('5-B ')),
+    'the map shows World 5, ending with 5-B, as finished after the Clockmaker ending',
     JSON.stringify(afterLines),
   )
+  const mapMarks = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(mapMarks === 2, 'the finished map draws the mark by the title and on the 5-B tile', JSON.stringify({ finishedMarks: mapMarks }))
   await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
   const reloadLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(reloadLines.some((l) => l.startsWith('WORLD 5')), 'a reload keeps the finished map', JSON.stringify(reloadLines))
+  // 5-B is not built yet: the map offers it to nobody, so confirming it starts nothing.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  const refusedB = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), row: window.__echoSkyRun.menu()?.items[window.__echoSkyRun.menu()?.index ?? 0] ?? null }))
+  check(refusedB.screen === 'tiles' && refusedB.row === '5-B', 'the unbuilt 5-B tile on the finished map refuses and starts nothing', JSON.stringify(refusedB))
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 3000 }).catch(() => {})
   check((await page.evaluate(() => window.__echoSkyRun.screen())) === 'level', 'a level on the finished map still starts')
+
+  // The tile screen after the ending: the finished mark by its title, kept after a reload. 5-B is not
+  // a tile in this branch, so the tile mark waits for it; the title mark is what a player sees now.
+  await page.goto(URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  const tileAfter = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileAfter === 1, 'the tile screen after the Clockmaker is beaten carries the finished mark by its title', JSON.stringify({ finishedMarks: tileAfter }))
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-4'))
+  const tileReload = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
+  check(tileReload === 1, 'a reload keeps the finished mark on the tile screen', JSON.stringify({ finishedMarks: tileReload }))
 
   // The ending's sounds: the slowed tick, the last beat, then World 5's track after the silence.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)

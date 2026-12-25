@@ -233,14 +233,20 @@ describe('the level catalogue', () => {
     expect(clearOutcome('5-2')).toBe('results')
   })
 
-  it("opens The Clockmaker's ending on his own level and nowhere else", () => {
-    expect(CLOCKMAKER_LEVEL_ID).toBe('5-4')
+  it("opens The Clockmaker's ending on his own tile 5-B and nowhere else: 5-4 keeps its results", () => {
+    expect(CLOCKMAKER_LEVEL_ID).toBe('5-B')
     expect(clearOutcome(CLOCKMAKER_LEVEL_ID)).toBe('clockmaker-ending')
-    // He is not in this branch: his level is not built, so no clear a player can reach returns his ending.
+    // 5-4 is The Eleventh Hour, a normal level: its clear shows the results screen, built or not.
+    expect(clearOutcome('5-4')).toBe('results')
+    const fifth = (id: string, role: LevelEntry['role']): LevelEntry => ({ id, name: id, set: 'WORLD 5', role, hero: { x: 8, y: 16 }, rows: ['#S#'] })
+    const with54 = [fifth('5-1', 'intro'), fifth('5-2', 'develop'), fifth('5-3', 'twist'), fifth('5-4', 'twist')]
+    expect(clearOutcome('5-4', with54)).toBe('results')
+    // The boss tile is not built yet, so no clear a player can reach returns his ending, and no tile offers 5-B.
     expect(findLevel(CLOCKMAKER_LEVEL_ID)).toBeUndefined()
     for (const group of tileGroups()) {
       for (const item of group.items) {
         const id = item.level ?? ''
+        expect(id, id).not.toBe('5-B')
         expect(clearOutcome(id), id).not.toBe('clockmaker-ending')
       }
     }

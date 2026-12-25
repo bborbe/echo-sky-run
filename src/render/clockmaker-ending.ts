@@ -313,14 +313,6 @@ function textSprite(text: string, hex: string, scale = 1, shadow: string | null 
   })
 }
 
-/** A line of pixel text with a 1 px outline all round, for text over a pale sky. 1 px wider each side. */
-function outlinedTextSprite(text: string, hex: string, outline: string): HTMLCanvasElement {
-  return sprite(`oltext|${text}|${hex}|${outline}`, textWidth(text) + 2, GLYPH_H + 2, (b) => {
-    for (const [ox, oy] of [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1]]) paintGlyphs(b, text, 1, ox, oy, outline)
-    paintGlyphs(b, text, 1, 1, 1, hex)
-  })
-}
-
 /** Draw a baked text line centred on `cx`, top edge `y`, with its 1 px shadow when one is given. */
 function drawText(ctx: CanvasRenderingContext2D, text: string, cx: number, y: number, hex: string, scale = 1, shadow: string | null = null, a = 1): void {
   const img = textSprite(text, hex, scale, shadow)
@@ -563,8 +555,9 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
     parcel(b, makerX - 66, 54)
     tinBird(b, makerX - 68, 24, 'up')
     tinBird(b, makerX - 42, 30, 'down')
+    // the cart stands on the floor beside the Clockmaker, stopped
     const kx = makerX + 24
-    const ky = 124
+    const ky = 178
     b.fill(kx, ky, 36, 16, OUTLINE)
     b.fill(kx + 1, ky + 1, 34, 14, '#D08E58')
     b.fill(kx + 1, ky + 1, 34, 3, '#EFC38C')
@@ -586,7 +579,7 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
 function drawPicture1(ctx: CanvasRenderingContext2D, viewW: number, t: number): void {
   const { clockX, keyX } = pic1Geom(viewW)
   const clockY = CLOCK_Y
-  const pipX = keyX + 21
+  const pipX = keyX + 18
   ctx.drawImage(bakePicture1(viewW), 0, 0)
   const b = new Brush(ctx)
 
@@ -634,10 +627,10 @@ function drawPicture1(ctx: CanvasRenderingContext2D, viewW: number, t: number): 
     b.disc(pipX - 22, 180, 1.8, '#FFF3E2', 0.85 * a)
     b.disc(pipX + 39, 185, 1.8, '#FFF3E2', 0.85 * a)
   }
-  // Pip on the key: falling the first quarter second, then landed on its shaft
+  // Pip stands on the key's shaft, whole: the last bit of the fall the first fifth of a second, then upright
   b.ellipse(pipX + 8, 191, 7, 1.3, '#8E6A12', 0.55)
-  if (t < 0.25) drawAt(ctx, pipSprite('fall', 0), pipX, 192 - 16 - Math.round((0.25 - t) * 12))
-  else drawAt(ctx, pipSprite('land', 0), pipX, 192 - 14)
+  if (t < 0.2) drawAt(ctx, pipSprite('fall', 0), pipX, 192 - 16 - Math.round((0.2 - t) * 16))
+  else drawAt(ctx, pipSprite('idle', 0), pipX, 192 - 16)
 }
 
 // ---- picture 2: The case opens ------------------------------------------------------------------
@@ -1006,15 +999,12 @@ function bakePicture4(viewW: number): HTMLCanvasElement {
       b.fill(lx, s - 4, 2, 2, '#8E6A12')
       b.disc(lx + 0.5, s - 9.5, 3.2, '#8E6A12')
     }
-    // world names under the islands: cream with a dark outline, so they read on the pale sky
+    // world names just under their own island, in one plain dark colour that reads on the pale sky
     for (let i = 0; i < 5; i++) {
-      b.ctx.drawImage(outlinedTextSprite(WORLDS[i].name, INK.cream, '#3A2418'), Math.round(centres[i] - textWidth(WORLDS[i].name) / 2) - 1, 189)
+      b.ctx.drawImage(textSprite(WORLDS[i].name, '#3A2418'), Math.round(centres[i] - textWidth(WORLDS[i].name) / 2), PICTURE4_TOPS[i] + 43)
     }
-    // low clouds between the islands
-    cloud(b, viewW * 0.21, 150, 5)
-    cloud(b, viewW * 0.4, 132, 5)
-    cloud(b, viewW * 0.6, 152, 5)
-    cloud(b, viewW * 0.8, 138, 5)
+    // low clouds in the gaps between the islands
+    for (let i = 0; i + 1 < 5; i++) cloud(b, (centres[i] + centres[i + 1]) / 2, 154, 4)
   })
 }
 
@@ -1084,7 +1074,7 @@ function mapNodeIds(): readonly string[] {
 }
 
 /** The tiles of picture 5's map row: a disc 30 wide, 18 px between tiles. */
-function picture5Nodes(viewW: number): readonly { readonly id: string; readonly x: number }[] {
+export function picture5Nodes(viewW: number): readonly { readonly id: string; readonly x: number }[] {
   const ids = mapNodeIds()
   const total = ids.length * 30 + (ids.length - 1) * 18
   const start = Math.round(viewW / 2 - total / 2)
@@ -1121,9 +1111,9 @@ function bakePicture5(viewW: number): HTMLCanvasElement {
       const label = nodes[i].id
       b.ctx.drawImage(textSprite(label, last ? INK.brassLight : INK.cream), Math.round(x + 15 - textWidth(label) / 2), 46)
     }
-    // the finished mark on the last level's tile
+    // the finished mark beside the last tile's number, clear of it
     const lastNode = nodes[nodes.length - 1]
-    drawFinishedMark(b.ctx, lastNode.x + 24, 32)
+    drawFinishedMark(b.ctx, lastNode.x + 32, 32)
 
     // the dark band the credits come to rest on
     b.fill(10, 126, viewW - 20, 62, '#0E0A1C', 0.82)

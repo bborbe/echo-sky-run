@@ -60,7 +60,7 @@ import { surfaceAt } from './render/tempest-afloat.ts'
 import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -1774,6 +1774,10 @@ function menuView(): MenuView | null {
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
+    // The tile screen a player really sees: once the game is finished, the finished mark sits by its
+    // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
+    finished: screen === 'tiles' && !mapMode && isClockmakerDefeated(save) ? true : undefined,
+    finishedNode: CLOCKMAKER_LEVEL_ID,
     map:
       screen === 'tiles' && mapMode
         ? {
@@ -2593,6 +2597,8 @@ interface EchoSkyRunTestApi {
    * second's skip guard without a page load racing it. True when the ending screen is now up.
    */
   startEnding(): boolean
+  /** Finished marks drawn on the screen last frame (title and level tile), for the browser check. */
+  finishedMarks(): number
   /**
    * The whole-level map for one level, as PNG data URLs: the overview and its overlapping section
    * crops. `rendererSha` and `levelRev` are stamped on it — the caller reads both from git, because
@@ -2671,6 +2677,7 @@ const api: EchoSkyRunTestApi = {
     startClockmakerEnding()
     return screen === 'clockending'
   },
+  finishedMarks: () => renderer.finishedMarks,
   menu: () => {
     if (screen === 'level') return null
     const items = menuItems()

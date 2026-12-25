@@ -16,6 +16,7 @@ import {
   drawClockmaker,
   drawClockmakerEnding,
   drawFinishedMark,
+  picture5Nodes,
 } from './clockmaker-ending.ts'
 import { textWidth } from './art/font.ts'
 import { INK } from './art/palette.ts'
@@ -165,8 +166,17 @@ describe('the Clockmaker ending pictures', () => {
     expect(rest.lines).toEqual(['THE END', ...CLOCKMAKER_CREDITS])
   })
 
-  it('puts the finished mark on the Clockmaker level tile of the map row', () => {
+  it('puts the Clockmaker tile 5-B last in the map row, with room for its finished mark at every width', () => {
+    expect(CLOCKMAKER_LEVEL_ID).toBe('5-B')
+    expect(WORLD5_AREA.nodeIds).toEqual(['5-1', '5-2', '5-3', '5-4', '5-B'])
     expect(WORLD5_AREA.nodeIds[WORLD5_AREA.nodeIds.length - 1]).toBe(CLOCKMAKER_LEVEL_ID)
+    for (const viewW of WIDTHS) {
+      const nodes = picture5Nodes(viewW)
+      expect(nodes.map((n) => n.id)).toEqual(['5-1', '5-2', '5-3', '5-4', '5-B'])
+      // Each tile box sits inside the view, and the last tile leaves room for the mark to its right.
+      expect(nodes[0].x).toBeGreaterThanOrEqual(8)
+      expect(nodes[nodes.length - 1].x + 30 + 18).toBeLessThanOrEqual(viewW - 8)
+    }
   })
 })
 

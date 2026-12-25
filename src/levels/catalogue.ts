@@ -272,11 +272,12 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
 }
 
 /**
- * The Clockmaker's level id: the one place his win is named, so the boss branch connects his ending
- * by building this level (or by changing this constant). Until that level exists no clear can reach
- * the ending, because a level that is not built cannot be played.
+ * The Clockmaker's level id: his own tile after 5-4, named as World 4's boss tile is (4-B). It is the
+ * one place his win is named, so the boss branch connects his ending by building this level (or by
+ * changing this constant). 5-4, The Eleventh Hour, is a normal level and keeps its results screen.
+ * Until 5-B exists no clear can reach the ending, because a level that is not built cannot be played.
  */
-export const CLOCKMAKER_LEVEL_ID = '5-4'
+export const CLOCKMAKER_LEVEL_ID = '5-B'
 
 /** What a clear opens: the normal results screen, the ending when the level finishes its world, or The Clockmaker's own ending. */
 export type ClearOutcome = 'results' | 'ending' | 'clockmaker-ending'

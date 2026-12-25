@@ -903,11 +903,12 @@ describe('the world 4 map area', () => {
 })
 
 describe('the world 5 map area', () => {
-  it('draws 5-1 to 5-4, exactly the levels on its path', () => {
-    expect(WORLD5_PATH).toEqual(['5-1', '5-2', '5-3', '5-4'])
+  it('draws 5-1 to 5-4 and the Clockmaker\'s tile 5-B after them, exactly the levels on its path', () => {
+    expect(WORLD5_PATH).toEqual(['5-1', '5-2', '5-3', '5-4', '5-B'])
     expect(WORLD5_NODE_IDS).toEqual(WORLD5_PATH)
     expect(WORLD5_AREA.heading).toBe('WORLD 5')
     expect(areaForLevel('5-1')?.world).toBe('5')
+    expect(areaForLevel('5-B')?.world).toBe('5')
   })
 
   it('draws 5-1 and 5-2 open and the levels behind them NOT BUILT YET while they do not ship', () => {
@@ -917,7 +918,12 @@ describe('the world 5 map area', () => {
       ['5-2', 'open'],
       ['5-3', 'unbuilt'],
       ['5-4', 'unbuilt'],
+      ['5-B', 'unbuilt'],
     ])
+    // 5-B is not built, so the map offers it to nobody: its row is locked, whatever the save holds.
+    const items = mapItems(mapNodes(() => true, undefined, WORLD5_AREA))
+    expect(items.find((item) => item.level === '5-B')?.locked).toBe(true)
+    expect(continueLevel('5-4', () => true)).toBeUndefined()
   })
 
   it('opens with World 4’s last level, and with no other level of World 4', () => {
@@ -936,13 +942,14 @@ describe('the world 5 map area', () => {
     expect(continueLevel('5-2', (id) => isUnlocked(after2, id))).toBeUndefined()
   })
 
-  it('lays world 5 out on its own four spots, with three connectors and no overlap', () => {
+  it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {
     const layout = layoutMap(mapNodes(() => true, () => true, WORLD5_AREA), {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD5_AREA)
     expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
       ['5-1', '5-2'],
       ['5-2', '5-3'],
       ['5-3', '5-4'],
+      ['5-4', '5-B'],
     ])
-    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
   })
 })
