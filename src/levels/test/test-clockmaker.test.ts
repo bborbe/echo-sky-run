@@ -462,6 +462,59 @@ describe('room 2 The tray', () => {
     }
   })
 
+  it('the key strike counts a landing that crosses the key’s top: a ghost under the key stopped the fall; the drift landings win, small and big', () => {
+    for (const grown of [false, true]) {
+      for (const px of [278, 294, 304, 318, 290, 305, 286]) {
+        const sim = startClockmakerRoom(2, grown, 239)
+        const p = sim.player
+        // The ghost under the key: its top at feet 128.8, the key's top at 128.
+        sim.field.echoes.push({ x: 268, y: 128.8, w: 32, h: 4, life: 240 })
+        p.x = px
+        p.y = 128.8 - p.h - 2
+        p.vx = 0
+        p.vy = 0
+        p.grounded = false
+        let won = false
+        for (let f = 0; f < 40 && !won; f++) {
+          stepSim(sim, key(0))
+          won = clockmakerField(sim).state.roomWon
+        }
+        expect(won, `${grown ? 'big' : 'small'} landing at x ${px} on the ghost under the key wins`).toBe(true)
+      }
+    }
+  })
+
+  it('a rider who never jumps passes the key without a win; a frozen ghost at the mark and no ghost at all do not win either', () => {
+    // Riding the ghost under the key at a constant height: the feet never come down across the key's top.
+    const ride = startClockmakerRoom(2, false, 239)
+    ride.field.echoes.push({ x: 268, y: 128.8, w: 32, h: 4, life: 400, vx: 1.25 })
+    ride.player.x = 278
+    ride.player.y = 128.8 - ride.player.h
+    ride.player.vx = 1.25
+    ride.player.vy = 0
+    ride.player.grounded = true
+    for (let f = 0; f < 30; f++) stepSim(ride, key(0))
+    expect(clockmakerField(ride).state.roomWon, 'a rider at a constant height never wins').toBe(false)
+    // A frozen ghost at the mark: the player stands under the mark, far left of the key.
+    const frozen = startClockmakerRoom(2, false, 239)
+    frozen.field.echoes.push({ x: 128, y: 128, w: 32, h: 4, life: 400 })
+    frozen.player.x = 138
+    frozen.player.y = 128 - frozen.player.h
+    frozen.player.vx = 0
+    frozen.player.vy = 0
+    frozen.player.grounded = true
+    for (let f = 0; f < 60; f++) stepSim(frozen, key(0))
+    expect(clockmakerField(frozen).state.roomWon, 'a frozen ghost at the mark never wins').toBe(false)
+    // No ghost at all: he walks off the near bank and falls into the pit, far left of the key.
+    const none = startClockmakerRoom(2, false, 239)
+    let wonNone = false
+    for (let f = 0; f < 120 && none.deaths === 0; f++) {
+      stepSim(none, key(1))
+      if (clockmakerField(none).state.roomWon) wonNone = true
+    }
+    expect(wonNone, 'no ghost at all never wins').toBe(false)
+  })
+
   it('the way past stays shut until the key is stomped', () => {
     const sim = startClockmakerRoom(2, false)
     const fld = clockmakerField(sim)

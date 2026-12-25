@@ -806,10 +806,14 @@ export function clockmakerKeyStrike(
   keyOverride?: Box,
 ): boolean {
   if (s.roomWon || !clockmakerKeyOpen(s.cycleF)) return false
-  if (!falling) return false
+  void falling
   const key = keyOverride ?? clockmakerRoomSpec(s.room).key
   const feet = py + ph
-  if (!(prevFeet <= key.y + 4 && feet >= key.y)) return false
+  // A landing counts when the feet came down across the key's top this step: above it before, at or
+  // below it now, and lower than before. A ride along at a constant height never counts (the feet
+  // equal), and a ghost or the floor that stopped the fall in the same step (the falling flag is
+  // false then) does not stop the landing counting.
+  if (!(prevFeet <= key.y + 4 && feet >= key.y && feet > prevFeet)) return false
   return px + pw > key.x && px < key.x + key.w
 }
 
