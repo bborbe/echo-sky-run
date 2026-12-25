@@ -40,6 +40,8 @@ import { LEVEL_5_2_PROFILE } from './level5-2.route.ts'
 import { LEVEL_5_2_ROWS } from './level5-2.level.ts'
 import { LEVEL_5_3_PROFILE } from './level5-3.route.ts'
 import { LEVEL_5_3_ROWS } from './level5-3.level.ts'
+import { LEVEL_5_4_PROFILE } from './level5-4.route.ts'
+import { LEVEL_5_4_ROWS } from './level5-4.level.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
@@ -67,6 +69,7 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['5-1', LEVEL_5_1_PROFILE],
   ['5-2', LEVEL_5_2_PROFILE],
   ['5-3', LEVEL_5_3_PROFILE],
+  ['5-4', LEVEL_5_4_PROFILE],
 ])
 
 function usage(message: string): never {
@@ -84,7 +87,7 @@ try {
   const route = levelRouteFor(id)
   // 3-3's Mirror-Slimes, 5-1's Royal Beetles and turtle, and 5-2's Royal Chasers, Royal Beetle and containers
   // are the levels' mechanisms, so their runs are recorded on their own populated rows.
-  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : id === '5-1' ? LEVEL_5_1_ROWS : id === '5-2' ? LEVEL_5_2_ROWS : id === '5-3' ? LEVEL_5_3_ROWS : undefined
+  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : id === '5-1' ? LEVEL_5_1_ROWS : id === '5-2' ? LEVEL_5_2_ROWS : id === '5-3' ? LEVEL_5_3_ROWS : id === '5-4' ? LEVEL_5_4_ROWS : undefined
   recorded = route === undefined ? recordLevelRun(profile, undefined, mapRows) : recordLevelRun(profile, (rows, record) => route.run({ rows, record }), mapRows)
 } catch (error) {
   process.stderr.write(`${(error as Error).message}\n`)
