@@ -57,6 +57,7 @@ const ART_KIT: CrownKit = {
     // where the solid fence pillar ends it; the piece under the deck (cols 127..135) comes with it.
     {
       fromCol: C.shaftFirst, toCol: C.deck4bLast - 1, fromRow: C.shaftRowFirst, toRow: 49,
+      cornice: true,
     },
     // The under-deck hall's last tile: a pillar under the deck ends it at its open side to the strip.
     {
@@ -75,8 +76,10 @@ const ART_KIT: CrownKit = {
     { kind: 'banner', col: 181.2, row: 6.2, height: 44 },
     { kind: 'banner', col: 186.8, row: 6.2, height: 44 },
     { kind: 'plaque', col: 159, row: 31.8 },
-    { kind: 'plaque', col: 122, row: 35.8 },
   ],
+  // Step 4's flag stands beside the lamp at col 112: drawn 8 px left so its cloth clears the lamp; the
+  // checkpoint still claims on its own column (110).
+  flagDx: [{ col: C.checkpoint3b.col, dx: -8 }],
 }
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */

@@ -264,6 +264,9 @@ function stone(x: number, y: number, foot: number): DecorInk {
 
 const POST: readonly DecorInk[] = ['postShade', 'postLit', 'postLit', 'post', 'postLit', 'post', 'postLit', 'post', 'postLit', 'post', 'post', 'postShade', 'postShade']
 
+/** The cornice along a hall's open top edge: a gilt line over the pillar's own stone, then its shadow. */
+const CORNICE: readonly DecorInk[] = ['giltLit', 'gilt', 'postLit', 'post', 'postShade', 'wallSeam']
+
 /** How many px a pixel lies outside a window, 0 in its opening. An arch rounds its top. */
 function outside(w: number, h: number, arch: boolean, u: number, v: number): number {
   const r = w / 2
@@ -300,6 +303,9 @@ function drawHall(pen: Pen, map: TileMap, hall: CrownHall): void {
         for (let x = col * TILE; x < (col + 1) * TILE; x++) {
           const foot = floor - 1 - y
           let ink = stone(x, y, foot)
+          if (hall.cornice === true && row === hall.fromRow && y - y0 < CORNICE.length && (hall.fromRow === 0 || !isSolid(tileAt(map, col, hall.fromRow - 1)))) {
+            ink = CORNICE[y - y0]!
+          }
           const post = posts.find((p) => x >= p - 2 && x < p + POST.length + 2)
           if (post !== undefined) {
             const u = x - post

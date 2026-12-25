@@ -4648,7 +4648,10 @@ export class WorldPainter {
       const sw = switchAt(state, x, floor - TILE)
       const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined)
       crown.machines.drawSwitch(ctx, x, floor - TILE, pressed, sw !== undefined && switchNudged(sw, state.enemies))
-    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
+    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
+      const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
+      crown.machines.drawFlag(ctx, x + dx, floor, flagClaimed(state, x), clock)
+    }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false
     return true
