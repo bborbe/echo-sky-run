@@ -37,7 +37,7 @@ import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roo
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
+import { claimedThisStep, recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs, encodedFrameCount } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -60,7 +60,7 @@ import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from '.
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
-import { sectionBoundsFor } from './levels/section-bounds.ts'
+import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
@@ -1054,6 +1054,8 @@ function advance(input: SimInput): void {
   worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
+  const checkpointBefore = sim.checkpoint
+  const checkpointIndexBefore = sim.nextCheckpointIndex
   const roped = warpFx.rope.on
   // Asked before the step too, of the same state the placement is judged on.
   const wallSignOnGround = sim.rules.wallSignOnGround === true
@@ -1117,7 +1119,7 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60, claimedThisStep({ checkpoint: checkpointBefore, nextCheckpointIndex: checkpointIndexBefore }, sim), sectionClaimBounds)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
@@ -1256,6 +1258,7 @@ function lampNearest(x: number): number {
 }
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
 let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
+let sectionClaimBounds: readonly number[] = sectionClaimBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
 /** The finished run's results, or null until a run reaches the flag. Reset with the run. */
 let runSummary: RunSummary | null = null
@@ -1323,6 +1326,7 @@ function resetGame(): void {
   fistsEndingDone = false
   fistsFallSkipped = false
   sectionBounds = sectionBoundsFor(currentLevel)
+  sectionClaimBounds = sectionClaimBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
   runInputs = []
@@ -2133,7 +2137,7 @@ function frame(now: number): void {
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
     glassCases: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.glassCases,
-    openings: findTestRoom(currentLevel)?.openings,
+    openings: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.openings,
     throwStrips: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.throwStrips,
     lureCue: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.lureCue,
     lampFly:

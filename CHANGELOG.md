@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: shipped 5-3 draws the 3b window outline (openings resolved from the level, as throwStrips is; a test checks every drawing field the renderer reads matches the plain room); the 3b left-chamber section split records on the flag's claim, not on the roof crossing above it
 - fix: 5-3's camera look that shifts the view down (4b's deck) is opt-in per look, so 5-2's gull look and every other level's look keep their lift-only view (checked frame by frame against v0.56.0 on 5-2's and 5-1's routes, 398 and 358 px); 4b's strip look keeps row 32 in view so the landing lip is visible while Pip waits for the bob
 - fix: 5-3's look, second pass: a cornice (gilt line over the pillar's stone) runs along the hall's open top edge behind the wind and 4b's deck (the shaft and tunnel wall, cols 117-135), the plaque hidden behind 4b's hint board is removed, and step 4's flag is drawn 8 px left (kit `flagDx`, drawing only; the checkpoint still claims on col 110) so its cloth clears the lamp.
 - test: the fast guards learn the shipped 5-3: the world 5 map draws 5-1 to 5-3 open and 5-4 NOT BUILT YET, CONTINUE leads 5-2 to 5-3 and stops before 5-4, 5-3's wall sign and switch-door wire are listed, `level-check.5-3.slow.test.ts` checks 5-3's spec (structure and goal reachability pass, beats and check M unverified), and the level check's tile vocabulary knows the pendulum pivots (`o`, `O`) and the updraft plank (`a`).

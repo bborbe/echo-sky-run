@@ -33,6 +33,12 @@ export const FLAG_COLS: readonly number[] = [
 /** Where the level's sections end, in x pixels: at each flag. */
 export const LEVEL_5_3_SECTION_BOUNDS: readonly number[] = FLAG_COLS.map((col) => col * TILE)
 
+/**
+ * The 3b left-chamber flag's bound records on the flag's claim, not the first x crossing: Pip crosses its
+ * column on the roof above before he is thrown into the chamber where the flag is claimed.
+ */
+export const LEVEL_5_3_SECTION_CLAIM_BOUNDS: readonly number[] = [C.flag3bLeft.col * TILE]
+
 /** The spot the tile view's thumbnail is framed on: the shaft, where the last ghost rides the wind to the light. */
 export const LEVEL_5_3_HERO = { x: (C.bank5Last - 3) * TILE, y: C.bank5Row * TILE } as const
 
@@ -90,6 +96,7 @@ export const LEVEL_META = {
   role: 'develop',
   hero: LEVEL_5_3_HERO,
   sectionBounds: LEVEL_5_3_SECTION_BOUNDS,
+  sectionClaimBounds: LEVEL_5_3_SECTION_CLAIM_BOUNDS,
   warp: true,
   openings: ROOM_META.openings,
   smoothPendulums: ROOM_META.smoothPendulums,

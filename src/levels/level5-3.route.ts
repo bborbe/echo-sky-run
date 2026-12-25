@@ -12,7 +12,7 @@ import type { AutopilotDriver } from '../autopilot-driver.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { LEVEL_5_3_ROWS, LEVEL_5_3_SECTION_BOUNDS, LEVEL_META } from './level5-3.level.ts'
+import { LEVEL_5_3_ROWS, LEVEL_5_3_SECTION_BOUNDS, LEVEL_5_3_SECTION_CLAIM_BOUNDS, LEVEL_META } from './level5-3.level.ts'
 import { profileRules } from './level-rules.ts'
 import { driverRouteInputs, runWithDriver, type ScriptedRunOptions } from './scripted-route.ts'
 import {
@@ -87,6 +87,7 @@ export const LEVEL_5_3_PROFILE: LevelToolkitProfile = {
   // The level's first Echo is the one left in step 1's bob path.
   echoAtX: 10 * 16,
   sectionBounds: LEVEL_5_3_SECTION_BOUNDS,
+  sectionClaimBounds: LEVEL_5_3_SECTION_CLAIM_BOUNDS,
   rules: profileRules(LEVEL_META),
 }
 

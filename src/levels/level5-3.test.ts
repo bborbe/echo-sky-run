@@ -3,8 +3,10 @@
  * the wrong ideas, what must not be possible) stand in `test/test-5-3*.test.ts` and play the same map.
  */
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MEDAL_FACTOR, medalFor } from '../game/medals.ts'
+import { claimedThisStep } from '../game/splits.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -84,8 +86,52 @@ describe('golden replay of level 5-3', () => {
   })
 
   it('crosses every flag on the recorded frame', () => {
-    const lock = replayLocked(MAP, inputs, LEVEL_META.sectionBounds, LEVEL_5_3_PROFILE.rules)
+    const lock = replayLocked(MAP, inputs, LEVEL_META.sectionBounds, LEVEL_5_3_PROFILE.rules, LEVEL_5_3_PROFILE.sectionClaimBounds)
     expect(lock.sections.map((s) => s.frame)).toEqual(LEVEL_5_3_REPLAY.sections.map((s) => s.frame))
+  })
+
+  it('records the 3b left-chamber split on the flag’s claim, not on the roof crossing above it', () => {
+    // Pip crosses col 77 (x 1232) on the roof above long before the leftward throw into the chamber where the
+    // at-height flag is claimed: the split is the claim frame, and the other six splits sit at their flags.
+    const sim = createSim(MAP, undefined, LEVEL_5_3_PROFILE.rules)
+    const claimFrame = new Map<number, number>()
+    for (const input of inputs) {
+      const cp = sim.checkpoint
+      const idx = sim.nextCheckpointIndex
+      stepSim(sim, input)
+      const claim = claimedThisStep({ checkpoint: cp, nextCheckpointIndex: idx }, sim)
+      if (claim !== undefined && !claimFrame.has(claim.x)) claimFrame.set(claim.x, sim.frames)
+    }
+    const lock = replayLocked(MAP, inputs, LEVEL_META.sectionBounds, LEVEL_5_3_PROFILE.rules, LEVEL_5_3_PROFILE.sectionClaimBounds)
+    const flag3b = C.flag3bLeft.col * TILE
+    expect(claimFrame.get(flag3b), 'the 3b flag was claimed').toBeDefined()
+    expect(lock.sections[3]!.frame, '3b left-chamber split is the claim frame').toBe(claimFrame.get(flag3b))
+    expect(lock.sections[3]!.frame).toBeGreaterThan(1136) // not the roof crossing at 1081, before the throw
+    for (const [i, s] of lock.sections.entries()) {
+      if (i === 3) continue
+      const claim = claimFrame.get(s.bound)
+      expect(claim, `bound ${s.bound} claimed`).toBeDefined()
+      // A plain flag's x crossing sits at its column, within a few frames of the claim.
+      expect(Math.abs(s.frame! - claim!), `bound ${s.bound}: crossing vs claim`).toBeLessThanOrEqual(12)
+    }
+  })
+})
+
+describe('the shipped 5-3 draws what the plain room draws', () => {
+  it('has every drawing field the test room has, as the renderer reads them from the level or the room', () => {
+    const level = findLevel('5-3')!
+    const room = findTestRoom('test-5-3')!
+    // Every field the renderer and the camera read from `(findLevel(id) ?? findTestRoom(id))`, plus the sign's
+    // line ends and the music: what test-5-3 draws, 5-3 draws.
+    const fields = ['openings', 'throwStrips', 'lureCue', 'glassCases', 'looks', 'smoothPendulums', 'wells', 'updrafts', 'echoRooms', 'hintGoneAtCol', 'hintGoneAtGhost'] as const
+    for (const key of fields) {
+      expect((level as unknown as Record<string, unknown>)[key], key).toEqual((room as unknown as Record<string, unknown>)[key])
+    }
+    // 3b's window outline: the shipped level declares it and the renderer reads it from the level, not a test room only.
+    expect(level.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
+    // The world state's openings line resolves the level first, as throwStrips does: a shipped 5-3 draws the frame.
+    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
+    expect(main).toContain('openings: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.openings,')
   })
 })
 

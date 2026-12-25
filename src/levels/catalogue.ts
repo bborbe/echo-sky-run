@@ -97,6 +97,8 @@ export interface LevelMeta {
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]
+  /** Section bounds that record on the flag's claim rather than the first x crossing (an at-height flag crossed earlier above). */
+  readonly sectionClaimBounds?: readonly number[]
   /**
    * Opt the level into the world 2 momentum Echo: a placed Echo keeps Pip's horizontal speed, stops at
    * walls and carries a standing Pip. Absent (the default) keeps the static Echo every world 1 level
@@ -129,6 +131,8 @@ export interface LevelMeta {
   readonly updrafts?: readonly UpdraftSpec[]
   /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
   readonly smoothPendulums?: readonly PendulumCell[]
+  /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
+  readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
   readonly throwStrips?: readonly ThrowStrip[]
   /** An in-room lure cue: a faint ghost outline at the Echo's stand spot and the Chaser's look-up mark. Drawing only. */

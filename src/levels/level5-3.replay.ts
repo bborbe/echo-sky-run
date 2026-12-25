@@ -23,7 +23,7 @@ export const LEVEL_5_3_REPLAY = {
     { index: 0, bound: 432, frame: 298 },
     { index: 1, bound: 736, frame: 658 },
     { index: 2, bound: 1136, frame: 1010 },
-    { index: 3, bound: 1232, frame: 1081 },
+    { index: 3, bound: 1232, frame: 1473 },
     { index: 4, bound: 1760, frame: 1979 },
     { index: 5, bound: 2000, frame: 2271 },
     { index: 6, bound: 2576, frame: 2729 },
