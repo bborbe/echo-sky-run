@@ -47,7 +47,9 @@ const arch = (col: number, row: number, tiles: number, height: number): HallWind
  */
 const ART_KIT: CrownKit = {
   name: 'crown-of-hours',
-  horizon: { sink: 0.06 },
+  // The dial stands behind the wheel in step 1: paler while the view is in the wheel room (cols 0..46), so the wheel
+  // with its four planks is the first thing one sees; full again from the tower on.
+  horizon: { sink: 0.06, sunAlpha: { untilCol: C.chamberFirst, alpha: 0.4 } },
   halls: [
     // Step 2's chamber under the tower: a pillar ends its wall at the open left side, and the window sits on it.
     {
@@ -89,15 +91,31 @@ const ART_KIT: CrownKit = {
     { kind: 'hourglass', col: 111.5, floorRow: 24 },
     { kind: 'hourglass', col: 126.5, floorRow: 24 },
     { kind: 'hourglass', col: 149.5, floorRow: 24 },
-    { kind: 'hourglass', col: 175.8, floorRow: 17 },
-    { kind: 'hourglass', col: 180.5, floorRow: 17 },
+    { kind: 'hourglass', col: 172.8, floorRow: 17 },
     { kind: 'clock', col: 73.4, row: 35.4, reach: 22 },
     { kind: 'banner', col: 44.6, row: 6.2, height: 44 },
     { kind: 'banner', col: 63.9, row: 6.2, height: 44 },
-    { kind: 'banner', col: 183.6, row: 6.2, height: 44 },
-    { kind: 'banner', col: 192.4, row: 6.2, height: 44 },
+    // The crown's own thing: a great golden crown round the goal plank (band behind the plank at row 10, five
+    // points and their balls up to row 8), in the picture from the lip and from the terrace's right part.
+    { kind: 'crown', col: C.crownFirst + 1, row: C.crownRow + 1, tiles: 7, height: 46 },
+    // The two banners flank the crown; both fully in the picture when Pip stands at the lip (view top row 8).
+    { kind: 'banner', col: 183.6, row: 8.2, height: 40 },
+    { kind: 'banner', col: 192.4, row: 8.2, height: 40 },
     { kind: 'plaque', col: 55, row: 34.3 },
     { kind: 'plaque', col: 159, row: 19.3 },
+  ],
+  // Flags beside a sign board are drawn 13 px right so they clear it; each still claims on its own column (the
+  // trigger stays on the tile). 3b's board at col 109 is drawn 18 px right instead: the deck's two lamps and its
+  // flag stand close together, and the board clears both the front lamp and the flag that way.
+  flagDx: [
+    { col: C.checkpoint0.col, dx: 13 }, // clear of step 2's board at col 42
+    { col: C.checkpoint1.col, dx: 13 }, // clear of step 3's board at col 65
+    { col: C.checkpoint3b.col, dx: 13 }, // clear of step 4's board at col 142; the cloth's tip lies behind the bank's lamp
+    { col: C.checkpoint4.col, dx: 13 }, // clear of step 5's board at col 171
+  ],
+  boardDx: [
+    { col: C.sign0.col, dx: -1 }, // its right edge just clears step 1's lamp at col 5
+    { col: C.sign3b.col, dx: 18 },
   ],
 }
 

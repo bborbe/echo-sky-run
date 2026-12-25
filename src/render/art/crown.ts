@@ -415,11 +415,53 @@ function drawHourglass(pen: Pen, x: number, floor: number): void {
   }
 }
 
+/**
+ * A great crown round the goal: a gilt band whose foot lies on `bottom` (the plank's row) and five points rising to
+ * `height`, `tiles` wide, a ball on each tip. No dark edge, as every decoration: the gold alone marks it.
+ */
+function drawCrownShape(pen: Pen, cx: number, bottom: number, tiles: number, height: number): void {
+  const half = Math.round((tiles * TILE) / 2)
+  const bandH = 16
+  const bandTop = bottom - bandH
+  const top = bottom - height
+  const pointH = Math.max(1, bandTop - top)
+  // The five points: the outer two end on the crown's own edge.
+  const tips = [-half + 6, -Math.round(half / 2), 0, Math.round(half / 2), half - 6]
+  for (const tip of tips) {
+    for (let dy = 0; dy < pointH; dy++) {
+      const w = Math.round(14 * (dy / pointH))
+      for (let u = -w; u <= w; u++) {
+        const x = tip + u
+        if (x < -half || x > half) continue
+        pen.dot(cx + x, top + dy, u < -w + 2 ? 'd-giltLit' : u > w - 2 ? 'd-giltShade' : 'd-gilt')
+      }
+    }
+    // A ball on each tip.
+    for (let v = -3; v <= 1; v++) {
+      for (let u = -3; u <= 3; u++) {
+        if (Math.hypot(u, v + 1) > 3.2) continue
+        pen.dot(cx + tip + u, top + v, u + v < -2 ? 'd-giltLit' : u > 1 ? 'd-giltShade' : 'd-gilt')
+      }
+    }
+  }
+  // The band: a lit top edge, gilt studs of ivory, a shaded foot.
+  pen.rect(cx - half, bandTop, half * 2, 1, 'd-giltLit')
+  pen.rect(cx - half, bandTop + 1, half * 2, 2, 'd-gilt')
+  for (let u = -half; u < half; u++) {
+    const edge = u === -half || u === half - 1
+    for (let v = 3; v < bandH; v++) {
+      const stud = v >= 6 && v <= 9 && ((u + half) % 16 === 7 || (u + half) % 16 === 8)
+      pen.dot(cx + u, bandTop + v, edge || v >= bandH - 2 ? 'd-giltShade' : stud ? 'd-ivory' : 'd-gilt')
+    }
+  }
+}
+
 function drawDecor(pen: Pen, d: CrownDecor): void {
   const x = Math.round(d.col * TILE)
   if (d.kind === 'clock') drawClock(pen, x, Math.round(d.row * TILE), d.reach)
   else if (d.kind === 'banner') drawBanner(pen, x, Math.round(d.row * TILE), d.height)
   else if (d.kind === 'plaque') drawPlaque(pen, x, Math.round(d.row * TILE))
+  else if (d.kind === 'crown') drawCrownShape(pen, x, Math.round(d.row * TILE), d.tiles, d.height)
   else drawHourglass(pen, x, d.floorRow * TILE)
 }
 

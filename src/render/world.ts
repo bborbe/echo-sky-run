@@ -4757,7 +4757,8 @@ export class WorldPainter {
         const ch = tileAt(map, col, row)
         if (only !== undefined ? ch !== only : meadow && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
-          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
+          const dx = isCrown(this.kit) ? (this.kit.boardDx?.find((b) => b.col === col)?.dx ?? 0) : 0
+          this.drawBoard(ctx, { x: col * TILE + dx, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
         if (ch === MOVING_WALL && slabs) continue
