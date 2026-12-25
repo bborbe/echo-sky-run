@@ -225,11 +225,14 @@ describe('the level catalogue', () => {
     expect(findLevel('4-4')?.role).toBe('twist')
   })
 
-  it('gives World 5 no end while 5-3 and 5-4 are not built: 5-1 and 5-2 end on their results', () => {
-    expect(isLastLevelOfWorld('5-1')).toBe(false)
-    expect(isLastLevelOfWorld('5-2')).toBe(false)
-    expect(clearOutcome('5-1')).toBe('results')
-    expect(clearOutcome('5-2')).toBe('results')
+  it('ends World 5 on 5-4 now its path is whole, and every World 5 clear shows results, not the ending', () => {
+    for (const id of ['5-1', '5-2', '5-3']) {
+      expect(isLastLevelOfWorld(id), id).toBe(false)
+      expect(clearOutcome(id), id).toBe('results')
+    }
+    expect(isLastLevelOfWorld('5-4')).toBe(true)
+    expect(clearOutcome('5-4')).toBe('results')
+    expect(findLevel('5-4')?.role).toBe('twist')
   })
 
   it('makes 3-B the end of World 3 now its boss is there, and every World 3 clear still shows results, not the ending', () => {

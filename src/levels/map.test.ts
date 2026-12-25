@@ -910,13 +910,13 @@ describe('the world 5 map area', () => {
     expect(areaForLevel('5-1')?.world).toBe('5')
   })
 
-  it('draws 5-1 to 5-3 open and 5-4 NOT BUILT YET while it does not ship', () => {
+  it('draws 5-1 to 5-4 open: every level on the path is built', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD5_NODE_IDS), id), undefined, WORLD5_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['5-1', 'open'],
       ['5-2', 'open'],
       ['5-3', 'open'],
-      ['5-4', 'unbuilt'],
+      ['5-4', 'open'],
     ])
   })
 
@@ -926,7 +926,7 @@ describe('the world 5 map area', () => {
     for (const id of WORLD4_PATH.slice(0, -1)) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
   })
 
-  it('opens 5-2 by clearing 5-1, offers CONTINUE into the built 5-3, and none into the unbuilt 5-4', () => {
+  it('opens 5-2 by clearing 5-1, offers CONTINUE 5-1 to 5-4 in order, and nothing after 5-4', () => {
     const after1 = completeLevel(saveWith(['5-1']), '5-1', 80)
     expect(isUnlocked(after1, '5-2')).toBe(true)
     expect(continueLevel('5-1', (id) => isUnlocked(after1, id))).toBe('5-2')
@@ -934,9 +934,12 @@ describe('the world 5 map area', () => {
     expect(isUnlocked(after2, '5-3')).toBe(true)
     expect(continueLevel('5-2', (id) => isUnlocked(after2, id))).toBe('5-3')
     const after3 = completeLevel(after2, '5-3', 80)
-    // Clearing 5-3 unlocks 5-4 on the save, but no CONTINUE is offered into a level that is not built.
     expect(isUnlocked(after3, '5-4')).toBe(true)
-    expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBeUndefined()
+    expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBe('5-4')
+    const after4 = completeLevel(after3, '5-4', 80)
+    // 5-4 is the last level of World 5's path: no CONTINUE is offered, and nothing that does not exist.
+    expect(nextLevel('5-4')).toBeUndefined()
+    expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBeUndefined()
   })
 
   it('lays world 5 out on its own four spots, with three connectors and no overlap', () => {
