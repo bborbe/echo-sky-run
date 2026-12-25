@@ -27,9 +27,9 @@ import {
   CM2_MARK_X,
   CM3_RIGHT_DROP,
   CM3_SWEEP_WINDOWS,
-  CM4_LEVER_POST,
-  CM4_ROOF,
-  CM4_STRONG_FROM_X,
+  CM4_BOTTOM_FILLER,
+  CM4_TOP_FILLER,
+  CM4_WIND,
   CM_CYCLE_F,
   CM_FLOOR_Y,
   CM_KEY_FROM,
@@ -41,7 +41,6 @@ import {
   cm2CartX,
   cm2TrayX,
   cm3ThrowAt,
-  cm4ZoneWindAt,
   clockmakerBeat,
   clockmakerHit,
   clockmakerKeyOpen,
@@ -316,7 +315,7 @@ function makeJoinedRoom(entry: ClockmakerJoinedRoom, from?: ClockmakerState): Jo
     flagX: originX + spec.spawn.col * TILE,
     extraSolids:
       entry.room === 4
-        ? [shifted(CM4_LEVER_POST, originX), shifted(CM4_ROOF, originX)]
+        ? [shifted(CM4_TOP_FILLER, originX), shifted(CM4_BOTTOM_FILLER, originX)]
         : [],
   }
 }
@@ -510,7 +509,9 @@ export function createClockmakerJoinedField(
     },
     barrier(): Box | null {
       const r = bossRoomOf()
-      return r === undefined || r.state.roomWon ? null : r.barrier
+      if (r === undefined || r.state.roomWon) return null
+      if (r.room === 4 && r.state.leverHeld) return null
+      return r.barrier
     },
     startRoom(room: ClockmakerRoomId): void {
       const r = roomOf(room)
@@ -543,13 +544,15 @@ export function createClockmakerJoinedField(
       roomOf(4) === undefined
         ? undefined
         : ({
-            windPipSpeed: (z) => {
+            // Room 4's duct wind: the model's own rule (CM4_WIND, off while the lever is held or the room
+            // is won); the level declares the zone.
+            windPipSpeed: () => {
               const r4 = roomOf(4)!
-              return r4.state.leverHeld ? 0 : cm4ZoneWindAt(r4.state.cycleF, z.x - r4.originX >= CM4_STRONG_FROM_X)
+              return r4.state.roomWon || r4.state.leverHeld ? 0 : CM4_WIND
             },
-            windEchoSpeed: (z) => {
+            windEchoSpeed: () => {
               const r4 = roomOf(4)!
-              return r4.state.leverHeld ? 0 : cm4ZoneWindAt(r4.state.cycleF, z.x - r4.originX >= CM4_STRONG_FROM_X)
+              return r4.state.roomWon || r4.state.leverHeld ? 0 : CM4_WIND
             },
           } satisfies ForceControl),
     pendulumClock,
@@ -615,7 +618,8 @@ export function createClockmakerJoinedField(
     },
     solidsFor(_player, out: Box[]): void {
       for (const r of rooms) {
-        if (!r.state.roomWon) out.push(r.barrier)
+        // Room 4's barrier is the shutter: open while a ghost holds the lever, as in the single room.
+        if (!r.state.roomWon && !(r.room === 4 && r.state.leverHeld)) out.push(r.barrier)
         for (const extra of r.extraSolids) out.push(extra)
       }
     },

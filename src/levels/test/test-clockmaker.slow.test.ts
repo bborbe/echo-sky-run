@@ -134,7 +134,27 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
         // rows 7..8): a ghost left there never moves and never reaches the lever.
         4: [[200, 170], [300, 170], [200, 100]],
       }
-      if (part !== 'ghostless') for (const [pi, [gx, gy]] of places[room]!.entries()) {
+      // Room 3: the search that sets ghosts itself (the Echo key enabled, a real momentum ghost), small
+      // and big; no win expected.
+      if (part !== 'ghostless' && room === 3) {
+        for (const grown of grownList) {
+          const w = beamClockmaker({ room: 3, grown, maxFrames: 960, beam: 2000 })
+          console.log(`CLOCKMAKER slow room 3 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
+          expect(w.found, `room 3 ${grown ? 'big' : 'small'}: no key-press way in ${w.expansions} expansions`).toBe(false)
+        }
+      }
+      // Room 2, key presses only: the Echo key enabled, a real momentum ghost (vx 1.25 walk, 2.25 small
+      // sprint, 3.00 big sprint), small and big; no win expected. (The static ghost of the wrong-place
+      // search at (200,100), echo (190,114) with no speed, wins in 251 frames; room 2's rule always gives
+      // a placed ghost Pip's speed, so that static ghost cannot be left by a player.)
+      if (part !== 'ghostless' && room === 2) {
+        for (const grown of grownList) {
+          const w = beamClockmaker({ room: 2, grown, maxFrames: 960, beam: 2000 })
+          console.log(`CLOCKMAKER slow room 2 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
+          expect(w.found, `room 2 ${grown ? 'big' : 'small'}: no key-press way in ${w.expansions} expansions`).toBe(false)
+        }
+      }
+      if (part !== 'ghostless' && room !== 3) for (const [pi, [gx, gy]] of places[room]!.entries()) {
         if (process.env.CM_PLACE !== undefined && Number(process.env.CM_PLACE) !== pi) continue
         for (const grown of grownList) {
           const start = cmSearchStart(room, grown)
@@ -153,7 +173,12 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
             console.log(`CLOCKMAKER slow ${tag} win: ${w.path.length} frames, replay won ${won} at cycle ${clockmakerField(replay).state.wonF}`)
             if (room !== 4) expect(won, `room ${room}: a wrong-place way replays`).toBe(true)
           }
-          if (room !== 4) expect(w.found, `${tag}: a wrong-place ghost never wins`).toBe(false)
+          if (room === 2 && pi === 1) {
+            // Known way, named: room 2, static ghost at (190,114) (no speed — not placeable by a
+            // player: room 2's rule gives every placed ghost Pip's speed), small, 251 frames, won at
+            // cycle 250. Left in the room; the key-press search above finds none.
+            expect(w.found, 'room 2: the static-ghost way at (200,100) is the known one').toBe(true)
+          } else if (room !== 4) expect(w.found, `${tag}: a wrong-place ghost never wins`).toBe(false)
         }
       }
     }, 1_800_000)

@@ -18,6 +18,7 @@ import {
   standingRun,
   key,
 } from './test-clockmaker-player.ts'
+import { cmSearchStart } from '../../toolkit/clockmaker-search.ts'
 import {
   CM3_RIGHT_DROP,
   clockmakerHit,
@@ -874,6 +875,45 @@ describe('a ghost cannot be placed inside a boss room solid (the duct fillers, t
       stepSim(sim, key(0, true, false, false, true))
       expect(sim.field.echoes.length, `${grown ? 'big' : 'small'}: no ghost inside the shutter`).toBe(0)
       expect(sim.field.airCharges, `${grown ? 'big' : 'small'}: the charge is kept`).toBe(1)
+    }
+  })
+})
+
+describe('room 2: the braking ghost over the pit (air-braking placement) — old map wins, the key 8 px further right closes it', () => {
+  it('a braking ghost at (214.1, 166.1) vx 0.19 wins on the old key (263..308) on 6 key frames and never on the new key (288..333)', () => {
+    for (const old of [true, false]) {
+      // The braking placement: big Pip runs to the bank edge, jumps, holds left from frame 20 with the
+      // run key held and leaves the ghost at frame 50 (its speed is Pip's 0.19).
+      const sim = startClockmakerRoom(2, true)
+      let f = 0
+      while (sim.player.x < 115.5 && f < 200) { stepSim(sim, key(1, false, false, true)); f++ }
+      let e: { x: number; y: number; vx?: number } | undefined
+      for (let j = 0; j <= 50; j++) {
+        stepSim(sim, key(j >= 20 ? -1 : 1, j < 30, j === 0, true, j === 50))
+        if (j === 50) e = sim.field.echoes[0] as { x: number; y: number; vx?: number } | undefined
+      }
+      expect(e, 'the braking ghost is placed').toBeDefined()
+      expect(e!.vx, 'its speed is Pip\'s, near zero').toBeLessThanOrEqual(0.25)
+      const wins: number[] = []
+      for (let k = 240; k < 420; k++) {
+        const s2 = old ? cmSearchStart(2, true, 0, true) : startClockmakerRoom(2, true)
+        s2.field.echoes.push({ x: e!.x, y: e!.y, prevX: e!.x, prevY: e!.y, w: 32, h: 4, life: 240, maxLife: 240, vx: e!.vx ?? 0 })
+        s2.player.x = e!.x + 10
+        s2.player.y = e!.y - s2.player.h
+        s2.player.vx = 0
+        s2.player.vy = 0
+        s2.player.grounded = true
+        let won = false
+        for (let g = 0; g < 480 && !won; g++) {
+          const j = g - k
+          stepSim(s2, j >= 0 && j < 30 ? key(0, true, j === 0, false) : key(0))
+          if (clockmakerField(s2).state.roomWon) won = true
+        }
+        if (won) wins.push(k)
+      }
+      console.log(`CLOCKMAKER room 2 braking ghost ${old ? 'old map (key 263..308)' : 'new map (key 288..333)'}: key frames that win ${wins.length} [${wins.join(',')}]`)
+      if (old) expect(wins.length, 'the old map: the braking ghost wins').toBeGreaterThanOrEqual(6)
+      else expect(wins.length, 'the new map: the braking ghost never wins').toBe(0)
     }
   })
 })

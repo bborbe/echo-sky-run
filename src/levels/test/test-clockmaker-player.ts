@@ -464,11 +464,11 @@ export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: numb
       return key(1, j < hold)
     }
     if (mode === 'onGhost') {
-      // Ride the ghost; as soon as the ghost is under the key (ghost x >= 262, key 280..325), step off
+      // Ride the ghost; as soon as the ghost is under the key (ghost x >= 270, key 288..333), step off
       // its left edge and fall the 2 px onto the key.
       const e = sim.field.echoes[0]
       if (e === undefined) return key(0)
-      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 262 + originX) {
+      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 270 + originX) {
         if (o.joinedHop === true) {
           // In the joined room the fight goes on after the stomp: jump straight up off the ghost (the
           // momentum Echo gives the jump its 1.25 px/f), fall onto the key and land back on the ghost.
