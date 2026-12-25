@@ -88,7 +88,7 @@ function toSlitSim(): { sim: SimState; placeF: number } {
   for (let f = 0; f < 400; f++) {
     const p = sim.player
     if (p.grounded && p.x <= CM4_SLIT.x + CM4_SLIT.w + 0.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01) break
-    stepSim(sim, key(-1))
+    stepSim(sim, key(sim.lampGhost === 'carried' ? -1 : 1))
   }
   for (let f = 0; f <= ROOM4_PLACE_FRAME; f++) {
     stepSim(sim, key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME))

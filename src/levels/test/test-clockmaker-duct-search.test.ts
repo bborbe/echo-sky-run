@@ -23,7 +23,9 @@ import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
 const BEAM = Number(process.env.CM4_BEAM ?? 300)
 const HUNT = Number(process.env.CM4_HUNT ?? 200000)
-const PLANNED_SEED: Record<'small' | 'big', number> = { small: 5, big: 67 }
+// With the flag at the ledge's left end and the lamp at col 15 the planned-way hunt finds its way at
+// seed 20 for both sizes (seeds 5 and 67 were tuned to the old lamp at col 15 left of the flag).
+const PLANNED_SEED: Record<'small' | 'big', number> = { small: 20, big: 20 }
 const CONTROL_SEED = 1
 
 /** The planned slit way: a ghost whose box overlaps the duct wind (cols 1..8, rows 7..8). */

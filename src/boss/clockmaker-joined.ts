@@ -26,7 +26,6 @@ import { ECHO_W } from '../echo/echo.ts'
 import {
   CM1_STOOL_TOP,
   CM2_HEIGHT,
-  CM2_FAR_X,
   CM2_MARK_X,
   CM2_PASSAGE,
   CM3_RIGHT_DROP,
@@ -42,8 +41,6 @@ import {
   CM_KEY_TO,
   CM_LAUGH_FROM,
   CM_SHOW_FROM,
-  cm2CartX,
-  cm2TrayX,
   cm3ThrowAt,
   clockmakerBeat,
   clockmakerBodyBox,
@@ -251,8 +248,16 @@ export interface ClockmakerDraw {
   readonly streakShift: number
   /** Room 4: the tin birds in the duct. */
   readonly birds: readonly CmBird[]
+  /** Room 4's origin in level px (its static duct walls and streaks are drawn at this offset), or null without room 4. */
+  readonly ductOriginX: number | null
   /** Room 2: the hanging low passage over the pit (a solid; drawn like room 3's hanging walls). */
   readonly passage: Box | null
+  /** Room 2's origin in level px (its rail is drawn at this offset), or null without room 2. */
+  readonly railOriginX: number | null
+  /** Room 2: the tray's plate (the room's own mark box), level px. */
+  readonly railMark: Box | null
+  /** Every room's key, level px (each is drawn as soon as it is in the picture). */
+  readonly keys: readonly Box[]
   /** The field's own frame counter (the target ring's pulse). */
   readonly frames: number
 }
@@ -481,8 +486,14 @@ export function createClockmakerJoinedField(
         parcel = { x: r.originX + CM3_RIGHT_DROP.x + (ECHO_W - PARCEL_SIZE) / 2, y: CM3_RIGHT_DROP.y - PARCEL_SIZE - 4, w: PARCEL_SIZE, h: PARCEL_SIZE }
       }
     }
-    const cartX = r.room === 2 ? (preview ? r.originX + cm2CartX(0) : (v?.cartX ?? r.originX + CM2_FAR_X)) : 0
-    const trayX = r.room === 2 ? (preview ? r.originX + cm2TrayX(0) : (v?.trayX ?? r.originX + CM2_FAR_X)) : 0
+    // The machines of every room are drawn as soon as they are in the picture, whether the room has
+    // started or not: the duct (room 4), the rail, cart and tray (room 2) and the keys.
+    const r4 = roomOf(4)
+    const r2 = roomOf(2)
+    const v4 = r4 === undefined ? null : shiftClockmakerView(clockmakerView(r4.state), r4.originX)
+    const v2 = r2 === undefined ? null : shiftClockmakerView(clockmakerView(r2.state), r2.originX)
+    const cartX = v2 !== null ? v2.cartX : 0
+    const trayX = v2 !== null ? v2.trayX : 0
     // The entrance look: before room 1 starts he is drawn closer (fully in view) and draws back in
     // front of the walking fox, reaching his real place exactly at the start line with no jump.
     // His first drawn place is two tiles past the entrance's own sign column: clear of that 44 px
@@ -524,15 +535,19 @@ export function createClockmakerJoinedField(
       cartX,
       trayX,
       stoolTop: v !== null && !won ? v.stoolTop : -1,
-      // Room 4's own picture: the wire, the lever, the shutter, the streaks and the birds. In a preview
-      // (the room not yet started) the model's state is untouched: the shutter is shut, the wire dark.
-      wire: sv.wire,
-      lever: sv.lever,
-      leverClick: sv.leverClick,
-      shutter: sv.shutter,
-      streakShift: sv.streakShift,
-      birds: sv.birds,
-      passage: r.room === 2 ? shifted(CM2_PASSAGE, r.originX) : null,
+      // Room 4's own picture: the wire, the lever, the shutter, the streaks and the birds, always from
+      // room 4's own state (in a preview the state is untouched: the shutter shut, the wire dark).
+      wire: v4?.wire ?? null,
+      lever: v4?.lever ?? null,
+      leverClick: v4?.leverClick ?? false,
+      shutter: v4?.shutter ?? null,
+      streakShift: v4?.streakShift ?? 0,
+      birds: v4?.birds ?? [],
+      ductOriginX: r4?.originX ?? null,
+      passage: r2 === undefined ? null : shifted(CM2_PASSAGE, r2.originX),
+      railOriginX: r2?.originX ?? null,
+      railMark: r2 === undefined ? null : shifted(r2.spec.mark, r2.originX),
+      keys: rooms.map((q) => q.key),
       frames,
     }
   }

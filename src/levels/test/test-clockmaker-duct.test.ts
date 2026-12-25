@@ -87,7 +87,7 @@ function walkToWall(sim: SimState, cap = 400): number {
   for (let f = 0; f < cap; f++) {
     const p = sim.player
     if (p.grounded && p.x <= DUCT_WALL_X + 0.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - DUCT_FLOOR_Y) < 0.01) return f
-    stepSim(sim, key(-1))
+    stepSim(sim, key(sim.lampGhost === 'carried' ? -1 : 1))
   }
   return -1
 }

@@ -248,10 +248,11 @@ export const CM_ROOM3: ClockmakerRoomSpec = {
   cols: 28,
   rows: 14,
   // The flag stands left of the strip, in the bob's low zone: standing still is hit on beat 2. The
-  // lamp is further left (col 9), so the way between the waiting spot (x 161) and the strip never
-  // crosses it.
+  // lamp stands right of the flag (col 12): the room starts before the lamp's ghost can be taken (the
+  // lamp's box begins 4.5 px past the start line). The waiting spot is the well (x 296), right of
+  // the lamp, so the way between it and the mark never touches the lamp's box.
   spawn: { col: 11, row: 11 },
-  lamp: { col: 9, row: 12 },
+  lamp: { col: 12, row: 12 },
   sign: { col: 12, row: 11 },
   // The boss stands in the well under the right set-down place's middle.
   bossX: CM3_RIGHT_DROP.x + 16,
@@ -287,8 +288,11 @@ export const CM_ROOM4: ClockmakerRoomSpec = {
   cols: 27,
   rows: 14,
   // The flag and the lamp stand on a small ledge above the way (cols 14..18, top y 64); Pip starts
-  // there and runs back underneath it, so the way to the key never touches the lamp.
-  spawn: { col: 17, row: 3 },
+  // there and runs back underneath it, so the way to the key never touches the lamp. The flag is at
+  // the ledge's left end (col 14) and the lamp right of it (col 15): whoever lands on the ledge has
+  // claimed the flag and started the room before he can take the lamp's ghost (the lamp's box begins
+  // 5.5 px past the start line).
+  spawn: { col: 14, row: 3 },
   lamp: { col: 15, row: 4 },
   sign: { col: 18, row: 3 },
   bossX: 25 * TILE + 8,

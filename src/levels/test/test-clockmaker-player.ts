@@ -16,6 +16,7 @@ import {
   CM_KEY_FROM,
   CM_KEY_TO,
   CM_ROOM1,
+  CM_ROOM3,
   CM_ROOM4,
   CM1_MARK_HIGH,
   CM1_MARK_LOW,
@@ -340,10 +341,21 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; originX?: numb
       }
       return key(-1)
     }
+    // The lamp stands right of the flag: fetch it first (dodging the ledge blows as on the way left).
+    const lampX = CM_ROOM4.lamp.col * TILE + 8 + originX
+    const lampStep = (): SimInput => {
+      if (d > 0 && !walkSafe) {
+        // The flag stands at the ledge's left end: the dodge jump goes toward the lamp (right), so the
+        // jump never drifts off the ledge's left edge.
+        if (d <= ROOM4_DODGE_LEAD) return startJump(1, 30)
+        return key(0)
+      }
+      return key(p.x + 6 < lampX ? 1 : -1)
+    }
     if (mode === 'toLamp') {
       if (sim.lampGhost === 'carried') mode = 'toWall'
       else if (inJump) return key(jumpDir, true)
-      else if (onLedge) return ledgeStep()
+      else if (onLedge) return lampStep()
       else return key(-1)
     }
     if (mode === 'toWall') {
@@ -530,11 +542,12 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: 
   const actCycle = o.actCycle ?? 0
   const warpDelay = o.warpDelay ?? 0
   const originX = o.originX ?? 0
-  const waitX = 161 + originX
-  const markX = 206 + originX // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
+  const waitX = 296 + originX // the well, right of the lamp: the way between it and the mark never touches the lamp
+  const markX = 208 + originX // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
   // On time: walk from the wait spot early enough to jump the 162 sweep and reach the mark by 234. Late:
   // wait until after the 242 pass's throw window (233-251), then walk to the mark for the 322 pass.
-  const walkAt = placeAt <= 242 ? placeAt - 100 : Math.max(placeAt - 100, 252)
+  // The walk from the well (296) to the mark (208) is 88 px, ~18 f longer than from the old wait spot.
+  const walkAt = placeAt <= 242 ? placeAt - 118 : Math.max(placeAt - 100, 252)
   let mode: 'toWait' | 'wait' | 'toMark' | 'atMark' | 'placing' | 'warps' | 'warping' = 'toWait'
   let jumpF = -1
   let hold = 0
@@ -565,19 +578,20 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: 
     // The floor sweep at 162 and the late sweep at 322: a grounded Pip anywhere on the floor is hit,
     // so jump over them (keeping right while walking to the mark).
     const sweepComing = (v.cycleF >= 156 && v.cycleF <= 161) || (v.cycleF >= 316 && v.cycleF <= 321)
+    const toMarkDir = p.x < markX ? 1 : -1
     if (mode !== 'placing' && mode !== 'warps' && mode !== 'warping' && sweepComing && p.grounded && jumpF < 0) {
       jumpF = f
       hold = 14
-      return key(mode === 'toMark' ? 1 : 0, true, true)
+      return key(mode === 'toMark' ? toMarkDir : 0, true, true)
     }
     if (jumpF >= 0 && mode !== 'placing' && mode !== 'warps' && mode !== 'warping') {
       const j = f - jumpF
       if (p.grounded && j > 2) jumpF = -1
-      else return key(mode === 'toMark' ? 1 : 0, j < hold, j === 0)
+      else return key(mode === 'toMark' ? toMarkDir : 0, j < hold, j === 0)
     }
     if (mode === 'toWait') {
-      // Fetch the lamp (col 9, x 144..160) and wait at x 161 (clear of the bob and the lamp).
-      const target = sim.lampGhost !== 'carried' ? 150 + originX : waitX
+      // Fetch the lamp (right of the flag) and wait in the well at x 296 (right of the lamp, clear of the bob).
+      const target = sim.lampGhost !== 'carried' ? CM_ROOM3.lamp.col * TILE + 4 + originX : waitX
       if (sim.lampGhost === 'carried' && Math.abs(p.x - waitX) < 2 && Math.abs(p.vx) < 0.1) {
         mode = 'wait'
         return key(0)
@@ -735,7 +749,7 @@ export function room4EntrancePlan(o: { placeAt: 'flag' | 'lamp' | 'ledge-edge'; 
     }
     if (phase === 'toLamp') {
       if (sim.lampGhost === 'carried') phase = 'toPlace'
-      else return key(-1)
+      else return key(p.x + 6 < CM_ROOM4.lamp.col * TILE + 8 ? 1 : -1)
     }
     if (phase === 'toPlace') {
       if (Math.abs(p.x - spotX) > 1.5 || !grounded) return key(p.x < spotX ? 1 : -1)

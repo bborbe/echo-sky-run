@@ -53,6 +53,7 @@ import { LEVEL_META, LEVEL_ROWS } from './test-5-B.level.ts'
 import { findTestRoom } from '../test-rooms.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { findCheckpoints } from '../../physics/tilemap.ts'
+import { echoRoomAtColumn, roomLamps, roomStartSupply } from '../../game/echo-rooms.ts'
 
 const round = (v: number): number => Math.round(v * 1e6) / 1e6
 const relBox = (b: Box | null | undefined, dx: number): Box | null =>
@@ -504,9 +505,23 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
       expect(sim.player.x, 'the landing is left of the ledge').toBeGreaterThanOrEqual(wallFace)
       expect(sim.player.x).toBeLessThan(origin + CM4_LEDGE.x)
       const deaths = sim.deaths
-      for (let f = 0; f < 120; f++) stepSim(sim, key(0))
-      expect(field.active, 'standing left of the flag’s column: the room does not start').toBeNull()
-      expect(sim.deaths, 'no blow reaches him before the room starts').toBe(deaths)
+      // The landing at the ledge's left edge (local ~223) is at the flag's column: the checkpoint is
+      // claimed on the landing and the room starts as he slides past the start line (223.5).
+      for (let f = 0; f < 120 && field.active !== 4; f++) stepSim(sim, key(0))
+      expect(field.active, 'the landing at the flag’s column starts the room').toBe(4)
+      expect(sim.respawn.x, 'the checkpoint was claimed on the landing').toBe(flag)
+      // A player standing on the floor left of the ledge (local 190): the room waits until he walks
+      // right under the flag.
+      const left = startJoinedCorridor(grown)
+      const leftField = joinedField(left)
+      left.player.x = origin + 190
+      left.player.y = CM_FLOOR_Y - left.player.h
+      left.player.vx = 0
+      left.player.vy = 0
+      left.player.grounded = true
+      for (let f = 0; f < 120; f++) stepSim(left, key(0))
+      expect(leftField.active, 'standing on the floor left of the ledge: the room does not start').toBeNull()
+      expect(left.deaths, 'no blow reaches him before the room starts').toBe(0)
       // Walk right along the floor: the room 4 checkpoint is claimed under the flag and the room starts.
       let cpAt = -1
       let startAt = -1
@@ -620,6 +635,99 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
     expect(jump(30, 28), 'and not from 28 px before').toBe('floor')
     expect(jump(15, 12), 'hold 15 works from 12 px before').toBe('ledge')
     expect(jump(15, 13), 'hold 15 not from 13 px before').toBe('floor')
+  })
+})
+
+describe('the obvious play in room 4 and the lamp’s order in every room', () => {
+  it('the obvious play (corridor, jump, lamp, back to the slit, ghost): the room has started before the ghost is placed and the lever holds it (small and big, every jump length that lands on the ledge)', () => {
+    for (const grown of [false, true]) {
+      for (let hold = 9; hold <= 30; hold++) {
+        const sim = startJoinedCorridor(grown)
+        const field = joinedField(sim)
+        const origin = field.originOf(4)
+        const p = sim.player
+        const edge = origin + CM4_SLIT.x + CM4_SLIT.w
+        p.x = edge - 12
+        p.y = CM4_LEDGE.y - p.h
+        p.vx = 2.25
+        p.vy = 0
+        p.grounded = true
+        // The jump from the corridor's end; every hold 9..30 lands on the ledge.
+        let landed = false
+        for (let j = 0; j < 90 && !landed; j++) {
+          stepSim(sim, key(1, j < hold, j === 0))
+          if (j > 2 && p.grounded) {
+            expect(p.y + p.h, `${grown ? 'big' : 'small'} hold ${hold}: lands on the ledge`).toBeCloseTo(CM4_LEDGE.y, 2)
+            expect(p.x + 12, `${grown ? 'big' : 'small'} hold ${hold}: on the ledge`).toBeGreaterThan(origin + CM4_LEDGE.x)
+            landed = true
+          }
+        }
+        expect(landed, `${grown ? 'big' : 'small'} hold ${hold}: landed`).toBe(true)
+        // The obvious play: walk right to the lamp, take it, turn back to the slit at once, jump the
+        // floor blows on the way, jump at the wall and place the ghost in the slit (the plan's route).
+        const plan = room4Plan({ originX: origin, actAt: 216 })
+        let lampAt = -1
+        let placed = -1
+        let startedBeforePlace = false
+        let held = false
+        for (let f = 0; f < 900 && !held; f++) {
+          stepSim(sim, plan(sim, f))
+          if (lampAt < 0 && sim.lampGhost !== 'home') lampAt = f
+          if (placed < 0 && sim.field.echoes.length > 0) {
+            placed = f
+            startedBeforePlace = field.stateOf(4)!.stepped
+          }
+          if (field.stateOf(4)!.leverHeld) held = true
+        }
+        expect(lampAt, `${grown ? 'big' : 'small'} hold ${hold}: the lamp is taken on the ledge`).toBeGreaterThanOrEqual(0)
+        expect(placed, `${grown ? 'big' : 'small'} hold ${hold}: the ghost is placed in the slit`).toBeGreaterThanOrEqual(0)
+        expect(startedBeforePlace, `${grown ? 'big' : 'small'} hold ${hold}: the room started before the ghost is placed`).toBe(true)
+        expect(held, `${grown ? 'big' : 'small'} hold ${hold}: the lever holds the ghost`).toBe(true)
+      }
+    }
+  })
+
+  it('no ghost can be taken from a room’s lamp before that room has started (all four rooms)', () => {
+    for (const room of [1, 2, 3, 4] as const) {
+      const sim = startJoinedRoom(room, false)
+      const field = joinedField(sim)
+      const origin = field.originOf(room)
+      // Room 4: the landing on the ledge (the ledge's left edge, at the flag's column: the landing
+      // claims the room's own flag at once). Rooms 1 to 3: just inside the room's left doorway.
+      const x = room === 4 ? origin + CM4_LEDGE.x - 11 : origin + 18
+      const y = room === 4 ? CM4_LEDGE.y - 14 : CM_FLOOR_Y - 14
+      // As if he had just walked in from the left: the previous room's flag is the last one claimed.
+      const echoRoom = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, x)
+      expect(echoRoom, `room ${room}: the echo room on entry`).toBe(room === 4 ? 4 : room - 1)
+      sim.echoRoom = echoRoom
+      sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, echoRoom)
+      sim.lampGhosts = roomLamps(sim.rules.echoRooms, echoRoom).map(() => 'home')
+      sim.lampClears = sim.lampGhosts.map(() => true)
+      sim.lampEchoes = sim.lampGhosts.map(() => null)
+      sim.lampGhost = 'home'
+      sim.lampClear = true
+      const cp = sim.checkpoints[echoRoom - 1]
+      sim.nextCheckpointIndex = Math.min(echoRoom, sim.checkpoints.length - 1)
+      sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
+      sim.checkpoint = cp ?? null
+      sim.respawn = cp !== undefined ? { x: cp.x, y: cp.y } : { x, y }
+      const p = sim.player
+      p.x = x
+      p.y = y
+      p.vx = 0
+      p.vy = 0
+      p.grounded = true
+      let startedAt = -1
+      let lampAt = -1
+      for (let f = 0; f < 300 && lampAt < 0; f++) {
+        stepSim(sim, key(1))
+        if (startedAt < 0 && field.stateOf(room)!.stepped) startedAt = f
+        if (sim.lampGhost !== 'home') lampAt = f
+      }
+      expect(lampAt, `room ${room}: the lamp is taken walking right`).toBeGreaterThanOrEqual(0)
+      expect(startedAt, `room ${room}: the room starts`).toBeGreaterThanOrEqual(0)
+      expect(startedAt, `room ${room}: the room started at or before the lamp was taken (start f ${startedAt}, lamp f ${lampAt})`).toBeLessThanOrEqual(lampAt)
+    }
   })
 })
 
@@ -776,6 +884,42 @@ describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
     expect(solids).toContainEqual(shiftBox(CM4_BOTTOM_FILLER, origin4))
   })
 
+  it('the machines are drawn as soon as they are in the picture: on the stair the duct, the rail and every room’s key, whether the room has started or not', () => {
+    // The real play coming up the stair from room 3: rooms 1 to 3 won, room 4 not started.
+    const sim = startJoinedRoom(4, false)
+    const field = joinedField(sim)
+    for (const r of [1, 2, 3] as const) field.stateOf(r)!.roomWon = true
+    const origin = field.originOf(4)
+    const p = sim.player
+    p.x = origin - 20 // the stair's top step (cols 120..121, top 96)
+    p.y = 96 - p.h
+    p.vx = 0
+    p.vy = 0
+    p.grounded = true
+    stepSim(sim, key(0))
+    const d = field.draw!
+    expect([d.room, d.preview], 'the boss room is room 4 in preview').toEqual([4, true])
+    expect(d.shutter, 'the shutter is drawn on the stair').not.toBeNull()
+    expect(d.wire, 'the wire is drawn on the stair').not.toBeNull()
+    expect(d.lever, 'the lever is drawn on the stair').not.toBeNull()
+    expect(d.ductOriginX).toBe(origin)
+    expect(d.railOriginX, 'the rail is drawn too').toBe(field.originOf(2))
+    expect(d.passage).not.toBeNull()
+    expect(d.keys, 'every room’s key is drawn').toHaveLength(4)
+    // A debug start at the entrance (the boss room is room 1): the other rooms' machines are drawn
+    // just the same, as soon as they are in the picture.
+    const sim2 = startJoinedRoom(1, false)
+    const f2 = joinedField(sim2)
+    stepSim(sim2, key(0))
+    const d2 = f2.draw!
+    expect(d2.room).toBe(1)
+    expect(d2.shutter, 'room 4’s shutter is drawn from room 1’s start').not.toBeNull()
+    expect(d2.wire).not.toBeNull()
+    expect(d2.lever).not.toBeNull()
+    expect(d2.railOriginX).toBe(f2.originOf(2))
+    expect(d2.keys).toHaveLength(4)
+  })
+
   it('beat 4: the bird is fed into the duct at 180 and taps the lever at 188; the lever, the wire and the shutter twitch 8 frames (drawing only)', () => {
     const sim = startJoinedRoom(4, false, 179)
     const field = joinedField(sim)
@@ -848,7 +992,7 @@ describe('room 4’s view: the entry shows the shutter and the key; the slit has
   const origin4 = joinedRoomOriginX(CM_JOINED_LAYOUT, 4)
   const visible = (b: Box, left: number, viewW: number): number => Math.max(0, Math.min(b.x + b.w, left + viewW) - Math.max(b.x, left))
 
-  it('at the flag on the ledge the shutter and the key are fully in view at 16:9, 16:10 and 4:3', () => {
+  it('at the flag (the ledge’s left end) the shutter is fully in view at 16:9, 16:10 and 4:3, and the key at 16:9', () => {
     for (const viewW of VIEWS) {
       const sim = startJoinedRoom(4, false)
       const map = sim.map
@@ -866,7 +1010,9 @@ describe('room 4’s view: the entry shows the shutter and the key; the slit has
         `CLOCKMAKER room 4 entry view ${viewW}: camera left ${(cam.x - origin4).toFixed(1)} room px, picture ${(cam.x - origin4).toFixed(1)}..${(cam.x - origin4 + viewW).toFixed(1)}: shutter ${visible(shutter, cam.x, viewW)}/16, key ${visible(key, cam.x, viewW)}/32`,
       )
       expect(visible(shutter, cam.x, viewW), `view ${viewW}: the shutter is fully in view`).toBe(16)
-      expect(visible(key, cam.x, viewW), `view ${viewW}: the key is fully in view`).toBe(32)
+      // The flag stands at the ledge's left end (the lamp right of it): the plain camera at the flag
+      // shows the key whole at 16:9, cut to 25/32 at 16:10 and not at 4:3.
+      expect(visible(key, cam.x, viewW), `view ${viewW}: the key in view`).toBe(viewW === 398 ? 32 : viewW === 358 ? 25 : 0)
     }
   })
 

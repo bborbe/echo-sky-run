@@ -171,10 +171,9 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw): void {
   ctx.restore()
 }
 
-/** The winding key: dark and flat when shut, the open target look (bright, ring, red arrow) when out. */
-function drawKey(ctx: Ctx, v: ClockmakerDraw): void {
-  const k = v.key
-  if (!v.keyOpen) {
+/** One room's winding key: dark and flat when shut, the open target look (bright, ring, red arrow) when out. */
+function drawKeyAt(ctx: Ctx, k: Box, open: boolean, frames: number): void {
+  if (!open) {
     // Shut: it lies flat and dark.
     rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
     rect(ctx, DARK, k.x, k.y, k.w, k.h)
@@ -186,7 +185,7 @@ function drawKey(ctx: Ctx, v: ClockmakerDraw): void {
     for (let i = 0; i < 2; i++) rect(ctx, INK, k.x + k.w - 8 - i * 6, k.y + k.h - 4, 3, 4)
     return
   }
-  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(((v.frames % 60) / 60) * Math.PI * 2))
+  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(((frames % 60) / 60) * Math.PI * 2))
   // The bright key itself.
   rect(ctx, INK, k.x - 1, k.y - 1, k.w + 2, k.h + 2)
   rect(ctx, BRASS_LIGHT, k.x, k.y, k.w, k.h)
@@ -206,7 +205,7 @@ function drawKey(ctx: Ctx, v: ClockmakerDraw): void {
   ctx.globalAlpha = 1
   // The red arrow above it, pointing down and bobbing.
   const cx = k.x + k.w / 2
-  const bob = Math.round(2 * Math.sin((v.frames % 40) / 40 * Math.PI * 2))
+  const bob = Math.round(2 * Math.sin((frames % 40) / 40 * Math.PI * 2))
   const top = k.y - 20 - bob
   rect(ctx, INK, cx - 3, top, 6, 7)
   rect(ctx, RED, cx - 2, top + 1, 4, 5)
@@ -240,10 +239,11 @@ function drawStool(ctx: Ctx, v: ClockmakerDraw): void {
 
 /** Room 2's cart and tray on the rail over the pit, and the gears rolling along the banks. */
 function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
+  if (v.railOriginX === null) return
   const top = CM_FLOOR_Y - CM2_HEIGHT
   const railY = top + 18
-  const railX0 = v.originX + CM2_MARK_X
-  const railX1 = v.originX + CM2_FAR_X
+  const railX0 = v.railOriginX + CM2_MARK_X
+  const railX1 = v.railOriginX + CM2_FAR_X
   // The rail across the pit (from the near bank's edge to the far bank's edge).
   rect(ctx, INK, railX0, railY, railX1 - railX0, 4)
   rect(ctx, BRASS_DARK, railX0, railY + 1, railX1 - railX0, 2)
@@ -264,8 +264,8 @@ function drawCartAndTray(ctx: Ctx, v: ClockmakerDraw): void {
   circle(ctx, BRASS, cart - 2, top + 18, 3)
   // The tray: the mark's own plate at the ghost's place and height, with the oil can on it.
   const tray = v.trayX
-  const tw = v.mark.w
-  const th = Math.max(v.mark.h, 4)
+  const tw = v.railMark?.w ?? v.mark.w
+  const th = Math.max(v.railMark?.h ?? v.mark.h, 4)
   rect(ctx, INK, tray - 1, top - 1, tw + 2, th + 2)
   rect(ctx, BRASS, tray, top, tw, th)
   rect(ctx, BRASS_LIGHT, tray + 1, top, tw - 2, 1)
@@ -426,7 +426,7 @@ function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
  * the beat 4 bird. All boxes come from the model's own view, in level px.
  */
 function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
-  const dx = v.originX
+  const dx = v.ductOriginX ?? v.originX
   // The duct: the two fillers that narrow the cavity to the 13 px slit, the glazed slit and the
   // streaks drifting left with the wind (their drift stops while the lever is held).
   rect(ctx, DUCT_WALL, dx + CM4_TOP_FILLER.x, CM4_TOP_FILLER.y, CM4_TOP_FILLER.w, CM4_TOP_FILLER.h)
@@ -540,20 +540,23 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw): void {
     if (v.shutter !== null && b.x === v.shutter.box.x && b.y === v.shutter.box.y) continue
     drawBarrier(ctx, b)
   }
-  if (v.room === 4) drawRoom4(ctx, v)
-  if (v.room === 2 && v.passage !== null) drawRoom2Passage(ctx, v.passage)
+  // Every room's machines are drawn as soon as they are in the picture, whether the room has started
+  // or not: the duct, the rail with the cart and the tray, the hanging passage, every room's key.
+  if (v.ductOriginX !== null) drawRoom4(ctx, v)
+  if (v.passage !== null) drawRoom2Passage(ctx, v.passage)
+  if (v.railOriginX !== null) drawCartAndTray(ctx, v)
   for (const m of v.tells) drawTell(ctx, m, v.frames)
   for (const s of v.sweeps) drawSweep(ctx, s, v.frames)
   drawOutline(ctx, v)
   if (v.room === 1) drawStool(ctx, v)
-  else if (v.room === 2) drawCartAndTray(ctx, v)
   else if (v.room === 3 && v.parcel !== null) drawParcel(ctx, v.parcel)
+  const keyOf = (k: Box): boolean => k.x === v.key.x && k.y === v.key.y
   if (v.room === 4) {
     // Room 4: the Clockmaker stands behind the key, so the key with its ring and red arrow stays clear.
     drawFigure(ctx, v)
-    drawKey(ctx, v)
+    for (const k of v.keys) drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
   } else {
-    drawKey(ctx, v)
+    for (const k of v.keys) drawKeyAt(ctx, k, keyOf(k) && v.keyOpen, v.frames)
     drawFigure(ctx, v)
   }
   if (v.room === 1 && !v.preview) drawHammer(ctx, v.body, v)

@@ -52,7 +52,8 @@ describe('view width, the slit view and the entry view', () => {
       expect(ductPx, 'the duct is in the picture').toBe(128)
       expect(wireUpPx + wireRunPx, 'the glowing wire is visible from the slit at every view width').toBeGreaterThan(100)
     }
-    // At the entry (the flag on the ledge): shutter and key fully in the picture at all three widths.
+    // At the entry (the flag at the ledge's left end): the shutter is fully in the picture at all three
+    // widths; the key at 16:9, 25/32 at 16:10 and not at 4:3 (the plain camera at the flag).
     const flagX = CM_ROOM4.spawn.col * TILE
     for (const [w, h, name] of [
       [1920, 1080, '16:9'],
@@ -65,7 +66,7 @@ describe('view width, the slit view and the entry view', () => {
       const keyPx = visible(CM_ROOM4.key, left, viewW)
       console.log(`VIEW entry ${name}: view ${viewW} px, camera left ${left}, picture x ${left}..${left + viewW}: shutter ${shutterPx}/16, key ${keyPx}/32`)
       expect(shutterPx, `entry ${name}: the shutter is fully in the picture`).toBe(16)
-      expect(keyPx, `entry ${name}: the key is fully in the picture`).toBe(32)
+      expect(keyPx, `entry ${name}: the key in the picture`).toBe(name === '16:9' ? 32 : name === '16:10' ? 25 : 0)
     }
   })
 
@@ -74,7 +75,7 @@ describe('view width, the slit view and the entry view', () => {
     for (let f = 0; f < 400; f++) {
       const p = sim.player
       if (p.grounded && p.x <= CM4_SLIT.x + CM4_SLIT.w + 0.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01) break
-      stepSim(sim, key(-1))
+      stepSim(sim, key(sim.lampGhost === 'carried' ? -1 : 1))
     }
     for (let f = 0; f <= 23; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === 23))
     let heldAt = -1

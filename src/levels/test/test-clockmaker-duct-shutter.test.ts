@@ -9,6 +9,7 @@ import { NO_ASSISTS } from '../../game/assists.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { createClockmakerField, type ClockmakerField } from '../../boss/clockmaker-field.ts'
 import { CM4_LEDGE, CM4_SHUTTER, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { TILE } from '../../physics/constants.ts'
 import { huntClockmaker } from '../../toolkit/clockmaker-search.ts'
 import { clockmakerField, clockmakerRules, key, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
@@ -26,7 +27,7 @@ function highestFeet(room: ClockmakerRoomId, grown: boolean): { feet: number; fr
       sim.lampGhost = 'carried'
       sim.echoesLeft = 1
       const p = sim.player
-      const startX = room === 4 ? 280 : room === 3 ? 230 : room === 2 ? 100 : 200
+      const startX = room === 4 ? 272 : room === 3 ? 230 : room === 2 ? 100 : 200 // room 4: the flag, clear of the lamp (288..304)
       const surface = room === 4 ? CM4_LEDGE.y : 192
       p.x = startX
       p.y = surface - p.h
@@ -93,10 +94,14 @@ function withOldShutter(base: ClockmakerField): ClockmakerField {
 
 function oldShutterStart(grown: boolean): SimState {
   const sim = createSim(parseLevel(CLOCKMAKER_ROOMS[4].rows), NO_ASSISTS, { ...clockmakerRules(4), boss: withOldShutter(createClockmakerField(4)) })
+  // The old-top hunt starts at the old flag cell (col 17): the lamp (col 15) is the same, so the two
+  // found sequences of the old layout replay unchanged.
+  sim.player.x = 17 * TILE
+  sim.player.y = 3 * TILE
   if (grown) {
     const p = sim.player
     p.h = 26
-    p.y = sim.respawn.y + 14 - 26
+    p.y = 3 * TILE + 14 - 26
     sim.power = 'super'
   }
   sim.player.meter = 112
@@ -124,7 +129,7 @@ describe('room 4: the shutter solid reaches far above anything reachable; the ov
     for (let f = 0; f < 400; f++) {
       const p = sim.player
       if (p.grounded && p.x <= 144.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - 192) < 0.01) break
-      stepSim(sim, key(-1))
+      stepSim(sim, key(sim.lampGhost === 'carried' ? -1 : 1))
     }
     // Jump at the wall holding the jump key (he bounces off the ghost he just left) and place at 23.
     for (let f = 0; f <= 44; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === 23))
