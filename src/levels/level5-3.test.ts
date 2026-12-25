@@ -3,6 +3,7 @@
  * the wrong ideas, what must not be possible) stand in `test/test-5-3*.test.ts` and play the same map.
  */
 
+import { levelDrawMeta } from '../render/draw-meta.ts'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MEDAL_FACTOR, medalFor } from '../game/medals.ts'
@@ -131,7 +132,10 @@ describe('the shipped 5-3 draws what the plain room draws', () => {
     expect(level.openings).toEqual([{ fromCol: 82, toCol: 82, fromRow: 37, toRow: 40 }])
     // The world state's openings line resolves the level first, as throwStrips does: a shipped 5-3 draws the frame.
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    expect(main).toContain('openings: (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.openings,')
+    expect(main).toContain('openings: drawMeta.openings,')
+    expect(levelDrawMeta('5-3').openings).toEqual(levelDrawMeta('test-5-3').openings)
+    expect(levelDrawMeta('5-3').openings?.length).toBeGreaterThan(0)
+    expect(levelDrawMeta('5-3').lureCue).toEqual(levelDrawMeta('test-5-3').lureCue)
   })
 })
 
