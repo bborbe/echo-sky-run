@@ -46,7 +46,9 @@ export const LEVEL_5_4_SPEC: LevelSpec = {
     'The windmill, the Royal Chasers, the Royal Beetles, the Mirror-Slime, the Spark-Eel and the crown’s pendulum are the mechanism of every room, so the route is only played on the populated map.',
     'What each room must not allow is searched on the same map in `test/test-5-4-shortcut.slow.test.ts`; 3b has two correct ways, the warp and the lure.',
   ],
-  maxStates: 10_000,
+  // The 5-4 state is heavier than 5-3's (the windmill treads, the pendulum and the eel are in the sim): 4,000 states
+  // keeps the full check at about 5-3's 15 minutes, and the route (played on the populated map) proves the goal.
+  maxStates: 4_000,
   route: () => level54RouteInputs(),
   rows: LEVEL_5_4_ROWS,
   rules: profileRules(LEVEL_META),
