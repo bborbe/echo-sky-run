@@ -165,10 +165,10 @@ describe('the looks of level 5-4', () => {
 })
 
 describe('level 5-4 is not the world’s end', () => {
-  it('shows the ordinary level result and no world clear, because the boss 5-B comes after it and is not built', () => {
+  it('shows the ordinary level result and no world clear, because the boss 5-B comes after it', () => {
     // The shell's results screen sets `world` only on a world's last level (main.ts: `world: screen === 'results' &&
     // isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined`). 5-B, the Clockmaker, stands after 5-4
-    // on World 5's path and is not built, so 5-4 is not the last level and `world` stays undefined.
+    // on World 5's path, so 5-4 is not the last level and `world` stays undefined.
     const world = isLastLevelOfWorld('5-4') ? levelSet('5-4') : undefined
     expect(world).toBeUndefined()
     expect(resultsHeading(world)).toBe('LEVEL CLEAR')

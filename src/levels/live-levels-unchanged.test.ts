@@ -63,7 +63,7 @@ const EVENT_DRAW_CAP = 8
 /** Frames per hash chunk. */
 const CHUNK = 60
 /** A live level the lock does not cover: no recorded replay fixture exists for it. */
-const NOT_COVERED = ['1-B', '1-S', '2-B', '2-S', '3-B', '4-B', '4-S'] as const
+const NOT_COVERED = ['1-B', '1-S', '2-B', '2-S', '3-B', '4-B', '4-S', '5-B'] as const
 /** The sim's message fields that are handed to drawing or sound, read only when true. */
 const MESSAGE_KEYS = [
   'signSeen',
