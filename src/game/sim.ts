@@ -107,6 +107,8 @@ import {
   findForceZones,
   momentumForceKinds,
   updraftZones,
+  windZones,
+  type WindSpec,
   zoneOfKind,
   type FanClock,
   type ForceControl,
@@ -153,6 +155,7 @@ import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowW
 import type { DeathCause } from './death-record.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
 import type { OxView } from '../boss/ox.ts'
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -203,6 +206,13 @@ export interface SimRules {
    * the plank `a` or a Glow-Bat `G` standing in it, so the column has no hole. Absent on every other level.
    */
   readonly updrafts?: readonly UpdraftSpec[]
+  /** Wind areas declared beside the tiles (the Clockmaker's room 4). Absent on every shipped level. */
+  readonly windZones?: readonly WindSpec[]
+  /**
+   * True: the level's spawn flag grants Super on entry and on every respawn (the Clockmaker's room 3,
+   * whose flag makes Pip big). Off by default, so every shipped level keeps its midpoint flag.
+   */
+  readonly superSpawn?: boolean
   /**
    * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
    * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
@@ -292,6 +302,18 @@ export interface BossEcho extends Box {
  * ox; the sim only ever calls these verbs, plus `status` for a reader that needs to see the fight.
  */
 /** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
+const BOSS_SOLIDS: Box[] = []
+
+/**
+ * The boss's solids this frame (its `solidsFor`: barriers, posts, roofs) for the Echo placement check,
+ * the same rule as the map's tiles. One scratch list, read synchronously.
+ */
+export function bossSolidsInto(sim: SimState): readonly Box[] {
+  BOSS_SOLIDS.length = 0
+  sim.boss?.solidsFor?.(sim.player, BOSS_SOLIDS)
+  return BOSS_SOLIDS
+}
+
 export function echoBarredBy(sim: SimState, player: Box): Box | null {
   const bar = sim.boss?.echoBar?.() ?? null
   if (bar === null) return null
@@ -356,6 +378,8 @@ export interface BossHook {
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
   /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
   solidsFor?(player: PlayerState, out: Box[]): void
+  /** True where Pip can never win from and only a blow would send him back: with the invincible assist the room restarts instead. */
+  stranded?(player: PlayerState): boolean
   /**
    * Put the fight where a debug spawn starts it before any step runs, so a `&freeze=1` still shows the
    * round's berth and evening instead of the first one. Optional, so no other boss changes.
@@ -420,6 +444,17 @@ export interface BossHook {
    * every fan on the level clock, `FAN_CLOCK`, exactly as before.
    */
   readonly fanClock?: FanClock
+  /**
+   * The pendulum clock the boss owns (the Clockmaker's room 3: its bob runs on the room's cycle plus a
+   * phase, reset with the cycle on a death). Absent leaves every pendulum on the level clock, `sim.frames`.
+   */
+  readonly pendulumClock?: { frame: number }
+  /**
+   * True when the boss lets the pendulum throw Pip this frame (the Clockmaker's room 3: only in its
+   * explicit attack windows, never while the key is out). Absent or undefined lets every pendulum
+   * throw as it always has.
+   */
+  pendulumBlow?(): boolean
   /**
    * What the boss changes about the level's forces this frame (the Stormwright's round 2 belts that
    * turn round and stop). Absent on every other boss, so no level's forces change.
@@ -685,6 +720,8 @@ export interface BossStatus {
   readonly ribbon?: string
   /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other boss. */
   readonly ox?: OxView
+  /** The Clockmaker's joined fight in plain shapes: figure, chest dial, key, tool, warnings and outline. Absent on every other boss. */
+  readonly clockmaker?: ClockmakerDraw
   /** The fan clock a boss owns, for the drawn wind; absent is the level clock, `FAN_CLOCK`. */
   readonly fanClock?: FanClock
 }
@@ -1204,7 +1241,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
-  const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
+  const superCheckpoint = rules.superSpawn === true ? { x: spawn.x, y: spawn.y } : (checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null)
 
   // World 5's Echo limit: the Echo-free finishable regions per room exit, built once at load. Only
   // a level that opts into the limit pays for them; every other level gets null and is untouched.
@@ -1269,7 +1306,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     props,
     cargo,
     cargoRiding: -1,
-    forceZones: [...findForceZones(map), ...updraftZones(rules.updrafts ?? [])],
+    forceZones: [...findForceZones(map), ...updraftZones(rules.updrafts ?? []), ...windZones(rules.windZones ?? [])],
     timedDoors,
     walls,
     roomRegions,
@@ -1429,7 +1466,7 @@ export function respawnPlayer(sim: SimState): void {
 }
 
 /** Grow or shrink Pip, keeping his feet where they are. */
-function setTier(sim: SimState, tier: PowerTier): void {
+export function setTier(sim: SimState, tier: PowerTier): void {
   const oldH = sim.player.h
   const oldY = sim.player.y
   const newH = heightOf(tier)
@@ -2422,7 +2459,7 @@ function stepPendulums(sim: SimState): void {
   const list = sim.pendulums
   if (list.length === 0) return
   const echoes = sim.field.echoes
-  const frame = sim.frames
+  const frame = sim.boss?.pendulumClock?.frame ?? sim.frames
   const swing = ((frame % 160) + 160) % 160
   // Carried ghosts follow their bob, and are set down at the far turning point.
   for (let i = 0; i < echoes.length; i++) {
@@ -2481,14 +2518,16 @@ function stepPendulums(sim: SimState): void {
 function stepPendulumBlow(sim: SimState): void {
   const list = sim.pendulums
   if (list.length === 0 || sim.blowCooldownF > 0) return
+  if (sim.boss?.pendulumBlow?.() === false) return
   const player = sim.player
   const pbox = playerBox(player)
+  const frame = sim.boss?.pendulumClock?.frame ?? sim.frames
   for (let i = 0; i < list.length; i++) {
     const pivot = list[i]
-    pendulumBobInto(pivot.x, pivot.y, sim.frames, PENDULUM_BOB)
+    pendulumBobInto(pivot.x, pivot.y, frame, PENDULUM_BOB)
     if (!pendulumOverlaps(pbox, PENDULUM_BOB)) continue
     const stood = player.grounded
-    player.vx = PENDULUM_BLOW_VX * pendulumDirection(sim.frames)
+    player.vx = PENDULUM_BLOW_VX * pendulumDirection(frame)
     if (stood) {
       player.vy = PENDULUM_BLOW_VY
       sim.thrown = true
@@ -2832,6 +2871,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.oneEcho === true,
         simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
+        bossSolidsInto(sim),
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
@@ -2886,13 +2926,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // World 5's pendulum: a carried ghost moves with its bob, through tiles, before the Echo tops are built.
   stepPendulums(sim)
   STANDING_BEFORE = echoUnderFoot(sim)
+  // The boss's own solids (its `solidsFor`: barriers, posts, roofs) are real walls for the Echoes too:
+  // a ghost the wind carries into one stops at its side, the same as at a tile.
+  sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
   stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
   // A raised Royal Beetle is solid to Pip, so nobody walks through it; the box moves with it.
   fillBeetleSolids(sim, sim.solidBoxes)
-  sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
   // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and
@@ -3332,16 +3374,22 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.player.grounded ||
       zoneOfKind(water, sim.forceZones, 'water') !== null ||
       zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
-    if (
+    const spent =
       limited &&
       room !== undefined &&
       currentRoomLamps(sim).length === 0 &&
-      !sim.goalReached &&
       sim.echoesLeft <= 0 &&
       sim.field.echoes.length === 0 &&
       standing &&
       !inWonPlace(room, sim.player.x, sim.player.y, sim.player.h)
-    ) {
+    // A boss may name a place nobody can win from (the Clockmaker's last floor): with the invincible assist
+    // no blow sends Pip back from there, so the room does, unless he still has a ghost to use.
+    const stranded =
+      sim.assists.invincible &&
+      sim.echoesLeft <= 0 &&
+      sim.field.echoes.length === 0 &&
+      sim.boss?.stranded?.(sim.player) === true
+    if (!sim.goalReached && (spent || stranded)) {
       sim.restartHold += 1
       if (sim.restartHold >= RESTART_GRACE_F) {
         sim.restartHold = 0

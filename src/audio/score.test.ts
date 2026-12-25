@@ -302,7 +302,7 @@ describe('world 2 music', () => {
       // World 4 and World 5 have their music before their art; which ids may ask for them is held by their own tests below.
       const noKit = it.music === 'world-4' ? 'world-4' : it.music === 'world-5' ? 'world-5' : it.id === '4-B' || it.id === 'test-stormwright' ? 'stormwright' : 'world-1'
       const own = slower(it.id) ? 'heavy-lifting' : boss(it.id) ? 'ferrier' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
-      expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
+      expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' || it.id === '5-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
     expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')

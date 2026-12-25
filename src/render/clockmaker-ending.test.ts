@@ -216,13 +216,13 @@ describe('the Clockmaker ending pictures', () => {
   })
 })
 
-describe('the placeholder Clockmaker and the finished mark', () => {
-  it('draws the placeholder in one function', () => {
+describe('the Clockmaker and the finished mark', () => {
+  it('draws him as the hare of his level', () => {
     const canvas = document.createElement('canvas') as unknown as { px: Pixels; width: number; height: number }
     canvas.width = 398
     canvas.height = VIEW_H
     const px = canvas.px
-    drawClockmaker(px.ctx, 200, 200)
+    drawClockmaker(px.ctx, 200, 200, 'rest')
     let inked = 0
     for (let y = 80; y < 200; y++) for (let x = 170; x < 230; x++) if (px.at(x, y) !== NOTHING) inked += 1
     expect(inked).toBeGreaterThan(500)

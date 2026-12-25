@@ -9,6 +9,7 @@
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_3_B_ID } from './level3-B.level.ts'
 import { LEVEL_4_B_ID } from './level4-B.level.ts'
+import { LEVEL_5_B_ID } from './level5-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
@@ -24,11 +25,9 @@ export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4', LEVEL
 export const WORLD4_PATH: readonly string[] = ['4-1', '4-2', '4-3', '4-4', LEVEL_4_B_ID]
 
 /**
- * World 5's path, in play order — the Crown of Hours' four levels and the Clockmaker's tile 5-B after them,
- * as World 4's path ends on the Stormwright's 4-B. While 5-B is not built the path still has an unbuilt
- * level, so 5-4 is not the world's last level: its clear shows the ordinary results, never a world clear.
+ * World 5's path, in play order — the Crown of Hours' four levels and the Clockmaker's 5-B, the game's last.
  */
-export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4', '5-B']
+export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4', LEVEL_5_B_ID]
 
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {

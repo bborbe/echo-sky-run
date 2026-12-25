@@ -6,11 +6,9 @@
  * screen is up.
  *
  * World 1's `ending` screen (the Clockwork Baron's) is a different screen and stays as it is.
- *
- * The Clockmaker in pictures 1 and 2 is a placeholder: `drawClockmaker` is the one function to
- * replace when his look is accepted.
  */
 import { VIEW_H } from './camera.ts'
+import { HARE_DIAL, HARE_FOOT, HARE_INKS, HARE_POSES, HARE_STAND, HARE_X, hareDial, hareMask, type HarePose } from './art/clockmaker.ts'
 import { ECHO_KEYS, ghostMask } from './art/fx.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import type { Keys, Mask } from './art/mask.ts'
@@ -373,56 +371,23 @@ export function drawFinishedMark(ctx: CanvasRenderingContext2D, x: number, y: nu
   for (const [dx, dy] of [[-2, 0], [-1, 1], [0, 2], [1, 1], [2, 0], [3, -1], [4, -2]]) b.fill(x + 8 + dx, y + 7 + dy, 1, 1, '#2F5E33')
 }
 
+/** His pose in picture 2: upright in the case, eyes shut, hands folded before his coat. */
+const HARE_AT_REST: HarePose = { ...HARE_STAND, eye: 'shut', left: [-11, -7], right: [11, -7] }
+
 /**
- * The Clockmaker as drawn in pictures 1 and 2: tall dark coat, chest dial, hooded head with a brass
- * crown, the wind-up key on his back. `x` is his middle, `feetY` his feet. A PLACEHOLDER: replace
- * this one function when his look is accepted.
+ * The Clockmaker in pictures 1 and 2, the same court hare as in his level, with every lamp of his dial out: `beaten`
+ * as his room left him, or standing at rest in the case. `x` is his middle, `feetY` the floor under him.
  */
-export function drawClockmaker(ctx: CanvasRenderingContext2D, x: number, feetY: number, look: { readonly handsBack?: boolean; readonly dialLit?: boolean } = {}): void {
+export function drawClockmaker(ctx: CanvasRenderingContext2D, x: number, feetY: number, look: 'beaten' | 'rest'): void {
   const b = new Brush(ctx)
-  const y = feetY
-  const { handsBack = false, dialLit = true } = look
-  b.ellipse(x, y + 1, 22, 4, '#0E0A1C', 0.55)
-  b.poly([[x - 15, y - 78], [x + 15, y - 78], [x + 19, y], [x - 19, y]], '#2B2858')
-  b.poly([[x - 15, y - 78], [x - 11, y - 78], [x - 15, y], [x - 19, y]], '#4A4580')
-  b.line(x - 19, y, x + 19, y, '#1A1330', 1, 2)
-  for (const by of [y - 30, y - 22, y - 14]) b.disc(x + 2, by, 1.6, '#D4A52A')
-  if (handsBack) {
-    b.poly([[x + 14, y - 74], [x + 19, y - 72], [x + 21, y - 40], [x + 16, y - 40]], '#3A3560')
-    b.disc(x + 19, y - 37, 3.2, '#D4A52A')
-    b.disc(x + 19, y - 37, 1.4, '#8E6A12')
-  } else {
-    for (const s of [-1, 1]) {
-      b.fill(x + s * 19 - 2.5, y - 74, 5, 46, '#2B2858')
-      b.disc(x + s * 19, y - 27, 3.4, '#D4A52A')
-      b.disc(x + s * 19, y - 27, 1.5, '#8E6A12')
-    }
+  const pose: HarePose = look === 'rest' ? HARE_AT_REST : HARE_POSES.beaten
+  b.ellipse(x, feetY, 18, 3, '#0E0A1C', 0.55)
+  const paint = (rows: Mask, left: number, top: number): void => {
+    rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') b.fill(left + i, top + j, 1, 1, HARE_INKS[ch]!) }))
   }
-  b.fill(x - 18, y - 36, 36, 3, '#8E6A12')
-  b.disc(x, y - 56, 12, '#8E6A12')
-  b.disc(x, y - 56, 11, '#D4A52A')
-  b.disc(x, y - 56, 8.6, dialLit ? '#FFF3E2' : '#1E1A40')
-  if (dialLit) {
-    b.ring(x, y - 56, 8.6, 1, '#2A1E14', 0.5)
-    b.line(x, y - 56, x, y - 62, '#2A1E14', 1, 2)
-    b.line(x, y - 56, x + 4, y - 58, '#2A1E14', 1, 2)
-    b.disc(x, y - 56, 1.6, '#D4A52A')
-  } else {
-    b.line(x, y - 56, x, y - 61, '#6A5F86', 1, 1.5)
-    b.line(x, y - 56, x + 3, y - 57, '#6A5F86', 1, 1.5)
-    b.disc(x, y - 56, 1.4, '#6A5F86')
-  }
-  b.disc(x, y - 92, 12, '#1A1330')
-  b.disc(x, y - 92, 11, '#2B2858')
-  b.disc(x, y - 89, 7.5, '#3A3560')
-  b.fill(x - 5, y - 93, 3, 3, '#8E8AC0')
-  b.fill(x + 2, y - 93, 3, 3, '#8E8AC0')
-  b.fill(x - 3, y - 84, 6, 1, '#1A1330')
-  b.poly([[x - 10, y - 101], [x + 10, y - 101], [x + 10, y - 114], [x + 5, y - 106], [x, y - 116], [x - 5, y - 106], [x - 10, y - 114]], '#FFE07A')
-  b.fill(x - 10, y - 102, 20, 2, '#D4A52A')
-  b.line(x - 10, y - 101, x + 10, y - 101, '#8E6A12', 1, 1)
-  b.ring(x + 27, y - 66, 5, 2.5, '#8E6A12')
-  b.fill(x + 18, y - 68, 10, 3, '#8E6A12')
+  paint(hareMask(pose), x - HARE_X, feetY - HARE_FOOT)
+  const m = (HARE_DIAL.size - 1) / 2
+  paint(hareDial(0, 4), x + HARE_DIAL.x - m, feetY - HARE_DIAL.up - m + Math.round(pose.sink / 2))
 }
 
 function hammer(b: Brush, x: number, y: number): void {
@@ -555,8 +520,8 @@ function bakePicture1(viewW: number): HTMLCanvasElement {
     // the open key on the floor
     keyFlat(b, keyX, 194)
 
-    // the Clockmaker, run down, still (placeholder look)
-    drawClockmaker(b.ctx, makerX, 204, { dialLit: false })
+    // the Clockmaker, run down, still
+    drawClockmaker(b.ctx, makerX, 204, 'beaten')
 
     // hammer, cart, parcel and tin birds hang still
     hammer(b, picture1Hammer(viewW).x0, 52)
@@ -701,8 +666,8 @@ function bakePicture2(viewW: number): HTMLCanvasElement {
     b.fill(g.ox + g.ow - 2, g.oy, 2, g.oh, '#1A1430')
     b.line(g.ox + 6, g.oy + 6, g.ox + g.ow - 6, g.oy + g.oh - 6, '#2B2858', 1, 1)
 
-    // the Clockmaker, hands folded back, his chest dial dark (placeholder look)
-    drawClockmaker(b.ctx, g.makerX, 190, { handsBack: true, dialLit: false })
+    // the Clockmaker at rest, his chest dial dark
+    drawClockmaker(b.ctx, g.makerX, 190, 'rest')
   })
 }
 

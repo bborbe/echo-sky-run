@@ -15,6 +15,7 @@ import { createFistsField } from '../boss/fists-field.ts'
 import { createFerryField } from '../boss/ferry-field.ts'
 import { createKeeperField } from '../boss/keeper-field.ts'
 import { createOxField } from '../boss/ox-field.ts'
+import { createClockmakerJoinedField } from '../boss/clockmaker-joined.ts'
 import { findLevel } from './catalogue.ts'
 import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
@@ -36,8 +37,10 @@ export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): B
       return createKeeperField()
     case 'ox':
       return createOxField()
+    case 'clockmaker':
+      return createClockmakerJoinedField()
     default:
-      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'keeper', 'ox')`)
+      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'keeper', 'ox', 'clockmaker')`)
   }
 }
 

@@ -150,6 +150,24 @@ export async function pressWithoutSupply(page, url) {
   return { left: await press(1), spent: await press(2) }
 }
 
+/** At the start of a finished level with a ghost lamp: C before the lamp is touched, which names the lamp. */
+export async function pressBeforeTheLamp(page, url) {
+  await page.goto(`${url}?level=5-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+  return page.evaluate(() => {
+    const game = window.__echoSkyRun
+    const said = () => (game.refusalCue()?.active === true ? game.refusalCue().text : null)
+    for (let i = 0; i < 400 && game.state().echoRoom < 0; i++) game.step({ right: true })
+    for (let i = 0; i < 40; i++) game.step({})
+    const { lampGhost, echoesLeft, echoRoom } = game.state()
+    game.step({ echoPressed: true })
+    return { lampGhost, echoesLeft, echoRoom, cue: said() }
+  })
+}
+
+export const LAMP_SIGN_RULE = 'C with empty hands while the lamp burns names the lamp, in a finished level too'
+export const holdsLampSignRule = (r) => r.lampGhost === 'home' && r.echoesLeft === 0 && r.cue === 'TOUCH THE LAMP'
+
 export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does'
 export const holdsSupplySignRule = (r) =>
   r.left.echoesLeft === 1 && r.left.sign && r.left.cue === null && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
@@ -177,12 +195,14 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const other = await pressForOtherReasons(page, url)
   const vault = await pressTwiceInTheVault(page, url)
   const supply = await pressWithoutSupply(page, url)
+  const lamp = await pressBeforeTheLamp(page, url)
   await browser.close()
   const results = [
     [holdsWallSignRule(wall), WALL_SIGN_RULE, wall],
     [holdsOtherReasonsRule(other), OTHER_REASONS_RULE, other],
     [holdsVaultSignRule(vault), VAULT_SIGN_RULE, vault],
     [holdsSupplySignRule(supply), SUPPLY_SIGN_RULE, supply],
+    [holdsLampSignRule(lamp), LAMP_SIGN_RULE, lamp],
   ]
   for (const [ok, rule, seen] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${rule}: ${JSON.stringify(seen)}`)
   process.exit(results.every(([ok]) => ok) ? 0 : 1)

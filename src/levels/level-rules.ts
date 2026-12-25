@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'boss' | 'bossId' | 'windZones'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -36,6 +36,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
     // Updraft areas declared beside the tiles (World 5's plank and bats in the wind).
     ...(meta.updrafts !== undefined ? { updrafts: meta.updrafts } : {}),
+    // Wind areas declared beside the tiles (the Clockmaker's room 4 duct).
+    ...(meta.windZones !== undefined ? { windZones: meta.windZones } : {}),
     // World 5's smooth bobs: the pivots whose bob throws Pip but lets Echoes pass through (step 3).
     ...(meta.smoothPendulums !== undefined ? { smoothPendulums: meta.smoothPendulums } : {}),
     // Switches placed by cell, under something that has the cell's letter.

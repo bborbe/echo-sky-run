@@ -911,21 +911,17 @@ describe('the world 5 map area', () => {
     expect(areaForLevel('5-B')?.world).toBe('5')
   })
 
-  it('draws 5-1 to 5-4 open and 5-B NOT BUILT YET while it does not ship', () => {
+  it('draws 5-1 to 5-4 and 5-B open, and offers CONTINUE from 5-4 into the Clockmaker’s level', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD5_NODE_IDS), id), undefined, WORLD5_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['5-1', 'open'],
       ['5-2', 'open'],
       ['5-3', 'open'],
       ['5-4', 'open'],
-      ['5-B', 'unbuilt'],
+      ['5-B', 'open'],
     ])
-    // 5-B is not built, so no CONTINUE is offered into it.
-    expect(nextLevel('5-4')).toBeUndefined()
-    // 5-B is not built, so the map offers it to nobody: its row is locked, whatever the save holds.
-    const items = mapItems(mapNodes(() => true, undefined, WORLD5_AREA))
-    expect(items.find((item) => item.level === '5-B')?.locked).toBe(true)
-    expect(continueLevel('5-4', () => true)).toBeUndefined()
+    expect(nextLevel('5-4')).toBe('5-B')
+    expect(continueLevel('5-4', () => true)).toBe('5-B')
   })
 
   it('opens with World 4’s last level, and with no other level of World 4', () => {
@@ -934,7 +930,7 @@ describe('the world 5 map area', () => {
     for (const id of WORLD4_PATH.slice(0, -1)) expect(isUnlocked(completeLevel(saveWith([id]), id, 70), '5-1'), id).toBe(false)
   })
 
-  it('opens 5-2 by clearing 5-1, offers CONTINUE 5-1 to 5-4 in order, and nothing after 5-4', () => {
+  it('opens 5-2 by clearing 5-1, offers CONTINUE 5-1 to 5-B in order, and nothing after 5-B', () => {
     const after1 = completeLevel(saveWith(['5-1']), '5-1', 80)
     expect(isUnlocked(after1, '5-2')).toBe(true)
     expect(continueLevel('5-1', (id) => isUnlocked(after1, id))).toBe('5-2')
@@ -946,10 +942,9 @@ describe('the world 5 map area', () => {
     expect(isUnlocked(after3, '5-4')).toBe(true)
     expect(continueLevel('5-3', (id) => isUnlocked(after3, id))).toBe('5-4')
     const after4 = completeLevel(after3, '5-4', 80)
-    // Clearing 5-4 unlocks the Clockmaker's tile 5-B on the save, but 5-B is not built: no CONTINUE is offered.
     expect(isUnlocked(after4, '5-B')).toBe(true)
-    expect(nextLevel('5-4')).toBeUndefined()
-    expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBeUndefined()
+    expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBe('5-B')
+    expect(nextLevel('5-B')).toBeUndefined()
   })
 
   it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {

@@ -52,6 +52,8 @@ import { KeeperPainter } from './keeper-draw.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
+import { drawClockmaker, drawClockmakerFloor } from './clockmaker-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -362,6 +364,10 @@ export interface WorldState {
   readonly beltsStopped?: boolean
   /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other room. */
   readonly ox?: OxView
+  /** The Clockmaker's joined fight in plain shapes: figure, dial, key, tool, warnings and outline. Absent on every other room. */
+  readonly clockmaker?: ClockmakerDraw
+  /** The frame a boss's pendulum swings on (the Clockmaker's room 3 clock); absent is the level clock. */
+  readonly pendulumFrame?: number
   /** The level's moving cargo, as the sim holds it. */
   readonly cargo?: readonly Cargo[]
   /**
@@ -2426,6 +2432,7 @@ export class WorldPainter {
     // the flag and the lamp are drawn over it by drawProps next.
     if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette, { camX, camY, viewW, viewH: VIEW_H })
     this.drawProps(ctx, viewW, camX, state)
+    if (state.clockmaker !== undefined) drawClockmaker(ctx, state.clockmaker, this.crown !== null && this.crown !== undefined)
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
@@ -2436,6 +2443,7 @@ export class WorldPainter {
     this.drawLaunchStrips(ctx, state, view)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
+    if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker)
     this.drawPendulums(ctx, state, camX, camY, viewW)
     this.drawPendulumRings(ctx, state)
     this.drawEchoMiss(ctx, state, view)
@@ -2609,9 +2617,12 @@ export class WorldPainter {
    * The room's sign picture, as a 24 x 10 picture on the board: what the Echo does to solve the room.
    *   stands — the blue platform with Pip standing on it (the ghost as a step);
    *   moves  — the platform with two speed lines and an arrowhead to the right (the ghost runs ahead);
+   *   under  — the same under a low hanging block (the Clockmaker's room 2);
    *   warps  — Pip, a dotted curve, the platform (Pip warps back to the ghost);
    *   rises  — the platform with two arrowheads up (the way up);
    *   drifts — the platform riding two wave lines (a ghost the water carries along).
+   *   carried — two panels, see `drawCarriedPicture`;
+   *   duct   — the slit with the ghost blown left to the lever, the glowing wire, the shutter raised.
    */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
     const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
@@ -2620,13 +2631,21 @@ export class WorldPainter {
     }
     if (picture === 'throws') {
       this.drawThrowPicture(ctx, x, y)
+    } else if (picture === 'carried') {
+      this.drawCarriedPicture(ctx, x, y)
     } else if (picture === 'lures') {
       this.drawLurePicture(ctx, x, y)
     } else if (picture === 'stands') {
       this.drawMiniPlatform(ctx, x + 6, y + 7)
       this.drawMiniPip(ctx, x + 9, y + 1)
-    } else if (picture === 'moves') {
+    } else if (picture === 'moves' || picture === 'under') {
       this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
+      if (picture === 'under') {
+        // The low hanging block over the ghost (room 2's passage): grass top, earth, a dark lower edge.
+        rect('outline', 4, 0, 8, 3)
+        rect('earth', 5, 0, 6, 2)
+        rect('grass', 5, 0, 6, 1)
+      }
       // Two speed lines trailing behind, and a clear arrowhead pointing right.
       rect('echoRim', 0, 3, 4, 1)
       rect('echoRim', 0, 6, 5, 1)
@@ -2634,6 +2653,20 @@ export class WorldPainter {
       rect('echoRim', 15, 3, 3, 5)
       rect('echoRim', 15, 4, 4, 3)
       rect('echoRim', 15, 5, 6, 1)
+    } else if (picture === 'duct') {
+      // The bellows duct: the slit with the ghost blown left to the lever (the streaks), the glowing
+      // wire up the wall and along the ceiling, and the shutter raised (up) at the right.
+      rect('steel', 1, 6, 16, 4)
+      rect('copper', 1, 6, 3, 4)
+      rect('brass', 1, 6, 3, 1)
+      rect('echo', 11, 7, 4, 2)
+      rect('echoRim', 11, 7, 4, 1)
+      rect('echoRim', 5, 7, 4, 1)
+      rect('echoRim', 7, 9, 3, 1)
+      rect('brassLight', 2, 2, 1, 4)
+      rect('brassLight', 2, 1, 17, 1)
+      rect('copperDark', 19, 0, 4, 3)
+      rect('copper', 20, 0, 2, 2)
     } else if (picture === 'warps') {
       this.drawMiniPip(ctx, x + 1, y + 1)
       this.drawMiniPlatform(ctx, x + 12, y + 7)
@@ -2779,6 +2812,39 @@ export class WorldPainter {
   }
 
   /**
+   * The Clockmaker's parcel room, two panels one above the other (24 x 22 px):
+   *   top — the bob on its rod with the ghost hanging under it, and an arrow to the right;
+   *   bottom — Pip before a wall, the ghost high behind it, and an arrow from him over the wall to the ghost.
+   */
+  private drawCarriedPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    // Top panel: the bob on its rod takes the ghost along at its side.
+    rect('steelLight', 6, 0, 1, 2)
+    rect('outline', 2, 1, 7, 7)
+    rect('brassLight', 3, 2, 5, 5)
+    rect('brass', 5, 4, 3, 3)
+    rect('white', 3, 2, 2, 1)
+    this.drawMiniPlatform(ctx, x + 9, y + 5, 8)
+    rect('echoRim', 18, 5, 3, 1)
+    rect('echoRim', 20, 3, 1, 5)
+    rect('echoRim', 21, 4, 1, 3)
+    rect('echoRim', 22, 5, 1, 1)
+    // Bottom panel: Pip goes over the wall to the ghost behind it.
+    this.drawMiniPip(ctx, x, y + 17)
+    rect('grass', 9, 13, 4, 1)
+    rect('earthLight', 9, 14, 4, 10)
+    this.drawMiniPlatform(ctx, x + 14, y + 20, 10)
+    for (const [px, py] of [[3, 14], [5, 12], [7, 11], [9, 10], [11, 10], [13, 10], [15, 11], [17, 12]] as const) rect('white', px, py, 1, 1)
+    // The arrowhead, down onto the ghost.
+    rect('white', 16, 14, 5, 1)
+    rect('white', 17, 15, 3, 1)
+    rect('white', 18, 16, 1, 2)
+  }
+
+  /**
    * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
    * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
    * what the Echo does there. No words. The board widens for more than three ghosts and for the
@@ -2791,7 +2857,7 @@ export class WorldPainter {
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
     const picW = room.picture === 'lures' ? 52 : 24
     const boardW = Math.max(44, rowW + 8, picW + 4)
-    const boardH = room.picture === 'throws' ? 42 : room.picture === 'lures' ? 51 : 28
+    const boardH = room.picture === 'throws' || room.picture === 'carried' ? 42 : room.picture === 'lures' ? 51 : 28
     const postH = 6
     const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
     const ground = (room.sign.row + 1) * TILE
@@ -2889,11 +2955,12 @@ export class WorldPainter {
    * down, so a player who placed the ghost on the near side sees where the warp will take them.
    */
   private drawPendulumRings(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const pframe = state.pendulumFrame ?? state.frames
     for (let i = 0; i < state.echoes.length; i++) {
       const e = state.echoes[i]!
       if (e.pendulumSide !== undefined && e.pendulumPivotX !== undefined && e.pendulumPivotY !== undefined) {
         const releaseAt = e.pendulumReleaseAt === 80 ? 80 : 0
-        const delta = pendulumFramesToRelease(state.frames, releaseAt)
+        const delta = pendulumFramesToRelease(pframe, releaseAt)
         const drops = pendulumDropPoints({ x: e.pendulumPivotX, y: e.pendulumPivotY })
         const drop = e.pendulumSide > 0 ? drops.right : drops.left
         const cx = drop.x + e.w / 2
@@ -2933,7 +3000,7 @@ export class WorldPainter {
       for (let p = 0; p < state.pendulums.length; p++) {
         const pend = state.pendulums[p]!
         if (pend.carries) continue
-        const bob = pendulumBob(pend, state.frames)
+        const bob = pendulumBob(pend, pframe)
         for (let i = 0; i < state.echoes.length; i++) {
           const e = state.echoes[i]!
           if (!pendulumOverlaps(e, bob)) continue
@@ -2976,14 +3043,15 @@ export class WorldPainter {
   private drawPendulums(ctx: CanvasRenderingContext2D, state: WorldState, camX: number, camY: number, viewW: number): void {
     const list = state.pendulums
     if (list === undefined || list.length === 0) return
+    const pframe = state.pendulumFrame ?? state.frames
     for (let i = 0; i < list.length; i++) {
       const p = list[i]!
-      const at = pendulumAt(state.frames)
+      const at = pendulumAt(pframe)
       const cx = p.x + at.x
       const cy = p.y + at.y
       // A short fading motion trail behind the bob: it fades at each turnaround and comes back on the return.
       for (const back of [6, 4, 2]) {
-        const was = pendulumAt(state.frames - back)
+        const was = pendulumAt(pframe - back)
         ctx.globalAlpha = 0.06 + (6 - back) * 0.025
         ctx.fillStyle = this.palette.brass
         ctx.beginPath()
@@ -3005,7 +3073,7 @@ export class WorldPainter {
         const drops = pendulumDropPoints(p)
         for (const drop of [drops.left, drops.right]) {
           if (!this.dropIsClear(state.map, drop.x, drop.y)) continue
-          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, state.frames)
+          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, pframe)
         }
       }
       // Rod: a dark bar with a thin steel highlight.
@@ -3045,7 +3113,7 @@ export class WorldPainter {
       ctx.fillRect(Math.round(cx) - 6, Math.round(cy) - 7, 3, 3)
       ctx.fillRect(Math.round(cx) - 9, Math.round(cy) - 3, 2, 2)
       // The way the bob is going, as a high-contrast arrow on its face (at a turn, the way it leaves).
-      this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(state.frames))
+      this.drawBobArrow(ctx, Math.round(cx), Math.round(cy), pendulumDirection(pframe))
     }
   }
 

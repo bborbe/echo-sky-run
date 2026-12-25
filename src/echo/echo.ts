@@ -122,8 +122,9 @@ export function canPlaceEcho(
   player: Box,
   map: TileMap,
   oneAtATime = false,
+  solids?: readonly Box[],
 ): boolean {
-  return echoRefusal(field, player, map, oneAtATime) === null
+  return echoRefusal(field, player, map, oneAtATime, false, false, solids) === null
 }
 
 /**
@@ -146,10 +147,14 @@ export function echoRefusal(
   oneAtATime = false,
   grounded = false,
   wallSignOnGround = false,
+  solids?: readonly Box[],
 ): EchoRefusal | null {
   if (field.airCharges <= 0) return 'charge'
   if (oneAtATime && field.echoes.length > 0) return 'one-echo'
   const box = echoBoxAt(player)
+  // The boss's own solids (solidsFor: barriers, posts, roofs) refuse a placement that overlaps them,
+  // the same rule as for the map's tiles, and always as a wall (a roof is not the floor).
+  if (solids !== undefined && solids.some((s) => overlapsBox(box, s))) return 'wall'
   if (!overlapsSolid(box, map)) return null
   if (!grounded) return 'wall'
   // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
@@ -229,8 +234,9 @@ export function placeEcho(
   oneAtATime = false,
   momentumVx: number | null = null,
   maxEchoes: number = Infinity,
+  solids?: readonly Box[],
 ): boolean {
-  if (!canPlaceEcho(field, player, map, oneAtATime)) return false
+  if (!canPlaceEcho(field, player, map, oneAtATime, solids)) return false
   // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
   // (FIFO), which is the game description's "2 Echoes, a third replaces the oldest". `oneAtATime` is
   // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`

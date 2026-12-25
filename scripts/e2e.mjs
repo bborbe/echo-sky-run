@@ -24,8 +24,8 @@ import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
-  holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall,
-  pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
+  holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, LAMP_SIGN_RULE,
+  OTHER_REASONS_RULE, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
 } from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -4381,6 +4381,8 @@ try {
   check(holdsVaultSignRule(vaultSign), VAULT_SIGN_RULE, JSON.stringify(vaultSign))
   const supplySign = await pressWithoutSupply(page, URL)
   check(holdsSupplySignRule(supplySign), SUPPLY_SIGN_RULE, JSON.stringify(supplySign))
+  const lampSign = await pressBeforeTheLamp(page, URL)
+  check(holdsLampSignRule(lampSign), LAMP_SIGN_RULE, JSON.stringify(lampSign))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
@@ -6740,7 +6742,7 @@ try {
   }
 
   // ---- level 5-4 on its own route -------------------------------------------------------------
-  // World 5's fourth level: the ghost changes at every flag and the crown's pendulum strikes at the last. The last World 5 level built.
+  // World 5's fourth level: the ghost changes at every flag and the crown's pendulum strikes at the last. The Clockmaker's 5-B follows it.
   await page.goto(`${URL}?level=5-4`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const eleventh = await page.evaluate(() => {
@@ -6758,10 +6760,16 @@ try {
   await page.waitForTimeout(200)
   const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
-    after54.screen === 'results' && after54.items?.includes('RETRY') && !after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
-    '5-4 ends on its results with a first best time, and offers no level that is not built',
+    after54.screen === 'results' && after54.items?.includes('RETRY') && after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
+    '5-4 ends on its results with a first best time, and CONTINUE offers the Clockmaker',
     JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
   )
+
+  // ---- level 5-B boots the Clockmaker ---------------------------------------------------------
+  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => window.__echoSkyRun?.boss?.() !== null, null, { timeout: 15000 })
+  const clockmaker = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), boss: window.__echoSkyRun.boss() }))
+  check(clockmaker.screen === 'level' && clockmaker.boss?.hitsLanded === 0, '5-B boots the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
