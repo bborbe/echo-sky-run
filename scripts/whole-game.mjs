@@ -6,9 +6,9 @@
 // is played there, on a page of its own with the save of that moment. 2-S and 4-S are test rooms by link only: not played.
 // Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on to World 5.
 // `--lock=<id>` proves that the run can fail: the level before `<id>` is left without a win, so the game keeps `<id>`
-// locked, and the run has to stop there with FAIL. The key is pressed on the locked tile too; the line `LOCK <id>:`
-// says whether the lock held.
-// The last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same. An error or a run that hangs
+// locked, and the run has to stop there with FAIL. The key is pressed on the locked tile too; the last line then
+// is `LOCK <id>: HELD` (exit code 1, the run stopped there) or `LOCK <id>: NOT PROVEN` (exit code 2).
+// Without it the last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same. An error or a run that hangs
 // for ten minutes is a FAIL as well.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -44,6 +44,9 @@ async function open(save, map = false) {
   const context = await browser.newContext({ viewport: { width: 960, height: 540 } })
   const page = await context.newPage()
   page.problems = []
+  // Every document the page asks for, from the first moment on; a reload asks again.
+  page.documents = 0
+  page.on('request', (request) => (page.documents += request.isNavigationRequest() && request.frame() === page.mainFrame() && request.redirectedFrom() === null ? 1 : 0))
   page.on('pageerror', (error) => page.problems.push(String(error)))
   page.on('console', (message) => message.type() === 'error' && page.problems.push(message.text()))
   if (save !== undefined) await context.addInitScript(([key, text]) => localStorage.getItem(key) ?? localStorage.setItem(key, text), [KEY, JSON.stringify(save)])
@@ -51,8 +54,6 @@ async function open(save, map = false) {
   if (map) address.searchParams.set('map', '1')
   await page.goto(address.href, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 20000 })
-  // Gone after any reload, also one that is still loading.
-  await page.evaluate(() => (window.__sameDocument = true))
   return page
 }
 
@@ -114,10 +115,14 @@ async function playOldSave() {
   check(later.problems.length === 0, 'no error on the page with the old save', later.problems.slice(0, 3).join(' | '))
   await later.context().close()
   // v0.11.0 had the coins' field but never filled it: the save above has its counts put in, a real one is empty here.
+  // One level is played, so that the save compared is one the game has written itself.
   const real = await open({ ...old, relics: {} })
+  const last = old.unlockedLevels.at(-1)
+  const won = (await choose(real, last)) && (await play(real, last)).won && (await until(real, ['results']))
   const { relics: _, ...rest } = await saveOf(real)
   const gone = lostFrom({ ...rest, relics: old.relics })
-  check(gone.length === 0, 'a save from v0.11.0 without coins loads and loses nothing', gone.join(', '))
+  check(won && hasTime(rest, last) && gone.length === 0, `a save from v0.11.0 without coins loses nothing, also after ${last} is cleared`, gone.join(', '))
+  check(real.problems.length === 0, 'no error on the page with the old save without coins', real.problems.slice(0, 3).join(' | '))
   await real.context().close()
 }
 
@@ -134,6 +139,8 @@ async function leave(page) {
 }
 
 let secret = null
+/** What pressing the key on the locked tile did, once per page that got there: true = it stayed shut. */
+const lockHeld = []
 /** Play `ids` in order, by CONTINUE where the results offer it and from the map where not; stop at the first that fails. */
 async function playPath(page, ids, name = '') {
   let played = 0
@@ -141,7 +148,10 @@ async function playPath(page, ids, name = '') {
   for (const [index, id] of ids.entries()) {
     const fromMap = (await now(page)).screen === 'tiles'
     const inside = fromMap ? await choose(page, id) : (await now(page)).screen === 'level'
-    if (id === LOCKED) console.log(`LOCK ${id}: ${inside ? 'BROKEN, the level opened' : 'held, the key does not open it'}`)
+    if (id === LOCKED) {
+      const at = await now(page)
+      lockHeld.push(!inside && at.screen === 'tiles' && at.item === id && at.locked)
+    }
     const isNew = !hasTime(await saveOf(page), id)
     if (!check(inside && isNew, `${name}${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew ? '' : JSON.stringify(await now(page)))) break
     if (LOCKED !== null && ids[index + 1] === LOCKED) {
@@ -206,7 +216,7 @@ if ((await now(page)).screen === 'clockending') {
 } else check(false, 'the win over the Clockmaker opens the ending', JSON.stringify(await now(page)))
 const closed = [...PATH, '1-S'].filter(((save) => (id) => !(save?.unlockedLevels ?? []).includes(id))(await saveOf(page)))
 check(closed.length === 0, 'every level is open in the save', closed.join(' '))
-check(await page.evaluate(() => window.__sameDocument === true), 'the page was never reloaded')
+check(page.documents === 1, 'the page was never reloaded', `${page.documents} document`)
 check(page.problems.length === 0, 'no error on the page', page.problems.slice(0, 3).join(' | '))
 await page.context().close()
 
@@ -216,4 +226,10 @@ else check(false, '1-S was reached')
 await browser.close()
 console.log(`${Math.round((Date.now() - started) / 1000)} s`)
 console.log(`WHOLE GAME: ${failed === 0 ? 'PASS' : 'FAIL'}`)
+if (LOCKED !== null) {
+  // The old save and the new game each have to be stopped at the locked level.
+  const held = lockHeld.length === 2 && lockHeld.every(Boolean)
+  console.log(`LOCK ${LOCKED}: ${held ? 'HELD' : 'NOT PROVEN'}`)
+  process.exit(held ? 1 : 2)
+}
 process.exit(failed === 0 ? 0 : 1)
