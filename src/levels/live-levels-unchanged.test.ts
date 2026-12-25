@@ -815,19 +815,19 @@ describe('every live level looks and plays as on master', () => {
     expect(stale, 'fields listed as shell-only but passed by the lock').toEqual([])
   })
 
-  it('matches the stored baseline for sim, view and drawing', () => {
-    const failures: string[] = []
-    const current: Baseline = {}
-    for (const id of replayIds) {
+  const current: Baseline = {}
+  // One test per level, so that the time limit is one level's own and does not shrink with every new level.
+  for (const id of replayIds) {
+    it(`${id} matches its stored baseline for sim, view and drawing`, () => {
+      const failures: string[] = []
       const { lock, frames, finished } = runLevel(id)
       if (!finished) failures.push(`${id} replay no longer clears at its recorded finish (frame ${frames})`)
       const idle = lampIds.includes(id) ? runIdleLevel(id) : undefined
       current[id] = idle === undefined ? lock : { ...lock, idle }
-      if (RECORD) continue
+      if (RECORD) return
       const was = baseline[id]
       if (was === undefined) {
-        failures.push(`${id} has no baseline entry`)
-        continue
+        expect.fail(`${id} has no baseline entry`)
       }
       compareLock(id, was, lock, frames, failures)
       if (idle !== undefined) {
@@ -842,22 +842,24 @@ describe('every live level looks and plays as on master', () => {
           })
         }
       }
+      expect(failures, failures.join('\n')).toEqual([])
+    }, 30_000)
+  }
+
+  it.runIf(RECORD)('stores the baseline of every level', () => {
+    // A level that threw, or a run of this test alone, must not overwrite the baseline with a part of it.
+    expect(Object.keys(current), 'recording needs every level').toEqual(replayIds)
+    const stored: Record<string, unknown> = {}
+    const bare = (draw: readonly DrawSample[]): { frame: number; hash: string }[] =>
+      draw.map(({ frame, hash }) => ({ frame, hash }))
+    for (const [id, lock] of Object.entries(current)) {
+      const { notes: _notes, idle, ...rest } = lock
+      const base = { ...rest, draw: bare(lock.draw) }
+      stored[id] =
+        idle === undefined
+          ? base
+          : { ...base, idle: { rooms: idle.rooms.map(({ notes: _roomNotes, draw, ...room }) => ({ ...room, draw: bare(draw) })) } }
     }
-    if (RECORD) {
-      const stored: Record<string, unknown> = {}
-      const bare = (draw: readonly DrawSample[]): { frame: number; hash: string }[] =>
-        draw.map(({ frame, hash }) => ({ frame, hash }))
-      for (const [id, lock] of Object.entries(current)) {
-        const { notes: _notes, idle, ...rest } = lock
-        const base = { ...rest, draw: bare(lock.draw) }
-        stored[id] =
-          idle === undefined
-            ? base
-            : { ...base, idle: { rooms: idle.rooms.map(({ notes: _roomNotes, draw, ...room }) => ({ ...room, draw: bare(draw) })) } }
-      }
-      writeFileSync(BASELINE_PATH, JSON.stringify(stored) + '\n')
-      return
-    }
-    expect(failures, failures.join('\n')).toEqual([])
-  }, 60_000)
+    writeFileSync(BASELINE_PATH, JSON.stringify(stored) + '\n')
+  })
 })

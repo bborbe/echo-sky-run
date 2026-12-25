@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## v0.60.0
 
+- chore: GitHub runs the fast tests in three parts side by side and the build beside them, with one `test` result at the end; the live levels are compared with their baseline in one test per level, each with its own 30 s limit
 - feat: level 5-B The Clockmaker, World 5's boss, stands on the map after 5-4: the accepted room `?level=test-5-B` in the Crown of Hours, with the boss music; saves that finished 5-4 find it open
 - feat: the Clockmaker is a court hare with a loupe and a small crown: he winds himself up, swings the hammer, throws the gears by hand, ducks under his key, reels when he is hit, hops off to the next room and sinks down after the last one
 - feat: his winding key reads as a key while it is shut (large ring, thin shaft, teeth at the far end, white upper edge); room 3's wall shows gilded bars where ball, box and ghost pass, and the box wears the Echo's face
