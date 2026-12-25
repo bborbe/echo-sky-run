@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.57.0
+## Unreleased
 
 - fix: the browser's draw state reads every drawing-only field from the level or test room metadata in one place (`levelDrawMeta`, `src/render/draw-meta.ts`): `launchStrips` was dropped, so the crown's launch mark never showed in `?level=test-5-4`; `roomPictures` and `openings` now come from the catalogue-or-test-room lookup too (`LevelMeta` gains both).
 - fix: the lamp hint, the Royal Beetle fold cue and the chaser gaze lift are 5-4 opt-ins (`lampHint`, `beetleFold`, `gazeDeckOnly`): shipped 5-1 and 5-2 and test-5-1, test-5-2, test-5-3 keep their look; the lamp hint state resets with the lamps on a death or restart, and the fold history is WeakMaps so the cached painter holds no enemy from a discarded run.
