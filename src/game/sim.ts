@@ -288,6 +288,18 @@ export interface BossEcho extends Box {
  * ox; the sim only ever calls these verbs, plus `status` for a reader that needs to see the fight.
  */
 /** The part of the Echo's box that would lie where the boss lets none be left, or null. It allocates: ask it once per press. */
+const BOSS_SOLIDS: Box[] = []
+
+/**
+ * The boss's solids this frame (its `solidsFor`: barriers, posts, roofs) for the Echo placement check,
+ * the same rule as the map's tiles. One scratch list, read synchronously.
+ */
+export function bossSolidsInto(sim: SimState): readonly Box[] {
+  BOSS_SOLIDS.length = 0
+  sim.boss?.solidsFor?.(sim.player, BOSS_SOLIDS)
+  return BOSS_SOLIDS
+}
+
 export function echoBarredBy(sim: SimState, player: Box): Box | null {
   const bar = sim.boss?.echoBar?.() ?? null
   if (bar === null) return null
@@ -2696,6 +2708,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.oneEcho === true,
         simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
         sim.rules.echoBudget ?? Infinity,
+        bossSolidsInto(sim),
       )
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
@@ -2750,13 +2763,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // World 5's pendulum: a carried ghost moves with its bob, through tiles, before the Echo tops are built.
   stepPendulums(sim)
   STANDING_BEFORE = echoUnderFoot(sim)
+  // The boss's own solids (its `solidsFor`: barriers, posts, roofs) are real walls for the Echoes too:
+  // a ghost the wind carries into one stops at its side, the same as at a tile.
+  sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
   stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
   // A raised Royal Beetle is solid to Pip, so nobody walks through it; the box moves with it.
   fillBeetleSolids(sim, sim.solidBoxes)
-  sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
   // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and

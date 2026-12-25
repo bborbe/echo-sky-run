@@ -28,7 +28,6 @@ import {
   CM_ROOM3,
   CM_ROOM4,
   CM4_BIRD_START_X,
-  CM4_WIND_FROM_COL,
   CM4_GUST_WIND,
   CM4_STEADY_WIND,
   CM4_WEAK_WIND,
@@ -233,12 +232,17 @@ describe('room 4 The bellows', () => {
     }
   })
 
-  it('standing still loses the room on beat 1: the weak wind carries him off the near edge', () => {
+  it('standing still at the flag loses the room: the first bird hits him no earlier than 60 f after entry', () => {
     for (const grown of [false, true]) {
       const sim = startClockmakerRoom(4, grown)
-      for (let f = 0; f < 120 && sim.deaths === 0; f++) stepSim(sim, key(0))
-      expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still is carried off the near edge`).toBeGreaterThan(0)
-      expect(sim.lastDeath).toBe('pit')
+      let firstHit = -1
+      for (let f = 0; f < 260 && sim.deaths === 0; f++) {
+        stepSim(sim, key(0))
+        const st = clockmakerField(sim).state
+        if (firstHit < 0 && (st.hitBy !== null || sim.deaths > 0)) firstHit = f
+      }
+      expect(firstHit, `${grown ? 'grown' : 'small'} standing still is hit`).toBeGreaterThanOrEqual(60)
+      expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still dies`).toBeGreaterThan(0)
       expect(clockmakerField(sim).state.roomWon).toBe(false)
     }
   })
@@ -258,11 +262,17 @@ describe('room 4 The bellows', () => {
     }
     // The drawn streaks start exactly at the wind zone's edge (the standing line), so the player sees
     // the border: the tell's first column equals the weak wind zone's column.
-    const zones: readonly { col: number }[] = (clockmakerRules(4)?.windZones ?? []).filter((z) => z.col < 22)
-    expect(zones.length, 'one weak wind zone').toBe(1)
-    expect(zones[0]!.col, 'the weak wind starts at the standing line').toBe(CM4_WIND_FROM_COL)
-    expect(zones[0]!.col * TILE, 'the standing line').toBe(CM_ROOM4.spawn.col * TILE)
-    for (let f = 0; f < 42; f++) expect(clockmakerTells(4, f)[0]!.box.x, `streak start at frame ${f}`).toBe(zones[0]!.col * TILE)
+    const zones: readonly { col: number; rows: number }[] = (clockmakerRules(4)?.windZones ?? []).filter((z) => z.rows >= 12)
+    expect(zones.map((z) => z.col), 'the wind zones that reach the floor').toEqual([1, 14, 22])
+    const streakXs = clockmakerTells(4, 10).filter((t) => t.beat === 1).map((t) => t.box.x)
+    expect(streakXs, 'the streaks start at the floor zones: left of the platform and right of the roof').toEqual([1 * TILE, 14 * TILE])
+    for (let f = 0; f < 42; f++) {
+      const xs = clockmakerTells(4, f).filter((t) => t.beat === 1).map((t) => t.box.x)
+      expect(xs, `streak starts at frame ${f}`).toEqual([1 * TILE, 14 * TILE])
+    }
+    // The above-roof zone (cols 10..13, rows 0..8) has no floor streak: no wind under the roof.
+    const above = (clockmakerRules(4)?.windZones ?? []).filter((z) => z.col === 10)
+    expect(above.map((z) => [z.col, z.cols, z.rows])).toEqual([[10, 4, 9]])
   })
 
   it('the lamp is behind the standing line, away from the way to the key: the run to the key needs no lamp jump and never recalls the ghost', () => {
@@ -291,7 +301,7 @@ describe('room 4 The bellows', () => {
       // it and carries it to the lever well before the key is out. Pip stands well right of the lamp
       // (x 300) so the lamp's recall never touches the ghost while it is out.
       if (f === 100) {
-        cmPlaceGhost(sim, 218, 170)
+        cmPlaceGhost(sim, 218, 116)
         sim.player.x = 300
         sim.player.y = CM_FLOOR_Y - sim.player.h
         sim.player.vx = 0
@@ -567,12 +577,14 @@ describe('watching must mean dodging: every standing place on every surface is a
   it('room 4: the outline shows on beat 4 at the release mark near the standing line, the bird starts there, and the won view is closed and unfrozen', () => {
     expect(CM_ROOM4.mark.x).toBeGreaterThan(CM_ROOM4.spawn.col * 16 - 40)
     expect(CM_ROOM4.mark.x).toBeLessThan(CM_ROOM4.spawn.col * 16 + 16)
-    expect(CM4_BIRD_START_X).toBe(CM_ROOM4.mark.x)
+    // The birds start beyond the roof's open edge (right of x 224) and fly left through the entrance.
+    expect(CM4_BIRD_START_X).toBeGreaterThan(CM_ROOM4.mark.x + CM_ROOM4.mark.w - 8)
     const sim = startClockmakerRoom(4, false)
     const fld = clockmakerField(sim)
     const plan = room4Plan({ actAt: 216 })
-    for (let f = 0; f < 200 && fld.state.cycleF < 180; f++) stepSim(sim, plan(sim, f) ?? key(0))
-    expect(fld.state.cycleF).toBeGreaterThanOrEqual(180)
+    // Room 4's clock starts at 462 on entry: step to the beat 4 show frame (cycle frame 180).
+    for (let f = 0; f < 260 && fld.state.cycleF !== 180; f++) stepSim(sim, plan(sim, f) ?? key(0))
+    expect(fld.state.cycleF).toBe(180)
     expect(fld.view.outline, 'the outline shows on beat 4').not.toBeNull()
     expect(fld.view.outline!.box.x).toBe(CM_ROOM4.mark.x)
     const win = startClockmakerRoom(4, false)
@@ -689,10 +701,38 @@ describe('every attack warns at least 30 frames before it can first hit', () => 
     for (const w of clockmakerBlowWindows(1)) check(1, `wave beat ${w.beat}`, w.landF, w.beat)
     for (const w of clockmakerBlowWindows(2)) check(2, `gear beat ${w.beat}`, w.landF, w.beat, 60)
     for (const w of clockmakerBlowWindows(4)) check(4, `bird beat ${w.beat}`, w.landF, w.beat)
+    check(4, 'steady wind after the stutter (206)', 206, 4)
     // Room 3: the bob's touch and throw windows, and the two floor sweeps.
     for (const [a] of CM3_TOUCH_WINDOWS) check(3, `bob touch at ${a}`, a, a < 60 ? 1 : 2)
     for (const [a] of CM3_THROW_WINDOWS) check(3, `bob throw at ${a}`, a, a < 60 ? 1 : a < 120 ? 2 : 3)
     for (const [a] of CM3_SWEEP_WINDOWS) check(3, `sweep at ${a}`, a, a === 322 ? 6 : 3)
     for (const r of rows) console.log('CLOCKMAKER warning', r)
+  })
+})
+
+describe('a ghost cannot be placed inside a boss room solid (the roof), the same rule as for tiles', () => {
+  it('every boss solid refuses a placement that overlaps it: room 4 roof at the jump frames 14 to 18 and on the roof', () => {
+    // The player jumps beyond the roof's open edge at x 236: frames 14..18 have the echo box (the
+    // player's x - 10, feet, 32 x 4) overlapping the roof (x 160..224, y 136..144); frame 49 is him
+    // standing on the roof at feet 136, the echo box inside it. All must be refused.
+    for (const grown of [false, true]) {
+      for (const j of [14, 15, 16, 17, 18, 49]) {
+        const sim = startClockmakerRoom(4, grown)
+        sim.lampGhosts[0] = 'carried'
+        sim.lampGhost = 'carried'
+        sim.echoesLeft = 1
+        sim.player.x = 236
+        sim.player.y = 192 - sim.player.h
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = true
+        for (let f = 0; f <= j; f++) {
+          const press = f === j && j > 0
+          stepSim(sim, key(1, f <= 30, f === 0, false, press))
+        }
+        expect(sim.field.echoes.length, `${grown ? 'big' : 'small'} jump frame ${j}: no ghost inside the roof`).toBe(0)
+        expect(sim.field.airCharges, `${grown ? 'big' : 'small'} jump frame ${j}: the charge is kept`).toBe(1)
+      }
+    }
   })
 })

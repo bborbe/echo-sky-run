@@ -32,7 +32,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { bossSolidsInto, createSim, echoBarredBy, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -1058,7 +1058,7 @@ function advance(input: SimInput): void {
   // Asked before the step too, of the same state the placement is judged on.
   const wallSignOnGround = sim.rules.wallSignOnGround === true
   const refusal = input.echoPressed && !roped
-    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround)
+    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround, bossSolidsInto(sim))
     : null
   const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
   // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the

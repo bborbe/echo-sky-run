@@ -329,7 +329,13 @@ export const CM4_BIRD_W = 16
 export const CM4_BIRD_H = 12
 export const CM4_BIRD_Y = CM_FLOOR_Y - 14
 /** Where the birds start: the mark near the standing line (the place the boss shows). */
-export const CM4_BIRD_START_X = 196
+/**
+ * The tin birds start beyond the roof's open edge (right of x 224) and fly left through the whole
+ * entrance, past the edge, the flag and the lamp.
+ */
+export const CM4_BIRD_START_X = 232
+/** Room 4's clock starts at this cycle frame on entry and on respawn: the first blow lands 60 f later. */
+export const CM4_ENTRY_CYCLE_F = 480 - (60 - CM_BLOW_AT)
 /** The blow beats: 1, 2 and 3. */
 export const CM4_BLOW_BEATS = [1, 2, 3] as const
 /** The lever's box at the near side, over the drop: a ghost blown left into it holds it down. */
@@ -415,7 +421,7 @@ export interface ClockmakerState {
 export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
   return {
     room,
-    cycleF: 0,
+    cycleF: room === 4 ? CM4_ENTRY_CYCLE_F : 0,
     stepped: false,
     roomWon: false,
     wonF: -1,
@@ -437,7 +443,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
 
 /** A death restarts the room at its flag: the cycle goes back to beat 1, the room is not won. */
 export function respawnClockmaker(s: ClockmakerState): void {
-  s.cycleF = 0
+  s.cycleF = s.room === 4 ? CM4_ENTRY_CYCLE_F : 0
   s.stepped = false
   s.roomWon = false
   s.wonF = -1
@@ -665,15 +671,18 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
       }
     }
   } else if (room === 4) {
-    for (const w of clockmakerBlowWindows(4)) {
-      if (f >= w.tellFrom && f <= w.tellTo) {
-        // A streak of dust on the floor showing the gust's line: from the near edge to the far side.
-        // The streaks are drawn exactly where the wind zones reach the floor: left of the platform
-        // (cols 1..9) and right of the roof (cols 14..28); under the roof there is no wind, no streak.
-        out.push({ kind: 'tell', box: { x: 1 * TILE, y: CM_FLOOR_Y - 8, w: (CM4_ROOF_COL0 - 1) * TILE, h: 8 }, beat: w.beat })
-        out.push({ kind: 'tell', box: { x: CM4_ROOF_COL1 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_ROOF_COL1) * TILE, h: 8 }, beat: w.beat })
-      }
+    const streaks = (beat: number): void => {
+      // The streaks are drawn exactly where the wind zones reach the floor: left of the platform
+      // (cols 1..9) and right of the roof (cols 14..28); under the roof there is no wind, no streak.
+      out.push({ kind: 'tell', box: { x: 1 * TILE, y: CM_FLOOR_Y - 8, w: (CM4_ROOF_COL0 - 1) * TILE, h: 8 }, beat })
+      out.push({ kind: 'tell', box: { x: CM4_ROOF_COL1 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - CM4_ROOF_COL1) * TILE, h: 8 }, beat })
     }
+    for (const w of clockmakerBlowWindows(4)) {
+      if (f >= w.tellFrom && f <= w.tellTo) streaks(w.beat)
+    }
+    // The steady wind that blows a Pip off the roof resumes at 206 after the beat 4 stutter (196..205):
+    // its streaks show for the 42 f before it, 164..205.
+    if (f >= 164 && f <= 205) streaks(4)
   }
   return out
 }
