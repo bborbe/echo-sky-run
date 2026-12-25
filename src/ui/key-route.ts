@@ -17,6 +17,7 @@ export type KeyRoute =
   | { readonly kind: 'capture'; readonly code: string }
   | { readonly kind: 'skip-entrance' }
   | { readonly kind: 'skip-fall' }
+  | { readonly kind: 'skip-ending' }
   | { readonly kind: 'controls' }
   | { readonly kind: 'fullscreen' }
   | { readonly kind: 'export-deaths' }
@@ -68,6 +69,9 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
     return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-entrance' }
   }
   if (state.screen === 'level' && state.fall === true) return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-fall' }
+  // The Clockmaker's ending: any key skips it to the map, once its first second has passed (the shell
+  // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it.
+  if (state.screen === 'clockending') return { kind: 'skip-ending' }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.

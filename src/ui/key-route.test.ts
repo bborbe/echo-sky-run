@@ -211,3 +211,20 @@ describe('Escape that leaves fullscreen', () => {
     expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape')).toEqual({ kind: 'skip-entrance' })
   })
 })
+
+describe("The Clockmaker's ending screen", () => {
+  const base: KeyRouteState = { screen: 'clockending', controlsVisible: false, capturing: false, bindings: DEFAULT_BINDINGS, deathRecorder: true }
+
+  it('routes any key as the skip, before the controls, fullscreen or export keys', () => {
+    for (const code of ['Space', 'Enter', 'KeyH', 'KeyF', 'KeyE', 'Escape', 'ArrowRight', 'KeyW']) {
+      expect(routeKeyDown(base, code), code).toEqual({ kind: 'skip-ending' })
+    }
+    // A repeat of a held key is the same skip: after the first second the ending still lets go.
+    expect(routeKeyDown(base, 'Space', { repeat: true })).toEqual({ kind: 'skip-ending' })
+  })
+
+  it('still lets the controls card and a rebind row take their press first', () => {
+    expect(routeKeyDown({ ...base, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    expect(routeKeyDown({ ...base, capturing: true }, 'KeyK')).toEqual({ kind: 'capture', code: 'KeyK' })
+  })
+})

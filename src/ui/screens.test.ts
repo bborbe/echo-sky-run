@@ -18,7 +18,7 @@ import {
   type MenuItem,
 } from './screens.ts'
 
-const SCREENS: GameScreen[] = ['tiles', 'level', 'pause', 'settings', 'results', 'ending']
+const SCREENS: GameScreen[] = ['tiles', 'level', 'pause', 'settings', 'results', 'ending', 'clockending']
 
 /** Two catalogue rows, the shape the shell hands the tile view. */
 const TILES: readonly MenuItem[] = [
@@ -372,5 +372,12 @@ describe('the ending screen', () => {
     expect(activate('ending', 'menu').screen).toBe('tiles')
     // Back (Esc / pad B) also returns to the map.
     expect(backTarget('ending')).toBe('tiles')
+  })
+})
+
+describe("The Clockmaker's ending screen", () => {
+  it('has no rows and goes back to the map: any key skips it, and it ends by itself', () => {
+    expect(menuFor('clockending')).toEqual([])
+    expect(backTarget('clockending')).toBe('tiles')
   })
 })
