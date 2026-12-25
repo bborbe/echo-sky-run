@@ -30,6 +30,8 @@ export interface ClockmakerField extends BossHook {
   readonly view: ClockmakerView
   /** The room's spec's barrier box this frame, or null once won. */
   barrier(): Box | null
+  /** Start the room's clock at a cycle frame (the player arrived mid-cycle): the cycle never waits. */
+  startAtPhase(cycleF: number): void
 }
 
 /**
@@ -58,6 +60,11 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
     },
     barrier(): Box | null {
       return state.roomWon ? null : spec.barrier
+    },
+    startAtPhase(cycleF: number): void {
+      state.cycleF = ((cycleF % 480) + 480) % 480
+      state.stepped = true
+      pendulumClock.frame = state.cycleF + 1 + 38
     },
     forceControl: wind,
     pendulumClock,

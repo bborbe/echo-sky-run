@@ -65,8 +65,9 @@ export function clockmakerMap(room: ClockmakerRoomId) {
 }
 
 /** Start the room at its flag: the room's first step is cycle frame 0 (beat 1's tick). */
-export function startClockmakerRoom(room: ClockmakerRoomId, grown = false): SimState {
+export function startClockmakerRoom(room: ClockmakerRoomId, grown = false, phase = 0): SimState {
   const sim = createSim(clockmakerMap(room), NO_ASSISTS, clockmakerRules(room))
+  if (phase !== 0) (sim.boss as ClockmakerField).startAtPhase(phase)
   if (grown) {
     const p = createPlayer(sim.player.x, sim.player.y + sim.player.h - SUPER_H, SUPER_H)
     p.grounded = true
