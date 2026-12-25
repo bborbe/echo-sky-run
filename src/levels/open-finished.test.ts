@@ -206,6 +206,16 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(relicsFor(save, '4-B')).toBe(0)
   })
 
+  it.each([
+    ['finished', { bestTimes: { [timesKey('5-4')]: 70 } }, true],
+    ['skipped', { skipped: ['5-4'] }, true],
+    ['only opened', {}, false],
+  ])('the Clockmaker (5-B) on a save that %s 5-4 before he stood behind it', (_name, done, open) => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-B', '5-1', '5-2', '5-3', '5-4'], baronDefeated: true, ...done })
+    expect(isUnlocked(save, '5-B')).toBe(open)
+    expect(bestTimeFor(save, '5-B')).toBeNull()
+  })
+
   it('leaves the Stormwright’s rig shut while 4-4 is only open', () => {
     const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '3-1', '4-1', '4-2', '4-3', '4-4'], baronDefeated: true })
     expect(isUnlocked(save, '4-B')).toBe(false)
