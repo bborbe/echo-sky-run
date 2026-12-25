@@ -3105,7 +3105,10 @@ try {
     JSON.stringify({ state: locked.state, unlocked: locked.unlocked }),
   )
   // The first press is START on the title: it closes the title into the level, so it raises `ui-close`
-  // — and that sound has to play, not be dropped by the unlock that happens in the same press.
+  // — and that sound has to play, not be dropped by the unlock that happens in the same press. The
+  // effects are rendered in the background while the page loads, and a sound raised before they exist
+  // waits for them; on a slow runner that took longer than the 300 ms below, so wait for the render.
+  await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 30000 })
   await page.keyboard.press('Space')
   await page.waitForTimeout(300)
   const unlocked = await audioState()
