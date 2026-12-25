@@ -21,7 +21,7 @@
 
 import { clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import { TILE } from '../../physics/constants.ts'
-import { CM_JOINED_LAYOUT, joinedWayStepCols, type ClockmakerJoinedRoom } from '../../boss/clockmaker-joined.ts'
+import { CM_JOINED_ENTRANCE_SIGN_COL, CM_JOINED_ENTRANCE_SPAWN_COL, CM_JOINED_LAYOUT, joinedWayStepCols, type ClockmakerJoinedRoom } from '../../boss/clockmaker-joined.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
 export const TEST_5_B_ID = 'test-5-B'
@@ -58,8 +58,8 @@ function buildRows(): string[] {
     g[F]![c] = '#'
     g[F + 1]![c] = '#'
   }
-  g[F - 1]![2] = 'S'
-  g[F - 1]![4] = 'i'
+  g[F - 1]![CM_JOINED_ENTRANCE_SPAWN_COL] = 'S'
+  g[F - 1]![CM_JOINED_ENTRANCE_SIGN_COL] = 'i'
 
   // Each room: its own single-room tiles, then the doorway cells, its flag and the goal cell cleared.
   for (const e of L.rooms) {
@@ -125,16 +125,13 @@ export const LEVEL_META = {
   name: 'THE CLOCKMAKER',
   boss: true,
   bossId: 'clockmaker',
-  // From the entrance on the view is held over so the player sees room 1 ahead — the key, the barrier
-  // and the Clockmaker winding himself up — before he reaches the room's flag. The look ends at the
-  // right edge of room 1's barrier (the model's own box).
+  // On the last part of the entrance the view moves over (ordinary 16 px margin) so the player sees
+  // room 1 ahead — the key, the barrier and the Clockmaker winding himself up — before the room's
+  // flag; the look ends at the right edge of room 1's barrier (the model's own box).
   looks: [
     {
-      fromCol: 0,
+      fromCol: 6,
       showCol: entry(1).col + Math.ceil((clockmakerRoomSpec(1).barrier.x + clockmakerRoomSpec(1).barrier.w) / TILE),
-      // The view sits at Pip's own left edge: room 1's Clockmaker is 394 px in, so only so much of the
-      // 398 px view can show him at the start line.
-      margin: 0,
     },
   ],
   echoRooms: [
@@ -142,7 +139,7 @@ export const LEVEL_META = {
     {
       echoes: 0,
       picture: 'stands' as const,
-      sign: { col: 4, row: CM_FLOOR_ROW - 1 },
+      sign: { col: CM_JOINED_ENTRANCE_SIGN_COL, row: CM_FLOOR_ROW - 1 },
       won: [{ col: 0, row: 0, cols: CM_JOINED_LAYOUT.entranceCols, rows: CM_JOINED_LAYOUT.rows }],
     },
     roomRule(1),

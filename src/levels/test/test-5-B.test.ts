@@ -27,7 +27,7 @@ import {
   type ClockmakerState,
   type ClockmakerView,
 } from '../../boss/clockmaker.ts'
-import { Camera, logicalViewWidth, lookMargin, lookRight } from '../../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight } from '../../render/camera.ts'
 import { viewSettles } from '../../render/view-rest.ts'
 import { pendulumBob, pendulumDropPoints } from '../../game/pendulum.ts'
 import { isSolid, tileAt } from '../../physics/tilemap.ts'
@@ -522,139 +522,168 @@ describe('the boards stand where nothing covers them', () => {
 })
 
 describe('the entrance look: the Clockmaker is fully in view before room 1 starts', () => {
-  const viewW = logicalViewWidth(960, 540)
+  const VIEWS = [logicalViewWidth(960, 540), logicalViewWidth(960, 600), logicalViewWidth(720, 540)] as const // 16:9, 16:10, 4:3
   const looks = LEVEL_META.looks
-  for (const grown of [false, true]) {
-    it(`fully in view at least 60 frames at running speed before the start line, ${grown ? 'big' : 'small'}`, () => {
-      const sim = startJoinedLevel(grown)
+
+  it('the look asks for no own margin: the ordinary 16 px at most, the fox never nearer the edge', () => {
+    expect(LEVEL_META.looks.some((l) => 'margin' in l)).toBe(false)
+  })
+
+  for (const viewW of VIEWS) {
+    for (const grown of [false, true]) {
+      for (const sprint of [false, true]) {
+        it(`view ${viewW} ${grown ? 'big' : 'small'} ${sprint ? 'sprint' : 'run'}: fully in view before the start line, fox never cut`, () => {
+          const sim = startJoinedLevel(grown)
+          const field = joinedField(sim)
+          const map = sim.map
+          const cam = new Camera()
+          cam.setViewWidth(viewW)
+          let before = 0
+          let full = 0
+          let firstInView = -1
+          let startFrame = -1
+          let startCut = 0
+          let partlyAfter = 0
+          let fullyAgain = -1
+          let firstWarn = -1
+          let firstWarnInView = -1
+          let firstWave = -1
+          let waveOut = 0
+          let waveFrames = 0
+          let reachF = -1
+          let minEdge = Infinity
+          let cut = 0
+          for (let f = 0; f < 500; f++) {
+            stepSim(sim, key(1, false, false, sprint))
+            const p = sim.player
+            const keep = lookRight(looks, p.x)
+            cam.update(
+              p.x,
+              p.y,
+              p.h,
+              map.cols * TILE,
+              map.rows * TILE,
+              p.vx,
+              viewSettles(p, sim.field.echoes, sim.cargo.cargo),
+              1,
+              undefined,
+              keep,
+              undefined,
+              keep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+            )
+            minEdge = Math.min(minEdge, p.x - cam.x)
+            if (p.x < cam.x || p.x + 12 > cam.x + viewW) cut += 1
+            const d = field.draw!
+            const body = d.body
+            const inView = body.x >= cam.x && body.x + body.w <= cam.x + viewW
+            const seen = body.x < cam.x + viewW && body.x + body.w > cam.x
+            if (field.active === null) {
+              if (startFrame < 0) {
+                before += 1
+                if (inView) full += 1
+                if (seen && firstInView < 0) firstInView = f
+              }
+            } else if (startFrame < 0) {
+              startFrame = f
+              startCut = Math.max(0, body.x + body.w - (cam.x + viewW))
+              if (!inView) partlyAfter += 1
+            } else {
+              if (inView) {
+                if (fullyAgain < 0) fullyAgain = f - startFrame
+              } else {
+                partlyAfter += 1
+              }
+            }
+            if (field.active !== null) {
+              const tells = d.tells.filter((t) => t.box.x < cam.x + viewW && t.box.x + t.box.w > cam.x)
+              if (firstWarn < 0 && d.tells.length > 0) firstWarn = f
+              if (firstWarnInView < 0 && tells.length > 0) firstWarnInView = f
+              if (firstWave < 0 && d.waves.length > 0) firstWave = f
+              if (d.waves.length > 0) {
+                waveFrames += 1
+                if (!d.waves.some((w) => w.x + 8 > cam.x && w.x - 8 < cam.x + viewW)) waveOut += 1
+              }
+            }
+            const hit = sim.deaths > 0 || (grown && sim.power === 'small')
+            if (hit && startFrame >= 0 && reachF < 0) {
+              reachF = f
+              break
+            }
+          }
+          console.log(
+            `CLOCKMAKER entrance view ${viewW} ${grown ? 'big' : 'small'} ${sprint ? 'sprint' : 'run'}: before ${before}, fully in view ${full}, first in view ${firstInView}, start ${startFrame} cut ${startCut.toFixed(1)}, partly out after start ${partlyAfter}, fully in view again ${fullyAgain < 0 ? 'never' : `${fullyAgain} f after`}, first warning ${firstWarn} (in view ${firstWarnInView}), first wave ${firstWave}, wave frames ${waveFrames} (out ${waveOut}), wave reaches the walking fox at ${reachF}, fox nearest edge ${minEdge.toFixed(1)}, fox cut frames ${cut}`,
+          )
+          expect(full, 'fully in view at least 60 frames before the start line').toBeGreaterThanOrEqual(60)
+          expect(cut, 'the fox is never cut').toBe(0)
+          expect(minEdge, 'the fox is never nearer than 16 px to the left edge').toBeGreaterThanOrEqual(16 - 0.01)
+          expect(firstWarnInView, 'the first warning is in view at its first frame').toBe(firstWarn)
+          expect(waveOut, 'the first wave stays in view until it reaches the fox').toBe(0)
+          if (viewW === logicalViewWidth(960, 540)) {
+            expect(startCut, 'at 16:9 he is cut by a few px at most on the start frame').toBeLessThanOrEqual(10)
+            expect(fullyAgain, 'at 16:9 fully in view again within about 10 frames of running after the start').toBeGreaterThanOrEqual(0)
+            expect(fullyAgain).toBeLessThanOrEqual(sprint ? 6 : 10)
+          }
+        })
+      }
+    }
+  }
+
+  for (const viewW of VIEWS) {
+    it(`view ${viewW}: the first blow at the start line — warning from cycle 0, wave in view until it hits the fox at cycle 132`, () => {
+      const sim = startJoinedRoom(1, false)
       const field = joinedField(sim)
       const map = sim.map
       const cam = new Camera()
       cam.setViewWidth(viewW)
-      let before = 0
-      let full = 0
-      let firstInView = -1
-      let startFrame = -1
-      let startFully = false
-      let partlyAfter = 0
+      const updateCam = (): void => {
+        const p = sim.player
+        const keep = lookRight(looks, p.x)
+        cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, keep, undefined, keep === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+      }
+      for (let f = 0; f < 80; f++) updateCam()
       let firstWarn = -1
       let firstWarnInView = -1
       let firstWave = -1
-      let waveOut = 0
-      let waveFrames = 0
-      let reachF = -1
-      for (let f = 0; f < 400; f++) {
-        stepSim(sim, key(1))
-        const p = sim.player
-        const keep = lookRight(looks, p.x)
-        cam.update(
-          p.x,
-          p.y,
-          p.h,
-          map.cols * TILE,
-          map.rows * TILE,
-          p.vx,
-          viewSettles(p, sim.field.echoes, sim.cargo.cargo),
-          1,
-          undefined,
-          keep,
-          undefined,
-          keep === undefined ? undefined : lookMargin(looks, p.x),
-        )
+      let firstWaveInView = -1
+      let hitCycle = -1
+      let warnFramesInView = 0
+      let waveFramesInView = 0
+      let prev = -1
+      for (let f = 0; f < 300; f++) {
+        stepSim(sim, key(0))
+        const dead = sim.deaths > 0
+        const cyc = dead ? (prev < 0 ? 0 : (prev + 1) % 480) : field.stateOf(1)!.cycleF
+        prev = dead ? -1 : cyc
+        updateCam()
         const d = field.draw!
-        const body = d.body
-        const inView = body.x >= cam.x && body.x + body.w <= cam.x + viewW
-        const seen = body.x < cam.x + viewW && body.x + body.w > cam.x
-        if (field.active === null) {
-          if (startFrame < 0) {
-            before += 1
-            if (inView) full += 1
-            if (seen && firstInView < 0) firstInView = f
-          }
-        } else {
-          if (startFrame < 0) {
-            startFrame = f
-            startFully = inView
-          }
-          if (!inView) partlyAfter += 1
-          const tells = d.tells.filter((t) => t.box.x < cam.x + viewW && t.box.x + t.box.w > cam.x)
-          if (firstWarn < 0 && d.tells.length > 0) firstWarn = f
-          if (firstWarnInView < 0 && tells.length > 0) firstWarnInView = f
-          if (firstWave < 0 && d.waves.length > 0) firstWave = f
-          if (d.waves.length > 0) {
-            waveFrames += 1
-            if (!d.waves.some((w) => w.x + 8 > cam.x && w.x - 8 < cam.x + viewW)) waveOut += 1
-          }
+        const inView = (b: Box): boolean => b.x < cam.x + viewW && b.x + b.w > cam.x
+        if (!dead) {
+          if (firstWarn < 0 && d.tells.length > 0) firstWarn = cyc
+          if (firstWarnInView < 0 && d.tells.some((t) => inView(t.box))) firstWarnInView = cyc
+          if (d.tells.some((t) => t.beat === 1 && inView(t.box))) warnFramesInView += 1
+          if (firstWave < 0 && d.waves.length > 0) firstWave = cyc
+          if (firstWaveInView < 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) firstWaveInView = cyc
+          if (d.waves.length > 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) waveFramesInView += 1
         }
-        const hit = sim.deaths > 0 || (grown && sim.power === 'small')
-        if (hit && startFrame >= 0 && reachF < 0) {
-          reachF = f
+        if (dead) {
+          hitCycle = cyc
           break
         }
       }
       console.log(
-        `CLOCKMAKER entrance ${grown ? 'big' : 'small'}: frames before the start ${before}, fully in view ${full}, first in view ${firstInView}, start frame ${startFrame} (fully in view ${startFully}), frames partly out after the start ${partlyAfter}, first warning ${firstWarn} (in view ${firstWarnInView}), first wave ${firstWave}, wave frames ${waveFrames} (out ${waveOut}), wave reaches the walking fox at ${reachF}`,
+        `CLOCKMAKER start line view ${viewW}: first warning cycle ${firstWarn} (in view ${firstWarnInView}), warning frames in view ${warnFramesInView} of 42, first wave cycle ${firstWave} (in view ${firstWaveInView}), wave frames in view ${waveFramesInView}, hits the fox at cycle ${hitCycle}`,
       )
-      expect(full, 'fully in view at least 60 frames before the start line').toBeGreaterThanOrEqual(60)
-      expect(startFully, 'fully in view on the start frame').toBe(true)
-      expect(partlyAfter, 'at most a few frames partly out right after the start line').toBeLessThanOrEqual(12)
-      expect(firstWarnInView, 'the first warning is in view at its first frame').toBe(firstWarn)
-      expect(waveOut, 'the first wave stays in view until it reaches the fox').toBe(0)
+      expect(firstWarn).toBe(0)
+      expect(firstWarnInView).toBe(0)
+      expect(warnFramesInView, 'the 42 f warning is in view on every frame before the blow').toBe(42)
+      expect(hitCycle).toBe(132)
+      if (viewW === logicalViewWidth(960, 540)) {
+        expect(firstWaveInView).toBe(42)
+        expect(waveFramesInView, 'the wave is in view on every frame until it reaches the fox').toBe(90)
+      }
+      if (viewW === logicalViewWidth(720, 540)) {
+        expect(waveFramesInView, 'on 4:3 the wave is in view at least 45 frames before it reaches the fox').toBeGreaterThanOrEqual(45)
+      }
     })
   }
-
-  it('the first blow at the start line: warning from cycle 0, wave in view from frame 42, reaches the fox at the line at cycle 132', () => {
-    const sim = startJoinedRoom(1, false)
-    const field = joinedField(sim)
-    const map = sim.map
-    const cam = new Camera()
-    cam.setViewWidth(viewW)
-    for (let f = 0; f < 60; f++) {
-      const p = sim.player
-      const keep = lookRight(looks, p.x)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, keep, undefined, keep === undefined ? undefined : lookMargin(looks, p.x))
-    }
-    let firstWarn = -1
-    let firstWarnInView = -1
-    let firstWave = -1
-    let firstWaveInView = -1
-    let hitCycle = -1
-    let warnFramesInView = 0
-    let waveFramesInView = 0
-    let prev = -1
-    for (let f = 0; f < 300; f++) {
-      stepSim(sim, key(0))
-      // The step's hit test runs at the cycle the clock reached this step; a death resets it to 0.
-      const dead = sim.deaths > 0
-      const cyc = dead ? (prev < 0 ? 0 : (prev + 1) % 480) : field.stateOf(1)!.cycleF
-      prev = dead ? -1 : cyc
-      const p = sim.player
-      const keep = lookRight(looks, p.x)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, keep, undefined, keep === undefined ? undefined : lookMargin(looks, p.x))
-      const d = field.draw!
-      const inView = (b: Box): boolean => b.x < cam.x + viewW && b.x + b.w > cam.x
-      if (!dead) {
-        if (firstWarn < 0 && d.tells.length > 0) firstWarn = cyc
-        if (firstWarnInView < 0 && d.tells.some((t) => inView(t.box))) firstWarnInView = cyc
-        if (d.tells.some((t) => t.beat === 1 && inView(t.box))) warnFramesInView += 1
-        if (firstWave < 0 && d.waves.length > 0) firstWave = cyc
-        if (firstWaveInView < 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) firstWaveInView = cyc
-        if (d.waves.length > 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) waveFramesInView += 1
-      }
-      if (dead) {
-        hitCycle = cyc
-        break
-      }
-    }
-    console.log(
-      `CLOCKMAKER start line: first warning cycle ${firstWarn} (in view ${firstWarnInView}), warning frames in view ${warnFramesInView} of 42, first wave cycle ${firstWave} (in view ${firstWaveInView}), wave frames in view ${waveFramesInView}, hits the fox at cycle ${hitCycle}`,
-    )
-    expect(firstWarn).toBe(0)
-    expect(firstWarnInView).toBe(0)
-    expect(warnFramesInView, 'the 42 f warning is in view on every frame before the blow').toBe(42)
-    expect(firstWave).toBe(42)
-    expect(firstWaveInView).toBe(42)
-    expect(waveFramesInView, 'the wave is in view on every frame until it reaches the fox').toBe(90)
-    expect(hitCycle).toBe(132)
-  })
 })

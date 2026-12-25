@@ -60,23 +60,12 @@ export interface CameraLook {
   readonly showCol: number
   /** A row whose top must be in the picture from the look's range on; absent leaves the view's height alone. */
   readonly showRow?: number
-  /**
-   * How near Pip may come to the left edge while this look holds the view over; absent is
-   * `CAMERA_LOOK_MARGIN_X` (16 px). 0 lets the view sit at Pip's own left edge.
-   */
-  readonly margin?: number
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
 export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
   const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
   return look === undefined ? undefined : look.showCol * TILE
-}
-
-/** The left margin of the look active at `playerX`, or undefined where no look is: its own `margin`, else the look's 16 px. */
-export function lookMargin(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
-  return look === undefined ? undefined : (look.margin ?? CAMERA_LOOK_MARGIN_X)
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */

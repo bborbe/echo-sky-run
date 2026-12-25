@@ -56,7 +56,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookMargin, lookRight, lookTop, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -2111,8 +2111,6 @@ function frame(now: number): void {
   const bossStatus = sim.boss === null ? null : sim.boss.status()
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x) : undefined
-  // A look's own margin (16 px unless the look asks for another) lets the view sit nearer Pip's edge.
-  const lookKeepMargin = lookKeep === undefined ? undefined : lookMargin((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x)
 
   renderer.draw({
     level: currentLevel,
@@ -2205,7 +2203,7 @@ function frame(now: number): void {
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
     keepTop: lookTop((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.looks, sim.player.x),
-    keepRightMargin: lookKeep === undefined ? undefined : (lookKeepMargin ?? CAMERA_LOOK_MARGIN_X),
+    keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

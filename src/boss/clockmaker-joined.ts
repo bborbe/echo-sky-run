@@ -69,6 +69,10 @@ import {
 export const CM_JOINED_ROWS = clockmakerRoomSpec(1).rows
 /** The short entrance before room 1: long enough for the Clockmaker to be fully in view for 60 f of running. */
 export const CM_JOINED_ENTRANCE_COLS = 12
+/** The entrance's spawn column (the level's 'S' tile). */
+export const CM_JOINED_ENTRANCE_SPAWN_COL = 2
+/** The entrance's own sign column (the level's 'i' tile): its board stands on the entrance floor. */
+export const CM_JOINED_ENTRANCE_SIGN_COL = 4
 /** The way between two rooms (a short floor with a one-tile step to jump). */
 export const CM_JOINED_WAY_COLS = 5
 /** The goal area behind the last room. */
@@ -429,12 +433,17 @@ export function createClockmakerJoinedField(
     const cartX = r.room === 2 ? (preview ? r.originX + cm2CartX(0) : (v?.cartX ?? r.originX + CM2_FAR_X)) : 0
     const trayX = r.room === 2 ? (preview ? r.originX + cm2TrayX(0) : (v?.trayX ?? r.originX + CM2_FAR_X)) : 0
     // The entrance look: before room 1 starts he is drawn closer (fully in view) and draws back in
-    // front of the walking fox at twice its distance to the start line, reaching his real place
-    // exactly at the line with no jump: drawn x = real - 2 * (startLine - fox x).
+    // front of the walking fox, reaching his real place exactly at the start line with no jump.
+    // His first drawn place is two tiles past the entrance's own sign column: clear of that 44 px
+    // board, of the fox, and of room 1's wall, flag, lamp and board. The slope is set so the straight
+    // line lands on his real place exactly at the start line.
     let body = r.body
     if (preview && r.room === 1 && !Number.isNaN(lastPipX)) {
       const startLine = r.flagX - 0.5
-      if (lastPipX < startLine) body = { x: r.body.x - 2 * (startLine - lastPipX), y: r.body.y, w: r.body.w, h: r.body.h }
+      const spawnX = CM_JOINED_ENTRANCE_SPAWN_COL * TILE
+      const firstDrawnX = (CM_JOINED_ENTRANCE_SIGN_COL + 2) * TILE
+      const slope = (r.body.x - firstDrawnX) / (startLine - spawnX)
+      if (lastPipX < startLine) body = { x: r.body.x - slope * (startLine - lastPipX), y: r.body.y, w: r.body.w, h: r.body.h }
     }
     return {
       room: r.room,
