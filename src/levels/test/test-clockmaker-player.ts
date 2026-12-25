@@ -537,17 +537,20 @@ export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: numb
  * takes it. The bob carries the ghost to the left set-down place above the boss's head (the well);
  * when it is set down he holds the Echo key to warp to it, falls 48 px onto the key and stomps it.
  */
-export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: number; originX?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: number; originX?: number; waitX?: number } = {}): (sim: SimState, f: number) => SimInput | null {
   const placeAt = o.placeAt ?? 242
   const actCycle = o.actCycle ?? 0
   const warpDelay = o.warpDelay ?? 0
   const originX = o.originX ?? 0
-  const waitX = 296 + originX // the well, right of the lamp: the way between it and the mark never touches the lamp
-  const markX = 208 + originX // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
+  // The waiting spot: x 161 (left of the strip, just right of the lamp's box 144..160) or the well
+  // (x 296, right of the strip). Both never touch the lamp's box on the way to the mark.
+  const well = (o.waitX ?? 161) === 296
+  const waitX = (o.waitX ?? 161) + originX
+  const markX = (well ? 208 : 206) + originX // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
   // On time: walk from the wait spot early enough to jump the 162 sweep and reach the mark by 234. Late:
   // wait until after the 242 pass's throw window (233-251), then walk to the mark for the 322 pass.
-  // The walk from the well (296) to the mark (208) is 88 px, ~18 f longer than from the old wait spot.
-  const walkAt = placeAt <= 242 ? placeAt - 118 : Math.max(placeAt - 100, 252)
+  // The walk from the well (296) to the mark (208) is 88 px, ~18 f longer than from x 161 to 206.
+  const walkAt = well ? (placeAt <= 242 ? placeAt - 118 : Math.max(placeAt - 100, 252)) : placeAt <= 242 ? placeAt - 100 : Math.max(placeAt - 100, 252)
   let mode: 'toWait' | 'wait' | 'toMark' | 'atMark' | 'placing' | 'warps' | 'warping' = 'toWait'
   let jumpF = -1
   let hold = 0

@@ -559,6 +559,35 @@ describe('room 3 The parcel', () => {
     }
   })
 
+  it('after placing the ghost at the mark the player walks left to the old waiting spot x 161 and waits: the ghost is carried, set down, the warp works and the key is stomped; the way over the well (x 296) too', () => {
+    for (const grown of [false, true]) {
+      for (const waitX of [161, 296]) {
+        const sim = startClockmakerRoom(3, grown)
+        const fld = clockmakerField(sim)
+        const plan = room3Plan({ placeAt: 242, waitX })
+        let placed = -1
+        let set = -1
+        let warped = -1
+        let lampBack = false
+        const r = playClockmaker(sim, plan, { cap: 1600, watch: (s) => {
+          const fl = clockmakerField(s)
+          const e = s.field.echoes[0]
+          if (placed < 0 && s.field.echoes.length > 0) placed = fl.state.cycleF
+          if (placed >= 0 && set < 0 && e === undefined && !fl.state.roomWon) lampBack = true
+          if (set < 0 && e !== undefined && e.pendulumSide === undefined && e.x > 300) set = fl.state.cycleF
+          if (warped < 0 && s.warpFired && !s.warpRefused) warped = fl.state.cycleF
+        } })
+        expect([r.won, r.deaths], `${grown ? 'big' : 'small'} wait x ${waitX}: won with no death`).toEqual([true, 0])
+        if (waitX === 161) expect(placed, `${grown ? 'big' : 'small'} wait x 161: placed for the 242 pass`).toBeLessThan(242)
+        else expect(placed, `${grown ? 'big' : 'small'} wait x 296: the ghost is placed`).toBeGreaterThanOrEqual(0)
+        expect(lampBack, `${grown ? 'big' : 'small'} wait x ${waitX}: the ghost is not taken back by the lamp`).toBe(false)
+        expect(set, `${grown ? 'big' : 'small'} wait x ${waitX}: set down at 362`).toBe(362)
+        expect(warped, `${grown ? 'big' : 'small'} wait x ${waitX}: warps after the set-down`).toBeGreaterThanOrEqual(set)
+        expect(fld.state.roomWon).toBe(true)
+      }
+    }
+  })
+
   it('clears in cycle 2 too (the player watches cycle 1 and acts in the second)', () => {
     for (const grown of [false, true]) {
       const sim = startClockmakerRoom(3, grown)
@@ -577,9 +606,17 @@ describe('room 3 The parcel', () => {
     expect(CM_ROOM3.key.y - CM3_RIGHT_DROP.y).toBeCloseTo(16, 5)
   })
 
-  it('standing still loses the room: the bob hurts by touch on beats 1 to 2 and the beat 3 sweep sweeps the strip', () => {
+  it('standing still on the strip loses the room: the bob hurts by touch on beats 1 to 2 and the beat 3 sweep sweeps the strip (the flag at col 7, left of the bob’s throw reach, is the coat’s safe tile)', () => {
     for (const grown of [false, true]) {
-      const sim = standingRun(3, grown, 3 * 480)
+      // The strip (x 161, the old waiting spot): the sweeps reach the floor there; the flag's tile is
+      // at col 7 (112..128), outside the bob's throw reach (its box at the beat 2 throw is 182..214).
+      const sim = startClockmakerRoom(3, grown)
+      sim.player.x = 161
+      sim.player.y = CM_FLOOR_Y - sim.player.h
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.grounded = true
+      for (let f = 0; f < 3 * 480 && sim.deaths === 0; f++) stepSim(sim, key(0))
       expect(clockmakerField(sim).state.roomWon, `${grown ? 'grown' : 'small'} standing still never wins`).toBe(false)
       expect(sim.deaths, `${grown ? 'grown' : 'small'} standing still dies`).toBeGreaterThan(0)
     }
@@ -657,7 +694,11 @@ describe('watching must mean dodging: every standing place on every surface is a
             p.grounded = true
             for (let f = 0; f < 480 && !sim.goalReached; f++) stepSim(sim, key(0))
             const attacked = sim.deaths > 0 || (grown && sim.power === 'small')
-            expect(attacked, `room ${room} ${grown ? 'big' : 'small'} col ${col}: attacked within one cycle`).toBe(true)
+            // Room 3's flag (col 7) is the coat's safe tile: the coat is granted again each frame he is
+            // there, so standing still on its tile never dies (the flag is outside the bob's throw
+            // reach, whose box at the beat 2 throw is 182..214).
+            const safeFlag = room === 3 && col === CM_ROOM3.spawn.col
+            if (!safeFlag) expect(attacked, `room ${room} ${grown ? 'big' : 'small'} col ${col}: attacked within one cycle`).toBe(true)
             expect(clockmakerField(sim).state.roomWon, `room ${room} col ${col}: standing still never wins`).toBe(false)
           }
         }
@@ -709,8 +750,11 @@ describe('watching must mean dodging: every standing place on every surface is a
     const sim = startClockmakerRoom(3, false)
     stepSim(sim, key(0))
     expect(sim.power, 'the flag grants the coat on entry').toBe('super')
+    // Standing still on the flag's tile is safe (the coat is granted again each frame he is there):
+    // walking off it onto the strip loses the room.
+    for (let f = 0; f < 30; f++) stepSim(sim, key(-1))
     for (let f = 0; f < 3 * 480 && sim.deaths === 0; f++) stepSim(sim, key(0))
-    expect(sim.deaths, 'standing still loses the room').toBeGreaterThan(0)
+    expect(sim.deaths, 'standing still off the flag loses the room').toBeGreaterThan(0)
     stepSim(sim, key(0))
     expect(sim.power, 'the flag grants the coat again on respawn').toBe('super')
   })

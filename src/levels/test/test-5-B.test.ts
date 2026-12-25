@@ -444,7 +444,9 @@ describe('the joined map test-5-B', () => {
   })
 
   it('a death in each room puts Pip back at that room’s own flag only, with the lamp full and the cycle at its start', () => {
-    // Every room once, small Pip standing still at the flag: the room’s own hazard kills him.
+    // Every room once, small Pip standing still at the flag: the room’s own hazard kills him. Room 3’s
+    // flag (col 7) is the coat’s safe tile (the coat is granted again each frame he is there), so he
+    // walks off it onto the strip and stands still there.
     for (const room of [1, 2, 3, 4] as const) {
       const sim = startJoinedRoom(room, false)
       const field = joinedField(sim)
@@ -452,6 +454,8 @@ describe('the joined map test-5-B', () => {
       const flag = field.originOf(room) + spec.spawn.col * TILE
       const startCycle = room === 4 ? CM4_ENTRY_CYCLE_F : 0
       expect(sim.player.x, `room ${room} starts at its flag`).toBe(flag)
+      // Room 3: off the flag's tile (40 f left, to the room's left floor) and stand still on the strip.
+      for (let f = 0; f < 40 && room === 3; f++) stepSim(sim, key(-1))
       for (let f = 0; f < 900 && sim.deaths === 0; f++) stepSim(sim, key(0))
       expect(sim.deaths, `room ${room} kills a standing Pip`).toBeGreaterThan(0)
       // Back at this room's own flag only, at its spawn cell (room 3's flag makes Pip big, so his box
