@@ -1179,6 +1179,7 @@ function advance(input: SimInput): void {
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
+    lampBurns: sim.lampGhosts.includes('home'),
     ghostHint: bossAfter?.ghostHint === true,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,

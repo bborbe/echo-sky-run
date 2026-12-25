@@ -44,6 +44,8 @@ export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
+export const FETCH_LAMP_TEXT = 'TOUCH THE LAMP'
 /**
  * Frames the boss's ghost hint takes to fade in: at three frames a bubble of age 3 is fully opaque, as a
  * refusal's is, and the cue then holds at ECHO_REFUSED_F - 4 while the hint is asked for.
@@ -137,6 +139,8 @@ export interface StepFacts {
   readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
   readonly echoLimitRefused?: boolean
+  /** A lamp of the room still burns, so an empty press has a fix: touch it. */
+  readonly lampBurns?: boolean
   /**
    * The Echo a wall refused this step: its box, and the parts of it that stick in the wall. Absent or
    * null for every other refusal, and for none.
@@ -553,7 +557,7 @@ export class Juice {
       // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F
-      this.refusedText = OUT_OF_ECHOES_TEXT
+      this.refusedText = f.lampBurns === true ? FETCH_LAMP_TEXT : OUT_OF_ECHOES_TEXT
     } else if (f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
