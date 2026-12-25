@@ -207,6 +207,11 @@ export interface SimRules {
   /** Wind areas declared beside the tiles (the Clockmaker's room 4). Absent on every shipped level. */
   readonly windZones?: readonly WindSpec[]
   /**
+   * True: the level's spawn flag grants Super on entry and on every respawn (the Clockmaker's room 3,
+   * whose flag makes Pip big). Off by default, so every shipped level keeps its midpoint flag.
+   */
+  readonly superSpawn?: boolean
+  /**
    * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
    * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
    * every shipped level.
@@ -416,6 +421,12 @@ export interface BossHook {
    * phase, reset with the cycle on a death). Absent leaves every pendulum on the level clock, `sim.frames`.
    */
   readonly pendulumClock?: { frame: number }
+  /**
+   * True when the boss lets the pendulum throw Pip this frame (the Clockmaker's room 3: only in its
+   * explicit attack windows, never while the key is out). Absent or undefined lets every pendulum
+   * throw as it always has.
+   */
+  pendulumBlow?(): boolean
   /**
    * What the boss changes about the level's forces this frame (the Stormwright's round 2 belts that
    * turn round and stop). Absent on every other boss, so no level's forces change.
@@ -1167,7 +1178,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
-  const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
+  const superCheckpoint = rules.superSpawn === true ? { x: spawn.x, y: spawn.y } : (checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null)
 
   // World 5's Echo limit: the Echo-free finishable regions per room exit, built once at load. Only
   // a level that opts into the limit pays for them; every other level gets null and is untouched.
@@ -2399,6 +2410,7 @@ function stepPendulums(sim: SimState): void {
 function stepPendulumBlow(sim: SimState): void {
   const list = sim.pendulums
   if (list.length === 0 || sim.blowCooldownF > 0) return
+  if (sim.boss?.pendulumBlow?.() === false) return
   const player = sim.player
   const pbox = playerBox(player)
   const frame = sim.boss?.pendulumClock?.frame ?? sim.frames

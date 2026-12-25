@@ -9,6 +9,7 @@ import type { ForceControl, ForceZone } from '../game/forces.ts'
 import {
   CM4_LEVER_POST,
   CM4_STRONG_FROM_X,
+  cm3ThrowAt,
   cm4ZoneWindAt,
   CM_FLOOR_Y,
   clockmakerBeat,
@@ -68,6 +69,9 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
     },
     forceControl: wind,
     pendulumClock,
+    pendulumBlow(): boolean {
+      return state.room === 3 ? cm3ThrowAt(state.cycleF) : true
+    },
     sealsGoal: true,
     step(echoes: readonly BossEcho[]): void {
       stepClockmaker(state, echoes)
@@ -78,7 +82,7 @@ export function createClockmakerField(room: ClockmakerRoomId, from?: { readonly 
     hits(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): boolean {
       feetBefore = feetNow
       feetNow = py + ph
-      state.pipX = px + pw / 2
+      state.pipX = px
       void echoes
       // The lever is read in `step` (the echoes as the step left them); the hit test reads the model.
       const hit = clockmakerHit(state, px, py, pw, ph, Math.abs(py + ph - CM_FLOOR_Y) < 0.01)

@@ -56,6 +56,7 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
             { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
           ]
         : undefined,
+    superSpawn: room === 3,
     boss: createClockmakerField(room),
   }
 }
@@ -182,7 +183,7 @@ export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: nu
       return Math.abs(stop - target) < 2 ? key(0) : key(stop < target ? 1 : -1)
     }
     if (mode === 'atMark') {
-      if (!placed && sim.lampGhost === 'carried' && v.outline !== null && cycle >= actCycle && v.cycleF >= actAt) {
+      if (!placed && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt && (v.outline !== null || actAt < 180)) {
         mode = 'placing'
         jumpF = f
         hold = 30
@@ -263,6 +264,14 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: numb
       return false
     }
     if (mode !== 'placing' && groundedFloor && jumpF < 0 && birdNear()) {
+      jumpF = f
+      hold = 12
+      return key(1, true, true, true)
+    }
+    // The tin birds launch at the mark at frame 42 of beats 1 to 3: jump on the tell's last frames
+    // (the blow's 42 f warning) while the wind still blows.
+    const blowTell = (v.cycleF >= 35 && v.cycleF <= 41) || (v.cycleF >= 95 && v.cycleF <= 101) || (v.cycleF >= 155 && v.cycleF <= 161)
+    if (mode !== 'placing' && mode !== 'atKey' && !v.leverHeld && groundedFloor && jumpF < 0 && blowTell) {
       jumpF = f
       hold = 12
       return key(1, true, true, true)
@@ -434,11 +443,11 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
       return key(1, j < hold)
     }
     if (mode === 'onGhost') {
-      // Ride the ghost; as soon as the ghost is under the key (ghost x >= 248, key 263..308), step off
+      // Ride the ghost; as soon as the ghost is under the key (ghost x >= 262, key 280..325), step off
       // its left edge and fall the 2 px onto the key.
       const e = sim.field.echoes[0]
       if (e === undefined) return key(0)
-      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 248) {
+      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 262) {
         mode = 'hopping'
         jumpF = f
       }
@@ -468,9 +477,10 @@ export function room2Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: 
  * takes it. The bob carries the ghost to the left set-down place above the boss's head (the well);
  * when it is set down he holds the Echo key to warp to it, falls 48 px onto the key and stomps it.
  */
-export function room3Plan(o: { placeAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room3Plan(o: { placeAt?: number; actCycle?: number; warpDelay?: number } = {}): (sim: SimState, f: number) => SimInput | null {
   const placeAt = o.placeAt ?? 242
   const actCycle = o.actCycle ?? 0
+  const warpDelay = o.warpDelay ?? 0
   const waitX = 161
   const markX = 206 // Pip's left edge at the mark: the ghost (x - 10) sits left of the pivot, on the low centre
   // On time: walk from the wait spot early enough to jump the 162 sweep and reach the mark by 234. Late:
@@ -484,6 +494,7 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number } = {}): (sim
   let placed = false
   let lastEchoes = 0
   let holdF = 0
+  let setF = -1
   return (sim, f) => {
     const p = sim.player
     const v = clockmakerField(sim).view
@@ -529,6 +540,7 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number } = {}): (sim
       const e0 = sim.field.echoes[0]
       if (placed && e0 !== undefined && e0.pendulumSide === undefined && e0.x > 300) {
         mode = 'warps'
+        if (setF < 0) setF = f
         return key(0)
       }
       // Once the ghost is left, step back off the strip (the 322 sweep would hit a grounded Pip there).
@@ -579,6 +591,7 @@ export function room3Plan(o: { placeAt?: number; actCycle?: number } = {}): (sim
     if (mode === 'warps') {
       const e = sim.field.echoes[0]
       if (e === undefined) return key(0)
+      if (setF >= 0 && f - setF < warpDelay) return key(0)
       if (e.pendulumSide === undefined) {
         mode = 'warping'
         holdF = 1
