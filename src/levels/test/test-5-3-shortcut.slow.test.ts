@@ -141,10 +141,10 @@ describe('the ghost-inclusive shortcut sweep', () => {
             start,
           })
           if (r.found === null) continue
-          // One named entry per room, tier and way, however many seeds reach the same way.
+          // One named entry per room, tier and way, however many seeds reach the same way. Every seed is asked:
+          // a later seed may find a way the first one did not.
           const name = `${room}:${grown ? 'grown' : 'small'}:${wayName(room, grown, r.path!)}`
           if (!found.includes(name)) found.push(name)
-          break
         }
       }
     }

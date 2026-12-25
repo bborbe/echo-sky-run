@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: 5-3's throw-strip arrow is built once, the seed wire's tile path is cached per well and map, the lure cue finds its Chaser once, and all three are culled off screen; the ghost-inclusive shortcut sweep asks every seed instead of stopping at the first hit
 - fix: shipped 5-3 draws the 3b window outline (openings resolved from the level, as throwStrips is; a test checks every drawing field the renderer reads matches the plain room); the 3b left-chamber section split records on the flag's claim, not on the roof crossing above it
 - fix: 5-3's camera look that shifts the view down (4b's deck) is opt-in per look, so 5-2's gull look and every other level's look keep their lift-only view (checked frame by frame against v0.56.0 on 5-2's and 5-1's routes, 398 and 358 px); 4b's strip look keeps row 32 in view so the landing lip is visible while Pip waits for the bob
 - fix: 5-3's look, second pass: a cornice (gilt line over the pillar's stone) runs along the hall's open top edge behind the wind and 4b's deck (the shaft and tunnel wall, cols 117-135), the plaque hidden behind 4b's hint board is removed, and step 4's flag is drawn 8 px left (kit `flagDx`, drawing only; the checkpoint still claims on col 110) so its cloth clears the lamp.
