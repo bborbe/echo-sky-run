@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.60.0
 
 - feat: level 5-B The Clockmaker, World 5's boss, stands on the map after 5-4: the accepted room `?level=test-5-B` in the Crown of Hours, with the boss music; saves that finished 5-4 find it open
 - feat: the Clockmaker is a court hare with a loupe and a small crown: he winds himself up, swings the hammer, throws the gears by hand, ducks under his key, reels when he is hit, hops off to the next room and sinks down after the last one
