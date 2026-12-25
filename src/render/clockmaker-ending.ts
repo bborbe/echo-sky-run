@@ -973,18 +973,50 @@ function lampX(cx: number, viewW: number): number {
   return Math.round(cx + (islandWidth(viewW) / 2 - 3))
 }
 
+/** A cloud of picture 4: centre and radius, as `cloud()` draws it. */
+export interface Picture4Cloud {
+  readonly cx: number
+  readonly cy: number
+  readonly r: number
+}
+
+/** Picture 4's clouds: the sky's, two at the sides above the islands, and the low ones in the gaps. */
+export function picture4Clouds(viewW: number): readonly Picture4Cloud[] {
+  const centres = islandCentres(viewW)
+  const clouds: Picture4Cloud[] = [
+    { cx: viewW * 0.08, cy: 50, r: 12 },
+    { cx: viewW * 0.38, cy: 40, r: 10 },
+    { cx: viewW * 0.66, cy: 50, r: 11 },
+    { cx: viewW * 0.79, cy: 60, r: 7 },
+    { cx: viewW * 0.05, cy: 86, r: 8 },
+    { cx: viewW * 0.95, cy: 84, r: 8 },
+  ]
+  for (let i = 0; i + 1 < 5; i++) clouds.push({ cx: (centres[i] + centres[i + 1]) / 2, cy: 154, r: 4 })
+  return clouds
+}
+
+/** A cloud's bounding box as `cloud()` draws it: its widest ellipse, top to bottom. */
+export function cloudBox(c: Picture4Cloud): { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } {
+  return { x0: c.cx - c.r * 1.8, y0: c.cy - c.r * 0.85, x1: c.cx + c.r * 1.65, y1: c.cy + c.r * 0.77 }
+}
+
+/** The world names under picture 4's islands, each just under its own island: its text box. */
+export function picture4Names(viewW: number): readonly { readonly name: string; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] {
+  const centres = islandCentres(viewW)
+  return WORLDS.map((w, i) => {
+    const x = Math.round(centres[i] - textWidth(w.name) / 2)
+    const y = PICTURE4_TOPS[i] + 43
+    return { name: w.name, x0: x, y0: y, x1: x + textWidth(w.name), y1: y + GLYPH_H }
+  })
+}
+
 function bakePicture4(viewW: number): HTMLCanvasElement {
   return layer('p4', viewW, (b) => {
     b.grad(0, 0, viewW, VIEW_H, [[0, '#7FA2DA'], [0.34, '#B9C4E8'], [0.62, '#F2C7B0'], [0.84, '#FFD9A0'], [1, '#FFE3A2']])
     const sunX = viewW - 30
     b.disc(sunX, 30, 30, '#FFE8C2', 0.6)
     b.disc(sunX, 30, 16, '#FFF4D2')
-    cloud(b, viewW * 0.08, 50, 12)
-    cloud(b, viewW * 0.38, 40, 10)
-    cloud(b, viewW * 0.66, 50, 11)
-    cloud(b, viewW * 0.79, 60, 7)
-    cloud(b, viewW * 0.08, 152, 9)
-    cloud(b, viewW * 0.95, 150, 9)
+    for (const c of picture4Clouds(viewW)) cloud(b, c.cx, c.cy, c.r)
 
     const centres = islandCentres(viewW)
     for (let i = 0; i < 5; i++) {
@@ -1000,11 +1032,7 @@ function bakePicture4(viewW: number): HTMLCanvasElement {
       b.disc(lx + 0.5, s - 9.5, 3.2, '#8E6A12')
     }
     // world names just under their own island, in one plain dark colour that reads on the pale sky
-    for (let i = 0; i < 5; i++) {
-      b.ctx.drawImage(textSprite(WORLDS[i].name, '#3A2418'), Math.round(centres[i] - textWidth(WORLDS[i].name) / 2), PICTURE4_TOPS[i] + 43)
-    }
-    // low clouds in the gaps between the islands
-    for (let i = 0; i + 1 < 5; i++) cloud(b, (centres[i] + centres[i + 1]) / 2, 154, 4)
+    for (const n of picture4Names(viewW)) b.ctx.drawImage(textSprite(n.name, '#3A2418'), n.x0, n.y0)
   })
 }
 

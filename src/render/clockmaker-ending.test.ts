@@ -16,6 +16,9 @@ import {
   drawClockmaker,
   drawClockmakerEnding,
   drawFinishedMark,
+  cloudBox,
+  picture4Clouds,
+  picture4Names,
   picture5Nodes,
 } from './clockmaker-ending.ts'
 import { textWidth } from './art/font.ts'
@@ -103,6 +106,27 @@ describe('the Clockmaker ending pictures', () => {
     ]
     for (const [line, scale] of lines) {
       expect(textWidth(line) * scale, line).toBeLessThanOrEqual(WIDTHS[2] - 24)
+    }
+    // The world names of picture 4 stay inside the view too, under their own islands.
+    for (const viewW of WIDTHS) {
+      for (const n of picture4Names(viewW)) {
+        expect(n.x0, `${n.name} at ${viewW}px`).toBeGreaterThanOrEqual(4)
+        expect(n.x1, `${n.name} at ${viewW}px`).toBeLessThanOrEqual(viewW - 4)
+      }
+    }
+  })
+
+  it('keeps every cloud of picture 4 clear of the world names at 16:9, 16:10 and 4:3', () => {
+    for (const viewW of WIDTHS) {
+      const names = picture4Names(viewW)
+      const clouds = picture4Clouds(viewW)
+      for (const c of clouds) {
+        const box = cloudBox(c)
+        for (const n of names) {
+          const apart = box.x1 < n.x0 || box.x0 > n.x1 || box.y1 < n.y0 || box.y0 > n.y1
+          expect(apart, `cloud at ${Math.round(c.cx)},${c.cy} r${c.r} touches ${n.name} at ${viewW}px`).toBe(true)
+        }
+      }
     }
   })
 
