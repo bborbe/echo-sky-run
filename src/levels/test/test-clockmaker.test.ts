@@ -797,8 +797,8 @@ describe('watching must mean dodging: every standing place on every surface is a
         tappedAt = f
         expect(fld.view.birds[0]!.x, 'the bird taps the lever at its right edge').toBe(CM4_BIRD_STOP_X)
         expect(fld.view.leverClick, 'the tap shows').toBe(true)
-        expect(fld.view.wire?.twitchPx, 'the wire twitches with the tap').not.toBe(0)
-        expect(fld.view.shutter?.twitchPx, 'the shutter twitches with the tap').not.toBe(0)
+        expect(fld.view.wire?.lit, 'the wire glows under the bird').toBe(true)
+        expect(fld.view.shutter?.liftPx, 'the shutter starts to lift').toBeGreaterThan(0)
         expect(fld.view.shutter?.open, 'the tap does not open the shutter').toBe(false)
         expect(fld.view.leverHeld, 'the tap does not hold the lever').toBe(false)
         expect(fld.barrier(), 'the shutter is still solid through the tap').toEqual(CM4_SHUTTER)

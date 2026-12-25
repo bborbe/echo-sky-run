@@ -9,8 +9,8 @@
 // - the shutter is drawn raised (open) while the lever is held and full height (closed) otherwise;
 // - the glowing wire runs from the lever up the wall and along the ceiling to the shutter; it lights
 //   in the same frame the ghost holds the lever and goes dark when the lever is let go;
-// - on beat 4 the bird taps the lever and the wire and the shutter twitch together (view.leverClick
-//   and the twitchPx of the view): drawing only, the shutter's solid and the lever's state never
+// - on beat 4 the bird presses the lever, the wire glows and the shutter hangs a little raised (view.leverClick
+//   and the shutter's liftPx): drawing only, the shutter's solid and the lever's state never
 //   change through the tap.
 
 import { Pixels } from './pixel-canvas.ts'
@@ -139,33 +139,33 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
     rect(o.x + o.w - 1, o.y, 1, o.h, OUTLINE)
   }
   // The glowing wire: from the lever up the wall, along the ceiling, down to the shutter. It lights
-  // in the same frame the ghost holds the lever; on the beat 4 tap it twitches with the shutter.
+  // in the same frame the lever goes down, under the ghost or the beat 4 bird.
   if (view.wire !== null) {
     const w = view.wire
-    const tw = w.twitchPx
     const core = w.lit ? WIRE_LIT : WIRE_DARK
     // up the wall from the lever to the ceiling line
     rect(w.x0 - 1, w.y1, 2, w.y0 - w.y1, WIRE_CASE)
     rect(w.x0, w.y1, 1, w.y0 - w.y1, core)
-    // along the ceiling (twitching on the tap)
-    rect(w.x0, w.y1 + tw - 1, w.x1 - w.x0, 2, WIRE_CASE)
-    rect(w.x0, w.y1 + tw, w.x1 - w.x0, 1, core)
+    // along the ceiling
+    rect(w.x0, w.y1 - 1, w.x1 - w.x0, 2, WIRE_CASE)
+    rect(w.x0, w.y1, w.x1 - w.x0, 1, core)
     // down to the shutter's top
     rect(w.x1 - 1, w.y1, 2, 8, WIRE_CASE)
     rect(w.x1, w.y1, 1, 8, core)
     if (w.lit) rect(w.x0 - 2, w.y1 - 2, 4, 4, WIRE_LIT)
   }
   // The shutter: clearly raised (open) while the lever is held, full height (closed) otherwise; the
-  // beat 4 tap twitches it sideways (drawing only).
+  // beat 4 bird lifts it a little (drawing only).
   if (view.shutter !== null) {
     const sh = view.shutter
-    const x = sh.box.x + sh.twitchPx
+    const x = sh.box.x
     if (sh.open) {
       rect(x, 0, sh.box.w, 5, SHUTTER_OPEN)
       rect(x, 0, sh.box.w, 1, SHUTTER_BAR)
     } else {
-      rect(x, 0, sh.box.w, CM_FLOOR_Y, SHUTTER)
-      for (let y = 0; y < CM_FLOOR_Y; y += 8) rect(x, y, sh.box.w, 2, SHUTTER_BAR)
+      const foot = CM_FLOOR_Y - sh.liftPx
+      rect(x, 0, sh.box.w, foot, SHUTTER)
+      for (let y = 0; y < foot; y += 8) rect(x, y, sh.box.w, 2, SHUTTER_BAR)
     }
   }
   // The key behind it.

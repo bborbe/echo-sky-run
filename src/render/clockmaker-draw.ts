@@ -444,7 +444,7 @@ function drawWaves(ctx: Ctx, v: ClockmakerDraw): void {
 /**
  * Room 4 (the bellows duct): the duct's slit and its drifting streaks, the lever, the glowing wire
  * up the wall and along the ceiling to the shutter, the shutter itself (drawn to the top edge of the
- * picture while shut; raised while the lever is held; twitching with the wire on the beat 4 tap) and
+ * picture while shut; raised while the lever is held; lifted a little under the beat 4 bird) and
  * the beat 4 bird. All boxes come from the model's own view, in level px.
  */
 function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
@@ -465,39 +465,38 @@ function drawRoom4(ctx: Ctx, v: ClockmakerDraw): void {
     rect(ctx, STREAK, x, y - 1, 1, 3)
     rect(ctx, STREAK, x + 1, y, 1, 1)
   }
-  // The lever in the slit: pressed down while held, half down on the beat 4 tap (drawing only).
+  // The lever in the slit: pressed down while the ghost holds it, and while the beat 4 bird does (drawing only).
   if (v.lever !== null) {
-    const down = v.leverClick ? 1 : 0
-    const held = v.shutter?.open === true
-    rect(ctx, INK, v.lever.x - 1, v.lever.y + (held ? 2 : down) - 1, v.lever.w + 2, v.lever.h - (held ? 2 : down) + 2)
-    rect(ctx, held ? LEVER_DOWN : LEVER, v.lever.x, v.lever.y + (held ? 2 : down), v.lever.w, v.lever.h - (held ? 2 : down))
-    rect(ctx, LEVER_KNOB, v.lever.x + 6, v.lever.y + (held ? 4 : down + 3), 4, 6)
+    const held = v.shutter?.open === true || v.leverClick
+    rect(ctx, INK, v.lever.x - 1, v.lever.y + (held ? 2 : 0) - 1, v.lever.w + 2, v.lever.h - (held ? 2 : 0) + 2)
+    rect(ctx, held ? LEVER_DOWN : LEVER, v.lever.x, v.lever.y + (held ? 2 : 0), v.lever.w, v.lever.h - (held ? 2 : 0))
+    rect(ctx, LEVER_KNOB, v.lever.x + 6, v.lever.y + (held ? 4 : 3), 4, 6)
   }
   // The glowing wire: up the wall from the lever, along the ceiling, down to the shutter's top. It
-  // lights in the same frame the ghost holds the lever and twitches with the shutter on the tap.
+  // lights in the same frame the lever goes down, under the ghost or the bird.
   if (v.wire !== null) {
     const w = v.wire
-    const tw = w.twitchPx
     const core = w.lit ? WIRE_LIT : WIRE_DARK
     rect(ctx, WIRE_CASE, w.x0 - 1, w.y1, 2, w.y0 - w.y1)
     rect(ctx, core, w.x0, w.y1, 1, w.y0 - w.y1)
-    rect(ctx, WIRE_CASE, w.x0, w.y1 + tw - 1, w.x1 - w.x0, 2)
-    rect(ctx, core, w.x0, w.y1 + tw, w.x1 - w.x0, 1)
+    rect(ctx, WIRE_CASE, w.x0, w.y1 - 1, w.x1 - w.x0, 2)
+    rect(ctx, core, w.x0, w.y1, w.x1 - w.x0, 1)
     rect(ctx, WIRE_CASE, w.x1 - 1, w.y1, 2, 8)
     rect(ctx, core, w.x1, w.y1, 1, 8)
     if (w.lit) rect(ctx, WIRE_LIT, w.x0 - 2, w.y1 - 2, 4, 4)
   }
   // The shutter: full height and drawn to the top edge of the picture while closed (its solid runs
-  // above the picture, to -192); raised (open) while the lever is held; the tap twitches it sideways.
+  // above the picture, to -192); raised (open) while the lever is held; under the bird it hangs a little raised.
   if (v.shutter !== null) {
     const sh = v.shutter
-    const x = sh.box.x + sh.twitchPx
+    const x = sh.box.x
     if (sh.open) {
       rect(ctx, SHUTTER_OPEN, x, 0, sh.box.w, 5)
       rect(ctx, SHUTTER_BAR, x, 0, sh.box.w, 1)
     } else {
-      rect(ctx, SHUTTER, x, 0, sh.box.w, CM_FLOOR_Y)
-      for (let y = 0; y < CM_FLOOR_Y; y += 8) rect(ctx, SHUTTER_BAR, x, y, sh.box.w, 2)
+      const foot = CM_FLOOR_Y - sh.liftPx
+      rect(ctx, SHUTTER, x, 0, sh.box.w, foot)
+      for (let y = -sh.liftPx; y < foot; y += 8) rect(ctx, SHUTTER_BAR, x, y, sh.box.w, 2)
     }
   }
   // The tin bird of the beat 4 show, flying from the duct mouth to the lever.

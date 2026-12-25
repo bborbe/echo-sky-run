@@ -364,9 +364,12 @@ export const CM4_BIRD_Y = 125
 export const CM4_BIRD_FROM_X = 144
 /** Where the bird stops: its left edge on the lever's right edge (x 112); it taps it at cycle 188. */
 export const CM4_BIRD_STOP_X = 112
-/** The cycle frame the bird taps the lever, and the frames the wire and shutter twitch (drawing only). */
+/** The cycle frames the bird presses the lever: the wire glows and the shutter hangs a little raised, so the
+ * player sees that a held lever lifts it. Drawing only: its solid stays shut. */
 export const CM4_TAP_F = 188
-export const CM4_TAP_TO = 196
+export const CM4_TAP_TO = 236
+/** How far the shutter hangs raised under the bird's weight, px: a gap lower than the small fox (14). */
+export const CM4_SHOW_LIFT = 10
 /** The glowing wire's path: up the wall from the lever (x 104) to the ceiling line (y 6), along it to
  * the shutter (x 392), down to the shutter's visible top. Drawing only. */
 export const CM4_WIRE_X0 = 104
@@ -555,7 +558,7 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
     s.windSpeed = wind
     if (wind > 0) s.streakShift = (s.streakShift + wind) % 16
     // Beat 4's show: a tin bird is fed into the duct mouth at 180, flies left at 4 px/f and stops on
-    // the lever's right edge at 188 (it taps it; the wire and shutter twitch, drawing only). It never
+    // the lever's right edge at 188 (it presses it; the wire glows and the shutter lifts a little, drawing only). It never
     // holds the lever and never hurts.
     if (s.cycleF === CM_SHOW_FROM) {
       s.birds.length = 0
@@ -868,10 +871,10 @@ export interface ClockmakerView {
   readonly streakShift: number
   /** Room 4: the lever in the slit. */
   readonly lever: Box | null
-  /** Room 4: the shutter in front of the key; open while the lever is held, twitching on the tap. */
-  readonly shutter: { readonly box: Box; readonly open: boolean; readonly twitchPx: number } | null
+  /** Room 4: the shutter in front of the key; open while the lever is held, lifted a little under the bird. */
+  readonly shutter: { readonly box: Box; readonly open: boolean; readonly liftPx: number } | null
   /** Room 4: the wire from the lever along the ceiling to the shutter; lit while the lever is held. */
-  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean; readonly twitchPx: number } | null
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean } | null
 }
 
 export function clockmakerView(s: ClockmakerState): ClockmakerView {
@@ -902,15 +905,15 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     leverClick: s.room === 4 && s.cycleF >= CM4_TAP_F && s.cycleF < CM4_TAP_TO,
     streakShift: s.room === 4 ? s.streakShift : 0,
     lever: s.room === 4 ? CM4_LEVER : null,
-    shutter: s.room === 4 ? { box: CM4_SHUTTER, open: !s.roomWon && s.leverHeld, twitchPx: cm4TwitchPx(s) } : null,
-    wire: s.room === 4 ? { x0: CM4_WIRE_X0, y0: CM4_LEVER.y, x1: CM4_WIRE_X1, y1: CM4_WIRE_Y, lit: !s.roomWon && s.leverHeld, twitchPx: cm4TwitchPx(s) } : null,
+    shutter: s.room === 4 ? { box: CM4_SHUTTER, open: !s.roomWon && s.leverHeld, liftPx: cm4LiftPx(s) } : null,
+    wire: s.room === 4 ? { x0: CM4_WIRE_X0, y0: CM4_LEVER.y, x1: CM4_WIRE_X1, y1: CM4_WIRE_Y, lit: !s.roomWon && (s.leverHeld || cm4LiftPx(s) > 0) } : null,
   }
 }
 
-/** The beat 4 tap's twitch offset, px (drawing only; the shutter's solid never changes with it). */
-function cm4TwitchPx(s: ClockmakerState): number {
-  if (s.cycleF < CM4_TAP_F || s.cycleF >= CM4_TAP_TO) return 0
-  return (s.cycleF - CM4_TAP_F) % 2 === 0 ? 2 : -2
+/** How far the shutter hangs raised on beat 4, px (drawing only; its solid never changes with it): 2 px a frame up, 2 down. */
+function cm4LiftPx(s: ClockmakerState): number {
+  if (s.roomWon || s.cycleF < CM4_TAP_F || s.cycleF >= CM4_TAP_TO) return 0
+  return Math.min(CM4_SHOW_LIFT, 2 * (s.cycleF - CM4_TAP_F + 1), 2 * (CM4_TAP_TO - s.cycleF))
 }
 
 // --- Re-exports the tests and the player read ------------------------------------------------------

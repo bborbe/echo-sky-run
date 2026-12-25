@@ -237,13 +237,13 @@ export interface ClockmakerDraw {
   /** Room 1: the stool's top y while it stands on beat 4, or -1. */
   readonly stoolTop: number
   /** Room 4: the glowing wire from the lever up the wall and along the ceiling to the shutter. */
-  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean; readonly twitchPx: number } | null
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly lit: boolean } | null
   /** Room 4: the lever in the slit. */
   readonly lever: Box | null
   /** Room 4: the lever is clicked half down by the bird on beat 4 (drawing only). */
   readonly leverClick: boolean
   /** Room 4: the shutter in front of the key (its solid runs above the picture; open while the lever is held). */
-  readonly shutter: { readonly box: Box; readonly open: boolean; readonly twitchPx: number } | null
+  readonly shutter: { readonly box: Box; readonly open: boolean; readonly liftPx: number } | null
   /** Room 4: the duct streaks' drift, 0..15 px (stops while the lever is held). */
   readonly streakShift: number
   /** Room 4: the tin birds in the duct. */

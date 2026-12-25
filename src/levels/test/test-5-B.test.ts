@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../../game/sim.ts'
-import { SUPER_H, TILE } from '../../physics/constants.ts'
+import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -129,8 +129,8 @@ function snapshot(sim: SimState, origin: number, s: ClockmakerState, v: Clockmak
       leverHeld: v.leverHeld,
       frozen: v.frozen,
       leverClick: v.leverClick,
-      shutter: v.shutter === null ? null : { box: relBox(v.shutter.box, origin), open: v.shutter.open, twitchPx: v.shutter.twitchPx },
-      wire: v.wire === null ? null : { x0: round(v.wire.x0 - origin), y0: v.wire.y0, x1: round(v.wire.x1 - origin), y1: v.wire.y1, lit: v.wire.lit, twitchPx: v.wire.twitchPx },
+      shutter: v.shutter === null ? null : { box: relBox(v.shutter.box, origin), open: v.shutter.open, liftPx: v.shutter.liftPx },
+      wire: v.wire === null ? null : { x0: round(v.wire.x0 - origin), y0: v.wire.y0, x1: round(v.wire.x1 - origin), y1: v.wire.y1, lit: v.wire.lit },
       lever: relBox(v.lever, origin),
       viewBirds: v.birds.map((b) => ({ x: round(b.x - origin), y: round(b.y), alive: b.alive })),
     },
@@ -914,8 +914,8 @@ describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
     expect(d.shutter!.box.y).toBeLessThan(0)
     expect(d.shutter!.box.y + d.shutter!.box.h).toBe(CM_FLOOR_Y)
     expect(d.shutter!.open).toBe(false)
-    expect(d.shutter!.twitchPx).toBe(0)
-    expect(d.wire).toEqual({ x0: CM4_WIRE_X0 + origin4, y0: CM4_LEVER.y, x1: CM4_WIRE_X1 + origin4, y1: CM4_WIRE_Y, lit: false, twitchPx: 0 })
+    expect(d.shutter!.liftPx).toBe(0)
+    expect(d.wire).toEqual({ x0: CM4_WIRE_X0 + origin4, y0: CM4_LEVER.y, x1: CM4_WIRE_X1 + origin4, y1: CM4_WIRE_Y, lit: false })
     expect(d.lever).toEqual(shiftBox(CM4_LEVER, origin4))
     expect(d.leverClick).toBe(false)
     expect(d.birds).toEqual([])
@@ -968,7 +968,7 @@ describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
     expect(d2.keys).toHaveLength(4)
   })
 
-  it('beat 4: the bird is fed into the duct at 180 and taps the lever at 188; the lever, the wire and the shutter twitch 8 frames (drawing only)', () => {
+  it('beat 4: the bird is fed into the duct at 180 and presses the lever from 188 to 236: the wire glows and the shutter hangs raised, lower than the small fox (drawing only)', () => {
     const sim = startJoinedRoom(4, false, 179)
     const field = joinedField(sim)
     stepSim(sim, key(0))
@@ -979,22 +979,22 @@ describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
     // Fed in at the duct mouth at 180 and already one step on its way left (CM4_BIRD_SPEED px/f).
     expect(d0.birds[0]!.x).toBe(origin4 + CM4_BIRD_FROM_X - CM4_BIRD_SPEED)
     let twitched = 0
-    for (let f = 0; f < 30 && field.stateOf(4)!.cycleF !== CM4_TAP_TO; f++) {
+    for (let f = 0; f < 80 && field.stateOf(4)!.cycleF !== CM4_TAP_TO; f++) {
       stepSim(sim, key(0))
       const d = field.draw!
       if (d.leverClick) {
         twitched += 1
-        expect(d.shutter!.twitchPx).not.toBe(0)
-        expect(d.wire!.twitchPx).toBe(d.shutter!.twitchPx)
-        expect(d.wire!.lit).toBe(false)
+        expect(d.shutter!.liftPx).toBeGreaterThan(0)
+        expect(d.shutter!.liftPx).toBeLessThan(SMALL_H)
+        expect(d.wire!.lit).toBe(true)
         expect(d.shutter!.open).toBe(false)
-        // Drawing only: the shutter's solid is still the closed full box on every twitch frame.
+        // Drawing only: the shutter's solid is still the closed full box on every one of these frames.
         const solids: Box[] = []
         field.solidsFor?.(sim.player, solids)
         expect(solids).toContainEqual(shiftBox(CM4_SHUTTER, origin4))
       }
     }
-    expect(twitched, 'the tap twitches for its 8 frames').toBe(CM4_TAP_TO - CM4_TAP_F)
+    expect(twitched, 'the bird holds it for its frames').toBe(CM4_TAP_TO - CM4_TAP_F)
   })
 
   it('a ghost in the slit holds the lever: the wire lights, the shutter opens, the way is open, the wind and streaks stop; the win ends the fight', () => {
@@ -1010,7 +1010,6 @@ describe('room 4 (the bellows duct) in the draw view of test-5-B', () => {
       if (st.leverHeld) {
         expect(d.shutter!.open, 'shutter open while the lever is held').toBe(true)
         expect(d.wire!.lit, 'wire lit while the lever is held').toBe(true)
-        expect(d.wire!.twitchPx).toBe(0)
         expect(d.barrier, 'the way past is open while the lever is held').toBeNull()
         expect(d.barriers.some((b) => b.x === origin4 + CM4_SHUTTER.x)).toBe(false)
         const solids: Box[] = []

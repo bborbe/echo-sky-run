@@ -162,6 +162,6 @@ export function paintDuctPictures(): PictureResult[] {
   const tv = clockmakerField(tap).view
   const viewW = logicalViewWidth(1920, 1080)
   const tleft = cameraLeftFor(boxOf(tap), viewW)
-  shot('beat4-twitch-16x9', { view: tv, player: boxOf(tap), echoes: [], cameraLeft: tleft, cameraWidth: viewW }, `beat 4 tap at cycle ${tv.cycleF}: leverClick ${tv.leverClick}, wire twitch ${tv.wire?.twitchPx ?? 0}, shutter twitch ${tv.shutter?.twitchPx ?? 0}, shutter open ${tv.shutter?.open === true}, wire lit ${tv.wire?.lit === true}`)
+  shot('beat4-lift-16x9', { view: tv, player: boxOf(tap), echoes: [], cameraLeft: tleft, cameraWidth: viewW }, `beat 4 tap at cycle ${tv.cycleF}: leverClick ${tv.leverClick}, shutter lift ${tv.shutter?.liftPx ?? 0}, shutter open ${tv.shutter?.open === true}, wire lit ${tv.wire?.lit === true}`)
   return out
 }
