@@ -81,12 +81,6 @@ export interface Save {
    */
   readonly baronDefeated?: boolean
   /**
-   * True once The Clockmaker has been beaten in his own level. Written with the win's times, before his
-   * ending starts, so a skip or a reload cannot lose it, and the flag the finished map reads. Absent (the
-   * default, and the only other value written) means the game is not finished.
-   */
-  readonly clockmakerDefeated?: boolean
-  /**
    * Secret exits found per level; a level with no entry has found none. The count is what the map
    * reads to draw a node's secret marker, and what the 100 % predicate sums. Kept as a count rather
    * than a boolean so a level that ever ships a second exit needs no schema change.
@@ -131,7 +125,6 @@ interface StoredSave {
   readonly bestTimes?: unknown
   readonly skipped?: unknown
   readonly baronDefeated?: unknown
-  readonly clockmakerDefeated?: unknown
   readonly secretExits?: unknown
   readonly bestRuns?: unknown
 }
@@ -209,9 +202,20 @@ function storedBaronDefeated(stored: StoredSave): boolean {
   return stored.baronDefeated === true
 }
 
-/** True only when the payload carries an explicit `true`: an old save reads as not finished. */
-function storedClockmakerDefeated(stored: StoredSave): boolean {
-  return stored.clockmakerDefeated === true
+/** The Clockmaker's level (`CLOCKMAKER_LEVEL_ID`; the catalogue is not loaded here, a test holds the two together). */
+const CLOCKMAKER_LEVEL = '5-B'
+/** Seconds no win over him is faster than; a clean run takes about 40. */
+const CLOCKMAKER_WIN_MIN_SECONDS = 20
+
+/**
+ * The stored times without one of the Clockmaker's level that no fight can have. A build from before the ending
+ * stored the second a debug start beside his flag takes; kept, it would read as the win and hide the real time.
+ */
+function withoutFalseWin(bestTimes: LevelCounts | undefined): LevelCounts | undefined {
+  if (bestTimes === undefined) return undefined
+  return Object.fromEntries(
+    Object.entries(bestTimes).filter(([key, seconds]) => !isTimeOfLevel(key, CLOCKMAKER_LEVEL) || seconds >= CLOCKMAKER_WIN_MIN_SECONDS),
+  )
 }
 
 /**
@@ -265,10 +269,9 @@ export function migrate(raw: unknown): Save {
   const bestSeconds = storedBest(raw)
   const storedList = storedUnlocked(raw)
   const relics = storedCounts(raw.relics)
-  const bestTimes = storedCounts(raw.bestTimes)
+  const bestTimes = withoutFalseWin(storedCounts(raw.bestTimes))
   const skipped = storedSkipped(raw)
   const baronDefeated = storedBaronDefeated(raw)
-  const clockmakerDefeated = storedClockmakerDefeated(raw)
   const secretExits = storedCounts(raw.secretExits)
   const bestRuns = storedBestRuns(raw.bestRuns)
 
@@ -282,7 +285,6 @@ export function migrate(raw: unknown): Save {
     bestTimes !== undefined ||
     skipped !== undefined ||
     baronDefeated ||
-    clockmakerDefeated ||
     secretExits !== undefined ||
     bestRuns !== undefined
   if (!hasContent) return EMPTY_SAVE
@@ -301,7 +303,6 @@ export function migrate(raw: unknown): Save {
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
     skipped: skipped ?? [],
     baronDefeated,
-    ...(clockmakerDefeated ? { clockmakerDefeated } : {}),
     secretExits: secretExits ?? {},
     ...(bestRuns === undefined ? {} : { bestRuns }),
   }
@@ -323,7 +324,6 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
       skipped: save.skipped ?? [],
       baronDefeated: save.baronDefeated === true,
-      ...(save.clockmakerDefeated === true ? { clockmakerDefeated: true } : {}),
       secretExits: save.secretExits ?? {},
       ...(save.bestRuns === undefined || Object.keys(save.bestRuns).length === 0 ? {} : { bestRuns: save.bestRuns }),
     }),
@@ -344,7 +344,13 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): 
     if (raw == null) return EMPTY_SAVE
     const parsed: unknown = JSON.parse(raw)
     const save = migrate(parsed)
-    if (storage !== null && isLegacy(parsed)) write(storage, save)
+    if (storage !== null && isLegacy(parsed)) {
+      try {
+        write(storage, save)
+      } catch {
+        // Full or read-only storage: what was read still counts for this visit.
+      }
+    }
     return save
   } catch {
     return EMPTY_SAVE
@@ -588,16 +594,10 @@ export function recordBaronDefeated(save: Save): Save {
   return { ...save, baronDefeated: true }
 }
 
-/** True once The Clockmaker has been beaten: the game is finished. */
-export function isClockmakerDefeated(save: Save): boolean {
-  return save.clockmakerDefeated === true
-}
-
 /**
- * The save with The Clockmaker marked defeated. Returns the same object when it already is, so a
- * caller can skip the write — the same shape `recordBaronDefeated` uses.
+ * True once The Clockmaker has been beaten: the game is finished. Read from the time of his level, which only a
+ * win writes, so the save needs no field that an older build sharing it would drop.
  */
-export function recordClockmakerDefeated(save: Save): Save {
-  if (isClockmakerDefeated(save)) return save
-  return { ...save, clockmakerDefeated: true }
+export function isClockmakerDefeated(save: Save): boolean {
+  return Object.keys(save.bestTimes ?? {}).some((key) => isTimeOfLevel(key, CLOCKMAKER_LEVEL))
 }

@@ -94,7 +94,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordClockmakerDefeated, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -338,8 +338,8 @@ function clockmakerBeaten(): boolean {
 /** Leave The Clockmaker's ending for the map (the tile view; the map itself when `?map=1`). */
 function finishClockmakerEnding(): void {
   if (screen !== 'clockending') return
-  // A looping autopilot starts its next run instead, as it does from the results.
-  if (loopAutopilot) {
+  // A looping autopilot starts its next run instead, as it does from the results. The ending's link only shows.
+  if (loopAutopilot && !clockEndingEntry) {
     resetGame()
     show('level')
     return
@@ -2223,8 +2223,10 @@ function frame(now: number): void {
       })),
     }
     // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
-    // not a run of the level from its own start either: both leave the save untouched.
-    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun())) {
+    // not a run of the level from its own start either, and the Clockmaker's flag touched without his fight is no
+    // clear of his level (his time stands for the win): all three leave the save untouched.
+    const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
+    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
       // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
@@ -2242,7 +2244,7 @@ function frame(now: number): void {
         }
       }
       // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's or the Clockmaker's defeat.
+      // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
       let next = completeLevel(
         recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
         currentLevel,
@@ -2250,7 +2252,6 @@ function frame(now: number): void {
       )
       // Other worlds' bosses are not the Baron: only his fall opens what he opens.
       if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
-      if (clockmakerBeaten()) next = recordClockmakerDefeated(next)
       if (next !== save) {
         save = next
         storeSave(storage(), save)

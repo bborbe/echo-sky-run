@@ -3680,10 +3680,10 @@ try {
   const earlyKey = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    flag: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.clockmakerDefeated,
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
   }))
   check(
-    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.clock < earlyKey.ending.ignoreSkip && earlyKey.flag !== true,
+    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.clock < earlyKey.ending.ignoreSkip && !earlyKey.won,
     'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
     JSON.stringify(earlyKey),
   )
@@ -3693,10 +3693,10 @@ try {
   const skipped = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    flag: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.clockmakerDefeated,
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
   }))
   check(
-    skipped.screen === 'tiles' && skipped.ending === null && skipped.flag !== true,
+    skipped.screen === 'tiles' && skipped.ending === null && !skipped.won,
     'after the first second a key skips the ending to the map',
     JSON.stringify(skipped),
   )
@@ -3727,12 +3727,13 @@ try {
   const heldKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending(), save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   await page.keyboard.up('Space')
   check(
-    heldKey.screen === 'clockending' && heldKey.ending.clock > heldKey.ending.ignoreSkip && heldKey.save.clockmakerDefeated === true && heldKey.save.bestTimes[timesKey('5-B')] > 30,
+    heldKey.screen === 'clockending' && heldKey.ending.clock > heldKey.ending.ignoreSkip && heldKey.save.bestTimes[timesKey('5-B')] > 30,
     'his win opens the ending, is saved with its time, and a key held through it does not skip it',
     JSON.stringify(heldKey),
   )
   await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const leftEnding = await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).then(() => true, () => false)
+  check(leftEnding, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding }))
 
   // The map after the ending: World 5, finished, and a reload keeps it; its levels still start.
   await page.goto(MAP_URL, { waitUntil: 'load' })
@@ -3793,6 +3794,8 @@ try {
   )
 
   // Played to the end without a key: all five pictures, the three credits, then back to the map by itself.
+  const FINISHED_SAVE = JSON.stringify({ ...UNFINISHED_SAVE, bestTimes: { '5-B': 40 } })
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', save), FINISHED_SAVE)
   await page.goto(ENDING_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
@@ -3823,8 +3826,8 @@ try {
     'played to the end without a key: five pictures, the three credits, then the map by itself',
     JSON.stringify(playedOut),
   )
-  const finishedSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
-  check(finishedSave?.clockmakerDefeated === true, 'playing the ending to the end keeps the finished flag in the save', JSON.stringify(finishedSave?.clockmakerDefeated))
+  const finishedSave = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(finishedSave === FINISHED_SAVE, 'playing the ending to the end keeps the finished save as it was', finishedSave)
 
   // ---- level 4-1 on its own route, and its Relic Coin in the save after the finish ----------
   // World 4's first level. Its careful route takes the coin on the slab. The

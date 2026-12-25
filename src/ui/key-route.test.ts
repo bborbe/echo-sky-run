@@ -223,9 +223,16 @@ describe("The Clockmaker's ending screen", () => {
     expect(routeKeyDown(base, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
   })
 
-  it('confirms a menu row only on a fresh press, while a held arrow moves on', () => {
+  it('opens the pause menu once while its key is held', () => {
+    for (const code of ['Escape', 'KeyP']) {
+      expect(routeKeyDown({ ...base, screen: 'level' }, code), code).toEqual({ kind: 'pause' })
+      expect(routeKeyDown({ ...base, screen: 'level' }, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+    }
+  })
+
+  it('confirms a menu row or goes back only on a fresh press, while a held arrow moves on', () => {
     const tiles: KeyRouteState = { ...base, screen: 'tiles' }
-    for (const code of ['Space', 'Enter', 'KeyK']) {
+    for (const code of ['Space', 'Enter', 'KeyK', 'Escape', 'KeyP', 'KeyX']) {
       expect(routeKeyDown(tiles, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
       expect(routeKeyDown(tiles, code), code).toEqual({ kind: 'menu', code })
     }
@@ -235,5 +242,6 @@ describe("The Clockmaker's ending screen", () => {
   it('still lets the controls card and a rebind row take their press first', () => {
     expect(routeKeyDown({ ...base, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
     expect(routeKeyDown({ ...base, capturing: true }, 'KeyK')).toEqual({ kind: 'capture', code: 'KeyK' })
+    expect(routeKeyDown({ ...base, capturing: true }, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
   })
 })

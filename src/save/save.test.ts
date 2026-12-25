@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { CLOCKMAKER_LEVEL_ID } from '../levels/catalogue.ts'
+import { completeLevel } from '../levels/map.ts'
+import { timesKey } from '../levels/revisions.ts'
 import {
   bestRunFor,
   bestTimeFor,
@@ -16,7 +19,6 @@ import {
   migrate,
   recordBaronDefeated,
   recordBestRun,
-  recordClockmakerDefeated,
   recordLevelBest,
   recordRelics,
   recordSecretExit,
@@ -875,7 +877,7 @@ describe('4-1, which got a new layout', () => {
 })
 
 describe('the finished game in the save', () => {
-  it('reads a save without the flag as not finished and keeps every field it had', () => {
+  it('reads a save without a time of his level as not finished and keeps every field it had', () => {
     const m = migrate({
       version: 5,
       bestSeconds: 42.3,
@@ -894,34 +896,36 @@ describe('the finished game in the save', () => {
     expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
   })
 
-  it('leaves the version at 5 and an unfinished save as it was: the live game shares it and reads a newer one as empty', () => {
+  it('leaves the version at 5: the live game shares the save and reads a newer one as empty', () => {
     const storage = memoryStorage()
-    storeSave(storage, freshSave())
-    expect(JSON.parse(storage.data.get(SAVE_KEY)!)).not.toHaveProperty('clockmakerDefeated')
-    storeSave(storage, recordClockmakerDefeated(freshSave()))
+    storeSave(storage, completeLevel(freshSave(), CLOCKMAKER_LEVEL_ID, 40))
     expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
+    expect(isClockmakerDefeated(loadSave(storage))).toBe(true)
   })
 
   it('reads what an early preview wrote as version 6, with everything in it, and stores it as version 5 again', () => {
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60 }, clockmakerDefeated: true }) })
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60, '5-B': 40 }, clockmakerDefeated: true }) })
     const loaded = loadSave(storage)
-    expect([loaded.unlockedLevels, loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([['1-1', '5-B'], { '5-4': 60 }, true])
+    expect([loaded.unlockedLevels, loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([['1-1', '5-B'], { '5-4': 60, '5-B': 40 }, true])
     expect(JSON.parse(storage.data.get(SAVE_KEY)!).version).toBe(5)
     expect(migrate({ ...freshSave(), version: 7 })).toEqual(EMPTY_SAVE)
   })
 
-  it('keeps clockmakerDefeated: true through a store round-trip', () => {
-    const storage = memoryStorage()
-    storeSave(storage, recordClockmakerDefeated(freshSave()))
-    const loaded = loadSave(storage)
-    expect(isClockmakerDefeated(loaded)).toBe(true)
-    expect(JSON.parse(storage.data.get(SAVE_KEY)!).clockmakerDefeated).toBe(true)
+  it('reads the finished game from a time of his level, not from 5-4, the Baron or a skip', () => {
+    const save = (bestTimes: Record<string, number>, skipped: string[] = []) => migrate({ ...freshSave(), bestTimes, skipped })
+    expect(isClockmakerDefeated(save({ [timesKey(CLOCKMAKER_LEVEL_ID)]: 40 }))).toBe(true)
+    expect(isClockmakerDefeated(save({ '5-4': 60, '4-B': 40 }, [CLOCKMAKER_LEVEL_ID]))).toBe(false)
   })
 
-  it('records the defeat once and returns the same save after that', () => {
-    const first = recordClockmakerDefeated(freshSave())
-    expect(isClockmakerDefeated(first)).toBe(true)
-    expect(recordClockmakerDefeated(first)).toBe(first)
-    expect(isClockmakerDefeated(freshSave())).toBe(false)
+  it('drops the time of a debug start beside his flag, so the real win still counts', () => {
+    const loaded = migrate({ ...freshSave(), bestTimes: { '5-4': 60, [timesKey(CLOCKMAKER_LEVEL_ID)]: 1.5 } })
+    expect([loaded.bestTimes, isClockmakerDefeated(loaded)]).toEqual([{ '5-4': 60 }, false])
+    expect(isClockmakerDefeated(completeLevel(loaded, CLOCKMAKER_LEVEL_ID, 40))).toBe(true)
+  })
+
+  it('keeps what it read from a version 6 save when the store refuses the rewrite', () => {
+    const raw = JSON.stringify({ ...freshSave(), version: 6, unlockedLevels: ['1-1', '5-B'], bestTimes: { '5-4': 60 } })
+    const refusing = { getItem: () => raw, setItem: () => { throw new Error('full') } }
+    expect(loadSave(refusing).bestTimes).toEqual({ '5-4': 60 })
   })
 })
