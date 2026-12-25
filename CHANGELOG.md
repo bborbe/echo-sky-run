@@ -8,9 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.58.0
+## Unreleased
 
 - feat: level 5-4 The Eleventh Hour as a finished World 5 level behind 5-3 on the map: the accepted room `?level=test-5-4` as a shipped level in World 5's Crown look, its own picture per room (the palace's halls and windows, the dial paler behind the wheel, the great golden crown round the goal plank), six section bounds at the flags
+
+## v0.58.0
+
 - fix: the browser's draw state reads every drawing-only field from the level or test room metadata in one place (`levelDrawMeta`, `src/render/draw-meta.ts`): `launchStrips` was dropped, so the crown's launch mark never showed in `?level=test-5-4`; `roomPictures` and `openings` now come from the catalogue-or-test-room lookup too (`LevelMeta` gains both).
 - fix: the lamp hint, the Royal Beetle fold cue and the chaser gaze lift are 5-4 opt-ins (`lampHint`, `beetleFold`, `gazeDeckOnly`): shipped 5-1 and 5-2 and test-5-1, test-5-2, test-5-3 keep their look; the lamp hint state resets with the lamps on a death or restart, and the fold history is WeakMaps so the cached painter holds no enemy from a discarded run.
 - fix: the chaser gaze is lifted only onto a real deck in 5-4 (at most two tiles thick, with at most one post above): the step 2 Chaser in the hall under the room 2 bank's rock drew its eyes inside the rock; every other level keeps master's lift.
