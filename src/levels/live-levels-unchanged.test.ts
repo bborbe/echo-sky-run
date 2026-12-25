@@ -847,6 +847,8 @@ describe('every live level looks and plays as on master', () => {
   }
 
   it.runIf(RECORD)('stores the baseline of every level', () => {
+    // A level that threw, or a run of this test alone, must not overwrite the baseline with a part of it.
+    expect(Object.keys(current), 'recording needs every level').toEqual(replayIds)
     const stored: Record<string, unknown> = {}
     const bare = (draw: readonly DrawSample[]): { frame: number; hash: string }[] =>
       draw.map(({ frame, hash }) => ({ frame, hash }))
