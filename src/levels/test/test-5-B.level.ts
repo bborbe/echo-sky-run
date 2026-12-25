@@ -26,6 +26,20 @@ import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
 export const TEST_5_B_ID = 'test-5-B'
 
+/**
+ * The boards' own columns in each room: the single rooms' sign cells stay as they are, and the joined
+ * map moves each board to a free place where neither its lamp, its flag nor a machine at rest covers it.
+ * Room 1 and 2: the lamp stands at col 3 (48..64) beside the flag at col 2; the board at col 5 (66..110)
+ * clears it. Room 3: the flag is at col 11, the lamp at col 9 and the bob sweeps 164..300; the board at
+ * col 3 (34..78) clears them all.
+ */
+const BOARD_COL: Readonly<Partial<Record<ClockmakerRoomId, number>>> = { 1: 5, 2: 5, 3: 3 }
+
+/** The room's board column in its own room px (the single room's sign column unless moved). */
+function boardCol(room: ClockmakerRoomId): number {
+  return BOARD_COL[room] ?? clockmakerRoomSpec(room).sign.col
+}
+
 /** The room's entry in the joined layout, by room id. */
 function entry(room: ClockmakerRoomId): ClockmakerJoinedRoom {
   const e = CM_JOINED_LAYOUT.rooms.find((r) => r.room === room)
@@ -56,6 +70,11 @@ function buildRows(): string[] {
     const spec = clockmakerRoomSpec(e.room)
     g[spec.spawn.row]![e.col + spec.spawn.col] = 'C'
     g[spec.goal.row]![e.col + spec.goal.col] = '.'
+    const bc = boardCol(e.room)
+    if (bc !== spec.sign.col) {
+      g[spec.sign.row]![e.col + spec.sign.col] = '.'
+      g[spec.sign.row]![e.col + bc] = 'i'
+    }
     for (const row of [F - 2, F - 1]) {
       g[row]![e.col] = '.'
       g[row]![e.col + e.cols - 1] = '.'
@@ -93,7 +112,7 @@ function roomRule(room: 1 | 2 | 3) {
   return {
     echoes: 1,
     picture: room === 2 ? ('moves' as const) : room === 3 ? ('warps' as const) : ('stands' as const),
-    sign: { col: e.col + spec.sign.col, row: spec.sign.row },
+    sign: { col: e.col + boardCol(room), row: spec.sign.row },
     won: [{ col: e.col, row: 0, cols: e.cols, rows: CM_JOINED_LAYOUT.rows }],
     lamp: { col: e.col + spec.lamp.col, row: spec.lamp.row },
     ...(room === 2 ? { momentumEcho: true, echoByRunKey: true, echoRunSpeed: 3.0 } : {}),
@@ -113,6 +132,9 @@ export const LEVEL_META = {
     {
       fromCol: 0,
       showCol: entry(1).col + Math.ceil((clockmakerRoomSpec(1).barrier.x + clockmakerRoomSpec(1).barrier.w) / TILE),
+      // The view sits at Pip's own left edge: room 1's Clockmaker is 394 px in, so only so much of the
+      // 398 px view can show him at the start line.
+      margin: 0,
     },
   ],
   echoRooms: [

@@ -4,7 +4,6 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { pendulumBob } from '../../game/pendulum.ts'
 import { SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createPlayer } from '../../physics/player.ts'
@@ -13,7 +12,25 @@ import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedRoom } from './test-5-B-player.ts'
 import { CM_JOINED_LAYOUT, joinedRoomOriginX, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
-import { clockmakerRoomSpec, clockmakerTells, clockmakerView, CM_FLOOR_ROW, CM_FLOOR_Y, type ClockmakerState, type ClockmakerView } from '../../boss/clockmaker.ts'
+import {
+  clockmakerRoomSpec,
+  clockmakerTells,
+  clockmakerView,
+  cm2CartX,
+  cm2TrayX,
+  CM2_FAR_X,
+  CM2_HEIGHT,
+  CM2_MARK_X,
+  CM3_PIVOT,
+  CM_FLOOR_ROW,
+  CM_FLOOR_Y,
+  type ClockmakerState,
+  type ClockmakerView,
+} from '../../boss/clockmaker.ts'
+import { Camera, logicalViewWidth, lookMargin, lookRight } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
+import { pendulumBob, pendulumDropPoints } from '../../game/pendulum.ts'
+import { isSolid, tileAt } from '../../physics/tilemap.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-5-B.level.ts'
 import { findTestRoom } from '../test-rooms.ts'
@@ -204,6 +221,8 @@ describe('the joined map test-5-B', () => {
           if (LEVEL_ROWS[r]![entry.col + c] !== single[r]![c]) diffs.push(`${c},${r}:${single[r]![c]}->${LEVEL_ROWS[r]![entry.col + c]}`)
         }
       }
+      const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(entry) + 1] as { readonly sign: { readonly col: number; readonly row: number } }
+      const boardLocal = rule.sign.col - entry.col
       const expected: string[] = [
         `${spec.spawn.col},${spec.spawn.row}:S->C`,
         `${spec.goal.col},${spec.goal.row}:F->.`,
@@ -211,6 +230,7 @@ describe('the joined map test-5-B', () => {
         `0,${CM_FLOOR_ROW - 1}:#->.`,
         `${entry.cols - 1},${CM_FLOOR_ROW - 2}:#->.`,
         `${entry.cols - 1},${CM_FLOOR_ROW - 1}:#->.`,
+        ...(boardLocal === spec.sign.col ? [] : [`${spec.sign.col},${spec.sign.row}:i->.`, `${boardLocal},${spec.sign.row}:.->i`]),
       ].sort()
       expect(diffs.sort(), `room ${entry.room}`).toEqual(expected)
     }
@@ -228,7 +248,9 @@ describe('the joined map test-5-B', () => {
       const spec = clockmakerRoomSpec(e.room)
       const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(e) + 1] as { lamp?: { col: number; row: number }; sign?: { col: number; row: number }; echoes: number }
       expect(rule.lamp).toEqual({ col: e.col + spec.lamp.col, row: spec.lamp.row })
-      expect(rule.sign).toEqual({ col: e.col + spec.sign.col, row: spec.sign.row })
+      // The board stands on its own sign tile ('i'), at the single room's sign row.
+      expect(rule.sign?.row).toBe(spec.sign.row)
+      expect(tileAt(map, rule.sign!.col, rule.sign!.row)).toBe('i')
       expect(rule.echoes).toBe(1)
     }
   })
@@ -435,3 +457,204 @@ describe('what the player sees: the draw view of test-5-B', () => {
 function shiftBox(b: Box, dx: number): Box {
   return { x: b.x + dx, y: b.y, w: b.w, h: b.h }
 }
+
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+/** The board's box as the renderer draws it: a 44 x 28 board on a 6 px post, standing on the ground. */
+function boardBox(sign: { readonly col: number; readonly row: number }, ghosts: number): Box {
+  const rowW = ghosts > 0 ? ghosts * 11 + (ghosts - 1) * 3 : 0
+  const boardW = Math.max(44, rowW + 8, 28)
+  const boardH = 28
+  const left = Math.round(sign.col * TILE + TILE / 2 - boardW / 2)
+  const ground = (sign.row + 1) * TILE
+  const bottom = ground - 6
+  const top = bottom - boardH
+  return { x: left, y: top, w: boardW, h: ground - top }
+}
+
+describe('the boards stand where nothing covers them', () => {
+  it('no board overlaps a lamp, a flag, the key, the barrier or a machine at rest', () => {
+    const map = parseLevel(LEVEL_ROWS)
+    for (const e of CM_JOINED_LAYOUT.rooms) {
+      const spec = clockmakerRoomSpec(e.room)
+      const rule = LEVEL_META.echoRooms[CM_JOINED_LAYOUT.rooms.indexOf(e) + 1] as {
+        readonly sign: { readonly col: number; readonly row: number }
+        readonly lamp: { readonly col: number; readonly row: number }
+        readonly echoes: number
+      }
+      const origin = e.col * TILE
+      const board = boardBox(rule.sign, rule.echoes)
+      const boxes: [string, Box][] = [
+        ['lamp', { x: rule.lamp.col * TILE, y: (rule.lamp.row - 2) * TILE, w: TILE, h: 2 * TILE }],
+        ['flag', { x: (e.col + spec.spawn.col) * TILE, y: spec.spawn.row * TILE, w: TILE, h: TILE }],
+        ['key', shiftBox(spec.key, origin)],
+        ['barrier', shiftBox(spec.barrier, origin)],
+      ]
+      if (e.room === 2) {
+        const cart = origin + cm2CartX(0)
+        boxes.push(
+          ['cart at rest', { x: cart - 28, y: CM_FLOOR_Y - CM2_HEIGHT, w: 34, h: 18 }],
+          ['tray at rest', { x: origin + cm2TrayX(0), y: CM_FLOOR_Y - CM2_HEIGHT, w: spec.mark.w, h: spec.mark.h }],
+          ['rail', { x: origin + CM2_MARK_X, y: CM_FLOOR_Y - CM2_HEIGHT + 18, w: CM2_FAR_X - CM2_MARK_X, h: 4 }],
+        )
+      }
+      if (e.room === 3) {
+        const pivot = { x: origin + CM3_PIVOT.x, y: CM3_PIVOT.y }
+        boxes.push(['bob at rest', pendulumBob(pivot, 38)])
+        const drops = pendulumDropPoints(pivot)
+        boxes.push(['left drop', { x: drops.left.x, y: drops.left.y - 2, w: 32, h: 9 }], ['right drop', { x: drops.right.x, y: drops.right.y - 2, w: 32, h: 9 }])
+      }
+      for (const [name, b] of boxes) {
+        expect(overlaps(board, b), `room ${e.room} board ${JSON.stringify(board)} vs ${name} ${JSON.stringify(b)}`).toBe(false)
+      }
+      // And no solid tile of the room lies in the board's box.
+      for (let r = 0; r < map.rows; r++) {
+        for (let c = 0; c < map.cols; c++) {
+          if (!overlaps(board, { x: c * TILE, y: r * TILE, w: TILE, h: TILE })) continue
+          expect(isSolid(tileAt(map, c, r)), `room ${e.room} board vs tile ${c},${r}`).toBe(false)
+        }
+      }
+    }
+  })
+})
+
+describe('the entrance look: the Clockmaker is fully in view before room 1 starts', () => {
+  const viewW = logicalViewWidth(960, 540)
+  const looks = LEVEL_META.looks
+  for (const grown of [false, true]) {
+    it(`fully in view at least 60 frames at running speed before the start line, ${grown ? 'big' : 'small'}`, () => {
+      const sim = startJoinedLevel(grown)
+      const field = joinedField(sim)
+      const map = sim.map
+      const cam = new Camera()
+      cam.setViewWidth(viewW)
+      let before = 0
+      let full = 0
+      let firstInView = -1
+      let startFrame = -1
+      let startFully = false
+      let partlyAfter = 0
+      let firstWarn = -1
+      let firstWarnInView = -1
+      let firstWave = -1
+      let waveOut = 0
+      let waveFrames = 0
+      let reachF = -1
+      for (let f = 0; f < 400; f++) {
+        stepSim(sim, key(1))
+        const p = sim.player
+        const keep = lookRight(looks, p.x)
+        cam.update(
+          p.x,
+          p.y,
+          p.h,
+          map.cols * TILE,
+          map.rows * TILE,
+          p.vx,
+          viewSettles(p, sim.field.echoes, sim.cargo.cargo),
+          1,
+          undefined,
+          keep,
+          undefined,
+          keep === undefined ? undefined : lookMargin(looks, p.x),
+        )
+        const d = field.draw!
+        const body = d.body
+        const inView = body.x >= cam.x && body.x + body.w <= cam.x + viewW
+        const seen = body.x < cam.x + viewW && body.x + body.w > cam.x
+        if (field.active === null) {
+          if (startFrame < 0) {
+            before += 1
+            if (inView) full += 1
+            if (seen && firstInView < 0) firstInView = f
+          }
+        } else {
+          if (startFrame < 0) {
+            startFrame = f
+            startFully = inView
+          }
+          if (!inView) partlyAfter += 1
+          const tells = d.tells.filter((t) => t.box.x < cam.x + viewW && t.box.x + t.box.w > cam.x)
+          if (firstWarn < 0 && d.tells.length > 0) firstWarn = f
+          if (firstWarnInView < 0 && tells.length > 0) firstWarnInView = f
+          if (firstWave < 0 && d.waves.length > 0) firstWave = f
+          if (d.waves.length > 0) {
+            waveFrames += 1
+            if (!d.waves.some((w) => w.x + 8 > cam.x && w.x - 8 < cam.x + viewW)) waveOut += 1
+          }
+        }
+        const hit = sim.deaths > 0 || (grown && sim.power === 'small')
+        if (hit && startFrame >= 0 && reachF < 0) {
+          reachF = f
+          break
+        }
+      }
+      console.log(
+        `CLOCKMAKER entrance ${grown ? 'big' : 'small'}: frames before the start ${before}, fully in view ${full}, first in view ${firstInView}, start frame ${startFrame} (fully in view ${startFully}), frames partly out after the start ${partlyAfter}, first warning ${firstWarn} (in view ${firstWarnInView}), first wave ${firstWave}, wave frames ${waveFrames} (out ${waveOut}), wave reaches the walking fox at ${reachF}`,
+      )
+      expect(full, 'fully in view at least 60 frames before the start line').toBeGreaterThanOrEqual(60)
+      expect(startFully, 'fully in view on the start frame').toBe(true)
+      expect(partlyAfter, 'at most a few frames partly out right after the start line').toBeLessThanOrEqual(12)
+      expect(firstWarnInView, 'the first warning is in view at its first frame').toBe(firstWarn)
+      expect(waveOut, 'the first wave stays in view until it reaches the fox').toBe(0)
+    })
+  }
+
+  it('the first blow at the start line: warning from cycle 0, wave in view from frame 42, reaches the fox at the line at cycle 132', () => {
+    const sim = startJoinedRoom(1, false)
+    const field = joinedField(sim)
+    const map = sim.map
+    const cam = new Camera()
+    cam.setViewWidth(viewW)
+    for (let f = 0; f < 60; f++) {
+      const p = sim.player
+      const keep = lookRight(looks, p.x)
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, keep, undefined, keep === undefined ? undefined : lookMargin(looks, p.x))
+    }
+    let firstWarn = -1
+    let firstWarnInView = -1
+    let firstWave = -1
+    let firstWaveInView = -1
+    let hitCycle = -1
+    let warnFramesInView = 0
+    let waveFramesInView = 0
+    let prev = -1
+    for (let f = 0; f < 300; f++) {
+      stepSim(sim, key(0))
+      // The step's hit test runs at the cycle the clock reached this step; a death resets it to 0.
+      const dead = sim.deaths > 0
+      const cyc = dead ? (prev < 0 ? 0 : (prev + 1) % 480) : field.stateOf(1)!.cycleF
+      prev = dead ? -1 : cyc
+      const p = sim.player
+      const keep = lookRight(looks, p.x)
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, keep, undefined, keep === undefined ? undefined : lookMargin(looks, p.x))
+      const d = field.draw!
+      const inView = (b: Box): boolean => b.x < cam.x + viewW && b.x + b.w > cam.x
+      if (!dead) {
+        if (firstWarn < 0 && d.tells.length > 0) firstWarn = cyc
+        if (firstWarnInView < 0 && d.tells.some((t) => inView(t.box))) firstWarnInView = cyc
+        if (d.tells.some((t) => t.beat === 1 && inView(t.box))) warnFramesInView += 1
+        if (firstWave < 0 && d.waves.length > 0) firstWave = cyc
+        if (firstWaveInView < 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) firstWaveInView = cyc
+        if (d.waves.length > 0 && d.waves.some((w) => inView({ x: w.x - 8, y: CM_FLOOR_Y - 10, w: 16, h: 10 }))) waveFramesInView += 1
+      }
+      if (dead) {
+        hitCycle = cyc
+        break
+      }
+    }
+    console.log(
+      `CLOCKMAKER start line: first warning cycle ${firstWarn} (in view ${firstWarnInView}), warning frames in view ${warnFramesInView} of 42, first wave cycle ${firstWave} (in view ${firstWaveInView}), wave frames in view ${waveFramesInView}, hits the fox at cycle ${hitCycle}`,
+    )
+    expect(firstWarn).toBe(0)
+    expect(firstWarnInView).toBe(0)
+    expect(warnFramesInView, 'the 42 f warning is in view on every frame before the blow').toBe(42)
+    expect(firstWave).toBe(42)
+    expect(firstWaveInView).toBe(42)
+    expect(waveFramesInView, 'the wave is in view on every frame until it reaches the fox').toBe(90)
+    expect(hitCycle).toBe(132)
+  })
+})

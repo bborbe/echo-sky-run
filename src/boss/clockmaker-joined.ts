@@ -67,8 +67,8 @@ import {
 
 /** Rows of the joined map: the single rooms' own rows (the model's spec). */
 export const CM_JOINED_ROWS = clockmakerRoomSpec(1).rows
-/** The short entrance before room 1. */
-export const CM_JOINED_ENTRANCE_COLS = 8
+/** The short entrance before room 1: long enough for the Clockmaker to be fully in view for 60 f of running. */
+export const CM_JOINED_ENTRANCE_COLS = 12
 /** The way between two rooms (a short floor with a one-tile step to jump). */
 export const CM_JOINED_WAY_COLS = 5
 /** The goal area behind the last room. */
@@ -428,6 +428,14 @@ export function createClockmakerJoinedField(
     }
     const cartX = r.room === 2 ? (preview ? r.originX + cm2CartX(0) : (v?.cartX ?? r.originX + CM2_FAR_X)) : 0
     const trayX = r.room === 2 ? (preview ? r.originX + cm2TrayX(0) : (v?.trayX ?? r.originX + CM2_FAR_X)) : 0
+    // The entrance look: before room 1 starts he is drawn closer (fully in view) and draws back in
+    // front of the walking fox at twice its distance to the start line, reaching his real place
+    // exactly at the line with no jump: drawn x = real - 2 * (startLine - fox x).
+    let body = r.body
+    if (preview && r.room === 1 && !Number.isNaN(lastPipX)) {
+      const startLine = r.flagX - 0.5
+      if (lastPipX < startLine) body = { x: r.body.x - 2 * (startLine - lastPipX), y: r.body.y, w: r.body.w, h: r.body.h }
+    }
     return {
       room: r.room,
       originX: r.originX,
@@ -439,7 +447,7 @@ export function createClockmakerJoinedField(
       roomWon: won,
       roomsWon: rooms.filter((q) => q.state.roomWon).length,
       quarters: CM_QUARTERS,
-      body: r.body,
+      body,
       key: r.key,
       mark: r.mark,
       outline: v !== null && !won && v.outline !== null ? v.outline.box : null,

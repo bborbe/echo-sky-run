@@ -328,7 +328,8 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
   circle(ctx, INK, cx, cy, r + 1.5)
   for (let i = 0; i < 8; i++) {
     const beat = i + 1
-    const current = beat === v.beat
+    // Before the room starts he only winds himself up: the dial stays dark, no beat is lit.
+    const current = !v.preview && beat === v.beat
     let color: string
     if (beat <= 3) color = current ? '#FF8A5A' : '#7A3A2A'
     else if (beat === 4) color = current ? BRASS_LIGHT : '#8A6A1A'
@@ -344,7 +345,7 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
     ctx.fill()
   }
   circle(ctx, INK, cx, cy, 2)
-  circle(ctx, BRASS_LIGHT, cx, cy, 1)
+  circle(ctx, v.preview ? BRASS_DARK : BRASS_LIGHT, cx, cy, 1)
   // The big clock face's four quarters round the dial: one goes out for each room won.
   for (let q = 0; q < v.quarters; q++) {
     const won = q < v.roomsWon
@@ -353,7 +354,7 @@ function drawFigure(ctx: Ctx, v: ClockmakerDraw): void {
     ctx.beginPath()
     ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
     ctx.stroke()
-    ctx.strokeStyle = won ? DARKER : BRASS_LIGHT
+    ctx.strokeStyle = won ? DARKER : v.preview ? BRASS_DARK : BRASS_LIGHT
     ctx.lineWidth = 2
     ctx.beginPath()
     ctx.arc(cx, cy, r + 3, -Math.PI / 2 + q * (Math.PI / 2) + 0.12, -Math.PI / 2 + (q + 1) * (Math.PI / 2) - 0.12)
