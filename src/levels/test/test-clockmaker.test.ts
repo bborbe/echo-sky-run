@@ -883,8 +883,9 @@ describe('room 2: the braking ghost over the pit (air-braking placement) — old
   it('a braking ghost at (214.1, 166.1) vx 0.19 wins on the old key (263..308) on 6 key frames and never on the new key (288..333)', () => {
     for (const old of [true, false]) {
       // The braking placement: big Pip runs to the bank edge, jumps, holds left from frame 20 with the
-      // run key held and leaves the ghost at frame 50 (its speed is Pip's 0.19).
-      const sim = startClockmakerRoom(2, true)
+      // run key held and leaves the ghost at frame 50 (its speed is Pip's 0.19). Placed on the old map:
+      // on the new map the low passage's block (176..280, bottom 97) bumps this bank-edge jump.
+      const sim = cmSearchStart(2, true, 0, true)
       let f = 0
       while (sim.player.x < 115.5 && f < 200) { stepSim(sim, key(1, false, false, true)); f++ }
       let e: { x: number; y: number; vx?: number } | undefined

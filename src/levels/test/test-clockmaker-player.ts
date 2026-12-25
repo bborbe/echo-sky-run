@@ -385,7 +385,7 @@ export function room4Plan(o: { actAt?: number; actCycle?: number; originX?: numb
  * without the run key held so the ghost glides at 1.25 px/f. He lands on the ghost, rides it, and
  * jumps onto the key as soon as the ghost is under it (108-144 f after it starts).
  */
-export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: number; joinedHop?: boolean } = {}): (sim: SimState, f: number) => SimInput | null {
+export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: number; joinedHop?: boolean; fullJump?: boolean } = {}): (sim: SimState, f: number) => SimInput | null {
   const placeAt = o.actAt ?? CM_KEY_FROM
   const actCycle = o.actCycle ?? 0
   const originX = o.originX ?? 0
@@ -437,11 +437,12 @@ export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: numb
     }
     if (mode === 'toEdge') {
       // Run right to the edge without braking, and jump there: the ghost is left at the mark (x 128).
+      // fullJump: the sprint jump, and the ghost is left at the top of that full jump instead.
       if (p.x >= edgeX) {
         mode = 'placing'
         jumpF = f
         hold = 30
-        return key(1, true, true)
+        return o.fullJump === true ? key(1, true, true, true) : key(1, true, true)
       }
       return key(1)
     }
@@ -457,8 +458,9 @@ export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: numb
       const j = f - jumpF
       const h = feetHeight(sim)
       // The mark: the top of a normal jump, 60-68 px above the floor; run key NOT held so the ghost
-      // glides at a walk (1.25 px/f).
-      if (h >= 60 && h <= 68 && v.cycleF >= placeAt - 2 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
+      // glides at a walk (1.25 px/f). fullJump: the ghost at the top of the sprint jump (j 30).
+      const atTop = o.fullJump === true ? j >= 30 : h >= 60 && h <= 68
+      if (atTop && v.cycleF >= placeAt - 2 && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
         mode = 'onGhost'
         return key(1, true, false, false, true)
       }
@@ -466,14 +468,17 @@ export function room2Plan(o: { actAt?: number; actCycle?: number; originX?: numb
         mode = 'wait'
         jumpF = -1
       }
-      return key(1, j < hold)
+      return key(1, j < hold, false, o.fullJump === true)
     }
     if (mode === 'onGhost') {
       // Ride the ghost; as soon as the ghost is under the key (ghost x >= 270, key 288..333), step off
       // its left edge and fall the 2 px onto the key.
       const e = sim.field.echoes[0]
       if (e === undefined) return key(0)
-      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= 270 + originX) {
+      // fullJump: the ghost is above the key; the fall drifts him left at the walk (1.25 px/f), so hop later.
+      const fallF = Math.sqrt(Math.max(0, (2 * (CM_FLOOR_Y - 64 - e.y)) / 0.375))
+      const hopX = o.fullJump === true ? 270 + 1.25 * fallF + 0.1 * fallF * fallF + 6 : 270
+      if (p.grounded && p.onPlatform && v.keyOpen && e.x >= hopX + originX) {
         if (o.joinedHop === true) {
           // In the joined room the fight goes on after the stomp: jump straight up off the ghost (the
           // momentum Echo gives the jump its 1.25 px/f), fall onto the key and land back on the ghost.

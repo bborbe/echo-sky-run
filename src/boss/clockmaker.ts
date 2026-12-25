@@ -232,6 +232,15 @@ export const CM3_MARK_LOW = 8
 export const CM3_MARK_HIGH = 40
 
 /** Room 3, The parcel: 28 columns, the 5-3 pendulum with its phase chosen for the 162 and 322 sweeps. */
+/**
+ * Room 2's low passage (Plan C): a solid block hangs from the ceiling over the pit, x 176..280 down to
+ * y 97. The rider glides under it at the mark's height (head 17 px below the block small, 5 px big);
+ * the full-jump tops hit it (small head 90, big 52). A jump from a standing ghost bumps it and falls
+ * short of the key: at y 73..93 a one-frame tap jump (rise 22) from the braked ghost (108.1,128.3)
+ * still glides under and lands on the key (f 280); at 97 the head (93.7) bumps. Key stays 288..333.
+ */
+export const CM2_PASSAGE = { x: 176, y: 0, w: 104, h: 97 } as const
+
 export const CM_ROOM3: ClockmakerRoomSpec = {
   room: 3,
   cols: 28,

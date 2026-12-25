@@ -28,6 +28,7 @@ import {
   CM2_HEIGHT,
   CM2_FAR_X,
   CM2_MARK_X,
+  CM2_PASSAGE,
   CM3_RIGHT_DROP,
   CM3_SWEEP_WINDOWS,
   CM4_BOTTOM_FILLER,
@@ -251,6 +252,8 @@ export interface ClockmakerDraw {
   readonly streakShift: number
   /** Room 4: the tin birds in the duct. */
   readonly birds: readonly CmBird[]
+  /** Room 2: the hanging low passage over the pit (a solid; drawn like room 3's hanging walls). */
+  readonly passage: Box | null
   /** The field's own frame counter (the target ring's pulse). */
   readonly frames: number
 }
@@ -371,7 +374,9 @@ function makeJoinedRoom(entry: ClockmakerJoinedRoom, from?: ClockmakerState): Jo
     extraSolids:
       entry.room === 4
         ? [shifted(CM4_TOP_FILLER, originX), shifted(CM4_BOTTOM_FILLER, originX)]
-        : [],
+        : entry.room === 2
+          ? [shifted(CM2_PASSAGE, originX)]
+          : [],
   }
 }
 
@@ -536,6 +541,7 @@ export function createClockmakerJoinedField(
       shutter: sv.shutter,
       streakShift: sv.streakShift,
       birds: sv.birds,
+      passage: r.room === 2 ? shifted(CM2_PASSAGE, r.originX) : null,
       frames,
     }
   }
