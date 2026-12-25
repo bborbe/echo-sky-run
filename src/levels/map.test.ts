@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { canActivate } from '../ui/screens.ts'
-import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, recordRelics, recordSectionBests, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
+import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, recordRelics, recordSectionBests, relicsFor, SAVE_KEY, SAVE_VERSION, storeSave } from '../save/save.ts'
 import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
@@ -529,7 +529,7 @@ describe('the Clockwork Baron opens World 2, the Ferrier World 3 and the Prism K
     // The save format is unchanged: the same version, and the old fields untouched.
     storeSave(storage, open)
     const raw = JSON.parse(storage.data.get(SAVE_KEY) ?? '{}')
-    expect(raw.version).toBe(5)
+    expect(raw.version).toBe(SAVE_VERSION)
     expect(raw.bestTimes['1-B']).toBe(42.3)
     expect(raw.unlockedLevels).not.toContain('3-1')
     expect(raw.unlockedLevels).not.toContain('4-1')

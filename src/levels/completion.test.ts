@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
 import { bonusWorldUnlocked, isLevelCleared, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
-import { freshSave, isSkipped, loadSave, markSkipped, recordSecretExit, SAVE_KEY, storeSave, type Save } from '../save/save.ts'
+import { freshSave, isSkipped, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
 
 /** A Storage stand-in backed by a map — the same shape `save.test.ts` uses. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -257,7 +257,7 @@ describe('the unlock persists', () => {
       baronDefeated: true,
     })
     const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v4 }))
-    expect(loaded.version).toBe(5)
+    expect(loaded.version).toBe(SAVE_VERSION)
     expect(loaded.secretExits).toEqual({})
     // It met 100 % when 1-3 had the only switch. That find still counts; the new switch in 1-4 is still to come.
     expect(worldCompletion(loaded).find((world) => world.set === 'WORLD 1')!.secretExits).toEqual({ found: 1, total: 2 })
