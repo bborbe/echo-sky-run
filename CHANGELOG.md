@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the "never stuck" gate of World 5's one-ghost rooms now decides 5-1's rooms 0-3 and 5-2's rooms 0-1: a chamber walled off on every side is no longer asked about when a timed door stands elsewhere in the map, a level and its test room with the same map are asked once, and a place no answer was found for is asked a second time with a larger limit. The four heavy rooms run in full only with `ECHO_GATE_FULL=1` (all their places pass, 2026-12-25); the regular run stops them at its budget and says so. It does not prove that a ghost is needed.
+
 ## v0.56.0
 
 - feat: level 5-2, Minute Hand, behind 5-1 in the level list: the accepted room `?level=test-5-2` as a shipped level with the same eight-room map, one ghost per lamp, the crossing on the moving containers, the hanging plate, the lift under the Royal Chaser and the ride and the throw on the island, in World 5's Crown of Hours look with its music "Loose Springs", its own medal times (53.0 / 70.7 / 88.3 / 106.0 s; author 3180, gold 4240, silver 5300, bronze 6360 frames), a careful route (2806 frames) that clears with every jump up to 3 frames late (the 1b ghost stepped off at the post, the far bank's ghost left at the apex of its jump, the beetle hop probed for a press up to 3 frames late), an all-coins route (3214 frames, 3 coins), a fast route (2430 frames, the run key held, the first safe frame of each window and container B left 68 px early at the crossing) and a golden replay; the ride's ledge (cols 248..254, rows 14..16, one tile above the island top, only the one-tile drop slot at col 255 left open) closes the easy final-ride bypass off the slow ghost — a jump over the pit now lands on the ledge and comes down on the island; one frame-exact shortcut is known (2338 f, the throw skipped; pinned in test-5-2.slow.test.ts); registered on the map, the medal table, the rating inputs, the fun levels and the recorder, and the browser check plays 5-2's route.
