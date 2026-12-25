@@ -20,7 +20,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from './reachability.ts'
 import { createClockmakerField, type ClockmakerField } from '../boss/clockmaker-field.ts'
 import { CLOCKMAKER_ROOMS } from '../levels/test/test-clockmaker.level.ts'
-import type { ClockmakerRoomId } from '../boss/clockmaker.ts'
+import { CM4_WIND_ZONE, cm2CartX, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
 
 export interface CmSearchOptions {
   readonly room: ClockmakerRoomId
@@ -41,6 +41,8 @@ export interface CmSearchOptions {
   readonly noEcho?: boolean
   /** True: the pre-review geometry (room 1 barrier 80 px, room 2 key at mark+135): the known positives. */
   readonly old?: boolean
+  /** A placement this returns true for is dropped (the room-4 duct probes forbid the planned slit way). */
+  readonly echoForbidden?: (echo: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, sim: SimState) => boolean
 }
 
 export interface CmSearchResult {
@@ -65,13 +67,8 @@ export function cmSearchRules(room: ClockmakerRoomId, old = false): Parameters<t
         ...(room === 3 ? { warp: true } : {}),
       },
     ],
-    windZones:
-      room === 4
-        ? [
-            { col: 1, row: 0, cols: 21, rows: 12, dir: -1 as const },
-            { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
-          ]
-        : undefined,
+    // Room 4's duct wind (cols 1..8, rows 7..8, left at 2.25 px/f): the model's own zone.
+    windZones: room === 4 ? [CM4_WIND_ZONE] : undefined,
     boss: createClockmakerField(room, undefined, old),
   }
 }
@@ -188,7 +185,12 @@ export function huntClockmaker(o: CmSearchOptions): CmSearchResult {
         moveInputs.push(inp)
         const px0 = sim.player.x
         const firedBefore = sim.warpFired
+        const echoesBefore = sim.field.echoes.length
         stepSim(sim, inp)
+        if (o.echoForbidden !== undefined && sim.field.echoes.length > echoesBefore) {
+          const placed = sim.field.echoes[sim.field.echoes.length - 1]!
+          if (o.echoForbidden(placed, sim)) break tries
+        }
         // The repaired warp rule: the latch rising with the arrival accepted, cross-checked against a
         // jump of more than one tile in one frame.
         const latched = sim.warpFired && !firedBefore && !sim.warpRefused
@@ -291,6 +293,17 @@ export interface CmBeamOptions {
   /** Start from this state instead of the room's own start. */
   readonly start?: SimState
   readonly old?: boolean
+  /**
+   * Room 2: a win counts only if Pip was never standing on his ghost within 48 px of the cart or the
+   * tray — the stepping-stone way alone, the planned way (ride beside the cart) forbidden.
+   */
+  readonly steppingOnly?: boolean
+  /**
+   * A placement this returns true for is dropped from the search: the room-4 duct probes forbid the
+   * planned slit way (a ghost whose box overlaps the duct wind) so the search may place ghosts
+   * anywhere it can stand or jump except there.
+   */
+  readonly echoForbidden?: (echo: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, sim: SimState) => boolean
 }
 
 export interface CmBeamResult {
@@ -354,7 +367,36 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
     const p = sim.player
     // Height matters more than horizontal distance: the key is stomped from above, so a high perch
     // near it (the barrier top) must beat standing under it on the floor.
-    return 0.5 * Math.abs(p.x + 6 - keyCX) + Math.abs(p.y + p.h - keyTop)
+    let s = 0.5 * Math.abs(p.x + 6 - keyCX) + Math.abs(p.y + p.h - keyTop)
+    if (o.room === 4) {
+      // Room 4: the key is behind the shutter; height only matters near the key (the stomp from
+      // above). Far from it, a jump at the key's height must not beat being nearer the key.
+      const dx = Math.abs(p.x + 6 - keyCX)
+      return dx + (dx < 56 ? Math.abs(p.y + p.h - keyTop) : 0)
+    }
+    if (o.room === 2) {
+      // Room 2's planned way: a ghost out, Pip on his ghost, the ghost and Pip beside the cart.
+      const cf = (sim.boss as ClockmakerField).state.cycleF
+      const cartX = cm2CartX(cf)
+      s += 0.25 * Math.abs(p.x - cartX)
+      if (sim.field.echoes.length > 0) s -= 12
+      const onGhost = sim.field.echoes.some((e) => Math.abs(p.y + p.h - e.y) <= 2 && p.x + 12 > e.x && p.x < e.x + e.w)
+      if (onGhost) s -= 25
+    }
+    return s
+  }
+  // Room 2 stepping-stone filter: true when Pip stood on his ghost within 48 px of the cart or tray.
+  const plannedWayTouched = (path: readonly SimInput[]): boolean => {
+    const sim = cloneSim(start)
+    for (const inp of path) {
+      stepSim(sim, inp)
+      const p = sim.player
+      const onGhost = sim.field.echoes.some((e) => Math.abs(p.y + p.h - e.y) <= 2 && p.x + 12 > e.x && p.x < e.x + e.w)
+      if (!onGhost) continue
+      const cf = (sim.boss as ClockmakerField).state.cycleF
+      if (Math.abs(p.x - cm2CartX(cf)) <= 48 || Math.abs(p.x - cm2TrayX(cf)) <= 48) return true
+    }
+    return false
   }
   const dirs: readonly (-1 | 0 | 1)[] = [-1, 0, 1]
   let beam: BNode[] = [{ sim: start, parent: null, inp: input(0, false, false, false, false, 0), jumpHeld: false, heldF: 0, score: score(start) }]
@@ -375,13 +417,20 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
               const heldF = echo === 0 ? 0 : echo === 1 ? 1 : echo
               const inp: SimInput = input(dir, jump, jump && !node.jumpHeld, sprint, echoPressed, heldF)
               const sim = cloneSim(node.sim)
+              const echoesBefore = sim.field.echoes.length
               stepSim(sim, inp)
               expansions += 1
               if (sim.deaths > 0) continue
+              if (o.echoForbidden !== undefined && sim.field.echoes.length > echoesBefore) {
+                const placed = sim.field.echoes[sim.field.echoes.length - 1]!
+                if (o.echoForbidden(placed, sim)) continue
+              }
               const fld = sim.boss as ClockmakerField
               if (sim.goalReached || fld.state.roomWon) {
                 const n: BNode = { sim, parent: node, inp, jumpHeld: jump, heldF, score: 0 }
-                return { found: true, path: trace(n), frames: f + 1, expansions, states }
+                const path = trace(n)
+                if (o.steppingOnly === true && o.room === 2 && plannedWayTouched(path)) continue
+                return { found: true, path, frames: f + 1, expansions, states }
               }
               const k = stateKey(sim, jump, heldF)
               if (seen.has(k)) continue
@@ -400,7 +449,25 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
     }
     if (next.length === 0) break
     next.sort((a, b) => a.score - b.score)
-    if (next.length > beamWidth) {
+    if (next.length > beamWidth && o.room === 4) {
+      // Room 4: nearest the key (35%), nearest the slit wall (10%), highest airborne (10%), highest
+      // grounded (15%), lowest airborne (15%: about to land), a ghost in the duct wind (15%): the
+      // planned way needs the left-wall states, the ghostless ways need grounded and landing states
+      // kept beside the airborne ones.
+      const keep = new Set<BNode>(next.slice(0, Math.floor(beamWidth * 0.35)))
+      const byLeft = [...next].sort((a, b) => a.sim.player.x - b.sim.player.x)
+      for (let i = 0; i < byLeft.length && keep.size < Math.floor(beamWidth * 0.45); i++) keep.add(byLeft[i]!)
+      const byHeight4 = [...next].sort((a, b) => a.sim.player.y + a.sim.player.h - (b.sim.player.y + b.sim.player.h))
+      for (let i = 0; i < byHeight4.length && keep.size < Math.floor(beamWidth * 0.55); i++) keep.add(byHeight4[i]!)
+      const byGround4 = next.filter((b) => b.sim.player.grounded).sort((a, b) => a.sim.player.y - b.sim.player.y)
+      for (let i = 0; i < byGround4.length && keep.size < Math.floor(beamWidth * 0.7); i++) keep.add(byGround4[i]!)
+      const byLowAir = next.filter((b) => !b.sim.player.grounded).sort((a, b) => b.sim.player.y + b.sim.player.h - (a.sim.player.y + a.sim.player.h))
+      for (let i = 0; i < byLowAir.length && keep.size < Math.floor(beamWidth * 0.85); i++) keep.add(byLowAir[i]!)
+      const slitEcho = next.filter((b) => b.sim.field.echoes.some((e) => e.x + e.w > 16 && e.x < 144 && e.y + e.h > 112 && e.y < 144))
+      for (let i = 0; i < slitEcho.length && keep.size < beamWidth; i++) keep.add(slitEcho[i]!)
+      for (let i = 0; i < next.length && keep.size < beamWidth; i++) keep.add(next[i]!)
+      beam = [...keep]
+    } else if (next.length > beamWidth) {
       const keep = new Set<BNode>(next.slice(0, Math.floor(beamWidth * 0.45)))
       // Progress = far right and high; the highest grounded states; the barrier zone (on top of the
       // barrier, stepping off it, the slot beside it); the highest airborne.

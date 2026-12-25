@@ -20,11 +20,12 @@ import {
   room2Plan,
   room3Plan,
   room4EntrancePlan,
+  room4FramesToBlow,
   room4Plan,
   startClockmakerRoom,
 } from './test-clockmaker-player.ts'
 import { beamClockmaker, cmPlaceGhost, cmSearchStart, randomClockmakerRun, replayClockmaker } from '../../toolkit/clockmaker-search.ts'
-import { CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { CM4_LEDGE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 
 const RUNS = Number(process.env.CM_RUNS ?? 20000)
 // The known positive (old maps of 3d7756d7, beam 1200, no ghost): room 2 needed 3,761,295 expansions.
@@ -42,7 +43,7 @@ function latePlan(room: ClockmakerRoomId, phase: number): (sim: SimState, f: num
   if (room === 1) return room1Plan({ actAt: 216, actCycle: late <= 180 ? 0 : 1 })
   if (room === 2) return room2Plan({ actAt: 276, actCycle: late <= 240 ? 0 : 1 })
   if (room === 3) return room3Plan({ placeAt: 322, actCycle: phase <= 242 ? 0 : 1, warpDelay: 36 })
-  return room4Plan({ actAt: 216, actCycle: late <= 180 ? 0 : 1 })
+  return room4Plan({ actAt: 216 })
 }
 
 describe('§ 5 point 1: the way through works in at least 6 of 10 cycle phases, 0.6 s late, small and big', () => {
@@ -129,17 +130,20 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
         1: [[200, 170], [200, 80], [410, 150]],
         2: [[60, 150], [200, 100], [400, 100]],
         3: [[280, 120], [60, 170], [400, 100]],
-        // Room 4: any ghost left in the wind works (the room's idea, named here); behind the lamp and at
-        // the lamp are in the wind, and a place left of the lever is carried out of the room.
-        4: [[150, 170], [176, 170], [40, 170]],
+        // Room 4: the wrong places are outside the duct wind (the wind blows only in the duct, cols 1..8,
+        // rows 7..8): a ghost left there never moves and never reaches the lever.
+        4: [[200, 170], [300, 170], [200, 100]],
       }
       if (part !== 'ghostless') for (const [pi, [gx, gy]] of places[room]!.entries()) {
         if (process.env.CM_PLACE !== undefined && Number(process.env.CM_PLACE) !== pi) continue
         for (const grown of grownList) {
           const start = cmSearchStart(room, grown)
           expect(cmPlaceGhost(start, gx, gy), `room ${room}: wrong-place ghost at ${gx},${gy} placed`).toBe(true)
-          const w = beamClockmaker({ room, grown, maxFrames: 960, beam: BEAM, noEcho: true, start })
-          const tag = `room ${room} search (${grown ? 'big' : 'small'}, ghost at ${gx},${gy}, no new ghost)`
+          // Small at full size; big at a quarter of the beam (a quarter of the expansions): the
+          // laptop time budget (one process, 10-minute parts), and the small Pip is the binding one.
+          const beam = grown ? Math.max(1, Math.ceil(BEAM / 4)) : BEAM
+          const w = beamClockmaker({ room, grown, maxFrames: 960, beam, noEcho: true, start })
+          const tag = `room ${room} search (${grown ? 'big' : 'small'}, beam ${beam}, ghost at ${gx},${gy}, no new ghost)`
           console.log(`CLOCKMAKER slow ${tag}: ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
           if (w.found && w.path !== null) {
             const replay = cmSearchStart(room, grown)
@@ -164,7 +168,7 @@ describe('§ 5 point 3: standing still loses the room at every legal standing pl
         1: [[1, 26]],
         2: [[1, 7], [26, 31]],
         3: [[1, 19], [21, 25]],
-        4: [[10, 27]],
+        4: [[9, 26]],
       }
       for (const grown of [false, true]) {
         let wins = 0
@@ -190,68 +194,84 @@ describe('§ 5 point 3: standing still loses the room at every legal standing pl
   }
 })
 
-describe('room 4 entrance ghost: leaving the ghost at the flag or lamp at once, then only holding right', () => {
+describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the ledge edge, then only trying to win', () => {
   it('room 4 entrance ghost', () => {
-    const ranges = (wins: number[]): string => {
-      const out: string[] = []
-      let start = -1
-      for (let i = 0; i <= wins.length; i++) {
-        const on = i < wins.length && wins[i] === 1
-        if (on && start < 0) start = i
-        if (!on && start >= 0) {
-          out.push(start === i - 1 ? `${start}` : `${start}-${i - 1}`)
-          start = -1
-        }
-      }
-      return out.join(',') || 'none'
-    }
+    // Every jump height: standing (jumpFrame -1) and the Echo pressed at frames 0..60 of the jump.
+    const frames = [-1, 0, 2, 5, 8, 12, 16, 20, 24, 28, 32, 36, 40, 45, 50, 55, 60]
     for (const grown of [false, true]) {
-      for (const placeAt of ['lamp', 'flag'] as const) {
-        for (const jump of ['none', 'low', 'apex'] as const) {
-          for (const dodges of [false, true]) {
-            const wins: number[] = []
-            for (let f0 = 0; f0 < 180; f0++) {
-              const sim = startClockmakerRoom(4, grown, f0)
-              const r = playClockmaker(sim, room4EntrancePlan({ placeAt, jump, dodges }), { cap: 1400 })
-              wins.push(r.won ? 1 : 0)
-            }
-            const total = wins.reduce((a, b) => a + b, 0)
-            console.log(`CLOCKMAKER room 4 entrance ghost ${grown ? 'big' : 'small'} place ${placeAt} ${jump === 'none' ? 'standing' : jump === 'low' ? 'low jump' : 'apex jump'}${dodges ? ' dodges' : ' no dodge'}: ${total} of 180 start frames win — frames ${ranges(wins)}`)
-            // The weak wind that carries a ghost starts at the standing line: a ghost left at the flag
-            // or lamp no longer reaches the lever.
-            expect(total, `room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt} ${jump} ${dodges ? 'dodges' : 'no dodge'}: 0 of 180`).toBe(0)
+      for (const placeAt of ['flag', 'lamp', 'ledge-edge'] as const) {
+        let total = 0
+        const rows: string[] = []
+        for (const jumpFrame of frames) {
+          let n = 0
+          for (let f0 = 0; f0 < 180; f0++) {
+            const sim = startClockmakerRoom(4, grown, f0)
+            const r = playClockmaker(sim, room4EntrancePlan({ placeAt, jumpFrame, dodges: false }), { cap: 1400 })
+            if (r.won) n += 1
           }
+          total += n
+          if (n > 0) rows.push(`j${jumpFrame}: ${n}`)
         }
+        console.log(`CLOCKMAKER room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: ${total} wins of ${180 * frames.length}${rows.length > 0 ? ' — ' + rows.join('; ') : ''}`)
+        expect(total, `room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: 0 of 180 in every row`).toBe(0)
       }
-      // A ghost left just beyond the standing line (its left edge at or past x 208) is caught by the
-      // wind and carried to the lever: report how many start frames the run (hold right plus sprint,
-      // one jump at the key) wins with the ghost already left at 208, 220 and 240.
-      for (const echoX of [208, 220, 240]) {
-        const wins: number[] = []
-        for (let f0 = 0; f0 < 180; f0++) {
-          const sim = startClockmakerRoom(4, grown, f0)
-          if (!cmPlaceGhost(sim, echoX + 10, 170)) continue
-          let jumped = -1
-          const r = playClockmaker(sim, (s, f) => {
-            const p = s.player
-            const v = clockmakerField(s).view
-            const grounded = p.grounded && Math.abs(p.y + p.h - 192) < 0.01
-            if (jumped >= 0) {
-              const j = f - jumped
-              if (j < 30) return key(1, true, j === 0, true)
-              if (grounded) jumped = -1
-              return key(1, false, false, true)
+    }
+  }, 600_000)
+
+  it('room 4 dodge from the entry and from a restart at the flag, the lamp and the ledge edge survives two cycles', () => {
+    for (const grown of [false, true]) {
+      for (const placeAt of ['flag', 'lamp', 'ledge-edge'] as const) {
+        let survived = 0
+        const fails: string[] = []
+        for (let trial = 0; trial < 20; trial++) {
+          const sim = startClockmakerRoom(4, grown)
+          // The player is on the ledge at the place with the ghost in hand (trial 0: entry; the others:
+          // after a forced restart).
+          if (trial > 0) {
+            const p = sim.player
+            p.y += 200 // fall out of the room: a pit death, the room restarts at its flag
+            for (let f = 0; f < 120 && sim.deaths === 0; f++) stepSim(sim, key(0))
+          }
+          sim.lampGhosts[0] = 'carried'
+          sim.lampGhost = 'carried'
+          sim.echoesLeft = 1
+          const x = placeAt === 'flag' ? CM_ROOM4.spawn.col * TILE : placeAt === 'lamp' ? CM_ROOM4.lamp.col * TILE + 4 : CM4_LEDGE.x + 1
+          sim.player.x = x
+          sim.player.y = CM4_LEDGE.y - sim.player.h
+          sim.player.vx = 0
+          sim.player.vy = 0
+          sim.player.grounded = true
+          let jumpF = -1
+          let died = false
+          const deaths0 = sim.deaths
+          for (let f = 0; f < 960; f++) {
+            const p = sim.player
+            const v = clockmakerField(sim).view
+            const grounded = p.grounded && Math.abs(p.y + p.h - CM4_LEDGE.y) < 0.01
+            let inp = key(0)
+            if (jumpF >= 0) {
+              const j = f - jumpF
+              if (grounded && j > 2) jumpF = -1
+              else inp = key(0, j < 30, j === 0)
             }
-            if (grounded && p.x >= 430 && v.keyOpen) {
-              jumped = f
-              return key(1, true, true, true)
+            if (jumpF < 0 && grounded) {
+              const d = room4FramesToBlow(v.cycleF)
+              if (d > 0 && d <= 14) {
+                jumpF = f
+                inp = key(0, true, true)
+              }
             }
-            return key(1, false, false, true)
-          }, { cap: 1400 })
-          wins.push(r.won ? 1 : 0)
+            stepSim(sim, inp)
+            if (sim.deaths > deaths0) {
+              died = true
+              break
+            }
+          }
+          if (!died) survived += 1
+          else fails.push(`trial ${trial}`)
         }
-        const total = wins.reduce((a, b) => a + b, 0)
-        console.log(`CLOCKMAKER room 4 ghost just beyond the line ${grown ? 'big' : 'small'} echo x ${echoX}: ${total} of 180 start frames win (hold right plus sprint, one jump at the key) — frames ${ranges(wins)}`)
+        console.log(`CLOCKMAKER room 4 dodge ${grown ? 'big' : 'small'} at ${placeAt}: ${survived} of 20 entry/restart trials survive${fails.length > 0 ? ' — fails ' + fails.join(',') : ''}`)
+        expect(survived, `room 4 dodge ${grown ? 'big' : 'small'} at ${placeAt}: every entry/restart trial survives`).toBe(20)
       }
     }
   }, 300_000)

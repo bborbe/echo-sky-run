@@ -9,6 +9,9 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { createClockmakerField, type ClockmakerField } from '../../boss/clockmaker-field.ts'
 import {
+  CM4_LEDGE,
+  CM4_WIND_ZONE,
+  CM_CYCLE_F,
   CM_FLOOR_Y,
   CM_KEY_FROM,
   CM_KEY_TO,
@@ -49,17 +52,8 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
         ...(room === 3 ? { warp: true } : {}),
       },
     ],
-    windZones:
-      room === 4
-        ? [
-            // The windbreak roof splits the weak wind: full height left of the platform (cols 1..9)
-            // and right of the roof (cols 14..21), only ABOVE the roof over it (cols 10..13, rows 0..8).
-            { col: 1, row: 0, cols: 9, rows: 12, dir: -1 as const },
-            { col: 10, row: 0, cols: 4, rows: 9, dir: -1 as const },
-            { col: 14, row: 0, cols: 8, rows: 12, dir: -1 as const },
-            { col: 22, row: 0, cols: 7, rows: 12, dir: -1 as const },
-          ]
-        : undefined,
+    // Room 4's wind blows left inside the duct only (cols 1..8, rows 7..8), at 2.25 px/f.
+    windZones: room === 4 ? [CM4_WIND_ZONE] : undefined,
     superSpawn: room === 3,
     boss: createClockmakerField(room),
   }
@@ -228,157 +222,153 @@ export function room1Plan(o: { actAt?: number; actCycle?: number; placeHold?: nu
   }
 }
 
+// --- Room 4, the bellows duct: the scripted players -------------------------------------------------
+
+/** The jump frame of the normal jump at the wall where the ghost is left (13 frames in a row work: 19..31). */
+export const ROOM4_PLACE_FRAME = 23
+/** The dodge lead: jump this many frames before a blow's hit window opens (11 f to spare at the worst). */
+export const ROOM4_DODGE_LEAD = 14
+/** Cycle frame the scripted player acts: 0.6 s (36 f) after the show starts at cycle frame 180. */
+export const ROOM4_ACT_F = 216
+/** Where he stands under the key: the key's left edge + 6 (his 12 px box stays clear of the boss's body). */
+export const ROOM4_KEY_STAND_X = CM_ROOM4.key.x + 6
+
+/** Cycle frames of the three floor blows' hit windows: [42,60), [102,120), [162,180). */
+export const ROOM4_BLOW_HITS = [42, 102, 162] as const
+
+/** True while the clock is inside a blow's hit window. */
+export function room4InBlowWindow(cycleF: number): boolean {
+  const f = ((cycleF % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
+  return ROOM4_BLOW_HITS.some((hit) => f >= hit && f < hit + 18)
+}
+
+/** Frames from the next blow's hit start to now (0 inside a hit window); 480 when none is near. */
+export function room4FramesToBlow(cycleF: number): number {
+  const f = ((cycleF % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
+  if (room4InBlowWindow(f)) return 0
+  for (const hit of ROOM4_BLOW_HITS) {
+    const d = (((hit - f) % CM_CYCLE_F) + CM_CYCLE_F) % CM_CYCLE_F
+    if (d < 60) return d
+  }
+  return 480
+}
+
+export interface Room4RunState {
+  jumpAt: number
+  holdUntil: number
+  jumpDir: -1 | 0 | 1
+  kind: 'none' | 'full' | 'key' | 'dodge'
+}
+
+/** Steering toward a target x: right while the braking distance still stops short of it, else brake. */
+function room4ApproachDir(p: SimState['player'], target: number): -1 | 0 | 1 {
+  const brake = (p.vx * p.vx) / (2 * 0.09375)
+  if (p.x + (p.vx > 0 ? brake : 0) < target - 1) return 1
+  if (p.x - (p.vx < 0 ? brake : 0) > target + 1) return -1
+  return Math.abs(p.vx) > 0.25 ? (p.vx > 0 ? -1 : 1) : 0
+}
+
+/** One frame of the way back: run right to the key spot, dodge floor blows, jump onto the key. */
+export function room4WayBackInput(sim: SimState, f: number, st: Room4RunState): SimInput {
+  const p = sim.player
+  const v = clockmakerField(sim).view
+  const feet = p.y + p.h
+  // Grounded on the floor or the ledge only: standing on the ghost (his own feet high) is not a dodge place.
+  const grounded = p.grounded && (Math.abs(feet - CM_FLOOR_Y) < 0.01 || Math.abs(feet - CM4_LEDGE.y) < 0.01)
+  const d = room4FramesToBlow(v.cycleF)
+  const atKey = Math.abs(p.x - ROOM4_KEY_STAND_X) < 4
+  const keyJump = grounded && v.keyOpen && atKey
+  const dodge = grounded && d > 0 && d <= ROOM4_DODGE_LEAD && !keyJump
+  const dir = keyJump ? 0 : room4ApproachDir(p, ROOM4_KEY_STAND_X)
+  if (keyJump || dodge) {
+    st.jumpAt = f
+    st.holdUntil = f + 30
+    st.kind = keyJump ? 'key' : 'dodge'
+    st.jumpDir = dir
+    // The key jump is a normal jump: its shorter airtime lands on the key inside the 240-420 window.
+    return key(dir, true, true, !keyJump)
+  }
+  if (f < st.holdUntil) return key(dir, true, false, st.kind === 'dodge')
+  return key(dir, false, false, true)
+}
+
 /**
- * Room 4's scripted player. He holds right and sprints so the steady wind does not carry him off the
- * near edge, takes the lamp at col 14, and at `actAt` (cycle frame, in cycle `actCycle`) jumps and
- * leaves the ghost in the wind (height ~40 px). The ghost is blown left to the lever; the wind stops.
- * Pip runs right to under the key, jumps over any tin bird in the way, waits for the key to stand out
- * and jumps straight up onto it.
+ * Room 4's scripted player: from the flag on the ledge, take the lamp, drop off the ledge, run to
+ * the wall, watch the beat 4 show and act 0.6 s late (cycle frame `actAt`), jump against the wall
+ * and leave the ghost at `ROOM4_PLACE_FRAME` of the normal jump (10 px into the slit), then run the
+ * way back under the ledge and stomp the key. `actCycle` = complete cycles to wait first.
  */
-export function room4Plan(o: { actAt?: number; actCycle?: number; stopAtX?: number; noJumpAfterPlace?: boolean; placeFrame?: number } = {}): (sim: SimState, f: number) => SimInput | null {
-  const actAt = o.actAt ?? CM_KEY_FROM
+export function room4Plan(o: { actAt?: number; actCycle?: number } = {}): (sim: SimState, f: number) => SimInput {
+  const actAt = o.actAt ?? ROOM4_ACT_F
   const actCycle = o.actCycle ?? 0
-  const stopAtX = o.stopAtX ?? Infinity
-  const noJumpAfterPlace = o.noJumpAfterPlace === true
-  const keyX = 428 - 6
-  const standX = 13 * TILE // the flag at the standing line (x 208), 48 px from the near edge
-  let mode: 'toLamp' | 'toStand' | 'wait' | 'toEdge' | 'placing' | 'toKey' | 'atKey' = 'toLamp'
-  let jumpF = -1
-  let hold = 0
-  let cycle = 0
-  let lastCycleF = 0
-  let placed = false
-  let lastEchoes = 0
+  type Mode = 'toLamp' | 'toWall' | 'wait' | 'jumpPlace' | 'run'
+  let mode: Mode = 'toLamp'
+  let jumpAt = -1
+  let holdUntil = -1
+  let jumpDir: -1 | 0 | 1 = 0
+  const run: Room4RunState = { jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
+  let cycles = 0
+  let lastCycleF = -1
   return (sim, f) => {
     const p = sim.player
     const v = clockmakerField(sim).view
-    if (v.cycleF < lastCycleF) cycle += 1
+    const feet = p.y + p.h
+    if (lastCycleF >= 0 && v.cycleF < lastCycleF) cycles += 1
     lastCycleF = v.cycleF
-    const echoes = sim.field.echoes.length
-    if (echoes > lastEchoes) {
-      placed = true
-      mode = 'toKey'
-      jumpF = -1
+    const onLedge = p.grounded && Math.abs(feet - CM4_LEDGE.y) < 0.01 && p.x + 12 > CM4_LEDGE.x && p.x < CM4_LEDGE.x + CM4_LEDGE.w
+    const onFloor = p.grounded && Math.abs(feet - CM_FLOOR_Y) < 0.01
+    const inJump = f < holdUntil
+    const d = room4FramesToBlow(v.cycleF)
+    const startJump = (dir: -1 | 0 | 1, hold: number): SimInput => {
+      holdUntil = f + hold
+      jumpDir = dir
+      return key(dir, true, true)
     }
-    lastEchoes = echoes
-    const groundedFloor = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01
-    // Tin birds only hurt while the wind blows; after the ghost is placed the no-jump run ignores them.
-    const birdNear = () => {
-      if (noJumpAfterPlace && placed) return false
-      const bx = p.x + 6
-      for (const b of v.birds) if (b.x + 16 > bx + 2 && b.x < bx + 34) return true
-      return false
-    }
-    // Tin birds only hurt while the wind blows: with the lever held they hang harmless, and a jump
-    // near the key would carry him into the boss's body box.
-    if (mode !== 'placing' && groundedFloor && jumpF < 0 && !v.leverHeld && birdNear()) {
-      jumpF = f
-      hold = 12
-      return key(1, true, true, true)
-    }
-    // The tin birds launch at the mark at frame 42 of beats 1 to 3: jump on the tell's last frames
-    // (the blow's 42 f warning) while the wind still blows.
-    const blowTell = (v.cycleF >= 35 && v.cycleF <= 41) || (v.cycleF >= 95 && v.cycleF <= 101) || (v.cycleF >= 155 && v.cycleF <= 161)
-    if (mode !== 'placing' && mode !== 'atKey' && !v.leverHeld && groundedFloor && jumpF < 0 && blowTell) {
-      jumpF = f
-      hold = 12
-      return key(1, true, true, true)
-    }
-    if (jumpF >= 0 && mode !== 'placing') {
-      const j = f - jumpF
-      if (p.grounded && j > 2) jumpF = -1
-      // Near the key the jump stops pushing right, so he lands with room to brake before the body box.
-      else return key(p.x < 370 ? 1 : 0, j < hold, j === 0, true)
-    }
-    if (mode === 'toLamp') {
-      // Fetch the lamp behind the standing line (col 11, x 176..192): under the roof it is calm, so
-      // he walks left onto it, then walks right to the standing line.
-      if (sim.lampGhost === 'carried') {
-        mode = 'toStand'
-        return key(1)
+    // On the ledge: walking left off the edge and falling (36 f to the floor) can carry him over a
+    // whole blow window; otherwise he waits on the ledge for the dodge moment and jumps in place.
+    const tLeave = Math.max(0, (p.x - (CM4_LEDGE.x - 12)) / 2.25)
+    const walkSafe = d > 0 && ((d >= tLeave + 1 && d + 18 <= tLeave + 32) || d >= tLeave + 37)
+    const ledgeStep = (): SimInput => {
+      if (d > 0 && !walkSafe) {
+        if (d <= ROOM4_DODGE_LEAD) return startJump(0, 30)
+        return key(0) // wait on the ledge for the dodge moment
       }
       return key(-1)
     }
-    if (mode === 'toStand' || mode === 'wait') {
-      // The roof is calm: hover at the standing line (x 208) and wait for the placement.
-      if (mode === 'toStand') {
-        if (Math.abs(p.x - standX) < 3) mode = 'wait'
-        else if (p.x < standX) return key(1)
-        else return key(-1)
-      }
-      const placedNow = placed
-      // Run right beyond the roof's open edge (x 224) and jump there: the ghost is placed above the
-      // roof at the normal jump's top (feet <= 132, the roof top is 136) and the wind over the roof
-      // carries it to the lever.
-      if (!placedNow && sim.lampGhost === 'carried' && cycle >= actCycle && v.cycleF >= actAt - 56) {
-        mode = 'toEdge'
-        return key(1, false, false, true)
-      }
-      if (p.x < standX - 1) return key(1)
-      if (p.x > standX + 1) return key(-1)
-      return key(0)
+    if (mode === 'toLamp') {
+      if (sim.lampGhost === 'carried') mode = 'toWall'
+      else if (inJump) return key(jumpDir, true)
+      else if (onLedge) return ledgeStep()
+      else return key(-1)
     }
-    if (mode === 'toEdge') {
-      if (p.x < 232 && v.cycleF < actAt - 2) return key(1, false, false, true)
-      mode = 'placing'
-      jumpF = f
-      hold = 30
-      // A NORMAL jump (no sprint key): its top is feet 127.81 (small) / 125.81 (big), above the
-      // roof's top 136.
-      return key(1, true, true, false)
+    if (mode === 'toWall') {
+      if (onFloor && p.x <= 9 * TILE + 0.01) {
+        mode = 'wait'
+        holdUntil = -1
+      } else if (inJump) return key(jumpDir, true)
+      else if (onLedge) return ledgeStep()
+      else if (onFloor && d > 0 && d <= ROOM4_DODGE_LEAD) return startJump(-1, 30)
+      else return key(-1)
     }
-    if (mode === 'placing') {
-      const j = f - jumpF
-      const h = feetHeight(sim)
-      // Place the ghost at the jump's top: feet <= 132 (height >= 60), above the roof's top 136 (or
-      // at a fixed frame of the jump, for the frames-of-the-jump measurement).
-      if ((o.placeFrame !== undefined ? j === o.placeFrame : h >= 60) && sim.field.airCharges > 0 && sim.lampGhost === 'carried') {
-        mode = 'toKey'
-        return key(1, j < hold, false, false, true)
-      }
-      if (p.grounded && j > 4) {
-        mode = 'toEdge'
-        jumpF = -1
-      }
-      return key(1, j < hold, false, false)
-    }
-    if (mode === 'toKey') {
-      if (!v.leverHeld) {
-        // The wind is still on: hold right and sprint (stays off the near edge and away from the lamp).
-        return key(1, false, false, true)
-      }
-      // The wind is off: run right to under the key. No jump is needed (the lamp is behind).
-      if (p.x >= stopAtX) return key(0)
-      if (p.x < keyX - 2 || p.vx > 0.25) {
-        // Stop 4 px left of the key spot (box x..x+12 stays clear of the boss's body box at x 440).
-        const target = Math.min(keyX - 4, stopAtX)
-        if (p.vx > 0.25) {
-          // Brake left early enough: holding left decelerates at the leftward accel 0.09375 px/f^2
-          // (friction only acts with no direction held), so the braking distance is vx^2/0.1875.
-          const brake = (p.vx * p.vx) / (2 * 0.09375)
-          if (p.x + brake >= target - 1.5) return key(-1, false, false, true)
-          return key(1, false, false, true)
-        }
-        if (p.x < target - 2) return key(1, false, false, true)
-        if (p.x > target + 2) return key(-1, false, false, true)
-      }
-      mode = 'atKey'
-      return key(0)
-    }
-    if (mode === 'atKey') {
-      // Brake before anything else: the run arrives at the key with speed, and a slide carries him
-      // into the boss's body box (x 440).
-      if (p.vx > 0.25) return key(-1, false, false, false)
-      if (p.x < keyX - 3) return key(1, false, false, false)
-      if (p.x > keyX + 3) return key(-1, false, false, false)
-      if (p.grounded && v.keyOpen && jumpF < 0) {
-        jumpF = f
-        hold = 22
-        return key(0, true, true)
+    if (mode === 'wait') {
+      if (inJump) return key(jumpDir, true)
+      if (d > 0 && d <= ROOM4_DODGE_LEAD) return startJump(0, 30)
+      if (v.cycleF === actAt && cycles >= actCycle) {
+        mode = 'jumpPlace'
+        jumpAt = f
+        return startJump(-1, 45)
       }
       return key(0)
     }
-    return key(0)
+    if (mode === 'jumpPlace') {
+      if (f - jumpAt === ROOM4_PLACE_FRAME) {
+        mode = 'run'
+        holdUntil = -1
+        return key(-1, true, false, false, true)
+      }
+      return key(-1, true)
+    }
+    return room4WayBackInput(sim, f, run)
   }
 }
 
@@ -670,9 +660,9 @@ export const KEY_OUT = { from: CM_KEY_FROM, to: CM_KEY_TO } as const
 export { CM_FLOOR_Y, CM_ROOM1, CM_ROOM4, clockmakerKeyOpen }
 
 /**
- * Room 4's steady-wind probe: from the spawn (or a given column on the floor), Pip holds a style for
- * `frames` frames with no ghost, and the result reports how far right he got, whether he stomped the
- * key, and whether he died. The wind is the room's real wind (the sim's own force pass).
+ * Room 4's ghostless probe: from the spawn (or a given column on the floor), Pip holds a style for
+ * `frames` frames with no ghost; the result reports how far right he got, whether he stomped the key
+ * and whether he died. The shutter is a real solid until the lever is held.
  */
 export function room4WindProbe(
   grown: boolean,
@@ -706,89 +696,58 @@ export function room4WindProbe(
 }
 
 /**
- * Room 4's entrance-ghost question: Pip takes the ghost at the lamp, leaves it at once at the lamp or
- * at the flag (standing on the floor, or with one simple jump and the Echo at the low or apex frame),
- * then only holds right plus sprint with no dodge and one jump at the key. With `dodges` he also
- * jumps on the blow tells and at the tin birds while the wind still blows (the dodges the room asks).
+ * Room 4's entrance-ghost player: take the lamp on the ledge, leave the ghost at the flag, at the
+ * lamp or jumping off the ledge's left edge, at `jumpFrame` of the jump (-1 = standing), then only
+ * try to win from there (the way back; never going to the slit). With `dodges` he jumps the blows.
  */
-export function room4EntrancePlan(o: { placeAt: 'lamp' | 'flag'; jump: 'none' | 'low' | 'apex'; dodges: boolean }): (sim: SimState, f: number) => SimInput {
-  let phase: 'toLamp' | 'toFlag' | 'jump' | 'run' = 'toLamp'
-  let placeJumpF = -1
-  let dodgeJumpF = -1
-  let keyJumpF = -1
+export function room4EntrancePlan(o: { placeAt: 'flag' | 'lamp' | 'ledge-edge'; jumpFrame: number; dodges: boolean }): (sim: SimState, f: number) => SimInput {
+  const spotX = o.placeAt === 'flag' ? CM_ROOM4.spawn.col * TILE : o.placeAt === 'lamp' ? CM_ROOM4.lamp.col * TILE + 4 : CM4_LEDGE.x + 1
+  let phase: 'toLamp' | 'toPlace' | 'jump' | 'run' = 'toLamp'
+  let jumpF = -1
+  let dodgeF = -1
   let placed = false
+  const run: Room4RunState = { jumpAt: -1, holdUntil: -1, jumpDir: 0, kind: 'none' }
   return (sim, f) => {
     const p = sim.player
     const v = clockmakerField(sim).view
-    const groundedFloor = p.grounded && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01
-    // The dodges the room asks while the wind blows: jump on the blow tell's last frames and when a
-    // tin bird is near (the birds ride the wind at 4 px/f from the mark).
-    if (o.dodges && !v.leverHeld && groundedFloor && phase !== 'jump' && dodgeJumpF < 0 && keyJumpF < 0) {
-      const blowTell = (v.cycleF >= 35 && v.cycleF <= 41) || (v.cycleF >= 95 && v.cycleF <= 101) || (v.cycleF >= 155 && v.cycleF <= 161)
-      let birdNear = false
-      const bx = p.x + 6
-      for (const b of v.birds) if (b.x + 16 > bx + 2 && b.x < bx + 34) birdNear = true
-      if (blowTell || birdNear) {
-        dodgeJumpF = f
-        // Before the ghost is left the dodge is a standing jump (the wind drifts him left, never
-        // past the standing line); after it, the run's right-plus-sprint jump.
-        return placed ? key(1, true, true, true) : key(0, true, true, false)
+    const grounded = p.grounded
+    if (o.dodges && !placed && grounded && dodgeF < 0 && phase !== 'jump') {
+      const d = room4FramesToBlow(v.cycleF)
+      if (d > 0 && d <= ROOM4_DODGE_LEAD) {
+        dodgeF = f
+        return key(0, true, true)
       }
     }
-    if (dodgeJumpF >= 0) {
-      const j = f - dodgeJumpF
-      if (groundedFloor && j > 2) dodgeJumpF = -1
-      else return placed ? key(1, j < 12, j === 0, true) : key(0, j < 12, j === 0, false)
+    if (dodgeF >= 0) {
+      const j = f - dodgeF
+      if (grounded && j > 2) dodgeF = -1
+      else return key(0, j < 30, j === 0)
     }
-    if (!placed) {
-      if (phase === 'toLamp') {
-        // Let the weak wind drift him left onto the lamp (no leftward run-up to recover from).
-        if (sim.lampGhost !== 'carried') return key(0)
-        if (o.placeAt === 'lamp') {
-          if (o.jump === 'none') {
-            placed = true
-            return key(0, false, false, false, true)
-          }
-          phase = 'jump'
-          placeJumpF = f
-          return key(0, true, true, false)
-        }
-        phase = 'toFlag'
+    if (phase === 'toLamp') {
+      if (sim.lampGhost === 'carried') phase = 'toPlace'
+      else return key(-1)
+    }
+    if (phase === 'toPlace') {
+      if (Math.abs(p.x - spotX) > 1.5 || !grounded) return key(p.x < spotX ? 1 : -1)
+      if (o.jumpFrame < 0) {
+        placed = true
+        phase = 'run'
+        return key(0, false, false, false, true)
       }
-      if (phase === 'toFlag') {
-        // Sprint right: the weak wind (2.25) beats a walk (1.25).
-        if (p.x < 206) return key(1, false, false, true)
-        if (o.jump === 'none') {
-          placed = true
-          return key(0, false, false, false, true)
-        }
-        phase = 'jump'
-        placeJumpF = f
-        return key(0, true, true, false)
+      phase = 'jump'
+      jumpF = f
+      return key(o.placeAt === 'ledge-edge' ? -1 : 0, true, true)
+    }
+    if (phase === 'jump') {
+      const j = f - jumpF
+      const dir: -1 | 0 | 1 = o.placeAt === 'ledge-edge' ? -1 : 0
+      const echo = j === o.jumpFrame
+      if (echo) {
+        placed = true
+        phase = 'run'
       }
-      if (phase === 'jump') {
-        // One simple standing jump at the flag or lamp: the wind drifts him left, so the ghost is
-        // left at (or behind) the flag or lamp, never beyond the standing line.
-        const j = f - placeJumpF
-        const echo = o.jump === 'low' ? j === 2 : j === 30
-        if (echo) {
-          placed = true
-          phase = 'run'
-        }
-        return key(0, j < 30, j === 0, false, echo)
-      }
+      return key(dir, j < 30, j === 0, false, echo)
     }
-    // Placed: hold right plus sprint, and one jump at the key once it is out.
-    if (keyJumpF >= 0) {
-      const j = f - keyJumpF
-      if (j < 30) return key(1, true, j === 0, true)
-      if (groundedFloor) keyJumpF = -1
-      return key(1, false, false, true)
-    }
-    if (groundedFloor && p.x >= 430 && v.keyOpen) {
-      keyJumpF = f
-      return key(1, true, true, true)
-    }
-    return key(1, false, false, true)
+    return room4WayBackInput(sim, f, run)
   }
 }

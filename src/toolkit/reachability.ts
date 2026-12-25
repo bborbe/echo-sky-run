@@ -85,7 +85,7 @@ import { canPlaceEcho, ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { cargoPeriodF, isCalledCargo, type CargoField } from '../game/cargo.ts'
 import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { bossSolidsInto, createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { EEL_PERIOD_F, FAN_PERIOD_F, SAW_PERIOD_F } from '../game/forces.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
@@ -815,7 +815,7 @@ export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
   const echoPossible =
     echoAllowed &&
     sim.field.airCharges > 0 &&
-    canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
+    canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))
   for (const dir of DIRECTIONS) {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
@@ -1686,7 +1686,7 @@ export function exactWarpActions(
     return legalInputs(sim, false).map((input) => ({ input: { ...input, echoHeldF: 0 }, held: 0 }))
   }
   const echoPossible =
-    sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
+    sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))
   const holdMatters = sim.field.echoes.length > 0 || (held === 0 && echoPossible)
   const keyStates: readonly boolean[] = holdMatters ? [false, true] : [false]
   const actions: { readonly input: SimInput; readonly held: number }[] = []

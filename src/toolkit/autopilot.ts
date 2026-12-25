@@ -9,7 +9,7 @@
  */
 
 import { canPlaceEcho, EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
-import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { bossSolidsInto, createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
@@ -407,7 +407,7 @@ export function createEchoHoldPlan(spots: readonly number[]): EchoHoldPlan {
       const p = sim.player
       if (p.x < x || sim.field.echoes.length === 0) return false
       // A press that places an Echo is spent on the placement and never warps: wait until it cannot.
-      if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true)) {
+      if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))) {
         return false
       }
       started = true
