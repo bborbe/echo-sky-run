@@ -25,7 +25,7 @@ import {
   startClockmakerRoom,
 } from './test-clockmaker-player.ts'
 import { beamClockmaker, cmPlaceGhost, cmSearchStart, randomClockmakerRun, replayClockmaker } from '../../toolkit/clockmaker-search.ts'
-import { CM4_LEDGE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { CM4_LEDGE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4, cm3Bob, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 
 const RUNS = Number(process.env.CM_RUNS ?? 20000)
 // The known positive (old maps of 3d7756d7, beam 1200, no ghost): room 2 needed 3,761,295 expansions.
@@ -79,7 +79,7 @@ describe('known positive: the search finds the old ghostless ways on the pre-rev
       console.log(`CLOCKMAKER old room 1 scripted route: won ${sim.goalReached} at cycle ${clockmakerField(sim).state.wonF} x ${sim.player.x.toFixed(1)}`)
     }
     for (const room of (process.env.CM_ONLY !== undefined ? [Number(process.env.CM_ONLY)] : [1, 2]) as readonly (1 | 2)[]) {
-      const r = beamClockmaker({ room, grown: false, maxFrames: 960, beam: 1200, noEcho: true, old: true })
+      const r = beamClockmaker({ room, grown: false, maxFrames: 960, beam: 1200, noEcho: true, old: true, plainScore: true })
       console.log(`CLOCKMAKER known positive room ${room} (old map, no ghost, beam): found ${r.found} in ${r.frames} frames after ${r.expansions} expansions, states ${r.states}`)
       if (r.found && r.path !== null) {
         const rs = cmSearchStart(room, false, 0, true)
@@ -117,7 +117,7 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
       const grownFilter = process.env.CM_GROWN
       const grownList: readonly boolean[] = grownFilter === 'small' ? [false] : grownFilter === 'big' ? [true] : [false, true]
       if (part !== 'wrong') for (const grown of grownList) {
-        const r = beamClockmaker({ room, grown, maxFrames: 960, beam: BEAM, noEcho: true })
+        const r = beamClockmaker({ room, grown, maxFrames: 960, beam: BEAM, noEcho: true, plainScore: true })
         console.log(`CLOCKMAKER slow room ${room} search (${grown ? 'big' : 'small'}, no ghost, beam ${BEAM}): ${r.expansions} expansions, found ${r.found}${r.frames !== null ? ` in ${r.frames} frames` : ''}, states ${r.states}`)
         if (r.found && r.path !== null) {
           expect(replayClockmaker(room, false, r.path), `room ${room}: a found way replays`).toBe(true)
@@ -135,11 +135,31 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
         4: [[200, 170], [300, 170], [200, 100]],
       }
       // Room 3: the search that sets ghosts itself (the Echo key enabled, a real momentum ghost), small
-      // and big; no win expected.
+      // and big; no win expected. The planned way (the ghost placed on the mark, taken by the bob at
+      // the 242 pass, set down at the right drop at 362, warped, stomped at 391) and its one-swing-
+      // earlier twin are excluded: the twin (big, 241 frames) places the ghost at x 149.9 at cycle 32
+      // (its box 149.9..181.9 overlaps the bob's box 181.9..213.9 at cycle 90), the bob takes it at 90
+      // (side 1), sets it down at the right drop (350.1, 122.3) at the right turning 202, the warp is
+      // at 231 and the stomp at 240 (the first key-open frame). Control: the planned way alone (only
+      // the mark placement allowed) must be found.
       if (part !== 'ghostless' && room === 3) {
+        const plannedWay3 = (e: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): boolean => {
+          const m = CM_ROOM3.mark
+          return e.x + e.w > m.x && e.x < m.x + m.w && e.y + e.h > m.y && e.y < m.y + m.h
+        }
+        const firstSwingTake = (e: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): boolean => {
+          for (let cf = 88; cf <= 95; cf++) {
+            const b = cm3Bob(cf)
+            if (e.x + e.w > b.x && e.x < b.x + b.w && e.y + e.h > b.y && e.y < b.y + b.h) return true
+          }
+          return false
+        }
         for (const grown of grownList) {
-          const w = beamClockmaker({ room: 3, grown, maxFrames: 960, beam: 2000 })
-          console.log(`CLOCKMAKER slow room 3 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
+          const kc = beamClockmaker({ room: 3, grown, maxFrames: 960, beam: 2000, echoForbidden: (e) => !plannedWay3(e) })
+          console.log(`CLOCKMAKER slow room 3 control (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled, only the mark placement allowed): ${kc.expansions} expansions, found ${kc.found}${kc.frames !== null ? ` in ${kc.frames} frames` : ''}`)
+          expect(kc.found, `room 3 ${grown ? 'big' : 'small'} control: the beam finds the planned way (mark placement only)`).toBe(true)
+          const w = beamClockmaker({ room: 3, grown, maxFrames: 960, beam: 2000, echoForbidden: (e) => plannedWay3(e) || firstSwingTake(e) })
+          console.log(`CLOCKMAKER slow room 3 search (${grown ? 'big' : 'small'}, beam 2000, Echo key enabled, planned way and its one-swing-earlier twin excluded): ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
           expect(w.found, `room 3 ${grown ? 'big' : 'small'}: no key-press way in ${w.expansions} expansions`).toBe(false)
         }
       }
@@ -171,7 +191,7 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
           // Small at full size; big at a quarter of the beam (a quarter of the expansions): the
           // laptop time budget (one process, 10-minute parts), and the small Pip is the binding one.
           const beam = grown ? Math.max(1, Math.ceil(BEAM / 4)) : BEAM
-          const w = beamClockmaker({ room, grown, maxFrames: 960, beam, noEcho: true, start })
+          const w = beamClockmaker({ room, grown, maxFrames: 960, beam, noEcho: true, start, plainScore: true })
           const tag = `room ${room} search (${grown ? 'big' : 'small'}, beam ${beam}, ghost at ${gx},${gy}, no new ghost)`
           console.log(`CLOCKMAKER slow ${tag}: ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
           if (w.found && w.path !== null) {
@@ -336,7 +356,7 @@ describe('room 2: the quick way — the planned way is what the ghost does', () 
         const start = cmSearchStart(2, grown)
         start.field.echoes.push({ x: e!.x, y: e!.y, prevX: e!.x, prevY: e!.y, w: 32, h: 4, life: 240, maxLife: 240, vx: e!.vx ?? 0 })
         start.field.airCharges = 0
-        const r = beamClockmaker({ room: 2, grown, maxFrames: 360, beam: 800, noEcho: true, start })
+        const r = beamClockmaker({ room: 2, grown, maxFrames: 360, beam: 800, noEcho: true, start, plainScore: true })
         expect(r.found, `${grown ? 'big' : 'small'} col ${col} press ${press}: the quick way wins`).toBe(true)
         const sim = cmSearchStart(2, grown)
         sim.field.echoes.push({ x: e!.x, y: e!.y, prevX: e!.x, prevY: e!.y, w: 32, h: 4, life: 240, maxLife: 240, vx: e!.vx ?? 0 })
