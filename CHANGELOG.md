@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.59.0
 
 - feat: 5-4's scripted routes, medals and golden replay: the clear 2799 f (46.6 s, the page's clean run) with 7 ghosts and the wheel's coin on the way, the all-coins run 3279 f taking the shelf's coin in the slime's empty nest and the stream's under the walk; medal thresholds 3172 / 4230 / 5287 / 6344 (silver 88.1 s, the page's normal clear); the recorded replay on the populated rows, every split on its flag's claim (the midpoint flag claimed in the air over the stair, 1503, not its column crossing 1518)
 - fix: the Crown kit draws the rope net (5-4 step 2's net) in its gold; the step-1 look starts at the wheel, so the jump off its top shows the Echo step (the toolkit's blind-jump check)
