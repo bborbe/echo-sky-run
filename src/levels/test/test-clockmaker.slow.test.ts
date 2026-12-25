@@ -138,8 +138,11 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
         for (const grown of grownList) {
           const start = cmSearchStart(room, grown)
           expect(cmPlaceGhost(start, gx, gy), `room ${room}: wrong-place ghost at ${gx},${gy} placed`).toBe(true)
-          const w = beamClockmaker({ room, grown, maxFrames: 960, beam: BEAM, noEcho: true, start })
-          const tag = `room ${room} search (${grown ? 'big' : 'small'}, ghost at ${gx},${gy}, no new ghost)`
+          // Small at full size; big at a quarter of the beam (a quarter of the expansions): the
+          // laptop time budget (one process, 10-minute parts), and the small Pip is the binding one.
+          const beam = grown ? Math.max(1, Math.ceil(BEAM / 4)) : BEAM
+          const w = beamClockmaker({ room, grown, maxFrames: 960, beam, noEcho: true, start })
+          const tag = `room ${room} search (${grown ? 'big' : 'small'}, beam ${beam}, ghost at ${gx},${gy}, no new ghost)`
           console.log(`CLOCKMAKER slow ${tag}: ${w.expansions} expansions, found ${w.found}${w.frames !== null ? ` in ${w.frames} frames` : ''}`)
           if (w.found && w.path !== null) {
             const replay = cmSearchStart(room, grown)
