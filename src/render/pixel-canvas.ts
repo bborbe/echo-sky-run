@@ -95,6 +95,17 @@ export class Pixels {
     ;[r, g, b].forEach((v, i) => (this.data[at + i] = v * mine + this.data[at + i] * (1 - mine)))
     this.data[at + 3] = over
   }
+  /** A digest of every pixel's raw value, as 12 hex characters — for a picture regression lock. */
+  digest(): string {
+    const bytes = new Uint8Array(this.data.buffer, this.data.byteOffset, this.data.byteLength)
+    let a = 0x811c9dc5
+    let b = 0x9e3779b9
+    for (let i = 0; i < bytes.length; i++) {
+      a = Math.imul(a ^ bytes[i]!, 0x01000193)
+      b = Math.imul(b ^ bytes[bytes.length - 1 - i]!, 0x85ebca6b)
+    }
+    return (a >>> 0).toString(16).padStart(8, '0') + ((b >>> 0) >>> 20).toString(16).padStart(3, '0')
+  }
   /** The colour one sees at a pixel, `#RRGGBB`. */
   at(x: number, y: number): string {
     const i = (y * this.w + x) * 4

@@ -57,7 +57,8 @@ import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-lin
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
 import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from './render/camera.ts'
-import { levelDrawFields } from './render/level-fields.ts'
+import { levelDrawMeta } from './render/draw-meta.ts'
+import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
@@ -746,7 +747,9 @@ let lampHintEl: HTMLDivElement | null = null
  * Visual only: the simulation never reads it.
  */
 function updateLampHint(sim: SimState): void {
-  if (!sim.lampHint) {
+  // The line belongs on the play field only: never over the pause menu, the settings, the results, the
+  // ending or the controls card.
+  if (!lampHintShown(sim.lampHint, screen, controls.visible())) {
     if (lampHintEl !== null) {
       lampHintEl.remove()
       lampHintEl = null
@@ -2169,9 +2172,9 @@ function frame(now: number): void {
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  // Every drawing-only field the level or test room declares, read in one place: the strips, the room
-  // pictures, the openings, the beetle fold cue and the camera looks.
-  const { looks: drawLooks, ...drawFields } = levelDrawFields(findLevel(currentLevel) ?? findTestRoom(currentLevel))
+  // The level's drawing metadata, resolved the same way for the shell and the live-level lock: the
+  // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
+  const { looks: drawLooks, ...drawFields } = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawLooks, sim.player.x) : undefined
 
@@ -2239,7 +2242,7 @@ function frame(now: number): void {
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
-    goggles: findLevel(currentLevel)?.goggles !== undefined,
+    goggles: drawFields.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
