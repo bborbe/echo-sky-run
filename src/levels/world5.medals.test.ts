@@ -10,7 +10,7 @@ import type { AutopilotDriver } from '../autopilot-driver.ts'
 import { medalFor, type Medal } from '../game/medals.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { bestTimeFor, freshSave, isUnlocked, recordRelics, relicCountsFor } from '../save/save.ts'
+import { bestTimeFor, freshSave, isUnlocked, loadSave, recordRelics, relicCountsFor, storeSave } from '../save/save.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { LEVEL_5_1_PROFILE, createLevel51CoinDriver, createLevel51RouteDriver } from './level5-1.route.ts'
 import { LEVEL_5_2_PROFILE, createLevel52CoinDriver, createLevel52FastRouteDriver } from './level5-2.route.ts'
@@ -67,4 +67,27 @@ describe('the medals and the Relic Coins of world 5', () => {
       }
     })
   }
+
+  it('one save, stored and read back after every run, keeps the coins and best times of all four levels', () => {
+    const data = new Map<string, string>()
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) }
+    storeSave(storage, freshSave())
+    const best: Record<string, number> = {}
+    // The quick way first and the slower one with the coins after it, level by level: the slower time must not count.
+    for (const level of LEVELS) {
+      for (const driver of [level.straight, level.coins]) {
+        const run = play(level.profile, driver(), 0)
+        expect(run.won, level.id).toBe(true)
+        best[level.id] = Math.min(best[level.id] ?? Infinity, run.frames)
+        storeSave(storage, completeLevel(recordRelics(loadSave(storage), level.id, run.coins), level.id, run.frames / 60))
+      }
+      expect(play(level.profile, level.coins(), 0).frames, `${level.id}: the way with the coins is the slower one`).toBeGreaterThan(best[level.id]!)
+    }
+    const save = loadSave(storage)
+    for (const level of LEVELS) {
+      expect(relicCountsFor(save, [level.id])[level.id], `${level.id}: coins`).toBe(RELIC_SLOTS)
+      expect(bestTimeFor(save, level.id), `${level.id}: best time`).toBeCloseTo(best[level.id]! / 60, 6)
+      expect(isUnlocked(save, level.opens), `${level.id}: opens ${level.opens}`).toBe(true)
+    }
+  })
 })
