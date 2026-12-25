@@ -1359,3 +1359,18 @@ describe('room 2 from its flag: he, his tray and where the gears come from are i
     })
   }
 })
+
+describe('room 3 from its flag: he and his key are in the picture', () => {
+  for (const [name, w, h] of [['16:9', 960, 540], ['16:10', 960, 600], ['4:3', 720, 540]] as const) {
+    it(name, () => {
+      const viewW = logicalViewWidth(w, h)
+      const origin = CM_JOINED_LAYOUT.rooms.find((r) => r.room === 3)!.col * TILE
+      const spec = clockmakerRoomSpec(3)
+      const pipX = origin + spec.spawn.col * TILE
+      const right = lookRight(LEVEL_META.looks, pipX)!
+      expect(right).toBeGreaterThanOrEqual(origin + clockmakerBodyBox(3).x + clockmakerBodyBox(3).w)
+      expect(right).toBeGreaterThanOrEqual(origin + spec.key.x + spec.key.w)
+      expect(pipX - (right - viewW), 'the fox keeps his margin').toBeGreaterThanOrEqual(16)
+    })
+  }
+})

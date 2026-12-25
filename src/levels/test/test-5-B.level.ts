@@ -196,6 +196,11 @@ export const LEVEL_META = {
       fromCol: entry(2).col,
       showCol: entry(2).col + Math.ceil((CM2_WAIT_X + 2 * CM2_TROLLEY_W) / TILE),
     },
+    // Room 3: from past its board on, the Clockmaker, his key and the whole swing are in the picture.
+    {
+      fromCol: entry(3).col + BOARD_COL[3]! + 2,
+      showCol: entry(3).col + Math.ceil((clockmakerRoomSpec(3).bossX + TILE) / TILE),
+    },
   ],
   // Room 4's duct wind: the model's own zone (cols 1..8, rows 7..8, leftward), moved to the room's
   // place in the joined map. The joined field's force control is the model's own speed rule.
