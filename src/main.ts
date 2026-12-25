@@ -2178,9 +2178,9 @@ function frame(now: number): void {
   const bossStatus = sim.boss === null ? null : sim.boss.status()
   // The level's drawing metadata, resolved the same way for the shell and the live-level lock: the
   // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
-  const { looks: drawLooks, ...drawFields } = levelDrawMeta(currentLevel)
+  const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawLooks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2202,7 +2202,15 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
-    ...drawFields,
+    glassCases: drawMeta.glassCases,
+    roomPictures: drawMeta.roomPictures,
+    openings: drawMeta.openings,
+    throwStrips: drawMeta.throwStrips,
+    lureCue: drawMeta.lureCue,
+    launchStrips: drawMeta.launchStrips,
+    jumpStrips: drawMeta.jumpStrips,
+    beetleFold: drawMeta.beetleFold,
+    gazeDeckOnly: drawMeta.gazeDeckOnly,
     lampFly:
       lampFly === null
         ? undefined
@@ -2246,7 +2254,7 @@ function frame(now: number): void {
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
-    goggles: drawFields.goggles,
+    goggles: drawMeta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
@@ -2273,8 +2281,8 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop(drawLooks, sim.player.x),
-    keepTopDown: lookTopDown(drawLooks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x),
+    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

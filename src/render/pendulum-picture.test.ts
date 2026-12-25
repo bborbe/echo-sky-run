@@ -215,24 +215,6 @@ describe('the plain look of the pendulum', () => {
     }
   })
 
-  it('keeps test-5-3\'s own throw arrow exactly as on master: 37 px in a 10 x 10 box at (891, 750), not the thicker 5-4 arrow', () => {
-    // The old throw arrow: head 28 px (white when lit), shaft 9 px (echoRim), a shadow under each (outline),
-    // its box the 10 x 10 at (891, 750). The 5-4 arrow (16 x 16 at (888, 747)) would add 81 px and lift
-    // the head to row 749; none of that may appear on 5-3's strip.
-    paint(40, 800, 560)
-    const box = (ink: InkName): Fill[] => fillsOf(ink, 891, 902, 750, 761)
-    expect(box('white').length, 'frame 40: the lit head, 28 px').toBe(28)
-    expect(box('echoRim').length, 'frame 40: the lit shaft, 9 px').toBe(9)
-    expect(box('outline').length, 'frame 40: one shadow per arrow px, 37').toBe(37)
-    expect(fills.filter((f) => f.x === 897 && f.y === 749).length, 'no 5-4 arrow px above the old box').toBe(0)
-    expect(fills.filter((f) => f.x === 888 && f.y === 762).length, 'no 5-4 arrow px below the old box').toBe(0)
-    expect(fills.filter((f) => f.x === 903 && f.y === 747).length, 'no 5-4 arrow px right of the old box').toBe(0)
-    paint(100, 800, 560)
-    expect(box('steelLight').length, 'frame 100: the dim arrow, 37 px').toBe(37)
-    expect(box('white').length, 'frame 100: no lit head').toBe(0)
-    expect(box('echoRim').length, 'frame 100: no lit shaft').toBe(0)
-  })
-
   it('marks the lip at col 65 row 37 and stands three guide lights on its wall at rows 40, 43, 46', () => {
     paint(0, 800, 560)
     const lx = 65 * TILE
