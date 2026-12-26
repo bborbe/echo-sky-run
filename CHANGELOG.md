@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage shows the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` while play continues
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins

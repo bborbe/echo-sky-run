@@ -94,7 +94,8 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { commitSave, freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { browserSaveLocks, withSaveLock } from './save/save-lock.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -293,16 +294,17 @@ const overlay = mountDebugOverlay({
  *
  * A first run has no stored key, and `isUnlocked` is default-open, so an untracked save would leave
  * the lock gate inert — every level would open on a brand-new browser. Seed `freshSave()` at boot,
- * but only when the key is absent: `loadSave` also returns `EMPTY_SAVE` for a corrupt, contentless or
- * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
- * returned value would clobber those; seeding on key-absence preserves them.
+ * but only when the key is missing: `readSave` also returns `EMPTY_SAVE` for a corrupt, contentless
+ * or future-version payload, which it deliberately leaves in the store for a later build. Seeding on
+ * the returned value would clobber those; seeding on a missing key preserves them.
  */
 // `?ending=clockmaker` only shows a picture show, on an address that shares its save with the live game: it writes nothing.
 const realStorage = storage()
 const bootStorage: Pick<Storage, 'getItem' | 'setItem'> | null =
   clockEndingEntry && realStorage !== null ? { getItem: (key) => realStorage.getItem(key), setItem: () => {} } : realStorage
-let save: Save = loadSave(bootStorage)
-if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
+const bootRead = readSave(bootStorage)
+let save: Save = bootRead.save
+if (bootStorage !== null && bootRead.status === 'missing') {
   save = freshSave()
   storeSave(bootStorage, save)
 }
@@ -312,6 +314,34 @@ const earned = openBehindFinished(openEarnedWorlds(save))
 if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
+}
+
+/** The save-failure notice: progress still counts this visit, but a reload will not keep it. */
+const SAVE_NOTICE = 'PROGRESS NOT SAVED - THIS VISIT ONLY'
+function showSaveNotice(): void {
+  showToast(SAVE_NOTICE, 6000)
+}
+
+/**
+ * The save's write path: apply one progress change to the latest save in storage and write it back,
+ * never over a save a newer build wrote. Two open tabs share one store, so each change is merged
+ * into what is stored now rather than into the copy read at boot — a tab open since before another
+ * tab's clear keeps that clear — and the read–merge–write runs under the save lock so two tabs
+ * cannot interleave it. The screen sees the change on this frame; when the write does not land, a
+ * short notice says progress is session-only.
+ */
+function commitProgress(change: (latest: Save) => Save): void {
+  const before = save
+  const next = change(before)
+  if (next === before) return
+  save = next
+  withSaveLock(browserSaveLocks(), () => {
+    const result = commitSave(storage(), before, change)
+    // A newer commit already applied optimistically owns the in-memory save; its own callback will
+    // carry the merged state. Otherwise bring in what the latest save held.
+    if (save === next && result.save !== save) save = result.save
+    if (result.status !== 'saved') showSaveNotice()
+  })
 }
 
 /** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */
@@ -1746,14 +1776,14 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successors = openedBy(currentLevel)
-  let next = markSkipped(save, currentLevel)
-  for (const successor of successors) next = unlockLevel(next, successor)
-  if (next !== save) {
-    save = next
-    storeSave(storage(), save)
-  }
-  focusedLevel = successors[0] ?? currentLevel
+  const levelId = currentLevel
+  const successors = openedBy(levelId)
+  commitProgress((latest) => {
+    let next = markSkipped(latest, levelId)
+    for (const successor of successors) next = unlockLevel(next, successor)
+    return next
+  })
+  focusedLevel = successors[0] ?? levelId
   audio.play('ui-close')
   show('tiles')
 }
@@ -2240,38 +2270,45 @@ function frame(now: number): void {
     // clear of his level (his time stands for the win): all three leave the save untouched.
     const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
     if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
+      // The write merges into the latest stored save, so everything the change needs is captured now,
+      // before the lock callback can run against a newer run's state.
+      const levelId = currentLevel
+      const inputs = finishedInputs
+      const warp = sim.rules.warp === true
+      const usedAssists = runUsedAssists
+      const relicsCollected = sim.relicCoins.collected
+      const baronDown = levelId === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()
       // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
-      let base = save
-      if (currentLevel === '1-1' && recordLevelBest(save, currentLevel, finish) !== save) {
-        if (
-          !runUsedAssists &&
-          finishedInputs !== null &&
-          finishedInputs.length > 0 &&
-          finishedInputs.length <= MAX_BEST_RUN_FRAMES
-        ) {
-          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
-        } else {
-          base = clearBestRun(base, currentLevel)
+      commitProgress((latest) => {
+        let base = latest
+        if (levelId === '1-1' && recordLevelBest(latest, levelId, finish) !== latest) {
+          if (
+            !usedAssists &&
+            inputs !== null &&
+            inputs.length > 0 &&
+            inputs.length <= MAX_BEST_RUN_FRAMES
+          ) {
+            base = recordBestRun(base, levelId, finish, encodeInputs(inputs, warp))
+          } else {
+            base = clearBestRun(base, levelId)
+          }
         }
-      }
-      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
-      let next = completeLevel(
-        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
-        currentLevel,
-        finish,
-      )
-      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
-      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
-      if (next !== save) {
-        save = next
-        storeSave(storage(), save)
-      }
+        // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+        // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
+        let next = completeLevel(
+          recordRelics(recordSectionBests(base, levelId, durations), levelId, relicsCollected),
+          levelId,
+          finish,
+        )
+        // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+        if (baronDown) next = recordBaronDefeated(next)
+        return next
+      })
       // Start validating the next BEST ghost while the results screen is up; the next attempt waits
       // at tick 0 until the replay is validated or rejected.
-      if (currentLevel === '1-1') refreshGhostViews()
+      if (levelId === '1-1') refreshGhostViews()
     }
   }
 
@@ -2281,11 +2318,8 @@ function frame(now: number): void {
   // return the same save once they have nothing to add, so a second touch — or the same touch on
   // later frames — is a no-op and writes nothing.
   if (sim.secretSwitchTouched) {
-    const next = unlockSecretLevel(recordFoundExit(save, currentLevel))
-    if (next !== save) {
-      save = next
-      storeSave(storage(), save)
-    }
+    const levelId = currentLevel
+    commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
   }
 
   // The flag hands the run to the results screen, which carries the time and the best time. A

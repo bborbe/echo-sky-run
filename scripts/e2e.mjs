@@ -1940,6 +1940,181 @@ try {
   )
   await unlockPage.close()
 
+  // ---- saving: two tabs, a newer save, a full store and a level cleared from a link ------------
+  // Each check drives the page's own route through the seam and then reads the real key, so what is
+  // asserted is the save the game writes, not an in-memory copy.
+  const clearRoute = (targetPage) =>
+    targetPage.evaluate(() => {
+      const game = window.__echoSkyRun
+      game.reset()
+      const inputs = game.routeInputs()
+      for (let i = 0; i < inputs.length; i++) {
+        const next = game.step(inputs[i])
+        if (next.goalReached) return { won: true, frames: next.frames }
+        if (next.deaths > 0) return { won: false, died: true, frames: next.frames }
+      }
+      return { won: false, timedOut: true }
+    })
+  const SAVE_NOTICE = 'PROGRESS NOT SAVED - THIS VISIT ONLY'
+  const noticeShown = (targetPage) =>
+    targetPage
+      .waitForFunction((text) => document.querySelector('#echo-toast')?.textContent === text, SAVE_NOTICE, { timeout: 4000 })
+      .catch(() => {})
+
+  // Two tabs of one browser share one save. Both read it at boot; the first clears 1-2 (unlocking
+  // 1-3), then the second — still holding its boot copy — clears 1-1. Both clears and 1-3 must stay.
+  const tabContext = await browser.newContext({ viewport: { width: 960, height: 540 } })
+  const tabA = await tabContext.newPage()
+  const tabB = await tabContext.newPage()
+  await tabA.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await tabA.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await tabA.evaluate(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
+  await tabA.reload({ waitUntil: 'load' })
+  await tabA.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await tabB.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await tabB.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+
+  const tabAClear = await clearRoute(tabA)
+  await tabA
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('1-3') === true,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+  const tabBClear = await clearRoute(tabB)
+  await tabB
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[BEST_1_1] !== undefined,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+  const twoTabStored = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    tabAClear.won && tabBClear.won,
+    'both tabs clear their level',
+    JSON.stringify({ tabA: tabAClear, tabB: tabBClear }),
+  )
+  check(
+    twoTabStored?.bestTimes?.[timesKey('1-2')] !== undefined &&
+      twoTabStored?.bestTimes?.[BEST_1_1] !== undefined &&
+      twoTabStored?.unlockedLevels?.includes('1-3') === true,
+    'an older tab keeps the newer tab’s clear and its unlock',
+    JSON.stringify(twoTabStored),
+  )
+  await tabB.reload({ waitUntil: 'load' })
+  await tabB.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const twoTabReloaded = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    twoTabReloaded?.bestTimes?.[timesKey('1-2')] !== undefined &&
+      twoTabReloaded?.bestTimes?.[BEST_1_1] !== undefined &&
+      twoTabReloaded?.unlockedLevels?.includes('1-3') === true,
+    'both clears survive a reload',
+    JSON.stringify(twoTabReloaded),
+  )
+  await tabContext.close()
+
+  // A save a newer build wrote: the clear must not overwrite its bytes, and the player is told the
+  // progress is session-only while play goes on.
+  const newerPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const NEWER_SAVE = '{"version":7,"bestSeconds":30,"relics":["a"]}'
+  await newerPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await newerPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await newerPage.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), NEWER_SAVE)
+  await newerPage.reload({ waitUntil: 'load' })
+  await newerPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const newerClear = await clearRoute(newerPage)
+  await resultsOpen(newerPage)
+  await noticeShown(newerPage)
+  const newerState = await newerPage.evaluate(() => ({
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    screen: window.__echoSkyRun.screen(),
+  }))
+  check(
+    newerClear.won && newerState.raw === NEWER_SAVE,
+    'a clear leaves a newer build’s save byte-identical',
+    JSON.stringify({ won: newerClear.won, raw: newerState.raw }),
+  )
+  check(
+    newerState.toast === SAVE_NOTICE && newerState.screen === 'results',
+    'a clear that cannot be saved says progress is session-only and play continues',
+    JSON.stringify(newerState),
+  )
+  await newerPage.close()
+
+  // A full store: the write throws like a quota error; the notice shows and the run still finishes.
+  const quotaPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await quotaPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await quotaPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await quotaPage.evaluate(() => {
+    const real = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'echo-sky-run.v1') throw new DOMException('full', 'QuotaExceededError')
+      return real.call(this, key, value)
+    }
+  })
+  const quotaBefore = await quotaPage.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const quotaClear = await clearRoute(quotaPage)
+  await resultsOpen(quotaPage)
+  await noticeShown(quotaPage)
+  const quotaState = await quotaPage.evaluate(() => ({
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+  }))
+  check(
+    quotaClear.won && quotaState.raw === quotaBefore,
+    'a full storage leaves the stored save unchanged',
+    JSON.stringify({ won: quotaClear.won }),
+  )
+  check(
+    quotaState.toast === SAVE_NOTICE &&
+      quotaState.screen === 'results' &&
+      Array.isArray(quotaState.menu?.items) &&
+      quotaState.menu.items.length > 0,
+    'a full storage shows the notice and play continues',
+    JSON.stringify({ toast: quotaState.toast, screen: quotaState.screen, menu: quotaState.menu }),
+  )
+  await quotaPage.close()
+
+  // A level cleared from a link: `?level=2-1` on a fresh save starts a level the save never unlocked;
+  // after the clear, 2-1 must be selectable on the map at once, without a reload.
+  const linkPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await linkPage.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await linkPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const linkClear = await clearRoute(linkPage)
+  await linkPage
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('2-1') === true,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+  const linkView = await linkPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('tiles')
+    const menu = game.menu()
+    const at = menu.items.indexOf('2-1')
+    return {
+      screen: game.screen(),
+      locked: at < 0 ? null : menu.locked[at],
+      stored: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels ?? null,
+    }
+  })
+  check(
+    linkClear.won &&
+      Array.isArray(linkView.stored) &&
+      linkView.stored.includes('2-1') &&
+      linkView.screen === 'tiles' &&
+      linkView.locked === false,
+    'a level cleared from a link is open on the map at once, with no reload',
+    JSON.stringify({ won: linkClear.won, ...linkView }),
+  )
+  await linkPage.close()
+
   // Back to a running level for the checks below.
   await page.evaluate(() => {
     window.__echoSkyRun.reset()

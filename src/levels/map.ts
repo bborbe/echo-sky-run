@@ -347,6 +347,9 @@ export function openEarnedWorlds(save: Save): Save {
  */
 export function completeLevel(save: Save, levelId: string, seconds: number): Save {
   let next = recordLevelBest(save, levelId, seconds)
+  // A cleared level on a world's path is open itself: a link can start any level, so the save can
+  // hold the clear of one it never unlocked, and the map must show it selectable without a reload.
+  if (areaForLevel(levelId)?.path.includes(levelId) === true) next = unlockLevel(next, levelId)
   for (const id of openedBy(levelId)) next = unlockLevel(next, id)
   return next
 }
