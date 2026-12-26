@@ -3636,11 +3636,29 @@ try {
     baronDefeated: false,
     secretExits: {},
   }
+  // What the ending does is measured by its own clock. The machine's time only stops a run that hangs: a slow
+  // machine draws a frame seconds late.
+  const HANG_MS = 60000
+  // `__frame` waits for the next drawn frame: true, or false when none came for a second. `__after` counts the drawn
+  // frames the ending still stood after a key went down, so a skip can be told from an ending that ran out by itself.
+  await page.addInitScript(() => {
+    window.__frame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => r(true))), new Promise((r) => setTimeout(() => r(false), 1000))])
+    window.__after = null
+    window.addEventListener('keydown', (event) => event.repeat || (window.__after = 0), { capture: true })
+    const look = () => {
+      if (window.__after !== null && window.__echoSkyRun?.ending?.() != null) window.__after += 1
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  /** What runs inside the page has a limit out here too: a page that stands still cannot end its own wait. */
+  const bounded = (work, ms) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new Error(`the page did not answer for ${ms / 1000} s`)), ms).unref())])
+  const endingPast = (s) => page.waitForFunction((at) => (window.__echoSkyRun.ending()?.clock ?? 0) > at, s, { timeout: HANG_MS }).catch(() => {})
   const CREDITS = ['ECHO SKY RUN', 'A GAME BY BENJAMIN BORBE', 'THANK YOU FOR PLAYING']
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(MAP_URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.goto(MAP_URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
   const beforeFinish = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
     beforeFinish.includes('WORLD 1 · 1-1') && !beforeFinish.some((l) => l.startsWith('WORLD 5')),
@@ -3648,16 +3666,16 @@ try {
     JSON.stringify(beforeFinish),
   )
   // The tile screen a player really sees carries no finished mark before the Clockmaker is beaten.
-  await page.goto(URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  await page.goto(URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
   const tileBefore = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileBefore === 0, 'the tile screen before the Clockmaker is beaten carries no finished mark', JSON.stringify({ finishedMarks: tileBefore }))
 
   // The debug start opens the ending directly and writes nothing: no unfinished game becomes a finished one.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(ENDING_URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.goto(ENDING_URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
   const bootEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending() }))
   check(
     bootEnding.screen === 'clockending' && bootEnding.ending !== null && bootEnding.ending.total === 27,
@@ -3669,43 +3687,52 @@ try {
 
   // A key inside the first second does not skip; after it, any key goes straight to the map.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(MAP_URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
-  await page.evaluate(() => window.__echoSkyRun.startEnding())
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
-  await page.waitForTimeout(150)
-  await page.keyboard.press('Space')
-  await page.waitForTimeout(100)
-  const earlyKey = await page.evaluate(() => ({
-    screen: window.__echoSkyRun.screen(),
-    ending: window.__echoSkyRun.ending(),
-    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
-  }))
+  await page.goto(MAP_URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
+  // The key goes down inside the page, on the ending's own clock. A machine that draws no frame between 0.15 s and
+  // 0.9 s starts the ending again.
+  const earlyKey = await bounded(page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    let keyAt = null
+    for (let n = 0; n < 20 && keyAt === null; n++) {
+      api.startEnding()
+      while ((api.ending()?.clock ?? 99) < 0.15) await window.__frame()
+      const clock = api.ending()?.clock ?? 99
+      if (clock > 0.9) continue
+      keyAt = clock
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true }))
+    }
+    await window.__frame()
+    await window.__frame()
+    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined }
+  }), 2 * HANG_MS)
   check(
-    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.ending.clock < earlyKey.ending.ignoreSkip && !earlyKey.won,
+    earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.keyAt !== null && earlyKey.keyAt < earlyKey.ending.ignoreSkip && !earlyKey.won,
     'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
     JSON.stringify(earlyKey),
   )
-  await page.waitForTimeout(1000)
+  await endingPast(1.1)
   await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).catch(() => {})
   const skipped = await page.evaluate(() => ({
+    framesAfterKey: window.__after,
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
     won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
   }))
   check(
-    skipped.screen === 'tiles' && skipped.ending === null && !skipped.won,
+    skipped.screen === 'tiles' && skipped.framesAfterKey !== null && skipped.framesAfterKey <= 2 && skipped.ending === null && !skipped.won,
     'after the first second a key skips the ending to the map',
     JSON.stringify(skipped),
   )
 
   // The real way: beat the Clockmaker in 5-B. The jump key stays down through the win and the ending's first second.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun?.boss?.()?.clockmaker), null, { timeout: 15000 })
+  await page.goto(`${URL}?level=5-B`, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun?.boss?.()?.clockmaker), null, { timeout: HANG_MS })
   const winRuns = JSON.parse(readFileSync(new globalThis.URL('./clockmaker-win.json', import.meta.url), 'utf8'))
+  await page.keyboard.down('Space')
   const fight = await page.evaluate((runs) => {
     const game = window.__echoSkyRun
     game.reset()
@@ -3718,12 +3745,15 @@ try {
     return { won: false, deaths: 0, hits: game.boss().hitsLanded }
   }, winRuns)
   check(fight.won && fight.deaths === 0 && fight.hits === 4, 'the recorded run beats the Clockmaker in 5-B', JSON.stringify(fight))
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 5000 }).catch(() => {})
-  await page.keyboard.down('Space')
-  for (let i = 0; i < 16; i++) {
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS }).catch(() => {})
+  for (let n = 0; n < HANG_MS / 100; n++) {
     await page.waitForTimeout(100)
+    // Read before the repeat: the last one goes down when a fresh key would already skip.
+    const clock = await page.evaluate(() => window.__echoSkyRun.ending()?.clock ?? 99)
     await page.keyboard.down('Space') // a second down without an up is the browser's auto-repeat
+    if (clock > 1.2) break
   }
+  await page.evaluate(async () => (await window.__frame(), await window.__frame()))
   const heldKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending(), save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   await page.keyboard.up('Space')
   check(
@@ -3732,13 +3762,14 @@ try {
     JSON.stringify(heldKey),
   )
   await page.keyboard.press('Space')
-  const leftEnding = await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).then(() => true, () => false)
-  check(leftEnding, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding }))
+  const leftEnding = await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).then(() => true, () => false)
+  const framesAfterKey = await page.evaluate(() => window.__after)
+  check(leftEnding && framesAfterKey !== null && framesAfterKey <= 2, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding, framesAfterKey }))
 
   // The map after the ending: World 5, finished, and a reload keeps it; its levels still start.
-  await page.goto(MAP_URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
+  await page.goto(MAP_URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: HANG_MS }).catch(() => {})
   const afterLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
     afterLines.some((l) => l.startsWith('WORLD 5')) &&
@@ -3750,38 +3781,38 @@ try {
   )
   const mapMarks = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(mapMarks === 2, 'the finished map draws the mark by the title and on the 5-B tile', JSON.stringify({ finishedMarks: mapMarks }))
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: 3000 }).catch(() => {})
+  await page.reload({ waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('WORLD 5')), null, { timeout: HANG_MS }).catch(() => {})
   const reloadLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(reloadLines.some((l) => l.startsWith('WORLD 5')), 'a reload keeps the finished map', JSON.stringify(reloadLines))
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 3000 }).catch(() => {})
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: HANG_MS }).catch(() => {})
   const again = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), clockmaker: Boolean(window.__echoSkyRun.boss?.()?.clockmaker) }))
   check(again.screen === 'level' && again.clockmaker, 'the Clockmaker can be played again from the finished map', JSON.stringify(again))
 
   // The tile screen after the ending: the finished mark by its title and on the Clockmaker's tile, kept after a reload.
-  await page.goto(URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  await page.goto(URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
   const tileAfter = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileAfter === 2, 'the tile screen after the Clockmaker is beaten carries the finished mark by its title and on 5-B', JSON.stringify({ finishedMarks: tileAfter }))
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'))
+  await page.reload({ waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
   const tileReload = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileReload === 2, 'a reload keeps both finished marks on the tile screen', JSON.stringify({ finishedMarks: tileReload }))
 
   // The ending's sounds: the slowed tick, the last beat, then World 5's track after the silence.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
-  await page.goto(`${MAP_URL}&audiolog=1`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  await page.goto(`${MAP_URL}&audiolog=1`, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
+  await page.keyboard.press('KeyK') // unlocks audio, and before the ending starts it cannot skip it
   await page.evaluate(() => window.__echoSkyRun.startEnding())
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
-  await page.keyboard.press('KeyK') // unlocks audio; inside the first second, so it does not skip
-  await page.waitForTimeout(5200)
+  await endingPast(5.2)
+  await page.evaluate(() => window.__frame())
   const sound = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), audio: window.__echoSkyRun.audio() }))
   const recipes = (sound.audio.log ?? []).filter((e) => e.played).map((e) => e.recipe)
   check(
@@ -3796,33 +3827,49 @@ try {
   // Played to the end without a key: all five pictures, the three credits, then back to the map by itself.
   const FINISHED_SAVE = JSON.stringify({ ...UNFINISHED_SAVE, bestTimes: { '5-B': 40 } })
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', save), FINISHED_SAVE)
-  await page.goto(ENDING_URL, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: 3000 })
-  const playedOut = await page.evaluate(async (credits) => {
+  await page.goto(ENDING_URL, { waitUntil: 'load', timeout: HANG_MS })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS })
+  const PICTURE_TIMES = [[0, 5], [5, 10], [10, 16], [16, 21], [21, 27]] // `CLOCKMAKER_PICTURE_S`
+  const playedOut = await bounded(page.evaluate(async ([credits, hang]) => {
     const api = window.__echoSkyRun
     const pictures = []
     let creditsSeen = false
     let length = 0
+    let clock = 0
+    let seenAt = 0
+    let framesPast = 0
+    let drawn = true
+    const gaps = []
     const t0 = performance.now()
-    while (performance.now() - t0 < 32000) {
+    while (performance.now() - t0 < hang) {
       const e = api.ending()
       if (e !== null) {
         length = e.total
+        if (e.clock - clock > 1) gaps.push([clock, e.clock])
+        clock = e.clock
+        seenAt = performance.now()
+        if (drawn && clock > length) framesPast += 1
         if (pictures.length === 0 || pictures[pictures.length - 1] !== e.picture) pictures.push(e.picture)
         if (credits.every((line) => api.overlayLines().includes(line))) creditsSeen = true
       }
       if (api.screen() !== 'clockending') break
-      await new Promise((r) => setTimeout(r, 200))
+      drawn = await window.__frame()
     }
-    return { pictures, creditsSeen, length, screen: api.screen(), endedAt: Math.round((performance.now() - t0) / 100) / 10 }
-  }, CREDITS)
+    // The ending's clock in the frame that showed the map, and how many frames it stood past its end.
+    const endedAt = Math.round((clock + (performance.now() - seenAt) / 1000) * 100) / 100
+    gaps.push([clock, endedAt])
+    return { pictures, creditsSeen, length, screen: api.screen(), endedAt, framesPast, gaps }
+  }, [CREDITS, HANG_MS + 27000]), 2 * HANG_MS)
   check(
     playedOut.screen === 'tiles' &&
-      JSON.stringify(playedOut.pictures) === '[1,2,3,4,5]' &&
+      // Every picture, in order. One may be missing only when nothing was drawn for all of its time.
+      playedOut.pictures.every((n, i, all) => i === 0 || n > all[i - 1]) &&
+      PICTURE_TIMES.every(([from, to], i) => playedOut.pictures.includes(i + 1) || playedOut.gaps.some(([a, b]) => a <= from + 0.1 && b >= to - 0.1)) &&
       playedOut.creditsSeen &&
-      playedOut.endedAt >= 25 &&
-      playedOut.endedAt <= 30,
+      playedOut.length === 27 &&
+      playedOut.endedAt >= 27 &&
+      playedOut.framesPast <= 1,
     'played to the end without a key: five pictures, the three credits, then the map by itself',
     JSON.stringify(playedOut),
   )
@@ -4750,7 +4797,7 @@ try {
   check(run14.echoesPlaced === 3, 'level 1-4 clears with three Echoes: the second lift, the gear, the bell', JSON.stringify(run14))
   // The next drawn frame after the finish opens the results screen. A key pressed before it goes to the level and
   // is lost, so wait for the CONTINUE row first and for the arena after it, not for a number of frames.
-  const seen = (test) => page.waitForFunction(test, null, { timeout: 10000 }).then(() => true, () => false)
+  const seen = (test) => page.waitForFunction(test, null, { timeout: 60000 }).then(() => true, () => false)
   const offered = await seen(() => window.__echoSkyRun.screen() === 'results' && window.__echoSkyRun.menu()?.items[0] === 'CONTINUE')
   check(offered, 'a cleared 1-4 offers CONTINUE first, on its results screen', JSON.stringify(await page.evaluate(() => window.__echoSkyRun.menu())))
   await page.keyboard.press('Space')
@@ -4795,11 +4842,12 @@ try {
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const bossBoot = await page.evaluate(() => window.__echoSkyRun.boss())
   check(bossBoot !== null, '1-B boots a live boss', JSON.stringify(bossBoot))
-  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 60000 })
   const bossAdvance = await page.evaluate(async () => {
+    // Until its frame counter moves; a fight that stands still fails after the 60 s.
     const before = window.__echoSkyRun.boss()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const after = window.__echoSkyRun.boss()
+    let after = before
+    for (const t0 = performance.now(); after.frames <= before.frames && performance.now() - t0 < 60000; after = window.__echoSkyRun.boss()) await new Promise((resolve) => setTimeout(resolve, 50))
     return { before, after }
   })
   check(
@@ -4823,11 +4871,12 @@ try {
     '4-B boots the ox (the Stormwright)',
     JSON.stringify(oxBoot),
   )
-  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 60000 })
   const oxAdvance = await page.evaluate(async () => {
+    // Until its frame counter moves; a fight that stands still fails after the 60 s.
     const before = window.__echoSkyRun.boss()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const after = window.__echoSkyRun.boss()
+    let after = before
+    for (const t0 = performance.now(); after.frames <= before.frames && performance.now() - t0 < 60000; after = window.__echoSkyRun.boss()) await new Promise((resolve) => setTimeout(resolve, 50))
     return { before, after }
   })
   check(
@@ -4862,7 +4911,7 @@ try {
   check(oxEnding.screen === 'level' && oxEnding.ending >= 0, 'beating the ox plays his ending before the results', JSON.stringify(oxEnding))
   await page.keyboard.press('Space')
   const oxResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 60000 })
     .then(() => true, () => false)
   const oxScreen = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
@@ -4938,11 +4987,12 @@ try {
     '2-B boots a live Ferrier boss',
     JSON.stringify(ferryBoot),
   )
-  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 60000 })
   const ferryAdvance = await page.evaluate(async () => {
+    // Until its frame counter moves; a fight that stands still fails after the 60 s.
     const before = window.__echoSkyRun.boss()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const after = window.__echoSkyRun.boss()
+    let after = before
+    for (const t0 = performance.now(); after.frames <= before.frames && performance.now() - t0 < 60000; after = window.__echoSkyRun.boss()) await new Promise((resolve) => setTimeout(resolve, 50))
     return { before, after }
   })
   check(
@@ -4976,7 +5026,7 @@ try {
   check(ferryWin.won === true, 'the Ferrier fight can be won', JSON.stringify(ferryWin))
   await page.keyboard.press('Space')
   const ferryResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 60000 })
     .then(() => true, () => false)
   const ferryScreen = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
@@ -5091,7 +5141,7 @@ try {
     JSON.stringify({ won: keeperWin.won, entranceBefore: keeperWin.entranceBefore, level: keeperWin.level }),
   )
   const keeperResults = await page
-    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 20000 })
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 60000 })
     .then(() => true, () => false)
   const keeperScreen = await page.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
@@ -6787,7 +6837,7 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(eleventh.won, 'level 5-4 is cleared in the browser on its own route', JSON.stringify(eleventh))
-  await page.waitForTimeout(200)
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 60000 }).catch(() => {})
   const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   check(
     after54.screen === 'results' && after54.items?.includes('RETRY') && after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
@@ -6798,7 +6848,7 @@ try {
   // ---- CONTINUE on 5-4's results starts the Clockmaker ----------------------------------------
   // The results take no key in their first moments: press until the level is there (in it the key is only a jump).
   const clockmakerThere = () => page.evaluate(() => Boolean(window.__echoSkyRun?.boss?.()?.clockmaker))
-  for (let i = 0; i < 20 && !(await clockmakerThere()); i++) {
+  for (let i = 0; i < 120 && !(await clockmakerThere()); i++) {
     await page.keyboard.press('Space')
     await page.waitForTimeout(500)
   }

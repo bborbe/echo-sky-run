@@ -4,13 +4,12 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../../game/sim.ts'
-import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
+import { SMALL_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { createPlayer } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import type { Box } from '../../physics/collision.ts'
 import { clockmakerField, IDLE, key, room1Plan, room2Plan, room3Plan, room4Plan, startClockmakerRoom } from './test-clockmaker-player.ts'
-import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
+import { joinedField, joinedMap, joinedRoomPlan, joinedRules, playJoinedRun, startJoinedCorridor, startJoinedLevel, startJoinedRoom } from './test-5-B-player.ts'
 import { CM_FAREWELL_F, CM_JOINED_LAYOUT, joinedLastGate, joinedRoomOriginX, joinedStairSteps, joinedWayFirstCol, shiftClockmakerView } from '../../boss/clockmaker-joined.ts'
 import {
   clockmakerBodyBox,
@@ -200,18 +199,6 @@ describe('test-5-B frame by frame: each room in the joined map is its single roo
   }
 })
 
-
-/** The whole level from the entrance, optionally starting big. */
-function startJoinedLevel(grown: boolean): SimState {
-  const sim = createSim(joinedMap(), NO_ASSISTS, joinedRules())
-  if (grown) {
-    const p = sim.player
-    sim.player = createPlayer(p.x, p.y + p.h - SUPER_H, SUPER_H)
-    sim.player.grounded = true
-    sim.power = 'super'
-  }
-  return sim
-}
 
 describe('the joined map test-5-B', () => {
   it('loads as a test room: the Clockmaker boss, five echo rooms, one spawn, one goal, four flags, one pivot', () => {
