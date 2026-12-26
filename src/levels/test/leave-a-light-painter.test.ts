@@ -144,6 +144,32 @@ describe('the SUPER sign as drawn', () => {
     expect(p.grewCue()).toBeNull()
     expect(p.refusalCue()?.text).toBe('JUMP THEN C')
   })
+
+  it('World 3: a refused C a few frames after the flag leaves one bubble, no SUPER word, and the reason after', () => {
+    const drawWith = (juice: Juice, frames: number, power: 'small' | 'super'): readonly Dab[] => {
+      const { ctx, dabs } = makeContext()
+      p.draw(ctx, 320, sim.player.x - 160, sim.player.y - 100, stateOf(sim, { frames, power, juice }))
+      return dabs
+    }
+    drawWith(new Juice(), 0, 'small')
+    drawWith(new Juice(), 100, 'small')
+    // The flag grows him at frame 101; a refused C a few frames later holds the refusal bubble.
+    const during = new Juice()
+    during.grewCue = 88
+    during.refusedCue = 70
+    during.refusedText = 'JUMP THEN C'
+    const dabs = drawWith(during, 103, 'super')
+    expect(p.refusalCue()?.text).toBe('JUMP THEN C')
+    expect(p.grewCue()).toBeNull()
+    expect(dabs.some((d) => d.w === signW && d.ink === palette.brass), 'no SUPER word under the refusal').toBe(false)
+    // The refusal gone: the flag reason shows for its remaining time, still without the SUPER word.
+    const after = new Juice()
+    after.grewCue = 16
+    const later = drawWith(after, 180, 'super')
+    expect(p.refusalCue()).toBeNull()
+    expect(p.grewCue()?.text).toBe(FLAG_GREW_TEXT)
+    expect(later.some((d) => d.w === signW && d.ink === palette.brass), 'no SUPER word').toBe(false)
+  })
 })
 
 describe('the warp hint at a sign, as drawn', () => {

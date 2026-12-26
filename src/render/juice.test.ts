@@ -354,12 +354,22 @@ describe('juice', () => {
     expect(j.grewCue).toBe(0)
   })
 
-  it('a new refusal takes the bubble from the flag-growth reason; a refusal already up keeps it', () => {
+  it('a refusal pauses the flag-growth reason instead of clearing it, and it shows again after', () => {
     const j = new Juice()
     step(j, facts({ flagGrew: true }))
     expect(j.grewCue).toBe(FLAG_GREW_F)
     step(j, facts({ echoRefused: true, echoRefusal: 'charge', grounded: false }))
-    expect([j.refusedCue, j.refusedText, j.grewCue]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT, 0])
+    expect([j.refusedCue, j.refusedText, j.grewCue]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT, FLAG_GREW_F - 1])
+    // Held while the refusal is up: the count does not run down.
+    for (let i = 0; i < ECHO_REFUSED_F - 1; i++) step(j, facts({ grounded: false }))
+    expect(j.refusedCue).toBe(1)
+    expect(j.grewCue).toBe(FLAG_GREW_F - 1)
+    // The refusal ends and the reason still has its whole time left.
+    step(j, facts({ grounded: false }))
+    expect(j.refusedCue).toBe(0)
+    expect(j.grewCue).toBe(FLAG_GREW_F - 1)
+    for (let i = 0; i < FLAG_GREW_F - 1; i++) step(j, facts())
+    expect(j.grewCue).toBe(0)
     // The other order: a refusal is already up when the flag grows. It keeps the bubble until it
     // expires, and the flag reason — still counting — shows once the refusal is gone.
     const k = new Juice()

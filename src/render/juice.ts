@@ -463,8 +463,11 @@ export class Juice {
   /** One normal fixed step: everything ages. Call before `observe`, so new effects start at age 0. */
   tick(): void {
     if (this.shake > 0) this.shake -= 1
+    const refusedWasUp = this.refusedCue > 0
     if (this.refusedCue > 0) this.refusedCue -= 1
-    if (this.grewCue > 0) this.grewCue -= 1
+    // The flag-growth reason's count is paused while a refusal bubble holds the spot above Pip, so
+    // the time it had left is still readable once the refusal is gone.
+    if (this.grewCue > 0 && !refusedWasUp) this.grewCue -= 1
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
@@ -491,12 +494,13 @@ export class Juice {
     const feetX = f.player.x + f.player.w / 2
     const feetY = f.player.y + f.player.h
     // A new refusal takes the bubble over from the flag-growth reason: the answer to the press the
-    // player just made wins over a sign already up. Both share the one spot above Pip.
+    // player just made wins over a sign already up. Both share the one spot above Pip. The reason is
+    // not cleared — its count is paused while a refusal is up (see `tick`) and it shows again for the
+    // time it had left, so a press right after the flag does not erase why Pip grew.
     let refusedNow = false
     const refuse = (text: string, cue = ECHO_REFUSED_F): void => {
       this.refusedCue = cue
       this.refusedText = text
-      this.grewCue = 0
       refusedNow = true
     }
 
