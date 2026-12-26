@@ -807,10 +807,11 @@ export interface TempestKit {
   /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
   readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
   /**
-   * The storm of the moment: while Pip is between these columns, lightning lights the whole works, its bolt landing
-   * on the roof in `row`. Scenery only, and under reduced motion there is none.
+   * The storm of the moment: while Pip is between these columns and above the flood's surface in `surfaceRow`
+   * (he is riding the flood, not carried back under it), lightning lights the whole works, its bolt landing on the
+   * roof in `row`. Scenery only, and under reduced motion there is none.
    */
-  readonly storm?: { readonly fromCol: number; readonly toCol: number; readonly row: number }
+  readonly storm?: { readonly fromCol: number; readonly toCol: number; readonly row: number; readonly surfaceRow: number }
   readonly decor?: readonly TempestDecor[]
 }
 

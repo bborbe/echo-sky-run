@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm no longer strikes while Pip is carried back below the flood: it only strikes while he is between the storm's columns and above the flood's surface; a test puts him under the flood inside the lightning's columns and finds no storm drawn.
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins

@@ -36,14 +36,19 @@ export function stormAt(age: number, n: number): Storm | null {
   return glow <= 0 ? null : { n, age, glow }
 }
 
-/** Whether Pip, at `pipX` in level px, is in the storm's stretch of the level. */
-export function inStorm(kit: TempestKit, pipX: number): boolean {
-  return kit.storm !== undefined && pipX >= kit.storm.fromCol * TILE && pipX <= kit.storm.toCol * TILE
+/**
+ * Whether Pip, at `pipX`, `pipY` (the top of his box) in level px, is in the storm's stretch of the level: between
+ * its columns and above the flood's surface. Carried back under the flood after a fall he is below the surface, and
+ * the storm stays calm.
+ */
+export function inStorm(kit: TempestKit, pipX: number, pipY: number): boolean {
+  const s = kit.storm
+  return s !== undefined && pipX >= s.fromCol * TILE && pipX <= s.toCol * TILE && pipY < s.surfaceRow * TILE
 }
 
 /**
  * Draw the lightning: a pale wash over the whole works (the view the camera shows) and a bolt from the sky onto the
- * roof over the flood, at the middle of the storm's stretch.
+ * roof over the flood, at the middle of the storm's stretch, ending on the roof row `s.row`.
  */
 export function drawStorm(c: Ctx, storm: Storm, kit: TempestKit, camX: number, viewW: number, viewTop: number, mapH: number): void {
   const s = kit.storm

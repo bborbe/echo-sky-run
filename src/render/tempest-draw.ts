@@ -263,9 +263,10 @@ export class TempestArt {
 
   /**
    * All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced
-   * motion. With `pipX` and `viewTop` given, the storm of the moment (`kit.storm`) strikes when Pip enters its stretch.
+   * motion. With `pipX`, `pipY` (the top of his box) and `viewTop` given, the storm of the moment (`kit.storm`) strikes
+   * while Pip rides the flood in its stretch, and not while he is carried back below the flood.
    */
-  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint, pipX?: number, viewTop?: number): void {
+  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, fanClock: FanClock = FAN_CLOCK, paint?: OxPaint, pipX?: number, pipY?: number, viewTop?: number): void {
     const frames = still ? 0 : clock
     const seen = (x: number, reach: number): boolean => x + reach >= camX && x - reach <= camX + viewW
     this.drawLight(ctx, map, seen, frames)
@@ -299,8 +300,8 @@ export class TempestArt {
     }
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still, fanClock)
     // The storm of the moment: scenery, and under reduced motion it stays calm.
-    if (this.kit.storm !== undefined && pipX !== undefined && viewTop !== undefined) {
-      const inside = inStorm(this.kit, pipX)
+    if (this.kit.storm !== undefined && pipX !== undefined && pipY !== undefined && viewTop !== undefined) {
+      const inside = inStorm(this.kit, pipX, pipY)
       if (inside && !this.wasInStorm) {
         this.stormFrom = clock
         this.stormN += 1
