@@ -41,8 +41,8 @@ describe('the row under the mouse', () => {
 })
 
 describe('the screens the mouse works on', () => {
-  it('are the level selection, the pause menu and the results', () => {
+  it('are the level selection, the pause menu, the results and the ending', () => {
     const screens = ['tiles', 'level', 'pause', 'settings', 'results', 'ending'] as const
-    expect(screens.filter(mouseWorksOn)).toEqual(['tiles', 'pause', 'results'])
+    expect(screens.filter(mouseWorksOn)).toEqual(['tiles', 'pause', 'results', 'ending'])
   })
 })

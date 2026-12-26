@@ -194,7 +194,23 @@ describe('the level CONTINUE offers after a clear', () => {
 
   it('offers nothing after the last catalogue level, whatever the save holds', () => {
     expect(continueLevel('1-4', () => true)).toBe('1-B')
-    expect(continueLevel('1-B', () => true)).toBeUndefined()
+    expect(continueLevel('5-B', () => true)).toBeUndefined()
+  })
+
+  it('leads from a world boss into the first level of the next world', () => {
+    expect(continueLevel('1-B', unlockedIn(['1-B', '2-1']))).toBe('2-1')
+    expect(continueLevel('2-B', unlockedIn(['2-B', '3-1']))).toBe('3-1')
+    expect(continueLevel('3-B', unlockedIn(['3-B', '4-1']))).toBe('4-1')
+    expect(continueLevel('4-B', unlockedIn(['4-B', '5-1']))).toBe('5-1')
+  })
+
+  it('offers no CONTINUE from a world boss whose next world is not open in the save', () => {
+    expect(continueLevel('1-B', unlockedIn(['1-B']))).toBeUndefined()
+    expect(continueLevel('2-B', unlockedIn(['2-B']))).toBeUndefined()
+    expect(continueLevel('3-B', unlockedIn(['3-B']))).toBeUndefined()
+    expect(continueLevel('4-B', unlockedIn(['4-B']))).toBeUndefined()
+    // The Clockmaker ends the game: nothing follows him, however much the save holds.
+    expect(continueLevel('5-B', () => true)).toBeUndefined()
   })
 
   it('is never blocked on an untracked save: every level is open there', () => {
@@ -452,23 +468,24 @@ describe('the Clockwork Baron opens World 2, the Ferrier World 3 and the Prism K
     expect(isUnlocked(after14, '4-1')).toBe(false)
   })
 
-  it('unlocks 3-1 on the save that beats the Ferrier, and no CONTINUE leads into World 3', () => {
+  it('unlocks 3-1 on the save that beats the Ferrier, and CONTINUE leads into World 3', () => {
     expect(isUnlocked(completeLevel(saveWith(['2-4']), '2-4', 42.3), '3-1')).toBe(false)
     const cleared = completeLevel(saveWith(['2-B']), '2-B', 42.3)
     expect(cleared.unlockedLevels).toEqual(['2-B', '3-1'])
-    expect(continueLevel('2-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
+    expect(continueLevel('2-B', (id) => isUnlocked(cleared, id))).toBe('3-1')
   })
 
-  it('unlocks 4-1 on the save that beats the Prism Keeper, and no CONTINUE leads into World 4', () => {
+  it('unlocks 4-1 on the save that beats the Prism Keeper, and CONTINUE leads into World 4', () => {
     expect(isUnlocked(completeLevel(saveWith(['3-4']), '3-4', 42.3), '4-1')).toBe(false)
     const cleared = completeLevel(saveWith(['3-B']), '3-B', 42.3)
     expect(cleared.unlockedLevels).toEqual(['3-B', '4-1'])
-    expect(continueLevel('3-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
+    expect(continueLevel('3-B', (id) => isUnlocked(cleared, id))).toBe('4-1')
   })
 
-  it('still ends World 1: no CONTINUE leads from him into World 2', () => {
+  it('leads from the Baron into World 2: CONTINUE starts 2-1', () => {
     const cleared = completeLevel(saveWith(['1-B']), '1-B', 42.3)
-    expect(continueLevel('1-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
+    expect(cleared.unlockedLevels).toEqual(['1-B', '2-1'])
+    expect(continueLevel('1-B', (id) => isUnlocked(cleared, id))).toBe('2-1')
   })
 
   it('opens World 2, not World 3 or World 4, on an older save in which he is beaten or skipped', () => {
@@ -802,12 +819,12 @@ describe('the world 3 map area', () => {
     const after34 = completeLevel(saveWith(['3-1', '3-2', '3-3', '3-4']), '3-4', 42.3)
     expect(isUnlocked(after34, '3-B')).toBe(true)
     expect(isUnlocked(after34, '4-1')).toBe(false)
-    // 3-4 opens the Prism Keeper, and the Keeper is the path's last level: clearing him opens World 4
-    // and leads back to the map.
+    // 3-4 opens the Prism Keeper; the Keeper is the path's last level: his win opens World 4, and
+    // CONTINUE leads on to 4-1.
     expect(nextLevel('3-4')).toBe('3-B')
     expect(continueLevel('3-4', () => true)).toBe('3-B')
     expect(nextLevel('3-B')).toBeUndefined()
-    expect(continueLevel('3-B', () => true)).toBeUndefined()
+    expect(continueLevel('3-B', () => true)).toBe('4-1')
   })
 
   it('lays world 3 out on its own five spots, with four connectors and no overlap', () => {
@@ -855,7 +872,7 @@ describe('the world 4 map area', () => {
     expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked', 'locked'])
   })
 
-  it('walks world 4 as its own path, and offers no CONTINUE past the Stormwright’s rig', () => {
+  it('walks world 4 as its own path, and CONTINUE leads past the Stormwright’s rig into World 5', () => {
     expect(['4-1', '4-2', '4-3', '4-4', '4-B'].map(nextLevelId)).toEqual(['4-2', '4-3', '4-4', '4-B', null])
     expect(areaForLevel('4-1')?.world).toBe('4')
     const after = completeLevel(saveWith(['4-1']), '4-1', 80)
@@ -872,10 +889,10 @@ describe('the world 4 map area', () => {
     const after44 = completeLevel(after43, '4-4', 70)
     expect(isUnlocked(after44, '4-B')).toBe(true)
     expect(continueLevel('4-4', (id) => isUnlocked(after44, id))).toBe('4-B')
-    // Beating the ox, World 4's last level, opens World 5 (5-1) but offers no CONTINUE across worlds.
+    // Beating the ox, World 4's last level, opens World 5 (5-1), and CONTINUE leads on into it.
     const afterB = completeLevel(after44, '4-B', 40)
     expect(isUnlocked(afterB, '5-1')).toBe(true)
-    expect(continueLevel('4-B', (id) => isUnlocked(afterB, id))).toBeUndefined()
+    expect(continueLevel('4-B', (id) => isUnlocked(afterB, id))).toBe('5-1')
     expect(openedBy('4-B')).toEqual(['5-1'])
   })
 
@@ -945,6 +962,10 @@ describe('the world 5 map area', () => {
     expect(isUnlocked(after4, '5-B')).toBe(true)
     expect(continueLevel('5-4', (id) => isUnlocked(after4, id))).toBe('5-B')
     expect(nextLevel('5-B')).toBeUndefined()
+    // The Clockmaker ends the game: his win opens nothing and offers no CONTINUE.
+    const after5 = completeLevel(after4, '5-B', 80)
+    expect(openedBy('5-B')).toEqual([])
+    expect(continueLevel('5-B', (id) => isUnlocked(after5, id))).toBeUndefined()
   })
 
   it('lays world 5 out on its own five spots, with four connectors and no overlap', () => {

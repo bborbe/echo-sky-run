@@ -76,12 +76,18 @@ describe('the results screen', () => {
     expect(menuFor('results', [], { next: undefined }).map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
   })
 
-  // A world clear is the no-successor case, so it must stay a dead end only in the sense that the
-  // three existing exits are all there is: no CONTINUE, and no new row the ending added.
-  it('offers only the three existing exits on a world clear', () => {
+  // A world clear with no next level open keeps the three existing exits; a boss whose next world is
+  // open leads with CONTINUE, as after any other clear (see `continueLevel` and `the ending screen`).
+  it('offers only the three existing exits when there is no next level', () => {
     const rows = menuFor('results', [], { next: undefined })
     expect(rows).toEqual(MENUS.results)
     expect(rows.every((row) => row.level === undefined)).toBe(true)
+  })
+
+  it('leads a world boss on to the first level of the next world', () => {
+    const rows = menuFor('results', [], { next: '3-1' })
+    expect(rows.map((item) => item.label)).toEqual(['CONTINUE', 'RETRY', 'SHARE', 'MENU'])
+    expect(rows[0]).toEqual({ id: 'continue', label: 'CONTINUE', level: '3-1' })
   })
 
   it('keeps RETRY, SHARE and MENU reachable exactly once beside CONTINUE', () => {
@@ -372,6 +378,20 @@ describe('the ending screen', () => {
     expect(activate('ending', 'menu').screen).toBe('tiles')
     // Back (Esc / pad B) also returns to the map.
     expect(backTarget('ending')).toBe('tiles')
+  })
+
+  it('leads with CONTINUE, above MAP, when the next world is open after the Baron', () => {
+    const rows = menuFor('ending', [], { next: '2-1' })
+    expect(rows.map((row) => row.id)).toEqual(['continue', 'menu'])
+    expect(rows.map((row) => row.label)).toEqual(['CONTINUE', 'MAP'])
+    expect(rows[0]).toEqual({ id: 'continue', label: 'CONTINUE', level: '2-1' })
+    // CONTINUE starts the next world's first level; MAP still leaves for the tile view.
+    expect(activate('ending', 'continue')).toEqual({ screen: 'level', restart: true, controls: false })
+    expect(activate('ending', 'menu').screen).toBe('tiles')
+  })
+
+  it('offers no CONTINUE when the next world is not open in the save', () => {
+    expect(menuFor('ending', [], { next: undefined }).map((row) => row.id)).toEqual(['menu'])
   })
 })
 

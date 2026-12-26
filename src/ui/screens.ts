@@ -79,8 +79,9 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
     { id: 'share', label: 'SHARE' },
     { id: 'menu', label: 'MENU' },
   ],
-  // The ending's only exit is back to the map: the world is finished, so there is no RETRY or
-  // CONTINUE. The row id is `menu`, which `activate` already routes to the tile view.
+  // The ending's own exit is back to the map; there is no RETRY. Its `CONTINUE` row is not here: it
+  // depends on whether the next world's first level is open (the Baron opens World 2), so `menuFor`
+  // prepends it. The row id is `menu`, which `activate` already routes to the tile view.
   ending: [{ id: 'menu', label: 'MAP' }],
   // The Clockmaker's own ending has no rows: any key skips it to the map once its first second has
   // passed, and without a key it returns to the map by itself when the credits have run out.
@@ -94,7 +95,8 @@ export interface MenuContext {
   /**
    * The level `CONTINUE` starts: the finished level's successor, already gated on the save's unlock
    * by the caller (see `continueLevel`). Absent when there is nothing to continue into, which is what
-   * keeps the row off the last level and off a successor the save has not reached.
+   * keeps the row off the last level (the Clockmaker) and off a successor the save has not reached.
+   * The results and ending screens both read it.
    */
   readonly next?: string
   /**
@@ -114,6 +116,16 @@ export interface MenuContext {
 function resultsRows(next: string | undefined): readonly MenuItem[] {
   if (next === undefined) return MENUS.results
   return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
+}
+
+/**
+ * The ending screen's rows: `CONTINUE` first when the next world's first level is open, then the MAP
+ * exit. The Baron's ending stands over World 2's first level, so the same row the results screen
+ * carries leads on from there; the Clockmaker's `clockending` has no rows of its own.
+ */
+function endingRows(next: string | undefined): readonly MenuItem[] {
+  if (next === undefined) return MENUS.ending
+  return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.ending]
 }
 
 /** The skip-a-level row, offered only when the assist is on. */
@@ -158,9 +170,9 @@ export function settingsRows(view: SettingsView): readonly MenuItem[] {
 
 /**
  * The rows a screen shows. `tiles` returns the catalogue's rows, supplied by the shell; every other
- * screen reads its static `MENUS` entry, and the results screen additionally takes the level it may
- * continue into. The pause menu leads with SKIP LEVEL only when the assist is on, and the settings
- * screen builds its rows from the live values.
+ * screen reads its static `MENUS` entry, and the results and ending screens additionally take the
+ * level they may continue into. The pause menu leads with SKIP LEVEL only when the assist is on, and
+ * the settings screen builds its rows from the live values.
  */
 export function menuFor(
   screen: GameScreen,
@@ -170,6 +182,7 @@ export function menuFor(
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
   if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'ending') return endingRows(context.next)
   if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
   if (screen === 'settings' && context.settings !== undefined) return settingsRows(context.settings)
   return MENUS[screen]
