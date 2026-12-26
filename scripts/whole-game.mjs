@@ -1,9 +1,10 @@
-// The whole game in one run: a new save, every level and boss from the map to the credits, on one page load.
+// The whole game in one run: a new save, every level and boss from the level selection to the credits, on one page
+// load; only the secret level 1-S and the old saves have pages of their own.
 //   node scripts/whole-game.mjs [url] [--lock=3-1]        (default: the public page)
 // The menus are worked with real keys. The levels are played by their own recorded or scripted runs, frame by frame
 // through the game's real step (`__echoSkyRun.step`), so it takes minutes and not the hours a player needs. The way
-// leads by 1-3's secret switch, which opens 1-S. The level selection does not offer 1-S, only the map (`?map=1`) does, so it
-// is played there, on a page of its own with the save of that moment. 2-S and 4-S are test rooms by link only: not played.
+// leads by 1-3's secret switch, which opens 1-S. A new save's level selection must not offer 1-S; with the save of that moment
+// it does, and 1-S is chosen and played there, on a page of its own. 2-S and 4-S are test rooms by link only: not played.
 // Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on to World 5.
 // `--lock=<id>` proves that the run can fail: the level before `<id>` is left without a win, so the game keeps `<id>`
 // locked, and the run has to stop there with FAIL. The key is pressed on the locked tile too; the last line then
@@ -40,7 +41,7 @@ setTimeout(() => stop('no end after ten minutes'), 600000).unref()
 const browser = await chromium.launch({ args: ['--mute-audio'] })
 
 /** A page of its own storage: empty, or holding `save`. */
-async function open(save, map = false) {
+async function open(save) {
   const context = await browser.newContext({ viewport: { width: 960, height: 540 } })
   const page = await context.newPage()
   page.problems = []
@@ -50,9 +51,7 @@ async function open(save, map = false) {
   page.on('pageerror', (error) => page.problems.push(String(error)))
   page.on('console', (message) => message.type() === 'error' && page.problems.push(message.text()))
   if (save !== undefined) await context.addInitScript(([key, text]) => localStorage.getItem(key) ?? localStorage.setItem(key, text), [KEY, JSON.stringify(save)])
-  const address = new URL(ADDRESS)
-  if (map) address.searchParams.set('map', '1')
-  await page.goto(address.href, { waitUntil: 'load' })
+  await page.goto(ADDRESS, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 20000 })
   return page
 }
@@ -182,14 +181,16 @@ async function playPath(page, ids, name = '') {
   return { played, seconds }
 }
 
-/** The secret level, from the map, with the save the run had once World 1 was done. */
+/** The secret level, from its tile in the level selection, with the save the run had once World 1 was done. */
 async function playSecret(save) {
-  const map = await open(save, true)
-  const run = (await choose(map, '1-S')) ? await play(map, '1-S') : { won: false, at: await now(map) }
-  const saved = run.won && (await until(map, ['results'])) && hasTime(await saveOf(map), '1-S')
-  check(saved && run.deaths === 0, '1-S, opened by 1-3’s switch, cleared from the map (?map=1), no life lost, time saved', JSON.stringify(run))
-  check(map.problems.length === 0, 'no error on the page with 1-S', map.problems.slice(0, 3).join(' | '))
-  await map.context().close()
+  const page = await open(save)
+  // Without a time before, the time after the win can only be this win's.
+  const isNew = !hasTime(await saveOf(page), '1-S')
+  const run = (await choose(page, '1-S')) ? await play(page, '1-S') : { won: false, at: await now(page) }
+  const saved = isNew && run.won && (await until(page, ['results'])) && hasTime(await saveOf(page), '1-S')
+  check(saved && run.deaths === 0, '1-S, opened by 1-3’s switch, cleared from its tile in the level selection, no life lost, time saved', JSON.stringify({ ...run, isNew }))
+  check(page.problems.length === 0, 'no error on the page with 1-S', page.problems.slice(0, 3).join(' | '))
+  await page.context().close()
 }
 
 const started = Date.now()
@@ -201,8 +202,7 @@ const first = await saveOf(page)
 check(Object.keys(first?.bestTimes ?? {}).length === 0 && first?.unlockedLevels?.join() === '1-1', 'starts with a new save: only 1-1 is open, no time', JSON.stringify(first))
 
 const tiles = await page.evaluate(() => (window.__echoSkyRun.screen() === 'tiles' ? window.__echoSkyRun.menu().items : []))
-const grid = tiles.filter((id) => !id.endsWith('-S'))
-check(grid.join() === PATH.join(), 'the run plays every level the selection offers', `${grid.length} levels`)
+check(tiles.join() === PATH.join(), 'the run plays every level a new save’s selection offers, and 1-S is not shown yet', `${tiles.length} levels: ${tiles.join(' ')}`)
 
 const { played, seconds } = await playPath(page, PATH)
 check(played === PATH.length, `all ${PATH.length} levels and bosses cleared in one run`, `${played} cleared, ${Math.round(seconds)} s of play`)
