@@ -6,7 +6,7 @@ import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { LEVEL_ROWS as ROOM_ROWS } from '../levels/test/test-4-4.level.ts'
 import { TEMPEST_PAINT as P, paletteFor } from './art/palette.ts'
 import { TempestArt } from './tempest-draw.ts'
-import { STORM_F, STORM_FIRST_F, STORM_SECOND_FROM_F, STORM_SECOND_F, drawStorm, inStorm, stormAt, stormGlow } from './tempest-storm.ts'
+import { STORM_F, STORM_FIRST_F, STORM_GAP_F, STORM_SECOND_FROM_F, STORM_SECOND_F, STORM_START, drawStorm, inStorm, stepStorm, stormAt, stormGlow } from './tempest-storm.ts'
 import type { Ctx } from './scene-brush.ts'
 
 interface Dab { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ink: string; readonly alpha: number }
@@ -97,14 +97,61 @@ describe('the storm of the moment over the flood of 4-4', () => {
 
   it('stays calm while Pip is carried back below the flood, inside the lightning’s columns', () => {
     const draw = painter(KIT)
-    // Below the flood's surface he is not riding it: no storm starts, and none is drawn.
+    // Below the flood's surface he is not riding it: no flash starts there, and none is drawn.
     expect(inStorm(KIT, INSIDE, UNDER_Y)).toBe(false)
     for (const f of [1, 2, 3, 100, 102, 110]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toEqual([])
-    // Falling into the flood stops a storm already on: the wash ends the frame he goes under.
+    // A flash that began above fades out its whole length while he is under: going under does not cut it off.
     expect(draw(10, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    expect(draw(11, false, INSIDE, UNDER_Y).filter(isWash)).toEqual([])
-    // Back up on the flood after the carry-back: a fresh storm, because he left the stretch.
-    expect(draw(12, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    for (const f of [11, 20, 40, 60, 90]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toHaveLength(1)
+    // Over at STORM_F, and none follows while he stays under.
+    expect(draw(10 + STORM_F, false, INSIDE, UNDER_Y).filter(isWash)).toEqual([])
+    for (const f of [10 + STORM_F + 1, 10 + STORM_GAP_F, 10 + STORM_GAP_F + 40]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toEqual([])
+  })
+
+  it('starts a flash on entering the zone and not again until the pause has passed and Pip has left in between', () => {
+    let s = stepStorm(STORM_START, false, 0)
+    expect(s).toEqual(STORM_START)
+    s = stepStorm(s, true, 10)
+    expect([s.from, s.n]).toEqual([10, 1])
+    // Staying inside: no second flash, not even after the pause.
+    for (let f = 11; f < 400; f++) s = stepStorm(s, true, f)
+    expect([s.from, s.n]).toEqual([10, 1])
+    // Out and back in after the pause: a new flash, and the count picks its bolt.
+    s = stepStorm(s, false, 400)
+    s = stepStorm(s, true, 401)
+    expect([s.from, s.n]).toEqual([401, 2])
+    // Out and back in within the pause: no new flash.
+    s = stepStorm(s, false, 402)
+    expect(stepStorm(s, true, 403)).toEqual(s)
+  })
+
+  it('crossing the surface up and down for five seconds sets off only the allowed flashes', () => {
+    const draw = painter(KIT)
+    // Bobbing in and out of the surface every 4 frames for 5 s (300 frames), inside the lightning's columns.
+    let washes = 0
+    let starts = 0
+    let prev = false
+    for (let f = 0; f < 300; f++) {
+      const above = f % 8 < 4
+      const wash = draw(f, false, INSIDE, above ? RIDING_Y : UNDER_Y).filter(isWash).length > 0
+      if (wash && !prev) starts += 1
+      if (wash) washes += 1
+      prev = wash
+    }
+    // One start every STORM_GAP_F at most: frames 0, 120 and 240; the third flash runs past the window.
+    expect(starts).toBe(3)
+    expect(washes).toBe(STORM_F * 2 + (300 - 2 * STORM_GAP_F))
+  })
+
+  it('leaving the storm’s columns and coming back quickly sets off no second flash', () => {
+    const draw = painter(KIT)
+    expect(draw(10, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    // Out of the columns at frames 50 and 51 and back in at 60: the flash runs its whole length, and the
+    // pause since its start at 10 is not over, so no second flash follows.
+    for (const f of [50, 51]) draw(f, false, OUTSIDE, RIDING_Y)
+    for (const f of [94, 100, 129]) expect(draw(f, false, INSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
+    // The pause over, and he left in between: a new flash at 10 + STORM_GAP_F.
+    expect(draw(10 + STORM_GAP_F, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
   })
 
   it('stays calm under reduced motion: nothing flashes while he is in the flood', () => {

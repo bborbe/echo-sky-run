@@ -15,7 +15,7 @@ import type { EnemyLight } from './art/prism.ts'
 import { SHADE_H } from './art/tempest.ts'
 import { VIEW_H } from './camera.ts'
 import { Afloat } from './tempest-afloat.ts'
-import { drawStorm, inStorm, stormAt } from './tempest-storm.ts'
+import { STORM_START, drawStorm, inStorm, stepStorm, stormAt, type StormState } from './tempest-storm.ts'
 import { TempestFlags } from './tempest-flag.ts'
 import { TempestMachines } from './tempest-machines.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
@@ -251,10 +251,8 @@ export class TempestArt {
   private readonly glows = new Map<string, HTMLCanvasElement>()
   private beam: HTMLCanvasElement | null = null
   private cone: HTMLCanvasElement | null = null
-  /** The storm of the moment: the frame Pip entered its stretch, how many storms there have been, and whether he was in it last frame. */
-  private stormFrom: number | null = null
-  private stormN = 0
-  private wasInStorm = false
+  /** The storm of the moment: when the last flash began and how many there have been (`stepStorm`'s rule). */
+  private storm: StormState = STORM_START
 
   constructor(kit: TempestKit, palette: Palette) {
     this.kit = kit
@@ -301,15 +299,9 @@ export class TempestArt {
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still, fanClock)
     // The storm of the moment: scenery, and under reduced motion it stays calm.
     if (this.kit.storm !== undefined && pipX !== undefined && pipY !== undefined && viewTop !== undefined) {
-      const inside = inStorm(this.kit, pipX, pipY)
-      if (inside && !this.wasInStorm) {
-        this.stormFrom = clock
-        this.stormN += 1
-      }
-      if (!inside) this.stormFrom = null
-      this.wasInStorm = inside
-      if (!still && this.stormFrom !== null) {
-        const storm = stormAt(clock - this.stormFrom, this.stormN)
+      this.storm = stepStorm(this.storm, inStorm(this.kit, pipX, pipY), clock)
+      if (!still && this.storm.from !== null) {
+        const storm = stormAt(clock - this.storm.from, this.storm.n)
         if (storm !== null) drawStorm(ctx, storm, this.kit, camX, viewW, viewTop, map.rows * TILE)
       }
     }

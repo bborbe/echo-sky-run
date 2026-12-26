@@ -46,6 +46,36 @@ export function inStorm(kit: TempestKit, pipX: number, pipY: number): boolean {
   return s !== undefined && pipX >= s.fromCol * TILE && pipX <= s.toCol * TILE && pipY < s.surfaceRow * TILE
 }
 
+/** The least frames between two lightning starts: two seconds. One flash lasts STORM_F (84 f), so it has ended. */
+export const STORM_GAP_F = 120
+
+/** The storm clock as a value: when the last flash began, how many there have been, and whether Pip has left the zone since. */
+export interface StormState {
+  /** The frame the last flash began, or null before the first. */
+  readonly from: number | null
+  /** How many storms have begun: it picks the shape of the bolt. */
+  readonly n: number
+  /** True once Pip has been outside the storm's zone since the last flash began. */
+  readonly left: boolean
+}
+
+/** The storm before its first flash: nothing has begun, and Pip counts as having left the zone. */
+export const STORM_START: StormState = { from: null, n: 0, left: true }
+
+/**
+ * One frame of the storm clock; `inside` is `inStorm(kit, pipX, pipY)` for this frame. A flash that has begun runs
+ * its whole STORM_F wherever Pip goes — going under the flood does not cut it off. A new one starts only when the
+ * last is over, Pip has left the zone in between, and at least STORM_GAP_F (two seconds) have passed since the last
+ * start, so bobbing in and out of the surface cannot set off a chain of flashes. A new lightning starts on this
+ * frame when the returned state's `from` is `frame` and the previous state's was not. The picture and the thunder
+ * sound both go through here, so the two cannot drift.
+ */
+export function stepStorm(was: StormState, inside: boolean, frame: number): StormState {
+  if (!inside) return was.left ? was : { ...was, left: true }
+  const waited = was.from === null || frame < was.from || frame - was.from >= STORM_GAP_F
+  return was.left && waited ? { from: frame, n: was.n + 1, left: false } : was
+}
+
 /**
  * Draw the lightning: a pale wash over the whole works (the view the camera shows) and a bolt from the sky onto the
  * roof over the flood, at the middle of the storm's stretch, ending on the roof row `s.row`.
