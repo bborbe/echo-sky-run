@@ -14,7 +14,7 @@
  * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
 import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
-import { levelHasSecretExit, MAP_NODE_IDS, RELIC_SLOTS } from './map.ts'
+import { levelHasSecretExit, MAP_NODE_IDS, relicCoinsInLevel } from './map.ts'
 import { hasClearTime, isSkipped, recordSecretExit, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
 /** True when `id` is cleared: a clear time on any of its layouts, or a skip with the assist. */
@@ -82,7 +82,7 @@ export interface CompletionCount {
 export interface WorldCompletion {
   /** The catalogue's `LevelMeta.set` for this world — `WORLD 1`, `WORLD 2`, … */
   readonly set: string
-  /** Relic Coins collected across the world, against `levels × RELIC_SLOTS`. */
+  /** Relic Coins collected across the world, against the coins its level maps place. */
   readonly relics: CompletionCount
   /** Secret exits found across the world, against the levels that place a switch. */
   readonly secretExits: CompletionCount
@@ -94,18 +94,23 @@ export interface WorldCompletion {
  * Every world's collection state, derived from the catalogue's own set grouping.
  *
  * The denominator is `groupBySet(levels)` — the distinct `LevelMeta.set` values — so a new world
- * needs no edit here, and a level added to a world moves that world's total on the next read. A set's
- * secret level is included in its level list and its Relic Coins; it contributes no secret exit of its
- * own, because it *is* the exit's destination rather than a level that holds a switch.
+ * needs no edit here, and a level added to a world moves that world's total on the next read. The
+ * Relic-Coin denominator is the coins the level maps really place (`relicCoinsInLevel`), so a level
+ * without coins adds nothing. A set's secret level is included in its level list and its Relic Coins;
+ * it contributes no secret exit of its own, because it *is* the exit's destination rather than a level
+ * that holds a switch.
  */
 export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): readonly WorldCompletion[] {
   return groupBySet(levels).map((group) => {
     let relicsFound = 0
+    let relicsTotal = 0
     let secretExitsFound = 0
     let secretExitsTotal = 0
     let levelsCleared = 0
     for (const level of group.levels) {
-      relicsFound += Math.min(relicsFor(save, level.id), RELIC_SLOTS)
+      const placed = relicCoinsInLevel(level)
+      relicsTotal += placed
+      relicsFound += Math.min(relicsFor(save, level.id), placed)
       if (levelHasSecretExit(level)) {
         secretExitsTotal += 1
         if (secretExitFound(save, level, levels)) secretExitsFound += 1
@@ -114,7 +119,7 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
     }
     return {
       set: group.set,
-      relics: { found: relicsFound, total: group.levels.length * RELIC_SLOTS },
+      relics: { found: relicsFound, total: relicsTotal },
       secretExits: { found: secretExitsFound, total: secretExitsTotal },
       levels: { found: levelsCleared, total: group.levels.length },
     }
@@ -122,21 +127,19 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
 }
 
 /**
- * True when every world's secret exits have all been found — the bonus world's gate.
+ * True when every Relic Coin the worlds' level maps place and every secret exit a player can reach
+ * have been found — the bonus world's gate. One missing coin or one missing exit keeps it shut.
  *
- * **Relic Coins are deliberately not part of it yet.** A gate on a resource nothing can collect can
- * never open, and Relic Coins have a schema, art and a map display but no collection mechanic
- * ([[Relic Coins Can Be Collected and Counted on the Map]] ships it). So 100 % means every secret
- * exit today, and the relic clause joins this predicate when that task lands — at which point the
- * `worldCompletion` totals it would read are already computed and displayed.
- *
- * Vacuous truth is refused on purpose. A catalogue with no secret exit would otherwise report 100 %
- * and unlock the bonus world on a first run; requiring at least one exit keeps the gate real.
+ * Vacuous truth is refused on purpose. A catalogue with nothing to collect would otherwise report
+ * 100 % and unlock the bonus world on a first run; requiring at least one collectable keeps the gate
+ * real.
  */
 export function bonusWorldUnlocked(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
   const worlds = worldCompletion(save, levels)
   if (worlds.length === 0) return false
-  const total = worlds.reduce((n, world) => n + world.secretExits.total, 0)
-  const found = worlds.reduce((n, world) => n + world.secretExits.found, 0)
-  return total > 0 && found === total
+  const relicsTotal = worlds.reduce((n, world) => n + world.relics.total, 0)
+  const relicsFound = worlds.reduce((n, world) => n + world.relics.found, 0)
+  const exitsTotal = worlds.reduce((n, world) => n + world.secretExits.total, 0)
+  const exitsFound = worlds.reduce((n, world) => n + world.secretExits.found, 0)
+  return relicsTotal + exitsTotal > 0 && relicsFound === relicsTotal && exitsFound === exitsTotal
 }

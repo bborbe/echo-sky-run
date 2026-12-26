@@ -3627,11 +3627,11 @@ try {
   check(mapLines.includes('1-3 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
   check(mapLines.includes('1-2 ◇◇◇ · --'), 'a save that finished 1-1 without holding 1-2 finds 1-2 open', JSON.stringify(mapLines))
 
-  // The header answers "what is left" for both dimensions. This fixture's save has two coins on 1-1
-  // and no secret exit, so the header reads the totals off the save rather than off a constant.
+  // The header answers "what is left" for both dimensions. World 1 places no Relic Coins, so its coin
+  // total is 0/0; the save's 1-1 count of 2 adds nothing because no coin exists there to collect.
   check(
-    mapLines.includes('WORLD 1 ◆ 2/18 · ✦ 0/2'),
-    'the world header reads the Relic-Coin and secret-exit totals off the save',
+    mapLines.includes('WORLD 1 ◆ 0/0 · ✦ 0/2'),
+    'the world header counts only the Relic Coins the level maps place',
     JSON.stringify(mapLines),
   )
 
@@ -3672,8 +3672,8 @@ try {
     JSON.stringify(secretExitLines),
   )
   check(
-    secretExitLines.includes('WORLD 1 ◆ 5/18 · ✦ 1/2'),
-    'the header counts the found secret exit alongside the collected coins',
+    secretExitLines.includes('WORLD 1 ◆ 0/0 · ✦ 1/2'),
+    'the header counts the found secret exit alongside the placed coins',
     JSON.stringify(secretExitLines),
   )
   check(
@@ -3681,9 +3681,7 @@ try {
     'one of the two secret exits does not open the bonus world',
     JSON.stringify(secretExitLines),
   )
-  // The gate actually opens: this save holds both secret exits, 1-3's and 1-4's, so the map draws its payoff
-  // line. Asserted here rather than only in a unit fixture, because "reachable in real play" is the claim
-  // a predicate test cannot make.
+  // Both secret exits alone do not open the gate: every Relic Coin the maps place is still missing.
   const BOTH_SECRETS_SAVE = { ...SECRET_SAVE, unlockedLevels: [...SECRET_SAVE.unlockedLevels, '1-4'], secretExits: { '1-3': 1, '1-4': 1 } }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), BOTH_SECRETS_SAVE)
   await page.goto(MAP_URL, { waitUntil: 'load' })
@@ -3691,14 +3689,47 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
   const bothSecretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ◆ 5/18 · ✦ 2/2'),
+    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ◆ 0/0 · ✦ 2/2'),
     "the 1-4 node marks its own secret exit as found, and the header counts both",
     JSON.stringify(bothSecretLines),
   )
   check(
-    bothSecretLines.includes('BONUS WORLD OPEN'),
-    'finding both secret exits opens the bonus world on the map',
+    !bothSecretLines.includes('BONUS WORLD OPEN'),
+    'both secret exits without the Relic Coins do not open the bonus world',
     JSON.stringify(bothSecretLines),
+  )
+  // A full save — every Relic Coin the shipped maps place and both secret exits — opens the gate. One
+  // coin short keeps it shut. Asserted here as well as in the unit fixture, so the loaded save reaches
+  // the rendered map and draws the payoff line.
+  const FULL_SAVE = {
+    ...BOTH_SECRETS_SAVE,
+    relics: Object.fromEntries(
+      ['2-1', '2-2', '2-3', '2-4', '3-1', '3-2', '3-3', '3-4', '4-1', '4-2', '4-3', '4-4', '5-1', '5-2', '5-3', '5-4'].map((id) => [
+        relicsKey(id),
+        3,
+      ]),
+    ),
+  }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), FULL_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
+  const fullSaveLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    fullSaveLines.includes('BONUS WORLD OPEN'),
+    'every placed Relic Coin and both secret exits open the bonus world on the map',
+    JSON.stringify(fullSaveLines),
+  )
+  const ONE_COIN_SHORT_SAVE = { ...FULL_SAVE, relics: { ...FULL_SAVE.relics, [relicsKey('5-4')]: 2 } }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), ONE_COIN_SHORT_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
+  const oneShortLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    !oneShortLines.includes('BONUS WORLD OPEN'),
+    'one missing Relic Coin keeps the bonus world shut',
+    JSON.stringify(oneShortLines),
   )
 
   // The checks below rely on 1-2 being locked, so this save has not finished 1-1.
