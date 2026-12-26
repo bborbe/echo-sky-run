@@ -7,7 +7,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth } from '../../render/camera.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, DRAFT, DRAFT_BANK, DRAFT_BANK_ROW, EXIT, EXIT_ROW, FEED_BELT, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, RETURN, ROW_A, SAW_A, TROUGH_FLOOR, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, DRAFT, DRAFT_BANK, DRAFT_BANK_ROW, EXIT, EXIT_ROW, FEED_BELT, FEED_SPOT, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, RETURN, ROW_A, SAW_A, TROUGH_FLOOR, WALL_A } from './test-4-3.level.ts'
 import { MAP, Pilot, RISE, RULES, feedDraft, fromBelow, lastFromBelow, lastRide, mount, overBlock, playOn, playRoom, pullRide, rise, works, type Way } from './test-4-3-player.ts'
 
 // Level 4-3's grey room, played through the real fixed step. What must not be possible is in
@@ -191,17 +191,40 @@ describe('step 5b', () => {
     }
   })
 
-  it('from the belt he sees the wind’s foot, and from the wind the bank', () => {
-    const p = standing(FEED_BELT[0] - 2, LEDGE)
-    // 4:3, the narrowest picture there is.
-    const width = logicalViewWidth(1440, 1080)
-    p.camera.setViewWidth(width)
-    for (let f = 0; f < 200; f++) p.step(p.steer((FEED_BELT[0] - 1.5) * TILE))
-    expect((DRAFT.fromCol + 1) * TILE).toBeLessThan(p.camera.x + width)
-    expect(DRAFT.toRow * TILE).toBeGreaterThanOrEqual(p.camera.y)
-    feedDraft(p)
-    expect((DRAFT_BANK[1] + 1) * TILE).toBeLessThan(p.camera.x + width)
-    expect(p.outOfPicture).toBe(0)
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s, on the very frame he presses after a walk from the ledge, he sees the wind’s foot; and from the wind the bank', (_, w) => {
+    const width = logicalViewWidth(w, 1080)
+    for (const tall of [false, true]) {
+      for (const from of [FEED_BELT[0] - 3, FEED_BELT[0] - 1, FEED_BELT[0] + 1]) {
+        for (const echoAt of [16, 24, 34]) {
+          const p = standing(LEDGE_COL + 0.5, LEDGE, tall)
+          p.camera.setViewWidth(width)
+          p.wait(60)
+          p.watch = () => {
+            if (p.echoes.length === 0 || p.sim.frames !== p.echoes[0].at) return
+            const at = `${tall ? 'Super' : 'small'}, off at ${from}, press at ${echoAt}`
+            // The whole width of the wind, down to under its lowest row.
+            expect((DRAFT.toCol + 1) * TILE, at).toBeLessThan(p.camera.x + width)
+            expect((DRAFT.toRow + 1) * TILE, at).toBeLessThan(p.camera.y + 224)
+            expect(DRAFT.toRow * TILE, at).toBeGreaterThanOrEqual(p.camera.y)
+          }
+          feedDraft(p, { from, echoAt })
+          expect(p.echoes).toHaveLength(1)
+          expect((DRAFT_BANK[1] + 1) * TILE).toBeLessThan(p.camera.x + width)
+          expect(p.outOfPicture).toBe(0)
+        }
+      }
+    }
+  })
+
+  it('the painted Echo hangs where one works: one left just there is taken into the wind', () => {
+    expect(LEVEL_META.artKit.echoSpots).toEqual([FEED_SPOT])
+    const p = standing(FEED_SPOT.col - PLAYER_W / 2 / TILE, LEDGE)
+    // His feet on the painted platform, in the air.
+    p.sim.player.y = FEED_SPOT.row * TILE - p.sim.player.h
+    p.step({ echoPressed: true })
+    const echo = p.sim.field.echoes[0]!
+    p.until('up in the wind', () => echo.y <= DRAFT_BANK_ROW * TILE, () => p.steer(echo.x + 10), 200)
+    expect(p.sim.player.onPlatform).toBe(true)
   })
 })
 
@@ -322,7 +345,12 @@ describe('the picture', () => {
   })
 
   it('nothing pushes him back once he is up on the ledge, and step 7 begins with calm ground and a belt of two tiles', () => {
-    for (let col = LEDGE_COL; col < LONE_BELT[0]; col++) if (col < RETURN[0] || col > DRAFT.toCol) expect(tileAt(MAP, col, LEDGE)).toBe('#')
+    for (let col = LEDGE_COL; col < LONE_BELT[0]; col++) {
+      // In step 5b's own room there are boards and a belt too, but none that runs back.
+      const room = col >= RETURN[0] && col <= DRAFT.toCol
+      if (room) for (let row = 0; row < MAP.rows; row++) expect(tileAt(MAP, col, row), `${col},${row}`).not.toBe('<')
+      else expect(tileAt(MAP, col, LEDGE)).toBe('#')
+    }
     expect(Array.from({ length: 6 }, (_, i) => tileAt(MAP, 127 + i, ROW_A)).join('')).toBe('####>>')
   })
 

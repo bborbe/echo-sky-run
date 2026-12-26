@@ -57,6 +57,8 @@ export const TROUGH_FLOOR = LEDGE + 3
 export const DRAFT_BANK = [94, 98] as const
 export const DRAFT_BANK_ROW = LEDGE - 9
 export const BAFFLE = 101
+/** Where the Echo belongs: over the belt's first plates, within its pull, and high enough for the wind's lowest row. */
+export const FEED_SPOT = { col: 85, row: LEDGE - 3.5 } as const
 /** Step 6: its belt, the post on it, the block over the post, the wall over the window, and the exit. */
 export const LONE_BELT = [103, 109] as const
 export const POST = 105
@@ -164,6 +166,7 @@ const ART_KIT: TempestKit = {
   name: 'tempest-works',
   board: 'belt',
   horizon: { sink: 0.1 },
+  echoSpots: [FEED_SPOT],
   halls: [
     {
       fromCol: 1, toCol: COLS - 2, fromRow: 0, toRow: ROWS - 1,
