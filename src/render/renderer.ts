@@ -221,11 +221,14 @@ const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
  * The gap between the tiles of one row: `TILE_GAP`, or less when the row is wider than the panel's
  * inside (`w - 2`). Six tiles are 264 px of tile plus 30 px of gap — 294 in all — and a 4:3 view
  * (299 px wide) leaves the panel 283 px, so the gap closes to the room the panel has rather than
- * clipping the outer tiles at the clip's edge. Five tiles or fewer keep `TILE_GAP` everywhere.
+ * clipping the outer tiles at the clip's edge. The selected tile's frame reaches
+ * `SELECT_FRAME + SELECT_LINE` px past the tile on every side, so that overhang is kept free at
+ * both ends of the row: the first and the last tile's selected frame stays whole inside the clip.
+ * Five tiles or fewer keep `TILE_GAP` everywhere.
  */
 function tileRowGap(count: number, inside: number): number {
   if (count <= 1) return TILE_GAP
-  const room = Math.floor((inside - count * TILE_W) / (count - 1))
+  const room = Math.floor((inside - 2 * (SELECT_FRAME + SELECT_LINE) - count * TILE_W) / (count - 1))
   return Math.max(0, Math.min(TILE_GAP, room))
 }
 
@@ -911,8 +914,9 @@ export class Renderer {
           topHeadingY = rowTop
         }
         this.centred(group.set, cx, rowTop, 'echo')
-        // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles:
-        // World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view leaves the panel 283.
+        // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles or
+        // their selected frame: World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view
+        // leaves the panel 283 px.
         const gap = tileRowGap(group.items.length, w - 2)
         const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * gap
         let tx = Math.round(cx - rowWidth / 2)

@@ -840,7 +840,26 @@ try {
     const menu = api.menu()
     const box = api.overlayBox()
     const tiles = api.tileBoxes().filter((t) => ['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'].includes(t.level))
-    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })) }
+    // The selected tile's frame, read off the canvas: its dark line and two echo-blue pixels on each
+    // side of the 1-S tile (selected — the list opens on it), the way the look check reads them.
+    const canvas = document.querySelector('#game')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+    const hexAt = (x, y) => {
+      const i = (y * width + x) * 4
+      return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+    }
+    const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+    const selected = tiles.find((t) => t.level === menu.items[menu.index])
+    const my = selected ? selected.y + 8 : 0
+    const sides = selected
+      ? [
+          [0, 1, 2, 3].map((d) => inkAt(selected.x - 3 + d, my)),
+          [0, 1, 2, 3].map((d) => inkAt(selected.x + selected.w + 2 - d, my)),
+        ].map((side) => side.join(' '))
+      : []
+    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })), frame: { level: selected?.level ?? null, sides } }
   })
   check(
     secretLook.items.indexOf('1-S') === secretLook.items.indexOf('1-B') + 1 && secretLook.items[secretLook.index] === '1-S',
@@ -852,6 +871,11 @@ try {
     secretLook.tiles.length === 6 && secretLook.tiles.every((t) => t.x >= secretLook.box.x + 1 && t.x + t.w <= secretLook.box.x + secretLook.box.w - 1),
     '4:3: the six-tile World 1 row fits inside the panel',
     JSON.stringify({ box: secretLook.box, tiles: secretLook.tiles }),
+  )
+  check(
+    secretLook.frame.level === '1-S' && secretLook.frame.sides.every((side) => side === 'panel echo echo echo'),
+    "4:3: the selected 1-S tile's frame is whole on both sides inside the panel",
+    JSON.stringify(secretLook.frame),
   )
   await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   for (let i = 0; i < secretLook.items.indexOf('1-S'); i++) await secretPage.keyboard.press('ArrowRight')
