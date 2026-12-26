@@ -6,6 +6,7 @@
 // thing the shell takes from it is `holding()`, which pauses the fixed step for a few frames.
 
 import type { EnemyKind } from '../game/enemies.ts'
+import type { EchoRefusal } from '../echo/echo.ts'
 import type { PipPose } from './art/pip.ts'
 
 /** The simulation holds this many fixed steps on a stomp (spec § 9). */
@@ -40,8 +41,25 @@ export const ECHO_REFUSED_F = 72
  * no lowercase glyphs (bar the time suffix `s`).
  */
 export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
+/**
+ * The mid-air refusal with the air charge spent: land on solid ground to refill it. `JUMP THEN C` is
+ * wrong advice to a player already in the air (Echo Design E8; the `—` of its recommended wording is
+ * not in the overlay font, so the middle dot separates the two halves).
+ */
+export const NO_CHARGE_TEXT = 'NO ECHO · LAND'
+/** A refused press with no room: the Echo would stick in a wall (or a boss's solid), or a warp's spot moved in. */
+export const NO_ROOM_TEXT = 'NO ROOM'
+/** World 3's one-Echo rule: a second Echo is refused while one is alive; holding the key warps to it. */
+export const ONE_ECHO_TEXT = 'ONE ECHO'
 /** World 3's warp refused because something moved into the Echo's spot — not a missing Echo. */
-export const WARP_REFUSED_TEXT = 'NO ROOM'
+export const WARP_REFUSED_TEXT = NO_ROOM_TEXT
+/**
+ * How long the flag-growth reason stays up: 1.5 s at 60 Hz, long enough to read after the growth.
+ * The late checkpoint flag makes a Small Pip Super, and nothing said why (the world 3 and 4 lists).
+ */
+export const FLAG_GREW_F = 90
+/** The reason shown at the moment the late flag grows Pip. */
+export const FLAG_GREW_TEXT = 'FLAG MAKES YOU BIG'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
@@ -132,6 +150,14 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /**
+   * Why the press was refused, from the rule itself (`echoRefusal` in `src/echo/echo.ts`): no charge
+   * left, a wall in the way, one Echo at a time, or a press on the ground. Absent keeps the old
+   * wording; the shell always fills it.
+   */
+  readonly echoRefusal?: EchoRefusal | null
+  /** The midpoint flag grew a Small Pip to Super this step: the bubble says why. */
+  readonly flagGrew?: boolean
   /**
    * The Echo key was pressed this step. Any new press ends the wall sign at once, unless the press
    * is itself refused by the wall, which starts a fresh sign at the new spot. Absent means no press.
@@ -258,6 +284,13 @@ export class Juice {
   refusedCue = 0
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
+  /**
+   * Frames left on the flag-growth bubble: the reason Pip grew, shown above him when the late flag
+   * makes him Super. Zero when none is up.
+   */
+  grewCue = 0
+  /** The text the flag-growth bubble carries. */
+  grewText = FLAG_GREW_TEXT
   /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
   private ghostHintOn = false
   /**
@@ -317,6 +350,8 @@ export class Juice {
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
+    this.grewCue = 0
+    this.grewText = FLAG_GREW_TEXT
     this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
@@ -427,6 +462,7 @@ export class Juice {
   tick(): void {
     if (this.shake > 0) this.shake -= 1
     if (this.refusedCue > 0) this.refusedCue -= 1
+    if (this.grewCue > 0) this.grewCue -= 1
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
@@ -585,14 +621,30 @@ export class Juice {
       this.refusedText = f.lampBurns === true ? FETCH_LAMP_TEXT : OUT_OF_ECHOES_TEXT
     } else if (f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
-      // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
-      // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if ((f.grounded || f.onNet === true) && (!walled || f.wallSignOnGround !== true)) {
+      // Every refused press says why, in its own words: a red mark with no reason left the player
+      // guessing (world 4 fine-tuning list). The reason comes from the rule itself, so what is shown
+      // cannot disagree with what refused the press.
+      const reason = f.echoRefusal ?? null
+      if (reason === 'charge') {
         this.refusedCue = ECHO_REFUSED_F
-        // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
-        // press must never show that.
+        this.refusedText = NO_CHARGE_TEXT
+      } else if (reason === 'wall' || walled) {
+        // The wall sign still marks where the ghost would have stood; the bubble says why, in words.
+        this.refusedCue = ECHO_REFUSED_F
+        this.refusedText = NO_ROOM_TEXT
+      } else if (reason === 'one-echo') {
+        this.refusedCue = ECHO_REFUSED_F
+        this.refusedText = ONE_ECHO_TEXT
+      } else if (reason === 'ground' || f.grounded || f.onNet === true) {
+        // Only a refusal on the ground or on a net has "jump" as its fix.
+        this.refusedCue = ECHO_REFUSED_F
         this.refusedText = ECHO_REFUSED_TEXT
       }
+    }
+    if (f.flagGrew === true) {
+      // The late checkpoint flag made a Small Pip Super: say why, at the moment it happens.
+      this.grewCue = FLAG_GREW_F
+      this.grewText = FLAG_GREW_TEXT
     }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.

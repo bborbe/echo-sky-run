@@ -1,27 +1,11 @@
 // The controls card. A DOM overlay rather than canvas text: it has to be readable at any window
 // size and the browser check asserts its labels, so real elements are worth more than pixels.
+//
+// The rows are the moves the level has (`level-moves.ts`), never a generic list: a level without
+// nets does not tell the player to climb rigging, and the old `Spin jump` row — a move the game does
+// not have — is gone from every level.
 
-/** The keyboard mapping, from the game description § 6. */
-const KEYBOARD_ROWS: readonly (readonly [string, string])[] = [
-  ['Move', '← → / A D'],
-  ['Jump', 'Space / K'],
-  ['Climb rigging', '↑ ↓ / W S'],
-  ['Run / carry', 'Shift / J'],
-  ['Spin jump', 'X / L'],
-  ['Echo', 'C / I'],
-  ['Controls', 'H'],
-]
-
-/** The same actions with an Xbox pad in hand. Echo and Run are the analog triggers. */
-const PAD_ROWS: readonly (readonly [string, string])[] = [
-  ['Move', 'Left stick / D-pad'],
-  ['Jump', 'A'],
-  ['Climb rigging', 'D-pad ↑ ↓ / stick'],
-  ['Run / carry', 'LT'],
-  ['Spin jump', 'B'],
-  ['Echo', 'RT'],
-  ['Controls', 'View / Back'],
-]
+import { LEVEL_MOVES, moveRows, type LevelMove } from './level-moves.ts'
 
 /** The one line that explains the twist. It is the whole reason the card exists. */
 export const ECHO_HINT = 'C leaves a ghost platform where you are — jump on it'
@@ -43,6 +27,11 @@ export interface ControlsCardOptions {
    * keyboard codes just because no event fired since it was built.
    */
   padConnected?: () => boolean
+  /**
+   * The moves of the level the card opens on, read every time it opens so the card follows the
+   * level it is over. Absent shows every move the game can have (the full card).
+   */
+  moves?: () => readonly LevelMove[]
 }
 
 const STYLE_ID = 'controls-card-style'
@@ -108,11 +97,12 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
 
   function render(): void {
     list.replaceChildren()
-    for (const [action, keys] of pad ? PAD_ROWS : KEYBOARD_ROWS) {
+    const rows = moveRows(options.moves?.() ?? LEVEL_MOVES)
+    for (const row of rows) {
       const dt = document.createElement('dt')
-      dt.textContent = action
+      dt.textContent = row.action
       const dd = document.createElement('dd')
-      dd.textContent = keys
+      dd.textContent = pad ? row.pad : row.keys
       list.append(dt, dd)
     }
     footer.textContent = pad
@@ -133,8 +123,10 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
 
   return {
     show() {
-      // Follow the input connected right now, not the state the last event left behind.
+      // Follow the input connected right now, not the state the last event left behind, and the
+      // moves of the level the card is opened over.
       setPad(options.padConnected?.() ?? pad)
+      render()
       shown = true
       card.style.display = ''
     },

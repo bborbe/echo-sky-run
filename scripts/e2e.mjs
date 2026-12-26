@@ -2318,13 +2318,20 @@ try {
   check(hotPlug.toast.includes('connected'), 'a connection toast is shown', hotPlug.toast)
   check(hotPlug.card.pad, 'the controls card switches to pad labels')
 
-  // The pad rows name the buttons the map actually uses: Echo on RT, Run on LT, Controls on SELECT.
+  // The pad rows name the buttons the map actually uses: Echo on RT, Run / carry on LT, Controls on
+  // SELECT. The page is on 1-2 (CONTINUE from 1-1's results screen): it has Steam-Turtles to shell,
+  // so the row is Run / carry, and it has no net and the game has no Spin jump, so neither is named.
   const padRows = hotPlug.card.rows
   check(
     padRows.some(([action, keys]) => action === 'Echo' && keys === 'RT') &&
       padRows.some(([action, keys]) => action === 'Run / carry' && keys === 'LT') &&
       padRows.some(([action, keys]) => action === 'Controls' && keys === 'View / Back'),
     'the pad card names RT, LT and View / Back',
+    JSON.stringify(padRows),
+  )
+  check(
+    !padRows.some(([action]) => action === 'Spin jump' || action === 'Climb rigging'),
+    'the card on 1-2 names no move the level lacks: no Spin jump, no Climb rigging',
     JSON.stringify(padRows),
   )
 

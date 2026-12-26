@@ -31,7 +31,7 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
       seen.echoes = Math.max(seen.echoes, game.state().echoes)
       if (sign !== null && seen.sign === null) {
         seen.sign = sign
-        seen.cue = game.refusalCue()?.active === true
+        seen.cue = game.refusalCue()?.active === true ? game.refusalCue().text : null
         const part = sign.parts[0]
         const x = Math.round(part.x + part.w) - 14 - Math.round(game.drawnCameraX())
         const y = Math.round(part.y + part.h / 2) - 7 - Math.round(game.drawnCameraY())
@@ -168,21 +168,22 @@ export async function pressBeforeTheLamp(page, url) {
 export const LAMP_SIGN_RULE = 'C with empty hands while the lamp burns names the lamp, in a finished level too'
 export const holdsLampSignRule = (r) => r.lampGhost === 'home' && r.echoesLeft === 0 && r.cue === 'TOUCH THE LAMP'
 
-export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does'
+export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does, and says NO ROOM'
 export const holdsSupplySignRule = (r) =>
-  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === null && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
+  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === 'NO ROOM' && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
 
 export const VAULT_SIGN_RULE = 'in 1-S too the wall sign goes at once when the next press places an Echo'
 export const holdsVaultSignRule = (r) => r.refused.sign && r.refused.echoes === 0 && r.between && !r.placed.sign && r.placed.echoes === 1
 
 export const WALL_SIGN_RULE =
-  'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the refuse sound comes once, no Echo'
+  'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the bubble says NO ROOM, the refuse sound comes once, no Echo'
 export const holdsWallSignRule = (r) =>
-  r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && !r.cue && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
+  r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && r.cue === 'NO ROOM' && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
 
-export const OTHER_REASONS_RULE = 'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent neither'
+export const OTHER_REASONS_RULE =
+  'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent NO ECHO · LAND'
 export const holdsOtherReasonsRule = (r) =>
-  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === null && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === null
+  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === 'NO ROOM' && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === 'NO ECHO · LAND'
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'

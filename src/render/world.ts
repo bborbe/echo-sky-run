@@ -166,7 +166,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { ECHO_REFUSED_F, FLAG_GREW_F, Juice } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates } from './plate-draw.ts'
@@ -2307,6 +2307,7 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private grewBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -2504,6 +2505,7 @@ export class WorldPainter {
     this.drawBossSprites(ctx, camY, state, false, true)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
+    this.drawGrewCue(ctx, px, py, state, viewW, camX, camY)
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
@@ -3521,6 +3523,11 @@ export class WorldPainter {
     return this.refusalBox
   }
 
+  /** The flag-growth bubble's box and text as last drawn, in world coordinates. Null when none is up. */
+  grewCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.grewBox
+  }
+
   /**
    * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
    * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
@@ -3603,28 +3610,65 @@ export class WorldPainter {
       this.refusalBox = null
       return
     }
-    const text = state.juice.refusedText
+    this.refusalBox = this.drawBubble(ctx, state.juice.refusedText, ECHO_REFUSED_F - cue, cue, px, py, 'refuse', viewW, camX, camY)
+  }
+
+  /**
+   * The flag-growth bubble: the late checkpoint flag made a Small Pip Super, and the bubble says why
+   * at the moment it happens. The same panel as the refusal cue, with a brass rim instead of red so a
+   * growth never reads as a refusal.
+   */
+  private drawGrewCue(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    state: WorldState,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): void {
+    const cue = state.juice.grewCue
+    if (cue <= 0) {
+      this.grewBox = null
+      return
+    }
+    this.grewBox = this.drawBubble(ctx, state.juice.grewText, FLAG_GREW_F - cue, cue, px, py, 'brass', viewW, camX, camY)
+  }
+
+  /**
+   * One bubble above Pip: an opaque panel in the palette's rim ink carrying the overlay text, centred
+   * over his head and kept inside the view so it never clips off a screen edge. Fades in over its
+   * first frames and out over its last, so it does not pop on and off.
+   */
+  private drawBubble(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    age: number,
+    cue: number,
+    px: number,
+    py: number,
+    rim: InkName,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): { text: string; x: number; y: number; w: number; h: number } {
     const padX = 4
     const padY = 3
     const w = textWidth(text) + padX * 2
     const h = GLYPH_H + padY * 2
-    // Centre over Pip, sitting just above his head, then keep the bubble inside the view so it never
-    // clips off a screen edge when he stands near one.
     const minX = Math.round(camX + 2)
     const maxX = Math.round(camX + viewW - w - 2)
     const centred = Math.round(px + PLAYER_W / 2 - w / 2)
     const x = Math.max(minX, Math.min(centred, maxX))
     const y = Math.max(Math.round(camY + 2), Math.round(py - h - 4))
-    // Fade in over the first frames and out over the last, so it does not pop on and off.
-    const age = ECHO_REFUSED_F - cue
     ctx.globalAlpha = Math.min(1, age / 3, cue / 10)
-    ctx.fillStyle = this.palette.refuse
+    ctx.fillStyle = this.palette[rim]
     ctx.fillRect(x, y, w, h)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
     this.text(ctx, text, x + padX, y + padY, 'cream')
     ctx.globalAlpha = 1
-    this.refusalBox = { text, x, y, w, h }
+    return { text, x, y, w, h }
   }
 
   /** One glyph in an ink, painted once. */

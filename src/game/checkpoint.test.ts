@@ -130,6 +130,16 @@ describe('the checkpoint claim', () => {
     expect(claimed(sim)).toBe(true)
     expect(sim.power).toBe('super')
   })
+
+  it('marks the growth frame for the shell, and clears it on the next step', () => {
+    const { sim, cp } = newSim()
+    placePlayer(sim, cp.x - PLAYER_W / 2, cp.y)
+    stepSim(sim, IDLE)
+    expect(sim.power).toBe('super')
+    expect(sim.flagGrew, 'the step that grew Pip is marked').toBe(true)
+    stepSim(sim, IDLE)
+    expect(sim.flagGrew, 'the mark is one frame only').toBe(false)
+  })
 })
 
 /** A flat 40-column room: an early respawn point at 10 and the midpoint flag at 30 (midpoint 20). */

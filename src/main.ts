@@ -96,6 +96,7 @@ import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
+import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
 import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
@@ -277,7 +278,12 @@ watchFullscreen(() => renderer.fit())
 // title screen is the first thing a player sees, and it carries CONTROLS as a row of its own. Its
 // labels are read from the pad's live state on every open, so a card opened while a pad is connected
 // never falls back to keyboard codes.
-const controls = createControlsCard(document.body, { padConnected: () => gamepad.isConnected() })
+const controls = createControlsCard(document.body, {
+  padConnected: () => gamepad.isConnected(),
+  // The card names only the moves the level it opens over has: a level without nets never says
+  // "Climb rigging", and the old Spin jump row is on no level.
+  moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
+})
 
 // On by default on the dev server, `?debug=1` forces it on and `?debug=0` hides it; a production
 // build hides it unless `?debug=1` is set, so a shipped screenshot carries no debug noise. O copies
@@ -1319,6 +1325,10 @@ function advance(input: SimInput): void {
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    // Why the press was refused, from the same `echoRefusal` rule the placement obeys: the boss's own
+    // barred box counts as a wall. Absent when the press was not refused.
+    echoRefusal: input.echoPressed && !roped ? (refusal ?? (barred !== null ? 'wall' : null)) : null,
+    flagGrew: sim.flagGrew,
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
@@ -2680,6 +2690,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The flag-growth bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  grewCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
   wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
@@ -3070,6 +3082,20 @@ const api: EchoSkyRunTestApi = {
     if (juice.refusedCue > 0) {
       return {
         text: juice.refusedText,
+        active: true,
+        x: cue === null ? 0 : cue.x,
+        y: cue === null ? 0 : cue.y,
+        w: cue === null ? 0 : cue.w,
+        h: cue === null ? 0 : cue.h,
+      }
+    }
+    return cue === null ? null : { ...cue, active: false }
+  },
+  grewCue: () => {
+    const cue = renderer.grewCue()
+    if (juice.grewCue > 0) {
+      return {
+        text: juice.grewText,
         active: true,
         x: cue === null ? 0 : cue.x,
         y: cue === null ? 0 : cue.y,

@@ -860,6 +860,11 @@ export interface SimState {
    */
   echoLimitRefused: boolean
   /**
+   * Set on the frame the midpoint flag grew a Small Pip to Super: the shell's cue says why Pip
+   * grew (a late flag makes him big). Cleared at the top of every step.
+   */
+  flagGrew: boolean
+  /**
    * True on a frame an Echo overlaps a slime-only plate (`PlateSpec.slimeOnly`): the plate answers the
    * Mirror-Slime alone and refuses the ghost. The shell raises the usual refusal bubble and sound from
    * this, held while the ghost sits on the plate; cleared at the top of every step.
@@ -1300,6 +1305,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
+    flagGrew: false,
     plateRefused: false,
     echoLimitBlocked: false,
     restartHold: 0,
@@ -2833,6 +2839,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
   sim.forceHit = false
   sim.echoLimitRefused = false
+  sim.flagGrew = false
   sim.echoLimitBlocked = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
@@ -3288,7 +3295,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // death that puts Pip back on the tile must re-arm him; the tile test is what keeps a jump-over
   // from growing him in mid-air and moving the jump geometry the golden replay pins.
   const midpoint = sim.superCheckpoint
-  if (midpoint !== null && sim.power === 'small' && overlapsTile(sim.player, midpoint)) setTier(sim, 'super')
+  if (midpoint !== null && sim.power === 'small' && overlapsTile(sim.player, midpoint)) {
+    setTier(sim, 'super')
+    sim.flagGrew = true
+  }
 
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which
   // is what makes the 300 ms bound trivially true.
