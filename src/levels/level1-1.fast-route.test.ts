@@ -46,18 +46,16 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-1 fast route', () => {
-  it('clears on the populated level with no deaths and three Echoes: the well, the pit and the leap through the sails', () => {
+  it('clears on the populated level with no deaths and two Echoes: the well and the leap through the sails', () => {
     const run = runLevel11FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
-    const [well, pit, sails] = run.echoPlacementsX.map((x) => x / TILE)
+    expect(run.echoesPlaced).toBe(2)
+    const [well, sails] = run.echoPlacementsX.map((x) => x / TILE)
     expect(well).toBeGreaterThan(WELL.fromCol)
     expect(well).toBeLessThan(WELL.toCol + 1)
-    expect(pit).toBeGreaterThan(PIT.fromCol)
-    expect(pit).toBeLessThan(PIT.toCol + 1)
     expect(sails).toBeGreaterThan(65)
     expect(run.frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })

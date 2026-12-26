@@ -2325,7 +2325,7 @@ function frame(now: number): void {
   // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
   const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2428,8 +2428,8 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop(drawMeta.looks, sim.player.x),
-    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x, sim.player.y),
+    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

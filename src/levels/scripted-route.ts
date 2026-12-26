@@ -340,8 +340,8 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
 
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
-    const look = lookRight(options.looks, p.x)
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(options.looks, p.x))
+    const look = lookRight(options.looks, p.x, p.y)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x, p.y), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(options.looks, p.x, p.y))
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     // A leap off a net is a take-off, and catching one is a landing.

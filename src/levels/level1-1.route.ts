@@ -90,24 +90,23 @@ export const LEVEL_1_1_ROUTE_FRAMES = 1548
 
 /**
  * The fast route: a full sprint from the first step, and another way through the level than the route
- * above. The sprint clears the plank without an Echo and goes up to the launch ledge from the grass on its
- * near side, not round behind the mill. The well, the pit and the leap through the sails take an Echo each.
+ * above. The sprint clears the first plank and the pit without an Echo and goes up to the launch ledge from the grass on its
+ * near side, not round behind the mill. The well and the leap through the sails take an Echo each.
  */
 export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'right', x: 39, jump: true, end: 'grounded' },
   { dir: 'right', x: 138, jump: true, end: 'grounded' },
-  // Off the terrace onto the plank, over the gallery, and across the pit.
+  // Off the terrace onto the first plank, and over the gallery.
   { dir: 'right', x: 238, jump: true, end: 'grounded' },
-  // Down the well and up again from the grass, without a stop. The pit takes an Echo now: the plank is too
-  // short a run-up for a full sprint.
+  // Down the well and up again from the grass. A full sprint clears the pit from the plank.
   { dir: 'right', x: 394, jump: true, landX: 528, end: 'grounded' },
   { dir: 'right', x: 532, stop: true, end: 'stop' },
-  { dir: 'right', x: 584, stop: true, end: 'when', when: onTheGrass },
-  { dir: 'right', x: 584, stop: true, end: 'stop' },
+  { dir: 'right', x: 577, stop: true, end: 'when', when: onTheGrass },
+  { dir: 'right', x: 577, stop: true, end: 'stop' },
   { dir: 'none', jump: true, echo: true, end: 'bounced' },
   { dir: 'left', x: 576, stop: true, holdJump: true, end: 'when', when: onThePlank },
-  { dir: 'left', x: 578, stop: true, end: 'stop' },
-  { dir: 'right', x: 613, jump: true, echo: true, end: 'grounded' },
+  { dir: 'left', x: 584, stop: true, end: 'stop' },
+  { dir: 'right', x: 606, jump: true, end: 'grounded' },
   // Under the mill, up on the grass and on up to the ledge.
   { dir: 'right', x: 862, jump: true, end: 'grounded' },
   { dir: 'right', x: 910, jump: true, end: 'grounded' },
@@ -120,7 +119,7 @@ export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /** The fast route's clear, in frames. A measurement of its own: no medal time is derived from it. */
-export const LEVEL_1_1_FAST_FRAMES = 1015
+export const LEVEL_1_1_FAST_FRAMES = 1017
 
 /** Play 1-1's fast route on the populated level. */
 export function runLevel11FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {

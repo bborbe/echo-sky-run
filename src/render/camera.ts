@@ -66,23 +66,35 @@ export interface CameraLook {
   readonly showRowDown?: boolean
   /** True for a look at a height alone: `showCol` only ends its range, and the view is not held over to it. */
   readonly rowOnly?: boolean
+  /** The look holds only while Pip's top is at or below this row: for a level whose way comes back overhead. */
+  readonly belowRow?: number
+}
+
+/** The look in range of Pip at (`playerX`, `playerY`); without a height, a look's `belowRow` is not asked. */
+function lookAt(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): CameraLook | undefined {
+  return looks?.find(
+    (l) =>
+      playerX >= l.fromCol * TILE &&
+      playerX < l.showCol * TILE &&
+      (l.belowRow === undefined || playerY === undefined || playerY >= l.belowRow * TILE),
+  )
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
-export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
+  const look = lookAt(looks, playerX, playerY)
   return look === undefined || look.rowOnly === true ? undefined : look.showCol * TILE
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */
-export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
+  const look = lookAt(looks, playerX, playerY)
   return look?.showRow === undefined ? undefined : look.showRow * TILE
 }
 
 /** True when the look in range opts in to shifting the view down to its `showRow` (`showRowDown`). */
-export function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+export function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): boolean {
+  const look = lookAt(looks, playerX, playerY)
   return look?.showRow !== undefined && look.showRowDown === true
 }
 

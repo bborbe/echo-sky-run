@@ -20,6 +20,10 @@ import { TILE } from '../physics/constants.ts'
 
 const COLS = 80
 const ROWS = 30
+/** The level's height without the well: the valley's grass and the earth under it. */
+const VALLEY_ROWS = 23
+/** How far the painted hills sink per px of the camera's height. */
+const HILLS_SINK = 0.18
 
 /** The wheel's hub cell. Everything at the mill is placed from it. */
 export const MILL = { col: 61, row: 8 } as const
@@ -145,8 +149,9 @@ function buildRows(): readonly string[] {
 const ART_KIT: ArtKit = {
   name: 'windmill-meadows',
   // The far mill stands in the first screen's open sky, and has slid out of view before the near one
-  // comes into it.
-  horizon: { shift: -82, millFactor: 0.6, sink: 0.18 },
+  // comes into it. The hills sink by the camera's height over the level's floor; `rise` takes out what the rows
+  // dug for the well alone would add to that.
+  horizon: { shift: -82, millFactor: 0.6, sink: HILLS_SINK, rise: (ROWS - VALLEY_ROWS) * TILE * HILLS_SINK },
   stone: [
     // The upper storey, end to end: balcony, tower, aqueduct, curtain, the hop, the gate.
     { fromCol: 1, toCol: 10, fromRow: 7, toRow: 14 },
@@ -233,13 +238,14 @@ export const LEVEL_META = {
   hero: LEVEL_1_1_HERO,
   sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
   // The well goes seven rows deeper than the rest of the level needs, and the view would sink with it.
+  // The way home passes over the first three: they hold for the valley alone.
   looks: [
     // The hollow, seen from the terrace he drops off.
-    { fromCol: 8, showCol: 15, showRow: 12, showRowDown: true, rowOnly: true },
+    { fromCol: 8, showCol: 15, showRow: 12, showRowDown: true, rowOnly: true, belowRow: 15 },
     // Down the shaft as far as the perch, before he steps in.
-    { fromCol: 27, showCol: 33, showRow: 10, showRowDown: true, rowOnly: true },
+    { fromCol: 27, showCol: 33, showRow: 10, showRowDown: true, rowOnly: true, belowRow: 10 },
     // And from the perch down to the grass.
-    { fromCol: WELL.fromCol, showCol: WELL.fromCol + 2, showRow: 14, showRowDown: true, rowOnly: true },
+    { fromCol: WELL.fromCol, showCol: WELL.fromCol + 2, showRow: 14, showRowDown: true, rowOnly: true, belowRow: 10 },
     // The whole wheel, from the grass under it.
     { fromCol: PIT.toCol + 1, showCol: COLS, showRow: 9, rowOnly: true },
   ],

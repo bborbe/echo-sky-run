@@ -1,11 +1,11 @@
 /**
  * What 1-1 promises: a player who does not sprint needs the Echo.
  *
- * Two places hold that promise, one after the other. The plank of the first Echo lesson hangs higher
+ * Three places hold that promise, one after the other: the first plank, the well (`level1-1.test.ts`) and the pit. The plank of the first Echo lesson hangs higher
  * than a jump, and the pit is wider than one. A full sprint beats both, which are accepted expert
  * moves in `level1-1.spec.ts` (the well between them needs an Echo at any speed); each sweep runs it too, as the control that shows the sweep can find a
  * way across. The mill is not a third barrier: a plank ridden up from the grass carries home without an
- * Echo at any speed (`level1-1.test.ts`), so the promise rests on these two.
+ * Echo at any speed (`level1-1.test.ts`), so the promise rests on these.
  *
  * These are sweeps of launches from every foothold. The search over whole runs is in the slow tier,
  * `level1-1.no-sprint.slow.test.ts`.

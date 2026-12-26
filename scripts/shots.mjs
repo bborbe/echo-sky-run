@@ -49,7 +49,7 @@ const POSES = [
   // The burrow under the first terrace, with the block in its roof.
   { name: 'qblock', query: '?level=1-1&x=236&y=322' },
   { name: 'small-gap', query: '?level=test-old-1-1&x=420&y=178' },
-  // The checkpoint shelf at the pit.
+  // The plank out of the well, at the pit.
   { name: 'echo-gap', query: '?level=1-1&x=592&y=306' },
   // The Echo over the pit at three heights: against the open sky, the hills and the near bushes. 100
   // idle steps drain its timer ring to just over half.

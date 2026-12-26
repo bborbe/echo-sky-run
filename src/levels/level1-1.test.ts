@@ -185,9 +185,12 @@ describe('First Flight', () => {
           hold: 4,
         })
         expect(found).toEqual({ found: false, exhausted: true, frames: 0 })
+        // The control: without the lowest rows of the lip the same search gets out.
+        const open = parseLevel(LEVEL_ROWS.map((row, r) => '#'.repeat(26) + (r >= WELL.plankRow - 3 && r < WELL.plankRow ? `${row.slice(26, 34)}..${row.slice(36, 44)}` : row.slice(26, 44)) + '#'))
+        expect(searchWithoutEcho(open, { from: { col: WELL.fromCol, row: WELL.perchRow, h }, goal: (p) => onPlank(p) && p.y > CATCH_ROW * TILE, hold: 4 }).found).toBe(true)
       })
 
-      it(`lets him out with an Echo left in the fall off the perch, for a third of a second's worth of presses (${who})`, () => {
+      it(`lets him out with an Echo left in the fall off the perch, on seven frames in a row and more (${who})`, () => {
         const works: number[] = []
         for (let cast = 1; cast <= 14; cast++) {
           const out = Array.from({ length: 15 }, (_, wait) => wait * 3).some((wait) => {
@@ -239,14 +242,18 @@ describe('First Flight', () => {
 
     it('shows the perch from the gallery and the grass from the perch', () => {
       const view = (x: number, row: number): number => {
+        const y = row * TILE - SMALL_H
         const camera = new Camera()
         camera.setViewWidth(logicalViewWidth(960, 540))
         for (let f = 0; f < 240; f++) {
-          camera.update(x, row * TILE - SMALL_H, SMALL_H, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x), lookTop(LEVEL_META.looks, x), undefined, lookTopDown(LEVEL_META.looks, x))
+          camera.update(x, row * TILE - SMALL_H, SMALL_H, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x, y), lookTop(LEVEL_META.looks, x, y), undefined, lookTopDown(LEVEL_META.looks, x, y))
         }
         return camera.y + VIEW_H
       }
       expect(view(29 * TILE, 16)).toBeGreaterThanOrEqual((WELL.perchRow + 1) * TILE)
+      // On the way home over the same columns the view rests where it always did, at the level's top.
+      for (const [x, row] of [[33, 9], [28, 9], [13, 8]] as const) expect(view(x * TILE, row), `col ${x}`).toBe(VIEW_H)
+      expect(view(8 * TILE, 14)).toBe(14 * TILE - CAMERA_REST_LINE_Y + VIEW_H)
       expect(view(WELL.fromCol * TILE, WELL.perchRow)).toBeGreaterThanOrEqual((WELL.floorRow + 1) * TILE)
     })
   })

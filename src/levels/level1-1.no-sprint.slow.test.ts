@@ -78,10 +78,18 @@ describe('a player who does not sprint cannot finish 1-1 without an Echo', () =>
       expect(run.states).toBeGreaterThan(1_000_000)
     })
 
-    it(`finds no way from the gallery over the pit (${size})`, () => {
+    it(`finds no way from the gallery through the well and over the pit (${size})`, () => {
       const run = search(26 * TILE, 15 * TILE, h, false, pastThePit)
       expect(run.arrived).toBe(false)
       expect(run.states).toBeGreaterThan(1_000_000)
+    })
+
+    // The well stops the search above before it comes to the pit, so the pit is searched by itself as well.
+    // There is less ground there: the whole search takes some 550,000 states.
+    it(`finds no way from the plank out of the well over the pit (${size})`, () => {
+      const run = search(WELL.plankCol * TILE, WELL.plankRow * TILE, h, false, pastThePit)
+      expect(run.arrived).toBe(false)
+      expect(run.states).toBeGreaterThan(500_000)
     })
 
     it(`finds both ways with a full sprint, so the search can find them (${size})`, () => {
