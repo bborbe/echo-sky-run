@@ -4003,8 +4003,10 @@ try {
         seenAt = performance.now()
         if (drawn && clock > length) framesPast += 1
         if (pictures.length === 0 || pictures[pictures.length - 1] !== e.picture) pictures.push(e.picture)
-        if (credits.every((line) => api.overlayLines().includes(line))) creditsSeen = true
-        if (api.overlayLines().includes('THE END')) endSeen = true
+        const lines = api.overlayLines()
+        const creditsHere = credits.every((line) => lines.includes(line))
+        if (creditsHere) creditsSeen = true
+        if (creditsHere && lines.includes('THE END')) endSeen = true
       }
       if (api.screen() !== 'clockending') break
       drawn = await window.__frame()
