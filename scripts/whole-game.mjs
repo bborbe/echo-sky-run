@@ -1,4 +1,5 @@
-// The whole game in one run: a new save, every level and boss from the map to the credits, on one page load.
+// The whole game in one run: a new save, every level and boss from the level selection to the credits, on one page
+// load; only the secret level 1-S and the old saves have pages of their own.
 //   node scripts/whole-game.mjs [url] [--lock=3-1]        (default: the public page)
 // The menus are worked with real keys. The levels are played by their own recorded or scripted runs, frame by frame
 // through the game's real step (`__echoSkyRun.step`), so it takes minutes and not the hours a player needs. The way
@@ -183,9 +184,11 @@ async function playPath(page, ids, name = '') {
 /** The secret level, from its tile in the level selection, with the save the run had once World 1 was done. */
 async function playSecret(save) {
   const page = await open(save)
+  // Without a time before, the time after the win can only be this win's.
+  const isNew = !hasTime(await saveOf(page), '1-S')
   const run = (await choose(page, '1-S')) ? await play(page, '1-S') : { won: false, at: await now(page) }
-  const saved = run.won && (await until(page, ['results'])) && hasTime(await saveOf(page), '1-S')
-  check(saved && run.deaths === 0, '1-S, opened by 1-3’s switch, cleared from its tile in the level selection, no life lost, time saved', JSON.stringify(run))
+  const saved = isNew && run.won && (await until(page, ['results'])) && hasTime(await saveOf(page), '1-S')
+  check(saved && run.deaths === 0, '1-S, opened by 1-3’s switch, cleared from its tile in the level selection, no life lost, time saved', JSON.stringify({ ...run, isNew }))
   check(page.problems.length === 0, 'no error on the page with 1-S', page.problems.slice(0, 3).join(' | '))
   await page.context().close()
 }
