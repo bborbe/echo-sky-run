@@ -1567,10 +1567,9 @@ function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
   if (screen === 'ending') {
-    // The capture entry `?ending=1` boots this screen without a boss win (its level is not the Baron's),
-    // so it keeps the MAP exit alone; the real ending follows the Baron's win and carries CONTINUE.
-    const next = clearOutcome(currentLevel) === 'ending' ? continueTarget() : undefined
-    return menuFor('ending', tilesNow(), { next })
+    // `?ending=1` is the capture entry: it boots this screen without a boss win, so it keeps the MAP
+    // exit alone. The real ending follows the Baron's win and leads with CONTINUE.
+    return menuFor('ending', tilesNow(), { next: endingEntry ? undefined : continueTarget() })
   }
   return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }

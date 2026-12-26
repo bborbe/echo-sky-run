@@ -5203,10 +5203,11 @@ try {
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending’s MAP row still returns to the map', JSON.stringify(afterEnding))
 
-  // The `?ending=1` capture entry boots the ending without a boss win: MAP alone, even with 1-2 open.
+  // The `?ending=1` capture entry boots the ending without a boss win: MAP alone, even with the next
+  // level open in the save, also when the capture URL names the Baron's level too.
   const savedBeforeCapture = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
   await page.evaluate(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2'], baronDefeated: false })),
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '2-1'], baronDefeated: false })),
   )
   await page.goto(`${URL}?ending=1`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5215,6 +5216,14 @@ try {
     captureEnding.screen === 'ending' && JSON.stringify(captureEnding.menu?.items) === JSON.stringify(['MAP']),
     'the ?ending=1 capture entry keeps MAP alone, even with 1-2 open in the save',
     JSON.stringify(captureEnding),
+  )
+  await page.goto(`${URL}?ending=1&level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const captureEndingBaron = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), menu: window.__echoSkyRun.menu() }))
+  check(
+    captureEndingBaron.screen === 'ending' && JSON.stringify(captureEndingBaron.menu?.items) === JSON.stringify(['MAP']),
+    'the ?ending=1&level=1-B capture entry keeps MAP alone, even with 2-1 open in the save',
+    JSON.stringify(captureEndingBaron),
   )
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBeforeCapture)
