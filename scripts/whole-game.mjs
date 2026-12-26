@@ -140,7 +140,10 @@ async function leave(page) {
 let secret = null
 /** What pressing the key on the locked tile did, once per page that got there: true = it stayed shut. */
 const lockHeld = []
-/** Play `ids` in order, by CONTINUE where the results offer it and from the map where not; stop at the first that fails. */
+/**
+ * Play `ids` in order, the first from the map and every other by the CONTINUE of the level before; stop at the first that
+ * fails. A win without CONTINUE is a FAIL, a world boss's too: only the Clockmaker has no level after him.
+ */
 async function playPath(page, ids, name = '') {
   let played = 0
   let seconds = 0
@@ -152,7 +155,9 @@ async function playPath(page, ids, name = '') {
       lockHeld.push(!inside && at.screen === 'tiles' && at.item === id && at.locked)
     }
     const isNew = !hasTime(await saveOf(page), id)
-    if (!check(inside && isNew, `${name}${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew ? '' : JSON.stringify(await now(page)))) break
+    // Only the first level is chosen on the map, and the locked one after a level left without a win.
+    const wayIn = !fromMap || index === 0 || id === LOCKED
+    if (!check(inside && isNew && wayIn, `${name}${id} starts ${fromMap ? 'from the map' : 'by CONTINUE'}`, inside && isNew && wayIn ? '' : JSON.stringify({ ...(await now(page)), isNew, wayIn }))) break
     if (LOCKED !== null && ids[index + 1] === LOCKED) {
       if (!check(await leave(page), `${name}${id} is left without a win, so ${LOCKED} stays locked`)) break
       continue
@@ -167,16 +172,9 @@ async function playPath(page, ids, name = '') {
     seconds += run.seconds
     if (id === '1-B' && name === '') secret = playSecret(await saveOf(page))
     if (after.screen === 'clockending') break
-    if (after.item === 'CONTINUE') {
-      await page.keyboard.press('Space')
-      await until(page, ['level'], 5000)
-    } else {
-      // World 1's ending, or a level nothing follows: back to the map.
-      for (let n = 0; n < 8 && (await now(page)).screen !== 'tiles'; n++) {
-        await page.keyboard.press(after.screen === 'results' ? 'KeyP' : 'Space')
-        await page.waitForTimeout(400)
-      }
-    }
+    if (!check(after.item === 'CONTINUE', `${name}${id} offers CONTINUE as the selected row`, JSON.stringify(after))) break
+    await page.keyboard.press('Space')
+    await until(page, ['level'], 5000)
   }
   return { played, seconds }
 }
