@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
+import { LEVEL_CATALOGUE, tileGroups, type LevelEntry } from './catalogue.ts'
 import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
 import { bonusWorldUnlocked, isLevelCleared, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
-import { freshSave, isSkipped, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
+import { freshSave, isSkipped, isUnlocked, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
 
 /** A Storage stand-in backed by a map — the same shape `save.test.ts` uses. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -241,6 +241,29 @@ describe('the unlock persists', () => {
     const storage = memoryStorage()
     storeSave(storage, completeSave())
     expect(bonusWorldUnlocked(loadSave(storage))).toBe(true)
+  })
+
+  // SC4: an old save with 1-S already open shows the tile at once, and saving it again loses nothing.
+  it('shows the 1-S tile for an old save where it is already open, and re-saving keeps every field', () => {
+    // A save written before the secret-exit record: 1-S open by the switch, with its coins, times and flags.
+    const old: Save = {
+      ...freshSave(),
+      bestSeconds: 42.3,
+      unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
+      relics: { '1-1': 2, '1-3': 3 },
+      bestTimes: { '1-1': 42.3, '1-3': 51.1 },
+      skipped: ['1-2'],
+      baronDefeated: true,
+      secretExits: undefined,
+    }
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: JSON.stringify(old) }))
+    const world1 = tileGroups((id) => isUnlocked(loaded, id)).find((group) => group.set === 'WORLD 1')
+    expect(world1?.items.map((item) => item.level)).toContain('1-S')
+    expect(world1?.items.find((item) => item.level === '1-S')?.secret).toBe(true)
+    // Writing the loaded save back and reading it again keeps every field.
+    const storage = memoryStorage()
+    storeSave(storage, loaded)
+    expect(loadSave(storage)).toEqual(loaded)
   })
 
   it('keeps the exit a v4 payload had found, and unlocks with 1-4’s, which that player cannot have found yet', () => {

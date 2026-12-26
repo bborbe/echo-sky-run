@@ -37,7 +37,7 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
-import { layoutMap, MAP_DISC_H, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, SECRET_FOUND_GLYPH, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
@@ -216,6 +216,18 @@ const SCROLL_SIGN_ROWS: readonly string[] = ['...#...', '..###..', '.#####.', '#
 const TILE_HINT_PAD_BOTTOM = 4
 /** A tile scrolled out of view: zero height, so the mouse can never hit it. */
 const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
+
+/**
+ * The gap between the tiles of one row: `TILE_GAP`, or less when the row is wider than the panel's
+ * inside (`w - 2`). Six tiles are 264 px of tile plus 30 px of gap — 294 in all — and a 4:3 view
+ * (299 px wide) leaves the panel 283 px, so the gap closes to the room the panel has rather than
+ * clipping the outer tiles at the clip's edge. Five tiles or fewer keep `TILE_GAP` everywhere.
+ */
+function tileRowGap(count: number, inside: number): number {
+  if (count <= 1) return TILE_GAP
+  const room = Math.floor((inside - count * TILE_W) / (count - 1))
+  return Math.max(0, Math.min(TILE_GAP, room))
+}
 
 /** One tile as drawn this frame — the browser check reads the thumbnail's own pixels from it. */
 export interface TileRect {
@@ -899,7 +911,10 @@ export class Renderer {
           topHeadingY = rowTop
         }
         this.centred(group.set, cx, rowTop, 'echo')
-        const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP
+        // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles:
+        // World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view leaves the panel 283.
+        const gap = tileRowGap(group.items.length, w - 2)
+        const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * gap
         let tx = Math.round(cx - rowWidth / 2)
         const tileTop = rowTop + SET_HEADING_H
         const tileBottom = tileTop + TILE_H
@@ -924,7 +939,7 @@ export class Renderer {
             this.menuRows.rows.push(ZERO_ROW)
           }
           index += 1
-          tx += TILE_W + TILE_GAP
+          tx += TILE_W + gap
         }
       } else {
         for (let i = 0; i < group.items.length; i++) this.menuRows.rows.push(ZERO_ROW)
@@ -1022,6 +1037,14 @@ export class Renderer {
       ctx.fillRect(x + THUMB_X, y + THUMB_Y, THUMB_W, THUMB_H)
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)
       ctx.globalAlpha = previous
+    }
+    if (item.secret === true) {
+      // A found secret's tile wears the map's `✦` marker on its top-right corner, on a dark chip so
+      // it reads over any level picture: the same glyph and echo ink the map uses for a found exit.
+      ctx.fillStyle = INK.panel
+      ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
+      this.text(SECRET_FOUND_GLYPH, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
+      this.overlayLines.push(`${item.label} ${SECRET_FOUND_GLYPH}`)
     }
     const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
     const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'

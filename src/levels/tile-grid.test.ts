@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE, tileGroups } from './catalogue.ts'
-import { completeLevel } from './map.ts'
+import { completeLevel, unlockSecretLevel } from './map.ts'
 import { freshSave, isUnlocked, type Save } from '../save/save.ts'
 
 /**
@@ -46,14 +46,49 @@ describe('the tile view grid', () => {
   })
 
   // The first-load rendering must be unchanged: every linear shipped level, under its set heading, in
-  // catalogue order — the same rows the tile view drew before the fix. A secret level is reached
-  // through the overworld's secret branch, not the tile view, so it is deliberately not a tile.
-  it('keeps every linear shipped level under its set heading in catalogue order', () => {
-    const groups = tileGroups()
+  // catalogue order — the same rows the tile view drew before the fix. A secret level stays off the
+  // list until the save unlocks it (the switch was found), so a fresh save shows no secret tile.
+  it('keeps every linear shipped level under its set heading in catalogue order before the secret is found', () => {
+    const save = freshSave()
+    const groups = tileGroups((id) => isUnlocked(save, id))
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.flatMap((group) => group.items.map((item) => item.label))).toEqual(
       LEVEL_CATALOGUE.filter((level) => level.role !== 'secret' && level.unlisted !== true).map((level) => level.id),
     )
-    expect(groups.flatMap((group) => group.items).every((item) => item.locked !== true)).toBe(true)
+    expect(groups.flatMap((group) => group.items.map((item) => item.label))).not.toContain('1-S')
+    expect(groups.flatMap((group) => group.items).filter((item) => item.locked !== true).map((item) => item.level)).toEqual(['1-1'])
+  })
+
+  // A found secret is a tile in its own world's row, at the end after the world's last level, marked
+  // as a secret — and it stays off the list before the switch that unlocks it.
+  it('shows a found secret level as a marked tile at the end of its world row, and hides it before the switch', () => {
+    const fresh = freshSave()
+    const before = tileGroups((id) => isUnlocked(fresh, id))
+    expect(before.flatMap((group) => group.items.map((item) => item.level))).not.toContain('1-S')
+
+    const found = unlockSecretLevel(fresh)
+    expect(found.unlockedLevels).toContain('1-S')
+    const after = tileGroups((id) => isUnlocked(found, id))
+    const world1 = after.find((group) => group.set === 'WORLD 1')
+    expect(world1?.items.map((item) => item.level)).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'])
+    const tile = world1?.items.find((item) => item.level === '1-S')
+    expect(tile?.secret).toBe(true)
+    expect(tile?.locked).not.toBe(true)
+    // The other tiles stay unmarked: the marker names the secret alone.
+    expect(world1?.items.filter((item) => item.secret === true).map((item) => item.level)).toEqual(['1-S'])
+    // With no unlock state (the default "everything open"), the secret is a tile too, at the row's end.
+    expect(tileGroups().find((group) => group.set === 'WORLD 1')?.items.map((item) => item.level)).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'])
+  })
+
+  // SC3: every secret level the catalogue carries has a way to be chosen once it is found. Derived
+  // from the catalogue so a new secret level cannot ship without a tile; the length guard is the
+  // known-positive control — an empty catalogue would otherwise pass this test vacuously.
+  it('gives every secret level in the catalogue a tile once it is found', () => {
+    const secrets = LEVEL_CATALOGUE.filter((level) => level.role === 'secret' && level.unlisted !== true)
+    expect(secrets.length).toBeGreaterThan(0)
+    for (const level of secrets) {
+      const shown = tileGroups((id) => id === level.id).flatMap((group) => group.items.map((item) => item.level))
+      expect(shown, level.id).toContain(level.id)
+    }
   })
 })

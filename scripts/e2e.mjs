@@ -51,6 +51,7 @@ const vite = await createServer({ appType: 'custom', logLevel: 'error', server: 
 const { MEADOW_THEME, SKY } = await vite.ssrLoadModule('/src/render/art/palette.ts')
 const { skyColourAt, skyStops } = await vite.ssrLoadModule('/src/render/parallax.ts')
 const { tileGroups } = await vite.ssrLoadModule('/src/levels/catalogue.ts')
+const { freshSave, isUnlocked } = await vite.ssrLoadModule('/src/save/save.ts')
 const { SET_HEADING_H, TILE_H, TILE_ROW_PITCH, tileVisibleRows, tileViewportHeight } = await vite.ssrLoadModule('/src/render/menu-layout.ts')
 const meadowStops = skyStops({ ...SKY, ...MEADOW_THEME.sky })
 const MEADOW_SKY = Array.from({ length: 224 }, (_, y) => skyColourAt(y + 0.5, meadowStops))
@@ -58,7 +59,9 @@ await vite.close()
 
 // The level selection's expectations come from the catalogue itself: the shipped tiles in order,
 // how many world rows they fill, the newest (last) tile, and the layout's visible rows and viewport.
-const SHIPPED_GROUPS = tileGroups()
+// Read against a fresh save, the way a first load reads it: a secret level is a tile only once the
+// save has unlocked it, so the fresh page lists the linear levels and no secret.
+const SHIPPED_GROUPS = tileGroups((id) => isUnlocked(freshSave(), id))
 const SHIPPED_TILES = SHIPPED_GROUPS.flatMap((group) => group.items.map((item) => item.label))
 const SHIPPED_ROWS = SHIPPED_GROUPS.length
 const FIRST_TILE = SHIPPED_TILES[0]
@@ -816,6 +819,48 @@ try {
   )
   check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
   await lookPage.close()
+
+  // ---- the found secret level's tile --------------------------------------------------------
+  // The save the 1-3 secret switch leaves: 1-S open and its exit recorded. The level selection must
+  // list the secret tile right after 1-B in World 1's row, wear the map's `✦` found-secret mark on
+  // it, fit the six-tile row inside the panel at 4:3, and start 1-S from it. A fresh save (the
+  // checks above) lists no 1-S at all: the tile is the find's reward, never shown before it.
+  const secretPage = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+  await secretPage.addInitScript(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'], relics: {}, bestTimes: {}, skipped: [], baronDefeated: false, secretExits: { '1-3': 1 } }),
+    ),
+  )
+  await secretPage.goto(URL, { waitUntil: 'load' })
+  await secretPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await secretPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 10000 })
+  const secretLook = await secretPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const menu = api.menu()
+    const box = api.overlayBox()
+    const tiles = api.tileBoxes().filter((t) => ['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'].includes(t.level))
+    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })) }
+  })
+  check(
+    secretLook.items.indexOf('1-S') === secretLook.items.indexOf('1-B') + 1 && secretLook.items[secretLook.index] === '1-S',
+    "a found secret level is a tile right after 1-B in World 1's row, and the list opens on it",
+    JSON.stringify({ items: secretLook.items, index: secretLook.index }),
+  )
+  check(secretLook.lines.includes('1-S ✦'), "the found secret tile wears the map's ✦ mark", JSON.stringify(secretLook.lines))
+  check(
+    secretLook.tiles.length === 6 && secretLook.tiles.every((t) => t.x >= secretLook.box.x + 1 && t.x + t.w <= secretLook.box.x + secretLook.box.w - 1),
+    '4:3: the six-tile World 1 row fits inside the panel',
+    JSON.stringify({ box: secretLook.box, tiles: secretLook.tiles }),
+  )
+  await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  for (let i = 0; i < secretLook.items.indexOf('1-S'); i++) await secretPage.keyboard.press('ArrowRight')
+  await secretPage.keyboard.press('Space')
+  await secretPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 }).catch(() => {})
+  await secretPage.waitForFunction(() => window.__echoSkyRun.debug().fields.level === '1-S', null, { timeout: 3000 }).catch(() => {})
+  const secretStarted = await secretPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(secretStarted.screen === 'level' && secretStarted.level === '1-S', 'arrow keys and confirm start 1-S from its tile', JSON.stringify(secretStarted))
+  await secretPage.close()
 
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.

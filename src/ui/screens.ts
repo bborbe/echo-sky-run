@@ -45,6 +45,11 @@ export interface MenuItem {
    * A locked tile stays focusable, so its still preview still shows.
    */
   readonly locked?: boolean
+  /**
+   * True on a found secret level's tile: the tile view draws the map's `✦` marker on its corner, so
+   * a secret reads as a secret rather than as one more level in the row. Absent on every other tile.
+   */
+  readonly secret?: boolean
 }
 
 /**
