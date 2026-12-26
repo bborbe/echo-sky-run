@@ -2779,6 +2779,23 @@ try {
     JSON.stringify({ ...frozenA, after: frozenB }),
   )
 
+  // ---- an unknown ?level= id says so instead of silently opening 1-1 --------------------------
+  // The shell mounts the message and stops before the game starts, so no level runs and the id is
+  // named on the page. A silent fallback would open 1-1 with the game running.
+  const unknownPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await unknownPage.goto(`${URL}?level=does-not-exist`, { waitUntil: 'load' })
+  await unknownPage.waitForSelector('#unknown-level', { timeout: 10000 }).catch(() => null)
+  const unknown = await unknownPage.evaluate(() => ({
+    text: document.querySelector('#unknown-level')?.textContent ?? null,
+    game: Boolean(window.__echoSkyRun),
+  }))
+  check(
+    unknown.text !== null && unknown.text.includes('does-not-exist') && !unknown.game,
+    'an unknown ?level= id says the level does not exist instead of opening 1-1',
+    JSON.stringify(unknown),
+  )
+  await unknownPage.close()
+
   // ---- style C: what goal SC2 lists as defects, and that the juice is actually wired ----------
   // Every probe reads the real canvases. The play canvas is logical pixels (viewW × 224); the
   // painted #sky canvas is BG_SCALE (3) times that.
