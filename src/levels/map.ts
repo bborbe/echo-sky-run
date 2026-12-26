@@ -13,6 +13,7 @@
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_3_B_ID } from './level3-B.level.ts'
+import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
@@ -288,11 +289,12 @@ export function nextLevelId(id: string): string | null {
 
 /**
  * The **built** level after `id` on the path, or undefined when there is none: the path's end, a node
- * with no level module yet (1-4 today), an id off the path, or the secret branch.
+ * with no level module yet, an id off the path, or the secret branch.
  *
- * This is the results screen's successor, and it is read from the catalogue rather than from
- * `nextLevelId` alone so a level that exists only on paper is never offered as a continue target —
- * the moment 1-4's module lands, 1-3 starts offering it with no second edit here.
+ * Read from the catalogue rather than from `nextLevelId` alone so a level that exists only on paper is
+ * never offered — the moment its module lands, the level before it starts offering it with no second
+ * edit here. This stays inside the world: a world's boss has no successor on its path (`continueLevel`
+ * is the one the results screen reads, and it follows `openedBy` across worlds).
  */
 export function nextLevel(id: string): string | undefined {
   const next = nextLevelId(id)
@@ -300,31 +302,29 @@ export function nextLevel(id: string): string | undefined {
 }
 
 /**
- * The level `CONTINUE` starts after clearing `id`, or undefined when there is none: `nextLevel`,
- * gated on the save's own unlock list — the same rule the tile view applies, so a successor the save
- * does not hold is never offered. A normal clear unlocks exactly `nextLevelId` (`completeLevel`), so
- * the gate only bites on a save that cleared a level out of order.
+ * The level `CONTINUE` starts after clearing `id`, or undefined when there is none: what the win opens
+ * (`openedBy`), built and gated on the save's own unlock list — the same rule the tile view applies, so
+ * a level the save does not hold is never offered. A normal clear opens `nextLevelId`, a world's boss
+ * the first level of the next world, so CONTINUE leads on after a boss exactly as after any other level.
  */
 export function continueLevel(id: string, unlocked: (levelId: string) => boolean): string | undefined {
-  const next = nextLevel(id)
+  const next = openedBy(id).find((levelId) => findLevel(levelId) !== undefined)
   return next !== undefined && unlocked(next) ? next : undefined
 }
 
 /**
  * The levels that open once `id` is cleared or skipped: the next one on its own path, and after a world's
  * boss the first level of the next world: the Baron opens World 2, the Ferrier World 3, the Prism Keeper
- * World 4. Empty when nothing follows.
+ * World 4, the Stormwright World 5. Empty when nothing follows (the Clockmaker's 5-B ends the game).
  *
- * This is not `nextLevelId`: that ends with the world, so a boss still leads to the ending and never to a
- * CONTINUE into another world.
- *
- * TEMPORARY: World 5 opens on World 4's last level, until World 4's boss can be reached.
+ * A world's boss has no next level on its own path (`nextLevelId` ends with the world), which is why the
+ * results screen's CONTINUE reads this rather than `nextLevel`.
  */
 export function openedBy(id: string): readonly string[] {
   if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0]]
   if (id === LEVEL_2_B_ID) return [WORLD3_PATH[0]]
   if (id === LEVEL_3_B_ID) return [WORLD4_PATH[0]]
-  if (id === WORLD4_PATH[WORLD4_PATH.length - 1]) return [WORLD5_PATH[0]]
+  if (id === LEVEL_4_B_ID) return [WORLD5_PATH[0]]
   const next = nextLevelId(id)
   return next === null ? [] : [next]
 }
