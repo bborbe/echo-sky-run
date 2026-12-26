@@ -5186,6 +5186,33 @@ try {
     'a mouse click on the ending’s CONTINUE starts 2-1',
     JSON.stringify(atWorld2Mouse),
   )
+  // The gamepad works on the ending too: win him again and press A on the selected CONTINUE.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    game.winBoss()
+  })
+  await page.keyboard.press('Space')
+  await seen(() => window.__echoSkyRun.screen() === 'ending')
+  await page.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'ending', null, { timeout: 10000 })
+  await page.evaluate(() => { window.__pads = [window.__makePad()] })
+  await page.waitForTimeout(120)
+  const beforeEndingPad = await page.evaluate(() => window.__echoSkyRun.menu())
+  await page.evaluate(() => { window.__pads = [window.__makePad([0])] })
+  await page.waitForTimeout(120)
+  await page.evaluate(() => { window.__pads = [window.__makePad()] })
+  await page.waitForTimeout(120)
+  const afterEndingPad = await seen(() => window.__echoSkyRun.screen() === 'level')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld2Pad = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    beforeEndingPad?.items?.[0] === 'CONTINUE' && beforeEndingPad?.index === 0 && afterEndingPad && atWorld2Pad.screen === 'level' && atWorld2Pad.level === '2-1',
+    'gamepad: A on the ending’s selected CONTINUE starts 2-1',
+    JSON.stringify({ before: beforeEndingPad, after: atWorld2Pad }),
+  )
   // MAP still leaves for the map (the tile view), never RETRY: win him again and pick the second row.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5226,18 +5253,39 @@ try {
     JSON.stringify(captureEndingBaron),
   )
   // Leaving the capture through MAP and then winning the Baron in the same tab shows the real ending,
-  // which leads with CONTINUE again (the capture flag does not outlive the screen it booted).
+  // which leads with CONTINUE again (the capture flag does not outlive the screen it booted). The tile
+  // view opens on the newest open tile (2-1 here), so walk the grid until 1-B is the selected label.
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 10000 })
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight') // 1-1 -> 1-B in World 1's row
+  for (let i = 0; i < 30; i++) {
+    const at = await page.evaluate(() => {
+      const m = window.__echoSkyRun.menu()
+      return m.items[m.index]
+    })
+    if (at === '1-B') break
+    await page.keyboard.press('ArrowRight')
+  }
+  const chosenTile = await page.evaluate(() => {
+    const m = window.__echoSkyRun.menu()
+    return { screen: m.screen, item: m.items[m.index], locked: m.locked[m.index] }
+  })
+  check(
+    chosenTile.screen === 'tiles' && chosenTile.item === '1-B' && chosenTile.locked === false,
+    'after MAP the tile view selects 1-B by its label',
+    JSON.stringify(chosenTile),
+  )
   await page.keyboard.press('Space')
-  await seen(() => window.__echoSkyRun.screen() === 'level')
-  await page.evaluate(() => {
+  const atBaron = await seen(() => window.__echoSkyRun.screen() === 'level')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const baronLevel = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(atBaron && baronLevel === '1-B', '1-B starts from its tile', JSON.stringify({ screen: atBaron, level: baronLevel }))
+  const earnedWin = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.hideControls()
     game.reset()
-    game.winBoss()
+    return game.winBoss()
   })
+  check(earnedWin === true, 'the Baron fight is won in the same tab', String(earnedWin))
   await page.keyboard.press('Space')
   await seen(() => window.__echoSkyRun.screen() === 'ending')
   const earnedEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), menu: window.__echoSkyRun.menu() }))
