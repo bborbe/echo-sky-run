@@ -357,6 +357,7 @@ export function tileItems(
     id: 'level' as const,
     label: level.id,
     level: level.id,
+    ...(level.role === 'secret' ? { secret: true } : {}),
     ...(unlocked(level.id) ? {} : { locked: true }),
   }))
 }
@@ -374,15 +375,16 @@ export interface TileGroup {
  * for the overworld by being called per frame rather than once at load.
  */
 export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
-  // A `secret` level is reached through the overworld's secret branch, not the tile view, so it is
-  // never a tile: the tile view lists the linear path only. Without this filter the secret level would
-  // appear as a fifth tile beside 1-4, which is not how the branch is entered. An `unlisted` level is
-  // an unfinished world's level, reachable by link but not offered on the map.
+  // A `secret` level is a tile only once the save has unlocked it — the switch was found — so the
+  // level selection names no secret before the find, and shows it in its world's row after it. The
+  // unlock is the same read the lock flag uses (`isUnlocked` in the shell), so there is one rule and
+  // no second "found" state to drift; an untracked save keeps every level open, the secret included.
+  // An `unlisted` level is an unfinished world's level, reachable by link but not offered on the map.
   return groupBySet()
     .map((group) => ({
       set: group.set,
       items: tileItems(
-        group.levels.filter((level) => level.role !== 'secret' && level.unlisted !== true),
+        group.levels.filter((level) => level.unlisted !== true && (level.role !== 'secret' || unlocked(level.id))),
         unlocked,
       ),
     }))
@@ -420,8 +422,9 @@ export function tileIndexFor(items: readonly MenuItem[], levelId: string | null)
 
 /**
  * Where the tile list opens when the player has no focused level yet: the newest open level that has
- * a tile, taken as the last entry of the save's `unlockedLevels` that matches one. An old save with
- * no list, or a list whose entries are all secret, unlisted or unknown, opens on the first tile.
+ * a tile, taken as the last entry of the save's `unlockedLevels` that matches one. A found secret
+ * level has a tile, so it opens there; an old save with no list, or a list whose entries are all
+ * unlisted or unknown, opens on the first tile.
  */
 export function newestOpenTileIndex(
   items: readonly MenuItem[],

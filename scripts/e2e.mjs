@@ -51,6 +51,7 @@ const vite = await createServer({ appType: 'custom', logLevel: 'error', server: 
 const { MEADOW_THEME, SKY } = await vite.ssrLoadModule('/src/render/art/palette.ts')
 const { skyColourAt, skyStops } = await vite.ssrLoadModule('/src/render/parallax.ts')
 const { tileGroups } = await vite.ssrLoadModule('/src/levels/catalogue.ts')
+const { freshSave, isUnlocked } = await vite.ssrLoadModule('/src/save/save.ts')
 const { SET_HEADING_H, TILE_H, TILE_ROW_PITCH, tileVisibleRows, tileViewportHeight } = await vite.ssrLoadModule('/src/render/menu-layout.ts')
 const meadowStops = skyStops({ ...SKY, ...MEADOW_THEME.sky })
 const MEADOW_SKY = Array.from({ length: 224 }, (_, y) => skyColourAt(y + 0.5, meadowStops))
@@ -58,7 +59,9 @@ await vite.close()
 
 // The level selection's expectations come from the catalogue itself: the shipped tiles in order,
 // how many world rows they fill, the newest (last) tile, and the layout's visible rows and viewport.
-const SHIPPED_GROUPS = tileGroups()
+// Read against a fresh save, the way a first load reads it: a secret level is a tile only once the
+// save has unlocked it, so the fresh page lists the linear levels and no secret.
+const SHIPPED_GROUPS = tileGroups((id) => isUnlocked(freshSave(), id))
 const SHIPPED_TILES = SHIPPED_GROUPS.flatMap((group) => group.items.map((item) => item.label))
 const SHIPPED_ROWS = SHIPPED_GROUPS.length
 const FIRST_TILE = SHIPPED_TILES[0]
@@ -816,6 +819,154 @@ try {
   )
   check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
   await lookPage.close()
+
+  // ---- the found secret level's tile --------------------------------------------------------
+  // The save the 1-3 secret switch leaves: 1-S open and its exit recorded. The level selection must
+  // list the secret tile right after 1-B in World 1's row, wear the map's `✦` found-secret mark on
+  // it, fit the six-tile row inside the panel at 4:3, and start 1-S from it. A fresh save (the
+  // checks above) lists no 1-S at all: the tile is the find's reward, never shown before it.
+  const secretPage = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+  await secretPage.addInitScript(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'], relics: {}, bestTimes: {}, skipped: [], baronDefeated: false, secretExits: { '1-3': 1 } }),
+    ),
+  )
+  await secretPage.goto(URL, { waitUntil: 'load' })
+  await secretPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await secretPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 10000 })
+  const secretLook = await secretPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const menu = api.menu()
+    const box = api.overlayBox()
+    const tiles = api.tileBoxes().filter((t) => ['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'].includes(t.level))
+    // The selected tile's frame, read off the canvas: its dark line and two echo-blue pixels on each
+    // side of the 1-S tile (selected — the list opens on it), the way the look check reads them.
+    const canvas = document.querySelector('#game')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+    const hexAt = (x, y) => {
+      const i = (y * width + x) * 4
+      return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+    }
+    const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+    const selected = tiles.find((t) => t.level === menu.items[menu.index])
+    const my = selected ? selected.y + 8 : 0
+    const sides = selected
+      ? [
+          [0, 1, 2, 3].map((d) => inkAt(selected.x - 3 + d, my)),
+          [0, 1, 2, 3].map((d) => inkAt(selected.x + selected.w + 2 - d, my)),
+        ].map((side) => side.join(' '))
+      : []
+    // The found-secret mark itself, read off the canvas: the dark chip at the tile's top-right corner
+    // and the echo-blue `✦` glyph on it. Two glyph pixels: the centre of its second row, and that
+    // row's first column — painted by the sparkle (`#####`) but not by the Relic-Coin diamond
+    // (`.###.`), so a wrong glyph cannot pass on the shared centre pixel.
+    const secretTile = tiles.find((t) => t.level === '1-S')
+    const mark =
+      secretTile === undefined
+        ? null
+        : {
+            chip: inkAt(secretTile.x + 33, secretTile.y + 3),
+            glyph: inkAt(secretTile.x + 37, secretTile.y + 6),
+            glyphEdge: inkAt(secretTile.x + 35, secretTile.y + 6),
+          }
+    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })), frame: { level: selected?.level ?? null, sides }, mark }
+  })
+  check(
+    secretLook.items.indexOf('1-S') === secretLook.items.indexOf('1-B') + 1 && secretLook.items[secretLook.index] === '1-S',
+    "a found secret level is a tile right after 1-B in World 1's row, and the list opens on it",
+    JSON.stringify({ items: secretLook.items, index: secretLook.index }),
+  )
+  check(
+    secretLook.lines.includes('1-S ✦') &&
+      secretLook.mark?.chip === 'panel' &&
+      secretLook.mark?.glyph === 'echo' &&
+      secretLook.mark?.glyphEdge === 'echo',
+    "the found secret tile wears the map's ✦ mark, drawn on the canvas",
+    JSON.stringify({ lines: secretLook.lines, mark: secretLook.mark }),
+  )
+  check(
+    secretLook.tiles.length === 6 && secretLook.tiles.every((t) => t.x >= secretLook.box.x + 1 && t.x + t.w <= secretLook.box.x + secretLook.box.w - 1),
+    '4:3: the six-tile World 1 row fits inside the panel',
+    JSON.stringify({ box: secretLook.box, tiles: secretLook.tiles }),
+  )
+  check(
+    secretLook.frame.level === '1-S' && secretLook.frame.sides.every((side) => side === 'panel echo echo echo'),
+    "4:3: the selected 1-S tile's frame is whole on both sides inside the panel",
+    JSON.stringify(secretLook.frame),
+  )
+  // A selected tile with a neighbour on its right: the frame stays whole and the neighbour keeps its
+  // rim — the 3 px gap holds the frame's overhang, so neither paints over the other.
+  await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  for (let i = 0; i < 2; i++) await secretPage.keyboard.press('ArrowRight')
+  await secretPage.waitForFunction(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index] === '1-3', null, { timeout: 3000 }).catch(() => {})
+  await secretPage.waitForTimeout(120)
+  const middleFrame = await secretPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+    const hexAt = (x, y) => {
+      const i = (y * width + x) * 4
+      return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+    }
+    const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+    const menu = api.menu()
+    const sel = api.tileBoxes().find((t) => t.level === menu.items[menu.index])
+    const my = sel.y + 8
+    return {
+      level: menu.items[menu.index],
+      left: [0, 1, 2, 3].map((d) => inkAt(sel.x - 3 + d, my)).join(' '),
+      right: [0, 1, 2, 3].map((d) => inkAt(sel.x + sel.w + 2 - d, my)).join(' '),
+      neighbour: inkAt(sel.x + sel.w + 3, my),
+    }
+  })
+  check(
+    middleFrame.level === '1-3' && middleFrame.left === 'panel echo echo echo' && middleFrame.right === 'panel echo echo echo' && middleFrame.neighbour === 'steel',
+    '4:3: a selected tile with a neighbour keeps its whole frame and the neighbour its rim',
+    JSON.stringify(middleFrame),
+  )
+  // The player's way, with no reload: touch 1-3's secret switch with real keys, pause and QUIT back
+  // to the level selection — the 1-S tile must be there at once, because the grid is read against
+  // the live save on every frame. A tile list captured once at load would fail here.
+  const switchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await switchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await switchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await switchPage.keyboard.down('ArrowRight')
+  const persisted = await switchPage
+    .waitForFunction(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}').unlockedLevels?.includes('1-S') === true, null, { timeout: 8000 })
+    .then(() => true, () => false)
+  await switchPage.keyboard.up('ArrowRight')
+  const switchSave = await switchPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels ?? null)
+  check(persisted && switchSave?.includes('1-S') === true, "touching 1-3's switch with real keys persists the 1-S unlock in the save", JSON.stringify(switchSave))
+  await switchPage.keyboard.press('KeyP')
+  await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
+  await switchPage.keyboard.press('Space')
+  await switchPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 }).catch(() => {})
+  // One drawn frame of the tile view, so the overlay line log carries what is on screen.
+  await switchPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('1-S ✦'), null, { timeout: 5000 }).catch(() => {})
+  const switchView = await switchPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return { screen: window.__echoSkyRun.screen(), items: menu?.items ?? [], lines: window.__echoSkyRun.overlayLines() }
+  })
+  check(
+    switchView.screen === 'tiles' && switchView.items.includes('1-S') && switchView.lines.includes('1-S ✦'),
+    "touching 1-3's switch then QUIT to the level selection lists the 1-S tile at once, with no reload",
+    JSON.stringify(switchView),
+  )
+  await switchPage.close()
+  await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  for (let i = 0; i < secretLook.items.indexOf('1-S'); i++) await secretPage.keyboard.press('ArrowRight')
+  await secretPage.keyboard.press('Space')
+  await secretPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 }).catch(() => {})
+  await secretPage.waitForFunction(() => window.__echoSkyRun.debug().fields.level === '1-S', null, { timeout: 3000 }).catch(() => {})
+  const secretStarted = await secretPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(secretStarted.screen === 'level' && secretStarted.level === '1-S', 'arrow keys and confirm start 1-S from its tile', JSON.stringify(secretStarted))
+  await secretPage.close()
 
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
