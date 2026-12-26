@@ -5255,7 +5255,18 @@ try {
   // Leaving the capture through MAP and then winning the Baron in the same tab shows the real ending,
   // which leads with CONTINUE again (the capture flag does not outlive the screen it booted). The tile
   // view opens on the newest open tile (2-1 here), so walk the grid until 1-B is the selected label.
-  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'ending', null, { timeout: 10000 })
+  const captureMapPoint = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const row = api.menuRows().rows[api.menu().items.indexOf('MAP')]
+    const toX = innerWidth / canvas.width
+    const toY = innerHeight / canvas.height
+    return { x: (row.x + row.w / 2) * toX, y: (row.y + row.h / 2) * toY }
+  })
+  await page.mouse.move(captureMapPoint.x, captureMapPoint.y)
+  await page.waitForTimeout(120)
+  await page.mouse.click(captureMapPoint.x, captureMapPoint.y)
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 10000 })
   for (let i = 0; i < 30; i++) {
     const at = await page.evaluate(() => {
