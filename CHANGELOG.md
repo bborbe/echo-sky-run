@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page names the id in a visible message and no level starts (the test-room typo message is the same), and a browser check opens an unknown address and finds the message and no running game.
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
 
 ## v0.63.1
 

@@ -2781,18 +2781,25 @@ try {
 
   // ---- an unknown ?level= id says so instead of silently opening 1-1 --------------------------
   // The shell mounts the message and stops before the game starts, so no level runs and the id is
-  // named on the page. A silent fallback would open 1-1 with the game running.
+  // named on the page, with a link to the page without the level parameter. A silent fallback
+  // would open 1-1 with the game running.
   const unknownPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await unknownPage.goto(`${URL}?level=does-not-exist`, { waitUntil: 'load' })
   await unknownPage.waitForSelector('#unknown-level', { timeout: 10000 }).catch(() => null)
   const unknown = await unknownPage.evaluate(() => ({
     text: document.querySelector('#unknown-level')?.textContent ?? null,
+    link: document.querySelector('#unknown-level a')?.getAttribute('href') ?? null,
     game: Boolean(window.__echoSkyRun),
   }))
   check(
-    unknown.text !== null && unknown.text.includes('does-not-exist') && !unknown.game,
+    unknown.text !== null && unknown.text.includes('There is no level "does-not-exist".') && !unknown.game,
     'an unknown ?level= id says the level does not exist instead of opening 1-1',
     JSON.stringify(unknown),
+  )
+  check(
+    unknown.link !== null && !unknown.link.includes('level='),
+    'the unknown-level message links to the page without the level parameter',
+    JSON.stringify({ link: unknown.link }),
   )
   await unknownPage.close()
 
