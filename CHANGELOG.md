@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.63.0
 
 - feat: the Baron's ending screen reads WORLD 1 COMPLETE as its heading instead of THE END; the Clockmaker's ending keeps THE END.
 
