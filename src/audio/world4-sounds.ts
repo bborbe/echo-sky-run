@@ -6,23 +6,39 @@
  * Pure and DOM-free. Each cue reads the same clocks the rule and the picture read (`sawState`,
  * `fanDirection`, `eelPhase`, `inStorm`), so what is heard cannot disagree with what moves or what
  * is drawn. One voice per frame, as the pistons' row: a pair of in-step fans or blades speaks once.
+ * A machine's cue carries about a screen's reach on both axes — a saw or a fan a screen above or
+ * below Pip is silent — and never restarts while its own recipe is still playing.
  */
 import type { Echo } from '../echo/echo.ts'
 import { CONVEYOR_PULL_PX, FAN_CLOCK, eelPhase, fanDirection, sawState, type FanClock, type ForceZone } from '../game/forces.ts'
 import type { SimState } from '../game/sim.ts'
 import type { TempestKit } from '../levels/art-kit.ts'
 import { EPS, PLAYER_W } from '../physics/constants.ts'
+import { VIEW_H } from '../render/camera.ts'
 import { inStorm } from '../render/tempest-storm.ts'
-import type { SoundEvent } from './recipes.ts'
+import { EVENT_RECIPE, RECIPES, type SoundEvent } from './recipes.ts'
+import { soundLength } from './synth.ts'
 
-/** How far a machine's cue carries, in px: about the edge of the picture, as a piston's. */
+/** How far a machine's cue carries sideways, in px: about the edge of the picture, as a piston's. */
 export const MACHINE_EARSHOT_PX = 240
+/** How far it carries up and down, in px: half the picture's height above or below Pip's middle. */
+export const MACHINE_EARSHOT_Y_PX = VIEW_H / 2
 
 type Player = SimState['player']
 
-/** True when a machine's zone lies within earshot of Pip: within reach of its own stretch. */
-function near(px: number, z: ForceZone, reach = MACHINE_EARSHOT_PX): boolean {
-  return px >= z.x - reach && px <= z.x + z.w + reach
+/** True when a machine's zone lies within earshot of Pip: about a screen's reach on both axes. */
+function near(px: number, py: number, z: ForceZone): boolean {
+  return (
+    px >= z.x - MACHINE_EARSHOT_PX &&
+    px <= z.x + z.w + MACHINE_EARSHOT_PX &&
+    py >= z.y - MACHINE_EARSHOT_Y_PX &&
+    py <= z.y + z.h + MACHINE_EARSHOT_Y_PX
+  )
+}
+
+/** A machine sound's own length in frames, rounded up: the least gap before it may sound again. */
+export function ownLengthF(event: SoundEvent): number {
+  return Math.ceil(soundLength(RECIPES[EVENT_RECIPE[event]]) * 60)
 }
 
 /**
@@ -58,6 +74,8 @@ export class World4Sounds {
   private belt = false
   private updraft = false
   private storm = false
+  /** The last frame each sound played on: a machine's cue never restarts while its own recipe still sounds. */
+  private readonly last: Partial<Record<SoundEvent, number>> = {}
 
   /** The sounds one step raised, pushed onto `out`. Call it right after `stepSim`, with the level's own kit. */
   step(sim: SimState, kit: TempestKit, out: SoundEvent[]): void {
@@ -66,10 +84,12 @@ export class World4Sounds {
       this.belt = false
       this.updraft = false
       this.storm = false
+      for (const key of Object.keys(this.last) as SoundEvent[]) delete this.last[key]
     }
     this.frame = sim.frames
     const p = sim.player
     const px = p.x + PLAYER_W / 2
+    const py = p.y + p.h / 2
     const zones = sim.forceZones
     const clock: FanClock = sim.boss?.fanClock ?? FAN_CLOCK
 
@@ -80,7 +100,7 @@ export class World4Sounds {
     let updraftNow = false
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i]
-      if (!near(px, z)) continue
+      if (!near(px, py, z)) continue
       switch (z.kind) {
         case 'saw-blade':
           // The first frame of the blade's 45-frame warning: 45 frames (0.75 s) before it is out.
@@ -102,17 +122,25 @@ export class World4Sounds {
           break
       }
     }
-    if (sawWarns) out.push('saw-warn')
-    if (fanBlows) out.push('fan-blow')
-    if (eelWarns) out.push('eel-warn')
-    if (beltNow && !this.belt) out.push('belt-run')
-    if (updraftNow && !this.updraft) out.push('updraft-rise')
+    if (sawWarns && this.maySound('saw-warn', sim.frames)) out.push('saw-warn')
+    if (fanBlows && this.maySound('fan-blow', sim.frames)) out.push('fan-blow')
+    if (eelWarns && this.maySound('eel-warn', sim.frames)) out.push('eel-warn')
+    if (beltNow && !this.belt && this.maySound('belt-run', sim.frames)) out.push('belt-run')
+    if (updraftNow && !this.updraft && this.maySound('updraft-rise', sim.frames)) out.push('updraft-rise')
     this.belt = beltNow
     this.updraft = updraftNow
 
     // 4-4's storm: the first frame Pip is in the storm's stretch, where the picture lights the works.
     const inside = inStorm(kit, p.x)
-    if (inside && !this.storm) out.push('thunder')
+    if (inside && !this.storm && this.maySound('thunder', sim.frames)) out.push('thunder')
     this.storm = inside
+  }
+
+  /** True when a sound may play on this frame: its previous instance is over, or it never played. */
+  private maySound(event: SoundEvent, frame: number): boolean {
+    const last = this.last[event]
+    if (last !== undefined && frame - last < ownLengthF(event)) return false
+    this.last[event] = frame
+    return true
   }
 }
