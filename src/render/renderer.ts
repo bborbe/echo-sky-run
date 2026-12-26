@@ -447,8 +447,11 @@ export class Renderer {
     const share = state.viewShare ?? 0
     const there = Math.max(0, Math.min((state.viewAt ?? 0) - this.viewW / 2, state.map.cols * TILE - this.viewW))
     const homeX = share > 0 ? this.camera.x + (there - this.camera.x) * share : this.camera.x
-    const camX = Math.round(view.x + (homeX - view.x) * caught) - shake.x
-    const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
+    // The shake may not move the view past the level's own edge: the camera itself is clamped to
+    // the map, so an unclamped shake showed a line of sky above a map one view tall (1-B's Baron
+    // landing) while the screen shook.
+    const camX = Math.max(0, Math.min(Math.round(view.x + (homeX - view.x) * caught) - shake.x, Math.max(0, state.map.cols * TILE - this.viewW)))
+    const camY = Math.max(0, Math.min(Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y, Math.max(0, state.map.rows * TILE - VIEW_H)))
     this.lastCam = { x: camX, y: camY }
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
