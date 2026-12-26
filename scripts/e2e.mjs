@@ -1368,7 +1368,7 @@ try {
     'after the goal Pip stands idle instead of running in place',
     JSON.stringify(afterGoal),
   )
-  check(run.echoesPlaced === 3, 'the plank, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
+  check(run.echoesPlaced === 4, 'the plank, the well, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
 
   // The frame loop records the run and opens the results screen in one go, on the next drawn frame.
   await resultsOpen(page)
