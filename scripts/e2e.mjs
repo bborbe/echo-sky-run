@@ -5207,7 +5207,7 @@ try {
   // level open in the save, also when the capture URL names the Baron's level too.
   const savedBeforeCapture = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
   await page.evaluate(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '2-1'], baronDefeated: false })),
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-4', '1-B', '2-1'], baronDefeated: false })),
   )
   await page.goto(`${URL}?ending=1`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5224,6 +5224,27 @@ try {
     captureEndingBaron.screen === 'ending' && JSON.stringify(captureEndingBaron.menu?.items) === JSON.stringify(['MAP']),
     'the ?ending=1&level=1-B capture entry keeps MAP alone, even with 2-1 open in the save',
     JSON.stringify(captureEndingBaron),
+  )
+  // Leaving the capture through MAP and then winning the Baron in the same tab shows the real ending,
+  // which leads with CONTINUE again (the capture flag does not outlive the screen it booted).
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 10000 })
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight') // 1-1 -> 1-B in World 1's row
+  await page.keyboard.press('Space')
+  await seen(() => window.__echoSkyRun.screen() === 'level')
+  await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    game.winBoss()
+  })
+  await page.keyboard.press('Space')
+  await seen(() => window.__echoSkyRun.screen() === 'ending')
+  const earnedEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), menu: window.__echoSkyRun.menu() }))
+  check(
+    earnedEnding.screen === 'ending' && JSON.stringify(earnedEnding.menu?.items) === JSON.stringify(['CONTINUE', 'MAP']),
+    'after leaving the ?ending=1 capture through MAP, a Baron win in the same tab shows the ending with CONTINUE',
+    JSON.stringify(earnedEnding),
   )
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBeforeCapture)

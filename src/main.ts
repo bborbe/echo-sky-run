@@ -248,6 +248,12 @@ const clockEndingHoldS = (() => {
  */
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
+/**
+ * True while the ending on screen is the `?ending=1` capture entry, which boots the screen without a
+ * boss win and so offers MAP alone. Leaving that screen clears it, so the real ending a later Baron
+ * win shows in the same tab leads with CONTINUE again.
+ */
+let endingCapture = endingEntry
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
 /** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
@@ -1540,6 +1546,8 @@ function readKeys(): SimInput {
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
 function show(next: GameScreen): void {
   if (next === screen) return
+  // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
+  if (screen === 'ending') endingCapture = false
   screen = next
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once.
@@ -1569,7 +1577,7 @@ function menuItems(): readonly MenuItem[] {
   if (screen === 'ending') {
     // `?ending=1` is the capture entry: it boots this screen without a boss win, so it keeps the MAP
     // exit alone. The real ending follows the Baron's win and leads with CONTINUE.
-    return menuFor('ending', tilesNow(), { next: endingEntry ? undefined : continueTarget() })
+    return menuFor('ending', tilesNow(), { next: endingCapture ? undefined : continueTarget() })
   }
   return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
