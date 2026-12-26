@@ -69,10 +69,14 @@ export const STORM_START: StormState = { from: null, n: 0, left: true }
  * start, so bobbing in and out of the surface cannot set off a chain of flashes. A new lightning starts on this
  * frame when the returned state's `from` is `frame` and the previous state's was not. The picture and the thunder
  * sound both go through here, so the two cannot drift.
+ *
+ * A clock that runs backwards is a new run: one painter is kept per level and a new run starts `frame` at 0 again,
+ * so the old run's flash is dropped rather than replayed at its old frame numbers.
  */
 export function stepStorm(was: StormState, inside: boolean, frame: number): StormState {
+  if (was.from !== null && frame < was.from) return stepStorm(STORM_START, inside, frame)
   if (!inside) return was.left ? was : { ...was, left: true }
-  const waited = was.from === null || frame < was.from || frame - was.from >= STORM_GAP_F
+  const waited = was.from === null || frame - was.from >= STORM_GAP_F
   return was.left && waited ? { from: frame, n: was.n + 1, left: false } : was
 }
 

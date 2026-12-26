@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm starts only while Pip is between the storm's columns and above the flood's surface, never while he is carried back below it; a flash that has begun fades out its whole length, and a new one starts only after at least two seconds (120 frames) and only if Pip has left the storm's zone in between, so bobbing in and out of the surface or leaving the columns and returning quickly sets off no chain of flashes; the start is one shared pure function (`stepStorm` beside `inStorm`), so the thunder sound can follow the same frame.
+- fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm starts only while Pip is between the storm's columns and above the flood's surface, never while he is carried back below it; a flash that has begun fades out its whole length, and a new one starts only after at least two seconds (120 frames) and only if Pip has left the storm's zone in between, so bobbing in and out of the surface or leaving the columns and returning quickly sets off no chain of flashes; a new run (the clock running backwards) drops the old run's flash instead of replaying it, and the start is one shared pure function (`stepStorm` beside `inStorm`), so the thunder sound can follow the same frame.
 
 ## v0.63.1
 

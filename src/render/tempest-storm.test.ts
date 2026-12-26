@@ -154,6 +154,22 @@ describe('the storm of the moment over the flood of 4-4', () => {
     expect(draw(10 + STORM_GAP_F, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
   })
 
+  it('a new run does not replay the old run’s flash', () => {
+    const draw = painter(KIT)
+    expect(draw(1000, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    // The clock runs back to 0 for a new run (one painter is kept per level): the flash that began at
+    // 1000 is dropped, so nothing is drawn at frames 1000..1083 of the new run, wherever Pip is.
+    for (let f = 0; f <= 1100; f++) expect(draw(f, false, OUTSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
+  })
+
+  it('a new run that enters the zone starts its own flash', () => {
+    const draw = painter(KIT)
+    expect(draw(1000, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    for (let f = 0; f < 1050; f++) draw(f, false, OUTSIDE, RIDING_Y)
+    expect(draw(1050, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    expect(draw(1052, false, INSIDE, RIDING_Y).filter(isWash)[0]!.alpha).toBeGreaterThan(0.4)
+  })
+
   it('stays calm under reduced motion: nothing flashes while he is in the flood', () => {
     const draw = painter(KIT)
     for (const f of [100, 101, 102, 103, 110]) expect(draw(f, true, INSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
