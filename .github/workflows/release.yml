@@ -35,11 +35,13 @@ jobs:
 
   slow:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 120 minutes: the longest shard on 2026-12-26 took about 70 minutes of a 4-core runner
+    # (the Clockmaker's slow proofs are split over several files so vitest's shards can spread them).
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
