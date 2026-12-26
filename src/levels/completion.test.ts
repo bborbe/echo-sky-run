@@ -3,6 +3,23 @@ import { LEVEL_CATALOGUE, tileGroups, type LevelEntry } from './catalogue.ts'
 import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
 import { bonusWorldUnlocked, isLevelCleared, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
 import { freshSave, isSkipped, isUnlocked, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
+import { RELIC_COIN } from '../physics/tilemap.ts'
+import { relicsKey } from './revisions.ts'
+
+/** Relic Coins a level's own rows place — counted straight off the tile strings, not via the map helper. */
+function placedCoins(level: LevelEntry): number {
+  return level.rows.join('').split(RELIC_COIN).length - 1
+}
+
+/** A save holding every Relic Coin the shipped levels place — the coin half of a 100 % save. */
+function allCoins(levels: readonly LevelEntry[] = LEVEL_CATALOGUE): Record<string, number> {
+  const relics: Record<string, number> = {}
+  for (const level of levels) {
+    const coins = placedCoins(level)
+    if (coins > 0) relics[relicsKey(level.id)] = coins
+  }
+  return relics
+}
 
 /** A Storage stand-in backed by a map — the same shape `save.test.ts` uses. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -14,25 +31,23 @@ function memoryStorage(initial: Record<string, string> = {}) {
   }
 }
 
-/** A save that has collected everything in `levels`: every coin, every secret exit. */
+/** A save that has collected everything in `levels`: every placed coin, every secret exit. */
 function completeSave(levels: readonly LevelEntry[] = LEVEL_CATALOGUE): Save {
-  const relics: Record<string, number> = {}
   const secretExits: Record<string, number> = {}
   for (const level of levels) {
-    relics[level.id] = RELIC_SLOTS
     if (levelHasSecretExit(level)) secretExits[level.id] = 1
   }
-  return { ...freshSave(), relics, secretExits, unlockedLevels: levels.map((level) => level.id) }
+  return { ...freshSave(), relics: allCoins(levels), secretExits, unlockedLevels: levels.map((level) => level.id) }
 }
 
-/** A synthetic level in a set the catalogue does not carry — SC4's new world. */
+/** A synthetic level in a set the catalogue does not carry — SC4's new world. It places two Relic Coins. */
 const SYNTHETIC: LevelEntry = {
   id: '9-1',
   name: 'Synthetic Ridge',
   set: 'WORLD 9',
   role: 'intro',
   hero: { x: 0, y: 0 },
-  rows: ['#...#', '#.S.#', '#####'],
+  rows: ['#c.c#', '#.S.#', '#####'],
 }
 
 /** A save where every id is cleared through the real completion handler. */
@@ -125,12 +140,33 @@ describe('worldCompletion', () => {
 
     for (const world of worlds) {
       const levels = LEVEL_CATALOGUE.filter((level) => level.set === world.set)
-      expect(world.relics.total, world.set).toBe(levels.length * RELIC_SLOTS)
+      expect(world.relics.total, world.set).toBe(levels.reduce((n, level) => n + placedCoins(level), 0))
       expect(world.relics.found, world.set).toBe(0)
       expect(world.secretExits.total, world.set).toBe(levels.filter(levelHasSecretExit).length)
       expect(world.secretExits.found, world.set).toBe(0)
       expect(world.levels.total, world.set).toBe(levels.length)
     }
+  })
+
+  it('counts each world’s Relic Coins from the coins its shipped level maps really place', () => {
+    const worlds = worldCompletion(freshSave())
+    const expected = new Map<string, number>()
+    for (const level of LEVEL_CATALOGUE) {
+      expected.set(level.set, (expected.get(level.set) ?? 0) + placedCoins(level))
+    }
+    for (const world of worlds) {
+      expect(world.relics.total, world.set).toBe(expected.get(world.set))
+    }
+    const total = worlds.reduce((n, world) => n + world.relics.total, 0)
+    expect(total).toBe(LEVEL_CATALOGUE.reduce((n, level) => n + placedCoins(level), 0))
+    expect(total).toBeGreaterThan(0)
+    expect(worlds.find((world) => world.set === 'WORLD 1')!.relics.total).toBe(0)
+  })
+
+  it('adds nothing for a level without coins, whatever the save claims', () => {
+    const save: Save = { ...freshSave(), relics: { '1-1': RELIC_SLOTS, '1-3': RELIC_SLOTS } }
+    const world1 = worldCompletion(save).find((world) => world.set === 'WORLD 1')!
+    expect(world1.relics).toEqual({ found: 0, total: 0 })
   })
 
   it('counts a recorded secret exit as found', () => {
@@ -146,10 +182,10 @@ describe('worldCompletion', () => {
 
     // The world count moves N → N+1.
     expect(after.length).toBe(before.length + 1)
-    // The coin denominator moves n/N → n/(N+1): one more level's worth of slots.
+    // The coin denominator moves by the coins the new level's map places.
     const total = (worlds: ReturnType<typeof worldCompletion>) => worlds.reduce((n, w) => n + w.relics.total, 0)
-    expect(total(after)).toBe(total(before) + RELIC_SLOTS)
-    expect(after.find((world) => world.set === 'WORLD 9')?.relics.total).toBe(RELIC_SLOTS)
+    expect(total(after)).toBe(total(before) + placedCoins(SYNTHETIC))
+    expect(after.find((world) => world.set === 'WORLD 9')?.relics.total).toBe(placedCoins(SYNTHETIC))
   })
 })
 
@@ -173,7 +209,7 @@ describe('secretExitFound', () => {
     const found = (save: Save): boolean[] => [secretExitFound(save, three), secretExitFound(save, four)]
     const count = (save: Save): unknown => worldCompletion(save).find((world) => world.set === 'WORLD 1')!.secretExits
     const touch = (save: Save, id: string): Save => unlockSecretLevel(recordFoundExit(save, id))
-    const fresh = freshSave()
+    const fresh: Save = { ...freshSave(), relics: allCoins() }
     expect([found(fresh), count(fresh)]).toEqual([[false, false], { found: 0, total: 2 }])
     for (const [id, one] of [['1-3', [true, false]], ['1-4', [false, true]]] as const) {
       const save = touch(fresh, id)
@@ -205,8 +241,30 @@ describe('secretExitFound', () => {
 })
 
 describe('bonusWorldUnlocked', () => {
-  it('unlocks with every secret exit found', () => {
+  it('unlocks with every placed Relic Coin and every secret exit found', () => {
     expect(bonusWorldUnlocked(completeSave())).toBe(true)
+  })
+
+  it('stays locked when one Relic Coin is missing', () => {
+    const save = completeSave()
+    const withCoins = LEVEL_CATALOGUE.find((level) => placedCoins(level) > 0)!
+    const short: Save = { ...save, relics: { ...save.relics, [relicsKey(withCoins.id)]: placedCoins(withCoins) - 1 } }
+    const worlds = worldCompletion(short)
+    const total = worlds.reduce((n, world) => n + world.relics.total, 0)
+    const found = worlds.reduce((n, world) => n + world.relics.found, 0)
+    expect([found, total]).toEqual([total - 1, total])
+    expect(bonusWorldUnlocked(short)).toBe(false)
+  })
+
+  it('stays locked when one secret exit is missing', () => {
+    const save = completeSave()
+    const withExit = LEVEL_CATALOGUE.find(levelHasSecretExit)!
+    const short: Save = {
+      ...save,
+      secretExits: Object.fromEntries(Object.entries(save.secretExits ?? {}).filter(([id]) => id !== withExit.id)),
+    }
+    expect(secretExitFound(short, withExit)).toBe(false)
+    expect(bonusWorldUnlocked(short)).toBe(false)
   })
 
   it('stays locked when the secret exits are missing', () => {
@@ -220,15 +278,6 @@ describe('bonusWorldUnlocked', () => {
     }
     expect(secretExitFound(short, withExit)).toBe(false)
     expect(bonusWorldUnlocked(short)).toBe(false)
-  })
-
-  it('is not blocked by a missing Relic Coin, which no shipped code can collect yet', () => {
-    // The staged definition, asserted so it reads as a decision: coins are displayed, not gated,
-    // until [[Relic Coins Can Be Collected and Counted on the Map]] ships collection.
-    const save = completeSave()
-    const none: Save = { ...save, relics: {} }
-    expect(worldCompletion(none).some((world) => world.relics.found > 0)).toBe(false)
-    expect(bonusWorldUnlocked(none)).toBe(true)
   })
 
   it('refuses vacuous truth on an empty catalogue', () => {
@@ -278,7 +327,7 @@ describe('the unlock persists', () => {
   it('keeps the exit a v4 payload had found, and unlocks with 1-4’s, which that player cannot have found yet', () => {
     // A save written before the secret-exit record existed: coins and the 1-S unlock, no record.
     const relics: Record<string, number> = {}
-    for (const level of LEVEL_CATALOGUE) relics[level.id] = RELIC_SLOTS
+    for (const level of LEVEL_CATALOGUE) relics[relicsKey(level.id)] = RELIC_SLOTS
     const v4 = JSON.stringify({
       version: 4,
       bestSeconds: 42.3,
@@ -291,8 +340,13 @@ describe('the unlock persists', () => {
     const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v4 }))
     expect(loaded.version).toBe(SAVE_VERSION)
     expect(loaded.secretExits).toEqual({})
+    // The older save keeps its Relic Coins, and they count against the coins the maps really place.
+    expect(loaded.relics).toEqual(relics)
+    const worlds = worldCompletion(loaded)
+    expect(worlds.every((world) => world.relics.found === world.relics.total)).toBe(true)
+    expect(worlds.reduce((n, world) => n + world.relics.found, 0)).toBeGreaterThan(0)
     // It met 100 % when 1-3 had the only switch. That find still counts; the new switch in 1-4 is still to come.
-    expect(worldCompletion(loaded).find((world) => world.set === 'WORLD 1')!.secretExits).toEqual({ found: 1, total: 2 })
+    expect(worlds.find((world) => world.set === 'WORLD 1')!.secretExits).toEqual({ found: 1, total: 2 })
     expect(bonusWorldUnlocked(loaded)).toBe(false)
     expect(bonusWorldUnlocked(recordFoundExit(loaded, '1-4'))).toBe(true)
   })

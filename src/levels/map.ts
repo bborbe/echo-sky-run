@@ -17,7 +17,7 @@ import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
-import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
+import { findTiles, parseLevel, RELIC_COIN, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
 /** One node's place on the map, as fractions of the layout box. */
@@ -392,6 +392,21 @@ export function levelHasSecretExit(level: { readonly rows: readonly string[] }):
   const has = findTiles(parseLevel(level.rows), SECRET_SWITCH).length > 0
   secretExitCache.set(level.rows, has)
   return has
+}
+
+const relicCoinCache = new WeakMap<readonly string[], number>()
+
+/**
+ * The Relic Coins a level's own map places — the only producer of a collectable coin. Takes the
+ * level's rows for the same reason `levelHasSecretExit` does, and memoises on the rows array's
+ * identity for the same reason: the map asks per frame, and a catalogue entry's rows never change.
+ */
+export function relicCoinsInLevel(level: { readonly rows: readonly string[] }): number {
+  const cached = relicCoinCache.get(level.rows)
+  if (cached !== undefined) return cached
+  const count = findTiles(parseLevel(level.rows), RELIC_COIN).length
+  relicCoinCache.set(level.rows, count)
+  return count
 }
 
 /** A map best time as `42.3 s`, or `1:02.3 s` past a minute — the mockup's shape, not the HUD's. */

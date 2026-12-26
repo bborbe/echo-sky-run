@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the 100 % coin total counts only the Relic Coins the level maps really place (World 1, the bosses and the unlisted set pieces place none, so their worlds add 0), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins
+
 ## v0.62.1
 
 - fix: after a world boss, CONTINUE leads straight on to the first level of the next world: the results screen after the Ferrier, the Prism Keeper and the Stormwright and the Baron's ending screen lead with CONTINUE, already selected, and it starts 2-1, 3-1, 4-1 and 5-1 with keys, mouse and gamepad; the Clockmaker, with no world after him, still leads only to the map, and a level that is not open in the save is never offered.
