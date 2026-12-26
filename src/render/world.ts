@@ -2496,7 +2496,7 @@ export class WorldPainter {
       }
     }
     this.drawParticles(ctx, juice)
-    this.drawSuperGrow(ctx)
+    this.drawSuperGrow(ctx, state.juice.grewCue > 0)
     if (isHarbour(this.kit)) this.drawLowWater(ctx, viewW, camX, this.kit, kitFrames)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     this.drawWallSign(ctx, juice)
@@ -2505,6 +2505,8 @@ export class WorldPainter {
     this.drawBossSprites(ctx, camY, state, false, true)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
+    // One bubble above Pip at a time: the refusal answers the press just made, so it wins while it is
+    // up; the flag-growth reason shows when no refusal is on screen.
     this.drawGrewCue(ctx, px, py, state, viewW, camX, camY)
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
@@ -3628,7 +3630,9 @@ export class WorldPainter {
     camY: number,
   ): void {
     const cue = state.juice.grewCue
-    if (cue <= 0) {
+    // The refusal bubble owns the spot above Pip while it is up: a refusal and the flag reason must
+    // never be drawn over each other (a press at the flag raises both).
+    if (cue <= 0 || state.juice.refusedCue > 0) {
       this.grewBox = null
       return
     }
@@ -5850,8 +5854,12 @@ export class WorldPainter {
   private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private hintKey = ''
 
-  /** The short sign that Pip grew Super at the midpoint flag: a burst round him and the word above. */
-  private drawSuperGrow(ctx: CanvasRenderingContext2D): void {
+  /**
+   * The short sign that Pip grew Super at the midpoint flag: a burst round him and the word above.
+   * When the flag-growth reason bubble is up (`grewUp`), the word gives way to it: both sit above
+   * Pip's head, and one sign saying why beats two drawn over each other. The burst stays.
+   */
+  private drawSuperGrow(ctx: CanvasRenderingContext2D, grewUp: boolean): void {
     const a = this.grow.age
     if (a < 0) return
     const cx = this.grow.x
@@ -5865,7 +5873,7 @@ export class WorldPainter {
       ctx.fillRect(Math.round(cx + Math.cos(ang) * r) - 1, Math.round(cy + Math.sin(ang) * r * 0.8) - 1, 2, 2)
     }
     ctx.globalAlpha = 1
-    if (a > SUPER_WORD_F) return
+    if (grewUp || a > SUPER_WORD_F) return
     const text = 'SUPER'
     const w = textWidth(text) + 10
     const h = GLYPH_H + 8

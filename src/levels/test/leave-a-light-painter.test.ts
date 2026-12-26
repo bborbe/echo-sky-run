@@ -8,7 +8,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { textWidth } from '../../render/art/font.ts'
 import { paletteFor } from '../../render/art/palette.ts'
 import { VIEW_H } from '../../render/camera.ts'
-import { Juice } from '../../render/juice.ts'
+import { FLAG_GREW_TEXT, Juice } from '../../render/juice.ts'
 import { WarpFx } from '../../render/warp-fx.ts'
 import { SUPER_GROW_F, WorldPainter, type WorldState } from '../../render/world.ts'
 import { simRulesFor } from '../sim-rules.ts'
@@ -105,6 +105,44 @@ describe('the SUPER sign as drawn', () => {
     expect(shows(p, sim, 101, 'super')).toBe(true)
     expect(shows(p, sim, 0, 'small')).toBe(false)
     expect(shows(p, sim, 101, 'small')).toBe(false)
+  })
+
+  it('gives the word to the flag-growth bubble when the reason is up, keeping the burst', () => {
+    const drawWith = (juice: Juice, frames: number, power: 'small' | 'super'): readonly Dab[] => {
+      const { ctx, dabs } = makeContext()
+      p.draw(ctx, 320, sim.player.x - 160, sim.player.y - 100, stateOf(sim, { frames, power, juice }))
+      return dabs
+    }
+    drawWith(new Juice(), 0, 'small')
+    drawWith(new Juice(), 100, 'small')
+    const j = new Juice()
+    j.grewCue = 30
+    const dabs = drawWith(j, 101, 'super')
+    // One sign above Pip's head: the SUPER word stands down for the reason bubble, the burst stays.
+    expect(dabs.some((d) => d.w === signW && d.ink === palette.brass), 'no SUPER word').toBe(false)
+    expect(dabs.some((d) => d.w === textWidth(FLAG_GREW_TEXT) + 8 && d.ink === palette.brass), 'the flag reason bubble').toBe(true)
+    expect(p.grewCue()?.text).toBe(FLAG_GREW_TEXT)
+    // Without the reason up, the word is back on the same step.
+    drawWith(new Juice(), 0, 'small')
+    drawWith(new Juice(), 100, 'small')
+    const plain = drawWith(new Juice(), 101, 'super')
+    expect(plain.some((d) => d.w === signW && d.ink === palette.brass), 'the SUPER word').toBe(true)
+  })
+
+  it('draws no flag-growth bubble over a refusal bubble: the refusal wins the spot above Pip', () => {
+    const drawWith = (juice: Juice, frames: number, power: 'small' | 'super'): void => {
+      const { ctx } = makeContext()
+      p.draw(ctx, 320, sim.player.x - 160, sim.player.y - 100, stateOf(sim, { frames, power, juice }))
+    }
+    drawWith(new Juice(), 0, 'small')
+    drawWith(new Juice(), 100, 'small')
+    const j = new Juice()
+    j.grewCue = 30
+    j.refusedCue = 30
+    j.refusedText = 'JUMP THEN C'
+    drawWith(j, 101, 'super')
+    expect(p.grewCue()).toBeNull()
+    expect(p.refusalCue()?.text).toBe('JUMP THEN C')
   })
 })
 

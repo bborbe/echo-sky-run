@@ -20,7 +20,7 @@ function namedMoves(action: string): readonly LevelMove[] {
     case 'Controls':
       return []
     default:
-      return []
+      throw new Error(`unknown controls-card row "${action}": teach namedMoves what move it names`)
   }
 }
 

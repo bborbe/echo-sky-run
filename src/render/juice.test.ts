@@ -299,7 +299,7 @@ describe('juice', () => {
     expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ECHO_REFUSED_TEXT])
   })
 
-  it('an airborne press with the charge spent says NO ECHO · LAND, not JUMP THEN C', () => {
+  it('an airborne press with the charge spent says TOUCH THE GROUND, not JUMP THEN C', () => {
     expect(missingGlyphs(NO_CHARGE_TEXT), 'every glyph of the no-charge reason is in the font').toEqual([])
     expect(NO_CHARGE_TEXT).not.toContain('JUMP')
     const j = new Juice()
@@ -322,10 +322,26 @@ describe('juice', () => {
     expect(said('ground')).toBe(ECHO_REFUSED_TEXT)
   })
 
-  it('a charge refusal on the ground says NO ECHO · LAND too, not JUMP THEN C, which would not help', () => {
+  it('a charge refusal on the ground says TOUCH THE GROUND too, not JUMP THEN C, which would not help', () => {
     const j = new Juice()
     step(j, facts({ echoRefused: true, grounded: true, echoRefusal: 'charge' }))
     expect(j.refusedText).toBe(NO_CHARGE_TEXT)
+  })
+
+  it('a press just above the floor that he has landed from by now is told to jump, not NO ROOM', () => {
+    const echoWall = { box: { x: 90, y: 150, w: 32, h: 4 }, parts: [{ x: 112, y: 150, w: 10, h: 4 }] }
+    const j = new Juice()
+    step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: false, echoRefusal: 'wall' }))
+    expect(j.wallSign).toBeNull()
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ECHO_REFUSED_TEXT])
+  })
+
+  it('an airborne press whose Echo would stick in the floor just below says NO ROOM beside the wall sign', () => {
+    const echoWall = { box: { x: 90, y: 150, w: 32, h: 4 }, parts: [{ x: 90, y: 150, w: 32, h: 4 }] }
+    const j = new Juice()
+    step(j, facts({ echoRefused: true, echoWall, grounded: false, wasGrounded: false, echoRefusal: 'wall' }))
+    expect(j.wallSign).toEqual(echoWall)
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
   })
 
   it('the flag that grows Pip says why for FLAG_GREW_F frames, then clears', () => {
@@ -336,6 +352,21 @@ describe('juice', () => {
     expect(j.refusedCue).toBe(0)
     for (let i = 0; i < FLAG_GREW_F; i++) step(j, facts())
     expect(j.grewCue).toBe(0)
+  })
+
+  it('a new refusal takes the bubble from the flag-growth reason; a refusal already up keeps it', () => {
+    const j = new Juice()
+    step(j, facts({ flagGrew: true }))
+    expect(j.grewCue).toBe(FLAG_GREW_F)
+    step(j, facts({ echoRefused: true, echoRefusal: 'charge', grounded: false }))
+    expect([j.refusedCue, j.refusedText, j.grewCue]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT, 0])
+    // The other order: a refusal is already up when the flag grows. It keeps the bubble until it
+    // expires, and the flag reason — still counting — shows once the refusal is gone.
+    const k = new Juice()
+    step(k, facts({ echoRefused: true, echoRefusal: 'ground', grounded: true }))
+    step(k, facts({ flagGrew: true }))
+    expect(k.refusedCue).toBe(ECHO_REFUSED_F - 1)
+    expect(k.grewCue).toBe(FLAG_GREW_F)
   })
 
   describe('the sign of an Echo a wall refused', () => {
@@ -419,7 +450,7 @@ describe('juice', () => {
       expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
     })
 
-    it('is absent for a refusal that is not a wall: on the ground it is JUMP THEN C, with the charge spent it is NO ECHO · LAND', () => {
+    it('is absent for a refusal that is not a wall: on the ground it is JUMP THEN C, with the charge spent it is TOUCH THE GROUND', () => {
       const ground = new Juice()
       step(ground, facts({ echoRefused: true, echoWall: null, grounded: true }))
       expect(ground.wallSign).toBeNull()

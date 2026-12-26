@@ -181,9 +181,9 @@ export const holdsWallSignRule = (r) =>
   r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && r.cue === 'NO ROOM' && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
 
 export const OTHER_REASONS_RULE =
-  'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent NO ECHO · LAND'
+  'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent TOUCH THE GROUND'
 export const holdsOtherReasonsRule = (r) =>
-  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === 'NO ROOM' && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === 'NO ECHO · LAND'
+  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === 'NO ROOM' && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === 'TOUCH THE GROUND'
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
