@@ -860,9 +860,18 @@ try {
         ].map((side) => side.join(' '))
       : []
     // The found-secret mark itself, read off the canvas: the dark chip at the tile's top-right corner
-    // and the echo-blue `✦` glyph on it (the glyph's second row, its widest).
+    // and the echo-blue `✦` glyph on it. Two glyph pixels: the centre of its second row, and that
+    // row's first column — painted by the sparkle (`#####`) but not by the Relic-Coin diamond
+    // (`.###.`), so a wrong glyph cannot pass on the shared centre pixel.
     const secretTile = tiles.find((t) => t.level === '1-S')
-    const mark = secretTile === undefined ? null : { chip: inkAt(secretTile.x + 33, secretTile.y + 3), glyph: inkAt(secretTile.x + 37, secretTile.y + 6) }
+    const mark =
+      secretTile === undefined
+        ? null
+        : {
+            chip: inkAt(secretTile.x + 33, secretTile.y + 3),
+            glyph: inkAt(secretTile.x + 37, secretTile.y + 6),
+            glyphEdge: inkAt(secretTile.x + 35, secretTile.y + 6),
+          }
     return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })), frame: { level: selected?.level ?? null, sides }, mark }
   })
   check(
@@ -871,7 +880,10 @@ try {
     JSON.stringify({ items: secretLook.items, index: secretLook.index }),
   )
   check(
-    secretLook.lines.includes('1-S ✦') && secretLook.mark?.chip === 'panel' && secretLook.mark?.glyph === 'echo',
+    secretLook.lines.includes('1-S ✦') &&
+      secretLook.mark?.chip === 'panel' &&
+      secretLook.mark?.glyph === 'echo' &&
+      secretLook.mark?.glyphEdge === 'echo',
     "the found secret tile wears the map's ✦ mark, drawn on the canvas",
     JSON.stringify({ lines: secretLook.lines, mark: secretLook.mark }),
   )
@@ -924,15 +936,19 @@ try {
   await switchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
   await switchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
   await switchPage.keyboard.down('ArrowRight')
-  await switchPage
+  const persisted = await switchPage
     .waitForFunction(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}').unlockedLevels?.includes('1-S') === true, null, { timeout: 8000 })
-    .catch(() => {})
+    .then(() => true, () => false)
   await switchPage.keyboard.up('ArrowRight')
+  const switchSave = await switchPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels ?? null)
+  check(persisted && switchSave?.includes('1-S') === true, "touching 1-3's switch with real keys persists the 1-S unlock in the save", JSON.stringify(switchSave))
   await switchPage.keyboard.press('KeyP')
   await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
   for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
   await switchPage.keyboard.press('Space')
   await switchPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 }).catch(() => {})
+  // One drawn frame of the tile view, so the overlay line log carries what is on screen.
+  await switchPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('1-S ✦'), null, { timeout: 5000 }).catch(() => {})
   const switchView = await switchPage.evaluate(() => {
     const menu = window.__echoSkyRun.menu()
     return { screen: window.__echoSkyRun.screen(), items: menu?.items ?? [], lines: window.__echoSkyRun.overlayLines() }
