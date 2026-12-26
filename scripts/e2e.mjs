@@ -3639,17 +3639,20 @@ try {
   // What the ending does is measured by its own clock. The machine's time only stops a run that hangs: a slow
   // machine draws a frame seconds late.
   const HANG_MS = 60000
-  // `__frame` waits for the next drawn frame (or a second, when none comes); `__left` is the ending's clock when a
-  // running ending was last seen, so a skip can be told from an ending that ran out by itself.
+  // `__frame` waits for the next drawn frame: true, or false when none came for a second. `__after` counts the drawn
+  // frames the ending still stood after a key went down, so a skip can be told from an ending that ran out by itself.
   await page.addInitScript(() => {
-    window.__frame = () => Promise.race([new Promise((r) => requestAnimationFrame(r)), new Promise((r) => setTimeout(r, 1000))])
-    window.__left = null
+    window.__frame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => r(true))), new Promise((r) => setTimeout(() => r(false), 1000))])
+    window.__after = null
+    window.addEventListener('keydown', (event) => event.repeat || (window.__after = 0), { capture: true })
     const look = () => {
-      window.__left = window.__echoSkyRun?.ending?.()?.clock ?? window.__left
+      if (window.__after !== null && window.__echoSkyRun?.ending?.() != null) window.__after += 1
       requestAnimationFrame(look)
     }
     requestAnimationFrame(look)
   })
+  /** What runs inside the page has a limit out here too: a page that stands still cannot end its own wait. */
+  const bounded = (work, ms) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new Error(`the page did not answer for ${ms / 1000} s`)), ms).unref())])
   const endingPast = (s) => page.waitForFunction((at) => (window.__echoSkyRun.ending()?.clock ?? 0) > at, s, { timeout: HANG_MS }).catch(() => {})
   const CREDITS = ['ECHO SKY RUN', 'A GAME BY BENJAMIN BORBE', 'THANK YOU FOR PLAYING']
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), UNFINISHED_SAVE)
@@ -3689,7 +3692,7 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
   // The key goes down inside the page, on the ending's own clock. A machine that draws no frame between 0.15 s and
   // 0.9 s starts the ending again.
-  const earlyKey = await page.evaluate(async () => {
+  const earlyKey = await bounded(page.evaluate(async () => {
     const api = window.__echoSkyRun
     let keyAt = null
     for (let n = 0; n < 20 && keyAt === null; n++) {
@@ -3703,7 +3706,7 @@ try {
     await window.__frame()
     await window.__frame()
     return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined }
-  })
+  }), 2 * HANG_MS)
   check(
     earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.keyAt !== null && earlyKey.keyAt < earlyKey.ending.ignoreSkip && !earlyKey.won,
     'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
@@ -3713,13 +3716,13 @@ try {
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).catch(() => {})
   const skipped = await page.evaluate(() => ({
-    leftAt: window.__left,
+    framesAfterKey: window.__after,
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
     won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
   }))
   check(
-    skipped.screen === 'tiles' && skipped.leftAt < 20 && skipped.ending === null && !skipped.won,
+    skipped.screen === 'tiles' && skipped.framesAfterKey !== null && skipped.framesAfterKey <= 2 && skipped.ending === null && !skipped.won,
     'after the first second a key skips the ending to the map',
     JSON.stringify(skipped),
   )
@@ -3745,9 +3748,12 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS }).catch(() => {})
   for (let n = 0; n < HANG_MS / 100; n++) {
     await page.waitForTimeout(100)
+    // Read before the repeat: the last one goes down when a fresh key would already skip.
+    const clock = await page.evaluate(() => window.__echoSkyRun.ending()?.clock ?? 99)
     await page.keyboard.down('Space') // a second down without an up is the browser's auto-repeat
-    if (await page.evaluate(() => (window.__echoSkyRun.ending()?.clock ?? 99) > 1.5)) break
+    if (clock > 1.2) break
   }
+  await page.evaluate(async () => (await window.__frame(), await window.__frame()))
   const heldKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending(), save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   await page.keyboard.up('Space')
   check(
@@ -3757,8 +3763,8 @@ try {
   )
   await page.keyboard.press('Space')
   const leftEnding = await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).then(() => true, () => false)
-  const leftAt = await page.evaluate(() => window.__left)
-  check(leftEnding && leftAt < 20, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding, leftAt }))
+  const framesAfterKey = await page.evaluate(() => window.__after)
+  check(leftEnding && framesAfterKey !== null && framesAfterKey <= 2, 'after his win a fresh key skips the ending to the map', JSON.stringify({ leftEnding, framesAfterKey }))
 
   // The map after the ending: World 5, finished, and a reload keeps it; its levels still start.
   await page.goto(MAP_URL, { waitUntil: 'load', timeout: HANG_MS })
@@ -3824,7 +3830,8 @@ try {
   await page.goto(ENDING_URL, { waitUntil: 'load', timeout: HANG_MS })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS })
-  const playedOut = await page.evaluate(async ([credits, hang]) => {
+  const PICTURE_TIMES = [[0, 5], [5, 10], [10, 16], [16, 21], [21, 27]] // `CLOCKMAKER_PICTURE_S`
+  const playedOut = await bounded(page.evaluate(async ([credits, hang]) => {
     const api = window.__echoSkyRun
     const pictures = []
     let creditsSeen = false
@@ -3832,31 +3839,33 @@ try {
     let clock = 0
     let seenAt = 0
     let framesPast = 0
-    let gap = 0
+    let drawn = true
+    const gaps = []
     const t0 = performance.now()
     while (performance.now() - t0 < hang) {
       const e = api.ending()
       if (e !== null) {
         length = e.total
-        gap = Math.max(gap, e.clock - clock)
+        if (e.clock - clock > 1) gaps.push([clock, e.clock])
         clock = e.clock
         seenAt = performance.now()
-        if (clock > length) framesPast += 1
+        if (drawn && clock > length) framesPast += 1
         if (pictures.length === 0 || pictures[pictures.length - 1] !== e.picture) pictures.push(e.picture)
         if (credits.every((line) => api.overlayLines().includes(line))) creditsSeen = true
       }
       if (api.screen() !== 'clockending') break
-      await window.__frame()
+      drawn = await window.__frame()
     }
     // The ending's clock in the frame that showed the map, and how many frames it stood past its end.
-    return { pictures, creditsSeen, length, screen: api.screen(), endedAt: Math.round((clock + (performance.now() - seenAt) / 1000) * 100) / 100, framesPast, gap: Math.round(gap * 100) / 100 }
-  }, [CREDITS, HANG_MS + 27000])
+    const endedAt = Math.round((clock + (performance.now() - seenAt) / 1000) * 100) / 100
+    gaps.push([clock, endedAt])
+    return { pictures, creditsSeen, length, screen: api.screen(), endedAt, framesPast, gaps }
+  }, [CREDITS, HANG_MS + 27000]), 2 * HANG_MS)
   check(
     playedOut.screen === 'tiles' &&
-      // Every picture, in order; one may be missed only where the machine drew nothing for that long.
+      // Every picture, in order. One may be missing only when nothing was drawn for all of its time.
       playedOut.pictures.every((n, i, all) => i === 0 || n > all[i - 1]) &&
-      playedOut.pictures.at(-1) === 5 &&
-      (playedOut.pictures.length === 5 || playedOut.gap > 3) &&
+      PICTURE_TIMES.every(([from, to], i) => playedOut.pictures.includes(i + 1) || playedOut.gaps.some(([a, b]) => a <= from + 0.1 && b >= to - 0.1)) &&
       playedOut.creditsSeen &&
       playedOut.length === 27 &&
       playedOut.endedAt >= 27 &&

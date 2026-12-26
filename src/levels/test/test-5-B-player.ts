@@ -72,6 +72,18 @@ export function startJoinedRoom(room: ClockmakerRoomId, grown = false, phase = 0
   return sim
 }
 
+/** The whole level from the entrance, optionally starting big. */
+export function startJoinedLevel(grown: boolean): SimState {
+  const sim = createSim(joinedMap(), NO_ASSISTS, joinedRules())
+  if (grown) {
+    const p = sim.player
+    sim.player = createPlayer(p.x, p.y + p.h - SUPER_H, SUPER_H)
+    sim.player.grounded = true
+    sim.power = 'super'
+  }
+  return sim
+}
+
 /**
  * The joined sim as if Pip had walked from the entrance through rooms 1 to 3 and now stands on room
  * 4's corridor at its right edge (the wall face): every flag up to room 3 claimed (echo room 3, the
