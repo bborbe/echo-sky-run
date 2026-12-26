@@ -15,11 +15,12 @@ import type { Echo } from '../echo/echo.ts'
 import type { OxView } from '../boss/ox.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
-import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
+import type { ArtKit, CathedralArt, GuardedWay, TempestKit } from '../levels/art-kit.ts'
 import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { oxDeathSounds, oxSounds } from './ox-sounds.ts'
+import { World4Sounds } from './world4-sounds.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
@@ -32,7 +33,7 @@ export const LAND_MIN_VY = 1.5
  */
 export const PISTON_EARSHOT_PX = 240
 
-/** What of a room is heard only because its kit asks for it: its doors' clocks, slabs, a bat's crash, slimes, weight gates. */
+/** What of a room is heard only because its kit asks for it: its doors' clocks, slabs, a bat's crash, slimes, weight gates, World 4's machines and storm. */
 export interface RoomSounds {
   readonly clockDoors?: boolean
   readonly slabWalls?: boolean
@@ -40,12 +41,16 @@ export interface RoomSounds {
   readonly liveSlimes?: boolean
   readonly weightGates?: boolean
   readonly cathedral?: CathedralArt
+  /** The Tempest Works: its machines (saw, belt, fan, updraft, Spark-Eel) and 4-4's storm. */
+  readonly tempest?: TempestKit
 }
 const NO_ROOM_SOUNDS: RoomSounds = {}
 
 /** The sounds a level's kit asks for. */
 export function roomSoundsOf(kit: ArtKit | undefined): RoomSounds {
-  return kit?.name === 'prism-hollow' ? kit : NO_ROOM_SOUNDS
+  if (kit?.name === 'prism-hollow') return kit
+  if (kit?.name === 'tempest-works') return { tempest: kit }
+  return NO_ROOM_SOUNDS
 }
 
 /** Frames left on a door's clock at which it ticks, and at which its last half second strikes. */
@@ -139,6 +144,8 @@ function echoUnderWall(sim: SimState): Echo | null {
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
+  /** World 4's machines and 4-4's storm: the edge of each clock, kept across steps. */
+  private readonly world4 = new World4Sounds()
 
   /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
   way: GuardedWay | undefined = undefined
@@ -538,6 +545,8 @@ export class SoundWatcher {
     }
 
     this.roomSounds(sim, died, out)
+    // World 4's machines speak in its own levels; the Stormwright's room keeps the ox's own sound design.
+    if (this.room.tempest !== undefined && sim.boss === null) this.world4.step(sim, this.room.tempest, out)
 
     // World 5's pendulum ticks at each turning point (5-3 § 5 rule 8), one voice per frame, heard when
     // a pendulum hangs within earshot of Pip. It borrows the door clock's tick, the level's own tick.
