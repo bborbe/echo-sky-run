@@ -203,6 +203,17 @@ describe('the per-room Echo check, slow cases', () => {
           roomStateBudgets: Object.fromEntries(HEAVY[id].map((room) => [room, 4_000_000])),
         }
       : {}
+  // 5-B "THE CLOCKMAKER". Room 0 is the entrance: no Echo and none needed, so the two columns between its
+  // won place and room 1's flag reach the exit without one. The check calls that a fail for a room with a
+  // limit; here it is the plain way in, nothing is skipped. Rooms 1-4 spend their budget, so this check
+  // leaves them open. What stands in: the scripted clear of the plain fight in test-5-B.test.ts; no win
+  // without a ghost in the searches and random runs of test-clockmaker.slow.test.ts, room by room; and no
+  // stuck spot after random play in the finished fight in level5-B.stuck.slow.test.ts.
+  const CLOCKMAKER: PinnedEntry = {
+    verdict: 'fail',
+    reason: budget(1).reason,
+    rooms: [{ verdict: 'fail', reason: null }, budget(1), budget(2), budget(3), budget(4)],
+  }
   const PINNED: Readonly<Record<string, PinnedEntry>> = {
     // test-5-1, and with it level 5-1 "BORROWED TIME" (SAME_MAP): room 0 passes; rooms 1-3 are heavy (HEAVY below) and spend their
     // budget in the regular run; rooms 4-6 hold the timed door K at col 141, row 11. Cleared: the scripted clears, small and grown, in test-5-1-long.test.ts
@@ -255,6 +266,9 @@ describe('the per-room Echo check, slow cases', () => {
       ids: [0, 1, 2, 4, 5, 6],
       rooms: [WINDMILL, EEL, WINDMILL, WINDMILL, EEL, EEL],
     },
+    // The final boss, plain and finished (the plain map has sign tiles the finished one leaves out, so both are asked).
+    'test-5-B': CLOCKMAKER,
+    '5-B': CLOCKMAKER,
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
   }
