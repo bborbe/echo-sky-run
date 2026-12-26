@@ -3699,8 +3699,8 @@ try {
     JSON.stringify(bothSecretLines),
   )
   // A full save — every Relic Coin the shipped maps place and both secret exits — opens the gate. One
-  // coin short keeps it shut. Asserted here rather than only in a unit fixture, because "reachable in
-  // real play" is the claim a predicate test cannot make.
+  // coin short keeps it shut. Asserted here as well as in the unit fixture, so the loaded save reaches
+  // the rendered map and draws the payoff line.
   const FULL_SAVE = {
     ...BOTH_SECRETS_SAVE,
     relics: Object.fromEntries(
