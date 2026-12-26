@@ -245,18 +245,27 @@ describe('the unlock persists', () => {
 
   // SC4: an old save with 1-S already open shows the tile at once, and saving it again loses nothing.
   it('shows the 1-S tile for an old save where it is already open, and re-saving keeps every field', () => {
-    // A save written before the secret-exit record: 1-S open by the switch, with its coins, times and flags.
-    const old: Save = {
-      ...freshSave(),
+    // A v4 payload, written before the secret-exit record existed: 1-S open by the switch, with its
+    // coins, times, skip and Baron flag as that build stored them. Its own version, not this build's.
+    const v4 = JSON.stringify({
+      version: 4,
       bestSeconds: 42.3,
       unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
       relics: { '1-1': 2, '1-3': 3 },
       bestTimes: { '1-1': 42.3, '1-3': 51.1 },
       skipped: ['1-2'],
       baronDefeated: true,
-      secretExits: undefined,
-    }
-    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: JSON.stringify(old) }))
+    })
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v4 }))
+    // The old save's own fields survive the load: nothing the v4 payload held is lost on the way in.
+    expect(loaded.version).toBe(SAVE_VERSION)
+    expect(loaded.bestSeconds).toBe(42.3)
+    expect(loaded.unlockedLevels).toEqual(['1-1', '1-2', '1-3', '1-S'])
+    expect(loaded.relics).toEqual({ '1-1': 2, '1-3': 3 })
+    expect(loaded.bestTimes).toEqual({ '1-1': 42.3, '1-3': 51.1 })
+    expect(loaded.skipped).toEqual(['1-2'])
+    expect(loaded.baronDefeated).toBe(true)
+    // 1-S already open: its tile shows at once, marked as a secret.
     const world1 = tileGroups((id) => isUnlocked(loaded, id)).find((group) => group.set === 'WORLD 1')
     expect(world1?.items.map((item) => item.level)).toContain('1-S')
     expect(world1?.items.find((item) => item.level === '1-S')?.secret).toBe(true)

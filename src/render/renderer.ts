@@ -223,12 +223,15 @@ const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
  * (299 px wide) leaves the panel 283 px, so the gap closes to the room the panel has rather than
  * clipping the outer tiles at the clip's edge. The selected tile's frame reaches
  * `SELECT_FRAME + SELECT_LINE` px past the tile on every side, so that overhang is kept free at
- * both ends of the row: the first and the last tile's selected frame stays whole inside the clip.
- * Five tiles or fewer keep `TILE_GAP` everywhere.
+ * both ends of the row AND in every gap: the selected frame stays whole inside the clip and never
+ * touches the tile beside it. The panel is given 4 px more room (`viewW - 12`) for this: at 4:3
+ * 287 px leaves six tiles at gap 3 (279 px) and their frame whole. Five tiles or fewer keep
+ * `TILE_GAP` everywhere.
  */
 function tileRowGap(count: number, inside: number): number {
   if (count <= 1) return TILE_GAP
-  const room = Math.floor((inside - 2 * (SELECT_FRAME + SELECT_LINE) - count * TILE_W) / (count - 1))
+  const overhang = SELECT_FRAME + SELECT_LINE
+  const room = Math.floor((inside - 2 * overhang - count * TILE_W) / (count - 1))
   return Math.max(0, Math.min(TILE_GAP, room))
 }
 
@@ -851,7 +854,9 @@ export class Renderer {
       rowW = Math.max(rowW, group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP)
     }
     const contentW = Math.max(textWidth(heading), textWidth(hint), rowW)
-    const w = Math.min(this.viewW - 16, contentW + 24)
+    // 6 px of screen margin each side rather than 8: at 4:3 the six-tile World 1 row (1-S found) and
+    // its selected frame's overhang need 287 px, and `viewW - 16` (283) cannot hold them.
+    const w = Math.min(this.viewW - 12, contentW + 24)
 
     // The panel shows only as many rows at once as leave the bottom band free for the preview's
     // Pip, so a taller catalogue scrolls instead of covering him.

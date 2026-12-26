@@ -859,14 +859,22 @@ try {
           [0, 1, 2, 3].map((d) => inkAt(selected.x + selected.w + 2 - d, my)),
         ].map((side) => side.join(' '))
       : []
-    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })), frame: { level: selected?.level ?? null, sides } }
+    // The found-secret mark itself, read off the canvas: the dark chip at the tile's top-right corner
+    // and the echo-blue `✦` glyph on it (the glyph's second row, its widest).
+    const secretTile = tiles.find((t) => t.level === '1-S')
+    const mark = secretTile === undefined ? null : { chip: inkAt(secretTile.x + 33, secretTile.y + 3), glyph: inkAt(secretTile.x + 37, secretTile.y + 6) }
+    return { items: menu.items, index: menu.index, lines: api.overlayLines(), box, tiles: tiles.map((t) => ({ level: t.level, x: t.x, w: t.w })), frame: { level: selected?.level ?? null, sides }, mark }
   })
   check(
     secretLook.items.indexOf('1-S') === secretLook.items.indexOf('1-B') + 1 && secretLook.items[secretLook.index] === '1-S',
     "a found secret level is a tile right after 1-B in World 1's row, and the list opens on it",
     JSON.stringify({ items: secretLook.items, index: secretLook.index }),
   )
-  check(secretLook.lines.includes('1-S ✦'), "the found secret tile wears the map's ✦ mark", JSON.stringify(secretLook.lines))
+  check(
+    secretLook.lines.includes('1-S ✦') && secretLook.mark?.chip === 'panel' && secretLook.mark?.glyph === 'echo',
+    "the found secret tile wears the map's ✦ mark, drawn on the canvas",
+    JSON.stringify({ lines: secretLook.lines, mark: secretLook.mark }),
+  )
   check(
     secretLook.tiles.length === 6 && secretLook.tiles.every((t) => t.x >= secretLook.box.x + 1 && t.x + t.w <= secretLook.box.x + secretLook.box.w - 1),
     '4:3: the six-tile World 1 row fits inside the panel',
@@ -877,6 +885,64 @@ try {
     "4:3: the selected 1-S tile's frame is whole on both sides inside the panel",
     JSON.stringify(secretLook.frame),
   )
+  // A selected tile with a neighbour on its right: the frame stays whole and the neighbour keeps its
+  // rim — the 3 px gap holds the frame's overhang, so neither paints over the other.
+  await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  for (let i = 0; i < 2; i++) await secretPage.keyboard.press('ArrowRight')
+  await secretPage.waitForFunction(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index] === '1-3', null, { timeout: 3000 }).catch(() => {})
+  await secretPage.waitForTimeout(120)
+  const middleFrame = await secretPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+    const hexAt = (x, y) => {
+      const i = (y * width + x) * 4
+      return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+    }
+    const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+    const menu = api.menu()
+    const sel = api.tileBoxes().find((t) => t.level === menu.items[menu.index])
+    const my = sel.y + 8
+    return {
+      level: menu.items[menu.index],
+      left: [0, 1, 2, 3].map((d) => inkAt(sel.x - 3 + d, my)).join(' '),
+      right: [0, 1, 2, 3].map((d) => inkAt(sel.x + sel.w + 2 - d, my)).join(' '),
+      neighbour: inkAt(sel.x + sel.w + 3, my),
+    }
+  })
+  check(
+    middleFrame.level === '1-3' && middleFrame.left === 'panel echo echo echo' && middleFrame.right === 'panel echo echo echo' && middleFrame.neighbour === 'steel',
+    '4:3: a selected tile with a neighbour keeps its whole frame and the neighbour its rim',
+    JSON.stringify(middleFrame),
+  )
+  // The player's way, with no reload: touch 1-3's secret switch with real keys, pause and QUIT back
+  // to the level selection — the 1-S tile must be there at once, because the grid is read against
+  // the live save on every frame. A tile list captured once at load would fail here.
+  const switchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await switchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await switchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await switchPage.keyboard.down('ArrowRight')
+  await switchPage
+    .waitForFunction(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}').unlockedLevels?.includes('1-S') === true, null, { timeout: 8000 })
+    .catch(() => {})
+  await switchPage.keyboard.up('ArrowRight')
+  await switchPage.keyboard.press('KeyP')
+  await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
+  await switchPage.keyboard.press('Space')
+  await switchPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 }).catch(() => {})
+  const switchView = await switchPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return { screen: window.__echoSkyRun.screen(), items: menu?.items ?? [], lines: window.__echoSkyRun.overlayLines() }
+  })
+  check(
+    switchView.screen === 'tiles' && switchView.items.includes('1-S') && switchView.lines.includes('1-S ✦'),
+    "touching 1-3's switch then QUIT to the level selection lists the 1-S tile at once, with no reload",
+    JSON.stringify(switchView),
+  )
+  await switchPage.close()
   await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   for (let i = 0; i < secretLook.items.indexOf('1-S'); i++) await secretPage.keyboard.press('ArrowRight')
   await secretPage.keyboard.press('Space')
