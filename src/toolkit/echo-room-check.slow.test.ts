@@ -205,10 +205,10 @@ describe('the per-room Echo check, slow cases', () => {
       : {}
   // 5-B "THE CLOCKMAKER". Room 0 is the entrance: no Echo and none needed, so the two columns between its
   // won place and room 1's flag reach the exit without one. The check calls that a fail for a room with a
-  // limit; here it is the plain way in, nothing is skipped. Rooms 1-4 spend their budget: the way on opens
-  // when the Clockmaker's key is hit, which is no gate the check knows. Cleared: test-5-B.test.ts. Ghost
-  // needed: test-clockmaker.slow.test.ts (searches and random runs without a ghost). Never stuck:
-  // level5-B.stuck.slow.test.ts.
+  // limit; here it is the plain way in, nothing is skipped. Rooms 1-4 spend their budget, so this check
+  // leaves them open. What stands in: the scripted clear of the plain fight in test-5-B.test.ts; no win
+  // without a ghost in the searches and random runs of test-clockmaker.slow.test.ts, room by room; and no
+  // stuck spot after random play in the finished fight in level5-B.stuck.slow.test.ts.
   const CLOCKMAKER: PinnedEntry = {
     verdict: 'fail',
     reason: budget(1).reason,
@@ -266,7 +266,7 @@ describe('the per-room Echo check, slow cases', () => {
       ids: [0, 1, 2, 4, 5, 6],
       rooms: [WINDMILL, EEL, WINDMILL, WINDMILL, EEL, EEL],
     },
-    // The final boss, plain and finished (the finished map has coins, so both are asked).
+    // The final boss, plain and finished (the plain map has sign tiles the finished one leaves out, so both are asked).
     'test-5-B': CLOCKMAKER,
     '5-B': CLOCKMAKER,
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
