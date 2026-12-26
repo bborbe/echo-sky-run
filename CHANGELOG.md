@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: after a world boss, CONTINUE leads straight on to the first level of the next world: the results screen after the Ferrier, the Prism Keeper and the Stormwright and the Baron's ending screen lead with CONTINUE, already selected, and it starts 2-1, 3-1, 4-1 and 5-1; the Clockmaker, with no world after him, still leads only to the map, and a level that is not open in the save is never offered.
+
 ## v0.62.0
 
 - feat: the level selection shows the secret level 1-S in World 1's row once the save has unlocked it (the 1-3 or 1-4 switch found it), marked with the map's `✦` found-secret glyph at the tile's top-right corner; before the find nothing in the level selection names or shows it, and an old save where 1-S is already open shows the tile at once; the tile starts 1-S with arrow keys, mouse and gamepad at 16:9 and 4:3 (a six-tile row closes its gaps at 4:3 instead of clipping the outer tiles); a test fails when a catalogue secret level has no tile.

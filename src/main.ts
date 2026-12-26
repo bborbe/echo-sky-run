@@ -1550,13 +1550,13 @@ function show(next: GameScreen): void {
 }
 
 /**
- * The level the results screen's `CONTINUE` starts, or undefined when it offers none: the finished
- * level's built successor, gated on the save's own unlock list — the tile view's lock rule, applied to
- * the results screen.
+ * The level the results and ending screens' `CONTINUE` starts, or undefined when they offer none: what
+ * the finished level's win opens, gated on the save's own unlock list — the tile view's lock rule,
+ * applied to the results and ending screens.
  *
  * Read from the live `save` on every call rather than from a tile row: the completion path writes the
- * unlock before the results screen is shown, so a normal clear offers exactly the level it unlocked,
- * and a save that has not reached the successor offers nothing.
+ * unlock before the screen is shown, so a normal clear offers exactly the level it unlocked — after a
+ * world's boss the first level of the next world — and a save that has not reached it offers nothing.
  */
 function continueTarget(): string | undefined {
   return continueLevel(currentLevel, (id) => isUnlocked(save, id))
@@ -1566,6 +1566,7 @@ function continueTarget(): string | undefined {
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
+  if (screen === 'ending') return menuFor('ending', tilesNow(), { next: continueTarget() })
   return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
 

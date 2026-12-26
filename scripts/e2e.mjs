@@ -4963,7 +4963,14 @@ try {
   // ---- 1-B is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load
   // 1-B first so the results screen's current level is the last of the world, then open it through the
-  // same seam the results checks above use.
+  // same seam the results checks above use. The save holds 1-B but not 2-1, so no CONTINUE is offered.
+  const savedBeforeWorldClear = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }),
+    ),
+  )
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
@@ -4981,9 +4988,11 @@ try {
   )
   check(
     JSON.stringify(worldClear.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the world-complete screen keeps the three existing exits',
+    'the world-complete screen offers no CONTINUE into a World 2 that is not open, keeping its three exits',
     JSON.stringify(worldClear.menu),
   )
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBeforeWorldClear)
 
   // ---- the Baron's arena boots with a live fight ------------------------------------------------
   // Read through `boss()`, which reports the fight's own counters. The advance check is the point:
@@ -5075,9 +5084,21 @@ try {
     JSON.stringify({ screen: oxScreen.screen, menu: oxScreen.menu, lines: oxScreen.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE') || line.includes('END')) }),
   )
   check(
-    JSON.stringify(oxScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the ox results screen keeps its three exits',
+    JSON.stringify(oxScreen.menu?.items) === JSON.stringify(['CONTINUE', 'RETRY', 'SHARE', 'MENU']) &&
+      oxScreen.menu?.index === 0,
+    'the ox results screen leads with CONTINUE above its three exits, selected',
     JSON.stringify(oxScreen.menu),
+  )
+  // CONTINUE, the first row and already selected, starts World 5's first level.
+  await page.keyboard.press('Space')
+  const afterOxContinue = await seen(() => window.__echoSkyRun.screen() === 'level')
+  // The overlay's level field is pushed on the frame loop, so let two frames land before reading it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld5 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    afterOxContinue && atWorld5.screen === 'level' && atWorld5.level === '5-1',
+    'CONTINUE after the ox starts 5-1',
+    JSON.stringify(atWorld5),
   )
   const oxSave = await page.evaluate((old) => {
     const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
@@ -5117,15 +5138,39 @@ try {
     JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
   )
   check(
-    endingScreen.lines.includes('THE END') && JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['MAP']),
-    'the ending draws its own heading and exits only to the map',
+    endingScreen.lines.includes('THE END') &&
+      JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['CONTINUE', 'MAP']) &&
+      endingScreen.menu?.index === 0,
+    'the ending draws its own heading and leads with CONTINUE above MAP, selected',
     JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
   )
-  // The only exit returns to the map (the tile view), never RETRY.
+  // CONTINUE, the first row and already selected, starts World 2's first level.
+  await page.keyboard.press('Space')
+  const afterEndingContinue = await seen(() => window.__echoSkyRun.screen() === 'level')
+  // The overlay's level field is pushed on the frame loop, so let two frames land before reading it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld2 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    afterEndingContinue && atWorld2.screen === 'level' && atWorld2.level === '2-1',
+    'CONTINUE after the Baron starts 2-1',
+    JSON.stringify(atWorld2),
+  )
+  // MAP still leaves for the map (the tile view), never RETRY: win him again and pick the second row.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    game.winBoss()
+  })
+  await page.keyboard.press('Space')
+  await seen(() => window.__echoSkyRun.screen() === 'ending')
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
-  check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
+  check(afterEnding === 'tiles', 'the ending’s MAP row still returns to the map', JSON.stringify(afterEnding))
 
   // ---- the Ferrier's room (2-B) boots with a live fight -----------------------------------------
   // Read through the same `boss()` accessor as the Baron's arena: the fight the level declares is the
@@ -5201,9 +5246,21 @@ try {
     JSON.stringify(ferrySave),
   )
   check(
-    JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the Ferrier results screen keeps its three exits',
+    JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['CONTINUE', 'RETRY', 'SHARE', 'MENU']) &&
+      ferryScreen.menu?.index === 0,
+    'the Ferrier results screen leads with CONTINUE above its three exits, selected',
     JSON.stringify(ferryScreen.menu),
+  )
+  // CONTINUE, the first row and already selected, starts World 3's first level.
+  await page.keyboard.press('Space')
+  const afterFerryContinue = await seen(() => window.__echoSkyRun.screen() === 'level')
+  // The overlay's level field is pushed on the frame loop, so let two frames land before reading it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld3 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    afterFerryContinue && atWorld3.screen === 'level' && atWorld3.level === '3-1',
+    'CONTINUE after the Ferrier starts 3-1',
+    JSON.stringify(atWorld3),
   )
 
   // ---- the Baron opens World 2 --------------------------------------------------------------------
@@ -5303,6 +5360,23 @@ try {
     keeperResults && keeperScreen.screen === 'results',
     "level 3-B: the Keeper's end scene plays out, then shows the results screen",
     JSON.stringify({ screen: keeperScreen.screen, menu: keeperScreen.menu }),
+  )
+  check(
+    JSON.stringify(keeperScreen.menu?.items) === JSON.stringify(['CONTINUE', 'RETRY', 'SHARE', 'MENU']) &&
+      keeperScreen.menu?.index === 0,
+    'level 3-B: the results screen leads with CONTINUE above its three exits, selected',
+    JSON.stringify(keeperScreen.menu),
+  )
+  // CONTINUE, the first row and already selected, starts World 4's first level.
+  await page.keyboard.press('Space')
+  const afterKeeperContinue = await seen(() => window.__echoSkyRun.screen() === 'level')
+  // The overlay's level field is pushed on the frame loop, so let two frames land before reading it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld4 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    afterKeeperContinue && atWorld4.screen === 'level' && atWorld4.level === '4-1',
+    'level 3-B: CONTINUE after the Keeper starts 4-1',
+    JSON.stringify(atWorld4),
   )
   const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
