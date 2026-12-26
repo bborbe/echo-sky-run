@@ -38,6 +38,18 @@ const SEP = '~'
  */
 export const MAX_CHALLENGE_FRAMES = 20000
 
+/** The verdict's reason for a run that plays but ends short of the flag. */
+const NEVER_REACHES_GOAL = 'the run never reaches the goal'
+
+/**
+ * What the page says about a link it refuses. A run that ends short of the flag is as a rule an honest one
+ * from before the level was changed, so the text blames neither the run nor whoever shared it. Every other
+ * reason is a fault in the link itself and is named.
+ */
+export function challengeRefusalText(reason: string): string {
+  return reason === NEVER_REACHES_GOAL ? 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW' : `CHALLENGE REJECTED: ${reason}`
+}
+
 /** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
 export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
   const rules = simRulesFor(level)
@@ -127,7 +139,7 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
 
   const sim = createSim(map, undefined, simRulesFor(level))
   for (const input of inputs) stepSim(sim, input)
-  if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
+  if (!sim.goalReached) return { ok: false, reason: NEVER_REACHES_GOAL }
   if (sim.frames !== challenge.frames) {
     return { ok: false, reason: `the replay reached the goal on frame ${sim.frames}, the link claims ${challenge.frames}` }
   }

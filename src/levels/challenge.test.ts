@@ -14,6 +14,7 @@ import { decodeInputs, encodeInputs } from './replay-format.ts'
 import {
   challengeFromSearch,
   challengeOfRun,
+  challengeRefusalText,
   challengeUrl,
   decodeChallenge,
   encodeChallenge,
@@ -101,6 +102,32 @@ describe('challenge verification', () => {
       ok: false,
       reason: 'the run never reaches the goal',
     })
+  })
+
+  it('tells the player that a link from an older layout does not fit, without calling the run false', () => {
+    const old: Challenge = { level: '1-1', frames: 431, inputs: '323xf,1xv,107xf' }
+    const verdict = verifyChallenge(old, parseLevel(LEVEL_1_1_ROWS), '1-1')
+    expect(verdict.ok ? null : challengeRefusalText(verdict.reason)).toBe('THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW')
+  })
+
+  it('still names the fault of a broken link, and has nothing to say about one that works', () => {
+    const texts = [
+      { ...RUN, inputs: '12zz!' },
+      { ...RUN, frames: RUN.frames + 1 },
+      { ...RUN, level: '1-2' },
+    ].map((broken) => {
+      const verdict = verifyChallenge(broken, MAP, '1-1')
+      return verdict.ok ? null : challengeRefusalText(verdict.reason)
+    })
+    expect(texts).toEqual([
+      'CHALLENGE REJECTED: inputs are malformed',
+      `CHALLENGE REJECTED: the replay reached the goal on frame ${RUN.frames}, the link claims ${RUN.frames + 1}`,
+      'CHALLENGE REJECTED: level "1-2" does not match "1-1"',
+    ])
+    // A payload that cannot even be read never gets as far as a verdict.
+    expect(() => challengeFromSearch('?challenge=1-1')).toThrow('bad challenge: expected 3 fields, got 1')
+    expect(challengeRefusalText('bad challenge: expected 3 fields, got 1')).toBe('CHALLENGE REJECTED: bad challenge: expected 3 fields, got 1')
+    expect(verifyChallenge(RUN, MAP, '1-1')).toEqual({ ok: true })
   })
 
   it('rejects a run that never reaches the goal', () => {
