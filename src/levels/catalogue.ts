@@ -176,6 +176,8 @@ export interface LevelMeta {
    * shipped 5-1 and 5-2 keep their look.
    */
   readonly lampHint?: boolean
+  /** The column of the flag that grants Super, when it is not the first one past the middle (`SimRules.superFlagCol`). */
+  readonly superFlagCol?: number
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

@@ -21,7 +21,7 @@ describe('the tools on 1-3', () => {
     expect(measured.casual).toEqual({ won: true, frames: LEVEL_1_3_AUTOPILOT_FRAMES })
     expect(inputs.fastRoute!().frames).toBe(LEVEL_1_3_FAST_FRAMES)
     expect(measured.checkpoints.applicable).toBe(true)
-    expect(measured.checkpoints.gapSeconds).toHaveLength(3)
+    expect(measured.checkpoints.gapSeconds).toHaveLength(4)
     expect(measured.safeSpots.applicable).toBe(true)
     expect(measured.jitter).toEqual({ passes: true, perturbationReal: true })
     expect(measured.replay?.matches).toBe(true)
@@ -36,7 +36,7 @@ describe('the tools on 1-3', () => {
     expect(bay).toBeGreaterThan(0)
     expect(back).toBeGreaterThan(bay)
     expect(court).toBeGreaterThan(back)
-    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(2)
+    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(3)
   })
 
   it('cuts the run into four sections that follow one another', () => {
