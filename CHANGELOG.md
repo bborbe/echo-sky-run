@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins

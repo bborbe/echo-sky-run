@@ -45,7 +45,7 @@ describe('world 4 level headers', () => {
   it('4-3 names the platform, and its forces', () => {
     expect(META_4_3.combines).toEqual(['platform'])
     for (const use of META_4_3.combines) expect(EARLIER_ECHO_USES).toContain(use)
-    expect(META_4_3.forces).toEqual(['conveyor', 'saw-blade'])
+    expect(META_4_3.forces).toEqual(['conveyor', 'updraft', 'saw-blade'])
   })
 
   it('4-4 names the platform and the switch-holder, and its seven forces', () => {
@@ -103,14 +103,14 @@ describe('the way through 4-2 needs what carries the Echo', () => {
   })
 })
 
-describe('the way through 4-3 needs the belts and the Echo', () => {
+describe('the way through 4-3 needs the belts, the draft and the Echo', () => {
   const clears = (route: readonly RouteWaypoint[], rows: readonly string[] = ROWS_4_3): boolean =>
     runScriptedRoute(route, { rows, rules: LEVEL_4_3_PROFILE.rules, record: [] as SimInput[] }).won
   const swap = (from: string, to: string): readonly string[] => ROWS_4_3.map((row) => row.replaceAll(from, to))
 
-  it.each([['careful', LEVEL_4_3_ROUTE], ['fast', LEVEL_4_3_FAST_ROUTE]] as const)('the %s route does not clear it with belts that stand still, without the lift, or without the Echo', (_, route) => {
+  it.each([['careful', LEVEL_4_3_ROUTE], ['fast', LEVEL_4_3_FAST_ROUTE]] as const)('the %s route does not clear it with belts that stand still, without the draft, without the lift, or without the Echo', (_, route) => {
     expect(clears(route)).toBe(true)
-    for (const rows of [swap('>', '#'), swap('p', '.')]) expect(clears(route, rows)).toBe(false)
+    for (const rows of [swap('>', '#'), swap('^', '.'), swap('p', '.')]) expect(clears(route, rows)).toBe(false)
     expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
   })
 

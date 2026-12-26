@@ -47,8 +47,8 @@ describe('level 4-3, Assembly Required', () => {
     expect(LEVEL_META.hint).toBe(ROOM_META.hint)
   })
 
-  it('counts its times and coins from the first layout on: no older level had the id', () => {
-    expect([timesKey('4-3'), relicsKey('4-3')]).toEqual(['4-3', '4-3'])
+  it('starts its times anew with its longer layout, and keeps counting the same three coins', () => {
+    expect([timesKey('4-3'), relicsKey('4-3')]).toEqual(['4-3@2', '4-3'])
   })
 
   it('gives all three Relic Coins in one run', () => {
