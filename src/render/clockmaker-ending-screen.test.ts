@@ -155,7 +155,8 @@ describe('the finished mark on the map', () => {
   })
 })
 
-describe('the finished mark on the tile screen a player sees', () => {
+// Whole screens in software: over 5 s for two of them on a busy machine.
+describe('the finished mark on the tile screen a player sees', { timeout: 20000 }, () => {
   const groups = [
     {
       set: 'WORLD 5',
@@ -177,11 +178,14 @@ describe('the finished mark on the tile screen a player sees', () => {
     expect(made.gold.filter((r) => r.w === 1 && r.h === 1).length).toBeGreaterThan(40)
   })
 
-  it('draws only the title mark while 5-B is not a tile, and none before the game is finished', () => {
+  it('draws only the title mark while 5-B is not a tile', () => {
     const made = makeCanvas()
     const renderer = new Renderer(made.canvas, makeCanvas().canvas)
     renderer.draw(stateWith({ screen: 'tiles', items: groups[0].items, index: 0, groups, music: 0.5, effects: 0.5, runSeconds: 0, bestSeconds: null, finished: true, finishedNode: '5-B' }))
     expect(renderer.finishedMarks).toBe(1)
+  })
+
+  it('draws no mark before the game is finished', () => {
     const before = makeCanvas()
     const renderer2 = new Renderer(before.canvas, makeCanvas().canvas)
     renderer2.draw(stateWith({ screen: 'tiles', items: groups[0].items, index: 0, groups, music: 0.5, effects: 0.5, runSeconds: 0, bestSeconds: null }))
