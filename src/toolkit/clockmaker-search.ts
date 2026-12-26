@@ -20,7 +20,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from './reachability.ts'
 import { createClockmakerField, type ClockmakerField } from '../boss/clockmaker-field.ts'
 import { CLOCKMAKER_ROOMS } from '../levels/test/test-clockmaker.level.ts'
-import { CM4_WIND_ZONE, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
+import { CM3_RIGHT_DROP, CM4_WIND_ZONE, CM_ROOM3, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
 
 export interface CmSearchOptions {
   readonly room: ClockmakerRoomId
@@ -444,7 +444,8 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
         }
       }
       // Keep memory bounded while the frame's states are collected: a partial prune to 2x the beam.
-      if (next.length > beamWidth * 3) {
+      // Room 3's shares look at states far from the key, so there nothing is cut before the choice.
+      if (next.length > beamWidth * 3 && (o.room !== 3 || o.plainScore === true)) {
         next.sort((a, b) => a.score - b.score)
         next = next.slice(0, beamWidth * 2)
       }
@@ -470,7 +471,24 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
       for (let i = 0; i < next.length && keep.size < beamWidth; i++) keep.add(next[i]!)
       beam = [...keep]
     } else if (next.length > beamWidth) {
-      const keep = new Set<BNode>(next.slice(0, Math.floor(beamWidth * 0.45)))
+      const keep = new Set<BNode>()
+      if (o.room === 3 && o.plainScore !== true) {
+        // Room 3's planned way: Pip goes to the mark (15%), leaves his ghost there and waits while the
+        // bob carries it to the set-down place (40%: the ghost nearest that place, the longer hold of
+        // the Echo key first). Both are far from the key, so the shares below would drop them.
+        const markX = CM_ROOM3.mark.x + CM_ROOM3.mark.w / 2
+        const toMark = (b: BNode): number => Math.abs(b.sim.player.x + 6 - markX)
+        const free = next.filter((b) => b.sim.field.echoes.length === 0).sort((a, b) => toMark(a) - toMark(b))
+        const toDrop = (b: BNode): number =>
+          Math.min(...b.sim.field.echoes.map((e) => Math.abs(e.x - CM3_RIGHT_DROP.x) + Math.abs(e.y - CM3_RIGHT_DROP.y))) - Math.min(b.heldF, 12) / 2
+        const left = next.filter((b) => b.sim.field.echoes.length > 0).sort((a, b) => toDrop(a) - toDrop(b))
+        for (const b of free.slice(0, Math.floor(beamWidth * 0.15))) keep.add(b)
+        for (const b of left.slice(0, Math.floor(beamWidth * 0.4))) keep.add(b)
+      }
+      // The shares below fill what is left of the beam.
+      const from = keep.size
+      const share = (part: number): number => from + Math.floor((beamWidth - from) * part)
+      for (let i = 0; i < next.length && keep.size < share(0.45); i++) keep.add(next[i]!)
       // Progress = far right and high; the highest grounded states; the barrier zone (on top of the
       // barrier, stepping off it, the slot beside it); the highest airborne.
       const byProg = [...next].sort((a, b) => (b.sim.player.x - (b.sim.player.y + b.sim.player.h)) - (a.sim.player.x - (a.sim.player.y + a.sim.player.h)))
@@ -478,9 +496,9 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
       const inZone = (b: BNode): boolean => b.sim.player.x >= barrierBox.x - 16 && b.sim.player.x <= barrierBox.x + barrierBox.w + 16 && b.sim.player.y + b.sim.player.h <= barrierBox.y + 24
       const byZone = next.filter(inZone).sort((a, b) => a.sim.player.y - b.sim.player.y)
       const byY = [...next].sort((a, b) => a.sim.player.y + a.sim.player.h - (b.sim.player.y + b.sim.player.h))
-      for (let i = 0; i < byProg.length && keep.size < Math.floor(beamWidth * 0.6); i++) keep.add(byProg[i]!)
-      for (let i = 0; i < byGround.length && keep.size < Math.floor(beamWidth * 0.72); i++) keep.add(byGround[i]!)
-      for (let i = 0; i < byZone.length && keep.size < Math.floor(beamWidth * 0.9); i++) keep.add(byZone[i]!)
+      for (let i = 0; i < byProg.length && keep.size < share(0.6); i++) keep.add(byProg[i]!)
+      for (let i = 0; i < byGround.length && keep.size < share(0.72); i++) keep.add(byGround[i]!)
+      for (let i = 0; i < byZone.length && keep.size < share(0.9); i++) keep.add(byZone[i]!)
       for (let i = 0; i < byY.length && keep.size < beamWidth; i++) keep.add(byY[i]!)
       beam = [...keep]
     } else beam = next
