@@ -125,8 +125,18 @@ async function playOldSave() {
   const { relics: _, ...rest } = await saveOf(real)
   const gone = lostFrom({ ...rest, relics: old.relics })
   check(won && hasTime(rest, last) && gone.length === 0, `a save from v0.11.0 without coins loses nothing, also after ${last} is cleared`, gone.join(', '))
+  if (won) await goOn(real, last, 'old save without coins: ')
   check(real.problems.length === 0, 'no error on the page with the old save without coins', real.problems.slice(0, 3).join(' | '))
   await real.context().close()
+}
+
+/** After a win: CONTINUE is the selected row, and it starts exactly the level after `id`. */
+async function goOn(page, id, name) {
+  const after = await now(page)
+  if (!check(after.item === 'CONTINUE', `${name}${id} offers CONTINUE as the selected row`, JSON.stringify(after))) return false
+  await page.keyboard.press('Space')
+  const next = PATH[PATH.indexOf(id) + 1]
+  return check(await startsLevel(page, next), `${name}${id}’s CONTINUE starts ${next}`, JSON.stringify(await now(page)))
 }
 
 /** Quit the level that is up without a win, back to the map. */
@@ -176,11 +186,7 @@ async function playPath(page, ids, name = '') {
     played += 1
     seconds += run.seconds
     if (id === '1-B' && name === '') secret = playSecret(await saveOf(page))
-    if (after.screen === 'clockending') break
-    if (!check(after.item === 'CONTINUE', `${name}${id} offers CONTINUE as the selected row`, JSON.stringify(after))) break
-    await page.keyboard.press('Space')
-    const next = PATH[PATH.indexOf(id) + 1]
-    if (!check(await startsLevel(page, next), `${name}${id}’s CONTINUE starts ${next}`, JSON.stringify(await now(page)))) break
+    if (id === '5-B' || !(await goOn(page, id, name))) break
   }
   return { played, seconds }
 }
