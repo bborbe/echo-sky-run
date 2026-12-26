@@ -2,7 +2,8 @@
 // him and a great mill on the horizon. The balcony cannot be reached from below, so he runs right into
 // a hollow where a painted board shows a key and a double. A plank hangs six tiles up; a jump tops out
 // at four, falls back onto grass and costs nothing, until he leaves an Echo at the top of a jump and
-// springs over. The same move then carries him across the one real pit, and the valley opens under the
+// springs over. Behind the gallery he drops into a well and does it the other way round: he steps off a
+// perch, leaves the Echo in the fall and springs up past the lip. The same move then carries him across the one real pit, and the valley opens under the
 // mill itself. He walks beneath its sails, climbs behind it and turns round: the way home starts on
 // the far side of the turning wheel. He springs from his Echo through the sails; a miss lands on grass
 // he can see before he leaps, and the stair behind the mill is a few steps away. Then he runs home over
@@ -18,7 +19,7 @@ import type { ArtKit } from './art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 
 const COLS = 80
-const ROWS = 23
+const ROWS = 30
 
 /** The wheel's hub cell. Everything at the mill is placed from it. */
 export const MILL = { col: 61, row: 8 } as const
@@ -26,6 +27,14 @@ export const MILL = { col: 61, row: 8 } as const
 export const LAUNCH_ROW = 12
 export const CATCH_ROW = 16
 export const HOME_ROW = 5
+/**
+ * The well at the gallery's end. A shaft drops him onto a perch; the grass is five below it, the plank out
+ * two above it and seven above the grass. So he needs an Echo either way: left in the fall off the perch,
+ * or at the top of a jump from the grass. The stone lip between shaft and plank is what keeps a jump off the
+ * perch from the plank. It is two thick down to its foot, a row over the plank, and two over the perch: with
+ * more air under it a late jump gets round it, with less Super Pip could not leave the perch.
+ */
+export const WELL = { fromCol: 33, toCol: 37, perchRow: 22, floorRow: 27, plankRow: 20, plankCol: 36 } as const
 /** The deadly pit's columns, first and last. */
 export const PIT = { fromCol: 39, toCol: 46 } as const
 /** The roof-home checkpoint's column (roof row 5, just past the big leap): small Pip comes back here. */
@@ -63,11 +72,15 @@ function buildRows(): readonly string[] {
   ground(g, 26, 26, 15)
   ground(g, 27, 31, 16)
   ground(g, 32, 32, 15)
-  ground(g, 33, 33, 18)
+  // The well behind the gallery: shaft, perch, lip, grass, and the plank out to the pit's edge.
+  ground(g, WELL.fromCol, WELL.toCol, WELL.floorRow)
+  fill(g, 34, 35, 15, WELL.plankRow - 1)
+  fill(g, WELL.fromCol, WELL.fromCol, WELL.perchRow, WELL.perchRow, '=')
+  fill(g, WELL.plankCol, WELL.toCol, WELL.plankRow, WELL.plankRow, '=')
   // The checkpoint shelf and the pit. Its far bank stands two tiles higher than the shelf: that is
   // what keeps eight tiles beyond a jump without an Echo, run-up and all. Past the bank the valley
   // floor drops away under the mill.
-  ground(g, 34, PIT.fromCol - 1, 20)
+  ground(g, WELL.toCol + 1, PIT.fromCol - 1, WELL.plankRow)
   ground(g, PIT.toCol + 1, 78, 21)
   ground(g, PIT.toCol + 1, PIT.toCol + 5, 18)
   ground(g, 52, 53, 20)
@@ -116,7 +129,8 @@ function buildRows(): readonly string[] {
   g[19][2] = 'S'
   g[13][3] = 'F'
   g[20][17] = 'i'
-  g[19][36] = 'C'
+  // Claimed from its own floor up: the way through the well passes under it.
+  g[19][36] = 'f'
   g[20][56] = 'C'
   // The roof-home checkpoint, just past the big leap: a small Pip knocked down on the run home
   // comes back on the roof, not at the foot of the mill. The way out passes right below it, so it is
@@ -145,6 +159,7 @@ const ART_KIT: ArtKit = {
     { fromCol: 75, toCol: 78, fromRow: 6, toRow: 6 },
     { fromCol: 79, toCol: 79, fromRow: 0, toRow: 17 },
   ],
+  echoSpots: [{ col: 36.6, row: 23.2 }],
   decor: [
     { kind: 'arch', col: 11, tiles: 7, row: 8, rightFloor: 21 },
     // The start: flowers round Pip, a fence along the terrace, the goal's own bunting of poppies.
@@ -158,7 +173,7 @@ const ART_KIT: ArtKit = {
     { kind: 'poppies', col: 22.6, floorRow: 21, count: 2 },
     { kind: 'poppies', col: 24.4, floorRow: 20, count: 2 },
     { kind: 'poppies', col: 28.2, floorRow: 16, count: 4 },
-    { kind: 'poppies', col: 34.2, floorRow: 20, count: 2 },
+    { kind: 'poppies', col: 35.2, floorRow: 27, count: 3 },
     // The bank over the pit, and the mill's own meadow.
     { kind: 'poppies', col: 48.4, floorRow: 18, count: 5 },
     { kind: 'buttercups', col: 51, floorRow: 18, count: 2 },
@@ -217,6 +232,17 @@ export const LEVEL_META = {
   role: 'intro',
   hero: LEVEL_1_1_HERO,
   sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
+  // The well goes seven rows deeper than the rest of the level needs, and the view would sink with it.
+  looks: [
+    // The hollow, seen from the terrace he drops off.
+    { fromCol: 8, showCol: 15, showRow: 12, showRowDown: true, rowOnly: true },
+    // Down the shaft as far as the perch, before he steps in.
+    { fromCol: 27, showCol: 33, showRow: 10, showRowDown: true, rowOnly: true },
+    // And from the perch down to the grass.
+    { fromCol: WELL.fromCol, showCol: WELL.fromCol + 2, showRow: 14, showRowDown: true, rowOnly: true },
+    // The whole wheel, from the grass under it.
+    { fromCol: PIT.toCol + 1, showCol: COLS, showRow: 9, rowOnly: true },
+  ],
   artKit: ART_KIT,
 } as const
 

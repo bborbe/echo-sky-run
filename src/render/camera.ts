@@ -64,12 +64,14 @@ export interface CameraLook {
   readonly showRow?: number
   /** True when `showRow` lies below the rest line and the view shifts down to it; absent keeps the look lift-only. */
   readonly showRowDown?: boolean
+  /** True for a look at a height alone: `showCol` only ends its range, and the view is not held over to it. */
+  readonly rowOnly?: boolean
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
 export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
   const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
-  return look === undefined ? undefined : look.showCol * TILE
+  return look === undefined || look.rowOnly === true ? undefined : look.showCol * TILE
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */

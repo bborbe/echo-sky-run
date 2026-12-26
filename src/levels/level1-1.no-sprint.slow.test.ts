@@ -14,14 +14,15 @@ import { ACCEL, METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/c
 import { createPlayer, stepPlayer, type PlayerState } from '../physics/player.ts'
 import { findTile, parseLevel, SPAWN } from '../physics/tilemap.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
-import { LEVEL_ROWS, PIT } from './level1-1.level.ts'
+import { LEVEL_ROWS, PIT, WELL } from './level1-1.level.ts'
 
 const MAP = parseLevel(stripEnemiesAndItems(LEVEL_ROWS))
 /** The resolution of vertical speed: both gravities are multiples of it. */
 const VY_STEP = 0.1875
 
 const COLS = 340
-const ROWS = 230
+/** Two pixels a row, over the level's whole height and the 40 px above it. */
+const ROWS = (MAP.rows * TILE) / 2 + 30
 const VXS = 68
 const VYS = 64
 
@@ -85,7 +86,8 @@ describe('a player who does not sprint cannot finish 1-1 without an Echo', () =>
 
     it(`finds both ways with a full sprint, so the search can find them (${size})`, () => {
       expect(search(spawn.x, spawn.y + TILE, h, true, onPlankOrGallery).arrived).toBe(true)
-      expect(search(26 * TILE, 15 * TILE, h, true, pastThePit).arrived).toBe(true)
+      // From the plank: the well between it and the gallery needs an Echo at a sprint too.
+      expect(search(WELL.plankCol * TILE, WELL.plankRow * TILE, h, true, pastThePit).arrived).toBe(true)
     })
   }
 })

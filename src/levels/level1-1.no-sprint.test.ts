@@ -2,8 +2,8 @@
  * What 1-1 promises: a player who does not sprint needs the Echo.
  *
  * Two places hold that promise, one after the other. The plank of the first Echo lesson hangs higher
- * than a jump, and the pit is wider than one. A full sprint beats both, which is the accepted expert
- * route in `level1-1.spec.ts`; each sweep runs it too, as the control that shows the sweep can find a
+ * than a jump, and the pit is wider than one. A full sprint beats both, which are accepted expert
+ * moves in `level1-1.spec.ts` (the well between them needs an Echo at any speed); each sweep runs it too, as the control that shows the sweep can find a
  * way across. The mill is not a third barrier: a plank ridden up from the grass carries home without an
  * Echo at any speed (`level1-1.test.ts`), so the promise rests on these two.
  *
@@ -15,7 +15,7 @@ import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, RUN_MAX, SMALL_H, SPRINT_MAX, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { parseLevel, tileAt } from '../physics/tilemap.ts'
-import { LEVEL_ROWS, PIT } from './level1-1.level.ts'
+import { LEVEL_ROWS, PIT, WELL } from './level1-1.level.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
 const PLANK = { row: 15, fromCol: 23, toCol: 25 } as const
@@ -110,8 +110,8 @@ describe('without a sprint, the first Echo lesson needs the Echo', () => {
 })
 
 describe('without a sprint, the pit needs the Echo', () => {
-  /** The gallery, its lips, the step and the checkpoint shelf: every foothold before the pit. */
-  const gallery = (col: number): number => (col === 26 || col === 32 ? 15 : col <= 31 ? 16 : col === 33 ? 18 : 20)
+  /** The gallery, its lips, the well's perch and lid, and the plank out of it: every foothold before the pit. */
+  const gallery = (col: number): number => (col === 26 || col === 32 ? 15 : col <= 31 ? 16 : col === WELL.fromCol ? WELL.perchRow : col < WELL.plankCol ? 15 : WELL.plankRow)
 
   function crossings(sprint: boolean, heights: readonly number[]): { attempts: number; crossed: string[] } {
     const crossed: string[] = []

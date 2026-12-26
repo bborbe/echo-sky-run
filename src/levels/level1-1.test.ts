@@ -3,7 +3,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT_AT_HEIGHT, GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
-import { CAMERA_REST_LINE_Y, VIEW_H } from '../render/camera.ts'
+import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
 import { NEAR_MILL } from '../render/meadow-scene.ts'
 import { decodeInputs } from './replay-format.ts'
 import {
@@ -17,31 +17,34 @@ import {
   MILL,
   PIT,
   ROOF_CHECKPOINT_COL,
+  WELL,
 } from './level1-1.level.ts'
 import { level11RouteInputs } from './level1-1.route.ts'
+import { searchWithoutEcho } from './test/bot-search.ts'
 
 /**
- * One full run, there and back, as per-frame input: the plank, the pit and the leap through the sails
- * each on an Echo, then home over the roofs on a chain of three stomps. Enemies and props are the shipped level's own.
+ * One full run, there and back, as per-frame input: the plank, the well (an Echo left in the fall), the pit and
+ * the leap through the sails each on an Echo, then home over the roofs on a chain of three stomps. Enemies and props are the shipped level's own.
  */
 const RUN =
   '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
-  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
-  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
-  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
-  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,24xy,1xO,29xy,10xw,1x0,64xw,76x0,57xw,1xC,4xy,' +
-  '15x2,32xy,9x2,113xy,62xw,1xC,65xw'
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,9x1,65x0,25x1,1xh,10xw,1x6,1x3,25x2,8x0,11xw,102x0,28x1,1x7,' +
+  '24x3,1xj,29x3,30x1,1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,' +
+  '1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,' +
+  '1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,24xy,1xO,29xy,10xw,1x0,' +
+  '64xw,76x0,57xw,1xC,4xy,15x2,32xy,9x2,113xy,62xw,1xC,65xw'
 
 /** The same run with the first leap at the sails left without its Echo: down to the grass, round, again. */
 const MISS =
   '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
-  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
-  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
-  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
-  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,22xy,27xw,112x0,129x1,1x7,35x3,1x1,1x0,39xw,' +
-  '8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,' +
-  '1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,' +
-  '1xC,24xy,1xO,29xy,10xw,1x0,64xw,40x0,58xw,1xC,4xy,14x2,33xy,12x2,30xy,10x2,70xy,62xw,1xC,65xw'
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,9x1,65x0,25x1,1xh,10xw,1x6,1x3,25x2,8x0,11xw,97x0,28x1,1x7,' +
+  '24x3,1xj,29x3,30x1,1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,' +
+  '1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,' +
+  '1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,22xy,27xw,112x0,129x1,1x7,' +
+  '35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,' +
+  '4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,' +
+  '1x1,33x0,41xw,1xC,24xy,1xO,29xy,10xw,1x0,64xw,40x0,58xw,1xC,4xy,14x2,33xy,12x2,30xy,10x2,70xy,' +
+  '62xw,1xC,65xw'
 
 const MAP = parseLevel(LEVEL_ROWS)
 /** The flag on the valley floor, one column before the roof flag above it. */
@@ -96,7 +99,7 @@ describe('First Flight', () => {
     expect(rode).toBe(false)
   })
 
-  it('is cleared by the scripted route, with no death and three Echoes', () => {
+  it('is cleared by the scripted route, with no death and four Echoes', () => {
     const inputs = level11RouteInputs()
     const sim = play(inputs)
     expect(sim.goalReached).toBe(true)
@@ -126,32 +129,126 @@ describe('First Flight', () => {
     expect(play(decodeInputs(RUN).map((input) => ({ ...input, echoPressed: false }))).goalReached).toBe(false)
   })
 
-  it("keeps the pit beyond a jump without an Echo from the gallery's dip run-up, walked or sprinted", () => {
+  it('keeps the pit beyond a jump without an Echo from the plank out of the well, walked or sprinted from an empty meter', () => {
     const farBank = (PIT.toCol + 1) * TILE
-    const cross = (sprint: boolean, leapX: number, echoAfter: number | null): boolean => {
+    const cross = (sprint: boolean, leapX: number, echoAfter: number | null, h: number = SMALL_H): boolean => {
       const sim = createSim(MAP)
       sim.enemies.enemies.length = 0
       const p = sim.player
-      // From the gallery's dip, over its lip, down to the shelf and off the edge at `leapX`.
-      p.x = 27.5 * TILE
-      p.y = 16 * TILE - p.h
-      let hopped = false
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      p.h = h
+      // From the lip at the plank's near end, all the run-up there is. The sprint starts
+      // from an empty meter: with a full one it crosses, the accepted expert move in `level1-1.spec.ts`.
+      p.x = WELL.plankCol * TILE
+      p.y = WELL.plankRow * TILE - h
+      p.grounded = true
       let air = -1
       for (let f = 0; f < 400 && sim.deaths === 0; f++) {
-        const hop = !hopped && p.grounded && p.x + 12 > 31.9 * TILE
         const leap = air < 0 && p.grounded && p.x >= leapX
-        if (hop) hopped = true
         if (leap) air = 0
         else if (air >= 0) air++
-        stepSim(sim, { left: false, right: true, sprint, jump: true, jumpPressed: hop || leap, echoPressed: air === echoAfter })
+        stepSim(sim, { left: false, right: true, sprint, jump: air >= 0, jumpPressed: leap, echoPressed: air === echoAfter })
         if (p.grounded && !p.onPlatform && p.x + 12 > farBank) return true
       }
       return false
     }
     const edges = Array.from({ length: 22 }, (_, i) => PIT.fromCol * TILE - 22 + i)
-    for (const sprint of [false, true]) for (const x of edges) expect(cross(sprint, x, null), `leap at ${x}, sprint ${sprint}`).toBe(false)
+    for (const h of [SMALL_H, SUPER_H]) for (const sprint of [false, true]) for (const x of edges) expect(cross(sprint, x, null, h), `leap at ${x}, sprint ${sprint}`).toBe(false)
     // With one, early or late off the top of the jump, it is crossed from anywhere near the edge.
     for (const after of [26, 32, 38, 44]) expect(cross(false, PIT.fromCol * TILE - 12, after), `Echo after ${after}`).toBe(true)
+  })
+
+  describe('the well before the pit', () => {
+    const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
+    const onPlank = (p: SimState['player']): boolean =>
+      p.grounded && !p.onPlatform && Math.abs(p.y + p.h - WELL.plankRow * TILE) < 0.01 && p.x + 12 > WELL.plankCol * TILE
+
+    /** Pip on this row of the well, his left edge at `x`, the enemies gone. */
+    function inWell(x: number, row: number, h: number): SimState {
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      sim.player.h = h
+      sim.player.x = x
+      sim.player.y = row * TILE - h
+      sim.player.grounded = true
+      return sim
+    }
+
+    for (const [who, h] of SIZES) {
+      // The full search, at three grains and from the gallery too, is `level1-1.well.slow.test.ts`.
+      it(`has no way out of the well at a run without an Echo (${who})`, () => {
+        const room = parseLevel(LEVEL_ROWS.map((row) => '#'.repeat(26) + row.slice(26, 44) + '#'))
+        const found = searchWithoutEcho(room, {
+          from: { col: WELL.fromCol, row: WELL.perchRow, h },
+          goal: (p) => onPlank(p) && p.y > CATCH_ROW * TILE,
+          hold: 4,
+        })
+        expect(found).toEqual({ found: false, exhausted: true, frames: 0 })
+      })
+
+      it(`lets him out with an Echo left in the fall off the perch, for a third of a second's worth of presses (${who})`, () => {
+        const works: number[] = []
+        for (let cast = 1; cast <= 14; cast++) {
+          const out = Array.from({ length: 15 }, (_, wait) => wait * 3).some((wait) => {
+            const sim = inWell(530, WELL.perchRow, h)
+            const p = sim.player
+            let air = 0
+            let on = -1
+            let sprung = false
+            for (let f = 0; f < 200; f++) {
+              const input = { left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+              if (air < cast && !p.grounded) input.echoPressed = ++air === cast
+              else if (air === cast && !sprung && p.onPlatform) {
+                // He stops on it, clear of the lip, then jumps.
+                input.right = p.x < 569
+                input.left = p.x > 573 && p.vx > 0
+                if (++on >= wait) input.jump = input.jumpPressed = sprung = true
+              } else if (sprung) {
+                input.jump = true
+                input.right = p.x < 586
+              }
+              stepSim(sim, input)
+              if (sprung && onPlank(p)) return true
+              if (air === cast && p.grounded && !p.onPlatform) return false
+            }
+            return false
+          })
+          if (out) works.push(cast)
+        }
+        // Frames after he leaves the perch.
+        expect(works).toEqual(expect.arrayContaining([6, 7, 8, 9, 10, 11, 12]))
+      })
+
+      it(`lets him out from the grass after a miss, the way he learned at the first plank (${who})`, () => {
+        // From anywhere under the plank where the Echo has room beside the wall; the picture hangs in its middle.
+        for (let x = 577; x <= 586; x++) {
+          const sim = inWell(x, WELL.floorRow, h)
+          let placed = false
+          let out = false
+          for (let f = 0; f < 200 && !out; f++) {
+            const press: boolean = !placed && f > 4 && sim.player.vy >= -0.4
+            placed ||= press
+            stepSim(sim, { left: false, right: false, jump: true, jumpPressed: f === 0, sprint: false, echoPressed: press })
+            out = onPlank(sim.player)
+          }
+          expect(out, `from x ${x}`).toBe(true)
+        }
+      })
+    }
+
+    it('shows the perch from the gallery and the grass from the perch', () => {
+      const view = (x: number, row: number): number => {
+        const camera = new Camera()
+        camera.setViewWidth(logicalViewWidth(960, 540))
+        for (let f = 0; f < 240; f++) {
+          camera.update(x, row * TILE - SMALL_H, SMALL_H, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x), lookTop(LEVEL_META.looks, x), undefined, lookTopDown(LEVEL_META.looks, x))
+        }
+        return camera.y + VIEW_H
+      }
+      expect(view(29 * TILE, 16)).toBeGreaterThanOrEqual((WELL.perchRow + 1) * TILE)
+      expect(view(WELL.fromCol * TILE, WELL.perchRow)).toBeGreaterThanOrEqual((WELL.floorRow + 1) * TILE)
+    })
   })
 
   describe('the leap at the sails, over every timing of the wheel', () => {
