@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: the screen shake no longer moves the view past the level's edge: while the Clockwork Baron lands in 1-B the picture stays inside the room instead of showing a line of sky above the wall, and a test holds the shaken camera to the level's bounds while still shaking inside a taller level.
+- fix: a screen shake no longer shows a line of sky where it moves the view past a level's edge: the band the shake opens copies the outermost row or column of the room, so the picture still shakes as before and 1-B's Baron landing no longer shows sky above the wall; a test holds the bands to the level's bounds and checks the edges of the landing frames for sky.
 
 ## v0.63.1
 

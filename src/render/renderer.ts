@@ -8,10 +8,11 @@ import { Background, preloadScenery, type NearMill } from './background.ts'
 import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
+import type { TileMap } from '../physics/tilemap.ts'
 import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
-import { WorldPainter, nearMills, type WorldState } from './world.ts'
+import { WorldPainter, nearMills, widePad, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
@@ -279,6 +280,46 @@ export function stillBackdrop(
   return { mills: nearMills(source.map, source.state.props, 0), height: source.map.rows * TILE }
 }
 
+/** A band the shake opened past the level's own edge: the strip to copy and where it goes, in screen px. */
+export interface ShakeEdgeBand {
+  readonly edge: 'top' | 'bottom' | 'left' | 'right'
+  readonly sx: number
+  readonly sy: number
+  readonly sw: number
+  readonly sh: number
+  readonly dx: number
+  readonly dy: number
+  readonly dw: number
+  readonly dh: number
+}
+
+/**
+ * The bands the screen shake opens past the level's own edge, in screen pixels. Each band copies
+ * the outermost drawn row or column of the level into the gap, so the picture moves with the shake
+ * and no sky shows at any edge. The level is the map plus `widePad` columns each side, which the
+ * painter bakes; the rows have no pad, so a map exactly one view tall opens a band top and bottom
+ * whenever the shake moves the view. Empty while the view lies inside the level.
+ */
+export function shakeEdgeBands(camX: number, camY: number, map: TileMap, viewW: number, viewH: number): ShakeEdgeBand[] {
+  const bands: ShakeEdgeBand[] = []
+  const pad = widePad(map, viewW) * TILE
+  const top = -camY
+  const bottom = map.rows * TILE - camY - 1
+  const left = -pad - camX
+  const right = map.cols * TILE + pad - camX - 1
+  if (top > 0 && top < viewH) bands.push({ edge: 'top', sx: 0, sy: top, sw: viewW, sh: 1, dx: 0, dy: 0, dw: viewW, dh: top })
+  if (bottom >= 0 && bottom < viewH - 1) {
+    const rows = viewH - bottom - 1
+    if (rows > 0) bands.push({ edge: 'bottom', sx: 0, sy: bottom, sw: viewW, sh: 1, dx: 0, dy: bottom + 1, dw: viewW, dh: rows })
+  }
+  if (left > 0 && left < viewW) bands.push({ edge: 'left', sx: left, sy: 0, sw: 1, sh: viewH, dx: 0, dy: 0, dw: left, dh: viewH })
+  if (right >= 0 && right < viewW - 1) {
+    const cols = viewW - right - 1
+    if (cols > 0) bands.push({ edge: 'right', sx: right, sy: 0, sw: 1, sh: viewH, dx: right + 1, dy: 0, dw: cols, dh: viewH })
+  }
+  return bands
+}
+
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -447,11 +488,8 @@ export class Renderer {
     const share = state.viewShare ?? 0
     const there = Math.max(0, Math.min((state.viewAt ?? 0) - this.viewW / 2, state.map.cols * TILE - this.viewW))
     const homeX = share > 0 ? this.camera.x + (there - this.camera.x) * share : this.camera.x
-    // The shake may not move the view past the level's own edge: the camera itself is clamped to
-    // the map, so an unclamped shake showed a line of sky above a map one view tall (1-B's Baron
-    // landing) while the screen shook.
-    const camX = Math.max(0, Math.min(Math.round(view.x + (homeX - view.x) * caught) - shake.x, Math.max(0, state.map.cols * TILE - this.viewW)))
-    const camY = Math.max(0, Math.min(Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y, Math.max(0, state.map.rows * TILE - VIEW_H)))
+    const camX = Math.round(view.x + (homeX - view.x) * caught) - shake.x
+    const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
@@ -468,11 +506,21 @@ export class Renderer {
       state.dusk ?? 0,
     )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
+    // The shake can push the view a few pixels past the level's own edge: repeat the edge of what
+    // was just drawn into that band, so the picture still moves and no sky shows at an edge.
+    this.fillShakeEdge(camX, camY, state.map)
 
     this.overlayBox = null
     this.overlayLines.length = 0
     this.drawGhostLabels(state, camX, camY)
     if (state.menu) this.drawMenu(state.menu)
+  }
+
+  /** Repeat the drawn level's edge into any band the screen shake opened past it. */
+  private fillShakeEdge(camX: number, camY: number, map: TileMap): void {
+    for (const b of shakeEdgeBands(camX, camY, map, this.viewW, VIEW_H)) {
+      this.ctx.drawImage(this.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)
+    }
   }
 
   /** A meadow level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
