@@ -474,8 +474,8 @@ export function beamClockmaker(o: CmBeamOptions): CmBeamResult {
       const keep = new Set<BNode>()
       if (o.room === 3 && o.plainScore !== true) {
         // Room 3's planned way: Pip goes to the mark (15%), leaves his ghost there and waits while the
-        // bob carries it to the set-down place (40%: the ghost nearest that place, the longer hold of
-        // the Echo key first). Both are far from the key, so the shares below would drop them.
+        // bob carries it to the set-down place (40%: the ghost nearest that place; a longer hold of
+        // the Echo key counts like a few pixels). Both are far from the key, so the shares below would drop them.
         const markX = CM_ROOM3.mark.x + CM_ROOM3.mark.w / 2
         const toMark = (b: BNode): number => Math.abs(b.sim.player.x + 6 - markX)
         const free = next.filter((b) => b.sim.field.echoes.length === 0).sort((a, b) => toMark(a) - toMark(b))
