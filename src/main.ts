@@ -248,6 +248,12 @@ const clockEndingHoldS = (() => {
  */
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
+/**
+ * True while the ending on screen is the `?ending=1` capture entry, which boots the screen without a
+ * boss win and so offers MAP alone. Leaving that screen clears it, so the real ending a later Baron
+ * win shows in the same tab leads with CONTINUE again.
+ */
+let endingCapture = endingEntry
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
 /** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
@@ -1540,6 +1546,8 @@ function readKeys(): SimInput {
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
 function show(next: GameScreen): void {
   if (next === screen) return
+  // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
+  if (screen === 'ending') endingCapture = false
   screen = next
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once.
@@ -1550,13 +1558,13 @@ function show(next: GameScreen): void {
 }
 
 /**
- * The level the results screen's `CONTINUE` starts, or undefined when it offers none: the finished
- * level's built successor, gated on the save's own unlock list — the tile view's lock rule, applied to
- * the results screen.
+ * The level the results and ending screens' `CONTINUE` starts, or undefined when they offer none: what
+ * the finished level's win opens, gated on the save's own unlock list — the tile view's lock rule,
+ * applied to the results and ending screens.
  *
  * Read from the live `save` on every call rather than from a tile row: the completion path writes the
- * unlock before the results screen is shown, so a normal clear offers exactly the level it unlocked,
- * and a save that has not reached the successor offers nothing.
+ * unlock before the screen is shown, so a normal clear offers exactly the level it unlocked — after a
+ * world's boss the first level of the next world — and a save that has not reached it offers nothing.
  */
 function continueTarget(): string | undefined {
   return continueLevel(currentLevel, (id) => isUnlocked(save, id))
@@ -1566,6 +1574,11 @@ function continueTarget(): string | undefined {
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
+  if (screen === 'ending') {
+    // `?ending=1` is the capture entry: it boots this screen without a boss win, so it keeps the MAP
+    // exit alone. The real ending follows the Baron's win and leads with CONTINUE.
+    return menuFor('ending', tilesNow(), { next: endingCapture ? undefined : continueTarget() })
+  }
   return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
 

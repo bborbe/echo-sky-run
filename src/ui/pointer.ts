@@ -8,9 +8,9 @@ export interface RowBox {
   readonly h: number
 }
 
-/** The screens the mouse works on. The settings and the ending stay with the keyboard and the gamepad. */
+/** The screens the mouse works on. The settings stays with the keyboard and the gamepad. */
 export function mouseWorksOn(screen: GameScreen): boolean {
-  return screen === 'tiles' || screen === 'pause' || screen === 'results'
+  return screen === 'tiles' || screen === 'pause' || screen === 'results' || screen === 'ending'
 }
 
 /** A position in the window as a position in the picture, which is stretched over `shown`. */
