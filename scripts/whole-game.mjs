@@ -6,11 +6,12 @@
 // leads by 1-3's secret switch, which opens 1-S. A new save's level selection must not offer 1-S; with the save of that moment
 // it does, and 1-S is chosen and played there, on a page of its own. 2-S and 4-S are test rooms by link only: not played.
 // Beside that a save written by v0.11.0's own code (`scripts/old-save-v0.11.0.json`) is loaded and played on to World 5.
-// `--lock=<id>` proves that the run can fail: the level before `<id>` is left without a win, so the game keeps `<id>`
-// locked, and the run has to stop there with FAIL. The key is pressed on the locked tile too; the last line then
+// `--lock=<id>` (1-B to 5-1, the levels both runs reach) proves that the run can fail: the level before `<id>` is left
+// without a win, so the game keeps `<id>` locked, and the run has to stop there with FAIL. The key is pressed on the locked
+// tile too; the last line then
 // is `LOCK <id>: HELD` (exit code 1, the run stopped there) or `LOCK <id>: NOT PROVEN` (exit code 2).
 // Without it the last line is `WHOLE GAME: PASS` or `WHOLE GAME: FAIL`; the exit code says the same. An error or a run that hangs
-// for ten minutes is a FAIL as well.
+// for ten minutes is a FAIL as well, and with `--lock` there is no LOCK line then.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
@@ -63,6 +64,9 @@ const now = (page) =>
   })
 const until = (page, screens, timeout = 60000) =>
   page.waitForFunction((list) => list.includes(window.__echoSkyRun.screen()), screens, { timeout }).then(() => true, () => false)
+/** The level that is up is `id`, by the page's own name for it. */
+const startsLevel = (page, id) =>
+  page.waitForFunction((want) => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === want, id, { timeout: 5000 }).then(() => true, () => false)
 const saveOf = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY)
 
 /** From the level selection: choose `id` with the arrow key and press the key on it, locked or not. */
@@ -142,7 +146,8 @@ let secret = null
 const lockHeld = []
 /**
  * Play `ids` in order, the first from the map and every other by the CONTINUE of the level before; stop at the first that
- * fails. A win without CONTINUE is a FAIL, a world boss's too: only the Clockmaker has no level after him.
+ * fails. A win without CONTINUE is a FAIL, a world boss's too: only the Clockmaker has no level after him. With `--lock`
+ * the locked level is tried on the map.
  */
 async function playPath(page, ids, name = '') {
   let played = 0
@@ -174,7 +179,8 @@ async function playPath(page, ids, name = '') {
     if (after.screen === 'clockending') break
     if (!check(after.item === 'CONTINUE', `${name}${id} offers CONTINUE as the selected row`, JSON.stringify(after))) break
     await page.keyboard.press('Space')
-    await until(page, ['level'], 5000)
+    const next = PATH[PATH.indexOf(id) + 1]
+    if (!check(await startsLevel(page, next), `${name}${id}’s CONTINUE starts ${next}`, JSON.stringify(await now(page)))) break
   }
   return { played, seconds }
 }
