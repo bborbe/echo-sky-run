@@ -5155,6 +5155,37 @@ try {
     'CONTINUE after the Baron starts 2-1',
     JSON.stringify(atWorld2),
   )
+  // The mouse works on the ending too: win him again and click CONTINUE, the selected first row.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    game.winBoss()
+  })
+  await page.keyboard.press('Space')
+  await seen(() => window.__echoSkyRun.screen() === 'ending')
+  await page.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'ending', null, { timeout: 10000 })
+  const endingContinuePoint = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const canvas = document.querySelector('#game')
+    const row = api.menuRows().rows[api.menu().items.indexOf('CONTINUE')]
+    const toX = innerWidth / canvas.width
+    const toY = innerHeight / canvas.height
+    return { x: (row.x + row.w / 2) * toX, y: (row.y + row.h / 2) * toY }
+  })
+  await page.mouse.move(endingContinuePoint.x, endingContinuePoint.y)
+  await page.waitForTimeout(120)
+  await page.mouse.click(endingContinuePoint.x, endingContinuePoint.y)
+  const afterEndingMouse = await seen(() => window.__echoSkyRun.screen() === 'level')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const atWorld2Mouse = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    afterEndingMouse && atWorld2Mouse.screen === 'level' && atWorld2Mouse.level === '2-1',
+    'a mouse click on the ending’s CONTINUE starts 2-1',
+    JSON.stringify(atWorld2Mouse),
+  )
   // MAP still leaves for the map (the tile view), never RETRY: win him again and pick the second row.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5171,6 +5202,22 @@ try {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending’s MAP row still returns to the map', JSON.stringify(afterEnding))
+
+  // The `?ending=1` capture entry boots the ending without a boss win: MAP alone, even with 1-2 open.
+  const savedBeforeCapture = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  await page.evaluate(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2'], baronDefeated: false })),
+  )
+  await page.goto(`${URL}?ending=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const captureEnding = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), menu: window.__echoSkyRun.menu() }))
+  check(
+    captureEnding.screen === 'ending' && JSON.stringify(captureEnding.menu?.items) === JSON.stringify(['MAP']),
+    'the ?ending=1 capture entry keeps MAP alone, even with 1-2 open in the save',
+    JSON.stringify(captureEnding),
+  )
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBeforeCapture)
 
   // ---- the Ferrier's room (2-B) boots with a live fight -----------------------------------------
   // Read through the same `boss()` accessor as the Baron's arena: the fight the level declares is the
