@@ -106,4 +106,12 @@ describe('the ending screen art', () => {
     renderer.draw({ ...endingState(), menu: null })
     expect(renderer.endingArt).toEqual([])
   })
+
+  it('reads WORLD 1 COMPLETE as its heading, not THE END', () => {
+    const { canvas } = makeCanvas()
+    const renderer = new Renderer(canvas, makeCanvas().canvas)
+    renderer.draw(endingState())
+    expect(renderer.overlayLines).toContain('WORLD 1 COMPLETE')
+    expect(renderer.overlayLines).not.toContain('THE END')
+  })
 })

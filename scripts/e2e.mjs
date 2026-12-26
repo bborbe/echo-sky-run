@@ -3986,6 +3986,7 @@ try {
     const api = window.__echoSkyRun
     const pictures = []
     let creditsSeen = false
+    let endSeen = false
     let length = 0
     let clock = 0
     let seenAt = 0
@@ -4003,6 +4004,7 @@ try {
         if (drawn && clock > length) framesPast += 1
         if (pictures.length === 0 || pictures[pictures.length - 1] !== e.picture) pictures.push(e.picture)
         if (credits.every((line) => api.overlayLines().includes(line))) creditsSeen = true
+        if (api.overlayLines().includes('THE END')) endSeen = true
       }
       if (api.screen() !== 'clockending') break
       drawn = await window.__frame()
@@ -4010,7 +4012,7 @@ try {
     // The ending's clock in the frame that showed the map, and how many frames it stood past its end.
     const endedAt = Math.round((clock + (performance.now() - seenAt) / 1000) * 100) / 100
     gaps.push([clock, endedAt])
-    return { pictures, creditsSeen, length, screen: api.screen(), endedAt, framesPast, gaps }
+    return { pictures, creditsSeen, endSeen, length, screen: api.screen(), endedAt, framesPast, gaps }
   }, [CREDITS, HANG_MS + 27000]), 2 * HANG_MS)
   check(
     playedOut.screen === 'tiles' &&
@@ -4018,10 +4020,11 @@ try {
       playedOut.pictures.every((n, i, all) => i === 0 || n > all[i - 1]) &&
       PICTURE_TIMES.every(([from, to], i) => playedOut.pictures.includes(i + 1) || playedOut.gaps.some(([a, b]) => a <= from + 0.1 && b >= to - 0.1)) &&
       playedOut.creditsSeen &&
+      playedOut.endSeen &&
       playedOut.length === 27 &&
       playedOut.endedAt >= 27 &&
       playedOut.framesPast <= 1,
-    'played to the end without a key: five pictures, the three credits, then the map by itself',
+    'played to the end without a key: five pictures, THE END, the three credits, then the map by itself',
     JSON.stringify(playedOut),
   )
   const finishedSave = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
@@ -5138,11 +5141,12 @@ try {
     JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
   )
   check(
-    endingScreen.lines.includes('THE END') &&
+    endingScreen.lines.includes('WORLD 1 COMPLETE') &&
+      !endingScreen.lines.includes('THE END') &&
       JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['CONTINUE', 'MAP']) &&
       endingScreen.menu?.index === 0,
-    'the ending draws its own heading and leads with CONTINUE above MAP, selected',
-    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
+    'the ending draws WORLD 1 COMPLETE as its heading and leads with CONTINUE above MAP, selected',
+    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('COMPLETE') || line.includes('END')), menu: endingScreen.menu }),
   )
   // CONTINUE, the first row and already selected, starts World 2's first level.
   await page.keyboard.press('Space')
