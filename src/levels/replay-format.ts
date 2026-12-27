@@ -137,8 +137,12 @@ export function encodedFrameCount(encoded: string, maxFrames: number = MAX_REPLA
 /**
  * Expand an encoded sequence back into one `SimInput` per frame. A held frame gets its count back: 1 on
  * a press, one more on every held frame after it.
+ *
+ * `maxFrames` is the longest stream accepted (default `MAX_REPLAY_FRAMES`, one hour — the challenge
+ * link's limit). The session-log rebuild passes its own, shared with the recorder, so a saved log
+ * always decodes.
  */
-export function decodeInputs(encoded: string): SimInput[] {
+export function decodeInputs(encoded: string, maxFrames: number = MAX_REPLAY_FRAMES): SimInput[] {
   const inputs: SimInput[] = []
   let heldF = 0
   for (const run of encoded.split(',')) {
@@ -146,7 +150,7 @@ export function decodeInputs(encoded: string): SimInput[] {
     const segment = readSegment(run)
     const value = segment === null ? -1 : ALPHABET.indexOf(segment.symbol)
     if (segment === null || value < 0) throw new Error(`bad replay segment: ${run}`)
-    if (inputs.length + segment.count > MAX_REPLAY_FRAMES) throw new Error(`replay longer than ${MAX_REPLAY_FRAMES} frames`)
+    if (inputs.length + segment.count > maxFrames) throw new Error(`replay longer than ${maxFrames} frames`)
     for (let i = 0; i < segment.count; i++) {
       const input = fromCode(value, segment.vertical)
       heldF = !segment.held ? 0 : input.echoPressed ? 1 : heldF + 1

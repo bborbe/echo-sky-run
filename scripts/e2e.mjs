@@ -9,7 +9,10 @@
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
@@ -7121,6 +7124,658 @@ try {
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 30000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
+
+  // ---- the whole-session log: ?track=1 records, SAVE LOG downloads, FEEDBACK notes ------------
+  // The recording contract in a real browser:
+  //  * with ?track=1 (and ?record=1 as its old name) a real play records inputs, events and key
+  //    frames; SAVE LOG downloads one file that parses, names the build commit and holds the
+  //    session's own events; E still exports deaths; the game goes on after the click; the rebuild
+  //    command replays the saved file with zero mismatches.
+  //  * the SAVE LOG button is shown during play, in the pause menu and on the results screen, at
+  //    16:9 and 4:3, clear of the game's own texts, and never takes keyboard focus; without the
+  //    parameter it is absent, E downloads nothing and no log object exists.
+  //  * FEEDBACK is offered in the pause menu and on the results screen only with the parameter:
+  //    typing keys that are also the game's keys moves nothing, Enter keeps the note into the log,
+  //    Esc goes back without it.
+  //  * the log makes no network request, carries no personal detail, and closing the page unsaved
+  //    asks first; its p99 frame work stays within 5 % of the same run without it and under 18 ms.
+  const saveLogButton = () =>
+    page.evaluate(() => {
+      const button = document.getElementById('save-log-button')
+      if (button === null) return { present: false, visible: false, box: null, tabIndex: null }
+      const rect = button.getBoundingClientRect()
+      const visible = getComputedStyle(button).display !== 'none' && rect.width > 0 && rect.height > 0
+      return {
+        present: true,
+        visible,
+        text: button.textContent,
+        tabIndex: button.tabIndex,
+        box: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
+      }
+    })
+  // The game's own text boxes in CSS pixels: the drawn menu panel (the pause menu, the results
+  // tally) mapped from the picture's logical pixels, and any visible DOM hint, toast or card.
+  const ownTextBoxes = () =>
+    page.evaluate(() => {
+      const canvas = document.getElementById('game')
+      const rect = canvas.getBoundingClientRect()
+      const viewW = 224 * (rect.width / rect.height)
+      const scale = rect.width / viewW
+      const boxes = []
+      const overlay = window.__echoSkyRun.overlayBox()
+      if (overlay !== null) {
+        boxes.push({
+          name: 'panel',
+          x: rect.left + overlay.x * scale,
+          y: rect.top + overlay.y * scale,
+          w: overlay.w * scale,
+          h: overlay.h * scale,
+        })
+      }
+      for (const id of ['echo-toast', 'echo-hint', 'controls-card']) {
+        const el = document.getElementById(id)
+        if (el === null || getComputedStyle(el).display === 'none') continue
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0) continue
+        boxes.push({ name: id, x: r.left, y: r.top, w: r.width, h: r.height })
+      }
+      return boxes
+    })
+  const buttonClearOfTexts = async () => {
+    const button = await saveLogButton()
+    if (!button.visible) return { visible: false, hits: ['not visible'] }
+    const boxes = await ownTextBoxes()
+    const hits = boxes
+      .filter(
+        (b) =>
+          button.box.x < b.x + b.w &&
+          b.x < button.box.x + button.box.w &&
+          button.box.y < b.y + b.h &&
+          b.y < button.box.y + button.box.h,
+      )
+      .map((b) => b.name)
+    return { visible: true, hits }
+  }
+  const selectMenuRow = async (label) => {
+    for (let i = 0; i < 14; i++) {
+      const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+      if (menu === null) return false
+      const index = menu.items.indexOf(label)
+      if (index === -1) return false
+      if (menu.index === index) return true
+      await page.keyboard.press('ArrowDown')
+    }
+    return false
+  }
+  const nextPaint = () =>
+    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+  // The recorder's cost, measured over three windows while Pip runs, jumps and places an Echo (not
+  // idle): the p99 of a frame's own work, without the parameter and with it. Compared absolutely —
+  // the two p99s differ by noise far below a share of a millisecond.
+  const movingP99s = async () => {
+    const p99s = []
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => {
+        window.__echoSkyRun.reset()
+        window.__echoSkyRun.resume()
+      })
+      await page.waitForTimeout(300)
+      await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+      await page.keyboard.down('ArrowRight')
+      await page.waitForTimeout(350)
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(350)
+      await page.keyboard.press('KeyC')
+      await page.waitForFunction((frames) => window.__echoSkyRun.frameTimings().samples >= frames, 120, {
+        timeout: 30000,
+        polling: 100,
+      })
+      await page.keyboard.up('ArrowRight')
+      const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+      p99s.push(timings.work.p99Ms)
+    }
+    return p99s
+  }
+  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+
+  // The frame budget baseline without the recorder: 1-1, Pip moving and acting, three windows.
+  await page.setViewportSize({ width: 960, height: 540 })
+  await page.goto(`${URL}?level=1-1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const noTrackP99s = await movingP99s()
+
+  // Without the parameter: no log object, no button, E downloads nothing, the pause menu keeps its rows.
+  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const offState = await page.evaluate(() => ({
+    log: window.__echoSkyRun.sessionLog(),
+    deaths: window.__echoSkyRun.deaths(),
+    button: document.getElementById('save-log-button')?.style.display ?? 'absent',
+  }))
+  check(
+    offState.log === null && offState.deaths === null && offState.button === 'absent',
+    'without ?track=1 there is no session log object and no SAVE LOG button',
+    JSON.stringify(offState),
+  )
+  const noDownload = page.waitForEvent('download', { timeout: 800 }).then(() => 'downloaded').catch(() => null)
+  await page.keyboard.press('KeyE')
+  check((await noDownload) === null, 'without ?track=1 E downloads nothing')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  const offMenu = await page.evaluate(() => window.__echoSkyRun.menu().items)
+  check(
+    offMenu.join(',') === 'RESUME,RESTART,SETTINGS,QUIT',
+    'without ?track=1 the pause menu keeps its old rows only',
+    JSON.stringify(offMenu),
+  )
+
+  // ?record=1 is the old name of ?track=1: the whole-session log records under it too.
+  await page.goto(`${URL}?level=test-old-1-2&record=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.waitForFunction(
+    () => {
+      const b = document.getElementById('save-log-button')
+      return b !== null && getComputedStyle(b).display !== 'none'
+    },
+    null,
+    { timeout: 5000 },
+  ).catch(() => {})
+  const oldName = await saveLogButton()
+  check(
+    oldName.visible && oldName.text === 'SAVE LOG' && (await page.evaluate(() => window.__echoSkyRun.sessionLog())) !== null,
+    '?record=1 is the old name of ?track=1: the log and its button are there too',
+    JSON.stringify(oldName),
+  )
+
+  // ---- ?track=1 at 16:9: play, pause menu with a FEEDBACK note, SAVE LOG, E, rebuild -----------
+  const seenRequests = []
+  const onRequest = (req) => seenRequests.push(req.url())
+  page.on('request', onRequest)
+  await page.goto(`${URL}?level=1-1&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.waitForTimeout(200)
+  const loadRequestCount = seenRequests.length
+  seenRequests.length = 0
+  const trackBoot = await page.evaluate(() => ({
+    log: window.__echoSkyRun.sessionLog(),
+    commit: document.querySelector('meta[name="commit"]')?.getAttribute('content') ?? '',
+  }))
+  check(
+    trackBoot.log !== null && trackBoot.commit.length > 0,
+    '?track=1 starts the whole-session log',
+    JSON.stringify(trackBoot),
+  )
+  const playButton = await buttonClearOfTexts()
+  check(
+    playButton.visible && playButton.hits.length === 0,
+    "the SAVE LOG button shows during play, clear of the game's own texts at 16:9",
+    JSON.stringify(playButton),
+  )
+
+  // Pause mid-level: the button is clear of the pause panel, and FEEDBACK is one more row.
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  await nextPaint()
+  const pipBefore = await page.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    return { x: s.x, y: s.y, frames: s.frames }
+  })
+  const pauseButton = await buttonClearOfTexts()
+  const pauseMenu = await page.evaluate(() => window.__echoSkyRun.menu())
+  check(
+    pauseButton.visible && pauseButton.hits.length === 0 && pauseMenu.items.includes('FEEDBACK'),
+    'in the pause menu the SAVE LOG button is clear of the panel and FEEDBACK is offered',
+    JSON.stringify({ pauseButton, items: pauseMenu.items }),
+  )
+
+  // FEEDBACK: Esc goes back without the note, Enter keeps it — and typing the game's own keys moves nothing.
+  const eventsBefore = await page.evaluate(() => window.__echoSkyRun.sessionLog().events)
+  check(await selectMenuRow('FEEDBACK'), 'FEEDBACK is selectable in the pause menu')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  const feedbackOpen = await page.evaluate(() => ({
+    active: document.activeElement?.id ?? '',
+    box: document.getElementById('feedback-box')?.style.display ?? 'absent',
+    screen: window.__echoSkyRun.screen(),
+  }))
+  check(
+    feedbackOpen.box === '' && feedbackOpen.screen === 'pause' && feedbackOpen.active === 'feedback-input',
+    'FEEDBACK opens a focused text field over the paused game',
+    JSON.stringify(feedbackOpen),
+  )
+  // A click on the menu behind the open box does nothing.
+  const behindRow = await page.evaluate(() => {
+    const rect = document.getElementById('game').getBoundingClientRect()
+    const viewW = 224 * (rect.width / rect.height)
+    const scale = rect.width / viewW
+    const row = window.__echoSkyRun.menuRows().rows[0]
+    return { x: rect.left + (row.x + row.w / 2) * scale, y: rect.top + (row.y + row.h / 2) * scale }
+  })
+  await page.mouse.click(behindRow.x, behindRow.y)
+  await page.waitForTimeout(80)
+  const behindClick = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    active: document.activeElement?.id ?? '',
+  }))
+  check(
+    behindClick.box === '' && behindClick.screen === 'pause' && behindClick.active === 'feedback-input',
+    'a click behind the FEEDBACK box does nothing',
+    JSON.stringify(behindClick),
+  )
+  await page.keyboard.type('discard this')
+  await page.keyboard.press('Escape')
+  const cancelled = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    events: window.__echoSkyRun.sessionLog().events,
+  }))
+  check(
+    cancelled.box === 'none' && cancelled.screen === 'pause' && cancelled.events === eventsBefore,
+    'Esc goes back without keeping the note',
+    JSON.stringify(cancelled),
+  )
+  // The controller's B goes back like Esc, without keeping the note.
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('pad back')
+  await page.evaluate(() => {
+    window.__pads = [window.__makePad([1])]
+  })
+  await page.waitForTimeout(250)
+  await page.evaluate(() => {
+    window.__pads = []
+  })
+  await page.waitForTimeout(250)
+  const padCancel = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    events: window.__echoSkyRun.sessionLog().events,
+    pad: window.__echoSkyRun.pad().id,
+  }))
+  check(
+    padCancel.box === 'none' && padCancel.screen === 'pause' && padCancel.events === eventsBefore && padCancel.pad === null,
+    "the controller's B goes back from FEEDBACK without keeping the note",
+    JSON.stringify(padCancel),
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('c e h m p')
+  await page.keyboard.press('Backquote')
+  await page.keyboard.type(' note')
+  const noteText = 'c e h m p` note'
+  const typed = await page.evaluate(() => ({
+    value: document.getElementById('feedback-input').value,
+    screen: window.__echoSkyRun.screen(),
+    state: window.__echoSkyRun.state(),
+  }))
+  check(
+    typed.value === noteText &&
+      typed.screen === 'pause' &&
+      typed.state.x === pipBefore.x &&
+      typed.state.y === pipBefore.y &&
+      typed.state.frames === pipBefore.frames,
+    "typing the game's own keys into FEEDBACK moves nothing and leaves the game paused",
+    JSON.stringify({ value: typed.value, screen: typed.screen, frames: typed.state.frames, before: pipBefore.frames }),
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(100)
+  const kept = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    toast: document.getElementById('echo-toast')?.textContent ?? '',
+    events: window.__echoSkyRun.sessionLog().events,
+  }))
+  check(
+    kept.box === 'none' && kept.screen === 'pause' && kept.toast === 'NOTED' && kept.events === eventsBefore + 1,
+    'Enter keeps the note: NOTED confirms it and the game stays paused',
+    JSON.stringify(kept),
+  )
+
+  // Closing the page before the log is saved asks first. Saving while paused (no new frames) clears
+  // the question; resuming and playing brings it back as soon as new frames are recorded.
+  const leavePrompt = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+  check((await leavePrompt()) === true, 'closing the page before the log is saved asks first')
+  const [logDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const logPath = await logDownload.path()
+  const logText = readFileSync(logPath, 'utf8')
+  const savedLog = JSON.parse(logText)
+  const savedMeta = await page.evaluate(() => ({
+    commit: document.querySelector('meta[name="commit"]')?.getAttribute('content') ?? '',
+    active: document.activeElement?.id ?? '',
+  }))
+  const savedNote = savedLog.events.find((e) => e.kind === 'note')
+  check(
+    savedLog.format === 'echo-sky-run-session' &&
+      savedLog.version === 2 &&
+      savedLog.meta.commit === savedMeta.commit &&
+      savedLog.meta.window.w === 960 &&
+      savedLog.meta.window.h === 540 &&
+      savedLog.meta.device === 'keyboard',
+    'SAVE LOG downloads one file that names the format, the build commit and the window',
+    JSON.stringify({ format: savedLog.format, version: savedLog.version, commit: savedLog.meta.commit, window: savedLog.meta.window, device: savedLog.meta.device }),
+  )
+  check(
+    savedNote !== undefined &&
+      savedNote.text === noteText &&
+      savedNote.level === '1-1' &&
+      typeof savedNote.frame === 'number' &&
+      typeof savedNote.x === 'number' &&
+      typeof savedNote.y === 'number' &&
+      typeof savedNote.section === 'number' &&
+      typeof savedNote.at === 'number',
+    'the FEEDBACK note is in the saved file with its level, section, frame, position and real time',
+    JSON.stringify(savedNote),
+  )
+  check(
+    savedLog.events.some((e) => e.kind === 'menu' && e.screen === 'pause') &&
+      savedLog.events.some((e) => e.kind === 'note') &&
+      savedLog.marks.some((m) => m.kind === 'pause') &&
+      savedLog.marks.some((m) => m.kind === 'device') &&
+      savedLog.runs.some((r) => r.level === '1-1' && r.keyframes.length > 0),
+    "the saved file holds the session's own events, marks and key frames",
+    JSON.stringify({ events: savedLog.events.length, runs: savedLog.runs.length }),
+  )
+  const lastRun = savedLog.runs[savedLog.runs.length - 1]
+  const decodedFrames = decodeInputs(lastRun.inputs).length
+  check(
+    decodedFrames === lastRun.frames && lastRun.frames > 0,
+    "the saved inputs decode to the run's frame count",
+    JSON.stringify({ decodedFrames, frames: lastRun.frames }),
+  )
+  check(!/benjamin|borbe|@/i.test(logText), 'the saved log carries no name, e-mail or @ sign')
+  check(savedMeta.active !== 'save-log-button', 'the SAVE LOG click leaves no keyboard focus on the button', savedMeta.active)
+  check((await leavePrompt()) === false, 'after SAVE LOG with no new frames the leave prompt is gone')
+  // An open FEEDBACK box with typed text is unsaved too; Esc discards it and the prompt is gone again.
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('draft')
+  const draftPrompt = await leavePrompt()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(80)
+  const draftClosed = await page.evaluate(() => document.getElementById('feedback-box').style.display)
+  check(
+    draftPrompt === true && draftClosed === 'none' && (await leavePrompt()) === false,
+    'an open FEEDBACK box with typed text counts as unsaved; Esc discards it',
+    JSON.stringify({ draftPrompt, draftClosed }),
+  )
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  check((await leavePrompt()) === true, 'new frames after SAVE LOG bring the leave prompt back')
+  const beforeSaveFrames = await page.evaluate(() => window.__echoSkyRun.state().frames)
+  const [logDownload2] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const afterSaveActive = await page.evaluate(() => document.activeElement?.id ?? '')
+  await page.waitForTimeout(300)
+  const afterClickFrames = await page.evaluate(() => window.__echoSkyRun.state().frames)
+  check(
+    afterClickFrames > beforeSaveFrames && afterSaveActive !== 'save-log-button',
+    'the game goes on after a SAVE LOG click during play and the button takes no focus',
+    JSON.stringify({ before: beforeSaveFrames, after: afterClickFrames, active: afterSaveActive }),
+  )
+
+  // E still exports the death recording under ?track=1.
+  const [deathsDownload] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyE')])
+  const deathsFile = JSON.parse(readFileSync(await deathsDownload.path(), 'utf8'))
+  check(
+    deathsFile.format === 'echo-sky-run-deaths' && Array.isArray(deathsFile.events),
+    'E still exports the death recording under ?track=1',
+    JSON.stringify({ format: deathsFile.format, events: deathsFile.events.length }),
+  )
+  // The log caused no network request; the page's own asset requests on load are the positive control.
+  await page.waitForTimeout(200)
+  page.off('request', onRequest)
+  check(
+    loadRequestCount > 0 && seenRequests.length === 0,
+    'the session log makes no network request (positive control: the page assets were requested on load)',
+    JSON.stringify({ loadRequestCount, after: seenRequests.slice(0, 5) }),
+  )
+
+  // The rebuild command replays the saved file with zero mismatches and marks the note on the map.
+  const rebuildDir = mkdtempSync(join(tmpdir(), 'esr-e2e-rebuild-'))
+  let rebuild = { status: -1, stdout: '', stderr: '' }
+  let rebuiltMap = ''
+  try {
+    const copied = join(rebuildDir, 'session.json')
+    copyFileSync(logPath, copied)
+    try {
+      rebuild = {
+        status: 0,
+        stdout: execFileSync(process.execPath, ['--experimental-strip-types', 'src/toolkit/session-rebuild-cli.ts', copied, '--out', rebuildDir], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          maxBuffer: 16 * 1024 * 1024,
+        }),
+        stderr: '',
+      }
+    } catch (error) {
+      rebuild = { status: error.status ?? -1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }
+    }
+    const mapPath = join(rebuildDir, 'session-1-1.svg')
+    if (existsSync(mapPath)) rebuiltMap = readFileSync(mapPath, 'utf8')
+  } finally {
+    rmSync(rebuildDir, { recursive: true, force: true })
+  }
+  check(
+    rebuild.status === 0 && rebuild.stdout.includes('rebuild OK') && rebuild.stdout.includes(noteText) && rebuiltMap.includes('data-note-frame='),
+    'the rebuild command replays the saved session with zero mismatches and marks the note on the map',
+    JSON.stringify({ status: rebuild.status, tail: (rebuild.stdout + rebuild.stderr).split('\n').slice(-3).join(' | ') }),
+  )
+
+  // ---- the results screen: the button, FEEDBACK and the clear event ---------------------------
+  const trackedClear = await clearLevel(0)
+  check(trackedClear.won === true, 'the tracked 1-1 run is cleared through the seam', JSON.stringify(trackedClear))
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 15000 })
+  await nextPaint()
+  const resultsButton = await buttonClearOfTexts()
+  const resultsMenu = await page.evaluate(() => window.__echoSkyRun.menu())
+  check(
+    resultsButton.visible && resultsButton.hits.length === 0 && resultsMenu.items.includes('FEEDBACK'),
+    'on the results screen the SAVE LOG button is clear of the tally and FEEDBACK is offered',
+    JSON.stringify({ resultsButton, items: resultsMenu.items }),
+  )
+  check(await selectMenuRow('FEEDBACK'), 'FEEDBACK is selectable on the results screen')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('results note')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(100)
+  const [resultsDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const resultsSaved = JSON.parse(readFileSync(await resultsDownload.path(), 'utf8'))
+  const resultsNote = resultsSaved.events.find((e) => e.kind === 'note' && e.text === 'results note')
+  const clearEvent = resultsSaved.events.find((e) => e.kind === 'clear')
+  check(
+    resultsNote !== undefined &&
+      resultsNote.level === '1-1' &&
+      typeof resultsNote.frame === 'number' &&
+      clearEvent !== undefined &&
+      Array.isArray(clearEvent.sections) &&
+      clearEvent.sections.length > 0 &&
+      resultsSaved.events.some((e) => e.kind === 'echo') &&
+      resultsSaved.runs.some((r) => r.level === '1-1' && r.keyframes.length > 0),
+    'the results FEEDBACK note, the level clear with its section times and the run\'s Echo events are in the saved file',
+    JSON.stringify({
+      note: resultsNote,
+      clear: clearEvent === undefined ? null : { frame: clearEvent.frame, sections: clearEvent.sections.length },
+      echoes: resultsSaved.events.filter((e) => e.kind === 'echo').length,
+      runs: resultsSaved.runs.length,
+    }),
+  )
+
+  // ---- 4:3: the same three places, clear of the game's own texts ------------------------------
+  await page.setViewportSize({ width: 720, height: 540 })
+  await nextPaint()
+  const results43 = await buttonClearOfTexts()
+  check(
+    results43.visible && results43.hits.length === 0,
+    'the SAVE LOG button stays clear of the results tally at 4:3',
+    JSON.stringify(results43),
+  )
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(150)
+  const play43 = await buttonClearOfTexts()
+  check(
+    play43.visible && play43.hits.length === 0,
+    "the SAVE LOG button stays clear of the game's texts during play at 4:3",
+    JSON.stringify(play43),
+  )
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  await nextPaint()
+  const pause43 = await buttonClearOfTexts()
+  check(
+    pause43.visible && pause43.hits.length === 0,
+    'the SAVE LOG button stays clear of the pause panel at 4:3',
+    JSON.stringify(pause43),
+  )
+
+  // ---- the recorder's cost: p99 of the frame's own work with ?track=1 vs without --------------
+  await page.setViewportSize({ width: 960, height: 540 })
+  await page.goto(`${URL}?level=1-1&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const trackP99s = await movingP99s()
+  const trackP99 = median(trackP99s)
+  const noTrackP99 = median(noTrackP99s)
+  check(
+    trackP99 < PLAY_FRAME_LIMIT.ms &&
+      trackP99 <= noTrackP99 + 0.5,
+    "p99 of a frame's own work with ?track=1 stays under 18 ms and at most 0.5 ms above the run without it (Pip moving and acting)",
+    JSON.stringify({ without: noTrackP99s, with: trackP99s, medianWithout: noTrackP99, medianWith: trackP99 }),
+  )
+
+  // ---- a skipped boss entrance rebuilds: 1-B, save in the entrance, play ten seconds, save again --
+  const rebuildFile = (path, name) => {
+    const dir = mkdtempSync(join(tmpdir(), 'esr-e2e-rebuild-'))
+    try {
+      const copied = join(dir, name)
+      copyFileSync(path, copied)
+      try {
+        const stdout = execFileSync(process.execPath, ['--experimental-strip-types', 'src/toolkit/session-rebuild-cli.ts', copied, '--out', dir], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          maxBuffer: 16 * 1024 * 1024,
+        })
+        return { status: 0, stdout, stderr: '' }
+      } catch (error) {
+        return { status: error.status ?? -1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  await page.goto(`${URL}?level=1-B&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === true, null, { timeout: 8000 })
+  const [entranceDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const entrancePath = await entranceDownload.path()
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance !== true, null, { timeout: 5000 })
+  const bossPlay = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    for (let i = 0; i < 600; i++) {
+      game.step({ right: i % 2 === 0, jump: i % 30 === 0, jumpPressed: i % 30 === 0, echoPressed: i % 90 === 45 })
+    }
+    return { frames: game.state().frames, screen: game.screen() }
+  })
+  const [bossDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const bossPath = await bossDownload.path()
+  const bossSaved = JSON.parse(readFileSync(bossPath, 'utf8'))
+  const skipMark = bossSaved.marks.find((m) => m.kind === 'entrance-skip')
+  check(
+    bossPlay.frames >= 600 &&
+      bossSaved.runs.some((r) => r.level === '1-B' && r.frames >= 600) &&
+      skipMark !== undefined &&
+      typeof skipMark.input === 'number',
+    'the skipped boss entrance is marked with its input number',
+    JSON.stringify({ play: bossPlay, runs: bossSaved.runs.map((r) => ({ level: r.level, frames: r.frames })), skip: skipMark }),
+  )
+  const entranceRebuild = rebuildFile(entrancePath, 'entrance.json')
+  const bossRebuild = rebuildFile(bossPath, 'boss.json')
+  check(
+    entranceRebuild.status === 0 &&
+      entranceRebuild.stdout.includes('rebuild OK') &&
+      bossRebuild.status === 0 &&
+      bossRebuild.stdout.includes('rebuild OK') &&
+      bossRebuild.stdout.includes('0 mismatches'),
+    'a save during the boss entrance and a second save after the fight both rebuild with zero mismatches',
+    JSON.stringify({
+      entrance: { status: entranceRebuild.status, tail: (entranceRebuild.stdout + entranceRebuild.stderr).split('\n').slice(-2).join(' | ') },
+      fight: { status: bossRebuild.status, tail: (bossRebuild.stdout + bossRebuild.stderr).split('\n').slice(-2).join(' | ') },
+    }),
+  )
+
+  // ---- C held through a death, a restart and a level start (real keys), save, rebuild --------
+  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const heldGroundY = await page.evaluate(() => window.__echoSkyRun.state().y)
+  await page.goto(`${URL}?level=test-old-1-2&track=1&vol=0&x=560&y=${heldGroundY}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.keyboard.down('KeyC')
+  await page.waitForFunction(() => window.__echoSkyRun.state().deaths > 0, null, { timeout: 8000 })
+  await page.keyboard.press('KeyR')
+  await page.waitForTimeout(250)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 14; i++) {
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    if (menu.items[menu.index] === 'QUIT') break
+    await page.keyboard.press('ArrowDown')
+  }
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  await page.keyboard.up('KeyC')
+  const [heldDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const heldRebuild = rebuildFile(await heldDownload.path(), 'held.json')
+  check(
+    heldRebuild.status === 0 && heldRebuild.stdout.includes('rebuild OK') && heldRebuild.stdout.includes('0 mismatches'),
+    'C held through a death, a restart and a level start saves and rebuilds with zero mismatches',
+    JSON.stringify({ status: heldRebuild.status, tail: (heldRebuild.stdout + heldRebuild.stderr).split('\n').slice(-3).join(' | ') }),
+  )
+
+  // ---- a refused C is named by the simulation's own outcome --------------------------------
+  await page.goto(`${URL}?level=test-warp&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('KeyC')
+  const [refusalDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const refusalSaved = JSON.parse(readFileSync(await refusalDownload.path(), 'utf8'))
+  const refusalReasons = refusalSaved.events.filter((e) => e.kind === 'refused').map((e) => e.reason)
+  check(
+    refusalReasons.includes('ground') && refusalReasons.includes('warp-no-echo'),
+    "a refused C carries the simulation's own reason (ground on the press, warp-no-echo on the refused long hold)",
+    JSON.stringify(refusalReasons),
+  )
 
   // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
   // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
