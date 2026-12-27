@@ -14,14 +14,15 @@ import { ACCEL, METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/c
 import { createPlayer, stepPlayer, type PlayerState } from '../physics/player.ts'
 import { findTile, parseLevel, SPAWN } from '../physics/tilemap.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
-import { LEVEL_ROWS, PIT } from './level1-1.level.ts'
+import { LEVEL_ROWS, PIT, WELL } from './level1-1.level.ts'
 
 const MAP = parseLevel(stripEnemiesAndItems(LEVEL_ROWS))
 /** The resolution of vertical speed: both gravities are multiples of it. */
 const VY_STEP = 0.1875
 
 const COLS = 340
-const ROWS = 230
+/** Two pixels a row, over the level's whole height and the 40 px above it. */
+const ROWS = (MAP.rows * TILE) / 2 + 30
 const VXS = 68
 const VYS = 64
 
@@ -77,15 +78,24 @@ describe('a player who does not sprint cannot finish 1-1 without an Echo', () =>
       expect(run.states).toBeGreaterThan(1_000_000)
     })
 
-    it(`finds no way from the gallery over the pit (${size})`, () => {
+    it(`finds no way from the gallery through the well and over the pit (${size})`, () => {
       const run = search(26 * TILE, 15 * TILE, h, false, pastThePit)
       expect(run.arrived).toBe(false)
       expect(run.states).toBeGreaterThan(1_000_000)
     })
 
+    // The well stops the search above before it comes to the pit, so the pit is searched by itself as well.
+    // There is less ground there: the whole search takes some 550,000 states.
+    it(`finds no way from the plank out of the well over the pit (${size})`, () => {
+      const run = search(WELL.plankCol * TILE, WELL.plankRow * TILE, h, false, pastThePit)
+      expect(run.arrived).toBe(false)
+      expect(run.states).toBeGreaterThan(500_000)
+    })
+
     it(`finds both ways with a full sprint, so the search can find them (${size})`, () => {
       expect(search(spawn.x, spawn.y + TILE, h, true, onPlankOrGallery).arrived).toBe(true)
-      expect(search(26 * TILE, 15 * TILE, h, true, pastThePit).arrived).toBe(true)
+      // From the plank: the well between it and the gallery needs an Echo at a sprint too.
+      expect(search(WELL.plankCol * TILE, WELL.plankRow * TILE, h, true, pastThePit).arrived).toBe(true)
     })
   }
 })
