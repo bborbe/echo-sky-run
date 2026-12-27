@@ -148,6 +148,21 @@ async function resultsOpen(page) {
 }
 
 /**
+ * Waits until the page is on `name`, polling from here. A waitForFunction polls on animation frames
+ * inside the page, so a slow first draw of a menu — the tile view's first draw takes seconds on a
+ * loaded machine — blocks the page's main thread and the frame-polled predicate never runs before
+ * the timeout. Each evaluate here waits for the main thread and is checked again 100 ms later.
+ */
+async function waitForScreen(page, name, timeout = 15000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (await page.evaluate((want) => window.__echoSkyRun.screen() === want, name)) return true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return false
+}
+
+/**
  * Waits up to `timeout` ms until the stored save satisfies `predicate(save, context)`, then returns
  * the parsed save. A clear's write lands a task after the results screen (inside a Web Lock), so a
  * fixed sleep is not a wait; the check behind it still compares the returned save as before.
@@ -1540,6 +1555,270 @@ try {
   check(raceFrames > 10, 'the challenge race runs from the link', `frames=${raceFrames}`)
   await challengePage.close()
   check(challengeErrors.length === 0, 'the challenge link loads with no console errors', challengeErrors.slice(0, 3).join(' | '))
+
+  // ---- a link's setup belongs to the linked run and its retries, not to a new start -----------
+  // Point 6: a spawn link keeps its spot on a restart and on RETRY; a frozen link keeps its freeze on
+  // RETRY too; a tile start uses the level's normal spawn and is not frozen; a ghost-only link's
+  // first start keeps its ghosts and the start after clears them; autopilot and boss phase are
+  // cleared on a tile start; a challenge link's RIVAL does not follow a start on another tile.
+  const spawnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await spawnPage.goto(`${URL}?level=1-1&x=40&y=306`, { waitUntil: 'load' })
+  await spawnPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  const spawnStart = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x }))
+  await spawnPage.keyboard.down('ArrowRight')
+  await spawnPage.waitForFunction(() => window.__echoSkyRun.state().frames > 5, null, { timeout: 5000 })
+  await spawnPage.keyboard.up('ArrowRight')
+  const spawnMoved = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  // A restart (R) is a real new run: the timer is back at 0 and Pip is at the link's spot.
+  await spawnPage.keyboard.press('r')
+  // The restarted run is live again, so frames starts climbing from 0; wait for the spawn spot and a lower count.
+  await spawnPage.waitForFunction((before) => window.__echoSkyRun.state().x === 40 && window.__echoSkyRun.state().frames < before, spawnMoved.frames, { timeout: 5000 })
+  const spawnRestart = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  check(
+    spawnStart.x === 40 && spawnMoved.x > 40 && spawnMoved.frames > 5 && spawnRestart.frames < spawnMoved.frames && spawnRestart.x === 40,
+    'a restart is a real new run at the link’s spawn',
+    JSON.stringify({ spawnStart, spawnMoved, spawnRestart }),
+  )
+  // RETRY on the results screen is a real new run at the link's spawn too.
+  const retryBefore = await spawnPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.openScreen('results')
+    for (let i = 0; i < 4; i++) api.step({ right: true })
+    return { x: api.state().x, frames: api.state().frames }
+  })
+  await spawnPage.keyboard.press('Space') // RETRY is the first row
+  await spawnPage.waitForFunction((before) => { const s = window.__echoSkyRun.state(); return window.__echoSkyRun.screen() === 'level' && s.x === 40 && s.frames < before }, retryBefore.frames, { timeout: 5000 })
+  const spawnRetry = await spawnPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  check(
+    retryBefore.frames > 0 && retryBefore.x > 40 && spawnRetry.screen === 'level' && spawnRetry.frames < retryBefore.frames && spawnRetry.x === 40,
+    'RETRY is a real new run at the link’s spawn',
+    JSON.stringify({ retryBefore, spawnRetry }),
+  )
+  await spawnPage.close()
+
+  // A frozen spawn link at the flag: RETRY keeps both the link's spot and its freeze.
+  const frozenPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await frozenPage.goto(`${URL}?level=1-1&x=48&y=208&freeze=1`, { waitUntil: 'load' })
+  await frozenPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  const frozenStart = await frozenPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frozen: window.__echoSkyRun.frozen() }))
+  await frozenPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.step({}) // at the flag: reaches the goal and the frame loop shows the results
+  })
+  await frozenPage.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
+  const frozenRetryBefore = await frozenPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    for (let i = 0; i < 4; i++) api.step({ right: true })
+    return { x: api.state().x, frames: api.state().frames }
+  })
+  await frozenPage.keyboard.press('Space') // RETRY is the first row
+  await frozenPage.waitForFunction(() => window.__echoSkyRun.state().frames === 0, null, { timeout: 5000 })
+  const frozenRetry = await frozenPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), x: window.__echoSkyRun.state().x, frozen: window.__echoSkyRun.frozen() }))
+  check(
+    frozenStart.x === 48 &&
+      frozenStart.frozen &&
+      frozenRetryBefore.frames > 0 &&
+      frozenRetry.screen === 'level' &&
+      frozenRetry.x === 48 &&
+      frozenRetry.frozen,
+    'a frozen spawn link keeps its spot and freeze on RETRY, a real new run',
+    JSON.stringify({ frozenStart, frozenRetryBefore, frozenRetry }),
+  )
+  // A tile start uses the level's normal spawn and is not frozen. It goes through the real menu:
+  // pause, QUIT, then the selected tile.
+  await frozenPage.keyboard.press('KeyP') // pause
+  await waitForScreen(frozenPage, 'pause')
+  for (let i = 0; i < 3; i++) await frozenPage.keyboard.press('ArrowDown') // QUIT
+  await frozenPage.keyboard.press('Space')
+  await waitForScreen(frozenPage, 'tiles')
+  const frozenTileRow = await frozenPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return menu?.items?.[menu.index] ?? null
+  })
+  await frozenPage.keyboard.press('Space')
+  await waitForScreen(frozenPage, 'level')
+  const frozenTileStart = await frozenPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    x: window.__echoSkyRun.state().x,
+    spawnX: window.__echoSkyRun.spawnX(),
+    frozen: window.__echoSkyRun.frozen(),
+  }))
+  check(
+    frozenTileRow === '1-1' &&
+      frozenTileStart.screen === 'level' &&
+      frozenTileStart.x === frozenTileStart.spawnX &&
+      frozenTileStart.spawnX !== 48 &&
+      !frozenTileStart.frozen,
+    'a tile start after a frozen spawn link uses the level’s normal spawn and is not frozen',
+    JSON.stringify({ frozenTileRow, ...frozenTileStart }),
+  )
+  await frozenPage.close()
+
+  // A ghost-only link opens the picker: the first start keeps the ghosts, the start after clears them.
+  const ghostOnlyPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await ghostOnlyPage.goto(`${URL}?ghosts=gold`, { waitUntil: 'load' })
+  await ghostOnlyPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ghostPicker = await ghostOnlyPage.evaluate(() => window.__echoSkyRun.screen())
+  await ghostOnlyPage.keyboard.press('Space') // start the selected tile (1-1)
+  await ghostOnlyPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await ghostOnlyPage.waitForTimeout(150)
+  const ghostFirst = await ghostOnlyPage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label) }))
+  await ghostOnlyPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(ghostOnlyPage, 'tiles')
+  await ghostOnlyPage.keyboard.press('Space')
+  await waitForScreen(ghostOnlyPage, 'level')
+  await ghostOnlyPage.waitForTimeout(150)
+  const ghostSecond = await ghostOnlyPage.evaluate(() => window.__echoSkyRun.ghosts().map((ghost) => ghost.label))
+  check(
+    ghostPicker === 'tiles' && ghostFirst.level === '1-1' && ghostFirst.ghosts.includes('GOLD') && !ghostSecond.includes('GOLD'),
+    'a ghost-only link opens the picker: its first start keeps the ghosts, the next start clears them',
+    JSON.stringify({ ghostPicker, ghostFirst, ghostSecond }),
+  )
+  await ghostOnlyPage.close()
+
+  // Autopilot and the boss phase belong to the linked run: a tile start plays by the keys and at phase 1.
+  const autopilotPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await autopilotPage.goto(`${URL}?level=1-1&autopilot=1`, { waitUntil: 'load' })
+  await autopilotPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await autopilotPage.waitForTimeout(300)
+  const autopilotRun = await autopilotPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, spawnX: window.__echoSkyRun.spawnX() }))
+  await autopilotPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(autopilotPage, 'tiles')
+  await autopilotPage.keyboard.press('Space')
+  await waitForScreen(autopilotPage, 'level')
+  await autopilotPage.waitForTimeout(250)
+  const autopilotTile = await autopilotPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, spawnX: window.__echoSkyRun.spawnX() }))
+  check(
+    autopilotRun.x > autopilotRun.spawnX && autopilotTile.x === autopilotTile.spawnX,
+    'autopilot plays the linked run and a tile start plays by the keys',
+    JSON.stringify({ autopilotRun, autopilotTile }),
+  )
+  await autopilotPage.close()
+
+  const phasePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await phasePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-B'] })))
+  await phasePage.goto(`${URL}?level=1-B&phase=2`, { waitUntil: 'load' })
+  await phasePage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  const phaseLinked = await phasePage.evaluate(() => window.__echoSkyRun.boss()?.phase ?? null)
+  await phasePage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(phasePage, 'tiles')
+  // Select the 1-B tile explicitly: api.openScreen('tiles') starts the selection at index 0.
+  const phaseTarget = await phasePage.evaluate(() => window.__echoSkyRun.menu().items.indexOf('1-B'))
+  for (let i = 0; i < 20; i++) {
+    const cur = await phasePage.evaluate(() => window.__echoSkyRun.menu().index)
+    if (cur === phaseTarget) break
+    await phasePage.keyboard.press(cur < phaseTarget ? 'ArrowRight' : 'ArrowLeft')
+  }
+  await phasePage.keyboard.press('Space')
+  await waitForScreen(phasePage, 'level')
+  const phaseTile = await phasePage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, phase: window.__echoSkyRun.boss()?.phase ?? null }))
+  check(
+    phaseLinked === 1 && phaseTile.level === '1-B' && phaseTile.phase === 0,
+    'the boss phase belongs to the linked run: a tile start begins at phase 1',
+    JSON.stringify({ phaseLinked, phaseTile }),
+  )
+  await phasePage.close()
+
+  const rivalPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await rivalPage.addInitScript(
+    (raw) => localStorage.setItem('echo-sky-run.v1', raw),
+    JSON.stringify({ ...stored, unlockedLevels: ['1-1', '1-2'] }),
+  )
+  await rivalPage.goto(shareUrl, { waitUntil: 'load' })
+  await rivalPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await rivalPage.waitForTimeout(200)
+  const rivalBefore = await rivalPage.evaluate(() => window.__echoSkyRun.ghosts().map((ghost) => ghost.label))
+  await rivalPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(rivalPage, 'tiles')
+  const rivalSelected = await rivalPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return menu?.items?.[menu.index] ?? null
+  })
+  if (rivalSelected === '1-1') await rivalPage.keyboard.press('ArrowRight')
+  await rivalPage.keyboard.press('Space')
+  await waitForScreen(rivalPage, 'level')
+  await rivalPage.waitForTimeout(150)
+  const rivalAfter = await rivalPage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+  }))
+  check(
+    rivalBefore.includes('RIVAL') && rivalAfter.level === '1-2' && !rivalAfter.ghosts.includes('RIVAL'),
+    'a challenge link’s RIVAL ghost does not follow a start on another tile',
+    JSON.stringify({ rivalBefore, selected: rivalSelected, ...rivalAfter }),
+  )
+  await rivalPage.close()
+
+  // A challenge link for a level other than 1-1: its RIVAL belongs to the challenge's own level and
+  // is shown there and only there — the player's stored BEST run does not replace it, also after RETRY.
+  const share21Page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await share21Page.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await share21Page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run21Share = await share21Page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: next.frames }
+      if (next.deaths > 0) return { won: false, died: true }
+    }
+    return { won: false }
+  })
+  await share21Page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 }).catch(() => {})
+  await storedSaveWhen(share21Page, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('2-1'))
+  await share21Page.keyboard.press('ArrowDown') // RETRY
+  await share21Page.keyboard.press('ArrowDown') // SHARE
+  await share21Page.keyboard.press('Space')
+  const share21Url = await share21Page.evaluate(() => window.__echoSkyRun.shareUrl())
+  const share21Save = await share21Page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  await share21Page.close()
+  const share21Challenge = decodeURIComponent(String(share21Url).split('challenge=')[1] ?? '')
+  const share21Inputs = share21Challenge.split('~')[2] ?? ''
+  const share21Key = timesKey('2-1')
+  const share21Seed = { ...share21Save, bestRuns: { ...(share21Save?.bestRuns ?? {}), [share21Key]: share21Inputs } }
+  const rival21 = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await rival21.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(share21Seed))
+  await rival21.goto(String(share21Url), { waitUntil: 'load' })
+  await rival21.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await rival21.waitForTimeout(200)
+  const rival21Before = await rival21.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+  }))
+  const rival21Clear = await rival21.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const route = game.routeInputs()
+    for (let i = 0; i < route.length; i++) {
+      const next = game.step(route[i])
+      if (next.goalReached) return { won: true }
+      if (next.deaths > 0) return { won: false, died: true }
+    }
+    return { won: false }
+  })
+  await rival21.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 }).catch(() => {})
+  await rival21.waitForTimeout(150)
+  const rival21Items = await rival21.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  for (let i = 0; i < rival21Items.indexOf('RETRY'); i++) await rival21.keyboard.press('ArrowDown')
+  await rival21.keyboard.press('Space')
+  await waitForScreen(rival21, 'level')
+  await rival21.waitForTimeout(150)
+  const rival21After = await rival21.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+  }))
+  check(
+    run21Share.won &&
+      share21Challenge.startsWith('2-1~') &&
+      rival21Before.level === '2-1' &&
+      JSON.stringify(rival21Before.ghosts) === JSON.stringify(['RIVAL']) &&
+      rival21Clear.won &&
+      JSON.stringify(rival21After.ghosts) === JSON.stringify(['RIVAL']),
+    'a challenge link for 2-1 shows RIVAL and only RIVAL, also after RETRY',
+    JSON.stringify({ share21Challenge: share21Challenge.slice(0, 20), rival21Before, rival21Items, rival21After }),
+  )
+  await rival21.close()
 
   // The links it refuses, through the page's own start: a whole run from the retired 1-1 does not fit the level
   // as it is now, a link that lost inputs is broken and says so. Neither puts a ghost in the level.
@@ -3557,7 +3836,7 @@ try {
   )
 
   // Flicker, standing: with the live loop running and Pip still, the ground band never changes.
-  await page.goto(`${URL}?level=1-1&x=120&y=306`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=1-1&x=40&y=306`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const standing = await page.evaluate(async () => {
     const api = window.__echoSkyRun
@@ -3778,7 +4057,7 @@ try {
   }
 
   // Squash, stretch and dust, through the same advance() the loop uses.
-  await page.goto(`${URL}?level=1-1&x=120&y=306`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=1-1&x=40&y=306`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const squash = await page.evaluate(() => {
     const api = window.__echoSkyRun
@@ -3987,6 +4266,102 @@ try {
   await page.waitForTimeout(300)
   check((await audioState()).state === 'running', 'showing the tab again resumes the AudioContext')
   await keepTrace()
+
+  // Coming back to a hidden tab does not advance the run before anything is drawn (point 11): the
+  // first visible frame advances nothing, whatever timestamp it carries, so the pre-hide position
+  // and timer are preserved even after animation frames stopped for 250 ms and the first callback
+  // arrives 250 ms after the tab is visible again.
+  const hiddenReturn = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.reset()
+    api.resume()
+    api.hideControls()
+    // Jump: the run is mid-air when the tab is hidden.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }))
+    await new Promise((r) => setTimeout(r, 90))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }))
+    const before = api.state()
+    // Animation frames stop while hidden: hold the next callback instead of running it.
+    const realRaf = window.requestAnimationFrame
+    let held = null
+    window.requestAnimationFrame = (cb) => {
+      held = cb
+      return 0
+    }
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r, 250))
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete document.hidden
+    // A delayed first animation callback: it arrives 250 ms after the tab became visible again.
+    await new Promise((r) => setTimeout(r, 250))
+    let drew = false
+    window.requestAnimationFrame = (cb) => {
+      drew = true
+      return realRaf(cb)
+    }
+    if (held !== null) held(performance.now())
+    window.requestAnimationFrame = realRaf
+    const after = api.state()
+    return {
+      midAir: !before.grounded,
+      delivered: held !== null,
+      drew,
+      before: { x: before.x, y: before.y, frames: before.frames },
+      after: { x: after.x, y: after.y, frames: after.frames },
+    }
+  })
+  check(
+    hiddenReturn.midAir &&
+      hiddenReturn.delivered &&
+      hiddenReturn.drew &&
+      hiddenReturn.after.frames === hiddenReturn.before.frames &&
+      hiddenReturn.after.y === hiddenReturn.before.y &&
+      hiddenReturn.after.x === hiddenReturn.before.x,
+    'coming back to a hidden tab preserves the pre-hide position and timer on the first late frame',
+    JSON.stringify(hiddenReturn),
+  )
+  // The credits' clock excludes the hidden time too and resumes only on the first drawn frame: it
+  // stands still while hidden and while the tab is visible again but nothing has been drawn, and
+  // moves again once a frame is drawn.
+  const creditsHidden = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.startEnding()
+    await new Promise((r) => setTimeout(r, 120))
+    const before = api.ending()?.clock ?? null
+    const realRaf = window.requestAnimationFrame
+    let held = null
+    window.requestAnimationFrame = (cb) => {
+      held = cb
+      return 0
+    }
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r, 300))
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete document.hidden
+    // Visible again, no frame drawn for 250 ms: the clock must still stand where it was.
+    await new Promise((r) => setTimeout(r, 250))
+    const undrawn = api.ending()?.clock ?? null
+    window.requestAnimationFrame = realRaf
+    if (held !== null) held(performance.now())
+    await new Promise((r) => setTimeout(r, 250))
+    const after = api.ending()?.clock ?? null
+    return { before, undrawn, after, screen: api.screen(), delivered: held !== null }
+  })
+  check(
+    creditsHidden.before !== null &&
+      creditsHidden.undrawn !== null &&
+      creditsHidden.after !== null &&
+      creditsHidden.delivered &&
+      creditsHidden.screen === 'clockending' &&
+      Math.abs(creditsHidden.undrawn - creditsHidden.before) < 0.03 &&
+      creditsHidden.after - creditsHidden.undrawn > 0.15,
+    'the credits’ clock stands still while hidden or undrawn and resumes on the first drawn frame',
+    JSON.stringify(creditsHidden),
+  )
 
   // The volumes survive a reload: read back through the engine and the drawn rows. The reload lands
   // on the title, so the way to the sliders is START, pause, SETTINGS.
