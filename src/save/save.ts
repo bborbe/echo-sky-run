@@ -205,7 +205,7 @@ function storedBaronDefeated(stored: StoredSave): boolean {
 /** The Clockmaker's level (`CLOCKMAKER_LEVEL_ID`; the catalogue is not loaded here, a test holds the two together). */
 const CLOCKMAKER_LEVEL = '5-B'
 /** Seconds no win over him is faster than; a clean run takes about 40. */
-const CLOCKMAKER_WIN_MIN_SECONDS = 20
+export const CLOCKMAKER_WIN_MIN_SECONDS = 20
 
 /**
  * The stored times without one of the Clockmaker's level that no fight can have. A build from before the ending
