@@ -58,8 +58,9 @@ export default defineConfig({
       { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: SLOW_TESTS } },
       // The slow tier is the reachability solver: a single exact search runs for minutes by design, so
       // the tier carries its own generous timeout rather than every test restating one. The longest, the check of
-      // 2-2, takes 18 minutes on the laptop and about 60 on a GitHub runner (measured 2026-12-26); 90
-      // minutes leaves it room, and the nightly and release slow jobs (120 minutes) outlast a test that fails.
+      // 2-2, took 18 minutes on the laptop and 63 on the trial GitHub run (2026-12-27, run 52022826940); 90
+      // minutes leaves it room. A synchronous search that stops making progress can block this timeout's
+      // callback, so the job's own limit (120 minutes in nightly.yml and release.yml) is the hard stop.
       { extends: true, test: { name: 'slow', include: SLOW_TESTS, testTimeout: 5_400_000 } },
     ],
   },

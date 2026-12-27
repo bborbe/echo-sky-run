@@ -19,7 +19,7 @@ permissions:
 jobs:
   slow:
     runs-on: ubuntu-latest
-    # 120 minutes: the longest shard on 2026-12-26 took about 70 minutes of a 4-core runner
+    # 120 minutes: the longest part of the trial run on 2026-12-27 (run 52022826940) took 80 minutes
     # (the Clockmaker's slow proofs are split over several files so vitest's shards can spread them).
     timeout-minutes: 120
     # The slow files are spread over these jobs by vitest itself, so a new `*.slow.test.ts` needs no entry here.
@@ -28,6 +28,19 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    outputs:
+      part1: ${{ steps.done.outputs.part1 }}
+      part2: ${{ steps.done.outputs.part2 }}
+      part3: ${{ steps.done.outputs.part3 }}
+      part4: ${{ steps.done.outputs.part4 }}
+      part5: ${{ steps.done.outputs.part5 }}
+      part6: ${{ steps.done.outputs.part6 }}
+      part7: ${{ steps.done.outputs.part7 }}
+      part8: ${{ steps.done.outputs.part8 }}
+      part9: ${{ steps.done.outputs.part9 }}
+      part10: ${{ steps.done.outputs.part10 }}
+      part11: ${{ steps.done.outputs.part11 }}
+      part12: ${{ steps.done.outputs.part12 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,17 +58,40 @@ jobs:
           exit 1
       - name: Test (slow tier)
         run: npm run test:slow -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Each part says itself that its tests ran: the aggregate matrix result can read `success` when a
+      # part was cancelled before it got a machine.
+      - name: This part is done
+        id: done
+        run: echo "part${{ matrix.shard }}=done" >> "$GITHUB_OUTPUT"
 
   report:
     needs: slow
-    # Not `failure()`: a job cut off by its time limit counts as cancelled, not as failed.
-    if: ${{ !cancelled() && needs.slow.result != 'success' }}
+    # Not `failure()`: a job cut off by its time limit counts as cancelled, not as failed. And the
+    # aggregate result can read `success` with a part missing, so scripts/check-slow-parts.mjs decides:
+    # every part must have said it ran, and the result must be success. The issue is written only when
+    # that check fails.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Every part ran and passed
+        id: check
+        env:
+          RESULT: ${{ needs.slow.result }}
+          DONE: "${{ needs.slow.outputs.part1 }},${{ needs.slow.outputs.part2 }},${{ needs.slow.outputs.part3 }},${{ needs.slow.outputs.part4 }},${{ needs.slow.outputs.part5 }},${{ needs.slow.outputs.part6 }},${{ needs.slow.outputs.part7 }},${{ needs.slow.outputs.part8 }},${{ needs.slow.outputs.part9 }},${{ needs.slow.outputs.part10 }},${{ needs.slow.outputs.part11 }},${{ needs.slow.outputs.part12 }}"
+        run: |
+          if node scripts/check-slow-parts.mjs --parts 12 --result "$RESULT" --done "$DONE"; then
+            echo "failed=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=1" >> "$GITHUB_OUTPUT"
+          fi
       - name: Open or update the nightly-failure issue
+        if: steps.check.outputs.failed == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
