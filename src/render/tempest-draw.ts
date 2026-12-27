@@ -297,14 +297,22 @@ export class TempestArt {
       ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
     }
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still, fanClock)
-    // The storm of the moment: scenery, and under reduced motion it stays calm.
+    // The storm of the moment: scenery, and under reduced motion it stays calm. Leaving the zone (below the
+    // flood or out of the columns) ends a running flash for good (`cut`): nothing more is lit, not even its
+    // second stroke, and a new flash waits for the pause since the last start.
     if (this.kit.storm !== undefined && pipX !== undefined && pipY !== undefined && viewTop !== undefined) {
-      this.storm = stepStorm(this.storm, inStorm(this.kit, pipX, pipY), clock)
-      if (!still && this.storm.from !== null) {
+      const inside = inStorm(this.kit, pipX, pipY)
+      this.storm = stepStorm(this.storm, inside, clock)
+      if (!still && inside && !this.storm.cut && this.storm.from !== null) {
         const storm = stormAt(clock - this.storm.from, this.storm.n)
         if (storm !== null) drawStorm(ctx, storm, this.kit, camX, viewW, viewTop, map.rows * TILE)
       }
     }
+  }
+
+  /** A new run starts the storm over: the old run's flash is not carried into it. */
+  resetStorm(): void {
+    this.storm = STORM_START
   }
 
   /** The halo behind an Echo: a hall's back wall hides the one on the painted canvas. */

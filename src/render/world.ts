@@ -2340,6 +2340,14 @@ export class WorldPainter {
   }
 
   /**
+   * A new run starts the level's storm over (4-4): the painter is kept for the whole run and beyond,
+   * so the old run's flash is not carried into the new one.
+   */
+  resetStorm(): void {
+    this.tempest?.resetStorm()
+  }
+
+  /**
    * Draw one frame of the world into `ctx`, clearing it first and translating to the camera. The
    * camera is a parameter rather than painter state, so the live frame and a preview still can be
    * drawn from the same painter at different scrolls.

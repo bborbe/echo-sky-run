@@ -5,6 +5,9 @@ import { TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { LEVEL_ROWS as ROOM_ROWS } from '../levels/test/test-4-4.level.ts'
 import { TEMPEST_PAINT as P, paletteFor } from './art/palette.ts'
+import { painterForLevel, resetStorms } from './painters.ts'
+import { installPixelCanvas } from './pixel-canvas.ts'
+import { previewSourceForRows } from './preview.ts'
 import { TempestArt } from './tempest-draw.ts'
 import { STORM_F, STORM_FIRST_F, STORM_GAP_F, STORM_SECOND_FROM_F, STORM_SECOND_F, STORM_START, drawStorm, inStorm, stepStorm, stormAt, stormGlow } from './tempest-storm.ts'
 import type { Ctx } from './scene-brush.ts'
@@ -20,25 +23,39 @@ function stubCanvas(): void {
   }
 }
 
-/** One Tempest Works look drawn frame after frame: each call returns the rectangles painted on that frame. */
-function painter(kit: TempestKit): (frame: number, still: boolean, pipX: number, pipY: number, viewTop?: number) => Dab[] {
+/** A context that records the rectangles painted on one frame. */
+function recordingCtx(): { ctx: Ctx; rects: Dab[] } {
+  const rects: Dab[] = []
+  const target: Record<string, unknown> = {
+    fillStyle: '',
+    globalAlpha: 1,
+    fillRect: (x: number, y: number, w: number, h: number): void => void rects.push({ x, y, w, h, ink: String(target.fillStyle), alpha: Number(target.globalAlpha) }),
+    stroke: () => {},
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+  }
+  const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}), set: (o, k, v) => Reflect.set(o, k, v) }) as unknown as Ctx
+  return { ctx, rects }
+}
+
+/** One Tempest Works look drawn frame after frame, with the reset a new run does. */
+interface StormPainter {
+  (frame: number, still: boolean, pipX: number, pipY: number, viewTop?: number): Dab[]
+  /** A new run starts the storm over, as `resetGame` does through `WorldPainter.resetStorm`. */
+  reset(): void
+}
+
+function painter(kit: TempestKit): StormPainter {
   stubCanvas()
   const art = new TempestArt(kit, paletteFor('4-4'))
   const map = parseLevel(ROOM_ROWS)
-  return (frame: number, still: boolean, pipX: number, pipY: number, viewTop = 0): Dab[] => {
-    const rects: Dab[] = []
-    const target: Record<string, unknown> = {
-      fillStyle: '',
-      globalAlpha: 1,
-      fillRect: (x: number, y: number, w: number, h: number): void => void rects.push({ x, y, w, h, ink: String(target.fillStyle), alpha: Number(target.globalAlpha) }),
-      stroke: () => {},
-      createRadialGradient: () => ({ addColorStop: () => {} }),
-      createLinearGradient: () => ({ addColorStop: () => {} }),
-    }
-    const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}), set: (o, k, v) => Reflect.set(o, k, v) }) as unknown as Ctx
+  const draw = ((frame: number, still: boolean, pipX: number, pipY: number, viewTop = 0): Dab[] => {
+    const { ctx, rects } = recordingCtx()
     art.draw(ctx, map, map.cols * TILE, 0, frame, still, undefined, undefined, pipX, pipY, viewTop)
     return rects
-  }
+  }) as StormPainter
+  draw.reset = () => art.resetStorm()
+  return draw
 }
 
 const KIT = artKitFor('4-4') as TempestKit
@@ -100,12 +117,14 @@ describe('the storm of the moment over the flood of 4-4', () => {
     // Below the flood's surface he is not riding it: no flash starts there, and none is drawn.
     expect(inStorm(KIT, INSIDE, UNDER_Y)).toBe(false)
     for (const f of [1, 2, 3, 100, 102, 110]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toEqual([])
-    // A flash that began above fades out its whole length while he is under: going under does not cut it off.
+    // A flash that began above is over for good when he goes under: nothing is lit, not even its second
+    // stroke, and coming back up at frame 91 (within its length) lights nothing either.
     expect(draw(10, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    for (const f of [11, 20, 40, 60, 90]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toHaveLength(1)
-    // Over at STORM_F, and none follows while he stays under.
-    expect(draw(10 + STORM_F, false, INSIDE, UNDER_Y).filter(isWash)).toEqual([])
-    for (const f of [10 + STORM_F + 1, 10 + STORM_GAP_F, 10 + STORM_GAP_F + 40]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toEqual([])
+    for (const f of [11, 12, 16, 20, 24, 40, 60, 90]) expect(draw(f, false, INSIDE, UNDER_Y).filter(isWash), `frame ${f}`).toEqual([])
+    expect(draw(91, false, INSIDE, RIDING_Y).filter(isWash)).toEqual([])
+    // The pause since its start over and he left in between: a new flash at 10 + STORM_GAP_F.
+    expect(draw(10 + STORM_GAP_F, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    expect(draw(10 + STORM_GAP_F + 2, false, INSIDE, RIDING_Y).filter(isWash)[0]!.alpha).toBeGreaterThan(0.4)
   })
 
   it('starts a flash on entering the zone and not again until the pause has passed and Pip has left in between', () => {
@@ -118,56 +137,92 @@ describe('the storm of the moment over the flood of 4-4', () => {
     expect([s.from, s.n]).toEqual([10, 1])
     // Out and back in after the pause: a new flash, and the count picks its bolt.
     s = stepStorm(s, false, 400)
+    expect([s.left, s.cut]).toEqual([true, true])
     s = stepStorm(s, true, 401)
-    expect([s.from, s.n]).toEqual([401, 2])
-    // Out and back in within the pause: no new flash.
+    expect([s.from, s.n, s.cut]).toEqual([401, 2, false])
+    // Out and back in within the pause: no new flash, and the cut flash stays cut.
     s = stepStorm(s, false, 402)
     expect(stepStorm(s, true, 403)).toEqual(s)
+    expect(s.cut).toBe(true)
+    // A lower frame is not a reset: the storm is reset by the caller on a new run, never by comparing frames.
+    expect(stepStorm({ from: 1000, n: 1, left: false, cut: false }, true, 500)).toEqual({ from: 1000, n: 1, left: false, cut: false })
   })
 
   it('crossing the surface up and down for five seconds sets off only the allowed flashes', () => {
     const draw = painter(KIT)
     // Bobbing in and out of the surface every 4 frames for 5 s (300 frames), inside the lightning's columns.
-    let washes = 0
-    let starts = 0
-    let prev = false
+    const washes: number[] = []
     for (let f = 0; f < 300; f++) {
       const above = f % 8 < 4
-      const wash = draw(f, false, INSIDE, above ? RIDING_Y : UNDER_Y).filter(isWash).length > 0
-      if (wash && !prev) starts += 1
-      if (wash) washes += 1
-      prev = wash
+      if (draw(f, false, INSIDE, above ? RIDING_Y : UNDER_Y).filter(isWash).length > 0) washes.push(f)
     }
-    // One start every STORM_GAP_F at most: frames 0, 120 and 240; the third flash runs past the window.
-    expect(starts).toBe(3)
-    expect(washes).toBe(STORM_F * 2 + (300 - 2 * STORM_GAP_F))
+    // Going under cuts the flash: one short lit block of 4 frames per STORM_GAP_F (0, 120, 240).
+    const firsts = washes.filter((f, i) => i === 0 || f - washes[i - 1]! > 8)
+    expect(firsts).toEqual([0, STORM_GAP_F, 2 * STORM_GAP_F])
+    expect(washes.length).toBe(4 * 3)
+    expect(washes.every((f) => f % 8 < 4)).toBe(true)
+    // Never more than three changes from dark to lit in any second (60 frames).
+    for (let s = 0; s < 300; s++) {
+      let changes = 0
+      for (let f = s; f < s + 60; f++) if (washes.includes(f) && !washes.includes(f - 1)) changes += 1
+      expect(changes, `second starting ${s}`).toBeLessThanOrEqual(3)
+    }
   })
 
   it('leaving the storm’s columns and coming back quickly sets off no second flash', () => {
     const draw = painter(KIT)
     expect(draw(10, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    // Out of the columns at frames 50 and 51 and back in at 60: the flash runs its whole length, and the
-    // pause since its start at 10 is not over, so no second flash follows.
-    for (const f of [50, 51]) draw(f, false, OUTSIDE, RIDING_Y)
-    for (const f of [94, 100, 129]) expect(draw(f, false, INSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
+    // Out of the columns at frames 50 and 51 and back in at 60: nothing is lit outside them, the flash is
+    // cut off for good, and the pause since its start at 10 is not over, so no second flash follows.
+    for (const f of [50, 51]) expect(draw(f, false, OUTSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
+    for (const f of [60, 94, 100, 129]) expect(draw(f, false, INSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
     // The pause over, and he left in between: a new flash at 10 + STORM_GAP_F.
     expect(draw(10 + STORM_GAP_F, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
   })
 
-  it('a new run does not replay the old run’s flash', () => {
+  it('a restart after a flash at frame 0 draws nothing at the level start', () => {
     const draw = painter(KIT)
-    expect(draw(1000, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    // The clock runs back to 0 for a new run (one painter is kept per level): the flash that began at
-    // 1000 is dropped, so nothing is drawn at frames 1000..1083 of the new run, wherever Pip is.
-    for (let f = 0; f <= 1100; f++) expect(draw(f, false, OUTSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
+    expect(draw(0, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    // A new run resets the storm (resetGame → Renderer.resetRun → WorldPainter.resetStorm); at the level
+    // start Pip is far from the flood, so nothing is lit even though the old flash began at frame 0.
+    draw.reset()
+    for (let f = 0; f < STORM_F; f++) expect(draw(f, false, OUTSIDE, RIDING_Y).filter(isWash), `frame ${f}`).toEqual([])
   })
 
-  it('a new run that enters the zone starts its own flash', () => {
+  it('a restart with Pip inside the zone starts a new flash at frame 0', () => {
     const draw = painter(KIT)
     expect(draw(1000, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    for (let f = 0; f < 1050; f++) draw(f, false, OUTSIDE, RIDING_Y)
-    expect(draw(1050, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
-    expect(draw(1052, false, INSIDE, RIDING_Y).filter(isWash)[0]!.alpha).toBeGreaterThan(0.4)
+    draw.reset()
+    expect(draw(0, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    expect(draw(2, false, INSIDE, RIDING_Y).filter(isWash)[0]!.alpha).toBeGreaterThan(0.4)
+    // It runs its whole length; no second flash while he stays inside.
+    expect(draw(STORM_F - 1, false, INSIDE, RIDING_Y).filter(isWash)).toHaveLength(1)
+    expect(draw(STORM_F, false, INSIDE, RIDING_Y).filter(isWash)).toEqual([])
+    expect(draw(STORM_GAP_F, false, INSIDE, RIDING_Y).filter(isWash)).toEqual([])
+  })
+
+  it('a new run resets the storm through resetStorms and the level’s shared painter', () => {
+    installPixelCanvas()
+    const art = painterForLevel('4-4')
+    const base = previewSourceForRows(ROOM_ROWS, {}).state
+    const at = (frames: number, x: number, y: number): typeof base => {
+      base.player.x = x
+      base.player.y = y
+      return { ...base, frames, prevX: x, prevY: y }
+    }
+    const wash = (frames: number, x: number, y: number): number => {
+      const { ctx, rects } = recordingCtx()
+      art.draw(ctx, 2208, 0, 0, at(frames, x, y))
+      return rects.filter(isWash).length
+    }
+    // A flash at frame 0, cut off by going under, then another at frame 120: the painter's storm is at 120.
+    expect(wash(0, INSIDE, RIDING_Y)).toBe(1)
+    expect(wash(1, INSIDE, UNDER_Y)).toBe(0)
+    expect(wash(STORM_GAP_F, INSIDE, RIDING_Y)).toBe(1)
+    // A new run resets every painter's storm (resetGame → Renderer.resetRun → resetStorms): the same
+    // frame 0 with Pip inside starts a fresh flash instead of staying cut off at frame 120.
+    resetStorms()
+    expect(wash(0, INSIDE, RIDING_Y)).toBe(1)
   })
 
   it('stays calm under reduced motion: nothing flashes while he is in the flood', () => {

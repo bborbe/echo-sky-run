@@ -12,7 +12,7 @@ import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
-import { painterForLevel } from './painters.ts'
+import { painterForLevel, resetStorms } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
 import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -321,6 +321,11 @@ export class Renderer {
   /** Current logical view width in pixels. */
   get width(): number {
     return this.viewW
+  }
+
+  /** A new run starts the storms over (4-4's lightning): the painters are kept across runs. */
+  resetRun(): void {
+    resetStorms()
   }
 
   /**
