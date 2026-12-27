@@ -51,9 +51,10 @@ export const LEVEL_1_3_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'none', jump: true, echo: true, end: 'bounced' },
   // Over the glass, down to the square and up on to the awning.
   { dir: 'right', x: 722, jump: true, holdJump: true, landX: 770, end: 'grounded' },
-  // Off its end with an Echo at the top of the jump, in the gear. The bot runs to it, off its roof, and he lands there.
+  // Off its end with an Echo in the gear, near the top of the jump: at a sprint he goes higher than the gear, and
+  // leaves it on the way down. The bot runs to it, off its roof; he springs off it and comes down there.
   { dir: 'right', x: at(GUARD.cloth.toCol - 0.4), stop: true, end: 'stop' },
-  { dir: 'right', x: at(GUARD.cloth.toCol - 0.3), jump: true, echo: true, end: 'grounded' },
+  { dir: 'right', x: at(GUARD.cloth.toCol - 0.3), jump: true, echo: true, echoFrom: (GUARD.gear.row - 0.15) * TILE, landX: at(GUARD.gear.col + 1.2), end: 'bounced' },
   // Under the shutter with a hop over the step behind it, and up the step under the tower.
   { dir: 'right', x: at(GUARD.shutter.col + 0.3), jump: true, end: 'grounded' },
   { dir: 'right', x: 930, jump: true, end: 'grounded' },
@@ -97,8 +98,8 @@ export const LEVEL_1_3_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   { dir: 'right', x: 1044, jump: true, end: 'grounded' },
   { dir: 'right', x: 1154, jump: true, end: 'grounded' },
   { dir: 'right', x: 1208, jump: true, unlessPast: 1220.2, end: 'grounded' },
-  // Through the dip, and out of it in one jump, past the plank.
-  { dir: 'right', x: 1488, jump: true, end: 'grounded' },
+  // Through the dip, ahead of the Gust-Wing, and out of it in one jump, past the plank.
+  { dir: 'right', x: 1444, jump: true, end: 'grounded' },
   { dir: 'right', x: 1631, jump: true, end: 'grounded' },
   { dir: 'right', x: 1824, end: 'goal' },
 ])

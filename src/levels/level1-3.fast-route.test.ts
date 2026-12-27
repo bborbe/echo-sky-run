@@ -14,7 +14,7 @@ import { GOAL, findTile, isSolid, parseLevel, tileAt, type TileMap } from '../ph
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
 import { FLAG, LEVEL_1_3_ROWS, LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
-import { LEVEL_1_3_FAST_FRAMES, LEVEL_1_3_FAST_ROUTE, runLevel13FastRoute, runLevel13Route } from './level1-3.route.ts'
+import { LEVEL_1_3_FAST_FRAMES, LEVEL_1_3_FAST_ROUTE, LEVEL_1_3_PROFILE, runLevel13FastRoute, runLevel13Route } from './level1-3.route.ts'
 import { LEVEL_1_3_AUTOPILOT_FRAMES, LEVEL_1_3_CASUAL_FRAMES, LEVEL_1_3_MEDAL_TIMES } from './level1-3.times.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
@@ -70,7 +70,7 @@ describe('level 1-3 fast route', () => {
   })
 
   it('holds the collision invariants on every frame', () => {
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_3_PROFILE.rules)
     const driver = createRouteDriver(LEVEL_1_3_FAST_ROUTE)
     let frames = 0
     let hits = 0

@@ -17,7 +17,8 @@ describe('the flag that grants Super', () => {
       if (rules.superSpawn === true) continue
       const sim = createSim(parseLevel(rows), undefined, rules)
       const first = sim.checkpoints.find((flag) => flag.x >= (sim.map.cols * TILE) / 2)
-      expect(sim.superCheckpoint, id).toEqual(first === undefined ? null : { x: first.x, y: first.y })
+      const { x, y } = sim.superCheckpoint ?? {}
+      expect({ x, y }, id).toEqual({ x: first?.x, y: first?.y })
     }
   })
 

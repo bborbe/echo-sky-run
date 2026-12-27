@@ -189,9 +189,14 @@ describe('Rooftop Ruse', () => {
     const STARTS = [48.6, 49, 49.4, 49.8].map((at) => at + 1)
 
     for (const [who, h] of SIZES) {
-      it(`opens for the jump he knows, C near its top, standing or running, wherever the bot is (${who})`, () => {
-        for (const at of STARTS) for (const vx of [0, 2.25]) for (const echoAt of [18, 20, 22]) for (const wait of [30, 75, 120]) {
-          expect(crossing({ h, at, vx, echoAt, wait }), `from ${at}, speed ${vx}, C on frame ${echoAt}, after ${wait}`).toBe('through')
+      it(`opens for a jump off the awning with C in it, standing or running, wherever the bot is (${who})`, () => {
+        // Standing, he may press from anywhere on the last tile and a half. Running, the Echo flies on with him past
+        // the gear: the later he jumps the shorter the time, so its last half tile is left out here.
+        for (const [vx, starts, atLeast] of [[0, STARTS, 12], [2.25, STARTS.slice(0, 3), 5]] as const) for (const at of starts) {
+          const works = (echoAt: number): boolean => [30, 75, 120].every((wait) => crossing({ h, at, vx, echoAt, wait }) === 'through')
+          let frames = 0
+          while (works(14 + frames)) frames++
+          expect(frames, `from ${at}, speed ${vx}: frames in a row from the 14th of the jump`).toBeGreaterThanOrEqual(atLeast)
         }
       })
 
@@ -203,10 +208,12 @@ describe('Rooftop Ruse', () => {
     }
 
     it('lures the bot off its roof with the same Echo, into the trench', () => {
-      const sim = standing(50, GUARD.cloth.row)
+      // Out of its sight: nearer it comes down to him by itself.
+      const sim = standing(49.4, GUARD.cloth.row)
       for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
       expect(roofGuard(sim)!.y + roofGuard(sim)!.h).toBe(GUARD.roof.row * TILE)
-      for (let f = 0; f < 110; f++) stepSim(sim, { ...IDLE, right: true, jump: f < 30, jumpPressed: f === 0, echoPressed: f === 20 })
+      // He leaves the Echo at the gear and stays on it.
+      for (let f = 0; f < 150; f++) stepSim(sim, { ...IDLE, right: f < 20, left: f >= 20 && sim.player.vx > 0.1, jump: f < 20, jumpPressed: f === 0, echoPressed: f === 20 })
       expect(sim.deaths).toBe(0)
       expect(roofGuard(sim)!.y + roofGuard(sim)!.h).toBe(GUARD.trench.floorRow * TILE)
     })
@@ -238,8 +245,8 @@ describe('Rooftop Ruse', () => {
       }
     })
 
-    it('has no way over the wall above the shutter', () => {
-      for (let r = 0; r <= GUARD.shutter.row - 3; r++) expect(isSolid(tileAt(MAP, GUARD.shutter.col, r)), `row ${r}`).toBe(true)
+    it('has no way over the wall above the shutter, and none under it', () => {
+      for (let r = 0; r < MAP.rows; r++) if (r <= GUARD.shutter.row - 3 || r > GUARD.shutter.row) expect(isSolid(tileAt(MAP, GUARD.shutter.col, r)), `row ${r}`).toBe(true)
     })
   })
 
@@ -543,7 +550,8 @@ describe('Rooftop Ruse', () => {
         it(`is truly free at the limit: no climb begun under lit chevrons fails for an Echo left within a third of a tile of it (${who}, part ${part + 1} of 4)`, () => {
           const faults: string[] = []
           let lit = 0
-          for (let at = 68.1; at <= 68.74; at += 0.04) {
+          for (let n = 0; n <= 16; n++) {
+            const at = 68.1 + n * 0.04
             for (const echoAt of [6, 8, 11, 14, 17, 20, 26]) {
               for (const wait of [0, 48, 96, 144].map((frames) => frames + 12 * part)) {
                 const { end, litJump } = escape({ at, lure: true, wait, h, echoAt })
@@ -873,7 +881,8 @@ describe('Rooftop Ruse', () => {
       ['the square', 42, 22, 48, GUARD.cloth.row],
       ['the trench', 52, GUARD.trench.floorRow, 48, GUARD.cloth.row],
       ['the roof before the shutter', 54, GUARD.roof.row, 48, GUARD.cloth.row],
-      ['the way before the tower', 57, SQUARE_ROW, 60, 21],
+      ['the step behind the shutter', GUARD.step.col, GUARD.step.row, 60, 21],
+      ['the flag before the tower', FLAG.tower.col, SQUARE_ROW, 60, 21],
       ['the cellar', 66, 23, 63, 21],
       ['the bench', 72, 21, 63, 21],
       ['the awning over the square', 38, 16, 41, 22],
@@ -1067,7 +1076,8 @@ describe('Rooftop Ruse', () => {
     const FLOORS: readonly (readonly [string, number, number, number])[] = [
       ['the first roof', 1, 8, 18], ['the cloth in the lane', 9, 11, 19], ['the kerbs', 12, 19, 16], ['the pen', 13, 18, 17],
       ['the ? block', 16, 16, 13], ['the terrace', 20, 25, TERRACE_ROW], ['the glass', GLASSHOUSE.fromCol, GLASSHOUSE.toCol, GLASSHOUSE.roofRow],
-      ['the awning over the square', 37, 39, 16], ['the square', 36, 44, SQUARE_ROW], ['the way under the tower', TOWER.fromCol, HATCH.toCol, PASSAGE_ROW],
+      ['the awning over the square', 37, 39, 16], ['the square', 36, 44, SQUARE_ROW],
+      ['the step behind the shutter', GUARD.step.col, GUARD.step.col, GUARD.step.row], ['the flag before the tower', FLAG.tower.col, FLAG.tower.col, SQUARE_ROW], ['the way under the tower', TOWER.fromCol, HATCH.toCol, PASSAGE_ROW],
       ['the cellar', CELLAR.fromCol, CELLAR.toCol, CELLAR.floorRow], ['the bench', CELLAR.benchCol, CELLAR.toCol, CELLAR.floorRow - 2],
       ['the court', COURT.fromCol, COURT.stepCol - 1, COURT.floorRow], ['the step in the court', COURT.stepCol, ALCOVE.toCol, ALCOVE.floorRow],
       ['the balcony', PORCH.fromCol, AWNINGS[0].toCol, PORCH.row],
@@ -1079,6 +1089,50 @@ describe('Rooftop Ruse', () => {
         row: (at: number): number => (at < CELLAR.fromCol + 0.6 ? PASSAGE_ROW : at > CELLAR.benchCol - 0.4 ? CELLAR.floorRow - 2 : CELLAR.floorRow),
       },
     ] as const
+
+    // Under the tower his Echo can hang in the passage itself. Wherever he comes to rest from the new flag to the
+    // tower's far side, he gets out to the right: at once when the Echo is gone, and with it still there at the
+    // latest when it fades. Measured: 70 frames, and 82 after the fade.
+    for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
+      for (const vx of [0, 1.25, 2.25, -2.25, 3, -3]) for (const faded of [true, false]) {
+        it(`gets away from the flag, the step and the passage under the tower, his Echo ${faded ? 'faded' : 'still there'} (${who}, speed ${vx})`, () => {
+          const shut: string[] = []
+          const rests = { flag: 0, passage: 0, rightOfEcho: 0 }
+          for (const then of [-1, 0, 1]) for (let at = 60.5; at <= 72.75; at += 0.25) for (const echo of [4, 8, 12, 18, 24, 30]) {
+            const sprint = Math.abs(vx) === 3
+            const sim = flagged(2)
+            const p = sim.player
+            Object.assign(p, { h, x: at * TILE - PLAYER_W / 2, y: PLACES[1].row(at) * TILE - h, vx, meter: sprint ? METER_MAX : 0, grounded: true })
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            for (let f = 0; f <= echo; f++) stepSim(sim, { ...IDLE, right: vx > 0, left: vx < 0, sprint, jump: true, jumpPressed: f === 0, echoPressed: f === echo })
+            for (let f = 0; f < 60; f++) stepSim(sim, { ...IDLE, right: then > 0, left: then < 0, sprint, jump: f < 30 })
+            for (let f = 0; f < (faded ? ECHO_LIFE_F : 20) || (f < 2 * ECHO_LIFE_F && (!p.grounded || Math.abs(p.vx) > 0.05)); f++) stepSim(sim, IDLE)
+            const from = col(sim)
+            // On the hatch's planks he is up in the court already: that has its own test, with the bot after him.
+            if (from < GUARD.step.col || from >= HATCH.toCol + 1 || feet(sim) > SQUARE_ROW || feet(sim) <= COURT.floorRow) continue
+            const live = sim.field.echoes[0]
+            const inPassage = from >= TOWER.fromCol
+            if (inPassage) rests.passage++
+            else rests.flag++
+            if (inPassage && live !== undefined && from * TILE > live.x + live.w / 2) rests.rightOfEcho++
+            const limit = live === undefined ? 80 : live.life + 90
+            const goal = inPassage ? HATCH.fromCol + 0.6 : TOWER.fromCol + 1
+            let out = false
+            for (let f = 0; f < limit && !out; f++) {
+              // A hop every 40 frames, but not up through the hatch.
+              const hop = col(sim) < TOWER.toCol - 0.2
+              stepSim(sim, { ...IDLE, right: true, jump: hop && f % 40 < 20, jumpPressed: hop && f % 40 === 0 })
+              out = p.x >= goal * TILE
+            }
+            if (!out) shut.push(`${at}, then ${then}, Echo ${echo}: rests at ${from.toFixed(2)}, ${feet(sim)}`)
+          }
+          expect(shut).toEqual([])
+          expect(rests.flag).toBeGreaterThan(20)
+          expect(rests.passage).toBeGreaterThan(20)
+          if (!faded) expect(rests.rightOfEcho).toBeGreaterThan(0)
+        })
+      }
+    }
 
     // A jump with an Echo anywhere in it, from every quarter tile, then on, back or straight down, and a wait
     // until the Echo is gone. One test per place, size, pace and way on, so none comes near the time limit.

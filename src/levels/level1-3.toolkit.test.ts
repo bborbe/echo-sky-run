@@ -34,7 +34,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { COURT, FLAG, GLASSHOUSE, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
+import { COURT, FLAG, GLASSHOUSE, GUARD, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
 import { createLevel13RouteDriver, LEVEL_1_3_PROFILE, level13RouteInputs, runLevel13Route } from './level1-3.route.ts'
 
 const MAP = profileMap(LEVEL_1_3_PROFILE)
@@ -80,13 +80,14 @@ describe('level 1-3 passes the level toolkit', () => {
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
-  it('takes 35 to 45 s on the guide own `est.` base, measured along its own way', () => {
+  it('takes 45 to 50 s on the guide own `est.` base, measured along its own way', () => {
     // The guide's fallback when no designer run exists is path pixels ÷ WALK_MAX. The guide asks for
-    // 60-90 s; the level is shorter than that and was accepted as played.
+    // 60-90 s; the level is shorter than that and was accepted as played. It was 35 to 45 s before the guarded roof,
+    // which makes the way longer on purpose: 47 s now.
     const report = checkpointReport(LEVEL_1_3_PROFILE, createLevel13RouteDriver)
     const estSeconds = report.gaps.reduce((sum, gap) => sum + gap.seconds, 0)
-    expect(estSeconds).toBeGreaterThanOrEqual(35)
-    expect(estSeconds).toBeLessThanOrEqual(45)
+    expect(estSeconds).toBeGreaterThanOrEqual(45)
+    expect(estSeconds).toBeLessThanOrEqual(50)
   })
 
   it('measures the view the renderer actually draws at 960x540', () => {
@@ -186,22 +187,27 @@ describe('level 1-3 passes the level toolkit', () => {
   })
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
-    // The first Echo is a step and the second holds the shutter, which `echoTimingMargin` reads. The third is the lure: its job is done when
-    // he is off the court's floor and on the balcony, out of the bot's reach.
+    // The first Echo is a step, which `echoTimingMargin` reads. The second holds the shutter: its job is done when he
+    // is through it, which `echoTimingMargin` cannot see, because it counts a held gear until the Echo is gone. The
+    // third is the lure: its job is done when he is off the court's floor and on the balcony, out of the bot's reach.
     const steps = echoTimingMargin(MAP, level13RouteInputs(), true, LEVEL_1_3_PROFILE.rules)
     expect(steps).toHaveLength(3)
-    for (const step of steps.slice(0, 2)) expect(step.margin, JSON.stringify(step)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(steps.map((step) => step.heldSwitch)).toEqual([false, true, false])
+    expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
 
     const sim = createSim(MAP, undefined, LEVEL_1_3_PROFILE.rules)
+    let through: number | null = null
     let left: number | null = null
     let entered = false
     for (const input of level13RouteInputs()) {
       stepSim(sim, input)
+      if (sim.player.x >= (GUARD.shutter.col + 1) * TILE) through ??= sim.field.echoes[0]?.life ?? 0
       const feet = (sim.player.y + sim.player.h) / TILE
       const inCourt = sim.player.x > COURT.fromCol * TILE && sim.player.x < COURT.toCol * TILE
       entered ||= inCourt && sim.player.grounded && feet === COURT.floorRow
       if (entered && sim.player.grounded && feet < COURT.floorRow) left ??= sim.field.echoes[0]?.life ?? 0
     }
+    expect(through! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
     expect(left! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 
