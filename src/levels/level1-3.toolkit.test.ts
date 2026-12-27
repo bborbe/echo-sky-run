@@ -212,7 +212,7 @@ describe('level 1-3 passes the level toolkit', () => {
   })
 
   it('has no dead or marginal power-up: the one mushroom comes before the first bot (O)', () => {
-    const report = powerUpReport(MAP)
+    const report = powerUpReport(MAP, LEVEL_1_3_PROFILE.rules)
     expect(report.dead).toEqual([])
     expect(report.marginal).toEqual([])
     expect(report.earned).toEqual([16])

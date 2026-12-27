@@ -57,6 +57,12 @@ describe('power-up utility (check O)', () => {
     expect(powerUpReport(parseLevel(tinyLevel(12, 4))).earned).toEqual([4])
   })
 
+  it('goes by the flag a level names: a `?` between the first flag past the middle and the named one still grants Super', () => {
+    const rows = ['........................', 'S...........C..?....C.F.', '########################']
+    expect(powerUpReport(parseLevel(rows)).dead).toEqual([15])
+    expect(powerUpReport(parseLevel(rows), { superFlagCol: 20 })).toEqual({ dead: [], marginal: [], earned: [15] })
+  })
+
   it('earns a power-up after an early respawn point, which grants no Super', () => {
     // A `C` before the midpoint is a pure respawn: Pip passes it Small, so the `?` still matters.
     expect(powerUpReport(parseLevel(tinyLevel(4, 16))).earned).toEqual([16])

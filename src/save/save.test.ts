@@ -381,17 +381,20 @@ describe('a rebuilt level starts with fresh times', () => {
     })
   })
 
-  it('starts 1-3 fresh too, and keeps the secret exit found on its old layout', () => {
-    const veteran = { ...OLD, bestTimes: { ...OLD.bestTimes, '1-3': 49.2, '1-3#0': 9, '1-3#5': 12 } }
+  it('starts 1-3 fresh too, and keeps the secret exit found on its old layouts', () => {
+    const veteran = { ...OLD, bestTimes: { ...OLD.bestTimes, '1-3': 49.2, '1-3#0': 9, '1-3#5': 12, '1-3@2': 24.1 }, bestRuns: { '1-3@2': '1x1' } }
     const { save } = load(veteran)
     expect(bestTimeFor(save, '1-3')).toBeNull()
+    // The run of the layout before stays in the save and is not played.
+    expect(bestRunFor(save, '1-3')).toBeNull()
+    expect(save.bestRuns).toEqual({ '1-3@2': '1x1' })
     expect(sectionBests(save, '1-3', 4)).toEqual([null, null, null, null])
     expect(hasClearTime(save, '1-3')).toBe(true)
     expect(secretExitsFor(save, '1-3')).toBe(1)
     const cleared = recordSectionBests(recordLevelBest(save, '1-3', 27), '1-3', [10, 2, 9, 6])
     expect(bestTimeFor(cleared, '1-3')).toBe(27)
     expect(cleared.bestTimes).toEqual({
-      ...veteran.bestTimes, '1-3@2': 27, '1-3@2#0': 10, '1-3@2#1': 2, '1-3@2#2': 9, '1-3@2#3': 6,
+      ...veteran.bestTimes, '1-3@3': 27, '1-3@3#0': 10, '1-3@3#1': 2, '1-3@3#2': 9, '1-3@3#3': 6,
     })
   })
 

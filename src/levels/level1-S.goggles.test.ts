@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FLAG as LEVEL_1_3_FLAG } from './level1-3.level.ts'
 import { createEchoField, ECHO_LIFE_F, placeEcho, tickEchoes, type EchoField } from '../echo/echo.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
@@ -71,7 +72,9 @@ describe('the Echo Goggles', () => {
   it('wires the goggles into the sim for 1-S and only 1-S', () => {
     // The level's metadata reaches the sim through simRulesFor, so the browser and the tests agree.
     expect(simRulesFor('1-S')).toEqual({ echoBudget: 2, echoLifeF: 360 })
-    for (const id of ['1-1', '1-2', '1-3', '1-4']) expect(simRulesFor(id)).toEqual({})
+    for (const id of ['1-1', '1-2', '1-4']) expect(simRulesFor(id)).toEqual({})
+    // 1-3 names the flag that grants Super, and nothing of the goggles.
+    expect(simRulesFor('1-3')).toEqual({ superFlagCol: LEVEL_1_3_FLAG.roof.col })
 
     // End to end: a sim built for 1-S carries the goggle rules; one built for 1-1 carries none.
     const simS = createSim(parseLevel(ROWS_1_S), NO_ASSISTS, simRulesFor('1-S'))
