@@ -781,6 +781,20 @@ describe("the best run's stored inputs", () => {
     expect(bestTimeFor(old, '1-1')).toBe(13.4)
   })
 
+  it('keeps the run of the layout before in the save, and plays only the new one after a clear', () => {
+    const storage = memoryStorage()
+    const old = migrate({ version: 5, bestSeconds: null, bestTimes: { '1-1@2': 20.1 }, bestRuns: { '1-1@2': '1x1' } })
+    expect(bestRunFor(old, '1-1')).toBeNull()
+    expect(bestTimeFor(old, '1-1')).toBeNull()
+    // Slower than the old time: that one was run on another layout and is not compared.
+    storeSave(storage, recordLevelBest(recordBestRun(old, '1-1', 25.8, ENCODED), '1-1', 25.8))
+    const loaded = loadSave(storage)
+    expect(bestRunFor(loaded, '1-1')).toBe(ENCODED)
+    expect(bestTimeFor(loaded, '1-1')).toBe(25.8)
+    expect(loaded.bestRuns).toEqual({ '1-1@2': '1x1', '1-1@3': ENCODED })
+    expect(loaded.bestTimes).toEqual({ '1-1@2': 20.1, '1-1@3': 25.8 })
+  })
+
   it('treats a broken stored value as no best run and keeps everything else', () => {
     for (const broken of ['nonsense', '', 7, null]) {
       const loaded = loadSave(

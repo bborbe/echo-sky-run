@@ -242,10 +242,13 @@ export const LEVEL_META = {
   looks: [
     // The hollow, seen from the terrace he drops off.
     { fromCol: 8, showCol: 15, showRow: 12, showRowDown: true, rowOnly: true, belowRow: 15 },
-    // Down the shaft as far as the perch, before he steps in.
-    { fromCol: 27, showCol: 33, showRow: 10, showRowDown: true, rowOnly: true, belowRow: 10 },
-    // And from the perch down to the grass.
-    { fromCol: WELL.fromCol, showCol: WELL.fromCol + 2, showRow: 14, showRowDown: true, rowOnly: true, belowRow: 10 },
+    // From the perch down to the grass, once he is in the shaft.
+    { fromCol: WELL.fromCol, showCol: WELL.fromCol + 2, showRow: 14, showRowDown: true, rowOnly: true, belowRow: 15, inAir: true },
+    // The rest of the grass, under the lip: the view rests as it does anywhere, and the next look is not for here.
+    { fromCol: WELL.fromCol + 2, showCol: WELL.toCol + 1, rowOnly: true, belowRow: 15 },
+    // And before that down the shaft as far as the perch: from the gallery, in the jump off it, and as far as the
+    // end of the lip, so that a jump across the shaft does not send the view down and up again.
+    { fromCol: 26, showCol: WELL.toCol, showRow: 9, showRowDown: true, rowOnly: true, belowRow: 9, inAir: true },
     // The whole wheel, from the grass under it.
     { fromCol: PIT.toCol + 1, showCol: COLS, showRow: 9, rowOnly: true },
   ],

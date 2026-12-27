@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
+import { METER_MAX, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT_AT_HEIGHT, GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
-import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
+import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
 import { NEAR_MILL } from '../render/meadow-scene.ts'
 import { decodeInputs } from './replay-format.ts'
 import {
@@ -240,13 +241,129 @@ describe('First Flight', () => {
       })
     }
 
+    for (const [who, h] of SIZES) {
+      it(`lets him out after an Echo that missed, in the same run (${who})`, () => {
+        for (const cast of [1, 2, 3]) {
+          const sim = inWell(530, WELL.perchRow, h)
+          const p = sim.player
+          let air = 0
+          let grass = false
+          let leftOver = false
+          let sprung = -1
+          let placed = false
+          let out = false
+          for (let f = 0; f < 600 && !out; f++) {
+            const input = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+            if (!grass) {
+              // Off the perch with an Echo too early to be of use, and on over it down to the grass.
+              input.right = true
+              if (!p.grounded && air < cast) input.echoPressed = ++air === cast
+              grass = p.grounded && !p.onPlatform && p.y + p.h > (WELL.floorRow - 1) * TILE
+              leftOver ||= grass && sim.field.echoes.length > 0
+            } else if (sprung < 0) {
+              // To the middle of the ten pixels under the plank, and up from a stand.
+              input.right = p.x < 580
+              input.left = p.x > 584
+              if (!input.left && !input.right && Math.abs(p.vx) < 0.05) {
+                input.jump = input.jumpPressed = true
+                sprung = f
+              }
+            } else {
+              input.jump = true
+              input.echoPressed = !placed && f > sprung + 4 && p.vy >= -0.4
+              placed ||= input.echoPressed
+            }
+            stepSim(sim, input)
+            out = grass && onPlank(p)
+          }
+          expect({ grass, leftOver, out }, `first Echo ${cast} frames off the perch`).toEqual({ grass: true, leftOver: true, out: true })
+        }
+      })
+
+      it(`has no way past the well in a bounce off the gallery's enemy (${who})`, () => {
+        let bounced = 0
+        const landings = new Set<number>()
+        for (let at = 430; at <= 520; at += 6) for (const hold of [2, 10, 34]) for (const aim of [528, 530, 532]) for (const wait of [0, 40]) {
+          const sim = createSim(MAP)
+          const p = sim.player
+          sim.power = h === SUPER_H ? 'super' : 'small'
+          Object.assign(p, { h, x: 418, y: 15 * TILE - h, grounded: true })
+          let pressed = -1
+          let stomped = false
+          for (let f = 0; f < 300 && sim.deaths === 0; f++) {
+            const go = f >= wait
+            if (go && pressed < 0 && p.grounded && p.x >= at) pressed = f
+            stepSim(sim, { left: p.x > aim, right: go && p.x < aim, sprint: false, jump: pressed >= 0 && (stomped || f < pressed + hold), jumpPressed: f === pressed, echoPressed: false })
+            if (sim.stomped.length > 0) stomped = true
+            // Where he first stands below the gallery: the perch or the grass, both searched from above.
+            if (stomped && p.grounded && p.y + p.h > 17 * TILE) {
+              landings.add(Math.round((p.y + p.h) / TILE))
+              break
+            }
+          }
+          if (stomped) bounced++
+        }
+        expect(bounced).toBeGreaterThan(20)
+        expect([...landings]).toContain(WELL.perchRow)
+        for (const row of landings) expect([WELL.perchRow, WELL.floorRow]).toContain(row)
+      })
+
+      for (const [ratio, viewW] of [['16:9', 960], ['4:3', 720]] as const) {
+        /** The view's top on every frame of one jump off the gallery: into the shaft, or on across it. */
+        const jump = (at: number, hold: number, sprint: boolean, into: boolean): { tops: number[]; pressed: number } => {
+          const sim = createSim(MAP)
+          sim.enemies.enemies.length = 0
+          const p = sim.player
+          sim.power = h === SUPER_H ? 'super' : 'small'
+          Object.assign(p, { h, x: 372, y: 15 * TILE - h, vx: sprint ? 3 : 2.25, grounded: true, meter: METER_MAX })
+          const camera = new Camera()
+          camera.setViewWidth(logicalViewWidth(viewW, 540))
+          const look = (settles: boolean): void =>
+            camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, settles, 1, undefined, lookRight(LEVEL_META.looks, p.x, p.y), lookTop(LEVEL_META.looks, p.x, p.y), undefined, lookTopDown(LEVEL_META.looks, p.x, p.y), lookInAir(LEVEL_META.looks, p.x, p.y))
+          for (let f = 0; f < 120; f++) look(true)
+          const tops: number[] = []
+          let pressed = -1
+          for (let f = 0; f < 260; f++) {
+            look(viewSettles(p, sim.field.echoes, sim.cargo.cargo))
+            tops.push(camera.y)
+            if (p.grounded && (into ? Math.abs(p.y + p.h - WELL.perchRow * TILE) < 1 : p.x > 545)) return { tops, pressed }
+            if (pressed < 0 && p.grounded && p.x >= at) pressed = f
+            const over = into && p.x >= WELL.fromCol * TILE + 2
+            stepSim(sim, { left: over && p.vx > 0.1, right: !over, sprint, jump: pressed >= 0 && f < pressed + hold, jumpPressed: f === pressed, echoPressed: false })
+          }
+          throw new Error(`the jump at ${at}, held ${hold}, landed nowhere it was meant to`)
+        }
+
+        it(`shows the whole perch long before he lands on it, however he jumps in (${who}, ${ratio})`, () => {
+          // The jumps that saw it latest when the view held still in the air: ten frames before the landing.
+          const jumps = h === SMALL_H ? ([[410, 34, false], [388, 8, true]] as const) : ([[430, 12, false], [400, 4, true]] as const)
+          for (const [at, hold, sprint] of jumps) {
+            const { tops } = jump(at, hold, sprint, true)
+            const seen = tops.length - 1 - tops.findLastIndex((top) => top + VIEW_H < WELL.perchRow * TILE + 6) - 1
+            expect(seen, `jump at ${at}`).toBeGreaterThanOrEqual(24)
+          }
+        })
+
+        it(`does not send the view down and up again in a jump across the shaft (${who}, ${ratio})`, () => {
+          for (const [at, hold, sprint] of [[460, 34, false], [500, 16, false], [430, 8, true], [500, 16, true]] as const) {
+            const { tops, pressed } = jump(at, hold, sprint, false)
+            const air = tops.slice(pressed)
+            const ends = [air[0]!, air.at(-1)!]
+            expect(Math.max(...air) - Math.max(...ends), `jump at ${at}: down and up`).toBeLessThan(2)
+            expect(Math.min(...ends) - Math.min(...air), `jump at ${at}: up and down`).toBeLessThan(2)
+            for (let f = 1; f < tops.length; f++) expect(Math.abs(tops[f]! - tops[f - 1]!), `jump at ${at}, frame ${f}`).toBeLessThan(6)
+          }
+        })
+      }
+    }
+
     it('shows the perch from the gallery and the grass from the perch', () => {
       const view = (x: number, row: number): number => {
         const y = row * TILE - SMALL_H
         const camera = new Camera()
         camera.setViewWidth(logicalViewWidth(960, 540))
         for (let f = 0; f < 240; f++) {
-          camera.update(x, row * TILE - SMALL_H, SMALL_H, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x, y), lookTop(LEVEL_META.looks, x, y), undefined, lookTopDown(LEVEL_META.looks, x, y))
+          camera.update(x, row * TILE - SMALL_H, SMALL_H, MAP.cols * TILE, MAP.rows * TILE, 0, true, 1, undefined, lookRight(LEVEL_META.looks, x, y), lookTop(LEVEL_META.looks, x, y), undefined, lookTopDown(LEVEL_META.looks, x, y), lookInAir(LEVEL_META.looks, x, y))
         }
         return camera.y + VIEW_H
       }

@@ -1671,7 +1671,7 @@ try {
   const debugSave = await debugPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
     debugClear.goal &&
-      debugSave?.bestTimes?.['1-1@2'] === undefined &&
+      Object.keys(debugSave?.bestTimes ?? {}).length === 0 &&
       debugSave?.bestRuns === undefined &&
       JSON.stringify(debugSave?.unlockedLevels) === JSON.stringify(['1-1']),
     'a debug-start clear of 1-1 leaves the save unchanged',
