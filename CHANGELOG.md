@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the live-levels baseline is written one level per line (the parsed data is the same), so two pull requests that change different levels no longer conflict in it; the test and its recording write that form
+
 ## v0.65.0
 
 - fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile

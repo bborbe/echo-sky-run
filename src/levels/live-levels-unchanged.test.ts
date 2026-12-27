@@ -157,6 +157,15 @@ interface IdleLock {
 }
 type Baseline = Record<string, LevelLock & { readonly idle?: IdleLock }>
 
+/**
+ * The baseline as text: one level per line, so that two pull requests changing different levels never
+ * conflict in the file. The parsed data is the same JSON object as one long line.
+ */
+function baselineText(stored: Baseline): string {
+  const lines = Object.entries(stored).map(([id, lock]) => `${JSON.stringify(id)}:${JSON.stringify(lock)}`)
+  return `{\n${lines.join(',\n')}\n}\n`
+}
+
 function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 10)
 }
@@ -803,6 +812,11 @@ describe('every live level looks and plays as on master', () => {
     for (const id of NOT_COVERED) expect(live, `${id} is listed as not covered but is not a live level`).toContain(id)
   })
 
+  it('is written one level per line, so two level changes never conflict in it', () => {
+    const text = readFileSync(BASELINE_PATH, 'utf8')
+    expect(text).toBe(baselineText(JSON.parse(text) as Baseline))
+  })
+
   it('passes every field of the shell draw state or names why not', () => {
     const source = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
     const start = source.indexOf('renderer.draw({')
@@ -868,6 +882,6 @@ describe('every live level looks and plays as on master', () => {
           ? base
           : { ...base, idle: { rooms: idle.rooms.map(({ notes: _roomNotes, draw, ...room }) => ({ ...room, draw: bare(draw) })) } }
     }
-    writeFileSync(BASELINE_PATH, JSON.stringify(stored) + '\n')
+    writeFileSync(BASELINE_PATH, baselineText(stored as Baseline))
   })
 })
