@@ -572,14 +572,21 @@ function buildMedalGhostViews(): readonly GhostView[] | undefined {
   return views
 }
 
+/** The level the requested medal ghosts are recorded on (`?ghosts=`/`?ghost=`). */
+const REQUESTED_GHOSTS_LEVEL = '1-1'
+
 /**
- * The ghosts the address asks for: a valid challenge takes precedence, so the player races exactly
- * the run the link carries, and the medal tiers come from `?ghosts=`. They belong to the linked
- * run and its retries; a new tile or CONTINUE start clears them.
+ * The ghosts the address asks for, each with the level it belongs to: a valid challenge's RIVAL
+ * belongs to the challenge's own level (SHARE makes one for every level), the medal and AUTHOR
+ * ghosts to 1-1. They are shown only in that level, and belong to the linked run and its retries;
+ * a new tile or CONTINUE start clears them.
  */
-let urlGhostViews: readonly GhostView[] | undefined =
-  challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
-/** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
+let urlGhosts: { readonly level: string; readonly views: readonly GhostView[] } | undefined = (() => {
+  if (challengeGhost !== null && challenge !== null) return { level: challenge.level, views: [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] }
+  const medalGhosts = buildMedalGhostViews()
+  return medalGhosts === undefined ? undefined : { level: REQUESTED_GHOSTS_LEVEL, views: medalGhosts }
+})()
+/** A page that names its ghosts shows only those, in their own level; the stored BEST ghost stays off there. */
 let requestedOnlyGhosts = onlyRequestedGhosts(location.search)
 
 /**
@@ -633,7 +640,7 @@ if (bestGhostWorker !== null) {
  * BEST is published only after that validation succeeds; a rejected run is cached as no ghost.
  */
 function bestGhostViewNow(): GhostView | null {
-  if (requestedOnlyGhosts && currentLevel === REQUESTED_GHOSTS_LEVEL) return null
+  if (requestedOnlyGhosts && urlGhosts !== undefined && currentLevel === urlGhosts.level) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
     bestGhostKey = null
@@ -696,26 +703,24 @@ function bestGhostViewNow(): GhostView | null {
 }
 
 /**
- * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
- * a plain page. `?ghosts=` and `?challenge=` are exclusive; the legacy `?ghost=1` AUTHOR ghost
- * still shows beside BEST. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ * The ghosts the level races: the address's own ghosts when this is the level they belong to, or
+ * the player's stored best run as BEST on a plain page. `?ghosts=` and `?challenge=` are exclusive;
+ * the legacy `?ghost=1` AUTHOR ghost still shows beside BEST. Rebuilt when a run starts so a retry
+ * after a faster clear races the new best.
  *
  * A ghost-only link (`?ghosts=`) has no level of its own, and its requested medal ghosts are 1-1's
  * recordings: they are raced only in 1-1. Another level started from that picker is a normal run of
  * its own, with its own stored BEST ghost and none of the requested ones.
  */
-let ghostViews: readonly GhostView[] | undefined = urlGhostViews
-
-/** The level the requested medal ghosts are recorded on (`?ghosts=`/`?ghost=`). */
-const REQUESTED_GHOSTS_LEVEL = '1-1'
+let ghostViews: readonly GhostView[] | undefined = urlGhosts?.views
 
 function refreshGhostViews(): void {
-  const linkedGhostsHere = currentLevel === REQUESTED_GHOSTS_LEVEL
-  if (requestedOnlyGhosts && linkedGhostsHere) {
-    ghostViews = urlGhostViews
+  const linked = urlGhosts !== undefined && currentLevel === urlGhosts.level ? urlGhosts.views : undefined
+  if (requestedOnlyGhosts && linked !== undefined) {
+    ghostViews = linked
     return
   }
-  const views: GhostView[] = linkedGhostsHere && urlGhostViews !== undefined ? [...urlGhostViews] : []
+  const views: GhostView[] = linked === undefined ? [] : [...linked]
   const best = bestGhostViewNow()
   if (best !== null) views.push(best)
   ghostViews = views.length === 0 ? undefined : views
@@ -1484,7 +1489,7 @@ function clearLinkOptions(): void {
   frozenAtLoad = false
   frozen = false
   echoSpot = null
-  urlGhostViews = undefined
+  urlGhosts = undefined
   requestedOnlyGhosts = false
   autopilot = null
   agent = null

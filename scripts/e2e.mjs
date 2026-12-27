@@ -1751,6 +1751,77 @@ try {
   )
   await rivalPage.close()
 
+  // A challenge link for a level other than 1-1: its RIVAL belongs to the challenge's own level and
+  // is shown there and only there — the player's stored BEST run does not replace it, also after RETRY.
+  const share21Page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await share21Page.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await share21Page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run21Share = await share21Page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return { won: true, frames: next.frames }
+      if (next.deaths > 0) return { won: false, died: true }
+    }
+    return { won: false }
+  })
+  await share21Page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 }).catch(() => {})
+  await storedSaveWhen(share21Page, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('2-1'))
+  await share21Page.keyboard.press('ArrowDown') // RETRY
+  await share21Page.keyboard.press('ArrowDown') // SHARE
+  await share21Page.keyboard.press('Space')
+  const share21Url = await share21Page.evaluate(() => window.__echoSkyRun.shareUrl())
+  const share21Save = await share21Page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  await share21Page.close()
+  const share21Challenge = decodeURIComponent(String(share21Url).split('challenge=')[1] ?? '')
+  const share21Inputs = share21Challenge.split('~')[2] ?? ''
+  const share21Key = timesKey('2-1')
+  const share21Seed = { ...share21Save, bestRuns: { ...(share21Save?.bestRuns ?? {}), [share21Key]: share21Inputs } }
+  const rival21 = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await rival21.addInitScript((raw) => localStorage.setItem('echo-sky-run.v1', raw), JSON.stringify(share21Seed))
+  await rival21.goto(String(share21Url), { waitUntil: 'load' })
+  await rival21.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await rival21.waitForTimeout(200)
+  const rival21Before = await rival21.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+  }))
+  const rival21Clear = await rival21.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const route = game.routeInputs()
+    for (let i = 0; i < route.length; i++) {
+      const next = game.step(route[i])
+      if (next.goalReached) return { won: true }
+      if (next.deaths > 0) return { won: false, died: true }
+    }
+    return { won: false }
+  })
+  await rival21.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 }).catch(() => {})
+  await rival21.waitForTimeout(150)
+  const rival21Items = await rival21.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  for (let i = 0; i < rival21Items.indexOf('RETRY'); i++) await rival21.keyboard.press('ArrowDown')
+  await rival21.keyboard.press('Space')
+  await waitForScreen(rival21, 'level')
+  await rival21.waitForTimeout(150)
+  const rival21After = await rival21.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+  }))
+  check(
+    run21Share.won &&
+      share21Challenge.startsWith('2-1~') &&
+      rival21Before.level === '2-1' &&
+      JSON.stringify(rival21Before.ghosts) === JSON.stringify(['RIVAL']) &&
+      rival21Clear.won &&
+      JSON.stringify(rival21After.ghosts) === JSON.stringify(['RIVAL']),
+    'a challenge link for 2-1 shows RIVAL and only RIVAL, also after RETRY',
+    JSON.stringify({ share21Challenge: share21Challenge.slice(0, 20), rival21Before, rival21Items, rival21After }),
+  )
+  await rival21.close()
+
   // The links it refuses, through the page's own start: a whole run from the retired 1-1 does not fit the level
   // as it is now, a link that lost inputs is broken and says so. Neither puts a ghost in the level.
   for (const [name, payload, want] of [
