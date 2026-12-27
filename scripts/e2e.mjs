@@ -4358,7 +4358,7 @@ try {
   // The tile screen a player really sees carries no finished mark before the Clockmaker is beaten.
   await page.goto(URL, { waitUntil: 'load', timeout: HANG_MS })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().some((l) => l === '5-1' || l.startsWith('5-1 ')), null, { timeout: HANG_MS })
   const tileBefore = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileBefore === 0, 'the tile screen before the Clockmaker is beaten carries no finished mark', JSON.stringify({ finishedMarks: tileBefore }))
 
@@ -4486,12 +4486,12 @@ try {
   // The tile screen after the ending: the finished mark by its title and on the Clockmaker's tile, kept after a reload.
   await page.goto(URL, { waitUntil: 'load', timeout: HANG_MS })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().some((l) => l === '5-1' || l.startsWith('5-1 ')), null, { timeout: HANG_MS })
   const tileAfter = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileAfter === 2, 'the tile screen after the Clockmaker is beaten carries the finished mark by its title and on 5-B', JSON.stringify({ finishedMarks: tileAfter }))
   await page.reload({ waitUntil: 'load', timeout: HANG_MS })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().includes('5-1'), null, { timeout: HANG_MS })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles' && window.__echoSkyRun.overlayLines().some((l) => l === '5-1' || l.startsWith('5-1 ')), null, { timeout: HANG_MS })
   const tileReload = await page.evaluate(() => window.__echoSkyRun.finishedMarks())
   check(tileReload === 2, 'a reload keeps both finished marks on the tile screen', JSON.stringify({ finishedMarks: tileReload }))
 
