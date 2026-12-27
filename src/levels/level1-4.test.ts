@@ -279,12 +279,13 @@ describe('The Red Mill', () => {
         }
       })
 
-      it(`has no way up from the low step beside the gear without an Echo: out at a sprint and back on to the block falls short (${who})`, () => {
-        // How many tries end on the block. One tile lower it is reached on up to ten turning frames in a row: the control.
-        const onBlock = (rows: readonly string[], top: number): number => {
+      // One test for each speed he starts at, and the control on its own: together they are too slow for one test on GitHub.
+      describe(`from the low step beside the gear without an Echo: out at a sprint and back on to the block (${who})`, () => {
+        // How many tries end on the block.
+        const onBlock = (rows: readonly string[], top: number, vx: number): number => {
           const map = parseLevel(rows)
           let up = 0
-          for (let x = GHOST.niche.col * TILE; x <= 748; x += 3) for (const vx of [0, 2.25, 3]) for (const wait of [0, 4, 10]) for (let turn = 1; turn <= 30; turn += 2) {
+          for (let x = GHOST.niche.col * TILE; x <= 748; x += 3) for (const wait of [0, 4, 10]) for (let turn = 1; turn <= 30; turn += 2) {
             const sim = createSim(map)
             sim.power = h === SUPER_H ? 'super' : 'small'
             const floor = x < (GHOST.niche.col + 1) * TILE ? GHOST.niche.toRow + 1 : LANDING_ROW
@@ -298,9 +299,19 @@ describe('The Red Mill', () => {
           }
           return up
         }
-        expect(onBlock(LEVEL_ROWS, GHOST.block.row)).toBe(0)
-        const lower = LEVEL_ROWS.map((line, r) => (r === GHOST.block.row ? `${line.slice(0, GHOST.block.fromCol)}..${line.slice(GHOST.block.toCol + 1)}` : line))
-        expect(onBlock(lower, GHOST.block.row + 1)).toBeGreaterThan(20)
+        const lower = (rows: number): readonly string[] =>
+          LEVEL_ROWS.map((line, r) => (r >= GHOST.block.row && r < GHOST.block.row + rows ? `${line.slice(0, GHOST.block.fromCol)}..${line.slice(GHOST.block.toCol + 1)}` : line))
+        for (const vx of [-3, -2.25, 0, 2.25, 3]) {
+          it(`falls short at a start speed of ${vx}`, () => {
+            expect(onBlock(LEVEL_ROWS, GHOST.block.row, vx)).toBe(0)
+          })
+        }
+        // The controls. A start to the right has none: it carries him away from the block, however low that is.
+        for (const [vx, rows] of [[-3, 2], [-2.25, 2], [0, 1]] as const) {
+          it(`would get there with the block ${rows} lower, at a start speed of ${vx}`, () => {
+            expect(onBlock(lower(rows), GHOST.block.row + rows, vx)).toBeGreaterThan(20)
+          })
+        }
       })
 
       it(`works with the key let go early: sixteen frames of holding are enough for the jump back (${who})`, () => {
