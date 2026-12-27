@@ -56,18 +56,40 @@ function deathFacts(box: { x: number; y: number; w: number; h: number }, support
 /** The reference frame: the same state drawn with no effect in the juice. */
 const BASE = previewSourceForRows(ROWS_4_3, simRulesFor('4-3')).state
 
+/** One painter for the test file: `painterForLevel` keeps one per level, and a draw keeps nothing for the next. */
+let painter: ReturnType<typeof painterForLevel> | undefined
+function thePainter(): ReturnType<typeof painterForLevel> {
+  painter ??= painterForLevel('4-3')
+  return painter
+}
+
+/** The reference frame per camera position: the same state drawn with an empty juice, drawn once. */
+const REFERENCES = new Map<string, string[]>()
+
+function reference(camX: number, camY: number): string[] {
+  const key = `${camX},${camY}`
+  let ref = REFERENCES.get(key)
+  if (ref === undefined) {
+    const refScreen = screen()
+    thePainter().draw(refScreen.px.ctx, VIEW_W, camX, camY, { ...BASE, juice: new Juice(), frames: 0 })
+    ref = new Array<string>(VIEW_W * VIEW_H)
+    for (let y = 0; y < VIEW_H; y++) for (let x = 0; x < VIEW_W; x++) ref[y * VIEW_W + x] = refScreen.px.at(x, y)
+    REFERENCES.set(key, ref)
+  }
+  return ref
+}
+
 /**
  * The screen rows the death pose paints, drawn through the level's real painter: every pixel that
  * differs from the same frame drawn with an empty juice. The camera puts the death spot at screen
  * (100, 150), so the row of a pixel is `worldY - camY`.
  */
 function poseRows(juice: Juice, camX: number, camY: number): number[] {
-  const ref = screen()
-  painterForLevel('4-3').draw(ref.px.ctx, VIEW_W, camX, camY, { ...BASE, juice: new Juice(), frames: 0 })
+  const ref = reference(camX, camY)
   const cur = screen()
-  painterForLevel('4-3').draw(cur.px.ctx, VIEW_W, camX, camY, { ...BASE, juice, frames: 0 })
+  thePainter().draw(cur.px.ctx, VIEW_W, camX, camY, { ...BASE, juice, frames: 0 })
   const rows = new Set<number>()
-  for (let y = 0; y < VIEW_H; y++) for (let x = 0; x < VIEW_W; x++) if (cur.px.at(x, y) !== ref.px.at(x, y)) rows.add(y)
+  for (let y = 0; y < VIEW_H; y++) for (let x = 0; x < VIEW_W; x++) if (cur.px.at(x, y) !== ref[y * VIEW_W + x]) rows.add(y)
   return [...rows].sort((a, b) => a - b)
 }
 
