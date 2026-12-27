@@ -1029,12 +1029,13 @@ function sectionIndexAt(x: number): number {
  * The moment the FEEDBACK box was opened (level, section, frame, position): the note keeps this
  * moment whatever happens while the box is open, so a remark can never attach to a later spot.
  */
-let feedbackMoment: { frame: number; x: number; y: number; section: number } | null = null
+let feedbackMoment: { frame: number; x: number; y: number; section: number; run: number } | null = null
 
 /** Open the FEEDBACK note box over the paused screen; only while a session log is recording. */
 function openFeedback(): void {
   if (sessionLog === null || feedback === null) return
-  feedbackMoment = { ...logPlace(), section: sectionIndexAt(sim.player.x) }
+  // The run the box was opened in: the note belongs to it, whatever happens while the box is open.
+  feedbackMoment = { ...logPlace(), section: sectionIndexAt(sim.player.x), run: sessionLog.run }
   feedback.open()
 }
 
@@ -1048,7 +1049,7 @@ function keepFeedback(): void {
   // An empty note is not kept and the box stays open, so a stray Enter never closes it.
   if (text === '') return
   feedback.close()
-  const moment = feedbackMoment ?? { ...logPlace(), section: sectionIndexAt(sim.player.x) }
+  const moment = feedbackMoment ?? { ...logPlace(), section: sectionIndexAt(sim.player.x), run: sessionLog.run }
   feedbackMoment = null
   sessionLog.event({
     kind: 'note',
@@ -1057,6 +1058,7 @@ function keepFeedback(): void {
     y: moment.y,
     text,
     section: moment.section,
+    run: moment.run,
   })
   showToast('NOTED', 2500)
 }
@@ -1315,6 +1317,9 @@ function advance(input: SimInput): void {
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
+  // The Echoes alive before the step: the warp block runs before the Echoes age, so this is the
+  // count at the moment a refused warp is decided — not after a death or expiry cleared the field.
+  const echoesBeforeStep = sim.field.echoes.length
   const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
   const goalBefore = sim.goalReached
@@ -1463,8 +1468,10 @@ function advance(input: SimInput): void {
     // Echo on the step a death cleared the field still placed it (`sim.placingHold` is set by the
     // placement), and an exhausted World 5 supply is the sim's `echoLimitRefused`/`echoLimitBlocked`
     // rather than the shell's generic ground/charge read.
-    const placedByStep = input.echoPressed && !roped && sim.placingHold
-    const warpRefusalReason = sim.field.echoes.length === 0 ? 'warp-no-echo' : 'warp-no-room'
+    // The sim's own placement flag: it survives a released key and a respawn on the same step, where
+    // `placingHold` is cleared.
+    const placedByStep = input.echoPressed && !roped && sim.echoPlacedThisStep
+    const warpRefusalReason = echoesBeforeStep === 0 ? 'warp-no-echo' : 'warp-no-room'
     if (placed !== null) sessionLog.event({ kind: 'echo', frame, x: placed.x, y: placed.y })
     else if (placedByStep) sessionLog.event({ kind: 'echo', frame, x: deathBox.x, y: deathBox.y })
     else if (input.echoPressed && !roped) {
@@ -1743,7 +1750,7 @@ function debugStartRun(): boolean {
 function scheduleLoopRestart(): void {
   clearTimeout(loopRestartTimer)
   loopRestartTimer = window.setTimeout(() => {
-    if (screen !== 'results') return
+    if (screen !== 'results' || (feedback !== null && feedback.isOpen())) return
     resetGame()
     show('level')
   }, RESULTS_HOLD_MS)
@@ -2371,7 +2378,12 @@ let hiddenAtMs = 0
 if (sessionLog !== null) {
   window.addEventListener('beforeunload', (event) => {
     const log = sessionLog
-    if (log.revision !== savedRevision && (log.frames > 0 || log.events.length > 0)) {
+    // Unsaved when anything was recorded since the last save — frames, events, or marks beyond the
+    // run's own start mark — or when the open FEEDBACK box holds typed text that was never kept.
+    const recorded =
+      log.revision !== savedRevision && (log.frames > 0 || log.events.length > 0 || log.marks.length > 1)
+    const draft = feedback !== null && feedback.isOpen() && feedback.text() !== ''
+    if (recorded || draft) {
       event.preventDefault()
       event.returnValue = ''
     }

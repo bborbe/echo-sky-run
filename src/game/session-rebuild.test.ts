@@ -334,6 +334,54 @@ describe('boss entrances', () => {
     expect(result.runs[0]!.keyframesChecked).toBe(1)
   })
 
+  it('a save during the entrance leaves nothing behind: save, play on, save again — both rebuild', () => {
+    const recorder = bossRecorder()
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-B', layoutRev: 2, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('1-B') ?? []), assistsOf(base), simRulesFor('1-B'))
+    for (let i = 0; i < 4; i++) {
+      recorder.input({ ...IDLE_INPUT })
+      sim.boss?.entranceStep?.(false)
+    }
+    const first = recorder.serialise(sim)
+    recorder.mark('entrance-skip', { frame: sim.frames, x: sim.player.x, y: sim.player.y })
+    sim.boss?.entranceStep?.(true)
+    for (let i = 0; i < 90; i++) {
+      const input: SimInput = { ...IDLE_INPUT, right: i % 3 === 0, jump: i % 20 === 0, jumpPressed: i % 20 === 0 }
+      recorder.input(input)
+      stepSim(sim, input)
+      recorder.frame(sim)
+    }
+    const second = recorder.serialise(sim)
+
+    const firstRebuilt = rebuildSessionText(first, loadLevel)
+    expect(firstRebuilt.result.mismatches).toEqual([])
+    expect(firstRebuilt.result.runs[0]!.keyframesChecked).toBe(1)
+    const secondRebuilt = rebuildSessionText(second, loadLevel)
+    expect(secondRebuilt.result.mismatches).toEqual([])
+    expect(secondRebuilt.result.runs[0]!.keyframesChecked).toBeGreaterThan(0)
+    // The first save's frame-0 key frame stayed in the first file only.
+    expect(secondRebuilt.file.runs[0]!.keyframes.some((k) => k.frame === 0)).toBe(false)
+  })
+
+  it('applies a skip recorded behind the last input before the final key frame', () => {
+    const recorder = bossRecorder()
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-B', layoutRev: 2, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('1-B') ?? []), assistsOf(base), simRulesFor('1-B'))
+    for (let i = 0; i < 4; i++) {
+      recorder.input({ ...IDLE_INPUT })
+      sim.boss?.entranceStep?.(false)
+    }
+    // The skip came after the last recorded input (no advance call followed it), then the run ended.
+    recorder.mark('entrance-skip', { frame: sim.frames, x: sim.player.x, y: sim.player.y })
+    sim.boss?.entranceStep?.(true)
+    recorder.endRun(sim)
+    const { result } = rebuildSessionText(recorder.serialise(), loadLevel)
+    expect(result.mismatches).toEqual([])
+    expect(result.runs[0]!.keyframesChecked).toBe(1)
+  })
+
   it('rebuilds a skipped entrance at the recorded input number, and derives it for an old-format mark', () => {
     const build = (oldFormat: boolean): string => {
       const recorder = bossRecorder()
@@ -398,12 +446,12 @@ describe('a capped run', () => {
       device: 'keyboard',
       settings: base,
       now: () => clock.t,
-      maxRunFrames: 5,
+      maxRunFrames: 65,
     })
     if (recorder === null) throw new Error('recorder must exist when enabled')
     recorder.beginRun({ level: 'test-fair-warp', layoutRev: 1, kind: 'start', settings: base, device: 'keyboard' })
     const sim = createSim(parseLevel(rowsFor('test-fair-warp') ?? []), assistsOf(base), simRulesFor('test-fair-warp'))
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 70; i++) {
       const input: SimInput = { ...IDLE, right: i % 2 === 0 }
       recorder.input(input)
       stepSim(sim, input)
@@ -413,8 +461,9 @@ describe('a capped run', () => {
     recorder.endRun(sim)
     const text = recorder.serialise()
     const { file, result } = rebuildSessionText(text, loadLevel)
-    expect(file.runs[0]!.frames).toBe(5)
+    expect(file.runs[0]!.frames).toBe(65)
     expect(result.mismatches).toEqual([])
-    expect(result.runs[0]!.replayedFrames).toBe(5)
+    expect(result.runs[0]!.replayedFrames).toBe(65)
+    expect(result.runs[0]!.keyframesChecked).toBe(1)
   })
 })

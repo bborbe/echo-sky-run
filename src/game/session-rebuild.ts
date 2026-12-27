@@ -189,9 +189,9 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
     }
   }
 
-  for (let i = 0; i < inputs.length; i++) {
-    const input = inputs[i]!
-    if (sim.goalReached) break
+  // A mark recorded behind the last input (input == the input count) is applied at the end too, so a
+  // skip or a power change made after the last recorded step still shapes the final key frame.
+  const applyMarksAt = (i: number): void => {
     // An entrance skip recorded at input i: the key was pressed after i inputs were recorded, so it
     // takes effect before the input at index i.
     while (nextSkip < skipAt.length && skipAt[nextSkip]! <= i) {
@@ -216,6 +216,12 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
       nextPower += 1
       setTier(sim, mark.power as 'small' | 'super')
     }
+  }
+
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i]!
+    if (sim.goalReached) break
+    applyMarksAt(i)
     if (sim.boss !== null && sim.boss.status().entrance === true) {
       const skip =
         input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
@@ -226,8 +232,9 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
     path.push({ frame: sim.frames, x: Math.round(sim.player.x * 100) / 100, y: Math.round(sim.player.y * 100) / 100 })
     compareKeyFrame()
   }
-  // A run that ended while the boss entrance still played has a key frame at frame 0 (no step was
-  // taken): compare it now, after the entrance ticks, against the replay's end state.
+  // Marks behind the last input, then the final key frame: a run that ended while the boss entrance
+  // still played has a key frame at frame 0 (no step was taken), compared here against the end state.
+  applyMarksAt(inputs.length)
   compareKeyFrame()
   // Any key frame the replay never reached: the replay stopped before the log said the run did.
   while (nextKeyFrame < run.keyframes.length) {

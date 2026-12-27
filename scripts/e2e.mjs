@@ -6495,6 +6495,7 @@ try {
     savedLog.events.some((e) => e.kind === 'menu' && e.screen === 'pause') &&
       savedLog.events.some((e) => e.kind === 'note') &&
       savedLog.marks.some((m) => m.kind === 'pause') &&
+      savedLog.marks.some((m) => m.kind === 'device') &&
       savedLog.runs.some((r) => r.level === '1-1' && r.keyframes.length > 0),
     "the saved file holds the session's own events, marks and key frames",
     JSON.stringify({ events: savedLog.events.length, runs: savedLog.runs.length }),
@@ -6509,6 +6510,21 @@ try {
   check(!/benjamin|borbe|@/i.test(logText), 'the saved log carries no name, e-mail or @ sign')
   check(savedMeta.active !== 'save-log-button', 'the SAVE LOG click leaves no keyboard focus on the button', savedMeta.active)
   check((await leavePrompt()) === false, 'after SAVE LOG with no new frames the leave prompt is gone')
+  // An open FEEDBACK box with typed text is unsaved too; Esc discards it and the prompt is gone again.
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('draft')
+  const draftPrompt = await leavePrompt()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(80)
+  const draftClosed = await page.evaluate(() => document.getElementById('feedback-box').style.display)
+  check(
+    draftPrompt === true && draftClosed === 'none' && (await leavePrompt()) === false,
+    'an open FEEDBACK box with typed text counts as unsaved; Esc discards it',
+    JSON.stringify({ draftPrompt, draftClosed }),
+  )
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
   await page.waitForTimeout(300)
@@ -6659,11 +6675,32 @@ try {
     JSON.stringify({ without: noTrackP99s, with: trackP99s, medianWithout: noTrackP99, medianWith: trackP99 }),
   )
 
-  // ---- a skipped boss entrance rebuilds: 1-B, skip the entrance, play ten seconds, rebuild ----
+  // ---- a skipped boss entrance rebuilds: 1-B, save in the entrance, play ten seconds, save again --
+  const rebuildFile = (path, name) => {
+    const dir = mkdtempSync(join(tmpdir(), 'esr-e2e-rebuild-'))
+    try {
+      const copied = join(dir, name)
+      copyFileSync(path, copied)
+      try {
+        const stdout = execFileSync(process.execPath, ['--experimental-strip-types', 'src/toolkit/session-rebuild-cli.ts', copied, '--out', dir], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          maxBuffer: 16 * 1024 * 1024,
+        })
+        return { status: 0, stdout, stderr: '' }
+      } catch (error) {
+        return { status: error.status ?? -1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
   await page.goto(`${URL}?level=1-B&track=1&vol=0`, { waitUntil: 'load' })
   await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.hideControls())
   await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === true, null, { timeout: 8000 })
+  const [entranceDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const entrancePath = await entranceDownload.path()
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance !== true, null, { timeout: 5000 })
   const bossPlay = await page.evaluate(() => {
@@ -6685,31 +6722,52 @@ try {
     'the skipped boss entrance is marked with its input number',
     JSON.stringify({ play: bossPlay, runs: bossSaved.runs.map((r) => ({ level: r.level, frames: r.frames })), skip: skipMark }),
   )
-  const bossDir = mkdtempSync(join(tmpdir(), 'esr-e2e-boss-'))
-  let bossRebuild = { status: -1, stdout: '', stderr: '' }
-  try {
-    const copied = join(bossDir, 'boss.json')
-    copyFileSync(bossPath, copied)
-    try {
-      bossRebuild = {
-        status: 0,
-        stdout: execFileSync(process.execPath, ['--experimental-strip-types', 'src/toolkit/session-rebuild-cli.ts', copied, '--out', bossDir], {
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-          maxBuffer: 16 * 1024 * 1024,
-        }),
-        stderr: '',
-      }
-    } catch (error) {
-      bossRebuild = { status: error.status ?? -1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }
-    }
-  } finally {
-    rmSync(bossDir, { recursive: true, force: true })
-  }
+  const entranceRebuild = rebuildFile(entrancePath, 'entrance.json')
+  const bossRebuild = rebuildFile(bossPath, 'boss.json')
   check(
-    bossRebuild.status === 0 && bossRebuild.stdout.includes('rebuild OK') && bossRebuild.stdout.includes('0 mismatches'),
-    'the skipped-entrance boss run rebuilds with zero mismatches',
-    JSON.stringify({ status: bossRebuild.status, tail: (bossRebuild.stdout + bossRebuild.stderr).split('\n').slice(-3).join(' | ') }),
+    entranceRebuild.status === 0 &&
+      entranceRebuild.stdout.includes('rebuild OK') &&
+      bossRebuild.status === 0 &&
+      bossRebuild.stdout.includes('rebuild OK') &&
+      bossRebuild.stdout.includes('0 mismatches'),
+    'a save during the boss entrance and a second save after the fight both rebuild with zero mismatches',
+    JSON.stringify({
+      entrance: { status: entranceRebuild.status, tail: (entranceRebuild.stdout + entranceRebuild.stderr).split('\n').slice(-2).join(' | ') },
+      fight: { status: bossRebuild.status, tail: (bossRebuild.stdout + bossRebuild.stderr).split('\n').slice(-2).join(' | ') },
+    }),
+  )
+
+  // ---- C held through a death, a restart and a level start (real keys), save, rebuild --------
+  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const heldGroundY = await page.evaluate(() => window.__echoSkyRun.state().y)
+  await page.goto(`${URL}?level=test-old-1-2&track=1&vol=0&x=560&y=${heldGroundY}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.keyboard.down('KeyC')
+  await page.waitForFunction(() => window.__echoSkyRun.state().deaths > 0, null, { timeout: 8000 })
+  await page.keyboard.press('KeyR')
+  await page.waitForTimeout(250)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  for (let i = 0; i < 14; i++) {
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    if (menu.items[menu.index] === 'QUIT') break
+    await page.keyboard.press('ArrowDown')
+  }
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  await page.keyboard.up('KeyC')
+  const [heldDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const heldRebuild = rebuildFile(await heldDownload.path(), 'held.json')
+  check(
+    heldRebuild.status === 0 && heldRebuild.stdout.includes('rebuild OK') && heldRebuild.stdout.includes('0 mismatches'),
+    'C held through a death, a restart and a level start saves and rebuilds with zero mismatches',
+    JSON.stringify({ status: heldRebuild.status, tail: (heldRebuild.stdout + heldRebuild.stderr).split('\n').slice(-3).join(' | ') }),
   )
 
   // ---- a refused C is named by the simulation's own outcome --------------------------------

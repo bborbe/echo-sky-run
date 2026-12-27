@@ -270,11 +270,18 @@ describe('the input number on marks and the run cap', () => {
     const recorder = createSessionLog(true, options(clock))
     if (recorder === null) throw new Error('recorder must exist when enabled')
     const base = sessionSettings(defaultSettings())
-    recorder.beginRun({ level: '1-1', layoutRev: 3, kind: 'start', settings: base, device: 'keyboard' })
-    recorder.input({ ...IDLE })
-    recorder.input({ ...IDLE })
+    recorder.beginRun({ level: 'test-fair-warp', layoutRev: 1, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('test-fair-warp') ?? []), assistsOf(base), simRulesFor('test-fair-warp'))
+    const step = (input: SimInput): void => {
+      recorder.input(input)
+      stepSim(sim, input)
+      recorder.frame(sim)
+    }
+    step({ ...IDLE })
+    step({ ...IDLE })
     recorder.mark('entrance-skip', { frame: 0, x: 0, y: 0 })
-    recorder.input({ ...IDLE })
+    step({ ...IDLE })
+    recorder.endRun(sim)
     const file = parseSessionLog(recorder.serialise())
     const mark = file.marks.find((m) => m.kind === 'entrance-skip')
     expect(mark?.input).toBe(2)
@@ -283,13 +290,21 @@ describe('the input number on marks and the run cap', () => {
 
   it('stops recording a run at the cap it shares with the rebuild and marks it capped', () => {
     const clock = { t: 0 }
-    const recorder = createSessionLog(true, { ...options(clock), maxRunFrames: 5 })
+    const recorder = createSessionLog(true, { ...options(clock), maxRunFrames: 65 })
     if (recorder === null) throw new Error('recorder must exist when enabled')
     const base = sessionSettings(defaultSettings())
-    recorder.beginRun({ level: '1-1', layoutRev: 3, kind: 'start', settings: base, device: 'keyboard' })
-    for (let i = 0; i < 10; i++) recorder.input({ ...IDLE, right: i % 2 === 0 })
+    recorder.beginRun({ level: 'test-fair-warp', layoutRev: 1, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('test-fair-warp') ?? []), assistsOf(base), simRulesFor('test-fair-warp'))
+    for (let i = 0; i < 70; i++) {
+      const input: SimInput = { ...IDLE, right: i % 2 === 0 }
+      recorder.input(input)
+      stepSim(sim, input)
+      recorder.frame(sim)
+    }
+    recorder.endRun(sim)
     const file = parseSessionLog(recorder.serialise())
-    expect(file.runs[0]!.frames).toBe(5)
+    expect(file.runs[0]!.frames).toBe(65)
+    expect(file.runs[0]!.keyframes.map((k) => k.frame)).toEqual([60])
     expect(file.marks.some((m) => m.kind === 'capped')).toBe(true)
   })
 })
@@ -300,5 +315,32 @@ describe('the shared run limit', () => {
     // The challenge-link decoder keeps its one-hour default; the rebuild passes the shared limit.
     expect(() => decodeInputs('216001x0')).toThrow(new RegExp(`longer than ${MAX_REPLAY_FRAMES} frames`))
     expect(decodeInputs('216001x0', SESSION_MAX_RUN_FRAMES).length).toBe(216001)
+  })
+})
+
+describe('damaged files', () => {
+  it('refuses a run with inputs but no key frames, a missing meta and a meta without a commit', () => {
+    const clock = { t: 0 }
+    const recorder = createSessionLog(true, options(clock))
+    if (recorder === null) throw new Error('recorder must exist when enabled')
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: 'test-fair-warp', layoutRev: 1, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('test-fair-warp') ?? []), assistsOf(base), simRulesFor('test-fair-warp'))
+    recorder.input({ ...IDLE, right: true })
+    stepSim(sim, { ...IDLE, right: true })
+    recorder.input({ ...IDLE })
+    stepSim(sim, { ...IDLE })
+    recorder.endRun(sim)
+    const file = parseSessionLog(recorder.serialise())
+    expect(() => parseSessionLog(JSON.stringify({ ...file, runs: file.runs.map((r) => ({ ...r, keyframes: [] })) }))).toThrow(
+      /inputs but no key frames/,
+    )
+    expect(() => parseSessionLog(JSON.stringify({ ...file, meta: null }))).toThrow(/has no meta/)
+    expect(() => parseSessionLog(JSON.stringify({ ...file, meta: { ...file.meta, commit: undefined } }))).toThrow(
+      /no build commit or version/,
+    )
+    expect(() =>
+      parseSessionLog(JSON.stringify({ ...file, runs: [{ ...file.runs[0]!, keyframes: [{ frame: 'x' }] }] })),
+    ).toThrow(/malformed key frame/)
   })
 })

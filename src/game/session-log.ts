@@ -212,6 +212,8 @@ export interface LogPlace {
 /** What an event carries besides the place; `at`, `run` and `level` are filled by the recorder. */
 export interface SessionEventInput extends LogPlace {
   readonly kind: EventKind
+  /** The run the event belongs to when it differs from the live run (a FEEDBACK note opened in an earlier run). */
+  readonly run?: number
   readonly reason?: string
   readonly cause?: string
   readonly screen?: string
@@ -244,7 +246,10 @@ export interface SessionLogOptions {
 
 export interface SessionRecorder {
   readonly events: readonly SessionEvent[]
+  readonly marks: readonly SessionMark[]
   readonly frames: number
+  /** The run being recorded (the last run index when none is open). */
+  readonly run: number
   /** Bumped on every recorded change (inputs, events, marks, runs), so the shell knows what is unsaved. */
   readonly revision: number
   setWindow(w: number, h: number): void
@@ -433,9 +438,10 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
 
   const pushKeyFrame = (sim: SimState): void => {
     if (open === null) return
-    // Only a frame the run's own inputs can reach: a capped run keeps its key frames inside the cap,
-    // so the file it saves always rebuilds.
-    if (sim.frames > open.inputs.length) return
+    // Only a frame the run's own inputs can reach: a capped run keeps no key frames at all past the
+    // cap (its frame count trails the input count after a boss entrance, so a frame number alone
+    // cannot tell a discarded input's step from a recorded one).
+    if (open.capped || sim.frames > open.inputs.length) return
     const last = open.keyframes[open.keyframes.length - 1]
     if (last !== undefined && last.frame === sim.frames) return
     open.keyframes.push(keyFrameOf(sim))
@@ -474,6 +480,12 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
       for (const run of runs) total += run.frames
       if (open !== null) total += open.inputs.length
       return total
+    },
+    get marks(): readonly SessionMark[] {
+      return marks
+    },
+    get run(): number {
+      return runIndexOf()
     },
     get revision(): number {
       return revision
@@ -536,11 +548,16 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
     },
     event(event: SessionEventInput): void {
       revision += 1
+      const run = event.run ?? runIndexOf()
+      const level =
+        run === runIndexOf()
+          ? levelOf()
+          : (runs.find((r) => r.run === run)?.level ?? open?.level ?? levelOf())
       events.push({
         kind: event.kind,
         at: at(),
-        run: runIndexOf(),
-        level: levelOf(),
+        run,
+        level,
         frame: event.frame,
         x: event.x,
         y: event.y,
@@ -561,9 +578,30 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
       pushMark('slow', place, { frameMs: Math.round(frameMs * 10) / 10 })
     },
     serialise(sim?: SimState): string {
-      if (sim !== undefined && open !== null && open.inputs.length > 0) pushKeyFrame(sim)
+      // A snapshot: saving never changes the live recorder. A key frame for the current frame goes
+      // into this file only, so a save during a boss entrance (frame 0) leaves nothing behind that
+      // a later save — after the fight went on — would carry at the wrong frame.
       const allRuns: SessionRun[] = [...runs]
-      if (open !== null) allRuns.push(finishRun(open, sim))
+      if (open !== null) {
+        const keyframes = open.keyframes.map((k) => ({ ...k }))
+        if (sim !== undefined && !open.capped && open.inputs.length > 0 && sim.frames <= open.inputs.length) {
+          const last = keyframes[keyframes.length - 1]
+          if (last === undefined || last.frame !== sim.frames) keyframes.push(keyFrameOf(sim))
+        }
+        allRuns.push({
+          run: open.run,
+          level: open.level,
+          layoutRev: open.layoutRev,
+          kind: open.kind,
+          at: open.at,
+          settings: open.settings,
+          ...(open.start === undefined ? {} : { start: open.start }),
+          ...(open.entranceSkipped ? { entranceSkipped: true } : {}),
+          inputs: encodeRunInputs(open.inputs),
+          frames: open.inputs.length,
+          keyframes,
+        })
+      }
       const file: SessionLogFile = {
         format: SESSION_LOG_FORMAT,
         version: SESSION_LOG_VERSION,
@@ -607,15 +645,34 @@ export function parseSessionLog(input: string | unknown): SessionLogFile {
       `unsupported session log version ${String(file.version)} (this reader understands ${SESSION_LOG_MIN_VERSION} to ${SESSION_LOG_VERSION})`,
     )
   }
-  if (file.meta === undefined || typeof file.meta !== 'object') throw new Error('session log has no meta')
+  if (file.meta === undefined || file.meta === null || typeof file.meta !== 'object') {
+    throw new Error('session log has no meta')
+  }
+  if (typeof file.meta.commit !== 'string' || typeof file.meta.version !== 'string') {
+    throw new Error('session log meta names no build commit or version')
+  }
   if (!Array.isArray(file.runs)) throw new Error('session log has no runs array')
   if (!Array.isArray(file.marks)) throw new Error('session log has no marks array')
   if (!Array.isArray(file.events)) throw new Error('session log has no events array')
   for (const run of file.runs) {
-    if (typeof run.level !== 'string' || typeof run.inputs !== 'string' || typeof run.frames !== 'number') {
-      throw new Error(`session log has a malformed run (run ${String(run.run)})`)
+    if (run === null || typeof run !== 'object' || typeof run.level !== 'string' || typeof run.inputs !== 'string' || typeof run.frames !== 'number') {
+      throw new Error(`session log has a malformed run (run ${String(run?.run)})`)
     }
     if (!Array.isArray(run.keyframes)) throw new Error(`session log run ${run.run} has no keyframes array`)
+    // A run with inputs and no key frame could pass a rebuild without checking any state: refuse it.
+    if (run.frames > 0 && run.keyframes.length === 0) {
+      throw new Error(`session log run ${run.run} has ${run.frames} inputs but no key frames — the file is damaged`)
+    }
+    for (const keyFrame of run.keyframes) {
+      if (
+        keyFrame === null ||
+        typeof keyFrame !== 'object' ||
+        typeof keyFrame.frame !== 'number' ||
+        typeof keyFrame.sum !== 'string'
+      ) {
+        throw new Error(`session log run ${run.run} has a malformed key frame`)
+      }
+    }
   }
   return file as SessionLogFile
 }
