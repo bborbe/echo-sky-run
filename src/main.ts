@@ -1341,6 +1341,7 @@ function advance(input: SimInput): void {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
     if (harbour?.signalled === true) audio.play('buoy', SIGNAL_NOTE)
+    if (harbour?.whistled === true) audio.play('ship-whistle')
     if (harbour?.splashed === true) audio.play('splash')
     // The curtain of spray: the water lets go as the container lifts, and splashes as Pip passes through it.
     if (harbour?.poured === true) audio.play('splash', -4)
@@ -1637,6 +1638,8 @@ function resetGame(): void {
   oxFlash.view = null
   renderer.startCameraRun()
   renderer.resetRun()
+  // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
+  sounds.reset()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
