@@ -9,7 +9,7 @@
  */
 import type { Bindings } from './bindings.ts'
 import { allCodes, backCodes } from './bindings.ts'
-import { PAD_DOWN, PAD_UP } from './gamepad.ts'
+import { PAD_CONFIRM, PAD_DOWN, PAD_UP } from './gamepad.ts'
 import type { GameScreen } from './screens.ts'
 
 export type KeyRoute =
@@ -49,8 +49,11 @@ export interface KeyRouteOptions {
   readonly escapeLeavesFullscreen?: boolean
 }
 
-/** The keys that confirm a menu's row (the shell's `menuKey`). */
-const CONFIRM_CODES: ReadonlySet<string> = new Set(['Space', 'Enter', 'KeyK'])
+/**
+ * The keys that confirm a menu's row (the shell's `menuKey`). The pad's A presses `PAD_CONFIRM`
+ * there, whatever gameplay key jump is bound to.
+ */
+export const CONFIRM_CODES: ReadonlySet<string> = new Set(['Space', 'Enter', 'KeyK', PAD_CONFIRM])
 
 /** True for a code the level's own handler claims: a bound action's key, or the pad's vertical codes. */
 export function isLevelKey(bindings: Bindings, code: string): boolean {
@@ -60,8 +63,9 @@ export function isLevelKey(bindings: Bindings, code: string): boolean {
 /** Decide what one keydown does. Pure: the shell performs the returned action. */
 export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRouteOptions = {}): KeyRoute {
   // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
-  // reading the controls costs the player a jump.
-  if (state.controlsVisible) return { kind: 'dismiss-controls' }
+  // reading the controls costs the player a jump. Only a fresh press: the auto-repeat of a held key
+  // would open and close the card in turns.
+  if (state.controlsVisible) return options.repeat === true ? { kind: 'repeat' } : { kind: 'dismiss-controls' }
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
   // The key that chose the row may still be down: its repeats are not the answer.
   if (state.capturing) return options.repeat === true ? { kind: 'repeat' } : { kind: 'capture', code }
@@ -77,7 +81,7 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it. Only a fresh
   // press skips: the jump key of the last hit may still be down.
   if (state.screen === 'clockending') return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-ending' }
-  if (code === 'KeyH') return { kind: 'controls' }
+  if (code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
@@ -85,6 +89,11 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // pause must not move Pip.
   // A held key moves the selection on, but it never confirms or goes back: that takes a fresh press.
   if (state.screen !== 'level') {
+    // The pad's A confirms with the menu's own confirm code, whatever gameplay key jump is bound
+    // to: rebinding jump must not take A out of the menus.
+    if (options.dedicatedJump === true) {
+      return options.repeat === true ? { kind: 'repeat' } : { kind: 'menu', code: PAD_CONFIRM }
+    }
     const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code)
     return options.repeat === true && once ? { kind: 'repeat' } : { kind: 'menu', code }
   }

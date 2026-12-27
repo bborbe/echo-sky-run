@@ -98,7 +98,7 @@ import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, cle
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -106,9 +106,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
-import { isLevelKey, routeKeyDown } from './ui/key-route.ts'
+import { backCodes, bindRefusal, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { CONFIRM_CODES, isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -1438,7 +1438,7 @@ let recorded = false
 /** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
-const held = new Set<string>()
+const held = createHeldKeys()
 const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
@@ -1609,7 +1609,7 @@ function menuKey(code: string): void {
   if (code === 'ArrowDown' || code === 'KeyS' || code === 'PadDown') return moveSelectionBy(1)
   if (code === 'ArrowLeft' || code === 'KeyA') return adjustValue(-1)
   if (code === 'ArrowRight' || code === 'KeyD') return adjustValue(1)
-  if (code === 'Space' || code === 'Enter' || code === 'KeyK') return confirm(menuItems()[selected])
+  if (CONFIRM_CODES.has(code)) return confirm(menuItems()[selected])
 }
 
 function moveSelectionBy(dir: -1 | 1): void {
@@ -1923,18 +1923,26 @@ window.addEventListener('keydown', (event) => {
       controls.hide()
       audio.play('ui-close')
       return
-    case 'capture':
+    case 'capture': {
       event.preventDefault()
+      // A key another action owns, or one the shell keeps fixed, is refused and the row keeps
+      // waiting, so a capture can never make an action unreachable.
+      const refusal = bindRefusal(settings.bindings, rebindAction, route.code)
+      if (refusal !== null) {
+        showToast(refusal === 'reserved' ? 'KEY RESERVED - CHOOSE ANOTHER' : 'KEY ALREADY IN USE - CHOOSE ANOTHER')
+        return
+      }
       capturing = false
       applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
       audio.play('ui-tick')
       return
+    }
     case 'skip-entrance':
       // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
       // is held from then on (no press edge), so it works at once.
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
-      if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
+      if (isLevelKey(settings.bindings, event.code)) held.add(event.code, isPadEvent(event) ? 'pad' : 'keyboard')
       return
     case 'skip-fall':
       event.preventDefault()
@@ -1986,13 +1994,13 @@ window.addEventListener('keydown', (event) => {
     case 'game':
       overlay.onKeyDown(event)
       event.preventDefault()
-      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump, isPadEvent(event) ? 'pad' : 'keyboard')
       return
   }
 })
 
 window.addEventListener('keyup', (event) => {
-  releaseKey(held, event.code)
+  releaseKey(held, event.code, isPadEvent(event) ? 'pad' : 'keyboard')
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */

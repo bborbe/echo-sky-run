@@ -2493,6 +2493,209 @@ try {
     JSON.stringify(firstPress),
   )
 
+  // ---- controls: a taken key, the pad's A after Jump is rebound, a source's release, held H ----
+  // Points 3, 4, 5 and 9 of the fine-tuning list, driven in the real page.
+  const settingsFromPause = async () => {
+    await page.evaluate(() => {
+      const api = window.__echoSkyRun
+      api.reset()
+      api.resume()
+      api.pause()
+    })
+    await page.keyboard.press('ArrowDown') // RESTART
+    await page.keyboard.press('ArrowDown') // SETTINGS
+    await page.keyboard.press('Space')
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  }
+  const resetSettingsToDefaults = async () => {
+    await settingsFromPause()
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown') // RESET DEFAULTS
+    await page.keyboard.press('Space')
+    await settingsFrame()
+    await page.keyboard.press('Escape') // pause
+    await page.keyboard.press('Escape') // level
+  }
+
+  await settingsFromPause()
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown') // REBIND
+  await page.keyboard.press('Space') // capture
+  await settingsFrame()
+  await page.keyboard.press('d') // Right's key: taken
+  await settingsFrame()
+  const takenRefusal = await page.evaluate(() => ({
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    takenRefusal.toast === 'KEY ALREADY IN USE - CHOOSE ANOTHER' && takenRefusal.items.includes('PRESS A KEY'),
+    'a key another action owns is refused and the rebind row keeps waiting',
+    JSON.stringify(takenRefusal),
+  )
+  await page.keyboard.press('r') // the fixed restart key: reserved
+  await settingsFrame()
+  const reservedRefusal = await page.evaluate(() => ({
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    reservedRefusal.toast === 'KEY RESERVED - CHOOSE ANOTHER' && reservedRefusal.items.includes('PRESS A KEY'),
+    'the fixed restart key is refused as reserved',
+    JSON.stringify(reservedRefusal),
+  )
+  await page.keyboard.press('q') // a free key commits
+  await settingsFrame()
+  const afterFreeKey = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  check(
+    afterFreeKey.includes('REBIND ECHO') && !afterFreeKey.includes('PRESS A KEY'),
+    'a free key commits the rebind',
+    JSON.stringify(afterFreeKey),
+  )
+  // Back to play: the rebound Echo key places an Echo in mid-air.
+  await page.keyboard.press('Escape') // pause
+  await page.keyboard.press('Escape') // level
+  await settingsFrame()
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(120)
+  await page.keyboard.up('Space')
+  await page.keyboard.press('q')
+  await page.waitForTimeout(120)
+  const reboundEcho = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), echoes: window.__echoSkyRun.state().echoes }))
+  check(
+    reboundEcho.screen === 'level' && reboundEcho.echoes > 0,
+    'the rebound Echo key places an Echo in mid-air',
+    JSON.stringify(reboundEcho),
+  )
+  await resetSettingsToDefaults()
+
+  // Point 4: after Jump is rebound to Q, the pad's A still opens a tile, resumes and jumps.
+  await settingsFromPause()
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown') // REBIND
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight') // ECHO -> PAUSE -> CONTROLS -> LEFT -> RIGHT -> JUMP
+  await settingsFrame()
+  const jumpRow = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  check(jumpRow.includes('REBIND JUMP'), 'the rebind row cycles to Jump', JSON.stringify(jumpRow))
+  await page.keyboard.press('Space') // capture
+  await page.keyboard.press('q') // free key
+  await settingsFrame()
+  const reboundJump = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  check(
+    reboundJump.includes('REBIND JUMP') && !reboundJump.includes('PRESS A KEY'),
+    'Jump is rebound to Q',
+    JSON.stringify(reboundJump),
+  )
+
+  const padAWithReboundJump = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    const settle = (ms) => new Promise((r) => setTimeout(r, ms))
+    window.__pads = []
+    await settle(150)
+    api.openScreen('tiles')
+    await settle(150)
+    // Pad A on the tile view opens the selected tile.
+    window.__pads = [window.__makePad([0])]
+    await settle(200)
+    const opened = api.screen()
+    window.__pads = [window.__makePad()]
+    await settle(150)
+    // Pad A on the pause menu confirms Resume.
+    api.pause()
+    await settle(80)
+    window.__pads = [window.__makePad([0])]
+    await settle(200)
+    const resumed = api.screen()
+    window.__pads = [window.__makePad()]
+    await settle(150)
+    // Pad A in play jumps through the rebound key.
+    const before = api.state()
+    window.__pads = [window.__makePad([0])]
+    await settle(200)
+    const after = api.state()
+    window.__pads = [window.__makePad()]
+    return { opened, resumed, beforeGrounded: before.grounded, afterGrounded: after.grounded, vy: after.vy }
+  })
+  check(
+    padAWithReboundJump.opened === 'level' && padAWithReboundJump.resumed === 'level',
+    'after Jump is rebound, pad A opens a tile and confirms Resume',
+    JSON.stringify(padAWithReboundJump),
+  )
+  check(
+    padAWithReboundJump.beforeGrounded && !padAWithReboundJump.afterGrounded && padAWithReboundJump.vy < 0,
+    'after Jump is rebound, pad A still jumps in play',
+    JSON.stringify(padAWithReboundJump),
+  )
+  await resetSettingsToDefaults()
+
+  // Point 5: unplugging the pad keeps a direction the keyboard still holds, in both release orders.
+  await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    api.resume()
+    api.hideControls()
+    window.__pads = []
+  })
+  await page.waitForTimeout(150)
+  await page.keyboard.down('ArrowRight')
+  await page.evaluate(() => {
+    window.__pads = [window.__makePad([15])] // D-pad right sends the same ArrowRight code
+  })
+  await page.waitForTimeout(200)
+  const bothHeld = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.evaluate(() => {
+    window.__pads = [] // unplug the pad while the keyboard still holds Right
+  })
+  await page.waitForTimeout(250)
+  const afterUnplug = await page.evaluate(() => ({ x: window.__echoSkyRun.state().x, vx: window.__echoSkyRun.state().vx }))
+  check(
+    afterUnplug.x > bothHeld && afterUnplug.vx > 0,
+    'unplugging the pad keeps the direction the keyboard still holds',
+    JSON.stringify({ bothHeld, ...afterUnplug }),
+  )
+  // The other order: keyboard up first while the pad still holds, then unplug.
+  await page.evaluate(() => {
+    window.__pads = [window.__makePad([15])]
+  })
+  await page.waitForTimeout(150)
+  await page.keyboard.up('ArrowRight')
+  await page.waitForTimeout(100)
+  const padOnlyStart = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.waitForTimeout(250)
+  const padOnlyEnd = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.evaluate(() => {
+    window.__pads = []
+  })
+  await page.waitForTimeout(100)
+  const releasedStart = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.waitForTimeout(250)
+  const releasedEnd = await page.evaluate(() => window.__echoSkyRun.state().x)
+  check(
+    padOnlyEnd > padOnlyStart && Math.abs(releasedEnd - releasedStart) < 0.5,
+    'the pad’s own hold ends when the pad is unplugged, and the keyboard’s up stops Pip',
+    JSON.stringify({ padOnlyStart, padOnlyEnd, releasedStart, releasedEnd }),
+  )
+
+  // Point 9: holding H through its auto-repeats keeps the controls card open.
+  const heldH = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.reset()
+    api.resume()
+    api.hideControls()
+    const key = (type, repeat) =>
+      window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyH', key: 'h', repeat, bubbles: true, cancelable: true }))
+    key('keydown', false)
+    key('keyup', false)
+    const opened = api.controls().visible
+    for (let i = 0; i < 5; i++) key('keydown', true)
+    const afterRepeats = api.controls().visible
+    key('keydown', false)
+    const afterFreshPress = api.controls().visible
+    return { opened, afterRepeats, afterFreshPress }
+  })
+  check(
+    heldH.opened && heldH.afterRepeats && !heldH.afterFreshPress,
+    'holding H keeps the controls card open until a fresh press closes it',
+    JSON.stringify(heldH),
+  )
+
   // ---- fullscreen ----------------------------------------------------------------------------
   const fullscreen = await page.evaluate(async () => {
     const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }))

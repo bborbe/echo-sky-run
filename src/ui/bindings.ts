@@ -39,9 +39,37 @@ export const DEFAULT_BINDINGS: Bindings = {
 }
 
 /** True when any of the action's codes is held. */
-export function isHeld(held: ReadonlySet<string>, bindings: Bindings, action: Action): boolean {
+export function isHeld(held: { has(code: string): boolean }, bindings: Bindings, action: Action): boolean {
   for (const code of bindings[action]) if (held.has(code)) return true
   return false
+}
+
+/**
+ * The fixed keys the shell handles whatever the bindings table says: R restarts the run, F toggles
+ * fullscreen, E exports the death record while recording, H opens the controls card, and the pad's
+ * own vertical codes belong to the pad. No action may be bound to one of them.
+ */
+export const RESERVED_CODES: ReadonlySet<string> = new Set(['KeyR', 'KeyF', 'KeyE', 'KeyH', 'PadUp', 'PadDown'])
+
+/** Why a key cannot be bound to an action: reserved for the shell, or owned by another action. */
+export type BindRefusal = 'reserved' | 'taken'
+
+/**
+ * Why `code` cannot be bound to `action`, or null when it can. A key belongs to one action at a
+ * time — binding Echo to D while Right has D would leave D meaning Right, so the capture refuses it
+ * — except that jump and up share their keys on purpose (ArrowUp and KeyW climb and still jump).
+ * The shell's fixed keys are refused for every action. A key the action already has is a no-op,
+ * never a refusal.
+ */
+export function bindRefusal(bindings: Bindings, action: Action, code: string): BindRefusal | null {
+  if (bindings[action].includes(code)) return null
+  if (RESERVED_CODES.has(code)) return 'reserved'
+  for (const other of ACTIONS) {
+    if (other === action || !bindings[other].includes(code)) continue
+    if ((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')) continue
+    return 'taken'
+  }
+  return null
 }
 
 /**

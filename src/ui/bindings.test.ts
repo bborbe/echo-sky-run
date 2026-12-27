@@ -6,6 +6,7 @@ import {
   allCodes,
   backCodes,
   bindingsEqual,
+  bindRefusal,
   DEFAULT_BINDINGS,
   isHeld,
   keyName,
@@ -107,6 +108,31 @@ describe('rebinding', () => {
       expect(reloaded.down).toEqual(expected.down)
       expect(reloaded.up).toEqual(expected.up)
     }
+  })
+
+  it('refuses a key another action already owns, and the shell’s fixed keys', () => {
+    // D moves right: binding Echo to it would leave D meaning right, so the capture refuses it.
+    expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'KeyD')).toBe('taken')
+    expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'ArrowRight')).toBe('taken')
+    expect(bindRefusal(DEFAULT_BINDINGS, 'right', 'KeyC')).toBe('taken')
+    // The shell's fixed keys are refused for every action: R restarts, F fullscreen, H controls, E export.
+    for (const code of ['KeyR', 'KeyF', 'KeyE', 'KeyH', 'PadUp', 'PadDown']) {
+      expect(bindRefusal(DEFAULT_BINDINGS, 'echo', code), code).toBe('reserved')
+    }
+    // A free key is accepted, and a key the action already has is a no-op rather than a refusal.
+    expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'KeyQ')).toBeNull()
+    expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'KeyC')).toBeNull()
+  })
+
+  it('keeps the intended jump/up sharing', () => {
+    // ArrowUp and KeyW are jump and up at once: either action may keep or take the shared keys.
+    expect(bindRefusal(DEFAULT_BINDINGS, 'jump', 'ArrowUp')).toBeNull()
+    expect(bindRefusal(DEFAULT_BINDINGS, 'up', 'ArrowUp')).toBeNull()
+    expect(bindRefusal(DEFAULT_BINDINGS, 'up', 'Space')).toBeNull()
+    expect(bindRefusal(DEFAULT_BINDINGS, 'jump', 'KeyW')).toBeNull()
+    // Sharing with any other action is still refused.
+    expect(bindRefusal(DEFAULT_BINDINGS, 'run', 'Space')).toBe('taken')
+    expect(bindRefusal(DEFAULT_BINDINGS, 'down', 'ArrowUp')).toBe('taken')
   })
 
   it('cycles through every action and wraps, so the rebind row reaches them all', () => {
