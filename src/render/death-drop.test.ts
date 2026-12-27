@@ -39,4 +39,20 @@ describe('the death pop over the floor', () => {
     // The pop's hop up is never changed, wherever he died.
     expect(deathDrop(-6, CRUSH_X, FLOOR_Y, MAP)).toBe(-6)
   })
+
+  it('finds the floor at the nearest tile edge, half a pixel either side of the floor’s top', () => {
+    // Half a pixel above the floor's top: the pose still settles on the floor's top.
+    expect(deathDrop(13, CRUSH_X, FLOOR_Y - 0.5, MAP)).toBe(0.5)
+    expect(FLOOR_Y - 0.5 + deathDrop(13, CRUSH_X, FLOOR_Y - 0.5, MAP)).toBe(FLOOR_Y)
+    // Half a pixel into the floor: lifted back to the floor's top, never left inside it.
+    expect(deathDrop(13, CRUSH_X, FLOOR_Y + 0.5, MAP)).toBe(-0.5)
+    expect(FLOOR_Y + 0.5 + deathDrop(13, CRUSH_X, FLOOR_Y + 0.5, MAP)).toBe(FLOOR_Y)
+  })
+
+  it('holds the pose up at the edge of a pit: one solid column under his body is enough', () => {
+    // Centre on the pit's left edge (col 133): his left half stands over the floor at col 132.
+    expect(deathDrop(13, 133 * TILE, FLOOR_Y, MAP)).toBe(0)
+    // Over the middle of the pit (col 134), both feet are over the gap: the whole drop, as before.
+    expect(deathDrop(13, 134 * TILE + 8, FLOOR_Y, MAP)).toBe(13)
+  })
 })

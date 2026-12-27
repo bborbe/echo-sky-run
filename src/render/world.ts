@@ -2235,19 +2235,30 @@ function extendMap(map: TileMap, pad: number): TileMap {
 const FLOOR_EPS = 1
 
 /**
- * How far the death pop may drop below the spot where Pip died (`dy`), in px: not at all when he died
- * standing on a floor — the floor's top is at the spot, so the pop settles back on it instead of
- * sinking into the floor (a crush against the floor, 4-3's lift). A death in the air, over a pit or in
- * water has no floor at the spot and keeps the pop's whole drop, exactly as before.
+ * How far the death pop may drop below the spot where Pip died (`dy`), in px: not below the floor
+ * when he died standing on one — the pop settles back on the floor's top instead of sinking into the
+ * floor (a crush against the floor, 4-3's lift). The floor is the nearest tile edge to the death
+ * spot (`Math.round`, either side of it), and one solid column under his body (PLAYER_W wide, centred
+ * on `x`) is enough. A death in the air, over a pit or in water has no floor at the spot and keeps
+ * the pop's whole drop, exactly as before.
  */
 export function deathDrop(dy: number, x: number, deathY: number, map: TileMap): number {
   if (dy <= 0) return dy
-  const col = Math.floor(x / TILE)
-  const row = Math.floor(deathY / TILE)
-  if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) return dy
-  const gap = row * TILE - deathY
-  const onFloor = Math.abs(gap) <= FLOOR_EPS && isSolid(tileAt(map, col, row))
-  return onFloor ? Math.min(dy, Math.max(0, gap)) : dy
+  const row = Math.round(deathY / TILE)
+  if (row < 0 || row >= map.rows) return dy
+  const gap = deathY - row * TILE
+  if (Math.abs(gap) > FLOOR_EPS) return dy
+  const first = Math.floor((x - PLAYER_W / 2) / TILE)
+  const last = Math.floor((x + PLAYER_W / 2 - 1e-6) / TILE)
+  let onFloor = false
+  for (let col = first; col <= last; col++) {
+    if (col >= 0 && col < map.cols && isSolid(tileAt(map, col, row))) onFloor = true
+  }
+  // The pop ends on the floor's top: `gap` px above the edge it drops down, `-gap` when the spot is
+  // already a hair into the floor, so the pose never ends below the floor's top.
+  if (!onFloor) return dy
+  const drop = Math.min(dy, -gap)
+  return drop === 0 ? 0 : drop
 }
 
 /** A level's baked play layer and the pad baked beside it on each side. */
