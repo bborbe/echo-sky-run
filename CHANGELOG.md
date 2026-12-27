@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
 - feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
 
 ## v0.63.2

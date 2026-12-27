@@ -1521,6 +1521,24 @@ try {
   await challengePage.close()
   check(challengeErrors.length === 0, 'the challenge link loads with no console errors', challengeErrors.slice(0, 3).join(' | '))
 
+  // The links it refuses, through the page's own start: a whole run from the retired 1-1 does not fit the level
+  // as it is now, a link that lost inputs is broken and says so. Neither puts a ghost in the level.
+  for (const [name, payload, want] of [
+    ['a run from an older 1-1', '1-1~431~323xf,1xv,107xf', 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW'],
+    ['a link that lost inputs', '1-1~431~323xf', 'CHALLENGE REJECTED: the inputs end on frame 323, the link claims 431'],
+    ['a link with malformed inputs', '1-1~431~12zz!', 'CHALLENGE REJECTED: inputs are malformed'],
+  ]) {
+    const refusedPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    await refusedPage.goto(`${URL}?${new URLSearchParams({ challenge: payload })}`, { waitUntil: 'load' })
+    await refusedPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    const refused = await refusedPage.evaluate(() => ({
+      text: document.querySelector('#echo-toast')?.textContent ?? null,
+      ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+    }))
+    check(refused.text === want && refused.ghosts.length === 0, `${name} is refused in the page's own words`, JSON.stringify(refused))
+    await refusedPage.close()
+  }
+
   // Return the results selection to RETRY (it was moved down to SHARE) for the RETRY check below.
   await page.keyboard.press('ArrowUp')
 
