@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: `?track=1` (with `?record=1` as its old name) records the whole play session into one local file: the build commit, each level and its layout revision, the window size, input device and settings, every frame's inputs, the real-time marks (start, restart, level change, warp, pause, hidden-page gap, slow frame, settings change) and the readable events with frame and position (Echo placed, C refused with its reason, hit, death with its cause, growth, coin, flag, switch, level clear with section times, help or menu opened), plus checksummed key frames every second; a `SAVE LOG` button during play, in the pause menu and on the results screen downloads it without taking keyboard focus (E still exports deaths, closing the page unsaved asks first, nothing is sent anywhere), a `FEEDBACK` row in the pause menu and on the results screen writes a note at the current level, section, frame, position and real time while every key belongs to the field, and `make rebuild-log FILE=<session.json>` replays the file exactly, prints the readable timeline and draws each level's map with the path, deaths, Echoes, warps and notes, refusing a build-commit mismatch and naming the frame of any key-frame mismatch; the heatmap script reads the new file too
+
 ## v0.65.0
 
 - fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile

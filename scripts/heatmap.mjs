@@ -2,9 +2,10 @@
 /**
  * Render an exported death recording to a per-level SVG heatmap.
  *
- * The recording is the file `?record=1` writes (press E in the game): `{ format, version, events }`
- * with one event per death carrying `level`, `x`, `y`, `cause` and `frame`. Nothing here reads the
- * network — it takes a path and writes a path.
+ * The recording is either the file `?record=1` writes with E (`{ format, version, events }`, one
+ * event per death carrying `level`, `x`, `y`, `cause` and `frame`) or the whole-session log the
+ * SAVE LOG button writes (`format: 'echo-sky-run-session'`, whose `death` events are drawn the same
+ * way). Nothing here reads the network — it takes a path and writes a path.
  *
  * SVG, not PNG: the output is text, so a test can assert a cell's count without an image decoder.
  *
@@ -90,11 +91,21 @@ function escapeXml(text) {
   })
 }
 
-/** Read a recording and return its events, refusing a file this script does not understand. */
+/**
+ * Read a recording and return its death events, refusing a file this script does not understand.
+ * Both formats are read: the old death recording (`?record=1`'s E key: `{ format, version, events }`)
+ * and the whole-session log the SAVE LOG button writes (`format: 'echo-sky-run-session'`), whose
+ * `events` hold every readable event and whose `death` entries are the deaths the heatmap draws.
+ */
 export function readRecording(path) {
   const parsed = JSON.parse(readFileSync(path, 'utf8'))
   if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.events)) {
     throw new Error(`${path}: not a death recording (no events array)`)
+  }
+  if (parsed.format === 'echo-sky-run-session') {
+    return parsed.events
+      .filter((event) => event.kind === 'death')
+      .map((event) => ({ level: event.level, x: event.x, y: event.y, cause: event.cause, frame: event.frame }))
   }
   return parsed.events
 }

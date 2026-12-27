@@ -1,0 +1,442 @@
+/**
+ * Rebuild a recorded play session exactly: replay every run's per-frame inputs from a fresh sim with
+ * the level's own rows and rules, compare the replay against the log's key frames, and print a
+ * readable timeline plus a per-level map drawing the path with deaths, Echoes, warps and notes.
+ *
+ * Pure and DOM-free. The rebuild command (`src/toolkit/session-rebuild-cli.ts`) supplies the level
+ * rows and rules; this module never touches the filesystem or the network.
+ */
+
+import { createSim, stepSim, type SimInput, type SimRules } from './sim.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { decodeInputs } from '../levels/replay-format.ts'
+import { TILE } from '../physics/constants.ts'
+import {
+  assistsOf,
+  keyFrameOf,
+  parseSessionLog,
+  type SessionEvent,
+  type SessionLogFile,
+  type SessionMark,
+  type SessionRun,
+  type SessionSettings,
+} from './session-log.ts'
+
+/** What the rebuild needs of one level: its tile rows and the sim rules its metadata declares. */
+export interface RebuildLevel {
+  readonly rows: readonly string[]
+  readonly rules: SimRules
+}
+
+export interface KeyFrameMismatch {
+  readonly run: number
+  readonly level: string
+  readonly frame: number
+  readonly detail: string
+}
+
+export interface RebuiltPoint {
+  readonly frame: number
+  readonly x: number
+  readonly y: number
+}
+
+export interface RebuiltRun {
+  readonly run: number
+  readonly level: string
+  readonly layoutRev: number
+  readonly kind: string
+  readonly at: number
+  /** Frames the log says the run holds (its input stream). */
+  readonly frames: number
+  /** Frames the replay actually stepped through the sim. */
+  readonly replayedFrames: number
+  readonly path: readonly RebuiltPoint[]
+  readonly deaths: readonly { readonly frame: number; readonly x: number; readonly y: number; readonly cause: string }[]
+  readonly echoes: readonly { readonly frame: number; readonly x: number; readonly y: number }[]
+  readonly notes: readonly { readonly frame: number; readonly x: number; readonly y: number; readonly text: string; readonly section?: number }[]
+  readonly keyframesChecked: number
+  readonly mismatches: readonly KeyFrameMismatch[]
+  readonly reachedGoal: boolean
+}
+
+export interface RebuildResult {
+  readonly runs: readonly RebuiltRun[]
+  readonly mismatches: readonly KeyFrameMismatch[]
+  readonly timeline: readonly string[]
+}
+
+/** Replay one run. Returns the rebuilt run; throws only when the level is unknown. */
+export function rebuildRun(
+  file: SessionLogFile,
+  run: SessionRun,
+  level: RebuildLevel,
+): RebuiltRun {
+  const map = parseLevel(level.rows)
+  const sim = createSim(map, assistsOf(run.settings), level.rules)
+  sim.boss?.setReducedMotion?.(run.settings.reducedMotion)
+  const inputs: SimInput[] = decodeInputs(run.inputs)
+  const mismatches: KeyFrameMismatch[] = []
+
+  if (inputs.length !== run.frames) {
+    mismatches.push({
+      run: run.run,
+      level: run.level,
+      frame: Math.min(inputs.length, run.frames),
+      detail: `input stream decodes to ${inputs.length} frames, the log says ${run.frames}`,
+    })
+  }
+
+  const settingsMarks = file.marks.filter((m) => m.kind === 'settings' && m.run === run.run && m.settings !== undefined)
+  const skipMarks = file.marks.filter((m) => m.kind === 'entrance-skip' && m.run === run.run)
+  let nextSetting = 0
+  let nextSkip = 0
+  let nextKeyFrame = 0
+  let keyframesChecked = 0
+  const path: RebuiltPoint[] = []
+
+  const compareKeyFrame = (): void => {
+    while (nextKeyFrame < run.keyframes.length && run.keyframes[nextKeyFrame]!.frame <= sim.frames) {
+      const keyFrame = run.keyframes[nextKeyFrame]!
+      nextKeyFrame += 1
+      if (keyFrame.frame !== sim.frames) {
+        mismatches.push({
+          run: run.run,
+          level: run.level,
+          frame: keyFrame.frame,
+          detail: `key frame at frame ${keyFrame.frame} was skipped (replay is at frame ${sim.frames})`,
+        })
+        continue
+      }
+      keyframesChecked += 1
+      const got = keyFrameOf(sim)
+      if (
+        got.sum !== keyFrame.sum ||
+        got.x !== keyFrame.x ||
+        got.y !== keyFrame.y ||
+        got.vx !== keyFrame.vx ||
+        got.vy !== keyFrame.vy
+      ) {
+        mismatches.push({
+          run: run.run,
+          level: run.level,
+          frame: keyFrame.frame,
+          detail:
+            `expected x=${keyFrame.x} y=${keyFrame.y} vx=${keyFrame.vx} vy=${keyFrame.vy} sum=${keyFrame.sum}; ` +
+            `replay has x=${got.x} y=${got.y} vx=${got.vx} vy=${got.vy} sum=${got.sum}`,
+        })
+      }
+    }
+  }
+
+  for (const input of inputs) {
+    if (sim.goalReached) break
+    while (nextSkip < skipMarks.length && skipMarks[nextSkip]!.frame <= sim.frames) {
+      nextSkip += 1
+      sim.boss?.entranceStep?.(true)
+    }
+    while (nextSetting < settingsMarks.length && settingsMarks[nextSetting]!.frame <= sim.frames) {
+      const settings = settingsMarks[nextSetting]!.settings as SessionSettings
+      nextSetting += 1
+      sim.assists = assistsOf(settings)
+      sim.boss?.setReducedMotion?.(settings.reducedMotion)
+    }
+    if (sim.boss !== null && sim.boss.status().entrance === true) {
+      const skip =
+        input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
+      sim.boss.entranceStep?.(skip)
+      continue
+    }
+    stepSim(sim, input)
+    path.push({ frame: sim.frames, x: Math.round(sim.player.x * 100) / 100, y: Math.round(sim.player.y * 100) / 100 })
+    compareKeyFrame()
+  }
+  // Any key frame the replay never reached: the replay stopped before the log said the run did.
+  while (nextKeyFrame < run.keyframes.length) {
+    const keyFrame = run.keyframes[nextKeyFrame]!
+    nextKeyFrame += 1
+    mismatches.push({
+      run: run.run,
+      level: run.level,
+      frame: keyFrame.frame,
+      detail: `key frame at frame ${keyFrame.frame} was not reached (replay ended at frame ${sim.frames})`,
+    })
+  }
+
+  const events = file.events.filter((e) => e.run === run.run)
+  return {
+    run: run.run,
+    level: run.level,
+    layoutRev: run.layoutRev,
+    kind: run.kind,
+    at: run.at,
+    frames: run.frames,
+    replayedFrames: path.length,
+    path,
+    deaths: events
+      .filter((e) => e.kind === 'death')
+      .map((e) => ({ frame: e.frame, x: e.x, y: e.y, cause: e.cause ?? 'hazard' })),
+    echoes: events.filter((e) => e.kind === 'echo').map((e) => ({ frame: e.frame, x: e.x, y: e.y })),
+    notes: events
+      .filter((e) => e.kind === 'note')
+      .map((e) => ({ frame: e.frame, x: e.x, y: e.y, text: e.text ?? '', ...(e.section === undefined ? {} : { section: e.section }) })),
+    keyframesChecked,
+    mismatches,
+    reachedGoal: sim.goalReached,
+  }
+}
+
+/** Rebuild every run in the log and build the readable timeline. */
+export function rebuildSession(file: SessionLogFile, loadLevel: (level: string) => RebuildLevel | null): RebuildResult {
+  const runs: RebuiltRun[] = []
+  for (const run of file.runs) {
+    const level = loadLevel(run.level)
+    if (level === null) throw new Error(`session log names an unknown level: ${run.level}`)
+    runs.push(rebuildRun(file, run, level))
+  }
+  const mismatches = runs.flatMap((run) => run.mismatches)
+  return { runs, mismatches, timeline: buildTimeline(file, runs) }
+}
+
+function secs(seconds: number): string {
+  return `${seconds.toFixed(2)}s`
+}
+
+function pad(value: number | string, width: number): string {
+  return String(value).padStart(width, ' ')
+}
+
+function settingsLine(settings: SessionSettings): string {
+  const on = (value: boolean): string => (value ? 'on' : 'off')
+  return (
+    `speed ${settings.speed}% · invincible ${on(settings.invincible)} · longEcho ${on(settings.longEcho)} · ` +
+    `recharge ${on(settings.recharge)} · skip ${on(settings.skip)} · reducedMotion ${on(settings.reducedMotion)}`
+  )
+}
+
+function eventText(event: SessionEvent): string {
+  switch (event.kind) {
+    case 'echo':
+      return 'echo placed'
+    case 'refused':
+      return `C refused (${event.reason ?? 'refused'})`
+    case 'hit':
+      return 'hit'
+    case 'death':
+      return `death (${event.cause ?? 'hazard'})`
+    case 'grow':
+      return 'grew to super'
+    case 'coin':
+      return 'coin'
+    case 'flag':
+      return 'flag'
+    case 'switch':
+      return 'switch'
+    case 'clear':
+      return `level clear${event.sections === undefined ? '' : ` — ${event.sections.map((s) => `${s.label} ${secs(s.seconds)}`).join(', ')}`}`
+    case 'help':
+      return 'help opened'
+    case 'menu':
+      return `menu opened${event.screen === undefined ? '' : ` (${event.screen})`}`
+    case 'note':
+      return `NOTE${event.section === undefined ? '' : ` [section ${event.section}]`}: ${event.text ?? ''}`
+  }
+}
+
+function markText(mark: SessionMark): string {
+  switch (mark.kind) {
+    case 'settings':
+      return `settings ${mark.settings === undefined ? '' : settingsLine(mark.settings)}`
+    case 'slow':
+      return `slow frame ${mark.frameMs?.toFixed(1) ?? '?'} ms`
+    case 'visible':
+      return `page visible again (hidden ${mark.gapMs ?? 0} ms)`
+    case 'hidden':
+      return 'page hidden'
+    case 'device':
+      return `device ${mark.device ?? '?'}`
+    case 'entrance-skip':
+      return 'boss entrance skipped'
+    default:
+      return mark.kind
+  }
+}
+
+/** The readable timeline: one header, then per run its marks and events in frame order, then real-time marks. */
+export function buildTimeline(file: SessionLogFile, runs: readonly RebuiltRun[]): string[] {
+  const lines: string[] = []
+  lines.push(
+    `session log · commit ${file.meta.commit} · v${file.meta.version} · window ${file.meta.window.w}x${file.meta.window.h} · ${file.meta.device}`,
+  )
+  lines.push(`settings: ${settingsLine(file.meta.settings)}`)
+  lines.push(`${file.runs.length} run${file.runs.length === 1 ? '' : 's'} · ${file.events.length} events · ${file.marks.length} marks`)
+
+  for (const rebuilt of runs) {
+    const run = file.runs.find((r) => r.run === rebuilt.run)
+    const status = rebuilt.mismatches.length === 0 ? 'OK' : `${rebuilt.mismatches.length} MISMATCH(ES)`
+    lines.push('')
+    lines.push(
+      `run ${rebuilt.run} · ${rebuilt.level} (layout rev ${rebuilt.layoutRev}) · ${rebuilt.kind} · ${(rebuilt.at / 1000).toFixed(2)}s · ` +
+        `${rebuilt.replayedFrames} frames · ${rebuilt.keyframesChecked} key frames · ${status}` +
+        `${rebuilt.reachedGoal ? ' · goal reached' : ''}`,
+    )
+    if (run !== undefined && run.settings !== undefined) lines.push(`  settings: ${settingsLine(run.settings)}`)
+
+    type Entry = { frame: number; at: number; kind: 'mark' | 'event'; text: string; x: number; y: number }
+    const entries: Entry[] = []
+    for (const mark of file.marks) {
+      if (mark.run !== rebuilt.run || mark.kind === 'start' || mark.kind === 'restart' || mark.kind === 'level') continue
+      entries.push({ frame: mark.frame, at: mark.at, kind: 'mark', text: markText(mark), x: mark.x, y: mark.y })
+    }
+    for (const event of file.events) {
+      if (event.run !== rebuilt.run) continue
+      entries.push({ frame: event.frame, at: event.at, kind: 'event', text: eventText(event), x: event.x, y: event.y })
+    }
+    entries.sort((a, b) => a.frame - b.frame || a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'mark' ? -1 : 1))
+    for (const entry of entries) {
+      lines.push(
+        `  [f${pad(entry.frame, 5)}] ${pad((entry.at / 1000).toFixed(2), 7)}s  ${entry.kind === 'mark' ? 'mark ' : 'event'}  ${entry.text}  x=${entry.x} y=${entry.y}`,
+      )
+    }
+    for (const mismatch of rebuilt.mismatches) {
+      lines.push(`  KEY FRAME MISMATCH at frame ${mismatch.frame}: ${mismatch.detail}`)
+    }
+  }
+
+  // Real-time marks outside any run (page hidden or a slow frame while a menu was up, for example).
+  const outside = file.marks.filter((m) => m.kind === 'hidden' || m.kind === 'visible' || m.kind === 'slow')
+  if (outside.length > 0) {
+    lines.push('')
+    lines.push('real-time marks:')
+    for (const mark of outside) {
+      lines.push(
+        `  ${pad((mark.at / 1000).toFixed(2), 7)}s  ${mark.kind}  ${markText(mark)}` +
+          `  run ${mark.run} ${mark.level} frame ${mark.frame} x=${mark.x} y=${mark.y}`,
+      )
+    }
+  }
+  return lines
+}
+
+function escapeXml(text: string): string {
+  return text.replace(/[<>&"']/g, (ch) => {
+    switch (ch) {
+      case '<':
+        return '&lt;'
+      case '>':
+        return '&gt;'
+      case '&':
+        return '&amp;'
+      case '"':
+        return '&quot;'
+      default:
+        return '&apos;'
+    }
+  })
+}
+
+const PATH_COLOURS = ['#9fe8ff', '#ffb347', '#c792ea', '#5dbb63', '#ff6f91']
+
+/**
+ * One level's map as an SVG document: the level's solid cells as blocks, then every run of that level
+ * overlaid — its path as a polyline, deaths as red crosses, Echo placements as cyan dots, warps as
+ * magenta diamonds and feedback notes as yellow markers with their text.
+ */
+export function renderSessionMap(
+  level: string,
+  rows: readonly string[],
+  runs: readonly RebuiltRun[],
+  marks: readonly SessionMark[],
+): string {
+  const cols = rows.reduce((max, row) => Math.max(max, row.length), 0)
+  const rowCount = rows.length
+  const width = cols * TILE
+  const height = rowCount * TILE
+  const parts: string[] = []
+
+  parts.push(`<rect width="${width}" height="${height}" fill="#101820"/>`)
+  for (let r = 0; r < rowCount; r++) {
+    const row = rows[r] ?? ''
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c]!
+      if (ch === '.' || ch === ' ') continue
+      const fill = ch === '#' ? '#33453a' : '#4a4a55'
+      parts.push(`<rect x="${c * TILE}" y="${r * TILE}" width="${TILE}" height="${TILE}" fill="${fill}"/>`)
+    }
+  }
+
+  runs.forEach((run, index) => {
+    const colour = PATH_COLOURS[index % PATH_COLOURS.length]!
+    if (run.path.length > 0) {
+      // One point per two frames keeps the SVG readable and the file small; the path is still the walk.
+      const points: string[] = []
+      for (let i = 0; i < run.path.length; i += 2) {
+        const point = run.path[i]!
+        points.push(`${(point.x + TILE / 2).toFixed(1)},${(point.y + TILE / 2).toFixed(1)}`)
+      }
+      const last = run.path[run.path.length - 1]!
+      points.push(`${(last.x + TILE / 2).toFixed(1)},${(last.y + TILE / 2).toFixed(1)}`)
+      parts.push(
+        `<polyline points="${points.join(' ')}" fill="none" stroke="${colour}" stroke-width="1.5" stroke-opacity="0.85" data-run="${run.run}"/>`,
+      )
+    }
+    for (const echo of run.echoes) {
+      parts.push(
+        `<circle cx="${(echo.x + TILE / 2).toFixed(1)}" cy="${(echo.y + TILE / 2).toFixed(1)}" r="3.5" fill="none" stroke="#9fe8ff" stroke-width="1.5" data-echo-frame="${echo.frame}"/>`,
+      )
+    }
+    for (const death of run.deaths) {
+      const cx = death.x + TILE / 2
+      const cy = death.y + TILE / 2
+      parts.push(
+        `<g data-death-frame="${death.frame}"><title>death (${escapeXml(death.cause)}) frame ${death.frame}</title>` +
+          `<line x1="${cx - 5}" y1="${cy - 5}" x2="${cx + 5}" y2="${cy + 5}" stroke="#e03b3b" stroke-width="2"/>` +
+          `<line x1="${cx + 5}" y1="${cy - 5}" x2="${cx - 5}" y2="${cy + 5}" stroke="#e03b3b" stroke-width="2"/></g>`,
+      )
+    }
+    for (const note of run.notes) {
+      const cx = note.x + TILE / 2
+      const cy = note.y + TILE / 2
+      parts.push(
+        `<g data-note-frame="${note.frame}"><title>note${note.section === undefined ? '' : ` (section ${note.section})`}: ${escapeXml(note.text)}</title>` +
+          `<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" fill="#ffd84d" stroke="#101820"/>` +
+          `<text x="${cx + 7}" y="${cy + 3}" font-family="ui-monospace,monospace" font-size="10" fill="#ffd84d">${escapeXml(note.text)}</text></g>`,
+      )
+    }
+  })
+
+  for (const mark of marks) {
+    if (mark.kind !== 'warp') continue
+    const cx = mark.x + TILE / 2
+    const cy = mark.y + TILE / 2
+    parts.push(
+      `<polygon points="${cx},${cy - 6} ${cx + 6},${cy} ${cx},${cy + 6} ${cx - 6},${cy}" fill="none" stroke="#ff5fd2" stroke-width="1.5" data-warp-frame="${mark.frame}"><title>warp at frame ${mark.frame}</title></polygon>`,
+    )
+  }
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<title>${escapeXml(`session — level ${level}`)}</title>` +
+    parts.join('') +
+    `</svg>\n`
+  )
+}
+
+/** Parse a session log's text and rebuild it, with the map for each level the runs touched. */
+export function rebuildSessionText(
+  text: string,
+  loadLevel: (level: string) => RebuildLevel | null,
+): { file: SessionLogFile; result: RebuildResult; maps: Map<string, string> } {
+  const file = parseSessionLog(text)
+  const result = rebuildSession(file, loadLevel)
+  const maps = new Map<string, string>()
+  const levels = [...new Set(result.runs.map((run) => run.level))]
+  for (const level of levels) {
+    const loaded = loadLevel(level)
+    if (loaded === null) continue
+    const runs = result.runs.filter((run) => run.level === level)
+    const marks = file.marks.filter((mark) => mark.level === level)
+    maps.set(level, renderSessionMap(level, loaded.rows, runs, marks))
+  }
+  return { file, result, maps }
+}
