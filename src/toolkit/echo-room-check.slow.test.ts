@@ -207,7 +207,7 @@ describe('the per-room Echo check, slow cases', () => {
   // won place and room 1's flag reach the exit without one. The check calls that a fail for a room with a
   // limit; here it is the plain way in, nothing is skipped. Rooms 1-4 spend their budget, so this check
   // leaves them open. What stands in: the scripted clear of the plain fight in test-5-B.test.ts; no win
-  // without a ghost in the searches and random runs of test-clockmaker.slow.test.ts, room by room; and no
+  // without a ghost in the searches and random runs of the test-clockmaker-*.slow.test.ts files, room by room; and no
   // stuck spot after random play in the finished fight in level5-B.stuck.slow.test.ts.
   const CLOCKMAKER: PinnedEntry = {
     verdict: 'fail',
