@@ -1498,7 +1498,7 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   oxFlash.view = null
-  renderer.resetCameraShift()
+  renderer.startCameraRun()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }

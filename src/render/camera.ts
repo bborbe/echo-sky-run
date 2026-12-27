@@ -201,6 +201,16 @@ export class Camera {
   }
 
   /**
+   * A new run, of this level or another: whatever a look did to the view belongs to the place it was asked for.
+   * The view's height itself is left where it is and glides on from there.
+   */
+  startRun(): void {
+    this.resetShift()
+    this.topLift = 0
+    this.topMargin = CAMERA_MARGIN_Y
+  }
+
+  /**
    * Follow Pip: a horizontal deadzone around the view centre, plus a vertical edge margin. Both axes
    * are clamped to the level so the view never shows past its edge.
    *
