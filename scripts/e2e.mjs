@@ -454,7 +454,7 @@ try {
     box: window.__echoSkyRun.overlayBox(),
   }))
   check(
-    tilePanel.lines.includes('1-1') && tilePanel.lines.includes('WORLD 1 ✦ 0/2'),
+    tilePanel.lines.includes('1-1') && tilePanel.lines.includes('WORLD 1 ◫ 0/2'),
     'the tile view draws its set heading with its world tally and its level tile',
     JSON.stringify(tilePanel.lines),
   )
@@ -843,7 +843,7 @@ try {
 
   // ---- the found secret level's tile --------------------------------------------------------
   // The save the 1-3 secret switch leaves: 1-S open and its exit recorded. The level selection must
-  // list the secret tile right after 1-B in World 1's row, wear the map's `✦` found-secret mark on
+  // list the secret tile right after 1-B in World 1's row, wear its own `✦` found-secret star on
   // it, fit the six-tile row inside the panel at 4:3, and start 1-S from it. A fresh save (the
   // checks above) lists no 1-S at all: the tile is the find's reward, never shown before it.
   const secretPage = await browser.newPage({ viewport: { width: 1024, height: 768 } })
@@ -1039,9 +1039,19 @@ try {
       const tiles = api.tileBoxes()
       const mark = (level) => {
         const t = tiles.find((tile) => tile.level === level)
+        // Door glyph origin is (t.x + 35, t.y + 5): its first row pixel and its centre pixel tell
+        // an open doorway (gap in the middle) from a shut, solid leaf.
         return t === undefined
           ? null
-          : { chip: inkAt(t.x + 33, t.y + 3), center: inkAt(t.x + 37, t.y + 6), edge: inkAt(t.x + 36, t.y + 6) }
+          : { chip: inkAt(t.x + 33, t.y + 3), edge: inkAt(t.x + 35, t.y + 6), center: inkAt(t.x + 37, t.y + 6) }
+      }
+      const coin = (level) => {
+        const t = tiles.find((tile) => tile.level === level)
+        if (t === undefined) return null
+        // Three coin slots on the label line: the first starts at t.x + 25, the second at +31.
+        const x = t.x + 25
+        const y = t.y + 17
+        return { found: inkAt(x + 2, y + 3), missingEdge: inkAt(x + 6, y + 3), missingCenter: inkAt(x + 8, y + 3) }
       }
       const luminance = (rgb) => {
         const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
@@ -1057,23 +1067,34 @@ try {
         }
       }
       let headingInk = 0
-      // The first visible world heading sits between the title and the tiles, in echo ink on the 80 % box.
-      for (let y = box.y + 18; y < box.y + 36; y++) {
-        for (let x = box.x + 2; x < box.x + box.w - 2; x++) if (inkAt(x, y) === 'echo') headingInk += 1
+      let goldInk = 0
+      // The three visible world headings sit on the 80 % box, one per row above that row's tiles:
+      // echo text and door, gold coin sign.
+      for (let row = 0; row < 3; row++) {
+        for (let y = box.y + 23 + row * 43; y < box.y + 30 + row * 43; y++) {
+          for (let x = box.x + 2; x < box.x + box.w - 2; x++) {
+            if (inkAt(x, y) === 'echo') headingInk += 1
+            if (inkAt(x, y) === 'brassLight') goldInk += 1
+          }
+        }
       }
       return {
         lines,
         mark13: mark('1-3'),
         mark14: mark('1-4'),
+        coin21: coin('2-1'),
+        coin22: coin('2-2'),
         contrast: (luminance([0x9f, 0xe8, 0xff]) + 0.05) / (brightest + 0.05),
+        goldContrast: (luminance([0xff, 0xe0, 0x7a]) + 0.05) / (brightest + 0.05),
         headingInk,
+        goldInk,
       }
     })
     const countsExpected = [
-      '1-1', '1-2', '1-3 ✦', '1-4 ✧', '1-B', '1-S ✦',
+      '1-1', '1-2', '1-3 ◫', '1-4 ▯', '1-B', '1-S ✦',
       '2-1 ◆◇◇', '2-2 ◆◆◆', '2-3 ◇◇◇', '2-4 ◇◇◇', '2-B',
       '3-1 ◆◆◇', '3-2 ◇◇◇', '3-3 ◇◇◇', '3-4 ◇◇◇', '3-B',
-      'WORLD 1 ✦ 1/2', 'WORLD 2 ◆ 4/12', 'WORLD 3 ◆ 2/12',
+      'WORLD 1 ◫ 1/2', 'WORLD 2 ◆ 4/12', 'WORLD 3 ◆ 2/12',
     ]
     check(
       countsExpected.every((line) => countsView.lines.includes(line)) &&
@@ -1082,15 +1103,26 @@ try {
       JSON.stringify(countsView.lines),
     )
     check(
-      countsView.mark13?.chip === 'panel' && countsView.mark13.center === 'echo' && countsView.mark13.edge === 'echo' &&
-        countsView.mark14?.chip === 'panel' && countsView.mark14.center === 'echo' && countsView.mark14.edge === 'panel',
-      `${countsAspect}: 1-3 wears a filled ✦ mark and 1-4 a hollow ✧ mark on its corner chip`,
-      JSON.stringify({ found: countsView.mark13, hidden: countsView.mark14 }),
+      countsView.mark13?.chip === 'panel' && countsView.mark13.edge === 'echo' && countsView.mark13.center === 'panel' &&
+        countsView.mark14?.chip === 'panel' && countsView.mark14.edge === 'steelLight' && countsView.mark14.center === 'steelLight',
+      `${countsAspect}: 1-3 wears an open, bright door and 1-4 a shut, dim door on its corner chip`,
+      JSON.stringify({ open: countsView.mark13, shut: countsView.mark14 }),
     )
     check(
-      countsView.contrast >= 4.5 && countsView.headingInk > 0,
-      `${countsAspect}: the world tally stays readable in echo ink over the 80 % box`,
-      JSON.stringify({ contrast: Number(countsView.contrast.toFixed(2)), headingInk: countsView.headingInk }),
+      countsView.coin21?.found === 'brassLight' && countsView.coin21.missingEdge === 'steelLight' && countsView.coin21.missingCenter === 'panel' &&
+        countsView.coin22?.found === 'brassLight' && countsView.coin22.missingEdge === 'brassLight' && countsView.coin22.missingCenter === 'brassLight',
+      `${countsAspect}: a found Relic Coin is gold and filled, a missing one a dim outline`,
+      JSON.stringify({ partial: countsView.coin21, full: countsView.coin22 }),
+    )
+    check(
+      countsView.contrast >= 4.5 && countsView.goldContrast >= 4.5 && countsView.headingInk > 0 && countsView.goldInk > 0,
+      `${countsAspect}: the world tally's echo text, door and gold coin sign stay readable over the 80 % box`,
+      JSON.stringify({
+        contrast: Number(countsView.contrast.toFixed(2)),
+        goldContrast: Number(countsView.goldContrast.toFixed(2)),
+        headingInk: countsView.headingInk,
+        goldInk: countsView.goldInk,
+      }),
     )
     // Keyboard: an arrow moves the selection and the counts stay drawn.
     const beforeKey = await countsPage.evaluate(() => window.__echoSkyRun.menu().index)
@@ -1135,7 +1167,7 @@ try {
     await countsPage.waitForTimeout(80)
     const afterPad = await countsPage.evaluate(() => ({ index: window.__echoSkyRun.menu().index, lines: window.__echoSkyRun.overlayLines() }))
     check(
-      afterPad.index !== beforePad && afterPad.lines.includes('WORLD 1 ✦ 1/2'),
+      afterPad.index !== beforePad && afterPad.lines.includes('WORLD 1 ◫ 1/2'),
       `${countsAspect}: the controller moves the selection with the counts shown`,
       JSON.stringify({ before: beforePad, after: afterPad.index }),
     )
@@ -4067,7 +4099,7 @@ try {
   // half is left off rather than drawn as a pointless `0/0`; the save's 1-1 count of 2 adds nothing
   // because no coin exists there to collect.
   check(
-    mapLines.includes('WORLD 1 ✦ 0/2') && !mapLines.some((line) => line.includes('0/0')),
+    mapLines.includes('WORLD 1 ◫ 0/2') && !mapLines.some((line) => line.includes('0/0')),
     'the world header counts only the Relic Coins the level maps place, and never draws 0/0',
     JSON.stringify(mapLines),
   )
@@ -4104,12 +4136,12 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-3 ')))
   const secretExitLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    secretExitLines.includes('1-3 ◆◆◆ · 42.3 s ✦'),
+    secretExitLines.includes('1-3 ◆◆◆ · 42.3 s ◫'),
     'the 1-3 node marks its secret exit as found',
     JSON.stringify(secretExitLines),
   )
   check(
-    secretExitLines.includes('WORLD 1 ✦ 1/2'),
+    secretExitLines.includes('WORLD 1 ◫ 1/2'),
     'the header counts the found secret exit, with the empty coin half left off',
     JSON.stringify(secretExitLines),
   )
@@ -4126,7 +4158,7 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
   const bothSecretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ✦ 2/2'),
+    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('◫')) && bothSecretLines.includes('WORLD 1 ◫ 2/2'),
     "the 1-4 node marks its own secret exit as found, and the header counts both",
     JSON.stringify(bothSecretLines),
   )

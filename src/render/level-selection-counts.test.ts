@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim } from '../game/sim.ts'
 import { LEVEL_CATALOGUE, findLevel } from '../levels/catalogue.ts'
 import { levelCompletion, tileGroupsWithCompletion, worldCompletion } from '../levels/completion.ts'
-import { levelHasSecretExit, relicCoinsInLevel } from '../levels/map.ts'
+import { levelHasSecretExit, relicCoinsInLevel, SECRET_EXIT_OPEN_GLYPH, SECRET_EXIT_SHUT_GLYPH } from '../levels/map.ts'
 import { relicsKey } from '../levels/revisions.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { freshSave, isUnlocked, type Save } from '../save/save.ts'
 import { TILE_ROW_PITCH, tileViewportHeight } from './menu-layout.ts'
 import { worldStateOf } from './preview.ts'
+import { missingGlyphs } from './art/font.ts'
 import { Renderer, completionLine, worldHeading, type MenuView, type RenderState } from './renderer.ts'
 
 const LEVEL_1_1 = findLevel('1-1')!
@@ -153,13 +154,14 @@ describe('the level selection shows each level’s coins and secret exit', () =>
         if (completion.relics.total > 0) {
           parts.push('◆'.repeat(completion.relics.found) + '◇'.repeat(completion.relics.total - completion.relics.found))
         }
-        if (completion.secretExit !== null) parts.push(completion.secretExit ? '✦' : '✧')
-        // A found secret level's own tile keeps its `✦` mark; it is the exit's destination, not a level with a switch.
+        if (completion.secretExit !== null) parts.push(completion.secretExit ? SECRET_EXIT_OPEN_GLYPH : SECRET_EXIT_SHUT_GLYPH)
+        // A found secret level's own tile keeps its `✦` star; it is the exit's destination, not a level with a switch.
         else if (item?.secret === true) parts.push('✦')
         expect(line, `${name} ${level.id}`).toBe(parts.join(' '))
-        // A level without coins shows no coin slots at all, and one without an exit no mark.
+        // A level without coins shows no coin slots at all, and one without an exit no door mark.
         if (completion.relics.total === 0) expect(line, level.id).not.toMatch(/[◆◇]/)
-        if (completion.secretExit === null && item?.secret !== true) expect(line, level.id).not.toMatch(/[✦✧]/)
+        if (completion.secretExit === null && item?.secret !== true) expect(line, level.id).not.toMatch(/[◫▯]/)
+        expect(missingGlyphs(line ?? ''), line).toEqual([])
       }
       expect(lines.some((line) => line.includes('0/0')), 'no 0/0 anywhere').toBe(false)
     })
@@ -173,8 +175,9 @@ describe('the level selection shows each level’s coins and secret exit', () =>
         expect(heading, `${name} ${world.set}`).toBeDefined()
         const tally: string[] = []
         if (world.relics.total > 0) tally.push(`◆ ${world.relics.found}/${world.relics.total}`)
-        if (world.secretExits.total > 0) tally.push(`✦ ${world.secretExits.found}/${world.secretExits.total}`)
+        if (world.secretExits.total > 0) tally.push(`${SECRET_EXIT_OPEN_GLYPH} ${world.secretExits.found}/${world.secretExits.total}`)
         expect(heading, `${name} ${world.set}`).toBe([world.set, ...tally].join(' '))
+        expect(missingGlyphs(heading ?? ''), heading).toEqual([])
         // The world's totals are the sums of its own levels' shown numbers.
         const levels = LEVEL_CATALOGUE.filter((level) => level.set === world.set && level.unlisted !== true)
         const shown = levels.map((level) => levelCompletion(save, level))
@@ -195,7 +198,7 @@ describe('the level selection shows each level’s coins and secret exit', () =>
   it('leaves the empty coin half off the map header instead of drawing 0/0', () => {
     const world1 = worldCompletion(freshSave()).find((world) => world.set === 'WORLD 1')!
     expect(world1.relics.total).toBe(0)
-    expect(completionLine(world1)).toBe('✦ 0/2')
+    expect(completionLine(world1)).toBe(`${SECRET_EXIT_OPEN_GLYPH} 0/2`)
     expect(completionLine(world1)).not.toContain('0/0')
   })
 })

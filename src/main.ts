@@ -459,7 +459,7 @@ function mapCompletionNow() {
 }
 
 /**
- * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's `✦`
+ * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's door
  * marker draws. `null` for a level with no switch, so every other node's line stays unchanged.
  */
 function secretExitStateNow(id: string): boolean | null {
@@ -2325,7 +2325,7 @@ function frame(now: number): void {
   }
 
   // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
-  // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
+  // the level that holds the switch — one write carries both, so the map's door and the `1-S` unlock
   // can never disagree. The sim latches the touch for the rest of the run; this records it once per
   // run, so the latch is not committed on every later frame.
   if (sim.secretSwitchTouched && !secretSwitchRecorded) {

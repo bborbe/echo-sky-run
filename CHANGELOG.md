@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the level selection shows each level's Relic Coins found of those it places and a small mark for its secret exit (hollow until found, filled after), with each world's coin and secret-exit totals beside its heading; a level with neither shows nothing, and the map header no longer draws an empty `0/0` for a world without coins
+- feat: the level selection shows each level's Relic Coins found of those it places — a found coin in the coin's gold and a missing one as a dim outline — and a small secret-exit door (shut and dim until found, open and bright after), with each world's coin and secret-exit totals beside its heading; a level with neither shows nothing, and the map header no longer draws an empty `0/0` for a world without coins
 
 ## v0.65.0
 
