@@ -1313,6 +1313,7 @@ function advance(input: SimInput): void {
     died,
     deathBox,
     deathSuper: powerBefore === 'super',
+    deathSupported: wasGrounded,
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,

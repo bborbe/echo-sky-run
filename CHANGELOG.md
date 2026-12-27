@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: the death pose after a crush against the floor is held on the floor instead of sinking into it: a death whose feet stand on a floor no longer drops below the floor's top in any frame of the pose (4-3's lift crush included), while a death in the air, over a pit or in water keeps its drop as before.
+- fix: the death pose after a crush is held on the support Pip stood on instead of sinking into it: the support at the fatal step (a floor, a one-way plank, a moving deck, a box, a piston head, an Echo platform) is remembered with the death effect, so the pose never drops below it in any frame (4-3's lift crush included), while a death in the air, over a pit or in water keeps its drop as before.
 
 ## v0.64.0
 
