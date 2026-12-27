@@ -10,7 +10,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- test: the nightly and release slow tests run as 12 parts side by side with a limit of 120 minutes each, and a slow test may take 90 minutes instead of 30; the Clockmaker's slow proofs are split into ten slow files by room and search group (the same 50 tests, no assertion or limit changed) so that vitest's shards can spread them. The nightly slow tests had been red by time limits: the level checks of 5-2 and 2-2 hit their 30 minutes and the Clockmaker's one file was cut off at the job's 40 minutes
+- test: the nightly and release slow tests run as 12 parts side by side with a limit of 120 minutes each, and a slow test may take 90 minutes instead of 30; the Clockmaker's slow proofs are split into ten slow files by room and search group (the same 50 tests, no assertion or limit changed) so that vitest's shards can spread them, and the release job and the nightly failure report require every part to have said itself that it ran and passed (`scripts/check-slow-parts.mjs`), because the aggregate matrix result can read success with a part missing. The nightly slow tests had been red by time limits: the level checks of 5-2 and 2-2 hit their 30 minutes and the Clockmaker's one file was cut off at the job's 40 minutes
+
+## v0.63.2
+
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
 
 ## v0.63.1
 
