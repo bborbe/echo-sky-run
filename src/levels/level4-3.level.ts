@@ -9,6 +9,7 @@
 //   3. a saw in the floor of a low corridor: wait, and walk through while it is in.
 //   4. calm ground with a flag, from where he watches the lift at work.
 //   5. the lift and an Echo together reach a ledge. The second coin hangs on the lift's other side.
+//   5b. a belt that feeds a draft: it takes the Echo into wind that hangs in the air, and the wind lifts it up to a bank.
 //   6. a slit that only the Echo fits through. He hops over the block above it, the Echo comes out behind it, rests in the
 //      open and is the step up to the exit. The third coin hangs over the exit.
 //   7. a ride over a deep pit to a wall. On the resting Echo he waits for the saw on its top, and hops over the slot.
@@ -20,7 +21,7 @@ export const LEVEL_ROWS: readonly string[] = ROOM_ROWS
 export const LEVEL_4_3_ROWS = LEVEL_ROWS
 
 /** The flags' columns: before the saw, before the lift, before the slit and before the pit. */
-export const FLAG_COLS: readonly number[] = [35, 60, 78, 104]
+export const FLAG_COLS: readonly number[] = [35, 60, 102, 128]
 
 /** Where the level's sections end, in x pixels: at each flag. */
 export const LEVEL_4_3_SECTION_BOUNDS: readonly number[] = FLAG_COLS.map((col) => col * TILE)
@@ -44,7 +45,7 @@ export const LEVEL_META = {
   cargo: ROOM_META.cargo,
   // What the level takes from earlier worlds, and the forces on its map: `world4.test.ts` takes each away in turn.
   combines: ['platform'],
-  forces: ['conveyor', 'saw-blade'],
+  forces: ['conveyor', 'updraft', 'saw-blade'],
   music: ROOM_META.music,
   artKit: ROOM_META.artKit,
 } as const
