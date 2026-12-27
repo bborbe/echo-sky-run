@@ -176,7 +176,7 @@ describe('the rolling switch of 2-1', () => {
         let near = false
         const pressed = (sim: SimState): void => {
           const echo = sim.field.echoes[0]
-          near = echo !== undefined && Math.hypot(echo.x + echo.w / 2 - ROLL.spot.col * TILE, echo.y - ROLL.spot.row * TILE) <= TILE / 2
+          near = echo !== undefined && Math.abs(echo.x + echo.w / 2 - ROLL.spot.col * TILE) <= TILE / 2 && Math.abs(echo.y - ROLL.spot.row * TILE) <= TILE / 2
         }
         const sim = cast({ from, echoAt, tall, pressed })
         if (!near) continue

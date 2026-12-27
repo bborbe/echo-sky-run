@@ -227,8 +227,12 @@ export type CrystalTint = 'rose' | 'cyan' | 'violet' | 'amber'
 export type PrismDecor =
   /** A family of glowing mushrooms, `height` px to the tallest cap. */
   | { readonly kind: 'glowcaps'; readonly col: number; readonly floorRow: number; readonly count: number; readonly height: number }
-  /** A cluster of crystals fanning up from the ground, `height` px to its tallest point. */
-  | { readonly kind: 'crystals'; readonly col: number; readonly floorRow: number; readonly height: number; readonly tint: CrystalTint }
+  /**
+   * A cluster of crystals fanning up from the ground, `height` px to its tallest point. `muted` draws it as
+   * blunt rock crystal in the cavern's own basalt tones and with no light, for one that stands on the running
+   * line and must never pass for something to collect or to hurt; absent, it is a bright crystal that shines.
+   */
+  | { readonly kind: 'crystals'; readonly col: number; readonly floorRow: number; readonly height: number; readonly tint: CrystalTint; readonly muted?: boolean }
   /** A chain hanging `length` px from solid row `row`, bare or with a crystal lamp on its end. */
   | { readonly kind: 'chain'; readonly col: number; readonly row: number; readonly length: number; readonly lamp?: CrystalTint }
   /** The two chains a one-way slab hangs from, up out of the view: `row` is the slab's own row. */
@@ -839,6 +843,8 @@ export interface CrownKit {
   readonly flagDx?: readonly { readonly col: number; readonly dx: number }[]
   /** Sign boards drawn this many px off their cell (drawing only; the board's sign cell stays where it is). */
   readonly boardDx?: readonly { readonly col: number; readonly dx: number }[]
+  /** Sign boards hung this many px above their cell (drawing only; the board's sign cell stays where it is). */
+  readonly boardDy?: readonly { readonly col: number; readonly dy: number }[]
   readonly decor?: readonly CrownDecor[]
   /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
   readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]

@@ -172,17 +172,17 @@ const ART_KIT: PrismKit = {
   decor: [
     // Step 1, the darkest: violet, and one cyan lamp over the way out.
     { kind: 'chain', col: 6.2, row: 23, length: 14, lamp: 'violet' },
-    { kind: 'crystals', col: 1.7, floorRow: CATHEDRAL.floor1, height: 26, tint: 'violet' },
-    { kind: 'crystals', col: 12.6, floorRow: CATHEDRAL.floor1, height: 14, tint: 'violet' },
+    { kind: 'crystals', col: 1.7, floorRow: CATHEDRAL.floor1, height: 26, tint: 'violet', muted: true },
+    { kind: 'crystals', col: 12.6, floorRow: CATHEDRAL.floor1, height: 14, tint: 'violet', muted: true },
     { kind: 'chain', col: 9.5, row: 9, length: 22, lamp: 'violet' },
     { kind: 'chain', col: 16.6, row: 12, length: 4, lamp: 'cyan' },
     // Step 2: the lamp and its crystals, in amber.
     { kind: 'chain', col: CATHEDRAL.sweepLast - 1.4, row: CATHEDRAL.floor2 - 5, length: 28, lamp: 'amber' },
-    { kind: 'crystals', col: CATHEDRAL.sweepLast - 2, floorRow: CATHEDRAL.floor2, height: 9, tint: 'amber' },
+    { kind: 'crystals', col: CATHEDRAL.sweepLast - 2, floorRow: CATHEDRAL.floor2, height: 9, tint: 'amber', muted: true },
     // Step 3, rose: a warning, and the amber lamp over the place where a ghost draws the bats.
     { kind: 'chain', col: 31.2, row: 15, length: 26, lamp: 'rose' },
-    { kind: 'crystals', col: 34, floorRow: CATHEDRAL.floor2, height: 22, tint: 'rose' },
-    { kind: 'crystals', col: 30.7, floorRow: CATHEDRAL.floor2, height: 13, tint: 'violet' },
+    { kind: 'crystals', col: 34, floorRow: CATHEDRAL.floor2, height: 22, tint: 'rose', muted: true },
+    { kind: 'crystals', col: 30.7, floorRow: CATHEDRAL.floor2, height: 13, tint: 'violet', muted: true },
     { kind: 'chain', col: 39.125, row: 15, length: 32, lamp: 'amber' },
     // Step 4: the cave's own cyan stays below; above it is amber, brighter towards the door.
     { kind: 'chain', col: 48.4, row: 16, length: 10, lamp: 'cyan' },
@@ -190,9 +190,9 @@ const ART_KIT: PrismKit = {
     { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 28, tiles: 3 },
     { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 31, tiles: 3 },
     { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 34, tiles: 3 },
-    { kind: 'crystals', col: 56, floorRow: CATHEDRAL.lowerFloor, height: 16, tint: 'cyan' },
-    { kind: 'crystals', col: 64.5, floorRow: CATHEDRAL.lowerFloor, height: 20, tint: 'cyan' },
-    { kind: 'crystals', col: 54.2, floorRow: CATHEDRAL.ledge, height: 18, tint: 'amber' },
+    { kind: 'crystals', col: 56, floorRow: CATHEDRAL.lowerFloor, height: 16, tint: 'cyan', muted: true },
+    { kind: 'crystals', col: 64.5, floorRow: CATHEDRAL.lowerFloor, height: 20, tint: 'cyan', muted: true },
+    { kind: 'crystals', col: 54.2, floorRow: CATHEDRAL.ledge, height: 18, tint: 'amber', muted: true },
     { kind: 'chain', col: 66.5, row: 16, length: 16, lamp: 'amber' },
     { kind: 'chain', col: 70.4, row: 15, length: 30, lamp: 'amber' },
   ],

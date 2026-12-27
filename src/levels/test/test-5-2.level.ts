@@ -15,14 +15,15 @@
 //                                      corridor (rows 19..20, cols 67..84). Flag C at col 82. Won: cols
 //                                      67..84.
 //   1 KEEP IT LIT (the crossing) cols 82..119 step 2's sketch, its columns +52 and rows +3 (1b's exit
-//                                      floor is row 21). Dock cols 85..90 (floor row 21), picture board
-//                                      `i` at col 88, deadly pit cols 91..116 with two containers (cols 93
+//                                      floor is row 21). Dock cols 85..90 (floor row 21), deadly pit
+//                                      cols 91..116 with two containers (cols 93
 //                                      and 111, 5 wide, 6 tiles each way, 0.75 px/f, 45 f at each end);
 //                                      they meet one tile apart at cols 99..103 and 105..109. No lamp, no
 //                                      ghost: the way there. Flag C at col 119, the far bank's first
 //                                      quiet tiles (117..120). Won: cols 85..123.
 //   1b KEEP IT LIT (the far bank) cols 119..143 the far bank grown by 4 quiet tiles: its sign at 117,
-//                                      the flag at 119, the lamp at 121 (floor row 21), then the tunnel's
+//                                      the flag at 119, the lamp at 121 (floor row 21), the picture board
+//                                      `i` at col 122 (the beetle is in the picture there), then the tunnel's
 //                                      four raised tiles (cols 124..127, floor row 20) with the Royal
 //                                      Beetle at col 126, free rows 17..19, ceiling to row 0 over cols
 //                                      125..127 (col 124 open above, so the hop from the bank clears
@@ -110,7 +111,8 @@ export const ROOM_5_2_COLS = {
   sign2: { col: 80, row: 20 },
   dockFirst: 85,
   dockLast: 90,
-  board: { col: 88, row: 20 },
+  /** The picture board on the far bank, just behind the lamp: the beetle is in the picture there. */
+  board: { col: 122, row: 20 },
   pit2First: 91,
   pit2Last: 116,
   containerA: { col: 93, row: 21 },
@@ -422,7 +424,8 @@ function buildRows(): readonly string[] {
   for (let r: number = ROOM_5_2_COLS.rideLedgeTopRow; r <= ROOM_5_2_COLS.islandTopRow + 1; r++) {
     for (let c: number = ROOM_5_2_COLS.rideLedgeFirst; c <= ROOM_5_2_COLS.rideLedgeLast; c++) put(c, r, '#', 'ride ledge')
   }
-  // The picture board on the dock (page § 6 point 6: an `i` with a line of text until the board exists).
+  // The picture board on the far bank, just behind the lamp (page § 6 point 6: an `i` with a line of
+  // text until the board exists): read where the beetle stands ahead in the tunnel, not over the crossing.
   g[ROOM_5_2_COLS.board.row]![ROOM_5_2_COLS.board.col] = 'i'
   // The closing wall for this test room (the full level goes on to step 2b).
   for (let r = 0; r < ROWS; r++) g[r]![COLS - 1] = '#'
@@ -457,6 +460,12 @@ export const LEVEL_META = {
   ],
   // The picture board's stand-in, read just behind the lamp: what the ghost in Pip's hand is worth.
   hint: 'ghost with you: the beetle folds — ghost let go: it rises',
+  // The line goes down once the beetle is dead, and at the latest once Pip has passed the tunnel (col 127): the
+  // beetle it speaks of is behind him then. It also goes down back at the crossing's bank (col 117): the look
+  // that keeps the beetle in the picture starts at the far bank's first tile, and over the crossing it is not seen.
+  hintGoneAtCol: 127,
+  hintGoneBeforeCol: ROOM_5_2_COLS.farBankFirst,
+  hintGoneAtEnemy: 'royal-beetle',
   echoRooms: [
     {
       echoes: 1,

@@ -475,6 +475,19 @@ describe('the secret level is a branch, not a step of the path', () => {
   })
 })
 
+describe('the Clockmaker’s clear refuses a time his fight cannot have', () => {
+  it('refuses a 5-B time under 20 seconds inside the clear, and records a real win', () => {
+    const before = freshSave()
+    // A debug start beside his flag takes about a second: the clear is refused, so nothing is written
+    // that the save's own read would have to drop again.
+    expect(completeLevel(before, '5-B', 1.5)).toBe(before)
+    expect(bestTimeFor(completeLevel(before, '5-B', 1.5), '5-B')).toBeNull()
+    // A win takes about 40 seconds and is recorded.
+    const won = completeLevel(before, '5-B', 40)
+    expect(bestTimeFor(won, '5-B')).toBe(40)
+  })
+})
+
 describe('the Clockwork Baron opens World 2, the Ferrier World 3 and the Prism Keeper World 4', () => {
   it('unlocks 2-1 on the save that beats him, and nothing after it', () => {
     const cleared = completeLevel(saveWith(['1-1', '1-B']), '1-B', 42.3)

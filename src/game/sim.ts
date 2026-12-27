@@ -806,6 +806,12 @@ export interface SimState {
   warpFired: boolean
   /** The Echo key is still down from the press that placed an Echo: this hold never warps. */
   placingHold: boolean
+  /**
+   * True on the step a press placed an Echo, cleared at the top of every step. Unlike `placingHold`
+   * it is not cleared by a released key or a respawn, so the shell can log the placement even when
+   * the same step killed Pip or ended the hold.
+   */
+  echoPlacedThisStep: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -1280,6 +1286,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     warpRefused: false,
     warpFired: false,
     placingHold: false,
+    echoPlacedThisStep: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -2834,6 +2841,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = false
   sim.echoLimitRefused = false
   sim.echoLimitBlocked = false
+  sim.echoPlacedThisStep = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
   if (sim.blowCooldownF > 0) sim.blowCooldownF -= 1
@@ -2873,6 +2881,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
         bossSolidsInto(sim),
       )
+      if (sim.placingHold) sim.echoPlacedThisStep = true
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
         const lamps = currentRoomLamps(sim)

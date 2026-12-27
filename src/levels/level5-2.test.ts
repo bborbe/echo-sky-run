@@ -5,10 +5,16 @@
 
 import { describe, expect, it } from 'vitest'
 import { MEDAL_FACTOR, medalFor } from '../game/medals.ts'
-import { createSim, stepSim } from '../game/sim.ts'
+import { lampBox } from '../game/echo-rooms.ts'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel, isSolid, tileAt } from '../physics/tilemap.ts'
+import { NO_INPUT } from '../physics/player.ts'
+import { LAMP_H, LAMP_W } from '../render/art/crown-machines.ts'
 import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
+import { echoBoardBox } from '../render/world.ts'
+import { signLineDone } from '../ui/sign-line.ts'
 import { findLevel } from './catalogue.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_META as ROOM_META, ROOM_5_2_COLS as C } from './test/test-5-2.level.ts'
@@ -33,6 +39,9 @@ describe('level 5-2 is the accepted room', () => {
     expect(level.plates).toBe(room.plates)
     expect(level.looks).toBe(room.looks)
     expect(level.hint).toBe(room.hint)
+    expect(level.hintGoneAtCol).toBe(room.hintGoneAtCol)
+    expect(level.hintGoneBeforeCol).toBe(room.hintGoneBeforeCol)
+    expect(level.hintGoneAtEnemy).toBe(room.hintGoneAtEnemy)
     expect(level.music).toBe('world-5')
     expect(simRulesFor('5-2')).toEqual(simRulesFor('test-5-2'))
     expect(level.artKit?.name).toBe('crown-of-hours')
@@ -176,5 +185,137 @@ describe('the looks of level 5-2', () => {
 
   it('hands the browser the same run', () => {
     expect(level52RouteInputs()).toHaveLength(LEVEL_5_2_AUTOPILOT_FRAMES)
+  })
+})
+
+describe('the beetle hint of level 5-2', () => {
+  /** The shell's 6 s for the sign's line, in 60 Hz frames. */
+  const LINE_FRAMES = 360
+  const LEFT: SimInput = { ...NO_INPUT, echoPressed: false, left: true }
+  const RIGHT: SimInput = { ...NO_INPUT, echoPressed: false, right: true }
+
+  /**
+   * A run watched as the shell watches it: the view on, the sign's line up from the frame Pip first walks past the
+   * board for its 6 s (once per run, as the shell's latch), and the line's promise held on every frame it stands: a
+   * living Royal Beetle is wholly inside the picture, and the line never begins while Pip is still over the crossing.
+   */
+  const watch = (viewW: number, start?: { readonly x: number; readonly y: number }) => {
+    const sim = createSim(MAP, undefined, LEVEL_5_2_PROFILE.rules)
+    if (start !== undefined) Object.assign(sim.player, { x: start.x, y: start.y, grounded: true, vx: 0, vy: 0 })
+    const cam = new Camera()
+    cam.setViewWidth(viewW)
+    let signFrame = -1
+    const step = (input: SimInput): void => {
+      stepSim(sim, input)
+      const p = sim.player
+      const look = lookRight(LEVEL_META.looks, p.x)
+      cam.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(LEVEL_META.looks, p.x), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+      if (sim.signSeen && signFrame < 0) {
+        signFrame = sim.frames
+        expect(p.x, `width ${viewW}: the line begins over the crossing`).toBeGreaterThan(C.pit2Last * TILE)
+      }
+      if (signFrame < 0 || sim.frames - signFrame >= LINE_FRAMES || signLineDone(LEVEL_META, p.x, sim.field.echoes, sim.enemies.enemies)) return
+      const beetle = sim.enemies.enemies.find((e) => e.kind === 'royal-beetle' && !e.dead)
+      expect(beetle, `width ${viewW}, frame ${sim.frames}: the line stands with no living beetle`).toBeDefined()
+      const b = beetle!
+      expect(
+        [b.x >= cam.x, b.x + b.w <= cam.x + viewW, b.y >= cam.y, b.y + b.h <= cam.y + VIEW_H],
+        `width ${viewW}, frame ${sim.frames}: the beetle is not wholly in the picture`,
+      ).toEqual([true, true, true, true])
+    }
+    return { sim, step, signFrame: () => signFrame }
+  }
+
+  const recorded = decodeInputs(LEVEL_5_2_REPLAY.inputs)
+  /** Walked right for 7 s from the far bank's first tile on floor row 21: the board is read and the line stands its 6 s. */
+  const slowWalk: readonly SimInput[] = Array.from({ length: 420 }, () => ({ ...NO_INPUT, echoPressed: false, right: true }))
+  const farBankStart = (playerH: number): { readonly x: number; readonly y: number } => ({ x: C.farBankFirst * TILE, y: C.dock2Row * TILE - playerH })
+
+  it('stands only while a living beetle is in the picture: the recorded run and a slow walk over the far bank, at 16:9 and 4:3', () => {
+    const playerH = createSim(MAP, undefined, LEVEL_5_2_PROFILE.rules).player.h
+    for (const viewW of [398, 299]) {
+      const run = watch(viewW)
+      for (const input of recorded) run.step(input)
+      expect(run.signFrame(), `width ${viewW}: the line never stood`).toBeGreaterThan(0)
+      const walk = watch(viewW, farBankStart(playerH))
+      for (const input of slowWalk) walk.step(input)
+      expect(walk.signFrame(), `width ${viewW}: the line never stood in the slow walk`).toBeGreaterThan(0)
+    }
+  })
+
+  it('has one Royal Beetle, the tunnel’s beside the board: the line’s enemy rule can only mean it', () => {
+    const sim = createSim(MAP, undefined, LEVEL_5_2_PROFILE.rules)
+    const beetles = sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle')
+    expect(beetles).toHaveLength(1)
+    expect([beetles[0]!.x, beetles[0]!.y]).toEqual([C.beetle2.col * TILE, C.beetle2.row * TILE])
+  })
+
+  it('hangs the picture board above the lamp: its box clears the lamp’s, and nothing solid stands behind it', () => {
+    const kit = LEVEL_META.artKit
+    const dx = kit.boardDx?.find((b) => b.col === C.board.col)?.dx ?? 0
+    const dy = kit.boardDy?.find((b) => b.col === C.board.col)?.dy ?? 0
+    expect(dy, 'the board is hung above its cell').toBeGreaterThan(0)
+    // The board's cell box: its hooks above the frame and, standing, its legs down to the cell's floor (a hung
+    // board keeps no legs; the box still bounds it).
+    const board = echoBoardBox({ x: C.board.col * TILE + dx, floor: (C.board.row + 1) * TILE - dy, wave: 0 })
+    // The lamp as the painter draws it: LAMP_W by LAMP_H, standing on its cell's floor.
+    const lamp = lampBox(LEVEL_META.echoRooms[3]!.lamp!)
+    const drawnLamp = { x: lamp.x + TILE / 2 - LAMP_W / 2, y: lamp.y + lamp.h - LAMP_H, w: LAMP_W, h: LAMP_H }
+    const overlaps = (a: typeof board, b: typeof drawnLamp): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+    expect(overlaps(board, drawnLamp), `board ${JSON.stringify(board)} vs lamp ${JSON.stringify(drawnLamp)}`).toBe(false)
+    // The board hangs in the open sky: no solid tile behind any part of its box, above its cell.
+    for (let col = Math.floor(board.x / TILE); col <= Math.floor((board.x + board.w - 1) / TILE); col++) {
+      for (let row = Math.floor(board.y / TILE); row < C.board.row; row++) expect(isSolid(tileAt(MAP, col, row)), `${col},${row}`).toBe(false)
+    }
+  })
+
+  it('takes the line down when the Royal Beetle is dead, and keeps it while one lives', () => {
+    const at = C.board.col * TILE
+    const alive = { kind: 'royal-beetle' as const, dead: false }
+    const dead = { kind: 'royal-beetle' as const, dead: true }
+    expect(signLineDone(LEVEL_META, at, [], [alive])).toBe(false)
+    expect(signLineDone(LEVEL_META, at, [], [dead])).toBe(true)
+    expect(signLineDone(LEVEL_META, at, [], [])).toBe(true)
+  })
+
+  it('takes the line down on the far bank’s first tile at the left, and keeps it on that tile and past the tunnel', () => {
+    const alive = { kind: 'royal-beetle' as const, dead: false }
+    const done = (col: number): boolean => signLineDone(LEVEL_META, col * TILE, [], [alive])
+    expect([C.farBankFirst - 1, C.farBankFirst, C.board.col, C.tunnelLast - 1, C.tunnelLast].map(done)).toEqual([true, false, false, false, true])
+  })
+
+  it('after a real death and a restart at the flag the beetle lives again, no second line begins, and the line keeps its promise while it still stands', () => {
+    for (const viewW of [398, 299]) {
+      const run = watch(viewW)
+      for (const input of recorded) {
+        run.step(input)
+        if (run.sim.signSeen) break
+      }
+      expect(run.signFrame(), `width ${viewW}: the line never stood`).toBeGreaterThan(0)
+      // Walk left off the far bank into the crossing pit: a real death, and the restart is at the flag (col 119).
+      for (let f = 0; f < 400 && run.sim.deaths === 0; f++) run.step(LEFT)
+      expect(run.sim.deaths, `width ${viewW}: no death`).toBe(1)
+      expect([run.sim.respawn.x, run.sim.respawn.y], `width ${viewW}: the restart`).toEqual([C.checkpoint2a.col * TILE, C.checkpoint2a.row * TILE])
+      expect(run.sim.player.x, `width ${viewW}: Pip back at the flag`).toBe(C.checkpoint2a.col * TILE)
+      // The beetle lives again: a living one walks the tunnel after the restart.
+      expect(run.sim.enemies.enemies.some((e) => e.kind === 'royal-beetle' && !e.dead), `width ${viewW}: the beetle after the restart`).toBe(true)
+      // Walk right past the board again: the line is shown once per run, so no second line begins.
+      const first = run.signFrame()
+      for (let f = 0; f < 200; f++) run.step(RIGHT)
+      expect(run.signFrame(), `width ${viewW}: a second line began`).toBe(first)
+    }
+  })
+
+  it('a death before the board restarts at the flag in front of it, and the line comes at the board as at the first time', () => {
+    for (const viewW of [398, 299]) {
+      const run = watch(viewW)
+      for (let i = 0; i < 1100; i++) run.step(recorded[i]!)
+      expect(run.sim.signSeen, `width ${viewW}: the board was already read`).toBe(false)
+      for (let f = 0; f < 400 && run.sim.deaths === 0; f++) run.step(LEFT)
+      expect(run.sim.deaths, `width ${viewW}: no death`).toBe(1)
+      expect(run.sim.respawn.x, `width ${viewW}: the restart`).toBe(C.checkpoint2a.col * TILE)
+      for (let f = 0; f < 200; f++) run.step(RIGHT)
+      expect(run.signFrame(), `width ${viewW}: the line after the restart`).toBeGreaterThan(0)
+    }
   })
 })
