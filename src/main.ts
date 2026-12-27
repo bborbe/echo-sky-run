@@ -2358,14 +2358,17 @@ function pushOverlay(stats: { fps: number; frameMs: number; frameP99Ms: number; 
 }
 
 let last = performance.now()
+/** The first animation frame's gap carries the page load, not the game; it is never a slow-frame mark. */
+let firstFrame = true
 
 function frame(now: number): void {
   const workStart = performance.now()
   const elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
+  if (firstFrame) firstFrame = false
   // A slow frame is a real-time mark in the session log; the recorder caps how many it keeps.
-  if (sessionLog !== null && frameMs > SLOW_FRAME_MS) sessionLog.slowFrame(frameMs, logPlace())
+  else if (sessionLog !== null && frameMs > SLOW_FRAME_MS) sessionLog.slowFrame(frameMs, logPlace())
   // The SAVE LOG button is shown during play, in the pause menu and on the results screen, only
   // while a session log is recording.
   saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))
