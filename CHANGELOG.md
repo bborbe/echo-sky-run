@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: World 4's machines are heard — the saw warns before its blade comes out, a belt hums as it starts to carry, a fan blows, an updraft lifts, a Spark-Eel warns before its shock and 4-4's thunder rolls as the storm lights; 2-4's ships whistle as they get ready to leave and as they cast off
+- feat: World 4's machines are heard — 4-1, 4-2, 4-3 and 4-4: the saw warns before its blade comes out, a belt hums as it starts to carry, a fan blows, an updraft lifts, a Spark-Eel warns before its shock and 4-4's thunder rolls as the storm lights (the live-levels baseline's `sim` values change for those four levels only, and the sampled `draw` frames move from 1009 to 1323 in 4-1 and from 909 to 933 in 4-3 with every other frame's picture unchanged); 2-4's ships whistle as they get ready to leave and as they cast off
 
 ## v0.65.0
 
