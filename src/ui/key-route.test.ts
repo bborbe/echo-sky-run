@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS, rebind, type Bindings } from './bindings.ts'
-import { PAD, padCodes, padJumpCode, type PadSnapshot } from './gamepad.ts'
+import { PAD, PAD_CONFIRM, padCodes, padJumpCode, type PadSnapshot } from './gamepad.ts'
 import { routeKeyDown, type KeyRoute, type KeyRouteState } from './key-route.ts'
-import { pressKey, readLevelInput, type KeyEdge } from './level-input.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type HeldKeys, type KeyEdge } from './level-input.ts'
 
 // One pad press is one keydown, and that keydown is routed once: the press that starts a level,
 // resumes from pause, closes the controls card or fills a rebind row is never ALSO a game press.
@@ -19,7 +19,7 @@ function pad(buttons: number[]): PadSnapshot {
 interface Outcome {
   readonly routes: KeyRoute[]
   readonly edge: KeyEdge
-  readonly held: Set<string>
+  readonly held: HeldKeys
 }
 
 /**
@@ -31,7 +31,7 @@ function pressA(bindings: Bindings, start: KeyRouteState): Outcome {
   const snapshot = pad([PAD.A])
   const codes = padCodes(snapshot, bindings)
   const jumpCode = padJumpCode(snapshot, bindings)
-  const held = new Set<string>()
+  const held = createHeldKeys()
   const edge: KeyEdge = { jump: false, echo: false }
   const routes: KeyRoute[] = []
   let state = start
@@ -41,7 +41,7 @@ function pressA(bindings: Bindings, start: KeyRouteState): Outcome {
     if (route.kind === 'dismiss-controls') state = { ...state, controlsVisible: false }
     if (route.kind === 'capture') state = { ...state, capturing: false }
     if (route.kind === 'menu' && state.screen !== 'level') state = { ...state, screen: 'level' }
-    if (route.kind === 'game') pressKey(held, edge, bindings, route.code, route.dedicatedJump)
+    if (route.kind === 'game') pressKey(held, edge, bindings, route.code, route.dedicatedJump, 'pad')
   }
   return { routes, edge, held }
 }
@@ -64,16 +64,30 @@ describe('one pad A press is one keydown, routed once', () => {
   it('starting a level with A starts it and latches no jump', () => {
     const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, screen: 'tiles' })
     expect(out.routes).toHaveLength(1)
-    expect(out.routes[0]).toEqual({ kind: 'menu', code: 'Space' })
+    expect(out.routes[0]).toEqual({ kind: 'menu', code: PAD_CONFIRM })
     expect(out.edge.jump).toBe(false)
     expect(out.held.size).toBe(0)
   })
 
   it('resuming from pause with A resumes and latches no jump', () => {
     const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, screen: 'pause' })
-    expect(out.routes).toEqual([{ kind: 'menu', code: 'Space' }])
+    expect(out.routes).toEqual([{ kind: 'menu', code: PAD_CONFIRM }])
     expect(out.edge.jump).toBe(false)
     expect(out.held.size).toBe(0)
+  })
+
+  it('confirms a menu with A after Jump is rebound away from its old key', () => {
+    const rebound = rebind(DEFAULT_BINDINGS, 'jump', ['KeyQ'])
+    for (const screen of ['tiles', 'pause', 'results'] as const) {
+      const out = pressA(rebound, { ...IN_LEVEL, bindings: rebound, screen })
+      expect(out.routes, screen).toEqual([{ kind: 'menu', code: PAD_CONFIRM }])
+      expect(out.edge.jump, screen).toBe(false)
+      expect(out.held.size, screen).toBe(0)
+    }
+    // In play the same pad A still jumps through the rebound key.
+    const playing = pressA(rebound, { ...IN_LEVEL, bindings: rebound })
+    expect(playing.routes).toEqual([{ kind: 'game', code: 'KeyQ', dedicatedJump: true }])
+    expect(playing.edge.jump).toBe(true)
   })
 
   it('closing the controls card with A in a level only dismisses the card', () => {
@@ -119,13 +133,32 @@ describe('one pad A press is one keydown, routed once', () => {
   })
 })
 
+describe('cancelling a waiting rebind row', () => {
+  const CAPTURING: KeyRouteState = { ...IN_LEVEL, screen: 'settings', capturing: true }
+
+  it('Escape on the keyboard and B or Start on the pad cancel, whatever they are bound to', () => {
+    expect(routeKeyDown(CAPTURING, 'Escape')).toEqual({ kind: 'cancel-capture' })
+    // Pad B and Start send the spin and pause codes, even after those actions are rebound.
+    const rebound = rebind(rebind(DEFAULT_BINDINGS, 'spin', ['KeyQ']), 'pause', ['KeyP'])
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyQ', { pad: true })).toEqual({ kind: 'cancel-capture' })
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyP', { pad: true })).toEqual({ kind: 'cancel-capture' })
+    // A keyboard press of those same codes is the new key, not a cancel.
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyP')).toEqual({ kind: 'capture', code: 'KeyP' })
+    expect(routeKeyDown(CAPTURING, 'KeyQ')).toEqual({ kind: 'capture', code: 'KeyQ' })
+    // The pad's A is still a capture press, not a cancel.
+    expect(routeKeyDown(CAPTURING, 'Space', { pad: true, dedicatedJump: true })).toEqual({ kind: 'capture', code: 'Space' })
+    // A repeat is swallowed, never a cancel.
+    expect(routeKeyDown(CAPTURING, 'Escape', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+})
+
 describe('holding A gives the full held jump height', () => {
   const FLOOR = parseLevel(['.........F', '..........', '..........', '..........', '..........', '..S.......', '##########'])
 
   /** Peak rise of a jump from the floor with `jumpFrames` frames of jump held, through the real step. */
   function rise(jumpFrames: number, padDriven: boolean): number {
     const sim = createSim(FLOOR)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const bindings = DEFAULT_BINDINGS
     let startY = 0
@@ -136,8 +169,8 @@ describe('holding A gives the full held jump height', () => {
         const snapshot = f >= 4 && f < 4 + jumpFrames ? pad([PAD.A]) : pad([])
         const codes = new Set(padCodes(snapshot, bindings))
         const jumpCode = padJumpCode(snapshot, bindings)
-        for (const code of codes) if (!held.has(code)) pressKey(held, edge, bindings, code, code === jumpCode)
-        for (const code of held) if (!codes.has(code)) held.delete(code)
+        for (const code of codes) if (!held.has(code)) pressKey(held, edge, bindings, code, code === jumpCode, 'pad')
+        for (const code of [...held]) if (!codes.has(code)) held.delete(code, 'pad')
       } else {
         if (f === 4) pressKey(held, edge, bindings, 'Space')
         else if (f === 4 + jumpFrames) held.delete('Space')
@@ -243,5 +276,57 @@ describe("The Clockmaker's ending screen", () => {
     expect(routeKeyDown({ ...base, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
     expect(routeKeyDown({ ...base, capturing: true }, 'KeyK')).toEqual({ kind: 'capture', code: 'KeyK' })
     expect(routeKeyDown({ ...base, capturing: true }, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+})
+
+describe('holding H does not toggle the controls card', () => {
+  it('opens it on the fresh press and keeps it open through the auto-repeats', () => {
+    const closed: KeyRouteState = { ...IN_LEVEL, controlsVisible: false }
+    const open: KeyRouteState = { ...IN_LEVEL, controlsVisible: true }
+    expect(routeKeyDown(closed, 'KeyH')).toEqual({ kind: 'controls' })
+    // The browser repeats the held H: every repeat is swallowed, so the card stays up.
+    for (let i = 0; i < 3; i++) expect(routeKeyDown(open, 'KeyH', { repeat: true })).toEqual({ kind: 'repeat' })
+    expect(routeKeyDown(closed, 'KeyH', { repeat: true })).toEqual({ kind: 'repeat' })
+    // Only a fresh press closes it again.
+    expect(routeKeyDown(open, 'KeyH', { repeat: false })).toEqual({ kind: 'dismiss-controls' })
+  })
+})
+
+describe('held keys keep their input source', () => {
+  it('keeps a keyboard direction down when the pad unplugs, in both release orders', () => {
+    const edge: KeyEdge = { jump: false, echo: false }
+    // Keyboard holds ArrowRight and the pad stick holds the same code.
+    const held = createHeldKeys()
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowRight', false, 'keyboard')
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowRight', false, 'pad')
+    expect(readLevelInput(held, DEFAULT_BINDINGS, edge).right).toBe(true)
+
+    // Pad disconnects first: the keyboard's hold stays.
+    releaseKey(held, 'ArrowRight', 'pad')
+    expect(readLevelInput(held, DEFAULT_BINDINGS, edge).right).toBe(true)
+    releaseKey(held, 'ArrowRight', 'keyboard')
+    expect(readLevelInput(held, DEFAULT_BINDINGS, edge).right).toBe(false)
+
+    // The other order: the keyboard comes up first, the pad still holds the direction.
+    const other = createHeldKeys()
+    pressKey(other, edge, DEFAULT_BINDINGS, 'ArrowRight', false, 'keyboard')
+    pressKey(other, edge, DEFAULT_BINDINGS, 'ArrowRight', false, 'pad')
+    releaseKey(other, 'ArrowRight', 'keyboard')
+    expect(readLevelInput(other, DEFAULT_BINDINGS, edge).right).toBe(true)
+    releaseKey(other, 'ArrowRight', 'pad')
+    expect(readLevelInput(other, DEFAULT_BINDINGS, edge).right).toBe(false)
+  })
+
+  it('releases a key only for its own source, for a jump and an Echo too', () => {
+    const held = createHeldKeys()
+    const edge: KeyEdge = { jump: false, echo: false }
+    pressKey(held, edge, DEFAULT_BINDINGS, 'KeyC', false, 'keyboard')
+    pressKey(held, edge, DEFAULT_BINDINGS, 'KeyC', false, 'pad')
+    expect(readLevelInput(held, DEFAULT_BINDINGS, edge).echoPressed).toBe(true)
+    releaseKey(held, 'KeyC', 'keyboard')
+    expect(held.has('KeyC')).toBe(true)
+    releaseKey(held, 'KeyC', 'pad')
+    expect(held.has('KeyC')).toBe(false)
+    expect(held.size).toBe(0)
   })
 })

@@ -13,7 +13,7 @@
  * it has no best time on the new layout yet. The set is a parameter so the predicate reads the catalogue's own
  * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
-import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
+import { groupBySet, LEVEL_CATALOGUE, tileGroups, type LevelEntry, type TileGroup } from './catalogue.ts'
 import { levelHasSecretExit, MAP_NODE_IDS, relicCoinsInLevel } from './map.ts'
 import { hasClearTime, isSkipped, recordSecretExit, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
@@ -78,6 +78,29 @@ export interface CompletionCount {
   readonly total: number
 }
 
+/** One level's collection state: its Relic Coins, and whether its secret exit is found. */
+export interface LevelCompletion {
+  /** Relic Coins collected, against the coins the level's own map places. */
+  readonly relics: CompletionCount
+  /** True once the exit is found, false while it is still hidden, null when the level holds no switch. */
+  readonly secretExit: boolean | null
+}
+
+/**
+ * One level's collection state, read from the save against the coins its own map places. The single
+ * per-level source the level selection draws from, and the one `worldCompletion` sums — so a level's
+ * tile and its world's total can never count the same save two different ways.
+ */
+export function levelCompletion(save: Save, level: LevelEntry, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): LevelCompletion {
+  const placed = relicCoinsInLevel(level)
+  // Rounded down once here, so the tile's slots and the world's total read the same whole count.
+  const found = Math.max(0, Math.min(placed, Math.floor(relicsFor(save, level.id))))
+  return {
+    relics: { found, total: placed },
+    secretExit: levelHasSecretExit(level) ? secretExitFound(save, level, levels) : null,
+  }
+}
+
 /** One world's collection state, as the map's `n/m` header reads it. */
 export interface WorldCompletion {
   /** The catalogue's `LevelMeta.set` for this world — `WORLD 1`, `WORLD 2`, … */
@@ -108,12 +131,12 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
     let secretExitsTotal = 0
     let levelsCleared = 0
     for (const level of group.levels) {
-      const placed = relicCoinsInLevel(level)
-      relicsTotal += placed
-      relicsFound += Math.min(relicsFor(save, level.id), placed)
-      if (levelHasSecretExit(level)) {
+      const one = levelCompletion(save, level, levels)
+      relicsTotal += one.relics.total
+      relicsFound += one.relics.found
+      if (one.secretExit !== null) {
         secretExitsTotal += 1
-        if (secretExitFound(save, level, levels)) secretExitsFound += 1
+        if (one.secretExit) secretExitsFound += 1
       }
       if (isLevelCleared(save, level.id)) levelsCleared += 1
     }
@@ -124,6 +147,33 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
       levels: { found: levelsCleared, total: group.levels.length },
     }
   })
+}
+
+/** One world's tile row with its collection totals, as the level selection draws it. */
+export interface LevelGroupView {
+  readonly set: string
+  readonly items: TileGroup['items']
+  readonly completion: WorldCompletion
+}
+
+/**
+ * The level selection's rows for a save: each tile carries its level's Relic Coins and secret-exit
+ * state, and each world its totals — all read from `levelCompletion` / `worldCompletion`, so the
+ * display never recounts a number of its own. A world that places no coins or exits still returns
+ * its row with zero totals; the renderer draws no tally for it.
+ */
+export function tileGroupsWithCompletion(
+  save: Save,
+  unlocked: (levelId: string) => boolean,
+  levels: readonly LevelEntry[] = LEVEL_CATALOGUE,
+): readonly LevelGroupView[] {
+  const bySet = new Map(worldCompletion(save, levels).map((world) => [world.set, world]))
+  const groups: LevelGroupView[] = []
+  for (const group of tileGroups(unlocked, (level) => levelCompletion(save, level, levels))) {
+    const completion = bySet.get(group.set)
+    if (completion !== undefined) groups.push({ set: group.set, items: group.items, completion })
+  }
+  return groups
 }
 
 /**

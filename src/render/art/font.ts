@@ -60,11 +60,16 @@ export const FONT: Readonly<Record<string, Mask>> = {
   '·': ['.....', '.....', '.....', '..#..', '.....', '.....', '.....'],
   '<': ['...#.', '..#..', '.#...', '#....', '.#...', '..#..', '...#.'],
   '>': ['.#...', '..#..', '...#.', '....#', '...#.', '..#..', '.#...'],
-  // The map's Relic-Coin slots. Filled and hollow are separate glyphs, so ◆◆◇ reads at a glance.
+  // Relic-Coin slots. Filled and hollow are separate glyphs, so ◆◆◇ reads at a glance.
   '◆': ['..#..', '.###.', '#####', '#####', '.###.', '..#..', '.....'],
   '◇': ['..#..', '.#.#.', '#...#', '#...#', '.#.#.', '..#..', '.....'],
-  // The map's secret-exit marker: a sparkle, filled once found and hollow while still hidden. A
-  // four-point star rather than a diamond, so it cannot be read as a fourth Relic-Coin slot.
+  // The secret-exit door tokens: the renderer draws the wider 9×9 door picture for these (open
+  // `◫` once found, shut `▯` while hidden); the masks keep the tokens drawable if a line falls back
+  // to text. The door picture has a flat threshold line, so it never reads as a digit zero.
+  '◫': ['.###.', '##..#', '##..#', '#...#', '#...#', '##..#', '.###.'],
+  '▯': ['.###.', '#####', '#####', '###.#', '#####', '#####', '.###.'],
+  // The found secret level's own tile mark: the star 1-S has always worn. Kept apart from the
+  // secret-exit door so the destination is not read as one more exit.
   '✦': ['..#..', '#####', '.###.', '#####', '..#..', '.....', '.....'],
   '✧': ['..#..', '#.#.#', '.###.', '#.#.#', '..#..', '.....', '.....'],
   // The tile view's scroll signs: more rows above, more rows below.

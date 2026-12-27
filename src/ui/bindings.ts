@@ -39,9 +39,53 @@ export const DEFAULT_BINDINGS: Bindings = {
 }
 
 /** True when any of the action's codes is held. */
-export function isHeld(held: ReadonlySet<string>, bindings: Bindings, action: Action): boolean {
+export function isHeld(held: { has(code: string): boolean }, bindings: Bindings, action: Action): boolean {
   for (const code of bindings[action]) if (held.has(code)) return true
   return false
+}
+
+/**
+ * The fixed keys the shell handles whatever the bindings table says: R restarts the run, F toggles
+ * fullscreen, E exports the death record while recording, H opens the controls card, Enter confirms
+ * menus, the backtick opens the debug overlay, and the pad's own vertical codes belong to the pad.
+ * No action may be bound to one of them (except controls' own default H).
+ */
+export const RESERVED_CODES: ReadonlySet<string> = new Set([
+  'KeyR',
+  'KeyF',
+  'KeyE',
+  'KeyH',
+  'Enter',
+  'Backquote',
+  'PadUp',
+  'PadDown',
+])
+
+/** Why a key cannot be bound to an action: reserved for the shell, or owned by another action. */
+export type BindRefusal = 'reserved' | 'taken'
+
+/** Why `code` conflicts for `action`, ignoring the action's own list: reserved, or another's key. */
+function conflictFor(bindings: Bindings, action: Action, code: string): BindRefusal | null {
+  // Controls' own default H opens the card and is also a fixed key: it is not a conflict for controls.
+  if (RESERVED_CODES.has(code) && !(action === 'controls' && code === 'KeyH')) return 'reserved'
+  for (const other of ACTIONS) {
+    if (other === action || !bindings[other].includes(code)) continue
+    if ((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')) continue
+    return 'taken'
+  }
+  return null
+}
+
+/**
+ * Why `code` cannot be bound to `action`, or null when it can. A key belongs to one action at a
+ * time — binding Echo to D while Right has D would leave D meaning Right, so the capture refuses it
+ * — except that jump and up share their keys on purpose (ArrowUp and KeyW climb and still jump).
+ * The shell's fixed keys are refused for every action. A key the action already has is a no-op,
+ * never a refusal.
+ */
+export function bindRefusal(bindings: Bindings, action: Action, code: string): BindRefusal | null {
+  if (bindings[action].includes(code)) return null
+  return conflictFor(bindings, action, code)
 }
 
 /**
@@ -116,6 +160,13 @@ export function nextAction(action: Action): Action {
 /**
  * The stored bindings, field by field. A malformed action falls back to its default rather than
  * bricking the whole table — the same tolerant shape the volume settings use.
+ *
+ * A stored table may also hold a clash an older build accepted: a key another action owns, or one
+ * the game reserves (Jump on F, Pause on Space). Only the actions in a clash change: the action that
+ * held the clashing key gets its default keys back (those that are free), and every other stored
+ * key stays — so repairing Pause on Space leaves Echo on Q alone. Between two stored actions the
+ * later one in the table gives way, the same one a press resolves to. A table without a clash is
+ * unchanged.
  */
 export function sanitizeBindings(raw: unknown): Bindings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
@@ -143,7 +194,56 @@ export function sanitizeBindings(raw: unknown): Bindings {
     }
     out[action] = DEFAULT_BINDINGS[action].filter((code) => !taken.has(code))
   }
-  return out
+  const repaired: Record<Action, readonly string[]> = { ...out }
+  // First, a stored action holding a key the game reserves (Jump on F) takes its full default back;
+  // any clash that default makes with another action is settled below, on the stored action.
+  for (const action of ACTIONS) {
+    if (!stored.has(action)) continue
+    if (!repaired[action].some((code) => conflictFor(repaired, action, code) === 'reserved')) continue
+    repaired[action] = DEFAULT_BINDINGS[action]
+  }
+  // Settle every clash on the action that should give way: the stored one when it clashes with a
+  // default action, the later in the table when both are stored. It gets the default keys that are
+  // free; when its own default is the clashing key (held by the other action), the other action
+  // takes its default instead. A table whose defaults cannot free a key falls back to every default.
+  const resetToFreeDefault = (who: Action): boolean => {
+    const free = DEFAULT_BINDINGS[who].filter((code) => conflictFor(repaired, who, code) === null)
+    if (free.length === 0) return false
+    repaired[who] = free
+    return true
+  }
+  for (let pass = 0; pass < ACTIONS.length * 2; pass++) {
+    let settled = true
+    for (const action of ACTIONS) {
+      const conflict = repaired[action].find((code) => conflictFor(repaired, action, code) !== null)
+      if (conflict === undefined) continue
+      settled = false
+      const kind = conflictFor(repaired, action, conflict)
+      let culprit: Action = action
+      let owner: Action | undefined
+      if (kind === 'taken') {
+        owner = ACTIONS.find(
+          (other) =>
+            other !== action &&
+            repaired[other].includes(conflict) &&
+            !((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')),
+        )
+        if (owner !== undefined) {
+          const actionStored = stored.has(action)
+          const ownerStored = stored.has(owner)
+          if (actionStored && !ownerStored) culprit = action
+          else if (!actionStored && ownerStored) culprit = owner
+          else if (actionStored && ownerStored) culprit = ACTIONS.indexOf(action) > ACTIONS.indexOf(owner) ? action : owner
+        }
+      }
+      if (resetToFreeDefault(culprit)) break
+      const otherSide: Action | undefined = culprit === action ? owner : owner === culprit ? action : undefined
+      if (otherSide !== undefined && resetToFreeDefault(otherSide)) break
+      return DEFAULT_BINDINGS
+    }
+    if (settled) return repaired
+  }
+  return DEFAULT_BINDINGS
 }
 
 /** True when two tables are the same action by action, code by code. */

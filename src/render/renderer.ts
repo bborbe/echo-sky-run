@@ -10,7 +10,7 @@ import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { viewSettles } from './view-rest.ts'
-import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
+import { focusedLevelId, PreviewCache, PreviewCamera, tileSkyBand, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel, resetStorms } from './painters.ts'
@@ -38,7 +38,20 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
-import { layoutMap, MAP_DISC_H, SECRET_FOUND_GLYPH, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import {
+  layoutMap,
+  MAP_DISC_H,
+  RELIC_FOUND_GLYPH,
+  RELIC_MISSING_GLYPH,
+  relicGlyphs,
+  SECRET_EXIT_OPEN_GLYPH,
+  SECRET_EXIT_SHUT_GLYPH,
+  SECRET_FOUND_GLYPH,
+  type MapArea,
+  type MapCounts,
+  type MapNode,
+  type MapNodeBox,
+} from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
@@ -87,6 +100,8 @@ export interface RenderState extends WorldState {
 export interface MenuGroupView {
   readonly set: string
   readonly items: readonly MenuItem[]
+  /** The world's collection totals, drawn beside its heading. Absent when the caller has none. */
+  readonly completion?: WorldCompletion
 }
 
 /** What a menu screen shows: its rows, which one is selected, and the numbers it needs. */
@@ -254,15 +269,103 @@ const SEGMENT_W = 4
 const SEGMENT_H = 5
 
 /**
- * The map header's one-line tally: Relic Coins found and secret exits found, each as `n/m`.
+ * A world's one-line tally: Relic Coins found of those placed and secret exits found of those placed,
+ * each half drawn only when the world places something in it. A world with neither draws an empty
+ * line — the caller draws nothing — so World 1 never reads a pointless `◆ 0/0`.
  *
  * Built here rather than as an `OVERLAY_TEXT` constant because both halves are numbers, and it is
  * the same line the browser check reads out of `overlayLines`, so the drawn text and the asserted
  * text cannot drift.
  */
 export function completionLine(completion: WorldCompletion): string {
-  const { relics, secretExits } = completion
-  return `◆ ${relics.found}/${relics.total} · ✦ ${secretExits.found}/${secretExits.total}`
+  const parts: string[] = []
+  if (completion.relics.total > 0) parts.push(`${RELIC_FOUND_GLYPH} ${completion.relics.found}/${completion.relics.total}`)
+  if (completion.secretExits.total > 0) {
+    parts.push(`${SECRET_EXIT_OPEN_GLYPH} ${completion.secretExits.found}/${completion.secretExits.total}`)
+  }
+  return parts.join(' · ')
+}
+
+/**
+ * The ink a tally glyph wears: a found Relic Coin in the coin's gold, a missing one as a dim outline.
+ * Every other character keeps the line's base ink; the secret-exit door is a picture, not a glyph.
+ */
+export function tallyInk(ch: string, base: InkName): InkName {
+  if (ch === RELIC_FOUND_GLYPH) return 'brassLight'
+  if (ch === RELIC_MISSING_GLYPH) return 'steelLight'
+  return base
+}
+
+/**
+ * The secret-exit door picture, 9 px wide — clearly wider than a 5 px font digit, with a flat top
+ * and a 9 px threshold line at its foot, so it reads as a door rather than a zero. Shut: a closed
+ * leaf with its knob. Open: the leaf swung to the left and a bright opening on its right.
+ */
+const DOOR_W = 9
+const DOOR_H = 9
+const DOOR_SHUT_ROWS: readonly string[] = [
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '.#####.#.',
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '#########',
+]
+const DOOR_OPEN_ROWS: readonly string[] = [
+  '...#####.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '#########',
+]
+
+/** A character's drawn width: the door picture is 7 px, every font glyph 5 px. */
+function glyphWidth(ch: string): number {
+  return ch === SECRET_EXIT_OPEN_GLYPH || ch === SECRET_EXIT_SHUT_GLYPH ? DOOR_W : GLYPH_W
+}
+
+/** A mixed line's width in pixels, accounting for the wider door picture. */
+export function lineWidth(line: string): number {
+  if (line.length === 0) return 0
+  let width = 0
+  for (const ch of line) width += glyphWidth(ch) + GLYPH_GAP
+  return width - GLYPH_GAP
+}
+
+/** A world's tile-row heading: its set name, then its tally when the world places coins or exits. */
+export function worldHeading(set: string, completion: WorldCompletion | undefined): string {
+  const tally = completion === undefined ? '' : completionLine(completion)
+  return tally === '' ? set : `${set} ${tally}`
+}
+
+/**
+ * The corner mark a tile wears: the star `✦` on a found secret level's tile, the open door `◫` once
+ * the level's secret exit is found and the shut door `▯` while it is still hidden, null for none.
+ */
+export function exitMark(item: MenuItem): string | null {
+  if (item.secret === true) return SECRET_FOUND_GLYPH
+  if (item.secretExit === undefined) return null
+  return item.secretExit ? SECRET_EXIT_OPEN_GLYPH : SECRET_EXIT_SHUT_GLYPH
+}
+
+/**
+ * One tile's recorded line: its label, then its Relic Coins as slots and its secret-exit mark when
+ * the level has them. A level without coins or an exit records its bare label, so nothing is shown
+ * where there is nothing to count.
+ */
+export function tileMeta(item: MenuItem): string {
+  const parts = [item.label]
+  if (item.coins !== undefined && item.coins.total > 0) parts.push(relicGlyphs(item.coins.found, item.coins.total))
+  const exit = exitMark(item)
+  if (exit !== null) parts.push(exit)
+  return parts.join(' ')
 }
 
 const NO_MILLS: readonly NearMill[] = []
@@ -713,6 +816,39 @@ export class Renderer {
     this.text(line, Math.round(cx - textWidth(line) / 2), y, ink)
   }
 
+  /** One line of pixel text with a per-character ink, drawing the door token as its own picture. */
+  private richText(line: string, x: number, y: number, inkFor: (ch: string) => InkName): void {
+    let gx = Math.round(x)
+    const gy = Math.round(y)
+    for (const ch of line) {
+      if (ch === SECRET_EXIT_OPEN_GLYPH || ch === SECRET_EXIT_SHUT_GLYPH) {
+        // Bottom-aligned with the text line, so the 9 px door sits on the same baseline.
+        this.drawDoor(gx, gy + GLYPH_H - DOOR_H, ch === SECRET_EXIT_OPEN_GLYPH)
+      } else this.text(ch, gx, gy, inkFor(ch))
+      gx += glyphWidth(ch) + GLYPH_GAP
+    }
+  }
+
+  /** A rich-ink line centred on `cx`, recorded in `overlayLines` like `centred`. */
+  private centredRich(line: string, cx: number, y: number, inkFor: (ch: string) => InkName): void {
+    this.overlayLines.push(line)
+    this.richText(line, Math.round(cx - lineWidth(line) / 2), y, inkFor)
+  }
+
+  /** The secret-exit door picture: shut dim steel, or open with a bright echo-rim opening. */
+  private drawDoor(x: number, y: number, open: boolean): void {
+    const rows = open ? DOOR_OPEN_ROWS : DOOR_SHUT_ROWS
+    const ctx = this.ctx
+    for (let row = 0; row < DOOR_H; row++) {
+      for (let col = 0; col < DOOR_W; col++) {
+        const pixel = rows[row][col]
+        if (pixel === '.') continue
+        ctx.fillStyle = !open ? INK.steelLight : pixel === 'o' ? INK.echoRim : INK.echo
+        ctx.fillRect(x + col, y + row, 1, 1)
+      }
+    }
+  }
+
   /**
    * A panel with a solid brass rim. It is opaque, so text on it sits on one known colour, never on the world.
    * Only the tile view passes a lower `alpha`; even over pure white its box stays dark enough for its bright text.
@@ -1003,11 +1139,12 @@ export class Renderer {
       const rowTop = cy
       const rowBottom = cy + TILE_ROW_PITCH
       if (rowBottom > rowsTop && rowTop < viewBottom) {
+        const heading = worldHeading(group.set, group.completion)
         if (topHeadingWidth < 0 && rowTop >= rowsTop) {
-          topHeadingWidth = textWidth(group.set)
+          topHeadingWidth = textWidth(heading)
           topHeadingY = rowTop
         }
-        this.centred(group.set, cx, rowTop, 'echo')
+        this.centredRich(heading, cx, rowTop, (ch) => tallyInk(ch, 'echo'))
         // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles or
         // their selected frame: World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view
         // leaves the panel 283 px.
@@ -1128,26 +1265,43 @@ export class Renderer {
       if (locked) ctx.globalAlpha = LOCKED_THUMB_ALPHA
       // The still's sky is transparent — the live view shows the parallax behind it. A tile has no
       // parallax, so the crop gets a sky band behind it, fading to the level's horizon at the ground.
+      // World 3's cave uses its own dark sky (tileSkyBand); every other level keeps the base band.
+      const band = tileSkyBand(item.level)
       const sky = ctx.createLinearGradient(0, y + THUMB_Y, 0, y + THUMB_Y + THUMB_H)
-      sky.addColorStop(0, SKY.mid)
-      sky.addColorStop(1, SKY.horizon)
+      sky.addColorStop(0, band.mid)
+      sky.addColorStop(1, band.horizon)
       ctx.fillStyle = sky
       ctx.fillRect(x + THUMB_X, y + THUMB_Y, THUMB_W, THUMB_H)
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)
       ctx.globalAlpha = previous
     }
-    if (item.secret === true) {
-      // A found secret's tile wears the map's `✦` marker on its top-right corner, on a dark chip so
-      // it reads over any level picture: the same glyph and echo ink the map uses for a found exit.
+    const exit = exitMark(item)
+    if (exit !== null) {
+      // A secret-exit door on the tile's top-right corner, on a dark chip so it reads over any level
+      // picture: shut and dim while the exit is hidden, open and bright once it is found. A found
+      // secret level keeps its own star.
       ctx.fillStyle = INK.panel
-      ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
-      this.text(SECRET_FOUND_GLYPH, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
-      this.overlayLines.push(`${item.label} ${SECRET_FOUND_GLYPH}`)
+      if (exit === SECRET_FOUND_GLYPH) {
+        ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
+        this.text(exit, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
+      } else {
+        ctx.fillRect(x + TILE_W - 13, y + THUMB_Y + 1, 11, 11)
+        this.drawDoor(x + TILE_W - 12, y + THUMB_Y + 2, exit === SECRET_EXIT_OPEN_GLYPH)
+      }
     }
-    const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
     const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
-    this.text(item.label, lx, y + LABEL_Y, ink)
-    this.overlayLines.push(item.label)
+    const coins = item.coins !== undefined && item.coins.total > 0 ? relicGlyphs(item.coins.found, item.coins.total) : ''
+    if (coins === '') {
+      const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
+      this.text(item.label, lx, y + LABEL_Y, ink)
+    } else {
+      // The label keeps the left of the bottom line and the coin slots sit on its right, so a level
+      // with coins shows how many it has found without pushing its name off the tile. A found coin is
+      // gold and a missing one a dim outline, so the difference reads without relying on colour alone.
+      this.text(item.label, x + 2, y + LABEL_Y, ink)
+      this.richText(coins, x + TILE_W - 2 - textWidth(coins), y + LABEL_Y, (ch) => tallyInk(ch, ink))
+    }
+    this.overlayLines.push(tileMeta(item))
     this.tileRects.push({
       level: item.level ?? item.label,
       x,
@@ -1191,9 +1345,11 @@ export class Renderer {
     let rowsTop = y + PANEL_PAD_TOP + 12
     if (map.completion !== undefined) {
       const line = completionLine(map.completion)
-      this.centred(line, cx, rowsTop, 'cream')
-      this.overlayLines.push(`${heading.split(' ·')[0]} ${line}`)
-      rowsTop += 10
+      if (line !== '') {
+        this.centredRich(line, cx, rowsTop, (ch) => tallyInk(ch, 'cream'))
+        this.overlayLines.push(`${heading.split(' ·')[0]} ${line}`)
+        rowsTop += 10
+      }
     }
     // The payoff line: every world has collected everything the bonus world gates on.
     if (map.bonusUnlocked === true) {
@@ -1251,8 +1407,8 @@ export class Renderer {
     const lx = Math.round(dx + (discW - textWidth(node.label)) / 2)
     const ly = Math.round(dy + (MAP_DISC_H - GLYPH_H) / 2)
     this.text(node.label, lx, ly, playable ? (selected ? 'brassLight' : 'cream') : 'steelLight')
-    const mx = Math.round(node.x + (node.w - textWidth(node.meta)) / 2)
-    this.text(node.meta, mx, dy + MAP_DISC_H + 2, playable ? 'cream' : 'steelLight')
+    const mx = Math.round(node.x + (node.w - lineWidth(node.meta)) / 2)
+    this.richText(node.meta, mx, dy + MAP_DISC_H + 2, (ch) => tallyInk(ch, playable ? 'cream' : 'steelLight'))
     // The finished mark sits on the finished level's tile, just right of the disc so the level's number stays readable.
     if (finished) {
       drawFinishedMark(this.ctx, dx + 32, dy - 4)
