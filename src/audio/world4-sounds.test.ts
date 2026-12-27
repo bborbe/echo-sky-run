@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
 import { EEL_ANNOUNCE_F, EEL_CALM_F, FAN_CLOCK, SAW_PERIOD_F, SAW_WARN_F, eelPhase, fanDirection, sawState } from '../game/forces.ts'
 import { HarbourWatch } from '../game/harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -286,6 +287,31 @@ describe('World 4 machines speak when they act', () => {
     // The belt carried him onto the floor beside it in that step.
     expect(sim.player.x).toBeGreaterThan(belt.x + belt.w)
     expect(framesWith(heard, 'land')).toEqual(at)
+  })
+
+  it('hears an Echo reaching a belt only with its own wider right end at the belt’s left end', () => {
+    // The Echo is 32 px wide, Pip 12: an Echo blown onto the belt's left end by the fan overlaps it by
+    // 2 px — more than Pip's width reaches, less than the Echo's. Its prevX is still off the belt.
+    const map = parseLevel([
+      '..........',
+      '..........',
+      '.E........',
+      'S.........',
+      '..>>>>...F',
+      '##########',
+    ])
+    const sim = createSim(map, undefined, simRulesFor('4-4'))
+    const watcher = new SoundWatcher()
+    watcher.room = roomSoundsOf(artKitFor('4-4'))
+    const belt = sim.forceZones.find((z) => z.kind === 'conveyor')!
+    sim.field.echoes.push({ x: belt.x - ECHO_W, y: belt.y - 32, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    const heard = play(sim, watcher, 1)
+    const echo = sim.field.echoes[0]!
+    // The Echo overlaps the belt's left end by its own width, not by Pip's, and its prevX is still off it.
+    expect(echo.x + echo.w).toBeGreaterThan(belt.x)
+    expect(echo.x + PLAYER_W).toBeLessThan(belt.x)
+    expect(echo.prevX! + echo.w).toBeLessThanOrEqual(belt.x + 1)
+    expect(framesWith(heard, 'belt-run')).toEqual([1])
   })
 })
 

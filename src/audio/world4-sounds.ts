@@ -26,27 +26,28 @@ export function ownLengthF(event: SoundEvent): number {
   return Math.ceil(soundLength(RECIPES[EVENT_RECIPE[event]]) * 60)
 }
 
-/** True when an x lies over a belt's stretch (the sim's own on-belt overlap). */
-function overBelt(x: number, z: ForceZone): boolean {
-  return x + PLAYER_W > z.x + EPS && x < z.x + z.w - EPS
+/** True when a box of width `w` at `x` lies over a belt's stretch (the sim's own on-belt overlap). */
+function overBelt(x: number, w: number, z: ForceZone): boolean {
+  return x + w > z.x + EPS && x < z.x + z.w - EPS
 }
 
 /**
  * True when a belt is carrying something this frame: Pip standing on its top (the sim's own on-belt
  * rule), or an Echo resting on it or hanging in its pull, four tiles above it at most. The belt moves
  * what it carries before the watcher reads it, so the stretch is also read from the x before the step
- * (`prevX`): a carry that takes Pip off the belt's last pixel would otherwise be missed.
+ * (`prevX`): a carry that takes Pip off the belt's last pixel would otherwise be missed. Each body's
+ * own width is used — an Echo is wider than Pip.
  */
 function beltCarries(z: ForceZone, p: Player, echoes: readonly Echo[], prevX: number | null): boolean {
   if (p.grounded && Math.abs(p.y + p.h - z.y) <= 0.01) {
-    if (overBelt(p.x, z) || (prevX !== null && overBelt(prevX, z))) return true
+    if (overBelt(p.x, PLAYER_W, z) || (prevX !== null && overBelt(prevX, PLAYER_W, z))) return true
   }
   for (let i = 0; i < echoes.length; i++) {
     const e = echoes[i]
     const gap = z.y - (e.y + e.h)
     if (gap < -EPS || gap > CONVEYOR_PULL_PX + EPS) continue
-    if (overBelt(e.x, z)) return true
-    if (e.prevX !== undefined && e.prevX + e.w > z.x + EPS && e.prevX < z.x + z.w - EPS) return true
+    if (overBelt(e.x, e.w, z)) return true
+    if (e.prevX !== undefined && overBelt(e.prevX, e.w, z)) return true
   }
   return false
 }
