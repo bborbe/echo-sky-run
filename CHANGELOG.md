@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.64.0
 
 - fix: the death pose after a crush against the floor is held on the floor instead of sinking into it: a death whose feet stand on a floor no longer drops below the floor's top in any frame of the pose (4-3's lift crush included), while a death in the air, over a pit or in water keeps its drop as before.
 - feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
