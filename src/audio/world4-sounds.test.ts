@@ -17,7 +17,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { TEMPEST_PAINT as P, paletteFor } from '../render/art/palette.ts'
 import type { Ctx } from '../render/scene-brush.ts'
 import { TempestArt } from '../render/tempest-draw.ts'
-import { stormGlow } from '../render/tempest-storm.ts'
+import { STORM_GAP_F, stormGlow } from '../render/tempest-storm.ts'
 import { roomSoundsOf, SoundWatcher } from './events.ts'
 import type { SoundEvent } from './recipes.ts'
 
@@ -63,7 +63,7 @@ interface Dab {
 }
 
 /** 4-4's Tempest Works picture, drawn frame by frame as the renderer does: the rectangles painted on each call. */
-function painter(kit: TempestKit): (frame: number, pipX: number) => Dab[] {
+function painter(kit: TempestKit): { draw: (frame: number, pipX: number, pipY: number) => Dab[]; reset: () => void } {
   ;(globalThis as unknown as { document: unknown }).document = {
     createElement: () => {
       const target: Record<string, unknown> = { fillStyle: '', globalAlpha: 1, fillRect: () => {}, createRadialGradient: () => ({ addColorStop: () => {} }), createLinearGradient: () => ({ addColorStop: () => {} }) }
@@ -72,19 +72,22 @@ function painter(kit: TempestKit): (frame: number, pipX: number) => Dab[] {
   }
   const art = new TempestArt(kit, paletteFor('4-4'))
   const map = parseLevel(ROWS_4_4)
-  return (frame: number, pipX: number): Dab[] => {
-    const rects: Dab[] = []
-    const target: Record<string, unknown> = {
-      fillStyle: '',
-      globalAlpha: 1,
-      fillRect: (x: number, y: number, w: number, h: number): void => void rects.push({ x, y, w, h, ink: String(target.fillStyle), alpha: Number(target.globalAlpha) }),
-      stroke: () => {},
-      createRadialGradient: () => ({ addColorStop: () => {} }),
-      createLinearGradient: () => ({ addColorStop: () => {} }),
-    }
-    const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}), set: (o, k, v) => Reflect.set(o, k, v) }) as unknown as Ctx
-    art.draw(ctx, map, map.cols * TILE, 0, frame, false, undefined, undefined, pipX, 0)
-    return rects
+  return {
+    draw: (frame: number, pipX: number, pipY: number): Dab[] => {
+      const rects: Dab[] = []
+      const target: Record<string, unknown> = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect: (x: number, y: number, w: number, h: number): void => void rects.push({ x, y, w, h, ink: String(target.fillStyle), alpha: Number(target.globalAlpha) }),
+        stroke: () => {},
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+      }
+      const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}), set: (o, k, v) => Reflect.set(o, k, v) }) as unknown as Ctx
+      art.draw(ctx, map, map.cols * TILE, 0, frame, false, undefined, undefined, pipX, pipY, 0)
+      return rects
+    },
+    reset: () => art.resetStorm(),
   }
 }
 
@@ -161,12 +164,12 @@ describe('World 4 machines speak when they act', () => {
     expect(count(play(under.sim, under.watcher, 10), 'updraft-rise')).toBe(0)
   })
 
-  it('hears the thunder on the frame the picture begins a new lightning', () => {
-    // 4-4's rim: walk right into the flood's stretch, back out, and in again. The picture (TempestArt)
-    // starts its storm on the same rising edge of inStorm the watcher reads.
+  it('hears the thunder on the frame the picture begins a new lightning, and only then', () => {
+    // 4-4's rim: walk right into the flood's stretch, back out, and in again after the two-second pause.
+    // The picture (TempestArt) and the watcher both run `stepStorm`, so a flash and its thunder start together.
     const { sim, watcher } = room(ROWS_4_4, '4-4')
     const kit = artKitFor('4-4') as TempestKit
-    const draw = painter(kit)
+    const art = painter(kit)
     stand(sim, 116, RIM)
     const thunder: number[] = []
     const lightning: number[] = []
@@ -176,19 +179,19 @@ describe('World 4 machines speak when they act', () => {
       stepSim(sim, input)
       for (const e of watcher.after(sim, input)) if (e === 'thunder') thunder.push(sim.frames)
       // The picture starts a storm on the frame its wash is drawn at the storm's first age.
-      const wash = draw(sim.frames, sim.player.x).find((d) => d.ink === P.waterLit && d.w > 500)
+      const wash = art.draw(sim.frames, sim.player.x, sim.player.y).find((d) => d.ink === P.waterLit && d.w > 500)
       if (wash !== undefined && Math.abs(wash.alpha - 0.5 * stormGlow(0)) < 1e-9) lightning.push(sim.frames)
     }
     expect(lightning.length).toBeGreaterThanOrEqual(2)
     expect(thunder).toEqual(lightning)
   })
 
-  it('does not cut the thunder when the picture restarts its flash inside the thunder’s own length', () => {
-    // A quick bounce across the edge: the picture starts a second flash 30 frames after the first, but
-    // the thunder (0.744 s, 45 frames) is still sounding, so it is not restarted: one thunder, not two.
+  it('starts no second flash and no second thunder while the two-second pause runs', () => {
+    // A quick bounce across the edge: the picture starts no second flash inside the pause (STORM_GAP_F),
+    // so there is no second thunder either.
     const { sim, watcher } = room(ROWS_4_4, '4-4')
     const kit = artKitFor('4-4') as TempestKit
-    const draw = painter(kit)
+    const art = painter(kit)
     sim.player.x = FLOOD.from * TILE - 1
     sim.player.y = RIM * TILE - sim.player.h
     const thunder: number[] = []
@@ -198,11 +201,50 @@ describe('World 4 machines speak when they act', () => {
       watcher.before(sim, input)
       stepSim(sim, input)
       for (const e of watcher.after(sim, input)) if (e === 'thunder') thunder.push(sim.frames)
-      const wash = draw(sim.frames, sim.player.x).find((d) => d.ink === P.waterLit && d.w > 500)
+      const wash = art.draw(sim.frames, sim.player.x, sim.player.y).find((d) => d.ink === P.waterLit && d.w > 500)
       if (wash !== undefined && Math.abs(wash.alpha - 0.5 * stormGlow(0)) < 1e-9) lightning.push(sim.frames)
     }
-    expect(lightning).toHaveLength(2)
-    expect(thunder).toEqual([lightning[0]])
+    expect(lightning).toHaveLength(1)
+    expect(thunder).toEqual(lightning)
+  })
+
+  it('thunders on frame 1 of a new run that starts inside the storm’s stretch', () => {
+    // The first run walks into the stretch and thunders; then a new run starts with Pip already inside
+    // it. The shell resets the watcher with the picture (resetGame → renderer.resetRun → sounds.reset),
+    // so the new run's flash starts on frame 1 rather than being held back by the old run's clock.
+    const first = room(ROWS_4_4, '4-4')
+    stand(first.sim, 116, RIM)
+    const heard = play(first.sim, first.watcher, 80, () => ({ ...IDLE, right: true }))
+    expect(framesWith(heard, 'thunder')).toHaveLength(1)
+    const second = createSim(parseLevel(ROWS_4_4), undefined, simRulesFor('4-4'))
+    second.player.x = (FLOOD.from + 2) * TILE
+    second.player.y = RIM * TILE - second.player.h
+    first.watcher.reset()
+    const again = play(second, first.watcher, 2)
+    expect(framesWith(again, 'thunder')).toEqual([1])
+  })
+
+  it('starts no new thunder for a flash cut by going under the flood; a new one only after the pause', () => {
+    const { sim, watcher } = room(ROWS_4_4, '4-4')
+    stand(sim, 116, RIM)
+    const heard = play(sim, watcher, 80, () => ({ ...IDLE, right: true }))
+    const first = framesWith(heard, 'thunder')
+    expect(first).toHaveLength(1)
+    const started = first[0]!
+    // Carried back under the flood, inside the lightning's columns: the flash is cut.
+    sim.player.x = (FLOOD.from + 2) * TILE
+    sim.player.y = 19 * TILE
+    const under = play(sim, watcher, 10)
+    expect(framesWith(under, 'thunder')).toEqual([])
+    // Back above the surface inside the stretch, still inside the two-second pause: no new flash.
+    sim.player.x = (FLOOD.from + 2) * TILE
+    sim.player.y = RIM * TILE - sim.player.h
+    const back = play(sim, watcher, 20)
+    expect(framesWith(back, 'thunder')).toEqual([])
+    // Held there past the pause (STORM_GAP_F from the first start): a new lightning and its thunder.
+    const restFrom = 80 + 10 + 20
+    const rest = play(sim, watcher, 140)
+    expect(framesWith(rest, 'thunder').map((f) => f + restFrom)).toEqual([started + STORM_GAP_F])
   })
 
   it('does not hear a machine a screen above or below Pip, though it is within sideways reach', () => {
@@ -229,6 +271,21 @@ describe('World 4 machines speak when they act', () => {
     stand(long.sim, 25, FLOOR_4_4)
     const again = play(long.sim, long.watcher, 80, (i) => ({ ...IDLE, jump: i >= 2 && i < 22, jumpPressed: i === 2 }))
     expect(framesWith(again, 'belt-run')).toEqual([1, 46])
+  })
+
+  it('hears the belt on the first carry at its last pixel, where the carry takes Pip off the belt', () => {
+    // 4-3's opening belt runs right. Pip lands on its last pixel: the belt's own 1 px carry takes him onto
+    // the floor beside it in that same step, so the watcher reads the belt from the x before the step too.
+    const { sim, watcher } = room(ROWS_4_3, '4-3')
+    const belt = sim.forceZones.find((z) => z.kind === 'conveyor')!
+    sim.player.x = belt.x + belt.w - 0.5
+    sim.player.y = belt.y - sim.player.h - 20
+    const heard = play(sim, watcher, 20)
+    const at = framesWith(heard, 'belt-run')
+    expect(at).toHaveLength(1)
+    // The belt carried him onto the floor beside it in that step.
+    expect(sim.player.x).toBeGreaterThan(belt.x + belt.w)
+    expect(framesWith(heard, 'land')).toEqual(at)
   })
 })
 
@@ -277,6 +334,17 @@ describe('2-4’s ships’ whistle is heard', () => {
   it('stays silent for a ship far behind the picture: a death at the mole’s flag, no whistle', () => {
     const sim = createSim(parseLevel(ROWS_2_4), undefined, simRulesFor('2-4'))
     const watch = new HarbourWatch(artKitFor('2-4') as HarbourKit, sim)
+    // The tender is already sailing when he dies: Pip at her mark, over the last whole column.
+    const mark = PRACTICE.dockEnd + 1
+    sim.player.x = mark * TILE + 2
+    sim.player.y = DOCK_ROW * TILE - sim.player.h
+    let sailing = false
+    for (let i = 0; i < 10 && !sailing; i++) {
+      stepSim(sim, IDLE)
+      watch.step(sim)
+      sailing = sim.cargo.cargo.some((c) => c.spec.look === 'ship' && c.sailed > 0)
+    }
+    expect(sailing).toBe(true)
     // The mole's flag is the last checkpoint, far past the tender's berth and her mark.
     sim.respawn = { x: FLAG.mole * TILE, y: DOCK_ROW * TILE - sim.player.h }
     // A pit death: below the map, through the real rule; he comes back at the mole's flag.
@@ -285,7 +353,8 @@ describe('2-4’s ships’ whistle is heard', () => {
     watch.step(sim)
     expect(sim.deaths).toBe(1)
     expect(sim.player.x).toBe(FLAG.mole * TILE)
-    // The tender is back in her berth and sails again from there, a screen and more behind him.
+    // Silent on the death step itself, and while the tender sails again from her berth behind him.
+    expect(watch.whistled).toBe(false)
     for (let i = 0; i < 120; i++) {
       stepSim(sim, IDLE)
       watch.step(sim)

@@ -147,6 +147,11 @@ export class SoundWatcher {
   /** World 4's machines and 4-4's storm: the edge of each clock, kept across steps. */
   private readonly world4 = new World4Sounds()
 
+  /** A new run: the World 4 machine and storm edges start over (the shell calls it from its reset). */
+  reset(): void {
+    this.world4.reset()
+  }
+
   /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
   way: GuardedWay | undefined = undefined
 

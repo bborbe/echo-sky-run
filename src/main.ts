@@ -1533,6 +1533,8 @@ function resetGame(): void {
   oxFlash.view = null
   renderer.startCameraRun()
   renderer.resetRun()
+  // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
+  sounds.reset()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
