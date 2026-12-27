@@ -11,6 +11,8 @@
  */
 
 import type { AutopilotDriver, EchoPlan } from '../autopilot-driver.ts'
+import { createFistsPreviewDriver } from '../boss/fists.autopilot.ts'
+import type { PreviewBossFight } from '../game/preview-run.ts'
 import type { SimInput } from '../game/sim.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { createLevel11RouteDriver, level11RouteInputs, runLevel11Route } from './level1-1.route.ts'
@@ -81,4 +83,13 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */
 export function levelRouteFor(levelId: string): LevelRoute | undefined {
   return ROUTES[levelId]
+}
+
+/**
+ * The scripted fight the live preview plays for a boss level, or undefined for every other level.
+ * Only 1-B's Baron is fought in the preview: the scripted player clears his three rounds through the
+ * real step, so the tile view shows the fight instead of an empty arena.
+ */
+export function previewBossFightFor(levelId: string): PreviewBossFight | undefined {
+  return levelId === '1-B' ? createFistsPreviewDriver : undefined
 }

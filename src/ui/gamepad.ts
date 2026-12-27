@@ -81,6 +81,12 @@ export const PAD_MENU_BINDINGS: readonly { readonly button: number; readonly cod
 export const PAD_UP = 'PadUp'
 export const PAD_DOWN = 'PadDown'
 
+/**
+ * The pad's own confirm code: the menus read a press of the pad's A button as this, whatever
+ * gameplay key jump is bound to. A rebound jump must not take A out of the menus.
+ */
+export const PAD_CONFIRM = 'PadConfirm'
+
 /** The codes only the pad sends; the menus and the level both read them. */
 export const MENU_ONLY_CODES: ReadonlySet<string> = new Set([PAD_UP, PAD_DOWN])
 

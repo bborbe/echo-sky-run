@@ -9,7 +9,7 @@ import { WARP_HOLD_F } from '../echo/echo.ts'
 import { mulberry32 } from '../toolkit/fuzz.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 import { DEFAULT_BINDINGS } from '../ui/bindings.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type HeldKeys, type KeyEdge } from '../ui/level-input.ts'
 import type { CargoSpec } from './cargo.ts'
 import { SAW_CUT_F, WATER_PIP_FLOAT_PX_F, WIND_PIP_PX_F } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from './sim.ts'
@@ -23,12 +23,12 @@ const [FIRST, SECOND, LIFT] = [0, 1, 2]
 /** The key a player holds for each part of an input. ArrowUp is up and jump at once; the pad has them apart. */
 const KEYS = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', jump: 'Space', sprint: 'ShiftLeft' } as const
 
-interface Keyboard { readonly held: Set<string>; readonly edge: KeyEdge }
+interface Keyboard { readonly held: HeldKeys; readonly edge: KeyEdge }
 /** The sims played over the raw keyboard path; every other one gets its input as written. */
 const KEYBOARDS = new WeakMap<SimState, Keyboard>()
 
 function onKeyboard(sim: SimState): SimState {
-  KEYBOARDS.set(sim, { held: new Set(), edge: { jump: false, echo: false } })
+  KEYBOARDS.set(sim, { held: createHeldKeys(), edge: { jump: false, echo: false } })
   return sim
 }
 
