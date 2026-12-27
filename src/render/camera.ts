@@ -64,6 +64,15 @@ export interface CameraLook {
   readonly showRow?: number
   /** True when `showRow` lies below the rest line and the view shifts down to it; absent keeps the look lift-only. */
   readonly showRowDown?: boolean
+  /** True for a look at a height alone: `showCol` only ends its range, and the view is not held over to it. */
+  readonly rowOnly?: boolean
+  /** The look holds only while Pip's top is at or below this row: for a level whose way comes back overhead. */
+  readonly belowRow?: number
+  /**
+   * The view goes on down to `showRow` while Pip is in the air too, and a jump lifts it only to keep him
+   * `CAMERA_KEEP_MARGIN_Y` under its top: for a drop whose landing he must see before he falls into it.
+   */
+  readonly inAir?: boolean
   /**
    * How near Pip may come to the bottom edge while this look is in range, px: lets the view lift higher for a `showRow`
    * that needs more room than `CAMERA_MARGIN_Y` leaves. Absent keeps `CAMERA_MARGIN_Y`.
@@ -71,28 +80,43 @@ export interface CameraLook {
   readonly bottomMargin?: number
 }
 
-/** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
-export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
-  return look === undefined ? undefined : look.showCol * TILE
+/** The look in range of Pip at (`playerX`, `playerY`); without a height, a look's `belowRow` is not asked. */
+function lookAt(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): CameraLook | undefined {
+  return looks?.find(
+    (l) =>
+      playerX >= l.fromCol * TILE &&
+      playerX < l.showCol * TILE &&
+      (l.belowRow === undefined || playerY === undefined || playerY >= l.belowRow * TILE),
+  )
 }
 
-/** The bottom margin a look in range asks for with Pip at `playerX`, or undefined where none does. */
-export function lookBottomMargin(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
-  return look?.bottomMargin
+/** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
+export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
+  const look = lookAt(looks, playerX, playerY)
+  return look === undefined || look.rowOnly === true ? undefined : look.showCol * TILE
+}
+
+/** The bottom margin a look in range asks for with Pip at (`playerX`, `playerY`), or undefined where none does. */
+export function lookBottomMargin(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
+  return lookAt(looks, playerX, playerY)?.bottomMargin
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */
-export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+export function lookTop(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
+  const look = lookAt(looks, playerX, playerY)
   return look?.showRow === undefined ? undefined : look.showRow * TILE
 }
 
 /** True when the look in range opts in to shifting the view down to its `showRow` (`showRowDown`). */
-export function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
-  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+export function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): boolean {
+  const look = lookAt(looks, playerX, playerY)
   return look?.showRow !== undefined && look.showRowDown === true
+}
+
+/** True when the look in range also holds the view on its `showRow` while Pip is in the air (`inAir`). */
+export function lookInAir(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): boolean {
+  const look = lookAt(looks, playerX, playerY)
+  return look?.showRow !== undefined && look.inAir === true
 }
 
 /** The share of the way over to `keepRight`, and back, that the view covers per 60 Hz frame. */
@@ -152,6 +176,8 @@ export class Camera {
   private over = 0
   /** How far the view top is lifted above where Pip alone would have it (`looks[].showRow`). */
   private topLift = 0
+  /** How near Pip may come to the view's top: `CAMERA_MARGIN_Y`, and less in a look that holds in the air. */
+  private topMargin = CAMERA_MARGIN_Y
   /** The bottom edge margin in force now, eased towards the look's own (`looks[].bottomMargin`) or `CAMERA_MARGIN_Y`. */
   private bottomMargin = CAMERA_MARGIN_Y
   /** True until the first grounded update after a reset, which frames Pip on the rest line at once. */
@@ -176,6 +202,7 @@ export class Camera {
     this.y = 0
     this.over = 0
     this.topLift = 0
+    this.topMargin = CAMERA_MARGIN_Y
     this.bottomMargin = CAMERA_MARGIN_Y
     this.unsettled = true
   }
@@ -184,6 +211,16 @@ export class Camera {
   resetShift(): void {
     this.x -= this.over
     this.over = 0
+  }
+
+  /**
+   * A new run, of this level or another: whatever a look did to the view belongs to the place it was asked for.
+   * The view's height itself is left where it is and glides on from there.
+   */
+  startRun(): void {
+    this.resetShift()
+    this.topLift = 0
+    this.topMargin = CAMERA_MARGIN_Y
   }
 
   /**
@@ -210,6 +247,8 @@ export class Camera {
    * his deck, or the far side of a wide pit (`lookRight`). The view glides over as far as it must, never so far that Pip comes nearer than
    * `keepRightMargin` to its left edge (`CAMERA_KEEP_MARGIN_X` unless a level's look asks for
    * `CAMERA_LOOK_MARGIN_X`), and glides back once it is gone. Absent, nothing changes.
+   *
+   * `keepTopInAir` lets the view go down to `keepTop` while he is in the air as well (`looks[].inAir`).
    */
   update(
     playerX: number,
@@ -225,6 +264,7 @@ export class Camera {
     keepTop?: number,
     keepRightMargin: number = CAMERA_KEEP_MARGIN_X,
     keepTopDown = false,
+    keepTopInAir = false,
     bottomMargin: number = CAMERA_MARGIN_Y,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
@@ -264,15 +304,22 @@ export class Camera {
       if (this.unsettled || Math.abs(gap) < 0.5) wantY = target
       else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
       this.unsettled = false
+    } else if (keepTopInAir && keepTop !== undefined && wantY < keepTop) {
+      wantY += (keepTop - wantY) * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     }
     // The bottom margin eases like the lift: a look that asks for its own comes in and goes out smoothly.
     const marginGap = bottomMargin - this.bottomMargin
     this.bottomMargin = Math.abs(marginGap) < 0.25 ? bottomMargin : this.bottomMargin + marginGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     // The edge margin holds on every frame, standing or not: the ease can never leave Pip nearer an
-    // edge than the margin, and in the air it is the only thing that moves the view.
+    // edge than the margin, and in the air it is the only thing that moves the view, unless a look holds there too.
+    // Leaving such a look in mid-jump gives him the full margin back by the ease, never in one step.
+    if (keepTopInAir) this.topMargin = CAMERA_KEEP_MARGIN_Y
+    else this.topMargin += (CAMERA_MARGIN_Y - this.topMargin) * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     if (bottom > wantY + VIEW_H - this.bottomMargin) wantY = bottom - (VIEW_H - this.bottomMargin)
-    else if (top < wantY + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
+    else if (top < wantY + this.topMargin) wantY = top - this.topMargin
     if (keepY !== undefined && wantY < keepY - VIEW_H) wantY = Math.min(keepY - VIEW_H, Math.max(wantY, top - CAMERA_KEEP_MARGIN_Y))
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))
+    // The lift follows the view through the air, so the landing settles on from where the view is.
+    if (keepTopInAir && !settles) this.topLift = rest - this.y
   }
 }

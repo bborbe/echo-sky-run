@@ -387,7 +387,7 @@ describe('a level whose look also lifts the view to a row above', () => {
       const cam = new Camera()
       cam.setViewWidth(398)
       const y = 32 * TILE - 14
-      for (let f = 0; f < 120; f++) cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, 19 * TILE, undefined, false, bottomMargin)
+      for (let f = 0; f < 120; f++) cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, 19 * TILE, undefined, false, false, bottomMargin)
       return cam.y
     }
     // Standing on row 32 with the look asking for row 19: the usual margin of 48 px stops the view at row 21.
@@ -409,7 +409,7 @@ describe('a level whose look also lifts the view to a row above', () => {
     // And the same call with the margin left at its default reaches the same pixel.
     const other = new Camera()
     other.setViewWidth(398)
-    for (let f = 0; f < 120; f++) other.update(40 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, lookRight(look, 40 * TILE), lookTop(look, 40 * TILE), undefined, false, lookBottomMargin(look, 40 * TILE))
+    for (let f = 0; f < 120; f++) other.update(40 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, lookRight(look, 40 * TILE, y), lookTop(look, 40 * TILE, y), undefined, false, false, lookBottomMargin(look, 40 * TILE, y))
     expect(other.y).toBe(cam.y)
   })
 
@@ -424,7 +424,7 @@ describe('a level whose look also lifts the view to a row above', () => {
     let most = 0
     // 60 frames standing in range: the view lifts to its highest row.
     for (let f = 0; f < 60; f++) {
-      cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, lookTop(own, 24 * TILE), undefined, false, lookBottomMargin(own, 24 * TILE))
+      cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, lookTop(own, 24 * TILE, y), undefined, false, false, lookBottomMargin(own, 24 * TILE, y))
       most = Math.max(most, Math.abs(cam.y - last))
       last = cam.y
     }
@@ -490,8 +490,9 @@ describe('a look whose row lies below the rest line', () => {
     expect(lookTopDown([{ fromCol: 20, showCol: 45, showRow: 20, showRowDown: true }], 24 * TILE)).toBe(true)
   })
 
-  it('leaves every other level’s looks lift-only: only 5-3’s 4b deck look opts in to a downward shift', () => {
+  it('leaves every other level’s looks lift-only: only 1-1’s hollow and well and 5-3’s 4b deck opt in to a downward shift', () => {
     const optIn: string[] = []
+    const inAir: string[] = []
     for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
       for (const look of level.looks ?? []) {
         if (look.showRow === undefined) continue
@@ -499,6 +500,7 @@ describe('a look whose row lies below the rest line', () => {
           expect(lookTopDown([look], x), `${level.id} look ${look.fromCol}..${look.showCol} at ${x}`).toBe(look.showRowDown === true)
         }
         if (look.showRowDown === true) optIn.push(`${level.id}:${look.fromCol}..${look.showCol}`)
+        if (look.inAir === true) inAir.push(`${level.id}:${look.fromCol}..${look.showCol}`)
         // Where the row lies below the rest line, a look without the opt-in leaves the view at its rest line.
         if (look.showRowDown !== true) {
           const restFeetRow = look.showRow + 8
@@ -507,6 +509,7 @@ describe('a look whose row lies below the rest line', () => {
         }
       }
     }
-    expect(optIn).toEqual(['5-3:127..142', 'test-5-3:127..142'])
+    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..37', '5-3:127..142', 'test-5-3:127..142'])
+    expect(inAir).toEqual(['1-1:33..35', '1-1:26..37'])
   })
 })

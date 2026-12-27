@@ -7,8 +7,8 @@
  * edit: it takes every player's best time off the screen.
  */
 export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
-  // First Flight replaced Meadow Ledge.
-  '1-1': 2,
+  // First Flight replaced Meadow Ledge, and then got the well before the pit.
+  '1-1': 3,
   // The Millrace replaced Gear Garden.
   '1-2': 2,
   // Rooftop Ruse replaced Windmill Rise.
@@ -22,6 +22,8 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   // Updraft replaced Gale Crossing, and then got one more step between the tower and the hall. Its coins are the same
   // three as before that step, so their count goes on.
   '4-1': 3,
+  // Assembly Required got one more step between the lift and the slit. Its coins are the same three, so their count goes on.
+  '4-3': 2,
   // The ox replaced the old Stormwright fight: its times are not comparable.
   '4-B': 2,
 }

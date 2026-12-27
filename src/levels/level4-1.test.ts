@@ -5,7 +5,7 @@ import { NIMBUS, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { migrate, recordBestRun, recordLevelBest, SAVE_VERSION } from '../save/save.ts'
 import { bestRunTrace } from './best-run-ghost.ts'
 import { findLevel, tileGroups } from './catalogue.ts'
-import { verifyChallenge } from './challenge.ts'
+import { challengeRefusalText, verifyChallenge } from './challenge.ts'
 import { FLAG, GOAL_COL, LEVEL_4_1_ROWS, LEVEL_META, NIMBUS_CELL, SHAFT_FOOT } from './level4-1.level.ts'
 import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
 import { LEVEL_4_1_COIN_ROUTE, LEVEL_4_1_PROFILE, LEVEL_4_1_ROUTE, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
@@ -61,8 +61,10 @@ describe('level 4-1, Updraft', () => {
     expect(now.bestRuns?.['4-1@2']).toBe(OLD_RUN)
   })
 
-  it('refuses a challenge link from the shorter layout, and takes one from this', () => {
-    expect(verifyChallenge({ level: '4-1', frames: OLD_FRAMES, inputs: OLD_RUN }, BARE, '4-1').ok).toBe(false)
+  it('refuses a challenge link from the shorter layout with the message for an old link, and takes one from this', () => {
+    const verdict = verifyChallenge({ level: '4-1', frames: OLD_FRAMES, inputs: OLD_RUN }, BARE, '4-1')
+    expect(verdict.ok).toBe(false)
+    if (!verdict.ok) expect(challengeRefusalText(verdict.reason)).toBe('THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW')
     expect(verifyChallenge({ level: '4-1', frames: LEVEL_4_1_REPLAY.frames, inputs: LEVEL_4_1_REPLAY.inputs }, BARE, '4-1')).toEqual({ ok: true })
   })
 

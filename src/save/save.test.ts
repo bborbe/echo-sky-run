@@ -329,7 +329,7 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(sectionBests(first, '1-1', 3)).toEqual([8, 9, 8])
     expect(first).toEqual({
       ...OLD,
-      bestTimes: { ...OLD.bestTimes, '1-1@2': 25, '1-1@2#0': 8, '1-1@2#1': 9, '1-1@2#2': 8 },
+      bestTimes: { ...OLD.bestTimes, '1-1@3': 25, '1-1@3#0': 8, '1-1@3#1': 9, '1-1@3#2': 8 },
     })
 
     expect(recordLevelBest(first, '1-1', 26)).toBe(first)
@@ -355,7 +355,18 @@ describe('a rebuilt level starts with fresh times', () => {
     const loaded = loadSave(storage)
     expect(bestTimeFor(loaded, '1-1')).toBe(25)
     expect(loaded.bestSeconds).toBe(7.4)
-    expect(loaded.bestTimes).toEqual({ '1-1': 7.4, '1-1@2': 25 })
+    expect(loaded.bestTimes).toEqual({ '1-1': 7.4, '1-1@3': 25 })
+  })
+
+  it('starts 1-1 afresh after the well was added: a best time from before it counts as a clear only', () => {
+    const { save } = load({ ...OLD, bestTimes: { '1-1@2': 26.8, '1-1@2#0': 5 } })
+    expect(bestTimeFor(save, '1-1')).toBeNull()
+    expect(sectionBests(save, '1-1', 3)).toEqual([null, null, null])
+    expect(hasClearTime(save, '1-1')).toBe(true)
+    // A slower clear of the longer level is its new best, and the old time stays where it was.
+    const cleared = recordLevelBest(save, '1-1', 58)
+    expect(bestTimeFor(cleared, '1-1')).toBe(58)
+    expect(cleared.bestTimes?.['1-1@2']).toBe(26.8)
   })
 
   it("never writes a new player's time into the old layout's slots", () => {
@@ -364,7 +375,7 @@ describe('a rebuilt level starts with fresh times', () => {
     storeSave(storage, recordLevelBest(save, '1-1', 25))
     const loaded = loadSave(storage)
     expect(loaded.bestSeconds).toBeNull()
-    expect(loaded.bestTimes).toEqual({ '1-1@2': 25 })
+    expect(loaded.bestTimes).toEqual({ '1-1@3': 25 })
     expect(hasClearTime(loaded, '1-1')).toBe(true)
   })
 
@@ -430,7 +441,7 @@ describe('a rebuilt level starts with fresh times', () => {
   })
 
   it('does not take a section best, or another level, for a clear', () => {
-    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@2#0': 2, '1-10': 9 } }
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@3#0': 2, '1-10': 9 } }
     expect(hasClearTime(save, '1-1')).toBe(false)
   })
 })
@@ -729,7 +740,7 @@ describe("the best run's stored inputs", () => {
     bestSeconds: null,
     unlockedLevels: ['1-1'],
     relics: {},
-    bestTimes: { '1-1@2': 13.4, '1-1@2#0': 3 },
+    bestTimes: { '1-1@3': 13.4, '1-1@3#0': 3 },
     skipped: [],
     baronDefeated: false,
     secretExits: {},
@@ -746,12 +757,12 @@ describe("the best run's stored inputs", () => {
   it('records a best run under the current revision key and round-trips it through a reload', () => {
     const storage = memoryStorage()
     const saved = recordLevelBest(recordBestRun(freshSave(), '1-1', 13.4, ENCODED), '1-1', 13.4)
-    expect(saved.bestRuns).toEqual({ '1-1@2': ENCODED })
+    expect(saved.bestRuns).toEqual({ '1-1@3': ENCODED })
     storeSave(storage, saved)
     const loaded = loadSave(storage)
     expect(bestRunFor(loaded, '1-1')).toBe(ENCODED)
     expect(bestTimeFor(loaded, '1-1')).toBe(13.4)
-    expect(JSON.parse(storage.data.get(SAVE_KEY)!).bestRuns).toEqual({ '1-1@2': ENCODED })
+    expect(JSON.parse(storage.data.get(SAVE_KEY)!).bestRuns).toEqual({ '1-1@3': ENCODED })
   })
 
   it('keeps the old run on a slower or equal clear and replaces it on a faster one', () => {
@@ -765,15 +776,29 @@ describe("the best run's stored inputs", () => {
   })
 
   it('ignores a best run recorded on an older layout revision', () => {
-    const old = migrate({ version: 5, bestSeconds: null, bestTimes: { '1-1@2': 13.4 }, bestRuns: { '1-1': ENCODED } })
+    const old = migrate({ version: 5, bestSeconds: null, bestTimes: { '1-1@3': 13.4 }, bestRuns: { '1-1': ENCODED } })
     expect(bestRunFor(old, '1-1')).toBeNull()
     expect(bestTimeFor(old, '1-1')).toBe(13.4)
+  })
+
+  it('keeps the run of the layout before in the save, and plays only the new one after a clear', () => {
+    const storage = memoryStorage()
+    const old = migrate({ version: 5, bestSeconds: null, bestTimes: { '1-1@2': 20.1 }, bestRuns: { '1-1@2': '1x1' } })
+    expect(bestRunFor(old, '1-1')).toBeNull()
+    expect(bestTimeFor(old, '1-1')).toBeNull()
+    // Slower than the old time: that one was run on another layout and is not compared.
+    storeSave(storage, recordLevelBest(recordBestRun(old, '1-1', 25.8, ENCODED), '1-1', 25.8))
+    const loaded = loadSave(storage)
+    expect(bestRunFor(loaded, '1-1')).toBe(ENCODED)
+    expect(bestTimeFor(loaded, '1-1')).toBe(25.8)
+    expect(loaded.bestRuns).toEqual({ '1-1@2': '1x1', '1-1@3': ENCODED })
+    expect(loaded.bestTimes).toEqual({ '1-1@2': 20.1, '1-1@3': 25.8 })
   })
 
   it('treats a broken stored value as no best run and keeps everything else', () => {
     for (const broken of ['nonsense', '', 7, null]) {
       const loaded = loadSave(
-        memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': broken } }) }),
+        memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@3': broken } }) }),
       )
       expect(loaded.bestRuns, String(broken)).toBeUndefined()
       expect(bestRunFor(loaded, '1-1')).toBeNull()
@@ -797,7 +822,7 @@ describe("the best run's stored inputs", () => {
     expect(clearBestRun(cleared, '1-1')).toBe(cleared)
     expect(clearBestRun(first, '')).toBe(first)
 
-    const other = { ...first, bestRuns: { '1-1@2': ENCODED, '9-1': '1x1' } }
+    const other = { ...first, bestRuns: { '1-1@3': ENCODED, '9-1': '1x1' } }
     expect(clearBestRun(other, '1-1').bestRuns).toEqual({ '9-1': '1x1' })
   })
 
@@ -805,7 +830,7 @@ describe("the best run's stored inputs", () => {
     expect(MAX_BEST_RUN_FRAMES).toBe(18000)
     const atLimit = loadSave(
       memoryStorage({
-        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '18000x0' } }),
+        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@3': '18000x0' } }),
       }),
     )
     expect(bestRunFor(atLimit, '1-1')).toBe('18000x0')
@@ -813,7 +838,7 @@ describe("the best run's stored inputs", () => {
 
     const overLimit = loadSave(
       memoryStorage({
-        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@2': '18001x0' } }),
+        [SAVE_KEY]: JSON.stringify({ ...JSON.parse(V5), bestRuns: { '1-1@3': '18001x0' } }),
       }),
     )
     expect(overLimit.bestRuns).toBeUndefined()
@@ -824,7 +849,7 @@ describe("the best run's stored inputs", () => {
       memoryStorage({
         [SAVE_KEY]: JSON.stringify({
           ...JSON.parse(V5),
-          bestRuns: { '1-1@2': '999999999999999999999x0' },
+          bestRuns: { '1-1@3': '999999999999999999999x0' },
         }),
       }),
     )
@@ -892,6 +917,30 @@ describe('4-1, which got one more step', () => {
     expect(save.bestTimes).toMatchObject({ '4-1': 7.1, '4-1@2': 53.5, '4-1@2#0': 20 })
     expect(relicsFor(save, '4-1')).toBe(3)
     expect(save.unlockedLevels).toEqual(['1-1', '4-1', '4-2'])
+  })
+})
+
+describe('4-3, which got one more step', () => {
+  // What a player of the shorter 4-3 had in his store: a time, the bests of its sections, its three coins and the way on.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '4-3', '4-4'], relics: { '4-3': 3 }, bestTimes: { '4-3': 32.3, '4-3#0': 6.1, '4-2': 60 } })
+
+  it('compares no time of the shorter layout with the longer one, and shows no best time until it is cleared again', () => {
+    const save = loadSave(memoryStorage({ [SAVE_KEY]: OLD }))
+    expect(bestTimeFor(save, '4-3')).toBeNull()
+    expect(sectionBests(save, '4-3', 1)).toEqual([null])
+    expect(bestTimeFor(save, '4-2')).toBe(60)
+    // A slower clear than the old one is the longer level's best.
+    expect(bestTimeFor(recordLevelBest(save, '4-3', 80), '4-3')).toBe(80)
+  })
+
+  it('takes nothing away: the old numbers stay in the save, the coins count on, and the level is still cleared', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    storeSave(storage, recordLevelBest(loadSave(storage), '4-3', 80))
+    const save = loadSave(storage)
+    expect(save.bestTimes).toMatchObject({ '4-3': 32.3, '4-3#0': 6.1 })
+    expect(relicsFor(save, '4-3')).toBe(3)
+    expect(save.unlockedLevels).toEqual(['1-1', '4-3', '4-4'])
+    expect(hasClearTime(loadSave(memoryStorage({ [SAVE_KEY]: OLD })), '4-3')).toBe(true)
   })
 })
 

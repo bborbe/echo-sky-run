@@ -56,8 +56,8 @@ export class Pilot {
     }
     const last = this.echoes.at(-1)
     if (last !== undefined && last.toSolid === null && this.onSolid) last.toSolid = this.sim.frames - last.at
-    const right = lookRight(LOOKS, p.x)
-    this.camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, right, lookTop(LOOKS, p.x), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X, false, lookBottomMargin(LOOKS, p.x))
+    const right = lookRight(LOOKS, p.x, p.y)
+    this.camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, right, lookTop(LOOKS, p.x, p.y), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X, false, false, lookBottomMargin(LOOKS, p.x, p.y))
     if (p.y < this.camera.y || p.y + p.h > this.camera.y + VIEW_H) this.outOfPicture += 1
   }
 

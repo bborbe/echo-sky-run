@@ -27,8 +27,11 @@
  * it. To re-record on purpose:
  *   RECORD_LIVE_LEVELS=1 npx vitest run --project fast --fsModuleCache=false src/levels/live-levels-unchanged.test.ts
  */
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { roomSoundsOf, SoundWatcher } from '../audio/events.ts'
@@ -79,16 +82,26 @@ const MESSAGE_KEYS = [
 const EVENT_KINDS = ['enemy', 'lamp', 'ghost', 'switch', 'door', 'room', 'power', 'popup'] as const
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 /** The camera's downward-look opt-in, read only when the camera has it (older branches do not). */
-function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
-  const fn = (cameraModule as unknown as { lookTopDown?: (l: readonly CameraLook[] | undefined, x: number) => boolean })
+function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): boolean {
+  const fn = (cameraModule as unknown as { lookTopDown?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean })
     .lookTopDown
-  return fn === undefined ? false : fn(looks, playerX)
+  return fn === undefined ? false : fn(looks, playerX, playerY)
+}
+/** The camera's hold in the air, read the same way. */
+function lookInAir(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): boolean {
+  const fn = (cameraModule as unknown as { lookInAir?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean }).lookInAir
+  return fn === undefined ? false : fn(looks, playerX, playerY)
+}
+/** The camera's own bottom margin for a look, read the same way. */
+function lookBottomMarginOf(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): number | undefined {
+  const fn = (cameraModule as unknown as { lookBottomMargin?: (l: readonly CameraLook[] | undefined, x: number, y: number) => number | undefined }).lookBottomMargin
+  return fn === undefined ? undefined : fn(looks, playerX, playerY)
 }
 /** Named spots a level's look is checked at, beyond the spread and event frames. */
 const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
   '5-3': [
     { name: '3b window', when: (sim) => sim.player.x >= 81 * TILE && sim.player.x <= 84 * TILE },
-    { name: '4b deck', when: (sim, meta) => lookTopDown(meta.looks, sim.player.x) },
+    { name: '4b deck', when: (sim, meta) => lookTopDown(meta.looks, sim.player.x, sim.player.y) },
   ],
 }
 /**
@@ -151,6 +164,18 @@ interface IdleLock {
   readonly rooms: readonly IdleRoomLock[]
 }
 type Baseline = Record<string, LevelLock & { readonly idle?: IdleLock }>
+
+/**
+ * The baseline as text: one level per line, with an empty line between two entries, so that two pull
+ * requests changing different or neighbouring levels never conflict in the file. Git merges by lines
+ * and needs a line of context: two changes on neighbouring lines conflict, two changes separated by
+ * one unchanged line merge cleanly. JSON allows the empty lines. The parsed data is the same JSON
+ * object as one long line.
+ */
+function baselineText(stored: Baseline): string {
+  const lines = Object.entries(stored).map(([id, lock]) => `${JSON.stringify(id)}:${JSON.stringify(lock)}`)
+  return `{\n${lines.join(',\n\n')}\n}\n`
+}
 
 function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 10)
@@ -303,7 +328,7 @@ function drawState(
 ): WorldState {
   const meta = levelDrawMeta(id)
   const extra = meta as unknown as { openings?: unknown; lureCue?: unknown }
-  const lookKeep = lookRight(meta.looks, sim.player.x)
+  const lookKeep = lookRight(meta.looks, sim.player.x, sim.player.y)
   const settings = defaultSettings()
   return {
     map: sim.map,
@@ -368,9 +393,11 @@ function drawState(
     gullGuards: sim.rules.gullGuards,
     bossSprites: [],
     keepRight: lookKeep,
-    keepTop: lookTop(meta.looks, sim.player.x),
-    keepTopDown: lookTopDown(meta.looks, sim.player.x),
+    keepTop: lookTop(meta.looks, sim.player.x, sim.player.y),
+    keepTopDown: lookTopDown(meta.looks, sim.player.x, sim.player.y),
+    keepTopInAir: lookInAir(meta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    keepBottomMargin: lookBottomMarginOf(meta.looks, sim.player.x, sim.player.y),
     ...simMessages(sim),
   } as unknown as WorldState
 }
@@ -442,9 +469,11 @@ class LevelDriver {
     }
     const events = this.sounds.after(sim, input)
     this.juice.tick()
-    const keepRight = lookRight(this.meta.looks, p.x)
-    const keepTop = lookTop(this.meta.looks, p.x)
-    const keepTopDown = lookTopDown(this.meta.looks, p.x)
+    const keepRight = lookRight(this.meta.looks, p.x, p.y)
+    const keepTop = lookTop(this.meta.looks, p.x, p.y)
+    const keepTopDown = lookTopDown(this.meta.looks, p.x, p.y)
+    const keepTopInAir = lookInAir(this.meta.looks, p.x, p.y)
+    const keepBottomMargin = lookBottomMarginOf(this.meta.looks, p.x, p.y)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -462,6 +491,8 @@ class LevelDriver {
         keepTop,
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
         keepTopDown,
+        keepTopInAir,
+        keepBottomMargin,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }
@@ -795,6 +826,37 @@ describe('every live level looks and plays as on master', () => {
     for (const id of NOT_COVERED) expect(live, `${id} is listed as not covered but is not a live level`).toContain(id)
   })
 
+  it('is written one level per line with an empty line between them, so two level changes never conflict in it', () => {
+    const text = readFileSync(BASELINE_PATH, 'utf8')
+    expect(text).toBe(baselineText(JSON.parse(text) as Baseline))
+  })
+
+  it('merges two changes to neighbouring levels without a conflict (git merge-file)', () => {
+    // The reason for the empty line between two entries: git merges by lines, so a change on one
+    // line and a change on the next line conflict, while two changes separated by one unchanged line
+    // merge cleanly. 1-3 and 1-4 are neighbouring entries of this file.
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline
+    const changed = (id: string, hash: string): Baseline => ({ ...baseline, [id]: { ...baseline[id]!, sim: [hash] } })
+    const dir = mkdtempSync(join(tmpdir(), 'live-levels-unchanged-'))
+    try {
+      const write = (name: string, text: string): string => {
+        const path = join(dir, name)
+        writeFileSync(path, text)
+        return path
+      }
+      const left = write('left.json', baselineText(changed('1-3', 'left')))
+      const base = write('base.json', baselineText(baseline))
+      const right = write('right.json', baselineText(changed('1-4', 'right')))
+      const result = spawnSync('git', ['merge-file', '-p', left, base, right], { encoding: 'utf8' })
+      expect(result.error).toBeUndefined()
+      expect(result.status, result.stdout + result.stderr).toBe(0)
+      expect(result.stdout).toContain('"left"')
+      expect(result.stdout).toContain('"right"')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('passes every field of the shell draw state or names why not', () => {
     const source = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
     const start = source.indexOf('renderer.draw({')
@@ -860,6 +922,6 @@ describe('every live level looks and plays as on master', () => {
           ? base
           : { ...base, idle: { rooms: idle.rooms.map(({ notes: _roomNotes, draw, ...room }) => ({ ...room, draw: bare(draw) })) } }
     }
-    writeFileSync(BASELINE_PATH, JSON.stringify(stored) + '\n')
+    writeFileSync(BASELINE_PATH, baselineText(stored as Baseline))
   })
 })

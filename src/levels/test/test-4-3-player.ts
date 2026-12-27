@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, DRAFT_BANK, DRAFT_BANK_ROW, EXIT, EXIT_ROW, FEED_BELT, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, RETURN, TROUGH_FLOOR, WALL_A } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -224,6 +224,21 @@ export function secondCoin(p: Pilot): void {
   onPiston(p)
 }
 
+/** Step 5b: an Echo over the belt, up in the wind on it, over to the bank, and down behind it. */
+export function feedDraft(p: Pilot, { from = FEED_BELT[0] - 1, echoAt = 24 } = {}): void {
+  if (p.run || p.col > from) p.walkTo(FEED_BELT[0] - 1.8)
+  const echo = calmly(p, () => mount(p, from, echoAt))
+  p.until('up in the wind', () => echo.y <= (DRAFT_BANK_ROW + 0.8) * TILE, () => p.steer(echo.x + 10), 230)
+  p.jump(DRAFT_BANK[0] + 1.5, { hold: 40 })
+  if (p.feet !== DRAFT_BANK_ROW * TILE) throw new Error('not on the bank')
+}
+
+/** Who has fallen into the trough goes back under the belt and up through the boards. */
+export function outOfTrough(p: Pilot): void {
+  p.walkTo(RETURN[0] + 0.6)
+  while (p.feet > LEDGE * TILE) p.jump(RETURN[0] + 0.6, { hold: 40 })
+}
+
 /** Without the run key: the way up to these belts is short. */
 function calmly<T>(p: Pilot, go: () => T): T {
   const { run } = p
@@ -335,6 +350,11 @@ export function playOn(p: Pilot, { coins, direct }: Way): void {
     if (coins) secondCoin(p)
     rise(p)
   }
+  if (ahead(DRAFT_BANK[0] - 0.75)) {
+    if (p.feet > LEDGE * TILE && p.feet <= TROUGH_FLOOR * TILE) outOfTrough(p)
+    feedDraft(p)
+  }
+  if (ahead(DRAFT_BANK[1] + 1)) p.until('down behind the bank', () => p.onSolid && p.feet === LEDGE * TILE, () => ({ right: true }), 300)
   if (ahead(EXIT - 0.75) || (ahead(EXIT + 2) && p.feet === LEDGE * TILE)) {
     if (onBlock(p)) p.until('down from the block', () => p.onSolid && p.feet > BLOCK_ROW * TILE, () => ({ right: true }), 200)
     if (ahead(POST - 0.7)) overBlock(p, { coin: coins })

@@ -41,12 +41,12 @@ describe('the tools on 4-3', () => {
     expect(overPit.length).toBeGreaterThan(0)
     expect(overPit.every((point) => point.y < (ROW_A - 3) * TILE)).toBe(true)
     expect(trace.path.at(-1)!.y).toBe(BANK_A * TILE)
-    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(4)
+    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(5)
   })
 
   it('cuts the run at the declared bounds, long sections in half, and the pieces follow one another', () => {
     const { sections, edgesCols } = measureFun(LEVEL)
-    expect(edgesCols).toEqual([0, 35, 60, 78, 104, 131])
+    expect(edgesCols).toEqual([0, 35, 60, 102, 128, 155])
     expect(sections).toHaveLength(5)
     for (const section of sections) expect(section.f1).toBeGreaterThan(section.f0)
     for (let i = 1; i < sections.length; i++) expect(sections[i]!.f0).toBe(sections[i - 1]!.f1)
