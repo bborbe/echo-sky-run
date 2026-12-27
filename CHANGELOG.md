@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - fix: a clear is no longer lost when two open tabs write close together: Chrome hands a localStorage write to another tab's process with a delay, so the second tab could read a copy from before the first tab's clear landed and replace it. Each tab keeps its visit's changes after writing them and puts them back under the save lock when a storage event (or the return to the tab) shows a stored save without them — pure, safe to re-apply, never over a newer build's save, and written only when the stored save changes so two tabs never write back and forth
+- test: the live-levels baseline is written one level per line with an empty line between two entries (the parsed data is the same), so two pull requests that change different or neighbouring levels no longer conflict in it; the test and its recording write that form, and a test proves with `git merge-file` that changes to neighbouring levels merge cleanly
 
 ## v0.65.0
 
