@@ -35,6 +35,11 @@ export interface EchoSwitch {
    * 5-4 step 3's plate: the slime brought to it by the warp is the only way to open the gate.
    */
   slimeOnly?: boolean
+  /**
+   * The whole ghost presses it, not the plank alone (`SimRules.wholeGhostPresses`). It lies on the switch so that the
+   * door, the drawing, the sounds and the level check, which all ask about a switch, cannot give different answers.
+   */
+  wholeGhost?: boolean
 }
 
 /** Where a plate lies: its first cell, and how many tiles wide it is (1 when absent). */
@@ -154,23 +159,22 @@ export function switchPressed(
 }
 
 /**
- * True when an Echo presses this switch: its plank overlaps it, or in a level with echoRooms the whole
- * ghost does — the body standing on the plank, as wide as Pip (centred on the plank) and as tall as
+ * True when an Echo presses this switch: its plank overlaps it, or in a level with echoRooms, and at a
+ * switch marked `wholeGhost`, the whole ghost does — the body standing on the plank, as wide as Pip (centred on the plank) and as tall as
  * Pip was when he left it. Nothing sideways. Shared by `switchPressed` and the slime-only plate's
  * refusal read, so the refusal is exactly the press a slime-only plate would have taken.
  */
 export function ghostPressesSwitch(sw: EchoSwitch, echoes: readonly EchoPressBox[], wholeGhost = false): boolean {
-  for (let i = 0; i < echoes.length; i++) {
-    const e = echoes[i]
-    if (overlaps(e, sw)) return true
-    if (wholeGhost && (e.ghostH ?? 0) > 0) {
-      const bx = e.x + (e.w - PLAYER_W) / 2
-      const bottom = e.y + e.h
-      const top = e.y - (e.ghostH as number)
-      if (bx + PLAYER_W > sw.x + EPS && bx < sw.x + sw.w - EPS && bottom > sw.y + EPS && top < sw.y + sw.h - EPS) return true
-    }
-  }
+  for (let i = 0; i < echoes.length; i++) if (ghostPresses(sw, echoes[i], wholeGhost)) return true
   return false
+}
+
+/** The same for one Echo: the closing warning of a gate asks which of them holds it, and for how long yet. */
+export function ghostPresses(sw: EchoSwitch, e: EchoPressBox, wholeGhost = false): boolean {
+  if (overlaps(e, sw)) return true
+  if ((!wholeGhost && sw.wholeGhost !== true) || e.ghostH === undefined || e.ghostH <= 0) return false
+  const bx = e.x + (e.w - PLAYER_W) / 2
+  return bx + PLAYER_W > sw.x + EPS && bx < sw.x + sw.w - EPS && e.y + e.h > sw.y + EPS && e.y - e.ghostH < sw.y + sw.h - EPS
 }
 
 /** How near a folded Royal Beetle's middle must be to a switch's middle for him to stretch up at it, in px. */
@@ -292,16 +296,13 @@ export function closedDoors(field: SwitchField, out: Box[]): Box[] {
  * work: the door it holds shuts the frame it expires. `level-check` reads this to know an Echo's
  * sequence has not ended just because Pip is back on solid ground.
  */
-export function echoHoldsSwitch(field: SwitchField, echoes: readonly Box[]): boolean {
-  for (let s = 0; s < field.switches.length; s++) {
-    const sw = field.switches[s]
-    for (let i = 0; i < echoes.length; i++) if (overlaps(echoes[i], sw)) return true
-  }
+export function echoHoldsSwitch(field: SwitchField, echoes: readonly EchoPressBox[]): boolean {
+  for (let s = 0; s < field.switches.length; s++) if (ghostPressesSwitch(field.switches[s], echoes)) return true
   return false
 }
 
 /** True when this one Echo is pressing one of the level's switches. */
-export function echoPressesSwitch(field: SwitchField, echo: Box): boolean {
-  for (let s = 0; s < field.switches.length; s++) if (overlaps(echo, field.switches[s])) return true
+export function echoPressesSwitch(field: SwitchField, echo: EchoPressBox): boolean {
+  for (let s = 0; s < field.switches.length; s++) if (ghostPresses(field.switches[s], echo)) return true
   return false
 }

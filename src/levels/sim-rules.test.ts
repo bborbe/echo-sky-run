@@ -82,7 +82,8 @@ describe('simRulesFor', () => {
       expect(rules.echoRooms, `${level.id} echo rooms`).toEqual(level.echoRooms)
       expect(rules.wallSignOnGround === true, `${level.id} wall sign on ground`).toBe(level.wallSignOnGround === true)
       if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined && level.echoRooms === undefined) {
-        expect(rules, level.id).toEqual({})
+        // 1-2 and 1-4 alone let the whole ghost press a gear, and that is all they declare.
+        expect(rules, level.id).toEqual(level.id === '1-2' || level.id === '1-4' ? { wholeGhostPresses: true } : {})
       }
     }
   })

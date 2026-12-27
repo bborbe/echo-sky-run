@@ -241,6 +241,12 @@ export interface SimRules {
    */
   readonly echoRooms?: readonly EchoRoomRule[]
   /**
+   * The whole ghost presses a gear: the plank and the body standing on it, as in a level with `echoRooms` but without
+   * that rule's lamps and counts. Without it a ghost can cover a gear in the picture while its plank hangs just under
+   * it, and nothing happens. Absent keeps the plank alone.
+   */
+  readonly wholeGhostPresses?: boolean
+  /**
    * The run key picks a momentum Echo's speed (see `echoSpeed`): held, it keeps Pip's speed; not held,
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
    */
@@ -1135,6 +1141,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     if (existing === undefined) switches.switches.push(plate)
     else if (spec.slimeOnly === true) existing.slimeOnly = true
   }
+  if (rules.wholeGhostPresses === true) for (const sw of switches.switches) sw.wholeGhost = true
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
   }

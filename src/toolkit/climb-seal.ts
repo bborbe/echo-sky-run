@@ -60,7 +60,7 @@ const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
  */
 const FORCE_TILES = new Set('~}{^ZEezAB')
 /** Rules that only change the Echo, which these proofs never use. */
-const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey', 'echoRooms'])
+const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey', 'echoRooms', 'wholeGhostPresses'])
 
 /**
  * How close two pistons may stand and still get no proof: the rod's own width sideways (`PISTON_W`,

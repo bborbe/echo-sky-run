@@ -44,7 +44,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, ghostPresses, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -2030,7 +2030,8 @@ export function gateHangs(state: Pick<WorldState, 'switches' | 'player' | 'echoe
   const sw = switchOf(state.switches, door)
   if (sw === null || overlaps(pressBox(state.player), sw)) return toe
   let life = 0
-  for (const echo of state.echoes) if (overlaps(echo, sw)) life = Math.max(life, echo.life)
+  // Whichever ghost holds the gear by the door's own rule, by its body too: no gate shuts without its warning.
+  for (const echo of state.echoes) if (ghostPresses(sw, echo)) life = Math.max(life, echo.life)
   if (life === 0 || life >= ECHO_BLINK_F) return toe
   return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
 }
