@@ -7,12 +7,16 @@
  * the observable it produces (active runs, a run counter that stops advancing) rather than the slot.
  */
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
+import { createSim } from './sim.ts'
 import { findLevel } from '../levels/catalogue.ts'
 import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
-import { autopilotPlanFor, levelRouteFor } from '../levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from '../levels/autopilot-routes.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
 import { createRouteDriver, type RouteWaypoint } from '../levels/scripted-route.ts'
 
@@ -30,7 +34,7 @@ function level(id: string) {
 }
 
 const makeRunner = () =>
-  createPreviewRunner(autopilotPlanFor, simRulesFor, (id) => levelRouteFor(id)?.driver())
+  createPreviewRunner(autopilotPlanFor, simRulesFor, (id) => levelRouteFor(id)?.driver(), previewBossFightFor)
 
 describe('the live preview runner', () => {
   it('runs the focused level, and a focus move cancels the run before it', () => {
@@ -158,13 +162,122 @@ const PREVIEW_WARP_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 describe('the preview hides the goal of a level whose boss hides it', () => {
-  it('reads hideGoal off the level rules before dropping the boss: 1-B and 2-B hide it, 4-B keeps its own', () => {
+  it('reads hideGoal off the level rules before keeping or dropping the boss: 1-B and 2-B hide it, 4-B keeps its own', () => {
     const runner = makeRunner()
     for (const [id, hidden] of [['1-B', true], ['2-B', true], ['4-B', false]] as const) {
       runner.focus(level(id))
       expect(runner.current()?.hideGoal, id).toBe(hidden)
-      // The preview still runs with no boss in it.
+    }
+    // 1-B keeps its boss to play the fight; 2-B and 4-B still run with no boss in them.
+    runner.focus(level('1-B'))
+    expect(runner.current()?.sim.boss).not.toBeNull()
+    for (const id of ['2-B', '4-B']) {
+      runner.focus(level(id))
       expect(runner.current()?.sim.boss, id).toBeNull()
+    }
+  })
+})
+
+describe("1-B's live preview plays the fight against the Baron", () => {
+  it('keeps the boss and wins through the real step: six hits, the goal reached, no death', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    const run = runner.current()!
+    expect(run.sim.boss).not.toBeNull()
+    let frames = 0
+    for (; frames < 4000 && !runner.finished(); frames++) runner.step()
+    expect(runner.finished()).toBe(true)
+    expect(run.sim.goalReached).toBe(true)
+    expect(run.sim.boss!.defeated()).toBe(true)
+    expect(run.sim.boss!.status().hitsLanded).toBe(6)
+    expect(run.sim.boss!.status().damageTaken).toBe(0)
+    expect(run.sim.deaths).toBe(0)
+    expect(frames).toBeLessThan(4000)
+  })
+
+  it('keeps the plain arena while 1-B is locked, and fights once it is open', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'), false)
+    expect(runner.current()?.sim.boss).toBeNull()
+    for (let i = 0; i < 120; i++) runner.step()
+    expect(runner.current()?.sim.boss).toBeNull()
+    // The same tile, open: the boss is kept and the fight starts at his entrance.
+    runner.focus(level('1-1'))
+    runner.focus(level('1-B'), true)
+    expect(runner.current()?.sim.boss).not.toBeNull()
+    expect(runner.current()?.sim.boss?.status().entrance).toBe(true)
+    expect(runner.current()?.sim.boss?.status().hitsLanded).toBe(0)
+  })
+
+  it('loops by itself: the shell restarts a finished fight at the entrance with no hit taken', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    for (let i = 0; i < 4000 && !runner.finished(); i++) runner.step()
+    expect(runner.finished()).toBe(true)
+    // The shell's own restart after a finished preview (main.ts).
+    runner.focus(null)
+    runner.focus(level('1-B'))
+    const fresh = runner.current()!
+    expect(runner.finished()).toBe(false)
+    expect(fresh.sim.frames).toBe(0)
+    expect(fresh.sim.boss).not.toBeNull()
+    expect(fresh.sim.boss!.status().entrance).toBe(true)
+    expect(fresh.sim.boss!.status().hitsLanded).toBe(0)
+    expect(fresh.sim.boss!.status().damageTaken).toBe(0)
+    expect(fresh.sim.deaths).toBe(0)
+  })
+
+  it('starts the fight again cleanly when focus leaves 1-B and comes back', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    for (let i = 0; i < 200; i++) runner.step()
+    expect(runner.current()!.sim.frames).toBe(200)
+    runner.focus(level('1-1'))
+    expect(runner.current()?.levelId).toBe('1-1')
+    expect(runner.current()?.sim.boss).toBeNull()
+    runner.focus(level('1-B'))
+    const fresh = runner.current()!
+    expect(fresh.sim.frames).toBe(0)
+    expect(fresh.sim.boss).not.toBeNull()
+    expect(fresh.sim.boss!.status().hitsLanded).toBe(0)
+    expect(fresh.sim.boss!.status().entrance).toBe(true)
+    expect(fresh.sim.deaths).toBe(0)
+  })
+
+  it("shares no boss object with the game's own 1-B fight: starting 1-B begins at the entrance with no hit taken", () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    const preview = runner.current()!
+    for (let i = 0; i < 4000 && !runner.finished(); i++) runner.step()
+    expect(preview.sim.goalReached).toBe(true)
+    expect(preview.sim.boss!.defeated()).toBe(true)
+    expect(preview.sim.boss!.status().hitsLanded).toBe(6)
+
+    // Starting 1-B builds its own sim and its own boss, the way the shell does when the tile starts.
+    const game = createSim(parseLevel(level('1-B').rows), undefined, simRulesFor('1-B'))
+    expect(game.boss).not.toBeNull()
+    expect(game.boss).not.toBe(preview.sim.boss)
+    expect(game.boss!.status().entrance).toBe(true)
+    expect(game.boss!.status().hitsLanded).toBe(0)
+    expect(game.boss!.status().hp).toBeGreaterThan(0)
+    expect(game.boss!.defeated()).toBe(false)
+    expect(game.goalReached).toBe(false)
+  })
+})
+
+describe('the preview fight touches neither the save nor the sound', () => {
+  it('the preview runner and the FISTS preview driver import no save and no audio module', () => {
+    const previewRun = readFileSync(fileURLToPath(new URL('./preview-run.ts', import.meta.url)), 'utf8')
+    const fists = readFileSync(fileURLToPath(new URL('../boss/fists.autopilot.ts', import.meta.url)), 'utf8')
+    // Positive control: both read the pure sim, so the probes below read real sources.
+    expect(previewRun).toMatch(/from '\.\/sim\.ts'/)
+    expect(fists).toMatch(/from '\.\.\/game\/sim\.ts'/)
+    for (const [name, source] of [
+      ['preview-run.ts', previewRun],
+      ['fists.autopilot.ts', fists],
+    ] as const) {
+      expect(source, name).not.toMatch(/from '[^']*\/(save|audio)\//)
+      expect(source, name).not.toMatch(/\bstoreSave\b|\baudio\.play\b|\bcommitProgress\b|\brecordBaronDefeated\b/)
     }
   })
 })

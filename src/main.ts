@@ -63,7 +63,7 @@ import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -72,7 +72,7 @@ import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
-import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
@@ -92,7 +92,7 @@ import { TILE_ROW_PITCH, tileRowInView, tileViewportHeight } from './render/menu
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
-import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
@@ -100,7 +100,7 @@ import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -108,9 +108,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
-import { isLevelKey, routeKeyDown } from './ui/key-route.ts'
+import { backCodes, bindRefusal, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { CONFIRM_CODES, isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -369,9 +369,15 @@ let clockEndingStartMs = performance.now()
 let clockTicksPlayed = 0
 let clockLastTickPlayed = false
 
-/** Seconds into The Clockmaker's ending: held at `?endingAt=` when that is set. */
+/**
+ * Seconds into The Clockmaker's ending: held at `?endingAt=` when that is set. While the tab is
+ * hidden, or visible again but before its first drawn frame, the clock stands at the moment it was
+ * hidden; the first drawn frame resumes it from there.
+ */
 function clockEndingClock(): number {
-  return clockEndingHoldS !== null ? clockEndingHoldS : (performance.now() - clockEndingStartMs) / 1000
+  if (clockEndingHoldS !== null) return clockEndingHoldS
+  const now = hiddenAt !== null ? hiddenAt : performance.now()
+  return (now - clockEndingStartMs) / 1000
 }
 
 /**
@@ -419,13 +425,22 @@ if (clockEndingEntry) startClockmakerEnding()
  * map's `mapNodesNow()` documents: clearing a level writes an unlock, and the tile view must show it
  * on the next frame without a reload.
  */
-function levelGroupsNow() {
-  const unlocked = (id: string) => isUnlocked(save, id)
-  const shipped = tileGroups(unlocked)
-  // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
-  // shipped catalogue untouched, so no new level can appear in the game's own list.
-  if (testTileRows <= shipped.length) return shipped
-  return [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+type TileGroupsView = NonNullable<MenuView['groups']>
+let groupsSave: Save | null = null
+let groupsCache: TileGroupsView = []
+function levelGroupsNow(): TileGroupsView {
+  // The counts are computed once per save object, never per frame: every progress change replaces
+  // `save` (`commitProgress`), so the identity is the cache key and the next frame after a change
+  // recounts.
+  if (groupsSave !== save) {
+    const unlocked = (id: string) => isUnlocked(save, id)
+    const shipped = tileGroupsWithCompletion(save, unlocked)
+    // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
+    // shipped catalogue untouched, so no new level can appear in the game's own list.
+    groupsCache = testTileRows <= shipped.length ? shipped : [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+    groupsSave = save
+  }
+  return groupsCache
 }
 function tilesNow() {
   return levelGroupsNow().flatMap((group) => group.items)
@@ -480,7 +495,7 @@ function mapCompletionNow() {
 }
 
 /**
- * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's `✦`
+ * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's door
  * marker draws. `null` for a level with no switch, so every other node's line stays unchanged.
  */
 function secretExitStateNow(id: string): boolean | null {
@@ -587,14 +602,28 @@ function buildMedalGhostViews(): readonly GhostView[] | undefined {
   return views
 }
 
+/** The level the requested medal ghosts are recorded on (`?ghosts=`/`?ghost=`). */
+const REQUESTED_GHOSTS_LEVEL = '1-1'
+
 /**
- * The ghosts the address asks for: a valid challenge takes precedence, so the player races exactly
- * the run the link carries, and the medal tiers come from `?ghosts=`.
+ * The ghosts the address asks for, each with the level it belongs to: a valid challenge's RIVAL
+ * belongs to the challenge's own level (SHARE makes one for every level), the medal and AUTHOR
+ * ghosts to 1-1. They are shown only in that level, and belong to the linked run and its retries;
+ * a new tile or CONTINUE start clears them.
  */
-const urlGhostViews: readonly GhostView[] | undefined =
-  challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
-/** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
-const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
+let urlGhosts: { readonly level: string; readonly views: readonly GhostView[] } | undefined = (() => {
+  if (challengeGhost !== null && challenge !== null) return { level: challenge.level, views: [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] }
+  const medalGhosts = buildMedalGhostViews()
+  return medalGhosts === undefined ? undefined : { level: REQUESTED_GHOSTS_LEVEL, views: medalGhosts }
+})()
+/** A page that names its ghosts shows only those, in their own level; the stored BEST ghost stays off there. */
+let requestedOnlyGhosts = onlyRequestedGhosts(location.search)
+
+/**
+ * A link that only asks for ghosts (`?ghosts=`, `?ghost=`) has no level of its own: it opens the
+ * picker, and the first level started there is the linked run and keeps the ghosts.
+ */
+const ghostOnlyLink = requestedGhostTiers.length > 0 && !debugEntry
 
 /** The worker that validates a stored best run off the main thread, or null when unavailable. */
 let bestGhostWorker: Worker | null = null
@@ -641,7 +670,7 @@ if (bestGhostWorker !== null) {
  * BEST is published only after that validation succeeds; a rejected run is cached as no ghost.
  */
 function bestGhostViewNow(): GhostView | null {
-  if (requestedOnlyGhosts) return null
+  if (requestedOnlyGhosts && urlGhosts !== undefined && currentLevel === urlGhosts.level) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
     bestGhostKey = null
@@ -704,18 +733,24 @@ function bestGhostViewNow(): GhostView | null {
 }
 
 /**
- * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
- * a plain page. `?ghosts=` and `?challenge=` are exclusive; the legacy `?ghost=1` AUTHOR ghost
- * still shows beside BEST. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ * The ghosts the level races: the address's own ghosts when this is the level they belong to, or
+ * the player's stored best run as BEST on a plain page. `?ghosts=` and `?challenge=` are exclusive;
+ * the legacy `?ghost=1` AUTHOR ghost still shows beside BEST. Rebuilt when a run starts so a retry
+ * after a faster clear races the new best.
+ *
+ * A ghost-only link (`?ghosts=`) has no level of its own, and its requested medal ghosts are 1-1's
+ * recordings: they are raced only in 1-1. Another level started from that picker is a normal run of
+ * its own, with its own stored BEST ghost and none of the requested ones.
  */
-let ghostViews: readonly GhostView[] | undefined = urlGhostViews
+let ghostViews: readonly GhostView[] | undefined = urlGhosts?.views
 
 function refreshGhostViews(): void {
-  if (requestedOnlyGhosts) {
-    ghostViews = urlGhostViews
+  const linked = urlGhosts !== undefined && currentLevel === urlGhosts.level ? urlGhosts.views : undefined
+  if (requestedOnlyGhosts && linked !== undefined) {
+    ghostViews = linked
     return
   }
-  const views: GhostView[] = urlGhostViews === undefined ? [] : [...urlGhostViews]
+  const views: GhostView[] = linked === undefined ? [] : [...linked]
   const best = bestGhostViewNow()
   if (best !== null) views.push(best)
   ghostViews = views.length === 0 ? undefined : views
@@ -726,7 +761,7 @@ refreshGhostViews()
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
-const autopilot = readAutopilot(location.search)
+let autopilot = readAutopilot(location.search)
   ? (levelRouteFor(currentLevel)?.driver() ?? createAutopilotDriver(autopilotPlanFor(currentLevel)))
   : null
 
@@ -736,7 +771,7 @@ const autopilot = readAutopilot(location.search)
  * player's does — no simulation shortcut, and no scripted decision anywhere in the loop. The model is
  * the one `make train` produces for level 1-1, so this is the playback half of the learned agent.
  */
-const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
+let agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
 
 /**
  * `?imperfect=<seed>`: the level plays itself from the *imperfect runner* for that seed — the
@@ -746,7 +781,7 @@ const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : 
  * Without a `level=` it plays the old 1-1. A level it cannot play gets no driver and says so.
  */
 const imperfectSeed = readImperfect(location.search)
-const imperfect =
+let imperfect =
   imperfectSeed === null || !imperfectPlays(currentLevel)
     ? null
     : createImperfectDriver({ seed: imperfectSeed, echoPlacements: imperfectPlacementsFor(currentLevel), sprint: false })
@@ -757,7 +792,7 @@ const imperfect =
  * results screen as the single recorded clear. The hold keeps the results screen's time and best
  * time readable before the next run starts.
  */
-const loopAutopilot = readLoop(location.search)
+let loopAutopilot = readLoop(location.search)
 const RESULTS_HOLD_MS = 1500
 let loopRestartTimer = 0
 
@@ -909,22 +944,44 @@ function updateLampHint(sim: SimState): void {
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
 let toastEl: HTMLDivElement | null = null
 let toastTimer = 0
-function showToast(message: string, ms = 4000): void {
+function showToast(message: string, ms = 4000, top: number | null = null): void {
   if (toastEl === null) {
     toastEl = document.createElement('div')
     toastEl.id = 'echo-toast'
     toastEl.style.cssText =
-      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'position:fixed;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#f2f2f2;font:13px ui-monospace,monospace;z-index:12;' +
       'max-width:80vw;overflow-wrap:anywhere'
     document.body.append(toastEl)
   }
   toastEl.textContent = message
+  // Default is the bottom line; a caller may place it just below a panel instead.
+  if (top === null) {
+    toastEl.style.top = ''
+    toastEl.style.bottom = '48px'
+  } else {
+    toastEl.style.bottom = 'auto'
+    toastEl.style.top = `${Math.round(top)}px`
+  }
   toastEl.style.display = 'block'
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
     if (toastEl !== null) toastEl.style.display = 'none'
   }, ms)
+}
+
+/**
+ * The key refusal sits just below the settings panel's drawn box so it never covers the panel's
+ * footer line, in 16:9 and 4:3 alike; with no box drawn it uses the bottom line.
+ */
+function showKeyRefusal(message: string): void {
+  const box = renderer.overlayBox
+  const rect = canvas === null ? null : canvas.getBoundingClientRect()
+  const top =
+    box === null || rect === null || rect.height <= 0 || canvas === null || canvas.height <= 0
+      ? null
+      : rect.top + ((box.y + box.h) * rect.height) / canvas.height + 4
+  showToast(message, 4000, top)
 }
 
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
@@ -953,15 +1010,18 @@ function exportDeaths(): void {
 
 /**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
- * Read once: a spawn is a property of the page load, not something a run changes.
+ * A property of the linked run and its retries: a new tile or CONTINUE start clears it.
  */
-const spawnPoint = readSpawn(location.search)
+let spawnPoint = readSpawn(location.search)
 
 /** `?freeze=1` starts paused, so a screenshot from a spawn URL is a still frame, not a moving one. */
-const frozenAtLoad = readFreeze(location.search)
+let frozenAtLoad = readFreeze(location.search)
 
 /** `?echo=x,y` starts the level with an Echo standing there — the screenshot tool's Echo poses. */
-const echoSpot = readEchoSpot(location.search)
+let echoSpot = readEchoSpot(location.search)
+
+/** `?phase=2` jumps a boss fight to that phase; it belongs to the linked run and its retries. */
+let linkedPhase: string | null = params.get('phase')
 
 /**
  * `?fixture=world1-new`: a test-only debug scene that draws one of every new world-1 sprite at a fixed
@@ -1074,9 +1134,8 @@ function newSim(): SimState {
     next.respawn = { x: 300, y: 178 }
   }
   // `?phase=2` jumps the fight to that phase, so a capture can show each one without playing to it.
-  const phaseParam = params.get('phase')
-  if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
-    next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
+  if (linkedPhase !== null && next.boss !== null && next.boss.setPhase !== undefined) {
+    next.boss.setPhase(Number.parseInt(linkedPhase, 10) - 1)
   }
   // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
   if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
@@ -1282,6 +1341,7 @@ function advance(input: SimInput): void {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
     if (harbour?.signalled === true) audio.play('buoy', SIGNAL_NOTE)
+    if (harbour?.whistled === true) audio.play('ship-whistle')
     if (harbour?.splashed === true) audio.play('splash')
     // The curtain of spray: the water lets go as the container lifts, and splashes as Pip passes through it.
     if (harbour?.poured === true) audio.play('splash', -4)
@@ -1427,7 +1487,12 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
+const previewRunner = createPreviewRunner(
+  autopilotPlanFor,
+  simRulesFor,
+  (levelId) => levelRouteFor(levelId)?.driver(),
+  previewBossFightFor,
+)
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let harbour: HarbourWatch | null = newHarbourWatch()
@@ -1473,7 +1538,31 @@ let lastChallengeUrl: string | null = null
  * screenshot needs a still frame with no menu drawn over the game.
  */
 let frozen = frozenAtLoad
+/**
+ * A new tile or CONTINUE start is a normal run of the selected level: the linked page's spawn,
+ * freeze, Echo pose, ghosts, challenge RIVAL, autoplay, loop and boss phase belong to the linked
+ * run and its retries (RETRY, restart, R), never to the next start.
+ */
+function clearLinkOptions(): void {
+  spawnPoint = null
+  frozenAtLoad = false
+  frozen = false
+  echoSpot = null
+  urlGhosts = undefined
+  requestedOnlyGhosts = false
+  autopilot = null
+  agent = null
+  imperfect = null
+  loopAutopilot = false
+  linkedPhase = null
+}
+/** A ghost-only link's first start is the linked run and keeps the ghosts; the start after clears them. */
+let ghostLinkPending = ghostOnlyLink
 let tabHidden = false
+/** Set on visibility resume: the first visible frame advances nothing, whatever its timestamp says. */
+let skipVisibleFrame = false
+/** When the tab went hidden, to exclude the hidden time from the credits' wall clock. */
+let hiddenAt: number | null = document.hidden ? performance.now() : null
 /**
  * Set while a test-seam step is driving. The frame loop must not step alongside it, but the screen
  * stays where it is — a seam run is a run of the level, not a pause.
@@ -1491,7 +1580,7 @@ let secretSwitchRecorded = false
 /** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
-const held = new Set<string>()
+const held = createHeldKeys()
 const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
@@ -1554,6 +1643,8 @@ function resetGame(): void {
   oxFlash.view = null
   renderer.startCameraRun()
   renderer.resetRun()
+  // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
+  sounds.reset()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
@@ -1667,7 +1758,7 @@ function menuKey(code: string): void {
   if (code === 'ArrowDown' || code === 'KeyS' || code === 'PadDown') return moveSelectionBy(1)
   if (code === 'ArrowLeft' || code === 'KeyA') return adjustValue(-1)
   if (code === 'ArrowRight' || code === 'KeyD') return adjustValue(1)
-  if (code === 'Space' || code === 'Enter' || code === 'KeyK') return confirm(menuItems()[selected])
+  if (CONFIRM_CODES.has(code)) return confirm(menuItems()[selected])
 }
 
 function moveSelectionBy(dir: -1 | 1): void {
@@ -1881,8 +1972,12 @@ function confirm(item: MenuItem | undefined): void {
     return
   }
   // A tile and the results screen's CONTINUE both carry the level they start; every other row leaves
-  // the current level alone.
+  // the current level alone. Either one starts the selected level normally, without the linked
+  // page's spawn, freeze, Echo pose, ghosts or autoplay — except that a ghost-only link's first
+  // start is the linked run and keeps its ghosts.
   if (item.level !== undefined) {
+    if (ghostLinkPending) ghostLinkPending = false
+    else clearLinkOptions()
     currentLevel = item.level
     focusedLevel = item.level
     entranceSeen = false
@@ -1970,6 +2065,7 @@ window.addEventListener('keydown', (event) => {
     {
       repeat: event.repeat,
       dedicatedJump: isPadJumpEvent(event),
+      pad: isPadEvent(event),
       escapeLeavesFullscreen:
         event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
     },
@@ -1981,18 +2077,31 @@ window.addEventListener('keydown', (event) => {
       controls.hide()
       audio.play('ui-close')
       return
-    case 'capture':
+    case 'capture': {
       event.preventDefault()
+      // A key another action owns, or one the shell keeps fixed, is refused and the row keeps
+      // waiting, so a capture can never make an action unreachable.
+      const refusal = bindRefusal(settings.bindings, rebindAction, route.code)
+      if (refusal !== null) {
+        showKeyRefusal(refusal === 'reserved' ? 'KEY RESERVED - CHOOSE ANOTHER' : 'KEY ALREADY IN USE - CHOOSE ANOTHER')
+        return
+      }
       capturing = false
       applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
       audio.play('ui-tick')
+      return
+    }
+    case 'cancel-capture':
+      event.preventDefault()
+      capturing = false
+      audio.play('ui-close')
       return
     case 'skip-entrance':
       // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
       // is held from then on (no press edge), so it works at once.
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
-      if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
+      if (isLevelKey(settings.bindings, event.code)) held.add(event.code, isPadEvent(event) ? 'pad' : 'keyboard')
       return
     case 'skip-fall':
       event.preventDefault()
@@ -2044,13 +2153,13 @@ window.addEventListener('keydown', (event) => {
     case 'game':
       overlay.onKeyDown(event)
       event.preventDefault()
-      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump, isPadEvent(event) ? 'pad' : 'keyboard')
       return
   }
 })
 
 window.addEventListener('keyup', (event) => {
-  releaseKey(held, event.code)
+  releaseKey(held, event.code, isPadEvent(event) ? 'pad' : 'keyboard')
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
@@ -2144,9 +2253,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     releaseAll()
     tabHidden = true
+    // The start of the hidden span; cleared on the first drawn frame after the tab is visible again.
+    if (hiddenAt === null) hiddenAt = performance.now()
     // A hidden tab may never run another commit: write anything unsaved now.
     saveSession.flush()
   } else {
+    // Animation frames stopped while hidden and the credits' wall clock ran on. The first visible
+    // frame advances nothing, whatever its timestamp carries, and the credits' clock resumes on that
+    // frame (see `frame`): neither the hidden time nor a gap before the first draw counts.
+    skipVisibleFrame = true
     tabHidden = false
     // A storage event may have been missed while hidden; the stored save still owes this visit its changes.
     reconcileProgress()
@@ -2208,9 +2323,20 @@ let last = performance.now()
 
 function frame(now: number): void {
   const workStart = performance.now()
-  const elapsed = (now - last) / 1000
+  let elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
+  // The first frame after a hidden tab advances nothing, whatever timestamp it carries: the hidden
+  // time is not play time for the run, the previews or the credits' clock. The credits' wall clock
+  // resumes on this first drawn frame, leaving out the hidden time and any gap before the draw.
+  if (skipVisibleFrame) {
+    skipVisibleFrame = false
+    elapsed = 0
+    if (hiddenAt !== null) {
+      clockEndingStartMs = Math.min(clockEndingStartMs + (now - hiddenAt), now)
+      hiddenAt = null
+    }
+  }
 
   let steps = 0
   if (!isHalted() && !controls.visible()) {
@@ -2349,7 +2475,7 @@ function frame(now: number): void {
   }
 
   // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
-  // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
+  // the level that holds the switch — one write carries both, so the map's door and the `1-S` unlock
   // can never disagree. The sim latches the touch for the rest of the run; this records it once per
   // run, so the latch is not committed on every later frame.
   if (sim.secretSwitchTouched && !secretSwitchRecorded) {
@@ -2380,10 +2506,13 @@ function frame(now: number): void {
     screen === 'tiles' && focusedTileVisible()
       ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
       : null
-  previewRunner.focus(previewLevel)
+  // A locked tile's preview stays the plain arena: a boss fight would show how the boss is beaten
+  // before the level is open.
+  const previewUnlocked = previewLevel === null || isUnlocked(save, previewLevel.id)
+  previewRunner.focus(previewLevel, previewUnlocked)
   if (previewLevel !== null && previewRunner.finished()) {
     previewRunner.focus(null)
-    previewRunner.focus(previewLevel)
+    previewRunner.focus(previewLevel, previewUnlocked)
   }
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
