@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
+
 ## v0.63.3
 
 - fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
