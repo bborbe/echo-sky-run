@@ -49,7 +49,7 @@ import {
   type BestRunGhostResponse,
 } from './levels/best-run-ghost.ts'
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
-import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
+import { challengeFromSearch, challengeOfRun, challengeQuery, challengeRefusalText, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
@@ -908,7 +908,7 @@ function showToast(message: string, ms = 4000): void {
 
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
-if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+if (challengeParseError !== null) showToast(challengeRefusalText(challengeParseError), 7000)
 if (imperfectSeed !== null && imperfect === null) showToast(imperfectRefusal(currentLevel), 7000)
 
 /**
