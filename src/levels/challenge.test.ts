@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildGhostTrace } from '../game/ghost.ts'
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
+import { findLevel } from './catalogue.ts'
+import { RATING_INPUTS } from './rating-inputs.ts'
 import { recordRun } from './record.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as WELL_ROWS } from './test/test-warp-well.level.ts'
@@ -14,6 +17,7 @@ import { decodeInputs, encodeInputs } from './replay-format.ts'
 import {
   challengeFromSearch,
   challengeOfRun,
+  challengeRefusalText,
   challengeUrl,
   decodeChallenge,
   encodeChallenge,
@@ -101,6 +105,64 @@ describe('challenge verification', () => {
       ok: false,
       reason: 'the run never reaches the goal',
     })
+  })
+
+  describe('what the player reads about a link that is refused', () => {
+    const MISFIT = 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW'
+    const text = (challenge: Challenge, map = MAP): string | null => {
+      const verdict = verifyChallenge(challenge, map, '1-1')
+      return verdict.ok ? null : challengeRefusalText(verdict.reason)
+    }
+
+    it('says that a run from an older layout does not fit, when it now ends short of the flag', () => {
+      expect(text({ level: '1-1', frames: 431, inputs: '323xf,1xv,107xf' }, parseLevel(LEVEL_1_1_ROWS))).toBe(MISFIT)
+    })
+
+    it('says the same when the changed level lets it reach the flag on another frame', () => {
+      // The flag two tiles nearer to where he comes from: the same whole run now ends sooner.
+      const nearer = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.').replace('F..', '..F')))
+      expect(verifyChallenge(RUN, nearer, '1-1')).toMatchObject({ ok: false, reason: expect.stringContaining('reached the goal on frame') })
+      expect(text(RUN, nearer)).toBe(MISFIT)
+    })
+
+    it('names the fault of a link whose inputs end before the finish it claims, not the level', () => {
+      const inputs = decodeInputs(RUN.inputs)
+      expect(text({ ...RUN, inputs: encodeInputs(inputs.slice(0, 500)) })).toBe(`CHALLENGE REJECTED: the inputs end on frame 500, the link claims ${RUN.frames}`)
+      // One input is enough.
+      expect(text({ ...RUN, inputs: encodeInputs(inputs.slice(0, -1)) })).toContain('CHALLENGE REJECTED: the inputs end on frame')
+    })
+
+    it('still names every other fault', () => {
+      expect(text({ ...RUN, inputs: '12zz!' })).toBe('CHALLENGE REJECTED: inputs are malformed')
+      expect(text({ ...RUN, level: '1-2' })).toBe('CHALLENGE REJECTED: level "1-2" does not match "1-1"')
+      // A payload that cannot even be read never gets as far as a verdict.
+      expect(() => challengeFromSearch('?challenge=1-1')).toThrow('bad challenge: expected 3 fields, got 1')
+      expect(challengeRefusalText('bad challenge: expected 3 fields, got 1')).toBe('CHALLENGE REJECTED: bad challenge: expected 3 fields, got 1')
+    })
+  })
+
+  it('accepts a link of every recorded run, on every level: none is ever taken for one that lost inputs', () => {
+    const recorded = RATING_INPUTS.flatMap(({ id, replay }) => (replay === undefined ? [] : [{ id, replay }]))
+    expect(recorded.length).toBeGreaterThanOrEqual(18)
+    for (const { id, replay } of recorded) {
+      const shared = challengeOfRun(id, replay.frames, replay.inputs)
+      expect(decodeInputs(shared.inputs).length, `${id}: inputs`).toBeGreaterThanOrEqual(shared.frames)
+      expect(verifyChallenge(shared, parseLevel(replay.rows), id), id).toEqual({ ok: true })
+    }
+  })
+
+  it('accepts a link of a recorded boss win too, and finds every input in an old one', () => {
+    // The one boss win in the repo: the run the browser check plays (`clockmaker-win.fixture.test.ts`).
+    const runs = JSON.parse(readFileSync(new URL('../../scripts/clockmaker-win.json', import.meta.url), 'utf8')) as [number, SimInput][]
+    const inputs = runs.flatMap(([frames, input]) => Array.from({ length: frames }, () => input))
+    const map = parseLevel(findLevel('5-B')!.rows)
+    const sim = createSim(map, undefined, simRulesFor('5-B'))
+    for (const input of inputs) stepSim(sim, input)
+    const shared = challengeOfRun('5-B', sim.frames, inputs.slice(0, sim.frames))
+    expect(verifyChallenge(shared, map, '5-B')).toEqual({ ok: true })
+
+    const baron = decodeChallenge(OLD_BARON_LINK)
+    expect(decodeInputs(baron.inputs).length).toBeGreaterThanOrEqual(baron.frames)
   })
 
   it('rejects a run that never reaches the goal', () => {
