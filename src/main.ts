@@ -824,9 +824,8 @@ function updateSignHint(sim: SimState): void {
   signHintEl = null
 }
 
-/** A caption has no board left to hang under once the level starts over. Every other level's line keeps its 6 s. */
-function dropSignCaption(): void {
-  if (!signHintIsCaption) return
+/** Take the sign's line down at once: it belongs to the run, and leaving the level or starting over ends it. */
+function dropSignHint(): void {
   signHintEl?.remove()
   signHintEl = null
   signHintIsCaption = false
@@ -1529,7 +1528,7 @@ function resetGame(): void {
   secretSwitchRecorded = false
   runUsedAssists = false
   signShown = false
-  dropSignCaption()
+  dropSignHint()
   fistsEndingStarted = false
   fistsEndingDone = false
   fistsFallSkipped = false
@@ -1604,6 +1603,9 @@ function readKeys(): SimInput {
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
 function show(next: GameScreen): void {
   if (next === screen) return
+  // Leaving the level — skip, quit, the results, the endings, a level change — takes the sign's line down with it.
+  // A pause and the settings screen are still the level: the line stays (a caption hides itself there).
+  if (next === 'tiles' || next === 'results' || next === 'ending' || next === 'clockending') dropSignHint()
   // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
   if (screen === 'ending') endingCapture = false
   screen = next

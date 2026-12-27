@@ -3077,6 +3077,130 @@ try {
   )
   await unknownPage.close()
 
+  // ---- a sign's line shows at its board, and goes down at once when the level is left ----------
+  // 5-2's board stands on the far bank behind the lamp: the line about the beetle comes up there with
+  // the beetle alive, and goes down when Pip walks back over the crossing. Leaving the level — SKIP
+  // LEVEL, QUIT, RESTART, the tile view — takes any line down at once, for every level (the 6 s
+  // timeout is not waited out). A page of its own keeps this block's save and assist out of the rest.
+  const HINT_TEXT = 'ghost with you: the beetle folds — ghost let go: it rises'
+  const hintCtx = await browser.newContext({ viewport: { width: 960, height: 540 } })
+  const hintPage = await hintCtx.newPage()
+  const hintLine = () => hintPage.evaluate(() => document.querySelector('#echo-hint')?.textContent ?? null)
+  const hintMenu = () => hintPage.evaluate(() => window.__echoSkyRun.menu() ?? null)
+  const hintScreen = () => hintPage.evaluate(() => window.__echoSkyRun.screen())
+  const hintFrames = () =>
+    hintPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  /** Pick the menu row with this label by walking down to it, then confirm it. */
+  const hintPick = async (label) => {
+    for (let i = 0; i < 14; i++) {
+      const m = await hintMenu()
+      if (m === null) return false
+      if (m.items[m.index] === label) {
+        await hintPage.keyboard.press('Space')
+        await hintFrames()
+        return true
+      }
+      await hintPage.keyboard.press('ArrowDown')
+      await hintFrames()
+    }
+    return false
+  }
+  /** Open 5-2 at the lamp on the far bank and walk to the board: the line comes up. */
+  const lineUp = async () => {
+    await hintPage.goto(`${URL}?level=5-2&x=1938&y=320&freeze=1`, { waitUntil: 'load' })
+    await hintPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await hintPage.evaluate(() => window.__echoSkyRun.hideControls())
+    const before = await hintPage.evaluate(() => {
+      const api = window.__echoSkyRun
+      api.hold()
+      return api.state()
+    })
+    const atBoard = await hintPage.evaluate(() => {
+      const api = window.__echoSkyRun
+      for (let i = 0; i < 40; i++) api.step({ right: true })
+      return api.state()
+    })
+    await hintFrames()
+    return { before, atBoard, line: await hintLine() }
+  }
+  const up = await lineUp()
+  check(
+    up.line === HINT_TEXT && up.atBoard.x >= 121 * 16 && up.atBoard.enemies === up.before.enemies,
+    '5-2: the line about the beetle shows at the far bank board with the living beetle',
+    JSON.stringify(up),
+  )
+  const backOver = await hintPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    for (let i = 0; i < 80; i++) api.step({ left: true })
+    return api.state()
+  })
+  await hintFrames()
+  check(
+    backOver.x < 117 * 16 && (await hintLine()) === null,
+    '5-2: the line goes down when Pip walks back over the crossing',
+    JSON.stringify({ x: backOver.x, line: await hintLine() }),
+  )
+
+  // SKIP LEVEL: the pause menu leads with it while an assist is on (INVINCIBLE switched on in settings).
+  {
+    const line = (await lineUp()).line
+    await hintPage.keyboard.press('KeyP')
+    await hintFrames()
+    await hintPick('SETTINGS')
+    const assistOn = await hintPick('INVINCIBLE OFF')
+    await hintPage.keyboard.press('Escape')
+    await hintFrames()
+    const pause = await hintMenu()
+    const skipped = await hintPick('SKIP LEVEL')
+    check(
+      line === HINT_TEXT && assistOn && pause?.items?.[0] === 'SKIP LEVEL' && skipped && (await hintScreen()) === 'tiles' && (await hintLine()) === null,
+      'SKIP LEVEL takes the sign line down at once',
+      JSON.stringify({ line, assistOn, pause: pause?.items, skipped, screen: await hintScreen(), after: await hintLine() }),
+    )
+  }
+
+  // QUIT: the pause menu's last row leaves the level for the tile view.
+  {
+    const line = (await lineUp()).line
+    await hintPage.keyboard.press('KeyP')
+    await hintFrames()
+    const quit = await hintPick('QUIT')
+    check(
+      line === HINT_TEXT && quit && (await hintScreen()) === 'tiles' && (await hintLine()) === null,
+      'QUIT takes the sign line down at once',
+      JSON.stringify({ line, quit, screen: await hintScreen(), after: await hintLine() }),
+    )
+  }
+
+  // RESTART: a new run of the level starts from a clean level; the last run's line does not stay.
+  {
+    const line = (await lineUp()).line
+    await hintPage.keyboard.press('KeyP')
+    await hintFrames()
+    const restarted = await hintPick('RESTART')
+    check(
+      line === HINT_TEXT && restarted && (await hintScreen()) === 'level' && (await hintLine()) === null,
+      'RESTART takes the sign line down at once',
+      JSON.stringify({ line, restarted, screen: await hintScreen(), after: await hintLine() }),
+    )
+  }
+
+  // A level change: leaving for the tile view and starting another level.
+  {
+    const line = (await lineUp()).line
+    await hintPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+    await hintFrames()
+    const afterLeave = await hintLine()
+    await hintPage.keyboard.press('Space') // the focused tile starts
+    await hintFrames()
+    check(
+      line === HINT_TEXT && afterLeave === null && (await hintScreen()) === 'level' && (await hintLine()) === null,
+      'a level change takes the sign line down at once',
+      JSON.stringify({ line, afterLeave, screen: await hintScreen(), after: await hintLine() }),
+    )
+  }
+  await hintCtx.close()
+
   // ---- style C: what goal SC2 lists as defects, and that the juice is actually wired ----------
   // Every probe reads the real canvases. The play canvas is logical pixels (viewW × 224); the
   // painted #sky canvas is BG_SCALE (3) times that.

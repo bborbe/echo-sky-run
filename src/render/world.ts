@@ -1362,6 +1362,7 @@ function drawEchoBoard(
   key: string,
   pressed: boolean,
   P: BoardPaint,
+  top: number,
 ): void {
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
@@ -1371,12 +1372,13 @@ function drawEchoBoard(
   const x = box.x
   const y = box.y + 3
   if (cell.hung === true) {
-    // A hung board stands on no legs: its two hooks hold it, and a thin chain runs from each up out of the picture.
+    // A hung board stands on no legs: its two hooks hold it, and a thin chain runs from each up to the picture's
+    // upper edge (`top`, the camera's top): no link is drawn above it, and the loop ends at it for every camera.
     for (const px of [x + 10, x + BOARD_W - 14]) {
       rect(P.post, px, box.y, 4, 3)
       rect(P.postLit, px, box.y, 1, 3)
       const cx = px + 2
-      for (let cy = box.y, i = 0; cy > 0; cy -= 4, i++) {
+      for (let cy = box.y, i = 0; cy > top; cy -= 4, i++) {
         if (i % 2 === 0) {
           // A link edge on: a thin bar.
           rect(P.post, cx - 1, cy - 4, 2, 4)
@@ -4879,7 +4881,7 @@ export class WorldPainter {
         if (this.kit !== undefined && ch === SIGN) {
           const dx = isCrown(this.kit) ? (this.kit.boardDx?.find((b) => b.col === col)?.dx ?? 0) : 0
           const dy = isCrown(this.kit) ? (this.kit.boardDy?.find((b) => b.col === col)?.dy ?? 0) : 0
-          this.drawBoard(ctx, { x: col * TILE + dx, floor: (row + 1) * TILE - dy, wave, hung: dy !== 0 }, state, this.kit)
+          this.drawBoard(ctx, { x: col * TILE + dx, floor: (row + 1) * TILE - dy, wave, hung: dy !== 0 }, state, this.kit, this.viewTop)
           continue
         }
         if (ch === MOVING_WALL && slabs) continue
@@ -5007,7 +5009,7 @@ export class WorldPainter {
    * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
    * key goes down once a second, which is what says "press" without a word.
    */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit, top: number): void {
     this.board ??= this.boardArt()
     if (kit.name === 'brasswater-harbour' && kit.board === 'ride') {
       const frame = state.juice.reducedMotion ? null : state.frames
@@ -5038,7 +5040,7 @@ export class WorldPainter {
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
-    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], top)
   }
 
   /** The leap boards, painted from the sprites of the room itself. */
