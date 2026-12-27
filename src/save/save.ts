@@ -330,31 +330,62 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
   )
 }
 
+/** How a read of the store came out: a save to play with, nothing yet, or a payload to leave alone. */
+export type SaveReadStatus = 'ok' | 'missing' | 'corrupt' | 'newer' | 'unavailable'
+
+export interface SaveRead {
+  readonly save: Save
+  readonly status: SaveReadStatus
+}
+
 /**
- * The stored save, or `EMPTY_SAVE`. Every access is guarded: a browser in private mode, or with
- * storage disabled, throws on the first read, and a game that cannot start is worse than one that
- * forgets its best time.
+ * The stored save and how the read came out. Every access is guarded: a browser in private mode, or
+ * with storage disabled, throws on the first read, and a game that cannot start is worse than one
+ * that forgets its best time.
+ *
+ * `newer` means the payload declares a schema this build does not read: it is left in the store
+ * untouched (a later build still finds what it wrote) and reads as `EMPTY_SAVE`. `missing` is a key
+ * that was never written, so a first run can seed `freshSave()` without clobbering a corrupt or
+ * future payload. `corrupt` is text that is not a save at all — unparseable, or valid JSON that is
+ * not a save object (null, a number, a list, an object with no save content) — so the next commit
+ * rebuilds the store from the visit's save. `unavailable` is a store that cannot be read at all.
  *
  * A legacy payload is written back in the current shape, so the migration runs once rather than on
- * every load. A payload from a newer build is never written back.
+ * every load.
  */
-export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): Save {
+export function readSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): SaveRead {
+  if (storage === null) return { save: EMPTY_SAVE, status: 'unavailable' }
+  let raw: string | null
   try {
-    const raw = storage?.getItem(SAVE_KEY)
-    if (raw == null) return EMPTY_SAVE
+    raw = storage.getItem(SAVE_KEY)
+  } catch {
+    return { save: EMPTY_SAVE, status: 'unavailable' }
+  }
+  if (raw == null) return { save: EMPTY_SAVE, status: 'missing' }
+  try {
     const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) return { save: EMPTY_SAVE, status: 'corrupt' }
+    if (storedVersion(parsed) > NEWEST_READABLE_VERSION) {
+      return { save: EMPTY_SAVE, status: 'newer' }
+    }
     const save = migrate(parsed)
-    if (storage !== null && isLegacy(parsed)) {
+    if (save === EMPTY_SAVE) return { save: EMPTY_SAVE, status: 'corrupt' }
+    if (isLegacy(parsed)) {
       try {
         write(storage, save)
       } catch {
         // Full or read-only storage: what was read still counts for this visit.
       }
     }
-    return save
+    return { save, status: 'ok' }
   } catch {
-    return EMPTY_SAVE
+    return { save: EMPTY_SAVE, status: 'corrupt' }
   }
+}
+
+/** The stored save, or `EMPTY_SAVE` — the read half of `readSave` for callers that need no status. */
+export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): Save {
+  return readSave(storage).save
 }
 
 /** Persist a save. Storage being unavailable is not an error: the run still counts, it is not kept. */
@@ -363,6 +394,48 @@ export function storeSave(storage: Pick<Storage, 'setItem'> | null, save: Save):
     if (storage !== null) write(storage, save)
   } catch {
     // Storage unavailable: the run still counts, it just is not remembered.
+  }
+}
+
+/** How a commit came out: written to the store, or kept in memory only and why. */
+export type SaveWriteStatus = 'saved' | 'newer-version' | 'unavailable'
+
+export interface SaveCommitResult {
+  readonly save: Save
+  readonly status: SaveWriteStatus
+}
+
+/**
+ * Apply the unsaved progress changes to the save in storage: read the latest save, let `change`
+ * apply the changes to it, and write the result back in one synchronous read–merge–write. The
+ * changes are merged into what is stored now rather than into a copy read at boot, so two open tabs
+ * cannot erase each other's progress. `change` must be pure and safe to re-apply, and the caller
+ * holds a cross-tab lock (Web Locks) around the call so two commits cannot interleave between the
+ * read and the write.
+ *
+ * `current` is the visit's save — the boot save plus every change made in it, stored or not. A
+ * failed write returns it unchanged, so a full storage keeps every change for this visit; a missing
+ * or corrupt store is rebuilt from it rather than from the empty save. A payload a newer build
+ * wrote is never overwritten: the stored bytes stay as they are and the changes stay in memory only
+ * (`newer-version`).
+ */
+export function commitSave(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  current: Save,
+  change: (latest: Save) => Save,
+): SaveCommitResult {
+  const read = readSave(storage)
+  if (read.status === 'newer') return { save: current, status: 'newer-version' }
+  if (read.status === 'unavailable') return { save: current, status: 'unavailable' }
+  // A store with nothing readable to merge into (missing or corrupt) is rebuilt from the visit's
+  // save, which already carries every change made in it.
+  const next = read.status === 'ok' ? change(read.save) : current
+  if (next === read.save) return { save: next, status: 'saved' }
+  try {
+    if (storage !== null) write(storage, next)
+    return { save: next, status: 'saved' }
+  } catch {
+    return { save: current, status: 'unavailable' }
   }
 }
 

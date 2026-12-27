@@ -39,3 +39,8 @@ export function painterForLevel(levelId: string): WorldPainter {
   }
   return painter
 }
+
+/** A new run starts every level's storm over: a painter is kept for the whole session, across runs. */
+export function resetStorms(): void {
+  for (const painter of painters.values()) painter.resetStorm()
+}

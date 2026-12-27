@@ -86,7 +86,7 @@ describe('the stored best run replays frame-exactly (golden)', () => {
     const loaded = storedBestSave()
     const stored = decodeInputs(bestRunFor(loaded, '1-1')!)
     const altered = stored.map((input, index) =>
-      index >= 300 && index < 310 ? { ...input, right: false } : input,
+      index >= 400 && index < 410 ? { ...input, right: false } : input,
     )
     const alteredSave = storedBestSave(SECONDS, encodeInputs(altered))
     const alteredTrace = bestRunTrace(alteredSave, '1-1', MAP, RULES)

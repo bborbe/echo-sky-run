@@ -4,7 +4,7 @@
  * It is a run of its own: a full sprint that takes another way than the walking route the medal times are
  * derived from. It must clear the populated level with no death, hold the collision invariants on every
  * frame, add no blind landing, be 40-50 % faster than the recorded casual run (`RUN` in
- * `level1-1.test.ts`, 1598 f), and earn the author medal.
+ * `level1-1.test.ts`, 1792 f), and earn the author medal.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -15,7 +15,7 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { CHECKPOINT, GOAL, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
-import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, PIT } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, PIT, WELL } from './level1-1.level.ts'
 import {
   LEVEL_1_1_AUTOPILOT_FRAMES,
   LEVEL_1_1_CASUAL_FRAMES,
@@ -46,14 +46,17 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-1 fast route', () => {
-  it('clears on the populated level with no deaths and one Echo, the leap through the sails', () => {
+  it('clears on the populated level with no deaths and two Echoes: the well and the leap through the sails', () => {
     const run = runLevel11FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(1)
-    expect(run.echoPlacementsX[0]! / TILE).toBeGreaterThan(65)
+    expect(run.echoesPlaced).toBe(2)
+    const [well, sails] = run.echoPlacementsX.map((x) => x / TILE)
+    expect(well).toBeGreaterThan(WELL.fromCol)
+    expect(well).toBeLessThan(WELL.toCol + 1)
+    expect(sails).toBeGreaterThan(65)
     expect(run.frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })
 
