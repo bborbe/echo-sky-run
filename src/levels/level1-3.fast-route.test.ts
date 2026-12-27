@@ -54,7 +54,7 @@ describe('level 1-3 fast route', () => {
   it('is a run of its own, a good deal faster than the careful one and than the recorded casual run', () => {
     const fast = runLevel13FastRoute()
     const careful = runLevel13Route()
-    // Measured: 1028 f against 1539 f, 33 % less, and 45 % less than the casual 1883 f.
+    // Measured: 990 f against 1539 f, 36 % less, and 49 % less than the casual 1958 f.
     expect(careful.frames).toBe(LEVEL_1_3_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.7)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)

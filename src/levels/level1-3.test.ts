@@ -211,6 +211,33 @@ describe('Rooftop Ruse', () => {
       expect(roofGuard(sim)!.y + roofGuard(sim)!.h).toBe(GUARD.trench.floorRow * TILE)
     })
 
+    it('keeps the guard from the flag behind the shutter: he can stand there, and on the step, as long as he likes', () => {
+      // Bots walk through a shut shutter. Without the step the guard cost him a life at the flag every half second.
+      for (const h of [SMALL_H, SUPER_H]) for (const [at, row] of [[FLAG.tower.col + 0.4, SQUARE_ROW], [GUARD.step.col + 0.5, GUARD.step.row]] as const) for (const open of [false, true]) {
+        const sim = standing(at, row, h)
+        for (let f = 0; f < 3600; f++) {
+          if (open && sim.field.echoes.length === 0) sim.field.echoes.push({ x: GUARD.gear.col * TILE - 8, prevX: GUARD.gear.col * TILE - 8, y: GUARD.gear.row * TILE + 4, w: 32, h: 4, life: ECHO_LIFE_F, maxLife: ECHO_LIFE_F })
+          stepSim(sim, IDLE)
+        }
+        expect({ deaths: sim.deaths, invuln: sim.invuln, guard: roofGuard(sim)!.x + 16 <= GUARD.step.col * TILE }, `height ${h}, col ${at}, shutter open ${open}`).toEqual({ deaths: 0, invuln: 0, guard: true })
+      }
+    })
+
+    it('lets him over the step with one tap from well before it, small and Super', () => {
+      for (const h of [SMALL_H, SUPER_H]) for (let press = 55.2; press <= 56.5; press += 0.1) {
+        const sim = standing(53, GUARD.roof.row, h)
+        sim.enemies.enemies.length = 0
+        sim.player.vx = 2.25
+        sim.field.echoes.push({ x: GUARD.gear.col * TILE - 8, prevX: GUARD.gear.col * TILE - 8, y: GUARD.gear.row * TILE + 4, w: 32, h: 4, life: ECHO_LIFE_F, maxLife: ECHO_LIFE_F })
+        let pressed = -1
+        for (let f = 0; f < 120 && col(sim) < GUARD.step.col + 1; f++) {
+          if (pressed < 0 && col(sim) >= press) pressed = f
+          stepSim(sim, { ...IDLE, right: true, jump: pressed >= 0 && f < pressed + 8, jumpPressed: f === pressed })
+        }
+        expect(col(sim), `height ${h}, jump at ${press.toFixed(1)}`).toBeGreaterThanOrEqual(GUARD.step.col + 1)
+      }
+    })
+
     it('has no way over the wall above the shutter', () => {
       for (let r = 0; r <= GUARD.shutter.row - 3; r++) expect(isSolid(tileAt(MAP, GUARD.shutter.col, r)), `row ${r}`).toBe(true)
     })
@@ -1113,14 +1140,14 @@ describe('Rooftop Ruse', () => {
       expect(sim.goalReached).toBe(true)
       return { splits: splits.map((split) => split!), frames: sim.frames, alcove }
     }
-    const at = LEVEL_1_3_ROUTE.findIndex((move) => move.x === 914)
+    const at = LEVEL_1_3_ROUTE.findIndex((move) => move.x === 930)
     const up = LEVEL_1_3_ROUTE.findIndex((move) => move.x === 1146)
     const routes = {
       straight: LEVEL_1_3_ROUTE,
       // Under the tower and out of it again, twice, before he goes on.
       'steps back': [
         ...LEVEL_1_3_ROUTE.slice(0, at + 1),
-        ...[1, 2].flatMap(() => [{ dir: 'right', x: 969, stop: true, end: 'stop' }, { dir: 'left', x: 920, stop: true, end: 'stop' }, { dir: 'right', x: 920, jump: true, end: 'grounded' }] as const),
+        ...[1, 2].flatMap(() => [{ dir: 'right', x: 969, stop: true, end: 'stop' }, { dir: 'left', x: 929, stop: true, end: 'stop' }, { dir: 'right', x: 930, jump: true, end: 'grounded' }] as const),
         ...LEVEL_1_3_ROUTE.slice(at + 1),
       ],
       // Off the first awning to the switch, out, and up again by the step and the awnings.

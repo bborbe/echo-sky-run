@@ -53,6 +53,8 @@ export const GUARD = {
   trench: { fromCol: 50, toCol: 52, floorRow: 24 },
   roof: { fromCol: 53, toCol: 56, row: 20 },
   shutter: { col: 56, row: 19 },
+  /** A step up behind the shutter. Bots walk through a shut shutter, and this keeps the guard from the flag beyond. */
+  step: { col: 57, row: 19 },
 } as const
 export const TOWER = { fromCol: 59, toCol: 62 } as const
 /** The courtyard, from wall to wall. Its floor is the ceiling of the way below. From `stepCol` on it lies a step higher: the bot stays off. */
@@ -113,11 +115,12 @@ function buildRows(): readonly string[] {
   fill(g1 + 1, TOWER.toCol, SQUARE_ROW, ROWS - 1)
 
   // --- the guarded roof
-  const { cloth, gear, trench, roof, shutter } = GUARD
+  const { cloth, gear, trench, roof, shutter, step } = GUARD
   fill(trench.fromCol, trench.toCol, SQUARE_ROW, trench.floorRow - 1, '.')
   fill(cloth.fromCol, cloth.toCol, cloth.row, cloth.row, '=')
   fill(roof.fromCol, roof.toCol, roof.row, SQUARE_ROW - 1)
   fill(shutter.col, shutter.col, 0, shutter.row - 3)
+  fill(step.col, step.col, step.row, SQUARE_ROW - 1)
   g[gear.row][gear.col] = 's'
   g[shutter.row][shutter.col] = 'D'
   g[roof.row - 1][shutter.col - 1] = 'r'

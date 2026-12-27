@@ -9,11 +9,11 @@ import { medalTimes, type MedalTimes } from '../game/medals.ts'
 export const LEVEL_1_3_AUTOPILOT_FRAMES = 1539
 
 /**
- * The recorded casual run: 1883 f at 60 Hz, no death, no hit, no sprint, three Echoes and the mushroom. It is
+ * The recorded casual run: 1958 f at 60 Hz, no death, no hit, no sprint, three Echoes and the mushroom. It is
  * frozen as the input stream `RUN` in `level1-3.runs.ts`. The level's builder recorded it; it is not a run of
  * the operator's, so the rater is not given it as one.
  */
-export const LEVEL_1_3_CASUAL_FRAMES = 1883
+export const LEVEL_1_3_CASUAL_FRAMES = 1958
 
 /**
  * The four stored 1-3 medal thresholds, in frames: author 1744, gold 2326, silver 2907, bronze 3488

@@ -54,8 +54,9 @@ export const LEVEL_1_3_ROUTE: readonly RouteWaypoint[] = [
   // Off its end with an Echo at the top of the jump, in the gear. The bot runs to it, off its roof, and he lands there.
   { dir: 'right', x: at(GUARD.cloth.toCol - 0.4), stop: true, end: 'stop' },
   { dir: 'right', x: at(GUARD.cloth.toCol - 0.3), jump: true, echo: true, end: 'grounded' },
-  // Under the shutter, and up the step under the tower.
-  { dir: 'right', x: 914, jump: true, end: 'grounded' },
+  // Under the shutter with a hop over the step behind it, and up the step under the tower.
+  { dir: 'right', x: at(GUARD.shutter.col + 0.3), jump: true, end: 'grounded' },
+  { dir: 'right', x: 930, jump: true, end: 'grounded' },
   // Past the hatch to the blue bay. The Echo stays there; he goes back.
   { dir: 'right', x: 1120, stop: true, end: 'stop' },
   { dir: 'none', jump: true, echo: true, end: 'standing' },
@@ -86,7 +87,8 @@ export const LEVEL_1_3_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   // From the square in one jump: at a full sprint its top is where the guard's gear hangs. The Echo goes out
   // there, and he comes down on the roof as the bot runs off it.
   { dir: 'right', x: at(46), jump: true, holdJump: true, echo: true, end: 'grounded' },
-  { dir: 'right', x: 914, jump: true, end: 'grounded' },
+  { dir: 'right', x: at(GUARD.shutter.col - 0.4), jump: true, end: 'grounded' },
+  { dir: 'right', x: 930, jump: true, end: 'grounded' },
   // The lure at a run: the Echo flies into the bay, and he is on his way back when the bot comes.
   { dir: 'right', x: 1120, jump: true, echo: true, end: 'standing' },
   { dir: 'left', x: 1058, jump: true, landX: 1020, end: 'grounded' },
@@ -102,7 +104,7 @@ export const LEVEL_1_3_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_1_3_FAST_FRAMES = 1028
+export const LEVEL_1_3_FAST_FRAMES = 990
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
