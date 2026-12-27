@@ -3279,7 +3279,6 @@ try {
       const game = document.querySelector('#game')
       const ctx = game.getContext('2d')
       const W = game.width
-      const bandY = floorRow * 16 - api.drawnCameraY()
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }))
       await new Promise((r) => setTimeout(r, 500))
       let prev = null
@@ -3293,6 +3292,11 @@ try {
         // reports a one-pixel shift the camera never made. If a frame is drawn between the pixel grab
         // and the camera read, skip it — the sample cannot be attributed to a single frame.
         const before = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+        // The band follows its world rows on every frame. The camera's vertical look eases after a
+        // spawn (a few pixels), so a band pinned to the camera y of an earlier moment reaches above
+        // the ground row into the parallax background, whose hills move at their own rate and are
+        // no flicker of the ground.
+        const bandY = floorRow * 16 - before.y
         const data = ctx.getImageData(0, bandY, W, height).data
         const after = { x: api.drawnCameraX(), y: api.drawnCameraY() }
         if (before.x !== after.x || before.y !== after.y) continue
@@ -4290,6 +4294,11 @@ try {
   await page.goto(`${MAP_URL}&audiolog=1`, { waitUntil: 'load', timeout: HANG_MS })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
+  // The engine renders its sounds in a worker while the page loads. Starting the ending before that
+  // bank is in would queue the first tick until the bank arrives, and the engine drops a queued sound
+  // older than 500 ms as stale (and the ending's track could not start either): on a slow machine
+  // the check then saw 4 of the 5 ticks. Wait for the engine to be ready before starting it.
+  await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: HANG_MS })
   await page.keyboard.press('KeyK') // unlocks audio, and before the ending starts it cannot skip it
   await page.evaluate(() => window.__echoSkyRun.startEnding())
   await endingPast(5.2)
