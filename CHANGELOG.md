@@ -10,7 +10,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: a challenge link whose run no longer reaches the goal now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected; a link with a fault in its data still names the fault
+- fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
+
+## v0.63.2
+
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
 
 ## v0.63.1
 

@@ -1521,6 +1521,24 @@ try {
   await challengePage.close()
   check(challengeErrors.length === 0, 'the challenge link loads with no console errors', challengeErrors.slice(0, 3).join(' | '))
 
+  // The links it refuses, through the page's own start: a whole run from the retired 1-1 does not fit the level
+  // as it is now, a link that lost inputs is broken and says so. Neither puts a ghost in the level.
+  for (const [name, payload, want] of [
+    ['a run from an older 1-1', '1-1~431~323xf,1xv,107xf', 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW'],
+    ['a link that lost inputs', '1-1~431~323xf', 'CHALLENGE REJECTED: the inputs end on frame 323, the link claims 431'],
+    ['a link with malformed inputs', '1-1~431~12zz!', 'CHALLENGE REJECTED: inputs are malformed'],
+  ]) {
+    const refusedPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    await refusedPage.goto(`${URL}?${new URLSearchParams({ challenge: payload })}`, { waitUntil: 'load' })
+    await refusedPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    const refused = await refusedPage.evaluate(() => ({
+      text: document.querySelector('#echo-toast')?.textContent ?? null,
+      ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+    }))
+    check(refused.text === want && refused.ghosts.length === 0, `${name} is refused in the page's own words`, JSON.stringify(refused))
+    await refusedPage.close()
+  }
+
   // Return the results selection to RETRY (it was moved down to SHARE) for the RETRY check below.
   await page.keyboard.press('ArrowUp')
 
@@ -2778,6 +2796,30 @@ try {
     'freeze=1 holds the simulation without drawing the pause banner',
     JSON.stringify({ ...frozenA, after: frozenB }),
   )
+
+  // ---- an unknown ?level= id says so instead of silently opening 1-1 --------------------------
+  // The shell mounts the message and stops before the game starts, so no level runs and the id is
+  // named on the page, with a link to the page without the level parameter. A silent fallback
+  // would open 1-1 with the game running.
+  const unknownPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await unknownPage.goto(`${URL}?level=does-not-exist`, { waitUntil: 'load' })
+  await unknownPage.waitForSelector('#unknown-level', { timeout: 10000 }).catch(() => null)
+  const unknown = await unknownPage.evaluate(() => ({
+    text: document.querySelector('#unknown-level')?.textContent ?? null,
+    link: document.querySelector('#unknown-level a')?.getAttribute('href') ?? null,
+    game: Boolean(window.__echoSkyRun),
+  }))
+  check(
+    unknown.text !== null && unknown.text.includes('There is no level "does-not-exist".') && !unknown.game,
+    'an unknown ?level= id says the level does not exist instead of opening 1-1',
+    JSON.stringify(unknown),
+  )
+  check(
+    unknown.link !== null && !unknown.link.includes('level='),
+    'the unknown-level message links to the page without the level parameter',
+    JSON.stringify({ link: unknown.link }),
+  )
+  await unknownPage.close()
 
   // ---- style C: what goal SC2 lists as defects, and that the juice is actually wired ----------
   // Every probe reads the real canvases. The play canvas is logical pixels (viewW × 224); the
