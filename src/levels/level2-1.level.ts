@@ -8,7 +8,7 @@
 // Then the same ride over the first open water, thirteen tiles, with the flag right at the launch: here a jump
 // off the Echo far too early costs a life, and nowhere else in the level does a ride.
 // Between the rides: a Gust-Wing between two posts beside a coin on the warehouse stack, and behind it a gate whose
-// switch hangs too high for him. From a plank he leaves a slow Echo that rolls over the switch while he drops down and
+// switch hangs too far from it for him to be at both. From a plank he leaves a slow Echo that rolls over the switch while he drops down and
 // runs to the gate. A fast one is past the switch before he is there; a miss costs the stairs. Then a flag and the
 // beetle yard, where a Spike-Beetle is first seen under planks, then jumped over alone, then told from a
 // Gear-Goomba. The crates between the pens are two tiles wide, room to stand and look, and the pens seven and

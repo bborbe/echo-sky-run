@@ -1,6 +1,6 @@
 /** The full level check of the shipped 2-1. Slow by design: it runs the level's space to its caps. */
 import { describe, expect, it } from 'vitest'
-import { createSim } from '../game/sim.ts'
+import { createSim, stepSim } from '../game/sim.ts'
 import { DOCK_ROW, ROLL } from '../levels/level2-1.level.ts'
 import { LEVEL_2_1_SPEC } from '../levels/level2-1.spec.ts'
 import { TILE } from '../physics/constants.ts'
@@ -36,10 +36,23 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
   const beat = (id: string) => LEVEL_2_1_SPEC.beats.find((b) => b.id === id)!.target
   const rows = stripEnemiesAndItems(LEVEL_2_1_SPEC.rows)
 
-  it('gets through the gate on the level’s own route, and not on the same keys without the Echo', () => {
+  it('gets through the gate on the level’s own route, and not on the same keys without the one Echo at the switch', () => {
     const inputs = LEVEL_2_1_SPEC.route!()
-    expect(replay(parseLevel(rows), inputs, beat('rolling-switch'), LEVEL_2_1_SPEC.rules).won).toBe(true)
-    expect(replay(parseLevel(rows), inputs.map((i) => ({ ...i, echoPressed: false })), beat('rolling-switch'), LEVEL_2_1_SPEC.rules).won).toBe(false)
+    const { rules } = LEVEL_2_1_SPEC
+    // The presses in the room: every Echo before it stays, so he comes as far as the gate either way.
+    const sim = createSim(parseLevel(rows), undefined, rules)
+    const atSwitch: number[] = []
+    inputs.forEach((input, i) => {
+      if (input.echoPressed && sim.player.x > ROLL.fromCol * TILE && sim.player.x < ROLL.wallCol * TILE) atSwitch.push(i)
+      stepSim(sim, input)
+    })
+    expect(atSwitch).toHaveLength(1)
+    const without = inputs.map((input, i) => (i === atSwitch[0] ? { ...input, echoPressed: false } : input))
+    const wins = (map: readonly string[], keys: typeof inputs): boolean => replay(parseLevel(map), keys, beat('rolling-switch'), rules).won
+    expect(wins(rows, inputs)).toBe(true)
+    expect(wins(rows, without)).toBe(false)
+    // It is the gate that stops him: with the gate taken out the same keys go through.
+    expect(wins(rows.map((row) => row.replaceAll('D', '.')), without)).toBe(true)
   })
 
   it('finds the ship from behind the gate with the Echo', () => {

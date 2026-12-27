@@ -59,14 +59,15 @@ function search(without: string, from: readonly [number, number], tall: boolean,
 }
 
 describe('the rolling switch of 2-1 cannot be passed without an Echo', () => {
-  // The top of the stack, its last crates, and the casting plank.
-  const STARTS = [[124, 16], [128, 19], [ROLL.plank.fromCol + 0.4, ROLL.plank.row]] as const
+  // The top of the stack, its last crates, the casting plank, and the slab over the gate.
+  const STARTS = [[124, 16], [128, 19], [ROLL.plank.fromCol + 0.4, ROLL.plank.row], [ROLL.slab.fromCol + 3, ROLL.slab.row]] as const
+  const SIZES = [['small', false], ['Super', true]] as const
 
-  it.each([['small', false], ['Super', true]] as const)('%s', (_, tall) => {
+  it.each(SIZES)('%s', (_, tall) => {
     for (const [i, from] of STARTS.entries()) expect(search('', from, tall, i + 1, 400_000), `from ${from.join()}`).toBeNull()
   }, 120_000)
 
-  it('and the same search gets there when the gate is gone', () => {
-    for (const from of STARTS) expect(search('D', from, false, 1, 400_000), `from ${from.join()}`).not.toBeNull()
+  it.each(SIZES)('and the same search, from the same starts with the same seeds, gets there when the gate is gone: %s', (_, tall) => {
+    for (const [i, from] of STARTS.entries()) expect(search('D', from, tall, i + 1, 400_000), `from ${from.join()}`).not.toBeNull()
   }, 120_000)
 })

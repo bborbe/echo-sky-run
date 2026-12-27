@@ -1,6 +1,6 @@
 /**
- * The rolling switch of 2-1: he leaves a slow Echo from the casting plank, it rolls over a switch that hangs too high for
- * him, and meanwhile he drops down and runs through the gate. Played through the real step, small and Super. The search
+ * The rolling switch of 2-1: he leaves a slow Echo from the casting plank, it rolls over a switch that hangs too far
+ * from its gate for him, and meanwhile he drops down and runs through the gate. Played through the real step, small and Super. The search
  * for a way without an Echo is in `level2-1.switch.slow.test.ts`.
  */
 import { describe, expect, it } from 'vitest'
@@ -315,6 +315,27 @@ describe('the rolling switch of 2-1', () => {
     expect(lookRight(LEVEL_META.looks, (PLANK + 0.5) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
     expect(lookRight(LEVEL_META.looks, (PLANK + 1) * TILE)).toBe((ROLL.gear.col + 2) * TILE)
     expect(lookRight(LEVEL_META.looks, (PLANK + 6) * TILE)).toBe((ROLL.gear.col + 2) * TILE)
+  })
+
+  it('takes a player literally who presses C in the framed Echo: over the gear and through the gate, small and Super', () => {
+    // Every jump from the plank whose press comes within half a tile of the painted Echo.
+    let inFrame = 0
+    for (const tall of [false, true]) {
+      for (let from = PLANK + 0.1; from <= PLANK + 1.8; from += 0.1) {
+        for (let echoAt = 15; echoAt <= 45; echoAt++) {
+          let near = false
+          const pressed = (sim: SimState): void => {
+            const echo = sim.field.echoes[0]
+            near = echo !== undefined && Math.abs(echo.x + echo.w / 2 - ROLL.spot.col * TILE) <= TILE / 2 && Math.abs(echo.y - ROLL.spot.row * TILE) <= TILE / 2
+          }
+          const sim = cast({ from, echoAt, tall, pressed })
+          if (!near) continue
+          inFrame++
+          expect([through(sim), sim.deaths], `${tall ? 'Super' : 'small'}, off at ${from.toFixed(1)}, press at ${echoAt}`).toEqual([true, 0])
+        }
+      }
+    }
+    expect(inFrame).toBeGreaterThan(100)
   })
 
   it('shows the Echo where a slow one works', () => {
