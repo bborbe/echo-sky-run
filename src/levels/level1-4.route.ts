@@ -17,7 +17,7 @@ import type { SimInput, SimState } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { BELL, BLOCK, LEVEL_1_4_ROWS, LEVEL_1_4_SECTION_BOUNDS, LEVEL_META, LIFTS, PRESS, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
+import { BELL, BLOCK, GHOST, LEVEL_1_4_ROWS, LEVEL_1_4_SECTION_BOUNDS, LEVEL_META, LIFTS, PRESS, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
 import {
   createRouteDriver,
   runScriptedRoute,
@@ -59,6 +59,15 @@ export const LEVEL_1_4_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'right', x: at(BLOCK.toCol), stop: true, end: 'stop' },
   { dir: 'none', jump: true, end: 'grounded' },
   { dir: 'none', jump: true, end: 'grounded' },
+  // The Echo at the gear, which opens the shutter. Off it to the left on to the block, and back right over it.
+  { dir: 'left', x: at(GHOST.gear.col + 0.1), stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, echoFrom: GHOST.gear.row * TILE - 4, end: 'standing' },
+  { dir: 'left', x: at(GHOST.gear.col - 0.2), jump: true, landX: at(GHOST.block.toCol + 0.3), end: 'grounded' },
+  { dir: 'right', x: at(GHOST.block.toCol + 0.6), jump: true, landX: at(GHOST.shutter.col + 1.5), end: 'grounded' },
+  // Along the ledge, and by the planks up to the presses.
+  { dir: 'right', x: at(GHOST.planks.fromCol + 1.5), stop: true, end: 'stop' },
+  { dir: 'none', jump: true, end: 'grounded' },
+  { dir: 'none', jump: true, end: 'grounded' },
   // Under each press while it goes up, with a stop between the two.
   { dir: 'left', x: at(PRESS.cols[0] + 2.7), stop: true, end: 'stop' },
   { dir: 'left', x: at(PRESS.cols[1] + 3.5), stop: true, ready: rising(PRESS.cols[0], 29, 36), end: 'stop' },
@@ -89,6 +98,13 @@ export const LEVEL_1_4_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   { dir: 'right', x: at(LIFTS.first.col + 1), jump: true, ready: rising(LIFTS.first.col, 34), landX: at(BLOCK.fromCol + 1), end: 'grounded' },
   { dir: 'right', x: at(BLOCK.fromCol + 1), jump: true, landX: at(BLOCK.fromCol + 1.5), end: 'grounded' },
   { dir: 'none', jump: true, end: 'grounded' },
+  // The Echo at the gear in passing, on the way down from a jump that goes higher than the gear. Off it on to the
+  // block, back over it through the shutter, and in one more jump on to the planks.
+  { dir: 'left', x: at(GHOST.gear.col + 4), jump: true, echo: true, echoFrom: GHOST.gear.row * TILE, landX: at(GHOST.gear.col + 0.5), end: 'standing' },
+  { dir: 'left', x: at(GHOST.gear.col - 0.1), jump: true, landX: at(GHOST.block.toCol + 0.3), end: 'grounded' },
+  { dir: 'right', x: at(GHOST.block.toCol + 1.1), jump: true, end: 'grounded' },
+  { dir: 'right', x: at(GHOST.planks.fromCol + 0.2), jump: true, landX: at(GHOST.planks.fromCol + 0.7), end: 'grounded' },
+  { dir: 'none', jump: true, end: 'grounded' },
   // Both presses in one dash: the first on its way up, the second half a turn later on its own.
   { dir: 'left', x: at(PRESS.cols[0] + 3.5), stop: true, end: 'stop' },
   { dir: 'left', x: at(LIFTS.second.col + 1), stop: true, ready: rising(PRESS.cols[0], 20, 32), end: 'stop' },
@@ -103,7 +119,7 @@ export const LEVEL_1_4_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_1_4_FAST_FRAMES = 1017
+export const LEVEL_1_4_FAST_FRAMES = 1257
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_1_4_PROFILE: LevelToolkitProfile = {

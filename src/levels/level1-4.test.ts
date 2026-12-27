@@ -5,7 +5,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
-import { Camera, VIEW_H, logicalViewWidth } from '../render/camera.ts'
+import { Camera, VIEW_H, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown } from '../render/camera.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
@@ -17,8 +17,8 @@ import { LEVEL_1_4_PROFILE, LEVEL_1_4_ROUTE } from './level1-4.route.ts'
 import { LEVEL_1_4_CASUAL_FRAMES } from './level1-4.times.ts'
 import { OLD_LEVEL_1_4_ROWS } from './fixtures/old-level1-4.ts'
 import { searchWithoutEcho } from './test/bot-search.ts'
-import { BALCONY, BELL, BLOCK, FLAG, GATE, GEAR_ROW, GROUND_ROW, LEVEL_META, LEVEL_ROWS, LIFTS, LOFT, MILL, PEN, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE, TOWER } from './level1-4.level.ts'
-import { col, echoOnGear, feet, firstLift, gateRide, go, hopTo, jump, onward, pastPress, pistonAt, reach, rising, until, wait, type Plan } from './level1-4.moves.ts'
+import { BALCONY, BELL, BLOCK, FLAG, GATE, GEAR_ROW, GHOST, GROUND_ROW, LANDING_ROW, LEVEL_META, LEVEL_ROWS, LIFTS, LOFT, MILL, PEN, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE, TOWER } from './level1-4.level.ts'
+import { backOverGhost, col, echoOnGear, feet, firstLift, gateRide, go, hopTo, jump, onward, pastPress, pistonAt, reach, rising, until, wait, type Plan } from './level1-4.moves.ts'
 import { LATE, MISSED_LIFT, PRESSED, RUN } from './level1-4.runs.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
@@ -75,18 +75,24 @@ function atFlag(n: number): SimState {
 function inView(camera: Camera): { left: number; right: number; top: number; bottom: number } {
   return { left: camera.x / TILE, right: (camera.x + camera.width) / TILE, top: camera.y / TILE, bottom: (camera.y + VIEW_H) / TILE }
 }
-function newCamera(): Camera {
+function newCamera(width = 960): Camera {
   const camera = new Camera()
-  camera.setViewWidth(logicalViewWidth(960, 540))
+  camera.setViewWidth(logicalViewWidth(width, 540))
   return camera
 }
 function look(camera: Camera, sim: SimState): void {
   const p = sim.player
-  camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded)
+  camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, lookRight(LEVEL_META.looks, p.x, p.y), lookTop(LEVEL_META.looks, p.x, p.y), undefined, lookTopDown(LEVEL_META.looks, p.x, p.y), lookInAir(LEVEL_META.looks, p.x, p.y))
 }
 
 const unhurt = (sim: SimState, h: number): boolean => sim.deaths === 0 && sim.invuln === 0 && sim.player.h === h
-const gateOpen = (sim: SimState): boolean => sim.switches.doors.length > 0 && sim.switches.doors.every((d) => d.open)
+/** The doors of the gate at the last lift, or of the ghost's shutter, are open. */
+const doorsOpen = (sim: SimState, at: number): boolean => {
+  const doors = sim.switches.doors.filter((d) => (at === GHOST.shutter.col) === (d.x === GHOST.shutter.col * TILE))
+  return doors.length > 0 && doors.every((d) => d.open)
+}
+const gateOpen = (sim: SimState): boolean => doorsOpen(sim, GATE.fromCol)
+const shutterOpen = (sim: SimState): boolean => doorsOpen(sim, GHOST.shutter.col)
 const flagAt = (flag: { readonly col: number; readonly row: number }): { x: number; y: number } => ({ x: flag.col * TILE, y: flag.row * TILE })
 const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
@@ -225,6 +231,106 @@ describe('The Red Mill', () => {
         }
       }
       expect(ways).toBe(42)
+    })
+  })
+
+  describe('the ghost’s storey', () => {
+    /** Pip on its floor, his middle at `at`. */
+    const below = (at: number, h: number): SimState => standing(at, LANDING_ROW, h)
+    const onLedge = (sim: SimState): boolean => sim.player.grounded && feet(sim) === GHOST.ledge.row && col(sim) > GHOST.shutter.col + 0.4
+
+    it('is needed on the way: the run that knows it leaves its first Echo there, and climbs over it', () => {
+      let first: number | null = null
+      play(RUN, (s) => {
+        if (s.field.echoes.length > 0) first ??= feet(s)
+      })
+      expect(first).toBeGreaterThan(GHOST.block.row)
+      expect(first).toBeLessThan(LANDING_ROW)
+    })
+
+    for (const [who, h] of SIZES) {
+      it(`carries him over with a second to think at each stop (${who})`, () => {
+        for (const dawdle of [0, 15, 30, 45]) {
+          const sim = below(50, h)
+          follow(sim, backOverGhost(sim, dawdle), 600)
+          expect(onLedge(sim), `${dawdle} frames at each stop`).toBe(true)
+        }
+      })
+
+      it(`works with the key let go early: twenty frames of holding are enough for the jump back (${who})`, () => {
+        for (const from of [45, 45.3, 45.6]) {
+          const sim = below(47.2, h)
+          follow(sim, jump(sim, { echo: 24 }))
+          expect(sim.field.echoes).toHaveLength(1)
+          follow(sim, jump(sim, { to: GHOST.block.toCol + 0.4 }))
+          follow(sim, go(sim, from))
+          follow(sim, jump(sim, { to: GHOST.shutter.col + 1.6, hold: 20 }))
+          follow(sim, go(sim, GHOST.shutter.col + 1.6), 60)
+          expect(onLedge(sim), `from ${from}`).toBe(true)
+        }
+      })
+
+      it(`keeps him below without an Echo, by the real shutter: no try gets past it, and with the shutter gone many do (${who})`, () => {
+        const past = (rows: readonly string[], held: boolean): number => {
+          const map = parseLevel(rows)
+          let through = 0
+          // From the block too, where only the Echo takes him: the shutter alone has to hold there.
+          for (const [from, row] of [[47, LANDING_ROW], [51, LANDING_ROW], [45, GHOST.block.row], [45.6, GHOST.block.row]] as const) {
+            for (const sprint of [false, true]) for (const every of [24, 41, 60]) for (const hold of [14, 24, 40]) {
+              const sim = createSim(map)
+              sim.power = h === SUPER_H ? 'super' : 'small'
+              Object.assign(sim.player, { h, x: from * TILE - PLAYER_W / 2, y: row * TILE - h, grounded: true, meter: sprint ? METER_MAX : 0 })
+              for (let f = 0; f < 240; f++) {
+                if (held && sim.field.echoes.length === 0) sim.field.echoes.push({ x: GHOST.gear.col * TILE - 8, y: GHOST.gear.row * TILE, w: 32, h: 4, life: ECHO_LIFE_F })
+                stepSim(sim, { ...IDLE, right: true, sprint, jump: f % every < hold, jumpPressed: f % every === 0 })
+                if (sim.player.x >= (GHOST.shutter.col + 1) * TILE && feet(sim) <= GHOST.ledge.row) {
+                  through++
+                  break
+                }
+              }
+            }
+          }
+          return through
+        }
+        expect(past(LEVEL_ROWS, false)).toBe(0)
+        // The controls: an Echo in the gear opens the same shutter, and without the shutter in the map the same tries pass.
+        expect(past(LEVEL_ROWS, true)).toBeGreaterThan(5)
+        const open = LEVEL_ROWS.map((line, r) => (r === GHOST.shutter.row ? `${line.slice(0, GHOST.shutter.col)}.${line.slice(GHOST.shutter.col + 1)}` : line))
+        expect(past(open, false)).toBeGreaterThan(5)
+      })
+
+      it(`shows the whole shutter before he presses C, however fast he comes (${who})`, () => {
+        for (const width of [960, 720]) for (const vx of [1.25, 2.25, 3]) {
+          const sim = below(55.5, h)
+          const camera = newCamera(width)
+          for (let f = 0; f < 120; f++) look(camera, sim)
+          let seen = 0
+          for (let f = 0; f < 200 && col(sim) > GHOST.gear.col + 0.9; f++) {
+            stepSim(sim, { ...IDLE, left: Math.abs(sim.player.vx) < vx, sprint: vx === 3 })
+            look(camera, sim)
+            const view = inView(camera)
+            const whole = view.top <= GHOST.shutter.row - 2 && view.bottom >= GHOST.ledge.row && view.left <= GHOST.shutter.col && view.right >= GHOST.shutter.col + 1
+            seen = whole ? seen + 1 : 0
+          }
+          // Under the gear, with the whole jump still before him.
+          expect(seen, `${width} wide, pace ${vx}`).toBeGreaterThan(10)
+        }
+      })
+    }
+
+    it('never comes down on him: he stands in the doorway as long as he likes', () => {
+      for (const [who, h] of SIZES) for (const x of range(GHOST.shutter.col - 0.3, GHOST.shutter.col + 1.3, 0.2)) {
+        const sim = standing(x, GHOST.ledge.row, h)
+        sim.field.echoes.push({ x: GHOST.gear.col * TILE - 8, y: GHOST.gear.row * TILE, w: 32, h: 4, life: 20 })
+        let shutOnHim = false
+        for (let f = 0; f < 60; f++) {
+          stepSim(sim, IDLE)
+          const p = sim.player
+          shutOnHim ||= !shutterOpen(sim) && p.x + PLAYER_W > GHOST.shutter.col * TILE && p.x < (GHOST.shutter.col + 1) * TILE && feet(sim) <= GHOST.ledge.row && feet(sim) > GHOST.shutter.row - 2
+        }
+        expect(shutOnHim, `${who} at ${x}`).toBe(false)
+        expect(sim.deaths).toBe(0)
+      }
     })
   })
 
@@ -604,13 +710,16 @@ describe('The Red Mill', () => {
   describe('leaves nobody stuck', () => {
     /** From each spot he can end up on, by jumps alone, to the next one on the way. */
     const WAYS: readonly (readonly [string, number, number, number, number])[] = [
-      ['the turtle’s bed, ahead', 25, GROUND_ROW, 27, 36],
-      ['the turtle’s bed, back', 19, GROUND_ROW, 17, 34],
+      ['the turtle’s bed, ahead', 25, GROUND_ROW, 27, GROUND_ROW - 1],
+      ['the turtle’s bed, back', 19, GROUND_ROW, 17, GROUND_ROW - 3],
       ['the loft’s alcove', LOFT.fromCol + 1, LOFT.row, LOFT.kerbs[0], LOFT.row - 1],
       ['the beetle’s bed', LOFT.kerbs[1] - 1, LOFT.row, LOFT.kerbs[1], LOFT.row - 1],
       ['the loft’s edge', LOFT.toCol, LOFT.row, 51, GROUND_ROW],
-      ['the block', 55, BLOCK.row, 55, 29],
-      ['the plank', 55, 29, 54, PRESS_ROW],
+      ['the block', 55, BLOCK.row, 55, LANDING_ROW + 3],
+      ['the plank', 55, LANDING_ROW + 3, 54, LANDING_ROW],
+      ['the ghost’s block, down', GHOST.block.fromCol, GHOST.block.row, 47, LANDING_ROW],
+      ['the ledge behind the shutter', 50, GHOST.ledge.row, 54, GHOST.planks.row],
+      ['the planks over it', 55, GHOST.planks.row, 54, PRESS_ROW],
       ['the step', STEP.fromCol, STEP.row, 45, GEAR_ROW],
       ['the balcony, back', 64, BALCONY.row, TERRACE.toCol, TERRACE.row],
     ]
@@ -648,6 +757,7 @@ describe('The Red Mill', () => {
       ['the fields', 5, GROUND_ROW],
       ['the hall', 40, GROUND_ROW],
       ['the loft', 45, LOFT.row],
+      ['the ghost’s storey', 50, LANDING_ROW],
       ['the press storey', 55, PRESS_ROW],
       ['the second lift', 39, PRESS_ROW],
       ['the gear storey', 50, GEAR_ROW],
@@ -800,7 +910,7 @@ describe('The Red Mill', () => {
       const wrong: string[] = []
       let over = 0
       for (const [flags, flag, from, row, dir] of [
-        [0, FLAG.field, 9, 36, 1], [0, FLAG.field, 13, 35, 1], [1, FLAG.hall, 34.5, GROUND_ROW, 1], [2, FLAG.press, 55.5, PRESS_ROW, -1], [3, FLAG.terrace, 57.6, TERRACE.row, 1],
+        [0, FLAG.field, 9, GROUND_ROW - 1, 1], [0, FLAG.field, 13, GROUND_ROW - 2, 1], [1, FLAG.hall, 34.5, GROUND_ROW, 1], [2, FLAG.press, 55.5, PRESS_ROW, -1], [3, FLAG.terrace, 57.6, TERRACE.row, 1],
       ] as const) {
         for (const [who, h] of SIZES) {
           for (const vx of [0, 1.25, 2.25, 3]) {
@@ -832,9 +942,11 @@ describe('The Red Mill', () => {
   }
   /** Every floor he can come to rest on inside. From each there is a way on: "leaves nobody stuck". */
   const FLOORS: readonly (readonly [string, number, number, number])[] = [
-    ['the turtle’s bed', PEN.fromCol, PEN.toCol, GROUND_ROW], ['before the door', 27, 35, GROUND_ROW], ['the kerb in the field', 27, 29, 36], ['the hall', 36, 53, GROUND_ROW], ['the millstones', 43, 46, 36],
+    ['the turtle’s bed', PEN.fromCol, PEN.toCol, GROUND_ROW], ['before the door', 27, 35, GROUND_ROW], ['the kerb in the field', 27, 29, GROUND_ROW - 1], ['the hall', 36, 53, GROUND_ROW], ['the millstones', 43, 46, GROUND_ROW - 1],
     ['the loft', LOFT.fromCol, LOFT.toCol, LOFT.row], ['the loft’s kerbs', 44, 48, LOFT.row - 1], ['the loft’s wall', 40, 40, LOFT.row - 2],
-    ['the block', BLOCK.fromCol, BLOCK.toCol, BLOCK.row], ['the plank', 55, 56, 29], ['the press storey', 36, 56, PRESS_ROW],
+    ['the block', BLOCK.fromCol, BLOCK.toCol, BLOCK.row], ['the plank', 55, 56, LANDING_ROW + 3],
+    ['the ghost’s storey', GHOST.block.toCol + 1, GHOST.toCol, LANDING_ROW], ['the ghost’s block', GHOST.block.fromCol, GHOST.block.toCol, GHOST.block.row],
+    ['the ledge behind the shutter', GHOST.ledge.fromCol, GHOST.ledge.toCol, GHOST.ledge.row], ['the planks over it', GHOST.planks.fromCol, GHOST.planks.toCol, GHOST.planks.row], ['the press storey', 36, 56, PRESS_ROW],
     ['the step', STEP.fromCol, STEP.toCol, STEP.row], ['the gear storey', 44, 56, GEAR_ROW], ['the gateway and the terrace', GATE.fromCol, TERRACE.toCol, TERRACE.row],
     ['the balcony', BALCONY.fromCol, BALCONY.toCol, BALCONY.row],
   ]
@@ -848,7 +960,9 @@ describe('The Red Mill', () => {
 
   describe('is never shut in by an Echo', () => {
     const STOREYS = [
-      { name: 'in the hall', flags: 2, from: 37, to: 53.5, row: (at: number): number => (at > 42.6 && at < 47.4 ? 36 : GROUND_ROW) },
+      { name: 'in the hall', flags: 2, from: 37, to: 53.5, row: (at: number): number => (at > 42.6 && at < 47.4 ? GROUND_ROW - 1 : GROUND_ROW) },
+      { name: 'in the ghost’s storey', flags: 2, from: GHOST.block.toCol + 1.6, to: 56.4, row: (): number => LANDING_ROW },
+      { name: 'on the ledge behind the shutter', flags: 3, from: GHOST.ledge.fromCol + 0.6, to: 56.4, row: (): number => GHOST.ledge.row },
       { name: 'on the press storey', flags: 3, from: 36.6, to: 56.4, row: (): number => PRESS_ROW },
       { name: 'on the gear storey', flags: 3, from: 44.4, to: 56.4, row: (): number => GEAR_ROW },
     ] as const
@@ -889,7 +1003,7 @@ describe('The Red Mill', () => {
                 }
               }
               expect(faults).toEqual([])
-              expect(tries).toBeGreaterThan(150)
+              expect(tries).toBeGreaterThan(storey.to - storey.from > 9.9 ? 150 : 100)
             })
           }
         }
@@ -975,7 +1089,7 @@ describe('The Red Mill', () => {
         const x = sim.player.x
         stepSim(sim, driver.input(sim))
         recordSplits(splits, bounds, x, sim.player.x, sim.frames)
-        if (feet(sim) > PRESS_ROW + 3 && col(sim) < BLOCK.fromCol) expect(splits[1], 'still in the hall').toBeNull()
+        if (feet(sim) > LANDING_ROW + 3 && col(sim) < BLOCK.fromCol) expect(splits[1], 'still in the hall').toBeNull()
         if (feet(sim) >= GEAR_ROW) expect(splits[2], 'still inside').toBeNull()
       }
       expect(sim.goalReached).toBe(true)
@@ -1015,7 +1129,7 @@ describe('The Red Mill', () => {
   })
 
   it('has a mushroom before the mill that stays where it falls, and gives it to whoever hits the block', () => {
-    const sim = standing(14.5, 35)
+    const sim = standing(14.5, GROUND_ROW - 2)
     follow(sim, jump(sim, { hold: 30 }))
     expect(sim.powers.mushrooms).toHaveLength(1)
     follow(sim, wait(300))
@@ -1048,10 +1162,13 @@ describe('The Red Mill', () => {
       expect(isSolid(under) || under === '=', `${d.kind} at ${d.col} has no floor`).toBe(true)
       expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow - 1)), `${d.kind} at ${d.col} is buried`).toBe(false)
     }
-    // The chain runs from the gear to the gate, and the gate lights the way it opens.
-    const [chain] = kit.chains ?? []
-    expect(tileAt(MAP, Math.floor(chain.points[0][0]), chain.points[0][1])).toBe('s')
-    expect(tileAt(MAP, chain.door.col, chain.door.row)).toBe('D')
-    expect(kit.gateGuide?.door).toEqual(chain.door)
+    // Each chain runs from its gear to its gate, and the last gate lights the way it opens.
+    const chains = kit.chains ?? []
+    expect(chains).toHaveLength(2)
+    for (const chain of chains) {
+      expect(tileAt(MAP, Math.floor(chain.points[0][0]), chain.points[0][1])).toBe('s')
+      expect(tileAt(MAP, chain.door.col, chain.door.row)).toBe('D')
+    }
+    expect(kit.gateGuide?.door).toEqual(chains[1].door)
   })
 })

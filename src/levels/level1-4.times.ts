@@ -6,17 +6,17 @@ import { medalTimes, type MedalTimes } from '../game/medals.ts'
  * and fro, so its automatic clear is `runLevel14Route`. `MEDAL_FACTOR` already carries the 1-1 operator run
  * (1020 f ÷ 540 f), so applying it to this base is the project's derivation, not a hand-picked time.
  */
-export const LEVEL_1_4_AUTOPILOT_FRAMES = 1453
+export const LEVEL_1_4_AUTOPILOT_FRAMES = 1813
 
 /**
- * The recorded casual run: 1690 f at 60 Hz, no death, no hit, no sprint, three Echoes and the mushroom. It is
+ * The recorded casual run: 2170 f at 60 Hz, no death, no hit, no sprint, four Echoes and the mushroom. It is
  * frozen as the input stream `RUN` in `level1-4.runs.ts`. The level's builder recorded it; it is not a run of
  * the operator's, so the rater is not given it as one.
  */
-export const LEVEL_1_4_CASUAL_FRAMES = 1690
+export const LEVEL_1_4_CASUAL_FRAMES = 2170
 
 /**
- * The four stored 1-4 medal thresholds, in frames: author 1647, gold 2196, silver 2745, bronze 3293
- * (27.4 s, 36.6 s, 45.7 s, 54.9 s at 60 Hz).
+ * The four stored 1-4 medal thresholds, in frames: author 2055, gold 2740, silver 3425, bronze 4109
+ * (34.2 s, 45.7 s, 57.1 s, 68.5 s at 60 Hz).
  */
 export const LEVEL_1_4_MEDAL_TIMES: MedalTimes = medalTimes(LEVEL_1_4_AUTOPILOT_FRAMES)

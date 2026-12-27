@@ -14,7 +14,7 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   // Rooftop Ruse replaced Windmill Rise.
   '1-3': 2,
   // The Red Mill replaced Piston Works.
-  '1-4': 2,
+  '1-4': 3,
   // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.
   '1-B': 2,
   // The ferry replaced the old Ferrier fight: its times are not comparable.

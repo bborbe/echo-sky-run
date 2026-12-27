@@ -406,17 +406,20 @@ describe('a rebuilt level starts with fresh times', () => {
     })
   })
 
-  it('starts 1-4 fresh too, and leaves the way to the Baron open for who cleared its old layout', () => {
-    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-4', '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-4': 40.2, '1-4#0': 5, '1-4#5': 8 } }
+  it('starts 1-4 fresh too, and leaves the way to the Baron open for who cleared an old layout', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-4', '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-4': 40.2, '1-4#0': 5, '1-4#5': 8, '1-4@2': 29.5 }, bestRuns: { '1-4@2': '1x1' } }
     const { save } = load(veteran)
     expect(bestTimeFor(save, '1-4')).toBeNull()
+    // The run of the layout before stays in the save and is not played.
+    expect(bestRunFor(save, '1-4')).toBeNull()
+    expect(save.bestRuns).toEqual({ '1-4@2': '1x1' })
     expect(sectionBests(save, '1-4', 4)).toEqual([null, null, null, null])
     expect(hasClearTime(save, '1-4')).toBe(true)
     expect(isUnlocked(save, '1-B')).toBe(true)
     const cleared = recordSectionBests(recordLevelBest(save, '1-4', 28), '1-4', [5, 5, 12, 6])
     expect(bestTimeFor(cleared, '1-4')).toBe(28)
     expect(cleared.bestTimes).toEqual({
-      ...veteran.bestTimes, '1-4@2': 28, '1-4@2#0': 5, '1-4@2#1': 5, '1-4@2#2': 12, '1-4@2#3': 6,
+      ...veteran.bestTimes, '1-4@3': 28, '1-4@3#0': 5, '1-4@3#1': 5, '1-4@3#2': 12, '1-4@3#3': 6,
     })
   })
 

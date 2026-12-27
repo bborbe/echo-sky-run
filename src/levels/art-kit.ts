@@ -443,6 +443,8 @@ export interface Stamp {
 export interface EchoSpot {
   readonly col: number
   readonly row: number
+  /** The picture shows the Echo in a gear. For a picture that hangs beside the place, where no real gear completes it. */
+  readonly gear?: boolean
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */

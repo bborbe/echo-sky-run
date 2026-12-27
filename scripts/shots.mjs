@@ -80,7 +80,8 @@ const POSES = [
   // block, the two presses from the flag, the picture over the second lift, the gear with its lift and gate, and
   // the bell from under it.
   { name: '1-4', query: '?level=1-4' },
-  { name: '1-4-lift', query: '?level=1-4&x=780&y=578' },
+  { name: '1-4-lift', query: '?level=1-4&x=780&y=818' },
+  { name: '1-4-ghost', query: '?level=1-4&x=850&y=642' },
   { name: '1-4-presses', query: '?level=1-4&x=854&y=402' },
   { name: '1-4-second-lift', query: '?level=1-4&x=660&y=402' },
   { name: '1-4-gate', query: '?level=1-4&x=802&y=258' },

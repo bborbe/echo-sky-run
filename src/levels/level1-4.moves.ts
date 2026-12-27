@@ -5,7 +5,7 @@
 import type { SimInput, SimState } from '../game/sim.ts'
 import { pistonCycleT, pistonExtension, type Prop } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { BALCONY, BELL, BLOCK, GATE, GEAR_ROW, GROUND_ROW, LIFTS, LOFT, MILL, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
+import { BALCONY, BELL, BLOCK, GATE, GEAR_ROW, GHOST, GROUND_ROW, LANDING_ROW, LIFTS, LOFT, MILL, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
 
 export type Plan = Generator<SimInput, void, void>
 type Input = { -readonly [K in keyof SimInput]: SimInput[K] }
@@ -88,7 +88,7 @@ export function* hopTo(sim: SimState, x: number, max = 900): Plan {
   }
 }
 
-/** Up the first lift to the landing of the press storey. */
+/** Up the first lift to its block. */
 export function* firstLift(sim: SimState): Plan {
   const { col: at } = LIFTS.first
   yield* hopTo(sim, at + 1)
@@ -96,11 +96,32 @@ export function* firstLift(sim: SimState): Plan {
   yield* jump(sim, { to: BLOCK.fromCol + 1 })
 }
 
-/** From the block up the plank to the landing. */
+/** From the block up the plank to the landing, the floor of the ghost's storey. */
 export function* upFromBlock(sim: SimState): Plan {
   yield* go(sim, BLOCK.toCol - 0.2)
   yield* jump(sim)
   if (feet(sim) < BLOCK.row) yield* jump(sim)
+}
+
+/** An Echo at the gear, off it on to the block, and back over it through the shutter on to the ledge. */
+export function* backOverGhost(sim: SimState, dawdle = 0): Plan {
+  const { gear, block, shutter } = GHOST
+  yield* go(sim, gear.col + 0.2)
+  yield* jump(sim, { echo: 24 })
+  if (sim.field.echoes.length === 0) return
+  yield* wait(dawdle)
+  yield* jump(sim, { to: block.toCol + 0.4 })
+  yield* wait(dawdle)
+  yield* jump(sim, { to: shutter.col + 1.6 })
+  // A big Pip may come down on the sill first.
+  if (feet(sim) === GHOST.ledge.row) yield* go(sim, shutter.col + 1.6)
+}
+
+/** From the ledge by the planks up to the presses. */
+export function* upFromLedge(sim: SimState): Plan {
+  yield* go(sim, GHOST.planks.fromCol + 1.5)
+  yield* jump(sim)
+  if (feet(sim) > PRESS_ROW) yield* jump(sim)
 }
 
 /** Past the press whose piston stands at `at`, to `to`: under it while it goes up. */
@@ -163,7 +184,8 @@ export function* onward(sim: SimState): Plan {
         yield* pastPress(sim, second, second - 1.5)
       } else if (at > second) yield* go(sim, (at > first ? first : second) - 1.5)
       else yield* secondLift(sim)
-    } else if (row <= BLOCK.row && at >= BLOCK.fromCol) yield* upFromBlock(sim)
+    } else if (row > PRESS_ROW && row <= LANDING_ROW) yield* row <= GHOST.ledge.row && at > GHOST.shutter.col - 0.5 ? upFromLedge(sim) : backOverGhost(sim)
+    else if (row <= BLOCK.row && at >= BLOCK.fromCol) yield* upFromBlock(sim)
     else if (row < GROUND_ROW - 1 && at < LOFT.toCol + 1) yield* hopTo(sim, LIFTS.first.col + 1, 120)
     else yield* firstLift(sim)
     yield idle()
