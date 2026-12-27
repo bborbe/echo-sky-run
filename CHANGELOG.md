@@ -8,12 +8,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 5-2 Minute Hand's beetle hint stands where the beetle is: the picture board moves from the dock before the crossing to the far bank behind the lamp, hung on two chains above the lamp's crown (col 122, 48 px up, drawing only; the sign cell stays), so the line about the beetle shows with the tunnel's living Royal Beetle in the picture at 16:9 and 4:3; the line goes down when the beetle is dead, when Pip is back over the crossing and at the latest once he has passed the tunnel, and the hourglass the board would have hidden moves to the dock. Tests walk the recorded run, a slow walk and a real death with the view on, and hold the board's box clear of the lamp's.
+
 ## v0.65.1
 
 - fix: a clear is no longer lost when two open tabs write close together: Chrome hands a localStorage write to another tab's process with a delay, so the second tab could read a copy from before the first tab's clear landed and replace it. Each tab keeps its visit's changes after writing them and puts them back under the save lock when a storage event (or the return to the tab) shows a stored save without them — pure, safe to re-apply, never over a newer build's save, and written only when the stored save changes so two tabs never write back and forth
 - test: the live-levels baseline is written one level per line with an empty line between two entries (the parsed data is the same), so two pull requests that change different or neighbouring levels no longer conflict in it; the test and its recording write that form, and a test proves with `git merge-file` that changes to neighbouring levels merge cleanly
 - fix: the death pose after a crush is held on the support Pip stood on instead of sinking into it: the support at the fatal step (a floor, a one-way plank, a moving deck, a box, a piston head, an Echo platform) is remembered with the death effect, so the pose never drops below it in any frame (4-3's lift crush included), while a death in the air, over a pit or in water keeps its drop as before.
-- fix: 5-2 Minute Hand's beetle hint stands where the beetle is: the picture board moves from the dock before the crossing to the far bank just behind the lamp (col 122), so the line about the beetle shows with the tunnel's living Royal Beetle in the picture at 16:9 and 4:3; the line goes down when the beetle is dead, when Pip is back over the crossing and at the latest once he has passed the tunnel, and the hourglass the board would have hidden moves to the dock. Tests walk the recorded run, a slow walk and a real death with the view on.
 
 ## v0.65.0
 
