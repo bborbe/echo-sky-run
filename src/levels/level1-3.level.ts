@@ -202,9 +202,11 @@ const ART_KIT: ArtKit = {
   ],
   struts: [{ col: 63, row: 15, reach: 34, towards: 'right' }],
   clocks: [{ col: 61, row: 14.4, reach: 25 }],
-  // From the gear up and over to its shutter, and the Echo's place in reach of it.
+  // From the gear up and over to its shutter.
   chains: [{ door: { col: GUARD.shutter.col, row: GUARD.shutter.row }, points: [[51.5, 16], [51.5, 13.6], [56.5, 13.6], [56.5, 17]] }],
-  echoSpots: [{ col: 50.9, row: 16.4 }],
+  // Beside its place, between the flag and the awning, with a gear of its own: the real gear hangs free on its cable,
+  // and Pip is not hidden by the picture when he jumps at it.
+  echoSpots: [{ col: 46.3, row: 16.9, gear: true }],
   ruseBoards: [{ col: 36.3, floorRow: 22 }],
   guardedWay: {
     col: 64,
