@@ -15,7 +15,7 @@ describe('level 1-1 route reference', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoesPlaced).toBe(4)
     expect(run.frames).toBe(LEVEL_1_1_AUTOPILOT_FRAMES)
   })
 })

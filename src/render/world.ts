@@ -438,6 +438,8 @@ export interface WorldState {
   readonly keepTop?: number
   /** True when the look's row lies below the rest line and the view shifts down to it (`looks[].showRowDown`). */
   readonly keepTopDown?: boolean
+  /** True when the view goes down to the look's row while Pip is in the air too (`looks[].inAir`). */
+  readonly keepTopInAir?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
 }
@@ -2343,6 +2345,14 @@ export class WorldPainter {
   }
 
   /**
+   * A new run starts the level's storm over (4-4): the painter is kept for the whole run and beyond,
+   * so the old run's flash is not carried into the new one.
+   */
+  resetStorm(): void {
+    this.tempest?.resetStorm()
+  }
+
+  /**
    * Draw one frame of the world into `ctx`, clearing it first and translating to the camera. The
    * camera is a parameter rather than painter state, so the live frame and a preview still can be
    * drawn from the same painter at different scrolls.
@@ -2390,7 +2400,7 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map, viewW, camX)
     this.crown?.drawPits(ctx, state.map, viewW, camX)
     this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, camY)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, py, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
@@ -5979,7 +5989,10 @@ export class WorldPainter {
         const img = this.frame(e.superForm ? 'pip-super-death' : 'pip-small-death', pose.frame, 1)
         // A pit death happens below the view; the pop starts from the view's bottom edge instead.
         const bottom = Math.min(e.y, camY + VIEW_H + 4)
-        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + pose.dy))
+        // A death on a support (a tile, a plank, a deck, a box, a piston head) settles back on it
+        // instead of dropping into it; with no support the pop drops its whole length, as before.
+        const dy = e.supported ? Math.min(pose.dy, 0) : pose.dy
+        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + dy))
       }
     }
   }
