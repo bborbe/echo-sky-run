@@ -257,6 +257,52 @@ describe('The Red Mill', () => {
         }
       })
 
+      it(`takes the Echo wherever he touches the gear, also where running left stops him (${who})`, () => {
+        const stop = below(52, h)
+        for (let f = 0; f < 120; f++) stepSim(stop, { ...IDLE, left: true })
+        // Where the step stops him, and where a player stood whose three Echoes were all refused by a wall beside the gear.
+        const spots = [stop.player.x, 736, 741, 745.5]
+        expect(stop.player.x).toBe(736)
+        for (const x of [...spots, ...Array.from({ length: 27 }, (_, i) => 741 + i)]) {
+          let touches = 0
+          for (let press = 8; press <= 40; press++) {
+            const sim = below(50, h)
+            sim.player.x = x
+            for (let f = 0; f < press; f++) stepSim(sim, { ...IDLE, jump: f < 26, jumpPressed: f === 0 })
+            expect(sim.player.grounded, `in the air from x ${x} on frame ${press}`).toBe(false)
+            stepSim(sim, { ...IDLE, jump: press < 26, echoPressed: true })
+            expect(sim.field.echoes, `from x ${x}, C on frame ${press}`).toHaveLength(1)
+            const [echo] = sim.field.echoes
+            if (echo && echo.y < (GHOST.gear.row + 1) * TILE && echo.y + echo.h > GHOST.gear.row * TILE && echo.x < (GHOST.gear.col + 1) * TILE && echo.x + echo.w > GHOST.gear.col * TILE) touches++
+          }
+          expect(touches, `frames that lay it on the gear from x ${x}`).toBeGreaterThan(15)
+        }
+      })
+
+      it(`has no way up from the low step beside the gear without an Echo: out at a sprint and back on to the block falls short (${who})`, () => {
+        // How many tries end on the block. One tile lower it is reached on up to ten turning frames in a row: the control.
+        const onBlock = (rows: readonly string[], top: number): number => {
+          const map = parseLevel(rows)
+          let up = 0
+          for (let x = GHOST.niche.col * TILE; x <= 748; x += 3) for (const vx of [0, 2.25, 3]) for (const wait of [0, 4, 10]) for (let turn = 1; turn <= 30; turn += 2) {
+            const sim = createSim(map)
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            const floor = x < (GHOST.niche.col + 1) * TILE ? GHOST.niche.toRow + 1 : LANDING_ROW
+            Object.assign(sim.player, { h, x, y: floor * TILE - h, vx, meter: METER_MAX, grounded: true })
+            for (let f = 0; f < 80; f++) {
+              stepSim(sim, { ...IDLE, right: f < wait + turn, left: f >= wait + turn, sprint: true, jump: f >= wait && f < wait + 40, jumpPressed: f === wait })
+              if (!sim.player.grounded || f < wait + 4) continue
+              if (feet(sim) <= top) up++
+              break
+            }
+          }
+          return up
+        }
+        expect(onBlock(LEVEL_ROWS, GHOST.block.row)).toBe(0)
+        const lower = LEVEL_ROWS.map((line, r) => (r === GHOST.block.row ? `${line.slice(0, GHOST.block.fromCol)}..${line.slice(GHOST.block.toCol + 1)}` : line))
+        expect(onBlock(lower, GHOST.block.row + 1)).toBeGreaterThan(20)
+      })
+
       it(`works with the key let go early: sixteen frames of holding are enough for the jump back (${who})`, () => {
         for (const from of [45, 45.3, 45.6]) {
           const sim = below(47.2, h)
@@ -1006,7 +1052,7 @@ describe('The Red Mill', () => {
     ['the turtle’s bed', PEN.fromCol, PEN.toCol, GROUND_ROW], ['before the door', 27, 35, GROUND_ROW], ['the kerb in the field', 27, 29, GROUND_ROW - 1], ['the hall', 36, 53, GROUND_ROW], ['the millstones', 43, 46, GROUND_ROW - 1],
     ['the loft', LOFT.fromCol, LOFT.toCol, LOFT.row], ['the loft’s kerbs', 44, 48, LOFT.row - 1], ['the loft’s wall', 40, 40, LOFT.row - 2],
     ['the block', BLOCK.fromCol, BLOCK.toCol, BLOCK.row], ['the plank', 55, 56, LANDING_ROW + 3],
-    ['the ghost’s storey', GHOST.block.toCol + 1, GHOST.toCol, LANDING_ROW], ['the ghost’s block', GHOST.block.fromCol, GHOST.block.toCol, GHOST.block.row],
+    ['the ghost’s storey', GHOST.block.toCol + 1, GHOST.toCol, LANDING_ROW], ['the ghost’s block', GHOST.block.fromCol, GHOST.block.toCol, GHOST.block.row], ['the low step under it', GHOST.niche.col, GHOST.niche.col, GHOST.niche.toRow + 1],
     ['the ledge behind the shutter', GHOST.ledge.fromCol, GHOST.ledge.toCol, GHOST.ledge.row], ['the planks over it', GHOST.planks.fromCol, GHOST.planks.toCol, GHOST.planks.row], ['the press storey', 36, 56, PRESS_ROW],
     ['the step', STEP.fromCol, STEP.toCol, STEP.row], ['the gear storey', 44, 56, GEAR_ROW], ['the gateway and the terrace', GATE.fromCol, TERRACE.toCol, TERRACE.row],
     ['the balcony', BALCONY.fromCol, BALCONY.toCol, BALCONY.row],
@@ -1101,6 +1147,24 @@ describe('The Red Mill', () => {
         })
       }
     }
+
+    it.each(SIZES)('nor on the low step under the ghost’s block: from anywhere on it he goes on to the presses, after an Echo or without one (%s)', (_, h) => {
+      const faults: string[] = []
+      let left = 0
+      for (let x = GHOST.niche.col * TILE; x < (GHOST.niche.col + 1) * TILE; x++) for (let echo = 0; echo <= 40; echo += 4) {
+        const sim = atFlag(2)
+        Object.assign(sim.player, { h, x, y: (GHOST.niche.toRow + 1) * TILE - h, vx: 0, vy: 0, grounded: true })
+        sim.power = h === SUPER_H ? 'super' : 'small'
+        for (let f = 0; f <= echo; f++) stepSim(sim, { ...IDLE, jump: echo > 0, jumpPressed: echo > 0 && f === 0, echoPressed: echo > 0 && f === echo })
+        if (sim.field.echoes.length > 0) left++
+        for (let f = 0; f < 2 * ECHO_LIFE_F && (sim.field.echoes.length > 0 || !sim.player.grounded); f++) stepSim(sim, IDLE)
+        const next = onward(sim)
+        for (let f = 0; f < 560 && !(sim.player.grounded && feet(sim) === PRESS_ROW); f++) stepSim(sim, next.next().value ?? IDLE)
+        if (!(sim.player.grounded && feet(sim) === PRESS_ROW)) faults.push(`x ${x}, Echo ${echo}: ends at ${col(sim).toFixed(1)}, ${feet(sim)}`)
+      }
+      expect(faults).toEqual([])
+      expect(left).toBeGreaterThan(10)
+    })
 
     it.each(SIZES.flatMap(([who, h]) => [-2.25, 0, 2.25].flatMap((vx) => [1, 21].map((from) => [who, vx, from, h] as const))))('nor by the gate, at whatever frame it comes down on him or before him (%s, at %s, Echo with %s or up to 19 more frames left)', (_, vx, from, h) => {
       const faults: string[] = []

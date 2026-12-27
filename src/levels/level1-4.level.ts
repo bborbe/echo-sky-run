@@ -58,15 +58,21 @@ export const STEP = { fromCol: 42, toCol: 43, row: 18 } as const
 export const PRESS = { cols: [50, 45], frame: { fromCol: 44, toCol: 53, fromRow: 18, toRow: 20 } } as const
 /**
  * The ghost's storey, between the first lift's landing and the presses. An Echo at the top of a jump under the gear
- * holds the shutter open for its four seconds and carries him up to the block on the left, six over the floor. From
- * there he jumps back right over it, on to the ledge behind the shutter: three over the block, eight over the floor.
+ * holds the shutter open for its four seconds and carries him up to the block on the left, seven over the floor. From
+ * there he jumps back right over it, on to the ledge behind the shutter: one over the block, eight over the floor.
  * There are planks under the shutter only, so that he can come up through them as well.
  */
 export const GHOST = {
   fromCol: 44,
   toCol: 56,
   gear: { col: 47, row: 37 },
-  block: { fromCol: 44, toCol: 45, row: 35 },
+  block: { fromCol: 44, toCol: 45, row: 34 },
+  /**
+   * The block hangs over a niche beside the gear, one tile deep. The Echo is ten pixels wider than Pip on either side:
+   * against a wall down to the floor it would be refused right where he stops running. The low step stops him there.
+   * It also takes him one tile higher, which is why the block is seven over the floor: at six a sprint gets up from it.
+   */
+  niche: { col: 45, fromRow: 36, toRow: 39 },
   ledge: { fromCol: 48, toCol: 56, row: 33 },
   shutter: { col: 48, row: 32 },
   planks: { fromCol: 54, toCol: 56, row: 30 },
@@ -134,9 +140,10 @@ function buildRows(): readonly string[] {
   fill(BLOCK.fromCol, BLOCK.toCol, LANDING_ROW, LANDING_ROW, '=')
 
   // The ghost's storey: the gear by its block, the shutter over it, the ledge and the planks up to the presses.
-  const { block, ledge, shutter, planks, gear } = GHOST
+  const { block, niche, ledge, shutter, planks, gear } = GHOST
   dig(GHOST.fromCol, GHOST.toCol, PRESS_ROW + 1, LANDING_ROW - 1)
   fill(block.fromCol, block.toCol, block.row, LANDING_ROW - 1)
+  dig(niche.col, niche.col, niche.fromRow, niche.toRow)
   fill(ledge.fromCol, ledge.toCol, ledge.row, ledge.row)
   fill(shutter.col, shutter.col, ledge.row, ledge.row, '=')
   fill(shutter.col, shutter.col, PRESS_ROW + 1, shutter.row - 3)
