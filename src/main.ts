@@ -92,7 +92,7 @@ import { TILE_ROW_PITCH, tileRowInView, tileViewportHeight } from './render/menu
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
-import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
@@ -1405,7 +1405,12 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
+const previewRunner = createPreviewRunner(
+  autopilotPlanFor,
+  simRulesFor,
+  (levelId) => levelRouteFor(levelId)?.driver(),
+  previewBossFightFor,
+)
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let harbour: HarbourWatch | null = newHarbourWatch()

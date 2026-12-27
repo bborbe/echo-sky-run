@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the level selection shows each level as it is: 1-B's live preview plays the fight against the Clockwork Baron (his entrance, Pip's jumps on the Echo and the three rounds through the real step) instead of an empty room, and World 3's small pictures show the cave's own dark sky instead of a bright sky band; every other level's preview and small picture stays as it was
+
 ## v0.65.0
 
 - fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile

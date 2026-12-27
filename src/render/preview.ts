@@ -10,12 +10,14 @@
 // previews.
 
 import { createSim, type SimRules, type SimState } from '../game/sim.ts'
+import { artKitFor } from '../levels/art-kit.ts'
 import { findLevel, type HeroSpot, type LevelEntry } from '../levels/catalogue.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
+import { SKY, skyFor } from './art/palette.ts'
 import { Camera, VIEW_H } from './camera.ts'
 import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
@@ -108,6 +110,9 @@ export function worldStateOf(
 ): WorldState {
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
+  // A preview that keeps its boss (1-B's fight) draws it through its own sprite list; every other
+  // preview has no boss, so the fields stay undefined as before and no sprite list is allocated.
+  const boss = sim.boss === null ? null : sim.boss.status()
   return {
     map: sim.map,
     player: sim.player,
@@ -133,6 +138,9 @@ export function worldStateOf(
     checkpointClaimed: false,
     respawnX: sim.respawn.x,
     hideGoal,
+    bossSprites: boss?.sprites,
+    fistsEntrance: boss?.entrance === true,
+    bossShows: (boss?.endingFrame ?? -1) >= 0,
     // A background run has no animator of its own: a moving Pip runs, a still one idles, and the
     // frame counter drives the cycle so the walk does not freeze mid-stride.
     pose: sim.player.vx === 0 ? 'idle' : 'run',
@@ -157,6 +165,19 @@ export function previewCamera(map: TileMap, player: PlayerState, viewW: number):
 
 /** A move of Pip this far in one frame is a respawn, not a step: he runs at most 3 px a frame. */
 const PREVIEW_RESPAWN_PX = 4 * TILE
+
+/**
+ * The sky band painted behind a tile's thumbnail: the base sky, except on World 3's cave (the
+ * prism-hollow kit), whose own dark sky keeps a bright band from promising daylight in a cave. Every
+ * other level keeps the base band it always had, so no other small picture moves by a pixel.
+ */
+export function tileSkyBand(levelId: string | undefined): { readonly mid: string; readonly horizon: string } {
+  if (levelId !== undefined && artKitFor(levelId)?.name === 'prism-hollow') {
+    const sky = skyFor(levelId)
+    return { mid: sky.mid, horizon: sky.horizon }
+  }
+  return { mid: SKY.mid, horizon: SKY.horizon }
+}
 
 /**
  * The live preview's camera: ONE `Camera` carried from frame to frame behind the tile view, moving

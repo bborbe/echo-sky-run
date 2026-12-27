@@ -13,7 +13,14 @@
 import { createAutopilotDriver, type AutopilotDriver, type EchoPlan } from '../autopilot-driver.ts'
 import type { LevelEntry } from '../levels/catalogue.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimRules, type SimState } from './sim.ts'
+import { createSim, stepSim, type BossHook, type SimRules, type SimState } from './sim.ts'
+
+/**
+ * The scripted fight a live preview plays on a boss level, built over the preview's own sim and the
+ * boss hook the level's rules attached. A level without one keeps the bossless preview: its boss is
+ * dropped and its room plays without the fight.
+ */
+export type PreviewBossFight = (sim: SimState, boss: BossHook) => AutopilotDriver
 
 /** One live run: the level it plays, its own sim, and the driver deciding its input. */
 export interface PreviewRun {
@@ -24,7 +31,7 @@ export interface PreviewRun {
   /** The player position one step back, so the renderer can interpolate as it does for the game. */
   prevX: number
   prevY: number
-  /** True when the level's boss hides the goal pole (1-B): the preview has no boss, so it reads it here. */
+  /** True when the level's boss hides the goal pole (1-B): read off the rules before the boss is kept or dropped. */
   readonly hideGoal: boolean
 }
 
@@ -54,15 +61,17 @@ export interface PreviewRunner {
  *
  * `rulesFor` gives a level's own sim rules (`simRulesFor`); it is passed in so `src/game` does not import
  * the level modules. The preview takes every rule but the boss, because the autopilot cannot fight, so
- * a level with a boss plays its room without the fight: 1-B's preview walks the arena and never reaches
- * the sealed goal, and 2-B's never finishes either (the autopilot has no Echo plan for it). What the
- * boss did carry is read off the rules before the boss is dropped: `hideGoal` keeps the goal pole out
- * of the preview on a level whose boss hides it.
+ * a level with a boss plays its room without the fight: 2-B's preview never finishes (the autopilot has
+ * no Echo plan for it), and 3-B/4-B/5-B play their arenas without their boss. A level whose
+ * `bossFightFor` returns a scripted fight keeps its boss and plays that fight instead (1-B's Baron).
+ * What the boss did carry is read off the rules before the boss is kept or dropped: `hideGoal` keeps
+ * the goal pole out of the preview on a level whose boss hides it.
  */
 export function createPreviewRunner(
   planFor: (levelId: string) => EchoPlan,
   rulesFor: (levelId: string) => SimRules,
   driverFor?: (levelId: string) => AutopilotDriver | undefined,
+  bossFightFor?: (levelId: string) => PreviewBossFight | undefined,
 ): PreviewRunner {
   let run: PreviewRun | null = null
   let done = false
@@ -86,12 +95,16 @@ export function createPreviewRunner(
       cancel()
       const map = parseLevel(level.rows)
       const rules = rulesFor(level.id)
-      const sim = createSim(map, undefined, { ...rules, boss: undefined })
+      const fight = bossFightFor?.(level.id)
+      const sim = createSim(map, undefined, fight === undefined ? { ...rules, boss: undefined } : rules)
       run = {
         levelId: level.id,
         map,
         sim,
-        driver: driverFor?.(level.id) ?? createAutopilotDriver(planFor(level.id)),
+        driver:
+          fight !== undefined && rules.boss !== undefined
+            ? fight(sim, rules.boss)
+            : (driverFor?.(level.id) ?? createAutopilotDriver(planFor(level.id))),
         prevX: sim.player.x,
         prevY: sim.player.y,
         hideGoal: rules.boss?.hidesGoal === true,
