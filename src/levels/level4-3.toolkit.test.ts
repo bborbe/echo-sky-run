@@ -31,7 +31,7 @@ import { powerUpReport } from '../toolkit/powerup.ts'
 import { FLAG_COLS, LEVEL_4_3_ROWS } from './level4-3.level.ts'
 import { createLevel43RouteDriver, LEVEL_4_3_FAST_ROUTE, LEVEL_4_3_PROFILE, level43RouteInputs, runLevel43FastRoute, runLevel43Route } from './level4-3.route.ts'
 import { scriptedRouteInputs } from './scripted-route.ts'
-import { BANK_A, CORRIDOR, EXIT_ROW, GROUND, HOLES_A, LEDGE } from './test/test-4-3.level.ts'
+import { BANK_A, CORRIDOR, DRAFT_BANK_ROW, EXIT_ROW, GROUND, HOLES_A, LEDGE, TROUGH_FLOOR } from './test/test-4-3.level.ts'
 
 const MAP = profileMap(LEVEL_4_3_PROFILE)
 const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -46,7 +46,7 @@ const neededFor = (inputs: readonly SimInput[]): number[] =>
 describe('level 4-3 passes the level toolkit', () => {
   it('is cleared by the scripted route on the populated level, with no deaths', () => {
     const run = runLevel43Route()
-    expect([run.won, run.died, run.deaths, run.echoesPlaced]).toEqual([true, false, 0, 4])
+    expect([run.won, run.died, run.deaths, run.echoesPlaced]).toEqual([true, false, 0, 5])
   })
 
   it('has one bottomless pit, under the last belt, and no launch needs the Echo for its width (C)', () => {
@@ -66,7 +66,7 @@ describe('level 4-3 passes the level toolkit', () => {
   })
 
   it('is as large as its layout says, and both edges are closed', () => {
-    expect([MAP.cols, MAP.rows]).toEqual([131, 34])
+    expect([MAP.cols, MAP.rows]).toEqual([155, 34])
     for (let row = 0; row < MAP.rows; row++) {
       expect(tileAt(MAP, 0, row)).toBe('#')
       expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
@@ -85,14 +85,14 @@ describe('level 4-3 passes the level toolkit', () => {
       expect(sim.respawn.x).not.toBe(spawn.x)
     }
     // Only the slit's flag grants Super, and the slit is made for that: small he would fit through it.
-    expect(sim.superCheckpoint?.x).toBe(78 * TILE)
+    expect(sim.superCheckpoint?.x).toBe(102 * TILE)
   })
 
   it('passes the checkpoint-gap check (D): every respawn gap ≤ 45 s and control within 18 f', () => {
     const report = checkpointReport(LEVEL_4_3_PROFILE, createLevel43RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 35], [35, 60], [60, 78], [78, 104], [104, 125]])
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 35], [35, 60], [60, 102], [102, 128], [128, 149]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -121,14 +121,14 @@ describe('level 4-3 passes the level toolkit', () => {
     const stood = new Set<number>()
     const findings = fuzzLevel(LEVEL_4_3_ROWS, {
       runs: 32,
-      spots: [{ col: 20, row: GROUND - 1 }, { col: 40, row: CORRIDOR - 1 }, { col: 66, row: GROUND - 1 }, { col: 77, row: LEDGE - 1 }, { col: 86, row: LEDGE - 1 }, { col: 90, row: EXIT_ROW - 1 }, { col: 118, row: BANK_A - 1 }],
+      spots: [{ col: 20, row: GROUND - 1 }, { col: 40, row: CORRIDOR - 1 }, { col: 66, row: GROUND - 1 }, { col: 77, row: LEDGE - 1 }, { col: 86, row: TROUGH_FLOOR - 1 }, { col: 96, row: DRAFT_BANK_ROW - 1 }, { col: 110, row: LEDGE - 1 }, { col: 114, row: EXIT_ROW - 1 }, { col: 142, row: BANK_A - 1 }],
       rulesFor: () => LEVEL_4_3_PROFILE.rules,
       watch: ({ player: p }) => {
         if (p.grounded && !p.onPlatform) stood.add((p.y + p.h) / TILE)
       },
     })
     expect(findings, JSON.stringify(findings)).toEqual([])
-    for (const row of [GROUND, CORRIDOR, LEDGE, EXIT_ROW, BANK_A]) expect(stood.has(row), `row ${row} of ${[...stood].join()}`).toBe(true)
+    for (const row of [GROUND, CORRIDOR, LEDGE, TROUGH_FLOOR, DRAFT_BANK_ROW, EXIT_ROW, BANK_A]) expect(stood.has(row), `row ${row} of ${[...stood].join()}`).toBe(true)
   })
 
   it('leaves over a fifth of its life on every Echo, on the careful route and on the fast one (M)', () => {
