@@ -153,13 +153,15 @@ export interface StepFacts {
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
   /**
-   * Why the press was refused, from the rule itself (`echoRefusal` in `src/echo/echo.ts`): no charge
-   * left, a wall in the way, one Echo at a time, or a press on the ground. Absent keeps the old
-   * wording; the shell always fills it.
+   * Why the press was refused, from the placement's own decision (`echoPlacement` in
+   * `src/echo/echo.ts`): no charge left, a wall in the way, one Echo at a time, a rope net, or a
+   * press on the ground. The bubble only shows this; it never works the reason out again.
    */
   readonly echoRefusal?: EchoRefusal | null
   /** The midpoint flag grew a Small Pip to Super this step: the bubble says why. */
   readonly flagGrew?: boolean
+  /** A limited room restarted this step (its Echo supply was spent): the bubbles clear. */
+  readonly roomRestarted?: boolean
   /**
    * The Echo key was pressed this step. Any new press ends the wall sign at once, unless the press
    * is itself refused by the wall, which starts a fresh sign at the new spot. Absent means no press.
@@ -174,15 +176,11 @@ export interface StepFacts {
   /** An Echo sits on a slime-only plate: the plate refuses the ghost (the bubble says why). */
   readonly plateRefused?: boolean
   /**
-   * The Echo a wall refused this step: its box, and the parts of it that stick in the wall. Absent or
-   * null for every other refusal, and for none.
+   * The Echo a wall refused this step, from the placement's own decision: its box, and the parts of
+   * it that stick in the wall (or in the boss's own solid). Absent or null for every other refusal,
+   * and for none.
    */
   readonly echoWall?: EchoWallFact | null
-  /**
-   * The room's wall sign rule (`SimRules.wallSignOnGround`): a grounded press at a full wall is the
-   * wall's refusal and shows the sign instead of "jump then C". Absent keeps the shipped rule.
-   */
-  readonly wallSignOnGround?: boolean
   /**
    * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
    * caller that predates the warp is unchanged.
@@ -600,12 +598,11 @@ export class Juice {
     // (below, a fresh sign at the new spot), or is refused for another reason and explains itself.
     if (f.echoPressed === true) this.clearWallSign()
 
-    // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
-    // above the floor that he has landed from by now is told to jump instead, as every press down there is.
-    // A press in the air beside a wall, or (in a room with the wall sign rule) a press on the ground
-    // at a wall corner where a jump would leave the Echo in the wall too: the wall sign explains it,
-    // and no "jump then C" is shown there.
-    const walled = f.echoWall != null && !f.died && (!f.grounded || (f.wallSignOnGround === true && f.wasGrounded === true))
+    // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. The
+    // placement's own decision says when a refusal is the wall's (a press in the air whose Echo would
+    // stick, a boss's solid or barred box, or a grounded press at a full wall in a room with the wall
+    // sign rule): `echoWall` comes only with that decision, so the sign cannot disagree with the rule.
+    const walled = f.echoWall != null && !f.died
     if (walled) {
       this.wallSign = f.echoWall ?? null
       this.wallSignF = WALL_SIGN_F
@@ -635,23 +632,22 @@ export class Juice {
     } else if (f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Every refused press says why, in its own words: a red mark with no reason left the player
-      // guessing (world 4 fine-tuning list). The reason comes from the rule itself, so what is shown
-      // cannot disagree with what refused the press.
+      // guessing (world 4 fine-tuning list). The reason is the placement's own decision, shown as
+      // it came; nothing here works it out again.
       const reason = f.echoRefusal ?? null
       if (reason === 'charge') {
         refuse(NO_CHARGE_TEXT)
-      } else if (walled || (reason === 'wall' && !f.grounded)) {
+      } else if (reason === 'wall') {
         // The wall sign still marks where the ghost would have stood; the bubble says why, in words.
-        // A press just above the floor that he has landed from by now is not this: a jump helps there,
-        // so it falls through to JUMP THEN C below.
         refuse(NO_ROOM_TEXT)
       } else if (reason === 'one-echo') {
         refuse(ONE_ECHO_TEXT)
-      } else if (reason === 'ground' || f.grounded || f.onNet === true) {
+      } else if (reason === 'ground' || reason === 'net') {
         // Only a refusal on the ground or on a net has "jump" as its fix.
         refuse(ECHO_REFUSED_TEXT)
-      } else if (reason === 'wall') {
-        refuse(NO_ROOM_TEXT)
+      } else if (f.grounded || f.onNet === true) {
+        // A caller that predates the reason fact keeps the old wording.
+        refuse(ECHO_REFUSED_TEXT)
       }
     }
     if (f.flagGrew === true) {
@@ -669,18 +665,25 @@ export class Juice {
     }
 
     // The Prism Keeper's ring follows with no ghost out: the same bubble, JUMP THEN C, raised while
-    // the hint is asked for and with no fizzle or sound — nothing was refused. It goes the frame the
-    // ring stops following (the cage locks, a ghost comes out): it is not a refusal that lingers.
+    // the hint is asked for and with no fizzle or sound — nothing was refused. It must not cover the
+    // answer to a press: it stands down while a refusal is up (this step's or one still counting).
+    // It goes the frame the ring stops following (the cage locks, a ghost comes out).
     const otherCue = refusedNow || warpText !== null
     if (f.ghostHint === true) {
-      // Held while it is asked for, and aged over its first frames so the bubble fades in and stays readable:
-      // the draw reads the age as ECHO_REFUSED_F - cue.
-      if (!this.ghostHintOn) {
-        this.ghostHintOn = true
+      if (refusedNow) {
+        // A refusal answers the press: the hint stands down until the refusal is gone.
+        this.ghostHintOn = false
         this.ghostHintAge = 0
+      } else if (this.refusedCue === 0 || this.ghostHintOn) {
+        // Held while it is asked for, and aged over its first frames so the bubble fades in and stays readable:
+        // the draw reads the age as ECHO_REFUSED_F - cue.
+        if (!this.ghostHintOn) {
+          this.ghostHintOn = true
+          this.ghostHintAge = 0
+        }
+        this.ghostHintAge += 1
+        refuse(ECHO_REFUSED_TEXT, ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge))
       }
-      this.ghostHintAge += 1
-      refuse(ECHO_REFUSED_TEXT, ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge))
     } else if (this.ghostHintOn) {
       this.ghostHintOn = false
       this.ghostHintAge = 0
@@ -693,6 +696,13 @@ export class Juice {
         e.col = f.blockHit.col
         e.row = f.blockHit.row
       }
+    }
+
+    // A death and a room restart clear both bubbles: nothing said before them is still true.
+    // A pause holds the step and the bubbles stay as they are.
+    if (f.died || f.roomRestarted === true) {
+      this.refusedCue = 0
+      this.grewCue = 0
     }
   }
 

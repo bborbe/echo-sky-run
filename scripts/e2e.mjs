@@ -4679,6 +4679,73 @@ try {
   const lampSign = await pressBeforeTheLamp(page, URL)
   check(holdsLampSignRule(lampSign), LAMP_SIGN_RULE, JSON.stringify(lampSign))
 
+  // ---- the painted bubbles of the new reasons: ONE ECHO and FLAG MAKES YOU BIG ------------------
+  // The seam steps do not draw, so each block holds the loop, lets a frame paint and reads the canvas
+  // at the bubble's own box: the panel fill (#1C1826) and its rim (refusal #FF5A4D, brass #D4A52A).
+  const readPainted = async (page, rim, kind = 'refusal') => {
+    const r = await page.evaluate(async ({ rim, kind }) => {
+      const api = window.__echoSkyRun
+      api.hold()
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
+      const cue = kind === 'grew' ? api.grewCue() : api.refusalCue()
+      if (cue === null || cue.active !== true || cue.w === 0) return { text: null, painted: false }
+      const { data } = document
+        .querySelector('#game')
+        .getContext('2d')
+        .getImageData(Math.round(cue.x - api.drawnCameraX()), Math.round(cue.y - api.drawnCameraY()), cue.w, cue.h)
+      let panel = 0
+      let edge = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) edge++
+      }
+      return { text: cue.text, painted: panel > 0 && edge > 0 }
+    }, { rim, kind })
+    return r
+  }
+  await page.goto(`${URL}?level=3-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const oneEcho = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (let i = 0; i < 180 && !api.state().grounded; i++) api.step({})
+    api.step({ jump: true, jumpPressed: true })
+    for (let i = 0; i < 6; i++) api.step({ jump: true })
+    api.step({ jump: true, echoPressed: true })
+    // Walk off the ghost while falling so he lands on solid ground and the charge refills.
+    for (let i = 0; i < 120 && !api.state().grounded; i++) api.step({ right: true })
+    api.step({ echoPressed: true })
+    return { echoes: api.state().echoes, airCharges: api.state().airCharges, text: api.refusalCue()?.text ?? null }
+  })
+  const oneEchoPainted = await readPainted(page, [0xff, 0x5a, 0x4d])
+  check(
+    oneEcho.echoes === 1 && oneEcho.airCharges === 1 && oneEcho.text === 'ONE ECHO' && oneEchoPainted.text === 'ONE ECHO' && oneEchoPainted.painted,
+    'World 3: a tap of C with an Echo alive says ONE ECHO in the painted bubble',
+    JSON.stringify({ ...oneEcho, ...oneEchoPainted }),
+  )
+  await page.goto(`${URL}?level=2-1&x=2080&y=300`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const grew = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    let power = api.state().power
+    let steps = 0
+    while (power !== 'super' && steps < 400) {
+      api.step({ right: true })
+      power = api.state().power
+      steps += 1
+    }
+    for (let i = 0; i < 6; i++) api.step({})
+    return { power, text: api.grewCue()?.text ?? null }
+  })
+  const grewPainted = await readPainted(page, [0xd4, 0xa5, 0x2a], 'grew')
+  check(
+    grew.power === 'super' && grew.text === 'FLAG MAKES YOU BIG' && grewPainted.text === 'FLAG MAKES YOU BIG' && grewPainted.painted,
+    'the late flag that grows Pip says FLAG MAKES YOU BIG in the painted brass bubble',
+    JSON.stringify({ ...grew, ...grewPainted }),
+  )
+
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
   // the way up it. "Run right and jump at walls" cannot board a wheel, so this level is driven by the
@@ -6368,14 +6435,30 @@ try {
     JSON.stringify(placingHeld),
   )
   await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 2000 })
-  const tapped = await page.evaluate(() => {
+  const tapped = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const s = api.step({ echoPressed: true, echoHeldF: 1 })
-    return { grounded: s.grounded, echoes: s.echoes, refusedCue: api.juice().refusedCue }
+    // The seam step does not draw: hold the loop and let a frame paint, then read the bubble on the canvas.
+    api.hold()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const cue = api.refusalCue()
+    let panel = 0
+    let rim = 0
+    if (cue !== null && cue.active === true && cue.w > 0) {
+      const { data } = document
+        .querySelector('#game')
+        .getContext('2d')
+        .getImageData(Math.round(cue.x - api.drawnCameraX()), Math.round(cue.y - api.drawnCameraY()), cue.w, cue.h)
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+      }
+    }
+    return { grounded: s.grounded, echoes: s.echoes, refusedCue: api.juice().refusedCue, text: cue?.text ?? null, painted: panel > 0 && rim > 0 }
   })
   check(
-    tapped.grounded && tapped.echoes === 1 && tapped.refusedCue === 0,
-    'a grounded press with an Echo alive raises no refusal',
+    tapped.grounded && tapped.echoes === 1 && tapped.refusedCue > 0 && tapped.text === 'JUMP THEN C' && tapped.painted,
+    'a grounded press with an Echo alive is refused, and the painted bubble says JUMP THEN C',
     JSON.stringify(tapped),
   )
 

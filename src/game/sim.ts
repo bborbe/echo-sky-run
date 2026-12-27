@@ -5,13 +5,14 @@ import {
   createEchoField,
   echoBoxAt,
   echoLifeFor,
+  echoPlacement,
   echoPlatforms,
-  placeEcho,
   refreshAirCharges,
   tickEchoes,
   WARP_HOLD_F,
   type Echo,
   type EchoField,
+  type EchoRefusalDetail,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
@@ -860,6 +861,12 @@ export interface SimState {
    */
   echoLimitRefused: boolean
   /**
+   * Why the Echo key's press was refused this step, from the placement's own decision: the reason
+   * and, for a wall, the box where the Echo would have stood and the parts in the way. Null when
+   * nothing was refused. Cleared at the top of every step.
+   */
+  echoRefusal: EchoRefusalDetail | null
+  /**
    * Set on the frame the midpoint flag grew a Small Pip to Super: the shell's cue says why Pip
    * grew (a late flag makes him big). Cleared at the top of every step.
    */
@@ -1305,6 +1312,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
+    echoRefusal: null,
     flagGrew: false,
     plateRefused: false,
     echoLimitBlocked: false,
@@ -2839,6 +2847,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
   sim.forceHit = false
   sim.echoLimitRefused = false
+  sim.echoRefusal = null
   sim.flagGrew = false
   sim.echoLimitBlocked = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
@@ -2859,27 +2868,29 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
     const limited = currentRoomEchoLimit(sim) !== undefined
-    if (sim.player.climb) {
-      // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
-      // ghost platform across the net or wastes the one air charge by accident.
-      sim.placingHold = false
-    } else if (limited && sim.echoesLeft <= 0) {
+    if (!sim.player.climb && limited && sim.echoesLeft <= 0) {
       // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
       // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
       sim.echoLimitBlocked = true
       sim.placingHold = false
       if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
     } else {
-      sim.placingHold = echoBarredBy(sim, playerBox(sim.player)) === null && placeEcho(
-        sim.field,
-        playerBox(sim.player),
-        map,
-        sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
-        sim.rules.oneEcho === true,
-        simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
-        sim.rules.echoBudget ?? Infinity,
-        bossSolidsInto(sim),
-      )
+      // The placement itself returns the reason when it refuses: the bubble shows that result and
+      // never works the reason out a second time. Climbing a net is one of its checks ('net').
+      const box = playerBox(sim.player)
+      const placement = echoPlacement(sim.field, box, map, {
+        lifeFrames: sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
+        oneAtATime: sim.rules.oneEcho === true,
+        momentumVx: simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
+        maxEchoes: sim.rules.echoBudget ?? Infinity,
+        solids: bossSolidsInto(sim),
+        barred: echoBarredBy(sim, box),
+        climbing: sim.player.climb,
+        grounded: sim.player.grounded,
+        wallSignOnGround: sim.rules.wallSignOnGround === true,
+      })
+      sim.placingHold = placement.placed
+      sim.echoRefusal = placement.placed ? null : placement.refusal
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
         const lamps = currentRoomLamps(sim)
@@ -3297,7 +3308,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const midpoint = sim.superCheckpoint
   if (midpoint !== null && sim.power === 'small' && overlapsTile(sim.player, midpoint)) {
     setTier(sim, 'super')
-    sim.flagGrew = true
+    // Only a growth that really happened: under a low ceiling `setTier` keeps him small.
+    sim.flagGrew = (sim.power as PowerTier) === 'super'
   }
 
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which

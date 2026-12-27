@@ -16,7 +16,7 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
 import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperStrikeAnnounce, keeperShutterLeft } from './boss/keeper.ts'
@@ -33,7 +33,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -274,17 +274,6 @@ window.addEventListener('resize', () => renderer.fit())
 // Fullscreen changes the window size, so the canvas has to re-fit on every change, not just a resize.
 watchFullscreen(() => renderer.fit())
 
-// The controls card, opened by H, by pad SELECT, and from a menu row. It is not shown on load: the
-// title screen is the first thing a player sees, and it carries CONTROLS as a row of its own. Its
-// labels are read from the pad's live state on every open, so a card opened while a pad is connected
-// never falls back to keyboard codes.
-const controls = createControlsCard(document.body, {
-  padConnected: () => gamepad.isConnected(),
-  // The card names only the moves the level it opens over has: a level without nets never says
-  // "Climb rigging", and the old Spin jump row is on no level.
-  moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
-})
-
 // On by default on the dev server, `?debug=1` forces it on and `?debug=0` hides it; a production
 // build hides it unless `?debug=1` is set, so a shipped screenshot carries no debug noise. O copies
 // the spot Pip is standing on, so a visual bug can be reopened exactly there — P stays the pause.
@@ -496,6 +485,18 @@ followTileSelection()
  */
 let currentLevel = resolution.id
 let map = parseLevel(resolution.rows)
+
+// The controls card, opened by H, by pad SELECT, and from a menu row. It is not shown on load: the
+// title screen is the first thing a player sees, and it carries CONTROLS as a row of its own. Its
+// labels are read from the pad's live state on every open, so a card opened while a pad is connected
+// never falls back to keyboard codes. It is built after `currentLevel` is set, because its first
+// render reads the level's moves (a dev page keeps the `let` in its temporal dead zone).
+const controls = createControlsCard(document.body, {
+  padConnected: () => gamepad.isConnected(),
+  // The card names only the moves the level it opens over has: a level without nets never says
+  // "Climb rigging", and the old Spin jump row is on no level.
+  moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
+})
 
 /** The name tag each tier's ghost carries. Uppercase because the font has no lowercase. */
 const GHOST_LABELS: Readonly<Record<Medal, string>> = {
@@ -1191,18 +1192,6 @@ function advance(input: SimInput): void {
   const fromX = sim.player.x
   const checkpointBefore = sim.checkpoint
   const checkpointIndexBefore = sim.nextCheckpointIndex
-  const roped = warpFx.rope.on
-  // Asked before the step too, of the same state the placement is judged on.
-  const wallSignOnGround = sim.rules.wallSignOnGround === true
-  const refusal = input.echoPressed && !roped
-    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround, bossSolidsInto(sim))
-    : null
-  const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
-  // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the
-  // wall sign rule: the sign stands where the Echo would be left after a jump, on the wall in the way.
-  const echoWallBox = refusal === 'wall' && wallSignOnGround && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) }
-    : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   let taken = false
@@ -1322,22 +1311,23 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    // While the rope is up, the key is a hold that has begun, not a placement that failed; a
-    // limited room's blocked press with a live Echo is the start of a hold too.
-    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
-    // Why the press was refused, from the same `echoRefusal` rule the placement obeys: the boss's own
-    // barred box counts as a wall. Absent when the press was not refused.
-    echoRefusal: input.echoPressed && !roped ? (refusal ?? (barred !== null ? 'wall' : null)) : null,
+    // The placement's own decision: null when nothing was refused, otherwise the reason and (for a
+    // wall) the box where the Echo would have stood and the parts in the way. The bubble shows this
+    // and never works the reason out a second time.
+    echoRefused: sim.echoRefusal !== null,
+    echoRefusal: sim.echoRefusal?.reason ?? null,
+    echoWall:
+      sim.echoRefusal !== null && sim.echoRefusal.reason === 'wall' && sim.echoRefusal.box !== undefined
+        ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
+        : null,
     flagGrew: sim.flagGrew,
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
+    roomRestarted: sim.roomRestarts > roomRestartsBefore,
     lampBurns: sim.lampGhosts.includes('home'),
     plateRefused: sim.plateRefused,
     ghostHint: bossAfter?.ghostHint === true,
-    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
-    wallSignOnGround,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused

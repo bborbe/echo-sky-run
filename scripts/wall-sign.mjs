@@ -23,15 +23,32 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
   await loaded()
   await page.evaluate(() => {
     const game = window.__echoSkyRun
-    const seen = { sign: null, red: 0, gone: false, echoes: 0, cue: false }
+    const seen = { sign: null, red: 0, gone: false, echoes: 0, cue: null, painted: false }
     window.__wallSeen = seen
+    // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+    const paintedBubble = (cue) => {
+      if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
+      const { data } = document
+        .querySelector('#game')
+        .getContext('2d')
+        .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+      let panel = 0
+      let rim = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+      }
+      return panel > 0 && rim > 0
+    }
     // Every drawn frame: the first one with the sign, and what the canvas shows at its plate then.
     const look = () => {
       const sign = game.wallSign()
       seen.echoes = Math.max(seen.echoes, game.state().echoes)
       if (sign !== null && seen.sign === null) {
         seen.sign = sign
-        seen.cue = game.refusalCue()?.active === true ? game.refusalCue().text : null
+        const cue = game.refusalCue()
+        seen.cue = cue?.active === true ? cue.text : null
+        seen.painted = paintedBubble(cue)
         const part = sign.parts[0]
         const x = Math.round(part.x + part.w) - 14 - Math.round(game.drawnCameraX())
         const y = Math.round(part.y + part.h / 2) - 7 - Math.round(game.drawnCameraY())
@@ -85,23 +102,44 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
 export async function pressForOtherReasons(page, url) {
   await page.goto(`${url}?level=test-old-1-2&x=78&y=242`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const game = window.__echoSkyRun
-    const said = () => ({ sign: game.wallSign() !== null, cue: game.refusalCue()?.active === true ? game.refusalCue().text : null })
+    // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+    const paintedBubble = (cue) => {
+      if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
+      const { data } = document
+        .querySelector('#game')
+        .getContext('2d')
+        .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+      let panel = 0
+      let rim = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+      }
+      return panel > 0 && rim > 0
+    }
+    // The seam steps do not draw, so hold the loop, let a frame paint, then read the painted bubble.
+    const said = async () => {
+      game.hold()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const cue = game.refusalCue()
+      return { sign: game.wallSign() !== null, cue: cue?.active === true ? cue.text : null, painted: paintedBubble(cue) }
+    }
     for (let i = 0; i < 5; i++) game.step({})
     game.step({ echoPressed: true })
-    const ground = said()
+    const ground = await said()
     for (let i = 0; i < 80; i++) game.step({})
     /** The tenth step of a jump is beside the wall. With `spend`, the third has left an Echo below it. */
-    const jump = (spend) => {
+    const jump = async (spend) => {
       for (let i = 0; i < 10; i++) game.step({ jump: true, jumpPressed: i === 0, echoPressed: spend && i === 3 })
       const { airCharges } = game.state()
       game.step({ jump: true, echoPressed: true })
-      return { airCharges, ...said() }
+      return { airCharges, ...(await said()) }
     }
-    const wall = jump(false)
+    const wall = await jump(false)
     for (let i = 0; i < 120; i++) game.step({})
-    return { ground, wall, spent: jump(true) }
+    return { ground, wall, spent: await jump(true) }
   })
 }
 
@@ -132,8 +170,23 @@ export async function pressWithoutSupply(page, url) {
   const press = async (spend) => {
     await page.goto(`${url}?level=test-fair-warp&x=1960&y=34`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
-    return page.evaluate((spend) => {
+    return page.evaluate(async (spend) => {
       const game = window.__echoSkyRun
+      // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+      const paintedBubble = (cue) => {
+        if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
+        const { data } = document
+          .querySelector('#game')
+          .getContext('2d')
+          .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+        let panel = 0
+        let rim = 0
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+          if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+        }
+        return panel > 0 && rim > 0
+      }
       const EDGE = 119 * 16
       for (let i = 0; i < 20; i++) game.step({})
       for (let n = 0; n < spend; n++) {
@@ -144,7 +197,15 @@ export async function pressWithoutSupply(page, url) {
       for (let i = 0; i < 200 && game.state().y < 38; i++) game.step({ left: game.state().x + 12 > EDGE })
       const { echoesLeft, airCharges, echoes, x, y } = game.state()
       game.step({ echoPressed: true })
-      return { echoesLeft, airCharges, echoes, x, y, sign: game.wallSign() !== null, cue: game.refusalCue()?.active === true ? game.refusalCue().text : null }
+      game.hold()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const cue = game.refusalCue()
+      return {
+        echoesLeft, airCharges, echoes, x, y,
+        sign: game.wallSign() !== null,
+        cue: cue?.active === true ? cue.text : null,
+        painted: paintedBubble(cue),
+      }
     }, spend)
   }
   return { left: await press(1), spent: await press(2) }
@@ -168,22 +229,22 @@ export async function pressBeforeTheLamp(page, url) {
 export const LAMP_SIGN_RULE = 'C with empty hands while the lamp burns names the lamp, in a finished level too'
 export const holdsLampSignRule = (r) => r.lampGhost === 'home' && r.echoesLeft === 0 && r.cue === 'TOUCH THE LAMP'
 
-export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does, and says NO ROOM'
+export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does, and says NO ROOM painted'
 export const holdsSupplySignRule = (r) =>
-  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === 'NO ROOM' && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
+  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === 'NO ROOM' && r.left.painted && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
 
 export const VAULT_SIGN_RULE = 'in 1-S too the wall sign goes at once when the next press places an Echo'
 export const holdsVaultSignRule = (r) => r.refused.sign && r.refused.echoes === 0 && r.between && !r.placed.sign && r.placed.echoes === 1
 
 export const WALL_SIGN_RULE =
-  'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the bubble says NO ROOM, the refuse sound comes once, no Echo'
+  'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the bubble says NO ROOM and is painted, the refuse sound comes once, no Echo'
 export const holdsWallSignRule = (r) =>
-  r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && r.cue === 'NO ROOM' && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
+  r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && r.cue === 'NO ROOM' && r.painted === true && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
 
 export const OTHER_REASONS_RULE =
-  'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent TOUCH THE GROUND'
+  'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent TOUCH THE GROUND, both painted; beside a wall NO ROOM painted'
 export const holdsOtherReasonsRule = (r) =>
-  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === 'NO ROOM' && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === 'TOUCH THE GROUND'
+  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.ground.painted && r.wall.sign && r.wall.cue === 'NO ROOM' && r.wall.painted && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === 'TOUCH THE GROUND' && r.spent.painted
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
