@@ -4,11 +4,12 @@ import { findSaws } from '../../game/saw-blade.ts'
 import { createSim } from '../../game/sim.ts'
 import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { logicalViewWidth } from '../../render/camera.ts'
+import { Camera, logicalViewWidth, VIEW_H } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, DRAFT, DRAFT_BANK, DRAFT_BANK_ROW, EXIT, EXIT_ROW, FEED_BELT, FEED_SPOT, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, RETURN, ROW_A, SAW_A, TROUGH_FLOOR, WALL_A } from './test-4-3.level.ts'
-import { MAP, Pilot, RISE, RULES, feedDraft, fromBelow, lastFromBelow, lastRide, mount, overBlock, playOn, playRoom, pullRide, rise, works, type Way } from './test-4-3-player.ts'
+import { MAP, Pilot, RISE, RULES, feedDraft, fromBelow, lastFromBelow, lastRide, mount, outOfTrough, overBlock, playOn, playRoom, pullRide, rise, works, type Way } from './test-4-3-player.ts'
 
 // Level 4-3's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-3.slow.test.ts`.
@@ -187,6 +188,67 @@ describe('step 5b', () => {
         const p = standing(col, TROUGH_FLOOR, tall)
         playOn(p, CAREFUL)
         expect([p.sim.goalReached, p.sim.deaths], `from ${col}`).toEqual([true, 0])
+      }
+    }
+  })
+
+  it('after a real miss he gets out and up in the same run, also while the Echo of the first try is still there', () => {
+    let twoAtOnce = 0
+    for (const tall of [false, true]) {
+      // Pressed too early the Echo runs along under the wind. He leaves it at once, or rides it to the belt's end and falls.
+      for (const rides of [false, true]) {
+        for (const echoAt of [5, 7, 9]) {
+          const at = `${tall ? 'Super' : 'small'}, ${rides ? 'rides' : 'turns back'}, press at ${echoAt}`
+          const p = standing(78, LEDGE, tall)
+          p.pass(FEED_BELT[0] - 1)
+          for (let t = 0; t <= echoAt; t++) p.step({ right: true, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt })
+          const [first] = p.sim.field.echoes
+          expect(first, at).toBeDefined()
+          if (rides) p.until('the trough', () => p.onSolid && p.feet === TROUGH_FLOOR * TILE, () => ({ right: true }), 400)
+          else p.until('back on the ledge', () => p.onSolid && p.feet === LEDGE * TILE && p.col < FEED_BELT[0] - 1.5, () => ({ left: true }), 400)
+          expect(first.y, `${at}: the first one never came up`).toBeGreaterThan((DRAFT.toRow + 1) * TILE)
+          if (rides) outOfTrough(p)
+          p.watch = () => {
+            if (p.echoes.length === 2 && p.echoes[1].at === p.sim.frames && p.sim.field.echoes.length === 2) twoAtOnce++
+          }
+          feedDraft(p)
+          expect([p.feet, p.echoes.length, p.sim.deaths, p.sim.power], at).toEqual([DRAFT_BANK_ROW * TILE, 2, 0, tall ? 'super' : 'small'])
+        }
+      }
+    }
+    // The control: some of the second tries did begin beside the first Echo.
+    expect(twoAtOnce).toBeGreaterThan(0)
+  })
+
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s he sees the top of the bank and the place he lands on, on the very frame he jumps off the Echo to it', (_, w) => {
+    const width = logicalViewWidth(w, 1080)
+    for (const tall of [false, true]) {
+      for (const from of [FEED_BELT[0] - 1, FEED_BELT[0] + 1, FEED_BELT[1] - 2]) {
+        const p = standing(LEDGE_COL + 0.5, LEDGE, tall)
+        const { player, field } = p.sim
+        // The view as the page has it: it settles where the page lets it settle.
+        const camera = new Camera()
+        camera.setViewWidth(width)
+        let rode = false
+        let seen = 0
+        let right = 0
+        p.watch = () => {
+          camera.update(player.x, player.y, player.h, MAP.cols * TILE, MAP.rows * TILE, player.vx, viewSettles(player, field.echoes))
+          const off = rode && !player.onPlatform && player.vy < 0
+          if (off && p.feet < (DRAFT_BANK_ROW + 1) * TILE && seen === 0) {
+            seen++
+            const at = `${tall ? 'Super' : 'small'}, off at ${from}`
+            expect(DRAFT_BANK_ROW * TILE, at).toBeGreaterThanOrEqual(camera.y)
+            expect((DRAFT_BANK_ROW + 1) * TILE, at).toBeLessThanOrEqual(camera.y + VIEW_H)
+            // In 4:3 the last of its five tiles may still lie outside.
+            expect(DRAFT_BANK[1] * TILE - 1, at).toBeLessThanOrEqual(camera.x + width)
+            right = camera.x + width
+          }
+          rode = player.onPlatform
+        }
+        feedDraft(p, { from })
+        expect(seen).toBe(1)
+        expect(player.x + PLAYER_W, 'where he landed was in the picture').toBeLessThanOrEqual(right)
       }
     }
   })
