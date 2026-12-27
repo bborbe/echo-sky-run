@@ -12,6 +12,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 
+## v0.65.0
+
+- fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile
+- fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm starts only while Pip is between the storm's columns and above the flood's surface, never while he is carried back below it; leaving the zone (under the flood or out of the columns) ends a running flash for good, and a new one starts only after at least two seconds (120 frames) since the last start and only if Pip has left the zone in between, so bobbing in and out of the surface or leaving the columns and returning quickly sets off no chain of flashes; a new run resets the storm, and the start is one shared pure function (`stepStorm` beside `inStorm`), so the thunder sound can follow the same frame.
+- feat: First Flight (1-1) gets a well before the pit — Pip drops off a perch, leaves an Echo in the fall and springs up to the plank; a miss lands on grass, from where a jump and an Echo get him out too. The level's medal times are set for the longer way, and best times from the shorter level are no longer compared
+
 ## v0.64.0
 
 - feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
