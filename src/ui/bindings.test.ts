@@ -100,14 +100,12 @@ describe('rebinding', () => {
     expect(downSpace.jump).toEqual(DEFAULT_BINDINGS.jump)
     // And the rule survives a save/reload: the stored table sanitizes to the same keys, no default
     // sneaking back in on the action the code was taken from.
-    for (const [bound, expected] of [
-      [jumpS, { down: ['ArrowDown'], up: ['ArrowUp', 'KeyW'] }],
-      [runW, { down: ['ArrowDown', 'KeyS'], up: ['ArrowUp'] }],
-    ] as const) {
-      const reloaded = sanitizeBindings(JSON.parse(JSON.stringify(bound)))
-      expect(reloaded.down).toEqual(expected.down)
-      expect(reloaded.up).toEqual(expected.up)
-    }
+    const reloaded = sanitizeBindings(JSON.parse(JSON.stringify(jumpS)))
+    expect(reloaded.down).toEqual(['ArrowDown'])
+    expect(reloaded.up).toEqual(['ArrowUp', 'KeyW'])
+    // Run on W leaves W on jump as well, a clash the capture now refuses; an old save holding it
+    // is repaired to the defaults when it loads.
+    expect(sanitizeBindings(JSON.parse(JSON.stringify(runW)))).toEqual(DEFAULT_BINDINGS)
   })
 
   it('refuses a key another action already owns, and the shell’s fixed keys', () => {
@@ -115,8 +113,9 @@ describe('rebinding', () => {
     expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'KeyD')).toBe('taken')
     expect(bindRefusal(DEFAULT_BINDINGS, 'echo', 'ArrowRight')).toBe('taken')
     expect(bindRefusal(DEFAULT_BINDINGS, 'right', 'KeyC')).toBe('taken')
-    // The shell's fixed keys are refused for every action: R restarts, F fullscreen, H controls, E export.
-    for (const code of ['KeyR', 'KeyF', 'KeyE', 'KeyH', 'PadUp', 'PadDown']) {
+    // The shell's fixed keys are refused for every action: R restarts, F fullscreen, H controls, E export,
+    // Enter confirms menus, the backtick opens the debug overlay.
+    for (const code of ['KeyR', 'KeyF', 'KeyE', 'KeyH', 'Enter', 'Backquote', 'PadUp', 'PadDown']) {
       expect(bindRefusal(DEFAULT_BINDINGS, 'echo', code), code).toBe('reserved')
     }
     // A free key is accepted, and a key the action already has is a no-op rather than a refusal.
@@ -169,14 +168,42 @@ describe('sanitizing stored bindings', () => {
     expect(jumpKeyS.up).toEqual(['ArrowUp', 'KeyW'])
     const jumpArrowDown = sanitizeBindings({ ...older, jump: ['ArrowDown'] })
     expect(jumpArrowDown.down).toEqual(['KeyS'])
-    // Another action on an up key: up drops that key and keeps the rest.
-    expect(sanitizeBindings({ ...older, run: ['KeyW'] }).up).toEqual(['ArrowUp'])
+    // Another action on an up key: up drops that key and keeps the rest (jump on its own key, so
+    // no clash with jump's shared keys).
+    expect(sanitizeBindings({ ...older, jump: ['KeyJ'], run: ['KeyW'] }).up).toEqual(['ArrowUp'])
     expect(sanitizeBindings({ ...older, echo: ['KeyS'] }).down).toEqual(['ArrowDown'])
-    expect(sanitizeBindings({ ...older, left: ['ArrowUp'] }).up).toEqual(['KeyW'])
+    expect(sanitizeBindings({ ...older, jump: ['KeyJ'], left: ['ArrowUp'] }).up).toEqual(['KeyW'])
     // A table that already stores up/down keeps exactly what it stored.
     const stored = sanitizeBindings({ ...older, up: ['KeyU'], down: ['KeyJ'] })
     expect(stored.up).toEqual(['KeyU'])
     expect(stored.down).toEqual(['KeyJ'])
+  })
+
+  it('repairs a stored clash: the clashing action gets its default key back', () => {
+    // Jump on F (reserved) → Jump back to its default; the other stored settings stay.
+    const jumpF = sanitizeBindings({ ...DEFAULT_BINDINGS, jump: ['KeyF'], echo: ['KeyQ'] })
+    expect(jumpF.jump).toEqual(DEFAULT_BINDINGS.jump)
+    expect(jumpF.echo).toEqual(['KeyQ'])
+    // Echo on D (Right's key) → Echo back to its default; Right stays.
+    const echoD = sanitizeBindings({ ...DEFAULT_BINDINGS, echo: ['KeyD'] })
+    expect(echoD.echo).toEqual(['KeyC'])
+    expect(echoD.right).toEqual(DEFAULT_BINDINGS.right)
+    // Enter and the backtick are reserved too.
+    expect(sanitizeBindings({ ...DEFAULT_BINDINGS, pause: ['Enter'] }).pause).toEqual(DEFAULT_BINDINGS.pause)
+    expect(sanitizeBindings({ ...DEFAULT_BINDINGS, echo: ['Backquote'] }).echo).toEqual(DEFAULT_BINDINGS.echo)
+  })
+
+  it('falls back to every default when a repaired default is taken too', () => {
+    // Jump on F gets its default Space back, but Pause holds Space: every key goes back to defaults.
+    const clash = sanitizeBindings({ ...DEFAULT_BINDINGS, jump: ['KeyF'], pause: ['Space'], echo: ['KeyQ'] })
+    expect(clash).toEqual(DEFAULT_BINDINGS)
+  })
+
+  it('leaves a stored setting without a clash unchanged', () => {
+    const custom = { ...DEFAULT_BINDINGS, echo: ['KeyQ'], jump: ['KeyJ'], pause: ['KeyP'] }
+    expect(sanitizeBindings(JSON.parse(JSON.stringify(custom)))).toEqual(custom)
+    // The defaults themselves pass unchanged, including Controls' fixed H and Jump/Up's sharing.
+    expect(sanitizeBindings(DEFAULT_BINDINGS)).toEqual(DEFAULT_BINDINGS)
   })
 
   it('collects every bound code for the game-key gate', () => {

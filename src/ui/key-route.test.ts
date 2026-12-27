@@ -133,6 +133,25 @@ describe('one pad A press is one keydown, routed once', () => {
   })
 })
 
+describe('cancelling a waiting rebind row', () => {
+  const CAPTURING: KeyRouteState = { ...IN_LEVEL, screen: 'settings', capturing: true }
+
+  it('Escape on the keyboard and B or Start on the pad cancel, whatever they are bound to', () => {
+    expect(routeKeyDown(CAPTURING, 'Escape')).toEqual({ kind: 'cancel-capture' })
+    // Pad B and Start send the spin and pause codes, even after those actions are rebound.
+    const rebound = rebind(rebind(DEFAULT_BINDINGS, 'spin', ['KeyQ']), 'pause', ['KeyP'])
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyQ', { pad: true })).toEqual({ kind: 'cancel-capture' })
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyP', { pad: true })).toEqual({ kind: 'cancel-capture' })
+    // A keyboard press of those same codes is the new key, not a cancel.
+    expect(routeKeyDown({ ...CAPTURING, bindings: rebound }, 'KeyP')).toEqual({ kind: 'capture', code: 'KeyP' })
+    expect(routeKeyDown(CAPTURING, 'KeyQ')).toEqual({ kind: 'capture', code: 'KeyQ' })
+    // The pad's A is still a capture press, not a cancel.
+    expect(routeKeyDown(CAPTURING, 'Space', { pad: true, dedicatedJump: true })).toEqual({ kind: 'capture', code: 'Space' })
+    // A repeat is swallowed, never a cancel.
+    expect(routeKeyDown(CAPTURING, 'Escape', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+})
+
 describe('holding A gives the full held jump height', () => {
   const FLOOR = parseLevel(['.........F', '..........', '..........', '..........', '..........', '..S.......', '##########'])
 

@@ -2560,6 +2560,16 @@ try {
     'the fixed restart key is refused as reserved',
     JSON.stringify(reservedRefusal),
   )
+  await page.keyboard.press('Escape') // Escape cancels the waiting rebind row
+  await settingsFrame()
+  const afterCancel = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  check(
+    afterCancel.includes('REBIND ECHO') && !afterCancel.includes('PRESS A KEY'),
+    'Escape cancels the waiting rebind row and keeps the old key',
+    JSON.stringify(afterCancel),
+  )
+  await page.keyboard.press('Space') // ask for a key again
+  await settingsFrame()
   await page.keyboard.press('q') // a free key commits
   await settingsFrame()
   const afterFreeKey = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
@@ -2602,6 +2612,31 @@ try {
     JSON.stringify(reboundJump),
   )
 
+  // Jump really has the new key: Q jumps in play and Space does not.
+  await page.keyboard.press('Escape') // settings -> pause
+  await page.keyboard.press('Escape') // pause -> level
+  await settingsFrame()
+  const beforeJumpKeys = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    api.resume()
+    api.hideControls()
+    for (let i = 0; i < 3; i++) api.step({})
+    api.resume()
+    return { grounded: api.state().grounded }
+  })
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(120)
+  const afterSpaceKey = await page.evaluate(() => ({ grounded: window.__echoSkyRun.state().grounded, vy: window.__echoSkyRun.state().vy }))
+  await page.keyboard.press('q')
+  await page.waitForTimeout(120)
+  const afterQKey = await page.evaluate(() => ({ grounded: window.__echoSkyRun.state().grounded, vy: window.__echoSkyRun.state().vy }))
+  check(
+    beforeJumpKeys.grounded && afterSpaceKey.grounded && !afterQKey.grounded && afterQKey.vy < 0,
+    'after Jump is rebound to Q, Q jumps in play and Space does not',
+    JSON.stringify({ ...beforeJumpKeys, afterSpaceKey, afterQKey }),
+  )
+
   const padAWithReboundJump = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const settle = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -2642,6 +2677,55 @@ try {
     JSON.stringify(padAWithReboundJump),
   )
   await resetSettingsToDefaults()
+
+  // Controller only: a waiting rebind row is cancelled by B or Start and the old key stays.
+  const padCancel = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    const settle = (ms) => new Promise((r) => setTimeout(r, ms))
+    const tap = async (button) => {
+      window.__pads = [window.__makePad([button])]
+      await settle(170)
+      window.__pads = [window.__makePad()]
+      await settle(110)
+    }
+    window.__pads = [window.__makePad()]
+    await settle(120)
+    api.openScreen('pause')
+    await settle(120)
+    await tap(13) // D-pad down: RESTART
+    await tap(13) // D-pad down: SETTINGS
+    await tap(0) // A: open settings
+    const opened = api.screen()
+    for (let i = 0; i < 7; i++) await tap(13) // D-pad down to REBIND
+    await tap(0) // A: ask for a key
+    const waiting = (api.menu()?.items ?? []).includes('PRESS A KEY')
+    await tap(1) // B cancels
+    const afterB = api.menu()?.items ?? []
+    await tap(0) // A: ask again
+    const waitingAgain = (api.menu()?.items ?? []).includes('PRESS A KEY')
+    await tap(9) // Start cancels
+    const afterStart = api.menu()?.items ?? []
+    return { opened, waiting, afterB, waitingAgain, afterStart }
+  })
+  check(
+    padCancel.opened === 'settings' &&
+      padCancel.waiting &&
+      padCancel.afterB.includes('REBIND JUMP') &&
+      !padCancel.afterB.includes('PRESS A KEY'),
+    'a controller-only player cancels the waiting rebind row with B and keeps the old key',
+    JSON.stringify(padCancel),
+  )
+  check(
+    padCancel.waitingAgain &&
+      padCancel.afterStart.includes('REBIND JUMP') &&
+      !padCancel.afterStart.includes('PRESS A KEY'),
+    'pad Start cancels the waiting rebind row too',
+    JSON.stringify(padCancel),
+  )
+  await page.evaluate(() => {
+    window.__echoSkyRun.openScreen('level')
+    window.__pads = []
+  })
 
   // Point 5: unplugging the pad keeps a direction the keyboard still holds, in both release orders.
   await page.evaluate(() => {

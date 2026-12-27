@@ -46,13 +46,35 @@ export function isHeld(held: { has(code: string): boolean }, bindings: Bindings,
 
 /**
  * The fixed keys the shell handles whatever the bindings table says: R restarts the run, F toggles
- * fullscreen, E exports the death record while recording, H opens the controls card, and the pad's
- * own vertical codes belong to the pad. No action may be bound to one of them.
+ * fullscreen, E exports the death record while recording, H opens the controls card, Enter confirms
+ * menus, the backtick opens the debug overlay, and the pad's own vertical codes belong to the pad.
+ * No action may be bound to one of them (except controls' own default H).
  */
-export const RESERVED_CODES: ReadonlySet<string> = new Set(['KeyR', 'KeyF', 'KeyE', 'KeyH', 'PadUp', 'PadDown'])
+export const RESERVED_CODES: ReadonlySet<string> = new Set([
+  'KeyR',
+  'KeyF',
+  'KeyE',
+  'KeyH',
+  'Enter',
+  'Backquote',
+  'PadUp',
+  'PadDown',
+])
 
 /** Why a key cannot be bound to an action: reserved for the shell, or owned by another action. */
 export type BindRefusal = 'reserved' | 'taken'
+
+/** Why `code` conflicts for `action`, ignoring the action's own list: reserved, or another's key. */
+function conflictFor(bindings: Bindings, action: Action, code: string): BindRefusal | null {
+  // Controls' own default H opens the card and is also a fixed key: it is not a conflict for controls.
+  if (RESERVED_CODES.has(code) && !(action === 'controls' && code === 'KeyH')) return 'reserved'
+  for (const other of ACTIONS) {
+    if (other === action || !bindings[other].includes(code)) continue
+    if ((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')) continue
+    return 'taken'
+  }
+  return null
+}
 
 /**
  * Why `code` cannot be bound to `action`, or null when it can. A key belongs to one action at a
@@ -63,13 +85,7 @@ export type BindRefusal = 'reserved' | 'taken'
  */
 export function bindRefusal(bindings: Bindings, action: Action, code: string): BindRefusal | null {
   if (bindings[action].includes(code)) return null
-  if (RESERVED_CODES.has(code)) return 'reserved'
-  for (const other of ACTIONS) {
-    if (other === action || !bindings[other].includes(code)) continue
-    if ((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')) continue
-    return 'taken'
-  }
-  return null
+  return conflictFor(bindings, action, code)
 }
 
 /**
@@ -144,6 +160,10 @@ export function nextAction(action: Action): Action {
 /**
  * The stored bindings, field by field. A malformed action falls back to its default rather than
  * bricking the whole table — the same tolerant shape the volume settings use.
+ *
+ * A stored table may also hold a clash an older build accepted: a key another action owns, or one
+ * the game reserves (Jump on F, Pause on Space). That action gets its default key back; if the
+ * default is taken too, every key goes back to the defaults. A table without a clash is unchanged.
  */
 export function sanitizeBindings(raw: unknown): Bindings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
@@ -171,7 +191,16 @@ export function sanitizeBindings(raw: unknown): Bindings {
     }
     out[action] = DEFAULT_BINDINGS[action].filter((code) => !taken.has(code))
   }
-  return out
+  // Repair a stored clash: the clashing action gets its default key back, or every key goes back
+  // to the defaults when the default is taken too.
+  const repaired: Record<Action, readonly string[]> = { ...out }
+  for (const action of ACTIONS) {
+    if (!repaired[action].some((code) => conflictFor(repaired, action, code) !== null)) continue
+    const fallback = DEFAULT_BINDINGS[action]
+    if (fallback.some((code) => conflictFor(repaired, action, code) !== null)) return DEFAULT_BINDINGS
+    repaired[action] = fallback
+  }
+  return repaired
 }
 
 /** True when two tables are the same action by action, code by code. */

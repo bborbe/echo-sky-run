@@ -15,6 +15,7 @@ import type { GameScreen } from './screens.ts'
 export type KeyRoute =
   | { readonly kind: 'dismiss-controls' }
   | { readonly kind: 'capture'; readonly code: string }
+  | { readonly kind: 'cancel-capture' }
   | { readonly kind: 'skip-entrance' }
   | { readonly kind: 'skip-fall' }
   | { readonly kind: 'skip-ending' }
@@ -45,6 +46,8 @@ export interface KeyRouteOptions {
   readonly repeat?: boolean
   /** The press is the pad's A button: a dedicated jump, never a key shared with up. */
   readonly dedicatedJump?: boolean
+  /** The press came from the pad: its B and Start buttons cancel a waiting rebind row. */
+  readonly pad?: boolean
   /** Esc is leaving fullscreen natively, so the browser owns this press. */
   readonly escapeLeavesFullscreen?: boolean
 }
@@ -67,8 +70,13 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // would open and close the card in turns.
   if (state.controlsVisible) return options.repeat === true ? { kind: 'repeat' } : { kind: 'dismiss-controls' }
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  // The key that chose the row may still be down: its repeats are not the answer.
-  if (state.capturing) return options.repeat === true ? { kind: 'repeat' } : { kind: 'capture', code }
+  // The key that chose the row may still be down: its repeats are not the answer. Escape on the
+  // keyboard and B or Start on the pad cancel and keep the old key, whatever they are bound to.
+  if (state.capturing) {
+    if (options.repeat === true) return { kind: 'repeat' }
+    const cancel = code === 'Escape' || (options.pad === true && backCodes(state.bindings).has(code))
+    return cancel ? { kind: 'cancel-capture' } : { kind: 'capture', code }
+  }
   // Esc leaves fullscreen natively; swallowing it as a pause or a skip would make one press do two things.
   if (code === 'Escape' && options.escapeLeavesFullscreen === true) return { kind: 'ignore' }
   // After the card and the rebind row, so a key meant for them does not skip what plays behind them.

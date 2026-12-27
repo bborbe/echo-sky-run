@@ -859,22 +859,44 @@ function updateLampHint(sim: SimState): void {
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
 let toastEl: HTMLDivElement | null = null
 let toastTimer = 0
-function showToast(message: string, ms = 4000): void {
+function showToast(message: string, ms = 4000, top: number | null = null): void {
   if (toastEl === null) {
     toastEl = document.createElement('div')
     toastEl.id = 'echo-toast'
     toastEl.style.cssText =
-      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'position:fixed;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#f2f2f2;font:13px ui-monospace,monospace;z-index:12;' +
       'max-width:80vw;overflow-wrap:anywhere'
     document.body.append(toastEl)
   }
   toastEl.textContent = message
+  // Default is the bottom line; a caller may place it just below a panel instead.
+  if (top === null) {
+    toastEl.style.top = ''
+    toastEl.style.bottom = '48px'
+  } else {
+    toastEl.style.bottom = 'auto'
+    toastEl.style.top = `${Math.round(top)}px`
+  }
   toastEl.style.display = 'block'
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
     if (toastEl !== null) toastEl.style.display = 'none'
   }, ms)
+}
+
+/**
+ * The key refusal sits just below the settings panel's drawn box so it never covers the panel's
+ * footer line, in 16:9 and 4:3 alike; with no box drawn it uses the bottom line.
+ */
+function showKeyRefusal(message: string): void {
+  const box = renderer.overlayBox
+  const rect = canvas === null ? null : canvas.getBoundingClientRect()
+  const top =
+    box === null || rect === null || rect.height <= 0 || canvas === null || canvas.height <= 0
+      ? null
+      : rect.top + ((box.y + box.h) * rect.height) / canvas.height + 4
+  showToast(message, 4000, top)
 }
 
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
@@ -1912,6 +1934,7 @@ window.addEventListener('keydown', (event) => {
     {
       repeat: event.repeat,
       dedicatedJump: isPadJumpEvent(event),
+      pad: isPadEvent(event),
       escapeLeavesFullscreen:
         event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
     },
@@ -1929,7 +1952,7 @@ window.addEventListener('keydown', (event) => {
       // waiting, so a capture can never make an action unreachable.
       const refusal = bindRefusal(settings.bindings, rebindAction, route.code)
       if (refusal !== null) {
-        showToast(refusal === 'reserved' ? 'KEY RESERVED - CHOOSE ANOTHER' : 'KEY ALREADY IN USE - CHOOSE ANOTHER')
+        showKeyRefusal(refusal === 'reserved' ? 'KEY RESERVED - CHOOSE ANOTHER' : 'KEY ALREADY IN USE - CHOOSE ANOTHER')
         return
       }
       capturing = false
@@ -1937,6 +1960,11 @@ window.addEventListener('keydown', (event) => {
       audio.play('ui-tick')
       return
     }
+    case 'cancel-capture':
+      event.preventDefault()
+      capturing = false
+      audio.play('ui-close')
+      return
     case 'skip-entrance':
       // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
       // is held from then on (no press edge), so it works at once.
