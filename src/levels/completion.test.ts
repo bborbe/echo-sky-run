@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE, tileGroups, type LevelEntry } from './catalogue.ts'
 import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
-import { bonusWorldUnlocked, isLevelCleared, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
+import { bonusWorldUnlocked, isLevelCleared, levelCompletion, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
 import { freshSave, isSkipped, isUnlocked, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
 import { RELIC_COIN } from '../physics/tilemap.ts'
 import { relicsKey } from './revisions.ts'
@@ -129,6 +129,23 @@ describe('the map reads the Baron-defeated flag', () => {
     for (const node of after.nodes) {
       if (node.id !== '1-B') expect(node.meta, node.id).not.toBe('BARON DEFEATED')
     }
+  })
+})
+
+describe('levelCompletion', () => {
+  it('counts a level’s coins against the ones it places and reads its own secret exit', () => {
+    const withCoins = LEVEL_CATALOGUE.find((level) => placedCoins(level) > 0)!
+    const save = { ...freshSave(), relics: { [relicsKey(withCoins.id)]: placedCoins(withCoins) + 5 } }
+    expect(levelCompletion(save, withCoins)).toEqual({
+      relics: { found: placedCoins(withCoins), total: placedCoins(withCoins) },
+      secretExit: null,
+    })
+
+    const exit = LEVEL_CATALOGUE.find(levelHasSecretExit)!
+    expect(levelCompletion(freshSave(), exit).secretExit).toBe(false)
+    expect(levelCompletion(recordSecretExit(freshSave(), exit.id), exit).secretExit).toBe(true)
+    const plain = LEVEL_CATALOGUE.find((level) => !levelHasSecretExit(level))!
+    expect(levelCompletion(freshSave(), plain).secretExit).toBeNull()
   })
 })
 

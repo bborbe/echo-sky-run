@@ -367,10 +367,14 @@ export function unlockSecretLevel(save: Save): Save {
 /** Relic-Coin slots a level holds, the denominator of `◆◆◇`. */
 export const RELIC_SLOTS = 3
 
-/** A level's Relic Coins as three slots, collected ones filled: 2 → `◆◆◇`, 1 → `◆◇◇`. */
-export function relicGlyphs(collected: number): string {
-  const filled = Math.max(0, Math.min(RELIC_SLOTS, Math.floor(collected)))
-  return '◆'.repeat(filled) + '◇'.repeat(RELIC_SLOTS - filled)
+/**
+ * A level's Relic Coins as slots, collected ones filled: 2 of 3 → `◆◆◇`, 1 → `◆◇◇`. `slots`
+ * defaults to the map's three and is the level's placed count on a tile; zero slots draws nothing.
+ */
+export function relicGlyphs(collected: number, slots: number = RELIC_SLOTS): string {
+  const count = Math.max(0, Math.floor(slots))
+  const filled = Math.max(0, Math.min(count, Math.floor(collected)))
+  return '◆'.repeat(filled) + '◇'.repeat(count - filled)
 }
 
 /** The map's secret-exit marker: filled once found, hollow while it is still hidden. */

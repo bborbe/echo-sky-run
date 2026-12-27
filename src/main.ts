@@ -63,7 +63,7 @@ import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -72,7 +72,7 @@ import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
-import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
@@ -400,7 +400,7 @@ if (clockEndingEntry) startClockmakerEnding()
  */
 function levelGroupsNow() {
   const unlocked = (id: string) => isUnlocked(save, id)
-  const shipped = tileGroups(unlocked)
+  const shipped = tileGroupsWithCompletion(save, unlocked)
   // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
   // shipped catalogue untouched, so no new level can appear in the game's own list.
   if (testTileRows <= shipped.length) return shipped

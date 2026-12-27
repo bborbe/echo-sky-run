@@ -38,7 +38,7 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
-import { layoutMap, MAP_DISC_H, SECRET_FOUND_GLYPH, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, relicGlyphs, SECRET_FOUND_GLYPH, SECRET_HIDDEN_GLYPH, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
@@ -87,6 +87,8 @@ export interface RenderState extends WorldState {
 export interface MenuGroupView {
   readonly set: string
   readonly items: readonly MenuItem[]
+  /** The world's collection totals, drawn beside its heading. Absent when the caller has none. */
+  readonly completion?: WorldCompletion
 }
 
 /** What a menu screen shows: its rows, which one is selected, and the numbers it needs. */
@@ -254,15 +256,45 @@ const SEGMENT_W = 4
 const SEGMENT_H = 5
 
 /**
- * The map header's one-line tally: Relic Coins found and secret exits found, each as `n/m`.
+ * A world's one-line tally: Relic Coins found of those placed and secret exits found of those placed,
+ * each half drawn only when the world places something in it. A world with neither draws an empty
+ * line — the caller draws nothing — so World 1 never reads a pointless `◆ 0/0`.
  *
  * Built here rather than as an `OVERLAY_TEXT` constant because both halves are numbers, and it is
  * the same line the browser check reads out of `overlayLines`, so the drawn text and the asserted
  * text cannot drift.
  */
 export function completionLine(completion: WorldCompletion): string {
-  const { relics, secretExits } = completion
-  return `◆ ${relics.found}/${relics.total} · ✦ ${secretExits.found}/${secretExits.total}`
+  const parts: string[] = []
+  if (completion.relics.total > 0) parts.push(`◆ ${completion.relics.found}/${completion.relics.total}`)
+  if (completion.secretExits.total > 0) parts.push(`✦ ${completion.secretExits.found}/${completion.secretExits.total}`)
+  return parts.join(' · ')
+}
+
+/** A world's tile-row heading: its set name, then its tally when the world places coins or exits. */
+export function worldHeading(set: string, completion: WorldCompletion | undefined): string {
+  const tally = completion === undefined ? '' : completionLine(completion)
+  return tally === '' ? set : `${set} ${tally}`
+}
+
+/** The corner mark a tile wears: `✦` found (or a found secret level), `✧` still hidden, null for none. */
+export function exitMark(item: MenuItem): string | null {
+  if (item.secret === true) return SECRET_FOUND_GLYPH
+  if (item.secretExit === undefined) return null
+  return item.secretExit ? SECRET_FOUND_GLYPH : SECRET_HIDDEN_GLYPH
+}
+
+/**
+ * One tile's recorded line: its label, then its Relic Coins as slots and its secret-exit mark when
+ * the level has them. A level without coins or an exit records its bare label, so nothing is shown
+ * where there is nothing to count.
+ */
+export function tileMeta(item: MenuItem): string {
+  const parts = [item.label]
+  if (item.coins !== undefined && item.coins.total > 0) parts.push(relicGlyphs(item.coins.found, item.coins.total))
+  const exit = exitMark(item)
+  if (exit !== null) parts.push(exit)
+  return parts.join(' ')
 }
 
 const NO_MILLS: readonly NearMill[] = []
@@ -1002,11 +1034,12 @@ export class Renderer {
       const rowTop = cy
       const rowBottom = cy + TILE_ROW_PITCH
       if (rowBottom > rowsTop && rowTop < viewBottom) {
+        const heading = worldHeading(group.set, group.completion)
         if (topHeadingWidth < 0 && rowTop >= rowsTop) {
-          topHeadingWidth = textWidth(group.set)
+          topHeadingWidth = textWidth(heading)
           topHeadingY = rowTop
         }
-        this.centred(group.set, cx, rowTop, 'echo')
+        this.centred(heading, cx, rowTop, 'echo')
         // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles or
         // their selected frame: World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view
         // leaves the panel 283 px.
@@ -1135,18 +1168,26 @@ export class Renderer {
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)
       ctx.globalAlpha = previous
     }
-    if (item.secret === true) {
-      // A found secret's tile wears the map's `✦` marker on its top-right corner, on a dark chip so
-      // it reads over any level picture: the same glyph and echo ink the map uses for a found exit.
+    const exit = exitMark(item)
+    if (exit !== null) {
+      // A secret-exit mark on the tile's top-right corner, on a dark chip so it reads over any level
+      // picture: the map's own sparkle, hollow while the exit is hidden and filled once it is found.
       ctx.fillStyle = INK.panel
       ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
-      this.text(SECRET_FOUND_GLYPH, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
-      this.overlayLines.push(`${item.label} ${SECRET_FOUND_GLYPH}`)
+      this.text(exit, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
     }
-    const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
     const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
-    this.text(item.label, lx, y + LABEL_Y, ink)
-    this.overlayLines.push(item.label)
+    const coins = item.coins !== undefined && item.coins.total > 0 ? relicGlyphs(item.coins.found, item.coins.total) : ''
+    if (coins === '') {
+      const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
+      this.text(item.label, lx, y + LABEL_Y, ink)
+    } else {
+      // The label keeps the left of the bottom line and the coin slots sit on its right, so a level
+      // with coins shows how many it has found without pushing its name off the tile.
+      this.text(item.label, x + 2, y + LABEL_Y, ink)
+      this.text(coins, x + TILE_W - 2 - textWidth(coins), y + LABEL_Y, ink)
+    }
+    this.overlayLines.push(tileMeta(item))
     this.tileRects.push({
       level: item.level ?? item.label,
       x,
@@ -1190,9 +1231,11 @@ export class Renderer {
     let rowsTop = y + PANEL_PAD_TOP + 12
     if (map.completion !== undefined) {
       const line = completionLine(map.completion)
-      this.centred(line, cx, rowsTop, 'cream')
-      this.overlayLines.push(`${heading.split(' ·')[0]} ${line}`)
-      rowsTop += 10
+      if (line !== '') {
+        this.centred(line, cx, rowsTop, 'cream')
+        this.overlayLines.push(`${heading.split(' ·')[0]} ${line}`)
+        rowsTop += 10
+      }
     }
     // The payoff line: every world has collected everything the bonus world gates on.
     if (map.bonusUnlocked === true) {

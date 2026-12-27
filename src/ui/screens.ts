@@ -34,6 +34,12 @@ export type MenuId =
   | 'rebind'
   | 'reset'
 
+/** A level's Relic-Coin tally: collected against the coins its map places. */
+export interface MenuItemCoins {
+  readonly found: number
+  readonly total: number
+}
+
 export interface MenuItem {
   readonly id: MenuId
   /** The label the pixel font draws. Uppercase: the font has no lowercase. */
@@ -50,6 +56,16 @@ export interface MenuItem {
    * a secret reads as a secret rather than as one more level in the row. Absent on every other tile.
    */
   readonly secret?: boolean
+  /**
+   * The level's Relic Coins found of those it places, when it places any. Absent on a level without
+   * coins (and on every non-tile row), so its tile draws nothing instead of an empty tally.
+   */
+  readonly coins?: MenuItemCoins
+  /**
+   * True once this level's secret exit is found, false while it is still hidden. Absent on a level
+   * that holds no secret exit (and on every non-tile row), so only a level with one wears the mark.
+   */
+  readonly secretExit?: boolean
 }
 
 /**

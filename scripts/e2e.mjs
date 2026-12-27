@@ -454,8 +454,8 @@ try {
     box: window.__echoSkyRun.overlayBox(),
   }))
   check(
-    tilePanel.lines.includes('1-1') && tilePanel.lines.includes('WORLD 1'),
-    'the tile view draws its set heading and its level tile',
+    tilePanel.lines.includes('1-1') && tilePanel.lines.includes('WORLD 1 ✦ 0/2'),
+    'the tile view draws its set heading with its world tally and its level tile',
     JSON.stringify(tilePanel.lines),
   )
   check(tilePanel.box !== null, 'the tile view draws a panel', JSON.stringify(tilePanel.box))
@@ -988,6 +988,159 @@ try {
   const secretStarted = await secretPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
   check(secretStarted.screen === 'level' && secretStarted.level === '1-S', 'arrow keys and confirm start 1-S from its tile', JSON.stringify(secretStarted))
   await secretPage.close()
+
+  // ---- the level selection's coins and secret exits ------------------------------------------
+  // One save in three states at once: 1-3's secret exit found and 1-4's still hidden, 1-S open as
+  // its reward, and Relic Coins part-found in World 2 and World 3. The tile view must show each
+  // level's coins and exit, each world's totals, and nothing where a level has neither — at 16:9
+  // and 4:3, readable over the 80 % box, and still driven by keyboard, mouse and controller.
+  const COUNTS_SAVE = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '1-S', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1', '3-2', '3-3', '3-4', '3-B'],
+    relics: { '2-1': 1, '2-2': 3, '3-1': 2 },
+    bestTimes: {},
+    skipped: [],
+    baronDefeated: false,
+    secretExits: { '1-3': 1 },
+  }
+  for (const [countsW, countsH, countsAspect] of [[960, 540, '16:9'], [1024, 768, '4:3']]) {
+    const countsPage = await browser.newPage({ viewport: { width: countsW, height: countsH } })
+    await countsPage.addInitScript((save) => {
+      localStorage.setItem('echo-sky-run.v1', JSON.stringify(save))
+      window.__pads = []
+      window.__makePad = (pressed = []) => ({
+        id: 'Xbox Wireless Controller',
+        connected: true,
+        mapping: 'standard',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+      })
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+    }, COUNTS_SAVE)
+    await countsPage.goto(URL, { waitUntil: 'load' })
+    await countsPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await countsPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 10000 })
+    await countsPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('WORLD 3 ◆ 2/12'), null, { timeout: 10000 })
+    const countsView = await countsPage.evaluate(() => {
+      const api = window.__echoSkyRun
+      const lines = api.overlayLines()
+      const canvas = document.querySelector('#game')
+      const cw = canvas.width
+      const ch = canvas.height
+      const { data } = canvas.getContext('2d').getImageData(0, 0, cw, ch)
+      const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+      const hexAt = (x, y) => {
+        const i = (y * cw + x) * 4
+        return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+      }
+      const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+      const box = api.overlayBox()
+      const tiles = api.tileBoxes()
+      const mark = (level) => {
+        const t = tiles.find((tile) => tile.level === level)
+        return t === undefined
+          ? null
+          : { chip: inkAt(t.x + 33, t.y + 3), center: inkAt(t.x + 37, t.y + 6), edge: inkAt(t.x + 36, t.y + 6) }
+      }
+      const luminance = (rgb) => {
+        const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      let brightest = 0
+      // The two columns left of the tiles at both aspects: at 4:3 World 1's six-tile row starts at box.x + 4.
+      for (let y = box.y + 2; y < box.y + box.h - 2; y++) {
+        for (let x = box.x + 2; x < box.x + 4; x++) {
+          const i = (y * cw + x) * 4
+          const alpha = data[i + 3] / 255
+          brightest = Math.max(brightest, luminance([0, 1, 2].map((c) => data[i + c] * alpha + 255 * (1 - alpha))))
+        }
+      }
+      let headingInk = 0
+      // The first visible world heading sits between the title and the tiles, in echo ink on the 80 % box.
+      for (let y = box.y + 18; y < box.y + 36; y++) {
+        for (let x = box.x + 2; x < box.x + box.w - 2; x++) if (inkAt(x, y) === 'echo') headingInk += 1
+      }
+      return {
+        lines,
+        mark13: mark('1-3'),
+        mark14: mark('1-4'),
+        contrast: (luminance([0x9f, 0xe8, 0xff]) + 0.05) / (brightest + 0.05),
+        headingInk,
+      }
+    })
+    const countsExpected = [
+      '1-1', '1-2', '1-3 ✦', '1-4 ✧', '1-B', '1-S ✦',
+      '2-1 ◆◇◇', '2-2 ◆◆◆', '2-3 ◇◇◇', '2-4 ◇◇◇', '2-B',
+      '3-1 ◆◆◇', '3-2 ◇◇◇', '3-3 ◇◇◇', '3-4 ◇◇◇', '3-B',
+      'WORLD 1 ✦ 1/2', 'WORLD 2 ◆ 4/12', 'WORLD 3 ◆ 2/12',
+    ]
+    check(
+      countsExpected.every((line) => countsView.lines.includes(line)) &&
+        !countsView.lines.some((line) => line.startsWith('1-1 ') || line.includes('0/0')),
+      `${countsAspect}: the level selection shows each level's coins and secret exit and each world's totals, and nothing for a level without either`,
+      JSON.stringify(countsView.lines),
+    )
+    check(
+      countsView.mark13?.chip === 'panel' && countsView.mark13.center === 'echo' && countsView.mark13.edge === 'echo' &&
+        countsView.mark14?.chip === 'panel' && countsView.mark14.center === 'echo' && countsView.mark14.edge === 'panel',
+      `${countsAspect}: 1-3 wears a filled ✦ mark and 1-4 a hollow ✧ mark on its corner chip`,
+      JSON.stringify({ found: countsView.mark13, hidden: countsView.mark14 }),
+    )
+    check(
+      countsView.contrast >= 4.5 && countsView.headingInk > 0,
+      `${countsAspect}: the world tally stays readable in echo ink over the 80 % box`,
+      JSON.stringify({ contrast: Number(countsView.contrast.toFixed(2)), headingInk: countsView.headingInk }),
+    )
+    // Keyboard: an arrow moves the selection and the counts stay drawn.
+    const beforeKey = await countsPage.evaluate(() => window.__echoSkyRun.menu().index)
+    await countsPage.keyboard.press('ArrowRight')
+    await countsPage.waitForFunction((from) => window.__echoSkyRun.menu().index !== from, beforeKey, { timeout: 5000 })
+    const afterKey = await countsPage.evaluate(() => ({ index: window.__echoSkyRun.menu().index, lines: window.__echoSkyRun.overlayLines() }))
+    check(
+      afterKey.index !== beforeKey && afterKey.lines.includes('WORLD 2 ◆ 4/12'),
+      `${countsAspect}: keyboard moves the selection with the counts shown`,
+      JSON.stringify({ beforeKey, afterKey: afterKey.index }),
+    )
+    // Mouse: pointing at a tile selects it, with the counts still drawn. Reset the list to its top
+    // first so the tile's drawn row is at the unscrolled place the mouse points at.
+    await countsPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+    await countsPage.waitForFunction(() => window.__echoSkyRun.menu().index === 0, null, { timeout: 5000 })
+    await countsPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const target = await countsPage.evaluate(() => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const index = api.menu().items.indexOf('2-1')
+      const row = api.menuRows().rows[index]
+      return {
+        index,
+        x: ((row.x + row.w / 2) * innerWidth) / canvas.width,
+        y: ((row.y + row.h / 2) * innerHeight) / canvas.height,
+      }
+    })
+    await countsPage.mouse.move(3, 3)
+    await countsPage.mouse.move(target.x, target.y)
+    await countsPage.waitForFunction((index) => window.__echoSkyRun.menu().index === index, target.index, { timeout: 5000 })
+    const afterMouse = await countsPage.evaluate(() => ({ index: window.__echoSkyRun.menu().index, lines: window.__echoSkyRun.overlayLines() }))
+    check(
+      afterMouse.index === target.index && afterMouse.lines.includes('2-1 ◆◇◇'),
+      `${countsAspect}: the mouse selects a tile with the counts shown`,
+      JSON.stringify({ target: target.index, after: afterMouse.index }),
+    )
+    // Controller: the D-pad moves the selection, with the counts still drawn.
+    const beforePad = afterMouse.index
+    await countsPage.evaluate(() => { window.__pads = [window.__makePad([15])] })
+    await countsPage.waitForTimeout(80)
+    await countsPage.evaluate(() => { window.__pads = [window.__makePad()] })
+    await countsPage.waitForTimeout(80)
+    const afterPad = await countsPage.evaluate(() => ({ index: window.__echoSkyRun.menu().index, lines: window.__echoSkyRun.overlayLines() }))
+    check(
+      afterPad.index !== beforePad && afterPad.lines.includes('WORLD 1 ✦ 1/2'),
+      `${countsAspect}: the controller moves the selection with the counts shown`,
+      JSON.stringify({ before: beforePad, after: afterPad.index }),
+    )
+    await countsPage.close()
+  }
 
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
@@ -3911,10 +4064,11 @@ try {
   check(mapLines.includes('1-2 ◇◇◇ · --'), 'a save that finished 1-1 without holding 1-2 finds 1-2 open', JSON.stringify(mapLines))
 
   // The header answers "what is left" for both dimensions. World 1 places no Relic Coins, so its coin
-  // total is 0/0; the save's 1-1 count of 2 adds nothing because no coin exists there to collect.
+  // half is left off rather than drawn as a pointless `0/0`; the save's 1-1 count of 2 adds nothing
+  // because no coin exists there to collect.
   check(
-    mapLines.includes('WORLD 1 ◆ 0/0 · ✦ 0/2'),
-    'the world header counts only the Relic Coins the level maps place',
+    mapLines.includes('WORLD 1 ✦ 0/2') && !mapLines.some((line) => line.includes('0/0')),
+    'the world header counts only the Relic Coins the level maps place, and never draws 0/0',
     JSON.stringify(mapLines),
   )
 
@@ -3955,8 +4109,8 @@ try {
     JSON.stringify(secretExitLines),
   )
   check(
-    secretExitLines.includes('WORLD 1 ◆ 0/0 · ✦ 1/2'),
-    'the header counts the found secret exit alongside the placed coins',
+    secretExitLines.includes('WORLD 1 ✦ 1/2'),
+    'the header counts the found secret exit, with the empty coin half left off',
     JSON.stringify(secretExitLines),
   )
   check(
@@ -3972,7 +4126,7 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
   const bothSecretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ◆ 0/0 · ✦ 2/2'),
+    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ✦ 2/2'),
     "the 1-4 node marks its own secret exit as found, and the header counts both",
     JSON.stringify(bothSecretLines),
   )
