@@ -153,16 +153,14 @@ async function resultsOpen(page) {
  * fixed sleep is not a wait; the check behind it still compares the returned save as before.
  */
 async function storedSaveWhen(targetPage, predicate, context = null, timeout = 4000) {
-  await targetPage
-    .waitForFunction(
-      ({ source, context }) => {
-        const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
-        return save !== null && new Function('save', 'context', `return (${source})(save, context)`)(save, context)
-      },
-      { source: predicate.toString(), context },
-      { timeout },
-    )
-    .catch(() => {})
+  await targetPage.waitForFunction(
+    ({ source, context }) => {
+      const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+      return save !== null && new Function('save', 'context', `return (${source})(save, context)`)(save, context)
+    },
+    { source: predicate.toString(), context },
+    { timeout },
+  )
   return targetPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
 }
 
@@ -2026,13 +2024,12 @@ try {
   await tabB.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
 
   const tabAClear = await clearRoute(tabA)
-  await tabA
-    .waitForFunction(
-      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('1-3') === true,
-      null,
-      { timeout: 4000 },
-    )
-    .catch(() => {})
+  // No catch here either: the first tab's write must land before the second tab clears.
+  await tabA.waitForFunction(
+    () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('1-3') === true,
+    null,
+    { timeout: 4000 },
+  )
   const tabBClear = await clearRoute(tabB)
   // No catch here: a broken predicate (or a timeout) must fail the run, not pass silently.
   await tabB.waitForFunction(

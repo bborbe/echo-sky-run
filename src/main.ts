@@ -343,6 +343,15 @@ function commitProgress(change: (latest: Save) => Save): void {
   save = saveSession.save
 }
 
+/**
+ * Write anything still unsaved now (a screen change, a hidden or closing tab) and keep the shell's
+ * copy in step with the session's save, which flush moves forward with what is stored.
+ */
+function flushProgress(): void {
+  saveSession.flush()
+  save = saveSession.save
+}
+
 /** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */
 let clockEndingStartMs = performance.now()
 let clockTicksPlayed = 0
@@ -1611,7 +1620,7 @@ function show(next: GameScreen): void {
   if (next === 'tiles') followTileSelection()
   // A screen change is a natural moment to write anything still unsaved — a store that has space
   // again gets every change here, even before the next clear.
-  saveSession.flush()
+  flushProgress()
   if (next !== 'clockending') audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
@@ -2159,7 +2168,7 @@ document.addEventListener('visibilitychange', () => {
     releaseAll()
     tabHidden = true
     // A hidden tab may never run another commit: write anything unsaved now.
-    saveSession.flush()
+    flushProgress()
   } else {
     tabHidden = false
   }
@@ -2167,7 +2176,7 @@ document.addEventListener('visibilitychange', () => {
 })
 // A closing tab writes anything unsaved before it goes.
 window.addEventListener('pagehide', () => {
-  saveSession.flush()
+  flushProgress()
 })
 
 /** The time between frames, for the debug overlay's p99, and the game's own work in each. */
