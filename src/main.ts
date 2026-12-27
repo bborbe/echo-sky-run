@@ -547,6 +547,12 @@ let urlGhostViews: readonly GhostView[] | undefined =
 /** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
 let requestedOnlyGhosts = onlyRequestedGhosts(location.search)
 
+/**
+ * A link that only asks for ghosts (`?ghosts=`, `?ghost=`) has no level of its own: it opens the
+ * picker, and the first level started there is the linked run and keeps the ghosts.
+ */
+const ghostOnlyLink = requestedGhostTiers.length > 0 && !debugEntry
+
 /** The worker that validates a stored best run off the main thread, or null when unavailable. */
 let bestGhostWorker: Worker | null = null
 try {
@@ -677,7 +683,7 @@ refreshGhostViews()
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
-const autopilot = readAutopilot(location.search)
+let autopilot = readAutopilot(location.search)
   ? (levelRouteFor(currentLevel)?.driver() ?? createAutopilotDriver(autopilotPlanFor(currentLevel)))
   : null
 
@@ -687,7 +693,7 @@ const autopilot = readAutopilot(location.search)
  * player's does — no simulation shortcut, and no scripted decision anywhere in the loop. The model is
  * the one `make train` produces for level 1-1, so this is the playback half of the learned agent.
  */
-const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
+let agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
 
 /**
  * `?imperfect=<seed>`: the level plays itself from the *imperfect runner* for that seed — the
@@ -697,7 +703,7 @@ const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : 
  * Without a `level=` it plays the old 1-1. A level it cannot play gets no driver and says so.
  */
 const imperfectSeed = readImperfect(location.search)
-const imperfect =
+let imperfect =
   imperfectSeed === null || !imperfectPlays(currentLevel)
     ? null
     : createImperfectDriver({ seed: imperfectSeed, echoPlacements: imperfectPlacementsFor(currentLevel), sprint: false })
@@ -708,7 +714,7 @@ const imperfect =
  * results screen as the single recorded clear. The hold keeps the results screen's time and best
  * time readable before the next run starts.
  */
-const loopAutopilot = readLoop(location.search)
+let loopAutopilot = readLoop(location.search)
 const RESULTS_HOLD_MS = 1500
 let loopRestartTimer = 0
 
@@ -914,6 +920,9 @@ let frozenAtLoad = readFreeze(location.search)
 /** `?echo=x,y` starts the level with an Echo standing there — the screenshot tool's Echo poses. */
 let echoSpot = readEchoSpot(location.search)
 
+/** `?phase=2` jumps a boss fight to that phase; it belongs to the linked run and its retries. */
+let linkedPhase: string | null = params.get('phase')
+
 /**
  * `?fixture=world1-new`: a test-only debug scene that draws one of every new world-1 sprite at a fixed
  * spot, so the screenshot review and readability check can measure art the shipped levels do not place
@@ -1025,9 +1034,8 @@ function newSim(): SimState {
     next.respawn = { x: 300, y: 178 }
   }
   // `?phase=2` jumps the fight to that phase, so a capture can show each one without playing to it.
-  const phaseParam = params.get('phase')
-  if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
-    next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
+  if (linkedPhase !== null && next.boss !== null && next.boss.setPhase !== undefined) {
+    next.boss.setPhase(Number.parseInt(linkedPhase, 10) - 1)
   }
   // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
   if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
@@ -1425,8 +1433,8 @@ let lastChallengeUrl: string | null = null
 let frozen = frozenAtLoad
 /**
  * A new tile or CONTINUE start is a normal run of the selected level: the linked page's spawn,
- * freeze, Echo pose, ghosts and challenge RIVAL belong to the linked run and its retries (RETRY,
- * restart, R), never to the next start.
+ * freeze, Echo pose, ghosts, challenge RIVAL, autoplay, loop and boss phase belong to the linked
+ * run and its retries (RETRY, restart, R), never to the next start.
  */
 function clearLinkOptions(): void {
   spawnPoint = null
@@ -1435,8 +1443,19 @@ function clearLinkOptions(): void {
   echoSpot = null
   urlGhostViews = undefined
   requestedOnlyGhosts = false
+  autopilot = null
+  agent = null
+  imperfect = null
+  loopAutopilot = false
+  linkedPhase = null
 }
+/** A ghost-only link's first start is the linked run and keeps the ghosts; the start after clears them. */
+let ghostLinkPending = ghostOnlyLink
 let tabHidden = false
+/** Set on visibility resume: the first visible frame advances nothing, whatever its timestamp says. */
+let skipVisibleFrame = false
+/** When the tab went hidden, to exclude the hidden time from the credits' wall clock. */
+let hiddenAt: number | null = null
 /**
  * Set while a test-seam step is driving. The frame loop must not step alongside it, but the screen
  * stays where it is — a seam run is a run of the level, not a pause.
@@ -1838,9 +1857,11 @@ function confirm(item: MenuItem | undefined): void {
   }
   // A tile and the results screen's CONTINUE both carry the level they start; every other row leaves
   // the current level alone. Either one starts the selected level normally, without the linked
-  // page's spawn, freeze, Echo pose or ghosts.
+  // page's spawn, freeze, Echo pose, ghosts or autoplay — except that a ghost-only link's first
+  // start is the linked run and keeps its ghosts.
   if (item.level !== undefined) {
-    clearLinkOptions()
+    if (ghostLinkPending) ghostLinkPending = false
+    else clearLinkOptions()
     currentLevel = item.level
     focusedLevel = item.level
     entranceSeen = false
@@ -2102,13 +2123,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     releaseAll()
     tabHidden = true
+    hiddenAt = performance.now()
   } else {
+    // Animation frames stopped while hidden and the credits' wall clock ran on. Exclude the hidden
+    // time from the credits' clock, and treat the first visible frame's elapsed time as 0, whatever
+    // timestamp it carries: nothing advances before the first draw.
+    if (hiddenAt !== null) {
+      clockEndingStartMs += performance.now() - hiddenAt
+      hiddenAt = null
+    }
+    skipVisibleFrame = true
     tabHidden = false
-    // Animation frames stopped while hidden, so the next frame's timestamp would carry the whole
-    // hidden time into the fixed step. Rebase the frame clock and drop the leftover fraction of a
-    // step: the first frame back advances nothing before it draws what was on screen when the player left.
-    last = performance.now()
-    stepper.reset()
   }
   audio.setHidden(document.hidden)
 })
@@ -2163,9 +2188,15 @@ let last = performance.now()
 
 function frame(now: number): void {
   const workStart = performance.now()
-  const elapsed = (now - last) / 1000
+  let elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
+  // The first frame after a hidden tab advances nothing, whatever timestamp it carries: the hidden
+  // time is not play time for the run, the previews or the credits' clock.
+  if (skipVisibleFrame) {
+    skipVisibleFrame = false
+    elapsed = 0
+  }
 
   let steps = 0
   if (!isHalted() && !controls.visible()) {

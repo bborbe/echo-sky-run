@@ -314,6 +314,45 @@ describe('tracks on demand', () => {
     expect(ctx.loops()).toEqual([2])
   })
 
+  it('a track change during the pause fade stops the fading loop and starts the new track', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    const ctx = FakeContext.last
+    ctx.currentTime = 1
+    audio.setMusic(true, 'world-1')
+    const first = ctx.sources.filter((s) => s.loop)[0]
+    ctx.currentTime = 1.1
+    audio.setMusic(false, 'world-1')
+    ctx.currentTime = 1.15
+    // The next level's track starts inside the fade: the old loop is stopped at once.
+    audio.setMusic(true, 'boss')
+    expect(first.stopAt).toBe(1.15)
+    expect(ctx.loops()).toEqual([3])
+  })
+
+  it('muted music still swaps one loop for another on a quick pause and resume, through a zero master gain', () => {
+    const gains = vi.spyOn(FakeContext.prototype, 'createGain')
+    const worker = new FakeWorker()
+    const audio = new AudioEngine({ volumes: { music: 1, effects: 1 }, muted: true, log: true, worker: () => worker as unknown as Worker, now: () => 0 })
+    startup(worker)
+    audio.unlock()
+    const ctx = FakeContext.last
+    ctx.currentTime = 1
+    audio.setMusic(true, 'world-1')
+    const first = ctx.sources.filter((s) => s.loop)[0]
+    ctx.currentTime = 1.1
+    audio.setMusic(false, 'world-1')
+    ctx.currentTime = 1.15
+    audio.setMusic(true, 'world-1')
+    expect(first.stopAt).toBe(1.15)
+    expect(ctx.loops()).toEqual([2])
+    // Everything still runs through the master gain, and it is 0.
+    expect(gains.mock.results[0].value.gain.value).toBe(0)
+    gains.mockRestore()
+  })
+
   it('never starts a late track on a level that does not want it', () => {
     const worker = new FakeWorker()
     const audio = engine(worker)
