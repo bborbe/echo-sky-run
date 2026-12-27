@@ -12,9 +12,9 @@
 
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, LEVEL_META } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, LEVEL_META, WELL } from './level1-1.level.ts'
 import { profileRules } from './level-rules.ts'
 import {
   createRouteDriver,
@@ -24,6 +24,12 @@ import {
   type RouteWaypoint,
   type ScriptedRunOptions,
 } from './scripted-route.ts'
+
+/** He stands on this row of the well. */
+const inTheWellOn = (row: number) => (sim: SimState): boolean =>
+  sim.player.grounded && !sim.player.onPlatform && Math.abs(sim.player.y + sim.player.h - row * TILE) < 0.5
+const onThePlank = inTheWellOn(WELL.plankRow)
+const onTheGrass = inTheWellOn(WELL.floorRow)
 
 /**
  * The route, in order. Positions are the take-off and stop x values of the recorded clear (the
@@ -35,6 +41,12 @@ export const LEVEL_1_1_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'left', x: 324.844, stop: true, end: 'stop' },
   { dir: 'none', jump: true, echo: true, end: 'bounced' },
   { dir: 'right', x: 402.531, jump: true, holdJump: true, end: 'grounded' },
+  // The well: down past the perch onto the grass, an Echo at the top of a jump, and up through the plank.
+  { dir: 'right', x: 584, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, end: 'bounced' },
+  { dir: 'left', x: 576, stop: true, holdJump: true, end: 'when', when: onThePlank },
+  // Back to the plank's near end for a run-up, and over the pit.
+  { dir: 'left', x: 578, stop: true, end: 'stop' },
   { dir: 'right', x: 611.594, jump: true, echo: true, end: 'grounded' },
   { dir: 'right', x: 1162.656, jump: true, end: 'grounded' },
   { dir: 'left', x: 1208.063, stop: true, end: 'stop' },
@@ -65,7 +77,7 @@ export function createLevel11RouteDriver(): RouteDriver {
 
 /** Play 1-1 along the scripted route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel11Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_1_ROUTE, { rows: LEVEL_1_1_ROWS, rules: LEVEL_1_1_PROFILE.rules, ...options })
+  return runScriptedRoute(LEVEL_1_1_ROUTE, { rows: LEVEL_1_1_ROWS, rules: LEVEL_1_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** The route's per-frame input stream, recorded through the real step — for replays and the browser. */
@@ -74,20 +86,27 @@ export function level11RouteInputs(rows: readonly string[] = LEVEL_1_1_ROWS): Si
 }
 
 /** The route's no-sprint clear — 1-1's automatic-clear reference, in frames. */
-export const LEVEL_1_1_ROUTE_FRAMES = 1407
+export const LEVEL_1_1_ROUTE_FRAMES = 1548
 
 /**
  * The fast route: a full sprint from the first step, and another way through the level than the route
- * above. The sprint clears the plank and the pit without an Echo and goes up to the launch ledge from the
- * grass on its near side, not round behind the mill. Only the leap through the sails takes an Echo.
+ * above. The sprint clears the first plank and the pit without an Echo and goes up to the launch ledge from the grass on its
+ * near side, not round behind the mill. The well and the leap through the sails take an Echo each.
  */
 export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'right', x: 39, jump: true, end: 'grounded' },
   { dir: 'right', x: 138, jump: true, end: 'grounded' },
-  // Off the terrace onto the plank, over the gallery, and across the pit.
+  // Off the terrace onto the first plank, and over the gallery.
   { dir: 'right', x: 238, jump: true, end: 'grounded' },
-  { dir: 'right', x: 418, jump: true, end: 'grounded' },
-  { dir: 'right', x: 619, jump: true, end: 'grounded' },
+  // Down the well and up again from the grass. A full sprint clears the pit from the plank.
+  { dir: 'right', x: 394, jump: true, landX: 528, end: 'grounded' },
+  { dir: 'right', x: 532, stop: true, end: 'stop' },
+  { dir: 'right', x: 577, stop: true, end: 'when', when: onTheGrass },
+  { dir: 'right', x: 577, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, end: 'bounced' },
+  { dir: 'left', x: 576, stop: true, holdJump: true, end: 'when', when: onThePlank },
+  { dir: 'left', x: 584, stop: true, end: 'stop' },
+  { dir: 'right', x: 606, jump: true, end: 'grounded' },
   // Under the mill, up on the grass and on up to the ledge.
   { dir: 'right', x: 862, jump: true, end: 'grounded' },
   { dir: 'right', x: 910, jump: true, end: 'grounded' },
@@ -100,11 +119,11 @@ export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /** The fast route's clear, in frames. A measurement of its own: no medal time is derived from it. */
-export const LEVEL_1_1_FAST_FRAMES = 808
+export const LEVEL_1_1_FAST_FRAMES = 1017
 
 /** Play 1-1's fast route on the populated level. */
 export function runLevel11FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_1_FAST_ROUTE, { rows: LEVEL_1_1_ROWS, rules: LEVEL_1_1_PROFILE.rules, sprint: true, ...options })
+  return runScriptedRoute(LEVEL_1_1_FAST_ROUTE, { rows: LEVEL_1_1_ROWS, rules: LEVEL_1_1_PROFILE.rules, looks: LEVEL_META.looks, sprint: true, ...options })
 }
 
 /** The fast route's per-frame input stream, for the tests and the browser check. */

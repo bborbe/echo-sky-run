@@ -13,7 +13,7 @@ import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
-import { painterForLevel } from './painters.ts'
+import { painterForLevel, resetStorms } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
 import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -387,9 +387,19 @@ export class Renderer {
     return this.viewW
   }
 
+  /** A new run starts the storms over (4-4's lightning): the painters are kept across runs. */
+  resetRun(): void {
+    resetStorms()
+  }
+
+  /** A new run of any level: nothing of the last one's looks stays in the view (`Camera.startRun`). */
+  startCameraRun(): void {
+    this.camera.startRun()
+  }
+
   /**
-   * A new run and a respawn drop the shift over to the boss at once, so the view starts from Pip's plain
-   * framing. Only the shift: the view's height glides on, or every restart would jump.
+   * A respawn drops the shift over to the boss at once, so the view starts from Pip's plain
+   * framing. Only the shift: the view's height glides on, or every respawn would jump.
    */
   resetCameraShift(): void {
     this.camera.resetShift()
@@ -502,6 +512,7 @@ export class Renderer {
         state.keepTop,
         state.keepRightMargin,
         state.keepTopDown === true,
+        state.keepTopInAir === true,
       )
     }
     const shake = juice.shakeOffset()
