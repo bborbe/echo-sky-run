@@ -144,7 +144,7 @@ const ART_KIT: PrismKit = {
   decor: [
     // The walk up to the first pit and the pit itself.
     { kind: 'glowcaps', col: 15.4, floorRow: 4, count: 3, height: 18 },
-    { kind: 'crystals', col: 21, floorRow: 4, height: 20, tint: 'violet' },
+    { kind: 'crystals', col: 21, floorRow: 4, height: 20, tint: 'violet', muted: true },
     { kind: 'glowcaps', col: 29.5, floorRow: 4, count: 2, height: 14 },
     { kind: 'chain', col: 20, row: 0, length: 34, lamp: 'cyan' },
     { kind: 'chain', col: 33, row: 0, length: 20 },
