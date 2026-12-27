@@ -6,7 +6,7 @@ import { artKitFor, type HarbourKit, type TempestKit } from '../levels/art-kit.t
 import { LEVEL_ROWS as ROWS_4_1 } from '../levels/level4-1.level.ts'
 import { LEVEL_ROWS as ROWS_4_3 } from '../levels/level4-3.level.ts'
 import { LEVEL_ROWS as ROWS_4_4 } from '../levels/level4-4.level.ts'
-import { LEVEL_ROWS as ROWS_2_4, PRACTICE, DOCK_ROW } from '../levels/level2-4.level.ts'
+import { LEVEL_ROWS as ROWS_2_4, FLAG, PRACTICE, DOCK_ROW } from '../levels/level2-4.level.ts'
 import { GROUND as GROUND_4_1 } from '../levels/test/test-4-1.level.ts'
 import { CORRIDOR as CORRIDOR_4_3 } from '../levels/test/test-4-3.level.ts'
 import { FLOOD, FLOOR as FLOOR_4_4, GALLERY, RIM } from '../levels/test/test-4-4.level.ts'
@@ -49,7 +49,8 @@ function play(sim: SimState, watcher: SoundWatcher, steps: number, script: (step
   return heard
 }
 
-const framesWith = (heard: SoundEvent[][], e: SoundEvent): number[] => heard.flatMap((events, i) => (events.includes(e) ? [i + 1] : []))
+/** The frame of every occurrence of `e`, one entry per occurrence: two of them on one frame count twice. */
+const framesWith = (heard: SoundEvent[][], e: SoundEvent): number[] => heard.flatMap((events, i) => events.flatMap((x) => (x === e ? [i + 1] : [])))
 const count = (heard: SoundEvent[][], e: SoundEvent): number => framesWith(heard, e).length
 
 interface Dab {
@@ -237,9 +238,9 @@ describe('2-4’s ships’ whistle is heard', () => {
     const kit = artKitFor('2-4')
     expect(kit?.name).toBe('brasswater-harbour')
     const watch = new HarbourWatch(kit as HarbourKit, sim)
-    // On the dock just before the tender's mark: she gets ready on frame 1 (age 0).
+    // On the dock at the tender's mark, within the picture: she gets ready on frame 1 (age 0).
     const mark = PRACTICE.dockEnd + 1
-    sim.player.x = mark * TILE - 9 * TILE + 4
+    sim.player.x = 1980
     sim.player.y = DOCK_ROW * TILE - sim.player.h
     const whistles: number[] = []
     for (let i = 0; i < 400; i++) {
@@ -271,5 +272,25 @@ describe('2-4’s ships’ whistle is heard', () => {
       expect(quiet.whistled).toBe(false)
     }
     expect(PLAYER_W).toBeGreaterThan(0)
+  })
+
+  it('stays silent for a ship far behind the picture: a death at the mole’s flag, no whistle', () => {
+    const sim = createSim(parseLevel(ROWS_2_4), undefined, simRulesFor('2-4'))
+    const watch = new HarbourWatch(artKitFor('2-4') as HarbourKit, sim)
+    // The mole's flag is the last checkpoint, far past the tender's berth and her mark.
+    sim.respawn = { x: FLAG.mole * TILE, y: DOCK_ROW * TILE - sim.player.h }
+    // A pit death: below the map, through the real rule; he comes back at the mole's flag.
+    sim.player.y = sim.map.rows * TILE + 16
+    stepSim(sim, IDLE)
+    watch.step(sim)
+    expect(sim.deaths).toBe(1)
+    expect(sim.player.x).toBe(FLAG.mole * TILE)
+    // The tender is back in her berth and sails again from there, a screen and more behind him.
+    for (let i = 0; i < 120; i++) {
+      stepSim(sim, IDLE)
+      watch.step(sim)
+      expect(watch.whistled, `frame ${sim.frames}`).toBe(false)
+    }
+    expect(sim.cargo.cargo.some((c) => c.spec.look === 'ship' && c.sailed > 0)).toBe(true)
   })
 })

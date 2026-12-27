@@ -14,27 +14,12 @@ import { CONVEYOR_PULL_PX, FAN_CLOCK, eelPhase, fanDirection, sawState, type Fan
 import type { SimState } from '../game/sim.ts'
 import type { TempestKit } from '../levels/art-kit.ts'
 import { EPS, PLAYER_W } from '../physics/constants.ts'
-import { VIEW_H } from '../render/camera.ts'
 import { inStorm } from '../render/tempest-storm.ts'
+import { withinEarshot } from './earshot.ts'
 import { EVENT_RECIPE, RECIPES, type SoundEvent } from './recipes.ts'
 import { soundLength } from './synth.ts'
 
-/** How far a machine's cue carries sideways, in px: about the edge of the picture, as a piston's. */
-export const MACHINE_EARSHOT_PX = 240
-/** How far it carries up and down, in px: half the picture's height above or below Pip's middle. */
-export const MACHINE_EARSHOT_Y_PX = VIEW_H / 2
-
 type Player = SimState['player']
-
-/** True when a machine's zone lies within earshot of Pip: about a screen's reach on both axes. */
-function near(px: number, py: number, z: ForceZone): boolean {
-  return (
-    px >= z.x - MACHINE_EARSHOT_PX &&
-    px <= z.x + z.w + MACHINE_EARSHOT_PX &&
-    py >= z.y - MACHINE_EARSHOT_Y_PX &&
-    py <= z.y + z.h + MACHINE_EARSHOT_Y_PX
-  )
-}
 
 /** A machine sound's own length in frames, rounded up: the least gap before it may sound again. */
 export function ownLengthF(event: SoundEvent): number {
@@ -100,7 +85,7 @@ export class World4Sounds {
     let updraftNow = false
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i]
-      if (!near(px, py, z)) continue
+      if (!withinEarshot(px, py, z)) continue
       switch (z.kind) {
         case 'saw-blade':
           // The first frame of the blade's 45-frame warning: 45 frames (0.75 s) before it is out.
