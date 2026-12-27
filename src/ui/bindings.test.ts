@@ -104,8 +104,8 @@ describe('rebinding', () => {
     expect(reloaded.down).toEqual(['ArrowDown'])
     expect(reloaded.up).toEqual(['ArrowUp', 'KeyW'])
     // Run on W leaves W on jump as well, a clash the capture now refuses; an old save holding it
-    // is repaired to the defaults when it loads.
-    expect(sanitizeBindings(JSON.parse(JSON.stringify(runW)))).toEqual(DEFAULT_BINDINGS)
+    // is repaired: Run goes back to its defaults, and Up keeps the ['ArrowUp'] it stored.
+    expect(sanitizeBindings(JSON.parse(JSON.stringify(runW)))).toEqual({ ...DEFAULT_BINDINGS, up: ['ArrowUp'] })
   })
 
   it('refuses a key another action already owns, and the shell’s fixed keys', () => {
@@ -193,10 +193,26 @@ describe('sanitizing stored bindings', () => {
     expect(sanitizeBindings({ ...DEFAULT_BINDINGS, echo: ['Backquote'] }).echo).toEqual(DEFAULT_BINDINGS.echo)
   })
 
-  it('falls back to every default when a repaired default is taken too', () => {
-    // Jump on F gets its default Space back, but Pause holds Space: every key goes back to defaults.
+  it('repairs only the actions in a clash and keeps the player’s other keys', () => {
+    // Jump on F is reserved and takes its default Space back; Pause holds Space, so Pause gives way
+    // to its own default. Echo stays on Q.
     const clash = sanitizeBindings({ ...DEFAULT_BINDINGS, jump: ['KeyF'], pause: ['Space'], echo: ['KeyQ'] })
-    expect(clash).toEqual(DEFAULT_BINDINGS)
+    expect(clash).toEqual({ ...DEFAULT_BINDINGS, echo: ['KeyQ'] })
+    // Pause on Space alone (the clash an older build accepted) is repaired to Pause's default; Jump
+    // keeps Space and Echo stays on Q.
+    const pauseSpace = sanitizeBindings({ ...DEFAULT_BINDINGS, pause: ['Space'], echo: ['KeyQ'] })
+    expect(pauseSpace).toEqual({ ...DEFAULT_BINDINGS, echo: ['KeyQ'] })
+    // Two stored actions on one key: the later in the table gives way; when its default is the key
+    // the other holds (Echo's default is C), the other action takes its own default instead.
+    const bothStored = sanitizeBindings({ ...DEFAULT_BINDINGS, right: ['KeyC'], echo: ['KeyC'], jump: ['KeyJ'] })
+    expect(bothStored.right).toEqual(DEFAULT_BINDINGS.right)
+    expect(bothStored.echo).toEqual(DEFAULT_BINDINGS.echo)
+    expect(bothStored.jump).toEqual(['KeyJ'])
+    // A stored action on another action's key: the stored one gives way, the default one keeps its key.
+    const leftOnC = sanitizeBindings({ ...DEFAULT_BINDINGS, left: ['KeyC'], jump: ['KeyJ'] })
+    expect(leftOnC.left).toEqual(DEFAULT_BINDINGS.left)
+    expect(leftOnC.echo).toEqual(DEFAULT_BINDINGS.echo)
+    expect(leftOnC.jump).toEqual(['KeyJ'])
   })
 
   it('leaves a stored setting without a clash unchanged', () => {

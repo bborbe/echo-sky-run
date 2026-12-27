@@ -2794,23 +2794,47 @@ try {
     'the fixed restart key is refused as reserved',
     JSON.stringify(reservedRefusal),
   )
+  const storedSettingsRaw = () => page.evaluate(() => localStorage.getItem('echo-sky-run.settings.v1'))
+  const storedEcho = (raw) => JSON.parse(raw ?? 'null')?.bindings?.echo ?? null
+  const cancelBefore = await storedSettingsRaw()
   await page.keyboard.press('Escape') // Escape cancels the waiting rebind row
   await settingsFrame()
   const afterCancel = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  const cancelAfter = await storedSettingsRaw()
   check(
-    afterCancel.includes('REBIND ECHO') && !afterCancel.includes('PRESS A KEY'),
+    afterCancel.includes('REBIND ECHO') &&
+      !afterCancel.includes('PRESS A KEY') &&
+      cancelAfter === cancelBefore,
     'Escape cancels the waiting rebind row and keeps the old key',
-    JSON.stringify(afterCancel),
+    JSON.stringify({ afterCancel, cancelBefore, cancelAfter }),
   )
   await page.keyboard.press('Space') // ask for a key again
   await settingsFrame()
   await page.keyboard.press('q') // a free key commits
   await settingsFrame()
   const afterFreeKey = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  const committedRaw = await storedSettingsRaw()
   check(
-    afterFreeKey.includes('REBIND ECHO') && !afterFreeKey.includes('PRESS A KEY'),
+    afterFreeKey.includes('REBIND ECHO') &&
+      !afterFreeKey.includes('PRESS A KEY') &&
+      JSON.stringify(storedEcho(committedRaw)) === JSON.stringify(['KeyQ']),
     'a free key commits the rebind',
-    JSON.stringify(afterFreeKey),
+    JSON.stringify({ afterFreeKey, echo: storedEcho(committedRaw) }),
+  )
+  // A second capture cancelled with Escape leaves the committed Q in storage untouched.
+  await page.keyboard.press('Space') // ask for a key again
+  await settingsFrame()
+  await page.keyboard.press('Escape') // cancel
+  await settingsFrame()
+  const afterSecondCancel = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  const secondCancelRaw = await storedSettingsRaw()
+  check(
+    afterSecondCancel.includes('REBIND ECHO') &&
+      !afterSecondCancel.includes('PRESS A KEY') &&
+      secondCancelRaw === committedRaw &&
+      JSON.stringify(storedEcho(secondCancelRaw)) === JSON.stringify(['KeyQ']),
+    'Escape cancels a second capture and keeps the committed Echo key',
+    JSON.stringify({ afterSecondCancel, echo: storedEcho(secondCancelRaw) }),
   )
   // Back to play: the rebound Echo key places an Echo in mid-air.
   await page.keyboard.press('Escape') // pause
@@ -2933,26 +2957,32 @@ try {
     for (let i = 0; i < 7; i++) await tap(13) // D-pad down to REBIND
     await tap(0) // A: ask for a key
     const waiting = (api.menu()?.items ?? []).includes('PRESS A KEY')
+    const storedBeforeB = localStorage.getItem('echo-sky-run.settings.v1')
     await tap(1) // B cancels
     const afterB = api.menu()?.items ?? []
+    const storedAfterB = localStorage.getItem('echo-sky-run.settings.v1')
     await tap(0) // A: ask again
     const waitingAgain = (api.menu()?.items ?? []).includes('PRESS A KEY')
     await tap(9) // Start cancels
     const afterStart = api.menu()?.items ?? []
-    return { opened, waiting, afterB, waitingAgain, afterStart }
+    const storedAfterStart = localStorage.getItem('echo-sky-run.settings.v1')
+    return { opened, waiting, afterB, waitingAgain, afterStart, storedBeforeB, storedAfterB, storedAfterStart }
   })
   check(
     padCancel.opened === 'settings' &&
       padCancel.waiting &&
       padCancel.afterB.includes('REBIND JUMP') &&
-      !padCancel.afterB.includes('PRESS A KEY'),
+      !padCancel.afterB.includes('PRESS A KEY') &&
+      padCancel.storedBeforeB !== null &&
+      padCancel.storedAfterB === padCancel.storedBeforeB,
     'a controller-only player cancels the waiting rebind row with B and keeps the old key',
     JSON.stringify(padCancel),
   )
   check(
     padCancel.waitingAgain &&
       padCancel.afterStart.includes('REBIND JUMP') &&
-      !padCancel.afterStart.includes('PRESS A KEY'),
+      !padCancel.afterStart.includes('PRESS A KEY') &&
+      padCancel.storedAfterStart === padCancel.storedBeforeB,
     'pad Start cancels the waiting rebind row too',
     JSON.stringify(padCancel),
   )

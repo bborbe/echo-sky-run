@@ -162,8 +162,11 @@ export function nextAction(action: Action): Action {
  * bricking the whole table — the same tolerant shape the volume settings use.
  *
  * A stored table may also hold a clash an older build accepted: a key another action owns, or one
- * the game reserves (Jump on F, Pause on Space). That action gets its default key back; if the
- * default is taken too, every key goes back to the defaults. A table without a clash is unchanged.
+ * the game reserves (Jump on F, Pause on Space). Only the actions in a clash change: the action that
+ * held the clashing key gets its default keys back (those that are free), and every other stored
+ * key stays — so repairing Pause on Space leaves Echo on Q alone. Between two stored actions the
+ * later one in the table gives way, the same one a press resolves to. A table without a clash is
+ * unchanged.
  */
 export function sanitizeBindings(raw: unknown): Bindings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
@@ -191,16 +194,56 @@ export function sanitizeBindings(raw: unknown): Bindings {
     }
     out[action] = DEFAULT_BINDINGS[action].filter((code) => !taken.has(code))
   }
-  // Repair a stored clash: the clashing action gets its default key back, or every key goes back
-  // to the defaults when the default is taken too.
   const repaired: Record<Action, readonly string[]> = { ...out }
+  // First, a stored action holding a key the game reserves (Jump on F) takes its full default back;
+  // any clash that default makes with another action is settled below, on the stored action.
   for (const action of ACTIONS) {
-    if (!repaired[action].some((code) => conflictFor(repaired, action, code) !== null)) continue
-    const fallback = DEFAULT_BINDINGS[action]
-    if (fallback.some((code) => conflictFor(repaired, action, code) !== null)) return DEFAULT_BINDINGS
-    repaired[action] = fallback
+    if (!stored.has(action)) continue
+    if (!repaired[action].some((code) => conflictFor(repaired, action, code) === 'reserved')) continue
+    repaired[action] = DEFAULT_BINDINGS[action]
   }
-  return repaired
+  // Settle every clash on the action that should give way: the stored one when it clashes with a
+  // default action, the later in the table when both are stored. It gets the default keys that are
+  // free; when its own default is the clashing key (held by the other action), the other action
+  // takes its default instead. A table whose defaults cannot free a key falls back to every default.
+  const resetToFreeDefault = (who: Action): boolean => {
+    const free = DEFAULT_BINDINGS[who].filter((code) => conflictFor(repaired, who, code) === null)
+    if (free.length === 0) return false
+    repaired[who] = free
+    return true
+  }
+  for (let pass = 0; pass < ACTIONS.length * 2; pass++) {
+    let settled = true
+    for (const action of ACTIONS) {
+      const conflict = repaired[action].find((code) => conflictFor(repaired, action, code) !== null)
+      if (conflict === undefined) continue
+      settled = false
+      const kind = conflictFor(repaired, action, conflict)
+      let culprit: Action = action
+      let owner: Action | undefined
+      if (kind === 'taken') {
+        owner = ACTIONS.find(
+          (other) =>
+            other !== action &&
+            repaired[other].includes(conflict) &&
+            !((action === 'jump' && other === 'up') || (action === 'up' && other === 'jump')),
+        )
+        if (owner !== undefined) {
+          const actionStored = stored.has(action)
+          const ownerStored = stored.has(owner)
+          if (actionStored && !ownerStored) culprit = action
+          else if (!actionStored && ownerStored) culprit = owner
+          else if (actionStored && ownerStored) culprit = ACTIONS.indexOf(action) > ACTIONS.indexOf(owner) ? action : owner
+        }
+      }
+      if (resetToFreeDefault(culprit)) break
+      const otherSide: Action | undefined = culprit === action ? owner : owner === culprit ? action : undefined
+      if (otherSide !== undefined && resetToFreeDefault(otherSide)) break
+      return DEFAULT_BINDINGS
+    }
+    if (settled) return repaired
+  }
+  return DEFAULT_BINDINGS
 }
 
 /** True when two tables are the same action by action, code by code. */

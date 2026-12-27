@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: the settings screen refuses a key another action already owns and the shell's fixed keys (R, F, E, H, Enter, the backtick and the pad's vertical codes), keeping the intended Jump/Up sharing, and a waiting rebind row is cancelled by Escape or the controller's B or Start; an older save with a clashing key is repaired on load (the action gets its default key back, or every key returns to the defaults when that is taken too); after Jump is rebound the controller's A still opens a tile, confirms Resume and jumps in play; unplugging the controller keeps a direction the keyboard still holds; holding H no longer opens and closes the controls card in turns
+- fix: the settings screen refuses a key another action already owns and the shell's fixed keys (R, F, E, H, Enter, the backtick and the pad's vertical codes), keeping the intended Jump/Up sharing, and a waiting rebind row is cancelled by Escape or the controller's B or Start; an older save with a clashing key is repaired on load (only the clashing action gives way to its default keys, so the player's other keys stay: Pause on Space is repaired while Echo stays on Q); after Jump is rebound the controller's A still opens a tile, confirms Resume and jumps in play; unplugging the controller keeps a direction the keyboard still holds; holding H no longer opens and closes the controls card in turns
 
 ## v0.65.0
 
