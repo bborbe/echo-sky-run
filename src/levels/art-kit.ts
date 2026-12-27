@@ -836,6 +836,8 @@ export interface CrownKit {
   readonly flagDx?: readonly { readonly col: number; readonly dx: number }[]
   /** Sign boards drawn this many px off their cell (drawing only; the board's sign cell stays where it is). */
   readonly boardDx?: readonly { readonly col: number; readonly dx: number }[]
+  /** Sign boards hung this many px above their cell (drawing only; the board's sign cell stays where it is). */
+  readonly boardDy?: readonly { readonly col: number; readonly dy: number }[]
   readonly decor?: readonly CrownDecor[]
   /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
   readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]

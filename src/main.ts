@@ -57,6 +57,7 @@ import {
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, challengeRefusalText, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
+import type { EnemyKind } from './game/enemies.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor, type TileRegion } from './levels/art-kit.ts'
@@ -876,27 +877,28 @@ function showSignHint(): void {
  * When the sign's line comes down early: the shipped level's own columns, or a test room's. A shipped
  * level and its room declare the same ones, so the line reads the same in both.
  */
-function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined {
+function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneBeforeCol?: number; readonly hintGoneAtGhost?: TileRegion; readonly hintGoneAtEnemy?: EnemyKind } | undefined {
   const level = findLevel(currentLevel)
   const room = findTestRoom(currentLevel)
   if (level === undefined && room === undefined) return undefined
   return {
     hintGoneAtCol: level?.hintGoneAtCol ?? room?.hintGoneAtCol,
+    hintGoneBeforeCol: level?.hintGoneBeforeCol ?? room?.hintGoneBeforeCol,
     hintGoneAtGhost: level?.hintGoneAtGhost ?? room?.hintGoneAtGhost,
+    hintGoneAtEnemy: level?.hintGoneAtEnemy ?? room?.hintGoneAtEnemy,
   }
 }
 
-/** Take the sign's line down once Pip has reached the column the level names; every other level keeps its 6 s. */
+/** Take the sign's line down once Pip has reached the column the level names, or the enemy it speaks of is dead; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes)) return
+  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes, sim.enemies.enemies)) return
   signHintEl.remove()
   signHintEl = null
 }
 
-/** A caption has no board left to hang under once the level starts over. Every other level's line keeps its 6 s. */
-function dropSignCaption(): void {
-  if (!signHintIsCaption) return
+/** Take the sign's line down at once: it belongs to the run, and leaving the level or starting over ends it. */
+function dropSignHint(): void {
   signHintEl?.remove()
   signHintEl = null
   signHintIsCaption = false
@@ -1795,7 +1797,7 @@ function resetGame(): void {
   secretSwitchRecorded = false
   runUsedAssists = false
   signShown = false
-  dropSignCaption()
+  dropSignHint()
   fistsEndingStarted = false
   fistsEndingDone = false
   fistsFallSkipped = false
@@ -1889,6 +1891,9 @@ function show(next: GameScreen): void {
   if (next === 'pause' && screen === 'level') sessionLog?.mark('pause', logPlace())
   if (screen === 'pause' && next === 'level') sessionLog?.mark('resume', logPlace())
   if (next !== 'level') sessionLog?.event({ kind: 'menu', screen: next, ...logPlace() })
+  // Leaving the level — skip, quit, the results, the endings, a level change — takes the sign's line down with it.
+  // A pause and the settings screen are still the level: the line stays (a caption hides itself there).
+  if (next === 'tiles' || next === 'results' || next === 'ending' || next === 'clockending') dropSignHint()
   // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
   if (screen === 'ending') endingCapture = false
   screen = next
