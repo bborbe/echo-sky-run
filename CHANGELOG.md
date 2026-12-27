@@ -12,6 +12,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a screen shake no longer shows a line of sky where it moves the view past a level's edge: the band the shake opens copies the outermost row or column of the room, so the picture still shakes as before and 1-B's Baron landing no longer shows sky above the wall; a test holds the bands to the level's bounds and checks the edges of the landing frames for sky.
 
+## v0.63.2
+
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins
