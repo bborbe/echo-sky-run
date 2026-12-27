@@ -94,7 +94,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
@@ -342,6 +342,23 @@ function commitProgress(change: (latest: Save) => Save): void {
   })
   save = saveSession.save
 }
+
+/**
+ * Another tab wrote the save (a storage event), or this tab came back into view: put this visit's
+ * changes back if the stored save does not hold them — a write from another tab that read a copy
+ * from before they landed can replace them. Writes only when the stored save changes, so two tabs
+ * never write back and forth.
+ */
+function reconcileProgress(): void {
+  saveSession.reconcile((result) => {
+    save = saveSession.save
+    if (result.status !== 'saved') showSaveNotice()
+  })
+}
+window.addEventListener('storage', (event) => {
+  if (event.key !== null && event.key !== SAVE_KEY) return
+  reconcileProgress()
+})
 
 /** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */
 let clockEndingStartMs = performance.now()
@@ -2126,6 +2143,8 @@ document.addEventListener('visibilitychange', () => {
     saveSession.flush()
   } else {
     tabHidden = false
+    // A storage event may have been missed while hidden; the stored save still owes this visit its changes.
+    reconcileProgress()
   }
   audio.setHidden(document.hidden)
 })

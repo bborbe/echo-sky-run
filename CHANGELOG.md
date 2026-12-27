@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a clear is no longer lost when two open tabs write close together: Chrome hands a localStorage write to another tab's process with a delay, so the second tab could read a copy from before the first tab's clear landed and replace it. Each tab keeps its visit's changes after writing them and puts them back under the save lock when a storage event (or the return to the tab) shows a stored save without them — pure, safe to re-apply, never over a newer build's save, and written only when the stored save changes so two tabs never write back and forth
+
 ## v0.65.0
 
 - fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile
