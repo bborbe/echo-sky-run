@@ -360,7 +360,7 @@ describe('no quick way round a ride', () => {
   it('from the ground below, a jump, an Echo and a second jump stay under the far bank', () => {
     const need = (GROUND_ROW - HIGH_ROW) * TILE
     let top = 0
-    const start = stand(224, GROUND_ROW, 'small', METER_MAX)
+    const start = stand(214, GROUND_ROW, 'small', METER_MAX)
     stepSim(start, IDLE)
     for (let echo = 20; echo <= 36; echo++) {
       for (let hop = echo + 1; hop <= echo + 16; hop++) {
@@ -443,7 +443,7 @@ describe('the beetle yard', () => {
   })
 
   it('shows the first one under planks, where it cannot touch him', () => {
-    const sim = stand(164, DOCK_ROW)
+    const sim = stand(154, DOCK_ROW)
     const clear = LEVEL_ROWS.slice(0, DOCK_ROW).every((row) => row.slice(YARD.planks.fromCol, YARD.planks.toCol + 1).split('').every((ch) => ch === '.'))
     expect(clear, 'nothing over the planks').toBe(true)
     for (let f = 0; f < 900; f++) stepSim(sim, IDLE)
@@ -473,8 +473,8 @@ describe('the beetle yard', () => {
     }
   })
 
-  it('gives its flag, and Super with it, to everyone who walks out under the wall behind the switch', () => {
-    for (const from of [143.2, 146, 149, 152, 154, 156.2, 157.5]) {
+  it('gives its flag, and Super with it, to everyone who walks out of the gate', () => {
+    for (const from of [147.1, 147.6, 148.2, 148.8, 149.4]) {
       for (const sprint of [false, true]) {
         const sim = comeThisFar(from, DOCK_ROW)
         for (let f = 0; f < 300 && col(sim) < FLAG.yard + 4; f++) stepSim(sim, { ...IDLE, right: true, sprint })

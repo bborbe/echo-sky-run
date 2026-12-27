@@ -101,7 +101,7 @@ describe('level 2-1 passes the level toolkit', () => {
   })
 
   it('is as large as its layout says, and both edges are closed', () => {
-    expect([MAP.cols, MAP.rows]).toEqual([250, 28])
+    expect([MAP.cols, MAP.rows]).toEqual([240, 28])
     for (let row = 0; row < MAP.rows; row++) {
       expect(tileAt(MAP, 0, row)).toBe('#')
       expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
@@ -130,7 +130,7 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
     // Start to the first water, to the yard, to the moment, to the goal.
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 160], [160, 189], [189, 246]])
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 150], [150, 179], [179, 236]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -175,8 +175,8 @@ describe('level 2-1 passes the level toolkit', () => {
     // The same ride, but he jumps off that much later, and the ship's goal lies that much farther on.
     const route: RouteWaypoint[] = [
       ...LEVEL_2_1_YARD_ROUTE.slice(0, -2),
-      { ...LEVEL_2_1_YARD_ROUTE.at(-2)!, ready: (sim) => sim.player.x >= (230 + more) * TILE },
-      { dir: 'right', x: (249 + more) * TILE, end: 'goal' },
+      { ...LEVEL_2_1_YARD_ROUTE.at(-2)!, ready: (sim) => sim.player.x >= (220 + more) * TILE },
+      { dir: 'right', x: (239 + more) * TILE, end: 'goal' },
     ]
     const stripped = stripEnemiesAndItems(rows)
     const line = echoMarginLine({ ...LEVEL_2_1_SPEC, rows, route: () => scriptedRouteInputs(route, stripped, LEVEL_2_1_PROFILE.rules) }, [])
@@ -194,6 +194,6 @@ describe('level 2-1 passes the level toolkit', () => {
   // second behind the yard, where the flag of the moment gives no size back to a Pip who was hit.
   it('has no dead mushroom: one before the flag that makes him Super, one behind the yard (O)', () => {
     const report = powerUpReport(MAP)
-    expect(report).toEqual({ earned: [105], marginal: [192], dead: [] })
+    expect(report).toEqual({ earned: [105], marginal: [182], dead: [] })
   })
 })

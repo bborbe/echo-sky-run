@@ -10,7 +10,7 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
-import { BUOY_COLS, HIGH_ROW, LEVEL_META, LEVEL_ROWS, MOMENT, ROLL } from './level2-1.level.ts'
+import { BUOY_COLS, HIGH_ROW, LEVEL_META, LEVEL_ROWS, MOMENT } from './level2-1.level.ts'
 import { LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE } from './level2-1.route.ts'
 import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
 
@@ -29,7 +29,6 @@ const PLACES: readonly Place[] = [
   { name: 'the stack', atCol: 117, row: HIGH_ROW },
   { name: 'the end of the stack', atCol: 126, row: HIGH_ROW },
   { name: 'the crate on the quay', atCol: 61, row: HIGH_ROW - 1 },
-  { name: 'the casting plank', atCol: ROLL.plank.fromCol, row: ROLL.plank.row },
 ]
 
 interface Seen {
@@ -156,12 +155,10 @@ describe('the room above Pip in 2-1', () => {
       return map.rows
     }
     expect(highest(LEVEL_ROWS)).toBeGreaterThanOrEqual(CAMERA_REST_LINE_Y / TILE)
-    expect(highest(NO_SKY)).toBe(3)
+    expect(highest(NO_SKY)).toBe(4)
   })
 
-  it('is open sky and nothing else: the walls and the two posts that reach the top, the switch, and air', () => {
-    // The gear is no solid: he goes through it.
-    expect(LEVEL_ROWS[ROLL.gear.row][ROLL.gear.col]).toBe('s')
-    for (const row of LEVEL_ROWS.slice(0, SKY)) expect(row.replace('s', '.')).toBe(LEVEL_ROWS[SKY])
+  it('is open sky and nothing else: the walls and the two posts that reach the top, and air', () => {
+    for (const row of LEVEL_ROWS.slice(0, SKY)) expect(row).toBe(LEVEL_ROWS[SKY])
   })
 })

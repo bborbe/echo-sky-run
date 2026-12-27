@@ -15,9 +15,9 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
     expect(status).toEqual({
       structure: 'pass',
       'reachable (goal, Echo)': 'pass',
-      // Without the Echo the search runs into its cap. `level2-1.test.ts` and `level2-1.toolkit.test.ts` measure
-      // that no jump crosses any of the three.
-      'no-Echo goal (spec: unreachable)': 'unverified',
+      // Without the Echo the search comes to its end before the gate. Over the two crossings before it it runs into its cap:
+      // `level2-1.test.ts` and `level2-1.toolkit.test.ts` measure that no jump crosses them.
+      'no-Echo goal (spec: unreachable)': 'pass',
       'beat "dry-dock" with Echo': 'pass',
       'beat "dry-dock" without Echo': 'unverified',
       'beat "first-water" with Echo': 'pass',
@@ -25,9 +25,9 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
       // The search does not leave a rolling Echo and wait for it, so from the start it gets no further than the gate. The two
       // tests below take its place.
       'beat "rolling-switch" with Echo': 'unverified',
-      'beat "rolling-switch" without Echo': 'unverified',
+      'beat "rolling-switch" without Echo': 'pass',
       'beat "the-moment" with Echo': 'unverified',
-      'beat "the-moment" without Echo': 'unverified',
+      'beat "the-moment" without Echo': 'pass',
       'Echo timing margin (check M)': 'pass',
     })
     expect(report.ok).toBe(true)

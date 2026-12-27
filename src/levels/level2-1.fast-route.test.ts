@@ -54,12 +54,12 @@ describe('level 2-1 fast route', () => {
   it('is a run of its own, a good deal faster than the careful one', () => {
     const fast = runLevel21FastRoute()
     const careful = runLevel21Route()
-    // Measured: 1495 f against 2150 f, 30 % less.
+    // Measured: 1404 f against 2039 f, 31 % less.
     expect(careful.frames).toBe(LEVEL_2_1_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.7)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
-    // Without the run key only the run-up to the switch: at a sprint the Echo would be past it before he is at the gate.
-    expect(LEVEL_2_1_FAST_ROUTE.filter((move) => move.sprint !== true)).toHaveLength(1)
+    // Without the run key only the jump and the press at the switch: a fast Echo would be past it before he is at the gate.
+    expect(LEVEL_2_1_FAST_ROUTE.filter((move) => move.sprint !== true)).toHaveLength(2)
   })
 
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
@@ -94,8 +94,8 @@ describe('level 2-1 fast route', () => {
   })
 
   it('pins the sections and the flags: on the quay, over the first water, at the last flag, and the goal', () => {
-    expect(LEVEL_2_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([52, 100, 189])
-    expect(FLAG_COLS).toEqual([73, 160, 189])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 246 * TILE, y: 15 * TILE })
+    expect(LEVEL_2_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([52, 100, 179])
+    expect(FLAG_COLS).toEqual([73, 150, 179])
+    expect(findTile(MAP, GOAL)).toEqual({ x: 236 * TILE, y: 15 * TILE })
   })
 })

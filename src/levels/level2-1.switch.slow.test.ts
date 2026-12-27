@@ -8,7 +8,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { METER_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from '../toolkit/reachability.ts'
-import { LEVEL_ROWS, ROLL } from './level2-1.level.ts'
+import { DOCK_ROW, LEVEL_ROWS, ROLL } from './level2-1.level.ts'
 import { LEVEL_2_1_PROFILE } from './level2-1.route.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -59,8 +59,8 @@ function search(without: string, from: readonly [number, number], tall: boolean,
 }
 
 describe('the rolling switch of 2-1 cannot be passed without an Echo', () => {
-  // The top of the stack, its last crates, the casting plank, and the slab over the gate.
-  const STARTS = [[124, 16], [128, 19], [ROLL.plank.fromCol + 0.4, ROLL.plank.row], [ROLL.slab.fromCol + 3, ROLL.slab.row]] as const
+  // The top of the stack, its last crates, the upper plank, and the dock before the gate.
+  const STARTS = [[124, 16], [128, 19], [ROLL.plank.fromCol + 0.4, ROLL.plank.row], [ROLL.wallCol - 2, DOCK_ROW]] as const
   const SIZES = [['small', false], ['Super', true]] as const
 
   it.each(SIZES)('%s', (_, tall) => {
