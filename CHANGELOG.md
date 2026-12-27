@@ -12,6 +12,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the game says why — a refused C now names its reason in the bubble above Pip: TOUCH THE GROUND when the air charge is spent (on the ground or in the air), NO ROOM beside a wall (with the wall sign, on every level and in the wall-sign rooms' grounded refusal) and ONE ECHO under World 3's one-Echo rule; JUMP THEN C stays for a plain grounded press and TOUCH THE LAMP / NO ECHOES for a spent Echo room. The controls card names only the moves the level has: the Spin jump row is gone everywhere (the game has no spin jump), Climb rigging shows only on levels with a net (2-3, 2-4, 5-4) and Run / carry only where a Steam-Turtle can shell (1-2, 1-4, 2-2, 4-1, 5-1), otherwise Run. The late checkpoint flag that grows a Small Pip to Super says FLAG MAKES YOU BIG above him when it happens. A check over one full 240-frame fan cycle proves 4-2's fan-pit arrow points with the wind on every frame (it was already fixed in a6aabef8).
 
+## v0.63.2
+
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins
