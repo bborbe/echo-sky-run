@@ -344,22 +344,39 @@ export function groupBySet(levels: readonly LevelEntry[] = LEVEL_CATALOGUE): rea
   return order.map((set) => ({ set, levels: bySet.get(set) ?? [] }))
 }
 
+/** What a level's save-backed progress adds to its tile: its Relic Coins and secret exit, if any. */
+export interface TileProgress {
+  readonly relics: { readonly found: number; readonly total: number }
+  /** True found, false still hidden, null when the level holds no secret switch. */
+  readonly secretExit: boolean | null
+}
+
 /**
  * One menu row per level: the id is the tile's label, and the row carries the level to start.
  * `unlocked` decides the lock flag — a level it rejects is drawn dimmed and cannot start. It
  * defaults to "everything open", so a caller with no unlock state still gets a playable menu.
+ * `progress`, when given, adds each level's coins and secret-exit state to its tile; a level with
+ * neither gets no extra fields, so its tile draws nothing instead of an empty tally.
  */
 export function tileItems(
   levels: readonly LevelEntry[] = LEVEL_CATALOGUE,
   unlocked: (levelId: string) => boolean = () => true,
+  progress?: (level: LevelEntry) => TileProgress,
 ): readonly MenuItem[] {
-  return levels.map((level) => ({
-    id: 'level' as const,
-    label: level.id,
-    level: level.id,
-    ...(level.role === 'secret' ? { secret: true } : {}),
-    ...(unlocked(level.id) ? {} : { locked: true }),
-  }))
+  return levels.map((level) => {
+    const state = progress?.(level)
+    const coins = state !== undefined && state.relics.total > 0 ? { found: state.relics.found, total: state.relics.total } : undefined
+    const secretExit = state?.secretExit ?? undefined
+    return {
+      id: 'level' as const,
+      label: level.id,
+      level: level.id,
+      ...(level.role === 'secret' ? { secret: true } : {}),
+      ...(coins !== undefined ? { coins } : {}),
+      ...(secretExit !== undefined ? { secretExit } : {}),
+      ...(unlocked(level.id) ? {} : { locked: true }),
+    }
+  })
 }
 
 /** One set's rows on the tile view: its heading and the tiles drawn under it. */
@@ -372,9 +389,13 @@ export interface TileGroup {
  * The tile view's rows, grouped under their set headings, with `unlocked` deciding each tile's lock
  * flag. A function, not a constant, on purpose: clearing a level writes an unlock mid-session, so the
  * grid has to be resolved against the current save on every read — the same hazard `mapNodes` solves
- * for the overworld by being called per frame rather than once at load.
+ * for the overworld by being called per frame rather than once at load. `progress` adds the save's
+ * per-level counts, read the same way on every call.
  */
-export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
+export function tileGroups(
+  unlocked: (levelId: string) => boolean = () => true,
+  progress?: (level: LevelEntry) => TileProgress,
+): readonly TileGroup[] {
   // A `secret` level is a tile only once the save has unlocked it — the switch was found — so the
   // level selection names no secret before the find, and shows it in its world's row after it. The
   // unlock is the same read the lock flag uses (`isUnlocked` in the shell), so there is one rule and
@@ -386,6 +407,7 @@ export function tileGroups(unlocked: (levelId: string) => boolean = () => true):
       items: tileItems(
         group.levels.filter((level) => level.unlisted !== true && (level.role !== 'secret' || unlocked(level.id))),
         unlocked,
+        progress,
       ),
     }))
     .filter((group) => group.items.length > 0)

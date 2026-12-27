@@ -63,7 +63,7 @@ import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -72,7 +72,7 @@ import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
-import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
@@ -425,13 +425,22 @@ if (clockEndingEntry) startClockmakerEnding()
  * map's `mapNodesNow()` documents: clearing a level writes an unlock, and the tile view must show it
  * on the next frame without a reload.
  */
-function levelGroupsNow() {
-  const unlocked = (id: string) => isUnlocked(save, id)
-  const shipped = tileGroups(unlocked)
-  // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
-  // shipped catalogue untouched, so no new level can appear in the game's own list.
-  if (testTileRows <= shipped.length) return shipped
-  return [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+type TileGroupsView = NonNullable<MenuView['groups']>
+let groupsSave: Save | null = null
+let groupsCache: TileGroupsView = []
+function levelGroupsNow(): TileGroupsView {
+  // The counts are computed once per save object, never per frame: every progress change replaces
+  // `save` (`commitProgress`), so the identity is the cache key and the next frame after a change
+  // recounts.
+  if (groupsSave !== save) {
+    const unlocked = (id: string) => isUnlocked(save, id)
+    const shipped = tileGroupsWithCompletion(save, unlocked)
+    // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
+    // shipped catalogue untouched, so no new level can appear in the game's own list.
+    groupsCache = testTileRows <= shipped.length ? shipped : [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+    groupsSave = save
+  }
+  return groupsCache
 }
 function tilesNow() {
   return levelGroupsNow().flatMap((group) => group.items)
@@ -486,7 +495,7 @@ function mapCompletionNow() {
 }
 
 /**
- * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's `✦`
+ * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's door
  * marker draws. `null` for a level with no switch, so every other node's line stays unchanged.
  */
 function secretExitStateNow(id: string): boolean | null {
@@ -2458,7 +2467,7 @@ function frame(now: number): void {
   }
 
   // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
-  // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
+  // the level that holds the switch — one write carries both, so the map's door and the `1-S` unlock
   // can never disagree. The sim latches the touch for the rest of the run; this records it once per
   // run, so the latch is not committed on every later frame.
   if (sim.secretSwitchTouched && !secretSwitchRecorded) {
