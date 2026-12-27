@@ -29,7 +29,7 @@ describe('the tools on 4-1', () => {
 
   it('names the level’s enemies, and finds no hazard it cannot place', () => {
     const measured = measureLevel(findRatingInputs('4-1')!, { solver: false })
-    expect(measured.hazards.present).toEqual(['steam-turtle', 'gust-wing'])
+    expect(measured.hazards.present).toEqual(['gear-goomba', 'gust-wing'])
     expect(measured.hazards.unchecked).toEqual([])
   })
 

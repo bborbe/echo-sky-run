@@ -3,7 +3,7 @@
 //
 //   1. a low updraft: an Echo left in it floats up beside a slab with a Relic Coin. Nothing can hurt. The
 //      stairs behind the slab lead there too, and the way on goes underneath.
-//   2. a Steam-Turtle in a low pen.
+//   2. a Gear-Goomba in a low pen.
 //   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
 //      fall lands on the floor below. The second coin hangs over the end of the wind.
 //   3b. still air, and wind that hangs behind it over a solid floor: he jumps, and leaves the Echo late, as he comes down
@@ -32,7 +32,7 @@
 // jump. The way in to steps 3 and 7 is low for the same reason, and the wind reaches into it.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
-// Coin, 't' Steam-Turtle, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right.
+// Coin, 'g' Gear-Goomba, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right.
 
 import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from '../art-kit.ts'
 
@@ -86,10 +86,10 @@ function buildRows(): readonly string[] {
   put('c', 18, GROUND - 6)
   fill(22, 24, GROUND - 2, GROUND - 1)
 
-  // Step 2: open ground and a turtle, kept from the flag and from the tower by two low posts.
+  // Step 2: open ground and a goomba, kept from the flag and from the tower by two low posts.
   fill(29, 29, GROUND - 1)
   fill(40, 40, GROUND - 1)
-  put('t', 37, GROUND - 1)
+  put('g', 37, GROUND - 1)
 
   // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
   // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.

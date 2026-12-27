@@ -413,6 +413,28 @@ describe('a level whose look also lifts the view to a row above', () => {
     expect(other.y).toBe(cam.y)
   })
 
+  it('does not take the margin of one level along into the next', () => {
+    const own = [{ fromCol: 20, showCol: 45, showRow: 19, bottomMargin: 24 }]
+    const x = 24 * TILE
+    const y = 32 * TILE - 14
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, lookTop(own, x, y), undefined, false, false, lookBottomMargin(own, x, y))
+    // A camera that stands as high, and was never in a look.
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    plain.x = cam.x
+    plain.y = cam.y
+    cam.startRun()
+    plain.startRun()
+    // The next level opens with Pip low in the view, and has no look.
+    for (let f = 0; f < 60; f++) {
+      cam.update(x, y, 14, WORLD_W, 40 * TILE, 0, false)
+      plain.update(x, y, 14, WORLD_W, 40 * TILE, 0, false)
+      expect(cam.y, `frame ${f}`).toBe(plain.y)
+    }
+  })
+
   it('glides to the looked row and back with a smooth ease, and never jumps', () => {
     const own = [{ fromCol: 20, showCol: 45, showRow: 19, bottomMargin: 24 }]
     const cam = new Camera()

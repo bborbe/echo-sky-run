@@ -7,7 +7,7 @@
  * spot, rides every Echo to where a step takes him off it, and lets the Gust-Wing go by. It is the clear the medals,
  * the preview and the tools read. `LEVEL_4_1_FAST_ROUTE` is the expert's line: the run key held, the first ride left
  * out, and off each rising Echo with a jump. `LEVEL_4_1_COIN_ROUTE` takes all three Relic Coins in one run.
- * Every wait looks at the thing it waits for: the fan's air, the turtle, the wing.
+ * Every wait looks at the thing it waits for: the fan's air, the goomba, the wing.
  *
  * Re-derive the waypoints after a change to the physics, a force, an enemy or the layout.
  */
@@ -65,10 +65,10 @@ const LEAVE_ECHO: RouteWaypoint = { dir: 'none', jump: true, echo: true, end: 's
 /** Stand on the Echo until it has carried him up to `row`. */
 const rideTo = (row: number): RouteWaypoint => ({ dir: 'none', end: 'when', when: upTo(row) })
 
-/** The turtle is at the near end of its pen, or on its way there: one jump goes in over it, and the way out is free. */
-const turtleNear: Seen = (sim) => {
-  const turtle = foe(sim, 'steam-turtle')
-  return turtle === undefined || turtle.x < (turtle.vx < 0 ? 33.6 : 31.2) * TILE
+/** The goomba is at the near end of its pen, or on its way there: one jump goes in over it, and the way out is free. */
+const goombaNear: Seen = (sim) => {
+  const goomba = foe(sim, 'gear-goomba')
+  return goomba === undefined || goomba.x < (goomba.vx < 0 ? 33.6 : 31.2) * TILE
 }
 /** The Gust-Wing is over the block and flies on, or far behind it: the block is free. */
 const wingGone: Seen = (sim) => {
@@ -80,10 +80,10 @@ const wingGone: Seen = (sim) => {
 const FIRST_RIDE: readonly RouteWaypoint[] = [walkTo(11.5), LEAVE_ECHO, rideTo(GROUND - 5.5), until(onFloor(GROUND - 5)), until(onFloor(GROUND))]
 /** Over the stairs. */
 const OVER_THE_STAIRS: RouteWaypoint = { dir: 'right', x: 20.05 * TILE, jump: true, holdF: 20, landX: 26 * TILE, end: 'grounded' }
-/** Step 2: into the turtle's pen, over it and out. */
-const PAST_THE_TURTLE: readonly RouteWaypoint[] = [
+/** Step 2: into the goomba's pen, over it and out. */
+const PAST_THE_GOOMBA: readonly RouteWaypoint[] = [
   walkTo(27.8),
-  { dir: 'right', ready: turtleNear, jump: true, holdF: 30, end: 'grounded' },
+  { dir: 'right', ready: goombaNear, jump: true, holdF: 30, end: 'grounded' },
   { dir: 'right', x: 38.4 * TILE, jump: true, holdF: 14, end: 'grounded' },
 ]
 /** Step 3: up beside the ledge, off to the left, and up again over it. */
@@ -129,7 +129,7 @@ const TO_THE_GOAL: readonly RouteWaypoint[] = [rideTo(SHAFT_TOP - 0.5), until(on
 export const LEVEL_4_1_ROUTE: readonly RouteWaypoint[] = [
   ...FIRST_RIDE,
   OVER_THE_STAIRS,
-  ...PAST_THE_TURTLE,
+  ...PAST_THE_GOOMBA,
   ...UP_TO_THE_LEDGE,
   ...UP_FROM_THE_LEDGE,
   rideTo(RIGHT_LEDGE - 0.5),
@@ -150,7 +150,7 @@ export const LEVEL_4_1_ROUTE: readonly RouteWaypoint[] = [
 export const LEVEL_4_1_COIN_ROUTE: readonly RouteWaypoint[] = [
   ...FIRST_RIDE,
   OVER_THE_STAIRS,
-  ...PAST_THE_TURTLE,
+  ...PAST_THE_GOOMBA,
   ...UP_TO_THE_LEDGE,
   ...UP_FROM_THE_LEDGE,
   // On to the end of the wind, a hop to the coin, and down on the Echo again.
@@ -184,7 +184,7 @@ const sprinting = (route: readonly RouteWaypoint[]): RouteWaypoint[] => route.ma
  */
 export const LEVEL_4_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   OVER_THE_STAIRS,
-  ...PAST_THE_TURTLE,
+  ...PAST_THE_GOOMBA,
   walkTo(49),
   LEAVE_ECHO,
   rideTo(LEFT_LEDGE + 1.5),

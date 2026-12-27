@@ -6,7 +6,7 @@ import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { FAN_GROUND, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { Pilot } from './test-4-1-player.ts'
-import { hunt, type Hunt } from './test-4-1-search.ts'
+import { doubleDrop, hunt, stepInStillAir, type Count, type Hunt } from './test-4-1-search.ts'
 
 // What must not be possible in level 4-1's grey room, tried by a search over key presses with a full
 // sprint. A search that finds nothing is no proof, so each shaft has its control: with an Echo in the
@@ -27,13 +27,42 @@ describe('4-1 cannot be cheated', () => {
     expect(hunt({ ...shaft, steps: STEPS })).not.toBeNull()
   })
 
-  // The bank stands ten tiles over the lip, more than two sprint jumps with an Echo in the still air as a step between them.
+  // The bank stands twelve tiles over the lip, more than two sprint jumps with an Echo in the still air as a step between them.
   it.each([['the lip', [66, HANG.lip.row]], ['the steps of the tower', [55.5, RIGHT_LEDGE + 4]]] as const)('step 3b, from %s: not without an Echo, nor with one outside the wind as a step, but on one in it', (_, from) => {
     const step = { from, cols: [55, 84], goal: [78, HANG.bank.row] } as const
     expect(hunt({ ...step, echoes: 0, steps: 2 * STEPS })).toBeNull()
     expect(hunt({ ...step, outsideWind: true, steps: 2 * STEPS })).toBeNull()
     expect(hunt({ ...step, steps: 2 * STEPS })).not.toBeNull()
   })
+
+  // Range: small and Super, full meter, the last ten jump frames of the tower's top, the first drop 15 to 25 frames after
+  // the jump and the second 21 to 35 after that, one frame each. The control is the same map with the turtle it once had.
+  it('step 3b: two shell drops off the tower’s top and no Echo carry him to the bank only on the map with a turtle', () => {
+    const turtle: Count = { tries: 0, lands: 0 }
+    const own: Count = { tries: 0, lands: 0 }
+    for (const tall of [false, true]) {
+      doubleDrop(LEVEL_4_1_ROWS.map((row) => row.replace('g', 't')), tall, turtle)
+      doubleDrop(LEVEL_4_1_ROWS, tall, own)
+    }
+    expect(turtle.lands).toBeGreaterThan(100)
+    expect(own).toEqual({ tries: turtle.tries, lands: 0 })
+  })
+
+  // Range: small and Super, walking and at a full sprint, every quarter tile of the lip, C on every frame of the jump, the
+  // second jump 0 to 24 frames after the landing. Not in it: a start on the tower, whose sprint jump with an Echo in the
+  // still air is a fair shortcut. The control is the bank two tiles lower, as it once stood.
+  it('step 3b: from the lip no Echo in the still air is a step up to the bank, whatever frame it is left on', () => {
+    const low = LEVEL_4_1_ROWS.map((row, r) => (r === HANG.bank.row || r === HANG.bank.row + 1 ? `${row.slice(0, HANG.bank.fromCol)}.....${row.slice(HANG.bank.toCol + 1)}` : row))
+    const lower: Count = { tries: 0, lands: 0 }
+    const own: Count = { tries: 0, lands: 0 }
+    for (const tall of [false, true]) {
+      stepInStillAir(low, HANG.bank.row + 2, tall, lower)
+      stepInStillAir(LEVEL_4_1_ROWS, HANG.bank.row, tall, own)
+    }
+    expect(lower.lands).toBeGreaterThan(0)
+    expect(own.tries).toBeGreaterThan(1000)
+    expect(own.lands).toBe(0)
+  }, 300_000)
 
   // Two Echoes can: one to climb back onto with a fresh charge, the second left in the far wind out of a jump.
   it('step 4: not without an Echo, and not without the fan on one Echo', () => {

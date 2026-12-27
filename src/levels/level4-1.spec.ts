@@ -34,7 +34,7 @@ export const LEVEL_4_1_SPEC: LevelSpec = {
   beats: [
     { id: 'left-ledge', description: 'the tower’s left ledge, seven tiles over its foot', target: over(44, LEFT_LEDGE, 3) },
     { id: 'tower', description: 'the top of the tower, nine tiles over the left ledge', target: over(49, RIGHT_LEDGE, 5) },
-    { id: 'hanging-wind', description: 'the bank beside the wind that hangs in the air, fourteen tiles over the floor and ten over the lip', target: over(HANG.bank.fromCol + 1, HANG.bank.row, 3) },
+    { id: 'hanging-wind', description: 'the bank beside the wind that hangs in the air, sixteen tiles over the floor and twelve over the lip', target: over(HANG.bank.fromCol + 1, HANG.bank.row, 3) },
     { id: 'hall', description: 'the bank of the fan’s hall, thirteen tiles over its floor', target: over(104, HALL_BANK, 3) },
     { id: 'pit', description: `the ledge ${FAN_GROUND - LOOP.ledge} tiles over the edge of the pit, reached as the fan turns`, target: over(LOOP.edge - 2, LOOP.ledge, 2) },
     { id: 'shaft', description: 'the top of the tall shaft, eleven tiles over its foot', target: over(160, SHAFT_TOP, 5) },

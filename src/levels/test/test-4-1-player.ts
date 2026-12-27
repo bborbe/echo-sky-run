@@ -273,10 +273,10 @@ function whenClear(p: Pilot, what: string, go: (q: Pilot) => void): void {
   go(p)
 }
 
-/** Step 2: into the turtle's pen, over the turtle and out. */
-function overTurtle(p: Pilot): void {
+/** Step 2: into the goomba's pen, over the goomba and out. */
+function overGoomba(p: Pilot): void {
   if (p.sim.player.x < 28 * TILE) p.walkTo(27.8)
-  whenClear(p, 'the turtle', (q) => {
+  whenClear(p, 'the goomba', (q) => {
     q.jump(60, { hold: 30 })
     if (q.sim.player.x > 40 * TILE || q.sim.player.x < 29 * TILE) return
     if (q.sim.player.x < 38.4 * TILE) q.pass(38.4)
@@ -323,7 +323,7 @@ export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
     p.until('the ground', () => p.onSolid)
     p.jump(40, { hold: 20 })
   }
-  if (ahead(40)) overTurtle(p)
+  if (ahead(40)) overGoomba(p)
   if (ahead(53) && p.feet > LEFT_LEDGE * TILE) lift(p, LIFTS.lower)
   const inTower = ahead(53) && p.feet > RIGHT_LEDGE * TILE
   if (inTower && coins) {

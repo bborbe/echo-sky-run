@@ -43,7 +43,7 @@ describe('level 4-1, Updraft', () => {
     expect(level.hint).toBeUndefined()
     expect(showsSignText('4-1')).toBe(false)
     const count = (ch: string): number => LEVEL_4_1_ROWS.join('').split(ch).length - 1
-    expect([...'SFicCtwn'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['t', 1], ['w', 1], ['n', 1]])
+    expect([...'SFicCgwn'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['g', 1], ['w', 1], ['n', 1]])
   })
 
   // The recorded clear of the layout before the hanging wind: what a player's save and his shared links still hold.
@@ -87,14 +87,19 @@ describe('level 4-1, Updraft', () => {
     expect(runLevel41FastRoute().frames / 60).toBeGreaterThan(35)
   })
 
-  it('keeps the wing off the last flag and the turtle off the first', () => {
+  it('has nothing he can carry: a shell let go in the air would be a step up to the bank beside the hanging wind', () => {
+    const kinds = createSim(parseLevel(LEVEL_4_1_ROWS), undefined, LEVEL_4_1_PROFILE.rules).enemies.enemies.map((e) => e.kind)
+    expect(kinds.sort()).toEqual(['gear-goomba', 'gust-wing'])
+  })
+
+  it('keeps the wing off the last flag and the goomba off the first', () => {
     const sim = createSim(parseLevel(LEVEL_4_1_ROWS), undefined, LEVEL_4_1_PROFILE.rules)
     const p = new Pilot(false, sim)
     for (let f = 0; f < 2400; f++) {
       p.step()
       for (const e of sim.enemies.enemies) {
         const col = e.x / TILE
-        if (e.kind === 'steam-turtle') expect(col).toBeGreaterThan(FLAG.turtle + 2)
+        if (e.kind === 'gear-goomba') expect(col).toBeGreaterThan(FLAG.goomba + 2)
         else if (e.y + e.h > SHAFT_FOOT * TILE - 40) expect(col).toBeLessThan(FLAG.shaft - 1)
       }
     }

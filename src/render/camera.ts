@@ -221,6 +221,7 @@ export class Camera {
     this.resetShift()
     this.topLift = 0
     this.topMargin = CAMERA_MARGIN_Y
+    this.bottomMargin = CAMERA_MARGIN_Y
   }
 
   /**

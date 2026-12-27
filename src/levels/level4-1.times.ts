@@ -2,7 +2,7 @@ import { medalTimes, type MedalTimes } from '../game/medals.ts'
 
 /**
  * The careful scripted route's clear of 4-1 on the populated level: no run key, the first ride taken, a stop
- * before every hard spot, and a wait for the fan, the turtle and the Gust-Wing. It is the base the medal
+ * before every hard spot, and a wait for the fan, the goomba and the Gust-Wing. It is the base the medal
  * thresholds multiply by the measured human factor, as on every level the general autopilot cannot play.
  */
 export const LEVEL_4_1_AUTOPILOT_FRAMES = 3534

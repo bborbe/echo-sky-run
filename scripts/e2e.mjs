@@ -4391,7 +4391,7 @@ try {
     }
     return { won: false, timedOut: true, steps: inputs.length }
   })
-  check(relicRun.won && relicRun.echoesPlaced === 6, 'level 4-1 is cleared in the browser on six Echoes', JSON.stringify(relicRun))
+  check(relicRun.won && relicRun.echoesPlaced === 7, 'level 4-1 is cleared in the browser on seven Echoes', JSON.stringify(relicRun))
   check(relicRun.coins === 1, 'the 4-1 run collects the Relic Coin on the slab', JSON.stringify(relicRun))
   // The tally records the run from the frame loop, and the write lands a task later (in a Web Lock).
   const relicStored = await storedSaveWhen(

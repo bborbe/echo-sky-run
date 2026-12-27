@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
-import { createSim } from '../../game/sim.ts'
-import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
+import { echoRefusal } from '../../echo/echo.ts'
+import { createSim, stepSim } from '../../game/sim.ts'
+import { METER_MAX, PLAYER_W, RUN_MAX, SPRINT_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../../render/camera.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
-import { FAN_CALL, HALL, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, hang, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
+import { FAN_CALL, HALL, IDLE, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, hang, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
@@ -50,7 +51,7 @@ describe('test-4-1', () => {
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect(simRulesFor('test-4-1')).toEqual({})
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicCtw?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['t', 1], ['w', 1], ['?', 0]])
+    expect([...'SFicCgw?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['g', 1], ['w', 1], ['?', 0]])
   })
 
   it.each([['careful, never running', CAREFUL, 50], ['fast', FAST, 45]] as const)('is cleared by a %s player', (_, way, seconds) => {
@@ -310,6 +311,55 @@ describe('step 3b', () => {
         expect(HANG.bank.row * TILE, at).toBeGreaterThanOrEqual(p.camera.y)
         expect(p.sim.player.x, at).toBeGreaterThanOrEqual(p.camera.x)
         expect(p.outOfPicture, at).toBe(0)
+      }
+    }
+  })
+})
+
+describe('the lip before the hanging wind', () => {
+  // An Echo is ten pixels wider than Pip on each side: a wall beside the place where he needs it would refuse it.
+  // The bank's own side does so for its last ten pixels: a sprinter who presses late, against the bank, is refused.
+  it('refuses the Echo for a wall only within ten pixels of the bank’s side: every pixel of the lip, small and Super, standing, running and at a sprint', () => {
+    for (const tall of [false, true]) {
+      for (const [way, vx] of [['standing', 0], ['running', RUN_MAX], ['at a sprint', SPRINT_MAX]] as const) {
+        for (let x = 64 * TILE; x < (HANG.lip.col + 1) * TILE; x++) {
+          const sim = createSim(MAP, undefined, RULES)
+          const { player } = sim
+          if (tall) {
+            sim.power = 'super'
+            player.h = SUPER_H
+          }
+          Object.assign(player, { x, y: HANG.lip.row * TILE - player.h, vx, grounded: true, meter: METER_MAX })
+          for (let t = 0; t < 60; t++) {
+            stepSim(sim, { ...IDLE, right: vx > 0, sprint: vx === SPRINT_MAX, jump: true, jumpPressed: t === 0 })
+            // Down to the wind's foot: an Echo left lower does not rise.
+            if (sim.player.vy > 0 && sim.player.y + sim.player.h > (HANG.wind.toRow + 1) * TILE) break
+            if (t < 2 || sim.player.x + PLAYER_W + 10 > HANG.bank.fromCol * TILE) continue
+            const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+            expect(echoRefusal(sim.field, box, MAP, false, sim.player.grounded), `${tall ? 'Super' : 'small'}, ${way}, x ${x}, frame ${t}`).toBeNull()
+          }
+        }
+      }
+    }
+  })
+
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s wind and bank are in the picture at the press when he comes straight down from the tower', (_, w) => {
+    const width = logicalViewWidth(w, 1080)
+    for (const tall of [false, true]) {
+      for (const run of [false, true]) {
+        for (const echoAt of [16, 28, 41]) {
+          const p = standing(49, RIGHT_LEDGE, tall)
+          p.camera.setViewWidth(width)
+          p.run = run
+          p.until('the lip', () => p.onSolid && p.feet === HANG.lip.row * TILE, () => ({ right: true, sprint: run }))
+          p.pass(HANG.lip.col - 0.6)
+          for (let t = 0; t <= echoAt; t++) p.step({ right: true, sprint: run, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt })
+          const at = `${tall ? 'Super' : 'small'}, ${run ? 'at a sprint' : 'running'}, press at ${echoAt}`
+          expect((HANG.wind.toRow + 1) * TILE, at).toBeLessThanOrEqual(p.camera.y + VIEW_H)
+          expect(HANG.bank.row * TILE, at).toBeGreaterThanOrEqual(p.camera.y)
+          expect((HANG.bank.fromCol + 1) * TILE, at).toBeLessThanOrEqual(p.camera.x + width)
+          expect(p.sim.player.x, at).toBeGreaterThanOrEqual(p.camera.x)
+        }
       }
     }
   })

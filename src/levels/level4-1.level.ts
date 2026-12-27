@@ -4,7 +4,7 @@
 //
 //   1. a low updraft: an Echo left in it floats up beside a slab with a Relic Coin. Nothing can hurt. The
 //      stairs behind the slab lead there too, and the way on goes underneath.
-//   2. a Steam-Turtle in a low pen.
+//   2. a Gear-Goomba in a low pen.
 //   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
 //      fall lands on the floor below. The second coin hangs over the end of the wind.
 //   3b. still air, and wind that hangs behind it over a solid floor: he jumps, and leaves the Echo late, as he comes down
@@ -33,7 +33,7 @@
 // jump. The way in to steps 3 and 7 is low for the same reason, and the wind reaches into it.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
-// Coin, 't' Steam-Turtle, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right, 'n' Nimbus.
+// Coin, 'g' Gear-Goomba, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right, 'n' Nimbus.
 
 import { TILE } from '../physics/constants.ts'
 import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from './art-kit.ts'
@@ -68,9 +68,9 @@ export const SHAFT_TOP = SHAFT_FOOT - 11
 /** The sill of the window with the coin. */
 export const WINDOW_SILL = SHAFT_FOOT - 7
 
-/** The flags, each right before a hard spot: the turtle, the hanging wind, the pit, the Gust-Wing, the tall shaft. */
-export const FLAG = { turtle: 27, wind: 66, pit: 113, wing: 129, shaft: 146 } as const
-export const FLAG_COLS: readonly number[] = [FLAG.turtle, FLAG.wind, FLAG.pit, FLAG.wing, FLAG.shaft]
+/** The flags, each right before a hard spot: the goomba, the hanging wind, the pit, the Gust-Wing, the tall shaft. */
+export const FLAG = { goomba: 27, wind: 66, pit: 113, wing: 129, shaft: 146 } as const
+export const FLAG_COLS: readonly number[] = [FLAG.goomba, FLAG.wind, FLAG.pit, FLAG.wing, FLAG.shaft]
 /** Nimbus waits at the foot of the last shaft. Before the pit he would spoil it: gliding, a hop off the Echo reaches the ledge without the fan's turn. */
 export const NIMBUS_CELL = { col: 163, row: SHAFT_FOOT - 2 } as const
 /** The first column behind the tower. */
@@ -97,10 +97,10 @@ function buildRows(): readonly string[] {
   put('c', 18, GROUND - 6)
   fill(22, 24, GROUND - 2, GROUND - 1)
 
-  // Step 2: open ground and a turtle, kept from the flag and from the tower by two low posts.
+  // Step 2: open ground and a goomba, kept from the flag and from the tower by two low posts.
   fill(29, 29, GROUND - 1)
   fill(40, 40, GROUND - 1)
-  put('t', 37, GROUND - 1)
+  put('g', 37, GROUND - 1)
 
   // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
   // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.
@@ -117,7 +117,7 @@ function buildRows(): readonly string[] {
   fill(53, 54, RIGHT_LEDGE, GROUND)
   // Above the end of the wind: only from the top of the ride.
   put('c', 44, RIGHT_LEDGE - 7)
-  put('C', FLAG.turtle, GROUND - 1)
+  put('C', FLAG.goomba, GROUND - 1)
 
   // Down again, three steps, to the hall.
   fill(55, 57, RIGHT_LEDGE + 4, ROWS - 1)
