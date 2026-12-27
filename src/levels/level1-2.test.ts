@@ -40,7 +40,7 @@ const MAP = parseLevel(LEVEL_ROWS)
 const COLS = MAP.cols
 
 function play(inputs: readonly SimInput[], each: (sim: SimState) => void = () => {}): SimState {
-  const sim = createSim(MAP)
+  const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
   for (const input of inputs) {
     stepSim(sim, input)
     each(sim)
@@ -180,7 +180,7 @@ describe('The Millrace', () => {
         { dir: 'right', x: 403, jump: true, end: 'grounded' },
         { dir: 'right', x: 30 * TILE, end: 'goal' },
       ])
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.enemies.enemies.length = 0
       let crossed = 0
       for (let f = 0; f < 900; f++) {
@@ -198,7 +198,7 @@ describe('The Millrace', () => {
         for (const h of [SMALL_H, SUPER_H]) {
           for (let x = 26 * TILE; x < 29 * TILE; x += 2) {
             for (const vx of sprint ? [2.25, 3] : [0, 1.25, 2.25]) {
-              const sim = createSim(MAP)
+              const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
               sim.enemies.enemies.length = 0
               // The shaft's flag is claimed by now.
               sim.nextCheckpointIndex = 1
@@ -228,7 +228,7 @@ describe('The Millrace', () => {
         if (!isSolid(tileAt(MAP, 6, row))) expect(row >= 5 && row < CELLAR_ROW, `row ${row}`).toBe(true)
       }
       // Whoever comes down from the attic claims it on the way too.
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.player.x = 9 * TILE
       sim.player.y = 8 * TILE - sim.player.h
       for (let f = 0; f < 300; f++) stepSim(sim, { ...IDLE, left: true })
@@ -245,7 +245,7 @@ describe('The Millrace', () => {
         'an Echo in the gear, and a dawdle until it is gone': (f) => ({ jump: f < 25, jumpPressed: f === 0, echoPressed: f === 25 }),
       }
       for (const [name, attempt] of Object.entries(tries)) {
-        const sim = createSim(MAP)
+        const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
         const there = createRouteDriver(underGear)
         for (let f = 0; f < 300; f++) stepSim(sim, there.input(sim))
         let held = false
@@ -269,7 +269,7 @@ describe('The Millrace', () => {
 
     it('leaves a way on behind the first two gates after their Echo is gone', () => {
       // The driver waits past each gate until the Echo is spent and the gate has shut behind him.
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.enemies.enemies.length = 0
       const driver = createRouteDriver(LEVEL_1_2_ROUTE)
       const waits = { granary: 0, cellar: 0 }
@@ -290,7 +290,7 @@ describe('The Millrace', () => {
     })
 
     it('never shuts him in under the sluice, however late he starts the race', () => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.enemies.enemies.length = 0
       const driver = createRouteDriver(LEVEL_1_2_ROUTE)
       const held = (): boolean => sim.field.echoes.length > 0 && raceOpen(sim)
@@ -317,7 +317,7 @@ describe('The Millrace', () => {
 
     /** Walk into the walkers from a respawn point without a jump until a life is gone. */
     function die(from: 'spawn' | 'cellar'): { frames: number; farthest: number; back: { col: number; floor: number }; hits: number } {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       const dir = from === 'spawn' ? -1 : 1
       if (from === 'cellar') {
         for (const cp of sim.checkpoints.slice(0, 2)) {
@@ -364,7 +364,7 @@ describe('The Millrace', () => {
 
   it('leaves him alone at every point he comes back to, however long he stands there', () => {
     for (const n of [0, 1, 2, 3]) {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       for (const cp of sim.checkpoints.slice(0, n)) {
         sim.player.x = cp.x
         sim.player.y = cp.y + TILE - sim.player.h
@@ -395,7 +395,7 @@ describe('The Millrace', () => {
 
   it('ties every gate to its own switch', () => {
     for (const name of ['granary', 'cellar', 'race'] as const) {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.player.x = SWITCH[name].col * TILE + 2
       sim.player.y = SWITCH[name].row * TILE
       stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
@@ -404,14 +404,14 @@ describe('The Millrace', () => {
       expect(open, name).toEqual(Array.from({ length: toCol - fromCol + 1 }, (_, i) => fromCol + i))
     }
     // The three doors of the sluice are drawn as one leaf, and the other two gates as one each.
-    const gates = sluiceGates(createSim(MAP).switches.doors)
+    const gates = sluiceGates(createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules).switches.doors)
     expect(gates.map((g) => g.doors.length).sort()).toEqual([1, 1, 3])
   })
 
   describe('the first gear, met by just running on', () => {
     // From the street, at any pace from a stroll up, hands off the jump.
     const arrive = (speed: number): { opened: number; shutAhead: boolean } => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       const p = sim.player
       p.x = 17 * TILE
       p.y = STREET_ROW * TILE - p.h
@@ -434,7 +434,7 @@ describe('The Millrace', () => {
   })
 
   it('shows every gate as what it is: shut when shut, up while held, creeping in the Echo’s last second', () => {
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
     const gate = sluiceGates(sim.switches.doors).find((g) => g.doors.length === 3) as SluiceGate
     const toe = 0
     expect(gateHangs({ ...sim, echoes: sim.field.echoes }, gate, toe)).toBe(gate.h)
@@ -453,7 +453,7 @@ describe('The Millrace', () => {
   })
 
   it('gives him room to try the shell: the Goombas are at the far end when the turtle is at the near one', () => {
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
     let near = 0
     for (let f = 0; f < 3600; f++) {
       stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
@@ -492,7 +492,7 @@ describe('The Millrace', () => {
     function cross(name: keyof typeof WAY, o: { echo?: number; wait?: number; speed?: number; off?: number; h?: number }): number | null {
       const { echo = 26, wait = 0, speed = 9, off = 0, h = SMALL_H } = o
       const { floor, dir } = WAY[name]
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       sim.enemies.enemies.length = 0
       sim.power = h === SUPER_H ? 'super' : 'small'
       const p = sim.player
@@ -564,7 +564,7 @@ describe('The Millrace', () => {
       for (const from of dir < 0 ? [24.2, 26.5, 31.5] : [26.5, 31.5, 38]) {
         const floor = tileAt(MAP, Math.floor(from), STREET_ROW - 1) === '#' ? STREET_ROW - 1 : STREET_ROW
         for (const echo of [17, 20, 23, 26, 29, 32]) {
-          const sim = createSim(MAP)
+          const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
           sim.enemies.enemies.length = 0
           const p = sim.player
           p.x = from * TILE - 6
@@ -587,7 +587,7 @@ describe('The Millrace', () => {
 
   it('lets nobody get stuck: the walkers stay penned, and no drop is without a way on', () => {
     // A minute with nobody in the way: the pen's three are still in it, the street's one in its bed.
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
     for (let f = 0; f < 3600; f++) stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
     const cols = sim.enemies.enemies.map((e) => ({ kind: e.kind, from: e.x / TILE, to: (e.x + e.w) / TILE, low: e.y > RACE_ROW * TILE }))
     expect(cols).toHaveLength(4)
@@ -620,7 +620,7 @@ describe('The Millrace', () => {
       { dir: 'right', x: 530, stop: true, end: 'stop' },
     ] as const
     for (const route of [LEVEL_1_2_ROUTE, [first, second, ...back, first, second, ...rest]]) {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
       const driver = createRouteDriver(route)
       const bounds = LEVEL_META.sectionBounds
       const splits: (number | null)[] = bounds.map(() => null)
