@@ -36,14 +36,58 @@ export function stormAt(age: number, n: number): Storm | null {
   return glow <= 0 ? null : { n, age, glow }
 }
 
-/** Whether Pip, at `pipX` in level px, is in the storm's stretch of the level. */
-export function inStorm(kit: TempestKit, pipX: number): boolean {
-  return kit.storm !== undefined && pipX >= kit.storm.fromCol * TILE && pipX <= kit.storm.toCol * TILE
+/**
+ * Whether Pip, at `pipX`, `pipY` (the top of his box) in level px, is in the storm's stretch of the level: between
+ * its columns and above the flood's surface. Carried back under the flood after a fall he is below the surface, and
+ * the storm stays calm.
+ */
+export function inStorm(kit: TempestKit, pipX: number, pipY: number): boolean {
+  const s = kit.storm
+  return s !== undefined && pipX >= s.fromCol * TILE && pipX <= s.toCol * TILE && pipY < s.surfaceRow * TILE
+}
+
+/** The least frames between two lightning starts: two seconds. One flash lasts STORM_F (84 f), so it has ended. */
+export const STORM_GAP_F = 120
+
+/** The storm clock as a value: when the last flash began, how many there have been, and whether it is cut off. */
+export interface StormState {
+  /** The frame the last flash began, or null before the first. */
+  readonly from: number | null
+  /** How many storms have begun: it picks the shape of the bolt. */
+  readonly n: number
+  /** True once Pip has been outside the storm's zone since the last flash began. */
+  readonly left: boolean
+  /** True once Pip left the zone during the running flash: it is over for good, and lights nothing again. */
+  readonly cut: boolean
+}
+
+/** The storm before its first flash: nothing has begun, and Pip counts as having left the zone. */
+export const STORM_START: StormState = { from: null, n: 0, left: true, cut: false }
+
+/**
+ * One frame of the storm clock; `inside` is `inStorm(kit, pipX, pipY)` for this frame. A new flash starts only when
+ * Pip is inside the zone, he has left the zone since the last flash began, and at least STORM_GAP_F (two seconds)
+ * have passed since the last start. Leaving the zone (going under the flood, or out of the columns) ends a running
+ * flash for good (`cut`): it lights nothing more, not even its second stroke, and coming back before the pause is
+ * over starts nothing — so bobbing in and out of the surface cannot flicker: one flash every two seconds
+ * (STORM_GAP_F) at most. A new lightning starts on this frame when the returned state's `from` is `frame` and the
+ * previous state's was not; the picture and the thunder sound both go through here, so the two cannot drift.
+ *
+ * A new run starts the storm over with STORM_START: the caller resets it (`WorldPainter.resetStorm`), because one
+ * painter is kept per level and a new run starts `frame` at 0 again, so the old run's flash must not be carried in.
+ */
+export function stepStorm(was: StormState, inside: boolean, frame: number): StormState {
+  if (!inside) {
+    if (was.left && (was.from === null || was.cut)) return was
+    return { ...was, left: true, cut: was.from !== null }
+  }
+  const waited = was.from === null || frame - was.from >= STORM_GAP_F
+  return was.left && waited ? { from: frame, n: was.n + 1, left: false, cut: false } : was
 }
 
 /**
  * Draw the lightning: a pale wash over the whole works (the view the camera shows) and a bolt from the sky onto the
- * roof over the flood, at the middle of the storm's stretch.
+ * roof over the flood, at the middle of the storm's stretch, ending on the roof row `s.row`.
  */
 export function drawStorm(c: Ctx, storm: Storm, kit: TempestKit, camX: number, viewW: number, viewTop: number, mapH: number): void {
   const s = kit.storm
