@@ -7,12 +7,16 @@
  * the observable it produces (active runs, a run counter that stops advancing) rather than the slot.
  */
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
+import { createSim } from './sim.ts'
 import { findLevel } from '../levels/catalogue.ts'
 import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from '../levels/autopilot-routes.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
 import { createRouteDriver, type RouteWaypoint } from '../levels/scripted-route.ts'
 
@@ -205,6 +209,43 @@ describe("1-B's live preview plays the fight against the Baron", () => {
     expect(fresh.sim.boss!.status().hitsLanded).toBe(0)
     expect(fresh.sim.boss!.status().entrance).toBe(true)
     expect(fresh.sim.deaths).toBe(0)
+  })
+
+  it("shares no boss object with the game's own 1-B fight: starting 1-B begins at the entrance with no hit taken", () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    const preview = runner.current()!
+    for (let i = 0; i < 4000 && !runner.finished(); i++) runner.step()
+    expect(preview.sim.goalReached).toBe(true)
+    expect(preview.sim.boss!.defeated()).toBe(true)
+    expect(preview.sim.boss!.status().hitsLanded).toBe(6)
+
+    // Starting 1-B builds its own sim and its own boss, the way the shell does when the tile starts.
+    const game = createSim(parseLevel(level('1-B').rows), undefined, simRulesFor('1-B'))
+    expect(game.boss).not.toBeNull()
+    expect(game.boss).not.toBe(preview.sim.boss)
+    expect(game.boss!.status().entrance).toBe(true)
+    expect(game.boss!.status().hitsLanded).toBe(0)
+    expect(game.boss!.status().hp).toBeGreaterThan(0)
+    expect(game.boss!.defeated()).toBe(false)
+    expect(game.goalReached).toBe(false)
+  })
+})
+
+describe('the preview fight touches neither the save nor the sound', () => {
+  it('the preview runner and the FISTS preview driver import no save and no audio module', () => {
+    const previewRun = readFileSync(fileURLToPath(new URL('./preview-run.ts', import.meta.url)), 'utf8')
+    const fists = readFileSync(fileURLToPath(new URL('../boss/fists.autopilot.ts', import.meta.url)), 'utf8')
+    // Positive control: both read the pure sim, so the probes below read real sources.
+    expect(previewRun).toMatch(/from '\.\/sim\.ts'/)
+    expect(fists).toMatch(/from '\.\.\/game\/sim\.ts'/)
+    for (const [name, source] of [
+      ['preview-run.ts', previewRun],
+      ['fists.autopilot.ts', fists],
+    ] as const) {
+      expect(source, name).not.toMatch(/from '[^']*\/(save|audio)\//)
+      expect(source, name).not.toMatch(/\bstoreSave\b|\baudio\.play\b|\bcommitProgress\b|\brecordBaronDefeated\b/)
+    }
   })
 })
 
