@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.63.3
 
 - fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
 
