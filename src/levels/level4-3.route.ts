@@ -27,7 +27,7 @@ import {
   type RouteWaypoint,
   type ScriptedRunOptions,
 } from './scripted-route.ts'
-import { BANK_A, BELT_A, BLOCK, CORRIDOR, CORRIDOR_SAW, EXIT, EXIT_ROW, GROUND, LEDGE_COL, LONE_BELT, PISTON_COL, ROW_A, SAW_A, WALL_A } from './test/test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, CORRIDOR, CORRIDOR_SAW, DRAFT_BANK, DRAFT_BANK_ROW, EXIT, EXIT_ROW, FEED_BELT, GROUND, LEDGE, LEDGE_COL, LONE_BELT, PISTON_COL, ROW_A, SAW_A, WALL_A } from './test/test-4-3.level.ts'
 
 type Seen = (sim: SimState) => boolean
 
@@ -92,6 +92,15 @@ const UP_FROM_THE_LIFT: readonly RouteWaypoint[] = [
   waitFor(onEcho),
   hop(40, { landX: (LEDGE_COL + 2) * TILE }),
 ]
+/** The Echo he rides has come up this far: its top is `rows` tiles or less below the bank. */
+const upTo = (rows: number): Seen => (sim) => (sim.field.echoes.at(-1)?.y ?? Infinity) <= (DRAFT_BANK_ROW + rows) * TILE
+/** Step 5b: an Echo from the take-off `col`, up on it in the wind until it is `rows` below the bank, over, and down behind it. */
+const upTheDraft = (col: number, rows: number): readonly RouteWaypoint[] => [
+  ...leaveEcho(col),
+  waitFor(upTo(rows)),
+  hop(40, { landX: (DRAFT_BANK[0] + 1.5) * TILE }),
+  until(both(onFloor(LEDGE), past(DRAFT_BANK[1] + 1))),
+]
 /** Step 6: ride up to the block, hop onto it, watch the Echo come out, and down on it. */
 const OVER_THE_BLOCK: readonly RouteWaypoint[] = [
   walkTo(LONE_BELT[0] - 1.4),
@@ -122,6 +131,7 @@ export const LEVEL_4_3_ROUTE: readonly RouteWaypoint[] = [
   ...throughTheSaw(sawRests),
   ...ONTO_THE_LIFT,
   ...UP_FROM_THE_LIFT,
+  ...upTheDraft(FEED_BELT[0] - 1, 0.8),
   ...OVER_THE_BLOCK,
   ...overThePit(sawRests),
 ]
@@ -137,6 +147,7 @@ export const LEVEL_4_3_COIN_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'left', jump: true, holdF: 40, ready: liftHigh, landX: (PISTON_COL - 2.8) * TILE, end: 'grounded' },
   ...ONTO_THE_LIFT,
   ...UP_FROM_THE_LIFT,
+  ...upTheDraft(FEED_BELT[0] - 1, 0.8),
   ...OVER_THE_BLOCK,
   { dir: 'none', jump: true, holdF: 40, end: 'when', when: both(coins(3), onFloor(EXIT_ROW)) },
   ...overThePit(sawRests),
@@ -152,12 +163,14 @@ export const LEVEL_4_3_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   ...throughTheSaw(sawLetsHimIn),
   ...ONTO_THE_LIFT,
   ...UP_FROM_THE_LIFT,
+  // From the belt's end the Echo is in the wind at once.
+  ...upTheDraft(FEED_BELT[0] + 4, 2.5),
   ...OVER_THE_BLOCK,
   ...overThePit(sawLetsHimIn),
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_4_3_FAST_FRAMES = 1215
+export const LEVEL_4_3_FAST_FRAMES = 1413
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_4_3_PROFILE: LevelToolkitProfile = {
