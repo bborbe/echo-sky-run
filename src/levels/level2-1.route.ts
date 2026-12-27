@@ -5,8 +5,8 @@
  *
  * `LEVEL_2_1_ROUTE` is the careful one: slow Echoes at the two teaching crossings and over the beetle yard, and
  * the run key only for the moment. It is the clear the medals, the preview and the tools read.
- * `LEVEL_2_1_FAST_ROUTE` is the expert's line: the run key held from the first step, and off the warehouse stack
- * over the whole beetle yard. The others each prove one thing: that small Pip gets there, that the yard can be
+ * `LEVEL_2_1_FAST_ROUTE` is the expert's line: the run key held from the first step, but for the run-up to the
+ * switch, and over the beetle yard on a fast Echo. The others each prove one thing: that small Pip gets there, that the yard can be
  * played on foot, that all three coins can be had in one run, and that a missed moment costs the way back and no
  * life.
  *
@@ -18,7 +18,7 @@ import type { SimInput, SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { DRY_DOCK, FIRST_WATER, DOCK_ROW, FLAG, LEVEL_2_1_ROWS, LEVEL_2_1_SECTION_BOUNDS, LEVEL_META, MOMENT, YARD, type Crossing } from './level2-1.level.ts'
+import { DRY_DOCK, FIRST_WATER, DOCK_ROW, FLAG, LEVEL_2_1_ROWS, LEVEL_2_1_SECTION_BOUNDS, LEVEL_META, MOMENT, ROLL, YARD, type Crossing } from './level2-1.level.ts'
 import { profileRules } from './level-rules.ts'
 import {
   createRouteDriver,
@@ -36,11 +36,11 @@ const riding = (sim: SimState): boolean => sim.player.onPlatform
 const ashore = (sim: SimState): boolean => sim.player.grounded && !sim.player.onPlatform
 
 /** Jump off the bank's edge, leave an Echo at the top, and stand on it. */
-const launch = (from: Crossing, sprint = false): RouteWaypoint => ({
+const launch = (from: Crossing, sprint?: boolean): RouteWaypoint => ({
   dir: 'right', x: (from.edgeCol + 1) * TILE - 12, jump: true, echo: true, sprint, end: 'standing',
 })
 /** Stand still on it until `col`, then jump on. */
-const hop = (col: number, sprint = false): RouteWaypoint => ({
+const hop = (col: number, sprint?: boolean): RouteWaypoint => ({
   dir: 'right', x: 0, ready: past(col), jump: true, holdF: HOP_F, sprint, end: 'grounded',
 })
 
@@ -56,19 +56,28 @@ const TO_THE_STACK: readonly RouteWaypoint[] = [
   { dir: 'right', x: 108 * TILE, jump: true, end: 'grounded' },
   { dir: 'right', x: 112 * TILE, jump: true, end: 'grounded' },
 ]
+/** Up the stairs behind the stack and off the casting plank: a slow Echo towards the switch, down into the way in, and through the gate. */
+const PAST_THE_GATE: readonly RouteWaypoint[] = [
+  { dir: 'right', x: (ROLL.fromCol + 0.4) * TILE, jump: true, landX: (ROLL.fromCol + 3) * TILE, end: 'grounded' },
+  { dir: 'right', x: (ROLL.fromCol + 3.2) * TILE, jump: true, landX: (ROLL.plank.fromCol + 0.2) * TILE, end: 'grounded' },
+  { dir: 'right', x: (ROLL.plank.fromCol + 0.8) * TILE, jump: true, echo: true, end: 'standing' },
+  { dir: 'right', x: (ROLL.mouthCol + 0.5) * TILE, stop: true, end: 'when', when: (sim) => ashore(sim) && sim.player.y + sim.player.h === DOCK_ROW * TILE },
+  { dir: 'right', x: LEVEL_2_1_ROWS[0].length * TILE, end: 'when', when: (sim) => ashore(sim) && past(ROLL.wallCol + 0.2)(sim) },
+]
 /** An Echo over the beetle yard, slow. */
-const YARD_LAUNCH: RouteWaypoint = { dir: 'right', x: 138.6 * TILE, jump: true, echo: true, end: 'standing' }
+const YARD_LAUNCH: RouteWaypoint = { dir: 'right', x: 167.6 * TILE, jump: true, echo: true, end: 'standing' }
 /** Off it and down at the last flag. */
-const TO_THE_FLAG: RouteWaypoint = { dir: 'right', x: 0, ready: past(156), jump: true, holdF: 12, landX: (FLAG.moment + 0.2) * TILE, end: 'grounded' }
+const TO_THE_FLAG: RouteWaypoint = { dir: 'right', x: 0, ready: past(185), jump: true, holdF: 12, landX: (FLAG.moment + 0.2) * TILE, end: 'grounded' }
 /** The run-up, the moment, and the deck. */
-const ABOARD: readonly RouteWaypoint[] = [launch(MOMENT, true), hop(201, true), { dir: 'right', x: 220 * TILE, end: 'goal' }]
+const ABOARD: readonly RouteWaypoint[] = [launch(MOMENT, true), hop(230, true), { dir: 'right', x: 249 * TILE, end: 'goal' }]
 
-export const LEVEL_2_1_ROUTE: readonly RouteWaypoint[] = [...TO_THE_STACK, YARD_LAUNCH, TO_THE_FLAG, ...ABOARD]
+export const LEVEL_2_1_ROUTE: readonly RouteWaypoint[] = [...TO_THE_STACK, ...PAST_THE_GATE, YARD_LAUNCH, TO_THE_FLAG, ...ABOARD]
 
 /** The careful route over the yard's flag instead of through it: that flag would make him Super. */
 export const LEVEL_2_1_SMALL_ROUTE: readonly RouteWaypoint[] = [
   ...TO_THE_STACK,
-  { dir: 'right', x: 129.2 * TILE, jump: true, holdF: 6, end: 'grounded' },
+  ...PAST_THE_GATE,
+  { dir: 'right', x: 158.2 * TILE, jump: true, holdF: 6, end: 'grounded' },
   YARD_LAUNCH,
   TO_THE_FLAG,
   ...ABOARD,
@@ -88,11 +97,12 @@ const beetleFar = (fromCol: number, toCol: number, landCol: number) => (sim: Sim
  */
 export const LEVEL_2_1_YARD_ROUTE: readonly RouteWaypoint[] = [
   ...TO_THE_STACK,
-  { dir: 'right', x: 137.4 * TILE, jump: true, landX: 140.2 * TILE, end: 'grounded' },
-  { dir: 'right', x: 141.4 * TILE, ready: beetleFar(YARD.alone.fromCol, YARD.alone.toCol, 148), jump: true, end: 'grounded' },
-  { dir: 'right', x: 146 * TILE, jump: true, landX: 149.4 * TILE, end: 'grounded' },
-  { dir: 'right', x: 150.4 * TILE, ready: beetleFar(YARD.pair.fromCol, YARD.pair.toCol, 156), jump: true, end: 'grounded' },
-  { dir: 'right', x: 155 * TILE, jump: true, end: 'grounded' },
+  ...PAST_THE_GATE,
+  { dir: 'right', x: 166.4 * TILE, jump: true, landX: 169.2 * TILE, end: 'grounded' },
+  { dir: 'right', x: 170.4 * TILE, ready: beetleFar(YARD.alone.fromCol, YARD.alone.toCol, 177), jump: true, end: 'grounded' },
+  { dir: 'right', x: 175 * TILE, jump: true, landX: 178.4 * TILE, end: 'grounded' },
+  { dir: 'right', x: 179.4 * TILE, ready: beetleFar(YARD.pair.fromCol, YARD.pair.toCol, 185), jump: true, end: 'grounded' },
+  { dir: 'right', x: 184 * TILE, jump: true, end: 'grounded' },
   ...ABOARD,
 ]
 
@@ -104,12 +114,13 @@ export function level21OnFootInputs(rows: readonly string[]): SimInput[] {
 /** The moment missed on purpose: a slow Echo, down into the shallows, back up the planks, and then the ride. */
 export const LEVEL_2_1_MISS_ROUTE: readonly RouteWaypoint[] = [
   ...TO_THE_STACK,
+  ...PAST_THE_GATE,
   YARD_LAUNCH,
   TO_THE_FLAG,
   launch(MOMENT),
-  { dir: 'left', x: 181.5 * TILE, ready: ashore, jump: true, landX: 178 * TILE, end: 'grounded' },
-  { dir: 'left', x: 178 * TILE, jump: true, landX: 175 * TILE, end: 'grounded' },
-  { dir: 'left', x: 161.5 * TILE, stop: true, end: 'stop' },
+  { dir: 'left', x: 210.5 * TILE, ready: ashore, jump: true, landX: 207 * TILE, end: 'grounded' },
+  { dir: 'left', x: 207 * TILE, jump: true, landX: 204 * TILE, end: 'grounded' },
+  { dir: 'left', x: 190.5 * TILE, stop: true, end: 'stop' },
   ...ABOARD,
 ]
 
@@ -130,16 +141,33 @@ export const LEVEL_2_1_COIN_ROUTE: readonly RouteWaypoint[] = [
   // Beside the Gust-Wing.
   { dir: 'right', x: 119.1 * TILE, stop: true, end: 'stop' },
   { dir: 'none', ready: wingAway, jump: true, end: 'grounded' },
+  ...PAST_THE_GATE,
   // Over the yard: from a crate onto an Echo, off it through the coin, and down on the next crate.
-  { dir: 'right', x: 139.2 * TILE, jump: true, landX: 142 * TILE + 2, end: 'grounded' },
-  { dir: 'right', x: 142.3 * TILE, jump: true, echo: true, end: 'standing' },
-  { dir: 'right', x: 0, ready: riding, jump: true, landX: 149.1 * TILE, end: 'grounded' },
-  { dir: 'right', x: 149.3 * TILE, jump: true, echo: true, end: 'standing' },
+  { dir: 'right', x: 168.2 * TILE, jump: true, landX: 171 * TILE + 2, end: 'grounded' },
+  { dir: 'right', x: 171.3 * TILE, jump: true, echo: true, end: 'standing' },
+  { dir: 'right', x: 0, ready: riding, jump: true, landX: 178.1 * TILE, end: 'grounded' },
+  { dir: 'right', x: 178.3 * TILE, jump: true, echo: true, end: 'standing' },
   TO_THE_FLAG,
   ...ABOARD,
 ]
 
-const sprinting = (route: readonly RouteWaypoint[]): readonly RouteWaypoint[] => route.map((move) => ({ ...move, sprint: true }))
+/**
+ * The expert's way through the gate: up to the casting plank in one jump, off it at a run and not a sprint, and the run key
+ * down again for the press alone. That Echo goes at his own 2.25 px a frame, between the slow one and the fast one: the
+ * gate opens as he gets there, and not much later it is shut.
+ */
+const FAST_PAST_THE_GATE: readonly RouteWaypoint[] = [
+  { dir: 'right', x: 128.5 * TILE, jump: true, landX: (ROLL.fromCol + 3) * TILE, end: 'grounded' },
+  { dir: 'right', x: (ROLL.fromCol + 1.8) * TILE, jump: true, landX: (ROLL.plank.fromCol - 0.2) * TILE, end: 'grounded' },
+  { dir: 'right', x: ROLL.plank.fromCol * TILE, jump: true, sprint: false, end: 'when', when: (sim) => sim.player.vy >= -0.5 },
+  { dir: 'none', echoHold: true, end: 'when', when: (sim) => sim.field.airCharges === 0 },
+  // Back over the slab's edge: he turns round while he still slides left, and falls past it.
+  { dir: 'left', x: ROLL.plank.fromCol * TILE, end: 'when', when: (sim) => sim.player.vx < 0 && sim.player.x <= (ROLL.slab.fromCol + 1.1) * TILE },
+  { dir: 'right', x: LEVEL_2_1_ROWS[0].length * TILE, end: 'when', when: (sim) => ashore(sim) && past(ROLL.wallCol + 0.2)(sim) },
+]
+
+/** The run key held through every move that does not say otherwise. */
+const sprinting = (route: readonly RouteWaypoint[]): readonly RouteWaypoint[] => route.map((move) => ({ ...move, sprint: move.sprint ?? true }))
 
 export const LEVEL_2_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   // Onto the Echo and straight off it, and from the quay over crate and pen.
@@ -149,16 +177,17 @@ export const LEVEL_2_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   // The second Echo flies on over the bank, up to the warehouse stack.
   launch(FIRST_WATER),
   hop(104),
-  // Off the stack, over the whole beetle yard. He leaves the Echo on the way down, two tiles over the stack.
-  { dir: 'right', x: 126.6 * TILE, jump: true, echo: true, echoFrom: 14 * TILE, end: 'standing' },
-  hop(144),
+  ...FAST_PAST_THE_GATE,
+  // Over the flag's ground at a sprint, and over the whole beetle yard on a fast Echo.
+  { dir: 'right', x: 165 * TILE, jump: true, echo: true, end: 'standing' },
+  hop(182),
   launch(MOMENT),
-  hop(200),
-  { dir: 'right', x: 220 * TILE, end: 'goal' },
+  hop(229),
+  { dir: 'right', x: 249 * TILE, end: 'goal' },
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_2_1_FAST_FRAMES = 1159
+export const LEVEL_2_1_FAST_FRAMES = 1495
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_2_1_PROFILE: LevelToolkitProfile = {

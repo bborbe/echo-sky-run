@@ -1299,6 +1299,9 @@ export interface BoardPaint {
   readonly keySide: string
   readonly arrow: string
 }
+/** The frame and the canvas of an Echo's picture in the harbour. */
+const HARBOUR_SPOT = { timber: HARBOUR_PAINT.navy, timberLit: HARBOUR_PAINT.navyLit, pane: HARBOUR_PAINT.canvas } as const
+
 const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
   'windmill-meadows': {
     post: MEADOW_PAINT.timber,
@@ -2326,7 +2329,7 @@ export class WorldPainter {
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
     this.kit = kit
-    this.chains = (kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
+    this.chains = (isHarbour(kit) || kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
@@ -2406,6 +2409,8 @@ export class WorldPainter {
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
+      this.kit.chains?.forEach((chain, c) => this.drawChain(ctx, chain, this.chains[c], state))
+      for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, HARBOUR_SPOT)
     }
     if (isHarbour(this.kit)) {
       this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
@@ -4639,8 +4644,7 @@ export class WorldPainter {
   }
 
   /** The Echo's picture where one belongs, framed like 1-1's board: the double on its platform, and the key. */
-  private drawEchoSpot(ctx: CanvasRenderingContext2D, spot: EchoSpot, state: WorldState): void {
-    const P = MEADOW_PAINT
+  private drawEchoSpot(ctx: CanvasRenderingContext2D, spot: EchoSpot, state: WorldState, P: { readonly timber: string; readonly timberLit: string; readonly pane: string } = MEADOW_PAINT): void {
     const cx = Math.round(spot.col * TILE)
     const line = Math.round(spot.row * TILE)
     const [w, h] = [44, 50]

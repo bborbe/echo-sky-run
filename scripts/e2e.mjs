@@ -4279,7 +4279,7 @@ try {
     }
     return { won: false, timedOut: true, steps: inputs.length }
   })
-  check(run21.won && run21.echoesPlaced === 4, 'level 2-1 is cleared on four Echoes', JSON.stringify(run21))
+  check(run21.won && run21.echoesPlaced === 5, 'level 2-1 is cleared on five Echoes', JSON.stringify(run21))
 
   // ---- level 2-2, driven deterministically ------------------------------------------------
   // World 2's second level on its own scripted route: the switch Echo, the practice ride and the slow Echo under the stack.

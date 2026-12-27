@@ -22,11 +22,16 @@ import {
   LEVEL_META,
   LEVEL_ROWS,
   MOMENT,
+  ROLL,
   SHIP_COL,
   YARD,
   type Crossing,
 } from './level2-1.level.ts'
 import { LEVEL_2_1_COIN_ROUTE, LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_MISS_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE, LEVEL_2_1_SMALL_ROUTE, LEVEL_2_1_YARD_ROUTE } from './level2-1.route.ts'
+import { migrate, recordBestRun, recordLevelBest, SAVE_VERSION } from '../save/save.ts'
+import { bestRunTrace } from './best-run-ghost.ts'
+import { verifyChallenge } from './challenge.ts'
+import { LEVEL_2_1_REPLAY } from './level2-1.replay.ts'
 import { enemyFreeRows } from './record.ts'
 import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
 import { simRulesFor } from './sim-rules.ts'
@@ -96,8 +101,8 @@ const over = (rides: readonly Ride[], c: Crossing): Ride | undefined =>
   rides.find((r) => r.from <= c.edgeCol + 1.5 && r.from > c.edgeCol - 8 && r.to >= c.landCol && r.row <= c.landRow)
 
 describe('the layout of 2-1', () => {
-  it('is the plain room the goal manager played, tile for tile', () => {
-    expect(LEVEL_ROWS).toEqual(ROOM_ROWS)
+  it('is the plain room the goal manager played, tile for tile, with the rolling switch between the stack and the yard', () => {
+    expect(LEVEL_ROWS.map((row) => row.slice(0, ROLL.fromCol) + row.slice(ROLL.toCol + 1))).toEqual(ROOM_ROWS)
   })
 
   it('has three crossings as wide as it says, each at least the 13 tiles that need an Echo', () => {
@@ -130,6 +135,28 @@ describe('the layout of 2-1', () => {
   it('plays under the rules the operator accepted, and under no others', () => {
     expect(LEVEL_META.echoMomentum && LEVEL_META.echoByRunKey).toBe(true)
     expect(simRulesFor('2-1')).toEqual({ momentumEcho: true, echoByRunKey: true })
+  })
+})
+
+describe('what a player had from the shorter 2-1', () => {
+  // The recorded clear of the layout before the rolling switch: what a save and shared links still hold.
+  const OLD_RUN = '1x0,263x1,1x7,23x3,1xh,104x0,1x7,29x3,43x1,1x7,13x3,23xy,24x2,26x1,1x7,52x3,101x1,1x7,23x3,1xh,79x0,1x7,29x3,58x1,1x7,40x3,1x7,36x3,162x1,1x7,23x3,1xh,177x0,1x7,11x3,8x1,42xw,20x1,1xw,1x0,101x9,1xf,27xb,1xp,103x0,1xf,29xb,40x9,5x1'
+  const OLD_FRAMES = 1733
+  /** The map the recorder plays on. */
+  const BARE = parseLevel(enemyFreeRows(LEVEL_ROWS))
+
+  it('never runs as a ghost through the longer level, and stays in the save', () => {
+    const save = migrate({ version: SAVE_VERSION, bestSeconds: null, bestTimes: { '2-1': OLD_FRAMES / 60 }, bestRuns: { '2-1': OLD_RUN } })
+    expect(bestRunTrace(save, '2-1', BARE, RULES)).toBeNull()
+    const now = recordLevelBest(recordBestRun(save, '2-1', LEVEL_2_1_REPLAY.frames / 60, LEVEL_2_1_REPLAY.inputs), '2-1', LEVEL_2_1_REPLAY.frames / 60)
+    expect(bestRunTrace(now, '2-1', BARE, RULES)).not.toBeNull()
+    expect(now.bestRuns?.['2-1']).toBe(OLD_RUN)
+    expect(now.bestTimes?.['2-1']).toBe(OLD_FRAMES / 60)
+  })
+
+  it('is refused as a challenge link, and a run of today is taken', () => {
+    expect(verifyChallenge({ level: '2-1', frames: OLD_FRAMES, inputs: OLD_RUN }, BARE, '2-1').ok).toBe(false)
+    expect(verifyChallenge({ level: '2-1', frames: LEVEL_2_1_REPLAY.frames, inputs: LEVEL_2_1_REPLAY.inputs }, BARE, '2-1')).toEqual({ ok: true })
   })
 })
 
@@ -333,7 +360,7 @@ describe('no quick way round a ride', () => {
   it('from the ground below, a jump, an Echo and a second jump stay under the far bank', () => {
     const need = (GROUND_ROW - HIGH_ROW) * TILE
     let top = 0
-    const start = stand(195, GROUND_ROW, 'small', METER_MAX)
+    const start = stand(224, GROUND_ROW, 'small', METER_MAX)
     stepSim(start, IDLE)
     for (let echo = 20; echo <= 36; echo++) {
       for (let hop = echo + 1; hop <= echo + 16; hop++) {
@@ -416,7 +443,7 @@ describe('the beetle yard', () => {
   })
 
   it('shows the first one under planks, where it cannot touch him', () => {
-    const sim = stand(135, DOCK_ROW)
+    const sim = stand(164, DOCK_ROW)
     const clear = LEVEL_ROWS.slice(0, DOCK_ROW).every((row) => row.slice(YARD.planks.fromCol, YARD.planks.toCol + 1).split('').every((ch) => ch === '.'))
     expect(clear, 'nothing over the planks').toBe(true)
     for (let f = 0; f < 900; f++) stepSim(sim, IDLE)
@@ -446,10 +473,10 @@ describe('the beetle yard', () => {
     }
   })
 
-  it('gives its flag, and Super with it, to everyone who walks off the warehouse stack', () => {
-    for (const from of [115.2, 118, 121, 124, 126, 127.2, 129]) {
+  it('gives its flag, and Super with it, to everyone who walks out under the wall behind the switch', () => {
+    for (const from of [143.2, 146, 149, 152, 154, 156.2, 157.5]) {
       for (const sprint of [false, true]) {
-        const sim = comeThisFar(from, from < 127 ? HIGH_ROW : 19)
+        const sim = comeThisFar(from, DOCK_ROW)
         for (let f = 0; f < 300 && col(sim) < FLAG.yard + 4; f++) stepSim(sim, { ...IDLE, right: true, sprint })
         expect([sim.power, sim.respawn.x / TILE], `from ${from}, sprint ${sprint}`).toEqual(['super', FLAG.yard])
       }
@@ -457,7 +484,7 @@ describe('the beetle yard', () => {
   })
 
   it('brings him back to its own flag after a death in the yard, where nothing can reach him', () => {
-    const sim = comeThisFar(128, 19)
+    const sim = comeThisFar(ROLL.wallCol + 1, DOCK_ROW)
     // Walk on, over nothing and past nobody, until the yard has cost him the life.
     for (let f = 0; f < 3000 && sim.deaths === 0; f++) stepSim(sim, { ...IDLE, right: true, jump: f % 60 < 30, jumpPressed: f % 60 === 0 })
     expect([sim.deaths, sim.lastDeath]).toEqual([1, 'hazard'])

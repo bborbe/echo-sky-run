@@ -687,6 +687,9 @@ export interface HarbourKit {
   readonly lowDock?: readonly Shallows[]
   readonly basins?: readonly Basin[]
   readonly buoys?: BuoyLine
+  /** The chain from an Echo switch to the gate it lifts, and framed pictures of the Echo where one belongs, as in World 1. */
+  readonly chains?: readonly ChainRun[]
+  readonly echoSpots?: readonly EchoSpot[]
   readonly signals?: readonly CargoSignal[]
   /** The shed over the yard, drawn as a building, and the hatches where its lifts rest. */
   readonly winchHouses?: readonly WinchHouse[]

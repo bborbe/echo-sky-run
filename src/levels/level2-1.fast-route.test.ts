@@ -2,7 +2,7 @@
  * Level 2-1's fast route: the expert's line, measured through the real `stepSim`.
  *
  * It is another run than the careful route the medal base is read from: it holds the run key all the
- * way, rides fast Echoes and flies over the beetle yard. So "it earns the author medal" can fail when either changes.
+ * way but for the run-up to the switch, rides fast Echoes and flies over the beetle yard. So "it earns the author medal" can fail when either changes.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -41,24 +41,25 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 2-1 fast route', () => {
-  it('clears on the populated level with no death and no hit, on four Echoes', () => {
+  it('clears on the populated level with no death and no hit, on five Echoes', () => {
     const run = runLevel21FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(4)
+    expect(run.echoesPlaced).toBe(5)
     expect(run.frames).toBe(LEVEL_2_1_FAST_FRAMES)
   })
 
   it('is a run of its own, a good deal faster than the careful one', () => {
     const fast = runLevel21FastRoute()
     const careful = runLevel21Route()
-    // Measured: 1159 f against 1733 f, 33 % less.
+    // Measured: 1495 f against 2141 f, 30 % less.
     expect(careful.frames).toBe(LEVEL_2_1_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.7)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
-    expect(LEVEL_2_1_FAST_ROUTE.every((move) => move.sprint === true)).toBe(true)
+    // Without the run key only the run-up to the switch: at a sprint the Echo would be past it before he is at the gate.
+    expect(LEVEL_2_1_FAST_ROUTE.filter((move) => move.sprint !== true)).toHaveLength(1)
   })
 
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
@@ -93,8 +94,8 @@ describe('level 2-1 fast route', () => {
   })
 
   it('pins the sections and the flags: on the quay, over the first water, at the last flag, and the goal', () => {
-    expect(LEVEL_2_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([52, 100, 160])
-    expect(FLAG_COLS).toEqual([73, 131, 160])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 217 * TILE, y: 15 * TILE })
+    expect(LEVEL_2_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([52, 100, 189])
+    expect(FLAG_COLS).toEqual([73, 160, 189])
+    expect(findTile(MAP, GOAL)).toEqual({ x: 246 * TILE, y: 15 * TILE })
   })
 })
