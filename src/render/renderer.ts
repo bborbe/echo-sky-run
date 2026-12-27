@@ -392,9 +392,14 @@ export class Renderer {
     resetStorms()
   }
 
+  /** A new run of any level: nothing of the last one's looks stays in the view (`Camera.startRun`). */
+  startCameraRun(): void {
+    this.camera.startRun()
+  }
+
   /**
-   * A new run and a respawn drop the shift over to the boss at once, so the view starts from Pip's plain
-   * framing. Only the shift: the view's height glides on, or every restart would jump.
+   * A respawn drops the shift over to the boss at once, so the view starts from Pip's plain
+   * framing. Only the shift: the view's height glides on, or every respawn would jump.
    */
   resetCameraShift(): void {
     this.camera.resetShift()
@@ -507,6 +512,7 @@ export class Renderer {
         state.keepTop,
         state.keepRightMargin,
         state.keepTopDown === true,
+        state.keepTopInAir === true,
       )
     }
     const shake = juice.shakeOffset()

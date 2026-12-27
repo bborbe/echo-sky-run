@@ -32,6 +32,8 @@ const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
 // The save keys the current layouts' best times are stored under.
 const BEST_1_1 = timesKey('1-1')
+/** On 1-1, from the grass of the well before the pit: a jump, an Echo at its top, and off it on to the plank. */
+const OUT_OF_THE_WELL = Array.from({ length: 80 }, (_, f) => ({ jump: f > 0 && f < 56, jumpPressed: f === 1, echoPressed: f === 25 }))
 const BEST_1_3 = timesKey('1-3')
 
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
@@ -1387,7 +1389,7 @@ try {
     'after the goal Pip stands idle instead of running in place',
     JSON.stringify(afterGoal),
   )
-  check(run.echoesPlaced === 3, 'the plank, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
+  check(run.echoesPlaced === 4, 'the plank, the well, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
 
   // The frame loop records the run and opens the results screen in one go, on the next drawn frame.
   await resultsOpen(page)
@@ -1707,7 +1709,7 @@ try {
   const debugSave = await debugPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
     debugClear.goal &&
-      debugSave?.bestTimes?.['1-1@2'] === undefined &&
+      Object.keys(debugSave?.bestTimes ?? {}).length === 0 &&
       debugSave?.bestRuns === undefined &&
       JSON.stringify(debugSave?.unlockedLevels) === JSON.stringify(['1-1']),
     'a debug-start clear of 1-1 leaves the save unchanged',
@@ -2907,22 +2909,24 @@ try {
   // back where he started, after it he comes back at the flag. The spawn URL sets the start, so the
   // second case only passes if the flag actually claimed the respawn. Run on the retired flat 1-1, which
   // has a pit on either side of its flag, and then on the 1-1 that ships.
-  const pitAt = async (level, x, y) => {
+  // `out` is played first: the way from the start to the pit's edge.
+  const pitAt = async (level, x, y, out = []) => {
     await page.goto(`${URL}?level=${level}&x=${x}&y=${y}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    return page.evaluate(() => {
+    return page.evaluate((way) => {
       const game = window.__echoSkyRun
       const spawnX = game.spawnX()
       game.pause()
       let s = game.state()
+      for (const input of way) s = game.step(input)
       let frames = 0
       for (; frames < 400 && s.deaths === 0; frames++) s = game.step({ right: true })
       // The frame the pit takes him is the frame he is already back — no key press, no delay.
       const backAtSpawn = Math.abs(s.x - spawnX) < 1
       // In control again: the very next input moves him.
       const next = game.step({ right: true })
-      return { deaths: s.deaths, frames, spawnX, x: s.x, backAtSpawn, moved: next.x > s.x }
-    })
+      return { deaths: s.deaths, frames, spawnX, x: s.x, y: s.y, backAtSpawn, moved: next.x > s.x }
+    }, out)
   }
 
   const pitBefore = await pitAt('test-old-1-1', 440, 176)
@@ -2942,18 +2946,20 @@ try {
   )
 
   // 1-1 has one pit (cols 39-46) and its first flag stands before it (col 36), claimed by passing its
-  // column. So the unclaimed case starts between the two, the claimed one on the near side of the flag.
+  // column on its own floor. So the unclaimed case starts between the two; the claimed one starts on the well's
+  // grass, comes out by the flag on an Echo and runs into the pit. He must not have to climb the well again.
   const flightBefore = await pitAt('1-1', 600, 306)
   check(
     flightBefore.deaths === 1 && flightBefore.spawnX === 600 && flightBefore.backAtSpawn && flightBefore.moved,
     "1-1's pit, no flag claimed: Pip is back at the start and in control, same frame",
     JSON.stringify(flightBefore),
   )
-  const flightAfter = await pitAt('1-1', 548, 306)
+  const flightAfter = await pitAt('1-1', 583, 418, OUT_OF_THE_WELL)
   check(
     flightAfter.deaths === 1 &&
-      flightAfter.spawnX === 548 &&
+      flightAfter.spawnX === 583 &&
       Math.abs(flightAfter.x - 576) < 1 &&
+      flightAfter.y < 20 * 16 &&
       flightAfter.moved,
     "1-1's pit, flag passed: Pip comes back at the flag, not where he started",
     JSON.stringify(flightAfter),

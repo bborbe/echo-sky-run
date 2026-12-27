@@ -438,6 +438,8 @@ export interface WorldState {
   readonly keepTop?: number
   /** True when the look's row lies below the rest line and the view shifts down to it (`looks[].showRowDown`). */
   readonly keepTopDown?: boolean
+  /** True when the view goes down to the look's row while Pip is in the air too (`looks[].inAir`). */
+  readonly keepTopInAir?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
 }

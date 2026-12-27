@@ -57,7 +57,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
 import { levelDrawMeta } from './render/draw-meta.ts'
 import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
@@ -1530,7 +1530,7 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   oxFlash.view = null
-  renderer.resetCameraShift()
+  renderer.startCameraRun()
   renderer.resetRun()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
@@ -2371,7 +2371,7 @@ function frame(now: number): void {
   // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
   const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2474,8 +2474,9 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop(drawMeta.looks, sim.player.x),
-    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x, sim.player.y),
+    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x, sim.player.y),
+    keepTopInAir: lookInAir(drawMeta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
