@@ -41,22 +41,22 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 4-3 fast route', () => {
-  it('clears on the populated level with no death and no hit, on three Echoes', () => {
+  it('clears on the populated level with no death and no hit, on four Echoes', () => {
     const record: SimInput[] = []
     const run = runLevel43FastRoute({ record })
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    // Over the lift, before the slit and over the pit: the dips need none.
-    expect(record.filter((input) => input.echoPressed)).toHaveLength(3)
+    // Over the lift, into the draft, before the slit and over the pit: the dips need none.
+    expect(record.filter((input) => input.echoPressed)).toHaveLength(4)
     expect(run.frames).toBe(LEVEL_4_3_FAST_FRAMES)
   })
 
   it('is a run of its own, faster than the careful one', () => {
     const fast = runLevel43FastRoute()
     const careful = runLevel43Route()
-    // Measured: 1215 f against 1401 f, 13 % less. Both wait on the same clocks, and the belts carry both at one speed.
+    // Measured: 1413 f against 1761 f, 20 % less. Both wait on the same clocks, and the belts carry both at one speed.
     expect(careful.frames).toBe(LEVEL_4_3_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.9)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
@@ -95,8 +95,8 @@ describe('level 4-3 fast route', () => {
   })
 
   it('pins the sections and the flags: before the saw, the lift, the slit and the pit, and the goal', () => {
-    expect(LEVEL_4_3_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([35, 60, 78, 104])
-    expect(FLAG_COLS).toEqual([35, 60, 78, 104])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 125 * TILE, y: 12 * TILE })
+    expect(LEVEL_4_3_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([35, 60, 102, 128])
+    expect(FLAG_COLS).toEqual([35, 60, 102, 128])
+    expect(findTile(MAP, GOAL)).toEqual({ x: 149 * TILE, y: 12 * TILE })
   })
 })

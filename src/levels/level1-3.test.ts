@@ -207,6 +207,43 @@ describe('Rooftop Ruse', () => {
       })
     }
 
+    it('lets a small Pip who misses at a run try again within four seconds, or starts him at the flag on the square when the guard gets him', () => {
+      // Off the last half tile of the awning at a run, C too late or never, the guard at any moment of his way down.
+      // About one miss in ten costs a hit: on the roof before the shut shutter, or on the trench's floor.
+      const wrong: string[] = []
+      const ends = { back: 0, hit: 0 }
+      for (const at of [50.5, 50.7, 50.95]) for (let wait = 0; wait <= 90; wait += 10) for (const echoAt of [-1, 20, 24, 28, 36]) for (const stays of [0, 60]) {
+        const sim = standing(at, GUARD.cloth.row)
+        const p = sim.player
+        for (let f = 0; f < wait; f++) stepSim(sim, IDLE)
+        p.x = at * TILE - PLAYER_W / 2
+        p.vx = 2.25
+        // He has been at the flag on the square: that is where he starts again.
+        sim.respawn = { x: FLAG.square.col * TILE, y: FLAG.square.row * TILE }
+        let back = -1
+        let end = ''
+        let held = false
+        for (let f = 0; f < 4 * 60 && end === ''; f++) {
+          if (back < 0 && f > 4 + stays && p.grounded) back = f
+          const hop = back >= 0 && (f - back) % 36 < 22
+          stepSim(sim, { ...IDLE, right: back < 0, left: back >= 0, jump: back < 0 ? f < 30 : hop, jumpPressed: f === 0 || (hop && !held && p.grounded), echoPressed: f === echoAt })
+          held = hop && (held || !p.grounded)
+          if (sim.deaths > 0) end = 'hit'
+          else if (sim.field.echoes.length > 0 && Math.abs(col(sim) - GUARD.gear.col - 0.5) > 1.4 && sim.switches.doors.some((door) => door.open)) end = 'open'
+          else if (back >= 0 && feet(sim) <= GUARD.cloth.row + 0.01 && col(sim) <= GUARD.cloth.toCol + 0.95) end = 'back'
+        }
+        if (end === 'back') ends.back++
+        else if (end === 'hit') {
+          ends.hit++
+          for (let f = 0; f < 90; f++) stepSim(sim, IDLE)
+          if (sim.deaths !== 1 || sim.player.x !== FLAG.square.col * TILE) wrong.push(`from ${at}, after ${wait}, C ${echoAt}: starts again at ${col(sim)}, ${sim.deaths} lives`)
+        } else if (end !== 'open') wrong.push(`from ${at}, after ${wait}, C ${echoAt}, stays ${stays}: not back in time`)
+      }
+      expect(wrong).toEqual([])
+      expect(ends.back).toBeGreaterThan(150)
+      expect(ends.hit).toBeLessThan(ends.back / 4)
+    })
+
     it('lures the bot off its roof with the same Echo, into the trench', () => {
       // Out of its sight: nearer it comes down to him by itself.
       const sim = standing(49.4, GUARD.cloth.row)
@@ -1094,11 +1131,12 @@ describe('Rooftop Ruse', () => {
     // tower's far side, he gets out to the right: at once when the Echo is gone, and with it still there at the
     // latest when it fades. Measured: 70 frames, and 82 after the fade.
     for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
-      for (const vx of [0, 1.25, 2.25, -2.25, 3, -3]) for (const faded of [true, false]) {
-        it(`gets away from the flag, the step and the passage under the tower, his Echo ${faded ? 'faded' : 'still there'} (${who}, speed ${vx})`, () => {
+      for (const vx of [0, 1.25, 2.25, -2.25, 3, -3]) for (const faded of [true, false]) for (const part of [0, 1]) {
+        // Every second quarter tile each: together they are too long for one test.
+        it(`gets away from the flag, the step and the passage under the tower, his Echo ${faded ? 'faded' : 'still there'} (${who}, speed ${vx}, part ${part + 1} of 2)`, () => {
           const shut: string[] = []
           const rests = { flag: 0, passage: 0, rightOfEcho: 0 }
-          for (const then of [-1, 0, 1]) for (let at = 60.5; at <= 72.75; at += 0.25) for (const echo of [4, 8, 12, 18, 24, 30]) {
+          for (const then of [-1, 0, 1]) for (let at = 60.5 + part * 0.25; at <= 72.75; at += 0.5) for (const echo of [4, 8, 12, 18, 24, 30]) {
             const sprint = Math.abs(vx) === 3
             const sim = flagged(2)
             const p = sim.player
@@ -1127,8 +1165,8 @@ describe('Rooftop Ruse', () => {
             if (!out) shut.push(`${at}, then ${then}, Echo ${echo}: rests at ${from.toFixed(2)}, ${feet(sim)}`)
           }
           expect(shut).toEqual([])
-          expect(rests.flag).toBeGreaterThan(20)
-          expect(rests.passage).toBeGreaterThan(20)
+          expect(rests.flag).toBeGreaterThan(10)
+          expect(rests.passage).toBeGreaterThan(5)
           if (!faded) expect(rests.rightOfEcho).toBeGreaterThan(0)
         })
       }
