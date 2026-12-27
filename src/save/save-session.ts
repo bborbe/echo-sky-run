@@ -19,7 +19,7 @@
  * hidden or closed and on every screen change, so a store that works again later gets them and a
  * tab closed right after a finish keeps its progress.
  */
-import { commitSave, type Save, type SaveCommitResult } from './save.ts'
+import { commitSave, readSave, type Save, type SaveCommitResult } from './save.ts'
 import { withSaveLock, type SaveLocks } from './save-lock.ts'
 
 type SaveStorage = Pick<Storage, 'getItem' | 'setItem'> | null
@@ -81,10 +81,12 @@ export class SaveSession {
    * Put this visit's changes back when the stored save does not hold them — another tab's write that
    * read a copy from before they landed replaced them. Applies them to the latest stored save under
    * the lock; writes only when that changes the stored save, and never over a newer build's save.
-   * Does nothing when this visit made no change.
+   * Does nothing when this visit made no change, and does nothing when the stored save is gone: a
+   * removed save stays removed until the player makes a new change.
    */
   reconcile(onResult?: (result: SaveCommitResult) => void): void {
     if (this.visit.length === 0) return
+    if (readSave(this.storage()).status === 'missing') return
     const optimistic = this.current
     withSaveLock(this.locks, () => {
       const result = commitSave(this.storage(), this.current, (latest) => this.applyVisit(latest))

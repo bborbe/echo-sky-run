@@ -41,8 +41,8 @@ function flakyStorage(initial: Record<string, string> = {}) {
  * the latest stored text to a tab's view.
  */
 function laggingTabs(initial: string) {
-  let shared = initial
-  const views = { a: initial, b: initial }
+  let shared: string | null = initial
+  const views: { a: string | null; b: string | null } = { a: initial, b: initial }
   let writes = 0
   const view = (tab: 'a' | 'b') => ({
     getItem: (key: string) => (key === SAVE_KEY ? views[tab] : null),
@@ -62,7 +62,10 @@ function laggingTabs(initial: string) {
     setStored(value: string) {
       shared = value
     },
-    get stored() {
+    removeStored() {
+      shared = null
+    },
+    get stored(): string | null {
       return shared
     },
     get writes() {
@@ -72,7 +75,7 @@ function laggingTabs(initial: string) {
 }
 
 /** A read-only storage over the shared store, as a fresh load would read it. */
-function storedOnly(store: { stored: string }) {
+function storedOnly(store: { stored: string | null }) {
   return { getItem: () => store.stored, setItem: () => {} }
 }
 
@@ -306,6 +309,30 @@ describe('progress that cannot be written yet', () => {
     session.reconcile()
     expect(store.writes).toBe(writes)
     expect(bestTimeFor(session.save, '1-2')).toBeNull()
+  })
+
+  it('leaves a removed save removed on a reconcile, and a new clear writes the visit’s save again', () => {
+    const store = laggingTabs(JSON.stringify(freshSave()))
+    const session = new SaveSession(() => store.a, loadSave(store.a), undefined)
+    session.commit((latest) => completeLevel(latest, '1-1', 10))
+    expect(bestTimeFor(loadSave(storedOnly(store)), '1-1')).toBe(10)
+
+    // Another tab removes the save: the storage event reaches this tab.
+    store.removeStored()
+    store.deliver('a')
+    const writesAfterRemoval = store.writes
+    session.reconcile()
+    expect(store.stored).toBeNull()
+    expect(store.writes).toBe(writesAfterRemoval)
+    // The visit's own save still holds the clear on screen.
+    expect(bestTimeFor(session.save, '1-1')).toBe(10)
+
+    // Only a new clear of the player writes again, and it writes the whole visit's save.
+    session.commit((latest) => completeLevel(latest, '1-2', 12))
+    const restored = loadSave(storedOnly(store))
+    expect(bestTimeFor(restored, '1-1')).toBe(10)
+    expect(bestTimeFor(restored, '1-2')).toBe(12)
+    expect(isUnlocked(restored, '1-3')).toBe(true)
   })
 
   it('loses nothing when the stored text becomes "null" in mid-visit', () => {

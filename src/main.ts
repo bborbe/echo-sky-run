@@ -350,13 +350,17 @@ function commitProgress(change: (latest: Save) => Save): void {
  * never write back and forth.
  */
 function reconcileProgress(): void {
-  saveSession.reconcile((result) => {
+  // Only keeps the screen's save in step with what the store now holds; the notice is for a new
+  // change of the player that could not be written, never for this.
+  saveSession.reconcile(() => {
     save = saveSession.save
-    if (result.status !== 'saved') showSaveNotice()
   })
 }
 window.addEventListener('storage', (event) => {
-  if (event.key !== null && event.key !== SAVE_KEY) return
+  // A removed key or a cleared store is not a write to put this visit's changes back into: a removed
+  // save stays removed until the player makes a new change.
+  if (event.key === null || event.newValue === null) return
+  if (event.key !== SAVE_KEY) return
   reconcileProgress()
 })
 
