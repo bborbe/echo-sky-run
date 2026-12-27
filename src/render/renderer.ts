@@ -10,7 +10,7 @@ import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { viewSettles } from './view-rest.ts'
-import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
+import { focusedLevelId, PreviewCache, PreviewCamera, tileSkyBand, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel, resetStorms } from './painters.ts'
@@ -1264,9 +1264,11 @@ export class Renderer {
       if (locked) ctx.globalAlpha = LOCKED_THUMB_ALPHA
       // The still's sky is transparent — the live view shows the parallax behind it. A tile has no
       // parallax, so the crop gets a sky band behind it, fading to the level's horizon at the ground.
+      // World 3's cave uses its own dark sky (tileSkyBand); every other level keeps the base band.
+      const band = tileSkyBand(item.level)
       const sky = ctx.createLinearGradient(0, y + THUMB_Y, 0, y + THUMB_Y + THUMB_H)
-      sky.addColorStop(0, SKY.mid)
-      sky.addColorStop(1, SKY.horizon)
+      sky.addColorStop(0, band.mid)
+      sky.addColorStop(1, band.horizon)
       ctx.fillStyle = sky
       ctx.fillRect(x + THUMB_X, y + THUMB_Y, THUMB_W, THUMB_H)
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)

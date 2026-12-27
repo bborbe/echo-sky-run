@@ -613,6 +613,74 @@ try {
     JSON.stringify(left),
   )
 
+  // ---- 1-B started from its tile after its preview fought ----
+  // The preview's fight and the real one share no boss: after the preview plays a few seconds of
+  // 1-B's fight, starting the level from its tile begins at the Baron's entrance with no hit taken,
+  // and the preview wrote nothing to the save.
+  const baronPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  baronPage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  baronPage.on('pageerror', (err) => errors.push(String(err)))
+  await baronPage.addInitScript(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }),
+    ),
+  )
+  await baronPage.goto(URL, { waitUntil: 'load' })
+  await baronPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await baronPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  for (let i = 0; i < 8; i++) {
+    const at = await baronPage.evaluate(() => {
+      const m = window.__echoSkyRun.menu()
+      return m.items[m.index]
+    })
+    if (at === '1-B') break
+    await baronPage.keyboard.press('ArrowRight')
+  }
+  await baronPage.waitForFunction(
+    () => window.__echoSkyRun.previewRun().level === '1-B' && window.__echoSkyRun.previewRun().frames > 180,
+    null,
+    { timeout: 10000 },
+  )
+  const baronBefore = await baronPage.evaluate(() => ({
+    preview: window.__echoSkyRun.previewRun(),
+    save: localStorage.getItem('echo-sky-run.v1'),
+  }))
+  await baronPage.keyboard.press('Space')
+  await baronPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 10000 })
+  // The frame loop reconciles the runner on its next frame, so wait for the cancel rather than
+  // reading the instant the screen changed.
+  await baronPage.waitForFunction(() => window.__echoSkyRun.previewRun().activeRuns === 0, null, { timeout: 10000 })
+  const baronAfter = await baronPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    preview: window.__echoSkyRun.previewRun(),
+    boss: window.__echoSkyRun.boss(),
+    save: localStorage.getItem('echo-sky-run.v1'),
+  }))
+  check(
+    baronBefore.preview.level === '1-B' && baronBefore.preview.frames > 180,
+    "1-B's live preview plays its fight before the level starts",
+    JSON.stringify(baronBefore.preview),
+  )
+  check(
+    baronAfter.screen === 'level' && baronAfter.preview.activeRuns === 0,
+    'starting 1-B from its tile cancels the preview',
+    JSON.stringify({ screen: baronAfter.screen, preview: baronAfter.preview }),
+  )
+  check(
+    baronAfter.boss !== null && baronAfter.boss.entrance === true && baronAfter.boss.hitsLanded === 0 && baronAfter.boss.phase === 0,
+    "1-B started from its tile begins at the Baron's entrance with no hit taken",
+    JSON.stringify(baronAfter.boss),
+  )
+  check(
+    baronAfter.save === baronBefore.save,
+    "1-B's preview fight writes nothing to the save",
+    JSON.stringify({ before: baronBefore.save, after: baronAfter.save }),
+  )
+  await baronPage.close()
+
   // Back to the tile view for the checks below, which read the tiles as drawn.
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })

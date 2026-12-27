@@ -9,7 +9,8 @@
 // floor 60 px beside the lying lamp and jump onto it.
 
 import { parseLevel } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import type { AutopilotDriver } from '../autopilot-driver.ts'
+import { createSim, stepSim, type BossHook, type SimInput, type SimState } from '../game/sim.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
 import {
   fistsLampLit,
@@ -378,5 +379,26 @@ export function runFistsAutopilot(maxFrames = 12000): FistsAutopilotRun {
     hitFrames,
     goalReached: sim.goalReached,
     goalAtHits,
+  }
+}
+
+/**
+ * The scripted fight as the live preview's driver: the same `AutopilotDriver` shape the route drivers
+ * use, so the tile view can play 1-B's fight through the real `stepSim`. The preview builds a fresh
+ * sim and a fresh driver on every focus, so `reset` has nothing to undo mid-run.
+ */
+export function createFistsPreviewDriver(sim: SimState, boss: BossHook): AutopilotDriver {
+  if (!('state' in boss)) throw new Error("the preview fight is the Clockwork Baron's (FISTS)")
+  const field = boss as FistsField
+  const autopilot = createFistsAutopilot(sim, field)
+  return {
+    input: () => autopilot.next(),
+    reset: () => {},
+    get echoPlaced(): boolean {
+      return false
+    },
+    get echoesPlaced(): number {
+      return 0
+    },
   }
 }
