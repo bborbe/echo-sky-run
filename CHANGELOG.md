@@ -12,6 +12,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm starts only while Pip is between the storm's columns and above the flood's surface, never while he is carried back below it; leaving the zone (under the flood or out of the columns) ends a running flash for good, and a new one starts only after at least two seconds (120 frames) since the last start and only if Pip has left the zone in between, so bobbing in and out of the surface or leaving the columns and returning quickly sets off no chain of flashes; a new run resets the storm, and the start is one shared pure function (`stepStorm` beside `inStorm`), so the thunder sound can follow the same frame.
 
+## v0.63.3
+
+- fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
+
+## v0.63.2
+
+- fix: an unknown `?level=` address now says the level does not exist instead of silently opening 1-1: the page reads `There is no level "<id>".` with a link to the page without the level parameter, and no level starts; the id is shown as plain text and cut when long, and a browser check opens an unknown address, finds the message and the link and no running game.
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins

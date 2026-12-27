@@ -23,10 +23,9 @@ describe('resolving a ?level= id', () => {
     expect(resolved).toEqual({ kind: 'unknown', id: 'test-does-not-exist' })
   })
 
-  it('keeps the long-standing fallback for an unknown id outside the test namespace', () => {
-    const resolved = resolveLevel('nope')
-    expect(resolved.kind).toBe('level')
-    expect(resolved.id).toBe('1-1')
+  it('reports an unknown id outside the test namespace instead of falling back to 1-1', () => {
+    const resolved = resolveLevel('does-not-exist')
+    expect(resolved).toEqual({ kind: 'unknown', id: 'does-not-exist' })
   })
 
   it('gives rows for a level and a room, and nothing for an unknown id', () => {
