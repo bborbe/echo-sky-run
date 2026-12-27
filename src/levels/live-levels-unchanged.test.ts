@@ -79,16 +79,21 @@ const MESSAGE_KEYS = [
 const EVENT_KINDS = ['enemy', 'lamp', 'ghost', 'switch', 'door', 'room', 'power', 'popup'] as const
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 /** The camera's downward-look opt-in, read only when the camera has it (older branches do not). */
-function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number): boolean {
-  const fn = (cameraModule as unknown as { lookTopDown?: (l: readonly CameraLook[] | undefined, x: number) => boolean })
+function lookTopDown(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): boolean {
+  const fn = (cameraModule as unknown as { lookTopDown?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean })
     .lookTopDown
-  return fn === undefined ? false : fn(looks, playerX)
+  return fn === undefined ? false : fn(looks, playerX, playerY)
+}
+/** The camera's hold in the air, read the same way. */
+function lookInAir(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): boolean {
+  const fn = (cameraModule as unknown as { lookInAir?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean }).lookInAir
+  return fn === undefined ? false : fn(looks, playerX, playerY)
 }
 /** Named spots a level's look is checked at, beyond the spread and event frames. */
 const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
   '5-3': [
     { name: '3b window', when: (sim) => sim.player.x >= 81 * TILE && sim.player.x <= 84 * TILE },
-    { name: '4b deck', when: (sim, meta) => lookTopDown(meta.looks, sim.player.x) },
+    { name: '4b deck', when: (sim, meta) => lookTopDown(meta.looks, sim.player.x, sim.player.y) },
   ],
 }
 /**
@@ -303,7 +308,7 @@ function drawState(
 ): WorldState {
   const meta = levelDrawMeta(id)
   const extra = meta as unknown as { openings?: unknown; lureCue?: unknown }
-  const lookKeep = lookRight(meta.looks, sim.player.x)
+  const lookKeep = lookRight(meta.looks, sim.player.x, sim.player.y)
   const settings = defaultSettings()
   return {
     map: sim.map,
@@ -368,8 +373,9 @@ function drawState(
     gullGuards: sim.rules.gullGuards,
     bossSprites: [],
     keepRight: lookKeep,
-    keepTop: lookTop(meta.looks, sim.player.x),
-    keepTopDown: lookTopDown(meta.looks, sim.player.x),
+    keepTop: lookTop(meta.looks, sim.player.x, sim.player.y),
+    keepTopDown: lookTopDown(meta.looks, sim.player.x, sim.player.y),
+    keepTopInAir: lookInAir(meta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
     ...simMessages(sim),
   } as unknown as WorldState
@@ -442,9 +448,10 @@ class LevelDriver {
     }
     const events = this.sounds.after(sim, input)
     this.juice.tick()
-    const keepRight = lookRight(this.meta.looks, p.x)
-    const keepTop = lookTop(this.meta.looks, p.x)
-    const keepTopDown = lookTopDown(this.meta.looks, p.x)
+    const keepRight = lookRight(this.meta.looks, p.x, p.y)
+    const keepTop = lookTop(this.meta.looks, p.x, p.y)
+    const keepTopDown = lookTopDown(this.meta.looks, p.x, p.y)
+    const keepTopInAir = lookInAir(this.meta.looks, p.x, p.y)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -462,6 +469,7 @@ class LevelDriver {
         keepTop,
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
         keepTopDown,
+        keepTopInAir,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }

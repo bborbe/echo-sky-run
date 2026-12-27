@@ -297,6 +297,24 @@ describe('the map against two seeded saves', () => {
   })
 })
 
+describe('a level cleared from a link is open on the map without a reload', () => {
+  it('opens 2-1 itself when it is cleared from a link that started it locked', () => {
+    // Fresh save: only 1-1 is open, yet ?level=2-1 starts the level directly.
+    const before = freshSave()
+    expect(isUnlocked(before, '2-1')).toBe(false)
+
+    const after = completeLevel(before, '2-1', 12.5)
+    expect(bestTimeFor(after, '2-1')).toBe(12.5)
+    expect(isUnlocked(after, '2-1')).toBe(true)
+    expect(isUnlocked(after, '2-2')).toBe(true)
+  })
+
+  it('leaves a level outside every world path to its own unlock, so 1-S is still the secret switch’s', () => {
+    const after = completeLevel(freshSave(), '1-S', 12.5)
+    expect(isUnlocked(after, '1-S')).toBe(false)
+  })
+})
+
 describe('clearing a level unlocks the next one through the completion path', () => {
   it('writes the unlock, the best time and the coins to the real key, and a reload reads them back', () => {
     const storage = memoryStorage()
