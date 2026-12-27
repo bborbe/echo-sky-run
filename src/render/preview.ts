@@ -111,7 +111,9 @@ export function worldStateOf(
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
   // A preview that keeps its boss (1-B's fight) draws it through its own sprite list; every other
-  // preview has no boss, so the fields stay undefined as before and no sprite list is allocated.
+  // preview has no boss, so the fields stay undefined as before and no sprite list is allocated. The
+  // setting reaches the preview's boss as it does the live game's, before its sprites are read.
+  if (sim.boss !== null) sim.boss.setReducedMotion?.(reducedMotion)
   const boss = sim.boss === null ? null : sim.boss.status()
   return {
     map: sim.map,

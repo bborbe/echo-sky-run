@@ -2361,10 +2361,13 @@ function frame(now: number): void {
     screen === 'tiles' && focusedTileVisible()
       ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
       : null
-  previewRunner.focus(previewLevel)
+  // A locked tile's preview stays the plain arena: a boss fight would show how the boss is beaten
+  // before the level is open.
+  const previewUnlocked = previewLevel === null || isUnlocked(save, previewLevel.id)
+  previewRunner.focus(previewLevel, previewUnlocked)
   if (previewLevel !== null && previewRunner.finished()) {
     previewRunner.focus(null)
-    previewRunner.focus(previewLevel)
+    previewRunner.focus(previewLevel, previewUnlocked)
   }
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())

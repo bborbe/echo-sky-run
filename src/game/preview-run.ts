@@ -40,8 +40,12 @@ export interface PreviewRunner {
    * Reconcile to the level the menu is focused on. A different level cancels the run before it and
    * starts this one; `null` (focus left the tile view) cancels. Same level is a no-op, so calling it
    * every frame costs nothing.
+   *
+   * `unlocked` is the tile's lock state from the save: a locked boss level keeps the plain arena (no
+   * boss, no fight), so the level selection never shows how a boss is beaten before the level is
+   * open. Every other level ignores it.
    */
-  focus(level: LevelEntry | null): void
+  focus(level: LevelEntry | null, unlocked?: boolean): void
   /** Advance the live run one fixed step. A no-op with no run, and frozen once the run finishes. */
   step(): void
   /** The run that is live right now, or null when the tile view holds none. */
@@ -63,9 +67,10 @@ export interface PreviewRunner {
  * the level modules. The preview takes every rule but the boss, because the autopilot cannot fight, so
  * a level with a boss plays its room without the fight: 2-B's preview never finishes (the autopilot has
  * no Echo plan for it), and 3-B/4-B/5-B play their arenas without their boss. A level whose
- * `bossFightFor` returns a scripted fight keeps its boss and plays that fight instead (1-B's Baron).
- * What the boss did carry is read off the rules before the boss is kept or dropped: `hideGoal` keeps
- * the goal pole out of the preview on a level whose boss hides it.
+ * `bossFightFor` returns a scripted fight keeps its boss and plays that fight instead (1-B's Baron),
+ * once the tile is unlocked; while it is locked it plays the plain arena as before. What the boss did
+ * carry is read off the rules before the boss is kept or dropped: `hideGoal` keeps the goal pole out of
+ * the preview on a level whose boss hides it.
  */
 export function createPreviewRunner(
   planFor: (levelId: string) => EchoPlan,
@@ -86,7 +91,7 @@ export function createPreviewRunner(
   }
 
   return {
-    focus(level: LevelEntry | null): void {
+    focus(level: LevelEntry | null, unlocked = true): void {
       if (level === null) {
         cancel()
         return
@@ -95,7 +100,7 @@ export function createPreviewRunner(
       cancel()
       const map = parseLevel(level.rows)
       const rules = rulesFor(level.id)
-      const fight = bossFightFor?.(level.id)
+      const fight = unlocked ? bossFightFor?.(level.id) : undefined
       const sim = createSim(map, undefined, fight === undefined ? { ...rules, boss: undefined } : rules)
       run = {
         levelId: level.id,

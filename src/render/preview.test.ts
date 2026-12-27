@@ -173,6 +173,44 @@ describe("the live preview's boss state", () => {
   })
 })
 
+describe("the live preview's boss follows reduced motion", () => {
+  const NO_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+  const fists = (state: ReturnType<typeof worldStateOf>): string =>
+    (state.bossSprites ?? [])
+      .filter((sprite) => sprite.name === 'fists-fist')
+      .map((sprite) => `${sprite.x},${sprite.y}`)
+      .join('|')
+  const fresh = () => {
+    const sim = previewSource(LEVEL_CATALOGUE.find((level) => level.id === '1-B')!).sim
+    sim.boss!.entranceStep?.(true)
+    return sim
+  }
+  const toAnnounce = (sim: ReturnType<typeof fresh>): void => {
+    for (let i = 0; i < 600; i++) {
+      stepSim(sim, NO_INPUT)
+      if (sim.boss!.status().telegraph === 'announce') {
+        for (let j = 0; j < 14; j++) stepSim(sim, NO_INPUT)
+        return
+      }
+    }
+  }
+
+  it('applies the setting to the preview boss before its sprites are read', () => {
+    const reducedSim = fresh()
+    const normalSim = fresh()
+    toAnnounce(reducedSim)
+    toAnnounce(normalSim)
+    expect(reducedSim.boss!.status().telegraph).toBe('announce')
+    const reduced = worldStateOf(reducedSim, reducedSim.player.x, reducedSim.player.y, true)
+    const normal = worldStateOf(normalSim, normalSim.player.x, normalSim.player.y, false)
+    // The fists tremble without reduced motion and stand still with it.
+    expect(fists(reduced)).not.toBe(fists(normal))
+    // The setting reaches the same sim both ways: off again, the fists tremble again.
+    const back = worldStateOf(reducedSim, reducedSim.player.x, reducedSim.player.y, false)
+    expect(fists(back)).toBe(fists(normal))
+  })
+})
+
 describe('the tile sky band', () => {
   const luma = (hex: string): number => {
     const n = parseInt(hex.slice(1), 16)

@@ -190,8 +190,41 @@ describe("1-B's live preview plays the fight against the Baron", () => {
     expect(run.sim.goalReached).toBe(true)
     expect(run.sim.boss!.defeated()).toBe(true)
     expect(run.sim.boss!.status().hitsLanded).toBe(6)
+    expect(run.sim.boss!.status().damageTaken).toBe(0)
     expect(run.sim.deaths).toBe(0)
     expect(frames).toBeLessThan(4000)
+  })
+
+  it('keeps the plain arena while 1-B is locked, and fights once it is open', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'), false)
+    expect(runner.current()?.sim.boss).toBeNull()
+    for (let i = 0; i < 120; i++) runner.step()
+    expect(runner.current()?.sim.boss).toBeNull()
+    // The same tile, open: the boss is kept and the fight starts at his entrance.
+    runner.focus(level('1-1'))
+    runner.focus(level('1-B'), true)
+    expect(runner.current()?.sim.boss).not.toBeNull()
+    expect(runner.current()?.sim.boss?.status().entrance).toBe(true)
+    expect(runner.current()?.sim.boss?.status().hitsLanded).toBe(0)
+  })
+
+  it('loops by itself: the shell restarts a finished fight at the entrance with no hit taken', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-B'))
+    for (let i = 0; i < 4000 && !runner.finished(); i++) runner.step()
+    expect(runner.finished()).toBe(true)
+    // The shell's own restart after a finished preview (main.ts).
+    runner.focus(null)
+    runner.focus(level('1-B'))
+    const fresh = runner.current()!
+    expect(runner.finished()).toBe(false)
+    expect(fresh.sim.frames).toBe(0)
+    expect(fresh.sim.boss).not.toBeNull()
+    expect(fresh.sim.boss!.status().entrance).toBe(true)
+    expect(fresh.sim.boss!.status().hitsLanded).toBe(0)
+    expect(fresh.sim.boss!.status().damageTaken).toBe(0)
+    expect(fresh.sim.deaths).toBe(0)
   })
 
   it('starts the fight again cleanly when focus leaves 1-B and comes back', () => {
