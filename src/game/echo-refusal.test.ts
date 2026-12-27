@@ -10,7 +10,9 @@ import { LEVEL_ROWS as KEEPER_ROWS } from '../levels/test/test-keeper.level.ts'
 import { LEVEL_ROWS as LEVEL_3_1_ROWS } from '../levels/level3-1.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { ECHO_REFUSED_F, ECHO_REFUSED_TEXT, Juice, NO_CHARGE_TEXT, NO_ROOM_TEXT, ONE_ECHO_TEXT, type StepFacts } from '../render/juice.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createSim, stepSim, warpReady, type SimInput, type SimState } from './sim.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
+import { LEVEL_ROWS as WARP_ROWS } from '../levels/test/test-warp.level.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
@@ -24,7 +26,7 @@ function refusalOf(sim: SimState): { reason: string; box?: { x: number; y: numbe
 }
 
 /** The step facts the shell builds from the sim after a press, and the juice that shows them. */
-function juiceOf(sim: SimState): Juice {
+function juiceOf(sim: SimState, echoPressed = true): Juice {
   const p = sim.player
   const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
   const refusal = refusalOf(sim)
@@ -47,7 +49,7 @@ function juiceOf(sim: SimState): Juice {
     echoRefusal: (refusal?.reason ?? null) as StepFacts['echoRefusal'],
     echoWall: refusal?.reason === 'wall' && refusal.box !== undefined ? { box: refusal.box, parts: refusal.parts ?? [] } : null,
     flagGrew: sim.flagGrew,
-    echoPressed: true,
+    echoPressed,
     onNet: p.climb,
     echoLimitRefused: sim.echoLimitRefused,
     lampBurns: sim.lampGhosts.includes('home'),
@@ -77,6 +79,22 @@ const NET = parseLevel([
 
 function walkToColumn(sim: SimState, col: number): void {
   for (let i = 0; i < 240 && sim.player.x + 12 <= col * TILE + 2; i++) step(sim, { right: true })
+}
+
+function level31(): SimState {
+  return createSim(parseLevel(LEVEL_3_1_ROWS), undefined, simRulesFor('3-1'))
+}
+
+/** Jump, leave an Echo mid-air, and walk right until Pip stands on solid ground (the charge refills there). */
+function placeMidAir(sim: SimState): void {
+  step(sim, { jump: true, jumpPressed: true })
+  for (let i = 0; i < 6; i++) step(sim, { jump: true })
+  step(sim, { jump: true, echoPressed: true })
+  expect(sim.field.echoes, 'the mid-air press placed an Echo').toHaveLength(1)
+}
+
+function landOnGround(sim: SimState): void {
+  for (let i = 0; i < 240 && !(sim.player.grounded && sim.field.airCharges === 1); i++) step(sim, { right: true })
 }
 
 // A flat room: spawn at row 6, floor at row 7 (top y = 112), the goal at the right.
@@ -168,19 +186,22 @@ describe('a refused C says why, from the placement’s own decision', () => {
     expect(j.wallSign, 'the wall sign marks where the Echo would have stood').not.toBeNull()
   })
 
-  it('World 3: a tap of C while an Echo is alive and a warp is possible says ONE ECHO, not silence', () => {
-    const sim = createSim(parseLevel(LEVEL_3_1_ROWS), undefined, simRulesFor('3-1'))
-    step(sim, { jump: true, jumpPressed: true })
-    for (let i = 0; i < 6; i++) step(sim, { jump: true })
-    step(sim, { jump: true, echoPressed: true })
-    expect(sim.field.echoes, 'the mid-air press placed an Echo').toHaveLength(1)
-    // Walk off the ghost while falling so he lands on solid ground: the charge refills there.
-    for (let i = 0; i < 120 && !sim.player.grounded; i++) step(sim, { right: true })
+  it('World 3: a tap of C on the ground with an Echo alive shows nothing at the press and ONE ECHO at the release', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    landOnGround(sim)
     expect(sim.player.grounded).toBe(true)
     expect(sim.field.airCharges, 'on solid ground the charge is back').toBe(1)
-    step(sim, { echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(warpReady(sim)).toBe(true)
+    // The press may begin a warp hold: nothing is said yet.
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    expect(refusalOf(sim), 'nothing at the press').toBeNull()
+    expect(juiceOf(sim).refusedCue, 'no bubble at the press').toBe(0)
+    // Let go before the warp fires: the placement's own reason, ONE ECHO, shows now.
+    step(sim, { echoHeldF: 0 })
     expect(refusalOf(sim)?.reason).toBe('one-echo')
-    const j = juiceOf(sim)
+    const j = juiceOf(sim, false)
     expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ONE_ECHO_TEXT])
   })
 
@@ -196,5 +217,100 @@ describe('a refused C says why, from the placement’s own decision', () => {
     expect(refusalOf(sim)?.reason).toBe('charge')
     const j = juiceOf(sim)
     expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT])
+  })
+})
+
+describe('a press that may begin a warp hold', () => {
+  function holdFrames(sim: SimState, frames: number): { refused: (string | null)[]; texts: (string | null)[]; fired: boolean[] } {
+    const refused: (string | null)[] = []
+    const texts: (string | null)[] = []
+    const fired: boolean[] = []
+    for (let i = 1; i <= frames; i++) {
+      step(sim, { echoPressed: i === 1, echoHeldF: i })
+      const j = juiceOf(sim, i === 1)
+      refused.push(refusalOf(sim)?.reason ?? null)
+      texts.push(j.refusedCue > 0 ? j.refusedText : null)
+      fired.push(sim.warpFired)
+    }
+    return { refused, texts, fired }
+  }
+
+  it('warp in the air: the hold fires with no refusal on any frame', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    expect(sim.player.grounded, 'still in the air').toBe(false)
+    expect(sim.field.airCharges, 'the mid-air Echo spent the charge').toBe(0)
+    expect(warpReady(sim)).toBe(true)
+    const seen = holdFrames(sim, WARP_HOLD_F)
+    expect(seen.fired.at(-1), 'the warp fired on the hold frame').toBe(true)
+    expect(seen.refused, 'no refusal on any frame of the hold').toEqual(Array(WARP_HOLD_F).fill(null))
+    expect(seen.texts, 'no bubble on any frame of the hold').toEqual(Array(WARP_HOLD_F).fill(null))
+    expect(sim.warpRefused).toBe(false)
+  })
+
+  it('warp from the ground: the hold fires with no refusal on any frame', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    landOnGround(sim)
+    expect(sim.player.grounded).toBe(true)
+    expect(sim.field.airCharges).toBe(1)
+    expect(warpReady(sim)).toBe(true)
+    const seen = holdFrames(sim, WARP_HOLD_F)
+    expect(seen.fired.at(-1), 'the warp fired on the hold frame').toBe(true)
+    expect(seen.refused).toEqual(Array(WARP_HOLD_F).fill(null))
+    expect(seen.texts).toEqual(Array(WARP_HOLD_F).fill(null))
+  })
+
+  it('tap in the air: nothing at the press, TOUCH THE GROUND at the release', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    expect(sim.field.airCharges).toBe(0)
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    expect([refusalOf(sim), juiceOf(sim).refusedCue], 'nothing at the press').toEqual([null, 0])
+    step(sim, { echoHeldF: 0 })
+    expect(refusalOf(sim)?.reason, 'the reason at the release').toBe('charge')
+    const j = juiceOf(sim, false)
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT])
+  })
+
+  it('tap on the ground: nothing at the press, ONE ECHO at the release', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    landOnGround(sim)
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    expect([refusalOf(sim), juiceOf(sim).refusedCue], 'nothing at the press').toEqual([null, 0])
+    step(sim, { echoHeldF: 0 })
+    expect(refusalOf(sim)?.reason).toBe('one-echo')
+    const j = juiceOf(sim, false)
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ONE_ECHO_TEXT])
+  })
+
+  it('a refused warp: no refusal during the hold, only the warp’s own words', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, simRulesFor('test-warp'))
+    // Walk to the piston's column (col 20 → x 320), jump and leave an Echo above its retracted head.
+    for (let i = 0; i < 600 && sim.player.x < 320; i++) step(sim, { right: true })
+    let placed = false
+    for (let i = 0; i < 45; i++) {
+      const atApex = sim.player.vy >= 0 && sim.player.y < 120 && !placed
+      step(sim, { jump: i < 2, jumpPressed: i === 0, echoPressed: atApex })
+      if (atApex) placed = true
+    }
+    expect(sim.field.echoes).toHaveLength(1)
+    // Walk clear of the column so the rising rod does not engulf Pip, then settle.
+    for (let i = 0; i < 40; i++) step(sim, { left: true })
+    for (let i = 0; i < 120 && Math.abs(sim.player.vx) > 0.01; i++) step(sim)
+    // Wait until the rod has risen into the Echo's box: the warp can no longer be accepted.
+    let guard = 0
+    while (guard++ < 240 && sim.field.echoes.length > 0 && warpReady(sim)) step(sim)
+    expect(warpReady(sim), 'the rod blocks the warp').toBe(false)
+    expect(sim.field.echoes, 'the Echo is still alive').toHaveLength(1)
+    // The hold: the press is held back (a warp may begin); the warp fires on the threshold and is
+    // refused, so only the warp's own words are left — no refusal on any frame of the hold.
+    const seen = holdFrames(sim, WARP_HOLD_F)
+    expect(seen.refused, 'no placement refusal on any frame of the hold').toEqual(Array(WARP_HOLD_F).fill(null))
+    expect(seen.texts, 'no placement bubble on any frame of the hold').toEqual(Array(WARP_HOLD_F).fill(null))
+    expect(sim.warpFired).toBe(true)
+    expect(sim.warpRefused, 'the warp was refused').toBe(true)
+    expect(sim.field.echoes, 'a refused warp leaves the Echo alive').toHaveLength(1)
   })
 })

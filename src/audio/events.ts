@@ -437,6 +437,10 @@ export class SoundWatcher {
       if (input.echoPressed && !carried) {
         if (sim.field.echoes.length > this.echoes) out.push('echo-place')
         else if (!this.warpReady) out.push('echo-refuse')
+      } else if (sim.echoRefusal !== null && !carried) {
+        // A tap whose reason was held back for a possible warp: the refuse sound comes with the
+        // reason on the release.
+        out.push('echo-refuse')
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
       if (sim.plateRefused && !this.plateRefused) out.push('echo-refuse')

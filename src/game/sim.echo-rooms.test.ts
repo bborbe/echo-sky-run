@@ -136,12 +136,31 @@ describe('counting in a room with a limit', () => {
     placeEchoMidAir(sim, STILL, true)
     expect(sim.echoesLeft).toBe(0)
 
-    // At zero with an Echo alive: blocked but not refused (the press may begin a warp hold).
+    // At zero with an Echo alive and no warp in the room: the press cannot begin a hold, so the
+    // bubble says why at once (NO ECHOES / TOUCH THE LAMP).
     stepSim(sim, { ...STILL, echoPressed: true })
     expect(sim.echoLimitBlocked).toBe(true)
-    expect(sim.echoLimitRefused).toBe(false)
+    expect(sim.echoLimitRefused).toBe(true)
     expect(sim.field.echoes.length).toBeGreaterThanOrEqual(1)
     expect(sim.echoesLeft).toBe(0)
+
+    // In a room with the warp, the same press may begin a warp hold: the reason waits for the
+    // release, and a hold that fires a warp says nothing at all.
+    const warped = createSim(map, undefined, {
+      warp: true,
+      echoRooms: [room(2, allWon(70, 10)), room(null, allWon(70, 10)), room(1, allWon(70, 10))],
+    })
+    for (let i = 0; i < 5; i++) stepSim(warped, STILL)
+    placeEchoMidAir(warped, STILL, true)
+    placeEchoMidAir(warped, STILL, true)
+    expect(warped.echoesLeft).toBe(0)
+    stepSim(warped, { ...STILL, echoPressed: true, echoHeldF: 1 })
+    expect(warped.echoLimitBlocked).toBe(true)
+    expect(warped.echoLimitRefused, 'nothing at the press: a warp may begin').toBe(false)
+    stepSim(warped, { ...STILL, echoHeldF: 0 })
+    expect(warped.echoLimitRefused, 'the reason at the release of a tap').toBe(true)
+    expect(warped.field.echoes.length).toBeGreaterThanOrEqual(1)
+    expect(warped.echoesLeft).toBe(0)
 
     // At zero with none alive: refused, and nothing is placed.
     untilNoEchoes(sim)

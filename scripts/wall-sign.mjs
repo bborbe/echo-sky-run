@@ -25,22 +25,31 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
     const game = window.__echoSkyRun
     const seen = { sign: null, red: 0, gone: false, echoes: 0, cue: null, painted: false }
     window.__wallSeen = seen
-    // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+    // True when the bubble the state names is painted on the canvas: the box's first row is one
+    // opaque rim colour (refusal red, or the level palette's brass for the flag reason) and the
+    // panel fill (#1C1826) is painted inside it. Palette-independent: brass differs per level.
     const paintedBubble = (cue) => {
-      if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
-      const { data } = document
+      if (cue === null || cue.active !== true || cue.w < 8 || cue.h < 8) return false
+      const { data, width } = document
         .querySelector('#game')
         .getContext('2d')
         .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+      const rim = [data[0], data[1], data[2], data[3]]
+      if (rim[3] !== 255) return false
+      if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
+      let rimRow = 0
       let panel = 0
-      let rim = 0
       for (let i = 0; i < data.length; i += 4) {
-        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
-        if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+        const row = Math.floor(i / 4 / width)
+        if (row === 0) {
+          if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
+        } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
       }
-      return panel > 0 && rim > 0
+      return rimRow === width && panel > 0
     }
     // Every drawn frame: the first one with the sign, and what the canvas shows at its plate then.
+    // The bubble fades in over its first 3 frames, so its painted check is taken 5 frames later.
+    let paintedAt = -1
     const look = () => {
       const sign = game.wallSign()
       seen.echoes = Math.max(seen.echoes, game.state().echoes)
@@ -48,7 +57,7 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
         seen.sign = sign
         const cue = game.refusalCue()
         seen.cue = cue?.active === true ? cue.text : null
-        seen.painted = paintedBubble(cue)
+        paintedAt = 5
         const part = sign.parts[0]
         const x = Math.round(part.x + part.w) - 14 - Math.round(game.drawnCameraX())
         const y = Math.round(part.y + part.h / 2) - 7 - Math.round(game.drawnCameraY())
@@ -56,6 +65,10 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
         for (let i = 0; i < data.length; i += 4) {
           if (Math.abs(data[i] - 0xff) + Math.abs(data[i + 1] - 0x5a) + Math.abs(data[i + 2] - 0x4d) < 12) seen.red++
         }
+      }
+      if (paintedAt > 0) {
+        paintedAt -= 1
+        if (paintedAt === 0) seen.painted = paintedBubble(game.refusalCue())
       }
       if (sign === null && seen.sign !== null) seen.gone = true
       requestAnimationFrame(look)
@@ -104,23 +117,32 @@ export async function pressForOtherReasons(page, url) {
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
   return page.evaluate(async () => {
     const game = window.__echoSkyRun
-    // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+    // True when the bubble the state names is painted on the canvas: the box's first row is one
+    // opaque rim colour (refusal red, or the level palette's brass for the flag reason) and the
+    // panel fill (#1C1826) is painted inside it. Palette-independent: brass differs per level.
     const paintedBubble = (cue) => {
-      if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
-      const { data } = document
+      if (cue === null || cue.active !== true || cue.w < 8 || cue.h < 8) return false
+      const { data, width } = document
         .querySelector('#game')
         .getContext('2d')
         .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+      const rim = [data[0], data[1], data[2], data[3]]
+      if (rim[3] !== 255) return false
+      if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
+      let rimRow = 0
       let panel = 0
-      let rim = 0
       for (let i = 0; i < data.length; i += 4) {
-        if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
-        if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+        const row = Math.floor(i / 4 / width)
+        if (row === 0) {
+          if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
+        } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
       }
-      return panel > 0 && rim > 0
+      return rimRow === width && panel > 0
     }
-    // The seam steps do not draw, so hold the loop, let a frame paint, then read the painted bubble.
+    // The seam steps do not draw, so let the bubble's 3-frame fade-in finish, hold the loop, let a
+    // frame paint, then read the painted bubble.
     const said = async () => {
+      for (let i = 0; i < 4; i++) game.step({})
       game.hold()
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const cue = game.refusalCue()
@@ -172,20 +194,26 @@ export async function pressWithoutSupply(page, url) {
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
     return page.evaluate(async (spend) => {
       const game = window.__echoSkyRun
-      // True when the bubble the state names is painted on the canvas: panel fill and refusal rim in its box.
+      // True when the bubble the state names is painted on the canvas: the box's first row is one
+      // opaque rim colour and the panel fill (#1C1826) is painted inside it.
       const paintedBubble = (cue) => {
-        if (cue === null || cue.active !== true || cue.w === 0 || cue.h === 0) return false
-        const { data } = document
+        if (cue === null || cue.active !== true || cue.w < 8 || cue.h < 8) return false
+        const { data, width } = document
           .querySelector('#game')
           .getContext('2d')
           .getImageData(Math.round(cue.x - game.drawnCameraX()), Math.round(cue.y - game.drawnCameraY()), cue.w, cue.h)
+        const rim = [data[0], data[1], data[2], data[3]]
+        if (rim[3] !== 255) return false
+        if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
+        let rimRow = 0
         let panel = 0
-        let rim = 0
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
-          if (data[i] === 0xff && data[i + 1] === 0x5a && data[i + 2] === 0x4d) rim++
+          const row = Math.floor(i / 4 / width)
+          if (row === 0) {
+            if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
+          } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
         }
-        return panel > 0 && rim > 0
+        return rimRow === width && panel > 0
       }
       const EDGE = 119 * 16
       for (let i = 0; i < 20; i++) game.step({})
@@ -197,6 +225,8 @@ export async function pressWithoutSupply(page, url) {
       for (let i = 0; i < 200 && game.state().y < 38; i++) game.step({ left: game.state().x + 12 > EDGE })
       const { echoesLeft, airCharges, echoes, x, y } = game.state()
       game.step({ echoPressed: true })
+      // Let the bubble's 3-frame fade-in finish, then hold the loop so a frame paints.
+      for (let i = 0; i < 4; i++) game.step({})
       game.hold()
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const cue = game.refusalCue()

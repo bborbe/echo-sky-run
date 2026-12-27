@@ -867,6 +867,14 @@ export interface SimState {
    */
   echoRefusal: EchoRefusalDetail | null
   /**
+   * A refusal held back while the press may begin a warp hold (a warp is on offer): shown on the
+   * release when the key is let go before the warp fires, dropped when the warp fires. Null when
+   * nothing is held back.
+   */
+  pendingRefusal: EchoRefusalDetail | null
+  /** The same for a limited room's spent supply: NO ECHOES / TOUCH THE LAMP on the release. */
+  pendingLimitRefused: boolean
+  /**
    * Set on the frame the midpoint flag grew a Small Pip to Super: the shell's cue says why Pip
    * grew (a late flag makes him big). Cleared at the top of every step.
    */
@@ -1313,6 +1321,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     pistonPinned: false,
     echoLimitRefused: false,
     echoRefusal: null,
+    pendingRefusal: null,
+    pendingLimitRefused: false,
     flagGrew: false,
     plateRefused: false,
     echoLimitBlocked: false,
@@ -2867,13 +2877,21 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (input.echoPressed) {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
+    sim.pendingRefusal = null
+    sim.pendingLimitRefused = false
     const limited = currentRoomEchoLimit(sim) !== undefined
+    // A room with the warp and a live Echo to warp to means the press may begin a warp hold: what
+    // the press would say is held back until the key is let go (a tap) — a warp that fires says
+    // nothing, and one that is refused shows only the warp's own words. (The warp may still be
+    // refused at the threshold, e.g. a rod in the Echo's box: the hold is offered all the same.)
+    const holdOffered = simRoomWarp(sim) && sim.field.echoes.length > 0
     if (!sim.player.climb && limited && sim.echoesLeft <= 0) {
-      // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
-      // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
+      // Out of Echoes: the press cannot place. With none alive, or with no warp on offer, the bubble
+      // says why now; with an Echo alive and a warp on offer the reason waits for the release.
       sim.echoLimitBlocked = true
       sim.placingHold = false
-      if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
+      if (sim.field.echoes.length === 0 || !holdOffered) sim.echoLimitRefused = true
+      else sim.pendingLimitRefused = true
     } else {
       // The placement itself returns the reason when it refuses: the bubble shows that result and
       // never works the reason out a second time. Climbing a net is one of its checks ('net').
@@ -2890,7 +2908,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         wallSignOnGround: sim.rules.wallSignOnGround === true,
       })
       sim.placingHold = placement.placed
-      sim.echoRefusal = placement.placed ? null : placement.refusal
+      if (placement.placed) sim.echoRefusal = null
+      else if (holdOffered) sim.pendingRefusal = placement.refusal
+      else sim.echoRefusal = placement.refusal
       if (sim.placingHold && limited) {
         sim.echoesLeft -= 1
         const lamps = currentRoomLamps(sim)
@@ -2970,9 +2990,22 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) {
       sim.warpFired = false
       sim.placingHold = false
+      // Let go before the warp fired: the reason the press held back is said now (a tap).
+      if (sim.pendingRefusal !== null) {
+        sim.echoRefusal = sim.pendingRefusal
+        sim.pendingRefusal = null
+      }
+      if (sim.pendingLimitRefused) {
+        sim.echoLimitRefused = true
+        sim.pendingLimitRefused = false
+      }
     }
     if (!sim.warpFired && !sim.placingHold && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
+      // The warp is under way: what the press held back is dropped. A warp that fires shows no
+      // refusal; one that is refused shows only the warp's own words (NO ROOM).
+      sim.pendingRefusal = null
+      sim.pendingLimitRefused = false
       WARP_FROM.x = sim.player.x
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
@@ -3005,6 +3038,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
         FORCE_JUMP_DX = 0
         FORCE_JUMP_VX = 0
       }
+    }
+  } else if (sim.pendingRefusal !== null || sim.pendingLimitRefused) {
+    // The room's warp went away while the key was held: say what the press held back.
+    if (sim.pendingRefusal !== null) {
+      sim.echoRefusal = sim.pendingRefusal
+      sim.pendingRefusal = null
+    }
+    if (sim.pendingLimitRefused) {
+      sim.echoLimitRefused = true
+      sim.pendingLimitRefused = false
     }
   }
   // The momentum Echoes move before the player's step and take a standing Pip with them, the same
