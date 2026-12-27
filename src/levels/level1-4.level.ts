@@ -241,7 +241,10 @@ const ART_KIT: ArtKit = {
     { kind: 'room', col: 36, floorRow: 26, tiles: 6, height: 256, style: 'plaster' },
     { kind: 'room', col: 44, floorRow: 41, tiles: 13, height: 224, style: 'calm' },
     { kind: 'room', col: 36, floorRow: 52, tiles: 21, height: 176, style: 'plaster' },
-    { kind: 'axle', col: 48, floorRow: 52, height: 816 },
+    // The axle, in the hall and from the presses up. Not in the ghost's storey: behind gear, cable and shutter it made
+    // them look like pipes.
+    { kind: 'axle', col: 48, floorRow: 52, height: 160 },
+    { kind: 'axle', col: 48, floorRow: 26, height: 400 },
     { kind: 'pit', col: 52, floorRow: 55, tiles: 2, height: 48 },
     { kind: 'pit', col: 38, floorRow: 29, tiles: 2, height: 48 },
     { kind: 'pit', col: 55, floorRow: 20, tiles: 2, height: 48 },
