@@ -93,8 +93,10 @@ export interface LevelCompletion {
  */
 export function levelCompletion(save: Save, level: LevelEntry, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): LevelCompletion {
   const placed = relicCoinsInLevel(level)
+  // Rounded down once here, so the tile's slots and the world's total read the same whole count.
+  const found = Math.max(0, Math.min(placed, Math.floor(relicsFor(save, level.id))))
   return {
-    relics: { found: Math.min(relicsFor(save, level.id), placed), total: placed },
+    relics: { found, total: placed },
     secretExit: levelHasSecretExit(level) ? secretExitFound(save, level, levels) : null,
   }
 }

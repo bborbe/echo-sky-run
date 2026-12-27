@@ -63,9 +63,9 @@ export const FONT: Readonly<Record<string, Mask>> = {
   // Relic-Coin slots. Filled and hollow are separate glyphs, so ◆◆◇ reads at a glance.
   '◆': ['..#..', '.###.', '#####', '#####', '.###.', '..#..', '.....'],
   '◇': ['..#..', '.#.#.', '#...#', '#...#', '.#.#.', '..#..', '.....'],
-  // The secret-exit door: open once the exit is found, shut while it is still hidden. A shut door
-  // is a solid leaf with its knob; an open one is a doorway with the leaf swung aside, so the two
-  // read apart without colour.
+  // The secret-exit door tokens: the renderer draws the wider 9×9 door picture for these (open
+  // `◫` once found, shut `▯` while hidden); the masks keep the tokens drawable if a line falls back
+  // to text. The door picture has a flat threshold line, so it never reads as a digit zero.
   '◫': ['.###.', '##..#', '##..#', '#...#', '#...#', '##..#', '.###.'],
   '▯': ['.###.', '#####', '#####', '###.#', '#####', '#####', '.###.'],
   // The found secret level's own tile mark: the star 1-S has always worn. Kept apart from the

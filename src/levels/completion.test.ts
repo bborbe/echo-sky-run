@@ -140,6 +140,10 @@ describe('levelCompletion', () => {
       relics: { found: placedCoins(withCoins), total: placedCoins(withCoins) },
       secretExit: null,
     })
+    // A fractional stored count rounds down once, so the tile and the world total agree.
+    const fractional: Save = { ...freshSave(), relics: { [relicsKey(withCoins.id)]: 1.9 } }
+    expect(levelCompletion(fractional, withCoins).relics).toEqual({ found: 1, total: placedCoins(withCoins) })
+    expect(worldCompletion(fractional).find((world) => world.set === withCoins.set)!.relics.found).toBe(1)
 
     const exit = LEVEL_CATALOGUE.find(levelHasSecretExit)!
     expect(levelCompletion(freshSave(), exit).secretExit).toBe(false)

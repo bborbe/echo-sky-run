@@ -398,13 +398,22 @@ if (clockEndingEntry) startClockmakerEnding()
  * map's `mapNodesNow()` documents: clearing a level writes an unlock, and the tile view must show it
  * on the next frame without a reload.
  */
-function levelGroupsNow() {
-  const unlocked = (id: string) => isUnlocked(save, id)
-  const shipped = tileGroupsWithCompletion(save, unlocked)
-  // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
-  // shipped catalogue untouched, so no new level can appear in the game's own list.
-  if (testTileRows <= shipped.length) return shipped
-  return [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+type TileGroupsView = NonNullable<MenuView['groups']>
+let groupsSave: Save | null = null
+let groupsCache: TileGroupsView = []
+function levelGroupsNow(): TileGroupsView {
+  // The counts are computed once per save object, never per frame: every progress change replaces
+  // `save` (`commitProgress`), so the identity is the cache key and the next frame after a change
+  // recounts.
+  if (groupsSave !== save) {
+    const unlocked = (id: string) => isUnlocked(save, id)
+    const shipped = tileGroupsWithCompletion(save, unlocked)
+    // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
+    // shipped catalogue untouched, so no new level can appear in the game's own list.
+    groupsCache = testTileRows <= shipped.length ? shipped : [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
+    groupsSave = save
+  }
+  return groupsCache
 }
 function tilesNow() {
   return levelGroupsNow().flatMap((group) => group.items)

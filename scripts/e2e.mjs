@@ -1029,7 +1029,7 @@ try {
       const cw = canvas.width
       const ch = canvas.height
       const { data } = canvas.getContext('2d').getImageData(0, 0, cw, ch)
-      const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+      const INKS = { echo: '#9fe8ff', echoRim: '#e9fbff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
       const hexAt = (x, y) => {
         const i = (y * cw + x) * 4
         return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
@@ -1039,11 +1039,19 @@ try {
       const tiles = api.tileBoxes()
       const mark = (level) => {
         const t = tiles.find((tile) => tile.level === level)
-        // Door glyph origin is (t.x + 35, t.y + 5): its first row pixel and its centre pixel tell
-        // an open doorway (gap in the middle) from a shut, solid leaf.
-        return t === undefined
-          ? null
-          : { chip: inkAt(t.x + 33, t.y + 3), edge: inkAt(t.x + 35, t.y + 6), center: inkAt(t.x + 37, t.y + 6) }
+        if (t === undefined) return null
+        // The 9×9 door picture sits at (t.x + 32, t.y + 4) on an 11×11 corner chip: leaf, opening,
+        // knob hole and threshold line tell the shut door from the open one.
+        const dx = t.x + 32
+        const dy = t.y + 4
+        return {
+          chip: inkAt(t.x + 31, t.y + 3),
+          swing: inkAt(dx, dy + 1),
+          leaf: inkAt(dx + 1, dy + 1),
+          opening: inkAt(dx + 4, dy + 1),
+          knob: inkAt(dx + 6, dy + 4),
+          base: inkAt(dx + 4, dy + 8),
+        }
       }
       const coin = (level) => {
         const t = tiles.find((tile) => tile.level === level)
@@ -1068,15 +1076,36 @@ try {
       }
       let headingInk = 0
       let goldInk = 0
+      let rimInk = 0
       // The three visible world headings sit on the 80 % box, one per row above that row's tiles:
-      // echo text and door, gold coin sign.
+      // echo text and door, gold coin sign, and the open door's bright opening.
       for (let row = 0; row < 3; row++) {
         for (let y = box.y + 23 + row * 43; y < box.y + 30 + row * 43; y++) {
           for (let x = box.x + 2; x < box.x + box.w - 2; x++) {
             if (inkAt(x, y) === 'echo') headingInk += 1
             if (inkAt(x, y) === 'brassLight') goldInk += 1
+            if (inkAt(x, y) === 'echoRim') rimInk += 1
           }
         }
+      }
+      // The digits of each heading, read off the canvas in their own x-range: the numbers are drawn,
+      // not only the overlay string. A door token is 9 px wide, every font glyph 5 px.
+      const headingTexts = ['WORLD 1 ◫ 1/2', 'WORLD 2 ◆ 4/12', 'WORLD 3 ◆ 2/12']
+      const charW = (ch) => (ch === '◫' || ch === '▯' ? 9 : 5)
+      const lineW = (text) => [...text].reduce((w, ch) => w + charW(ch) + 1, 0) - 1
+      const digitInk = []
+      for (let row = 0; row < 3; row++) {
+        const text = headingTexts[row]
+        const startIdx = text.lastIndexOf(' ', text.indexOf('/')) + 1
+        let px = Math.round(box.x + box.w / 2 - lineW(text) / 2)
+        for (let i = 0; i < startIdx; i++) px += charW(text[i]) + 1
+        const x0 = px
+        const x1 = px + lineW(text.slice(startIdx))
+        let ink = 0
+        for (let y = box.y + 23 + row * 43; y < box.y + 30 + row * 43; y++) {
+          for (let x = x0; x < x1; x++) if (inkAt(x, y) === 'echo') ink += 1
+        }
+        digitInk.push(ink)
       }
       return {
         lines,
@@ -1088,6 +1117,8 @@ try {
         goldContrast: (luminance([0xff, 0xe0, 0x7a]) + 0.05) / (brightest + 0.05),
         headingInk,
         goldInk,
+        rimInk,
+        digitInk,
       }
     })
     const countsExpected = [
@@ -1103,9 +1134,11 @@ try {
       JSON.stringify(countsView.lines),
     )
     check(
-      countsView.mark13?.chip === 'panel' && countsView.mark13.edge === 'echo' && countsView.mark13.center === 'panel' &&
-        countsView.mark14?.chip === 'panel' && countsView.mark14.edge === 'steelLight' && countsView.mark14.center === 'steelLight',
-      `${countsAspect}: 1-3 wears an open, bright door and 1-4 a shut, dim door on its corner chip`,
+      countsView.mark13?.chip === 'panel' && countsView.mark13.swing === 'echo' && countsView.mark13.leaf === 'echo' &&
+        countsView.mark13.opening === 'echoRim' && countsView.mark13.knob === 'echoRim' && countsView.mark13.base === 'echo' &&
+        countsView.mark14?.chip === 'panel' && countsView.mark14.swing === 'panel' && countsView.mark14.leaf === 'steelLight' &&
+        countsView.mark14.opening === 'steelLight' && countsView.mark14.knob === 'panel' && countsView.mark14.base === 'steelLight',
+      `${countsAspect}: 1-3 wears an open, bright door with its leaf swung aside and 1-4 a shut, dim door with its knob on the corner chip`,
       JSON.stringify({ open: countsView.mark13, shut: countsView.mark14 }),
     )
     check(
@@ -1115,14 +1148,20 @@ try {
       JSON.stringify({ partial: countsView.coin21, full: countsView.coin22 }),
     )
     check(
-      countsView.contrast >= 4.5 && countsView.goldContrast >= 4.5 && countsView.headingInk > 0 && countsView.goldInk > 0,
-      `${countsAspect}: the world tally's echo text, door and gold coin sign stay readable over the 80 % box`,
+      countsView.contrast >= 4.5 && countsView.goldContrast >= 4.5 && countsView.headingInk > 0 && countsView.goldInk > 0 && countsView.rimInk > 0,
+      `${countsAspect}: the world tally's echo text, open door with its bright opening and gold coin sign stay readable over the 80 % box`,
       JSON.stringify({
         contrast: Number(countsView.contrast.toFixed(2)),
         goldContrast: Number(countsView.goldContrast.toFixed(2)),
         headingInk: countsView.headingInk,
         goldInk: countsView.goldInk,
+        rimInk: countsView.rimInk,
       }),
+    )
+    check(
+      countsView.digitInk.length === 3 && countsView.digitInk.every((n) => n > 0),
+      `${countsAspect}: each world heading's digits are drawn on the canvas beside its sign`,
+      JSON.stringify(countsView.digitInk),
     )
     // Keyboard: an arrow moves the selection and the counts stay drawn.
     const beforeKey = await countsPage.evaluate(() => window.__echoSkyRun.menu().index)

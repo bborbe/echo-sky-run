@@ -287,15 +287,56 @@ export function completionLine(completion: WorldCompletion): string {
 }
 
 /**
- * The ink a tally glyph wears: a found Relic Coin in the coin's gold, a missing one as a dim outline,
- * an open exit door bright, a shut one dim. Every other character keeps the line's base ink.
+ * The ink a tally glyph wears: a found Relic Coin in the coin's gold, a missing one as a dim outline.
+ * Every other character keeps the line's base ink; the secret-exit door is a picture, not a glyph.
  */
 export function tallyInk(ch: string, base: InkName): InkName {
   if (ch === RELIC_FOUND_GLYPH) return 'brassLight'
   if (ch === RELIC_MISSING_GLYPH) return 'steelLight'
-  if (ch === SECRET_EXIT_OPEN_GLYPH) return 'echo'
-  if (ch === SECRET_EXIT_SHUT_GLYPH) return 'steelLight'
   return base
+}
+
+/**
+ * The secret-exit door picture, 9 px wide — clearly wider than a 5 px font digit, with a flat top
+ * and a 9 px threshold line at its foot, so it reads as a door rather than a zero. Shut: a closed
+ * leaf with its knob. Open: the leaf swung to the left and a bright opening on its right.
+ */
+const DOOR_W = 9
+const DOOR_H = 9
+const DOOR_SHUT_ROWS: readonly string[] = [
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '.#####.#.',
+  '.#######.',
+  '.#######.',
+  '.#######.',
+  '#########',
+]
+const DOOR_OPEN_ROWS: readonly string[] = [
+  '...#####.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '##.#ooo#.',
+  '#########',
+]
+
+/** A character's drawn width: the door picture is 7 px, every font glyph 5 px. */
+function glyphWidth(ch: string): number {
+  return ch === SECRET_EXIT_OPEN_GLYPH || ch === SECRET_EXIT_SHUT_GLYPH ? DOOR_W : GLYPH_W
+}
+
+/** A mixed line's width in pixels, accounting for the wider door picture. */
+export function lineWidth(line: string): number {
+  if (line.length === 0) return 0
+  let width = 0
+  for (const ch of line) width += glyphWidth(ch) + GLYPH_GAP
+  return width - GLYPH_GAP
 }
 
 /** A world's tile-row heading: its set name, then its tally when the world places coins or exits. */
@@ -774,20 +815,37 @@ export class Renderer {
     this.text(line, Math.round(cx - textWidth(line) / 2), y, ink)
   }
 
-  /** One line of pixel text with a per-character ink, for a tally whose signs wear their own colours. */
+  /** One line of pixel text with a per-character ink, drawing the door token as its own picture. */
   private richText(line: string, x: number, y: number, inkFor: (ch: string) => InkName): void {
     let gx = Math.round(x)
     const gy = Math.round(y)
     for (const ch of line) {
-      this.text(ch, gx, gy, inkFor(ch))
-      gx += GLYPH_W + GLYPH_GAP
+      if (ch === SECRET_EXIT_OPEN_GLYPH || ch === SECRET_EXIT_SHUT_GLYPH) {
+        // Bottom-aligned with the text line, so the 9 px door sits on the same baseline.
+        this.drawDoor(gx, gy + GLYPH_H - DOOR_H, ch === SECRET_EXIT_OPEN_GLYPH)
+      } else this.text(ch, gx, gy, inkFor(ch))
+      gx += glyphWidth(ch) + GLYPH_GAP
     }
   }
 
   /** A rich-ink line centred on `cx`, recorded in `overlayLines` like `centred`. */
   private centredRich(line: string, cx: number, y: number, inkFor: (ch: string) => InkName): void {
     this.overlayLines.push(line)
-    this.richText(line, Math.round(cx - textWidth(line) / 2), y, inkFor)
+    this.richText(line, Math.round(cx - lineWidth(line) / 2), y, inkFor)
+  }
+
+  /** The secret-exit door picture: shut dim steel, or open with a bright echo-rim opening. */
+  private drawDoor(x: number, y: number, open: boolean): void {
+    const rows = open ? DOOR_OPEN_ROWS : DOOR_SHUT_ROWS
+    const ctx = this.ctx
+    for (let row = 0; row < DOOR_H; row++) {
+      for (let col = 0; col < DOOR_W; col++) {
+        const pixel = rows[row][col]
+        if (pixel === '.') continue
+        ctx.fillStyle = !open ? INK.steelLight : pixel === 'o' ? INK.echoRim : INK.echo
+        ctx.fillRect(x + col, y + row, 1, 1)
+      }
+    }
   }
 
   /**
@@ -1220,8 +1278,13 @@ export class Renderer {
       // picture: shut and dim while the exit is hidden, open and bright once it is found. A found
       // secret level keeps its own star.
       ctx.fillStyle = INK.panel
-      ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
-      this.text(exit, x + TILE_W - 9, y + THUMB_Y + 3, exit === SECRET_EXIT_SHUT_GLYPH ? 'steelLight' : 'echo')
+      if (exit === SECRET_FOUND_GLYPH) {
+        ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
+        this.text(exit, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
+      } else {
+        ctx.fillRect(x + TILE_W - 13, y + THUMB_Y + 1, 11, 11)
+        this.drawDoor(x + TILE_W - 12, y + THUMB_Y + 2, exit === SECRET_EXIT_OPEN_GLYPH)
+      }
     }
     const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
     const coins = item.coins !== undefined && item.coins.total > 0 ? relicGlyphs(item.coins.found, item.coins.total) : ''
@@ -1341,7 +1404,7 @@ export class Renderer {
     const lx = Math.round(dx + (discW - textWidth(node.label)) / 2)
     const ly = Math.round(dy + (MAP_DISC_H - GLYPH_H) / 2)
     this.text(node.label, lx, ly, playable ? (selected ? 'brassLight' : 'cream') : 'steelLight')
-    const mx = Math.round(node.x + (node.w - textWidth(node.meta)) / 2)
+    const mx = Math.round(node.x + (node.w - lineWidth(node.meta)) / 2)
     this.richText(node.meta, mx, dy + MAP_DISC_H + 2, (ch) => tallyInk(ch, playable ? 'cream' : 'steelLight'))
     // The finished mark sits on the finished level's tile, just right of the disc so the level's number stays readable.
     if (finished) {
