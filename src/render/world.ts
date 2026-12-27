@@ -440,6 +440,8 @@ export interface WorldState {
   readonly keepTopDown?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
+  /** How near Pip may come to the bottom edge while a look is in range (`looks[].bottomMargin`); absent keeps `CAMERA_MARGIN_Y`. */
+  readonly keepBottomMargin?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */

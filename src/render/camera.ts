@@ -64,12 +64,23 @@ export interface CameraLook {
   readonly showRow?: number
   /** True when `showRow` lies below the rest line and the view shifts down to it; absent keeps the look lift-only. */
   readonly showRowDown?: boolean
+  /**
+   * How near Pip may come to the bottom edge while this look is in range, px: lets the view lift higher for a `showRow`
+   * that needs more room than `CAMERA_MARGIN_Y` leaves. Absent keeps `CAMERA_MARGIN_Y`.
+   */
+  readonly bottomMargin?: number
 }
 
 /** The `keepRight` a level's looks ask for with Pip at `playerX`, or undefined where none does. */
 export function lookRight(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
   const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
   return look === undefined ? undefined : look.showCol * TILE
+}
+
+/** The bottom margin a look in range asks for with Pip at `playerX`, or undefined where none does. */
+export function lookBottomMargin(looks: readonly CameraLook[] | undefined, playerX: number): number | undefined {
+  const look = looks?.find((l) => playerX >= l.fromCol * TILE && playerX < l.showCol * TILE)
+  return look?.bottomMargin
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */
@@ -141,6 +152,8 @@ export class Camera {
   private over = 0
   /** How far the view top is lifted above where Pip alone would have it (`looks[].showRow`). */
   private topLift = 0
+  /** The bottom edge margin in force now, eased towards the look's own (`looks[].bottomMargin`) or `CAMERA_MARGIN_Y`. */
+  private bottomMargin = CAMERA_MARGIN_Y
   /** True until the first grounded update after a reset, which frames Pip on the rest line at once. */
   private unsettled = true
 
@@ -163,6 +176,7 @@ export class Camera {
     this.y = 0
     this.over = 0
     this.topLift = 0
+    this.bottomMargin = CAMERA_MARGIN_Y
     this.unsettled = true
   }
 
@@ -211,6 +225,7 @@ export class Camera {
     keepTop?: number,
     keepRightMargin: number = CAMERA_KEEP_MARGIN_X,
     keepTopDown = false,
+    bottomMargin: number = CAMERA_MARGIN_Y,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
@@ -250,9 +265,12 @@ export class Camera {
       else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
       this.unsettled = false
     }
+    // The bottom margin eases like the lift: a look that asks for its own comes in and goes out smoothly.
+    const marginGap = bottomMargin - this.bottomMargin
+    this.bottomMargin = Math.abs(marginGap) < 0.25 ? bottomMargin : this.bottomMargin + marginGap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
     // The edge margin holds on every frame, standing or not: the ease can never leave Pip nearer an
     // edge than the margin, and in the air it is the only thing that moves the view.
-    if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)
+    if (bottom > wantY + VIEW_H - this.bottomMargin) wantY = bottom - (VIEW_H - this.bottomMargin)
     else if (top < wantY + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
     if (keepY !== undefined && wantY < keepY - VIEW_H) wantY = Math.min(keepY - VIEW_H, Math.max(wantY, top - CAMERA_KEEP_MARGIN_Y))
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
 import { NIMBUS } from '../../physics/tilemap.ts'
 import { LEVEL_4_1_ROWS, NIMBUS_CELL } from '../level4-1.level.ts'
-import { METER_MAX, TILE } from '../../physics/constants.ts'
+import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { FAN_GROUND, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { Pilot } from './test-4-1-player.ts'
 import { hunt, type Hunt } from './test-4-1-search.ts'
@@ -130,4 +131,94 @@ describe('the last shaft of level 4-1 with Nimbus', () => {
     expect(hunt({ ...way, echoes: 0 })).toBeNull()
     expect(hunt({ ...way, outsideWind: true })).toBeNull()
   })
+})
+
+// The press window of step 3b over all 26 press frames (16..41) and the long wait: slow, so not in the fast file.
+describe('step 3b: the press window and the long wait', () => {
+  /** Up to the lip's edge, jump, leave the Echo at `echoAt` frames, and stand on it. */
+  function hangToEcho(p: Pilot, echoAt: number): void {
+    p.pass(HANG.lip.col + 0.3)
+    for (let t = 0; t < 200; t++) {
+      p.step({ right: t <= echoAt, jump: t <= echoAt, jumpPressed: t === 0, echoPressed: t === echoAt })
+      if (t > 3 && p.sim.player.grounded) break
+    }
+    if (p.onSolid) throw new Error('hang: he missed his Echo')
+  }
+  function standing(col: number, tall = false): Pilot {
+    const p = new Pilot(false)
+    if (tall) {
+      p.sim.power = 'super'
+      p.sim.player.h = SUPER_H
+    }
+    p.sim.player.x = col * TILE
+    p.sim.player.y = HANG.lip.row * TILE - p.sim.player.h
+    p.wait(2)
+    return p
+  }
+  const landed = (p: Pilot): boolean => {
+    if (!(p.sim.player.grounded && !p.sim.player.onPlatform && p.feet === HANG.bank.row * TILE)) return false
+    try {
+      p.stepTo(HANG.bank.fromCol + 2)
+    } catch {
+      return false
+    }
+    return p.feet === HANG.bank.row * TILE
+  }
+
+  it('for every press, a hop on at least 20 frames in a row lands on the bank within the 3-second rule', () => {
+    // He stands on the rising Echo after the press and hops on frame k (k frames after the press), steering to the bank.
+    for (let echoAt = 16; echoAt <= 41; echoAt++) {
+      const base = standing(65)
+      hangToEcho(base, echoAt)
+      let best = 0
+      let run = 0
+      for (let k = 0; k < 200; k++) {
+        const p = new Pilot(false, cloneSim(base.sim))
+        p.echoes.push({ col: 0, row: 0, at: base.echoes[0].at, toSolid: null })
+        let alive = true
+        for (let f = 0; f < k; f++) {
+          p.step({ right: false })
+          if (p.sim.field.echoes.length === 0) {
+            alive = false
+            break
+          }
+        }
+        let good = false
+        if (alive) {
+          try {
+            p.jump(HANG.bank.fromCol + 2, { hold: 30 })
+            good = landed(p) && (p.echoes[0].toSolid ?? Infinity) <= 180
+          } catch {
+            good = false
+          }
+        }
+        if (good) {
+          run += 1
+          best = Math.max(best, run)
+        } else if (alive) run = 0
+        else break
+      }
+      // Measured: 44 at press 16, 49 at 17, 51 at 18, 57 at 20, 76 at 28, 51 at 40, 49 at 41.
+      expect(best, `press ${echoAt}`).toBeGreaterThanOrEqual(20)
+    }
+  }, 120_000)
+
+  it('a player who waits until the Echo is level with the bank, and up to 20 frames longer, still lands safely, small and Super', () => {
+    // The long wait of 3.0 to 3.5 seconds: slower than the 3-second rule allows, and it costs him nothing. No time limit here.
+    for (const tall of [false, true]) {
+      for (let echoAt = 16; echoAt <= 41; echoAt++) {
+        for (let wait = 0; wait <= 20; wait++) {
+          const at = `${tall ? 'Super' : 'small'}, press ${echoAt}, ${wait} frames after the bank's height`
+          const p = standing(65, tall)
+          hangToEcho(p, echoAt)
+          p.rideTo(HANG.bank.row)
+          for (let f = 0; f < wait; f++) p.step({ right: false })
+          expect(p.sim.field.echoes.length, at).toBe(1)
+          p.jump(HANG.bank.fromCol + 2, { hold: 30 })
+          p.stepTo(HANG.bank.fromCol + 2)
+          expect([p.feet, p.sim.deaths], at).toEqual([HANG.bank.row * TILE, 0])
+        }
+      }
+    }
+  }, 120_000)
 })

@@ -6,7 +6,7 @@ import { createSim, stepSim, type SimInput, type SimRules, type SimState } from 
 import { NO_INPUT } from '../../physics/player.ts'
 import { TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
-import { Camera, CAMERA_LOOK_MARGIN_X, VIEW_H, logicalViewWidth, lookRight, lookTop } from '../../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, VIEW_H, logicalViewWidth, lookBottomMargin, lookRight, lookTop } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
 import { FAN_BLOW_F, FAN_PERIOD_F, FAN_STILL_F } from '../../game/forces.ts'
@@ -57,7 +57,7 @@ export class Pilot {
     const last = this.echoes.at(-1)
     if (last !== undefined && last.toSolid === null && this.onSolid) last.toSolid = this.sim.frames - last.at
     const right = lookRight(LOOKS, p.x)
-    this.camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, right, lookTop(LOOKS, p.x), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+    this.camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, right, lookTop(LOOKS, p.x), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X, false, lookBottomMargin(LOOKS, p.x))
     if (p.y < this.camera.y || p.y + p.h > this.camera.y + VIEW_H) this.outOfPicture += 1
   }
 
@@ -174,9 +174,10 @@ export function hang(p: Pilot, { from = HANG.lip.col + 0.3, echoAt = 30, hop = f
     if (t > 3 && p.sim.player.grounded) break
   }
   if (p.onSolid) throw new Error('hang: he missed his Echo')
-  p.rideTo(hop ? HANG.bank.row + 2 : HANG.bank.row - 0.5)
-  // With a hop: between the Echo and the bank lies a tile or two of wind.
-  p.jump(HANG.bank.fromCol + 2, { hold: hop ? 30 : 12 })
+  // Off the rising Echo onto the bank from a row or two under its top: riding it all the way up takes longer than the
+  // 3-second rule allows from some presses.
+  p.rideTo(hop ? HANG.bank.row + 2 : HANG.bank.row + 3)
+  p.jump(HANG.bank.fromCol + 2, { hold: hop ? 30 : 30 })
   p.stepTo(HANG.bank.fromCol + 2)
   if (p.feet !== HANG.bank.row * TILE) throw new Error('hang: not on the bank')
 }

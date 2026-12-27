@@ -4,11 +4,11 @@ import { createSim } from '../../game/sim.ts'
 import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../../render/camera.ts'
-import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { FAN_CALL, HALL, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, hang, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-1.slow.test.ts`.
@@ -154,6 +154,17 @@ describe('a late player', () => {
   })
 })
 
+
+/** Up to the lip's edge, jump, leave the Echo at `echoAt` frames, and stand on it. */
+function hangToEcho(p: Pilot, echoAt: number): void {
+  p.pass(HANG.lip.col + 0.3)
+  for (let t = 0; t < 200; t++) {
+    p.step({ right: t <= echoAt, jump: t <= echoAt, jumpPressed: t === 0, echoPressed: t === echoAt })
+    if (t > 3 && p.sim.player.grounded) break
+  }
+  if (p.onSolid) throw new Error('hang: he missed his Echo')
+}
+
 describe('step 3b', () => {
   const LIP = HANG.lip.col
   it('takes an Echo left on any of 20 frames of a jump from the lip, small and Super', () => {
@@ -166,6 +177,44 @@ describe('step 3b', () => {
       }
     }
   })
+
+  it('a sample of presses (16, 28, 41): one hop within the 3-second rule and one late hop that still lands', () => {
+    const landed = (p: Pilot): boolean => {
+      if (!(p.sim.player.grounded && !p.sim.player.onPlatform && p.feet === HANG.bank.row * TILE)) return false
+      try {
+        p.stepTo(HANG.bank.fromCol + 2)
+      } catch {
+        return false
+      }
+      return p.feet === HANG.bank.row * TILE
+    }
+    for (const echoAt of [16, 28, 41]) {
+      const at = `press ${echoAt}`
+      // A hop as soon as the Echo is high enough to carry him over the bank's edge (a few frames into the rise).
+      const p = new Pilot(false)
+      p.sim.player.x = 65 * TILE
+      p.sim.player.y = HANG.lip.row * TILE - p.sim.player.h
+      p.wait(2)
+      hangToEcho(p, echoAt)
+      p.rideTo(HANG.bank.row + 3)
+      p.jump(HANG.bank.fromCol + 2, { hold: 30 })
+      expect(landed(p), at).toBe(true)
+      expect(p.echoes[0].toSolid, at).toBeLessThanOrEqual(LIMIT_F)
+      // And a late hop: waiting until the Echo is level with the bank, and 20 frames longer, still lands.
+      for (const wait of [0, 20]) {
+        const q = new Pilot(false)
+        q.sim.player.x = 65 * TILE
+        q.sim.player.y = HANG.lip.row * TILE - q.sim.player.h
+        q.wait(2)
+        hangToEcho(q, echoAt)
+        q.rideTo(HANG.bank.row)
+        for (let f = 0; f < wait; f++) q.step({ right: false })
+        q.jump(HANG.bank.fromCol + 2, { hold: 30 })
+        q.stepTo(HANG.bank.fromCol + 2)
+        expect([q.feet, q.sim.deaths], `${at}, ${wait} frames after the bank's height`).toEqual([HANG.bank.row * TILE, 0])
+      }
+    }
+  }, 30_000)
 
   it('leaves an Echo hanging that was left early, over the still air, and that costs the way back and nothing else', () => {
     for (const tall of [false, true]) {
