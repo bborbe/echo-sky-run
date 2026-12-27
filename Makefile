@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all lock build e2e frame-check shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
+.PHONY: install run test test-unit test-all lock build e2e frame-check shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card rebuild-log
 
 node_modules: package.json package-lock.json
 	npm install
@@ -216,3 +216,14 @@ level-map-review-template: node_modules
 level-map-review-check: node_modules
 	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make level-map-review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
 	node --experimental-strip-types src/toolkit/level-map-review-cli.ts --level $(LEVEL) --check $(REVIEW)
+
+# Rebuild a recorded play session: replay its inputs, check its key frames, print the readable
+# timeline and draw each level's map with deaths, Echoes, warps and notes. `FILE=<session.json>` is
+# the file `?track=1`'s SAVE LOG button writes; `OUT=<dir>` is where the map SVGs go (default: beside
+# the file). Exits non-zero on a commit mismatch or a key-frame mismatch, naming the frame.
+# ALLOW_COMMIT_MISMATCH=1 rebuilds a log from an earlier build of the same levels with a warning
+# (the files from 52b20ff0 and 95baef76).
+# Usage: make rebuild-log FILE=session.json [OUT=dir] [ALLOW_COMMIT_MISMATCH=1]
+rebuild-log: node_modules
+	@test -n "$(FILE)" || { echo "usage: make rebuild-log FILE=<session.json> [OUT=<dir>]"; exit 2; }
+	node --experimental-strip-types src/toolkit/session-rebuild-cli.ts $(FILE) $(if $(OUT),--out $(OUT),) $(if $(ALLOW_COMMIT_MISMATCH),--allow-commit-mismatch,)

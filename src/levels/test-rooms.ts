@@ -75,6 +75,7 @@
  * throw back for the Chaser, the second keeping the first room's Chaser awake), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
+import type { EnemyKind } from '../game/enemies.ts'
 import type { LaunchStrip, ThrowStrip } from '../game/pendulum.ts'
 import type { JumpStrip } from '../game/echo-rooms.ts'
 import type { CameraLook } from '../render/camera.ts'
@@ -118,8 +119,12 @@ interface TestRoomMeta extends RuleMeta {
   readonly hint?: string
   /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
   readonly hintGoneAtCol?: number
+  /** A column: the sign's text is taken down as soon as Pip is back before it (left of it), instead of after its 6 s. */
+  readonly hintGoneBeforeCol?: number
   /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
   readonly hintGoneAtGhost?: TileRegion
+  /** An enemy: the sign's text is taken down as soon as no living one is left, because then it is done. */
+  readonly hintGoneAtEnemy?: EnemyKind
   /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
   readonly looks?: readonly CameraLook[]
 }

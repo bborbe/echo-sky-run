@@ -11,12 +11,14 @@ import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
-import { BUILD_LABEL } from './build-info.ts'
+import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
+import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts } from './echo/echo.ts'
+import { applyRunStart, hasRunStart, type RunStart } from './game/run-start.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
 import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperStrikeAnnounce, keeperShutterLeft } from './boss/keeper.ts'
@@ -34,8 +36,12 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
+import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
+import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
+import { LEVEL_REVISIONS } from './levels/revisions.ts'
+import { createSaveLogButton } from './ui/save-log-button.ts'
+import { createFeedbackBox } from './ui/feedback-box.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { claimedThisStep, recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
@@ -51,6 +57,7 @@ import {
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, challengeRefusalText, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
+import type { EnemyKind } from './game/enemies.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor, type TileRegion } from './levels/art-kit.ts'
@@ -241,14 +248,28 @@ const clockEndingHoldS = (() => {
   return Number.isFinite(v) && v >= 0 ? v : null
 })()
 /**
- * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
- * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
- * so no buffer exists and the per-step path is one null-check.
+ * `?track=1` (with `?record=1` as its old name) turns on the local session log: everything the play
+ * session did — build and level info, every frame's inputs, the readable events with frame and
+ * position — buffered in memory, saved as one file by the SAVE LOG button and never sent anywhere.
+ * The death recorder (E) stays on under the same flag. Off by default: both factories return `null`
+ * when the flag is absent, so no buffer exists and the per-step path is one null-check.
  *
- * `record` is deliberately NOT in `debugEntry`: adding it there would force the level screen for a
- * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
+ * `track` and `record` are deliberately NOT in `debugEntry`: adding them there would force the level
+ * screen for a URL that only wants to carry a flag.
  */
-const deathRecorder = createDeathRecorder(params.get('record') === '1')
+const tracking = params.get('track') === '1' || params.get('record') === '1'
+const deathRecorder = createDeathRecorder(tracking)
+// The options (including the settings snapshot) are built only while tracking is on: an ordinary
+// page reads no extra state and holds no log object at all.
+const sessionLog = tracking
+  ? createSessionLog(true, {
+      commit: COMMIT_SHA,
+      version: APP_VERSION,
+      window: { w: window.innerWidth, h: window.innerHeight },
+      device: 'keyboard',
+      settings: sessionSettings(settings),
+    })
+  : null
 let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 /**
  * True while the ending on screen is the `?ending=1` capture entry, which boots the screen without a
@@ -271,7 +292,10 @@ let askedRow = -1
 const lead = readLead(location.search)
 
 const renderer = new Renderer(canvas, skyCanvas, lead)
-window.addEventListener('resize', () => renderer.fit())
+window.addEventListener('resize', () => {
+  renderer.fit()
+  sessionLog?.setWindow(window.innerWidth, window.innerHeight)
+})
 // Fullscreen changes the window size, so the canvas has to re-fit on every change, not just a resize.
 watchFullscreen(() => renderer.fit())
 
@@ -280,6 +304,18 @@ watchFullscreen(() => renderer.fit())
 // labels are read from the pad's live state on every open, so a card opened while a pad is connected
 // never falls back to keyboard codes.
 const controls = createControlsCard(document.body, { padConnected: () => gamepad.isConnected() })
+// The SAVE LOG button and the FEEDBACK note box it opens from the pause menu or the results screen.
+// Both are DOM overlays beside the controls card and exist only while tracking is on: without
+// ?track=1 nothing is added to the page at all.
+const saveLogButton =
+  sessionLog === null
+    ? null
+    : createSaveLogButton(document.body, () => {
+        // A click behind the open FEEDBACK box does nothing.
+        if (feedback !== null && feedback.isOpen()) return
+        exportSessionLog()
+      })
+const feedback = sessionLog === null ? null : createFeedbackBox(document.body)
 
 // On by default on the dev server, `?debug=1` forces it on and `?debug=0` hides it; a production
 // build hides it unless `?debug=1` is set, so a shipped screenshot carries no debug noise. O copies
@@ -799,7 +835,10 @@ let loopRestartTimer = 0
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
 const gamepad = mountGamepad(navigator, {
-  onConnect: (connected) => controls.setPad(connected),
+  onConnect: (connected) => {
+    controls.setPad(connected)
+    sessionLog?.setDevice(connected ? 'pad' : 'keyboard', logPlace())
+  },
   // Read live, so a rebind in the settings screen moves the pad on the next frame.
   bindings: () => settings.bindings,
 })
@@ -838,27 +877,28 @@ function showSignHint(): void {
  * When the sign's line comes down early: the shipped level's own columns, or a test room's. A shipped
  * level and its room declare the same ones, so the line reads the same in both.
  */
-function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined {
+function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneBeforeCol?: number; readonly hintGoneAtGhost?: TileRegion; readonly hintGoneAtEnemy?: EnemyKind } | undefined {
   const level = findLevel(currentLevel)
   const room = findTestRoom(currentLevel)
   if (level === undefined && room === undefined) return undefined
   return {
     hintGoneAtCol: level?.hintGoneAtCol ?? room?.hintGoneAtCol,
+    hintGoneBeforeCol: level?.hintGoneBeforeCol ?? room?.hintGoneBeforeCol,
     hintGoneAtGhost: level?.hintGoneAtGhost ?? room?.hintGoneAtGhost,
+    hintGoneAtEnemy: level?.hintGoneAtEnemy ?? room?.hintGoneAtEnemy,
   }
 }
 
-/** Take the sign's line down once Pip has reached the column the level names; every other level keeps its 6 s. */
+/** Take the sign's line down once Pip has reached the column the level names, or the enemy it speaks of is dead; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes)) return
+  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes, sim.enemies.enemies)) return
   signHintEl.remove()
   signHintEl = null
 }
 
-/** A caption has no board left to hang under once the level starts over. Every other level's line keeps its 6 s. */
-function dropSignCaption(): void {
-  if (!signHintIsCaption) return
+/** Take the sign's line down at once: it belongs to the run, and leaving the level or starting over ends it. */
+function dropSignHint(): void {
   signHintEl?.remove()
   signHintEl = null
   signHintIsCaption = false
@@ -1008,6 +1048,86 @@ function exportDeaths(): void {
   showToast(`DEATHS EXPORTED: ${deathRecorder.events.length}`, 4000)
 }
 
+/** Where the session log's marks and events are stamped, from the live sim. */
+function logPlace(): { frame: number; x: number; y: number } {
+  return { frame: sim.frames, x: sim.player.x, y: sim.player.y }
+}
+
+/**
+ * The session log's revision at the last SAVE LOG (or -1 before any save): any change recorded after
+ * it — a frame, an event, a note, a mark — makes the log unsaved again and brings the leave question back.
+ */
+let savedRevision = -1
+
+/**
+ * Save the whole-session log as one file. The module serialises; this is the only place that touches
+ * a Blob and an object URL, which keeps `src/game/session-log.ts` DOM-free and unit-testable.
+ * Nothing is sent anywhere: the URL is a `blob:` handle to an in-memory string, revoked as soon as
+ * the click is dispatched, and the game goes on afterwards.
+ */
+function exportSessionLog(): void {
+  if (sessionLog === null) return
+  const blob = new Blob([sessionLog.serialise(sim)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `echo-sky-run-session-${COMMIT_SHA.slice(0, 7)}-${sessionLog.frames}.json`
+  link.click()
+  URL.revokeObjectURL(url)
+  savedRevision = sessionLog.revision
+  showToast(`LOG SAVED: ${sessionLog.frames} FRAMES`, 4000)
+}
+
+/** The level section a note was written in: how many of the level's section bounds the spot is past. */
+function sectionIndexAt(x: number): number {
+  let index = 0
+  for (const bound of sectionBounds) if (x >= bound) index += 1
+  return index
+}
+
+/**
+ * The moment the FEEDBACK box was opened (level, section, frame, position): the note keeps this
+ * moment whatever happens while the box is open, so a remark can never attach to a later spot.
+ */
+let feedbackMoment: { frame: number; x: number; y: number; section: number; run: number } | null = null
+
+/** Open the FEEDBACK note box over the paused screen; only while a session log is recording. */
+function openFeedback(): void {
+  if (sessionLog === null || feedback === null) return
+  // The run the box was opened in: the note belongs to it, whatever happens while the box is open.
+  feedbackMoment = { ...logPlace(), section: sectionIndexAt(sim.player.x), run: sessionLog.run }
+  feedback.open()
+}
+
+/** Keep the typed note: it goes into the log at the moment the box was opened. */
+function keepFeedback(): void {
+  if (sessionLog === null || feedback === null) {
+    feedback?.close()
+    return
+  }
+  const text = feedback.text()
+  // An empty note is not kept and the box stays open, so a stray Enter never closes it.
+  if (text === '') return
+  feedback.close()
+  const moment = feedbackMoment ?? { ...logPlace(), section: sectionIndexAt(sim.player.x), run: sessionLog.run }
+  feedbackMoment = null
+  sessionLog.event({
+    kind: 'note',
+    frame: moment.frame,
+    x: moment.x,
+    y: moment.y,
+    text,
+    section: moment.section,
+    run: moment.run,
+  })
+  showToast('NOTED', 2500)
+}
+
+/** Record that the help card opened (H or the CONTROLS row), with the current frame and position. */
+function logHelp(): void {
+  sessionLog?.event({ kind: 'help', ...logPlace() })
+}
+
 /**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
  * A property of the linked run and its retries: a new tile or CONTINUE start clears it.
@@ -1029,7 +1149,7 @@ let linkedPhase: string | null = params.get('phase')
  * yet. Debug-only and additive — no level layout, and `src/boot.ts` is untouched.
  */
 const fixtureKind = params.get('fixture')
-const fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
+let fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
 
 /** The fixture scene's sprites: the eight entities, the Echo switch and door, and the map art. */
 function world1FixtureSprites(): readonly FixtureSprite[] {
@@ -1099,48 +1219,28 @@ function newSim(): SimState {
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   sounds.room = roomSoundsOf(kit)
-  if (spawnPoint !== null) {
-    next.player.x = spawnPoint.x
-    next.player.y = spawnPoint.y
-    next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
-    // A debug start in a later room plays by that room's Echo supply: every flag at or left of the
-    // spawn counts as passed, and the room and its supply follow it.
-    if (next.rules.echoRooms !== undefined) {
-      next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
-      next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
-      next.lampGhosts = roomLamps(next.rules.echoRooms, next.echoRoom).map(() => 'home')
-      next.lampClears = next.lampGhosts.map(() => true)
-      next.lampEchoes = next.lampGhosts.map(() => null)
-      next.lampGhost = 'home'
-      next.lampClear = true
-      next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
-      next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
-      next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
-    }
-    // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
-    if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
-  }
-  // A frozen still never takes a step, so the fight is placed in the spawn's round before it is drawn.
-  if (frozenAtLoad) next.boss?.prime?.(next.cargo, next.player.x)
-  if (echoSpot !== null) {
-    // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
-    placeEcho(next.field, { x: echoSpot.x, y: echoSpot.y - next.player.h, w: PLAYER_W, h: next.player.h }, map)
-    next.field.airCharges = 1
-  }
-  if (fixtureMode) {
-    // Frame the fixture scene the same way every time: Pip on the left, the sprites filling the view.
-    next.player.x = 300
-    next.player.y = 178
-    next.respawn = { x: 300, y: 178 }
-  }
-  // `?phase=2` jumps the fight to that phase, so a capture can show each one without playing to it.
-  if (linkedPhase !== null && next.boss !== null && next.boss.setPhase !== undefined) {
-    next.boss.setPhase(Number.parseInt(linkedPhase, 10) - 1)
-  }
+  // The link's start values (spawn, Echo, phase, freeze, fixture), applied through the shared
+  // initializer the rebuild command calls too, so a log recorded from a debug link rebuilds exactly.
+  applyRunStart(next, map, currentRunStart())
   // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
   if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
   next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
+}
+
+/** The resolved start values of a debug link for this page, or undefined on a plain play. */
+function currentRunStart(): RunStart | undefined {
+  // The boss phase belongs to the linked run and its retries (`linkedPhase`, cleared on a new start),
+  // like the spawn, the Echo pose, freeze and the fixture: the linked run's start ends with it.
+  const phase = linkedPhase === null ? undefined : Number.parseInt(linkedPhase, 10)
+  const start: RunStart = {
+    ...(spawnPoint === null ? {} : { x: spawnPoint.x, y: spawnPoint.y }),
+    ...(echoSpot === null ? {} : { echoX: echoSpot.x, echoY: echoSpot.y }),
+    ...(phase === undefined || !Number.isFinite(phase) ? {} : { phase }),
+    ...(frozenAtLoad ? { frozen: true } : {}),
+    ...(fixtureMode ? { fixture: true } : {}),
+  }
+  return hasRunStart(start) ? start : undefined
 }
 
 /** Pip's pose, advanced once per fixed step. */
@@ -1187,6 +1287,9 @@ function carryThroughEnding(boss: BossHook): void {
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  // One session-log input per advance call while the run is live: entrance frames included, so the
+  // rebuild replays the boss entrance with the same keys. A finished run is not recorded.
+  if (!sim.goalReached) sessionLog?.input(input)
   if (anyAssist(sim.assists)) runUsedAssists = true
   // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
   if (sim.boss !== null) {
@@ -1278,8 +1381,15 @@ function advance(input: SimInput): void {
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
+  // The Echoes alive before the step: the warp block runs before the Echoes age, so this is the
+  // count at the moment a refused warp is decided — not after a death or expiry cleared the field.
+  const echoesBeforeStep = sim.field.echoes.length
   const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
+  const goalBefore = sim.goalReached
+  const switchBefore = sim.secretSwitchTouched
+  const relicsBefore = sim.relicCoins.collected
+  const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
   // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
@@ -1308,6 +1418,7 @@ function advance(input: SimInput): void {
     : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
+  sessionLog?.frame(sim)
   let taken = false
   let tookFromHome = false
   let cameHome = -1
@@ -1399,7 +1510,10 @@ function advance(input: SimInput): void {
   if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
-  if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
+  if (sim.roomRestarts > roomRestartsBefore) {
+    showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
+    sessionLog?.event({ kind: 'room-restart', frame: sim.frames, x: deathBox.x, y: deathBox.y })
+  }
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
@@ -1410,6 +1524,44 @@ function advance(input: SimInput): void {
       cause: sim.lastDeath ?? 'hazard',
       frame: sim.frames,
     })
+  }
+  // The session log's readable events, each with the frame and the spot the player saw (the box
+  // captured before the step, so a death names the death site rather than the respawn point).
+  if (sessionLog !== null) {
+    const frame = sim.frames
+    // The simulation's own outcome decides, not the shell's pre-step guess: a press that placed an
+    // Echo on the step a death cleared the field still placed it (`sim.placingHold` is set by the
+    // placement), and an exhausted World 5 supply is the sim's `echoLimitRefused`/`echoLimitBlocked`
+    // rather than the shell's generic ground/charge read.
+    // The sim's own placement flag: it survives a released key and a respawn on the same step, where
+    // `placingHold` is cleared.
+    const placedByStep = input.echoPressed && !roped && sim.echoPlacedThisStep
+    const warpRefusalReason = echoesBeforeStep === 0 ? 'warp-no-echo' : 'warp-no-room'
+    if (placed !== null) sessionLog.event({ kind: 'echo', frame, x: placed.x, y: placed.y })
+    else if (placedByStep) sessionLog.event({ kind: 'echo', frame, x: deathBox.x, y: deathBox.y })
+    else if (input.echoPressed && !roped) {
+      const reason =
+        sim.echoLimitRefused || sim.echoLimitBlocked
+          ? 'no-echoes'
+          : sim.warpRefused
+            ? warpRefusalReason
+            : (refusal ?? (barred !== null ? 'barred' : 'refused'))
+      sessionLog.event({ kind: 'refused', reason, frame, x: deathBox.x, y: deathBox.y })
+    } else if (sim.warpRefused) {
+      // A long press refused at the warp threshold: the press edge was frames ago.
+      sessionLog.event({ kind: 'refused', reason: warpRefusalReason, frame, x: deathBox.x, y: deathBox.y })
+    }
+    if (died) sessionLog.event({ kind: 'death', cause: sim.lastDeath ?? 'hazard', frame, x: deathBox.x, y: deathBox.y })
+    if (!died && powerBefore === 'super' && sim.power === 'small') sessionLog.event({ kind: 'hit', frame, x: deathBox.x, y: deathBox.y })
+    if (powerBefore !== 'super' && sim.power === 'super') sessionLog.event({ kind: 'grow', frame, x: deathBox.x, y: deathBox.y })
+    for (let i = relicsBefore; i < sim.relicCoins.collected; i++) {
+      sessionLog.event({ kind: 'coin', frame, x: deathBox.x, y: deathBox.y })
+    }
+    if (!goalBefore && sim.goalReached) sessionLog.event({ kind: 'flag', frame, x: deathBox.x, y: deathBox.y })
+    if (!switchBefore && sim.secretSwitchTouched) sessionLog.event({ kind: 'switch', frame, x: deathBox.x, y: deathBox.y })
+    if (sim.warpFired && !warpFiredBefore && !sim.warpRefused) {
+      sessionLog.mark('warp', { frame, x: deathBox.x, y: deathBox.y })
+    }
   }
   const facts: StepFacts = {
     inputDir,
@@ -1473,8 +1625,10 @@ function advance(input: SimInput): void {
 /** A finished run's results, captured at the flag so the results screen can draw it. */
 interface RunSummary {
   readonly frames: number
-  /** The medal label, null when the run missed bronze, undefined when the level has no medal table. */
+  /** The medal label, null when the run missed bronze, undefined when the level has no medal table or the start was practice. */
   readonly medal: string | null | undefined
+  /** True when the run did not start from the level's own start: the results show the practice line, not a medal. */
+  readonly practiceStart: boolean
   readonly sections: readonly SectionLine[]
 }
 
@@ -1494,7 +1648,10 @@ const previewRunner = createPreviewRunner(
   previewBossFightFor,
 )
 const previewStepper = new FixedStepper()
+/** The level of the last logged run, so the next run's mark reads `start`, `restart` or `level`. */
+let loggedLevel: string | null = null
 let sim: SimState = newSim()
+beginLoggedRun()
 let harbour: HarbourWatch | null = newHarbourWatch()
 let prevX = sim.player.x
 let prevY = sim.player.y
@@ -1555,6 +1712,7 @@ function clearLinkOptions(): void {
   imperfect = null
   loopAutopilot = false
   linkedPhase = null
+  fixtureMode = false
 }
 /** A ghost-only link's first start is the linked run and keeps the ghosts; the start after clears them. */
 let ghostLinkPending = ghostOnlyLink
@@ -1588,7 +1746,31 @@ let renderAlpha: number | null = null
 /** The ox's room (the Stormwright's fight): the only room that reuses the two fist sounds. */
 const oxRoom = (id: string): boolean => (findLevel(id) ?? findTestRoom(id))?.bossId === 'ox'
 
+/**
+ * Open a run in the session log: its level and layout revision, the settings it starts with and the
+ * input device, and a `start` / `restart` / `level` mark for how it began.
+ */
+function beginLoggedRun(): void {
+  if (sessionLog === null) return
+  const kind = loggedLevel === null ? 'start' : loggedLevel === currentLevel ? 'restart' : 'level'
+  loggedLevel = currentLevel
+  const start = currentRunStart()
+  sessionLog.beginRun({
+    level: currentLevel,
+    layoutRev: LEVEL_REVISIONS[currentLevel] ?? 1,
+    kind,
+    settings: sessionSettings(settings),
+    device: gamepad.isConnected() ? 'pad' : 'keyboard',
+    ...(start === undefined ? {} : { start }),
+    // The Stormwright's entrance is skipped for every retry after the first: `newSim` skips it, so
+    // the run starts with the entrance already done and the log says so.
+    ...(entranceSeen && sim.boss?.status().ox !== undefined ? { entranceSkipped: true } : {}),
+  })
+}
+
 function resetGame(): void {
+  // Close the old run first: its final key frame is the old sim's last frame.
+  sessionLog?.endRun(sim)
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
   refreshGhostViews()
@@ -1615,7 +1797,7 @@ function resetGame(): void {
   secretSwitchRecorded = false
   runUsedAssists = false
   signShown = false
-  dropSignCaption()
+  dropSignHint()
   fistsEndingStarted = false
   fistsEndingDone = false
   fistsFallSkipped = false
@@ -1647,14 +1829,27 @@ function resetGame(): void {
   sounds.reset()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
+  beginLoggedRun()
 }
 
 /**
- * True when the page started with a debug modifier that moves Pip, injects an Echo or freezes the
- * sim. A clear from such a page is not a run of the level from its own start, so it is not a record.
+ * True when this run did not start from the level's own start: a debug spawn, an Echo pose, a
+ * frozen page, a fixture scene, a boss phase jump, or a driver playing the level (autopilot, agent,
+ * imperfect). A clear, medal, secret switch or relic from such a run is practice only — nothing is
+ * recorded, in any level. `?level=` alone, `?ghosts=` and a challenge link are the level's own start
+ * and count. The rule itself is `isPracticeStart` in `src/debug/practice-start.ts`.
  */
-function debugStartRun(): boolean {
-  return spawnPoint !== null || echoSpot !== null || fixtureMode || frozenAtLoad
+function practiceStartRun(): boolean {
+  return isPracticeStart({
+    spawn: spawnPoint !== null,
+    echoPose: echoSpot !== null,
+    freeze: frozenAtLoad,
+    fixture: fixtureMode,
+    phase: linkedPhase !== null,
+    autopilot: autopilot !== null,
+    agent: agent !== null,
+    imperfect: imperfect !== null,
+  })
 }
 
 /**
@@ -1666,7 +1861,7 @@ function debugStartRun(): boolean {
 function scheduleLoopRestart(): void {
   clearTimeout(loopRestartTimer)
   loopRestartTimer = window.setTimeout(() => {
-    if (screen !== 'results') return
+    if (screen !== 'results' || (feedback !== null && feedback.isOpen())) return
     resetGame()
     show('level')
   }, RESULTS_HOLD_MS)
@@ -1692,6 +1887,13 @@ function readKeys(): SimInput {
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
 function show(next: GameScreen): void {
   if (next === screen) return
+  // The session log's real-time marks: the pause and its resume, and every menu that opened.
+  if (next === 'pause' && screen === 'level') sessionLog?.mark('pause', logPlace())
+  if (screen === 'pause' && next === 'level') sessionLog?.mark('resume', logPlace())
+  if (next !== 'level') sessionLog?.event({ kind: 'menu', screen: next, ...logPlace() })
+  // Leaving the level — skip, quit, the results, the endings, a level change — takes the sign's line down with it.
+  // A pause and the settings screen are still the level: the line stays (a caption hides itself there).
+  if (next === 'tiles' || next === 'results' || next === 'ending' || next === 'clockending') dropSignHint()
   // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
   if (screen === 'ending') endingCapture = false
   screen = next
@@ -1722,13 +1924,13 @@ function continueTarget(): string | undefined {
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
-  if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
+  if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget(), feedback: sessionLog !== null })
   if (screen === 'ending') {
     // `?ending=1` is the capture entry: it boots this screen without a boss win, so it keeps the MAP
     // exit alone. The real ending follows the Baron's win and leads with CONTINUE.
     return menuFor('ending', tilesNow(), { next: endingCapture ? undefined : continueTarget() })
   }
-  return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
+  return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView(), feedback: sessionLog !== null })
 }
 
 /**
@@ -1818,6 +2020,9 @@ function applySettings(next: Settings): void {
   audio.setVolume('music', next.volumes.music)
   audio.setVolume('effects', next.volumes.effects)
   saveSettings(storage(), next)
+  // A settings change made while a run is live is stamped at the current frame, so the rebuild
+  // applies the same assists at the same step.
+  sessionLog?.setSettings(sessionSettings(next), logPlace())
 }
 
 /**
@@ -1895,13 +2100,18 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
+  sessionLog?.mark('skip-level', logPlace())
   const levelId = currentLevel
   const successors = openedBy(levelId)
-  commitProgress((latest) => {
-    let next = markSkipped(latest, levelId)
-    for (const successor of successors) next = unlockLevel(next, successor)
-    return next
-  })
+  // A practice start's skip is the menu only: a practice run records nothing, not even a skip or the
+  // unlock it would carry.
+  if (!practiceStartRun()) {
+    commitProgress((latest) => {
+      let next = markSkipped(latest, levelId)
+      for (const successor of successors) next = unlockLevel(next, successor)
+      return next
+    })
+  }
   focusedLevel = successors[0] ?? levelId
   audio.play('ui-close')
   show('tiles')
@@ -1958,6 +2168,11 @@ function confirm(item: MenuItem | undefined): void {
     shareRun()
     return
   }
+  // FEEDBACK opens the note box over the paused screen, only while a session log is recording.
+  if (item.id === 'feedback') {
+    openFeedback()
+    return
+  }
   // The settings rows edit a value in place and never leave the screen.
   if (screen === 'settings' && applySettingRow(item.id)) return
   // Skipping leaves the level and marks the save; it is not a screen transition the model owns.
@@ -1968,6 +2183,7 @@ function confirm(item: MenuItem | undefined): void {
   const outcome = activate(screen, item.id)
   if (outcome.controls) {
     controls.show()
+    logHelp()
     audio.play('ui-open')
     return
   }
@@ -2008,6 +2224,7 @@ function menuView(): MenuView | null {
     runSeconds: sim.frames / 60,
     bestSeconds: bestTimeFor(save, currentLevel),
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
+    practiceStart: screen === 'results' && runSummary?.practiceStart === true ? true : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
     // A world's last level hands the screen its world, so the clear reads as an ending. Derived
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
@@ -2043,6 +2260,20 @@ function menuView(): MenuView | null {
 }
 
 window.addEventListener('keydown', (event) => {
+  // While the FEEDBACK note box is open every key belongs to it: Enter keeps the note, Esc goes back
+  // without it, and any other key types into the field — none reaches the game (no movement, no
+  // shortcut, no pause toggle).
+  if (feedback !== null && feedback.isOpen()) {
+    const outcome = feedback.keyDown(event)
+    if (outcome === 'keep') keepFeedback()
+    else if (outcome === 'cancel') feedback.close()
+    // The controller's B (a pad's synthetic key, the back code of the menu) goes back like Esc.
+    else if (!event.isTrusted && backCodes(settings.bindings).has(event.code)) {
+      event.preventDefault()
+      feedback.close()
+    }
+    return
+  }
   if (event.ctrlKey || event.metaKey || event.altKey) return
 
   // The browser starts audio only inside a real gesture. Unlock first, so the sound this very press
@@ -2101,6 +2332,7 @@ window.addEventListener('keydown', (event) => {
       // is held from then on (no press edge), so it works at once.
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
+      sessionLog?.mark('entrance-skip', logPlace())
       if (isLevelKey(settings.bindings, event.code)) held.add(event.code, isPadEvent(event) ? 'pad' : 'keyboard')
       return
     case 'skip-fall':
@@ -2116,6 +2348,7 @@ window.addEventListener('keydown', (event) => {
     case 'controls':
       event.preventDefault()
       controls.show()
+      logHelp()
       audio.play('ui-open')
       return
     case 'fullscreen':
@@ -2169,6 +2402,8 @@ let mousePress: { screen: GameScreen; index: number } | null = null
 
 /** The menu row under the mouse, or -1: only on the menus it works on, and only as they were drawn last. */
 function rowUnderMouse(event: PointerEvent | MouseEvent): number {
+  // The FEEDBACK box is modal: a click behind it does nothing.
+  if (feedback !== null && feedback.isOpen()) return -1
   if (!mouseWorksOn(screen) || controls.visible() || !canvas || event.target !== canvas) return -1
   if (renderer.menuRows.screen !== screen) return -1
   const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
@@ -2220,6 +2455,7 @@ window.addEventListener('pointermove', (event) => {
 
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
 window.addEventListener('pointerdown', (event) => {
+  if (feedback !== null && feedback.isOpen()) return
   if (event.isTrusted) audio.unlock()
   const index = event.pointerType === 'mouse' && event.button === 0 ? rowUnderMouse(event) : -1
   mousePress = index === -1 ? null : { screen, index }
@@ -2230,6 +2466,7 @@ window.addEventListener('pointerdown', (event) => {
 window.addEventListener('click', (event) => {
   const press = mousePress
   mousePress = null
+  if (feedback !== null && feedback.isOpen()) return
   const index = rowUnderMouse(event)
   if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
   selectRow(index)
@@ -2251,6 +2488,8 @@ document.addEventListener('visibilitychange', () => {
   // as much: without it the pause is a one-way latch and the game never resumes. It lifts only the
   // tab's own pause, never one the player asked for.
   if (document.hidden) {
+    hiddenAtMs = performance.now()
+    sessionLog?.mark('hidden', logPlace())
     releaseAll()
     tabHidden = true
     // The start of the hidden span; cleared on the first drawn frame after the tab is visible again.
@@ -2262,6 +2501,7 @@ document.addEventListener('visibilitychange', () => {
     // frame advances nothing, whatever its timestamp carries, and the credits' clock resumes on that
     // frame (see `frame`): neither the hidden time nor a gap before the first draw counts.
     skipVisibleFrame = true
+    sessionLog?.mark('visible', logPlace(), { gapMs: Math.round(performance.now() - hiddenAtMs) })
     tabHidden = false
     // A storage event may have been missed while hidden; the stored save still owes this visit its changes.
     reconcileProgress()
@@ -2272,6 +2512,26 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => {
   saveSession.flush()
 })
+/** When the page went hidden, for the session log's real-time gap mark. */
+let hiddenAtMs = 0
+// A page closed before its session log was saved asks first, so an unsaved play is not lost by a
+// stray close. The question depends on whether anything was recorded since the last SAVE LOG (frames,
+// events, notes or marks — a note written before any input counts too); the handler exists only
+// while tracking is on, so an ordinary page registers nothing.
+if (sessionLog !== null) {
+  window.addEventListener('beforeunload', (event) => {
+    const log = sessionLog
+    // Unsaved when anything was recorded since the last save — frames, events, or marks beyond the
+    // run's own start mark — or when the open FEEDBACK box holds typed text that was never kept.
+    const recorded =
+      log.revision !== savedRevision && (log.frames > 0 || log.events.length > 0 || log.marks.length > 1)
+    const draft = feedback !== null && feedback.isOpen() && feedback.text() !== ''
+    if (recorded || draft) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+  })
+}
 
 /** The time between frames, for the debug overlay's p99, and the game's own work in each. */
 const frameGaps = new FrameWindow()
@@ -2320,12 +2580,15 @@ function pushOverlay(stats: { fps: number; frameMs: number; frameP99Ms: number; 
 }
 
 let last = performance.now()
+/** The first animation frame's gap carries the page load, not the game; it is never a slow-frame mark. */
+let firstFrame = true
 
 function frame(now: number): void {
   const workStart = performance.now()
   let elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
+  const skippedAfterHidden = skipVisibleFrame
   // The first frame after a hidden tab advances nothing, whatever timestamp it carries: the hidden
   // time is not play time for the run, the previews or the credits' clock. The credits' wall clock
   // resumes on this first drawn frame, leaving out the hidden time and any gap before the draw.
@@ -2337,6 +2600,17 @@ function frame(now: number): void {
       hiddenAt = null
     }
   }
+  const first = firstFrame
+  if (firstFrame) firstFrame = false
+  // A slow frame is a real-time mark in the session log; the recorder caps how many it keeps. The
+  // first frame and the one skipped after a hidden tab are not slow frames: the skipped frame's
+  // elapsed time is the whole hidden span, which the `visible` mark already carries as `gapMs`.
+  if (sessionLog !== null && isSlowFrame(frameMs, { firstFrame: first, skippedAfterHidden })) {
+    sessionLog.slowFrame(frameMs, logPlace())
+  }
+  // The SAVE LOG button is shown during play, in the pause menu and on the results screen, only
+  // while a session log is recording.
+  saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))
 
   let steps = 0
   if (!isHalted() && !controls.visible()) {
@@ -2417,21 +2691,32 @@ function frame(now: number): void {
     const previous = sectionBests(save, currentLevel, durations.length)
     const deltas = sectionDeltas(durations, previous)
     const times = medalTimesFor(currentLevel)
-    const medal = times === null ? undefined : (medalFor(sim.frames, times)?.toUpperCase() ?? null)
+    // A practice start earns no medal, in any level.
+    const medal = practiceStartRun() || times === null ? undefined : (medalFor(sim.frames, times)?.toUpperCase() ?? null)
+    // The level clear with its section times, in the session log's readable events.
+    sessionLog?.event({
+      kind: 'clear',
+      frame: sim.frames,
+      x: sim.player.x,
+      y: sim.player.y,
+      sections: durations.map((seconds, index) => ({ label: `S${index + 1}`, seconds })),
+    })
     runSummary = {
       frames: sim.frames,
       medal,
+      practiceStart: practiceStartRun(),
       sections: durations.map((seconds, index) => ({
         label: `S${index + 1}`,
         seconds,
         delta: deltas[index] ?? null,
       })),
     }
-    // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
-    // not a run of the level from its own start either, and the Clockmaker's flag touched without his fight is no
-    // clear of his level (his time stands for the win): all three leave the save untouched.
+    // A test room is not a shipped level: it has no place in the save. A practice start is not a run
+    // of the level from its own start either, in any level, and the Clockmaker's flag touched without
+    // his fight is no clear of his level (his time stands for the win): all three leave the save
+    // untouched — no best time, no unlock, no relic, no section bests and no Baron defeat.
     const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
-    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
+    if (!isTestRoomId(currentLevel) && !practiceStartRun() && !wonNothing) {
       // The write merges into the latest stored save, so everything the change needs is captured now,
       // before the lock callback can run against a newer run's state.
       const levelId = currentLevel
@@ -2480,8 +2765,11 @@ function frame(now: number): void {
   // run, so the latch is not committed on every later frame.
   if (sim.secretSwitchTouched && !secretSwitchRecorded) {
     secretSwitchRecorded = true
-    const levelId = currentLevel
-    commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
+    // A practice start's switch touch is practice too: no secret exit and no 1-S unlock.
+    if (!practiceStartRun()) {
+      const levelId = currentLevel
+      commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
+    }
   }
 
   // The flag hands the run to the results screen, which carries the time and the best time. A
@@ -2614,7 +2902,7 @@ function frame(now: number): void {
     buoysRungAt: harbour?.rungAt,
     gullPlunge: harbour?.plunge ?? undefined,
     gullGuards: sim.rules.gullGuards,
-    fixture: fixtureSprites,
+    fixture: fixtureMode ? fixtureSprites : undefined,
     bossSprites: sim.boss?.status().sprites ?? [],
     // The ribbon goes up only from its own frame of the Keeper's entrance (60 to 96); the Baron's is up at once.
     fistsEntrance:
@@ -2799,6 +3087,8 @@ interface EchoSkyRunTestApi {
   pad(): { id: string | null; held: number }
   /** The recorded deaths, or `null` when `?record=1` is absent — the browser check's read of the recorder. */
   deaths(): readonly DeathEvent[] | null
+  /** The whole-session log, or `null` when `?track=1` / `?record=1` is absent — the browser check's read of the recorder. */
+  sessionLog(): { frames: number; events: number } | null
   /** The debug overlay's state: visibility, each field's rendered value, and the last spawn URL. */
   debug(): { visible: boolean; fields: Record<string, string>; spawnUrl: string | null }
   paused(): boolean
@@ -2985,6 +3275,7 @@ const api: EchoSkyRunTestApi = {
   },
   skipEntrance() {
     sim.boss?.entranceStep?.(true)
+    sessionLog?.mark('entrance-skip', logPlace())
   },
   screen: () => screen,
   ending: () => {
@@ -3070,7 +3361,10 @@ const api: EchoSkyRunTestApi = {
   routeInputs: () => levelRouteFor(currentLevel)?.inputs() ?? [],
   state: snapshot,
   echoBoxes: () => sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, life: e.life, pendulumSide: e.pendulumSide ?? null })),
-  setPower: (power) => setTier(sim, power),
+  setPower: (power) => {
+    setTier(sim, power)
+    sessionLog?.mark('power', logPlace(), { power })
+  },
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
    * Win the FISTS fight through the real step with the scripted player, skipping the entrance. The
@@ -3136,7 +3430,10 @@ const api: EchoSkyRunTestApi = {
       dt.nextElementSibling?.textContent ?? '',
     ]),
   }),
-  showControls: () => controls.show(),
+  showControls: () => {
+    controls.show()
+    logHelp()
+  },
   hideControls: () => controls.hide(),
   /** The sign's hint is a transient overlay, so the check asserts its presence, not its text. */
   hintShown: () => document.getElementById('echo-hint') !== null,
@@ -3229,6 +3526,7 @@ const api: EchoSkyRunTestApi = {
       : { level: challenge.level, frames: challenge.frames, inputs: challenge.inputs, valid: challengeGhost !== null },
   shareUrl: () => lastChallengeUrl,
   deaths: () => (deathRecorder === null ? null : deathRecorder.events.map((e) => ({ ...e }))),
+  sessionLog: () => (sessionLog === null ? null : { frames: sessionLog.frames, events: sessionLog.events.length }),
   cameraX: () => renderer.cameraX,
   cameraY: () => renderer.cameraY,
   drawnCameraX: () => renderer.drawnCameraX,
@@ -3256,7 +3554,7 @@ const api: EchoSkyRunTestApi = {
       const ghostH = (sim.power === 'super' ? 28 : 16) + 2
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
-    for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    for (const s of fixtureMode ? fixtureSprites : []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     // The boss's own boxes, so the readability check measures what it actually draws.
     for (const s of sim.boss?.status().sprites ?? []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     const cue = renderer.refusalCue()
