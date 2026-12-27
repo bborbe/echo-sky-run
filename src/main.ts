@@ -539,12 +539,13 @@ function buildMedalGhostViews(): readonly GhostView[] | undefined {
 
 /**
  * The ghosts the address asks for: a valid challenge takes precedence, so the player races exactly
- * the run the link carries, and the medal tiers come from `?ghosts=`.
+ * the run the link carries, and the medal tiers come from `?ghosts=`. They belong to the linked
+ * run and its retries; a new tile or CONTINUE start clears them.
  */
-const urlGhostViews: readonly GhostView[] | undefined =
+let urlGhostViews: readonly GhostView[] | undefined =
   challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
 /** A page that names its ghosts shows only those; the stored BEST ghost stays off. */
-const requestedOnlyGhosts = onlyRequestedGhosts(location.search)
+let requestedOnlyGhosts = onlyRequestedGhosts(location.search)
 
 /** The worker that validates a stored best run off the main thread, or null when unavailable. */
 let bestGhostWorker: Worker | null = null
@@ -903,15 +904,15 @@ function exportDeaths(): void {
 
 /**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
- * Read once: a spawn is a property of the page load, not something a run changes.
+ * A property of the linked run and its retries: a new tile or CONTINUE start clears it.
  */
-const spawnPoint = readSpawn(location.search)
+let spawnPoint = readSpawn(location.search)
 
 /** `?freeze=1` starts paused, so a screenshot from a spawn URL is a still frame, not a moving one. */
-const frozenAtLoad = readFreeze(location.search)
+let frozenAtLoad = readFreeze(location.search)
 
 /** `?echo=x,y` starts the level with an Echo standing there — the screenshot tool's Echo poses. */
-const echoSpot = readEchoSpot(location.search)
+let echoSpot = readEchoSpot(location.search)
 
 /**
  * `?fixture=world1-new`: a test-only debug scene that draws one of every new world-1 sprite at a fixed
@@ -1422,6 +1423,19 @@ let lastChallengeUrl: string | null = null
  * screenshot needs a still frame with no menu drawn over the game.
  */
 let frozen = frozenAtLoad
+/**
+ * A new tile or CONTINUE start is a normal run of the selected level: the linked page's spawn,
+ * freeze, Echo pose, ghosts and challenge RIVAL belong to the linked run and its retries (RETRY,
+ * restart, R), never to the next start.
+ */
+function clearLinkOptions(): void {
+  spawnPoint = null
+  frozenAtLoad = false
+  frozen = false
+  echoSpot = null
+  urlGhostViews = undefined
+  requestedOnlyGhosts = false
+}
 let tabHidden = false
 /**
  * Set while a test-seam step is driving. The frame loop must not step alongside it, but the screen
@@ -1823,8 +1837,10 @@ function confirm(item: MenuItem | undefined): void {
     return
   }
   // A tile and the results screen's CONTINUE both carry the level they start; every other row leaves
-  // the current level alone.
+  // the current level alone. Either one starts the selected level normally, without the linked
+  // page's spawn, freeze, Echo pose or ghosts.
   if (item.level !== undefined) {
+    clearLinkOptions()
     currentLevel = item.level
     focusedLevel = item.level
     entranceSeen = false
@@ -2088,6 +2104,11 @@ document.addEventListener('visibilitychange', () => {
     tabHidden = true
   } else {
     tabHidden = false
+    // Animation frames stopped while hidden, so the next frame's timestamp would carry the whole
+    // hidden time into the fixed step. Rebase the frame clock and drop the leftover fraction of a
+    // step: the first frame back advances nothing before it draws what was on screen when the player left.
+    last = performance.now()
+    stepper.reset()
   }
   audio.setHidden(document.hidden)
 })

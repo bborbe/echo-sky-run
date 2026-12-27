@@ -54,12 +54,15 @@ class FakeSource {
   readonly playbackRate = new FakeParam()
   startedAt: { offset: number } | null = null
   stopped = false
+  /** The audio time the source stops at (a scheduled fade); null while it plays on. */
+  stopAt: number | null = null
   connect(): void {}
   start(_when?: number, offset = 0): void {
     this.startedAt = { offset }
   }
-  stop(): void {
+  stop(when?: number): void {
     this.stopped = true
+    this.stopAt = when ?? FakeContext.last.currentTime
   }
 }
 
@@ -116,9 +119,11 @@ class FakeContext {
     this.state = 'suspended'
     return Promise.resolve()
   }
-  /** The first sample of every looping source still playing: which track is heard. */
+  /** The first sample of every looping source still playing at the clock's now: which track is heard. */
   loops(): number[] {
-    return this.sources.filter((s) => s.loop && !s.stopped).map((s) => s.buffer!.getChannelData()[0])
+    return this.sources
+      .filter((s) => s.loop && (s.stopAt === null || s.stopAt > this.currentTime))
+      .map((s) => s.buffer!.getChannelData()[0])
   }
 }
 
@@ -267,6 +272,46 @@ describe('tracks on demand', () => {
     audio.setMusic(true, 'world-2')
     expect(FakeContext.last.sources.at(-1)!.startedAt).toEqual({ offset: 0 })
     expect(FakeContext.last.loops()).toEqual([5])
+  })
+
+  it('a quick pause and resume stops the fading loop before starting its replacement', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    const ctx = FakeContext.last
+    ctx.currentTime = 1
+    audio.setMusic(true, 'world-1')
+    const first = ctx.sources.filter((s) => s.loop)[0]
+    expect(ctx.loops()).toEqual([2])
+
+    ctx.currentTime = 1.1
+    audio.setMusic(false, 'world-1')
+    // The pause schedules the old loop's stop a fade later; it is still sounding inside the fade.
+    ctx.currentTime = 1.15
+    expect(ctx.loops()).toEqual([2])
+
+    // Resume before the fade ends: the old loop stops at once, so only the new one sounds.
+    audio.setMusic(true, 'world-1')
+    expect(first.stopAt).toBe(1.15)
+    expect(ctx.loops()).toEqual([2])
+    expect(ctx.sources.filter((s) => s.loop)).toHaveLength(2)
+  })
+
+  it('a pause that fades out leaves no loop sounding when it resumes later', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    const ctx = FakeContext.last
+    ctx.currentTime = 1
+    audio.setMusic(true, 'world-1')
+    ctx.currentTime = 1.1
+    audio.setMusic(false, 'world-1')
+    ctx.currentTime = 1.2
+    expect(ctx.loops()).toEqual([])
+    audio.setMusic(true, 'world-1')
+    expect(ctx.loops()).toEqual([2])
   })
 
   it('never starts a late track on a level that does not want it', () => {

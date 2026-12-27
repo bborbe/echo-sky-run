@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a linked page's setup belongs to the linked run and its retries: a spawn, freeze or Echo pose from the address, and a challenge link's RIVAL ghost, are kept on RETRY and cleared on a new tile or CONTINUE start, so a grid start uses the selected level's normal spawn and ghosts; a quick pause and resume no longer plays the fading music loop over its replacement; coming back to a hidden tab no longer advances the run before anything is drawn (the frame clock is rebased on visibility resume)
+
 ## v0.63.3
 
 - fix: a challenge link from before a level was changed now says THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW instead of calling the run rejected, whether the run now misses the flag or reaches it at another time; a link with a fault in its data still names the fault
