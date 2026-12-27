@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the background crystals and hourglasses in Worlds 3 to 5 no longer look like something to collect: the crystal clusters on the running line in World 3 are blunt, flat-topped basalt rock in the cave's own tones with no glow (the gold clusters in 3-3 lose their gold and become stone), the Prism Keeper's cave floor clusters are low, round-topped rocks instead of spikes while the roof ones stay, and the hourglasses in World 5 are a quiet relief in the clouds' own middle tones instead of gilt and sand; only the drawing changed, sim and view are untouched
+
 ## v0.65.1
 
 - fix: a clear is no longer lost when two open tabs write close together: Chrome hands a localStorage write to another tab's process with a delay, so the second tab could read a copy from before the first tab's clear landed and replace it. Each tab keeps its visit's changes after writing them and puts them back under the save lock when a storage event (or the return to the tab) shows a stored save without them — pure, safe to re-apply, never over a newer build's save, and written only when the stored save changes so two tabs never write back and forth
