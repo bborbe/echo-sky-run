@@ -5,8 +5,12 @@ import { findSaws } from '../game/saw-blade.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { METER_MAX, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { migrate, recordBestRun, recordLevelBest, SAVE_VERSION } from '../save/save.ts'
+import { bestRunTrace } from './best-run-ghost.ts'
 import { findLevel, tileGroups } from './catalogue.ts'
+import { verifyChallenge } from './challenge.ts'
 import { FLAG_COLS, LEVEL_4_3_ROWS, LEVEL_META } from './level4-3.level.ts'
+import { LEVEL_4_3_REPLAY } from './level4-3.replay.ts'
 import { LEVEL_4_3_COIN_ROUTE, LEVEL_4_3_PROFILE, LEVEL_4_3_ROUTE, runLevel43FastRoute, runLevel43Route } from './level4-3.route.ts'
 import { relicsKey, timesKey } from './revisions.ts'
 import { runScriptedRoute } from './scripted-route.ts'
@@ -47,8 +51,27 @@ describe('level 4-3, Assembly Required', () => {
     expect(LEVEL_META.hint).toBe(ROOM_META.hint)
   })
 
-  it('counts its times and coins from the first layout on: no older level had the id', () => {
-    expect([timesKey('4-3'), relicsKey('4-3')]).toEqual(['4-3', '4-3'])
+  it('starts its times anew with its longer layout, and keeps counting the same three coins', () => {
+    expect([timesKey('4-3'), relicsKey('4-3')]).toEqual(['4-3@2', '4-3'])
+  })
+
+  // The recorded clear of the shorter layout, 23.35 s: what a player's save and his shared links still hold.
+  const OLD_RUN = '1x0,50x1,1x7,23x3,1xh,98x0,109x1,1x7,36x3,28x1,23xw,1x0,1x1,32x0,237x1,26xw,25x1,8xw,1x7,7x3,1xy,16x3,5xy,8xw,39x0,1x6,23x2,1xg,1x0,1x7,40x3,16x1,23xw,1x0,16x1,1x7,23x3,1xh,1x0,1x7,29x3,21x1,11xw,1x0,31x1,6x0,1x7,21x3,15xy,108x1,23xw,1x0,21x1,1x7,23x3,1xh,63x0,1x7,25x3,15xy,55x1'
+  const OLD_FRAMES = 1401
+
+  it('never runs the ghost of a best run from the shorter layout, and keeps that run in the save', () => {
+    const save = migrate({ version: SAVE_VERSION, bestSeconds: null, bestTimes: { '4-3': OLD_FRAMES / 60 }, bestRuns: { '4-3': OLD_RUN } })
+    expect(bestRunTrace(save, '4-3', MAP, RULES)).toBeNull()
+    expect(save.bestRuns).toEqual({ '4-3': OLD_RUN })
+    // A clear of the longer level shows its own ghost, and the old run is still there.
+    const now = recordLevelBest(recordBestRun(save, '4-3', LEVEL_4_3_REPLAY.frames / 60, LEVEL_4_3_REPLAY.inputs), '4-3', LEVEL_4_3_REPLAY.frames / 60)
+    expect(bestRunTrace(now, '4-3', MAP, RULES)).not.toBeNull()
+    expect(now.bestRuns?.['4-3']).toBe(OLD_RUN)
+  })
+
+  it('refuses a challenge link from the shorter layout, and takes one from this', () => {
+    expect(verifyChallenge({ level: '4-3', frames: OLD_FRAMES, inputs: OLD_RUN }, MAP, '4-3').ok).toBe(false)
+    expect(verifyChallenge({ level: '4-3', frames: LEVEL_4_3_REPLAY.frames, inputs: LEVEL_4_3_REPLAY.inputs }, MAP, '4-3')).toEqual({ ok: true })
   })
 
   it('gives all three Relic Coins in one run', () => {

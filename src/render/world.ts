@@ -1299,6 +1299,9 @@ export interface BoardPaint {
   readonly keySide: string
   readonly arrow: string
 }
+/** The frame and the pane of an Echo's picture in the works. */
+const TEMPEST_SPOT = { timber: TEMPEST_TERRAIN.glassFrame, timberLit: TEMPEST_TERRAIN.trimLit, pane: TEMPEST_PAINT.dial } as const
+
 const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
   'windmill-meadows': {
     post: MEADOW_PAINT.timber,
@@ -2393,6 +2396,7 @@ export class WorldPainter {
         this.board ??= this.boardArt()
         drawRideOverBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
+      for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
     if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM, state.map)
@@ -3661,6 +3665,15 @@ export class WorldPainter {
   }
 
   /**
+   * The pad columns the level's play layer was actually baked with on each side: `widePad` at the
+   * widest bake so far. A bake is never shrunk when the view gets narrower, so after a resize the
+   * painted level can be wider than `widePad` alone would say.
+   */
+  drawnPad(map: TileMap, viewW: number): number {
+    return Math.max(this.levels.get(map)?.pad ?? 0, widePad(map, viewW))
+  }
+
+  /**
    * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. A room
    * narrower than the view (`widePad`) bakes extra columns of its own edge material on both sides,
    * through the same tile painter, so its wall and floor run on to the view's edge — masonry, not a
@@ -4639,8 +4652,7 @@ export class WorldPainter {
   }
 
   /** The Echo's picture where one belongs, framed like 1-1's board: the double on its platform, and the key. */
-  private drawEchoSpot(ctx: CanvasRenderingContext2D, spot: EchoSpot, state: WorldState): void {
-    const P = MEADOW_PAINT
+  private drawEchoSpot(ctx: CanvasRenderingContext2D, spot: EchoSpot, state: WorldState, P: { readonly timber: string; readonly timberLit: string; readonly pane: string } = MEADOW_PAINT): void {
     const cx = Math.round(spot.col * TILE)
     const line = Math.round(spot.row * TILE)
     const [w, h] = [44, 50]

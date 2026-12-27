@@ -876,6 +876,30 @@ describe('4-1, which got a new layout', () => {
   })
 })
 
+describe('4-3, which got one more step', () => {
+  // What a player of the shorter 4-3 had in his store: a time, the bests of its sections, its three coins and the way on.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '4-3', '4-4'], relics: { '4-3': 3 }, bestTimes: { '4-3': 32.3, '4-3#0': 6.1, '4-2': 60 } })
+
+  it('compares no time of the shorter layout with the longer one, and shows no best time until it is cleared again', () => {
+    const save = loadSave(memoryStorage({ [SAVE_KEY]: OLD }))
+    expect(bestTimeFor(save, '4-3')).toBeNull()
+    expect(sectionBests(save, '4-3', 1)).toEqual([null])
+    expect(bestTimeFor(save, '4-2')).toBe(60)
+    // A slower clear than the old one is the longer level's best.
+    expect(bestTimeFor(recordLevelBest(save, '4-3', 80), '4-3')).toBe(80)
+  })
+
+  it('takes nothing away: the old numbers stay in the save, the coins count on, and the level is still cleared', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    storeSave(storage, recordLevelBest(loadSave(storage), '4-3', 80))
+    const save = loadSave(storage)
+    expect(save.bestTimes).toMatchObject({ '4-3': 32.3, '4-3#0': 6.1 })
+    expect(relicsFor(save, '4-3')).toBe(3)
+    expect(save.unlockedLevels).toEqual(['1-1', '4-3', '4-4'])
+    expect(hasClearTime(loadSave(memoryStorage({ [SAVE_KEY]: OLD })), '4-3')).toBe(true)
+  })
+})
+
 describe('the finished game in the save', () => {
   it('reads a save without a time of his level as not finished and keeps every field it had', () => {
     const m = migrate({
