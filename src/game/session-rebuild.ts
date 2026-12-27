@@ -23,6 +23,7 @@ import {
   SESSION_MAX_RUN_FRAMES,
   type SessionEvent,
   type SessionLogFile,
+  type SessionKeyFrame,
   type SessionMark,
   type SessionRun,
   type SessionSettings,
@@ -155,9 +156,58 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
   let keyframesChecked = 0
   const path: RebuiltPoint[] = []
 
+  const keyFrameMatches = (keyFrame: SessionKeyFrame): boolean => {
+    const got = keyFrameOf(sim, checksumVersion)
+    return (
+      got.sum === keyFrame.sum &&
+      got.x === keyFrame.x &&
+      got.y === keyFrame.y &&
+      got.vx === keyFrame.vx &&
+      got.vy === keyFrame.vy
+    )
+  }
+
+  const pushKeyFrameMismatch = (keyFrame: SessionKeyFrame): void => {
+    const got = keyFrameOf(sim, checksumVersion)
+    mismatches.push({
+      run: run.run,
+      level: run.level,
+      frame: keyFrame.frame,
+      detail:
+        `expected x=${keyFrame.x} y=${keyFrame.y} vx=${keyFrame.vx} vy=${keyFrame.vy} sum=${keyFrame.sum}; ` +
+        `replay has x=${got.x} y=${got.y} vx=${got.vx} vy=${got.vy} sum=${got.sum}`,
+    })
+  }
+
+  // Frame-0 key frames: a run that ended during the boss entrance, or a file saved during the
+  // entrance (a first build's SAVE LOG left its snapshot key frame at frame 0 in the live recorder,
+  // so a later save of the same run still carries it). The entrance does not advance `sim.frames`,
+  // so such a key frame is compared at the first entrance tick whose state matches, and against the
+  // end state when nothing matched.
+  const zeroKeyFrames = run.keyframes.filter((k) => k.frame === 0)
+  const laterKeyFrames = run.keyframes.filter((k) => k.frame > 0)
+  const zeroConsumed: boolean[] = zeroKeyFrames.map(() => false)
+  const tryZeroKeyFrames = (): void => {
+    for (let i = 0; i < zeroKeyFrames.length; i++) {
+      if (zeroConsumed[i]) continue
+      if (keyFrameMatches(zeroKeyFrames[i]!)) {
+        zeroConsumed[i] = true
+        keyframesChecked += 1
+      }
+    }
+  }
+  const finishZeroKeyFrames = (): void => {
+    for (let i = 0; i < zeroKeyFrames.length; i++) {
+      if (zeroConsumed[i]) continue
+      zeroConsumed[i] = true
+      keyframesChecked += 1
+      if (!keyFrameMatches(zeroKeyFrames[i]!)) pushKeyFrameMismatch(zeroKeyFrames[i]!)
+    }
+  }
+
   const compareKeyFrame = (): void => {
-    while (nextKeyFrame < run.keyframes.length && run.keyframes[nextKeyFrame]!.frame <= sim.frames) {
-      const keyFrame = run.keyframes[nextKeyFrame]!
+    while (nextKeyFrame < laterKeyFrames.length && laterKeyFrames[nextKeyFrame]!.frame <= sim.frames) {
+      const keyFrame = laterKeyFrames[nextKeyFrame]!
       nextKeyFrame += 1
       if (keyFrame.frame !== sim.frames) {
         mismatches.push({
@@ -169,23 +219,7 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
         continue
       }
       keyframesChecked += 1
-      const got = keyFrameOf(sim, checksumVersion)
-      if (
-        got.sum !== keyFrame.sum ||
-        got.x !== keyFrame.x ||
-        got.y !== keyFrame.y ||
-        got.vx !== keyFrame.vx ||
-        got.vy !== keyFrame.vy
-      ) {
-        mismatches.push({
-          run: run.run,
-          level: run.level,
-          frame: keyFrame.frame,
-          detail:
-            `expected x=${keyFrame.x} y=${keyFrame.y} vx=${keyFrame.vx} vy=${keyFrame.vy} sum=${keyFrame.sum}; ` +
-            `replay has x=${got.x} y=${got.y} vx=${got.vx} vy=${got.vy} sum=${got.sum}`,
-        })
-      }
+      if (!keyFrameMatches(keyFrame)) pushKeyFrameMismatch(keyFrame)
     }
   }
 
@@ -226,6 +260,7 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
       const skip =
         input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
       sim.boss.entranceStep?.(skip)
+      tryZeroKeyFrames()
       continue
     }
     stepSim(sim, input)
@@ -236,9 +271,11 @@ export function rebuildRun(file: SessionLogFile, run: SessionRun, level: Rebuild
   // still played has a key frame at frame 0 (no step was taken), compared here against the end state.
   applyMarksAt(inputs.length)
   compareKeyFrame()
+  tryZeroKeyFrames()
+  finishZeroKeyFrames()
   // Any key frame the replay never reached: the replay stopped before the log said the run did.
-  while (nextKeyFrame < run.keyframes.length) {
-    const keyFrame = run.keyframes[nextKeyFrame]!
+  while (nextKeyFrame < laterKeyFrames.length) {
+    const keyFrame = laterKeyFrames[nextKeyFrame]!
     nextKeyFrame += 1
     mismatches.push({
       run: run.run,

@@ -21,6 +21,7 @@ import {
   assistsOf,
   createSessionLog,
   parseSessionLog,
+  keyFrameOf,
   sessionSettings,
   stateChecksum,
   type SessionLogFile,
@@ -362,6 +363,37 @@ describe('boss entrances', () => {
     expect(secondRebuilt.result.runs[0]!.keyframesChecked).toBeGreaterThan(0)
     // The first save's frame-0 key frame stayed in the first file only.
     expect(secondRebuilt.file.runs[0]!.keyframes.some((k) => k.frame === 0)).toBe(false)
+  })
+
+  it('reads a first-build file whose mid-entrance save left a frame-0 key frame in the live recorder', () => {
+    const recorder = bossRecorder()
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-B', layoutRev: 2, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('1-B') ?? []), assistsOf(base), simRulesFor('1-B'))
+    for (let i = 0; i < 3; i++) {
+      recorder.input({ ...IDLE_INPUT })
+      sim.boss?.entranceStep?.(false)
+    }
+    // What the first builds' SAVE LOG wrote into the live recorder during the entrance (frame 0,
+    // entrance tick 3): a later save of the same run carried it beside the fight's key frames.
+    const staleZero = keyFrameOf(sim, 2)
+    recorder.mark('entrance-skip', { frame: sim.frames, x: sim.player.x, y: sim.player.y })
+    sim.boss?.entranceStep?.(true)
+    for (let i = 0; i < 90; i++) {
+      const input: SimInput = { ...IDLE_INPUT, right: i % 3 === 0, jump: i % 20 === 0, jumpPressed: i % 20 === 0 }
+      recorder.input(input)
+      stepSim(sim, input)
+      recorder.frame(sim)
+    }
+    recorder.endRun(sim)
+    const file = parseSessionLog(recorder.serialise())
+    const legacy = {
+      ...file,
+      runs: file.runs.map((r) => ({ ...r, keyframes: [staleZero, ...r.keyframes] })),
+    }
+    const { result } = rebuildSessionText(JSON.stringify(legacy), loadLevel)
+    expect(result.mismatches).toEqual([])
+    expect(result.runs[0]!.keyframesChecked).toBe(file.runs[0]!.keyframes.length + 1)
   })
 
   it('applies a skip recorded behind the last input before the final key frame', () => {
