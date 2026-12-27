@@ -56,6 +56,20 @@ export class Pixels {
       }
     },
     createImageData: (w: number, h: number): unknown => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    getImageData: (x: number, y: number, w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => {
+      const out = new Uint8ClampedArray(w * h * 4)
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const [sx, sy] = [Math.round(x + i), Math.round(y + j)]
+          if (sx < 0 || sy < 0 || sx >= this.w || sy >= this.h) continue
+          const at = (sy * this.w + sx) * 4
+          const to = (j * w + i) * 4
+          for (let k = 0; k < 3; k++) out[to + k] = Math.round(this.data[at + k])
+          out[to + 3] = Math.round(this.data[at + 3] * 255)
+        }
+      }
+      return { data: out, width: w, height: h }
+    },
     putImageData: (img: { data: Uint8ClampedArray; width: number; height: number }, x: number, y: number): void => {
       for (let j = 0; j < img.height; j++) {
         for (let i = 0; i < img.width; i++) {
