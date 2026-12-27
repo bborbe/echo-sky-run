@@ -6051,7 +6051,10 @@ export class WorldPainter {
         const img = this.frame(e.superForm ? 'pip-super-death' : 'pip-small-death', pose.frame, 1)
         // A pit death happens below the view; the pop starts from the view's bottom edge instead.
         const bottom = Math.min(e.y, camY + VIEW_H + 4)
-        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + pose.dy))
+        // A death on a support (a tile, a plank, a deck, a box, a piston head) settles back on it
+        // instead of dropping into it; with no support the pop drops its whole length, as before.
+        const dy = e.supported ? Math.min(pose.dy, 0) : pose.dy
+        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + dy))
       }
     }
   }

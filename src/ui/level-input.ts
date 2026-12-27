@@ -18,6 +18,57 @@ export interface KeyEdge {
   jumpShared?: boolean
 }
 
+/** Which input produced a press: the keyboard, or the pad's synthetic key events. */
+export type InputSource = 'keyboard' | 'pad'
+
+/**
+ * The keys held right now, kept per input source. The pad and the keyboard never release each
+ * other's keys: a direction held on the keyboard stays down when the pad is unplugged, and a pad
+ * release never drops a key the keyboard still holds. `has` reads the union, so gameplay reads one
+ * held state.
+ */
+export class HeldKeys implements Iterable<string> {
+  private readonly sources: Readonly<Record<InputSource, Set<string>>> = { keyboard: new Set(), pad: new Set() }
+
+  /** Hold `code` for `source`: the keyboard unless the press came from the pad. */
+  add(code: string, source: InputSource = 'keyboard'): void {
+    this.sources[source].add(code)
+  }
+
+  /** Release `code` for `source` only: the other source's hold on the same key stays. */
+  delete(code: string, source: InputSource = 'keyboard'): void {
+    this.sources[source].delete(code)
+  }
+
+  /** True when either source holds `code`. */
+  has(code: string): boolean {
+    return this.sources.keyboard.has(code) || this.sources.pad.has(code)
+  }
+
+  /** How many distinct codes are held across both sources. */
+  get size(): number {
+    return this.codes().size
+  }
+
+  clear(): void {
+    this.sources.keyboard.clear()
+    this.sources.pad.clear()
+  }
+
+  *[Symbol.iterator](): Iterator<string> {
+    yield* this.codes()
+  }
+
+  private codes(): Set<string> {
+    return new Set([...this.sources.keyboard, ...this.sources.pad])
+  }
+}
+
+/** An empty held-key set, one source per input. */
+export function createHeldKeys(): HeldKeys {
+  return new HeldKeys()
+}
+
 /**
  * A game key went down. Latches the jump and Echo press edges by action, then holds the code. A code
  * bound to both jump and up (ArrowUp, KeyW) resolves to jump for the edge — its up meaning is read
@@ -28,11 +79,12 @@ export interface KeyEdge {
  * cannot make it shared, and a dedicated press after a shared one clears the shared flag.
  */
 export function pressKey(
-  held: Set<string>,
+  held: HeldKeys,
   edge: KeyEdge,
   bindings: Bindings,
   code: string,
   dedicatedJump = false,
+  source: InputSource = 'keyboard',
 ): void {
   const action = actionForCode(bindings, code)
   if (action === 'jump') {
@@ -41,12 +93,12 @@ export function pressKey(
     edge.jump = true
   }
   if (action === 'echo') edge.echo = true
-  held.add(code)
+  held.add(code, source)
 }
 
-/** A key came up. */
-export function releaseKey(held: Set<string>, code: string): void {
-  held.delete(code)
+/** A key came up: only its own source releases it. */
+export function releaseKey(held: HeldKeys, code: string, source: InputSource = 'keyboard'): void {
+  held.delete(code, source)
 }
 
 /**
@@ -61,7 +113,7 @@ export function releaseKey(held: Set<string>, code: string): void {
  * hold; only when jump has no key of its own (every jump key is also an up key) does it drop him there.
  */
 export function readLevelInput(
-  held: ReadonlySet<string>,
+  held: HeldKeys,
   bindings: Bindings,
   edge: KeyEdge,
   climbing = false,

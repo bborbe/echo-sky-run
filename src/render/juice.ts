@@ -144,6 +144,12 @@ export interface StepFacts {
   readonly oxBlow?: boolean
   readonly deathBox: Box
   readonly deathSuper: boolean
+  /**
+   * Pip stood on a support when he died this step (a tile, a one-way plank, a moving deck, a box, a piston head, an
+   * Echo platform). The death pop then settles back on that support instead of dropping into it. Absent means no
+   * support: the pop drops its full length.
+   */
+  readonly deathSupported?: boolean
   /** Super → Small without dying. */
   readonly bigHit: boolean
   /** A hit landed on a boss this step. */
@@ -221,6 +227,8 @@ export interface Effect {
   life: number
   facing: -1 | 1
   superForm: boolean
+  /** A death on a support: the pose's bottom stays on the support instead of dropping below it. */
+  supported: boolean
   col: number
   row: number
 }
@@ -314,6 +322,7 @@ export class Juice {
     life: 0,
     facing: 1 as -1 | 1,
     superForm: false,
+    supported: false,
     col: 0,
     row: 0,
   }))
@@ -561,7 +570,10 @@ export class Juice {
       }
       this.squashTimer = 0
       const e = this.spawn('death', f.deathBox.x + f.deathBox.w / 2, f.deathBox.y + f.deathBox.h, DEATH_HOLD_F)
-      if (e) e.superForm = f.deathSuper
+      if (e) {
+        e.superForm = f.deathSuper
+        e.supported = f.deathSupported === true
+      }
       this.ghosts.length = 0
       this.clearWallSign()
     } else if (f.bigHit) {
@@ -809,6 +821,7 @@ export class Juice {
       e.life = life
       e.facing = 1
       e.superForm = false
+      e.supported = false
       return e
     }
     return null

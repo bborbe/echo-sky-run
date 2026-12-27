@@ -27,8 +27,11 @@
  * it. To re-record on purpose:
  *   RECORD_LIVE_LEVELS=1 npx vitest run --project fast --fsModuleCache=false src/levels/live-levels-unchanged.test.ts
  */
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { roomSoundsOf, SoundWatcher } from '../audio/events.ts'
@@ -156,6 +159,18 @@ interface IdleLock {
   readonly rooms: readonly IdleRoomLock[]
 }
 type Baseline = Record<string, LevelLock & { readonly idle?: IdleLock }>
+
+/**
+ * The baseline as text: one level per line, with an empty line between two entries, so that two pull
+ * requests changing different or neighbouring levels never conflict in the file. Git merges by lines
+ * and needs a line of context: two changes on neighbouring lines conflict, two changes separated by
+ * one unchanged line merge cleanly. JSON allows the empty lines. The parsed data is the same JSON
+ * object as one long line.
+ */
+function baselineText(stored: Baseline): string {
+  const lines = Object.entries(stored).map(([id, lock]) => `${JSON.stringify(id)}:${JSON.stringify(lock)}`)
+  return `{\n${lines.join(',\n\n')}\n}\n`
+}
 
 function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 10)
@@ -803,6 +818,37 @@ describe('every live level looks and plays as on master', () => {
     for (const id of NOT_COVERED) expect(live, `${id} is listed as not covered but is not a live level`).toContain(id)
   })
 
+  it('is written one level per line with an empty line between them, so two level changes never conflict in it', () => {
+    const text = readFileSync(BASELINE_PATH, 'utf8')
+    expect(text).toBe(baselineText(JSON.parse(text) as Baseline))
+  })
+
+  it('merges two changes to neighbouring levels without a conflict (git merge-file)', () => {
+    // The reason for the empty line between two entries: git merges by lines, so a change on one
+    // line and a change on the next line conflict, while two changes separated by one unchanged line
+    // merge cleanly. 1-3 and 1-4 are neighbouring entries of this file.
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline
+    const changed = (id: string, hash: string): Baseline => ({ ...baseline, [id]: { ...baseline[id]!, sim: [hash] } })
+    const dir = mkdtempSync(join(tmpdir(), 'live-levels-unchanged-'))
+    try {
+      const write = (name: string, text: string): string => {
+        const path = join(dir, name)
+        writeFileSync(path, text)
+        return path
+      }
+      const left = write('left.json', baselineText(changed('1-3', 'left')))
+      const base = write('base.json', baselineText(baseline))
+      const right = write('right.json', baselineText(changed('1-4', 'right')))
+      const result = spawnSync('git', ['merge-file', '-p', left, base, right], { encoding: 'utf8' })
+      expect(result.error).toBeUndefined()
+      expect(result.status, result.stdout + result.stderr).toBe(0)
+      expect(result.stdout).toContain('"left"')
+      expect(result.stdout).toContain('"right"')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('passes every field of the shell draw state or names why not', () => {
     const source = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
     const start = source.indexOf('renderer.draw({')
@@ -868,6 +914,6 @@ describe('every live level looks and plays as on master', () => {
           ? base
           : { ...base, idle: { rooms: idle.rooms.map(({ notes: _roomNotes, draw, ...room }) => ({ ...room, draw: bare(draw) })) } }
     }
-    writeFileSync(BASELINE_PATH, JSON.stringify(stored) + '\n')
+    writeFileSync(BASELINE_PATH, baselineText(stored as Baseline))
   })
 })

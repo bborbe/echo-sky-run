@@ -4,7 +4,7 @@ import { TILE } from '../physics/constants.ts'
 import { atRiggingTop } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS } from '../ui/bindings.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import { FLAG, HOP, LEVEL_ROWS, NET_DECK_ROW, QUAY_ROW, STACK_ROW } from './level2-3.level.ts'
 import { feet, mid, standingAt } from './test/test-2-3-player.ts'
 
@@ -14,7 +14,7 @@ import { feet, mid, standingAt } from './test/test-2-3-player.ts'
 const MAP = parseLevel(LEVEL_ROWS)
 
 class Keys {
-  readonly held = new Set<string>()
+  readonly held = createHeldKeys()
   readonly edge: KeyEdge = { jump: false, echo: false }
   readonly sim: SimState
   constructor(x: number, row: number, tall: boolean) {

@@ -3,8 +3,10 @@
 // shallows, and where a gull's dive has gone into the sea. It only looks. The simulation does not know the buoys and signals exist, so a run with them is the
 // run without them, frame for frame.
 
-import type { BuoyLine, CargoSignal, CargoSpray, GullSea, Shallows } from '../levels/art-kit.ts'
+import { withinEarshot } from '../audio/earshot.ts'
+import type { BuoyLine, CargoSignal, CargoSpray, Departure, GullSea, Shallows } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { blastAge, shipReady } from '../render/art/departure.ts'
 import { cargoFarF, type Cargo } from './cargo.ts'
 import type { Enemy } from './enemies.ts'
 import type { SimState } from './sim.ts'
@@ -68,6 +70,8 @@ export interface HarbourParts {
   readonly shallows?: readonly Shallows[]
   readonly sprays?: readonly CargoSpray[]
   readonly gullSea?: GullSea
+  /** The ships that leave as he leaps (2-4): their whistle is heard as she gets ready and as she casts off. */
+  readonly departures?: readonly Departure[]
 }
 
 export class HarbourWatch {
@@ -89,8 +93,15 @@ export class HarbourWatch {
   plunged = false
   /** The last such plunge, or null before the first. */
   plunge: GullPlunge | null = null
+  /** A ship's whistle blew on this step: as she got ready to leave, or as she cast off. */
+  whistled = false
 
   private readonly at: readonly number[]
+  private readonly departures: readonly Departure[]
+  /** The frame each ship got ready on, as the picture draws her; -1 while she is not ready. */
+  private readonly readyAt: number[]
+  /** Frames each ship had been sailing on the step before, for the whistle's cast-off blast. */
+  private readonly sailedF: number[]
   private readonly shallows: readonly Shallows[]
   private readonly signals: readonly CargoSignal[]
   private readonly sprays: readonly CargoSpray[]
@@ -110,6 +121,9 @@ export class HarbourWatch {
     this.signals = parts.signals ?? []
     this.sprays = parts.sprays ?? []
     this.sea = parts.gullSea
+    this.departures = parts.departures ?? []
+    this.readyAt = this.departures.map(() => -1)
+    this.sailedF = this.departures.map(() => 0)
     this.inSpray = this.sprays.map(() => false)
     this.rungAt = this.at.map(() => -1)
     this.deaths = sim.deaths
@@ -177,6 +191,29 @@ export class HarbourWatch {
       for (const s of this.shallows) if (feet === s.row * TILE && col >= s.fromCol && col <= s.toCol) this.wading = true
     }
     this.splashed = this.wading && !this.grounded && this.vy >= SPLASH_MIN_VY
+
+    // The ships' whistle: the frame a blast begins, as the picture draws it — every blast as she gets
+    // ready, and one more as she casts off. `blastAge` is the picture's own clock. A ship out of the
+    // picture is silent: after a death behind the mole's flag the tender sails again far behind Pip.
+    this.whistled = false
+    const playerFront = p.x + PLAYER_W
+    const py = p.y + p.h / 2
+    for (let i = 0; i < this.departures.length; i++) {
+      const c = sim.cargo.cargo[this.departures[i].cargo]
+      if (c === undefined || c.spec.look !== 'ship') continue
+      if (!shipReady(c, playerFront)) {
+        this.readyAt[i] = -1
+        this.sailedF[i] = 0
+        continue
+      }
+      if (this.readyAt[i] < 0 || this.readyAt[i] > sim.frames) this.readyAt[i] = sim.frames
+      const age = sim.frames - this.readyAt[i]
+      const sailedF = Math.round(c.sailed / c.spec.voyage.speed)
+      if (blastAge(age, sailedF) === 0 || (sailedF > 0 && this.sailedF[i] === 0)) {
+        if (withinEarshot(x, py, c)) this.whistled = true
+      }
+      this.sailedF[i] = sailedF
+    }
 
     this.deaths = sim.deaths
     this.pipX = x

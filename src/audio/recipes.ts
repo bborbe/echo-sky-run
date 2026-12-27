@@ -163,6 +163,16 @@ export const WORLD5_EVENTS = ['royal-beetle-spikes', 'switch-bump'] as const
 /** The ghost lamp: taking the ghost (short, upward) and its coming home (soft, two notes down). */
 export const LAMP_EVENTS = ['lamp-take', 'lamp-home'] as const
 
+/**
+ * World 4's machines, in the Tempest Works: a saw's warning before its blade comes out, a belt starting to
+ * carry, a fan starting to blow, an updraft starting to lift, a Spark-Eel's warning before its shock, and the
+ * thunder of 4-4's storm.
+ */
+export const WORLD4_EVENTS = ['saw-warn', 'belt-run', 'fan-blow', 'updraft-rise', 'eel-warn', 'thunder'] as const
+
+/** 2-4's ships' whistle: as she gets ready to leave, and as she casts off. */
+export const SHIP_EVENTS = ['ship-whistle'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -179,6 +189,8 @@ export type SoundEvent =
   | (typeof WAY_EVENTS)[number]
   | (typeof WORLD5_EVENTS)[number]
   | (typeof LAMP_EVENTS)[number]
+  | (typeof WORLD4_EVENTS)[number]
+  | (typeof SHIP_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -300,6 +312,13 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'switch-bump': 'switch-bump',
   'lamp-take': 'lamp-take',
   'lamp-home': 'lamp-home',
+  'saw-warn': 'saw-warn',
+  'belt-run': 'belt-run',
+  'fan-blow': 'fan-blow',
+  'updraft-rise': 'updraft-rise',
+  'eel-warn': 'eel-warn',
+  thunder: 'thunder',
+  'ship-whistle': 'ship-whistle',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -1159,6 +1178,59 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0.04, dur: 0.34, freq: 0, gain: 0.2, attack: 0.03, decay: 0.3, sustain: 0, lowpass: 1500, seed: 137 },
     { wave: 'sine', at: 0.02, dur: 0.14, freq: 260, freqEnd: 520, gain: 0.2, attack: 0.01, decay: 0.13, sustain: 0 },
   ],
+
+  // --- World 4's machines, in the Tempest Works
+  // The saw winding up before its blade comes out: a rising rasp under a shivering whine and the metal tick
+  // of the slot. It lasts the 45-frame warning (0.75 s), so it is heard for exactly as long as the blade warns
+  // and is over as the blade comes out.
+  'saw-warn': [
+    { wave: 'saw', at: 0, dur: 0.66, freq: 170, freqEnd: 560, gain: 0.24, attack: 0.04, decay: 0.06, sustain: 0.9, release: 0.05, lowpass: 2200, lowpassEnv: 2400, detune: 16, tremoloRate: 26, tremoloDepth: 0.5 },
+    { wave: 'triangle', at: 0, dur: 0.62, freq: 340, freqEnd: 1120, gain: 0.12, attack: 0.08, sustain: 0.9, release: 0.05, tremoloRate: 31, tremoloDepth: 0.4 },
+    { wave: 'noise', at: 0, dur: 0.64, freq: 500, freqEnd: 2600, gain: 0.16, attack: 0.1, sustain: 0.9, release: 0.05, highpass: 900, lowpass: 4500, seed: 601 },
+    { wave: 'square', at: 0, dur: 0.03, freq: 620, freqEnd: 380, gain: 0.16, duty: 0.3, decay: 0.03, sustain: 0, lowpass: 3000 },
+  ],
+  // A belt taking the load: a low motor hum with the slats ticking under it. Short enough to repeat with each ride.
+  'belt-run': [
+    { wave: 'triangle', at: 0, dur: 0.54, freq: 96, gain: 0.3, attack: 0.02, decay: 0.06, sustain: 0.85, release: 0.05, lowpass: 700, tremoloRate: 14, tremoloDepth: 0.35 },
+    { wave: 'saw', at: 0, dur: 0.54, freq: 144, gain: 0.1, attack: 0.03, sustain: 0.85, release: 0.05, lowpass: 900, tremoloRate: 14, tremoloDepth: 0.4 },
+    { wave: 'noise', at: 0, dur: 0.54, freq: 0, gain: 0.14, attack: 0.02, sustain: 0.8, release: 0.05, lowpass: 520, seed: 607 },
+    ...[0.02, 0.11, 0.2, 0.29, 0.38, 0.47].map((at): Voice => ({ wave: 'square', at, dur: 0.025, freq: 520, freqEnd: 420, gain: 0.18, duty: 0.3, attack: 0.001, decay: 0.025, sustain: 0, lowpass: 2600 })),
+  ],
+  // A fan starting to blow: the air pushed out in a whoosh over a low blade's thrum.
+  'fan-blow': [
+    { wave: 'noise', at: 0, dur: 0.58, freq: 400, freqEnd: 2400, gain: 0.34, attack: 0.12, decay: 0.1, sustain: 0.8, release: 0.12, highpass: 200, lowpass: 2600, seed: 613 },
+    { wave: 'triangle', at: 0, dur: 0.54, freq: 110, gain: 0.16, attack: 0.05, sustain: 0.8, release: 0.1, lowpass: 900, tremoloRate: 22, tremoloDepth: 0.6 },
+    { wave: 'saw', at: 0.02, dur: 0.5, freq: 180, freqEnd: 300, gain: 0.1, attack: 0.06, sustain: 0.8, release: 0.1, lowpass: 1400, tremoloRate: 18, tremoloDepth: 0.5 },
+  ],
+  // An updraft lifting: the air drawn up in a rising breath, with a soft glassy lift on top of it.
+  'updraft-rise': [
+    { wave: 'noise', at: 0, dur: 0.58, freq: 300, freqEnd: 3200, gain: 0.3, attack: 0.15, sustain: 0.85, release: 0.1, highpass: 250, lowpass: 5000, seed: 617 },
+    { wave: 'sine', at: 0.04, dur: 0.56, freq: 220, freqEnd: 660, gain: 0.18, attack: 0.12, sustain: 0.8, release: 0.08 },
+    { wave: 'triangle', at: 0.08, dur: 0.5, freq: 330, freqEnd: 990, gain: 0.12, attack: 0.1, sustain: 0.8, release: 0.08 },
+  ],
+  // A Spark-Eel winding up before its shock: an electric crackle rising under a shivering buzz, for the
+  // 45-frame announcement (0.75 s) — over as the water turns white.
+  'eel-warn': [
+    { wave: 'saw', at: 0, dur: 0.66, freq: 120, freqEnd: 420, gain: 0.26, attack: 0.03, decay: 0.05, sustain: 0.9, release: 0.05, lowpass: 2400, vibratoRate: 30, vibratoDepth: 1.2, tremoloRate: 38, tremoloDepth: 0.8 },
+    { wave: 'square', at: 0, dur: 0.64, freq: 240, freqEnd: 840, gain: 0.16, duty: 0.25, attack: 0.03, sustain: 0.9, release: 0.05, lowpass: 3200, tremoloRate: 44, tremoloDepth: 0.7 },
+    { wave: 'noise', at: 0.02, dur: 0.6, freq: 5000, freqEnd: 7000, gain: 0.18, attack: 0.05, sustain: 0.85, release: 0.06, highpass: 2500, lowpass: 9000, tremoloRate: 33, tremoloDepth: 0.85, seed: 619 },
+    ...[0, 0.09, 0.2, 0.33, 0.45, 0.56].map((at, i): Voice => ({ wave: 'square', at, dur: 0.012, freq: 2600 - 120 * i, freqEnd: 1200, gain: 0.2 - 0.02 * i, duty: 0.2, attack: 0.001, decay: 0.012, sustain: 0, lowpass: 8000 })),
+  ],
+  // 4-4's thunder: the crack across the sky, then the deep rumble rolling away under it.
+  thunder: [
+    { wave: 'noise', at: 0, dur: 0.16, freq: 0, gain: 0.4, attack: 0.002, decay: 0.12, sustain: 0.15, release: 0.1, highpass: 200, lowpass: 5200, seed: 631 },
+    { wave: 'sine', at: 0, dur: 0.58, freq: 70, freqEnd: 28, gain: 0.55, attack: 0.004, decay: 0.3, sustain: 0.5, release: 0.18 },
+    { wave: 'noise', at: 0.01, dur: 0.58, freq: 0, gain: 0.4, attack: 0.01, decay: 0.4, sustain: 0.4, release: 0.18, lowpass: 260, seed: 641 },
+    { wave: 'triangle', at: 0.03, dur: 0.56, freq: 90, freqEnd: 45, gain: 0.25, attack: 0.02, decay: 0.2, sustain: 0.6, release: 0.18, tremoloRate: 7, tremoloDepth: 0.4 },
+  ],
+  // 2-4's ships' whistle: a steam horn on A and E with the breath of the boiler in it, held a moment as she
+  // gets ready to leave and again as she casts off.
+  'ship-whistle': [
+    { wave: 'square', at: 0, dur: 0.6, freq: hz(45), freqEnd: hz(46), gain: 0.14, duty: 0.4, attack: 0.05, decay: 0.05, sustain: 0.9, release: 0.1, lowpass: 1300, vibratoRate: 5, vibratoDepth: 0.14 },
+    { wave: 'square', at: 0, dur: 0.6, freq: hz(52), freqEnd: hz(53), gain: 0.13, duty: 0.4, attack: 0.05, decay: 0.05, sustain: 0.9, release: 0.1, lowpass: 1700, vibratoRate: 5, vibratoDepth: 0.14 },
+    { wave: 'triangle', at: 0.01, dur: 0.59, freq: hz(57), freqEnd: hz(58), gain: 0.14, attack: 0.05, sustain: 0.9, release: 0.1 },
+    { wave: 'noise', at: 0, dur: 0.6, freq: 0, gain: 0.08, attack: 0.03, decay: 0.1, sustain: 0.6, release: 0.12, highpass: 1500, lowpass: 6500, seed: 643 },
+  ],
 }
 
 /** Every recipe id: the 17 events of 1-1, the world-1 entity, Baron and harbour recipes, then the later ones. */
@@ -1187,5 +1259,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...WAY_EVENTS,
   ...WORLD5_EVENTS,
   ...LAMP_EVENTS,
+  ...WORLD4_EVENTS,
+  ...SHIP_EVENTS,
   ...LATER_RECIPES,
 ]
