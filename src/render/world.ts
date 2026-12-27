@@ -479,6 +479,8 @@ export interface PropCell {
   readonly floor: number
   /** A frame index derived from the tick, so a waving prop needs no clock of its own. */
   readonly wave: number
+  /** True for a sign board hung above its cell (`CrownKit.boardDy`): it stands on no legs, but hangs from its hooks. */
+  readonly hung?: boolean
 }
 
 /** Paint one prop tile. The palette is the level's own, so a prop's inks follow its theme. */
@@ -1347,6 +1349,11 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
   },
 }
 
+/** The Echo board's drawn box on its cell: its hooks above the frame and its legs down to the cell's floor. */
+export function echoBoardBox(cell: PropCell): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  return { x: cell.x + TILE / 2 - BOARD_W / 2, y: cell.floor - BOARD_POST - BOARD_H - 3, w: BOARD_W, h: BOARD_POST + BOARD_H + 3 }
+}
+
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
 function drawEchoBoard(
   ctx: CanvasRenderingContext2D,
@@ -1360,11 +1367,34 @@ function drawEchoBoard(
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
   }
-  const x = cell.x + TILE / 2 - BOARD_W / 2
-  const y = cell.floor - BOARD_POST - BOARD_H
-  for (const px of [x + 10, x + BOARD_W - 14]) {
-    rect(P.post, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
-    rect(P.postLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
+  const box = echoBoardBox(cell)
+  const x = box.x
+  const y = box.y + 3
+  if (cell.hung === true) {
+    // A hung board stands on no legs: its two hooks hold it, and a thin chain runs from each up out of the picture.
+    for (const px of [x + 10, x + BOARD_W - 14]) {
+      rect(P.post, px, box.y, 4, 3)
+      rect(P.postLit, px, box.y, 1, 3)
+      const cx = px + 2
+      for (let cy = box.y, i = 0; cy > 0; cy -= 4, i++) {
+        if (i % 2 === 0) {
+          // A link edge on: a thin bar.
+          rect(P.post, cx - 1, cy - 4, 2, 4)
+          rect(P.postLit, cx - 1, cy - 4, 1, 4)
+        } else {
+          // A link flat: its ring, the sky showing through the middle.
+          rect(P.post, cx - 2, cy - 4, 4, 1)
+          rect(P.post, cx - 2, cy - 1, 4, 1)
+          rect(P.post, cx - 2, cy - 4, 1, 4)
+          rect(P.post, cx + 1, cy - 4, 1, 4)
+        }
+      }
+    }
+  } else {
+    for (const px of [x + 10, x + BOARD_W - 14]) {
+      rect(P.post, px, box.y, 4, box.h)
+      rect(P.postLit, px, box.y, 1, box.h)
+    }
   }
   // Four planks in a frame, limewashed so the pictures stand clear of the grain.
   rect(P.post, x, y, BOARD_W, BOARD_H)
@@ -4848,7 +4878,8 @@ export class WorldPainter {
         if (only !== undefined ? ch !== only : meadow && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
           const dx = isCrown(this.kit) ? (this.kit.boardDx?.find((b) => b.col === col)?.dx ?? 0) : 0
-          this.drawBoard(ctx, { x: col * TILE + dx, floor: (row + 1) * TILE, wave }, state, this.kit)
+          const dy = isCrown(this.kit) ? (this.kit.boardDy?.find((b) => b.col === col)?.dy ?? 0) : 0
+          this.drawBoard(ctx, { x: col * TILE + dx, floor: (row + 1) * TILE - dy, wave, hung: dy !== 0 }, state, this.kit)
           continue
         }
         if (ch === MOVING_WALL && slabs) continue

@@ -5,12 +5,15 @@
 
 import { describe, expect, it } from 'vitest'
 import { MEDAL_FACTOR, medalFor } from '../game/medals.ts'
+import { lampBox } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel, isSolid, tileAt } from '../physics/tilemap.ts'
 import { NO_INPUT } from '../physics/player.ts'
+import { LAMP_H, LAMP_W } from '../render/art/crown-machines.ts'
 import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
+import { echoBoardBox } from '../render/world.ts'
 import { signLineDone } from '../ui/sign-line.ts'
 import { findLevel } from './catalogue.ts'
 import { simRulesFor } from './sim-rules.ts'
@@ -245,6 +248,25 @@ describe('the beetle hint of level 5-2', () => {
     const beetles = sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle')
     expect(beetles).toHaveLength(1)
     expect([beetles[0]!.x, beetles[0]!.y]).toEqual([C.beetle2.col * TILE, C.beetle2.row * TILE])
+  })
+
+  it('hangs the picture board above the lamp: its box clears the lamp’s, and nothing solid stands behind it', () => {
+    const kit = LEVEL_META.artKit
+    const dx = kit.boardDx?.find((b) => b.col === C.board.col)?.dx ?? 0
+    const dy = kit.boardDy?.find((b) => b.col === C.board.col)?.dy ?? 0
+    expect(dy, 'the board is hung above its cell').toBeGreaterThan(0)
+    // The board's cell box: its hooks above the frame and, standing, its legs down to the cell's floor (a hung
+    // board keeps no legs; the box still bounds it).
+    const board = echoBoardBox({ x: C.board.col * TILE + dx, floor: (C.board.row + 1) * TILE - dy, wave: 0 })
+    // The lamp as the painter draws it: LAMP_W by LAMP_H, standing on its cell's floor.
+    const lamp = lampBox(LEVEL_META.echoRooms[3]!.lamp!)
+    const drawnLamp = { x: lamp.x + TILE / 2 - LAMP_W / 2, y: lamp.y + lamp.h - LAMP_H, w: LAMP_W, h: LAMP_H }
+    const overlaps = (a: typeof board, b: typeof drawnLamp): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+    expect(overlaps(board, drawnLamp), `board ${JSON.stringify(board)} vs lamp ${JSON.stringify(drawnLamp)}`).toBe(false)
+    // The board hangs in the open sky: no solid tile behind any part of its box, above its cell.
+    for (let col = Math.floor(board.x / TILE); col <= Math.floor((board.x + board.w - 1) / TILE); col++) {
+      for (let row = Math.floor(board.y / TILE); row < C.board.row; row++) expect(isSolid(tileAt(MAP, col, row)), `${col},${row}`).toBe(false)
+    }
   })
 
   it('takes the line down when the Royal Beetle is dead, and keeps it while one lives', () => {
