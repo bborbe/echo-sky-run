@@ -1167,9 +1167,11 @@ describe('Rooftop Ruse', () => {
     }
     /** Frames he may take from there: with his Echo gone, and from its end when it still hangs in the way. Measured: 96 and 108. */
     const TO_THE_HATCH = { free: 110, afterEcho: 120 } as const
-    const toTheHatch = (sim: SimState): number => {
+    /** From inside the passage under the tower it is shorter. Measured: 47 and 82. */
+    const OUT_OF_THE_PASSAGE = { free: 80, afterEcho: 90 } as const
+    const toTheHatch = (sim: SimState, limit: { readonly free: number; readonly afterEcho: number } = TO_THE_HATCH): number => {
       const live = sim.field.echoes[0]
-      return live === undefined ? TO_THE_HATCH.free : live.life + TO_THE_HATCH.afterEcho
+      return live === undefined ? limit.free : live.life + limit.afterEcho
     }
 
     it('gets from the step and from the new flag to the hatch, whatever Echo he leaves there', () => {
@@ -1231,7 +1233,7 @@ describe('Rooftop Ruse', () => {
             if (inPassage) rests.passage++
             else rests.flag++
             if (inPassage && live !== undefined && from * TILE > live.x + live.w / 2) rests.rightOfEcho++
-            if (!reachesTheHatch(sim, toTheHatch(sim))) shut.push(`${at}, then ${then}, Echo ${echo}: rests at ${from.toFixed(2)}, ${feet(sim)}`)
+            if (!reachesTheHatch(sim, toTheHatch(sim, inPassage ? OUT_OF_THE_PASSAGE : TO_THE_HATCH))) shut.push(`${at}, then ${then}, Echo ${echo}: rests at ${from.toFixed(2)}, ${feet(sim)}`)
           }
           expect(shut).toEqual([])
           expect(rests.flag).toBeGreaterThan(10)
