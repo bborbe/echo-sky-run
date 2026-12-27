@@ -43,8 +43,11 @@ export function glow(c: Ctx, hex: string, x: number, y: number, r: number, alpha
   c.restore()
 }
 
-/** One great crystal from its root at (x, y), `lean` radians off upright: three faces and a cut point. */
-export function spire(c: Ctx, x: number, y: number, len: number, w: number, lean: number, tones: Tones, root: string = tones[2]): void {
+/**
+ * One great crystal from its root at (x, y), `lean` radians off upright: three faces and a cut point.
+ * `blunt` ends it on a short flat cap instead of a point, for rock that must never read as a spike.
+ */
+export function spire(c: Ctx, x: number, y: number, len: number, w: number, lean: number, tones: Tones, root: string = tones[2], blunt = false): void {
   const [lit, mid, deep] = tones
   c.save()
   c.translate(x, y)
@@ -54,10 +57,14 @@ export function spire(c: Ctx, x: number, y: number, len: number, w: number, lean
   const a = -w * 0.14
   const b = w * 0.22
   const r = w / 2
-  const tip: Point = [-w * 0.08, -len]
-  poly(c, shade(c, 0, 0, 0, -len, root, mid, lit), [l, 0], [l, -len + s * 1.1], tip, [a, -len + s * 0.8], [a, 0])
-  poly(c, shade(c, 0, 0, 0, -len, root, deep, mid), [a, 0], [a, -len + s * 0.8], tip, [b, -len + s * 0.9], [b, 0])
-  poly(c, shade(c, 0, 0, 0, -len, root, root, deep), [b, 0], [b, -len + s * 0.9], tip, [r, -len + s * 1.2], [r, 0])
+  const topY = blunt ? -len + Math.min(len * 0.22, w * 0.6) : -len
+  const halfCap = blunt ? w * 0.18 : 0
+  const tip: Point = [-w * 0.08, topY]
+  const tipL: Point = [-w * 0.08 - halfCap, topY]
+  const tipR: Point = [-w * 0.08 + halfCap, topY]
+  poly(c, shade(c, 0, 0, 0, -len, root, mid, lit), [l, 0], [l, -len + s * 1.1], tipL, [a, -len + s * 0.8], [a, 0])
+  poly(c, shade(c, 0, 0, 0, -len, root, deep, mid), [a, 0], [a, -len + s * 0.8], tipL, tipR, [b, -len + s * 0.9], [b, 0])
+  poly(c, shade(c, 0, 0, 0, -len, root, root, deep), [b, 0], [b, -len + s * 0.9], tipR, [r, -len + s * 1.2], [r, 0])
   // The edge between the lit face and the next catches the light.
   c.globalAlpha *= 0.75
   c.strokeStyle = lit

@@ -75,3 +75,41 @@ describe('renderHeatmap', () => {
     expect(renderHeatmap(events, { cell: 16, level: '1-1' })).toContain('level 1-1 (1)')
   })
 })
+
+describe('readRecording', () => {
+  it('reads the whole-session log too: its death events become the heatmap events', async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    // @ts-expect-error — the heatmap is a plain-JS CLI under `scripts/`.
+    const { readRecording } = await import('../../scripts/heatmap.mjs')
+    const dir = mkdtempSync(join(tmpdir(), 'esr-heatmap-'))
+    try {
+      const sessionPath = join(dir, 'session.json')
+      writeFileSync(
+        sessionPath,
+        JSON.stringify({
+          format: 'echo-sky-run-session',
+          version: 1,
+          meta: {},
+          runs: [],
+          marks: [],
+          events: [
+            { kind: 'echo', level: '1-1', frame: 10, x: 1, y: 2 },
+            { kind: 'death', level: '1-2', frame: 30, x: 64, y: 88, cause: 'pit' },
+            { kind: 'note', level: '1-2', frame: 40, x: 5, y: 6, text: 'here' },
+          ],
+        }),
+      )
+      expect(readRecording(sessionPath)).toEqual([{ level: '1-2', x: 64, y: 88, cause: 'pit', frame: 30 }])
+
+      // The old death recording still reads exactly as before.
+      const oldPath = join(dir, 'deaths.json')
+      const oldEvents = [{ level: '1-2', x: 1, y: 2, cause: 'hazard', frame: 3 }]
+      writeFileSync(oldPath, JSON.stringify({ format: 'echo-sky-run-deaths', version: 1, events: oldEvents }))
+      expect(readRecording(oldPath)).toEqual(oldEvents)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
