@@ -5,6 +5,7 @@ import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, type SimState } from '../../game/sim.ts'
 import { TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
+import { createPlayer } from '../../physics/player.ts'
 import { textWidth } from '../../render/art/font.ts'
 import { paletteFor } from '../../render/art/palette.ts'
 import { VIEW_H } from '../../render/camera.ts'
@@ -143,6 +144,27 @@ describe('the SUPER sign as drawn', () => {
     drawWith(j, 101, 'super')
     expect(p.grewCue()).toBeNull()
     expect(p.refusalCue()?.text).toBe('JUMP THEN C')
+  })
+
+  it('stands clear of the flag it explains: the bubble’s foot is above the pennant', () => {
+    const flag = sim.superCheckpoint
+    if (flag == null) throw new Error('the room has no midpoint flag')
+    const feet = flag.y + TILE
+    // A Super Pip on the flag tile: 26 px tall, his feet on the tile's floor where the 48 px flag stands.
+    sim.player = createPlayer(flag.x + 2, feet - 26, 26)
+    const drawWith = (juice: Juice, frames: number): void => {
+      const { ctx } = makeContext()
+      p.draw(ctx, 320, sim.player.x - 160, sim.player.y - 100, stateOf(sim, { frames, power: 'super', juice }))
+    }
+    drawWith(new Juice(), 0)
+    drawWith(new Juice(), 100)
+    const j = new Juice()
+    j.grewCue = 30
+    drawWith(j, 101)
+    const box = p.grewCue()
+    expect(box).not.toBeNull()
+    // The pennant is the top 5 rows of the 48 px flag sprite standing on the feet: feet - 48 .. feet - 43.
+    expect(box!.y + box!.h, 'the bubble’s foot stays above the pennant').toBeLessThanOrEqual(Math.round(feet - 48 - 4))
   })
 
   it('World 3: a refused C a few frames after the flag leaves one bubble, no SUPER word, and the reason after', () => {

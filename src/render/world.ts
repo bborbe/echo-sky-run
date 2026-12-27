@@ -2198,6 +2198,12 @@ export function bakeSprites(palette: Palette): Sprites {
 /** Frames the "SUPER" cue at the midpoint flag stays up, and how long its word is fully opaque. */
 export const SUPER_GROW_F = 84
 const SUPER_WORD_F = 62
+/**
+ * How far above its usual spot the flag-growth bubble sits, px: clear of the 48 px checkpoint flag
+ * standing under the flag tile (Super Pip is 26 px, the pennant's top 48 px over his feet; 48 - 26
+ * + 4 - 4 = 22 leaves the pennant in view).
+ */
+const FLAG_BUBBLE_LIFT = 22
 
 /**
  * True on the frame Pip grows from Small to Super while standing on the midpoint flag — the rule's
@@ -3650,7 +3656,11 @@ export class WorldPainter {
       this.grewBox = null
       return
     }
-    this.grewBox = this.drawBubble(ctx, state.juice.grewText, FLAG_GREW_F - cue, cue, px, py, 'brass', viewW, camX, camY)
+    // Lifted clear of the flag it explains: the checkpoint flag is a 48 px sprite standing on the
+    // floor under the flag tile, its pennant at the top (feet - 48 .. feet - 39). Pip is Super when
+    // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
+    // above his head, leaving the pennant and the pole top in view.
+    this.grewBox = this.drawBubble(ctx, state.juice.grewText, FLAG_GREW_F - cue, cue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
   }
 
   /**
