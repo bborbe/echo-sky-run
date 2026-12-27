@@ -16,7 +16,8 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts } from './echo/echo.ts'
+import { applyRunStart, hasRunStart, type RunStart } from './game/run-start.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
 import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperStrikeAnnounce, keeperShutterLeft } from './boss/keeper.ts'
@@ -34,7 +35,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
+import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, sessionSettings, SLOW_FRAME_MS } from './game/session-log.ts'
 import { LEVEL_REVISIONS } from './levels/revisions.ts'
@@ -1105,49 +1106,27 @@ function newSim(): SimState {
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   sounds.room = roomSoundsOf(kit)
-  if (spawnPoint !== null) {
-    next.player.x = spawnPoint.x
-    next.player.y = spawnPoint.y
-    next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
-    // A debug start in a later room plays by that room's Echo supply: every flag at or left of the
-    // spawn counts as passed, and the room and its supply follow it.
-    if (next.rules.echoRooms !== undefined) {
-      next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
-      next.echoesLeft = roomStartSupply(next.rules.echoRooms, next.echoRoom)
-      next.lampGhosts = roomLamps(next.rules.echoRooms, next.echoRoom).map(() => 'home')
-      next.lampClears = next.lampGhosts.map(() => true)
-      next.lampEchoes = next.lampGhosts.map(() => null)
-      next.lampGhost = 'home'
-      next.lampClear = true
-      next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
-      next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
-      next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
-    }
-    // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
-    if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
-  }
-  // A frozen still never takes a step, so the fight is placed in the spawn's round before it is drawn.
-  if (frozenAtLoad) next.boss?.prime?.(next.cargo, next.player.x)
-  if (echoSpot !== null) {
-    // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
-    placeEcho(next.field, { x: echoSpot.x, y: echoSpot.y - next.player.h, w: PLAYER_W, h: next.player.h }, map)
-    next.field.airCharges = 1
-  }
-  if (fixtureMode) {
-    // Frame the fixture scene the same way every time: Pip on the left, the sprites filling the view.
-    next.player.x = 300
-    next.player.y = 178
-    next.respawn = { x: 300, y: 178 }
-  }
-  // `?phase=2` jumps the fight to that phase, so a capture can show each one without playing to it.
-  const phaseParam = params.get('phase')
-  if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
-    next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
-  }
+  // The link's start values (spawn, Echo, phase, freeze, fixture), applied through the shared
+  // initializer the rebuild command calls too, so a log recorded from a debug link rebuilds exactly.
+  applyRunStart(next, map, currentRunStart())
   // The Stormwright's entrance is for whoever comes into his hall, not for each new try there.
   if (entranceSeen && next.boss?.status().ox !== undefined) next.boss.entranceStep?.(true)
   next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
+}
+
+/** The resolved start values of a debug link for this page, or undefined on a plain play. */
+function currentRunStart(): RunStart | undefined {
+  const phaseParam = params.get('phase')
+  const phase = phaseParam === null ? undefined : Number.parseInt(phaseParam, 10)
+  const start: RunStart = {
+    ...(spawnPoint === null ? {} : { x: spawnPoint.x, y: spawnPoint.y }),
+    ...(echoSpot === null ? {} : { echoX: echoSpot.x, echoY: echoSpot.y }),
+    ...(phase === undefined || !Number.isFinite(phase) ? {} : { phase }),
+    ...(frozenAtLoad ? { frozen: true } : {}),
+    ...(fixtureMode ? { fixture: true } : {}),
+  }
+  return hasRunStart(start) ? start : undefined
 }
 
 /** Pip's pose, advanced once per fixed step. */
@@ -1605,12 +1584,17 @@ function beginLoggedRun(): void {
   if (sessionLog === null) return
   const kind = loggedLevel === null ? 'start' : loggedLevel === currentLevel ? 'restart' : 'level'
   loggedLevel = currentLevel
+  const start = currentRunStart()
   sessionLog.beginRun({
     level: currentLevel,
     layoutRev: LEVEL_REVISIONS[currentLevel] ?? 1,
     kind,
     settings: sessionSettings(settings),
     device: gamepad.isConnected() ? 'pad' : 'keyboard',
+    ...(start === undefined ? {} : { start }),
+    // The Stormwright's entrance is skipped for every retry after the first: `newSim` skips it, so
+    // the run starts with the entrance already done and the log says so.
+    ...(entranceSeen && sim.boss?.status().ox !== undefined ? { entranceSkipped: true } : {}),
   })
 }
 

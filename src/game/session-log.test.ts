@@ -15,6 +15,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { rowsFor } from '../levels/resolve.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { defaultSettings } from '../settings/settings.ts'
+import { decodeInputs, MAX_REPLAY_FRAMES } from '../levels/replay-format.ts'
 import {
   assistsOf,
   createSessionLog,
@@ -23,6 +24,7 @@ import {
   sessionSettings,
   SESSION_LOG_FORMAT,
   SESSION_LOG_VERSION,
+  SESSION_MAX_RUN_FRAMES,
   type SessionLogFile,
   type SessionRecorder,
   type SessionSettings,
@@ -259,5 +261,44 @@ describe('createSessionLog', () => {
     const parsed = JSON.parse(recorder.serialise()) as { version: number }
     parsed.version = 99
     expect(() => parseSessionLog(JSON.stringify(parsed))).toThrow(/unsupported session log version 99/)
+  })
+})
+
+describe('the input number on marks and the run cap', () => {
+  it('stamps a mark with how many inputs were recorded when it was made', () => {
+    const clock = { t: 0 }
+    const recorder = createSessionLog(true, options(clock))
+    if (recorder === null) throw new Error('recorder must exist when enabled')
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-1', layoutRev: 3, kind: 'start', settings: base, device: 'keyboard' })
+    recorder.input({ ...IDLE })
+    recorder.input({ ...IDLE })
+    recorder.mark('entrance-skip', { frame: 0, x: 0, y: 0 })
+    recorder.input({ ...IDLE })
+    const file = parseSessionLog(recorder.serialise())
+    const mark = file.marks.find((m) => m.kind === 'entrance-skip')
+    expect(mark?.input).toBe(2)
+    expect(mark?.frame).toBe(0)
+  })
+
+  it('stops recording a run at the cap it shares with the rebuild and marks it capped', () => {
+    const clock = { t: 0 }
+    const recorder = createSessionLog(true, { ...options(clock), maxRunFrames: 5 })
+    if (recorder === null) throw new Error('recorder must exist when enabled')
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-1', layoutRev: 3, kind: 'start', settings: base, device: 'keyboard' })
+    for (let i = 0; i < 10; i++) recorder.input({ ...IDLE, right: i % 2 === 0 })
+    const file = parseSessionLog(recorder.serialise())
+    expect(file.runs[0]!.frames).toBe(5)
+    expect(file.marks.some((m) => m.kind === 'capped')).toBe(true)
+  })
+})
+
+describe('the shared run limit', () => {
+  it('is well above an hour and the decoder accepts it', () => {
+    expect(SESSION_MAX_RUN_FRAMES).toBeGreaterThan(60 * 60 * 60)
+    // The challenge-link decoder keeps its one-hour default; the rebuild passes the shared limit.
+    expect(() => decodeInputs('216001x0')).toThrow(new RegExp(`longer than ${MAX_REPLAY_FRAMES} frames`))
+    expect(decodeInputs('216001x0', SESSION_MAX_RUN_FRAMES).length).toBe(216001)
   })
 })

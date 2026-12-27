@@ -16,12 +16,31 @@
 
 import type { SimInput, SimState } from './sim.ts'
 import { encodeInputs } from '../levels/replay-format.ts'
+import type { RunStart } from './run-start.ts'
 
 /** The file's `format` tag, so a reader can refuse a file it does not understand. */
 export const SESSION_LOG_FORMAT = 'echo-sky-run-session'
 
-/** The file's schema version, bumped when the shape changes. */
-export const SESSION_LOG_VERSION = 1
+/**
+ * The file's schema version, bumped when the shape or the checksum changes.
+ * 1 — the first format (`52b20ff0` and `95baef76`); marks carry no input number, runs carry no start
+ *     values, and the checksum covers the player, Echoes, enemies and counters only.
+ * 2 — marks carry the input number (`input`), a run carries its link start (`start`) and whether its
+ *     boss entrance was already skipped (`entranceSkipped`), and the checksum adds the Echo charge,
+ *     the lamps and the boss's fight state.
+ * Every version stays readable: the rebuild applies each file's own version.
+ */
+export const SESSION_LOG_VERSION = 2
+
+/** The oldest file version this reader still understands. */
+export const SESSION_LOG_MIN_VERSION = 1
+
+/**
+ * The longest run the recorder and the rebuild accept, in inputs: 24 hours at 60 Hz. Both sides read
+ * this one limit, so a file the recorder saves can always be rebuilt; the recorder stops recording a
+ * run at the cap and marks it `capped`, and the replay reads exactly the inputs the file holds.
+ */
+export const SESSION_MAX_RUN_FRAMES = 24 * 60 * 60 * 60
 
 /** Frames between key frames: one per second at the fixed 60 Hz step. */
 export const KEYFRAME_EVERY = 60
@@ -75,6 +94,10 @@ export interface SessionRun {
   readonly at: number
   /** The settings the run began with; `settings` marks carry any change made during it. */
   readonly settings: SessionSettings
+  /** The resolved values of a debug link the run started from, absent on a plain play. */
+  readonly start?: RunStart
+  /** True when the run's boss entrance was already skipped at the start (a Stormwright retry). */
+  readonly entranceSkipped?: boolean
   /** Per-frame inputs, run-length encoded (`encodeInputs` with the Echo hold kept). */
   readonly inputs: string
   /** Fixed steps the run took. */
@@ -95,6 +118,9 @@ export type MarkKind =
   | 'slow'
   | 'entrance-skip'
   | 'device'
+  | 'skip-level'
+  | 'power'
+  | 'capped'
 
 /** A real-time session mark: starts, restarts, warps, level changes, pauses, gaps, slow frames, settings. */
 export interface SessionMark {
@@ -106,6 +132,14 @@ export interface SessionMark {
   readonly frame: number
   readonly x: number
   readonly y: number
+  /**
+   * How many of the run's inputs were already recorded when the mark was made — the index of the
+   * next input in the run's stream. The frame alone cannot place a mark made while a boss entrance
+   * plays (the entrance steps do not advance `sim.frames`), so the rebuild applies an entrance skip
+   * and a settings change at this input. Absent in logs recorded before it existed; the rebuild then
+   * derives an entrance skip's index from the run and applies settings by frame.
+   */
+  readonly input?: number
   /** `visible`: how long the page was hidden, ms. */
   readonly gapMs?: number
   /** `slow`: the frame's real gap, ms. */
@@ -114,6 +148,8 @@ export interface SessionMark {
   readonly settings?: SessionSettings
   /** `device`: the input device now in use. */
   readonly device?: InputDevice
+  /** `power`: the tier a browser-seam `setPower` call put Pip in. */
+  readonly power?: 'small' | 'super'
   /** `menu`: the screen that opened. */
   readonly screen?: string
 }
@@ -131,6 +167,7 @@ export type EventKind =
   | 'help'
   | 'menu'
   | 'note'
+  | 'room-restart'
 
 /** A readable event with frame and position. */
 export interface SessionEvent {
@@ -189,6 +226,8 @@ export interface BeginRunInput {
   readonly kind: RunKind
   readonly settings: SessionSettings
   readonly device: InputDevice
+  readonly start?: RunStart
+  readonly entranceSkipped?: boolean
 }
 
 export interface SessionLogOptions {
@@ -199,11 +238,15 @@ export interface SessionLogOptions {
   readonly settings: SessionSettings
   /** Real-time clock in milliseconds; defaults to `performance.now`. */
   readonly now?: () => number
+  /** The longest run recorded, in inputs; defaults to `SESSION_MAX_RUN_FRAMES`. */
+  readonly maxRunFrames?: number
 }
 
 export interface SessionRecorder {
   readonly events: readonly SessionEvent[]
   readonly frames: number
+  /** Bumped on every recorded change (inputs, events, marks, runs), so the shell knows what is unsaved. */
+  readonly revision: number
   setWindow(w: number, h: number): void
   setDevice(device: InputDevice, place?: LogPlace): void
   setSettings(settings: SessionSettings, place?: LogPlace): void
@@ -214,7 +257,7 @@ export interface SessionRecorder {
   /** After the step: records a key frame every `KEYFRAME_EVERY` frames, at the goal and at the end. */
   frame(sim: SimState): void
   event(event: SessionEventInput): void
-  mark(kind: MarkKind, place: LogPlace, extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen'>>): void
+  mark(kind: MarkKind, place: LogPlace, extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen' | 'input'>>): void
   slowFrame(frameMs: number, place: LogPlace): void
   /** The file's text, with the current run included up to `sim` (its final key frame is added first). */
   serialise(sim?: SimState): string
@@ -270,8 +313,12 @@ function n(value: number): number {
  * The checksum a key frame carries: the player's physics state and the simulation counters that a
  * replay must reproduce. Both the browser shell and the rebuild command call this same function, so a
  * divergence in position, velocity, Echoes, enemies or progress changes the checksum.
+ *
+ * Version 2 adds the Echo charge, the lamps and the boss's fight state (phase, hits, entrance), so a
+ * wrong boss phase or charge cannot pass while the sampled player state agrees. A version-1 file keeps
+ * the version-1 checksum, so the files recorded on the first builds stay readable.
  */
-export function stateChecksum(sim: SimState): string {
+export function stateChecksum(sim: SimState, version: number = SESSION_LOG_VERSION): string {
   const p = sim.player
   let text =
     `${n(p.x)},${n(p.y)},${n(p.vx)},${n(p.vy)},${p.grounded ? 1 : 0},${p.climb ? 1 : 0};` +
@@ -280,13 +327,33 @@ export function stateChecksum(sim: SimState): string {
     `${sim.echoesLeft ?? ''};${sim.roomRestarts};`
   for (const echo of sim.field.echoes) text += `e${n(echo.x)},${n(echo.y)},${echo.life};`
   for (const enemy of sim.enemies.enemies) text += `n${n(enemy.x)},${n(enemy.y)};`
+  if (version >= 2) {
+    text += `c${sim.field.airCharges};l${sim.lampGhost};${sim.lampGhosts.join('')};`
+    const boss = sim.boss === null ? null : sim.boss.status()
+    if (boss !== null) {
+      text +=
+        `b${boss.phase},${boss.hp},${boss.hitsLanded},${boss.damageTaken},${boss.intro ? 1 : 0},${boss.invulnFrames},` +
+        `${boss.window ?? ''},${boss.entrance ? 1 : 0},${boss.entranceFrame ?? ''},${boss.endingFrame ?? ''},` +
+        `${boss.clangs ?? ''},${boss.clonks ?? ''},${boss.steps ?? ''},${boss.claps ?? ''},${boss.knocks ?? ''},` +
+        `${boss.rounds ?? ''},${boss.dialRings ?? ''},${boss.rings ?? ''},${boss.cages ?? ''},${boss.hammers ?? ''},` +
+        `${boss.stucks ?? ''},${boss.bursts ?? ''},${boss.scratches ?? ''},${boss.carrying ? 1 : 0},` +
+        `${boss.bossX === undefined ? '' : n(boss.bossX)};`
+    }
+  }
   return fnv1a(text)
 }
 
-/** A key frame from a live sim at its current frame. */
-export function keyFrameOf(sim: SimState): SessionKeyFrame {
+/** A key frame from a live sim at its current frame, checked with the file's own checksum version. */
+export function keyFrameOf(sim: SimState, version: number = SESSION_LOG_VERSION): SessionKeyFrame {
   const p = sim.player
-  return { frame: sim.frames, x: n(p.x) / 100, y: n(p.y) / 100, vx: n(p.vx) / 100, vy: n(p.vy) / 100, sum: stateChecksum(sim) }
+  return {
+    frame: sim.frames,
+    x: n(p.x) / 100,
+    y: n(p.y) / 100,
+    vx: n(p.vx) / 100,
+    vy: n(p.vy) / 100,
+    sum: stateChecksum(sim, version),
+  }
 }
 
 interface OpenRun {
@@ -296,8 +363,11 @@ interface OpenRun {
   readonly kind: RunKind
   readonly at: number
   readonly settings: SessionSettings
+  readonly start: RunStart | undefined
+  readonly entranceSkipped: boolean
   readonly inputs: SimInput[]
   readonly keyframes: SessionKeyFrame[]
+  capped: boolean
 }
 
 function encodeRunInputs(inputs: readonly SimInput[]): string {
@@ -335,6 +405,8 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
   let open: OpenRun | null = null
   let runCount = 0
   let slowCount = 0
+  let revision = 0
+  const maxRunFrames = options.maxRunFrames ?? SESSION_MAX_RUN_FRAMES
 
   const runIndexOf = (): number => (open === null ? runCount - 1 : open.run)
   const levelOf = (): string => open?.level ?? runs[runs.length - 1]?.level ?? ''
@@ -343,33 +415,54 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
   const pushMark = (
     kind: MarkKind,
     place: LogPlace,
-    extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen'>>,
+    extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen' | 'power' | 'input'>>,
   ): void => {
-    marks.push({ kind, at: at(), run: runIndexOf(), level: levelOf(), frame: place.frame, x: place.x, y: place.y, ...extra })
+    revision += 1
+    marks.push({
+      kind,
+      at: at(),
+      run: runIndexOf(),
+      level: levelOf(),
+      frame: place.frame,
+      x: place.x,
+      y: place.y,
+      ...(open === null ? {} : { input: open.inputs.length }),
+      ...extra,
+    })
   }
 
   const pushKeyFrame = (sim: SimState): void => {
     if (open === null) return
+    // Only a frame the run's own inputs can reach: a capped run keeps its key frames inside the cap,
+    // so the file it saves always rebuilds.
+    if (sim.frames > open.inputs.length) return
     const last = open.keyframes[open.keyframes.length - 1]
     if (last !== undefined && last.frame === sim.frames) return
     open.keyframes.push(keyFrameOf(sim))
   }
 
+  const finishRun = (run: OpenRun, sim?: SimState): SessionRun => {
+    if (sim !== undefined && run.inputs.length > 0) pushKeyFrame(sim)
+    return {
+      run: run.run,
+      level: run.level,
+      layoutRev: run.layoutRev,
+      kind: run.kind,
+      at: run.at,
+      settings: run.settings,
+      ...(run.start === undefined ? {} : { start: run.start }),
+      ...(run.entranceSkipped ? { entranceSkipped: true } : {}),
+      inputs: encodeRunInputs(run.inputs),
+      frames: run.inputs.length,
+      keyframes: run.keyframes.map((k) => ({ ...k })),
+    }
+  }
+
   const closeOpenRun = (sim?: SimState): void => {
     if (open === null) return
-    if (sim !== undefined && open.inputs.length > 0) pushKeyFrame(sim)
-    runs.push({
-      run: open.run,
-      level: open.level,
-      layoutRev: open.layoutRev,
-      kind: open.kind,
-      at: open.at,
-      settings: open.settings,
-      inputs: encodeRunInputs(open.inputs),
-      frames: open.inputs.length,
-      keyframes: open.keyframes.map((k) => ({ ...k })),
-    })
+    runs.push(finishRun(open, sim))
     open = null
+    revision += 1
   }
 
   return {
@@ -381,6 +474,9 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
       for (const run of runs) total += run.frames
       if (open !== null) total += open.inputs.length
       return total
+    },
+    get revision(): number {
+      return revision
     },
     setWindow(w: number, h: number): void {
       meta.window.w = w
@@ -410,8 +506,11 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
         kind: run.kind,
         at: at(),
         settings: run.settings,
+        start: run.start,
+        entranceSkipped: run.entranceSkipped === true,
         inputs: [],
         keyframes: [],
+        capped: false,
       }
       pushMark(run.kind, { frame: 0, x: 0, y: 0 })
     },
@@ -420,14 +519,23 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
     },
     input(input: SimInput): void {
       if (open === null) return
+      if (open.inputs.length >= maxRunFrames) {
+        if (!open.capped) {
+          open.capped = true
+          pushMark('capped', { frame: open.inputs.length, x: 0, y: 0 })
+        }
+        return
+      }
       // A copy: a caller may reuse its input object between steps, and the replay needs each frame's own.
       open.inputs.push({ ...input })
+      revision += 1
     },
     frame(sim: SimState): void {
-      if (open === null) return
+      if (open === null || open.capped) return
       if (sim.frames % KEYFRAME_EVERY === 0 || sim.goalReached) pushKeyFrame(sim)
     },
     event(event: SessionEventInput): void {
+      revision += 1
       events.push({
         kind: event.kind,
         at: at(),
@@ -455,19 +563,7 @@ export function createSessionLog(enabled: boolean, options: SessionLogOptions): 
     serialise(sim?: SimState): string {
       if (sim !== undefined && open !== null && open.inputs.length > 0) pushKeyFrame(sim)
       const allRuns: SessionRun[] = [...runs]
-      if (open !== null) {
-        allRuns.push({
-          run: open.run,
-          level: open.level,
-          layoutRev: open.layoutRev,
-          kind: open.kind,
-          at: open.at,
-          settings: open.settings,
-          inputs: encodeRunInputs(open.inputs),
-          frames: open.inputs.length,
-          keyframes: open.keyframes.map((k) => ({ ...k })),
-        })
-      }
+      if (open !== null) allRuns.push(finishRun(open, sim))
       const file: SessionLogFile = {
         format: SESSION_LOG_FORMAT,
         version: SESSION_LOG_VERSION,
@@ -506,8 +602,10 @@ export function parseSessionLog(input: string | unknown): SessionLogFile {
   if (file.format !== SESSION_LOG_FORMAT) {
     throw new Error(`not a session log: format is ${JSON.stringify(file.format)}, expected ${JSON.stringify(SESSION_LOG_FORMAT)}`)
   }
-  if (file.version !== SESSION_LOG_VERSION) {
-    throw new Error(`unsupported session log version ${String(file.version)} (this reader understands ${SESSION_LOG_VERSION})`)
+  if (typeof file.version !== 'number' || file.version < SESSION_LOG_MIN_VERSION || file.version > SESSION_LOG_VERSION) {
+    throw new Error(
+      `unsupported session log version ${String(file.version)} (this reader understands ${SESSION_LOG_MIN_VERSION} to ${SESSION_LOG_VERSION})`,
+    )
   }
   if (file.meta === undefined || typeof file.meta !== 'object') throw new Error('session log has no meta')
   if (!Array.isArray(file.runs)) throw new Error('session log has no runs array')

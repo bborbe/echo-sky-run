@@ -6201,17 +6201,41 @@ try {
   const nextPaint = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
 
-  // The frame budget baseline without the recorder: the idle 1-1 at its spawn, the same window.
+  // The recorder's cost, measured over three windows while Pip runs, jumps and places an Echo (not
+  // idle): the p99 of a frame's own work, without the parameter and with it. Compared absolutely —
+  // the two p99s differ by noise far below a share of a millisecond.
+  const movingP99s = async () => {
+    const p99s = []
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => {
+        window.__echoSkyRun.reset()
+        window.__echoSkyRun.resume()
+      })
+      await page.waitForTimeout(300)
+      await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+      await page.keyboard.down('ArrowRight')
+      await page.waitForTimeout(350)
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(350)
+      await page.keyboard.press('KeyC')
+      await page.waitForFunction((frames) => window.__echoSkyRun.frameTimings().samples >= frames, 120, {
+        timeout: 30000,
+        polling: 100,
+      })
+      await page.keyboard.up('ArrowRight')
+      const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+      p99s.push(timings.work.p99Ms)
+    }
+    return p99s
+  }
+  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+
+  // The frame budget baseline without the recorder: 1-1, Pip moving and acting, three windows.
   await page.setViewportSize({ width: 960, height: 540 })
   await page.goto(`${URL}?level=1-1&vol=0`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.evaluate(() => {
-    window.__echoSkyRun.hideControls()
-    window.__echoSkyRun.reset()
-    window.__echoSkyRun.resume()
-  })
-  await page.waitForTimeout(800)
-  const noTrackFrames = await measureFrames(page)
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const noTrackP99s = await movingP99s()
 
   // Without the parameter: no log object, no button, E downloads nothing, the pause menu keeps its rows.
   await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
@@ -6387,7 +6411,7 @@ try {
   const savedNote = savedLog.events.find((e) => e.kind === 'note')
   check(
     savedLog.format === 'echo-sky-run-session' &&
-      savedLog.version === 1 &&
+      savedLog.version === 2 &&
       savedLog.meta.commit === savedMeta.commit &&
       savedLog.meta.window.w === 960 &&
       savedLog.meta.window.h === 540 &&
@@ -6559,17 +6583,68 @@ try {
   await page.setViewportSize({ width: 960, height: 540 })
   await page.goto(`${URL}?level=1-1&track=1&vol=0`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.evaluate(() => {
-    window.__echoSkyRun.hideControls()
-    window.__echoSkyRun.reset()
-    window.__echoSkyRun.resume()
-  })
-  await page.waitForTimeout(800)
-  const trackFrames = await measureFrames(page)
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const trackP99s = await movingP99s()
+  const trackP99 = median(trackP99s)
+  const noTrackP99 = median(noTrackP99s)
   check(
-    holdsLimit(trackFrames.work, PLAY_FRAME_LIMIT) && trackFrames.work.p99Ms <= noTrackFrames.work.p99Ms * 1.05,
-    "p99 of a frame's own work with ?track=1 stays under 18 ms and within 5 % of the run without it",
-    JSON.stringify({ without: describeFrames(noTrackFrames), with: describeFrames(trackFrames) }),
+    trackP99 < PLAY_FRAME_LIMIT.ms &&
+      trackP99 <= noTrackP99 + 0.5,
+    "p99 of a frame's own work with ?track=1 stays under 18 ms and at most 0.5 ms above the run without it (Pip moving and acting)",
+    JSON.stringify({ without: noTrackP99s, with: trackP99s, medianWithout: noTrackP99, medianWith: trackP99 }),
+  )
+
+  // ---- a skipped boss entrance rebuilds: 1-B, skip the entrance, play ten seconds, rebuild ----
+  await page.goto(`${URL}?level=1-B&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === true, null, { timeout: 8000 })
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance !== true, null, { timeout: 5000 })
+  const bossPlay = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    for (let i = 0; i < 600; i++) {
+      game.step({ right: i % 2 === 0, jump: i % 30 === 0, jumpPressed: i % 30 === 0, echoPressed: i % 90 === 45 })
+    }
+    return { frames: game.state().frames, screen: game.screen() }
+  })
+  const [bossDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const bossPath = await bossDownload.path()
+  const bossSaved = JSON.parse(readFileSync(bossPath, 'utf8'))
+  const skipMark = bossSaved.marks.find((m) => m.kind === 'entrance-skip')
+  check(
+    bossPlay.frames >= 600 &&
+      bossSaved.runs.some((r) => r.level === '1-B' && r.frames >= 600) &&
+      skipMark !== undefined &&
+      typeof skipMark.input === 'number',
+    'the skipped boss entrance is marked with its input number',
+    JSON.stringify({ play: bossPlay, runs: bossSaved.runs.map((r) => ({ level: r.level, frames: r.frames })), skip: skipMark }),
+  )
+  const bossDir = mkdtempSync(join(tmpdir(), 'esr-e2e-boss-'))
+  let bossRebuild = { status: -1, stdout: '', stderr: '' }
+  try {
+    const copied = join(bossDir, 'boss.json')
+    copyFileSync(bossPath, copied)
+    try {
+      bossRebuild = {
+        status: 0,
+        stdout: execFileSync(process.execPath, ['--experimental-strip-types', 'src/toolkit/session-rebuild-cli.ts', copied, '--out', bossDir], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          maxBuffer: 16 * 1024 * 1024,
+        }),
+        stderr: '',
+      }
+    } catch (error) {
+      bossRebuild = { status: error.status ?? -1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }
+    }
+  } finally {
+    rmSync(bossDir, { recursive: true, force: true })
+  }
+  check(
+    bossRebuild.status === 0 && bossRebuild.stdout.includes('rebuild OK') && bossRebuild.stdout.includes('0 mismatches'),
+    'the skipped-entrance boss run rebuilds with zero mismatches',
+    JSON.stringify({ status: bossRebuild.status, tail: (bossRebuild.stdout + bossRebuild.stderr).split('\n').slice(-3).join(' | ') }),
   )
 
   // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------

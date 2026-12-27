@@ -22,6 +22,7 @@ import {
   createSessionLog,
   parseSessionLog,
   sessionSettings,
+  stateChecksum,
   type SessionLogFile,
   type SessionRecorder,
   type SessionSettings,
@@ -42,7 +43,8 @@ const IDLE: SimInput = {
 
 const loadLevel = (level: string): RebuildLevel | null => {
   const rows = rowsFor(level)
-  return rows === undefined ? null : { rows, rules: simRulesFor(level) }
+  // `simRulesFor` builds a fresh boss on every call, as every replayed run needs its own fight.
+  return rows === undefined ? null : { rows, rules: () => simRulesFor(level) }
 }
 
 function recordRun(
@@ -207,6 +209,49 @@ describe('rebuildSession', () => {
   })
 })
 
+describe('files recorded on the first builds (format v1)', () => {
+  const fixture = (name: string): string => readFileSync(join(REPO_ROOT, 'src/game/fixtures', name), 'utf8')
+
+  it('rebuilds the four boss sessions with a skipped entrance exactly, deriving the skip from the run', () => {
+    for (const name of ['1-B', '2-B', '3-B', '4-B']) {
+      const { file, result } = rebuildSessionText(fixture(`session-boss-skip-${name}.json`), loadLevel)
+      expect(file.version, name).toBe(1)
+      expect(result.mismatches, `${name}: ${JSON.stringify(result.mismatches.slice(0, 2))}`).toEqual([])
+      expect(result.runs.every((run) => run.mismatches.length === 0), name).toBe(true)
+      expect(result.runs.reduce((sum, run) => sum + run.keyframesChecked, 0), name).toBeGreaterThan(0)
+      // The skip's input number was derived from the run, and the output says so.
+      const timeline = result.timeline.join('\n')
+      expect(timeline, name).toContain('derived: entrance-skip at frame 0 had no input number')
+    }
+  })
+
+  it('keeps the two-level session recorded on 52b20ff0 readable too', () => {
+    const { file, result } = rebuildSessionText(fixture('session-two-levels-v1.json'), loadLevel)
+    expect(file.version).toBe(1)
+    expect(result.mismatches).toEqual([])
+    expect(result.runs.map((run) => run.level)).toEqual(['1-1', '1-2'])
+    expect(result.timeline.join('\n')).toContain('NOTE [section 0]: 1-1: the Echo spot beside the well felt right')
+  })
+
+  it('the CLI rebuilds an old file with --allow-commit-mismatch and says what it derived', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'esr-session-old-'))
+    try {
+      const path = join(dir, '1-B.json')
+      writeFileSync(path, fixture('session-boss-skip-1-B.json'))
+      const run = execFileSync(
+        process.execPath,
+        ['--experimental-strip-types', CLI, path, '--out', dir, '--allow-commit-mismatch'],
+        { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 },
+      )
+      expect(run).toContain('rebuild OK')
+      expect(run).toContain('derived: entrance-skip at frame 0 had no input number')
+      expect(readFileSync(join(dir, '1-B-1-B.svg'), 'utf8')).toContain('<svg')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('session-rebuild-cli', () => {
   it('rebuilds a file, prints the timeline, writes the maps and exits non-zero on a mismatch', () => {
     const dir = mkdtempSync(join(tmpdir(), 'esr-session-'))
@@ -236,15 +281,140 @@ describe('session-rebuild-cli', () => {
       expect(bad.status).toBe(4)
       expect(bad.stderr).toContain(`KEY FRAME MISMATCH at frame ${keyframe.frame}`)
 
-      // A file recorded on another build: exit non-zero and name the commit to check out.
+      // A file recorded on another build: exit non-zero and name the commit to check out; with
+      // --allow-commit-mismatch it rebuilds anyway with a loud warning.
       const foreignPath = join(dir, 'foreign.json')
       writeFileSync(foreignPath, JSON.stringify({ ...file, meta: { ...file.meta, commit: 'deadbeef' } }))
       const foreign = runCli(foreignPath, dir)
       expect(foreign.status).toBe(3)
       expect(foreign.stderr).toContain('git checkout deadbeef')
       expect(foreign.stderr).toContain(head)
+      const forced = execFileSync(
+        process.execPath,
+        ['--experimental-strip-types', CLI, foreignPath, '--out', dir, '--allow-commit-mismatch'],
+        { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 },
+      )
+      expect(forced).toContain('rebuild OK')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('boss entrances', () => {
+  const IDLE_INPUT: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+  function bossRecorder(): SessionRecorder {
+    const clock = { t: 0 }
+    const recorder = createSessionLog(true, {
+      commit: 'abc1234',
+      version: '0.65.0',
+      window: { w: 960, h: 540 },
+      device: 'keyboard',
+      settings: sessionSettings(defaultSettings()),
+      now: () => clock.t,
+    })
+    if (recorder === null) throw new Error('recorder must exist when enabled')
+    return recorder
+  }
+
+  it('rebuilds a run that ends while the boss entrance still plays (inputs, no fight step)', () => {
+    const recorder = bossRecorder()
+    const base = sessionSettings(defaultSettings())
+    recorder.beginRun({ level: '1-B', layoutRev: 2, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('1-B') ?? []), assistsOf(base), simRulesFor('1-B'))
+    for (let i = 0; i < 5; i++) {
+      recorder.input({ ...IDLE_INPUT })
+      sim.boss?.entranceStep?.(false)
+    }
+    recorder.endRun(sim)
+    const { result } = rebuildSessionText(recorder.serialise(), loadLevel)
+    expect(result.mismatches).toEqual([])
+    expect(result.runs[0]!.replayedFrames).toBe(0)
+    expect(result.runs[0]!.keyframesChecked).toBe(1)
+  })
+
+  it('rebuilds a skipped entrance at the recorded input number, and derives it for an old-format mark', () => {
+    const build = (oldFormat: boolean): string => {
+      const recorder = bossRecorder()
+      const base = sessionSettings(defaultSettings())
+      recorder.beginRun({ level: '1-B', layoutRev: 2, kind: 'start', settings: base, device: 'keyboard' })
+      const sim = createSim(parseLevel(rowsFor('1-B') ?? []), assistsOf(base), simRulesFor('1-B'))
+      // Three entrance ticks, then the key skips the entrance, then the fight steps.
+      for (let i = 0; i < 3; i++) {
+        recorder.input({ ...IDLE_INPUT })
+        sim.boss?.entranceStep?.(false)
+      }
+      recorder.mark('entrance-skip', { frame: sim.frames, x: sim.player.x, y: sim.player.y })
+      sim.boss?.entranceStep?.(true)
+      const oldSums = new Map<number, string>()
+      for (let i = 0; i < 90; i++) {
+        const input: SimInput = { ...IDLE_INPUT, right: i % 3 === 0, jump: i % 20 === 0, jumpPressed: i % 20 === 0 }
+        recorder.input(input)
+        stepSim(sim, input)
+        oldSums.set(sim.frames, stateChecksum(sim, 1))
+        recorder.frame(sim)
+      }
+      recorder.endRun(sim)
+      if (!oldFormat) return recorder.serialise()
+      // An old-format file: version 1, no input numbers on the marks, the version-1 checksums.
+      const file = parseSessionLog(recorder.serialise())
+      return JSON.stringify({
+        ...file,
+        version: 1,
+        runs: file.runs.map((r) => ({
+          ...r,
+          keyframes: r.keyframes.map((k) => ({ ...k, sum: oldSums.get(k.frame) ?? k.sum })),
+        })),
+        marks: file.marks.map((m) => {
+          const { input: _input, ...rest } = m
+          return rest
+        }),
+      })
+    }
+
+    const fresh = rebuildSessionText(build(false), loadLevel)
+    expect(fresh.file.marks.find((m) => m.kind === 'entrance-skip')?.input).toBe(3)
+    expect(fresh.result.mismatches).toEqual([])
+    expect(fresh.result.timeline.join('\n')).not.toContain('derived:')
+
+    // An old-format mark carries no input number: the rebuild derives it (93 inputs − 90 fight steps = 3).
+    const old = rebuildSessionText(build(true), loadLevel)
+    expect(old.file.version).toBe(1)
+    expect(old.result.mismatches).toEqual([])
+    expect(old.result.runs[0]!.keyframesChecked).toBeGreaterThan(0)
+    expect(old.result.timeline.join('\n')).toContain('derived: entrance-skip at frame 0 had no input number (old log): derived input 3 from 93 inputs minus the last key frame\'s frame 90')
+  })
+})
+
+describe('a capped run', () => {
+  it('rebuilds exactly what the file holds (the recorder stopped at the shared cap)', () => {
+    const clock = { t: 0 }
+    const base = sessionSettings(defaultSettings())
+    const recorder = createSessionLog(true, {
+      commit: 'abc1234',
+      version: '0.65.0',
+      window: { w: 960, h: 540 },
+      device: 'keyboard',
+      settings: base,
+      now: () => clock.t,
+      maxRunFrames: 5,
+    })
+    if (recorder === null) throw new Error('recorder must exist when enabled')
+    recorder.beginRun({ level: 'test-fair-warp', layoutRev: 1, kind: 'start', settings: base, device: 'keyboard' })
+    const sim = createSim(parseLevel(rowsFor('test-fair-warp') ?? []), assistsOf(base), simRulesFor('test-fair-warp'))
+    for (let i = 0; i < 10; i++) {
+      const input: SimInput = { ...IDLE, right: i % 2 === 0 }
+      recorder.input(input)
+      stepSim(sim, input)
+      recorder.frame(sim)
+      clock.t += 16.67
+    }
+    recorder.endRun(sim)
+    const text = recorder.serialise()
+    const { file, result } = rebuildSessionText(text, loadLevel)
+    expect(file.runs[0]!.frames).toBe(5)
+    expect(result.mismatches).toEqual([])
+    expect(result.runs[0]!.replayedFrames).toBe(5)
   })
 })

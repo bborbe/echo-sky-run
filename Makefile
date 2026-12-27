@@ -221,7 +221,9 @@ level-map-review-check: node_modules
 # timeline and draw each level's map with deaths, Echoes, warps and notes. `FILE=<session.json>` is
 # the file `?track=1`'s SAVE LOG button writes; `OUT=<dir>` is where the map SVGs go (default: beside
 # the file). Exits non-zero on a commit mismatch or a key-frame mismatch, naming the frame.
-# Usage: make rebuild-log FILE=session.json [OUT=dir]
+# ALLOW_COMMIT_MISMATCH=1 rebuilds a log from an earlier build of the same levels with a warning
+# (the files from 52b20ff0 and 95baef76).
+# Usage: make rebuild-log FILE=session.json [OUT=dir] [ALLOW_COMMIT_MISMATCH=1]
 rebuild-log: node_modules
 	@test -n "$(FILE)" || { echo "usage: make rebuild-log FILE=<session.json> [OUT=<dir>]"; exit 2; }
-	node --experimental-strip-types src/toolkit/session-rebuild-cli.ts $(FILE) $(if $(OUT),--out $(OUT),)
+	node --experimental-strip-types src/toolkit/session-rebuild-cli.ts $(FILE) $(if $(OUT),--out $(OUT),) $(if $(ALLOW_COMMIT_MISMATCH),--allow-commit-mismatch,)

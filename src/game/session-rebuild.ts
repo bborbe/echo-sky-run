@@ -5,16 +5,22 @@
  *
  * Pure and DOM-free. The rebuild command (`src/toolkit/session-rebuild-cli.ts`) supplies the level
  * rows and rules; this module never touches the filesystem or the network.
+ *
+ * Every file version stays readable: the checksum version is the file's own, and a version-1 file
+ * (recorded before marks carried an input number) gets its entrance skip's input index derived from
+ * the run — the inputs that were not fight steps are the entrance ticks — and the output says so.
  */
 
-import { createSim, stepSim, type SimInput, type SimRules } from './sim.ts'
+import { createSim, setTier, stepSim, type SimInput, type SimRules } from './sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { decodeInputs } from '../levels/replay-format.ts'
 import { TILE } from '../physics/constants.ts'
+import { applyRunStart } from './run-start.ts'
 import {
   assistsOf,
   keyFrameOf,
   parseSessionLog,
+  SESSION_MAX_RUN_FRAMES,
   type SessionEvent,
   type SessionLogFile,
   type SessionMark,
@@ -22,10 +28,14 @@ import {
   type SessionSettings,
 } from './session-log.ts'
 
-/** What the rebuild needs of one level: its tile rows and the sim rules its metadata declares. */
+/** What the rebuild needs of one level: its tile rows and a factory for its sim rules. */
 export interface RebuildLevel {
   readonly rows: readonly string[]
-  readonly rules: SimRules
+  /**
+   * The level's sim rules, built fresh for every run: a boss is state, so each replayed run gets its
+   * own fight, exactly as the browser's `simRulesFor` gives every sim a fresh one.
+   */
+  readonly rules: () => SimRules
 }
 
 export interface KeyFrameMismatch {
@@ -57,6 +67,8 @@ export interface RebuiltRun {
   readonly notes: readonly { readonly frame: number; readonly x: number; readonly y: number; readonly text: string; readonly section?: number }[]
   readonly keyframesChecked: number
   readonly mismatches: readonly KeyFrameMismatch[]
+  /** What the rebuild had to derive or assume (an old file's entrance skip, for example). */
+  readonly derivations: readonly string[]
   readonly reachedGoal: boolean
 }
 
@@ -66,16 +78,21 @@ export interface RebuildResult {
   readonly timeline: readonly string[]
 }
 
+/** A mark's input index in a version-2 log, or the frame test a version-1 log falls back to. */
+function markInput(mark: SessionMark): number | undefined {
+  return mark.input
+}
+
 /** Replay one run. Returns the rebuilt run; throws only when the level is unknown. */
-export function rebuildRun(
-  file: SessionLogFile,
-  run: SessionRun,
-  level: RebuildLevel,
-): RebuiltRun {
+export function rebuildRun(file: SessionLogFile, run: SessionRun, level: RebuildLevel): RebuiltRun {
+  const checksumVersion = file.version
   const map = parseLevel(level.rows)
-  const sim = createSim(map, assistsOf(run.settings), level.rules)
+  const sim = createSim(map, assistsOf(run.settings), level.rules())
   sim.boss?.setReducedMotion?.(run.settings.reducedMotion)
-  const inputs: SimInput[] = decodeInputs(run.inputs)
+  const derivations: string[] = []
+  // The link's resolved start (spawn, Echo, phase, freeze, fixture), when the run came from one.
+  applyRunStart(sim, map, run.start)
+  const inputs: SimInput[] = decodeInputs(run.inputs, SESSION_MAX_RUN_FRAMES)
   const mismatches: KeyFrameMismatch[] = []
 
   if (inputs.length !== run.frames) {
@@ -87,9 +104,52 @@ export function rebuildRun(
     })
   }
 
+  // ---- entrance skips: the input index the skip came at --------------------------------
+  // A version-2 mark carries the number of inputs already recorded when the skip came (the next
+  // input is the one it affects). A version-1 mark carries only the frame, which is 0 for every
+  // entrance tick (the entrance does not advance `sim.frames`); derive it from the run: inputs =
+  // entrance ticks + fight steps, and the last key frame is the last fight step.
+  const lastKeyFrameFrame = run.keyframes.length > 0 ? run.keyframes[run.keyframes.length - 1]!.frame : null
+  const derivedEntranceTicks =
+    lastKeyFrameFrame === null ? null : Math.max(0, Math.min(run.frames, run.frames - lastKeyFrameFrame))
+  const skipAt: number[] = []
+  for (const mark of file.marks) {
+    if (mark.kind !== 'entrance-skip' || mark.run !== run.run) continue
+    const recorded = markInput(mark)
+    if (recorded !== undefined) {
+      skipAt.push(recorded)
+      continue
+    }
+    if (derivedEntranceTicks !== null) {
+      skipAt.push(derivedEntranceTicks)
+      derivations.push(
+        `entrance-skip at frame ${mark.frame} had no input number (old log): derived input ${derivedEntranceTicks} ` +
+          `from ${run.frames} inputs minus the last key frame's frame ${lastKeyFrameFrame}`,
+      )
+    } else {
+      skipAt.push(0)
+      derivations.push(`entrance-skip at frame ${mark.frame} had no input number and no key frame to derive it from: applied at input 0`)
+    }
+  }
+  // A run that starts with its boss entrance already done: a version-2 run says so; a version-1 run
+  // shows it by having no entrance tick at all (all its inputs are fight steps) on a boss whose
+  // entrance is still playing.
+  const startsWithoutEntrance =
+    run.entranceSkipped === true ||
+    (run.entranceSkipped === undefined &&
+      sim.boss !== null &&
+      sim.boss.status().entrance === true &&
+      derivedEntranceTicks === 0 &&
+      skipAt.length === 0)
+  if (run.entranceSkipped === undefined && startsWithoutEntrance) {
+    derivations.push('the run starts with the boss entrance already skipped (old log: no entrance ticks before the first fight step)')
+  }
+  if (startsWithoutEntrance) sim.boss?.entranceStep?.(true)
+
   const settingsMarks = file.marks.filter((m) => m.kind === 'settings' && m.run === run.run && m.settings !== undefined)
-  const skipMarks = file.marks.filter((m) => m.kind === 'entrance-skip' && m.run === run.run)
+  const powerMarks = file.marks.filter((m) => m.kind === 'power' && m.run === run.run && m.power !== undefined)
   let nextSetting = 0
+  let nextPower = 0
   let nextSkip = 0
   let nextKeyFrame = 0
   let keyframesChecked = 0
@@ -109,7 +169,7 @@ export function rebuildRun(
         continue
       }
       keyframesChecked += 1
-      const got = keyFrameOf(sim)
+      const got = keyFrameOf(sim, checksumVersion)
       if (
         got.sum !== keyFrame.sum ||
         got.x !== keyFrame.x ||
@@ -129,17 +189,32 @@ export function rebuildRun(
     }
   }
 
-  for (const input of inputs) {
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i]!
     if (sim.goalReached) break
-    while (nextSkip < skipMarks.length && skipMarks[nextSkip]!.frame <= sim.frames) {
+    // An entrance skip recorded at input i: the key was pressed after i inputs were recorded, so it
+    // takes effect before the input at index i.
+    while (nextSkip < skipAt.length && skipAt[nextSkip]! <= i) {
       nextSkip += 1
       sim.boss?.entranceStep?.(true)
     }
-    while (nextSetting < settingsMarks.length && settingsMarks[nextSetting]!.frame <= sim.frames) {
-      const settings = settingsMarks[nextSetting]!.settings as SessionSettings
+    // A settings change or a seam `setPower` made while a run is live: at its recorded input index,
+    // or by frame for a version-1 mark that carries no input number.
+    while (nextSetting < settingsMarks.length) {
+      const mark = settingsMarks[nextSetting]!
+      const due = mark.input !== undefined ? mark.input <= i : mark.frame <= sim.frames
+      if (!due) break
       nextSetting += 1
+      const settings = mark.settings as SessionSettings
       sim.assists = assistsOf(settings)
       sim.boss?.setReducedMotion?.(settings.reducedMotion)
+    }
+    while (nextPower < powerMarks.length) {
+      const mark = powerMarks[nextPower]!
+      const due = mark.input !== undefined ? mark.input <= i : mark.frame <= sim.frames
+      if (!due) break
+      nextPower += 1
+      setTier(sim, mark.power as 'small' | 'super')
     }
     if (sim.boss !== null && sim.boss.status().entrance === true) {
       const skip =
@@ -151,6 +226,9 @@ export function rebuildRun(
     path.push({ frame: sim.frames, x: Math.round(sim.player.x * 100) / 100, y: Math.round(sim.player.y * 100) / 100 })
     compareKeyFrame()
   }
+  // A run that ended while the boss entrance still played has a key frame at frame 0 (no step was
+  // taken): compare it now, after the entrance ticks, against the replay's end state.
+  compareKeyFrame()
   // Any key frame the replay never reached: the replay stopped before the log said the run did.
   while (nextKeyFrame < run.keyframes.length) {
     const keyFrame = run.keyframes[nextKeyFrame]!
@@ -182,6 +260,7 @@ export function rebuildRun(
       .map((e) => ({ frame: e.frame, x: e.x, y: e.y, text: e.text ?? '', ...(e.section === undefined ? {} : { section: e.section }) })),
     keyframesChecked,
     mismatches,
+    derivations,
     reachedGoal: sim.goalReached,
   }
 }
@@ -240,6 +319,8 @@ function eventText(event: SessionEvent): string {
       return `menu opened${event.screen === undefined ? '' : ` (${event.screen})`}`
     case 'note':
       return `NOTE${event.section === undefined ? '' : ` [section ${event.section}]`}: ${event.text ?? ''}`
+    case 'room-restart':
+      return 'room restarted'
   }
 }
 
@@ -257,6 +338,12 @@ function markText(mark: SessionMark): string {
       return `device ${mark.device ?? '?'}`
     case 'entrance-skip':
       return 'boss entrance skipped'
+    case 'skip-level':
+      return 'level skipped'
+    case 'power':
+      return `power set ${mark.power ?? '?'}`
+    case 'capped':
+      return 'run recording capped (the longest run the log accepts)'
     default:
       return mark.kind
   }
@@ -266,7 +353,7 @@ function markText(mark: SessionMark): string {
 export function buildTimeline(file: SessionLogFile, runs: readonly RebuiltRun[]): string[] {
   const lines: string[] = []
   lines.push(
-    `session log · commit ${file.meta.commit} · v${file.meta.version} · window ${file.meta.window.w}x${file.meta.window.h} · ${file.meta.device}`,
+    `session log · commit ${file.meta.commit} · v${file.meta.version} · window ${file.meta.window.w}x${file.meta.window.h} · ${file.meta.device} · format v${file.version}`,
   )
   lines.push(`settings: ${settingsLine(file.meta.settings)}`)
   lines.push(`${file.runs.length} run${file.runs.length === 1 ? '' : 's'} · ${file.events.length} events · ${file.marks.length} marks`)
@@ -281,6 +368,8 @@ export function buildTimeline(file: SessionLogFile, runs: readonly RebuiltRun[])
         `${rebuilt.reachedGoal ? ' · goal reached' : ''}`,
     )
     if (run !== undefined && run.settings !== undefined) lines.push(`  settings: ${settingsLine(run.settings)}`)
+    if (run !== undefined && run.start !== undefined) lines.push(`  started from link: ${JSON.stringify(run.start)}`)
+    if (run !== undefined && run.entranceSkipped === true) lines.push('  starts with the boss entrance already skipped')
 
     type Entry = { frame: number; at: number; kind: 'mark' | 'event'; text: string; x: number; y: number }
     const entries: Entry[] = []
@@ -298,6 +387,7 @@ export function buildTimeline(file: SessionLogFile, runs: readonly RebuiltRun[])
         `  [f${pad(entry.frame, 5)}] ${pad((entry.at / 1000).toFixed(2), 7)}s  ${entry.kind === 'mark' ? 'mark ' : 'event'}  ${entry.text}  x=${entry.x} y=${entry.y}`,
       )
     }
+    for (const derivation of rebuilt.derivations) lines.push(`  derived: ${derivation}`)
     for (const mismatch of rebuilt.mismatches) {
       lines.push(`  KEY FRAME MISMATCH at frame ${mismatch.frame}: ${mismatch.detail}`)
     }
