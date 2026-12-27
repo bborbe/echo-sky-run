@@ -266,6 +266,24 @@ describe('step 3b', () => {
     }
   })
 
+  it('leads on from the higher bank at a walk: down to the floor and to the hall, with no hit, small Pip', () => {
+    for (const run of [false, true]) {
+      const p = standing(79, HANG.bank.row)
+      p.wait(2)
+      for (let f = 0; f < 900; f++) {
+        p.step({ right: true, sprint: run })
+        expect(p.sim.invuln, `hit at frame ${f}`).toBe(0)
+        if (p.sim.player.grounded && !p.sim.player.onPlatform && p.feet === GROUND * TILE) break
+      }
+      expect([p.feet, p.sim.deaths]).toEqual([GROUND * TILE, 0])
+      for (let f = 0; f < 600 && p.sim.player.x < 98 * TILE; f++) {
+        p.step({ right: true, sprint: run })
+        expect(p.sim.invuln, `hit on the way to the hall at frame ${f}`).toBe(0)
+      }
+      expect([p.sim.player.x >= 98 * TILE, p.sim.deaths]).toEqual([true, 0])
+    }
+  })
+
   it('shows the Echo where one works: one left just there comes up to the bank', () => {
     expect(LEVEL_META.artKit.echoSpots).toEqual([HANG.spot])
     const p = standing(65, HANG.lip.row)
