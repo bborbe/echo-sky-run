@@ -90,6 +90,8 @@ export class AudioEngine {
   private readonly pending: { event: SoundEvent; semitones: number; at: number }[] = []
 
   private musicSource: AudioBufferSourceNode | null = null
+  /** The loop fading out after a pause, until its scheduled stop; a resume stops it first. */
+  private fadingSource: AudioBufferSourceNode | null = null
   private musicStartedAt = 0
   private musicOffset = 0
   private hidden = false
@@ -253,6 +255,7 @@ export class AudioEngine {
     // at the flag, then the ending starts — so the new track never begins at the previous track's saved
     // position.
     if (on && track !== this.activeTrack) {
+      this.stopFadingMusic(ctx.currentTime)
       if (this.musicSource !== null) {
         this.musicSource.stop(ctx.currentTime)
         this.musicSource = null
@@ -261,11 +264,14 @@ export class AudioEngine {
       this.activeTrack = track
     }
     if (on && this.musicSource === null && wanted !== null && !this.hidden) {
+      const t = ctx.currentTime
+      // A resume before the pause fade ended: stop the fading loop before starting its replacement,
+      // so the old and the new loop never sound over each other.
+      this.stopFadingMusic(t)
       const src = ctx.createBufferSource()
       src.buffer = wanted
       src.loop = true
       src.connect(this.musicFader)
-      const t = ctx.currentTime
       src.start(t, this.musicOffset)
       this.musicFader.gain.cancelScheduledValues(t)
       this.musicFader.gain.setValueAtTime(0, t)
@@ -281,8 +287,17 @@ export class AudioEngine {
       this.musicFader.gain.setValueAtTime(this.musicFader.gain.value, t)
       this.musicFader.gain.linearRampToValueAtTime(0, t + MUSIC_FADE_S)
       this.musicSource.stop(t + MUSIC_FADE_S)
+      // Retain the fading loop: a quick resume stops it before starting the next one.
+      this.fadingSource = this.musicSource
       this.musicSource = null
     }
+  }
+
+  /** Stop the loop still fading out from a pause, if any, so it cannot rise with its replacement. */
+  private stopFadingMusic(when: number): void {
+    if (this.fadingSource === null) return
+    this.fadingSource.stop(when)
+    this.fadingSource = null
   }
 
   /** A new run: the music starts from the top the next time it plays. */

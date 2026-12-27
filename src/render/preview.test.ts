@@ -18,8 +18,10 @@ import {
   previewCamera,
   PreviewCamera,
   previewSource,
+  tileSkyBand,
   worldStateOf,
 } from './preview.ts'
+import { SKY, skyFor } from './art/palette.ts'
 import { stillBackdrop } from './renderer.ts'
 import { tilePreviewBand } from './menu-layout.ts'
 import { viewSettles } from './view-rest.ts'
@@ -157,6 +159,85 @@ describe('the still hides the goal of a level whose boss hides it', () => {
     expect(previewSource(byId('1-B')).state.hideGoal).toBe(true)
     expect(previewSource(byId('2-B')).state.hideGoal).toBe(true)
     expect(previewSource(byId('4-B')).state.hideGoal).toBe(false)
+  })
+})
+
+describe("the live preview's boss state", () => {
+  it("1-B's preview state carries the Baron's sprites; a bossless level carries none", () => {
+    const oneB = previewSource(LEVEL_CATALOGUE.find((level) => level.id === '1-B')!)
+    const withBoss = worldStateOf(oneB.sim, oneB.sim.player.x, oneB.sim.player.y)
+    expect(withBoss.bossSprites?.length ?? 0).toBeGreaterThan(0)
+    const oneOne = previewSource(LEVEL_CATALOGUE.find((level) => level.id === '1-1')!)
+    const plain = worldStateOf(oneOne.sim, oneOne.sim.player.x, oneOne.sim.player.y)
+    expect(plain.bossSprites).toBeUndefined()
+  })
+})
+
+describe("the live preview's boss follows reduced motion", () => {
+  const NO_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+  const fists = (state: ReturnType<typeof worldStateOf>): string =>
+    (state.bossSprites ?? [])
+      .filter((sprite) => sprite.name === 'fists-fist')
+      .map((sprite) => `${sprite.x},${sprite.y}`)
+      .join('|')
+  const fresh = () => {
+    const sim = previewSource(LEVEL_CATALOGUE.find((level) => level.id === '1-B')!).sim
+    sim.boss!.entranceStep?.(true)
+    return sim
+  }
+  const toAnnounce = (sim: ReturnType<typeof fresh>): void => {
+    for (let i = 0; i < 600; i++) {
+      stepSim(sim, NO_INPUT)
+      if (sim.boss!.status().telegraph === 'announce') {
+        for (let j = 0; j < 14; j++) stepSim(sim, NO_INPUT)
+        return
+      }
+    }
+  }
+
+  it('applies the setting to the preview boss before its sprites are read', () => {
+    const reducedSim = fresh()
+    const normalSim = fresh()
+    toAnnounce(reducedSim)
+    toAnnounce(normalSim)
+    expect(reducedSim.boss!.status().telegraph).toBe('announce')
+    const reduced = worldStateOf(reducedSim, reducedSim.player.x, reducedSim.player.y, true)
+    const normal = worldStateOf(normalSim, normalSim.player.x, normalSim.player.y, false)
+    // The fists tremble without reduced motion and stand still with it.
+    expect(fists(reduced)).not.toBe(fists(normal))
+    // The setting reaches the same sim both ways: off again, the fists tremble again.
+    const back = worldStateOf(reducedSim, reducedSim.player.x, reducedSim.player.y, false)
+    expect(fists(back)).toBe(fists(normal))
+  })
+})
+
+describe('the tile sky band', () => {
+  const luma = (hex: string): number => {
+    const n = parseInt(hex.slice(1), 16)
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)
+  }
+
+  it("shows World 3's cave sky and leaves every other level on the base band", () => {
+    const base = { mid: SKY.mid, horizon: SKY.horizon }
+    for (const level of LEVEL_CATALOGUE) {
+      const band = tileSkyBand(level.id)
+      if (level.set === 'WORLD 3') {
+        const sky = skyFor(level.id)
+        expect(band, level.id).toEqual({ mid: sky.mid, horizon: sky.horizon })
+        expect(luma(band.mid), level.id).toBeLessThan(luma(SKY.mid))
+        expect(luma(band.horizon), level.id).toBeLessThan(luma(SKY.horizon))
+      } else {
+        expect(band, level.id).toEqual(base)
+      }
+    }
+    expect(tileSkyBand(undefined)).toEqual(base)
+  })
+
+  it('the tile view paints its band from tileSkyBand, not the base SKY directly', () => {
+    const renderer = readFileSync(fileURLToPath(new URL('./renderer.ts', import.meta.url)), 'utf8')
+    expect(renderer).toMatch(/tileSkyBand\(item\.level\)/)
+    expect(renderer).not.toMatch(/sky\.addColorStop\(0, SKY\.mid\)/)
+    expect(renderer).not.toMatch(/sky\.addColorStop\(1, SKY\.horizon\)/)
   })
 })
 
