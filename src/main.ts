@@ -49,7 +49,7 @@ import {
   type BestRunGhostResponse,
 } from './levels/best-run-ghost.ts'
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
-import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
+import { challengeFromSearch, challengeOfRun, challengeQuery, challengeRefusalText, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
@@ -57,7 +57,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookBottomMargin, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
 import { levelDrawMeta } from './render/draw-meta.ts'
 import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
@@ -94,7 +94,9 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, loadSave, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { browserSaveLocks } from './save/save-lock.ts'
+import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -293,16 +295,17 @@ const overlay = mountDebugOverlay({
  *
  * A first run has no stored key, and `isUnlocked` is default-open, so an untracked save would leave
  * the lock gate inert — every level would open on a brand-new browser. Seed `freshSave()` at boot,
- * but only when the key is absent: `loadSave` also returns `EMPTY_SAVE` for a corrupt, contentless or
- * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
- * returned value would clobber those; seeding on key-absence preserves them.
+ * but only when the key is missing: `readSave` also returns `EMPTY_SAVE` for a corrupt, contentless
+ * or future-version payload, which it deliberately leaves in the store for a later build. Seeding on
+ * the returned value would clobber those; seeding on a missing key preserves them.
  */
 // `?ending=clockmaker` only shows a picture show, on an address that shares its save with the live game: it writes nothing.
 const realStorage = storage()
 const bootStorage: Pick<Storage, 'getItem' | 'setItem'> | null =
   clockEndingEntry && realStorage !== null ? { getItem: (key) => realStorage.getItem(key), setItem: () => {} } : realStorage
-let save: Save = loadSave(bootStorage)
-if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
+const bootRead = readSave(bootStorage)
+let save: Save = bootRead.save
+if (bootStorage !== null && bootRead.status === 'missing') {
   save = freshSave()
   storeSave(bootStorage, save)
 }
@@ -313,6 +316,53 @@ if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
 }
+
+/** The save-failure notice: progress still counts this visit, but a reload will not keep it. */
+const SAVE_NOTICE = 'PROGRESS NOT SAVED - THIS VISIT ONLY'
+function showSaveNotice(): void {
+  showToast(SAVE_NOTICE, 6000)
+}
+
+/**
+ * The save's write path: apply one progress change to the screen's save at once, and write it —
+ * with every earlier change that has not reached storage yet — to the latest stored save under the
+ * save lock, never over a save a newer build wrote. Two open tabs share one store, so each change
+ * is merged into what is stored now rather than into the copy read at boot; a full storage keeps
+ * every change in memory and the next commit after space returns writes them all. When the write
+ * does not land, a short notice says progress is session-only.
+ */
+const saveSession = new SaveSession(storage, save, browserSaveLocks())
+
+function commitProgress(change: (latest: Save) => Save): void {
+  saveSession.commit(change, (result) => {
+    // The screen reads `save`; keep it in step with the session's merged save, and say when the
+    // write did not land.
+    save = saveSession.save
+    if (result.status !== 'saved') showSaveNotice()
+  })
+  save = saveSession.save
+}
+
+/**
+ * Another tab wrote the save (a storage event), or this tab came back into view: put this visit's
+ * changes back if the stored save does not hold them — a write from another tab that read a copy
+ * from before they landed can replace them. Writes only when the stored save changes, so two tabs
+ * never write back and forth.
+ */
+function reconcileProgress(): void {
+  // Only keeps the screen's save in step with what the store now holds; the notice is for a new
+  // change of the player that could not be written, never for this.
+  saveSession.reconcile(() => {
+    save = saveSession.save
+  })
+}
+window.addEventListener('storage', (event) => {
+  // A removed key or a cleared store is not a write to put this visit's changes back into: a removed
+  // save stays removed until the player makes a new change.
+  if (event.key === null || event.newValue === null) return
+  if (event.key !== SAVE_KEY) return
+  reconcileProgress()
+})
 
 /** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */
 let clockEndingStartMs = performance.now()
@@ -879,7 +929,7 @@ function showToast(message: string, ms = 4000): void {
 
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
-if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+if (challengeParseError !== null) showToast(challengeRefusalText(challengeParseError), 7000)
 if (imperfectSeed !== null && imperfect === null) showToast(imperfectRefusal(currentLevel), 7000)
 
 /**
@@ -1313,6 +1363,7 @@ function advance(input: SimInput): void {
     died,
     deathBox,
     deathSuper: powerBefore === 'super',
+    deathSupported: wasGrounded,
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
@@ -1435,6 +1486,8 @@ const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
+/** Set once this run's secret switch has been recorded, so its latch is not committed every frame. */
+let secretSwitchRecorded = false
 /** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
@@ -1470,6 +1523,7 @@ function resetGame(): void {
   edge.jumpShared = false
   tick = 0
   recorded = false
+  secretSwitchRecorded = false
   runUsedAssists = false
   signShown = false
   dropSignCaption()
@@ -1498,7 +1552,8 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   oxFlash.view = null
-  renderer.resetCameraShift()
+  renderer.startCameraRun()
+  renderer.resetRun()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
@@ -1554,6 +1609,9 @@ function show(next: GameScreen): void {
   selected = next === 'tiles' ? tileScreenIndexFor(focusedLevel) : 0
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
+  // A screen change is a natural moment to write anything still unsaved — a store that has space
+  // again gets every change here, even before the next clear.
+  saveSession.flush()
   if (next !== 'clockending') audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
@@ -1746,14 +1804,14 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successors = openedBy(currentLevel)
-  let next = markSkipped(save, currentLevel)
-  for (const successor of successors) next = unlockLevel(next, successor)
-  if (next !== save) {
-    save = next
-    storeSave(storage(), save)
-  }
-  focusedLevel = successors[0] ?? currentLevel
+  const levelId = currentLevel
+  const successors = openedBy(levelId)
+  commitProgress((latest) => {
+    let next = markSkipped(latest, levelId)
+    for (const successor of successors) next = unlockLevel(next, successor)
+    return next
+  })
+  focusedLevel = successors[0] ?? levelId
   audio.play('ui-close')
   show('tiles')
 }
@@ -2086,10 +2144,18 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     releaseAll()
     tabHidden = true
+    // A hidden tab may never run another commit: write anything unsaved now.
+    saveSession.flush()
   } else {
     tabHidden = false
+    // A storage event may have been missed while hidden; the stored save still owes this visit its changes.
+    reconcileProgress()
   }
   audio.setHidden(document.hidden)
+})
+// A closing tab writes anything unsaved before it goes.
+window.addEventListener('pagehide', () => {
+  saveSession.flush()
 })
 
 /** The time between frames, for the debug overlay's p99, and the game's own work in each. */
@@ -2240,52 +2306,56 @@ function frame(now: number): void {
     // clear of his level (his time stands for the win): all three leave the save untouched.
     const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
     if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
+      // The write merges into the latest stored save, so everything the change needs is captured now,
+      // before the lock callback can run against a newer run's state.
+      const levelId = currentLevel
+      const inputs = finishedInputs
+      const warp = sim.rules.warp === true
+      const usedAssists = runUsedAssists
+      const relicsCollected = sim.relicCoins.collected
+      const baronDown = levelId === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()
       // 1-1 stores its best run's inputs beside the best time so a retry can race it as a ghost.
       // An assisted clear still counts as a clear and keeps its best time, but its inputs need the
       // assist state the save does not carry, so a new assisted best drops the stored ghost.
-      let base = save
-      if (currentLevel === '1-1' && recordLevelBest(save, currentLevel, finish) !== save) {
-        if (
-          !runUsedAssists &&
-          finishedInputs !== null &&
-          finishedInputs.length > 0 &&
-          finishedInputs.length <= MAX_BEST_RUN_FRAMES
-        ) {
-          base = recordBestRun(base, currentLevel, finish, encodeInputs(finishedInputs, sim.rules.warp === true))
-        } else {
-          base = clearBestRun(base, currentLevel)
+      commitProgress((latest) => {
+        let base = latest
+        if (levelId === '1-1' && recordLevelBest(latest, levelId, finish) !== latest) {
+          if (
+            !usedAssists &&
+            inputs !== null &&
+            inputs.length > 0 &&
+            inputs.length <= MAX_BEST_RUN_FRAMES
+          ) {
+            base = recordBestRun(base, levelId, finish, encodeInputs(inputs, warp))
+          } else {
+            base = clearBestRun(base, levelId)
+          }
         }
-      }
-      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
-      // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
-      let next = completeLevel(
-        recordRelics(recordSectionBests(base, currentLevel, durations), currentLevel, sim.relicCoins.collected),
-        currentLevel,
-        finish,
-      )
-      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
-      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
-      if (next !== save) {
-        save = next
-        storeSave(storage(), save)
-      }
+        // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+        // the best run's inputs (1-1 only), and the Baron's defeat. The time in 5-B is the finished game.
+        let next = completeLevel(
+          recordRelics(recordSectionBests(base, levelId, durations), levelId, relicsCollected),
+          levelId,
+          finish,
+        )
+        // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+        if (baronDown) next = recordBaronDefeated(next)
+        return next
+      })
       // Start validating the next BEST ghost while the results screen is up; the next attempt waits
       // at tick 0 until the replay is validated or rejected.
-      if (currentLevel === '1-1') refreshGhostViews()
+      if (levelId === '1-1') refreshGhostViews()
     }
   }
 
   // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
   // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
-  // can never disagree. The write goes through the same guard `completeLevel` uses: both helpers
-  // return the same save once they have nothing to add, so a second touch — or the same touch on
-  // later frames — is a no-op and writes nothing.
-  if (sim.secretSwitchTouched) {
-    const next = unlockSecretLevel(recordFoundExit(save, currentLevel))
-    if (next !== save) {
-      save = next
-      storeSave(storage(), save)
-    }
+  // can never disagree. The sim latches the touch for the rest of the run; this records it once per
+  // run, so the latch is not committed on every later frame.
+  if (sim.secretSwitchTouched && !secretSwitchRecorded) {
+    secretSwitchRecorded = true
+    const levelId = currentLevel
+    commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
   }
 
   // The flag hands the run to the results screen, which carries the time and the best time. A
@@ -2325,7 +2395,7 @@ function frame(now: number): void {
   // strips, the room pictures, the openings, the beetle fold cue and the camera looks.
   const drawMeta = levelDrawMeta(currentLevel)
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
-  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x) : undefined
+  const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
   renderer.draw({
     level: currentLevel,
@@ -2428,9 +2498,11 @@ function frame(now: number): void {
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
     keepRight: bossStatus?.viewRight ?? lookKeep,
-    keepTop: lookTop(drawMeta.looks, sim.player.x),
-    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x),
+    keepTop: lookTop(drawMeta.looks, sim.player.x, sim.player.y),
+    keepTopDown: lookTopDown(drawMeta.looks, sim.player.x, sim.player.y),
+    keepTopInAir: lookInAir(drawMeta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    keepBottomMargin: lookBottomMargin(drawMeta.looks, sim.player.x, sim.player.y),
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

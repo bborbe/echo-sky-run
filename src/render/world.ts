@@ -438,8 +438,12 @@ export interface WorldState {
   readonly keepTop?: number
   /** True when the look's row lies below the rest line and the view shifts down to it (`looks[].showRowDown`). */
   readonly keepTopDown?: boolean
+  /** True when the view goes down to the look's row while Pip is in the air too (`looks[].inAir`). */
+  readonly keepTopInAir?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
+  /** How near Pip may come to the bottom edge while a look is in range (`looks[].bottomMargin`); absent keeps `CAMERA_MARGIN_Y`. */
+  readonly keepBottomMargin?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -1301,6 +1305,8 @@ export interface BoardPaint {
 }
 /** The frame and the canvas of an Echo's picture in the harbour. */
 const HARBOUR_SPOT = { timber: HARBOUR_PAINT.navy, timberLit: HARBOUR_PAINT.navyLit, pane: HARBOUR_PAINT.canvas } as const
+/** The frame and the pane of an Echo's picture in the works. */
+const TEMPEST_SPOT = { timber: TEMPEST_TERRAIN.glassFrame, timberLit: TEMPEST_TERRAIN.trimLit, pane: TEMPEST_PAINT.dial } as const
 
 const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
   'windmill-meadows': {
@@ -2343,6 +2349,14 @@ export class WorldPainter {
   }
 
   /**
+   * A new run starts the level's storm over (4-4): the painter is kept for the whole run and beyond,
+   * so the old run's flash is not carried into the new one.
+   */
+  resetStorm(): void {
+    this.tempest?.resetStorm()
+  }
+
+  /**
    * Draw one frame of the world into `ctx`, clearing it first and translating to the camera. The
    * camera is a parameter rather than painter state, so the live frame and a preview still can be
    * drawn from the same painter at different scrolls.
@@ -2390,12 +2404,13 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map, viewW, camX)
     this.crown?.drawPits(ctx, state.map, viewW, camX)
     this.crown?.drawStrips(ctx, viewW, camX, kitFrames)
-    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, camY)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, py, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         this.board ??= this.boardArt()
         drawRideOverBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
+      for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
     if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette, this.crown === null ? undefined : CROWN_WIRE_DIM, state.map)
@@ -3663,6 +3678,15 @@ export class WorldPainter {
     if (!baked) throw new Error(`no baked animation ${name}`)
     const frames = facing === 1 ? baked.right : baked.left
     return frames[((index % frames.length) + frames.length) % frames.length]
+  }
+
+  /**
+   * The pad columns the level's play layer was actually baked with on each side: `widePad` at the
+   * widest bake so far. A bake is never shrunk when the view gets narrower, so after a resize the
+   * painted level can be wider than `widePad` alone would say.
+   */
+  drawnPad(map: TileMap, viewW: number): number {
+    return Math.max(this.levels.get(map)?.pad ?? 0, widePad(map, viewW))
   }
 
   /**
@@ -5971,7 +5995,10 @@ export class WorldPainter {
         const img = this.frame(e.superForm ? 'pip-super-death' : 'pip-small-death', pose.frame, 1)
         // A pit death happens below the view; the pop starts from the view's bottom edge instead.
         const bottom = Math.min(e.y, camY + VIEW_H + 4)
-        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + pose.dy))
+        // A death on a support (a tile, a plank, a deck, a box, a piston head) settles back on it
+        // instead of dropping into it; with no support the pop drops its whole length, as before.
+        const dy = e.supported ? Math.min(pose.dy, 0) : pose.dy
+        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + dy))
       }
     }
   }

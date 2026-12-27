@@ -8,11 +8,12 @@ import { Background, preloadScenery, type NearMill } from './background.ts'
 import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
+import type { TileMap } from '../physics/tilemap.ts'
 import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
-import { painterForLevel } from './painters.ts'
+import { painterForLevel, resetStorms } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
 import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -279,6 +280,69 @@ export function stillBackdrop(
   return { mills: nearMills(source.map, source.state.props, 0), height: source.map.rows * TILE }
 }
 
+/** A band the shake opened past the level's own edge: the strip to copy and where it goes, in screen px. */
+export interface ShakeEdgeBand {
+  readonly edge: 'top' | 'bottom' | 'left' | 'right'
+  readonly sx: number
+  readonly sy: number
+  readonly sw: number
+  readonly sh: number
+  readonly dx: number
+  readonly dy: number
+  readonly dw: number
+  readonly dh: number
+}
+
+/**
+ * The bands the screen shake opens past the level's own edge, in screen pixels. Only the pixels the
+ * shake itself newly covers are filled — at most `|shakeX|` columns and `|shakeY|` rows — and only
+ * where the view has moved past the level's painted extent, so a frame without a shake opens
+ * nothing and the fill can never cover painted wall. The extent is the map plus `pad` columns each
+ * side, as the painter really baked it (`drawnPad`); the rows have no pad, so a map exactly one view
+ * tall opens a band top and bottom whenever the shake moves the view. Each band copies the outermost
+ * drawn row or column of the level into the gap, so the picture moves with the shake and no sky
+ * shows at an edge.
+ */
+export function shakeEdgeBands(
+  camX: number,
+  camY: number,
+  map: TileMap,
+  viewW: number,
+  viewH: number,
+  shakeX: number,
+  shakeY: number,
+  pad: number,
+): ShakeEdgeBand[] {
+  const bands: ShakeEdgeBand[] = []
+  const padPx = pad * TILE
+  // The shake moved the view up: the rows it newly covers are 0..shakeY-1, of which only those above
+  // the level's first row need the level's edge repeated.
+  if (shakeY > 0) {
+    const top = -camY
+    const rows = Math.min(shakeY, Math.max(0, top))
+    if (rows > 0 && top < viewH) bands.push({ edge: 'top', sx: 0, sy: top, sw: viewW, sh: 1, dx: 0, dy: 0, dw: viewW, dh: rows })
+  }
+  // The shake moved the view down: the newly covered rows are viewH+shakeY..viewH-1.
+  if (shakeY < 0) {
+    const last = map.rows * TILE - camY - 1
+    const rows = Math.min(-shakeY, Math.max(0, viewH - 1 - last))
+    if (rows > 0) bands.push({ edge: 'bottom', sx: 0, sy: last, sw: viewW, sh: 1, dx: 0, dy: last + 1, dw: viewW, dh: rows })
+  }
+  // The shake moved the view left: the newly covered columns are 0..shakeX-1.
+  if (shakeX > 0) {
+    const left = -padPx - camX
+    const cols = Math.min(shakeX, Math.max(0, left))
+    if (cols > 0) bands.push({ edge: 'left', sx: left, sy: 0, sw: 1, sh: viewH, dx: 0, dy: 0, dw: cols, dh: viewH })
+  }
+  // The shake moved the view right: the newly covered columns are viewW+shakeX..viewW-1.
+  if (shakeX < 0) {
+    const last = (map.cols + pad) * TILE - camX - 1
+    const cols = Math.min(-shakeX, Math.max(0, viewW - 1 - last))
+    if (cols > 0) bands.push({ edge: 'right', sx: last, sy: 0, sw: 1, sh: viewH, dx: last + 1, dy: 0, dw: cols, dh: viewH })
+  }
+  return bands
+}
+
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -323,9 +387,19 @@ export class Renderer {
     return this.viewW
   }
 
+  /** A new run starts the storms over (4-4's lightning): the painters are kept across runs. */
+  resetRun(): void {
+    resetStorms()
+  }
+
+  /** A new run of any level: nothing of the last one's looks stays in the view (`Camera.startRun`). */
+  startCameraRun(): void {
+    this.camera.startRun()
+  }
+
   /**
-   * A new run and a respawn drop the shift over to the boss at once, so the view starts from Pip's plain
-   * framing. Only the shift: the view's height glides on, or every restart would jump.
+   * A respawn drops the shift over to the boss at once, so the view starts from Pip's plain
+   * framing. Only the shift: the view's height glides on, or every respawn would jump.
    */
   resetCameraShift(): void {
     this.camera.resetShift()
@@ -438,6 +512,8 @@ export class Renderer {
         state.keepTop,
         state.keepRightMargin,
         state.keepTopDown === true,
+        state.keepTopInAir === true,
+        state.keepBottomMargin,
       )
     }
     const shake = juice.shakeOffset()
@@ -465,11 +541,24 @@ export class Renderer {
       state.dusk ?? 0,
     )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
+    // The shake can push the view a few pixels past the level's own edge: repeat the edge of what
+    // was just drawn into that band, so the picture still moves and no sky shows at an edge. Only a
+    // frame the shake moved is filled, and only up to the edge the painter really drew.
+    this.fillShakeEdge(camX, camY, state.map, state.level, shake.x, shake.y)
 
     this.overlayBox = null
     this.overlayLines.length = 0
     this.drawGhostLabels(state, camX, camY)
     if (state.menu) this.drawMenu(state.menu)
+  }
+
+  /** Repeat the drawn level's edge into any band the screen shake opened past it; nothing without a shake. */
+  private fillShakeEdge(camX: number, camY: number, map: TileMap, levelId: string, shakeX: number, shakeY: number): void {
+    if (shakeX === 0 && shakeY === 0) return
+    const pad = this.painterFor(levelId).drawnPad(map, this.viewW)
+    for (const b of shakeEdgeBands(camX, camY, map, this.viewW, VIEW_H, shakeX, shakeY, pad)) {
+      this.ctx.drawImage(this.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)
+    }
   }
 
   /** A meadow level's windmills for the painted layer; none on every other level, which bakes its own wheel. */

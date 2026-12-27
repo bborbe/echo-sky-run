@@ -40,7 +40,7 @@ describe('level 1-1 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoesPlaced).toBe(4)
   })
 
   it('has one pit, and its width is the toolkit pits list', () => {
@@ -131,7 +131,7 @@ describe('level 1-1 passes the level toolkit', () => {
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its jump lands (M)', () => {
     const margins = echoTimingMargin(MAP, level11RouteInputs(), true, LEVEL_1_1_PROFILE.rules)
-    expect(margins).toHaveLength(3)
+    expect(margins).toHaveLength(4)
     for (const echo of margins) expect(echo.margin, JSON.stringify(echo)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 

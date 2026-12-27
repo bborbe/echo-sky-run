@@ -38,6 +38,21 @@ const SEP = '~'
  */
 export const MAX_CHALLENGE_FRAMES = 20000
 
+/** The verdict's reasons for a whole run that does not play to the time it claims. */
+const NEVER_REACHES_GOAL = 'the run never reaches the goal'
+const REACHES_GOAL_ON_FRAME = 'the replay reached the goal on frame '
+
+/**
+ * What the page says about a link it refuses. A whole run that ends short of the flag, or reaches it on
+ * another frame, is as a rule an honest one from before the level was changed: a link does not say which
+ * version of the level it is from. So the text blames neither the run nor whoever shared it. Every other
+ * reason is a fault in the link itself and is named.
+ */
+export function challengeRefusalText(reason: string): string {
+  const misfit = reason === NEVER_REACHES_GOAL || reason.startsWith(REACHES_GOAL_ON_FRAME)
+  return misfit ? 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW' : `CHALLENGE REJECTED: ${reason}`
+}
+
 /** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
 export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
   const rules = simRulesFor(level)
@@ -117,6 +132,9 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
   if (frames < 0) return { ok: false, reason: 'inputs are malformed' }
   if (frames === 0) return { ok: false, reason: 'no inputs' }
   if (frames > MAX_CHALLENGE_FRAMES) return { ok: false, reason: `run longer than ${MAX_CHALLENGE_FRAMES} frames` }
+  // Every input is one frame of the run, on any layout (`stepSim`), so a run that ended on a frame has at
+  // least that many. A link with fewer has lost some of them and was never a whole run.
+  if (frames < challenge.frames) return { ok: false, reason: `the inputs end on frame ${frames}, the link claims ${challenge.frames}` }
 
   let inputs: SimInput[]
   try {
@@ -127,9 +145,9 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
 
   const sim = createSim(map, undefined, simRulesFor(level))
   for (const input of inputs) stepSim(sim, input)
-  if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
+  if (!sim.goalReached) return { ok: false, reason: NEVER_REACHES_GOAL }
   if (sim.frames !== challenge.frames) {
-    return { ok: false, reason: `the replay reached the goal on frame ${sim.frames}, the link claims ${challenge.frames}` }
+    return { ok: false, reason: `${REACHES_GOAL_ON_FRAME}${sim.frames}, the link claims ${challenge.frames}` }
   }
   return { ok: true }
 }

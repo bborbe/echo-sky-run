@@ -49,7 +49,7 @@ const POSES = [
   // The burrow under the first terrace, with the block in its roof.
   { name: 'qblock', query: '?level=1-1&x=236&y=322' },
   { name: 'small-gap', query: '?level=test-old-1-1&x=420&y=178' },
-  // The checkpoint shelf at the pit.
+  // The plank out of the well, at the pit.
   { name: 'echo-gap', query: '?level=1-1&x=592&y=306' },
   // The Echo over the pit at three heights: against the open sky, the hills and the near bushes. 100
   // idle steps drain its timer ring to just over half.
@@ -168,12 +168,13 @@ const POSES = [
   { name: '4-2-eel', query: '?level=4-2&x=1520&y=290' },
   { name: '4-2-pit', query: '?level=4-2&x=1990&y=338' },
   { name: '4-2-last', query: '?level=4-2&x=2400&y=290' },
-  // 4-3's: the spawn with its board, the saw's corridor, the lift, the slit with its block, and the last belt over the pit.
+  // 4-3's: the spawn with its board, the saw's corridor, the lift, the belt that feeds the draft, the slit with its block, and the last belt over the pit.
   { name: '4-3', query: '?level=4-3' },
   { name: '4-3-saw', query: '?level=4-3&x=600&y=418' },
   { name: '4-3-lift', query: '?level=4-3&x=960&y=466' },
-  { name: '4-3-slit', query: '?level=4-3&x=1248&y=290' },
-  { name: '4-3-pit', query: '?level=4-3&x=1664&y=290' },
+  { name: '4-3-draft', query: '?level=4-3&x=1280&y=290' },
+  { name: '4-3-slit', query: '?level=4-3&x=1632&y=290' },
+  { name: '4-3-pit', query: '?level=4-3&x=2048&y=290' },
   // 4-4's: the spawn with its board, the saw's shaft, the chimney's lift, the stream's switch, and the flood with the storm.
   { name: '4-4', query: '?level=4-4' },
   { name: '4-4-shaft', query: '?level=4-4&x=120&y=560' },

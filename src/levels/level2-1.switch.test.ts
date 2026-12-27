@@ -4,12 +4,13 @@
  * for a way without an Echo is in `level2-1.switch.slow.test.ts`.
  */
 import { describe, expect, it } from 'vitest'
+import { echoRefusal } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, VIEW_H } from '../render/camera.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookBottomMargin, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
-import { DOCK_ROW, LEVEL_META, LEVEL_ROWS, ROLL } from './level2-1.level.ts'
+import { DOCK_ROW, FLAG, LEVEL_META, LEVEL_ROWS, ROLL } from './level2-1.level.ts'
 import { LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE } from './level2-1.route.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
@@ -32,6 +33,25 @@ function stand(col: number, row: number, tall: boolean, meter = 0): SimState {
 const feet = (sim: SimState): number => (sim.player.y + sim.player.h) / TILE
 const through = (sim: SimState): boolean => sim.player.x > (ROLL.wallCol + 1) * TILE
 
+/** The view one frame on, as the game moves it. */
+function follow(camera: Camera, sim: SimState): void {
+  const p = sim.player
+  const { looks } = LEVEL_META
+  const right = lookRight(looks, p.x, p.y)
+  camera.update(
+    p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined,
+    right, lookTop(looks, p.x, p.y), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    lookTopDown(looks, p.x, p.y), lookInAir(looks, p.x, p.y), lookBottomMargin(looks, p.x, p.y),
+  )
+}
+/** The whole gear, the cable down to the gate, the whole gate and a strip of the floor before it. */
+function seesTheSwitch(camera: Camera, viewW: number, at: string): void {
+  expect(camera.x + viewW, `${at}: the gear's right side`).toBeGreaterThanOrEqual((ROLL.gear.col + 1) * TILE - 1e-6)
+  expect(camera.y, `${at}: the gear's top`).toBeLessThanOrEqual(ROLL.gear.row * TILE)
+  expect(camera.x, `${at}: the gate and the cable beside it`).toBeLessThanOrEqual((ROLL.gateCol - 1) * TILE)
+  expect(camera.y + VIEW_H, `${at}: the floor`).toBeGreaterThanOrEqual(DOCK_ROW * TILE + 5)
+}
+
 interface Cast {
   /** Where he jumps off the plank, how many frames later he presses, and whether the run key is down all the while. */
   readonly from: number
@@ -50,7 +70,7 @@ function cast({ from, echoAt, run = false, tall = false, pressed, viewW = logica
   const camera = new Camera()
   camera.setViewWidth(viewW)
   // Half a second on the plank first: he has come up the stairs, and the view has moved over.
-  const look = (): void => camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, lookRight(LEVEL_META.looks, p.x), undefined, CAMERA_LOOK_MARGIN_X)
+  const look = (): void => follow(camera, sim)
   for (let f = 0; f < 30; f++) {
     stepSim(sim, IDLE)
     look()
@@ -119,28 +139,66 @@ describe('the rolling switch of 2-1', () => {
     }
   })
 
-  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s he sees the whole switch on the very frame he presses', (_, w) => {
+  // With the run key and a full meter he jumps so high that head and floor do not both fit into the view: that cast is the
+  // one that comes too early anyway.
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s gear, cable, gate and floor are in the picture on the very frame he presses, for every cast without the run key', (_, w) => {
     const viewW = logicalViewWidth(w, 1080)
     let seen = 0
     for (const tall of [false, true]) {
-      for (const from of [PLANK, PLANK + 1.6]) {
-        for (const echoAt of [15, 24, 34]) {
-          cast({
-            from,
-            echoAt,
-            tall,
-            viewW,
-            pressed: (_sim, camera) => {
-              seen++
-              expect((ROLL.gear.col + 1) * TILE, `off at ${from}, press at ${echoAt}`).toBeLessThanOrEqual(camera.x + viewW)
-              expect(ROLL.gear.row * TILE).toBeGreaterThanOrEqual(camera.y)
-              expect((ROLL.gear.row + 1) * TILE).toBeLessThanOrEqual(camera.y + VIEW_H)
-            },
-          })
+      for (const from of [PLANK, PLANK + 0.8, PLANK + 1.6]) {
+        for (let echoAt = 15; echoAt <= 34; echoAt++) {
+          const pressed = (_sim: SimState, camera: Camera): void => {
+            seen++
+            seesTheSwitch(camera, viewW, `${tall ? 'Super' : 'small'}, off at ${from}, press at ${echoAt}`)
+          }
+          cast({ from, echoAt, tall, viewW, pressed })
         }
       }
     }
-    expect(seen).toBe(12)
+    expect(seen).toBe(120)
+  })
+
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s they are in the picture before the first press: anywhere on the plank, and as he jumps, with and without the run key', (_, w) => {
+    const viewW = logicalViewWidth(w, 1080)
+    for (const tall of [false, true]) {
+      for (const sprint of [false, true]) {
+        for (let col = PLANK + 0.05; col < ROLL.plank.toCol + 0.9; col += 0.2) {
+          const at = `${tall ? 'Super' : 'small'} at ${col.toFixed(2)}, run key ${sprint}`
+          const sim = stand(col, ROLL.plank.row, tall, METER_MAX)
+          const camera = new Camera()
+          camera.setViewWidth(viewW)
+          for (let f = 0; f < 90; f++) {
+            stepSim(sim, IDLE)
+            follow(camera, sim)
+          }
+          seesTheSwitch(camera, viewW, at)
+          expect(sim.player.x, at).toBeGreaterThanOrEqual(camera.x)
+          for (let t = 0; t < 3; t++) {
+            stepSim(sim, { ...IDLE, right: true, sprint, jump: true, jumpPressed: t === 0 })
+            follow(camera, sim)
+            seesTheSwitch(camera, viewW, `${at}, jump frame ${t}`)
+          }
+        }
+      }
+    }
+  })
+
+  // An Echo is ten pixels wider than Pip on each side: a wall beside the place where he needs it would refuse it.
+  it('never refuses the Echo for a wall in a jump from the plank: every pixel of it, small and Super, standing, running and at a sprint', () => {
+    for (const tall of [false, true]) {
+      for (const [way, sprint] of [['', false], ['right', false], ['right', true]] as const) {
+        for (let x = (PLANK - 1) * TILE + 6; x < (ROLL.plank.toCol + 1) * TILE; x++) {
+          const sim = stand(x / TILE, ROLL.plank.row, tall, sprint ? METER_MAX : 0)
+          for (let t = 0; t < 60; t++) {
+            stepSim(sim, { ...IDLE, right: way === 'right', sprint, jump: true, jumpPressed: t === 0 })
+            const p = sim.player
+            // As long as an Echo can still come over the gear: down to its row and a jump's rest below it.
+            if (p.vy > 0 && feet(sim) > ROLL.plank.row) break
+            expect(echoRefusal(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, MAP), `x ${x}, ${way}, frame ${t}`).toBe(t < 1 && p.grounded ? 'ground' : null)
+          }
+        }
+      }
+    }
   })
 
   /** The gate under a rolling Echo, on the frame it opens: a slow cast, then Pip set down where the test wants him. */
@@ -239,8 +297,7 @@ describe('the rolling switch of 2-1', () => {
       for (let f = 0; f < 4000 && p.x < ROLL.toCol * TILE; f++) {
         const input = driver.input(sim)
         stepSim(sim, input)
-        const right = lookRight(LEVEL_META.looks, p.x)
-        camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, right, undefined, right === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+        follow(camera, sim)
         if (p.x < ROLL.fromCol * TILE) continue
         expect(p.x, `frame ${f}`).toBeGreaterThanOrEqual(camera.x)
         if (!input.echoPressed) continue
@@ -255,9 +312,9 @@ describe('the rolling switch of 2-1', () => {
 
   it('holds the view over for the whole switch as soon as he runs up: the later look comes first in the list', () => {
     // The game takes the first look that covers him, so the other order would leave the second one without effect.
-    expect(lookRight(LEVEL_META.looks, (PLANK + 0.5) * TILE)).toBe(ROLL.gear.col * TILE)
-    expect(lookRight(LEVEL_META.looks, (PLANK + 1) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
-    expect(lookRight(LEVEL_META.looks, (ROLL.gear.col - 1) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
+    expect(lookRight(LEVEL_META.looks, (PLANK + 0.5) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
+    expect(lookRight(LEVEL_META.looks, (PLANK + 1) * TILE)).toBe((ROLL.gear.col + 2) * TILE)
+    expect(lookRight(LEVEL_META.looks, (PLANK + 6) * TILE)).toBe((ROLL.gear.col + 2) * TILE)
   })
 
   it('shows the Echo where a slow one works', () => {
@@ -274,5 +331,103 @@ describe('the rolling switch of 2-1', () => {
     }
     expect(lit).toBeGreaterThan(30)
     expect(feet(sim)).toBeLessThanOrEqual(DOCK_ROW)
+  })
+})
+
+// `SLAB_LOOKS` can go without anything else changing, and this block with it.
+describe('the slab over the gate of 2-1', () => {
+  const VIEWS = [['4:3', 1440], ['16:9', 1920]] as const
+  /** Pip on the slab's near end, and the view that follows him. */
+  function onSlab(w: number, tall: boolean, meter = 0): { sim: SimState; camera: Camera; viewW: number; step: (keys: Partial<SimInput>) => void } {
+    const viewW = logicalViewWidth(w, 1080)
+    const sim = stand(ROLL.slab.fromCol + 0.2, ROLL.slab.row, tall, meter)
+    const camera = new Camera()
+    camera.setViewWidth(viewW)
+    const step = (keys: Partial<SimInput>): void => {
+      stepSim(sim, { ...IDLE, ...keys })
+      follow(camera, sim)
+    }
+    for (let f = 0; f < 40; f++) step({})
+    return { sim, camera, viewW, step }
+  }
+
+  it.each(VIEWS)('in %s does not show the flag to a player at its far end, but himself, the slab and the wall', (_, w) => {
+    for (const tall of [false, true]) {
+      for (const sprint of [false, true]) {
+        const { sim, camera, viewW, step } = onSlab(w, tall, sprint ? METER_MAX : 0)
+        for (let f = 0; f < 300; f++) step({ right: true, sprint })
+        const p = sim.player
+        expect([p.x + PLAYER_W > (ROLL.wallCol - 1) * TILE, feet(sim)]).toEqual([true, ROLL.slab.row])
+        // The flag is 48 px high.
+        expect(camera.y + VIEW_H).toBeLessThanOrEqual(DOCK_ROW * TILE - 48 + 0.5)
+        expect(camera.y + VIEW_H).toBeGreaterThanOrEqual((ROLL.slab.row + 1) * TILE - 0.5)
+        expect(p.y - camera.y).toBeGreaterThan(3 * TILE)
+        expect(camera.x + viewW).toBeGreaterThan((ROLL.wallCol + 2) * TILE)
+        // And enough of the way back.
+        expect(p.x - camera.x).toBeGreaterThan(7 * TILE)
+      }
+    }
+  })
+
+  it.each(VIEWS)('in %s shows the flag only in passing to a player who runs along it, for less than a second', (_, w) => {
+    for (const sprint of [false, true]) {
+      const { sim, camera, viewW, step } = onSlab(w, false, sprint ? METER_MAX : 0)
+      let shown = 0
+      for (let f = 0; f < 300; f++) {
+        step({ right: true, sprint })
+        if (camera.x + viewW > FLAG.yard * TILE && camera.y + VIEW_H > DOCK_ROW * TILE - 48 + 0.5) shown++
+      }
+      // Measured: 26 and 35 frames in 4:3, 48 and 52 in 16:9.
+      expect(shown, `sprint ${sprint}`).toBeLessThan(60)
+      expect(sim.deaths).toBe(0)
+    }
+  })
+
+  it.each(VIEWS)('in %s moves the view up and down softly, wherever he turns back', (_, w) => {
+    for (const tall of [false, true]) {
+      for (const sprint of [false, true]) {
+        for (let turn = 142; turn <= ROLL.wallCol - 1; turn++) {
+          const { sim, camera, step } = onSlab(w, tall, sprint ? METER_MAX : 0)
+          let back = false
+          let y = camera.y
+          for (let f = 0; f < 400 && !(back && sim.player.x < (ROLL.slab.fromCol + 1) * TILE); f++) {
+            if (sim.player.x >= turn * TILE) back = true
+            step({ right: !back, left: back, sprint })
+            // Measured: 3.2 px. A landing on ground four tiles higher moves the view twice as fast.
+            expect(Math.abs(camera.y - y), `turn at ${turn}, frame ${f}`).toBeLessThan(4)
+            y = camera.y
+          }
+          expect(back).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('hides nothing that could touch him in the first second after he has dropped off it', () => {
+    for (const [, w] of VIEWS) {
+      const { sim, camera, viewW, step } = onSlab(w, false)
+      const seen = new Set<object>()
+      const look = (): void => {
+        for (const e of sim.enemies.enemies) if (e.x + e.w > camera.x && e.x < camera.x + viewW && e.y + e.h > camera.y && e.y < camera.y + VIEW_H) seen.add(e)
+      }
+      for (let f = 0; f < 300; f++) {
+        step({ right: true })
+        look()
+      }
+      while (sim.player.x + PLAYER_W > ROLL.slab.fromCol * TILE) {
+        step({ left: true })
+        look()
+      }
+      const p = sim.player
+      for (let f = 0; f < 60; f++) {
+        step({ left: f < 10 })
+        for (const e of sim.enemies.enemies) {
+          const touches = p.x < e.x + e.w && p.x + PLAYER_W > e.x && p.y < e.y + e.h && p.y + p.h > e.y
+          expect(touches && !seen.has(e), `${e.kind} at frame ${f}`).toBe(false)
+        }
+        look()
+      }
+      expect([feet(sim), sim.deaths, sim.power]).toEqual([DOCK_ROW, 0, 'small'])
+    }
   })
 })

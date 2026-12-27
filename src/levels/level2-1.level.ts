@@ -46,7 +46,7 @@ const ROWS: readonly string[] = [
   '#...................................................................................................................#.......#................................#...........................................................................................#',
   '#...................................................................................................................#.......#................................#...........................................................................................#',
   '#...................................................................................................................#.......#................................#...........................................................................................#',
-  '#...................................................................................................................#.......#...........................s....#...........................................................................................#',
+  '#...................................................................................................................#.......#..........................s.....#...........................................................................................#',
   '#...................................................................................................................#.......#................................#...........................................................................................#',
   '#...................................................................................................................#..c.w..#................................#...........................................................................................#',
   '#...................................................................................................................#.......#................................#..................c........................................................................#',
@@ -56,7 +56,7 @@ const ROWS: readonly string[] = [
   '#...................................................##...................................................?.........############......===...###################..................................?..............................................###########',
   '#...................................................##.............................................................############................................................................................................................###########',
   '#...................................................##........###..............................................###################.===.........................................................................................................###########',
-  '#.S......i..........................................##........###..#..g.#C.....................................###################............D.................C........##.....b.##..b..g..#C.................................................###########',
+  '#.S......i..........................................##........###..#..g.#C.....................................###################.........D....................C........##.....b.##..b..g..#C.................................................###########',
   '######################################..............##........#########################.............#############################################################=======######################################.................................###########',
   '#....................................#..............##..........................................................................................................#....b..#....................................#.................................###########',
   '#....................................#..............##..........................................................................................................#########....................................#.................................###########',
@@ -96,9 +96,18 @@ export const FLAG = { water: 73, yard: 160, moment: 189 } as const
 export const FLAG_COLS: readonly number[] = [FLAG.water, FLAG.yard, FLAG.moment]
 /**
  * The rolling switch, between the warehouse stack and the yard's flag: stairs up to the casting plank, a slab with the
- * way in before it, the gear high over the slab, the gate under it, and the wall at the end that sends him down there.
+ * way in before it, the gear high over the slab, the gate under the slab's near end, where he meets it before he climbs,
+ * and the wall at the far end that sends him down there.
  */
-export const ROLL = { fromCol: 131, plank: { fromCol: 135, toCol: 136, row: 14 }, mouthCol: 137, slab: { fromCol: 139, toCol: 157, row: 17 }, gear: { col: 152, row: 10 }, spot: { col: 139.5, row: 10.5 }, gateCol: 142, wallCol: 157, toCol: 159 } as const
+export const ROLL = { fromCol: 131, plank: { fromCol: 135, toCol: 136, row: 14 }, mouthCol: 137, slab: { fromCol: 139, toCol: 157, row: 17 }, gear: { col: 151, row: 10 }, spot: { col: 139.5, row: 10.5 }, gateCol: 139, wallCol: 157, toCol: 159 } as const
+/**
+ * On the slab the view rises until the flag behind the wall is out of it: up there he should want the gate and not the
+ * flag. Under the slab the view stays as it is. A piece of its own: without it the level only shows that flag again.
+ */
+export const SLAB_LOOKS = [
+  { fromCol: 142, showCol: ROLL.wallCol + 1, rowOnly: true, belowRow: ROLL.slab.row + 1 },
+  { fromCol: 142, showCol: ROLL.wallCol + 1, rowOnly: true, showRow: ROLL.slab.row - 13, bottomMargin: TILE },
+] as const
 /** The beetle yard: the planks over the first beetle, and the two pens after them. */
 export const YARD = { planks: { fromCol: 161, toCol: 167 }, alone: { fromCol: 171, toCol: 177 }, pair: { fromCol: 180, toCol: 187 } } as const
 /** The Gust-Wing's two posts. */
@@ -115,8 +124,8 @@ const ART_KIT: ArtKit = {
   shallows: [{ fromCol: 206, toCol: SHIP_COL - 1, row: GROUND_ROW }],
   hulls: [{ fromCol: SHIP_COL, toCol: 249, fromRow: HIGH_ROW, toRow: GROUND_ROW }],
   buoys: { cols: BUOY_COLS, waterY: WATER_Y },
-  // From the switch along under the slab to the gate below it, and where the slow Echo for it belongs.
-  chains: [{ door: { col: ROLL.gateCol, row: DOCK_ROW - 1 }, points: [[ROLL.gear.col + 0.5, ROLL.gear.row + 1], [ROLL.gear.col + 0.5, ROLL.slab.row - 0.3], [ROLL.gateCol + 0.5, ROLL.slab.row - 0.3], [ROLL.gateCol + 0.5, ROLL.slab.row + 1]] }],
+  // From the switch through the air over the slab, down beside its near end and to the gate, and where the slow Echo belongs.
+  chains: [{ door: { col: ROLL.gateCol, row: DOCK_ROW - 1 }, points: [[ROLL.gear.col + 0.5, ROLL.gear.row + 1], [ROLL.gear.col + 0.5, ROLL.slab.row - 2], [ROLL.gateCol - 0.4, ROLL.slab.row - 2], [ROLL.gateCol - 0.4, ROLL.slab.row + 1.4], [ROLL.gateCol + 0.2, ROLL.slab.row + 1.4]] }],
   echoSpots: [ROLL.spot],
   cargo: [
     // The quay's edge, and the goods below it that pen the Gear-Goomba.
@@ -216,12 +225,14 @@ export const LEVEL_META = {
   hint: 'your Echo moves now — hold the run key as you leave it with C, and it keeps your speed',
   echoMomentum: true,
   echoByRunKey: true,
-  // From the stairs of the rolling switch on he sees the switch, on a narrow screen too: all of it as soon as he runs up,
-  // and a tile less while he stands at the plank's back edge, or the view would leave him behind.
+  // From the stairs of the rolling switch on he sees all of the switch, on a narrow screen too, and a tile more as soon as
+  // he runs up: with that tile already at the plank's back edge the view would leave him behind. The view also goes down,
+  // and stays down in his jump, so that the gate's foot and the floor before it are in the same picture as the switch.
   looks: [
+    ...SLAB_LOOKS,
     // The later one first: the game takes the first that covers him.
-    { fromCol: ROLL.plank.fromCol + 1, showCol: ROLL.gear.col + 1 },
-    { fromCol: ROLL.plank.fromCol - 1, showCol: ROLL.gear.col },
+    { fromCol: ROLL.plank.fromCol + 1, showCol: ROLL.gear.col + 2, showRow: ROLL.gear.row - 2, showRowDown: true, inAir: true },
+    { fromCol: ROLL.plank.fromCol - 1, showCol: ROLL.gear.col + 1, showRow: ROLL.gear.row - 2, showRowDown: true, inAir: true },
   ],
   music: 'world-2',
   artKit: ART_KIT,

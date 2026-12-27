@@ -32,6 +32,8 @@ const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
 // The save keys the current layouts' best times are stored under.
 const BEST_1_1 = timesKey('1-1')
+/** On 1-1, from the grass of the well before the pit: a jump, an Echo at its top, and off it on to the plank. */
+const OUT_OF_THE_WELL = Array.from({ length: 80 }, (_, f) => ({ jump: f > 0 && f < 56, jumpPressed: f === 1, echoPressed: f === 25 }))
 const BEST_1_3 = timesKey('1-3')
 
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
@@ -143,6 +145,25 @@ function check(ok, label, detail = '') {
 async function resultsOpen(page) {
   // Too late is not an error here: the checks behind it read the screen and say what is missing.
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 }).catch(() => {})
+}
+
+/**
+ * Waits up to `timeout` ms until the stored save satisfies `predicate(save, context)`, then returns
+ * the parsed save. A clear's write lands a task after the results screen (inside a Web Lock), so a
+ * fixed sleep is not a wait; the check behind it still compares the returned save as before.
+ */
+async function storedSaveWhen(targetPage, predicate, context = null, timeout = 4000) {
+  await targetPage
+    .waitForFunction(
+      ({ source, context }) => {
+        const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+        return save !== null && new Function('save', 'context', `return (${source})(save, context)`)(save, context)
+      },
+      { source: predicate.toString(), context },
+      { timeout },
+    )
+    .catch(() => {})
+  return targetPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
 }
 
 // Splits a strip into its frame slots and measures each one. `count` comes from the strip's own
@@ -1368,14 +1389,15 @@ try {
     'after the goal Pip stands idle instead of running in place',
     JSON.stringify(afterGoal),
   )
-  check(run.echoesPlaced === 3, 'the plank, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
+  check(run.echoesPlaced === 4, 'the plank, the well, the pit and the windmill leap are each crossed on a mid-air Echo', `placed=${run.echoesPlaced}`)
 
   // The frame loop records the run and opens the results screen in one go, on the next drawn frame.
   await resultsOpen(page)
-  const stored = await page.evaluate(() => {
-    const raw = localStorage.getItem('echo-sky-run.v1')
-    return raw ? JSON.parse(raw) : null
-  })
+  const stored = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 0,
+    BEST_1_1,
+  )
   check(
     typeof stored?.bestTimes?.[BEST_1_1] === 'number' && stored.bestTimes[BEST_1_1] > 0 && stored.bestSeconds === null,
     'the best time is stored under echo-sky-run.v1, on the rebuilt 1-1\'s own key',
@@ -1520,6 +1542,24 @@ try {
   check(raceFrames > 10, 'the challenge race runs from the link', `frames=${raceFrames}`)
   await challengePage.close()
   check(challengeErrors.length === 0, 'the challenge link loads with no console errors', challengeErrors.slice(0, 3).join(' | '))
+
+  // The links it refuses, through the page's own start: a whole run from the retired 1-1 does not fit the level
+  // as it is now, a link that lost inputs is broken and says so. Neither puts a ghost in the level.
+  for (const [name, payload, want] of [
+    ['a run from an older 1-1', '1-1~431~323xf,1xv,107xf', 'THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW'],
+    ['a link that lost inputs', '1-1~431~323xf', 'CHALLENGE REJECTED: the inputs end on frame 323, the link claims 431'],
+    ['a link with malformed inputs', '1-1~431~12zz!', 'CHALLENGE REJECTED: inputs are malformed'],
+  ]) {
+    const refusedPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    await refusedPage.goto(`${URL}?${new URLSearchParams({ challenge: payload })}`, { waitUntil: 'load' })
+    await refusedPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    const refused = await refusedPage.evaluate(() => ({
+      text: document.querySelector('#echo-toast')?.textContent ?? null,
+      ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label),
+    }))
+    check(refused.text === want && refused.ghosts.length === 0, `${name} is refused in the page's own words`, JSON.stringify(refused))
+    await refusedPage.close()
+  }
 
   // Return the results selection to RETRY (it was moved down to SHARE) for the RETRY check below.
   await page.keyboard.press('ArrowUp')
@@ -1669,7 +1709,7 @@ try {
   const debugSave = await debugPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
     debugClear.goal &&
-      debugSave?.bestTimes?.['1-1@2'] === undefined &&
+      Object.keys(debugSave?.bestTimes ?? {}).length === 0 &&
       debugSave?.bestRuns === undefined &&
       JSON.stringify(debugSave?.unlockedLevels) === JSON.stringify(['1-1']),
     'a debug-start clear of 1-1 leaves the save unchanged',
@@ -1740,6 +1780,11 @@ try {
     'the first clear splits the run into four sections, each with its time and no best to compare yet',
     JSON.stringify(slowSections),
   )
+  await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 0,
+    BEST_1_1,
+  )
   const slowStored = await storedBestRunFrames()
   check(
     slowStored.frames === slowRun.frames,
@@ -1769,6 +1814,12 @@ try {
     everySectionGained(fastSections),
     'every section line carries the time gained against the stored best',
     JSON.stringify(fastSections),
+  )
+  await storedSaveWhen(
+    page,
+    (save, { key, slowTime }) =>
+      typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] < slowTime,
+    { key: BEST_1_1, slowTime: slowStored.raw?.bestTimes?.[BEST_1_1] ?? 0 },
   )
   const fastStored = await storedBestRunFrames()
   check(
@@ -1939,6 +1990,225 @@ try {
     JSON.stringify({ locked: lockedTile12?.meanLuma, unlocked: unlockedTile12?.meanLuma }),
   )
   await unlockPage.close()
+
+  // ---- saving: two tabs, a newer save, a full store and a level cleared from a link ------------
+  // Each check drives the page's own route through the seam and then reads the real key, so what is
+  // asserted is the save the game writes, not an in-memory copy.
+  const clearRoute = (targetPage) =>
+    targetPage.evaluate(() => {
+      const game = window.__echoSkyRun
+      game.reset()
+      const inputs = game.routeInputs()
+      for (let i = 0; i < inputs.length; i++) {
+        const next = game.step(inputs[i])
+        if (next.goalReached) return { won: true, frames: next.frames }
+        if (next.deaths > 0) return { won: false, died: true, frames: next.frames }
+      }
+      return { won: false, timedOut: true }
+    })
+  const SAVE_NOTICE = 'PROGRESS NOT SAVED - THIS VISIT ONLY'
+  const noticeShown = (targetPage) =>
+    targetPage
+      .waitForFunction((text) => document.querySelector('#echo-toast')?.textContent === text, SAVE_NOTICE, { timeout: 4000 })
+      .catch(() => {})
+
+  // Two tabs of one browser share one save. Both read it at boot; the first clears 1-2 (unlocking
+  // 1-3), then the second — still holding its boot copy — clears 1-1. Both clears and 1-3 must stay.
+  const tabContext = await browser.newContext({ viewport: { width: 960, height: 540 } })
+  const tabA = await tabContext.newPage()
+  const tabB = await tabContext.newPage()
+  await tabA.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await tabA.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await tabA.evaluate(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
+  await tabA.reload({ waitUntil: 'load' })
+  await tabA.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await tabB.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await tabB.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+
+  const tabAClear = await clearRoute(tabA)
+  await tabA
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('1-3') === true,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+  const tabBClear = await clearRoute(tabB)
+  // No catch here: a broken predicate (or a timeout) must fail the run, not pass silently.
+  await tabB.waitForFunction(
+    (key) => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[key] !== undefined,
+    BEST_1_1,
+    { timeout: 4000 },
+  )
+  // Tab B's write can come from a copy tab B read before tab A's clear reached it, replacing that
+  // clear for a moment; tab A hears the storage event and puts its clear back under the lock. Wait
+  // for the merged save the two tabs settle on, then check it holds both clears and the unlock.
+  await tabB.waitForFunction(
+    (keys) => {
+      const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+      return (
+        save?.bestTimes?.[keys.a] !== undefined &&
+        save?.bestTimes?.[keys.b] !== undefined &&
+        save?.unlockedLevels?.includes('1-3') === true
+      )
+    },
+    { a: timesKey('1-2'), b: BEST_1_1 },
+    { timeout: 6000 },
+  )
+  const twoTabStored = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    tabAClear.won && tabBClear.won,
+    'both tabs clear their level',
+    JSON.stringify({ tabA: tabAClear, tabB: tabBClear }),
+  )
+  check(
+    twoTabStored?.bestTimes?.[timesKey('1-2')] !== undefined &&
+      twoTabStored?.bestTimes?.[BEST_1_1] !== undefined &&
+      twoTabStored?.unlockedLevels?.includes('1-3') === true,
+    'an older tab keeps the newer tab’s clear and its unlock',
+    JSON.stringify(twoTabStored),
+  )
+  await tabB.reload({ waitUntil: 'load' })
+  await tabB.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const twoTabReloaded = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    twoTabReloaded?.bestTimes?.[timesKey('1-2')] !== undefined &&
+      twoTabReloaded?.bestTimes?.[BEST_1_1] !== undefined &&
+      twoTabReloaded?.unlockedLevels?.includes('1-3') === true,
+    'both clears survive a reload',
+    JSON.stringify(twoTabReloaded),
+  )
+  await tabContext.close()
+
+  // A save a newer build wrote: the clear must not overwrite its bytes, and the player is told the
+  // progress is session-only while play goes on.
+  const newerPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const NEWER_SAVE = '{"version":7,"bestSeconds":30,"relics":["a"]}'
+  await newerPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await newerPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await newerPage.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), NEWER_SAVE)
+  await newerPage.reload({ waitUntil: 'load' })
+  await newerPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const newerClear = await clearRoute(newerPage)
+  await resultsOpen(newerPage)
+  await noticeShown(newerPage)
+  const newerState = await newerPage.evaluate(() => ({
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    screen: window.__echoSkyRun.screen(),
+  }))
+  check(
+    newerClear.won && newerState.raw === NEWER_SAVE,
+    'a clear leaves a newer build’s save byte-identical',
+    JSON.stringify({ won: newerClear.won, raw: newerState.raw }),
+  )
+  check(
+    newerState.toast === SAVE_NOTICE && newerState.screen === 'results',
+    'a clear that cannot be saved says progress is session-only and play continues',
+    JSON.stringify(newerState),
+  )
+  await newerPage.close()
+
+  // A full store: the write throws like a quota error; the notice shows and the run still finishes.
+  const quotaPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await quotaPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await quotaPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await quotaPage.evaluate(() => {
+    const real = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'echo-sky-run.v1') throw new DOMException('full', 'QuotaExceededError')
+      return real.call(this, key, value)
+    }
+  })
+  const quotaBefore = await quotaPage.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const quotaClear = await clearRoute(quotaPage)
+  await resultsOpen(quotaPage)
+  await noticeShown(quotaPage)
+  const quotaState = await quotaPage.evaluate(() => ({
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    toast: document.querySelector('#echo-toast')?.textContent ?? null,
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+  }))
+  check(
+    quotaClear.won && quotaState.raw === quotaBefore,
+    'a full storage leaves the stored save unchanged',
+    JSON.stringify({ won: quotaClear.won }),
+  )
+  check(
+    quotaState.toast === SAVE_NOTICE &&
+      quotaState.screen === 'results' &&
+      Array.isArray(quotaState.menu?.items) &&
+      quotaState.menu.items.length > 0,
+    'a full storage shows the notice and play continues',
+    JSON.stringify({ toast: quotaState.toast, screen: quotaState.screen, menu: quotaState.menu }),
+  )
+  await quotaPage.close()
+
+  // The page is hidden while the save lock is held: the flush writes the secret switch without the lock.
+  // The switch is recorded mid-run with no screen change, so nothing but the hide's flush can write it.
+  const hiddenPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await hiddenPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await hiddenPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await hiddenPage.evaluate(() => {
+    // Hold the save lock from this page, as a slow commit in another tab would.
+    void navigator.locks.request('echo-sky-run.save', () => new Promise((resolve) => {
+      window.__releaseSaveLock = () => resolve(undefined)
+    }))
+  })
+  await hiddenPage.waitForFunction(() => typeof window.__releaseSaveLock === 'function', null, { timeout: 4000 })
+  await hiddenPage.keyboard.down('ArrowRight')
+  await hiddenPage.waitForFunction(() => window.__echoSkyRun.state().x > 1030, null, { timeout: 8000 }).catch(() => {})
+  await hiddenPage.keyboard.up('ArrowRight')
+  const hiddenBefore = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  // Hide the tab: visibilitychange to hidden flushes the unsaved switch without waiting for the lock.
+  await hiddenPage.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const hiddenStored = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    hiddenBefore?.unlockedLevels?.includes('1-S') !== true && hiddenStored?.unlockedLevels?.includes('1-S') === true,
+    'a hidden tab writes the secret switch while the save lock is held',
+    JSON.stringify({ before: hiddenBefore?.unlockedLevels ?? null, after: hiddenStored?.unlockedLevels ?? null }),
+  )
+  await hiddenPage.evaluate(() => window.__releaseSaveLock?.())
+  await hiddenPage.close()
+
+  // A level cleared from a link: `?level=2-1` on a fresh save starts a level the save never unlocked;
+  // after the clear, 2-1 must be selectable on the map at once, without a reload.
+  const linkPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await linkPage.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await linkPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const linkClear = await clearRoute(linkPage)
+  await linkPage
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('2-1') === true,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+  const linkView = await linkPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('tiles')
+    const menu = game.menu()
+    const at = menu.items.indexOf('2-1')
+    return {
+      screen: game.screen(),
+      locked: at < 0 ? null : menu.locked[at],
+      stored: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels ?? null,
+    }
+  })
+  check(
+    linkClear.won &&
+      Array.isArray(linkView.stored) &&
+      linkView.stored.includes('2-1') &&
+      linkView.screen === 'tiles' &&
+      linkView.locked === false,
+    'a level cleared from a link is open on the map at once, with no reload',
+    JSON.stringify({ won: linkClear.won, ...linkView }),
+  )
+  await linkPage.close()
 
   // Back to a running level for the checks below.
   await page.evaluate(() => {
@@ -2654,22 +2924,24 @@ try {
   // back where he started, after it he comes back at the flag. The spawn URL sets the start, so the
   // second case only passes if the flag actually claimed the respawn. Run on the retired flat 1-1, which
   // has a pit on either side of its flag, and then on the 1-1 that ships.
-  const pitAt = async (level, x, y) => {
+  // `out` is played first: the way from the start to the pit's edge.
+  const pitAt = async (level, x, y, out = []) => {
     await page.goto(`${URL}?level=${level}&x=${x}&y=${y}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    return page.evaluate(() => {
+    return page.evaluate((way) => {
       const game = window.__echoSkyRun
       const spawnX = game.spawnX()
       game.pause()
       let s = game.state()
+      for (const input of way) s = game.step(input)
       let frames = 0
       for (; frames < 400 && s.deaths === 0; frames++) s = game.step({ right: true })
       // The frame the pit takes him is the frame he is already back — no key press, no delay.
       const backAtSpawn = Math.abs(s.x - spawnX) < 1
       // In control again: the very next input moves him.
       const next = game.step({ right: true })
-      return { deaths: s.deaths, frames, spawnX, x: s.x, backAtSpawn, moved: next.x > s.x }
-    })
+      return { deaths: s.deaths, frames, spawnX, x: s.x, y: s.y, backAtSpawn, moved: next.x > s.x }
+    }, out)
   }
 
   const pitBefore = await pitAt('test-old-1-1', 440, 176)
@@ -2689,18 +2961,20 @@ try {
   )
 
   // 1-1 has one pit (cols 39-46) and its first flag stands before it (col 36), claimed by passing its
-  // column. So the unclaimed case starts between the two, the claimed one on the near side of the flag.
+  // column on its own floor. So the unclaimed case starts between the two; the claimed one starts on the well's
+  // grass, comes out by the flag on an Echo and runs into the pit. He must not have to climb the well again.
   const flightBefore = await pitAt('1-1', 600, 306)
   check(
     flightBefore.deaths === 1 && flightBefore.spawnX === 600 && flightBefore.backAtSpawn && flightBefore.moved,
     "1-1's pit, no flag claimed: Pip is back at the start and in control, same frame",
     JSON.stringify(flightBefore),
   )
-  const flightAfter = await pitAt('1-1', 548, 306)
+  const flightAfter = await pitAt('1-1', 583, 418, OUT_OF_THE_WELL)
   check(
     flightAfter.deaths === 1 &&
-      flightAfter.spawnX === 548 &&
+      flightAfter.spawnX === 583 &&
       Math.abs(flightAfter.x - 576) < 1 &&
+      flightAfter.y < 20 * 16 &&
       flightAfter.moved,
     "1-1's pit, flag passed: Pip comes back at the flag, not where he started",
     JSON.stringify(flightAfter),
@@ -3960,6 +4234,7 @@ try {
     if (clock > 1.2) break
   }
   await page.evaluate(async () => (await window.__frame(), await window.__frame()))
+  await storedSaveWhen(page, (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30, timesKey('5-B'))
   const heldKey = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), ending: window.__echoSkyRun.ending(), save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
   await page.keyboard.up('Space')
   check(
@@ -4118,12 +4393,13 @@ try {
   })
   check(relicRun.won && relicRun.echoesPlaced === 6, 'level 4-1 is cleared in the browser on six Echoes', JSON.stringify(relicRun))
   check(relicRun.coins === 1, 'the 4-1 run collects the Relic Coin on the slab', JSON.stringify(relicRun))
-  // The tally records the run from the frame loop, so give it a frame to see goalReached.
-  await page.waitForTimeout(200)
-  const relicStored = await page.evaluate(() => {
-    const raw = localStorage.getItem('echo-sky-run.v1')
-    return raw ? JSON.parse(raw) : null
-  })
+  // The tally records the run from the frame loop, and the write lands a task later (in a Web Lock).
+  const relicStored = await storedSaveWhen(
+    page,
+    (save, { timeKey, relicKey, coins }) =>
+      save.relics?.[relicKey] === coins && typeof save.bestTimes?.[timeKey] === 'number' && save.bestTimes[timeKey] > 40,
+    { timeKey: timesKey('4-1'), relicKey: relicsKey('4-1'), coins: relicRun.coins },
+  )
   check(
     relicStored?.relics?.[relicsKey('4-1')] === relicRun.coins && relicStored?.relics?.['4-1'] === 3,
     'the coins collected in 4-1 are written to save.relics after the finish, beside the old level’s',
@@ -4157,12 +4433,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(spillway.won, 'level 4-2 is cleared in the browser on its own route', JSON.stringify(spillway))
-  await page.waitForTimeout(200)
-  const after42 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after42Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('4-2'),
+  )
+  const after42 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after42.screen === 'results' && after42.items?.includes('CONTINUE') && after42.save?.bestTimes?.[timesKey('4-2')] > 30,
+    after42.screen === 'results' && after42.items?.includes('CONTINUE') && after42Save?.bestTimes?.[timesKey('4-2')] > 30,
     '4-2 ends on its results with a first best time, and leads on to 4-3',
-    JSON.stringify({ screen: after42.screen, items: after42.items, bestTimes: after42.save?.bestTimes }),
+    JSON.stringify({ screen: after42.screen, items: after42.items, bestTimes: after42Save?.bestTimes }),
   )
 
   // ---- level 4-3 on its own route ----------------------------------------------------------
@@ -4181,12 +4461,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(assembly.won, 'level 4-3 is cleared in the browser on its own route', JSON.stringify(assembly))
-  await page.waitForTimeout(200)
-  const after43 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after43Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 20,
+    timesKey('4-3'),
+  )
+  const after43 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after43.screen === 'results' && after43.items?.includes('CONTINUE') && after43.save?.bestTimes?.[timesKey('4-3')] > 20,
+    after43.screen === 'results' && after43.items?.includes('CONTINUE') && after43Save?.bestTimes?.[timesKey('4-3')] > 20,
     '4-3 ends on its results with a first best time, and leads on to 4-4',
-    JSON.stringify({ screen: after43.screen, items: after43.items, bestTimes: after43.save?.bestTimes }),
+    JSON.stringify({ screen: after43.screen, items: after43.items, bestTimes: after43Save?.bestTimes }),
   )
 
   // ---- level 4-4 on its own route ----------------------------------------------------------
@@ -4205,12 +4489,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(storm.won, 'level 4-4 is cleared in the browser on its own route', JSON.stringify(storm))
-  await page.waitForTimeout(200)
-  const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after44Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('4-4'),
+  )
+  const after44 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after44.screen === 'results' && after44.items?.includes('CONTINUE') && after44.save?.bestTimes?.[timesKey('4-4')] > 30,
+    after44.screen === 'results' && after44.items?.includes('CONTINUE') && after44Save?.bestTimes?.[timesKey('4-4')] > 30,
     '4-4 ends on its results with a first best time, and offers CONTINUE to the Stormwright’s rig',
-    JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44.save?.bestTimes }),
+    JSON.stringify({ screen: after44.screen, items: after44.items, bestTimes: after44Save?.bestTimes }),
   )
   // The CONTINUE row starts 4-B: the path's next level is the ox's fight, and the save holds it.
   await page.keyboard.press('Space')
@@ -4267,6 +4555,9 @@ try {
   )
 
   // The same section times on 1-2: its walking route sets the bests, its fast route beats every one.
+  // The clear above writes its save a task later; wait for it to land before clearing the store, or
+  // the pagehide flush on the reload writes the old bests back after the removal.
+  await storedSaveWhen(page, (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 0, timesKey('1-2'))
   await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
   await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5160,6 +5451,7 @@ try {
     'CONTINUE after the ox starts 5-1',
     JSON.stringify(atWorld5),
   )
+  await storedSaveWhen(page, (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 20, timesKey('4-B'))
   const oxSave = await page.evaluate((old) => {
     const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
     if (old === null) localStorage.removeItem('echo-sky-run.v1')
@@ -5431,6 +5723,10 @@ try {
     "beating the Ferrier shows the results screen, not World 1's ending",
     JSON.stringify({ screen: ferryScreen.screen, menu: ferryScreen.menu, lines: ferryScreen.lines }),
   )
+  await storedSaveWhen(
+    page,
+    (save) => save.unlockedLevels?.includes('3-1') === true && Object.keys(save.bestTimes ?? {}).some((key) => key.startsWith('2-B')),
+  )
   const ferrySave = await page.evaluate((old) => {
     const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
     if (old === null) localStorage.removeItem('echo-sky-run.v1')
@@ -5482,6 +5778,7 @@ try {
     window.__echoSkyRun.winBoss()
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
+  await storedSaveWhen(page, (save) => save.unlockedLevels?.includes('2-1') === true)
   const afterBaron = await openLevels(null)
   check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && !afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and not Worlds 3 or 4, and a reload keeps it', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
@@ -5574,6 +5871,11 @@ try {
     afterKeeperContinue && atWorld4.screen === 'level' && atWorld4.level === '4-1',
     'level 3-B: CONTINUE after the Keeper starts 4-1',
     JSON.stringify(atWorld4),
+  )
+  await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.unlockedLevels?.includes('4-1') === true,
+    timesKey('3-B'),
   )
   const keeperSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
@@ -7184,12 +7486,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(borrowed.won, 'level 5-1 is cleared in the browser on its own route', JSON.stringify(borrowed))
-  await page.waitForTimeout(200)
-  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after51Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('5-1'),
+  )
+  const after51 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51.save?.bestTimes?.[timesKey('5-1')] > 30,
+    after51.screen === 'results' && after51.items?.includes('CONTINUE') && after51Save?.bestTimes?.[timesKey('5-1')] > 30,
     '5-1 ends on its results with a first best time, and CONTINUE offers 5-2',
-    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51.save?.bestTimes }),
+    JSON.stringify({ screen: after51.screen, items: after51.items, bestTimes: after51Save?.bestTimes }),
   )
 
   // ---- level 5-2 on its own route -------------------------------------------------------------
@@ -7209,12 +7515,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(minute.won, 'level 5-2 is cleared in the browser on its own route', JSON.stringify(minute))
-  await page.waitForTimeout(200)
-  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after52Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('5-2'),
+  )
+  const after52 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after52.screen === 'results' && after52.items?.includes('CONTINUE') && after52.save?.bestTimes?.[timesKey('5-2')] > 30,
+    after52.screen === 'results' && after52.items?.includes('CONTINUE') && after52Save?.bestTimes?.[timesKey('5-2')] > 30,
     '5-2 ends on its results with a first best time, and CONTINUE offers 5-3',
-    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52.save?.bestTimes }),
+    JSON.stringify({ screen: after52.screen, items: after52.items, bestTimes: after52Save?.bestTimes }),
   )
 
   // ---- level 5-3 on its own route -------------------------------------------------------------
@@ -7233,12 +7543,16 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(pendulum.won, 'level 5-3 is cleared in the browser on its own route', JSON.stringify(pendulum))
-  await page.waitForTimeout(200)
-  const after53 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after53Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('5-3'),
+  )
+  const after53 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after53.screen === 'results' && after53.items?.includes('CONTINUE') && after53.save?.bestTimes?.[timesKey('5-3')] > 30,
+    after53.screen === 'results' && after53.items?.includes('CONTINUE') && after53Save?.bestTimes?.[timesKey('5-3')] > 30,
     '5-3 ends on its results with a first best time, and CONTINUE offers 5-4',
-    JSON.stringify({ screen: after53.screen, items: after53.items, bestTimes: after53.save?.bestTimes }),
+    JSON.stringify({ screen: after53.screen, items: after53.items, bestTimes: after53Save?.bestTimes }),
   )
 
   }
@@ -7260,11 +7574,16 @@ try {
   })
   check(eleventh.won, 'level 5-4 is cleared in the browser on its own route', JSON.stringify(eleventh))
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 60000 }).catch(() => {})
-  const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items, save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null') }))
+  const after54Save = await storedSaveWhen(
+    page,
+    (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 30,
+    timesKey('5-4'),
+  )
+  const after54 = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items }))
   check(
-    after54.screen === 'results' && after54.items?.includes('RETRY') && after54.items.includes('CONTINUE') && after54.save?.bestTimes?.[timesKey('5-4')] > 30,
+    after54.screen === 'results' && after54.items?.includes('RETRY') && after54.items.includes('CONTINUE') && after54Save?.bestTimes?.[timesKey('5-4')] > 30,
     '5-4 ends on its results with a first best time, and CONTINUE offers the Clockmaker',
-    JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54.save?.bestTimes }),
+    JSON.stringify({ screen: after54.screen, items: after54.items, bestTimes: after54Save?.bestTimes }),
   )
 
   // ---- CONTINUE on 5-4's results starts the Clockmaker ----------------------------------------
