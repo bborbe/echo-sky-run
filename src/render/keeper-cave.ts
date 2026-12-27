@@ -58,7 +58,8 @@ function cluster(c: Ctx, x: number, high: number, tones: Tones, root: string): v
   const y = up ? H + 2 : -2
   const turn = up ? 0 : Math.PI
   for (const [dx, len, wide, lean] of [[-9, 0.62, 0.26, -0.34], [10, 0.72, 0.28, 0.3], [-3, 0.45, 0.2, -0.12], [1, 1, 0.32, 0.05]] as const) {
-    spire(c, x + dx * (long / 46), y, long * len, Math.max(6, long * wide), turn + (up ? lean : -lean), tones, root)
+    // The clusters of the cave are scenery and hurt nobody: blunt, so they never read as spikes.
+    spire(c, x + dx * (long / 46), y, long * len, Math.max(6, long * wide), turn + (up ? lean : -lean), tones, root, true)
   }
 }
 

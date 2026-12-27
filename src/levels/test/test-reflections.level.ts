@@ -152,31 +152,31 @@ const ART_KIT: PrismKit = {
     { kind: 'chain', col: 3, row: 3, length: 40, lamp: 'cyan' },
     { kind: 'chain', col: 13.5, row: 3, length: 26, lamp: 'cyan' },
     { kind: 'chain', col: 20, row: 3, length: 52, lamp: 'cyan' },
-    { kind: 'crystals', col: 13.6, floorRow: 12, height: 30, tint: 'violet' },
-    { kind: 'crystals', col: 1.8, floorRow: 12, height: 34, tint: 'cyan' },
-    { kind: 'crystals', col: 16, floorRow: 17, height: 12, tint: 'cyan' },
+    { kind: 'crystals', col: 13.6, floorRow: 12, height: 30, tint: 'violet', muted: true },
+    { kind: 'crystals', col: 1.8, floorRow: 12, height: 34, tint: 'cyan', muted: true },
+    { kind: 'crystals', col: 16, floorRow: 17, height: 12, tint: 'cyan', muted: true },
     { kind: 'chain', col: 25.5, row: 8, length: 4, lamp: 'cyan' },
 
     // Step 2: the pit with the two slimes, rose.
     { kind: 'chain', col: 31, row: 8, length: 34, lamp: 'rose' },
     { kind: 'chain', col: 34.5, row: 8, length: 14, lamp: 'rose' },
-    { kind: 'crystals', col: 28.4, floorRow: 12, height: 22, tint: 'rose' },
+    { kind: 'crystals', col: 28.4, floorRow: 12, height: 22, tint: 'rose', muted: true },
     { kind: 'chain', col: 41.5, row: 8, length: 10, lamp: 'rose' },
 
     // Step 3: the bridge with the doorkeeper, violet, and the room under it.
-    { kind: 'crystals', col: 44, floorRow: 15, height: 18, tint: 'violet' },
+    { kind: 'crystals', col: 44, floorRow: 15, height: 18, tint: 'violet', muted: true },
     { kind: 'chain', col: 47, row: 10, length: 12, lamp: 'violet' },
     { kind: 'chain', col: 52.5, row: 10, length: 10, lamp: 'violet' },
     { kind: 'chain', col: 46.4, row: 15, length: 18, lamp: 'violet' },
     { kind: 'chain', col: 51.6, row: 15, length: 8, lamp: 'violet' },
-    { kind: 'crystals', col: 47, floorRow: 25, height: 30, tint: 'violet' },
-    { kind: 'crystals', col: 55, floorRow: 25, height: 16, tint: 'cyan' },
+    { kind: 'crystals', col: 47, floorRow: 25, height: 30, tint: 'violet', muted: true },
+    { kind: 'crystals', col: 55, floorRow: 25, height: 16, tint: 'cyan', muted: true },
 
     // Step 4: cold and bare round the guard; warm are the ghost's place, the shaft's slabs and the way out.
     { kind: 'sling', col: C.shaft4, row: C.slabs4[1], tiles: 1 },
     { kind: 'sling', col: C.shaft4, row: C.slabs4[0], tiles: 1 },
     { kind: 'chain', col: 58.4, row: C.laneRow4, length: 4, lamp: 'amber' },
-    { kind: 'crystals', col: C.out4 + 1, floorRow: C.outRow4, height: 13, tint: 'amber' },
+    { kind: 'crystals', col: C.out4 + 1, floorRow: C.outRow4, height: 13, tint: 'amber', muted: true },
     { kind: 'chain', col: 65.6, row: 10, length: 20, lamp: 'cyan' },
 
     // Step 5: the ladder in amber, seen from the flag; the galleries over it in rose, towards the flag.
@@ -186,9 +186,9 @@ const ART_KIT: PrismKit = {
     { kind: 'sling', col: 75, row: C.slabs5[3], tiles: 3 },
     { kind: 'sling', col: 75, row: C.slabs5[4], tiles: 3 },
     { kind: 'chain', col: 76.5, row: 6, length: 168, lamp: 'amber' },
-    { kind: 'crystals', col: 74.4, floorRow: 25, height: 20, tint: 'amber' },
-    { kind: 'crystals', col: 78.4, floorRow: 25, height: 26, tint: 'amber' },
-    { kind: 'crystals', col: 90.2, floorRow: 25, height: 16, tint: 'cyan' },
+    { kind: 'crystals', col: 74.4, floorRow: 25, height: 20, tint: 'amber', muted: true },
+    { kind: 'crystals', col: 78.4, floorRow: 25, height: 26, tint: 'amber', muted: true },
+    { kind: 'crystals', col: 90.2, floorRow: 25, height: 16, tint: 'cyan', muted: true },
     { kind: 'chain', col: 72.5, row: 21, length: 6, lamp: 'cyan' },
     { kind: 'crystals', col: 82, floorRow: 10, height: 24, tint: 'cyan' },
     { kind: 'chain', col: 87, row: 6, length: 10, lamp: 'cyan' },
@@ -196,9 +196,9 @@ const ART_KIT: PrismKit = {
     { kind: 'chain', col: 104, row: 6, length: 12, lamp: 'rose' },
     { kind: 'crystals', col: 106, floorRow: 15, height: 26, tint: 'rose' },
     { kind: 'chain', col: 98, row: 11, length: 10, lamp: 'rose' },
-    { kind: 'crystals', col: 98.5, floorRow: 21, height: 18, tint: 'rose' },
+    { kind: 'crystals', col: 98.5, floorRow: 21, height: 18, tint: 'rose', muted: true },
     { kind: 'chain', col: 100.5, row: 17, length: 8, lamp: 'rose' },
-    { kind: 'crystals', col: 105.4, floorRow: 21, height: 24, tint: 'rose' },
+    { kind: 'crystals', col: 105.4, floorRow: 21, height: 24, tint: 'rose', muted: true },
   ],
 }
 
