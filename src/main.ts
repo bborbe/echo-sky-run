@@ -37,7 +37,7 @@ import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
-import { createSessionLog, sessionSettings, SLOW_FRAME_MS } from './game/session-log.ts'
+import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
 import { LEVEL_REVISIONS } from './levels/revisions.ts'
 import { createSaveLogButton } from './ui/save-log-button.ts'
 import { createFeedbackBox } from './ui/feedback-box.ts'
@@ -2562,6 +2562,7 @@ function frame(now: number): void {
   let elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
+  const skippedAfterHidden = skipVisibleFrame
   // The first frame after a hidden tab advances nothing, whatever timestamp it carries: the hidden
   // time is not play time for the run, the previews or the credits' clock. The credits' wall clock
   // resumes on this first drawn frame, leaving out the hidden time and any gap before the draw.
@@ -2573,9 +2574,14 @@ function frame(now: number): void {
       hiddenAt = null
     }
   }
+  const first = firstFrame
   if (firstFrame) firstFrame = false
-  // A slow frame is a real-time mark in the session log; the recorder caps how many it keeps.
-  else if (sessionLog !== null && frameMs > SLOW_FRAME_MS) sessionLog.slowFrame(frameMs, logPlace())
+  // A slow frame is a real-time mark in the session log; the recorder caps how many it keeps. The
+  // first frame and the one skipped after a hidden tab are not slow frames: the skipped frame's
+  // elapsed time is the whole hidden span, which the `visible` mark already carries as `gapMs`.
+  if (sessionLog !== null && isSlowFrame(frameMs, { firstFrame: first, skippedAfterHidden })) {
+    sessionLog.slowFrame(frameMs, logPlace())
+  }
   // The SAVE LOG button is shown during play, in the pause menu and on the results screen, only
   // while a session log is recording.
   saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))

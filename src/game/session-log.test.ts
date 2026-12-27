@@ -19,12 +19,14 @@ import { decodeInputs, MAX_REPLAY_FRAMES } from '../levels/replay-format.ts'
 import {
   assistsOf,
   createSessionLog,
+  isSlowFrame,
   KEYFRAME_EVERY,
   parseSessionLog,
   sessionSettings,
   SESSION_LOG_FORMAT,
   SESSION_LOG_VERSION,
   SESSION_MAX_RUN_FRAMES,
+  SLOW_FRAME_MS,
   type SessionLogFile,
   type SessionRecorder,
   type SessionSettings,
@@ -342,5 +344,15 @@ describe('damaged files', () => {
     expect(() =>
       parseSessionLog(JSON.stringify({ ...file, runs: [{ ...file.runs[0]!, keyframes: [{ frame: 'x' }] }] })),
     ).toThrow(/malformed key frame/)
+  })
+})
+
+describe('the slow-frame decision', () => {
+  it('logs a long frame, but not the page’s first frame nor the one skipped after a hidden tab comes back', () => {
+    expect(isSlowFrame(SLOW_FRAME_MS + 0.1, { firstFrame: false, skippedAfterHidden: false })).toBe(true)
+    expect(isSlowFrame(SLOW_FRAME_MS, { firstFrame: false, skippedAfterHidden: false })).toBe(false)
+    expect(isSlowFrame(41.7, { firstFrame: true, skippedAfterHidden: false })).toBe(false)
+    // The frame after a hidden tab carries the whole hidden span: the `visible` mark has it as gapMs.
+    expect(isSlowFrame(5 * 60_000, { firstFrame: false, skippedAfterHidden: true })).toBe(false)
   })
 })

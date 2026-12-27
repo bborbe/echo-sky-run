@@ -51,6 +51,18 @@ export const SLOW_FRAME_MS = 34
 /** At most this many `slow` marks are kept, so a stuttering machine cannot grow the file unbounded. */
 export const MAX_SLOW_MARKS = 200
 
+/**
+ * Whether a frame's elapsed time is a slow frame to log: a real-time mark for a frame that ran long,
+ * never the page's first frame and never the frame skipped after a hidden tab comes back — that
+ * frame's elapsed time is the whole hidden span, which the `visible` mark already carries as `gapMs`.
+ */
+export function isSlowFrame(
+  frameMs: number,
+  options: { readonly firstFrame: boolean; readonly skippedAfterHidden: boolean },
+): boolean {
+  return !options.firstFrame && !options.skippedAfterHidden && frameMs > SLOW_FRAME_MS
+}
+
 export type InputDevice = 'keyboard' | 'pad'
 
 /** The settings that change how the simulation runs (and what the player sees in the settings screen). */
