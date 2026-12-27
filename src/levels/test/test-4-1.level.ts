@@ -49,7 +49,7 @@ export const RIGHT_LEDGE = GROUND - 16
  * twelve tiles over the lip: two jumps with an Echo in the still air as a step between them do not reach it, and
  * neither does a jump off the tower's top or the lip with a bounce on an Echo left in the still air.
  */
-export const HANG = { lip: { col: 70, row: GROUND - 4 }, step: { col: 71, row: GROUND - 2 }, wind: { fromCol: 74, toCol: 77, fromRow: GROUND - 19, toRow: GROUND - 7 }, bank: { fromCol: 78, toCol: 82, row: GROUND - 16 }, back: { col: 84, row: GROUND - 7 }, spot: { col: 73.3, row: GROUND - 7 } } as const
+export const HANG = { lip: { col: 70, row: GROUND - 4 }, step: { col: 71, row: GROUND - 2 }, wind: { fromCol: 74, toCol: 77, fromRow: GROUND - 19, toRow: GROUND - 7 }, bank: { fromCol: 78, toCol: 82, row: GROUND - 16 }, back: { col: 84, row: GROUND - 7 }, spot: { col: 75, row: GROUND - 7 } } as const
 /** From the lip on the view goes up to the top of the bank he wants to reach, before he jumps. */
 export const LOOKS = [{ fromCol: HANG.lip.col - 6, showCol: HANG.bank.fromCol + 1, showRow: HANG.bank.row - 1, bottomMargin: 24 }] as const
 /** Step 5: its start, and the far bank above it. */

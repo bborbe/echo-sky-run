@@ -285,14 +285,18 @@ describe('step 3b', () => {
     }
   })
 
-  it('shows the Echo where one works: one left just there comes up to the bank', () => {
+  it('shows the Echo where one works, with ten pixels to spare on either side: one left there comes up to the bank, small and Super', () => {
     expect(LEVEL_META.artKit.echoSpots).toEqual([HANG.spot])
-    const p = standing(65, HANG.lip.row)
-    p.sim.player.x = HANG.spot.col * TILE - PLAYER_W / 2
-    p.sim.player.y = HANG.spot.row * TILE - p.sim.player.h
-    p.step({ echoPressed: true })
-    p.rideTo(HANG.bank.row - 0.5)
-    expect(p.sim.player.onPlatform).toBe(true)
+    for (const tall of [false, true]) {
+      for (const off of [-10, 0, 10]) {
+        const p = standing(65, HANG.lip.row, tall)
+        p.sim.player.x = HANG.spot.col * TILE - PLAYER_W / 2 + off
+        p.sim.player.y = HANG.spot.row * TILE - p.sim.player.h
+        p.step({ echoPressed: true })
+        p.rideTo(HANG.bank.row - 0.5)
+        expect(p.sim.player.onPlatform, `${tall ? 'Super' : 'small'}, ${off} px beside it`).toBe(true)
+      }
+    }
   })
 
   it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s he sees himself, the foot of the wind and the top of the bank on the very frame he presses', (_, w) => {
