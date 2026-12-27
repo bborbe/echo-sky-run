@@ -15,15 +15,19 @@
 import { describe, expect, it } from 'vitest'
 import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { OLD_LEVEL_1_2_CEILING, OLD_LEVEL_1_2_LEDGE, OLD_LEVEL_1_2_SPEC } from '../levels/fixtures/old-level1-2.ts'
+import { WELL } from '../levels/level1-1.level.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { replay, solve, stateKey, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
 
 const GOAL: ReachTarget = { kind: 'goal' }
+/** On the perch in 1-1's well: as far as a run without the Echo gets (`level1-1.well.slow.test.ts`). */
+const WELL_PERCH: ReachTarget = { kind: 'rect', x: WELL.fromCol * TILE, y: (WELL.perchRow - 1) * TILE, w: TILE, h: TILE }
 const BEAT = OLD_LEVEL_1_2_SPEC.beats[0]
 
 /** A cheap cap for the cases whose point is the cap behaviour, not the space size. */
@@ -58,16 +62,16 @@ describe('the solver drives the real simulation', () => {
     expect(frames).toBe(result.frames)
   })
 
-  it('finds the accepted expert clear of 1-1 without the Echo, on a sprint, and replays it to the goal', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, rules: LEVEL_1_1_SPEC.rules })
+  it('finds the accepted expert way in 1-1 without the Echo, on a sprint, as far as the well, and replays it there', () => {
+    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: WELL_PERCH, echo: false, strip: true, rules: LEVEL_1_1_SPEC.rules })
     expect(result.verdict).toBe('reachable')
     const inputs = result.inputs ?? []
     expect(inputs.some((input) => input.echoPressed)).toBe(false)
     const map = parseLevel(stripEnemiesAndItems(LEVEL_1_1_SPEC.rows))
-    expect(replay(map, inputs, GOAL, LEVEL_1_1_SPEC.rules).won).toBe(true)
+    expect(replay(map, inputs, WELL_PERCH, LEVEL_1_1_SPEC.rules).won).toBe(true)
     // Its own keys with the sprint let go do not get there. That no other run without a sprint does is
     // `level1-1.no-sprint.slow.test.ts`.
-    expect(replay(map, inputs.map((input) => ({ ...input, sprint: false })), GOAL, LEVEL_1_1_SPEC.rules).won).toBe(false)
+    expect(replay(map, inputs.map((input) => ({ ...input, sprint: false })), WELL_PERCH, LEVEL_1_1_SPEC.rules).won).toBe(false)
   })
 
   it('replays the old 1-2 completion to the goal', () => {

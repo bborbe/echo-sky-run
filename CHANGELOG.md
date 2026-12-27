@@ -8,6 +8,18 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a clear is no longer lost when two open tabs write close together: Chrome hands a localStorage write to another tab's process with a delay, so the second tab could read a copy from before the first tab's clear landed and replace it. Each tab keeps its visit's changes after writing them and puts them back under the save lock when a storage event (or the return to the tab) shows a stored save without them — pure, safe to re-apply, never over a newer build's save, and written only when the stored save changes so two tabs never write back and forth
+- test: the live-levels baseline is written one level per line with an empty line between two entries (the parsed data is the same), so two pull requests that change different or neighbouring levels no longer conflict in it; the test and its recording write that form, and a test proves with `git merge-file` that changes to neighbouring levels merge cleanly
+- fix: the death pose after a crush is held on the support Pip stood on instead of sinking into it: the support at the fatal step (a floor, a one-way plank, a moving deck, a box, a piston head, an Echo platform) is remembered with the death effect, so the pose never drops below it in any frame (4-3's lift crush included), while a death in the air, over a pit or in water keeps its drop as before.
+
+## v0.65.0
+
+- fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile
+- fix: 4-4's lightning bolt lands on the roof over the flood (row 10, the roof tile over the block) instead of going through it to end beside the block at row 12, and the storm starts only while Pip is between the storm's columns and above the flood's surface, never while he is carried back below it; leaving the zone (under the flood or out of the columns) ends a running flash for good, and a new one starts only after at least two seconds (120 frames) since the last start and only if Pip has left the zone in between, so bobbing in and out of the surface or leaving the columns and returning quickly sets off no chain of flashes; a new run resets the storm, and the start is one shared pure function (`stepStorm` beside `inStorm`), so the thunder sound can follow the same frame.
+- feat: First Flight (1-1) gets a well before the pit — Pip drops off a perch, leaves an Echo in the fall and springs up to the plank; a miss lands on grass, from where a jump and an Echo get him out too. The level's medal times are set for the longer way, and best times from the shorter level are no longer compared
+
 ## v0.64.0
 
 - feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on

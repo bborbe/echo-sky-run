@@ -24,14 +24,14 @@ describe('the tools on 1-1', () => {
     expect(measured.jitter.perturbationReal).toBe(true)
   })
 
-  it('draws the route on the level map: out to the mill, home over the roofs, three Echoes', () => {
+  it('draws the route on the level map: out to the mill, home over the roofs, four Echoes', () => {
     const level = FUN_LEVELS.find((entry) => entry.id === '1-1')!
     const trace = sprintTrace(level.profile, level.inputs)
     expect(trace.path).toHaveLength(LEVEL_1_1_ROUTE_FRAMES)
     expect(Math.max(...trace.path.map((point) => point.x))).toBeGreaterThan(MILL.col * TILE)
     expect(trace.path.some((point) => point.y === HOME_ROW * TILE)).toBe(true)
     expect(trace.path.at(-1)!.x).toBeLessThan(5 * TILE)
-    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(3)
+    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(4)
   })
 
   it('has no imperfect player, says so, and names the level that has one', () => {
