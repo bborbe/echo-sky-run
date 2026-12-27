@@ -460,6 +460,12 @@ export const LEVEL_META = {
   ],
   // The picture board's stand-in, read just behind the lamp: what the ghost in Pip's hand is worth.
   hint: 'ghost with you: the beetle folds — ghost let go: it rises',
+  // The line goes down once the beetle is dead, and at the latest once Pip has passed the tunnel (col 127): the
+  // beetle it speaks of is behind him then. It also goes down back at the crossing's bank (col 117): the look
+  // that keeps the beetle in the picture starts at the far bank's first tile, and over the crossing it is not seen.
+  hintGoneAtCol: 127,
+  hintGoneBeforeCol: ROOM_5_2_COLS.farBankFirst,
+  hintGoneAtEnemy: 'royal-beetle',
   echoRooms: [
     {
       echoes: 1,

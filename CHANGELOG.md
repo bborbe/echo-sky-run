@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 5-2 Minute Hand's beetle hint stands where the beetle is: the picture board moves from the dock before the crossing to the far bank just behind the lamp (col 122), so the line about the beetle shows with the tunnel's living Royal Beetle in the picture at 16:9 and 4:3; the line goes down when the beetle is dead, when Pip is back over the crossing and at the latest once he has passed the tunnel, and the hourglass the board would have hidden moves to the dock. Tests walk the recorded run, a slow walk and a real death with the view on.
+
 ## v0.64.0
 
 - feat: 4-3 Assembly Required gets one more step between the lift and the slit: a belt takes the Echo sideways into a draft that hangs in the air, and the draft lifts Echo and Pip up to a bank; who falls walks back through a trough and tries again. Best times of 4-3 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on

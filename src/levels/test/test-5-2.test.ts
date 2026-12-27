@@ -314,10 +314,15 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
       expect(tileAt(map, col, 21), `${col}`).toBe('#')
       for (let row = 0; row <= 20; row++) {
         const ch = tileAt(map, col, row)
-        const allowed = ch === '.' || (col === C.checkpoint2a.col && row === C.checkpoint2a.row && ch === 'C')
+        const allowed =
+          ch === '.' ||
+          (col === C.checkpoint2a.col && row === C.checkpoint2a.row && ch === 'C') ||
+          (col === C.board.col && row === C.board.row && ch === 'i')
         expect(allowed, `${col},${row} is ${ch}`).toBe(true)
       }
     }
+    // The picture board stands on the far bank just behind the lamp, where the beetle is in the picture.
+    expect([C.board.col, C.board.row]).toEqual([122, 20])
     expect(C.farBankFirst).toBe(C.pit2Last + 1)
     expect(C.farBankLast - C.farBankFirst + 1).toBe(7)
     expect(tileAt(map, C.checkpoint2a.col, C.checkpoint2a.row)).toBe('C')

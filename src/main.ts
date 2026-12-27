@@ -51,6 +51,7 @@ import {
 import { buildGhostTrace, ghostFrameAt, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, challengeRefusalText, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
+import type { EnemyKind } from './game/enemies.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor, type TileRegion } from './levels/art-kit.ts'
@@ -753,20 +754,22 @@ function showSignHint(): void {
  * When the sign's line comes down early: the shipped level's own columns, or a test room's. A shipped
  * level and its room declare the same ones, so the line reads the same in both.
  */
-function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined {
+function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneBeforeCol?: number; readonly hintGoneAtGhost?: TileRegion; readonly hintGoneAtEnemy?: EnemyKind } | undefined {
   const level = findLevel(currentLevel)
   const room = findTestRoom(currentLevel)
   if (level === undefined && room === undefined) return undefined
   return {
     hintGoneAtCol: level?.hintGoneAtCol ?? room?.hintGoneAtCol,
+    hintGoneBeforeCol: level?.hintGoneBeforeCol ?? room?.hintGoneBeforeCol,
     hintGoneAtGhost: level?.hintGoneAtGhost ?? room?.hintGoneAtGhost,
+    hintGoneAtEnemy: level?.hintGoneAtEnemy ?? room?.hintGoneAtEnemy,
   }
 }
 
-/** Take the sign's line down once Pip has reached the column the level names; every other level keeps its 6 s. */
+/** Take the sign's line down once Pip has reached the column the level names, or the enemy it speaks of is dead; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes)) return
+  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes, sim.enemies.enemies)) return
   signHintEl.remove()
   signHintEl = null
 }
