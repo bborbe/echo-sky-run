@@ -10,7 +10,7 @@ import { LEVEL_ROWS as KEEPER_ROWS } from '../levels/test/test-keeper.level.ts'
 import { LEVEL_ROWS as LEVEL_3_1_ROWS } from '../levels/level3-1.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { ECHO_REFUSED_F, ECHO_REFUSED_TEXT, Juice, NO_CHARGE_TEXT, NO_ROOM_TEXT, ONE_ECHO_TEXT, type StepFacts } from '../render/juice.ts'
-import { createSim, stepSim, warpReady, type SimInput, type SimState } from './sim.ts'
+import { createSim, respawnPlayer, stepSim, warpReady, type SimInput, type SimState } from './sim.ts'
 import { WARP_HOLD_F } from '../echo/echo.ts'
 import { LEVEL_ROWS as WARP_ROWS } from '../levels/test/test-warp.level.ts'
 
@@ -283,6 +283,33 @@ describe('a press that may begin a warp hold', () => {
     expect(refusalOf(sim)?.reason).toBe('one-echo')
     const j = juiceOf(sim, false)
     expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ONE_ECHO_TEXT])
+  })
+
+  it('a death drops the waiting reason: nothing is said after the respawn', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    landOnGround(sim)
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    expect(refusalOf(sim), 'the reason waits while the key is held').toBeNull()
+    // Fall out of the map: the pit rule kills him and he respawns at the checkpoint.
+    sim.player.y = sim.map.rows * TILE + 20
+    step(sim, { echoHeldF: 2 })
+    expect(sim.deaths, 'the pit killed him').toBe(1)
+    step(sim, { echoHeldF: 0 })
+    expect(refusalOf(sim), 'no late reason after the respawn').toBeNull()
+    expect(juiceOf(sim, false).refusedCue, 'no bubble after the respawn').toBe(0)
+  })
+
+  it('a respawn (a room restart goes through it too) drops the waiting reason', () => {
+    const sim = level31()
+    placeMidAir(sim)
+    landOnGround(sim)
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    expect(refusalOf(sim)).toBeNull()
+    respawnPlayer(sim)
+    step(sim, { echoHeldF: 0 })
+    expect(refusalOf(sim)).toBeNull()
+    expect(juiceOf(sim, false).refusedCue).toBe(0)
   })
 
   it('a refused warp: no refusal during the hold, only the warp’s own words', () => {

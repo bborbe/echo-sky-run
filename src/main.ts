@@ -33,7 +33,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { cancelEchoFeedback, createSim, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamps, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -806,7 +806,12 @@ let loopRestartTimer = 0
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
 const gamepad = mountGamepad(navigator, {
-  onConnect: (connected) => controls.setPad(connected),
+  onConnect: (connected) => {
+    controls.setPad(connected)
+    // A pad that disconnects mid-hold is not the player letting go: the waiting refusal is dropped,
+    // not said.
+    if (!connected) cancelEchoFeedback(sim)
+  },
   // Read live, so a rebind in the settings screen moves the pad on the next frame.
   bindings: () => settings.bindings,
 })
@@ -2237,12 +2242,14 @@ window.addEventListener('click', (event) => {
 })
 
 // A key still physically down when the tab loses focus never delivers keyup, so the player would
-// keep running after refocus. Drop every held key and any latched edge.
+// keep running after refocus. Drop every held key and any latched edge. A hold cut off this way (or
+// by a pause) is not the player letting go: the refusal it was holding back is dropped, not said.
 function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  cancelEchoFeedback(sim)
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {

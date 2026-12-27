@@ -1436,8 +1436,19 @@ function restoreRoomEnemies(sim: SimState, room: number, onlyMissing = false): v
   if (field.carried !== null && !field.enemies.includes(field.carried)) field.carried = null
 }
 
+/**
+ * Drop a refusal held back for a possible warp hold without showing it: the hold was cut off by a
+ * pause, a lost focus, a disconnected pad or a respawn — not let go by the player. Only the feedback
+ * is cancelled; the warp and its timing are unchanged.
+ */
+export function cancelEchoFeedback(sim: SimState): void {
+  sim.pendingRefusal = null
+  sim.pendingLimitRefused = false
+}
+
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
+  cancelEchoFeedback(sim)
   sim.power = 'small'
   sim.invuln = 0
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))

@@ -3201,6 +3201,43 @@ try {
     JSON.stringify(openTimeLabels.pad.rows),
   )
 
+  // The card follows the level with the same device: the pad stays connected (no connect event),
+  // the level changes to one with different moves, and the card is opened again from the pad's
+  // SELECT. A card that only refreshes on a pad change would still show the old level's moves.
+  const tileView = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    api.openScreen('tiles')
+    const menu = api.menu()
+    return { index: menu?.index ?? -1, target: (menu?.items ?? []).indexOf('2-3') }
+  })
+  check(tileView.target >= 0, 'the tile view lists 2-3 for the card level-change check', JSON.stringify(tileView))
+  for (let i = tileView.index; i < tileView.target; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  const onNewLevel = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
+  check(
+    onNewLevel.screen === 'level' && onNewLevel.level === '2-3',
+    'the tile view starts 2-3 with the pad still connected',
+    JSON.stringify(onNewLevel),
+  )
+  const cardAfterLevelChange = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    window.__pads = [window.__makePad([8])]
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    window.__pads = [window.__makePad()]
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const card = api.controls()
+    api.hideControls()
+    return { visible: card.visible, rows: card.rows.map(([a]) => a) }
+  })
+  check(
+    cardAfterLevelChange.visible && cardAfterLevelChange.rows.includes('Climb rigging') && !cardAfterLevelChange.rows.includes('Run / carry'),
+    'the card opened again after a level change with the same pad shows the new level’s moves',
+    JSON.stringify(cardAfterLevelChange),
+  )
+
   // The spec § 6 mapping, one button at a time. Each press must reach the game as its key code.
   // The triggers are the primary bindings; X, Y and LB stay bound as aliases.
   const MAPPING = [
@@ -5982,13 +6019,18 @@ try {
       if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return { text: cue.text, painted: false }
       let rimRow = 0
       let panel = 0
+      let letters = 0
+      const height = data.length / 4 / width
       for (let i = 0; i < data.length; i += 4) {
+        const col = (i / 4) % width
         const row = Math.floor(i / 4 / width)
         if (row === 0) {
           if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
         } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+        else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
       }
-      return { text: cue.text, painted: rimRow === width && panel > 0 }
+      return { text: cue.text, painted: rimRow === width && panel > 0 && letters >= 10, letters }
     }, kind)
     return r
   }
@@ -7760,13 +7802,18 @@ try {
       const rim = [data[0], data[1], data[2], data[3]]
       let rimRow = 0
       let panel = 0
+      let letters = 0
+      const height = data.length / 4 / width
       for (let i = 0; i < data.length; i += 4) {
+        const col = (i / 4) % width
         const row = Math.floor(i / 4 / width)
         if (row === 0) {
           if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
         } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+        else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
       }
-      painted = rim[3] === 255 && rimRow === width && panel > 0
+      painted = rim[3] === 255 && rimRow === width && panel > 0 && letters >= 10
     }
     return {
       grounded: release.grounded,
@@ -7782,6 +7829,82 @@ try {
     'a grounded tap with an Echo alive shows nothing at the press and JUMP THEN C in the painted bubble at the release',
     JSON.stringify(tapped),
   )
+
+  // ---- an interrupted hold drops its waiting reason: pause, blur, hidden tab, a pad disconnect ----
+  // A press with an Echo alive and the warp in the room holds its reason back while the key is down;
+  // a pause, a lost focus, a hidden tab or a disconnected pad is not the player letting go, so the
+  // reason is dropped, not said (the release with no interruption says it — the tap check above).
+  await page.goto(`${URL}?level=test-warp`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const holdReady = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (let i = 0; i < 120 && !api.state().grounded; i++) api.step({})
+    api.step({ jump: true, jumpPressed: true })
+    for (let i = 0; i < 6; i++) api.step({ jump: true })
+    api.step({ jump: true, echoPressed: true })
+    for (let i = 0; i < 240 && !(api.state().grounded && api.state().airCharges === 1); i++) api.step({ right: true })
+    return { echoes: api.state().echoes, grounded: api.state().grounded, airCharges: api.state().airCharges }
+  })
+  check(
+    holdReady.echoes === 1 && holdReady.grounded && holdReady.airCharges === 1,
+    'the interrupted-hold checks start with an Echo alive on solid ground',
+    JSON.stringify(holdReady),
+  )
+  const pressHold = () =>
+    page.evaluate(() => {
+      const api = window.__echoSkyRun
+      api.step({ echoPressed: true, echoHeldF: 1 })
+      return api.refusalCue()?.active === true ? api.refusalCue().text : null
+    })
+  const afterRelease = () =>
+    page.evaluate(() => {
+      const api = window.__echoSkyRun
+      api.step({ echoHeldF: 0 })
+      for (let i = 0; i < 3; i++) api.step({})
+      return { active: api.refusalCue()?.active === true, text: api.refusalCue()?.active === true ? api.refusalCue().text : null }
+    })
+  // Pause: the real P key while the press is held.
+  const atPausePress = await pressHold()
+  await page.keyboard.press('p')
+  const pausedInHold = await page.evaluate(() => window.__echoSkyRun.paused())
+  await page.keyboard.press('p')
+  const afterPause = await afterRelease()
+  check(
+    pausedInHold && atPausePress === null && !afterPause.active,
+    'a pause during the hold drops its waiting reason',
+    JSON.stringify({ pausedInHold, atPausePress, ...afterPause }),
+  )
+  // Lost focus: the tab blur drops every held key.
+  const atBlurPress = await pressHold()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  const afterBlur = await afterRelease()
+  check(atBlurPress === null && !afterBlur.active, 'a lost focus during the hold drops its waiting reason', JSON.stringify({ atBlurPress, ...afterBlur }))
+  // Hidden tab: the spec pauses on visibilitychange.
+  const atHiddenPress = await pressHold()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const afterHidden = await afterRelease()
+  check(atHiddenPress === null && !afterHidden.active, 'a hidden tab during the hold drops its waiting reason', JSON.stringify({ atHiddenPress, ...afterHidden }))
+  // A pad that disconnects while the press is held: the poll reports the disconnect.
+  await page.evaluate(() => {
+    window.__pads = [window.__makePad()]
+  })
+  await page.waitForFunction(() => window.__echoSkyRun.pad().id !== null, null, { timeout: 5000 })
+  const atPadPress = await pressHold()
+  await page.evaluate(() => {
+    window.__pads = []
+  })
+  await page.waitForFunction(() => window.__echoSkyRun.pad().id === null, null, { timeout: 5000 })
+  const afterPad = await afterRelease()
+  check(atPadPress === null && !afterPad.active, 'a pad disconnect during the hold drops its waiting reason', JSON.stringify({ atPadPress, ...afterPad }))
 
   // Beat (d): a rod's solid body around the Echo's box refuses the warp with `NO ROOM`, and Pip does
   // not move. Driven through the test API's own fixed step, so the beat does not depend on frame

@@ -39,13 +39,18 @@ export async function pressBesideWall(page, url, loaded = async () => {}) {
       if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
       let rimRow = 0
       let panel = 0
+      let letters = 0
+      const height = data.length / 4 / width
       for (let i = 0; i < data.length; i += 4) {
+        const col = (i / 4) % width
         const row = Math.floor(i / 4 / width)
         if (row === 0) {
           if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
         } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+        else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
       }
-      return rimRow === width && panel > 0
+      return rimRow === width && panel > 0 && letters >= 10
     }
     // Every drawn frame: the first one with the sign, and what the canvas shows at its plate then.
     // The bubble fades in over its first 3 frames, so its painted check is taken 5 frames later.
@@ -131,13 +136,18 @@ export async function pressForOtherReasons(page, url) {
       if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
       let rimRow = 0
       let panel = 0
+      let letters = 0
+      const height = data.length / 4 / width
       for (let i = 0; i < data.length; i += 4) {
+        const col = (i / 4) % width
         const row = Math.floor(i / 4 / width)
         if (row === 0) {
           if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
         } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+        // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+        else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
       }
-      return rimRow === width && panel > 0
+      return rimRow === width && panel > 0 && letters >= 10
     }
     // The seam steps do not draw, so let the bubble's 3-frame fade-in finish, hold the loop, let a
     // frame paint, then read the painted bubble.
@@ -207,13 +217,18 @@ export async function pressWithoutSupply(page, url) {
         if (rim[0] === 0x1c && rim[1] === 0x18 && rim[2] === 0x26) return false
         let rimRow = 0
         let panel = 0
+        let letters = 0
+        const height = data.length / 4 / width
         for (let i = 0; i < data.length; i += 4) {
+          const col = (i / 4) % width
           const row = Math.floor(i / 4 / width)
           if (row === 0) {
             if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
           } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+          // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+          else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
         }
-        return rimRow === width && panel > 0
+        return rimRow === width && panel > 0 && letters >= 10
       }
       const EDGE = 119 * 16
       for (let i = 0; i < 20; i++) game.step({})
