@@ -285,6 +285,33 @@ describe('step 3b', () => {
     }
   })
 
+  it('shows the way to the painted Echo: its pale shapes lie on one real jump off the lip, and C where that jump meets the painted Echo carries him to the bank', () => {
+    const { from } = HANG.spot
+    // The first shape stands on the lip, as near its edge as he can.
+    expect(from[0][1]).toBe(HANG.lip.row)
+    expect(from[0][0]).toBeGreaterThan(HANG.lip.col)
+    expect(from[0][0]).toBeLessThan(HANG.lip.col + 1)
+    /** The jump the shapes show, with C on frame `echoAt`: his middle and his feet on every frame up to it. */
+    const jump = (echoAt: number): { path: [number, number][]; up: boolean } => {
+      const p = standing(65, HANG.lip.row)
+      p.pass(HANG.lip.col)
+      const path: [number, number][] = [[p.sim.player.x + PLAYER_W / 2, p.feet]]
+      for (let t = 0; t <= echoAt; t++) {
+        p.step({ right: true, jump: t < 20, jumpPressed: t === 0, echoPressed: t === echoAt })
+        path.push([p.sim.player.x + PLAYER_W / 2, p.feet])
+      }
+      return { path, up: works(() => p.rideTo(HANG.bank.row)) && p.sim.player.onPlatform }
+    }
+    const { path } = jump(32)
+    for (const [col, row] of from) {
+      const off = Math.min(...path.map(([x, y]) => Math.hypot(x - col * TILE, y - row * TILE)))
+      expect(off, `the shape at ${col},${row}`).toBeLessThan(3)
+    }
+    expect(Math.hypot(path[32]![0] - HANG.spot.col * TILE, path[32]![1] - HANG.spot.row * TILE)).toBeLessThan(3)
+    // Not on the edge of what works: three frames either way are as good.
+    for (let echoAt = 29; echoAt <= 35; echoAt++) expect(jump(echoAt).up, `C on frame ${echoAt}`).toBe(true)
+  })
+
   it('shows the Echo where one works, with ten pixels to spare on either side: one left there comes up to the bank, small and Super', () => {
     expect(LEVEL_META.artKit.echoSpots).toEqual([HANG.spot])
     for (const tall of [false, true]) {

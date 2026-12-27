@@ -211,6 +211,10 @@ const RUN_GHOST_KEYS: Keys = {
   w: 'white',
 }
 
+/** Pip as one flat pale shape, no face and no outline: the jump to a painted Echo (`EchoSpot.from`), never a live ghost. */
+const WAY_KEYS: Keys = { o: 'cream', e: 'cream', r: 'cream', c: 'cream', k: 'cream', w: 'cream' }
+const WAY_ALPHA = 0.42
+
 /** The alpha a recorded ghost is drawn at, so it never reads as the live player. */
 const RUN_GHOST_ALPHA = 0.55
 
@@ -2290,6 +2294,7 @@ export class WorldPainter {
   private readonly flashGhosts = new Map<string, Baked>()
   private readonly edgeGhosts = new Map<string, Baked>()
   private readonly runGhosts = new Map<string, Baked>()
+  private readonly wayShapes = new Map<string, Baked>()
   private readonly rings: readonly HTMLCanvasElement[]
   private readonly spawnRings: readonly HTMLCanvasElement[]
   /**
@@ -4675,6 +4680,13 @@ export class WorldPainter {
       ctx.fillStyle = colour
       ctx.fillRect(rx, ry, rw, rh)
     }
+    spot.from?.forEach(([col, row], i) => {
+      const shape = this.wayShape(i === 0 ? 'idle' : 'jump')
+      ctx.save()
+      ctx.globalAlpha = WAY_ALPHA
+      ctx.drawImage(shape, Math.round(col * TILE - shape.width / 2), Math.round(row * TILE) - shape.height)
+      ctx.restore()
+    })
     rect(P.timber, x, y, w, h)
     rect(P.timberLit, x, y, w, 1)
     rect(P.pane, x + 3, y + 3, w - 6, h - 6)
@@ -5671,6 +5683,13 @@ export class WorldPainter {
       this.edgeGhosts.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
+  }
+
+  /** Pip's flat shape on the way to a painted Echo, baked once per pose. */
+  private wayShape(pose: 'idle' | 'jump'): HTMLCanvasElement {
+    let baked = this.wayShapes.get(pose)
+    if (!baked) this.wayShapes.set(pose, (baked = bake([ghostMask(PIP_SMALL[pose][0])], WAY_KEYS, this.palette)))
+    return baked.right[0]
   }
 
   /** A run ghost's sprite, baked in its own tint and cached per pose and animation frame. */

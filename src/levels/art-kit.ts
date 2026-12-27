@@ -443,6 +443,8 @@ export interface Stamp {
 export interface EchoSpot {
   readonly col: number
   readonly row: number
+  /** Where a jump to it comes from: Pip's middle and his feet in it, the first on the ground he jumps off. Each is a pale shape of him. */
+  readonly from?: readonly TilePoint[]
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */
