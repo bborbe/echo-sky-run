@@ -100,7 +100,7 @@ import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -108,9 +108,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
-import { isLevelKey, routeKeyDown } from './ui/key-route.ts'
+import { backCodes, bindRefusal, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { CONFIRM_CODES, isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -909,22 +909,44 @@ function updateLampHint(sim: SimState): void {
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
 let toastEl: HTMLDivElement | null = null
 let toastTimer = 0
-function showToast(message: string, ms = 4000): void {
+function showToast(message: string, ms = 4000, top: number | null = null): void {
   if (toastEl === null) {
     toastEl = document.createElement('div')
     toastEl.id = 'echo-toast'
     toastEl.style.cssText =
-      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'position:fixed;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#f2f2f2;font:13px ui-monospace,monospace;z-index:12;' +
       'max-width:80vw;overflow-wrap:anywhere'
     document.body.append(toastEl)
   }
   toastEl.textContent = message
+  // Default is the bottom line; a caller may place it just below a panel instead.
+  if (top === null) {
+    toastEl.style.top = ''
+    toastEl.style.bottom = '48px'
+  } else {
+    toastEl.style.bottom = 'auto'
+    toastEl.style.top = `${Math.round(top)}px`
+  }
   toastEl.style.display = 'block'
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
     if (toastEl !== null) toastEl.style.display = 'none'
   }, ms)
+}
+
+/**
+ * The key refusal sits just below the settings panel's drawn box so it never covers the panel's
+ * footer line, in 16:9 and 4:3 alike; with no box drawn it uses the bottom line.
+ */
+function showKeyRefusal(message: string): void {
+  const box = renderer.overlayBox
+  const rect = canvas === null ? null : canvas.getBoundingClientRect()
+  const top =
+    box === null || rect === null || rect.height <= 0 || canvas === null || canvas.height <= 0
+      ? null
+      : rect.top + ((box.y + box.h) * rect.height) / canvas.height + 4
+  showToast(message, 4000, top)
 }
 
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
@@ -1491,7 +1513,7 @@ let secretSwitchRecorded = false
 /** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
-const held = new Set<string>()
+const held = createHeldKeys()
 const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
@@ -1667,7 +1689,7 @@ function menuKey(code: string): void {
   if (code === 'ArrowDown' || code === 'KeyS' || code === 'PadDown') return moveSelectionBy(1)
   if (code === 'ArrowLeft' || code === 'KeyA') return adjustValue(-1)
   if (code === 'ArrowRight' || code === 'KeyD') return adjustValue(1)
-  if (code === 'Space' || code === 'Enter' || code === 'KeyK') return confirm(menuItems()[selected])
+  if (CONFIRM_CODES.has(code)) return confirm(menuItems()[selected])
 }
 
 function moveSelectionBy(dir: -1 | 1): void {
@@ -1970,6 +1992,7 @@ window.addEventListener('keydown', (event) => {
     {
       repeat: event.repeat,
       dedicatedJump: isPadJumpEvent(event),
+      pad: isPadEvent(event),
       escapeLeavesFullscreen:
         event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
     },
@@ -1981,18 +2004,31 @@ window.addEventListener('keydown', (event) => {
       controls.hide()
       audio.play('ui-close')
       return
-    case 'capture':
+    case 'capture': {
       event.preventDefault()
+      // A key another action owns, or one the shell keeps fixed, is refused and the row keeps
+      // waiting, so a capture can never make an action unreachable.
+      const refusal = bindRefusal(settings.bindings, rebindAction, route.code)
+      if (refusal !== null) {
+        showKeyRefusal(refusal === 'reserved' ? 'KEY RESERVED - CHOOSE ANOTHER' : 'KEY ALREADY IN USE - CHOOSE ANOTHER')
+        return
+      }
       capturing = false
       applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
       audio.play('ui-tick')
+      return
+    }
+    case 'cancel-capture':
+      event.preventDefault()
+      capturing = false
+      audio.play('ui-close')
       return
     case 'skip-entrance':
       // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
       // is held from then on (no press edge), so it works at once.
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
-      if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
+      if (isLevelKey(settings.bindings, event.code)) held.add(event.code, isPadEvent(event) ? 'pad' : 'keyboard')
       return
     case 'skip-fall':
       event.preventDefault()
@@ -2044,13 +2080,13 @@ window.addEventListener('keydown', (event) => {
     case 'game':
       overlay.onKeyDown(event)
       event.preventDefault()
-      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump, isPadEvent(event) ? 'pad' : 'keyboard')
       return
   }
 })
 
 window.addEventListener('keyup', (event) => {
-  releaseKey(held, event.code)
+  releaseKey(held, event.code, isPadEvent(event) ? 'pad' : 'keyboard')
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */

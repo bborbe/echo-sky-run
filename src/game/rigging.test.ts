@@ -6,7 +6,7 @@ import { atRiggingTop } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS, rebind } from '../ui/bindings.ts'
 import { PAD, PAD_DOWN, padCodes, padJumpCode, type PadSnapshot } from '../ui/gamepad.ts'
-import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
+import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import { cloneSim, solve, stateKey } from '../toolkit/reachability.ts'
 import { proveClimbSealed } from '../toolkit/climb-seal.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -435,7 +435,7 @@ describe('rigging: the RIGGING DECK room', () => {
 describe('rigging: the raw input paths', () => {
   it('keyboard: ArrowUp grabs the net and still jumps away from it', () => {
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge))
@@ -461,7 +461,7 @@ describe('rigging: the raw input paths', () => {
     edge.jump = false
     // Somewhere else ArrowUp is still a jump: a fresh press off the net launches him.
     const away = createSim(NET)
-    const held2 = new Set<string>()
+    const held2 = createHeldKeys()
     const edge2: KeyEdge = { jump: false, echo: false }
     for (let i = 0; i < 4; i++) stepSim(away, readLevelInput(held2, DEFAULT_BINDINGS, edge2))
     pressKey(held2, edge2, DEFAULT_BINDINGS, 'ArrowUp')
@@ -472,7 +472,7 @@ describe('rigging: the raw input paths', () => {
 
   it('keyboard: ArrowDown climbs down and Space is the jump that drops him off', () => {
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge))
@@ -505,7 +505,7 @@ describe('rigging: the raw input paths', () => {
       buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
     })
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     let previous = new Set<string>()
     // The gamepad shell's own diff: a code newly present is a keydown, one gone is a keyup.
@@ -513,8 +513,8 @@ describe('rigging: the raw input paths', () => {
       const snapshot = pad(buttons)
       const codes = new Set(padCodes(snapshot))
       const jumpCode = padJumpCode(snapshot)
-      for (const code of codes) if (!previous.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code, code === jumpCode)
-      for (const code of previous) if (!codes.has(code)) releaseKey(held, code)
+      for (const code of codes) if (!previous.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code, code === jumpCode, 'pad')
+      for (const code of previous) if (!codes.has(code)) releaseKey(held, code, 'pad')
       previous = codes
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge))
       edge.jump = false
@@ -746,7 +746,7 @@ describe('rigging: the review fixes', () => {
 
   it('keyboard: releasing and pressing ArrowUp again on the net keeps climbing', () => {
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb))
@@ -785,7 +785,7 @@ describe('rigging: the review fixes', () => {
   it('keyboard: when jump has no key of its own, the shared key jumps off only with a direction held', () => {
     const bindings = rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp'])
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
@@ -860,7 +860,7 @@ describe('rigging: the second review pass', () => {
       '..S..R....',
       '##########',
     ]))
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb))
@@ -882,7 +882,8 @@ describe('rigging: the second review pass', () => {
     }
     // The pad's A with down drops him too, even bound to ArrowUp: the shell marks it as a jump of its own.
     const padEdge: KeyEdge = { jump: false, echo: false }
-    const padHeld = new Set([PAD_DOWN])
+    const padHeld = createHeldKeys()
+    padHeld.add(PAD_DOWN)
     pressKey(padHeld, padEdge, DEFAULT_BINDINGS, 'ArrowUp', true)
     expect(readLevelInput(padHeld, DEFAULT_BINDINGS, padEdge, true)).toMatchObject({ down: true, jumpPressed: true })
     pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowDown')
@@ -896,7 +897,7 @@ describe('rigging: the second review pass', () => {
   it('keyboard: down plus the shared ArrowUp still drops when jump is bound only to ArrowUp', () => {
     const bindings = rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp'])
     const sim = createSim(NET)
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     const tick = (): void => {
       stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
@@ -923,7 +924,7 @@ describe('rigging: the second review pass', () => {
 
   it('keeps a dedicated jump latched when a shared key goes down in the same step', () => {
     const edge: KeyEdge = { jump: false, echo: false }
-    const held = new Set<string>()
+    const held = createHeldKeys()
     pressKey(held, edge, DEFAULT_BINDINGS, 'Space')
     pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowUp')
     expect(edge.jump).toBe(true)
@@ -932,7 +933,7 @@ describe('rigging: the second review pass', () => {
     expect(readLevelInput(held, DEFAULT_BINDINGS, edge, true).jumpPressed).toBe(true)
     // The reverse order: a dedicated press after a shared one clears the shared flag too.
     const edge2: KeyEdge = { jump: false, echo: false }
-    const held2 = new Set<string>()
+    const held2 = createHeldKeys()
     pressKey(held2, edge2, DEFAULT_BINDINGS, 'ArrowUp')
     pressKey(held2, edge2, DEFAULT_BINDINGS, 'Space')
     expect(edge2.jumpShared).toBe(false)
@@ -946,15 +947,15 @@ describe('rigging: the second review pass', () => {
     })
     for (const bindings of [rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp']), rebind(DEFAULT_BINDINGS, 'up', ['Space'])]) {
       const sim = createSim(NET)
-      const held = new Set<string>()
+      const held = createHeldKeys()
       const edge: KeyEdge = { jump: false, echo: false }
       let previous = new Set<string>()
       const poll = (buttons: number[]): void => {
         const snapshot = pad(buttons)
         const codes = new Set(padCodes(snapshot, bindings))
         const jumpCode = padJumpCode(snapshot, bindings)
-        for (const code of codes) if (!previous.has(code)) pressKey(held, edge, bindings, code, code === jumpCode)
-        for (const code of previous) if (!codes.has(code)) releaseKey(held, code)
+        for (const code of codes) if (!previous.has(code)) pressKey(held, edge, bindings, code, code === jumpCode, 'pad')
+        for (const code of previous) if (!codes.has(code)) releaseKey(held, code, 'pad')
         previous = codes
         stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
         edge.jump = false
@@ -976,7 +977,7 @@ describe('rigging: the second review pass', () => {
 describe('rigging: a key that is both up and jump (ArrowUp, KeyW)', () => {
   /** Drives the shell's key path: hold exactly `codes` for `frames` steps. */
   function player(sim: SimState, map = NET): { hold: (codes: readonly string[], frames: number) => void } {
-    const held = new Set<string>()
+    const held = createHeldKeys()
     const edge: KeyEdge = { jump: false, echo: false }
     return {
       hold(codes, frames) {
