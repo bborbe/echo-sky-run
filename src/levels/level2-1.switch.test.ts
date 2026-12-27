@@ -8,8 +8,9 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { METER_MAX, PLAYER_W, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, VIEW_H } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
 import { DOCK_ROW, LEVEL_META, LEVEL_ROWS, ROLL } from './level2-1.level.ts'
-import { LEVEL_2_1_PROFILE } from './level2-1.route.ts'
+import { LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE } from './level2-1.route.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
@@ -219,6 +220,31 @@ describe('the rolling switch of 2-1', () => {
     expect(back).toBeGreaterThan(0)
     // Measured: 5.4 s, with the second he waits at the gate.
     expect((back - pressed) / 60).toBeLessThan(6)
+  })
+
+  it.each([['careful', LEVEL_2_1_ROUTE], ['fast', LEVEL_2_1_FAST_ROUTE]] as const)('shows the whole switch at the press to a player who never stops, on the %s route, in 4:3 and 16:9, and never leaves him behind', (_, route) => {
+    for (const w of [1440, 1920]) {
+      const viewW = logicalViewWidth(w, 1080)
+      const sim = createSim(MAP, undefined, LEVEL_2_1_PROFILE.rules)
+      const driver = createRouteDriver(route)
+      const camera = new Camera()
+      camera.setViewWidth(viewW)
+      const p = sim.player
+      let presses = 0
+      for (let f = 0; f < 4000 && p.x < ROLL.toCol * TILE; f++) {
+        const input = driver.input(sim)
+        stepSim(sim, input)
+        const right = lookRight(LEVEL_META.looks, p.x)
+        camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, right, undefined, right === undefined ? undefined : CAMERA_LOOK_MARGIN_X)
+        if (p.x < ROLL.fromCol * TILE) continue
+        expect(p.x, `frame ${f}`).toBeGreaterThanOrEqual(camera.x)
+        if (!input.echoPressed) continue
+        presses++
+        expect((ROLL.gear.col + 1) * TILE).toBeLessThanOrEqual(camera.x + viewW)
+        expect(ROLL.gear.row * TILE).toBeGreaterThanOrEqual(camera.y)
+      }
+      expect(presses).toBe(1)
+    }
   })
 
   it('shows the Echo where a slow one works', () => {

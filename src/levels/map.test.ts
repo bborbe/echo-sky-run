@@ -734,7 +734,7 @@ describe('the world 2 map area', () => {
     const after = completeLevel(saveWith(['2-1']), '2-1', 42.3)
     expect(isUnlocked(after, '2-2')).toBe(true)
     expect(isUnlocked(after, '2-3')).toBe(false)
-    expect(after.bestTimes?.['2-1']).toBe(42.3)
+    expect(bestTimeFor(after, '2-1')).toBe(42.3)
   })
 
   it('unlocks 2-3 when 2-2 is cleared, in the same way', () => {
