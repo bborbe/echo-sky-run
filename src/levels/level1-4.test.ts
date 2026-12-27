@@ -27,7 +27,7 @@ const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: fa
 const TWO_SECONDS = 120
 
 function play(code: string, each: (sim: SimState) => void = () => {}): SimState {
-  const sim = createSim(MAP)
+  const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
   for (const input of decodeInputs(code)) {
     stepSim(sim, input)
     each(sim)
@@ -37,7 +37,7 @@ function play(code: string, each: (sim: SimState) => void = () => {}): SimState 
 
 /** Pip standing with his middle at `at`, feet on `row`, `phase` frames into the machines' two seconds. */
 function standing(at: number, row: number, h: number = SMALL_H, phase = 0): SimState {
-  const sim = createSim(MAP)
+  const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
   sim.power = h === SUPER_H ? 'super' : 'small'
   sim.player.h = h
   sim.player.x = at * TILE - PLAYER_W / 2
@@ -62,7 +62,7 @@ const range = (from: number, to: number, step: number): number[] => Array.from({
 
 /** Pip at the `n`th flag, with it and those before it claimed; at the start for 0. */
 function atFlag(n: number): SimState {
-  const sim = createSim(MAP)
+  const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
   for (const cp of sim.checkpoints.slice(0, n)) {
     sim.player.x = cp.x
     sim.player.y = cp.y + TILE - sim.player.h
@@ -115,7 +115,7 @@ describe('The Red Mill', () => {
   })
 
   it('needs the Echo: the same run without it never gets past the press storey', () => {
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     for (const input of decodeInputs(RUN)) stepSim(sim, { ...input, echoPressed: false })
     expect(sim.goalReached).toBe(false)
     expect(feet(sim)).toBeGreaterThan(STEP.row)
@@ -168,7 +168,7 @@ describe('The Red Mill', () => {
 
   describe('a lift', () => {
     it('never gets its underside over its planks, so nobody can be under it', () => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
       for (const { col: at, row } of Object.values(LIFTS)) {
         const rod = pistonAt(sim, at)
         expect(rod.y + rod.h - PISTON_EXTEND_PX).toBe(row * TILE)
@@ -286,7 +286,7 @@ describe('The Red Mill', () => {
           const map = parseLevel(rows)
           let up = 0
           for (let x = GHOST.niche.col * TILE; x <= 748; x += 3) for (const wait of [0, 4, 10]) for (let turn = 1; turn <= 30; turn += 2) {
-            const sim = createSim(map)
+            const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
             sim.power = h === SUPER_H ? 'super' : 'small'
             const floor = x < (GHOST.niche.col + 1) * TILE ? GHOST.niche.toRow + 1 : LANDING_ROW
             Object.assign(sim.player, { h, x, y: floor * TILE - h, vx, meter: METER_MAX, grounded: true })
@@ -334,7 +334,7 @@ describe('The Red Mill', () => {
           // From the block too, where only the Echo takes him: the shutter alone has to hold there.
           for (const [from, row] of [[47, LANDING_ROW], [51, LANDING_ROW], [45, GHOST.block.row], [45.6, GHOST.block.row]] as const) {
             for (const sprint of [false, true]) for (const every of [24, 41, 60]) for (const hold of [14, 24, 40]) {
-              const sim = createSim(map)
+              const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
               sim.power = h === SUPER_H ? 'super' : 'small'
               Object.assign(sim.player, { h, x: from * TILE - PLAYER_W / 2, y: row * TILE - h, grounded: true, meter: sprint ? METER_MAX : 0 })
               for (let f = 0; f < 240; f++) {
@@ -505,7 +505,7 @@ describe('The Red Mill', () => {
     })
 
     it('runs the two half a turn apart, so the second one is a second look and not the same dash', () => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
       expect(Math.abs(pistonAt(sim, first).phase - pistonAt(sim, second).phase)).toBe(60)
       expect(first - (second + 2), 'room to stand between them').toBeGreaterThanOrEqual(3)
     })
@@ -782,7 +782,7 @@ describe('The Red Mill', () => {
     })
 
     it('keeps the turtle in its bed and the beetle in its own, off the way', () => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
       for (let f = 0; f < 3600; f++) {
         stepSim(sim, IDLE)
         for (const e of sim.enemies.enemies) {
@@ -821,7 +821,7 @@ describe('The Red Mill', () => {
         expect(sim.respawn).toEqual(flagAt(FLAG.hall))
       })
       expect(under).toBeGreaterThan(5)
-      expect(createSim(MAP).superCheckpoint?.x).toBe(FLAG.press.col * TILE)
+      expect(createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules).superCheckpoint?.x).toBe(FLAG.press.col * TILE)
     })
   })
 
@@ -896,7 +896,7 @@ describe('The Red Mill', () => {
           for (const at of [60.5]) {
             for (const first of range(32, 36, 1)) {
               for (const second of range(13, 25, 3)) {
-                const sim = createSim(map)
+                const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
                 Object.assign(sim.player, { h, x: at * TILE - PLAYER_W / 2, y: TERRACE.row * TILE - h, grounded: true })
                 sim.power = h === SUPER_H ? 'super' : 'small'
                 let stage: 'jump' | 'down' | 'up' | 'off' = 'jump'
@@ -982,7 +982,7 @@ describe('The Red Mill', () => {
     for (const at of PRESS.cols) expect(reaches(at), `past the press at col ${at}`).toBe(false)
     // With the pistons gone the same way ends on the hall's floor. That the block is out of reach from there is
     // swept in "the first lift".
-    const still = createSim(MAP)
+    const still = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     still.props.props = []
     const driver = createRouteDriver(LEVEL_1_4_ROUTE)
     for (let f = 0; f < 3000; f++) stepSim(still, driver.input(still))
@@ -1248,7 +1248,7 @@ describe('The Red Mill', () => {
 
   it('ends no section early or at zero: not by steps back at the door, at the block or on the press storey', () => {
     const times = (route: Parameters<typeof createRouteDriver>[0]): { splits: (number | null)[]; frames: number } => {
-      const sim = createSim(MAP)
+      const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
       const driver = createRouteDriver(route)
       const bounds = LEVEL_META.sectionBounds
       const splits: (number | null)[] = bounds.map(() => null)

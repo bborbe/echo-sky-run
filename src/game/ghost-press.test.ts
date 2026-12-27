@@ -1,4 +1,4 @@
-// The whole ghost presses a switch in a level that declares `echoRooms`: the plank plus the body
+// The whole ghost presses a switch in a level that declares `echoRooms` or `wholeGhostPresses`: the plank plus the body
 // standing on it, as wide as Pip and as tall as Pip was when he left it. Every other level keeps the
 // plank alone. Driven through the real `stepSim` and the shared `switchPressed` the lit look reads.
 
@@ -7,7 +7,9 @@ import { placeEcho, createEchoField } from '../echo/echo.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
-import { switchPressed } from './switches.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { echoHoldsSwitch, echoPressesSwitch, switchPressed } from './switches.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
 
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -84,5 +86,47 @@ describe('the whole ghost presses a switch in an echoRooms level', () => {
     sim.field.echoes.push({ x: 88, y: 80, w: 32, h: 4, ghostH: 26, life: 240 })
     stepSim(sim, STILL)
     expect(sim.switches.doors[0]!.open, 'beside the switch, not on it').toBe(false)
+  })
+})
+
+describe('the whole ghost presses a gear in a level that declares `wholeGhostPresses`', () => {
+  const FAR = { x: 0, y: 0, w: 12, h: 14 }
+  /** One Echo at the gear (64..80), its plank's top `under` px below the gear's bottom edge. */
+  const left = (wholeGhostPresses: boolean, under: number, ghostH = 14, dx = 0): ReturnType<typeof createSim> => {
+    const sim = createSim(MAP, undefined, wholeGhostPresses ? { wholeGhostPresses } : {})
+    sim.field.echoes.push({ x: 4 * TILE + 8 - 16 + dx, y: 5 * TILE + under, w: 32, h: 4, ghostH, life: 240 })
+    stepSim(sim, STILL)
+    return sim
+  }
+
+  it('opens the door for the press of the fourth player in 1-3: the ghost on the gear, its plank 2.6 px under it', () => {
+    expect(left(false, 2.6).switches.doors[0]!.open, 'the plank alone').toBe(false)
+    expect(left(true, 2.6).switches.doors[0]!.open, 'the whole ghost').toBe(true)
+  })
+
+  it('gives every reader the same answer as the door: the drawing, the sounds and the level check', () => {
+    let open = 0
+    let shut = 0
+    for (const whole of [false, true]) for (const ghostH of [14, 26]) for (const dx of [-24, -12, 0, 12, 24]) for (let under = -24; under <= 32; under += 2.5) {
+      const sim = left(whole, under, ghostH, dx)
+      const door = sim.switches.doors[0]!.open
+      const what = `${whole ? 'whole ghost' : 'plank'}, ${ghostH} tall, ${dx} aside, ${under} under`
+      expect(switchPressed(sim.switches.switches[0]!, FAR, sim.field.echoes), `lit and heard: ${what}`).toBe(door)
+      expect(echoHoldsSwitch(sim.switches, sim.field.echoes), `held: ${what}`).toBe(door)
+      expect(echoPressesSwitch(sim.switches, sim.field.echoes[0]!), `pressed: ${what}`).toBe(door)
+      if (door) open++
+      else shut++
+    }
+    expect(Math.min(open, shut), 'both answers came up').toBeGreaterThan(50)
+  })
+
+  it('brings nothing else of `echoRooms` with it: no count and no lamps', () => {
+    const sim = left(true, 0)
+    expect(sim.rules.echoRooms).toBeUndefined()
+    expect(sim.echoesLeft).toBe(createSim(MAP).echoesLeft)
+  })
+
+  it('is on where a player meets the gear first, in World 1, and nowhere else yet', () => {
+    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).wholeGhostPresses === true).map((level) => level.id)).toEqual(['1-2', '1-4'])
   })
 })

@@ -18,6 +18,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: World 4's machines are heard — 4-1, 4-2, 4-3 and 4-4: the saw warns before its blade comes out, a belt hums as it starts to carry, a fan blows, an updraft lifts, a Spark-Eel warns before its shock and 4-4's thunder rolls as the storm lights (the live-levels baseline's `sim` values change for those four levels only, and the sampled `draw` frames move from 1009 to 1323 in 4-1 and from 909 to 933 in 4-3 with every other frame's picture unchanged); 2-4's ships whistle as they get ready to leave and as they cast off
 - fix: the level selection shows each level as it is: 1-B's live preview plays the fight against the Clockwork Baron (his entrance, Pip's jumps on the Echo and the three rounds through the real step) instead of an empty room, and World 3's small pictures show the cave's own dark sky instead of a bright sky band; every other level's preview and small picture stays as it was
 - feat: The Red Mill (1-4) gets one more storey between the first lift and the presses — one Echo at a gear holds a shutter open and is the step up to a block, from where Pip jumps back over his own ghost; old best times and recordings of 1-4 no longer count for comparison
+- feat: in 1-2 and 1-4 the whole ghost presses a gear, not only the thin plank under it: a ghost that covers the gear in the picture now always opens the gate — a level setting (`wholeGhostPresses`), read by the door, the drawing, the sounds and the level check alike
 
 ## v0.65.1
 

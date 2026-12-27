@@ -162,6 +162,8 @@ export interface LevelMeta {
    * not declare both `echoLimit` and `echoRooms`.
    */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** The whole ghost presses a gear, not its plank alone (`SimRules.wholeGhostPresses`). Absent keeps the plank. */
+  readonly wholeGhostPresses?: boolean
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */

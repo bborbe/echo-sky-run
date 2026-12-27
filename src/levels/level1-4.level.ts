@@ -326,6 +326,8 @@ export const LEVEL_META = {
     { fromCol: GHOST.fromCol, showCol: MILL.toCol, showRow: GHOST.shutter.row - 2, rowOnly: true, belowRow: GHOST.ledge.row },
   ],
   hint: 'leave an Echo in the gear with C to hold the gate up — then ride the lift and jump through',
+  // A ghost seen covering a gear presses it.
+  wholeGhostPresses: true,
   artKit: ART_KIT,
 } as const
 
