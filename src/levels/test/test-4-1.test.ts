@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
 import { createSim } from '../../game/sim.ts'
-import { SUPER_H, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { logicalViewWidth, VIEW_H } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
-import { FAN_CALL, HALL, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
+import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
+import { FAN_CALL, HALL, LIFTS, LOOP_CALL, MAP, Pilot, RULES, cross, hang, lift, loop, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-1.slow.test.ts`.
@@ -49,7 +50,7 @@ describe('test-4-1', () => {
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect(simRulesFor('test-4-1')).toEqual({})
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicCtw?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['t', 1], ['w', 1], ['?', 0]])
+    expect([...'SFicCtw?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['t', 1], ['w', 1], ['?', 0]])
   })
 
   it.each([['careful, never running', CAREFUL, 50], ['fast', FAST, 45]] as const)('is cleared by a %s player', (_, way, seconds) => {
@@ -57,8 +58,8 @@ describe('test-4-1', () => {
     expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture]).toEqual([true, 0, 0])
     expect(p.sim.frames / 60).toBeGreaterThan(30)
     expect(p.sim.frames / 60).toBeLessThan(seconds)
-    // The two rides of step 3, the hall, the gap and the tall shaft, and the first ride for who takes it.
-    expect(p.echoes).toHaveLength(way.direct ? 5 : 6)
+    // The two rides of step 3, the hanging wind, the hall, the gap and the tall shaft, and the first ride for who takes it.
+    expect(p.echoes).toHaveLength(way.direct ? 6 : 7)
     for (const { toSolid } of p.echoes) expect(toSolid).toBeLessThanOrEqual(LIMIT_F)
   })
 
@@ -79,7 +80,7 @@ describe('a late player', () => {
     ['step 1', LIFTS.first, 9, GROUND, 140],
     ['step 3, up to the left ledge', LIFTS.lower, 47, GROUND, 140],
     ['step 3, up to the right ledge', LIFTS.upper, 45, LEFT_LEDGE, 100],
-    ['step 7', LIFTS.shaft, 127, SHAFT_FOOT, 90],
+    ['step 7', LIFTS.shaft, 149, SHAFT_FOOT, 90],
   ]
 
   it.each(needed)('%s: may press late in the jump, and may stay on the Echo', (_, ride, col, row, late) => {
@@ -105,7 +106,7 @@ describe('a late player', () => {
   it('step 4: may start on any of 80 frames of the fan’s cycle, far more than a third of a second', () => {
     for (const tall of [false, true]) {
       const calls: number[] = []
-      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => cross(standing(74, GROUND, tall), HALL, { call }))) calls.push(call)
+      for (let call = 0; call < FAN_PERIOD_F; call += 4) if (works(() => cross(standing(96, GROUND, tall), HALL, { call }))) calls.push(call)
       expect(calls.length * 4).toBeGreaterThanOrEqual(80)
       expect(calls.at(-1)! - calls[0]).toBe((calls.length - 1) * 4)
       expect(calls).toContain(FAN_CALL)
@@ -114,9 +115,9 @@ describe('a late player', () => {
 
   it('step 4: whatever the moment, nothing hurts, and he comes down on the hall’s floor or its bank', () => {
     for (let call = 0; call < FAN_PERIOD_F; call += 5) {
-      const p = standing(76.6, GROUND)
+      const p = standing(98.6, GROUND)
       p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
-      p.jump(76.6, { hold: 30, echoAt: 28 })
+      p.jump(98.6, { hold: 30, echoAt: 28 })
       p.wait(500)
       expect([p.sim.deaths, p.onSolid, p.feet], `call ${call}`).toEqual([0, true, GROUND * TILE])
       if (call % 40 !== 0) continue
@@ -130,7 +131,7 @@ describe('a late player', () => {
       // From the end of the still air on, over the turn of the clock.
       for (const echoAt of [24, 28, 32, 36]) {
         for (let call = -57; call <= 33; call += 6) {
-          const p = standing(93, FAN_GROUND, tall)
+          const p = standing(115, FAN_GROUND, tall)
           loop(p, { call: (call + FAN_PERIOD_F) % FAN_PERIOD_F, echoAt })
           expect(p.sim.deaths).toBe(0)
         }
@@ -140,16 +141,110 @@ describe('a late player', () => {
 
   it('step 5: fits in 180 frames from the Echo to the ledge, on any of 18 frames of the cycle', () => {
     for (let call = LOOP_CALL - 6; call <= LOOP_CALL + 12; call += 3) {
-      const p = standing(93, FAN_GROUND)
+      const p = standing(115, FAN_GROUND)
       loop(p, { call })
       expect(p.echoes[0].toSolid, `call ${call}`).toBeLessThanOrEqual(LIMIT_F)
     }
   })
 
   it('step 5: he may watch the fan from the edge as long as he likes, and it does not push him off', () => {
-    const p = standing(97, FAN_GROUND)
+    const p = standing(119, FAN_GROUND)
     p.wait(2 * FAN_PERIOD_F)
-    expect([p.sim.deaths, p.sim.player.x]).toEqual([0, 97 * TILE])
+    expect([p.sim.deaths, p.sim.player.x]).toEqual([0, 119 * TILE])
+  })
+})
+
+describe('step 3b', () => {
+  const LIP = HANG.lip.col
+  it('takes an Echo left on any of 20 frames of a jump from the lip, small and Super', () => {
+    for (const tall of [false, true]) {
+      for (let echoAt = 20; echoAt <= 39; echoAt++) {
+        const p = standing(65, HANG.lip.row, tall)
+        hang(p, { from: LIP + 0.3, echoAt })
+        expect([p.echoes.length, p.sim.deaths], `press at ${echoAt}`).toEqual([1, 0])
+        expect(p.echoes[0].toSolid).toBeLessThanOrEqual(LIMIT_F)
+      }
+    }
+  })
+
+  it('leaves an Echo hanging that was left early, over the still air, and that costs the way back and nothing else', () => {
+    for (const tall of [false, true]) {
+      for (const echoAt of [8, 12, 16]) {
+        const p = standing(65, HANG.lip.row, tall)
+        p.pass(LIP - 0.5)
+        for (let t = 0; t <= echoAt; t++) p.step({ right: true, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt })
+        const echo = p.sim.field.echoes[0]
+        const { y } = echo
+        expect(echo.x + echo.w, `press at ${echoAt}`).toBeLessThanOrEqual(HANG.wind.fromCol * TILE)
+        p.wait(200)
+        expect(echo.y, 'it hangs where he left it').toBe(y)
+        p.until('it is gone', () => p.sim.field.echoes.length === 0)
+        playOn(p, { ...CAREFUL, direct: true })
+        expect([p.sim.goalReached, p.sim.deaths]).toEqual([true, 0])
+      }
+    }
+  })
+
+  it('is back on the lip within four seconds after a wrong try, and the second one works beside the first Echo', () => {
+    for (const tall of [false, true]) {
+      for (const echoAt of [8, 12, 16, 20]) {
+        const at = `${tall ? 'Super' : 'small'}, first press at ${echoAt}`
+        const p = standing(65, HANG.lip.row, tall)
+        const { player, field } = p.sim
+        p.pass(LIP - 0.5)
+        for (let t = 0; t <= echoAt; t++) p.step({ right: true, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt })
+        const pressed = p.sim.frames
+        // He runs on off it, down to the floor, and goes back up over the step.
+        p.until('the floor', () => p.onSolid, () => ({ right: true }), 300)
+        p.walkTo(HANG.step.col + 1.6)
+        p.jump(HANG.step.col, { hold: 30 })
+        p.jump(LIP - 1, { hold: 30 })
+        expect([p.onSolid, p.feet], at).toEqual([true, HANG.lip.row * TILE])
+        // Measured: 3.2 s at most.
+        expect((p.sim.frames - pressed) / 60, at).toBeLessThan(4)
+        expect(field.echoes, `${at}: the first one still hangs there`).toHaveLength(1)
+        // Off the lip again. It hangs in his way: he comes down on it, jumps on, and presses as he comes down at the wind.
+        p.pass(LIP + 0.3)
+        for (let t = 0; t < 260 && !(player.onPlatform && p.echoes.length === 2); t++) {
+          const steps = player.onPlatform && t > 3
+          const down = player.vy > 0 && !player.grounded && player.x >= (HANG.wind.fromCol - 0.6) * TILE
+          p.step({ right: true, jump: t < 40 || steps, jumpPressed: t === 0 || steps, echoPressed: down && p.echoes.length === 1 })
+        }
+        p.rideTo(HANG.bank.row - 0.5)
+        p.jump(HANG.bank.fromCol + 2, { hold: 12 })
+        expect([p.feet, p.sim.deaths], at).toEqual([HANG.bank.row * TILE, 0])
+      }
+    }
+  })
+
+  it('shows the Echo where one works: one left just there comes up to the bank', () => {
+    expect(LEVEL_META.artKit.echoSpots).toEqual([HANG.spot])
+    const p = standing(65, HANG.lip.row)
+    p.sim.player.x = HANG.spot.col * TILE - PLAYER_W / 2
+    p.sim.player.y = HANG.spot.row * TILE - p.sim.player.h
+    p.step({ echoPressed: true })
+    p.rideTo(HANG.bank.row - 0.5)
+    expect(p.sim.player.onPlatform).toBe(true)
+  })
+
+  it.each([['4:3', 1440], ['16:9', 1920]] as const)('in %s he sees himself, the foot of the wind and the top of the bank on the very frame he presses', (_, w) => {
+    const width = logicalViewWidth(w, 1080)
+    for (const tall of [false, true]) {
+      for (const echoAt of [20, 30, 39]) {
+        const p = standing(65, HANG.lip.row, tall)
+        p.camera.setViewWidth(width)
+        // He has come down the tower and stands on the lip's first tiles for a moment.
+        p.wait(45)
+        p.pass(LIP + 0.3)
+        for (let t = 0; t <= echoAt; t++) p.step({ right: true, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt })
+        const at = `press at ${echoAt}`
+        expect((HANG.wind.toRow + 1) * TILE, at).toBeLessThanOrEqual(p.camera.y + VIEW_H)
+        expect((HANG.bank.fromCol + 1) * TILE, at).toBeLessThanOrEqual(p.camera.x + width)
+        expect(HANG.bank.row * TILE, at).toBeGreaterThanOrEqual(p.camera.y)
+        expect(p.sim.player.x, at).toBeGreaterThanOrEqual(p.camera.x)
+        expect(p.outOfPicture, at).toBe(0)
+      }
+    }
   })
 })
 
@@ -165,7 +260,7 @@ describe('getting on and off', () => {
   it.each([
     ['the right wall of the tower’s foot', 49, GROUND, 'right'],
     ['the left wall of its ledge', 45, LEFT_LEDGE, 'left'],
-    ['the right wall of the tall shaft’s foot', 137, SHAFT_FOOT, 'right'],
+    ['the right wall of the tall shaft’s foot', 159, SHAFT_FOOT, 'right'],
   ] as const)('leaves an Echo room for a player who leans on %s', (_, col, row, way) => {
     for (let echoAt = 5; echoAt <= 36; echoAt++) expect(pressAt(col, row, way, echoAt, false), `let go, press at ${echoAt}`).toBe(true)
     for (let echoAt = 5; echoAt <= 24; echoAt++) expect(pressAt(col, row, way, echoAt, true), `held, press at ${echoAt}`).toBe(true)
@@ -180,11 +275,11 @@ describe('getting on and off', () => {
 
   it('step 7: only an Echo left below the opening goes up; any other stops under the ceiling, and he tries again', () => {
     for (const tall of [false, true]) {
-      for (const col of [134.7, 135.2, 135.6, 136, 136.5]) {
+      for (const col of [156.7, 157.2, 157.6, 158, 158.5]) {
         const p = inShaft(col, tall)
         p.rideTo(SHAFT_TOP - 1)
       }
-      for (const col of [130.8, 132, 133, 134, 137, 138, 139.2]) {
+      for (const col of [152.8, 154, 155, 156, 159, 160, 161.2]) {
         const p = inShaft(col, tall)
         p.wait(100)
         expect(p.feet, `from ${col}`).toBeGreaterThan((SHAFT_FOOT - 6) * TILE)
@@ -196,7 +291,7 @@ describe('getting on and off', () => {
   })
 
   it('step 7: who holds left while the window goes by is in it, from more than a second of the ride', () => {
-    for (const col of [134.8, 135.6, 136.4]) {
+    for (const col of [156.8, 157.6, 158.4]) {
       const p = inShaft(col)
       let good = 0
       for (; p.feet > (SHAFT_TOP - 1) * TILE; p.step()) {
@@ -236,7 +331,7 @@ describe('the places to stand', () => {
   it('leads from each of them to the flag', () => {
     const some = places.filter(({ col }) => col % 3 === 0)
     // Every floor is among them: the slab, the ledges, the steps down, the far bank and the windows.
-    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL]) {
+    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HANG.lip.row, HANG.step.row, HANG.bank.row, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL]) {
       expect(some.map((place) => place.row)).toContain(row)
     }
     for (const { col, row } of some) {
@@ -247,7 +342,7 @@ describe('the places to stand', () => {
   })
 
   it('catches a fall in the shafts of steps 3 and 7 on the floor below', () => {
-    for (const [col, row, floor] of [[49, LEFT_LEDGE - 1, GROUND], [45, RIGHT_LEDGE - 2, LEFT_LEDGE], [135, SHAFT_TOP - 2, SHAFT_FOOT]] as const) {
+    for (const [col, row, floor] of [[49, LEFT_LEDGE - 1, GROUND], [45, RIGHT_LEDGE - 2, LEFT_LEDGE], [157, SHAFT_TOP - 2, SHAFT_FOOT]] as const) {
       const p = standing(col, row)
       p.wait(200)
       expect([p.feet, p.sim.deaths]).toEqual([floor * TILE, 0])

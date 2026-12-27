@@ -28,7 +28,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { FLAG, FLAG_COLS, GROUND, HALL_BANK, LEVEL_4_1_ROWS, LOOP, RIGHT_LEDGE, SHAFT_TOP } from './level4-1.level.ts'
+import { FLAG, FLAG_COLS, GROUND, HALL_BANK, HANG, LEVEL_4_1_ROWS, LOOP, RIGHT_LEDGE, SHAFT_TOP } from './level4-1.level.ts'
 import { createLevel41RouteDriver, LEVEL_4_1_FAST_ROUTE, LEVEL_4_1_PROFILE, level41RouteInputs, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
 import { scriptedRouteInputs } from './scripted-route.ts'
 
@@ -41,11 +41,11 @@ const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
 describe('level 4-1 passes the level toolkit', () => {
   it('is cleared by the scripted route on the populated level, with no deaths', () => {
     const run = runLevel41Route()
-    expect([run.won, run.died, run.deaths, run.echoesPlaced]).toEqual([true, false, 0, 6])
+    expect([run.won, run.died, run.deaths, run.echoesPlaced]).toEqual([true, false, 0, 7])
   })
 
   it('has one pit, and no floor behind it to jump to (C)', () => {
-    expect(findPits(MAP).map((pit) => [pit.firstCol, pit.lastCol])).toEqual([[98, 103]])
+    expect(findPits(MAP).map((pit) => [pit.firstCol, pit.lastCol])).toEqual([[120, 125]])
     expect(echoBeats(MAP)).toEqual([])
     // Its far side is a wall up to the roof.
     for (let row = LOOP.ledge; row < MAP.rows; row++) expect(tileAt(MAP, LOOP.wind + 3, row)).toBe('#')
@@ -62,7 +62,7 @@ describe('level 4-1 passes the level toolkit', () => {
   })
 
   it('is as large as its layout says, and both edges are closed', () => {
-    expect([MAP.cols, MAP.rows]).toEqual([152, 40])
+    expect([MAP.cols, MAP.rows]).toEqual([174, 40])
     for (let row = 0; row < MAP.rows; row++) {
       expect(tileAt(MAP, 0, row)).toBe('#')
       expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
@@ -88,7 +88,7 @@ describe('level 4-1 passes the level toolkit', () => {
     const report = checkpointReport(LEVEL_4_1_PROFILE, createLevel41RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 27], [27, 91], [91, 107], [107, 124], [124, 146]])
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 27], [27, 66], [66, 113], [113, 129], [129, 146], [146, 168]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -116,22 +116,22 @@ describe('level 4-1 passes the level toolkit', () => {
     const stood = new Set<number>()
     const findings = fuzzLevel(LEVEL_4_1_ROWS, {
       runs: 32,
-      spots: [{ col: 45, row: 28 }, { col: 76, row: 35 }, { col: 94, row: 22 }, { col: 135, row: 20 }, { col: 140, row: 9 }],
+      spots: [{ col: 45, row: 28 }, { col: 73, row: 35 }, { col: 80, row: HANG.bank.row - 1 }, { col: 98, row: 35 }, { col: 116, row: 22 }, { col: 157, row: 20 }, { col: 162, row: 9 }],
       rulesFor: () => LEVEL_4_1_PROFILE.rules,
       watch: ({ player: p }) => {
         if (p.grounded && !p.onPlatform) stood.add((p.y + p.h) / TILE)
       },
     })
     expect(findings, JSON.stringify(findings)).toEqual([])
-    for (const row of [GROUND, RIGHT_LEDGE, HALL_BANK, LOOP.ledge, SHAFT_TOP]) expect(stood.has(row), `row ${row} of ${[...stood].join()}`).toBe(true)
+    for (const row of [GROUND, RIGHT_LEDGE, HANG.lip.row, HANG.bank.row, HALL_BANK, LOOP.ledge, SHAFT_TOP]) expect(stood.has(row), `row ${row} of ${[...stood].join()}`).toBe(true)
   })
 
   it('leaves time on every Echo: a fifth of its life on the careful route, a quarter on the fast one (M)', () => {
     const careful = echoTimingMargin(MAP, level41RouteInputs(), true, LEVEL_4_1_PROFILE.rules)
-    expect(careful).toHaveLength(6)
+    expect(careful).toHaveLength(7)
     for (const step of careful) expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
     const fast = echoTimingMargin(MAP, scriptedRouteInputs(LEVEL_4_1_FAST_ROUTE, LEVEL_4_1_ROWS, LEVEL_4_1_PROFILE.rules), true, LEVEL_4_1_PROFILE.rules)
-    expect(fast).toHaveLength(5)
+    expect(fast).toHaveLength(6)
     // The 3-second rule: from leaving a needed Echo to the landing after it.
     for (const step of fast) expect(step.endFrame - step.placeFrame).toBeLessThanOrEqual(180)
   })

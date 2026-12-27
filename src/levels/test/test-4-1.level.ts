@@ -6,6 +6,8 @@
 //   2. a Steam-Turtle in a low pen.
 //   3. a tower: up beside a ledge, step off left, a fresh Echo over the ledge, up again, step off right. A
 //      fall lands on the floor below. The second coin hangs over the end of the wind.
+//   3b. still air, and wind that hangs behind it over a solid floor: he jumps, and leaves the Echo late, as he comes down
+//      into the wind. Left early it hangs in the still air, and he walks back up.
 //   4. a hall with a solid floor: an updraft lifts the Echo into the fan's air, the fan carries it across, and
 //      a second updraft lifts it to the bank. At the wrong moment the fan takes it the other way. Every fall
 //      lands on the floor, where he walks back and tries again.
@@ -34,18 +36,26 @@
 
 import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from '../art-kit.ts'
 
-const COLS = 152
+const COLS = 174
 const ROWS = 40
 /** The ground of steps 1 to 3. */
 export const GROUND = 36
 /** Step 3's two ledges. */
 export const LEFT_LEDGE = GROUND - 7
 export const RIGHT_LEDGE = GROUND - 16
+/**
+ * Step 3b: the lip he jumps from and the step back up to it, the wind that hangs over the floor, the bank beside it, the
+ * step behind that, and where the Echo belongs: late in the jump, as he comes down at the wind's edge. The bank stands
+ * ten tiles over the lip: two jumps with an Echo in the still air as a step between them do not reach it.
+ */
+export const HANG = { lip: { col: 70, row: GROUND - 4 }, step: { col: 71, row: GROUND - 2 }, wind: { fromCol: 74, toCol: 77, fromRow: GROUND - 17, toRow: GROUND - 7 }, bank: { fromCol: 78, toCol: 82, row: GROUND - 14 }, back: { col: 84, row: GROUND - 7 }, spot: { col: 73.3, row: GROUND - 7 } } as const
+/** From the lip on the view goes up to the top of the bank he wants to reach, before he jumps. */
+export const LOOKS = [{ fromCol: HANG.lip.col - 6, showCol: HANG.bank.fromCol + 1, showRow: HANG.bank.row - 1 }] as const
 /** Step 5: its start, and the far bank above it. */
 export const FAN_GROUND = 32
 export const FAR_BANK = 17
 /** The ledge above the start: its row and last column. And the first of the updraft's three columns, over the pit. */
-export const LOOP = { ledge: FAR_BANK + 6, edge: 95, wind: 101 } as const
+export const LOOP = { ledge: FAR_BANK + 6, edge: 117, wind: 123 } as const
 /** Step 4: the lower row of the hall's fan, and the bank at its far side. */
 export const HALL_AIR = GROUND - 7
 export const HALL_BANK = GROUND - 13
@@ -101,60 +111,69 @@ function buildRows(): readonly string[] {
   fill(55, 57, RIGHT_LEDGE + 4, ROWS - 1)
   fill(58, 60, RIGHT_LEDGE + 8, ROWS - 1)
   fill(61, 63, RIGHT_LEDGE + 12, ROWS - 1)
-  fill(64, 81, GROUND, ROWS - 1)
+  fill(86, 103, GROUND, ROWS - 1)
+  // Step 3b: a lip, a gap of still air, and wind that hangs over solid ground, with a bank beside it.
+  fill(64, HANG.lip.col, HANG.lip.row, ROWS - 1)
+  fill(HANG.step.col, HANG.step.col, HANG.step.row, ROWS - 1)
+  fill(HANG.step.col + 1, 85, GROUND, ROWS - 1)
+  fill(HANG.wind.fromCol, HANG.wind.toCol, HANG.wind.fromRow, HANG.wind.toRow, '^')
+  fill(HANG.bank.fromCol, HANG.bank.toCol, HANG.bank.row, ROWS - 1)
+  // A step on the way down behind it.
+  fill(HANG.bank.toCol + 1, HANG.back.col, HANG.back.row, ROWS - 1)
+  put('C', 66, HANG.lip.row - 1)
   // The hall is entered under a wall, so nobody jumps in at the height of its bank.
-  fill(65, 66, 0, GROUND - 6)
+  fill(87, 88, 0, GROUND - 6)
 
   // Step 4: up, across with the fan and up again, over solid ground.
-  fill(75, 77, HALL_AIR + 1, GROUND - 1, '^')
-  fill(67, 79, HALL_AIR - 1, HALL_AIR, 'E')
-  fill(80, 81, HALL_BANK - 2, HALL_AIR, '^')
-  fill(82, 85, HALL_BANK, ROWS - 1)
-  fill(86, 87, HALL_BANK + 4, ROWS - 1)
-  fill(88, 88, HALL_BANK + 7, ROWS - 1)
-  fill(89, 97, FAN_GROUND, ROWS - 1)
+  fill(97, 99, HALL_AIR + 1, GROUND - 1, '^')
+  fill(89, 101, HALL_AIR - 1, HALL_AIR, 'E')
+  fill(102, 103, HALL_BANK - 2, HALL_AIR, '^')
+  fill(104, 107, HALL_BANK, ROWS - 1)
+  fill(108, 109, HALL_BANK + 4, ROWS - 1)
+  fill(110, 110, HALL_BANK + 7, ROWS - 1)
+  fill(111, 119, FAN_GROUND, ROWS - 1)
 
   // Step 5: out over the pit with the fan, up, and back with it to a ledge above the start.
-  put('C', 91, FAN_GROUND - 1)
-  fill(98, 125, FAN_GROUND, ROWS - 1, '.')
+  put('C', 113, FAN_GROUND - 1)
+  fill(120, 147, FAN_GROUND, ROWS - 1, '.')
   // The wall that keeps him from walking onto the ledge, and the way in under it.
-  fill(89, 90, 0, FAN_GROUND - 6)
-  fill(91, LOOP.edge, LOOP.ledge, LOOP.ledge + 1)
+  fill(111, 112, 0, FAN_GROUND - 6)
+  fill(113, LOOP.edge, LOOP.ledge, LOOP.ledge + 1)
   // The lower air begins at the ledge's end, so it does not push who waits there.
-  fill(98, LOOP.wind - 1, LOOP.ledge + 2, FAN_GROUND - 1, 'E')
+  fill(120, LOOP.wind - 1, LOOP.ledge + 2, FAN_GROUND - 1, 'E')
   fill(LOOP.wind, LOOP.wind + 2, LOOP.ledge, FAN_GROUND + 1, '^')
   fill(LOOP.edge - 2, LOOP.wind + 2, LOOP.ledge - 2, LOOP.ledge - 1, 'E')
   // The far bank runs on over it as its roof. From the ledge he climbs onto it.
-  fill(95, LOOP.wind + 3, FAR_BANK, LOOP.ledge - 4)
-  fill(LOOP.wind + 3, 125, FAR_BANK, ROWS - 1)
-  fill(91, 92, LOOP.ledge - 3, LOOP.ledge - 1)
+  fill(117, LOOP.wind + 3, FAR_BANK, LOOP.ledge - 4)
+  fill(LOOP.wind + 3, 147, FAR_BANK, ROWS - 1)
+  fill(113, 114, LOOP.ledge - 3, LOOP.ledge - 1)
 
   // Step 6: a Gust-Wing over a calm stretch.
-  put('C', 107, FAR_BANK - 1)
+  put('C', 129, FAR_BANK - 1)
   // A gate keeps the wing over the stretch. It flies over the head of whoever walks and
   // hits whoever jumps the block at the wrong time.
-  fill(110, 111, 0, FAR_BANK - 3)
-  fill(115, 117, FAR_BANK - 1)
-  put('w', 119, FAR_BANK - 5)
+  fill(132, 133, 0, FAR_BANK - 3)
+  fill(137, 139, FAR_BANK - 1)
+  put('w', 141, FAR_BANK - 5)
 
   // Step 7: down and in under the wall, then the tall shaft with its windows.
-  fill(122, 125, FAR_BANK, SHAFT_FOOT - 1, '.')
-  fill(120, 121, FAR_BANK + 2, SHAFT_FOOT - 1)
-  fill(122, COLS - 2, SHAFT_FOOT, ROWS - 1)
-  put('C', 124, SHAFT_FOOT - 1)
+  fill(144, 147, FAR_BANK, SHAFT_FOOT - 1, '.')
+  fill(142, 143, FAR_BANK + 2, SHAFT_FOOT - 1)
+  fill(144, COLS - 2, SHAFT_FOOT, ROWS - 1)
+  put('C', 146, SHAFT_FOOT - 1)
   // A wide foot under a ceiling with one opening in its middle: the Echo has to be left below the opening.
-  fill(126, 129, 0, SHAFT_FOOT - 4)
-  fill(130, 133, 0, SHAFT_FOOT - 6)
-  fill(138, COLS - 2, SHAFT_TOP, SHAFT_FOOT - 6)
-  fill(142, COLS - 2, SHAFT_FOOT - 5, SHAFT_FOOT - 1)
-  fill(127, 129, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
-  fill(130, 141, SHAFT_FOOT - 5, SHAFT_FOOT - 1, '^')
-  fill(134, 137, SHAFT_TOP - 2, SHAFT_FOOT - 6, '^')
-  fill(140, 141, SHAFT_FOOT - 1)
+  fill(148, 151, 0, SHAFT_FOOT - 4)
+  fill(152, 155, 0, SHAFT_FOOT - 6)
+  fill(160, COLS - 2, SHAFT_TOP, SHAFT_FOOT - 6)
+  fill(164, COLS - 2, SHAFT_FOOT - 5, SHAFT_FOOT - 1)
+  fill(149, 151, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
+  fill(152, 163, SHAFT_FOOT - 5, SHAFT_FOOT - 1, '^')
+  fill(156, 159, SHAFT_TOP - 2, SHAFT_FOOT - 6, '^')
+  fill(162, 163, SHAFT_FOOT - 1)
   // A tall window in the left wall holds a coin. Its sill is out of a jump's reach from the foot.
-  fill(131, 133, WINDOW_SILL - 4, WINDOW_SILL - 1, '.')
-  put('c', 131, WINDOW_SILL - 1)
-  put('F', 146, SHAFT_TOP - 1)
+  fill(153, 155, WINDOW_SILL - 4, WINDOW_SILL - 1, '.')
+  put('c', 153, WINDOW_SILL - 1)
+  put('F', 168, SHAFT_TOP - 1)
   return grid.map((row) => row.join(''))
 }
 
@@ -163,25 +182,25 @@ export const LEVEL_ROWS = buildRows()
 
 /** Step 4's fan in the wall of its bank, and step 5's in the wall across the pit. Wheel and signal both show from where he waits and from the ride. */
 const WHEELS: readonly FanWheel[] = [
-  { col: 84.5, row: HALL_BANK + 7, reach: 28 },
-  { col: 107, row: FAR_BANK + 11.2, reach: 38 },
+  { col: 106.5, row: HALL_BANK + 7, reach: 28 },
+  { col: 129, row: FAR_BANK + 11.2, reach: 38 },
 ]
 const SIGNALS: readonly FanSignal[] = [
-  { col: 82.7, row: HALL_BANK + 9.6 },
-  { col: 104.8, row: FAR_BANK + 6.9 },
+  { col: 104.7, row: HALL_BANK + 9.6 },
+  { col: 126.8, row: FAR_BANK + 6.9 },
 ]
 
 /** Lit windows all the way up beside the last ride, along the wall under the flag, and a few on the way. */
 const PANES: readonly LitPane[] = [
   ...[49.2, 51.4].map((col) => ({ col, row: 22.2, tiles: 1.5, height: 2.8 })),
-  ...[112.4, 115, 117.6].map((col) => ({ col, row: FAR_BANK + 2.2, tiles: 1.5, height: 2.4 })),
-  ...[1.4, 5.6, 10.4].map((row) => ({ col: 127, row, tiles: 1.9, height: 3 })),
-  ...[1.4, 5.6].map((row) => ({ col: 130.7, row, tiles: 1.9, height: 3 })),
-  ...[139.2, 142.2, 145.2, 148.2].map((col) => ({ col, row: SHAFT_TOP + 1.7, tiles: 1.9, height: 2.9 })),
+  ...[134.4, 137, 139.6].map((col) => ({ col, row: FAR_BANK + 2.2, tiles: 1.5, height: 2.4 })),
+  ...[1.4, 5.6, 10.4].map((row) => ({ col: 149, row, tiles: 1.9, height: 3 })),
+  ...[1.4, 5.6].map((row) => ({ col: 152.7, row, tiles: 1.9, height: 3 })),
+  ...[161.2, 164.2, 167.2, 170.2].map((col) => ({ col, row: SHAFT_TOP + 1.7, tiles: 1.9, height: 2.9 })),
 ]
 
 /** From the open sky down to the shaft's foot. */
-const LIGHT: LightShaft = { fromCol: 134, toCol: 137, fromRow: 0, toRow: SHAFT_FOOT - 1 }
+const LIGHT: LightShaft = { fromCol: 156, toCol: 159, fromRow: 0, toRow: SHAFT_FOOT - 1 }
 
 /** Tall arched windows: their left edges, and the row, width and height they share. */
 const arches = (cols: readonly number[], row: number, tiles: number, height: number): readonly HallWindow[] =>
@@ -192,10 +211,10 @@ const ART_KIT: TempestKit = {
   horizon: { sink: 0.1 },
   halls: [
     {
-      fromCol: 1, toCol: 150, fromRow: 0, toRow: 39,
-      pit: { fromCol: 98, toCol: 103, fromRow: FAN_GROUND - 2, toRow: 39 },
+      fromCol: 1, toCol: 172, fromRow: 0, toRow: 39,
+      pit: { fromCol: 120, toCol: 125, fromRow: FAN_GROUND - 2, toRow: 39 },
       courses: [9.6, 34.6],
-      posts: [10.6, 20.6, 30.6, 48.4, 55.8, 63.6, 74.9, 111, 118.4],
+      posts: [10.6, 20.6, 30.6, 48.4, 55.8, 63.6, 96.9, 133, 140.4],
       windows: [
         // The first hall, two rows of them: one from the floor, one from the slab and the tower's height.
         ...arches([2.6, 12.6, 22.6, 32.6], 27.4, 6, 7.4),
@@ -205,36 +224,40 @@ const ART_KIT: TempestKit = {
         ...arches([43], 5, 4, 10.6),
         ...arches([49.6], 5.6, 5, 11.6),
         ...arches([57], 9.6, 5.4, 12.4),
+        // Over the lip of the hanging wind, and behind its bank.
+        ...arches([65.4], 16.6, 5.4, 11.4),
+        ...arches([79.8], 10.6, 4.6, 10.4),
         // The fan's hall: as tall as a church.
-        ...arches([68, 76.1], 17.6, 5.6, 15.4),
-        ...arches([83], 8.6, 5, 11.6),
+        ...arches([90, 98.1], 17.6, 5.6, 15.4),
+        ...arches([105], 8.6, 5, 11.6),
         // Over the pit, and high above its roof.
-        ...arches([96.6], 20.8, 6, 9.8),
-        ...arches([91.8, 98.2], 3.6, 5.4, 11.4),
-        ...arches([105, 112.6, 119.6], 3.6, 4.8, 11.2),
+        ...arches([118.6], 20.8, 6, 9.8),
+        ...arches([113.8, 120.2], 3.6, 5.4, 11.4),
+        ...arches([127, 134.6, 141.6], 3.6, 4.8, 11.2),
         // The last shaft: a window with the coin, one over the other beside the ride, and at the top an open one and a wall of glass.
-        { col: 130.8, row: 17, tiles: 2.4, height: 2.6 },
-        { col: 138.4, row: 17, tiles: 2.4, height: 2.6 },
-        { col: 131.3, row: 10.3, tiles: 2.4, height: 2.7 },
-        { col: 134.6, row: 12.9, tiles: 2.8, height: 2.6 },
-        { col: 134.6, row: 9.6, tiles: 2.8, height: 2.6 },
-        { col: 134, row: 0, tiles: 4, height: 8.8, open: true },
-        { col: 138.7, row: 0.4, tiles: 11.7, height: 8.4 },
+        { col: 152.8, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 160.4, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 153.3, row: 10.3, tiles: 2.4, height: 2.7 },
+        { col: 156.6, row: 12.9, tiles: 2.8, height: 2.6 },
+        { col: 156.6, row: 9.6, tiles: 2.8, height: 2.6 },
+        { col: 156, row: 0, tiles: 4, height: 8.8, open: true },
+        { col: 160.7, row: 0.4, tiles: 11.7, height: 8.4 },
       ],
     },
   ],
   panes: PANES,
   wheels: WHEELS,
+  echoSpots: [HANG.spot],
   signals: SIGNALS,
   light: LIGHT,
   decor: [
-    { kind: 'emblem', col: 93, row: 17, reach: 30 },
-    { kind: 'emblem', col: 71, row: 12.2, reach: 30 },
-    { kind: 'emblem', col: 78.9, row: 12.2, reach: 30 },
+    { kind: 'emblem', col: 115, row: 17, reach: 30 },
+    { kind: 'emblem', col: 93, row: 12.2, reach: 30 },
+    { kind: 'emblem', col: 100.9, row: 12.2, reach: 30 },
     { kind: 'pendant', col: 61, row: 0, drop: 340 },
-    { kind: 'board', col: 91.3, row: 27.4, tiles: 2.6 },
-    { kind: 'pendant', col: 95.2, row: 25, drop: 12 },
-    { kind: 'dial', col: 87.5, row: 23.7, reach: 20 },
+    { kind: 'board', col: 113.3, row: 27.4, tiles: 2.6 },
+    { kind: 'pendant', col: 117.2, row: 25, drop: 12 },
+    { kind: 'dial', col: 109.5, row: 23.7, reach: 20 },
     { kind: 'pipe', points: [[1, 25.6], [41, 25.6]], leaks: [21.4, 34] },
     { kind: 'walllamp', col: 10.6, row: 29.4 },
     { kind: 'walllamp', col: 20.6, row: 29.4 },
@@ -243,14 +266,14 @@ const ART_KIT: TempestKit = {
     { kind: 'walllamp', col: 48.4, row: 15.6 },
     { kind: 'gauge', col: 56.4, floorRow: RIGHT_LEDGE + 4, height: 22 },
     { kind: 'walllamp', col: 63.6, row: 24.6 },
-    { kind: 'pipe', points: [[67, 15.6], [81.9, 15.6]], leaks: [70] },
-    { kind: 'walllamp', col: 74.9, row: 25 },
-    { kind: 'gauge', col: 73, floorRow: GROUND, height: 26 },
-    { kind: 'gauge', col: 93.6, floorRow: FAN_GROUND, height: 26 },
-    { kind: 'walllamp', col: 118.4, row: 9.6 },
-    { kind: 'gauge', col: 113.6, floorRow: FAR_BANK, height: 24 },
-    { kind: 'gauge', col: 122.7, floorRow: SHAFT_FOOT, height: 24 },
-    { kind: 'gauge', col: 149.4, floorRow: SHAFT_TOP, height: 26 },
+    { kind: 'pipe', points: [[89, 15.6], [103.9, 15.6]], leaks: [92] },
+    { kind: 'walllamp', col: 96.9, row: 25 },
+    { kind: 'gauge', col: 95, floorRow: GROUND, height: 26 },
+    { kind: 'gauge', col: 115.6, floorRow: FAN_GROUND, height: 26 },
+    { kind: 'walllamp', col: 140.4, row: 9.6 },
+    { kind: 'gauge', col: 135.6, floorRow: FAR_BANK, height: 24 },
+    { kind: 'gauge', col: 144.7, floorRow: SHAFT_FOOT, height: 24 },
+    { kind: 'gauge', col: 171.4, floorRow: SHAFT_TOP, height: 26 },
   ],
 }
 
@@ -259,5 +282,6 @@ export const LEVEL_META = {
   id: 'test-4-1',
   name: 'UPDRAFT',
   artKit: ART_KIT,
+  looks: LOOKS,
   music: 'world-4',
 } as const

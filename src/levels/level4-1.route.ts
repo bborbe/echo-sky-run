@@ -18,7 +18,7 @@ import { TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import {
-  FAN_GROUND, GOAL_COL, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_4_1_ROWS, LEVEL_4_1_SECTION_BOUNDS, LEVEL_META, LOOP,
+  FAN_GROUND, GOAL_COL, GROUND, HALL_AIR, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_4_1_ROWS, LEVEL_4_1_SECTION_BOUNDS, LEVEL_META, LOOP,
   RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL,
 } from './level4-1.level.ts'
 import { profileRules } from './level-rules.ts'
@@ -73,7 +73,7 @@ const turtleNear: Seen = (sim) => {
 /** The Gust-Wing is over the block and flies on, or far behind it: the block is free. */
 const wingGone: Seen = (sim) => {
   const wing = foe(sim, 'gust-wing')
-  return wing === undefined || wing.x > (wing.vx > 0 ? 117 : 121.6) * TILE
+  return wing === undefined || wing.x > (wing.vx > 0 ? 139 : 143.6) * TILE
 }
 
 /** Step 1: the first ride, off to the right onto the slab, and down at its end. */
@@ -89,14 +89,21 @@ const PAST_THE_TURTLE: readonly RouteWaypoint[] = [
 /** Step 3: up beside the ledge, off to the left, and up again over it. */
 const UP_TO_THE_LEDGE: readonly RouteWaypoint[] = [walkTo(49), LEAVE_ECHO, rideTo(LEFT_LEDGE - 0.5), leftUntil(onFloor(LEFT_LEDGE))]
 const UP_FROM_THE_LEDGE: readonly RouteWaypoint[] = [walkTo(45.6, 'left'), LEAVE_ECHO]
-/** Off to the right, onto the tower, and down its steps to the hall. */
-const OFF_THE_TOWER: readonly RouteWaypoint[] = [until(onFloor(RIGHT_LEDGE)), until(onFloor(GROUND))]
+/** Off to the right, onto the tower, and down its steps to the lip. */
+const OFF_THE_TOWER: readonly RouteWaypoint[] = [until(onFloor(RIGHT_LEDGE)), until((sim) => onFloor(HANG.lip.row)(sim) && sim.player.x >= HANG.lip.col * TILE - 4 * TILE)]
+/** Step 3b: off the lip, and the Echo late: he is on his way down and at the wind. */
+const INTO_THE_WIND: readonly RouteWaypoint[] = [
+  { dir: 'right', x: (HANG.lip.col + 0.4) * TILE, jump: true, end: 'when', when: (sim) => sim.player.vy > 0 && sim.player.x >= (HANG.wind.fromCol - 0.6) * TILE },
+  { dir: 'none', echoHold: true, end: 'when', when: (sim) => sim.field.airCharges === 0 },
+]
+/** Off it onto the bank, and down behind it to the hall. */
+const OFF_THE_WIND: readonly RouteWaypoint[] = [until(onFloor(HANG.bank.row)), until(onFloor(GROUND))]
 /** Step 4: up as the air stops, and stand while the fan takes him across; then lean on the far wall until its top. */
-const ACROSS_THE_HALL: readonly RouteWaypoint[] = [walkTo(76.6), { ...LEAVE_ECHO, ready: fanStops }, rideTo(HALL_AIR - 1)]
+const ACROSS_THE_HALL: readonly RouteWaypoint[] = [walkTo(98.6), { ...LEAVE_ECHO, ready: fanStops }, rideTo(HALL_AIR - 1)]
 const ONTO_THE_BANK: readonly RouteWaypoint[] = [until(onFloor(HALL_BANK)), until(onFloor(FAN_GROUND))]
 /** Step 5: out over the pit, up, and stand until the fan brings him back over the ledge. */
 const OUT_AND_BACK: readonly RouteWaypoint[] = [
-  walkTo(96.6),
+  walkTo(118.6),
   { dir: 'right', ready: fanBlows, jump: true, echo: true, end: 'standing' },
   { dir: 'none', end: 'when', when: (sim) => feet(sim) <= (LOOP.ledge + 0.5) * TILE && (echoLeft(sim) < (LOOP.edge + 2.2) * TILE || (fanDone(sim) && echoLeft(sim) < (LOOP.edge + 4) * TILE)) },
   { dir: 'left', x: 0, end: 'when', when: (sim) => sim.player.x <= echoLeft(sim) - 4 || onFloor(LOOP.ledge)(sim) },
@@ -104,18 +111,18 @@ const OUT_AND_BACK: readonly RouteWaypoint[] = [
 ]
 /** From the ledge onto the block at its end, and onto the roof. */
 const OUT_ON_THE_ROOF: readonly RouteWaypoint[] = [
-  walkTo(94, 'left'),
-  { dir: 'left', jump: true, holdF: 30, landX: 91.8 * TILE, end: 'grounded' },
+  walkTo(116, 'left'),
+  { dir: 'left', jump: true, holdF: 30, landX: 113.8 * TILE, end: 'grounded' },
   { dir: 'right', jump: true, holdF: 30, end: 'grounded' },
 ]
 /** Step 6: over the block behind the wing's back, and down to the last flag. */
 const PAST_THE_WING: readonly RouteWaypoint[] = [
-  walkTo(113),
+  walkTo(135),
   { dir: 'right', ready: wingGone, jump: true, holdF: 20, end: 'grounded' },
   until(onFloor(SHAFT_FOOT)),
 ]
 /** Step 7: the Echo below the opening, and all the way up. */
-const UP_THE_SHAFT: readonly RouteWaypoint[] = [walkTo(135.6), LEAVE_ECHO]
+const UP_THE_SHAFT: readonly RouteWaypoint[] = [walkTo(157.6), LEAVE_ECHO]
 const TO_THE_GOAL: readonly RouteWaypoint[] = [rideTo(SHAFT_TOP - 0.5), until(onFloor(SHAFT_TOP)), { dir: 'right', x: GOAL_COL * TILE, end: 'goal' }]
 
 /** The careful route: never the run key, and every ride to its end. */
@@ -127,6 +134,9 @@ export const LEVEL_4_1_ROUTE: readonly RouteWaypoint[] = [
   ...UP_FROM_THE_LEDGE,
   rideTo(RIGHT_LEDGE - 0.5),
   ...OFF_THE_TOWER,
+  ...INTO_THE_WIND,
+  rideTo(HANG.bank.row - 0.5),
+  ...OFF_THE_WIND,
   ...ACROSS_THE_HALL,
   ...ONTO_THE_BANK,
   ...OUT_AND_BACK,
@@ -147,6 +157,9 @@ export const LEVEL_4_1_COIN_ROUTE: readonly RouteWaypoint[] = [
   rideTo(RIGHT_LEDGE - 1.6),
   { dir: 'left', jump: true, holdF: 30, landX: 44.8 * TILE, end: 'platform' },
   ...OFF_THE_TOWER,
+  ...INTO_THE_WIND,
+  rideTo(HANG.bank.row - 0.5),
+  ...OFF_THE_WIND,
   ...ACROSS_THE_HALL,
   ...ONTO_THE_BANK,
   ...OUT_AND_BACK,
@@ -156,7 +169,7 @@ export const LEVEL_4_1_COIN_ROUTE: readonly RouteWaypoint[] = [
   // Into the window as it goes by, to its back, and down again for the last ride.
   rideTo(WINDOW_SILL + 0.5),
   leftUntil(onFloor(WINDOW_SILL)),
-  walkTo(131.6, 'left'),
+  walkTo(153.6, 'left'),
   until(onFloor(SHAFT_FOOT)),
   ...UP_THE_SHAFT,
   ...TO_THE_GOAL,
@@ -179,10 +192,14 @@ export const LEVEL_4_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   ...UP_FROM_THE_LEDGE,
   rideTo(RIGHT_LEDGE + 1.5),
   { dir: 'right', jump: true, holdF: 20, end: 'grounded' },
+  until((sim) => onFloor(HANG.lip.row)(sim) && sim.player.x >= HANG.lip.col * TILE - 4 * TILE),
+  ...INTO_THE_WIND,
+  rideTo(HANG.bank.row + 2),
+  { dir: 'right', jump: true, holdF: 30, end: 'grounded' },
   until(onFloor(GROUND)),
   ...ACROSS_THE_HALL,
   until((sim) => feet(sim) <= (HALL_BANK + 2) * TILE),
-  { dir: 'right', jump: true, holdF: 30, landX: 84 * TILE, end: 'grounded' },
+  { dir: 'right', jump: true, holdF: 30, landX: 106 * TILE, end: 'grounded' },
   until(onFloor(FAN_GROUND)),
   ...OUT_AND_BACK,
   ...OUT_ON_THE_ROOF,
@@ -194,7 +211,7 @@ export const LEVEL_4_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_4_1_FAST_FRAMES = 2278
+export const LEVEL_4_1_FAST_FRAMES = 2603
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_4_1_PROFILE: LevelToolkitProfile = {

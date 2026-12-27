@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: 4-1 Updraft gets one more step between the tower and the fan's hall: wind that hangs in the air behind a gap of still air, so the Echo has to be left late in the jump; an Echo left early hangs still and costs only the way back up. Best times of 4-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
+
 ## v0.63.1
 
 - fix: the 100 % coin total counts only the Relic Coins the level maps really place (levels without coins — World 1, the bosses and the unlisted set pieces — add nothing to their world totals), and the bonus world now needs every placed Relic Coin and every reachable secret exit, one missing coin or exit keeping it shut; the map header's `◆ n/m` follows the placed coins and an older save still loads and keeps its coins

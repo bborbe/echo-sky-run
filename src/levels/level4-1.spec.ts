@@ -6,7 +6,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { FAN_GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_4_1_ROWS, LEVEL_META, LOOP, RIGHT_LEDGE, SHAFT_TOP } from './level4-1.level.ts'
+import { FAN_GROUND, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_4_1_ROWS, LEVEL_META, LOOP, RIGHT_LEDGE, SHAFT_TOP } from './level4-1.level.ts'
 import { level41RouteInputs } from './level4-1.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
@@ -34,9 +34,10 @@ export const LEVEL_4_1_SPEC: LevelSpec = {
   beats: [
     { id: 'left-ledge', description: 'the tower’s left ledge, seven tiles over its foot', target: over(44, LEFT_LEDGE, 3) },
     { id: 'tower', description: 'the top of the tower, nine tiles over the left ledge', target: over(49, RIGHT_LEDGE, 5) },
-    { id: 'hall', description: 'the bank of the fan’s hall, thirteen tiles over its floor', target: over(82, HALL_BANK, 3) },
+    { id: 'hanging-wind', description: 'the bank beside the wind that hangs in the air, fourteen tiles over the floor and ten over the lip', target: over(HANG.bank.fromCol + 1, HANG.bank.row, 3) },
+    { id: 'hall', description: 'the bank of the fan’s hall, thirteen tiles over its floor', target: over(104, HALL_BANK, 3) },
     { id: 'pit', description: `the ledge ${FAN_GROUND - LOOP.ledge} tiles over the edge of the pit, reached as the fan turns`, target: over(LOOP.edge - 2, LOOP.ledge, 2) },
-    { id: 'shaft', description: 'the top of the tall shaft, eleven tiles over its foot', target: over(138, SHAFT_TOP, 5) },
+    { id: 'shaft', description: 'the top of the tall shaft, eleven tiles over its foot', target: over(160, SHAFT_TOP, 5) },
   ],
   forbiddenSolutions: [],
   notes: [

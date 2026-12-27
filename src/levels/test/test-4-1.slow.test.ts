@@ -3,7 +3,7 @@ import { FAN_PERIOD_F } from '../../game/forces.ts'
 import { NIMBUS } from '../../physics/tilemap.ts'
 import { LEVEL_4_1_ROWS, NIMBUS_CELL } from '../level4-1.level.ts'
 import { METER_MAX, TILE } from '../../physics/constants.ts'
-import { FAN_GROUND, GROUND, HALL_BANK, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
+import { FAN_GROUND, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { Pilot } from './test-4-1-player.ts'
 import { hunt, type Hunt } from './test-4-1-search.ts'
 
@@ -15,15 +15,23 @@ const STEPS = 200_000
 const SHAFTS: readonly (readonly [string, Omit<Hunt, 'steps'>])[] = [
   ['step 3, up to the left ledge', { from: [44, GROUND], cols: [42, 55], goal: [42, LEFT_LEDGE] }],
   ['step 3, up to the right ledge', { from: [45, LEFT_LEDGE], cols: [42, 55], goal: [48, RIGHT_LEDGE] }],
-  ['step 7', { from: [124, SHAFT_FOOT], cols: [122, 145], goal: [138, SHAFT_TOP] }],
-  ['step 7, into the window', { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal: [131, WINDOW_SILL] }],
+  ['step 7', { from: [146, SHAFT_FOOT], cols: [144, 167], goal: [160, SHAFT_TOP] }],
+  ['step 7, into the window', { from: [161, SHAFT_FOOT - 1], cols: [144, 167], goal: [153, WINDOW_SILL] }],
 ]
-const HALL = { from: [76, GROUND], cols: [64, 90], goal: [82, HALL_BANK] } as const
+const HALL = { from: [98, GROUND], cols: [86, 112], goal: [104, HALL_BANK] } as const
 describe('4-1 cannot be cheated', () => {
   it.each(SHAFTS)('%s: not by jumps, nor with Echoes as steps outside the wind, but on an Echo in it', (_, shaft) => {
     expect(hunt({ ...shaft, echoes: 0, steps: STEPS })).toBeNull()
     expect(hunt({ ...shaft, outsideWind: true, steps: STEPS })).toBeNull()
     expect(hunt({ ...shaft, steps: STEPS })).not.toBeNull()
+  })
+
+  // The bank stands ten tiles over the lip, more than two sprint jumps with an Echo in the still air as a step between them.
+  it.each([['the lip', [66, HANG.lip.row]], ['the steps of the tower', [55.5, RIGHT_LEDGE + 4]]] as const)('step 3b, from %s: not without an Echo, nor with one outside the wind as a step, but on one in it', (_, from) => {
+    const step = { from, cols: [55, 84], goal: [78, HANG.bank.row] } as const
+    expect(hunt({ ...step, echoes: 0, steps: 2 * STEPS })).toBeNull()
+    expect(hunt({ ...step, outsideWind: true, steps: 2 * STEPS })).toBeNull()
+    expect(hunt({ ...step, steps: 2 * STEPS })).not.toBeNull()
   })
 
   // Two Echoes can: one to climb back onto with a fresh charge, the second left in the far wind out of a jump.
@@ -33,8 +41,8 @@ describe('4-1 cannot be cheated', () => {
   })
 
   it('step 5: not without an Echo', () => {
-    const start = [97, FAN_GROUND] as const
-    expect(hunt({ from: start, cols: [89, 106], goal: [91, LOOP.ledge], echoes: 0, steps: 2 * STEPS })).toBeNull()
+    const start = [119, FAN_GROUND] as const
+    expect(hunt({ from: start, cols: [111, 128], goal: [113, LOOP.ledge], echoes: 0, steps: 2 * STEPS })).toBeNull()
   })
 })
 
@@ -59,12 +67,12 @@ describe('step 5 with players who are not exact', () => {
     const p = new Pilot(run)
     const { sim } = p
     const { player } = sim
-    player.x = 93 * TILE
+    player.x = 115 * TILE
     player.y = FAN_GROUND * TILE - player.h
     if (run) player.meter = METER_MAX
     sim.nimbus.mounted = cloud
     p.wait(2)
-    p.walkTo(some(96, 97.2))
+    p.walkTo(some(118, 119.2))
     // Who means to ride sets out in the still air or the first third of the blow away from him. The others do not look.
     const call = Math.floor(plan === 'waits' ? some(-35, 25) : some(0, FAN_PERIOD_F))
     p.until('the fan', () => sim.frames % FAN_PERIOD_F === (call + FAN_PERIOD_F) % FAN_PERIOD_F)
@@ -117,8 +125,8 @@ describe('the last shaft of level 4-1 with Nimbus', () => {
     expect(LEVEL_4_1_ROWS[NIMBUS_CELL.row]![NIMBUS_CELL.col]).toBe(NIMBUS)
   })
 
-  it.each([['its top', [138, SHAFT_TOP]], ['its window', [131, WINDOW_SILL]]] as const)('is no way up to %s by jumps, nor with Echoes as steps outside the wind', (_, goal) => {
-    const way = { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal, rows: LEVEL_4_1_ROWS, mounted: true, steps: STEPS } as const
+  it.each([['its top', [160, SHAFT_TOP]], ['its window', [153, WINDOW_SILL]]] as const)('is no way up to %s by jumps, nor with Echoes as steps outside the wind', (_, goal) => {
+    const way = { from: [161, SHAFT_FOOT - 1], cols: [144, 167], goal, rows: LEVEL_4_1_ROWS, mounted: true, steps: STEPS } as const
     expect(hunt({ ...way, echoes: 0 })).toBeNull()
     expect(hunt({ ...way, outsideWind: true })).toBeNull()
   })

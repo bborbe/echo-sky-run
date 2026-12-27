@@ -156,9 +156,10 @@ const POSES = [
   // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
   // tall shaft from its foot.
   { name: '4-1', query: '?level=4-1' },
-  { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
-  { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
-  { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
+  { name: '4-1-wind', query: '?level=4-1&x=1100&y=498' },
+  { name: '4-1-hall', query: '?level=4-1&x=1532&y=562' },
+  { name: '4-1-ledge', query: '?level=4-1&x=1852&y=354' },
+  { name: '4-1-shaft', query: '?level=4-1&x=2522&y=322' },
   // 4-2's: the spawn, the board at the first stream, the pool with its switch and gate, the grating over the eel, the
   // bank before the pit with its fan, and the last stream.
   { name: '4-2', query: '?level=4-2' },
