@@ -30,8 +30,8 @@ describe('two tabs share one save', () => {
     const storage = memoryStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1', '1-2'] })
     // Both tabs read the save at boot; tab B's copy is stale the moment tab A clears a level.
-    const tabA = new SaveSession(storage, loadSave(storage), undefined)
-    const tabB = new SaveSession(storage, loadSave(storage), undefined)
+    const tabA = new SaveSession(() => storage, loadSave(storage), undefined)
+    const tabB = new SaveSession(() => storage, loadSave(storage), undefined)
 
     // Tab A clears 1-2, which unlocks 1-3.
     tabA.commit((latest) => completeLevel(latest, '1-2', 30))
@@ -53,7 +53,7 @@ describe('two tabs share one save', () => {
   it('applies a progress change on top of a save another tab wrote after this tab booted', () => {
     const storage = memoryStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'] })
-    const tab = new SaveSession(storage, loadSave(storage), undefined)
+    const tab = new SaveSession(() => storage, loadSave(storage), undefined)
 
     // Another tab unlocks 2-1 and records its time while this tab is still open on its boot copy.
     const other: Save = { ...freshSave(), unlockedLevels: ['1-1', '2-1'], bestTimes: { '2-1': 40 } }
@@ -159,5 +159,21 @@ describe('how a read comes out', () => {
     expect(readSave(memoryStorage())).toEqual({ save: EMPTY_SAVE, status: 'missing' })
     expect(readSave(null)).toEqual({ save: EMPTY_SAVE, status: 'unavailable' })
     expect(readSave(memoryStorage({ [SAVE_KEY]: 'not json' }))).toEqual({ save: EMPTY_SAVE, status: 'corrupt' })
+  })
+
+  it('treats valid JSON that is no save as corrupt, not as ok', () => {
+    for (const raw of ['null', '42', '[]', '"save"', 'true', '{}']) {
+      expect(readSave(memoryStorage({ [SAVE_KEY]: raw })), raw).toEqual({ save: EMPTY_SAVE, status: 'corrupt' })
+    }
+  })
+
+  it('rebuilds a corrupt store from the visit’s save on the next commit', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: 'null' })
+    const current = completeLevel(freshSave(), '1-1', 12)
+    const result = commitSave(storage, current, (latest) => completeLevel(latest, '1-1', 12))
+    expect(result.status).toBe('saved')
+    const stored = loadSave(storage)
+    expect(bestTimeFor(stored, '1-1')).toBe(12)
+    expect(isUnlocked(stored, '1-2')).toBe(true)
   })
 })

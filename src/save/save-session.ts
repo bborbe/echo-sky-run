@@ -7,21 +7,23 @@
  * in memory for the visit, and the next commit after space returns writes them all; a missing or
  * corrupt store is rebuilt from the visit's save; and a save a newer build wrote is never
  * overwritten, its changes staying in memory only.
+ *
+ * `flush` writes the unsaved changes at once, without the lock: the shell calls it when the page is
+ * hidden or closed and on every screen change, so a store that works again later gets them and a
+ * tab closed right after a finish keeps its progress.
  */
 import { commitSave, type Save, type SaveCommitResult } from './save.ts'
 import { withSaveLock, type SaveLocks } from './save-lock.ts'
 
+type SaveStorage = Pick<Storage, 'getItem' | 'setItem'> | null
+
 export class SaveSession {
   private current: Save
   private readonly unsaved: Array<(latest: Save) => Save> = []
-  private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null
+  private readonly storage: () => SaveStorage
   private readonly locks: SaveLocks | undefined
 
-  constructor(
-    storage: Pick<Storage, 'getItem' | 'setItem'> | null,
-    initial: Save,
-    locks: SaveLocks | undefined,
-  ) {
+  constructor(storage: () => SaveStorage, initial: Save, locks: SaveLocks | undefined) {
     this.storage = storage
     this.current = initial
     this.locks = locks
@@ -51,13 +53,8 @@ export class SaveSession {
       this.unsaved.push(change)
     }
     const optimistic = this.current
-    const applyPending = (latest: Save): Save => {
-      let out = latest
-      for (const pending of this.unsaved) out = pending(out)
-      return out
-    }
     withSaveLock(this.locks, () => {
-      const result = commitSave(this.storage, this.current, applyPending)
+      const result = commitSave(this.storage(), this.current, (latest) => this.applyPending(latest))
       if (result.status === 'saved') {
         this.unsaved.length = 0
         // A newer commit already applied optimistically owns the in-memory save; its own callback
@@ -67,5 +64,26 @@ export class SaveSession {
       onResult?.(result)
     })
     return this.current
+  }
+
+  /**
+   * Write the unsaved changes now, without the lock. Does nothing when nothing is unsaved. A store
+   * that has space again gets every change; a store emptied in mid-visit is rebuilt from the visit's
+   * save; a newer build's save is left untouched and the changes stay in memory.
+   */
+  flush(): SaveCommitResult | null {
+    if (this.unsaved.length === 0) return null
+    const result = commitSave(this.storage(), this.current, (latest) => this.applyPending(latest))
+    if (result.status === 'saved') {
+      this.unsaved.length = 0
+      this.current = result.save
+    }
+    return result
+  }
+
+  private applyPending(latest: Save): Save {
+    let out = latest
+    for (const pending of this.unsaved) out = pending(out)
+    return out
   }
 }

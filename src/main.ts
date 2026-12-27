@@ -331,7 +331,7 @@ function showSaveNotice(): void {
  * every change in memory and the next commit after space returns writes them all. When the write
  * does not land, a short notice says progress is session-only.
  */
-const saveSession = new SaveSession(storage(), save, browserSaveLocks())
+const saveSession = new SaveSession(storage, save, browserSaveLocks())
 
 function commitProgress(change: (latest: Save) => Save): void {
   saveSession.commit(change, (result) => {
@@ -1464,6 +1464,8 @@ const isHalted = (): boolean => isPaused() || frozen || seamHalted
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
+/** Set once this run's secret switch has been recorded, so its latch is not committed every frame. */
+let secretSwitchRecorded = false
 /** Set if any fixed step of this run ran with an assist on, so an assisted clear drops the stored ghost. */
 let runUsedAssists = false
 
@@ -1499,6 +1501,7 @@ function resetGame(): void {
   edge.jumpShared = false
   tick = 0
   recorded = false
+  secretSwitchRecorded = false
   runUsedAssists = false
   signShown = false
   dropSignCaption()
@@ -1583,6 +1586,9 @@ function show(next: GameScreen): void {
   selected = next === 'tiles' ? tileScreenIndexFor(focusedLevel) : 0
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
+  // A screen change is a natural moment to write anything still unsaved — a store that has space
+  // again gets every change here, even before the next clear.
+  saveSession.flush()
   if (next !== 'clockending') audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
@@ -2115,10 +2121,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     releaseAll()
     tabHidden = true
+    // A hidden tab may never run another commit: write anything unsaved now.
+    saveSession.flush()
   } else {
     tabHidden = false
   }
   audio.setHidden(document.hidden)
+})
+// A closing tab writes anything unsaved before it goes.
+window.addEventListener('pagehide', () => {
+  saveSession.flush()
 })
 
 /** The time between frames, for the debug overlay's p99, and the game's own work in each. */
@@ -2313,10 +2325,10 @@ function frame(now: number): void {
 
   // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
   // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
-  // can never disagree. The write goes through the same guard `completeLevel` uses: both helpers
-  // return the same save once they have nothing to add, so a second touch — or the same touch on
-  // later frames — is a no-op and writes nothing.
-  if (sim.secretSwitchTouched) {
+  // can never disagree. The sim latches the touch for the rest of the run; this records it once per
+  // run, so the latch is not committed on every later frame.
+  if (sim.secretSwitchTouched && !secretSwitchRecorded) {
+    secretSwitchRecorded = true
     const levelId = currentLevel
     commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
   }

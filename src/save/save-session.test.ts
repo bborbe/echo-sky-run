@@ -38,7 +38,7 @@ describe('progress that cannot be written yet', () => {
   it('keeps two clears in memory while the store is full, and writes all three when space returns', () => {
     const storage = flakyStorage()
     storeSave(storage, freshSave())
-    const session = new SaveSession(storage, loadSave(storage), undefined)
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
     storage.setFull(true)
 
     // Two clears while every write fails: both stay in memory and in the unsaved list.
@@ -68,7 +68,7 @@ describe('progress that cannot be written yet', () => {
   it('writes the unsaved changes on a later commit that adds nothing itself', () => {
     const storage = flakyStorage()
     storeSave(storage, freshSave())
-    const session = new SaveSession(storage, loadSave(storage), undefined)
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
     storage.setFull(true)
     session.commit((latest) => completeLevel(latest, '1-1', 10))
     expect(session.unsavedCount).toBe(1)
@@ -84,7 +84,7 @@ describe('progress that cannot be written yet', () => {
   it('does nothing for a no-op change when nothing is unsaved', () => {
     const storage = flakyStorage()
     storeSave(storage, freshSave())
-    const session = new SaveSession(storage, loadSave(storage), undefined)
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
     const writes = storage.writes
     expect(session.commit((latest) => latest)).toBeNull()
     expect(storage.writes).toBe(writes)
@@ -93,7 +93,7 @@ describe('progress that cannot be written yet', () => {
   it('does not lose the visit’s progress when the store is emptied in mid-visit', () => {
     const storage = flakyStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'], bestTimes: { [timesKey('1-1')]: 10 } })
-    const session = new SaveSession(storage, loadSave(storage), undefined)
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
 
     // The stored key disappears mid-visit (cleared by hand or another page).
     storage.data.clear()
@@ -109,7 +109,7 @@ describe('progress that cannot be written yet', () => {
   it('keeps a newer build’s save byte-identical and keeps every change in memory', () => {
     const newer = '{"version":7,"bestSeconds":30,"relics":["a"]}'
     const storage = flakyStorage({ [SAVE_KEY]: newer })
-    const session = new SaveSession(storage, freshSave(), undefined)
+    const session = new SaveSession(() => storage, freshSave(), undefined)
     const statuses: string[] = []
     session.commit((latest) => completeLevel(latest, '1-1', 10), (result) => statuses.push(result.status))
     session.commit((latest) => completeLevel(latest, '1-2', 12), (result) => statuses.push(result.status))
@@ -123,7 +123,7 @@ describe('progress that cannot be written yet', () => {
   it('reports a failed write to the caller while keeping the change', () => {
     const storage = flakyStorage()
     storeSave(storage, freshSave())
-    const session = new SaveSession(storage, loadSave(storage), undefined)
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
     storage.setFull(true)
     const results: Save[] = []
     session.commit((latest) => completeLevel(latest, '1-1', 10), (result) => {
@@ -132,5 +132,75 @@ describe('progress that cannot be written yet', () => {
     })
     expect(results).toHaveLength(1)
     expect(bestTimeFor(results[0]!, '1-1')).toBe(10)
+  })
+
+  it('writes the unsaved changes on a flush even while the lock is held', () => {
+    const storage = flakyStorage()
+    storeSave(storage, freshSave())
+    // A lock whose callback stays queued: the commit's write has not happened yet.
+    const queued: { run?: () => void } = {}
+    const locks = {
+      request: (_name: string, callback: () => void) =>
+        new Promise<void>((resolve) => {
+          queued.run = () => {
+            callback()
+            resolve()
+          }
+        }),
+    }
+    const session = new SaveSession(() => storage, loadSave(storage), locks)
+    session.commit((latest) => completeLevel(latest, '1-1', 10))
+    expect(session.unsavedCount).toBe(1)
+    expect(bestTimeFor(loadSave({ getItem: storage.getItem, setItem: () => {} }), '1-1')).toBeNull()
+
+    // The page is hidden while the lock is held: the flush writes the clear without the lock.
+    const flushed = session.flush()
+    expect(flushed?.status).toBe('saved')
+    expect(session.unsavedCount).toBe(0)
+    const stored = loadSave({ getItem: storage.getItem, setItem: () => {} })
+    expect(bestTimeFor(stored, '1-1')).toBe(10)
+    expect(isUnlocked(stored, '1-2')).toBe(true)
+    // The queued lock callback later finds nothing left to write.
+    queued.run?.()
+    expect(session.unsavedCount).toBe(0)
+  })
+
+  it('writes everything on a flush when the store has space again', () => {
+    const storage = flakyStorage()
+    storeSave(storage, freshSave())
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
+    storage.setFull(true)
+    session.commit((latest) => completeLevel(latest, '1-1', 10))
+    session.commit((latest) => completeLevel(latest, '1-2', 12))
+    expect(session.unsavedCount).toBe(2)
+    storage.setFull(false)
+    // A screen change flushes the unsaved list without waiting for another clear.
+    const flushed = session.flush()
+    expect(flushed?.status).toBe('saved')
+    expect(session.unsavedCount).toBe(0)
+    const stored = loadSave({ getItem: storage.getItem, setItem: () => {} })
+    expect(bestTimeFor(stored, '1-1')).toBe(10)
+    expect(bestTimeFor(stored, '1-2')).toBe(12)
+  })
+
+  it('does nothing on a flush when nothing is unsaved', () => {
+    const storage = flakyStorage()
+    storeSave(storage, freshSave())
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
+    const writes = storage.writes
+    expect(session.flush()).toBeNull()
+    expect(storage.writes).toBe(writes)
+  })
+
+  it('loses nothing when the stored text becomes "null" in mid-visit', () => {
+    const storage = flakyStorage()
+    storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'], bestTimes: { [timesKey('1-1')]: 10 } })
+    const session = new SaveSession(() => storage, loadSave(storage), undefined)
+    storage.data.set(SAVE_KEY, 'null')
+    session.commit((latest) => completeLevel(latest, '1-2', 12))
+    const stored = loadSave({ getItem: storage.getItem, setItem: () => {} })
+    expect(bestTimeFor(stored, '1-1')).toBe(10)
+    expect(bestTimeFor(stored, '1-2')).toBe(12)
+    expect(isUnlocked(stored, '1-3')).toBe(true)
   })
 })

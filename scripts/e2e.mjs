@@ -2032,13 +2032,12 @@ try {
     )
     .catch(() => {})
   const tabBClear = await clearRoute(tabB)
-  await tabB
-    .waitForFunction(
-      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[BEST_1_1] !== undefined,
-      null,
-      { timeout: 4000 },
-    )
-    .catch(() => {})
+  // No catch here: a broken predicate (or a timeout) must fail the run, not pass silently.
+  await tabB.waitForFunction(
+    (key) => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[key] !== undefined,
+    BEST_1_1,
+    { timeout: 4000 },
+  )
   const twoTabStored = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
     tabAClear.won && tabBClear.won,
@@ -2128,6 +2127,36 @@ try {
     JSON.stringify({ toast: quotaState.toast, screen: quotaState.screen, menu: quotaState.menu }),
   )
   await quotaPage.close()
+
+  // The page is hidden while the save lock is held: the flush writes the secret switch without the lock.
+  // The switch is recorded mid-run with no screen change, so nothing but the hide's flush can write it.
+  const hiddenPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await hiddenPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await hiddenPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await hiddenPage.evaluate(() => {
+    // Hold the save lock from this page, as a slow commit in another tab would.
+    void navigator.locks.request('echo-sky-run.save', () => new Promise((resolve) => {
+      window.__releaseSaveLock = () => resolve(undefined)
+    }))
+  })
+  await hiddenPage.waitForFunction(() => typeof window.__releaseSaveLock === 'function', null, { timeout: 4000 })
+  await hiddenPage.keyboard.down('ArrowRight')
+  await hiddenPage.waitForFunction(() => window.__echoSkyRun.state().x > 1030, null, { timeout: 8000 }).catch(() => {})
+  await hiddenPage.keyboard.up('ArrowRight')
+  const hiddenBefore = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  // Hide the tab: visibilitychange to hidden flushes the unsaved switch without waiting for the lock.
+  await hiddenPage.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const hiddenStored = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    hiddenBefore?.unlockedLevels?.includes('1-S') !== true && hiddenStored?.unlockedLevels?.includes('1-S') === true,
+    'a hidden tab writes the secret switch while the save lock is held',
+    JSON.stringify({ before: hiddenBefore?.unlockedLevels ?? null, after: hiddenStored?.unlockedLevels ?? null }),
+  )
+  await hiddenPage.evaluate(() => window.__releaseSaveLock?.())
+  await hiddenPage.close()
 
   // A level cleared from a link: `?level=2-1` on a fresh save starts a level the save never unlocked;
   // after the clear, 2-1 must be selectable on the map at once, without a reload.

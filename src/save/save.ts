@@ -346,7 +346,9 @@ export interface SaveRead {
  * `newer` means the payload declares a schema this build does not read: it is left in the store
  * untouched (a later build still finds what it wrote) and reads as `EMPTY_SAVE`. `missing` is a key
  * that was never written, so a first run can seed `freshSave()` without clobbering a corrupt or
- * future payload. `unavailable` is a store that cannot be read at all.
+ * future payload. `corrupt` is text that is not a save at all — unparseable, or valid JSON that is
+ * not a save object (null, a number, a list, an object with no save content) — so the next commit
+ * rebuilds the store from the visit's save. `unavailable` is a store that cannot be read at all.
  *
  * A legacy payload is written back in the current shape, so the migration runs once rather than on
  * every load.
@@ -362,10 +364,12 @@ export function readSave(storage: Pick<Storage, 'getItem' | 'setItem'> | null): 
   if (raw == null) return { save: EMPTY_SAVE, status: 'missing' }
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (isRecord(parsed) && storedVersion(parsed) > NEWEST_READABLE_VERSION) {
+    if (!isRecord(parsed)) return { save: EMPTY_SAVE, status: 'corrupt' }
+    if (storedVersion(parsed) > NEWEST_READABLE_VERSION) {
       return { save: EMPTY_SAVE, status: 'newer' }
     }
     const save = migrate(parsed)
+    if (save === EMPTY_SAVE) return { save: EMPTY_SAVE, status: 'corrupt' }
     if (isLegacy(parsed)) {
       try {
         write(storage, save)
