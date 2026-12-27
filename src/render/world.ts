@@ -2231,6 +2231,25 @@ function extendMap(map: TileMap, pad: number): TileMap {
   }
 }
 
+/** How near the floor's top the death spot must be to count as standing on the floor, in px. */
+const FLOOR_EPS = 1
+
+/**
+ * How far the death pop may drop below the spot where Pip died (`dy`), in px: not at all when he died
+ * standing on a floor — the floor's top is at the spot, so the pop settles back on it instead of
+ * sinking into the floor (a crush against the floor, 4-3's lift). A death in the air, over a pit or in
+ * water has no floor at the spot and keeps the pop's whole drop, exactly as before.
+ */
+export function deathDrop(dy: number, x: number, deathY: number, map: TileMap): number {
+  if (dy <= 0) return dy
+  const col = Math.floor(x / TILE)
+  const row = Math.floor(deathY / TILE)
+  if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) return dy
+  const gap = row * TILE - deathY
+  const onFloor = Math.abs(gap) <= FLOOR_EPS && isSolid(tileAt(map, col, row))
+  return onFloor ? Math.min(dy, Math.max(0, gap)) : dy
+}
+
 /** A level's baked play layer and the pad baked beside it on each side. */
 interface BakedLevel {
   readonly canvas: HTMLCanvasElement
@@ -2486,7 +2505,7 @@ export class WorldPainter {
     }
     this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
-    this.drawEffects(ctx, camY, juice)
+    this.drawEffects(ctx, camY, juice, state.map)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
     // The curtain of spray falls in front of whoever glides through it: after Pip, before the particles.
@@ -5957,7 +5976,7 @@ export class WorldPainter {
     ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)
   }
 
-  private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice): void {
+  private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice, map: TileMap): void {
     for (const e of juice.effects) {
       if (!e.active) continue
       if (e.kind === 'goomba-flat') {
@@ -5979,7 +5998,10 @@ export class WorldPainter {
         const img = this.frame(e.superForm ? 'pip-super-death' : 'pip-small-death', pose.frame, 1)
         // A pit death happens below the view; the pop starts from the view's bottom edge instead.
         const bottom = Math.min(e.y, camY + VIEW_H + 4)
-        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + pose.dy))
+        // The pop never drops into a floor under the spot he died: a crush against the floor settles
+        // on it (see `deathDrop`).
+        const dy = deathDrop(pose.dy, e.x, bottom, map)
+        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(bottom - img.height + dy))
       }
     }
   }
