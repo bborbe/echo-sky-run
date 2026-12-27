@@ -276,7 +276,7 @@ describe('the rolling switch of 2-1', () => {
     }
     expect(through(sim)).toBe(false)
     expect(back).toBeGreaterThan(0)
-    // Measured: 5.4 s, with the second he waits at the gate.
+    // Measured: 4.5 s, with the second he waits at the gate.
     expect((back - pressed) / 60).toBeLessThan(6)
   })
 
