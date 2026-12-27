@@ -637,6 +637,9 @@ try {
   }))
   await baronPage.keyboard.press('Space')
   await baronPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 10000 })
+  // The frame loop reconciles the runner on its next frame, so wait for the cancel rather than
+  // reading the instant the screen changed.
+  await baronPage.waitForFunction(() => window.__echoSkyRun.previewRun().activeRuns === 0, null, { timeout: 10000 })
   const baronAfter = await baronPage.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     preview: window.__echoSkyRun.previewRun(),
