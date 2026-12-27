@@ -223,9 +223,14 @@ describe('the rolling switch of 2-1', () => {
   })
 
   it.each([['careful', LEVEL_2_1_ROUTE], ['fast', LEVEL_2_1_FAST_ROUTE]] as const)('shows the whole switch at the press to a player who never stops, on the %s route, in 4:3 and 16:9, and never leaves him behind', (_, route) => {
-    for (const w of [1440, 1920]) {
+    for (const [w, tall] of [[1440, false], [1440, true], [1920, false], [1920, true]] as const) {
       const viewW = logicalViewWidth(w, 1080)
       const sim = createSim(MAP, undefined, LEVEL_2_1_PROFILE.rules)
+      if (tall) {
+        sim.power = 'super'
+        sim.player.y -= SUPER_H - sim.player.h
+        sim.player.h = SUPER_H
+      }
       const driver = createRouteDriver(route)
       const camera = new Camera()
       camera.setViewWidth(viewW)
@@ -240,11 +245,19 @@ describe('the rolling switch of 2-1', () => {
         expect(p.x, `frame ${f}`).toBeGreaterThanOrEqual(camera.x)
         if (!input.echoPressed) continue
         presses++
-        expect((ROLL.gear.col + 1) * TILE).toBeLessThanOrEqual(camera.x + viewW)
+        // The plate is drawn 4 px wider than its tile on each side; half a tile more than the tile itself is a small margin.
+        expect(camera.x + viewW - (ROLL.gear.col + 1) * TILE, `${w}, ${tall ? 'Super' : 'small'}`).toBeGreaterThanOrEqual(TILE / 2)
         expect(ROLL.gear.row * TILE).toBeGreaterThanOrEqual(camera.y)
       }
-      expect(presses).toBe(1)
+      expect(presses, `${w}, ${tall ? 'Super' : 'small'}`).toBe(1)
     }
+  })
+
+  it('holds the view over for the whole switch as soon as he runs up: the later look comes first in the list', () => {
+    // The game takes the first look that covers him, so the other order would leave the second one without effect.
+    expect(lookRight(LEVEL_META.looks, (PLANK + 0.5) * TILE)).toBe(ROLL.gear.col * TILE)
+    expect(lookRight(LEVEL_META.looks, (PLANK + 1) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
+    expect(lookRight(LEVEL_META.looks, (ROLL.gear.col - 1) * TILE)).toBe((ROLL.gear.col + 1) * TILE)
   })
 
   it('shows the Echo where a slow one works', () => {

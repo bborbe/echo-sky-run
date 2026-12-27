@@ -219,8 +219,9 @@ export const LEVEL_META = {
   // From the stairs of the rolling switch on he sees the switch, on a narrow screen too: all of it as soon as he runs up,
   // and a tile less while he stands at the plank's back edge, or the view would leave him behind.
   looks: [
-    { fromCol: ROLL.plank.fromCol - 1, showCol: ROLL.gear.col },
+    // The later one first: the game takes the first that covers him.
     { fromCol: ROLL.plank.fromCol + 1, showCol: ROLL.gear.col + 1 },
+    { fromCol: ROLL.plank.fromCol - 1, showCol: ROLL.gear.col },
   ],
   music: 'world-2',
   artKit: ART_KIT,
