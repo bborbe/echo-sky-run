@@ -298,6 +298,10 @@ export const PRISM_PAINT = {
   amber: '#F5A742',
   amberLit: '#FFDF9E',
   amberDeep: '#7E4A1E',
+  // A crystal on the running line, drawn as rock: the cavern's own basalt tones, never a gem and never a spike.
+  stoneLit: '#3B3765',
+  stone: '#2D2A4F',
+  stoneDeep: '#1F1D3B',
 } as const
 
 /** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */

@@ -335,6 +335,44 @@ describe('progress that cannot be written yet', () => {
     expect(isUnlocked(restored, '1-3')).toBe(true)
   })
 
+  it('merges a clear that waited for the lock into a clear another tab wrote meanwhile', () => {
+    const storage = flakyStorage()
+    storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1', '1-2'] })
+    // A lock whose callbacks stay queued: tab A's commit has not run yet.
+    const queued: Array<() => void> = []
+    const locks = {
+      request: (_name: string, callback: () => void) =>
+        new Promise<void>((resolve) => {
+          queued.push(() => {
+            callback()
+            resolve()
+          })
+        }),
+    }
+    // Tab A clears 1-2: its write is waiting for the lock.
+    const tabA = new SaveSession(() => storage, loadSave(storage), locks)
+    tabA.commit((latest) => completeLevel(latest, '1-2', 30))
+    expect(queued).toHaveLength(1)
+    expect(tabA.unsavedCount).toBe(1)
+
+    // Tab B, still holding the boot copy (1-1 and 1-2 open, no clears), clears 1-1 meanwhile; its
+    // write lands first.
+    const tabB = new SaveSession(() => storage, loadSave(storage), undefined)
+    tabB.commit((latest) => completeLevel(latest, '1-1', 20))
+    const afterB = loadSave({ getItem: storage.getItem, setItem: () => {} })
+    expect(bestTimeFor(afterB, '1-1')).toBe(20)
+    expect(bestTimeFor(afterB, '1-2')).toBeNull()
+
+    // Tab A's queued commit now runs: it applies its 1-2 clear to the latest stored save (tab B's
+    // 1-1 clear), so both clears and the 1-3 unlock survive.
+    queued.shift()?.()
+    const merged = loadSave({ getItem: storage.getItem, setItem: () => {} })
+    expect(bestTimeFor(merged, '1-1')).toBe(20)
+    expect(bestTimeFor(merged, '1-2')).toBe(30)
+    expect(isUnlocked(merged, '1-3')).toBe(true)
+    expect(tabA.unsavedCount).toBe(0)
+  })
+
   it('loses nothing when the stored text becomes "null" in mid-visit', () => {
     const storage = flakyStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'], bestTimes: { [timesKey('1-1')]: 10 } })
