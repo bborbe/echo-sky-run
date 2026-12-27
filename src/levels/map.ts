@@ -10,13 +10,13 @@
  * areas are what the world-select screen lists and what a map draw picks between, so adding a world
  * is adding an area rather than growing a single path.
  */
-import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_3_B_ID } from './level3-B.level.ts'
 import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
-import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
+import { CLOCKMAKER_WIN_MIN_SECONDS, hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, RELIC_COIN, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
@@ -346,6 +346,9 @@ export function openEarnedWorlds(save: Save): Save {
  * what it writes is what a reload reads back.
  */
 export function completeLevel(save: Save, levelId: string, seconds: number): Save {
+  // The Clockmaker's win takes about 40 s; a time under 20 s is a debug start beside his flag, not
+  // a win, and is refused here rather than written and dropped again on the next read.
+  if (levelId === CLOCKMAKER_LEVEL_ID && seconds < CLOCKMAKER_WIN_MIN_SECONDS) return save
   let next = recordLevelBest(save, levelId, seconds)
   // A cleared level on a world's path is open itself: a link can start any level, so the save can
   // hold the clear of one it never unlocked, and the map must show it selectable without a reload.

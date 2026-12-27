@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a practice start — a debug spawn (`?x=&y=`), an Echo pose (`?echo=`), `?freeze=1`, a fixture, `?phase=`, or the autopilot, agent or imperfect player — records nothing in any level: no best time, medal, unlock, relic, secret switch or Baron defeat, and the results screen shows `PRACTICE START - NOT SAVED` instead of a medal (before, only 1-1 was guarded); `?level=` alone, `?ghosts=` and a challenge link are still normal runs and count; the Clockmaker's clear refuses a 5-B time under 20 seconds inside the change itself, so such a time is never written and dropped again on the next read
+
 ## v0.65.0
 
 - fix: saving keeps progress in every case: two open tabs merge each change into the latest save under a cross-tab lock instead of writing a stale copy, a save written by a newer build is never overwritten by a clear, a level cleared from a link (`?level=2-1`) is open on the map at once without a reload, and a full or unavailable storage keeps every change in memory and writes them all once space returns, showing the notice `PROGRESS NOT SAVED - THIS VISIT ONLY` meanwhile

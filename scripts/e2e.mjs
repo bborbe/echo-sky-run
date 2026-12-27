@@ -1694,7 +1694,8 @@ try {
   )
   await ghostsPage.close()
 
-  // A debug-start clear of 1-1 leaves the save untouched: spawning at the flag is not a run.
+  // A practice start (a debug spawn) gives no time, medal or progress in any level: the save stays as
+  // it was, the results show the practice line and no medal line, and no section best is written.
   const debugPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await debugPage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1'] })))
   await debugPage.goto(`${URL}?level=1-1&x=48&y=208`, { waitUntil: 'load' })
@@ -1706,16 +1707,62 @@ try {
     return { goal: state.goalReached, frames: state.frames }
   })
   await debugPage.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
-  const debugSave = await debugPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  await debugPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('PRACTICE START - NOT SAVED'), null, { timeout: 5000 })
+  const debugResult = await debugPage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    medal: window.__echoSkyRun.results()?.medal ?? null,
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
   check(
     debugClear.goal &&
-      Object.keys(debugSave?.bestTimes ?? {}).length === 0 &&
-      debugSave?.bestRuns === undefined &&
-      JSON.stringify(debugSave?.unlockedLevels) === JSON.stringify(['1-1']),
-    'a debug-start clear of 1-1 leaves the save unchanged',
-    JSON.stringify({ debugClear, debugSave }),
+      debugResult.lines.includes('PRACTICE START - NOT SAVED') &&
+      !debugResult.lines.some((line) => line.startsWith('MEDAL')) &&
+      debugResult.medal === null &&
+      Object.keys(debugResult.save?.bestTimes ?? {}).length === 0 &&
+      debugResult.save?.bestRuns === undefined &&
+      JSON.stringify(debugResult.save?.unlockedLevels) === JSON.stringify(['1-1']),
+    'a practice start in 1-1 records no time, medal or progress and says so on the results',
+    JSON.stringify({ debugClear, ...debugResult }),
   )
   await debugPage.close()
+
+  // The same rule in another level: a debug spawn beside 1-2's flag clears it, and the save holds no
+  // 1-2 time, no 1-3 unlock and no best run — the results carry the practice line instead of a medal.
+  const practice12Page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await practice12Page.addInitScript(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })),
+  )
+  await practice12Page.goto(`${URL}?level=1-2&x=416&y=258`, { waitUntil: 'load' })
+  await practice12Page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const practice12Clear = await practice12Page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (let i = 0; i < 90; i++) {
+      const next = api.step({ right: true })
+      if (next.goalReached) return { won: true, frames: next.frames }
+      if (next.deaths > 0) return { won: false, died: true }
+    }
+    return { won: false }
+  })
+  await practice12Page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
+  await practice12Page.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('PRACTICE START - NOT SAVED'), null, { timeout: 5000 })
+  const practice12Result = await practice12Page.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    medal: window.__echoSkyRun.results()?.medal ?? null,
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    practice12Clear.won &&
+      practice12Result.lines.includes('PRACTICE START - NOT SAVED') &&
+      !practice12Result.lines.some((line) => line.startsWith('MEDAL')) &&
+      practice12Result.medal === null &&
+      Object.keys(practice12Result.save?.bestTimes ?? {}).length === 0 &&
+      practice12Result.save?.bestRuns === undefined &&
+      JSON.stringify(practice12Result.save?.unlockedLevels) === JSON.stringify(['1-1', '1-2']),
+    'a practice start in 1-2 records no time, medal or progress either',
+    JSON.stringify({ practice12Clear, ...practice12Result }),
+  )
+  await practice12Page.close()
 
   // MENU returns to the tile view, from the results. CONTINUE → RETRY → SHARE → MENU is three rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))

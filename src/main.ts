@@ -13,6 +13,7 @@ import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
+import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
@@ -1391,8 +1392,10 @@ function advance(input: SimInput): void {
 /** A finished run's results, captured at the flag so the results screen can draw it. */
 interface RunSummary {
   readonly frames: number
-  /** The medal label, null when the run missed bronze, undefined when the level has no medal table. */
+  /** The medal label, null when the run missed bronze, undefined when the level has no medal table or the start was practice. */
   readonly medal: string | null | undefined
+  /** True when the run did not start from the level's own start: the results show the practice line, not a medal. */
+  readonly practiceStart: boolean
   readonly sections: readonly SectionLine[]
 }
 
@@ -1537,11 +1540,23 @@ function resetGame(): void {
 }
 
 /**
- * True when the page started with a debug modifier that moves Pip, injects an Echo or freezes the
- * sim. A clear from such a page is not a run of the level from its own start, so it is not a record.
+ * True when this run did not start from the level's own start: a debug spawn, an Echo pose, a
+ * frozen page, a fixture scene, a boss phase jump, or a driver playing the level (autopilot, agent,
+ * imperfect). A clear, medal, secret switch or relic from such a run is practice only — nothing is
+ * recorded, in any level. `?level=` alone, `?ghosts=` and a challenge link are the level's own start
+ * and count. The rule itself is `isPracticeStart` in `src/debug/practice-start.ts`.
  */
-function debugStartRun(): boolean {
-  return spawnPoint !== null || echoSpot !== null || fixtureMode || frozenAtLoad
+function practiceStartRun(): boolean {
+  return isPracticeStart({
+    spawn: spawnPoint !== null,
+    echoPose: echoSpot !== null,
+    freeze: frozenAtLoad,
+    fixture: fixtureMode,
+    phase: params.has('phase'),
+    autopilot: autopilot !== null,
+    agent: agent !== null,
+    imperfect: imperfect !== null,
+  })
 }
 
 /**
@@ -1891,10 +1906,15 @@ function menuView(): MenuView | null {
     runSeconds: sim.frames / 60,
     bestSeconds: bestTimeFor(save, currentLevel),
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
+    practiceStart: screen === 'results' && runSummary?.practiceStart === true ? true : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
     // A world's last level hands the screen its world, so the clear reads as an ending. Derived
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
-    world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
+    // A practice start wins nothing, so it never claims a world clear.
+    world:
+      screen === 'results' && runSummary?.practiceStart !== true && isLastLevelOfWorld(currentLevel)
+        ? levelSet(currentLevel)
+        : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
@@ -2267,21 +2287,24 @@ function frame(now: number): void {
     const previous = sectionBests(save, currentLevel, durations.length)
     const deltas = sectionDeltas(durations, previous)
     const times = medalTimesFor(currentLevel)
-    const medal = times === null ? undefined : (medalFor(sim.frames, times)?.toUpperCase() ?? null)
+    // A practice start earns no medal, in any level.
+    const medal = practiceStartRun() || times === null ? undefined : (medalFor(sim.frames, times)?.toUpperCase() ?? null)
     runSummary = {
       frames: sim.frames,
       medal,
+      practiceStart: practiceStartRun(),
       sections: durations.map((seconds, index) => ({
         label: `S${index + 1}`,
         seconds,
         delta: deltas[index] ?? null,
       })),
     }
-    // A test room is not a shipped level: it has no place in the save. A debug-start clear of 1-1 is
-    // not a run of the level from its own start either, and the Clockmaker's flag touched without his fight is no
-    // clear of his level (his time stands for the win): all three leave the save untouched.
+    // A test room is not a shipped level: it has no place in the save. A practice start is not a run
+    // of the level from its own start either, in any level, and the Clockmaker's flag touched without
+    // his fight is no clear of his level (his time stands for the win): all three leave the save
+    // untouched — no best time, no unlock, no relic, no section bests and no Baron defeat.
     const wonNothing = currentLevel === CLOCKMAKER_LEVEL_ID && !clockmakerBeaten()
-    if (!isTestRoomId(currentLevel) && !(currentLevel === '1-1' && debugStartRun()) && !wonNothing) {
+    if (!isTestRoomId(currentLevel) && !practiceStartRun() && !wonNothing) {
       // The write merges into the latest stored save, so everything the change needs is captured now,
       // before the lock callback can run against a newer run's state.
       const levelId = currentLevel
@@ -2330,8 +2353,11 @@ function frame(now: number): void {
   // run, so the latch is not committed on every later frame.
   if (sim.secretSwitchTouched && !secretSwitchRecorded) {
     secretSwitchRecorded = true
-    const levelId = currentLevel
-    commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
+    // A practice start's switch touch is practice too: no secret exit and no 1-S unlock.
+    if (!practiceStartRun()) {
+      const levelId = currentLevel
+      commitProgress((latest) => unlockSecretLevel(recordFoundExit(latest, levelId)))
+    }
   }
 
   // The flag hands the run to the results screen, which carries the time and the best time. A
