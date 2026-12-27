@@ -6340,6 +6340,26 @@ try {
     'FEEDBACK opens a focused text field over the paused game',
     JSON.stringify(feedbackOpen),
   )
+  // A click on the menu behind the open box does nothing.
+  const behindRow = await page.evaluate(() => {
+    const rect = document.getElementById('game').getBoundingClientRect()
+    const viewW = 224 * (rect.width / rect.height)
+    const scale = rect.width / viewW
+    const row = window.__echoSkyRun.menuRows().rows[0]
+    return { x: rect.left + (row.x + row.w / 2) * scale, y: rect.top + (row.y + row.h / 2) * scale }
+  })
+  await page.mouse.click(behindRow.x, behindRow.y)
+  await page.waitForTimeout(80)
+  const behindClick = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    active: document.activeElement?.id ?? '',
+  }))
+  check(
+    behindClick.box === '' && behindClick.screen === 'pause' && behindClick.active === 'feedback-input',
+    'a click behind the FEEDBACK box does nothing',
+    JSON.stringify(behindClick),
+  )
   await page.keyboard.type('discard this')
   await page.keyboard.press('Escape')
   const cancelled = await page.evaluate(() => ({
@@ -6351,6 +6371,31 @@ try {
     cancelled.box === 'none' && cancelled.screen === 'pause' && cancelled.events === eventsBefore,
     'Esc goes back without keeping the note',
     JSON.stringify(cancelled),
+  )
+  // The controller's B goes back like Esc, without keeping the note.
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
+    timeout: 5000,
+  })
+  await page.keyboard.type('pad back')
+  await page.evaluate(() => {
+    window.__pads = [window.__makePad([1])]
+  })
+  await page.waitForTimeout(250)
+  await page.evaluate(() => {
+    window.__pads = []
+  })
+  await page.waitForTimeout(250)
+  const padCancel = await page.evaluate(() => ({
+    box: document.getElementById('feedback-box').style.display,
+    screen: window.__echoSkyRun.screen(),
+    events: window.__echoSkyRun.sessionLog().events,
+    pad: window.__echoSkyRun.pad().id,
+  }))
+  check(
+    padCancel.box === 'none' && padCancel.screen === 'pause' && padCancel.events === eventsBefore && padCancel.pad === null,
+    "the controller's B goes back from FEEDBACK without keeping the note",
+    JSON.stringify(padCancel),
   )
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => document.getElementById('feedback-box')?.style.display !== 'none', null, {
@@ -6388,18 +6433,15 @@ try {
     JSON.stringify(kept),
   )
 
-  // Closing the page before the log is saved asks first.
-  const leaveBeforeSave = await page.evaluate(() => {
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
-    return event.defaultPrevented
-  })
-  check(leaveBeforeSave === true, 'closing the page before the log is saved asks first')
-
-  // Resume, then click SAVE LOG during play: one file, no focus, the game goes on.
-  await page.keyboard.press('Escape')
-  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
-  const beforeSaveFrames = await page.evaluate(() => window.__echoSkyRun.state().frames)
+  // Closing the page before the log is saved asks first. Saving while paused (no new frames) clears
+  // the question; resuming and playing brings it back as soon as new frames are recorded.
+  const leavePrompt = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+  check((await leavePrompt()) === true, 'closing the page before the log is saved asks first')
   const [logDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
   const logPath = await logDownload.path()
   const logText = readFileSync(logPath, 'utf8')
@@ -6448,9 +6490,21 @@ try {
   )
   check(!/benjamin|borbe|@/i.test(logText), 'the saved log carries no name, e-mail or @ sign')
   check(savedMeta.active !== 'save-log-button', 'the SAVE LOG click leaves no keyboard focus on the button', savedMeta.active)
+  check((await leavePrompt()) === false, 'after SAVE LOG with no new frames the leave prompt is gone')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  check((await leavePrompt()) === true, 'new frames after SAVE LOG bring the leave prompt back')
+  const beforeSaveFrames = await page.evaluate(() => window.__echoSkyRun.state().frames)
+  const [logDownload2] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const afterSaveActive = await page.evaluate(() => document.activeElement?.id ?? '')
   await page.waitForTimeout(300)
   const afterClickFrames = await page.evaluate(() => window.__echoSkyRun.state().frames)
-  check(afterClickFrames > beforeSaveFrames, 'the game goes on after the SAVE LOG click', `${beforeSaveFrames} -> ${afterClickFrames}`)
+  check(
+    afterClickFrames > beforeSaveFrames && afterSaveActive !== 'save-log-button',
+    'the game goes on after a SAVE LOG click during play and the button takes no focus',
+    JSON.stringify({ before: beforeSaveFrames, after: afterClickFrames, active: afterSaveActive }),
+  )
 
   // E still exports the death recording under ?track=1.
   const [deathsDownload] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyE')])
@@ -6460,13 +6514,6 @@ try {
     'E still exports the death recording under ?track=1',
     JSON.stringify({ format: deathsFile.format, events: deathsFile.events.length }),
   )
-  const leaveAfterSave = await page.evaluate(() => {
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
-    return event.defaultPrevented
-  })
-  check(leaveAfterSave === false, 'after SAVE LOG the leave prompt is gone')
-
   // The log caused no network request; the page's own asset requests on load are the positive control.
   await page.waitForTimeout(200)
   page.off('request', onRequest)
@@ -6645,6 +6692,22 @@ try {
     bossRebuild.status === 0 && bossRebuild.stdout.includes('rebuild OK') && bossRebuild.stdout.includes('0 mismatches'),
     'the skipped-entrance boss run rebuilds with zero mismatches',
     JSON.stringify({ status: bossRebuild.status, tail: (bossRebuild.stdout + bossRebuild.stderr).split('\n').slice(-3).join(' | ') }),
+  )
+
+  // ---- a refused C is named by the simulation's own outcome --------------------------------
+  await page.goto(`${URL}?level=test-warp&track=1&vol=0`, { waitUntil: 'load' })
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.sessionLog === 'function', null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('KeyC')
+  const [refusalDownload] = await Promise.all([page.waitForEvent('download'), page.click('#save-log-button')])
+  const refusalSaved = JSON.parse(readFileSync(await refusalDownload.path(), 'utf8'))
+  const refusalReasons = refusalSaved.events.filter((e) => e.kind === 'refused').map((e) => e.reason)
+  check(
+    refusalReasons.includes('ground') && refusalReasons.includes('warp-no-echo'),
+    "a refused C carries the simulation's own reason (ground on the press, warp-no-echo on the refused long hold)",
+    JSON.stringify(refusalReasons),
   )
 
   // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------

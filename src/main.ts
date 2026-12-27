@@ -257,13 +257,17 @@ const clockEndingHoldS = (() => {
  */
 const tracking = params.get('track') === '1' || params.get('record') === '1'
 const deathRecorder = createDeathRecorder(tracking)
-const sessionLog = createSessionLog(tracking, {
-  commit: COMMIT_SHA,
-  version: APP_VERSION,
-  window: { w: window.innerWidth, h: window.innerHeight },
-  device: 'keyboard',
-  settings: sessionSettings(settings),
-})
+// The options (including the settings snapshot) are built only while tracking is on: an ordinary
+// page reads no extra state and holds no log object at all.
+const sessionLog = tracking
+  ? createSessionLog(true, {
+      commit: COMMIT_SHA,
+      version: APP_VERSION,
+      window: { w: window.innerWidth, h: window.innerHeight },
+      device: 'keyboard',
+      settings: sessionSettings(settings),
+    })
+  : null
 let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 /**
  * True while the ending on screen is the `?ending=1` capture entry, which boots the screen without a
@@ -301,7 +305,14 @@ const controls = createControlsCard(document.body, { padConnected: () => gamepad
 // The SAVE LOG button and the FEEDBACK note box it opens from the pause menu or the results screen.
 // Both are DOM overlays beside the controls card and exist only while tracking is on: without
 // ?track=1 nothing is added to the page at all.
-const saveLogButton = sessionLog === null ? null : createSaveLogButton(document.body, () => exportSessionLog())
+const saveLogButton =
+  sessionLog === null
+    ? null
+    : createSaveLogButton(document.body, () => {
+        // A click behind the open FEEDBACK box does nothing.
+        if (feedback !== null && feedback.isOpen()) return
+        exportSessionLog()
+      })
 const feedback = sessionLog === null ? null : createFeedbackBox(document.body)
 
 // On by default on the dev server, `?debug=1` forces it on and `?debug=0` hides it; a production
@@ -766,7 +777,10 @@ let loopRestartTimer = 0
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
 const gamepad = mountGamepad(navigator, {
-  onConnect: (connected) => controls.setPad(connected),
+  onConnect: (connected) => {
+    controls.setPad(connected)
+    sessionLog?.setDevice(connected ? 'pad' : 'keyboard', logPlace())
+  },
   // Read live, so a rebind in the settings screen moves the pad on the next frame.
   bindings: () => settings.bindings,
 })
@@ -958,8 +972,11 @@ function logPlace(): { frame: number; x: number; y: number } {
   return { frame: sim.frames, x: sim.player.x, y: sim.player.y }
 }
 
-/** True once the session log was saved this visit; the leave prompt clears from then on. */
-let logSaved = false
+/**
+ * The session log's revision at the last SAVE LOG (or -1 before any save): any change recorded after
+ * it — a frame, an event, a note, a mark — makes the log unsaved again and brings the leave question back.
+ */
+let savedRevision = -1
 
 /**
  * Save the whole-session log as one file. The module serialises; this is the only place that touches
@@ -976,7 +993,7 @@ function exportSessionLog(): void {
   link.download = `echo-sky-run-session-${COMMIT_SHA.slice(0, 7)}-${sessionLog.frames}.json`
   link.click()
   URL.revokeObjectURL(url)
-  logSaved = true
+  savedRevision = sessionLog.revision
   showToast(`LOG SAVED: ${sessionLog.frames} FRAMES`, 4000)
 }
 
@@ -987,28 +1004,38 @@ function sectionIndexAt(x: number): number {
   return index
 }
 
+/**
+ * The moment the FEEDBACK box was opened (level, section, frame, position): the note keeps this
+ * moment whatever happens while the box is open, so a remark can never attach to a later spot.
+ */
+let feedbackMoment: { frame: number; x: number; y: number; section: number } | null = null
+
 /** Open the FEEDBACK note box over the paused screen; only while a session log is recording. */
 function openFeedback(): void {
   if (sessionLog === null || feedback === null) return
+  feedbackMoment = { ...logPlace(), section: sectionIndexAt(sim.player.x) }
   feedback.open()
 }
 
-/** Keep the typed note: it goes into the log at the current level, section, frame and position. */
+/** Keep the typed note: it goes into the log at the moment the box was opened. */
 function keepFeedback(): void {
   if (sessionLog === null || feedback === null) {
     feedback?.close()
     return
   }
   const text = feedback.text()
-  feedback.close()
+  // An empty note is not kept and the box stays open, so a stray Enter never closes it.
   if (text === '') return
+  feedback.close()
+  const moment = feedbackMoment ?? { ...logPlace(), section: sectionIndexAt(sim.player.x) }
+  feedbackMoment = null
   sessionLog.event({
     kind: 'note',
-    frame: sim.frames,
-    x: sim.player.x,
-    y: sim.player.y,
+    frame: moment.frame,
+    x: moment.x,
+    y: moment.y,
     text,
-    section: sectionIndexAt(sim.player.x),
+    section: moment.section,
   })
   showToast('NOTED', 2500)
 }
@@ -1392,7 +1419,10 @@ function advance(input: SimInput): void {
   if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
-  if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
+  if (sim.roomRestarts > roomRestartsBefore) {
+    showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
+    sessionLog?.event({ kind: 'room-restart', frame: sim.frames, x: deathBox.x, y: deathBox.y })
+  }
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
@@ -1408,11 +1438,25 @@ function advance(input: SimInput): void {
   // captured before the step, so a death names the death site rather than the respawn point).
   if (sessionLog !== null) {
     const frame = sim.frames
+    // The simulation's own outcome decides, not the shell's pre-step guess: a press that placed an
+    // Echo on the step a death cleared the field still placed it (`sim.placingHold` is set by the
+    // placement), and an exhausted World 5 supply is the sim's `echoLimitRefused`/`echoLimitBlocked`
+    // rather than the shell's generic ground/charge read.
+    const placedByStep = input.echoPressed && !roped && sim.placingHold
+    const warpRefusalReason = sim.field.echoes.length === 0 ? 'warp-no-echo' : 'warp-no-room'
     if (placed !== null) sessionLog.event({ kind: 'echo', frame, x: placed.x, y: placed.y })
+    else if (placedByStep) sessionLog.event({ kind: 'echo', frame, x: deathBox.x, y: deathBox.y })
     else if (input.echoPressed && !roped) {
       const reason =
-        refusal ?? (barred !== null ? 'barred' : sim.echoLimitRefused || sim.echoLimitBlocked ? 'no-echoes' : sim.warpRefused ? 'warp' : 'refused')
+        sim.echoLimitRefused || sim.echoLimitBlocked
+          ? 'no-echoes'
+          : sim.warpRefused
+            ? warpRefusalReason
+            : (refusal ?? (barred !== null ? 'barred' : 'refused'))
       sessionLog.event({ kind: 'refused', reason, frame, x: deathBox.x, y: deathBox.y })
+    } else if (sim.warpRefused) {
+      // A long press refused at the warp threshold: the press edge was frames ago.
+      sessionLog.event({ kind: 'refused', reason: warpRefusalReason, frame, x: deathBox.x, y: deathBox.y })
     }
     if (died) sessionLog.event({ kind: 'death', cause: sim.lastDeath ?? 'hazard', frame, x: deathBox.x, y: deathBox.y })
     if (!died && powerBefore === 'super' && sim.power === 'small') sessionLog.event({ kind: 'hit', frame, x: deathBox.x, y: deathBox.y })
@@ -1913,6 +1957,7 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
+  sessionLog?.mark('skip-level', logPlace())
   const levelId = currentLevel
   const successors = openedBy(levelId)
   commitProgress((latest) => {
@@ -2070,6 +2115,11 @@ window.addEventListener('keydown', (event) => {
     const outcome = feedback.keyDown(event)
     if (outcome === 'keep') keepFeedback()
     else if (outcome === 'cancel') feedback.close()
+    // The controller's B (a pad's synthetic key, the back code of the menu) goes back like Esc.
+    else if (!event.isTrusted && backCodes(settings.bindings).has(event.code)) {
+      event.preventDefault()
+      feedback.close()
+    }
     return
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -2186,6 +2236,8 @@ let mousePress: { screen: GameScreen; index: number } | null = null
 
 /** The menu row under the mouse, or -1: only on the menus it works on, and only as they were drawn last. */
 function rowUnderMouse(event: PointerEvent | MouseEvent): number {
+  // The FEEDBACK box is modal: a click behind it does nothing.
+  if (feedback !== null && feedback.isOpen()) return -1
   if (!mouseWorksOn(screen) || controls.visible() || !canvas || event.target !== canvas) return -1
   if (renderer.menuRows.screen !== screen) return -1
   const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
@@ -2237,6 +2289,7 @@ window.addEventListener('pointermove', (event) => {
 
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
 window.addEventListener('pointerdown', (event) => {
+  if (feedback !== null && feedback.isOpen()) return
   if (event.isTrusted) audio.unlock()
   const index = event.pointerType === 'mouse' && event.button === 0 ? rowUnderMouse(event) : -1
   mousePress = index === -1 ? null : { screen, index }
@@ -2247,6 +2300,7 @@ window.addEventListener('pointerdown', (event) => {
 window.addEventListener('click', (event) => {
   const press = mousePress
   mousePress = null
+  if (feedback !== null && feedback.isOpen()) return
   const index = rowUnderMouse(event)
   if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
   selectRow(index)
@@ -2287,13 +2341,18 @@ window.addEventListener('pagehide', () => {
 /** When the page went hidden, for the session log's real-time gap mark. */
 let hiddenAtMs = 0
 // A page closed before its session log was saved asks first, so an unsaved play is not lost by a
-// stray close. Saving (SAVE LOG) clears the question; without `?track=1` nothing is asked.
-window.addEventListener('beforeunload', (event) => {
-  if (sessionLog !== null && !logSaved && sessionLog.frames > 0) {
-    event.preventDefault()
-    event.returnValue = ''
-  }
-})
+// stray close. The question depends on whether anything was recorded since the last SAVE LOG (frames,
+// events, notes or marks — a note written before any input counts too); the handler exists only
+// while tracking is on, so an ordinary page registers nothing.
+if (sessionLog !== null) {
+  window.addEventListener('beforeunload', (event) => {
+    const log = sessionLog
+    if (log.revision !== savedRevision && (log.frames > 0 || log.events.length > 0)) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+  })
+}
 
 /** The time between frames, for the debug overlay's p99, and the game's own work in each. */
 const frameGaps = new FrameWindow()
@@ -3011,6 +3070,7 @@ const api: EchoSkyRunTestApi = {
   },
   skipEntrance() {
     sim.boss?.entranceStep?.(true)
+    sessionLog?.mark('entrance-skip', logPlace())
   },
   screen: () => screen,
   ending: () => {
@@ -3096,7 +3156,10 @@ const api: EchoSkyRunTestApi = {
   routeInputs: () => levelRouteFor(currentLevel)?.inputs() ?? [],
   state: snapshot,
   echoBoxes: () => sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, life: e.life, pendulumSide: e.pendulumSide ?? null })),
-  setPower: (power) => setTier(sim, power),
+  setPower: (power) => {
+    setTier(sim, power)
+    sessionLog?.mark('power', logPlace(), { power })
+  },
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
    * Win the FISTS fight through the real step with the scripted player, skipping the entrance. The

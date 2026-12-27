@@ -74,6 +74,14 @@ export function createFeedbackBox(root: HTMLElement): FeedbackBox {
   root.append(box)
   let open = false
 
+  // Focus stays in the field while the box is open: a Tab or a click elsewhere cannot move it away.
+  input.addEventListener('blur', () => {
+    if (!open) return
+    queueMicrotask(() => {
+      if (open && document.activeElement !== input) input.focus()
+    })
+  })
+
   return {
     open(): void {
       open = true
@@ -91,9 +99,15 @@ export function createFeedbackBox(root: HTMLElement): FeedbackBox {
     text: () => input.value.trim(),
     keyDown(event: KeyboardEvent): 'keep' | 'cancel' | 'type' {
       if (!open) return 'type'
+      if (event.code === 'Tab') {
+        // One field: Tab has nowhere else to go inside the box, so it stays in the field.
+        event.preventDefault()
+        return 'type'
+      }
       if (event.code === 'Enter' || event.code === 'NumpadEnter') {
         event.preventDefault()
-        return 'keep'
+        // A held Enter auto-repeats: only a fresh press keeps the note, never the repeat.
+        return event.repeat ? 'type' : 'keep'
       }
       if (event.code === 'Escape') {
         event.preventDefault()

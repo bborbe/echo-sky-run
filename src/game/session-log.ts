@@ -257,7 +257,7 @@ export interface SessionRecorder {
   /** After the step: records a key frame every `KEYFRAME_EVERY` frames, at the goal and at the end. */
   frame(sim: SimState): void
   event(event: SessionEventInput): void
-  mark(kind: MarkKind, place: LogPlace, extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen' | 'input'>>): void
+  mark(kind: MarkKind, place: LogPlace, extra?: Partial<Pick<SessionMark, 'gapMs' | 'frameMs' | 'settings' | 'device' | 'screen' | 'input' | 'power'>>): void
   slowFrame(frameMs: number, place: LogPlace): void
   /** The file's text, with the current run included up to `sim` (its final key frame is added first). */
   serialise(sim?: SimState): string
