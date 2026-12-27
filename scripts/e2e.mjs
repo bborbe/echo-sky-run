@@ -18,10 +18,12 @@ import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from '../src/levels/level1-1.level.ts'
+import { LEVEL_1_3_ROWS } from '../src/levels/level1-3.level.ts'
 import { profileRules } from '../src/levels/level-rules.ts'
 import { decodeInputs } from '../src/levels/replay-format.ts'
 import { createSim, stepSim } from '../src/game/sim.ts'
-import { parseLevel } from '../src/physics/tilemap.ts'
+import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../src/physics/constants.ts'
+import { findSecretSwitchSpawns, parseLevel } from '../src/physics/tilemap.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
@@ -49,6 +51,46 @@ if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   process.exit(1)
 }
 const inPart = (part) => PART === null || PART === part
+
+// 1-3's recorded way to its secret switch (`scripts/secret-way.json`, the run `scripts/whole-game.mjs`
+// plays and `secret-way.fixture.test.ts` holds) and the switch's own tile: the one tile whose touch the
+// sim latches into the 1-S unlock. A start with no practice parameter (`?level=1-3` alone) records the
+// touch; `?x=`/`?y=` make it a practice start, whose touch saves nothing.
+const SECRET_WAY = JSON.parse(readFileSync(new globalThis.URL('./secret-way.json', import.meta.url), 'utf8'))
+const SWITCH_1_3 = findSecretSwitchSpawns(parseLevel(LEVEL_1_3_ROWS))[0]
+/** Pip's own box against the switch's tile: the sim's touch test (`overlapsCell`). */
+const SWITCH_DIMS = { w: PLAYER_W, smallH: SMALL_H, superH: SUPER_H, tile: TILE }
+
+/**
+ * Play 1-3's recorded way from the level's own start through the same seam step the frame loop uses,
+ * and stop on the frame Pip's box first overlaps the secret switch's tile — the sim's own touch test
+ * (x + w > tile.x, x < tile.x + TILE, y + h > tile.y, y < tile.y + TILE), so the run stops there and
+ * never reaches the goal (a screen change flushes the save). The shell records a touched switch on
+ * its own frame, not in the seam step, so two frames are let to run before this returns.
+ */
+const playToSwitch = (target) =>
+  target.evaluate(
+    async ([recorded, tile, dims]) => {
+      const game = window.__echoSkyRun
+      game.resume()
+      game.reset()
+      const inputs = recorded.flatMap(([frames, input]) => Array.from({ length: frames }, () => input))
+      let reached = false
+      for (const input of inputs) {
+        const s = game.step(input)
+        const h = s.power === 'super' ? dims.superH : dims.smallH
+        if (s.x + dims.w > tile.x && s.x < tile.x + dims.tile && s.y + h > tile.y && s.y < tile.y + dims.tile) {
+          reached = true
+          break
+        }
+        if (s.goalReached) break
+      }
+      if (reached) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const s = game.state()
+      return { reached, frames: s.frames, x: s.x, y: s.y, power: s.power, goalReached: s.goalReached }
+    },
+    [SECRET_WAY['1-3'], SWITCH_1_3, SWITCH_DIMS],
+  )
 
 // The meadow kit's sky, one colour per screen row, from the game's own palette. The palette reads the level
 // catalogue through Vite's `import.meta.glob`, so Vite has to load it.
@@ -1034,19 +1076,23 @@ try {
     '4:3: a selected tile with a neighbour keeps its whole frame and the neighbour its rim',
     JSON.stringify(middleFrame),
   )
-  // The player's way, with no reload: touch 1-3's secret switch with real keys, pause and QUIT back
-  // to the level selection — the 1-S tile must be there at once, because the grid is read against
-  // the live save on every frame. A tile list captured once at load would fail here.
+  // The player's way, with no reload: play 1-3's recorded way from the level's own start to its secret
+  // switch (a plain start, no practice parameter, so the touch is recorded), pause and QUIT back to the
+  // level selection — the 1-S tile must be there at once, because the grid is read against the live
+  // save on every frame. A tile list captured once at load would fail here.
   const switchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await switchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await switchPage.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
   await switchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
-  await switchPage.keyboard.down('ArrowRight')
+  const switchReach = await playToSwitch(switchPage)
   const persisted = await switchPage
     .waitForFunction(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}').unlockedLevels?.includes('1-S') === true, null, { timeout: 8000 })
     .then(() => true, () => false)
-  await switchPage.keyboard.up('ArrowRight')
   const switchSave = await switchPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels ?? null)
-  check(persisted && switchSave?.includes('1-S') === true, "touching 1-3's switch with real keys persists the 1-S unlock in the save", JSON.stringify(switchSave))
+  check(
+    switchReach.reached && persisted && switchSave?.includes('1-S') === true,
+    "playing 1-3's recorded way to its secret switch persists the 1-S unlock in the save",
+    JSON.stringify({ reach: switchReach, unlocked: switchSave }),
+  )
   await switchPage.keyboard.press('KeyP')
   await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
   for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
@@ -1060,10 +1106,43 @@ try {
   })
   check(
     switchView.screen === 'tiles' && switchView.items.includes('1-S') && switchView.lines.includes('1-S ✦'),
-    "touching 1-3's switch then QUIT to the level selection lists the 1-S tile at once, with no reload",
+    "playing 1-3's recorded way to its secret switch then QUIT to the level selection lists the 1-S tile at once, with no reload",
     JSON.stringify(switchView),
   )
   await switchPage.close()
+
+  // A practice start's switch touch is practice too: the old `?x=1010&y=256` start beside the switch
+  // walks into it with real keys, and nothing of it is saved — not even through the pause screen's
+  // flush, which writes whatever is unsaved. The live save must not list 1-S either.
+  const practiceSwitchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await practiceSwitchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await practiceSwitchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await practiceSwitchPage.keyboard.down('ArrowRight')
+  const practiceTouched = await practiceSwitchPage
+    .waitForFunction(
+      ([tile, dims]) => {
+        const s = window.__echoSkyRun.state()
+        const h = s.power === 'super' ? dims.superH : dims.smallH
+        return s.x + dims.w > tile.x && s.x < tile.x + dims.tile && s.y + h > tile.y && s.y < tile.y + dims.tile
+      },
+      [SWITCH_1_3, SWITCH_DIMS],
+      { timeout: 8000 },
+    )
+    .then(() => true, () => false)
+  await practiceSwitchPage.keyboard.up('ArrowRight')
+  await practiceSwitchPage.keyboard.press('KeyP')
+  await practiceSwitchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 }).catch(() => {})
+  const practiceSave = await practiceSwitchPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  const practiceList = await practiceSwitchPage.evaluate(() => {
+    window.__echoSkyRun.openScreen('tiles')
+    return window.__echoSkyRun.menu()?.items ?? []
+  })
+  check(
+    practiceTouched && practiceSave?.unlockedLevels?.includes('1-S') !== true && practiceSave?.secretExits?.['1-3'] === undefined && !practiceList.includes('1-S'),
+    "the practice start beside 1-3's switch touches it and saves nothing",
+    JSON.stringify({ touched: practiceTouched, unlocked: practiceSave?.unlockedLevels ?? null, exits: practiceSave?.secretExits ?? null, lists1S: practiceList.includes('1-S') }),
+  )
+  await practiceSwitchPage.close()
   await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   for (let i = 0; i < secretLook.items.indexOf('1-S'); i++) await secretPage.keyboard.press('ArrowRight')
   await secretPage.keyboard.press('Space')
@@ -2948,8 +3027,10 @@ try {
 
   // The page is hidden while the save lock is held: the flush writes the secret switch without the lock.
   // The switch is recorded mid-run with no screen change, so nothing but the hide's flush can write it.
+  // The recorded way is played from 1-3's own start and stops on the switch, so the run never reaches
+  // the goal — a screen change would flush the save before the hide.
   const hiddenPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await hiddenPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await hiddenPage.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
   await hiddenPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
   await hiddenPage.evaluate(() => {
     // Hold the save lock from this page, as a slow commit in another tab would.
@@ -2958,10 +3039,23 @@ try {
     }))
   })
   await hiddenPage.waitForFunction(() => typeof window.__releaseSaveLock === 'function', null, { timeout: 4000 })
-  await hiddenPage.keyboard.down('ArrowRight')
-  await hiddenPage.waitForFunction(() => window.__echoSkyRun.state().x > 1030, null, { timeout: 8000 }).catch(() => {})
-  await hiddenPage.keyboard.up('ArrowRight')
+  const hiddenReach = await playToSwitch(hiddenPage)
+  // The game's own save lists 1-S at once, in memory only: the switch was really reached.
+  const hiddenList = await hiddenPage.evaluate(() => {
+    window.__echoSkyRun.openScreen('tiles')
+    return window.__echoSkyRun.menu()?.items ?? []
+  })
+  check(
+    hiddenReach.reached && hiddenList.includes('1-S'),
+    "the recorded way from 1-3's start reaches the secret switch — the live save lists 1-S",
+    JSON.stringify({ reach: hiddenReach, items: hiddenList }),
+  )
   const hiddenBefore = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    hiddenBefore?.unlockedLevels?.includes('1-S') !== true && hiddenBefore?.secretExits?.['1-3'] === undefined,
+    'nothing of the secret switch is saved while the save lock is held',
+    JSON.stringify({ unlocked: hiddenBefore?.unlockedLevels ?? null, exits: hiddenBefore?.secretExits ?? null }),
+  )
   // Hide the tab: visibilitychange to hidden flushes the unsaved switch without waiting for the lock.
   await hiddenPage.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
@@ -2969,7 +3063,7 @@ try {
   })
   const hiddenStored = await hiddenPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
-    hiddenBefore?.unlockedLevels?.includes('1-S') !== true && hiddenStored?.unlockedLevels?.includes('1-S') === true,
+    hiddenStored?.unlockedLevels?.includes('1-S') === true,
     'a hidden tab writes the secret switch while the save lock is held',
     JSON.stringify({ before: hiddenBefore?.unlockedLevels ?? null, after: hiddenStored?.unlockedLevels ?? null }),
   )
