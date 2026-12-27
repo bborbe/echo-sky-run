@@ -9,6 +9,7 @@ import { KEEPER_ENDING_CRACK_F, KEEPER_ENDING_LIGHT_F, KEEPER_FLOOR_Y, KEEPER_RO
 import type { KeeperLook } from '../game/sim.ts'
 import { PRISM_PAINT as P, type Palette } from './art/palette.ts'
 import { fade, glow, spire, type Tones } from './prism-scene.ts'
+import { blob } from './scene-brush.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -51,14 +52,35 @@ function canvasOf(w: number, h: number): { readonly canvas: HTMLCanvasElement; r
   return { canvas, ctx }
 }
 
-/** One cluster: a great crystal and two that lean away from it. */
+/** The tallest a floor rock stands: about half of small Pip (14 px), so it never reads as a spike. */
+const ROCK_MAX_H = 7
+
+/**
+ * One cluster of the cave's back wall. On the floor it is a low, broad, round-topped rock in the painted cave's
+ * own tones — these hurt nobody and must never look like the Keeper's real shards, which are the only spikes
+ * here. On the roof it stays a blunt crystal that leans away from the tall one.
+ */
 function cluster(c: Ctx, x: number, high: number, tones: Tones, root: string): void {
-  const up = high > 0
   const long = Math.abs(high)
-  const y = up ? H + 2 : -2
-  const turn = up ? 0 : Math.PI
+  if (high > 0) {
+    const [lit, mid, deep] = tones
+    const h = Math.max(4, Math.min(ROCK_MAX_H, Math.round(long * 0.16)))
+    const w = Math.max(22, Math.round(long * 0.95))
+    // A broad mound with a smaller shoulder each side, all sitting on the floor and clipped by the cave's edge.
+    blob(c, root, x, H + 2, w / 2, h + 2)
+    blob(c, deep, x, H + 2, w / 2 - 2, h)
+    blob(c, deep, x - w * 0.32, H + 2, w * 0.24, h * 0.72)
+    blob(c, deep, x + w * 0.3, H + 2, w * 0.26, h * 0.8)
+    blob(c, mid, x - 1, H + 1, w / 2 - 4, h - 1)
+    blob(c, mid, x - w * 0.32, H + 1, w * 0.2, h * 0.58)
+    blob(c, mid, x + w * 0.3, H + 1, w * 0.22, h * 0.66)
+    blob(c, lit, x - w * 0.16, H - h * 0.45, w * 0.22, h * 0.3)
+    return
+  }
+  const y = -2
+  const turn = Math.PI
   for (const [dx, len, wide, lean] of [[-9, 0.62, 0.26, -0.34], [10, 0.72, 0.28, 0.3], [-3, 0.45, 0.2, -0.12], [1, 1, 0.32, 0.05]] as const) {
-    spire(c, x + dx * (long / 46), y, long * len, Math.max(6, long * wide), turn + (up ? lean : -lean), tones, root)
+    spire(c, x + dx * (long / 46), y, long * len, Math.max(6, long * wide), turn - lean, tones, root, true)
   }
 }
 

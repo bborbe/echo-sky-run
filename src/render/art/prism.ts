@@ -269,17 +269,24 @@ const FACES: Readonly<Record<CrystalTint, readonly [DecorInk, DecorInk, DecorInk
   amber: ['amberLit', 'amber', 'amberDeep'],
 }
 
+/** A muted crystal's faces: the cavern's own basalt rock, so it reads as rock and never as a gem or a spike. */
+const STONE: readonly [DecorInk, DecorInk, DecorInk] = ['stoneLit', 'stone', 'stoneDeep']
+
 /**
  * One six-sided crystal from its root, leaning by `lean` (radians), `dir` -1 up or 1 down: a lit face, a
- * middle face and a shaded one, meeting in a point that sits off centre as a real one does.
+ * middle face and a shaded one, meeting in a point that sits off centre as a real one does. `stone` draws
+ * it as the muted rock crystal of a cluster on the running line: a blunt, flat-topped lump that never reads
+ * as a spike.
  */
-function drawCrystal(pen: Pen, x: number, y: number, len: number, w: number, lean: number, dir: 1 | -1, tint: CrystalTint): void {
-  const [lit, mid, deep] = FACES[tint]
+function drawCrystal(pen: Pen, x: number, y: number, len: number, w: number, lean: number, dir: 1 | -1, tint: CrystalTint, stone = false): void {
+  const [lit, mid, deep] = stone ? STONE : FACES[tint]
   const sin = Math.sin(lean)
   const cos = Math.cos(lean)
-  const tip = Math.min(len * 0.45, w * 1.1)
+  const tip = stone ? Math.min(len * 0.2, w * 0.5) : Math.min(len * 0.45, w * 1.1)
+  // A muted rock crystal keeps its top broad instead of narrowing to a point.
+  const flat = stone ? 0.55 : 0
   for (let t = 0; t <= len; t += 0.5) {
-    const taper = t > len - tip ? (len - t) / tip : 1
+    const taper = t > len - tip ? Math.max(flat, (len - t) / tip) : 1
     for (let s = -w / 2; s <= w / 2; s += 0.5) {
       // The point leans towards the lit side.
       const off = s + (1 - taper) * w * 0.12
@@ -292,7 +299,7 @@ function drawCrystal(pen: Pen, x: number, y: number, len: number, w: number, lea
 }
 
 /** A cluster: the tall one in the middle, smaller ones fanning out, back row first. */
-function drawCluster(pen: Pen, x: number, y: number, h: number, tint: CrystalTint): void {
+function drawCluster(pen: Pen, x: number, y: number, h: number, tint: CrystalTint, stone = false): void {
   const second: CrystalTint = tint === 'violet' ? 'rose' : tint === 'amber' ? 'amber' : 'violet'
   const fan: readonly (readonly [number, number, number, CrystalTint])[] = [
     [-0.24, 0.72, -0.34, second],
@@ -304,7 +311,7 @@ function drawCluster(pen: Pen, x: number, y: number, h: number, tint: CrystalTin
   ]
   for (const [at, size, lean, hue] of fan) {
     const jitter = (hash(Math.round(x + at * 40), y) - 0.5) * 0.16
-    drawCrystal(pen, x + at * h * 0.6, y, h * size, Math.max(3, h * size * 0.27), lean + jitter, -1, hue)
+    drawCrystal(pen, x + at * h * 0.6, y, h * size, Math.max(3, h * size * 0.27), lean + jitter, -1, hue, stone)
   }
 }
 
@@ -368,7 +375,7 @@ function drawDecor(pen: Pen, d: PrismDecor): void {
   if (d.kind === 'glowcaps') {
     const caps = Array.from({ length: d.count }, (_, i) => capOf(d, i))
     for (const [at, h, r, bend] of [...caps].reverse()) drawGlowcap(pen, x + at, d.floorRow * TILE, h, r, bend)
-  } else if (d.kind === 'crystals') drawCluster(pen, x, d.floorRow * TILE, d.height, d.tint)
+  } else if (d.kind === 'crystals') drawCluster(pen, x, d.floorRow * TILE, d.height, d.tint, d.muted === true)
   else if (d.kind === 'chain') {
     const top = (d.row + 1) * TILE
     drawChain(pen, x, top, d.length)
@@ -413,13 +420,13 @@ export interface PrismLight {
   readonly colour: string
 }
 
-/** Every light the kit's decoration gives. Chains without a lamp give none. */
+/** Every light the kit's decoration gives. Chains without a lamp, and muted crystals on the running line, give none. */
 export function prismLights(kit: PrismKit): readonly PrismLight[] {
   const P = PRISM_PAINT
   return (kit.decor ?? []).flatMap((d): PrismLight[] => {
     const x = Math.round(d.col * TILE)
     if (d.kind === 'glowcaps') return [{ x, y: d.floorRow * TILE - d.height, r: 16 + d.height, colour: P.cap }]
-    if (d.kind === 'crystals') return [{ x, y: d.floorRow * TILE - Math.round(d.height * 0.45), r: 10 + d.height, colour: P[d.tint] }]
+    if (d.kind === 'crystals') return d.muted === true ? [] : [{ x, y: d.floorRow * TILE - Math.round(d.height * 0.45), r: 10 + d.height, colour: P[d.tint] }]
     if (d.kind === 'chain' && d.lamp !== undefined) return [{ x, y: (d.row + 1) * TILE + d.length + 8, r: 40, colour: P[d.lamp] }]
     return []
   })
