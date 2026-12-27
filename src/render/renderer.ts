@@ -12,7 +12,7 @@ import type { TileMap } from '../physics/tilemap.ts'
 import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { ghostFrameAt } from '../game/ghost.ts'
-import { WorldPainter, nearMills, widePad, type WorldState } from './world.ts'
+import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
@@ -294,28 +294,51 @@ export interface ShakeEdgeBand {
 }
 
 /**
- * The bands the screen shake opens past the level's own edge, in screen pixels. Each band copies
- * the outermost drawn row or column of the level into the gap, so the picture moves with the shake
- * and no sky shows at any edge. The level is the map plus `widePad` columns each side, which the
- * painter bakes; the rows have no pad, so a map exactly one view tall opens a band top and bottom
- * whenever the shake moves the view. Empty while the view lies inside the level.
+ * The bands the screen shake opens past the level's own edge, in screen pixels. Only the pixels the
+ * shake itself newly covers are filled — at most `|shakeX|` columns and `|shakeY|` rows — and only
+ * where the view has moved past the level's painted extent, so a frame without a shake opens
+ * nothing and the fill can never cover painted wall. The extent is the map plus `pad` columns each
+ * side, as the painter really baked it (`drawnPad`); the rows have no pad, so a map exactly one view
+ * tall opens a band top and bottom whenever the shake moves the view. Each band copies the outermost
+ * drawn row or column of the level into the gap, so the picture moves with the shake and no sky
+ * shows at an edge.
  */
-export function shakeEdgeBands(camX: number, camY: number, map: TileMap, viewW: number, viewH: number): ShakeEdgeBand[] {
+export function shakeEdgeBands(
+  camX: number,
+  camY: number,
+  map: TileMap,
+  viewW: number,
+  viewH: number,
+  shakeX: number,
+  shakeY: number,
+  pad: number,
+): ShakeEdgeBand[] {
   const bands: ShakeEdgeBand[] = []
-  const pad = widePad(map, viewW) * TILE
-  const top = -camY
-  const bottom = map.rows * TILE - camY - 1
-  const left = -pad - camX
-  const right = map.cols * TILE + pad - camX - 1
-  if (top > 0 && top < viewH) bands.push({ edge: 'top', sx: 0, sy: top, sw: viewW, sh: 1, dx: 0, dy: 0, dw: viewW, dh: top })
-  if (bottom >= 0 && bottom < viewH - 1) {
-    const rows = viewH - bottom - 1
-    if (rows > 0) bands.push({ edge: 'bottom', sx: 0, sy: bottom, sw: viewW, sh: 1, dx: 0, dy: bottom + 1, dw: viewW, dh: rows })
+  const padPx = pad * TILE
+  // The shake moved the view up: the rows it newly covers are 0..shakeY-1, of which only those above
+  // the level's first row need the level's edge repeated.
+  if (shakeY > 0) {
+    const top = -camY
+    const rows = Math.min(shakeY, Math.max(0, top))
+    if (rows > 0 && top < viewH) bands.push({ edge: 'top', sx: 0, sy: top, sw: viewW, sh: 1, dx: 0, dy: 0, dw: viewW, dh: rows })
   }
-  if (left > 0 && left < viewW) bands.push({ edge: 'left', sx: left, sy: 0, sw: 1, sh: viewH, dx: 0, dy: 0, dw: left, dh: viewH })
-  if (right >= 0 && right < viewW - 1) {
-    const cols = viewW - right - 1
-    if (cols > 0) bands.push({ edge: 'right', sx: right, sy: 0, sw: 1, sh: viewH, dx: right + 1, dy: 0, dw: cols, dh: viewH })
+  // The shake moved the view down: the newly covered rows are viewH+shakeY..viewH-1.
+  if (shakeY < 0) {
+    const last = map.rows * TILE - camY - 1
+    const rows = Math.min(-shakeY, Math.max(0, viewH - 1 - last))
+    if (rows > 0) bands.push({ edge: 'bottom', sx: 0, sy: last, sw: viewW, sh: 1, dx: 0, dy: last + 1, dw: viewW, dh: rows })
+  }
+  // The shake moved the view left: the newly covered columns are 0..shakeX-1.
+  if (shakeX > 0) {
+    const left = -padPx - camX
+    const cols = Math.min(shakeX, Math.max(0, left))
+    if (cols > 0) bands.push({ edge: 'left', sx: left, sy: 0, sw: 1, sh: viewH, dx: 0, dy: 0, dw: cols, dh: viewH })
+  }
+  // The shake moved the view right: the newly covered columns are viewW+shakeX..viewW-1.
+  if (shakeX < 0) {
+    const last = (map.cols + pad) * TILE - camX - 1
+    const cols = Math.min(-shakeX, Math.max(0, viewW - 1 - last))
+    if (cols > 0) bands.push({ edge: 'right', sx: last, sy: 0, sw: 1, sh: viewH, dx: last + 1, dy: 0, dw: cols, dh: viewH })
   }
   return bands
 }
@@ -507,8 +530,9 @@ export class Renderer {
     )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
     // The shake can push the view a few pixels past the level's own edge: repeat the edge of what
-    // was just drawn into that band, so the picture still moves and no sky shows at an edge.
-    this.fillShakeEdge(camX, camY, state.map)
+    // was just drawn into that band, so the picture still moves and no sky shows at an edge. Only a
+    // frame the shake moved is filled, and only up to the edge the painter really drew.
+    this.fillShakeEdge(camX, camY, state.map, state.level, shake.x, shake.y)
 
     this.overlayBox = null
     this.overlayLines.length = 0
@@ -516,9 +540,11 @@ export class Renderer {
     if (state.menu) this.drawMenu(state.menu)
   }
 
-  /** Repeat the drawn level's edge into any band the screen shake opened past it. */
-  private fillShakeEdge(camX: number, camY: number, map: TileMap): void {
-    for (const b of shakeEdgeBands(camX, camY, map, this.viewW, VIEW_H)) {
+  /** Repeat the drawn level's edge into any band the screen shake opened past it; nothing without a shake. */
+  private fillShakeEdge(camX: number, camY: number, map: TileMap, levelId: string, shakeX: number, shakeY: number): void {
+    if (shakeX === 0 && shakeY === 0) return
+    const pad = this.painterFor(levelId).drawnPad(map, this.viewW)
+    for (const b of shakeEdgeBands(camX, camY, map, this.viewW, VIEW_H, shakeX, shakeY, pad)) {
       this.ctx.drawImage(this.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)
     }
   }

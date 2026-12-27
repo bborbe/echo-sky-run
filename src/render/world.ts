@@ -3661,6 +3661,15 @@ export class WorldPainter {
   }
 
   /**
+   * The pad columns the level's play layer was actually baked with on each side: `widePad` at the
+   * widest bake so far. A bake is never shrunk when the view gets narrower, so after a resize the
+   * painted level can be wider than `widePad` alone would say.
+   */
+  drawnPad(map: TileMap, viewW: number): number {
+    return Math.max(this.levels.get(map)?.pad ?? 0, widePad(map, viewW))
+  }
+
+  /**
    * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. A room
    * narrower than the view (`widePad`) bakes extra columns of its own edge material on both sides,
    * through the same tile painter, so its wall and floor run on to the view's edge — masonry, not a
