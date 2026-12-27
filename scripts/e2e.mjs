@@ -148,6 +148,21 @@ async function resultsOpen(page) {
 }
 
 /**
+ * Waits until the page is on `name`, polling from here. A waitForFunction polls on animation frames
+ * inside the page, so a slow first draw of a menu — the tile view's first draw takes seconds on a
+ * loaded machine — blocks the page's main thread and the frame-polled predicate never runs before
+ * the timeout. Each evaluate here waits for the main thread and is checked again 100 ms later.
+ */
+async function waitForScreen(page, name, timeout = 15000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (await page.evaluate((want) => window.__echoSkyRun.screen() === want, name)) return true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return false
+}
+
+/**
  * Waits up to `timeout` ms until the stored save satisfies `predicate(save, context)`, then returns
  * the parsed save. A clear's write lands a task after the results screen (inside a Web Lock), so a
  * fixed sleep is not a wait; the check behind it still compares the returned save as before.
@@ -1611,11 +1626,19 @@ try {
     'a frozen spawn link keeps its spot and freeze on RETRY, a real new run',
     JSON.stringify({ frozenStart, frozenRetryBefore, frozenRetry }),
   )
-  // A tile start uses the level's normal spawn and is not frozen.
-  await frozenPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await frozenPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 })
+  // A tile start uses the level's normal spawn and is not frozen. It goes through the real menu:
+  // pause, QUIT, then the selected tile.
+  await frozenPage.keyboard.press('KeyP') // pause
+  await waitForScreen(frozenPage, 'pause')
+  for (let i = 0; i < 3; i++) await frozenPage.keyboard.press('ArrowDown') // QUIT
   await frozenPage.keyboard.press('Space')
-  await frozenPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await waitForScreen(frozenPage, 'tiles')
+  const frozenTileRow = await frozenPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return menu?.items?.[menu.index] ?? null
+  })
+  await frozenPage.keyboard.press('Space')
+  await waitForScreen(frozenPage, 'level')
   const frozenTileStart = await frozenPage.evaluate(() => ({
     screen: window.__echoSkyRun.screen(),
     x: window.__echoSkyRun.state().x,
@@ -1623,9 +1646,13 @@ try {
     frozen: window.__echoSkyRun.frozen(),
   }))
   check(
-    frozenTileStart.screen === 'level' && frozenTileStart.x === frozenTileStart.spawnX && frozenTileStart.spawnX !== 48 && !frozenTileStart.frozen,
+    frozenTileRow === '1-1' &&
+      frozenTileStart.screen === 'level' &&
+      frozenTileStart.x === frozenTileStart.spawnX &&
+      frozenTileStart.spawnX !== 48 &&
+      !frozenTileStart.frozen,
     'a tile start after a frozen spawn link uses the level’s normal spawn and is not frozen',
-    JSON.stringify(frozenTileStart),
+    JSON.stringify({ frozenTileRow, ...frozenTileStart }),
   )
   await frozenPage.close()
 
@@ -1639,9 +1666,9 @@ try {
   await ghostOnlyPage.waitForTimeout(150)
   const ghostFirst = await ghostOnlyPage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, ghosts: window.__echoSkyRun.ghosts().map((ghost) => ghost.label) }))
   await ghostOnlyPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await ghostOnlyPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 })
+  await waitForScreen(ghostOnlyPage, 'tiles')
   await ghostOnlyPage.keyboard.press('Space')
-  await ghostOnlyPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await waitForScreen(ghostOnlyPage, 'level')
   await ghostOnlyPage.waitForTimeout(150)
   const ghostSecond = await ghostOnlyPage.evaluate(() => window.__echoSkyRun.ghosts().map((ghost) => ghost.label))
   check(
@@ -1658,9 +1685,9 @@ try {
   await autopilotPage.waitForTimeout(300)
   const autopilotRun = await autopilotPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, spawnX: window.__echoSkyRun.spawnX() }))
   await autopilotPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await autopilotPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 })
+  await waitForScreen(autopilotPage, 'tiles')
   await autopilotPage.keyboard.press('Space')
-  await autopilotPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await waitForScreen(autopilotPage, 'level')
   await autopilotPage.waitForTimeout(250)
   const autopilotTile = await autopilotPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, spawnX: window.__echoSkyRun.spawnX() }))
   check(
@@ -1676,7 +1703,7 @@ try {
   await phasePage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
   const phaseLinked = await phasePage.evaluate(() => window.__echoSkyRun.boss()?.phase ?? null)
   await phasePage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await phasePage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 })
+  await waitForScreen(phasePage, 'tiles')
   // Select the 1-B tile explicitly: api.openScreen('tiles') starts the selection at index 0.
   const phaseTarget = await phasePage.evaluate(() => window.__echoSkyRun.menu().items.indexOf('1-B'))
   for (let i = 0; i < 20; i++) {
@@ -1685,7 +1712,7 @@ try {
     await phasePage.keyboard.press(cur < phaseTarget ? 'ArrowRight' : 'ArrowLeft')
   }
   await phasePage.keyboard.press('Space')
-  await phasePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await waitForScreen(phasePage, 'level')
   const phaseTile = await phasePage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, phase: window.__echoSkyRun.boss()?.phase ?? null }))
   check(
     phaseLinked === 1 && phaseTile.level === '1-B' && phaseTile.phase === 0,
@@ -1704,14 +1731,14 @@ try {
   await rivalPage.waitForTimeout(200)
   const rivalBefore = await rivalPage.evaluate(() => window.__echoSkyRun.ghosts().map((ghost) => ghost.label))
   await rivalPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await rivalPage.waitForFunction(() => window.__echoSkyRun.menu()?.screen === 'tiles', null, { timeout: 5000 }).catch(() => {})
+  await waitForScreen(rivalPage, 'tiles')
   const rivalSelected = await rivalPage.evaluate(() => {
     const menu = window.__echoSkyRun.menu()
     return menu?.items?.[menu.index] ?? null
   })
   if (rivalSelected === '1-1') await rivalPage.keyboard.press('ArrowRight')
   await rivalPage.keyboard.press('Space')
-  await rivalPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 }).catch(() => {})
+  await waitForScreen(rivalPage, 'level')
   await rivalPage.waitForTimeout(150)
   const rivalAfter = await rivalPage.evaluate(() => ({
     level: window.__echoSkyRun.debug().fields.level,
@@ -3891,28 +3918,44 @@ try {
     'coming back to a hidden tab preserves the pre-hide position and timer on the first late frame',
     JSON.stringify(hiddenReturn),
   )
-  // The credits' clock excludes the hidden time too: it cannot run out before the first redraw.
+  // The credits' clock excludes the hidden time too and resumes only on the first drawn frame: it
+  // stands still while hidden and while the tab is visible again but nothing has been drawn, and
+  // moves again once a frame is drawn.
   const creditsHidden = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     api.startEnding()
     await new Promise((r) => setTimeout(r, 120))
     const before = api.ending()?.clock ?? null
+    const realRaf = window.requestAnimationFrame
+    let held = null
+    window.requestAnimationFrame = (cb) => {
+      held = cb
+      return 0
+    }
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
     document.dispatchEvent(new Event('visibilitychange'))
     await new Promise((r) => setTimeout(r, 300))
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
     document.dispatchEvent(new Event('visibilitychange'))
     delete document.hidden
-    await new Promise((r) => setTimeout(r, 60))
+    // Visible again, no frame drawn for 250 ms: the clock must still stand where it was.
+    await new Promise((r) => setTimeout(r, 250))
+    const undrawn = api.ending()?.clock ?? null
+    window.requestAnimationFrame = realRaf
+    if (held !== null) held(performance.now())
+    await new Promise((r) => setTimeout(r, 250))
     const after = api.ending()?.clock ?? null
-    return { before, after, screen: api.screen() }
+    return { before, undrawn, after, screen: api.screen(), delivered: held !== null }
   })
   check(
     creditsHidden.before !== null &&
+      creditsHidden.undrawn !== null &&
       creditsHidden.after !== null &&
+      creditsHidden.delivered &&
       creditsHidden.screen === 'clockending' &&
-      creditsHidden.after - creditsHidden.before < 0.2,
-    'the credits’ clock excludes the hidden time',
+      Math.abs(creditsHidden.undrawn - creditsHidden.before) < 0.03 &&
+      creditsHidden.after - creditsHidden.undrawn > 0.15,
+    'the credits’ clock stands still while hidden or undrawn and resumes on the first drawn frame',
     JSON.stringify(creditsHidden),
   )
 

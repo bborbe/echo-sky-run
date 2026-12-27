@@ -348,9 +348,15 @@ let clockEndingStartMs = performance.now()
 let clockTicksPlayed = 0
 let clockLastTickPlayed = false
 
-/** Seconds into The Clockmaker's ending: held at `?endingAt=` when that is set. */
+/**
+ * Seconds into The Clockmaker's ending: held at `?endingAt=` when that is set. While the tab is
+ * hidden, or visible again but before its first drawn frame, the clock stands at the moment it was
+ * hidden; the first drawn frame resumes it from there.
+ */
 function clockEndingClock(): number {
-  return clockEndingHoldS !== null ? clockEndingHoldS : (performance.now() - clockEndingStartMs) / 1000
+  if (clockEndingHoldS !== null) return clockEndingHoldS
+  const now = hiddenAt !== null ? hiddenAt : performance.now()
+  return (now - clockEndingStartMs) / 1000
 }
 
 /**
@@ -627,7 +633,7 @@ if (bestGhostWorker !== null) {
  * BEST is published only after that validation succeeds; a rejected run is cached as no ghost.
  */
 function bestGhostViewNow(): GhostView | null {
-  if (requestedOnlyGhosts) return null
+  if (requestedOnlyGhosts && currentLevel === REQUESTED_GHOSTS_LEVEL) return null
   const encoded = bestRunFor(save, currentLevel)
   if (encoded === null) {
     bestGhostKey = null
@@ -693,15 +699,23 @@ function bestGhostViewNow(): GhostView | null {
  * The ghosts the level races: the address's own ghosts, or the player's stored best run as BEST on
  * a plain page. `?ghosts=` and `?challenge=` are exclusive; the legacy `?ghost=1` AUTHOR ghost
  * still shows beside BEST. Rebuilt when a run starts so a retry after a faster clear races the new best.
+ *
+ * A ghost-only link (`?ghosts=`) has no level of its own, and its requested medal ghosts are 1-1's
+ * recordings: they are raced only in 1-1. Another level started from that picker is a normal run of
+ * its own, with its own stored BEST ghost and none of the requested ones.
  */
 let ghostViews: readonly GhostView[] | undefined = urlGhostViews
 
+/** The level the requested medal ghosts are recorded on (`?ghosts=`/`?ghost=`). */
+const REQUESTED_GHOSTS_LEVEL = '1-1'
+
 function refreshGhostViews(): void {
-  if (requestedOnlyGhosts) {
+  const linkedGhostsHere = currentLevel === REQUESTED_GHOSTS_LEVEL
+  if (requestedOnlyGhosts && linkedGhostsHere) {
     ghostViews = urlGhostViews
     return
   }
-  const views: GhostView[] = urlGhostViews === undefined ? [] : [...urlGhostViews]
+  const views: GhostView[] = linkedGhostsHere && urlGhostViews !== undefined ? [...urlGhostViews] : []
   const best = bestGhostViewNow()
   if (best !== null) views.push(best)
   ghostViews = views.length === 0 ? undefined : views
@@ -1484,7 +1498,7 @@ let tabHidden = false
 /** Set on visibility resume: the first visible frame advances nothing, whatever its timestamp says. */
 let skipVisibleFrame = false
 /** When the tab went hidden, to exclude the hidden time from the credits' wall clock. */
-let hiddenAt: number | null = null
+let hiddenAt: number | null = document.hidden ? performance.now() : null
 /**
  * Set while a test-seam step is driving. The frame loop must not step alongside it, but the screen
  * stays where it is — a seam run is a run of the level, not a pause.
@@ -2159,17 +2173,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     releaseAll()
     tabHidden = true
-    hiddenAt = performance.now()
+    // The start of the hidden span; cleared on the first drawn frame after the tab is visible again.
+    if (hiddenAt === null) hiddenAt = performance.now()
     // A hidden tab may never run another commit: write anything unsaved now.
     saveSession.flush()
   } else {
-    // Animation frames stopped while hidden and the credits' wall clock ran on. Exclude the hidden
-    // time from the credits' clock, and treat the first visible frame's elapsed time as 0, whatever
-    // timestamp it carries: nothing advances before the first draw.
-    if (hiddenAt !== null) {
-      clockEndingStartMs += performance.now() - hiddenAt
-      hiddenAt = null
-    }
+    // Animation frames stopped while hidden and the credits' wall clock ran on. The first visible
+    // frame advances nothing, whatever its timestamp carries, and the credits' clock resumes on that
+    // frame (see `frame`): neither the hidden time nor a gap before the first draw counts.
     skipVisibleFrame = true
     tabHidden = false
   }
@@ -2234,10 +2245,15 @@ function frame(now: number): void {
   const frameMs = elapsed * 1000
   last = now
   // The first frame after a hidden tab advances nothing, whatever timestamp it carries: the hidden
-  // time is not play time for the run, the previews or the credits' clock.
+  // time is not play time for the run, the previews or the credits' clock. The credits' wall clock
+  // resumes on this first drawn frame, leaving out the hidden time and any gap before the draw.
   if (skipVisibleFrame) {
     skipVisibleFrame = false
     elapsed = 0
+    if (hiddenAt !== null) {
+      clockEndingStartMs = Math.min(clockEndingStartMs + (now - hiddenAt), now)
+      hiddenAt = null
+    }
   }
 
   let steps = 0

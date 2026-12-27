@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: a linked page's setup belongs to the linked run and its retries: a spawn, freeze or Echo pose from the address, a ghost-only link's first start, autopilot and the boss phase, and a challenge link's RIVAL ghost, are kept on RETRY and cleared on a new tile or CONTINUE start, so a grid start uses the selected level's normal spawn, ghosts, keys and first phase; a quick pause and resume no longer plays the fading music loop over its replacement (a track change during the fade stops it too, muted or not); coming back to a hidden tab no longer advances the run before anything is drawn and the credits clock leaves out the hidden time (the frame clock is rebased on visibility resume)
+- fix: a linked page's setup belongs to the linked run and its retries: a spawn, freeze or Echo pose from the address, a ghost-only link's first start, autopilot and the boss phase, and a challenge link's RIVAL ghost, are kept on RETRY and cleared on a new tile or CONTINUE start, so a grid start uses the selected level's normal spawn, ghosts, keys and first phase; a ghost-only link's requested ghosts show only in 1-1, the level their recording belongs to, and another level started from the picker is a normal run with its own BEST ghost; a quick pause and resume no longer plays the fading music loop over its replacement (a track change during the fade stops it too, muted or not); coming back to a hidden tab no longer advances the run before anything is drawn and the credits clock stands still while hidden or undrawn and resumes on the first drawn frame (the frame clock is rebased on visibility resume)
 
 ## v0.65.0
 
