@@ -94,8 +94,9 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { commitSave, freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
-import { browserSaveLocks, withSaveLock } from './save/save-lock.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { browserSaveLocks } from './save/save-lock.ts'
+import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -323,25 +324,23 @@ function showSaveNotice(): void {
 }
 
 /**
- * The save's write path: apply one progress change to the latest save in storage and write it back,
- * never over a save a newer build wrote. Two open tabs share one store, so each change is merged
- * into what is stored now rather than into the copy read at boot — a tab open since before another
- * tab's clear keeps that clear — and the read–merge–write runs under the save lock so two tabs
- * cannot interleave it. The screen sees the change on this frame; when the write does not land, a
- * short notice says progress is session-only.
+ * The save's write path: apply one progress change to the screen's save at once, and write it —
+ * with every earlier change that has not reached storage yet — to the latest stored save under the
+ * save lock, never over a save a newer build wrote. Two open tabs share one store, so each change
+ * is merged into what is stored now rather than into the copy read at boot; a full storage keeps
+ * every change in memory and the next commit after space returns writes them all. When the write
+ * does not land, a short notice says progress is session-only.
  */
+const saveSession = new SaveSession(storage(), save, browserSaveLocks())
+
 function commitProgress(change: (latest: Save) => Save): void {
-  const before = save
-  const next = change(before)
-  if (next === before) return
-  save = next
-  withSaveLock(browserSaveLocks(), () => {
-    const result = commitSave(storage(), before, change)
-    // A newer commit already applied optimistically owns the in-memory save; its own callback will
-    // carry the merged state. Otherwise bring in what the latest save held.
-    if (save === next && result.save !== save) save = result.save
+  saveSession.commit(change, (result) => {
+    // The screen reads `save`; keep it in step with the session's merged save, and say when the
+    // write did not land.
+    save = saveSession.save
     if (result.status !== 'saved') showSaveNotice()
   })
+  save = saveSession.save
 }
 
 /** When The Clockmaker's ending started (ms), how many of its slowed ticks have sounded, and its last beat. */

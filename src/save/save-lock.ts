@@ -20,11 +20,25 @@ export const SAVE_LOCK_NAME = 'echo-sky-run.save'
 /**
  * Run one save commit under the save lock. The callback is synchronous, so the lock is held for the
  * whole read–merge–write and released as soon as it returns. Without Web Locks the commit runs at
- * once.
+ * once, and a refused or rejected lock request runs it directly too: a lock that never ran the
+ * commit must not lose the progress.
  */
 export function withSaveLock(locks: SaveLocks | undefined, run: () => void): void {
-  if (locks === undefined) run()
-  else void locks.request(SAVE_LOCK_NAME, run)
+  if (locks === undefined) {
+    run()
+    return
+  }
+  let ran = false
+  const once = (): void => {
+    if (ran) return
+    ran = true
+    run()
+  }
+  try {
+    void locks.request(SAVE_LOCK_NAME, once).catch(() => once())
+  } catch {
+    once()
+  }
 }
 
 /** The browser's Web Locks API, or undefined where it is absent. */

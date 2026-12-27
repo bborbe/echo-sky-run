@@ -51,4 +51,45 @@ describe('the save lock', () => {
     await drained()
     expect(order).toEqual(['first', 'second'])
   })
+
+  it('runs the commit directly when the lock request rejects', async () => {
+    let ran = 0
+    const locks: SaveLocks = { request: () => Promise.reject(new Error('denied')) }
+    withSaveLock(locks, () => {
+      ran += 1
+    })
+    expect(ran).toBe(0)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(ran).toBe(1)
+  })
+
+  it('runs the commit once when the lock ran it and the request still rejects', async () => {
+    let ran = 0
+    const locks: SaveLocks = {
+      request: (_name, callback) => {
+        callback()
+        return Promise.reject(new Error('callback threw after running'))
+      },
+    }
+    withSaveLock(locks, () => {
+      ran += 1
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(ran).toBe(1)
+  })
+
+  it('runs the commit directly when requesting the lock throws', () => {
+    let ran = 0
+    const locks: SaveLocks = {
+      request: () => {
+        throw new Error('no locks')
+      },
+    }
+    withSaveLock(locks, () => {
+      ran += 1
+    })
+    expect(ran).toBe(1)
+  })
 })

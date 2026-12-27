@@ -11,7 +11,9 @@ import {
   readSave,
   SAVE_KEY,
   storeSave,
+  type Save,
 } from './save.ts'
+import { SaveSession } from './save-session.ts'
 
 /** A Storage stand-in backed by a map — the same shape `save.test.ts` uses. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -28,19 +30,19 @@ describe('two tabs share one save', () => {
     const storage = memoryStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1', '1-2'] })
     // Both tabs read the save at boot; tab B's copy is stale the moment tab A clears a level.
-    const tabA = loadSave(storage)
-    const tabB = loadSave(storage)
+    const tabA = new SaveSession(storage, loadSave(storage), undefined)
+    const tabB = new SaveSession(storage, loadSave(storage), undefined)
 
     // Tab A clears 1-2, which unlocks 1-3.
-    commitSave(storage, tabA, (latest) => completeLevel(latest, '1-2', 30))
+    tabA.commit((latest) => completeLevel(latest, '1-2', 30))
     // Tab B finishes its run of 1-1 from its stale copy, and commits through the same path.
     const seen: number[] = []
-    commitSave(storage, tabB, (latest) => {
+    tabB.commit((latest) => {
       seen.push(latest.bestTimes?.[timesKey('1-2')] ?? 0)
       return completeLevel(latest, '1-1', 20)
     })
-    // The change was applied to the latest stored save, not to the stale copy read at boot.
-    expect(seen).toEqual([30])
+    // The write applied the change to the latest stored save, not to the stale copy read at boot.
+    expect(seen[seen.length - 1]).toBe(30)
 
     const reloaded = loadSave(memoryStorage(Object.fromEntries(storage.data)))
     expect(bestTimeFor(reloaded, '1-2')).toBe(30)
@@ -51,12 +53,13 @@ describe('two tabs share one save', () => {
   it('applies a progress change on top of a save another tab wrote after this tab booted', () => {
     const storage = memoryStorage()
     storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'] })
-    const tab = loadSave(storage)
+    const tab = new SaveSession(storage, loadSave(storage), undefined)
 
     // Another tab unlocks 2-1 and records its time while this tab is still open on its boot copy.
-    commitSave(storage, EMPTY_SAVE, (latest) => ({ ...latest, unlockedLevels: ['1-1', '2-1'], bestTimes: { ...latest.bestTimes, '2-1': 40 } }))
+    const other: Save = { ...freshSave(), unlockedLevels: ['1-1', '2-1'], bestTimes: { '2-1': 40 } }
+    storeSave(storage, other)
 
-    const result = commitSave(storage, tab, (latest) => completeLevel(latest, '1-1', 12))
+    const result = commitSave(storage, completeLevel(tab.save, '1-1', 12), (latest) => completeLevel(latest, '1-1', 12))
     expect(result.status).toBe('saved')
     expect(bestTimeFor(result.save, '2-1')).toBe(40)
     expect(bestTimeFor(result.save, '1-1')).toBe(12)
@@ -91,18 +94,20 @@ describe('a save a newer build wrote', () => {
     expect(read.status).toBe('newer')
     expect(read.save).toEqual(EMPTY_SAVE)
 
-    const result = commitSave(storage, read.save, (latest) => completeLevel(latest, '1-1', 12))
+    const current = completeLevel(read.save, '1-1', 12)
+    const result = commitSave(storage, current, (latest) => completeLevel(latest, '1-1', 12))
     expect(result.status).toBe('newer-version')
     // The stored bytes are untouched, so a later build still finds what it wrote.
     expect(storage.data.get(SAVE_KEY)).toBe(newer)
     // Play continues for this visit with the clear in memory.
+    expect(result.save).toBe(current)
     expect(bestTimeFor(result.save, '1-1')).toBe(12)
     expect(isUnlocked(result.save, '1-2')).toBe(true)
   })
 })
 
 describe('a full or unavailable store', () => {
-  it('reports the failed write and still returns the change for this visit', () => {
+  it('reports the failed write and keeps the visit’s save in memory', () => {
     const data = new Map<string, string>()
     let full = false
     const storage = {
@@ -116,8 +121,10 @@ describe('a full or unavailable store', () => {
     full = true
     const before = data.get(SAVE_KEY)
 
-    const result = commitSave(storage, freshSave(), (latest) => completeLevel(latest, '1-1', 12))
+    const current = completeLevel(freshSave(), '1-1', 12)
+    const result = commitSave(storage, current, (latest) => completeLevel(latest, '1-1', 12))
     expect(result.status).toBe('unavailable')
+    expect(result.save).toBe(current)
     expect(bestTimeFor(result.save, '1-1')).toBe(12)
     expect(isUnlocked(result.save, '1-2')).toBe(true)
     // The stored save did not change.
@@ -125,8 +132,10 @@ describe('a full or unavailable store', () => {
   })
 
   it('reports unavailable when there is no storage at all', () => {
-    const result = commitSave(null, freshSave(), (latest) => completeLevel(latest, '1-1', 12))
+    const current = completeLevel(freshSave(), '1-1', 12)
+    const result = commitSave(null, current, (latest) => completeLevel(latest, '1-1', 12))
     expect(result.status).toBe('unavailable')
+    expect(result.save).toBe(current)
     expect(bestTimeFor(result.save, '1-1')).toBe(12)
   })
 
@@ -138,7 +147,8 @@ describe('a full or unavailable store', () => {
       setItem: () => {},
     }
     expect(readSave(storage)).toEqual({ save: EMPTY_SAVE, status: 'unavailable' })
-    const result = commitSave(storage, freshSave(), (latest) => completeLevel(latest, '1-1', 12))
+    const current = completeLevel(freshSave(), '1-1', 12)
+    const result = commitSave(storage, current, (latest) => completeLevel(latest, '1-1', 12))
     expect(result.status).toBe('unavailable')
     expect(bestTimeFor(result.save, '1-1')).toBe(12)
   })

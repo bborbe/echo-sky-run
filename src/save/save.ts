@@ -402,31 +402,36 @@ export interface SaveCommitResult {
 }
 
 /**
- * Apply one progress change to the save in storage: read the latest save, let `change` apply to it,
- * and write the result back in one synchronous read–merge–write. The change is merged into what is
- * stored now rather than into a copy read at boot, so two open tabs cannot erase each other's
- * progress. `change` must be pure and safe to re-apply, and the caller holds a cross-tab lock (Web
- * Locks) around the call so two commits cannot interleave between the read and the write.
+ * Apply the unsaved progress changes to the save in storage: read the latest save, let `change`
+ * apply the changes to it, and write the result back in one synchronous read–merge–write. The
+ * changes are merged into what is stored now rather than into a copy read at boot, so two open tabs
+ * cannot erase each other's progress. `change` must be pure and safe to re-apply, and the caller
+ * holds a cross-tab lock (Web Locks) around the call so two commits cannot interleave between the
+ * read and the write.
  *
- * A payload a newer build wrote is never overwritten: the stored bytes stay as they are and the
- * change is kept in memory only (`newer-version`). A missing, unreadable or full store is
- * `unavailable`: the returned save still carries the change, so play continues for this visit.
+ * `current` is the visit's save — the boot save plus every change made in it, stored or not. A
+ * failed write returns it unchanged, so a full storage keeps every change for this visit; a missing
+ * or corrupt store is rebuilt from it rather than from the empty save. A payload a newer build
+ * wrote is never overwritten: the stored bytes stay as they are and the changes stay in memory only
+ * (`newer-version`).
  */
 export function commitSave(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
-  fallback: Save,
+  current: Save,
   change: (latest: Save) => Save,
 ): SaveCommitResult {
   const read = readSave(storage)
-  if (read.status === 'newer') return { save: change(fallback), status: 'newer-version' }
-  if (read.status === 'unavailable') return { save: change(fallback), status: 'unavailable' }
-  const next = change(read.save)
+  if (read.status === 'newer') return { save: current, status: 'newer-version' }
+  if (read.status === 'unavailable') return { save: current, status: 'unavailable' }
+  // A store with nothing readable to merge into (missing or corrupt) is rebuilt from the visit's
+  // save, which already carries every change made in it.
+  const next = read.status === 'ok' ? change(read.save) : current
   if (next === read.save) return { save: next, status: 'saved' }
   try {
     if (storage !== null) write(storage, next)
     return { save: next, status: 'saved' }
   } catch {
-    return { save: next, status: 'unavailable' }
+    return { save: current, status: 'unavailable' }
   }
 }
 
