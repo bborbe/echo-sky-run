@@ -2041,6 +2041,21 @@ try {
     BEST_1_1,
     { timeout: 4000 },
   )
+  // Tab B's write can come from a copy tab B read before tab A's clear reached it, replacing that
+  // clear for a moment; tab A hears the storage event and puts its clear back under the lock. Wait
+  // for the merged save the two tabs settle on, then check it holds both clears and the unlock.
+  await tabB.waitForFunction(
+    (keys) => {
+      const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+      return (
+        save?.bestTimes?.[keys.a] !== undefined &&
+        save?.bestTimes?.[keys.b] !== undefined &&
+        save?.unlockedLevels?.includes('1-3') === true
+      )
+    },
+    { a: timesKey('1-2'), b: BEST_1_1 },
+    { timeout: 6000 },
+  )
   const twoTabStored = await tabB.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
     tabAClear.won && tabBClear.won,
@@ -4541,6 +4556,9 @@ try {
   )
 
   // The same section times on 1-2: its walking route sets the bests, its fast route beats every one.
+  // The clear above writes its save a task later; wait for it to land before clearing the store, or
+  // the pagehide flush on the reload writes the old bests back after the removal.
+  await storedSaveWhen(page, (save, key) => typeof save.bestTimes?.[key] === 'number' && save.bestTimes[key] > 0, timesKey('1-2'))
   await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
   await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
