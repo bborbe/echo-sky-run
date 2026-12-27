@@ -978,7 +978,7 @@ let linkedPhase: string | null = params.get('phase')
  * yet. Debug-only and additive — no level layout, and `src/boot.ts` is untouched.
  */
 const fixtureKind = params.get('fixture')
-const fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
+let fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
 
 /** The fixture scene's sprites: the eight entities, the Echo switch and door, and the map art. */
 function world1FixtureSprites(): readonly FixtureSprite[] {
@@ -1499,6 +1499,7 @@ function clearLinkOptions(): void {
   imperfect = null
   loopAutopilot = false
   linkedPhase = null
+  fixtureMode = false
 }
 /** A ghost-only link's first start is the linked run and keeps the ghosts; the start after clears them. */
 let ghostLinkPending = ghostOnlyLink
@@ -1604,7 +1605,7 @@ function practiceStartRun(): boolean {
     echoPose: echoSpot !== null,
     freeze: frozenAtLoad,
     fixture: fixtureMode,
-    phase: params.has('phase'),
+    phase: linkedPhase !== null,
     autopilot: autopilot !== null,
     agent: agent !== null,
     imperfect: imperfect !== null,
@@ -1851,11 +1852,15 @@ function applySettingRow(id: MenuItem['id']): boolean {
 function skipLevel(): void {
   const levelId = currentLevel
   const successors = openedBy(levelId)
-  commitProgress((latest) => {
-    let next = markSkipped(latest, levelId)
-    for (const successor of successors) next = unlockLevel(next, successor)
-    return next
-  })
+  // A practice start's skip is the menu only: a practice run records nothing, not even a skip or the
+  // unlock it would carry.
+  if (!practiceStartRun()) {
+    commitProgress((latest) => {
+      let next = markSkipped(latest, levelId)
+      for (const successor of successors) next = unlockLevel(next, successor)
+      return next
+    })
+  }
   focusedLevel = successors[0] ?? levelId
   audio.play('ui-close')
   show('tiles')
@@ -1966,11 +1971,7 @@ function menuView(): MenuView | null {
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
     // A world's last level hands the screen its world, so the clear reads as an ending. Derived
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
-    // A practice start wins nothing, so it never claims a world clear.
-    world:
-      screen === 'results' && runSummary?.practiceStart !== true && isLastLevelOfWorld(currentLevel)
-        ? levelSet(currentLevel)
-        : undefined,
+    world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
@@ -2560,7 +2561,7 @@ function frame(now: number): void {
     buoysRungAt: harbour?.rungAt,
     gullPlunge: harbour?.plunge ?? undefined,
     gullGuards: sim.rules.gullGuards,
-    fixture: fixtureSprites,
+    fixture: fixtureMode ? fixtureSprites : undefined,
     bossSprites: sim.boss?.status().sprites ?? [],
     // The ribbon goes up only from its own frame of the Keeper's entrance (60 to 96); the Baron's is up at once.
     fistsEntrance:
@@ -3202,7 +3203,7 @@ const api: EchoSkyRunTestApi = {
       const ghostH = (sim.power === 'super' ? 28 : 16) + 2
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
-    for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    for (const s of fixtureMode ? fixtureSprites : []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     // The boss's own boxes, so the readability check measures what it actually draws.
     for (const s of sim.boss?.status().sprites ?? []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     const cue = renderer.refusalCue()

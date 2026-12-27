@@ -1719,7 +1719,115 @@ try {
     'the boss phase belongs to the linked run: a tile start begins at phase 1',
     JSON.stringify({ phaseLinked, phaseTile }),
   )
+  // That tile start is a normal run of 1-B, not practice: after a restart (R) the won fight is saved
+  // — the 1-B best time, 2-1 opened and the Baron down — and the ending carries no practice line.
+  await phasePage.keyboard.press('r')
+  await phasePage.waitForFunction(() => window.__echoSkyRun.state().frames < 5, null, { timeout: 5000 })
+  const phaseRestart = await phasePage.evaluate(() => ({ phase: window.__echoSkyRun.boss()?.phase ?? null }))
+  const phaseWin = await phasePage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    return api.winBoss()
+  })
+  await phasePage.keyboard.press('Space')
+  const phaseEnding = await waitForScreen(phasePage, 'ending', 60000)
+  await phasePage.waitForTimeout(200)
+  const phaseSaved = await phasePage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    phaseRestart.phase === 0 &&
+      phaseWin &&
+      phaseEnding &&
+      !phaseSaved.lines.includes('PRACTICE START - NOT SAVED') &&
+      typeof phaseSaved.save?.bestTimes?.[timesKey('1-B')] === 'number' &&
+      phaseSaved.save?.unlockedLevels?.includes('2-1') === true &&
+      phaseSaved.save?.baronDefeated === true,
+    'a normal win of 1-B after a ?phase=2 link’s tile start and a restart is saved',
+    JSON.stringify({ phaseRestart, phaseWin, phaseEnding, lines: phaseSaved.lines, bestTimes: phaseSaved.save?.bestTimes, unlocked: phaseSaved.save?.unlockedLevels }),
+  )
   await phasePage.close()
+
+  // A ?phase=2 link's tile start is a normal run on 4-B too: the won fight is saved, and so is the
+  // one after the results screen's RETRY (no practice line on either results screen).
+  const phase4bPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await phase4bPage.addInitScript(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '4-1', '4-B'] })),
+  )
+  await phase4bPage.goto(`${URL}?level=4-B&phase=2`, { waitUntil: 'load' })
+  await phase4bPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await phase4bPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(phase4bPage, 'tiles')
+  const phase4bTarget = await phase4bPage.evaluate(() => window.__echoSkyRun.menu().items.indexOf('4-B'))
+  for (let i = 0; i < 30; i++) {
+    const cur = await phase4bPage.evaluate(() => window.__echoSkyRun.menu().index)
+    if (cur === phase4bTarget) break
+    await phase4bPage.keyboard.press(cur < phase4bTarget ? 'ArrowRight' : 'ArrowLeft')
+  }
+  await phase4bPage.keyboard.press('Space')
+  await waitForScreen(phase4bPage, 'level')
+  const phase4bStart = await phase4bPage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, phase: window.__echoSkyRun.boss()?.phase ?? null }))
+  const phase4bWin1 = await phase4bPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    return api.winBoss()
+  })
+  await phase4bPage.keyboard.press('Space')
+  const phase4bResults1 = await waitForScreen(phase4bPage, 'results', 60000)
+  await phase4bPage.waitForTimeout(250)
+  const phase4bAfter1 = await phase4bPage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  for (let i = 0; i < phase4bAfter1.items.indexOf('RETRY'); i++) await phase4bPage.keyboard.press('ArrowDown')
+  await phase4bPage.keyboard.press('Space')
+  await waitForScreen(phase4bPage, 'level')
+  const phase4bRetry = await phase4bPage.evaluate(() => ({ level: window.__echoSkyRun.debug().fields.level, frames: window.__echoSkyRun.state().frames }))
+  const phase4bWin2 = await phase4bPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    return api.winBoss()
+  })
+  await phase4bPage.keyboard.press('Space')
+  const phase4bResults2 = await waitForScreen(phase4bPage, 'results', 60000)
+  await phase4bPage.waitForTimeout(250)
+  const phase4bAfter2 = await phase4bPage.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    phase4bStart.level === '4-B' &&
+      phase4bStart.phase === 0 &&
+      phase4bWin1 &&
+      phase4bResults1 &&
+      !phase4bAfter1.lines.includes('PRACTICE START - NOT SAVED') &&
+      typeof phase4bAfter1.save?.bestTimes?.[timesKey('4-B')] === 'number' &&
+      phase4bAfter1.save?.unlockedLevels?.includes('5-1') === true &&
+      phase4bRetry.level === '4-B' &&
+      phase4bWin2 &&
+      phase4bResults2 &&
+      !phase4bAfter2.lines.includes('PRACTICE START - NOT SAVED') &&
+      typeof phase4bAfter2.save?.bestTimes?.[timesKey('4-B')] === 'number' &&
+      phase4bAfter2.save?.unlockedLevels?.includes('5-1') === true,
+    'a normal win of 4-B after a ?phase=2 link’s tile start is saved, also after RETRY',
+    JSON.stringify({
+      phase4bStart,
+      phase4bWin1,
+      phase4bResults1,
+      lines1: phase4bAfter1.lines,
+      best1: phase4bAfter1.save?.bestTimes,
+      unlocked1: phase4bAfter1.save?.unlockedLevels,
+      phase4bRetry,
+      phase4bWin2,
+      phase4bResults2,
+      lines2: phase4bAfter2.lines,
+      best2: phase4bAfter2.save?.bestTimes,
+      unlocked2: phase4bAfter2.save?.unlockedLevels,
+    }),
+  )
+  await phase4bPage.close()
 
   const rivalPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await rivalPage.addInitScript(
@@ -2042,6 +2150,81 @@ try {
     JSON.stringify({ practice12Clear, ...practice12Result }),
   )
   await practice12Page.close()
+
+  // SKIP LEVEL in a practice run saves nothing either: no skip, no unlock of the successor.
+  const practiceSkipPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await practiceSkipPage.addInitScript(() => {
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] }))
+    localStorage.setItem('echo-sky-run.settings.v1', JSON.stringify({ assists: { skip: true } }))
+  })
+  await practiceSkipPage.goto(`${URL}?level=1-2&x=416&y=258`, { waitUntil: 'load' })
+  await practiceSkipPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  await practiceSkipPage.keyboard.press('KeyP')
+  await waitForScreen(practiceSkipPage, 'pause')
+  const practiceSkipItems = await practiceSkipPage.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  await practiceSkipPage.keyboard.press('Space') // SKIP LEVEL leads the pause menu while the assist is on
+  await waitForScreen(practiceSkipPage, 'tiles')
+  await practiceSkipPage.waitForTimeout(150)
+  const practiceSkip = await practiceSkipPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    practiceSkipItems[0] === 'SKIP LEVEL' &&
+      practiceSkip.screen === 'tiles' &&
+      (practiceSkip.save?.skipped ?? []).length === 0 &&
+      JSON.stringify(practiceSkip.save?.unlockedLevels) === JSON.stringify(['1-1', '1-2']),
+    'SKIP LEVEL in a practice run saves nothing',
+    JSON.stringify({ practiceSkipItems, ...practiceSkip }),
+  )
+  await practiceSkipPage.close()
+
+  // A fixture link is a practice start, and the tile start after it is a normal run: the fixture
+  // scene is gone and the cleared 1-1 records its time, medal and unlock.
+  const fixturePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await fixturePage.goto(`${URL}?fixture=world1-new`, { waitUntil: 'load' })
+  await fixturePage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  const fixtureLinked = await fixturePage.evaluate(() => window.__echoSkyRun.elements().filter((e) => e.name === 'spike-beetle-walk').length)
+  await fixturePage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await waitForScreen(fixturePage, 'tiles')
+  await fixturePage.keyboard.press('Space')
+  await waitForScreen(fixturePage, 'level')
+  const fixtureStart = await fixturePage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    fixtures: window.__echoSkyRun.elements().filter((e) => e.name === 'spike-beetle-walk').length,
+  }))
+  const fixtureWon = await fixturePage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    const inputs = api.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = api.step(inputs[i])
+      if (next.goalReached) return true
+      if (next.deaths > 0) return false
+    }
+    return false
+  })
+  await fixturePage.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 }).catch(() => {})
+  await storedSaveWhen(fixturePage, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('1-1'))
+  const fixtureSaved = await fixturePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    lines: window.__echoSkyRun.overlayLines(),
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    fixtureLinked === 1 &&
+      fixtureStart.level === '1-1' &&
+      fixtureStart.fixtures === 0 &&
+      fixtureWon &&
+      fixtureSaved.screen === 'results' &&
+      !fixtureSaved.lines.includes('PRACTICE START - NOT SAVED') &&
+      fixtureSaved.lines.some((line) => line.startsWith('MEDAL')) &&
+      typeof fixtureSaved.save?.bestTimes?.[timesKey('1-1')] === 'number' &&
+      fixtureSaved.save?.unlockedLevels?.includes('1-2') === true,
+    'the tile start after a fixture link is a normal run: no fixture, time, medal and unlock saved',
+    JSON.stringify({ fixtureLinked, fixtureStart, fixtureWon, lines: fixtureSaved.lines, bestTimes: fixtureSaved.save?.bestTimes, unlocked: fixtureSaved.save?.unlockedLevels }),
+  )
+  await fixturePage.close()
 
   // MENU returns to the tile view, from the results. CONTINUE → RETRY → SHARE → MENU is three rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
