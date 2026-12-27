@@ -3204,21 +3204,39 @@ try {
   // The card follows the level with the same device: the pad stays connected (no connect event),
   // the level changes to one with different moves, and the card is opened again from the pad's
   // SELECT. A card that only refreshes on a pad change would still show the old level's moves.
+  // The page is on 1-2 (Run / carry); it starts 1-1, which this page's save has open (a clear of
+  // 1-1 unlocks 1-2) and whose card is Run alone. A locked tile is refused by the tile view, so the
+  // check picks an open tile and proves it open before pressing.
   const tileView = await page.evaluate(() => {
     const api = window.__echoSkyRun
     api.hideControls()
     api.openScreen('tiles')
     const menu = api.menu()
-    return { index: menu?.index ?? -1, target: (menu?.items ?? []).indexOf('2-3') }
+    const items = menu?.items ?? []
+    const target = items.indexOf('1-1')
+    return { index: menu?.index ?? -1, target, locked: target >= 0 ? menu?.locked?.[target] === true : null }
   })
-  check(tileView.target >= 0, 'the tile view lists 2-3 for the card level-change check', JSON.stringify(tileView))
-  for (let i = tileView.index; i < tileView.target; i++) await page.keyboard.press('ArrowRight')
+  check(
+    tileView.target >= 0 && tileView.locked === false,
+    'the tile view lists 1-1 open for the card level-change check',
+    JSON.stringify(tileView),
+  )
+  const tileSteps = tileView.target - tileView.index
+  for (let i = 0; i < Math.abs(tileSteps); i++) await page.keyboard.press(tileSteps >= 0 ? 'ArrowRight' : 'ArrowLeft')
   await page.keyboard.press('Space')
-  await page.waitForTimeout(200)
+  // A grace period, not a gate: if the level does not start the check below reports the real
+  // screen and level as one red line instead of a timeout ending the whole part.
+  await page
+    .waitForFunction(
+      () => window.__echoSkyRun.screen() === 'level' && window.__echoSkyRun.debug().fields.level === '1-1',
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
   const onNewLevel = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), level: window.__echoSkyRun.debug().fields.level }))
   check(
-    onNewLevel.screen === 'level' && onNewLevel.level === '2-3',
-    'the tile view starts 2-3 with the pad still connected',
+    onNewLevel.screen === 'level' && onNewLevel.level === '1-1',
+    'the tile view starts 1-1 with the pad still connected',
     JSON.stringify(onNewLevel),
   )
   const cardAfterLevelChange = await page.evaluate(async () => {
@@ -3233,7 +3251,7 @@ try {
     return { visible: card.visible, rows: card.rows.map(([a]) => a) }
   })
   check(
-    cardAfterLevelChange.visible && cardAfterLevelChange.rows.includes('Climb rigging') && !cardAfterLevelChange.rows.includes('Run / carry'),
+    cardAfterLevelChange.visible && cardAfterLevelChange.rows.includes('Run') && !cardAfterLevelChange.rows.includes('Run / carry'),
     'the card opened again after a level change with the same pad shows the new level’s moves',
     JSON.stringify(cardAfterLevelChange),
   )
