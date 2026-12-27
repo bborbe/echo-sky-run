@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- test: the live-levels baseline is written one level per line (the parsed data is the same), so two pull requests that change different levels no longer conflict in it; the test and its recording write that form
+- test: the live-levels baseline is written one level per line with an empty line between two entries (the parsed data is the same), so two pull requests that change different or neighbouring levels no longer conflict in it; the test and its recording write that form, and a test proves with `git merge-file` that changes to neighbouring levels merge cleanly
 
 ## v0.65.0
 
