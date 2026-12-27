@@ -317,11 +317,14 @@ describe('the rolling switch of 2-1', () => {
     expect(lookRight(LEVEL_META.looks, (PLANK + 6) * TILE)).toBe((ROLL.gear.col + 2) * TILE)
   })
 
-  it('takes a player literally who presses C in the framed Echo: over the gear and through the gate, small and Super', () => {
-    // Every jump from the plank whose press comes within half a tile of the painted Echo.
-    let inFrame = 0
-    for (const tall of [false, true]) {
-      for (let from = PLANK + 0.1; from <= PLANK + 1.8; from += 0.1) {
+  // Every jump from the plank whose press comes within half a tile of the painted Echo, in six parts by size and take-off.
+  // `atLeast` is just under what each part counts (26, 32 and 38, small and Super alike), so that none of them runs empty.
+  it.each([false, true].flatMap((tall) => [[1, 25], [7, 30], [13, 35]].map(([first, atLeast]) => ({ who: tall ? 'Super' : 'small', tall, first, last: first + 5, atLeast }))))(
+    'takes a player literally who presses C in the framed Echo, over the gear and through the gate: $who, off $first to $last tenths of a tile along the plank',
+    ({ who, tall, first, last, atLeast }) => {
+      let inFrame = 0
+      for (let tenth = first; tenth <= last; tenth++) {
+        const from = PLANK + tenth / 10
         for (let echoAt = 15; echoAt <= 45; echoAt++) {
           let near = false
           const pressed = (sim: SimState): void => {
@@ -331,12 +334,12 @@ describe('the rolling switch of 2-1', () => {
           const sim = cast({ from, echoAt, tall, pressed })
           if (!near) continue
           inFrame++
-          expect([through(sim), sim.deaths], `${tall ? 'Super' : 'small'}, off at ${from.toFixed(1)}, press at ${echoAt}`).toEqual([true, 0])
+          expect([through(sim), sim.deaths], `${who}, off at ${from.toFixed(1)}, press at ${echoAt}`).toEqual([true, 0])
         }
       }
-    }
-    expect(inFrame).toBeGreaterThan(100)
-  })
+      expect(inFrame).toBeGreaterThanOrEqual(atLeast)
+    },
+  )
 
   it('shows the Echo where a slow one works', () => {
     if (LEVEL_META.artKit.name !== 'brasswater-harbour') throw new Error('not the harbour')
