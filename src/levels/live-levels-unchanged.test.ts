@@ -92,6 +92,11 @@ function lookInAir(looks: readonly CameraLook[] | undefined, playerX: number, pl
   const fn = (cameraModule as unknown as { lookInAir?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean }).lookInAir
   return fn === undefined ? false : fn(looks, playerX, playerY)
 }
+/** The camera's own bottom margin for a look, read the same way. */
+function lookBottomMarginOf(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): number | undefined {
+  const fn = (cameraModule as unknown as { lookBottomMargin?: (l: readonly CameraLook[] | undefined, x: number, y: number) => number | undefined }).lookBottomMargin
+  return fn === undefined ? undefined : fn(looks, playerX, playerY)
+}
 /** Named spots a level's look is checked at, beyond the spread and event frames. */
 const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
   '5-3': [
@@ -392,6 +397,7 @@ function drawState(
     keepTopDown: lookTopDown(meta.looks, sim.player.x, sim.player.y),
     keepTopInAir: lookInAir(meta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    keepBottomMargin: lookBottomMarginOf(meta.looks, sim.player.x, sim.player.y),
     ...simMessages(sim),
   } as unknown as WorldState
 }
@@ -467,6 +473,7 @@ class LevelDriver {
     const keepTop = lookTop(this.meta.looks, p.x, p.y)
     const keepTopDown = lookTopDown(this.meta.looks, p.x, p.y)
     const keepTopInAir = lookInAir(this.meta.looks, p.x, p.y)
+    const keepBottomMargin = lookBottomMarginOf(this.meta.looks, p.x, p.y)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -485,6 +492,7 @@ class LevelDriver {
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
         keepTopDown,
         keepTopInAir,
+        keepBottomMargin,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }
