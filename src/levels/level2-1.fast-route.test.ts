@@ -54,12 +54,12 @@ describe('level 2-1 fast route', () => {
   it('is a run of its own, a good deal faster than the careful one', () => {
     const fast = runLevel21FastRoute()
     const careful = runLevel21Route()
-    // Measured: 1404 f against 2039 f, 31 % less.
+    // Measured: 1270 f against 1920 f, 34 % less.
     expect(careful.frames).toBe(LEVEL_2_1_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.7)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
-    // Without the run key only the jump and the press at the switch: a fast Echo would be past it before he is at the gate.
-    expect(LEVEL_2_1_FAST_ROUTE.filter((move) => move.sprint !== true)).toHaveLength(2)
+    // The run key is down from the first step to the last.
+    expect(LEVEL_2_1_FAST_ROUTE.every((move) => move.sprint === true)).toBe(true)
   })
 
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {

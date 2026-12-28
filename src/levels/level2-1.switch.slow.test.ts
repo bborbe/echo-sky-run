@@ -8,7 +8,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { METER_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from '../toolkit/reachability.ts'
-import { DOCK_ROW, LEVEL_ROWS, ROLL } from './level2-1.level.ts'
+import { DOCK_ROW, LEVEL_ROWS, POST_COLS, ROLL } from './level2-1.level.ts'
 import { LEVEL_2_1_PROFILE } from './level2-1.route.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -46,7 +46,7 @@ function search(without: string, from: readonly [number, number], tall: boolean,
       for (let t = 0; t < frames; t++) {
         stepSim(sim, { ...IDLE, ...keys, jump: jump && t < hold, jumpPressed: jump && t === 0 })
         done += 1
-        if (sim.deaths > 0 || sim.player.x < (ROLL.fromCol - 14) * TILE) break tries
+        if (sim.deaths > 0 || sim.player.x < POST_COLS[0] * TILE) break tries
         if (sim.player.x > (ROLL.wallCol + 1) * TILE) return sim.frames
       }
       const place = key(sim)
@@ -59,8 +59,8 @@ function search(without: string, from: readonly [number, number], tall: boolean,
 }
 
 describe('the rolling switch of 2-1 cannot be passed without an Echo', () => {
-  // The top of the stack, its last crates, the upper plank, and the dock before the gate.
-  const STARTS = [[124, 16], [128, 19], [ROLL.plank.fromCol + 0.4, ROLL.plank.row], [ROLL.wallCol - 2, DOCK_ROW]] as const
+  // The stack beside the post and at its edge, the lower crate, and the dock before the gate.
+  const STARTS = [[ROLL.crate.fromCol, ROLL.crate.row], [ROLL.crate.toCol + 0.4, ROLL.crate.row], [ROLL.step.toCol, ROLL.step.row], [ROLL.wallCol - 2, DOCK_ROW]] as const
   const SIZES = [['small', false], ['Super', true]] as const
 
   it.each(SIZES)('%s', (_, tall) => {

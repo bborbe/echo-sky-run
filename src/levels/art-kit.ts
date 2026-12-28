@@ -447,6 +447,8 @@ export interface Stamp {
 export interface EchoSpot {
   readonly col: number
   readonly row: number
+  /** An arrow beside the ghost: from here it rolls on. Speed lines are left to the ride board, where they mean the run key. */
+  readonly rolls?: 'right'
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */

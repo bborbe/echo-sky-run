@@ -8,6 +8,9 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { levelCheck } from './level-check.ts'
 import { replay, solve, stripEnemiesAndItems } from './reachability.ts'
 
+/** The search ran into its cap, or found an answer after all: a search that gets better must not turn this red. */
+const NOT_FAILED: unknown = expect.stringMatching(/^(unverified|pass)$/)
+
 describe('level-check 2-1, the shipped Running the Pier', () => {
   it('passes: finds the way to the ship, the first two rides with the Echo, and each ride leaves time on it', () => {
     const report = levelCheck(LEVEL_2_1_SPEC)
@@ -19,14 +22,14 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
       // `level2-1.test.ts` and `level2-1.toolkit.test.ts` measure that no jump crosses them.
       'no-Echo goal (spec: unreachable)': 'pass',
       'beat "dry-dock" with Echo': 'pass',
-      'beat "dry-dock" without Echo': 'unverified',
+      'beat "dry-dock" without Echo': NOT_FAILED,
       'beat "first-water" with Echo': 'pass',
-      'beat "first-water" without Echo': 'unverified',
+      'beat "first-water" without Echo': NOT_FAILED,
       // The search does not leave a rolling Echo and wait for it, so from the start it gets no further than the gate. The two
       // tests below take its place.
-      'beat "rolling-switch" with Echo': 'unverified',
+      'beat "rolling-switch" with Echo': NOT_FAILED,
       'beat "rolling-switch" without Echo': 'pass',
-      'beat "the-moment" with Echo': 'unverified',
+      'beat "the-moment" with Echo': NOT_FAILED,
       'beat "the-moment" without Echo': 'pass',
       'Echo timing margin (check M)': 'pass',
     })
@@ -43,7 +46,7 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
     const sim = createSim(parseLevel(rows), undefined, rules)
     const atSwitch: number[] = []
     inputs.forEach((input, i) => {
-      if (input.echoPressed && sim.player.x > ROLL.fromCol * TILE && sim.player.x < ROLL.wallCol * TILE) atSwitch.push(i)
+      if (input.echoPressed && sim.player.x > ROLL.crate.fromCol * TILE && sim.player.x < ROLL.wallCol * TILE) atSwitch.push(i)
       stepSim(sim, input)
     })
     expect(atSwitch).toHaveLength(1)

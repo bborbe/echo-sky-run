@@ -4774,6 +4774,10 @@ export class WorldPainter {
     const ghost = this.ghost('idle', 0, 1, false, false)
     ctx.drawImage(platform, cx - platform.width / 2, line)
     ctx.drawImage(ghost, cx - Math.round(ghost.width / 2), line + 1 - ghost.height)
+    if (spot.rolls === 'right') {
+      rect('#4A5878', cx + 9, line - 9, 6, 2)
+      for (let n = 0; n < 4; n++) rect('#4A5878', cx + 14 + n, line - 11 + n, 1, 6 - 2 * n)
+    }
     const key = state.echoKey ?? DEFAULT_ECHO_KEY
     const keyW = Math.max(15, textWidth(key) + 8)
     const kx = cx - Math.floor(keyW / 2)

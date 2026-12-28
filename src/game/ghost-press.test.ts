@@ -126,7 +126,7 @@ describe('the whole ghost presses a gear in a level that declares `wholeGhostPre
     expect(sim.echoesLeft).toBe(createSim(MAP).echoesLeft)
   })
 
-  it('is on where a player meets the gear first, in World 1, and nowhere else yet', () => {
-    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).wholeGhostPresses === true).map((level) => level.id)).toEqual(['1-2', '1-4'])
+  it('is on where a player meets the gear first, in World 1, and at the switch of 2-1, and nowhere else yet', () => {
+    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).wholeGhostPresses === true).map((level) => level.id)).toEqual(['1-2', '1-4', '2-1'])
   })
 })

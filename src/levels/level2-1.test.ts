@@ -30,7 +30,7 @@ import {
 import { LEVEL_2_1_COIN_ROUTE, LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_MISS_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE, LEVEL_2_1_SMALL_ROUTE, LEVEL_2_1_YARD_ROUTE } from './level2-1.route.ts'
 import { migrate, recordBestRun, recordLevelBest, SAVE_VERSION } from '../save/save.ts'
 import { bestRunTrace } from './best-run-ghost.ts'
-import { verifyChallenge } from './challenge.ts'
+import { challengeRefusalText, verifyChallenge } from './challenge.ts'
 import { LEVEL_2_1_REPLAY } from './level2-1.replay.ts'
 import { enemyFreeRows } from './record.ts'
 import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
@@ -134,7 +134,8 @@ describe('the layout of 2-1', () => {
 
   it('plays under the rules the operator accepted, and under no others', () => {
     expect(LEVEL_META.echoMomentum && LEVEL_META.echoByRunKey).toBe(true)
-    expect(simRulesFor('2-1')).toEqual({ momentumEcho: true, echoByRunKey: true })
+    // The whole ghost presses its one switch: decided with the room behind the stack.
+    expect(simRulesFor('2-1')).toEqual({ momentumEcho: true, echoByRunKey: true, wholeGhostPresses: true })
   })
 })
 
@@ -155,7 +156,8 @@ describe('what a player had from the shorter 2-1', () => {
   })
 
   it('is refused as a challenge link, and a run of today is taken', () => {
-    expect(verifyChallenge({ level: '2-1', frames: OLD_FRAMES, inputs: OLD_RUN }, BARE, '2-1').ok).toBe(false)
+    const old = verifyChallenge({ level: '2-1', frames: OLD_FRAMES, inputs: OLD_RUN }, BARE, '2-1')
+    expect(old.ok ? 'taken' : challengeRefusalText(old.reason)).toBe('THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW')
     expect(verifyChallenge({ level: '2-1', frames: LEVEL_2_1_REPLAY.frames, inputs: LEVEL_2_1_REPLAY.inputs }, BARE, '2-1')).toEqual({ ok: true })
   })
 })

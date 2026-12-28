@@ -5,8 +5,8 @@
  *
  * `LEVEL_2_1_ROUTE` is the careful one: slow Echoes at the two teaching crossings and over the beetle yard, and
  * the run key only for the moment. It is the clear the medals, the preview and the tools read.
- * `LEVEL_2_1_FAST_ROUTE` is the expert's line: the run key held from the first step, but for the run-up to the
- * switch, and over the beetle yard on a fast Echo. The others each prove one thing: that small Pip gets there, that the yard can be
+ * `LEVEL_2_1_FAST_ROUTE` is the expert's line: the run key held from the first step to the last, over the
+ * switch and the beetle yard too. The others each prove one thing: that small Pip gets there, that the yard can be
  * played on foot, that all three coins can be had in one run, and that a missed moment costs the way back and no
  * life.
  *
@@ -56,13 +56,11 @@ const TO_THE_STACK: readonly RouteWaypoint[] = [
   { dir: 'right', x: 108 * TILE, jump: true, end: 'grounded' },
   { dir: 'right', x: 112 * TILE, jump: true, end: 'grounded' },
 ]
-/** Up the two planks before the wall and off the upper one: a slow Echo to the left towards the switch, down, and through the gate. */
-const PAST_THE_GATE: readonly RouteWaypoint[] = [
-  { dir: 'right', x: (ROLL.step.fromCol - 2) * TILE, jump: true, landX: (ROLL.step.fromCol + 0.5) * TILE, end: 'grounded' },
-  { dir: 'right', x: (ROLL.step.toCol + 0.2) * TILE, jump: true, landX: (ROLL.plank.toCol + 0.2) * TILE, end: 'grounded' },
-  { dir: 'left', x: (ROLL.plank.toCol + 0.1) * TILE, jump: true, echo: true, end: 'standing' },
-  { dir: 'right', x: LEVEL_2_1_ROWS[0].length * TILE, end: 'when', when: (sim) => ashore(sim) && past(ROLL.wallCol + 0.2)(sim) },
-]
+/** Where he jumps off the stack for the switch: a tile before its edge. */
+const OFF_THE_STACK = ROLL.crate.toCol * TILE
+const THROUGH_THE_GATE: RouteWaypoint = { dir: 'right', x: LEVEL_2_1_ROWS[0].length * TILE, end: 'when', when: (sim) => ashore(sim) && past(ROLL.wallCol + 0.2)(sim) }
+/** Off the stack: a slow Echo towards the switch, down ahead of it, and through the gate once it opens. */
+const PAST_THE_GATE: readonly RouteWaypoint[] = [{ dir: 'right', x: OFF_THE_STACK, jump: true, echo: true, end: 'standing' }, THROUGH_THE_GATE]
 /** An Echo over the beetle yard, slow. */
 const YARD_LAUNCH: RouteWaypoint = { dir: 'right', x: 157.6 * TILE, jump: true, echo: true, end: 'standing' }
 /** Off it and down at the last flag. */
@@ -151,15 +149,13 @@ export const LEVEL_2_1_COIN_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /**
- * The expert's way through the gate: off the stack and up both planks at a run, a turn, and the slow Echo to the left. The
- * run key is up for that jump alone: with it the Echo would be past the switch before he is at the gate.
+ * The expert's way through the gate: off the run with the run key held, and the Echo left on the way up, as high as the switch.
+ * It is there long before a slow one. At the top of that jump it would go over the switch.
  */
 const FAST_PAST_THE_GATE: readonly RouteWaypoint[] = [
-  { dir: 'right', x: (ROLL.step.fromCol - 5) * TILE, jump: true, landX: (ROLL.step.fromCol + 0.5) * TILE, end: 'grounded' },
-  { dir: 'right', x: (ROLL.step.toCol - 0.6) * TILE, jump: true, landX: ROLL.plank.fromCol * TILE, end: 'grounded' },
-  { dir: 'left', x: (ROLL.plank.fromCol - 0.6) * TILE, jump: true, sprint: false, end: 'when', when: (sim) => !sim.player.grounded && sim.player.vy < 0 && sim.player.vy >= -0.2 },
-  { dir: 'none', echoHold: true, sprint: false, end: 'when', when: (sim) => sim.field.airCharges === 0 },
-  { dir: 'right', x: LEVEL_2_1_ROWS[0].length * TILE, end: 'when', when: (sim) => ashore(sim) && past(ROLL.wallCol + 0.2)(sim) },
+  { dir: 'right', x: OFF_THE_STACK, jump: true, end: 'when', when: (sim) => !sim.player.grounded && (sim.player.y + sim.player.h) / TILE < ROLL.gear.row + 1.5 },
+  { dir: 'none', echoHold: true, end: 'when', when: (sim) => sim.field.airCharges === 0 },
+  THROUGH_THE_GATE,
 ]
 
 /** The run key held through every move that does not say otherwise. */
@@ -183,7 +179,7 @@ export const LEVEL_2_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_2_1_FAST_FRAMES = 1404
+export const LEVEL_2_1_FAST_FRAMES = 1270
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_2_1_PROFILE: LevelToolkitProfile = {
@@ -202,12 +198,12 @@ export function createLevel21RouteDriver(): RouteDriver {
 
 /** Play 2-1 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel21Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_2_1_ROUTE, { rows: LEVEL_2_1_ROWS, rules: LEVEL_2_1_PROFILE.rules, ...options })
+  return runScriptedRoute(LEVEL_2_1_ROUTE, { rows: LEVEL_2_1_ROWS, rules: LEVEL_2_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** Play 2-1 along the expert's line. */
 export function runLevel21FastRoute(): AutopilotRun {
-  return runScriptedRoute(LEVEL_2_1_FAST_ROUTE, { rows: LEVEL_2_1_ROWS, rules: LEVEL_2_1_PROFILE.rules })
+  return runScriptedRoute(LEVEL_2_1_FAST_ROUTE, { rows: LEVEL_2_1_ROWS, rules: LEVEL_2_1_PROFILE.rules, looks: LEVEL_META.looks })
 }
 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */
