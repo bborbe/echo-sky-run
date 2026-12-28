@@ -368,26 +368,24 @@ describe('step 3b', () => {
 describe('the lip before the hanging wind', () => {
   // An Echo is ten pixels wider than Pip on each side: a wall beside the place where he needs it would refuse it.
   // The bank's own side does so for its last ten pixels: a sprinter who presses late, against the bank, is refused.
-  it('refuses the Echo for a wall only within ten pixels of the bank’s side: every pixel of the lip, small and Super, standing, running and at a sprint', () => {
-    for (const tall of [false, true]) {
-      for (const [way, vx] of [['standing', 0], ['running', RUN_MAX], ['at a sprint', SPRINT_MAX]] as const) {
-        for (let x = 64 * TILE; x < (HANG.lip.col + 1) * TILE; x++) {
-          const sim = createSim(MAP, undefined, RULES)
-          const { player } = sim
-          if (tall) {
-            sim.power = 'super'
-            player.h = SUPER_H
-          }
-          Object.assign(player, { x, y: HANG.lip.row * TILE - player.h, vx, grounded: true, meter: METER_MAX })
-          for (let t = 0; t < 60; t++) {
-            stepSim(sim, { ...IDLE, right: vx > 0, sprint: vx === SPRINT_MAX, jump: true, jumpPressed: t === 0 })
-            // Down to the wind's foot: an Echo left lower does not rise.
-            if (sim.player.vy > 0 && sim.player.y + sim.player.h > (HANG.wind.toRow + 1) * TILE) break
-            if (t < 2 || sim.player.x + PLAYER_W + 10 > HANG.bank.fromCol * TILE) continue
-            const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
-            expect(echoRefusal(sim.field, box, MAP, false, sim.player.grounded), `${tall ? 'Super' : 'small'}, ${way}, x ${x}, frame ${t}`).toBeNull()
-          }
-        }
+  // One test per size and way: all six together take longer than a test should on GitHub.
+  const WAYS = [['standing', 0], ['running', RUN_MAX], ['at a sprint', SPRINT_MAX]] as const
+  it.each([false, true].flatMap((tall) => WAYS.map(([way, vx]) => [tall ? 'Super' : 'small', way, tall, vx] as const)))('refuses the Echo for a wall only within ten pixels of the bank’s side: every pixel of the lip, %s, %s', (who, way, tall, vx) => {
+    for (let x = 64 * TILE; x < (HANG.lip.col + 1) * TILE; x++) {
+      const sim = createSim(MAP, undefined, RULES)
+      const { player } = sim
+      if (tall) {
+        sim.power = 'super'
+        player.h = SUPER_H
+      }
+      Object.assign(player, { x, y: HANG.lip.row * TILE - player.h, vx, grounded: true, meter: METER_MAX })
+      for (let t = 0; t < 60; t++) {
+        stepSim(sim, { ...IDLE, right: vx > 0, sprint: vx === SPRINT_MAX, jump: true, jumpPressed: t === 0 })
+        // Down to the wind's foot: an Echo left lower does not rise.
+        if (sim.player.vy > 0 && sim.player.y + sim.player.h > (HANG.wind.toRow + 1) * TILE) break
+        if (t < 2 || sim.player.x + PLAYER_W + 10 > HANG.bank.fromCol * TILE) continue
+        const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+        expect(echoRefusal(sim.field, box, MAP, false, sim.player.grounded), `${who}, ${way}, x ${x}, frame ${t}`).toBeNull()
       }
     }
   })
@@ -502,9 +500,9 @@ describe('the places to stand', () => {
     }
   })
 
-  // In four parts, each every fourth place: one test of them all takes longer than a test may on GitHub.
-  it.each([0, 1, 2, 3])('leads from each of them to the flag, part %i of 0 to 3', (part) => {
-    for (const { col, row } of some.filter((_, i) => i % 4 === part)) {
+  // In eight parts, each every eighth place: one test of them all takes longer than a test may on GitHub.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('leads from each of them to the flag, part %i of 0 to 7', (part) => {
+    for (const { col, row } of some.filter((_, i) => i % 8 === part)) {
       const p = standing(col + 0.1, row)
       playOn(p, { ...CAREFUL, direct: true })
       expect([p.sim.goalReached, p.sim.deaths], `from ${col},${row}`).toEqual([true, 0])
