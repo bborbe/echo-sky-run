@@ -8,6 +8,10 @@ import {
   CHASER_BOT_WALK,
   CRATE_CRAB_CLAW,
   CRATE_CRAB_KEYS,
+  DREAM_EATER_AWAKE,
+  DREAM_EATER_KEYS,
+  DREAM_EATER_SQUASH,
+  DREAM_EATER_WALK,
   CRATE_CRAB_SNAP,
   CRATE_CRAB_WALK,
   CRATE_CRAB_WINDUP,
@@ -427,6 +431,11 @@ const DRAWN: readonly Animation[] = [
   { name: 'royal-beetle-walk', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_WALK, moves: true },
   { name: 'royal-beetle-shake', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_SHAKE, moves: true },
   { name: 'royal-beetle-spiked', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: [ROYAL_BEETLE_SPIKED], moves: false },
+
+  // The Thirteenth Hour's Dream-Eater: its two walk frames and its squash (the closing ring is the kit's own drawing).
+  { name: 'dream-eater-walk', kind: 'character', keys: DREAM_EATER_KEYS, frames: DREAM_EATER_WALK, moves: true },
+  { name: 'dream-eater-squash', kind: 'character', keys: DREAM_EATER_KEYS, frames: [DREAM_EATER_SQUASH], moves: false },
+  { name: 'dream-eater-awake', kind: 'character', keys: DREAM_EATER_KEYS, frames: [DREAM_EATER_AWAKE], moves: false },
 
   // World 5's Royal Chaser: stand, roll, turn, reach and lookUp, with the eyes on Pip or on the ghost.
   { name: 'royal-chaser-stand', kind: 'character', keys: ROYAL_CHASER_KEYS, frames: [ROYAL_CHASER_STAND], moves: false },

@@ -26,6 +26,7 @@ import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } fr
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
+import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthLight } from './thirteenth-scene.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
@@ -204,6 +205,7 @@ export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
     falls: { over: 'works', runs: TEMPEST_CHUTES, streaks: paintTempestChute }, live: drawTempestLive,
   },
   'crown-of-hours': { layers: CROWN_LAYERS, light: paintCrownLight, lightOver: 'sea', lightTo: HAZE_TOP, live: drawCrownLive },
+  'thirteenth-hour': { layers: THIRTEENTH_LAYERS, light: paintThirteenthLight, lightOver: 'town', lightTo: HAZE_TOP, live: drawThirteenthLive },
 }
 
 /** Each kit's strips, painted the first time a level asks for the kit and shared by every one after. */

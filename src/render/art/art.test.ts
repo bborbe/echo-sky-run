@@ -83,6 +83,7 @@ const MOVING = new Set([
   'mirror-slime-aura',
   'royal-beetle-walk',
   'royal-beetle-shake',
+  'dream-eater-walk',
   'royal-chaser-roll',
   'royal-chaser-turn',
   'royal-chaser-ghost-roll',
