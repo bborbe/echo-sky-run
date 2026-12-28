@@ -51,7 +51,7 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(4)
+    expect(run.echoesPlaced).toBe(5)
   })
 
   it('has one pit that needs the Echo, the first water, and no launch clears it without (C)', () => {
@@ -87,13 +87,13 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
-  it('takes 40 to 60 s on the guide own `est.` base, measured along its own way', () => {
+  it('takes 60 to 90 s on the guide own `est.` base, measured along its own way', () => {
     // The guide's fallback when no designer run exists is path pixels ÷ WALK_MAX. The guide asks for
-    // 60-90 s; the level is shorter than that and was accepted as played.
+    // 60-90 s. Before the rolling switch the level took 40 to 60.
     const report = checkpointReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
     const estSeconds = report.gaps.reduce((sum, gap) => sum + gap.seconds, 0)
-    expect(estSeconds).toBeGreaterThanOrEqual(40)
-    expect(estSeconds).toBeLessThanOrEqual(60)
+    expect(estSeconds).toBeGreaterThanOrEqual(60)
+    expect(estSeconds).toBeLessThanOrEqual(90)
   })
 
   it('measures the view the renderer actually draws at 960x540', () => {
@@ -101,7 +101,7 @@ describe('level 2-1 passes the level toolkit', () => {
   })
 
   it('is as large as its layout says, and both edges are closed', () => {
-    expect([MAP.cols, MAP.rows]).toEqual([221, 28])
+    expect([MAP.cols, MAP.rows]).toEqual([240, 28])
     for (let row = 0; row < MAP.rows; row++) {
       expect(tileAt(MAP, 0, row)).toBe('#')
       expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
@@ -130,7 +130,7 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
     // Start to the first water, to the yard, to the moment, to the goal.
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 131], [131, 160], [160, 217]])
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 150], [150, 179], [179, 236]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -146,13 +146,13 @@ describe('level 2-1 passes the level toolkit', () => {
   })
 
   it('clears with every jump up to 3 frames late (H)', () => {
-    const jitter = jitterClear(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    const jitter = jitterClear(LEVEL_2_1_PROFILE, createLevel21RouteDriver, 'route')
     expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(true)
     expect(jitter.perturbationReal).toBe(true)
   })
 
   it('keeps a safe spot every ≤ 20 s (H)', () => {
-    const safe = safeSpotReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    const safe = safeSpotReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver, 'route')
     expect(safe.applicable).toBe(true)
     expect(safe.passes, JSON.stringify(safe)).toBe(true)
   })
@@ -175,8 +175,8 @@ describe('level 2-1 passes the level toolkit', () => {
     // The same ride, but he jumps off that much later, and the ship's goal lies that much farther on.
     const route: RouteWaypoint[] = [
       ...LEVEL_2_1_YARD_ROUTE.slice(0, -2),
-      { ...LEVEL_2_1_YARD_ROUTE.at(-2)!, ready: (sim) => sim.player.x >= (201 + more) * TILE },
-      { dir: 'right', x: (220 + more) * TILE, end: 'goal' },
+      { ...LEVEL_2_1_YARD_ROUTE.at(-2)!, ready: (sim) => sim.player.x >= (220 + more) * TILE },
+      { dir: 'right', x: (239 + more) * TILE, end: 'goal' },
     ]
     const stripped = stripEnemiesAndItems(rows)
     const line = echoMarginLine({ ...LEVEL_2_1_SPEC, rows, route: () => scriptedRouteInputs(route, stripped, LEVEL_2_1_PROFILE.rules) }, [])
@@ -194,6 +194,6 @@ describe('level 2-1 passes the level toolkit', () => {
   // second behind the yard, where the flag of the moment gives no size back to a Pip who was hit.
   it('has no dead mushroom: one before the flag that makes him Super, one behind the yard (O)', () => {
     const report = powerUpReport(MAP)
-    expect(report).toEqual({ earned: [105], marginal: [163], dead: [] })
+    expect(report).toEqual({ earned: [105], marginal: [182], dead: [] })
   })
 })

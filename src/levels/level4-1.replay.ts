@@ -6,12 +6,12 @@
 
 export const LEVEL_4_1_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '1x0,60x1,14xw,1x1,13xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,18x0,120x1,1xC,19xy,24xw,37x1,10xw,1x1,9xw,1x1,1xw,1x0,1x1,1x7,29x3,57x1,1x7,13x3,79x1,24xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,50x0,32xw,38x1,16xw,1x1,1x0,1xw,1x6,23x2,1xg,82x0,220x1,16xw,1x1,11xw,1x1,1x0,1x1,81x0,1x6,23x2,1xg,86x0,208x1,17xw,1x1,9xw,1x1,1xw,1x0,1x1,182x0,1x7,23x3,1xh,148x0,19xw,1xC,11xy,34x1,15xw,1x1,1xw,2x1,1xw,2x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,3x1,1xw,1x1,1xw,1x0,1xw,1xC,17xy,12x3,7x1,1x7,29x3,121x1,23xw,1x0,1x1,1x7,19x3,139x1,23xw,1x1,1xw,1x0,1x1,1x6,23x2,1xg,114x0,81x1',
+  inputs: '1x0,60x1,14xw,1x1,13xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,18x0,120x1,1xC,19xy,24xw,37x1,10xw,1x1,9xw,1x1,1xw,1x0,1x1,1x7,29x3,57x1,1x7,13x3,79x1,24xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,50x0,32xw,38x1,16xw,1x1,1x0,1xw,1x6,23x2,1xg,82x0,188x1,1x7,26x3,1xg,134x0,213x1,25xw,1x0,1x1,222x0,1x6,23x2,1xg,86x0,208x1,17xw,1x1,9xw,1x1,1xw,1x0,1x1,182x0,1x7,23x3,1xh,148x0,19xw,1xC,11xy,34x1,15xw,1x1,1xw,2x1,1xw,2x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,3x1,1xw,1x1,1xw,1x0,1xw,1xC,17xy,12x3,7x1,1x7,29x3,121x1,23xw,1x0,1x1,1x7,19x3,139x1,23xw,1x1,1xw,1x0,1x1,1x6,23x2,1xg,114x0,81x1',
   /** Frames the recorded run took to touch the flag. */
-  frames: 2636,
+  frames: 3116,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
-    x: 2325.90625,
+    x: 2677.90625,
     y: 134,
     vx: 2.25,
     vy: 0,
@@ -21,7 +21,7 @@ export const LEVEL_4_1_REPLAY = {
   /** The frame each declared section bound was crossed at — the per-section checkpoints. */
   sections: [
     { index: 0, bound: 880, frame: 921 },
-    { index: 1, bound: 1456, frame: 1466 },
-    { index: 2, bound: 1984, frame: 2319 },
+    { index: 1, bound: 1808, frame: 1946 },
+    { index: 2, bound: 2336, frame: 2799 },
   ],
 } as const

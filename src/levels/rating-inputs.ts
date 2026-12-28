@@ -281,7 +281,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_2_1.name,
     role: META_2_1.role,
     profile: LEVEL_2_1_PROFILE,
-    route: { run: runLevel21Route, driver: createLevel21RouteDriver },
+    route: { run: runLevel21Route, driver: createLevel21RouteDriver, sprint: 'route' },
     spec: LEVEL_2_1_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_2_1_PROFILE.rows),
