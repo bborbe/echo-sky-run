@@ -260,6 +260,7 @@ export const LEVEL_META = {
   sectionBounds: LEVEL_2_4_SECTION_BOUNDS,
   echoMomentum: true,
   echoByRunKey: true,
+  wholeGhostPresses: true,
   music: 'last-departure',
   cargo: CARGO,
   artKit: ART_KIT,

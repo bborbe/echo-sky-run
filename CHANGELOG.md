@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the whole Echo presses the gears of 2-2 Heavy Lifting and 2-4 Last Departure (`wholeGhostPresses`), as it already does in 1-2, 1-3, 1-4 and 2-1: an Echo that sits on the gear opens its gate, and the plank alone does not; 3-2 stays as it is, because only Pip starts its timed doors. World 5's gates now warn before closing while the whole Echo holds them — the gear itself carries the whole-ghost mark in an `echoRooms` level, so the door, the drawing, the sounds and `gateHangs` agree. No level layout changes; the stored values of 2-2, 2-4 and World 5 are compared with master in the pull request
+
 ## v0.68.0
 
 - feat: the Relic Coin, the scissor lift and the floating Echo explain themselves: taking a coin plays the coin chime and shows the coin with its count (1/3, an earlier run's coin counts too) above Pip, and LEVEL CLEAR carries a COINS ◆◆◇ line; the lift's dial danger zone and crush teeth wear the game's hazard orange and dark stripes, and standing on a lift with a spent Echo shows the empty ghost, a down arrow and the ground for a moment (with TOUCH THE GROUND when C is pressed there); a floating Echo has two light rings wider than its board and a hanging one has none, and 4-2's sign says the ghost goes in the water; no level layout, rule or recorded run changes

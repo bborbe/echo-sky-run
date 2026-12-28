@@ -53,8 +53,9 @@ describe('the whole ghost presses a switch in an echoRooms level', () => {
     stepSim(room, STILL)
     expect(room.switches.doors[0]!.open, 'the door opens in an echoRooms level').toBe(true)
     const sw = room.switches.switches[0]!
+    expect(sw.wholeGhost, 'the gear carries the mark, as the door does').toBe(true)
     expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], true), 'the lit look reads pressed').toBe(true)
-    expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], false), 'the plank alone does not').toBe(false)
+    expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], false), 'the mark on the gear presses without the flag too').toBe(true)
 
     const ordinary = withEcho(false, 80, 14)
     stepSim(ordinary, STILL)
@@ -126,7 +127,7 @@ describe('the whole ghost presses a gear in a level that declares `wholeGhostPre
     expect(sim.echoesLeft).toBe(createSim(MAP).echoesLeft)
   })
 
-  it('is on where a player meets the gear first, in World 1, and at the switch of 2-1, and nowhere else yet', () => {
-    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).wholeGhostPresses === true).map((level) => level.id)).toEqual(['1-2', '1-3', '1-4', '2-1'])
+  it('is on where a player meets the gear first, in World 1, at the switch of 2-1 and at the gears of 2-2 and 2-4, and nowhere else yet', () => {
+    expect(LEVEL_CATALOGUE.filter((level) => simRulesFor(level.id).wholeGhostPresses === true).map((level) => level.id)).toEqual(['1-2', '1-3', '1-4', '2-1', '2-2', '2-4'])
   })
 })
