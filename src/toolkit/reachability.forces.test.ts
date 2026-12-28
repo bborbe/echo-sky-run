@@ -46,3 +46,19 @@ describe('the exact state key keys World 4’s force clocks', () => {
     expect(stateKey(atFrame(PLAIN_ROOM, 0))).toBe(stateKey(atFrame(PLAIN_ROOM, 239)))
   })
 })
+
+describe('the surviving signature ignores the refusal and growth feedback', () => {
+  it('a shown or pending refusal and the flag bubble never change the surviving signature', () => {
+    const sim = atFrame(PLAIN_ROOM, 0)
+    const base = survivingSignature(sim)
+    const detail = { reason: 'wall' as const, box: { x: 0, y: 0, w: 32, h: 4 }, parts: [{ x: 0, y: 0, w: 8, h: 4 }] }
+    sim.echoRefusal = detail
+    expect(survivingSignature(sim), 'a shown refusal').toBe(base)
+    sim.pendingRefusal = detail
+    expect(survivingSignature(sim), 'a pending refusal').toBe(base)
+    sim.pendingLimitRefused = true
+    expect(survivingSignature(sim), 'a pending supply refusal').toBe(base)
+    sim.flagGrew = true
+    expect(survivingSignature(sim), 'the flag-growth bubble').toBe(base)
+  })
+})

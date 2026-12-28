@@ -14,6 +14,7 @@ import {
   ECHO_W,
   echoBoxAt,
   echoLifeFor,
+  echoPlacement,
   echoPlatforms,
   echoRefusal,
   echoWallParts,
@@ -412,5 +413,81 @@ describe('warp', () => {
 
   it('the hold threshold is the spec value, above a tap and below a deliberate hold', () => {
     expect(WARP_HOLD_F).toBe(12)
+  })
+})
+
+describe('the placement decision returns its reason and what was in the way', () => {
+  const overlap = (a: Box, b: Box): Box => ({
+    x: Math.max(a.x, b.x),
+    y: Math.max(a.y, b.y),
+    w: Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x),
+    h: Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y),
+  })
+
+  it('places a free mid-air spot and says nothing', () => {
+    const field = createEchoField()
+    expect(echoPlacement(field, airborne(), OPEN)).toEqual({ placed: true })
+    expect(field.echoes).toHaveLength(1)
+    expect(field.airCharges).toBe(0)
+  })
+
+  it('charge and one-echo refusals carry no box', () => {
+    const spent = createEchoField()
+    spent.airCharges = 0
+    expect(echoPlacement(spent, airborne(), OPEN)).toEqual({ placed: false, refusal: { reason: 'charge' } })
+    const live = createEchoField()
+    placeEcho(live, airborne(), OPEN)
+    live.airCharges = 1
+    expect(echoPlacement(live, airborne(80, 20), OPEN, { oneAtATime: true })).toEqual({ placed: false, refusal: { reason: 'one-echo' } })
+  })
+
+  it('a rope net is refused as net before the spent charge', () => {
+    const spent = createEchoField()
+    spent.airCharges = 0
+    expect(echoPlacement(spent, airborne(), OPEN, { climbing: true })).toEqual({ placed: false, refusal: { reason: 'net' } })
+  })
+
+  it('a boss solid refuses with the part of the Echo box that overlaps it', () => {
+    const at = airborne(48, 36)
+    const box = echoBoxAt(at)
+    const solid = { x: 60, y: 48, w: 20, h: 16 }
+    expect(echoPlacement(createEchoField(), at, OPEN, { solids: [solid] })).toEqual({
+      placed: false,
+      refusal: { reason: 'wall', box, parts: [overlap(box, solid)] },
+    })
+  })
+
+  it('the boss’s barred box refuses before the tiles, with the overlap as the part', () => {
+    const at = airborne(48, 36)
+    const box = echoBoxAt(at)
+    const barred = overlap(box, { x: 60, y: 48, w: 40, h: 40 })
+    expect(echoPlacement(createEchoField(), at, OPEN, { barred })).toEqual({
+      placed: false,
+      refusal: { reason: 'wall', box, parts: [barred] },
+    })
+  })
+
+  it('a wall from the tiles carries the box and the parts, and the grounded flags only name it', () => {
+    const besideWall: Box = { x: 48, y: 36, w: PLAYER_W, h: PLAYER_H }
+    const box = echoBoxAt(besideWall)
+    expect(echoPlacement(createEchoField(), besideWall, WALL_AT_ROW_3)).toEqual({
+      placed: false,
+      refusal: { reason: 'wall', box, parts: echoWallParts(besideWall, WALL_AT_ROW_3) },
+    })
+    // Grounded, clear of any wall: the reason is ground, and there is no box to mark.
+    const onGround: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoPlacement(createEchoField(), onGround, OPEN, { grounded: true })).toEqual({
+      placed: false,
+      refusal: { reason: 'ground' },
+    })
+    // A grounded press at a full wall corner in a room with the wall sign rule: the sign stands one
+    // tile up, where the Echo would be left after a jump, and the parts come from that spot.
+    const CORNER = parseLevel(['#...............', '#...............', '#...............', '#...............', '################'])
+    const atCorner: Box = { x: 16, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    const jumped = { ...atCorner, y: atCorner.y - 16 }
+    expect(echoPlacement(createEchoField(), atCorner, CORNER, { grounded: true, wallSignOnGround: true })).toEqual({
+      placed: false,
+      refusal: { reason: 'wall', box: echoBoxAt(jumped), parts: echoWallParts(jumped, CORNER) },
+    })
   })
 })

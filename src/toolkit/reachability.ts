@@ -365,6 +365,12 @@ const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   warpRefused: 'per-frame flag',
   echoLimitRefused: 'per-frame flag',
   echoLimitBlocked: 'per-frame flag',
+  // Feedback only: the bubbles a refused press or the flag growth shows. They never change what a
+  // step does, so a pending or shown reason is not a difference between two surviving states.
+  echoRefusal: 'feedback only',
+  pendingRefusal: 'feedback only',
+  pendingLimitRefused: 'feedback only',
+  flagGrew: 'feedback only',
   echoLampFlashF: 'display',
   echoRelightF: 'display',
   pistonPinned: 'per-frame flag',

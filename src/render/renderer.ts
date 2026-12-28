@@ -930,6 +930,11 @@ export class Renderer {
     return this.painterFor(this.lastLevel).refusalCue()
   }
 
+  /** The flag-growth bubble as drawn last frame, in world coordinates — null when none is up. */
+  grewCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).grewCue()
+  }
+
   /** The warp hint as drawn last frame, in world coordinates — null when none is up. */
   warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.painterFor(this.lastLevel).warpHint()

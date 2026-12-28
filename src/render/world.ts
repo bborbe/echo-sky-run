@@ -166,7 +166,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { ECHO_REFUSED_F, FLAG_GREW_F, Juice } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates } from './plate-draw.ts'
@@ -2256,6 +2256,12 @@ export function bakeSprites(palette: Palette): Sprites {
 /** Frames the "SUPER" cue at the midpoint flag stays up, and how long its word is fully opaque. */
 export const SUPER_GROW_F = 84
 const SUPER_WORD_F = 62
+/**
+ * How far above its usual spot the flag-growth bubble sits, px: clear of the 48 px checkpoint flag
+ * standing under the flag tile (Super Pip is 26 px, the pennant's top 48 px over his feet; 48 - 26
+ * + 4 - 4 = 22 leaves the pennant in view).
+ */
+const FLAG_BUBBLE_LIFT = 22
 
 /**
  * True on the frame Pip grows from Small to Super while standing on the midpoint flag — the rule's
@@ -2370,6 +2376,7 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private grewBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -2569,7 +2576,7 @@ export class WorldPainter {
       }
     }
     this.drawParticles(ctx, juice)
-    this.drawSuperGrow(ctx)
+    this.drawSuperGrow(ctx, state.juice.grewCue > 0)
     if (isHarbour(this.kit)) this.drawLowWater(ctx, viewW, camX, this.kit, kitFrames)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     this.drawWallSign(ctx, juice)
@@ -2578,6 +2585,9 @@ export class WorldPainter {
     this.drawBossSprites(ctx, camY, state, false, true)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
+    // One bubble above Pip at a time: the refusal answers the press just made, so it wins while it is
+    // up; the flag-growth reason shows when no refusal is on screen.
+    this.drawGrewCue(ctx, px, py, state, viewW, camX, camY)
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
@@ -3595,6 +3605,11 @@ export class WorldPainter {
     return this.refusalBox
   }
 
+  /** The flag-growth bubble's box and text as last drawn, in world coordinates. Null when none is up. */
+  grewCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.grewBox
+  }
+
   /**
    * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
    * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
@@ -3677,28 +3692,71 @@ export class WorldPainter {
       this.refusalBox = null
       return
     }
-    const text = state.juice.refusedText
+    this.refusalBox = this.drawBubble(ctx, state.juice.refusedText, ECHO_REFUSED_F - cue, cue, px, py, 'refuse', viewW, camX, camY)
+  }
+
+  /**
+   * The flag-growth bubble: the late checkpoint flag made a Small Pip Super, and the bubble says why
+   * at the moment it happens. The same panel as the refusal cue, with a brass rim instead of red so a
+   * growth never reads as a refusal.
+   */
+  private drawGrewCue(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    state: WorldState,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): void {
+    const cue = state.juice.grewCue
+    // The refusal bubble owns the spot above Pip while it is up: a refusal and the flag reason must
+    // never be drawn over each other (a press at the flag raises both).
+    if (cue <= 0 || state.juice.refusedCue > 0) {
+      this.grewBox = null
+      return
+    }
+    // Lifted clear of the flag it explains: the checkpoint flag is a 48 px sprite standing on the
+    // floor under the flag tile, its pennant at the top (feet - 48 .. feet - 39). Pip is Super when
+    // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
+    // above his head, leaving the pennant and the pole top in view.
+    this.grewBox = this.drawBubble(ctx, state.juice.grewText, FLAG_GREW_F - cue, cue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
+  }
+
+  /**
+   * One bubble above Pip: an opaque panel in the palette's rim ink carrying the overlay text, centred
+   * over his head and kept inside the view so it never clips off a screen edge. Fades in over its
+   * first frames and out over its last, so it does not pop on and off.
+   */
+  private drawBubble(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    age: number,
+    cue: number,
+    px: number,
+    py: number,
+    rim: InkName,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): { text: string; x: number; y: number; w: number; h: number } {
     const padX = 4
     const padY = 3
     const w = textWidth(text) + padX * 2
     const h = GLYPH_H + padY * 2
-    // Centre over Pip, sitting just above his head, then keep the bubble inside the view so it never
-    // clips off a screen edge when he stands near one.
     const minX = Math.round(camX + 2)
     const maxX = Math.round(camX + viewW - w - 2)
     const centred = Math.round(px + PLAYER_W / 2 - w / 2)
     const x = Math.max(minX, Math.min(centred, maxX))
     const y = Math.max(Math.round(camY + 2), Math.round(py - h - 4))
-    // Fade in over the first frames and out over the last, so it does not pop on and off.
-    const age = ECHO_REFUSED_F - cue
     ctx.globalAlpha = Math.min(1, age / 3, cue / 10)
-    ctx.fillStyle = this.palette.refuse
+    ctx.fillStyle = this.palette[rim]
     ctx.fillRect(x, y, w, h)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
     this.text(ctx, text, x + padX, y + padY, 'cream')
     ctx.globalAlpha = 1
-    this.refusalBox = { text, x, y, w, h }
+    return { text, x, y, w, h }
   }
 
   /** One glyph in an ink, painted once. */
@@ -5889,8 +5947,12 @@ export class WorldPainter {
   private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private hintKey = ''
 
-  /** The short sign that Pip grew Super at the midpoint flag: a burst round him and the word above. */
-  private drawSuperGrow(ctx: CanvasRenderingContext2D): void {
+  /**
+   * The short sign that Pip grew Super at the midpoint flag: a burst round him and the word above.
+   * When the flag-growth reason bubble is up (`grewUp`), the word gives way to it: both sit above
+   * Pip's head, and one sign saying why beats two drawn over each other. The burst stays.
+   */
+  private drawSuperGrow(ctx: CanvasRenderingContext2D, grewUp: boolean): void {
     const a = this.grow.age
     if (a < 0) return
     const cx = this.grow.x
@@ -5904,7 +5966,7 @@ export class WorldPainter {
       ctx.fillRect(Math.round(cx + Math.cos(ang) * r) - 1, Math.round(cy + Math.sin(ang) * r * 0.8) - 1, 2, 2)
     }
     ctx.globalAlpha = 1
-    if (a > SUPER_WORD_F) return
+    if (grewUp || a > SUPER_WORD_F) return
     const text = 'SUPER'
     const w = textWidth(text) + 10
     const h = GLYPH_H + 8
