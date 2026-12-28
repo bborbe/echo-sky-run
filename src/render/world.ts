@@ -2094,6 +2094,15 @@ export const GATE_CREEP_PX = 15
 const GATE_DUST_F = 16
 
 /**
+ * True when a latching door would stay open if the gear were let go right now: the same condition
+ * `stepSwitches` sets and clears its latch with — already latched, or Pip past the door's right edge
+ * with nothing pressing, so the latch is set the moment the Echo fades (`!pressed && player.x >= door.x + door.w`).
+ */
+function staysLatched(door: Door, player: { readonly x: number }): boolean {
+  return door.latches && (door.latched || player.x >= door.x + door.w)
+}
+
+/**
  * How many px of its leaf hang in a gate's doorway. Shut, all of it. Held by an Echo it is up, and
  * through the Echo's blink it creeps down, so the last second is seen at the gate as well as on the
  * ghost. The doorway stays free until the door itself shuts.
@@ -2101,7 +2110,8 @@ const GATE_DUST_F = 16
  * Only while a living Echo is what holds the gate: the gear is asked with the room's own rule
  * (`echoRooms`, as the door, the lit gear and the sounds ask it), and there is no warning when
  * something else holds the gate on its own — Pip on the gear or in the doorway, a slime or a beetle
- * on the gear, a slime-only plate, a latched door — or when another Echo that lives longer keeps it up.
+ * on the gear, a slime-only plate, a latch (or a latching door Pip is already past) — or when another
+ * Echo that lives longer keeps it up.
  */
 export function gateHangs(
   state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>,
@@ -2111,7 +2121,7 @@ export function gateHangs(
   const door = gate.doors[0]
   if (!gate.doors.some((d) => d.open)) return gate.h
   const sw = switchOf(state.switches, door)
-  if (sw === null || sw.slimeOnly === true || (door.latches && door.latched)) return toe
+  if (sw === null || sw.slimeOnly === true || staysLatched(door, state.player)) return toe
   const player = pressBox(state.player)
   if (overlaps(player, sw) || gate.doors.some((d) => overlaps(player, d))) return toe
   const wholeGhost = state.echoRooms !== undefined
@@ -2123,12 +2133,24 @@ export function gateHangs(
   return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
 }
 
+/** A level's gates, grouped once per door list (the lists never change), as the Meadow machinery keeps them. */
+const gateGroups = new WeakMap<readonly Door[], readonly SluiceGate[]>()
+function groupsOf(doors: readonly Door[]): readonly SluiceGate[] {
+  let groups = gateGroups.get(doors)
+  if (groups === undefined) {
+    groups = sluiceGates(doors)
+    gateGroups.set(doors, groups)
+  }
+  return groups
+}
+
 /**
  * How far a gate's leaf has crept into its doorway right now, for the looks that do not run the
  * Meadow's machinery (the Crown of Hours and the plain rooms): 0 while no Echo is in its last second.
  */
 export function gateCreep(state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>, door: Door): number {
-  const gate = sluiceGates(state.switches.doors).find((g) => g.doors.includes(door))
+  if (!door.open) return 0
+  const gate = groupsOf(state.switches.doors).find((g) => g.doors.includes(door))
   if (gate === undefined) return 0
   return gateHangs(state, gate, 0)
 }

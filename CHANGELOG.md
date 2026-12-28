@@ -10,8 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: in Heavy Lifting (2-2) and Last Departure (2-4) an Echo's body can hold the gear even when its plank misses, as it already does in 1-2, 1-3, 1-4 and 2-1 (`wholeGhostPresses`); the plank still presses when it overlaps the gear. No level layout changes
-- feat: the Echo gates of the Crown of Hours (5-1, 5-2, 5-4, the gallery hatch in 5-1 included) and the plain-drawn Echo doors of World 2 (2-1, 2-2, 2-4) show their closing warning as World 1's gates do: in the last second of the Echo that holds the gate, the gate's leaf sinks slowly into the open doorway, at most 15 px, and falls when the door closes. No warning before the blink, while something else holds the gate (Pip, a slime, a beetle, a chaser, a latch, a slime-only plate), or while a longer-lived Echo keeps it open
+- feat: In Heavy Lifting and Last Departure, an Echo's body can hold the gear even when its plank misses
+- feat: Echo-held gates in Brasswater Harbour and Crown of Hours begin to lower as the Echo fades, including the gallery hatch
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 
 ## v0.69.0
