@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 - fix: the picture glides to its resting place instead of jumping about 31 px sideways when Pip loses his speed at once at a wall, a shut gate or a stopped Echo: the look-ahead eases back at the pace it ramps up from rest (about 5 px a frame, inside the ~6 px a frame a normal run moves it) and still ends exactly at today's resting place, while starting, braking, turning, launches, wind, belts, shell hits, pendulum blows, warps and respawns keep today's camera frame for frame; the live-levels baseline's `view` values change in every level and `draw` values where a painted frame sits in a glide (`sim` values unchanged), and the 5-2/5-1 look-regression digests are re-recorded at their wall frames with every sample unchanged
 
 ## v0.66.0
