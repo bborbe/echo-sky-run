@@ -30,6 +30,13 @@ export const INK = {
   copperLight: '#CC8A55',
   /** The piston's warning lamp: amber, apart from the brass body so the cue reads as a signal. */
   amber: '#FFB021',
+  /**
+   * The game's hazard pair — the orange and dark stripes of the press floor under a lift and of the
+   * saw's warning in Tempest Works — on the piston's danger dial and crush teeth, so every danger
+   * reads the same way.
+   */
+  hazard: '#F5862B',
+  hazardDark: '#20313B',
   steelMid: '#7A8AA0',
   steelPale: '#AEB8C4',
   steelDeep: '#33404F',

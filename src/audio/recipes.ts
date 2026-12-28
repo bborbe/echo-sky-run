@@ -173,6 +173,9 @@ export const WORLD4_EVENTS = ['saw-warn', 'belt-run', 'fan-blow', 'updraft-rise'
 /** 2-4's ships' whistle: as she gets ready to leave, and as she casts off. */
 export const SHIP_EVENTS = ['ship-whistle'] as const
 
+/** A Relic Coin taken: the short two-note pick-up chime. */
+export const RELIC_EVENTS = ['coin'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -191,9 +194,10 @@ export type SoundEvent =
   | (typeof LAMP_EVENTS)[number]
   | (typeof WORLD4_EVENTS)[number]
   | (typeof SHIP_EVENTS)[number]
+  | (typeof RELIC_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
-export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
+export const LATER_RECIPES = ['spin', 'switch'] as const
 
 /** Every event except the Echo switch, which plays the shared `switch` recipe rather than its own. */
 type OwnRecipe = Exclude<SoundEvent, 'echo-switch'>
@@ -319,6 +323,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'eel-warn': 'eel-warn',
   thunder: 'thunder',
   'ship-whistle': 'ship-whistle',
+  coin: 'coin',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -1261,5 +1266,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...LAMP_EVENTS,
   ...WORLD4_EVENTS,
   ...SHIP_EVENTS,
+  ...RELIC_EVENTS,
   ...LATER_RECIPES,
 ]

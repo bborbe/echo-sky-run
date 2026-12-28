@@ -360,7 +360,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(opaqueBounds(legs[legs.length - 1]).w).toBeLessThan(opaqueBounds(legs[0]).w)
   })
 
-  it('gives the head a toothed crush face: rows 28–30 alternate 3 px of steel and dark brass (FX4)', () => {
+  it('gives the head a toothed crush face: rows 28–30 are hazard stripes (FX4)', () => {
     const head = animation('piston-head')
     const ink = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
     // An outline row above the teeth, the sprite's own outline row below them.
@@ -369,39 +369,40 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
       expect(ink(x, 31), `row 31 col ${x}`).toBe(INK.outline)
     }
     for (const y of [28, 29, 30]) {
-      for (let i = 0; i < 34; i++) {
-        const want = Math.floor(i / 3) % 2 === 0 ? INK.steelLight : INK.brassDark
-        expect(ink(1 + i, y), `row ${y} col ${1 + i}`).toBe(want)
+      for (let x = 1; x <= 34; x++) {
+        const want = Math.floor((x + y) / 3) % 2 === 0 ? INK.hazard : INK.hazardDark
+        expect(ink(x, y), `row ${y} col ${x}`).toBe(want)
       }
     }
   })
 
-  it('gives the head a cream half-dial with a hatched danger zone, and a lamp that fills that zone (H2)', () => {
+  it('gives the head a cream half-dial with a hazard-striped danger zone, and a lamp that fills that zone (H2)', () => {
     const head = animation('piston-head')
     const lamp = animation('piston-lamp')
     expect(maskSize(lamp.frames[0])).toEqual({ w: 20, h: 11 })
     const headInk = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
-    // The lamp is the dial's box, placed at (8, 12) in the head. Every lit pixel is amber and sits on a
-    // hatched pixel of the dial — cream or outline, in a checker — and they are the right-hand 15 %.
+    // The lamp is the dial's box, placed at (8, 12) in the head. Every lit pixel is the hazard orange
+    // and sits on a hazard-striped pixel of the dial — the danger zone's orange and dark pair — and
+    // they are the right-hand 15 %.
     let lit = 0
-    let cream = 0
+    let orange = 0
     let dark = 0
     lamp.frames[0].forEach((row, y) => {
       ;[...row].forEach((ch, x) => {
         if (ch === '.') return
         lit += 1
-        expect(INK[lamp.keys[ch]]).toBe(INK.amber)
+        expect(INK[lamp.keys[ch]]).toBe(INK.hazard)
         expect(x, 'the danger zone is the right end of the arc').toBeGreaterThanOrEqual(13)
         const under = headInk(8 + x, 12 + y)
-        if (under === INK.cream) cream += 1
-        else if (under === INK.outline) dark += 1
+        if (under === INK.hazard) orange += 1
+        else if (under === INK.hazardDark) dark += 1
         else throw new Error(`lamp pixel ${x},${y} sits on ${under}`)
       })
     })
     expect(lit).toBeGreaterThanOrEqual(12)
-    expect(cream).toBeGreaterThan(0)
+    expect(orange).toBeGreaterThan(0)
     expect(dark).toBeGreaterThan(0)
-    // The rest of the dial is plain cream: the left half carries no hatch at all.
+    // The rest of the dial is plain cream: the left half carries no hazard stripe at all.
     let plain = 0
     for (let y = 12; y <= 22; y++) for (let x = 8; x < 18; x++) if (headInk(x, y) === INK.cream) plain += 1
     expect(plain).toBeGreaterThanOrEqual(50)
