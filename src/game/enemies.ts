@@ -1206,7 +1206,7 @@ const SPIKED_TOUCH = { x: 0, y: 0, w: 0, h: 0 }
  * push out: 20 px taller, hurting from every side at once and solid to Pip, walking on. They fold
  * again only when a lamp burns. The spikes wait while Pip is still inside the raised box.
  */
-function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean): void {
+function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean, waitWide = false): void {
   const state = e.royalState ?? 'walk'
   if (!lampsOut) {
     if (state !== 'walk') {
@@ -1223,7 +1223,10 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
   } else if (state === 'shake') {
     if ((e.royalTimer ?? 0) < ROYAL_BEETLE_SHAKE_F) e.royalTimer = (e.royalTimer ?? 0) + 1
     if ((e.royalTimer ?? 0) >= ROYAL_BEETLE_SHAKE_F) {
-      RAISED_BOX.x = e.x
+      // The waiting box: the raised box, 2 px wider on each side where the level asks for it
+      // (`beetleWaitWide`), so a ride at 1 px/f is not pricked from behind as Pip's box leaves it.
+      RAISED_BOX.x = e.x - (waitWide ? 2 : 0)
+      RAISED_BOX.w = e.w + (waitWide ? 4 : 0)
       RAISED_BOX.y = e.y - ROYAL_BEETLE_SPIKES_PX
       if (!overlaps(player, RAISED_BOX)) {
         e.royalState = 'spiked'
@@ -1439,6 +1442,12 @@ function stepRoyalChaser(
   else e.chaserLook = 'reach'
 }
 
+/** True when the tile is floor for a walker: a solid tile or a one-way board (a belt is solid and carries it not). */
+function floorAt(map: TileMap, col: number, row: number): boolean {
+  const ch = tileAt(map, col, row)
+  return isSolid(ch) || isOneWay(ch)
+}
+
 /**
  * One frame of a Dream-Eater: patrols at 0.5 px/f and turns at walls and floor ends like a walker;
  * senses the nearest Echo within DREAM_EATER_SENSE_PX and walks toward its column at 1 px/f. An Echo
@@ -1451,13 +1460,8 @@ function stepRoyalChaser(
  */
 function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void {
   e.age += 1
-  // The floor ahead: solid tiles and one-way boards count; a belt is solid ground and does not carry it.
-  const floorAt = (col: number, row: number): boolean => {
-    const ch = tileAt(map, col, row)
-    return isSolid(ch) || isOneWay(ch)
-  }
   // Standing on a floor at the start of the frame: not falling and a floor under its feet.
-  const grounded = e.vy === 0 && floorAt(Math.floor((e.x + e.w / 2) / TILE), Math.floor((e.y + e.h) / TILE))
+  const grounded = e.vy === 0 && floorAt(map, Math.floor((e.x + e.w / 2) / TILE), Math.floor((e.y + e.h) / TILE))
   const cx = e.x + e.w / 2
   const cy = e.y + e.h / 2
   let target: EchoBox | null = null
@@ -1504,7 +1508,7 @@ function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): voi
   const footRow = Math.floor((e.y + e.h) / TILE)
   if (e.vy === 0 && e.vx !== 0) {
     const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01
-    if (!floorAt(Math.floor(ahead / TILE), footRow)) {
+    if (!floorAt(map, Math.floor(ahead / TILE), footRow)) {
       if (target === null) {
         // On patrol it turns at the edge; wanting an Echo it stands still at the edge, never jittering.
         e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
@@ -1557,6 +1561,7 @@ export function stepEnemies(
   lampsOut = false,
   room = 0,
   solids: readonly Box[] = NO_SUPPORTS,
+  beetleWaitWide = false,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   EATEN.length = 0
@@ -1605,7 +1610,7 @@ export function stepEnemies(
     // A Royal Beetle is an ordinary walker while a lamp burns; when the room's last lamp goes out it
     // shakes, then raises its spikes.
     if (e.kind === 'royal-beetle') {
-      stepRoyalBeetle(e, player, map, lampsOut)
+      stepRoyalBeetle(e, player, map, lampsOut, beetleWaitWide)
       continue
     }
 

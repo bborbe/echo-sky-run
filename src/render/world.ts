@@ -5922,7 +5922,6 @@ export class WorldPainter {
     }
   }
 
-  /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
   /** The Dream-Eater's closing ring: a pale ring with a dark edge round the Echo it is about to eat, closing over its 30 frames. */
   private drawEaterRing(ctx: CanvasRenderingContext2D, echo: Echo, ring: number, state: WorldState): void {
     const ghostH = echo.ghostH ?? 14
@@ -5948,6 +5947,7 @@ export class WorldPainter {
     ctx.restore()
   }
 
+  /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
   private drawEnemyGlow(ctx: CanvasRenderingContext2D, light: PrismLight): void {
     const key = `${light.colour}${light.r}`
     let glow = this.enemyGlows.get(key)
