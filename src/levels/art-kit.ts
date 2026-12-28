@@ -817,6 +817,8 @@ export interface TempestKit {
   readonly board?: 'stream' | 'belt'
   /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
   readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
+  /** A column of an updraft whose left side and foot are drawn as a line: the Echo has to be left in it, and not a pixel before. */
+  readonly windEdge?: number
   /** Framed pictures of the Echo where one belongs, as in World 1. */
   readonly echoSpots?: readonly EchoSpot[]
   /**

@@ -924,6 +924,25 @@ describe('2-1, which got one more step', () => {
   })
 })
 
+describe('4-1, which got one more step', () => {
+  // What a player of Updraft before the hanging wind had: a time, a section best and its three coins, beside a time of Gale Crossing.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '4-1', '4-2'], relics: { '4-1@2': 3 }, bestTimes: { '4-1': 7.1, '4-1@2': 53.5, '4-1@2#0': 20 } })
+
+  it('compares no time of the shorter layout with the longer one, and takes nothing away', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    const before = loadSave(storage)
+    expect(bestTimeFor(before, '4-1')).toBeNull()
+    expect(sectionBests(before, '4-1', 1)).toEqual([null])
+    expect(hasClearTime(before, '4-1')).toBe(true)
+    storeSave(storage, recordLevelBest(before, '4-1', 80))
+    const save = loadSave(storage)
+    expect(bestTimeFor(save, '4-1')).toBe(80)
+    expect(save.bestTimes).toMatchObject({ '4-1': 7.1, '4-1@2': 53.5, '4-1@2#0': 20 })
+    expect(relicsFor(save, '4-1')).toBe(3)
+    expect(save.unlockedLevels).toEqual(['1-1', '4-1', '4-2'])
+  })
+})
+
 describe('4-3, which got one more step', () => {
   // What a player of the shorter 4-3 had in his store: a time, the bests of its sections, its three coins and the way on.
   const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '4-3', '4-4'], relics: { '4-3': 3 }, bestTimes: { '4-3': 32.3, '4-3#0': 6.1, '4-2': 60 } })
