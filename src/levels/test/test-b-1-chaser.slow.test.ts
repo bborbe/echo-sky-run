@@ -11,7 +11,8 @@ import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { applyRunStart } from '../../game/run-start.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { createSim, setTier, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { METER_MAX } from '../../physics/constants.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { flagRules } from '../level-rules.ts'
@@ -26,13 +27,15 @@ interface Lane {
   readonly startCols: readonly number[]
   /** The column he must reach on the far side. */
   readonly targetCol: number
+  /** The Chaser of this lane (his start column): the state key tracks him, never the other lane's Chaser. */
+  readonly chaserCol: number
 }
 
 const LANES: readonly Lane[] = [
   // Step 2: the lane at cols 61-69 over the sunken chain (row 16), the Chaser at col 65.
-  { name: 'step 2', startCols: [56, 58, 59, 60], targetCol: 70 },
+  { name: 'step 2', startCols: [56, 58, 59, 60], targetCol: 70, chaserCol: 65 },
   // Step 5 first half: the lane at cols 143-149, the Chaser at col 146; the far side starts at col 150.
-  { name: 'step 5', startCols: [137, 139, 141, 142], targetCol: 150 },
+  { name: 'step 5', startCols: [137, 139, 141, 142], targetCol: 150, chaserCol: 146 },
 ]
 
 function key(dir: -1 | 0 | 1, jumpHeld: boolean, pressed: boolean, sprint: boolean): SimInput {
@@ -50,28 +53,34 @@ function key(dir: -1 | 0 | 1, jumpHeld: boolean, pressed: boolean, sprint: boole
 function crosses(lane: Lane, keepChaser: boolean, maxStates = 120_000): { found: boolean; states: number; capped: boolean } {
   const starts: SimState[] = []
   for (const col of lane.startCols) {
-    for (const vx of [-2.25, 0, 2.25]) {
-      for (const _sprint of [false, true]) {
-        const sim = createSim(map, NO_ASSISTS, rules)
-        const x = col * TILE
-        const y = 14 * TILE - 14
-        applyRunStart(sim, map, { x, y })
-        if (!keepChaser) sim.enemies.enemies = sim.enemies.enemies.filter((e) => e.kind !== 'royal-chaser')
-        const p = sim.player
-        if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, map)) continue
-        p.vx = vx
-        p.grounded = true
-        starts.push(sim)
+    for (const big of [false, true]) {
+      for (const vx of [-2.25, 0, 2.25]) {
+        // Both meters: 0 and full (the sprint speed unlocks at METER_MAX; below it the meter changes nothing).
+        for (const meter of [0, METER_MAX]) {
+          const sim = createSim(map, NO_ASSISTS, rules)
+          const x = col * TILE
+          const y = 14 * TILE - 14
+          applyRunStart(sim, map, { x, y })
+          if (big) setTier(sim, 'super')
+          if (!keepChaser) sim.enemies.enemies = sim.enemies.enemies.filter((e) => e.kind !== 'royal-chaser')
+          const p = sim.player
+          if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, map)) continue
+          p.vx = vx
+          p.meter = meter
+          p.grounded = true
+          starts.push(sim)
+        }
       }
     }
   }
   const seen = new Set<string>()
   const stateKey = (sim: SimState): string => {
     const p = sim.player
-    const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser')
+    // The Chaser of this lane, by his start column: the step 2 lane's Chaser sits at col 65, step 5's at 146.
+    const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && Math.abs(e.baseX - lane.chaserCol * TILE) < TILE)
     return (
       `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},` +
-      `${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${sim.invuln > 0 ? 1 : 0},` +
+      `${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${p.meter >= METER_MAX ? 1 : 0},${sim.invuln > 0 ? 1 : 0},` +
       (chaser === undefined ? 'x' : `${Math.round(chaser.x / 4)},${chaser.vx > 0 ? 1 : 0}`)
     )
   }

@@ -18,7 +18,7 @@ import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
 import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
-import type { PlateSpec } from '../game/switches.ts'
+import type { GateCue, PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -180,6 +180,16 @@ export interface LevelMeta {
    * pricked from behind the moment Pip's box leaves it. Off by default: World 5 keeps today's values.
    */
   readonly beetleWaitWide?: boolean
+  /**
+   * Switch-and-gate pairs, by column, that get the plate's cable, one white flash when the gate shuts
+   * and the `gate-shut` sound (B-1's gear 171 and gate 178). Declared pairs only.
+   */
+  readonly gateCues?: readonly GateCue[]
+  /**
+   * A short puff at a stomped room enemy's place in the half second before the room's enemies come
+   * back (B-1 only): opt-in, so live 5-4 keeps its look. Drawing only.
+   */
+  readonly returnPuff?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
   /**

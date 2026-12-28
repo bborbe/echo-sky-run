@@ -15,6 +15,8 @@ import { switchOf } from '../../game/switches.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-1.level.ts'
+import { simRulesFor } from '../sim-rules.ts'
+import { levelDrawMeta } from '../../render/draw-meta.ts'
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
@@ -121,6 +123,16 @@ describe('B-1: Pip\'s own body on a gear opens its gate for a moment, never a wa
     }
     expect(opened, 'the hop reaches the plate').toBe(true)
     expect(doorAt(sim, 197).open, 'shut again once he is down').toBe(false)
+  })
+
+  it('B-1\'s own settings reach the sim and the shell: gateCues and beetleWaitWide in the rules, returnPuff in the draw meta', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    expect(sim.rules.gateCues).toEqual([{ switchCol: 171, gateCol: 178 }])
+    expect(sim.rules.beetleWaitWide).toBe(true)
+    expect(levelDrawMeta('test-b-1').returnPuff).toBe(true)
+    // Live 5-4 declares enemiesReturn but neither the puff nor any gate cue.
+    expect(levelDrawMeta('5-4').returnPuff).toBeUndefined()
+    expect(simRulesFor('5-4').gateCues).toBeUndefined()
   })
 
   it('the two plates inside the glass cases (steps 4 and 5) are out of Pip\'s reach: solid floor above them, and no hop or walk opens their gate', () => {

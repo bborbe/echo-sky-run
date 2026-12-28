@@ -20,7 +20,7 @@ import { type LaunchStrip,
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -44,7 +44,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, ghostPresses, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, gateCued, ghostPresses, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -298,6 +298,12 @@ export interface WorldState {
   /** Every lamp's state in the current room, in lamp order (one entry for a one-lamp room). */
   readonly lampGhosts?: readonly ('home' | 'carried' | 'out')[]
   readonly echoRoom?: number
+  /** The level's checkpoints (flags), in order: the rooms' enemies come back and the puff shows by the same room column. */
+  readonly checkpoints?: readonly { readonly x: number }[]
+  /** Switch-and-gate pairs declared by the level (`gateCues`): their cable, flash and `gate-shut` sound. */
+  readonly gateCues?: readonly GateCue[]
+  /** B-1's return puff: on only where the level declares it (`returnPuff`). Drawing only. */
+  readonly returnPuff?: boolean
   /** The level's closed glass cases, drawn over the solid tiles that make them. */
   readonly glassCases?: readonly GlassCase[]
   /** The room's plain-look pictures beyond the tiles: floor rings, slime marks and plate wires. */
@@ -873,6 +879,28 @@ export function eelStretchIndex(map: TileMap): ReadonlySet<number> {
 /** True when this cell is one of a Spark-Eel's stretch cells. */
 function inEelStretch(map: TileMap, col: number, row: number): boolean {
   return eelStretchIndex(map).has(col * 65536 + row)
+}
+
+/**
+ * `findEnemySpawns` once per map: the return puff asks for the enemy spawns on every eligible draw
+ * frame, and the scan allocates a list for the whole map. Worked out once per map, as the eel index is.
+ */
+let ENEMY_SPAWNS = new WeakMap<TileMap, ReturnType<typeof findEnemySpawns>>()
+/** How many times a map's enemy spawn list has been worked out — a test counts it, never times it. */
+export let enemySpawnComputations = 0
+/** Drop the enemy spawn cache and its count, for tests. */
+export function resetEnemySpawns(): void {
+  ENEMY_SPAWNS = new WeakMap<TileMap, ReturnType<typeof findEnemySpawns>>()
+  enemySpawnComputations = 0
+}
+/** Every enemy spawn of this map, in the map's own order, worked out once per map. */
+export function enemySpawnsOf(map: TileMap): ReturnType<typeof findEnemySpawns> {
+  const cached = ENEMY_SPAWNS.get(map)
+  if (cached !== undefined) return cached
+  const spawns = findEnemySpawns(map)
+  enemySpawnComputations += 1
+  ENEMY_SPAWNS.set(map, spawns)
+  return spawns
 }
 
 /**
@@ -3296,10 +3324,13 @@ export class WorldPainter {
   private static readonly RETURN_PUFF_F = 30
 
   /**
-   * A short puff at the place of a stomped enemy of the current room, in the half second before the last
-   * Echo of the room fades and the room's enemies come back (settleLampGhost). Drawing only.
+   * A short puff at the place of a stomped enemy of the current room, in the half second before the
+   * LAST living Echo of the room fades and the room's enemies come back (settleLampGhost). Opt-in
+   * (`returnPuff`): B-1 alone shows it, so live 5-4 keeps its look. The room is the enemies' own:
+   * `echoRoomAtColumn` over the checkpoints, as `restoreRoomEnemies` assigns them. Drawing only.
    */
   private drawReturnPuff(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    if (state.returnPuff !== true) return
     const rooms = state.echoRooms
     const room = state.echoRoom ?? 0
     const rule = rooms?.[room]
@@ -3307,15 +3338,14 @@ export class WorldPainter {
     const lamps = state.lampGhosts ?? (state.lampGhost !== undefined ? [state.lampGhost] : [])
     if (lamps.length === 0 || !lamps.includes('out')) return
     if (state.echoes.length === 0) return
-    let life = Infinity
-    for (const e of state.echoes) life = Math.min(life, e.life)
+    // The enemies come back when the LAST Echo fades: the one with the most life left, not the first.
+    let life = 0
+    for (const e of state.echoes) if (e.life > life) life = e.life
     if (life > WorldPainter.RETURN_PUFF_F) return
-    const fromX = room === 0 ? 0 : (rooms[room - 1]?.won[0]?.col ?? 0) * TILE
-    const toX = (rule.won[0]?.col ?? state.map.cols) * TILE
     const t = 1 - life / WorldPainter.RETURN_PUFF_F
-    for (const spawn of findEnemySpawns(state.map)) {
+    for (const spawn of enemySpawnsOf(state.map)) {
       if (spawn.kind === 'royal-chaser') continue
-      if (spawn.x < fromX || spawn.x >= toX) continue
+      if (echoRoomAtColumn(rooms, state.checkpoints ?? [], spawn.x) !== room) continue
       let present = false
       for (const e of state.enemies) {
         if (e.kind === spawn.kind && e.baseX === spawn.x && e.baseY === spawn.y && !e.dead) {
@@ -3337,16 +3367,10 @@ export class WorldPainter {
     }
   }
 
-  /** Frames since each plate-held door shut, so its cable can flash once when it goes dark. */
-  private readonly cableOpen = new Map<Door, boolean>()
-  private readonly cableShutAt = new Map<Door, number>()
-
-  private plateCableFlashF(door: Door, state: WorldState): number | null {
-    if (this.cableOpen.get(door) === true && !door.open) this.cableShutAt.set(door, state.frames)
-    this.cableOpen.set(door, door.open)
-    const at = this.cableShutAt.get(door)
-    if (at === undefined) return null
-    const f = state.frames - at
+  /** The frame a cued gate shut, while its cable's one flash lasts; null otherwise. The state is the run's (`door.shutF`). */
+  private static cableFlashF(door: Door, state: WorldState): number | null {
+    if (door.shutF === undefined) return null
+    const f = state.frames - door.shutF
     return f >= 0 && f <= PLATE_CABLE_FLASH_F ? f : null
   }
 
@@ -5635,7 +5659,17 @@ export class WorldPainter {
         if (sw.plate !== true) continue
         this.crown.machines.drawPlate(ctx, state.switches, sw, switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined))
       }
-    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette, (door) => this.plateCableFlashF(door, state))
+    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) {
+      const cues = { gateCues: state.gateCues }
+      drawPlates(
+        ctx,
+        state.switches,
+        (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined),
+        this.palette,
+        (door) => WorldPainter.cableFlashF(door, state),
+        (door) => gateCued(state.switches, door, cues),
+      )
+    }
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.

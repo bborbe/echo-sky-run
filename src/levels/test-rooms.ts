@@ -112,6 +112,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly beetleFold?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
+  readonly returnPuff?: boolean
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.

@@ -1,6 +1,7 @@
 // A plate placed by its cell (`SimRules.plates`), and the wire to its gate: plain shapes until they have a picture
 // of their own. The plate is a slab as wide as what it presses with, so it shows on both sides of whoever sits on
-// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it.
+// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it; a gate
+// elsewhere gets a cable at the plate's row, and a declared gear-and-gate pair (`gateCues`) gets the same cable.
 // Drawing only: which gate is whose is `switchOf`, the sim's own rule.
 import { TILE } from '../physics/constants.ts'
 import { switchOf, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
@@ -76,9 +77,9 @@ function drawHanging(ctx: CanvasRenderingContext2D, field: SwitchField, sw: Echo
 export const PLATE_CABLE_FLASH_F = 14
 
 /**
- * A cable from a plate to a gate it holds that is not straight under it: a straight run at the plate's
- * own row to the gate's nearer side. Lit while the plate is pressed; when the gate shuts it flashes
- * once, bright, then goes dark.
+ * A cable from a plate (or a declared gear-and-gate pair) to a gate it holds that is not straight under
+ * it: a straight run at the plate's own row to the gate's nearer side. Lit while the plate is pressed;
+ * when the gate shuts it flashes once, bright, then goes dark.
  */
 function drawPlateCable(
   ctx: CanvasRenderingContext2D,
@@ -110,13 +111,18 @@ export function drawPlates(
   pressed: (sw: EchoSwitch) => boolean,
   palette: Palette,
   flashSince?: (door: Door) => number | null,
+  cabled?: (door: Door) => boolean,
 ): void {
   for (const door of field.doors) {
     const sw = switchOf(field, door)
-    if (sw?.plate !== true) continue
+    if (sw === null) continue
+    const plateDoor = sw.plate === true
+    // A wide plate's gate is cued by its own rule; a gear's gate only when the level declares the pair
+    // (`gateCues`, B-1's gear 171 and gate 178). Everything else keeps the plain door.
+    if (!plateDoor && cabled?.(door) !== true) continue
     const x = door.x + door.w / 2
     const from = sw.y + sw.h
-    if (x < sw.x || x > sw.x + sw.w || door.y < from) {
+    if (!plateDoor || x < sw.x || x > sw.x + sw.w || door.y < from) {
       drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
       continue
     }

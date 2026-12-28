@@ -21,7 +21,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: Echo-held gates in Brasswater Harbour and Crown of Hours begin to lower as the Echo fades, including the gallery hatch
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 - feat: the bonus world's music, "The Thirteenth Hour" — a slow music-box waltz over a soft warm pad, played in the look room
-- feat: a level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind; B-1 The Bell Stair's plain room switches it on and World 5 keeps today's values; `?level=test-b-1` is B-1's plain room
+- feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)
 
 ## v0.69.0
 
