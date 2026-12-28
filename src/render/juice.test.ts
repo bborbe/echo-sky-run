@@ -19,6 +19,7 @@ import {
   COIN_CUE_F,
   LIFT_SPENT_F,
   NO_ROOM_TEXT,
+  NO_WARP_TEXT,
   ONE_ECHO_TEXT,
   HIT_STOP_STOMP_F,
   Juice,
@@ -488,6 +489,20 @@ describe('juice', () => {
       step(j, WALLED)
       expect(j.effects.some((e) => e.active)).toBe(false)
       expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+    })
+
+    it('says NO WARP HERE in the same refusal bubble when the room has no warp and the key is held past the hold', () => {
+      expect(NO_WARP_TEXT).toBe('NO WARP HERE')
+      expect(missingGlyphs(NO_WARP_TEXT), 'every glyph of NO WARP HERE is in the font').toEqual([])
+      const j = new Juice()
+      step(j, facts({ warpRefusedText: NO_WARP_TEXT }))
+      expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_WARP_TEXT])
+      expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(true)
+      // It counts down like any refusal and clears when the hold ends.
+      step(j, facts())
+      expect(j.refusedText).toBe(NO_WARP_TEXT)
+      for (let i = 0; i < ECHO_REFUSED_F; i++) step(j, facts())
+      expect(j.refusedCue).toBe(0)
     })
 
     it('is absent for a refusal that is not a wall: on the ground it is JUMP THEN C, with the charge spent it is TOUCH THE GROUND', () => {

@@ -432,7 +432,7 @@ export function createClockmakerJoinedField(
   let keyTouched = false
   const hasRoom3 = rooms.some((r) => r.room === 3)
   const pendulumClock = { frame: from?.pendulumFrame ?? (hasRoom3 ? 38 : 0) }
-  const echoScratch: { x: number; y: number; w: number; h: number; life?: number }[] = []
+  const echoScratch: { x: number; y: number; w: number; h: number; life?: number; vx?: number; prevX?: number }[] = []
   const noEchoes: readonly CmEchoLike[] = []
   // Room 3's floor sweep strip: the model's own tell box for the sweep (its last tell frame), so the
   // drawn live sweep covers exactly the floor the model's sweep hits.
@@ -460,6 +460,11 @@ export function createClockmakerJoinedField(
       o.w = e.w
       o.h = e.h
       o.life = (e as { readonly life?: number }).life
+      // A moving Echo is no miss: the room's own miss check reads `vx` and `prevX` (room coordinates).
+      const vx = (e as { readonly vx?: number }).vx
+      const prevX = (e as { readonly prevX?: number }).prevX
+      o.vx = vx
+      o.prevX = prevX === undefined ? undefined : prevX - r.originX
     }
     return echoScratch
   }

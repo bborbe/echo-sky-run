@@ -366,8 +366,8 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 163, left: p.col > 163, sprint: run }), 300)
 }
 
-/** Pip at a place, small or Super. */
-export function standing(col: number, row: number, tall = false, run = false, rules: SimRules = RULES): Pilot {
+/** Pip at a place, small or Super, under the rules the caller names: the room's own (`RULES`) or the shipped level's. */
+export function standing(col: number, row: number, rules: SimRules, tall = false, run = false): Pilot {
   const p = new Pilot(run, createSim(MAP, undefined, rules))
   const { player } = p.sim
   if (tall) {
@@ -402,8 +402,8 @@ export function allPlaces(): Place[] {
 }
 
 /** Whether he gets from a place to the flag without losing a life. */
-export function leadsOn({ col, row, water }: Place, tall: boolean, rules: SimRules = RULES): boolean {
-  const p = standing(col + 0.1, water ? row + 0.2 : row, tall, false, rules)
+export function leadsOn({ col, row, water }: Place, tall: boolean, rules: SimRules): boolean {
+  const p = standing(col + 0.1, water ? row + 0.2 : row, rules, tall)
   playOn(p, { run: false, coins: false })
   return p.sim.goalReached && p.sim.deaths === 0
 }

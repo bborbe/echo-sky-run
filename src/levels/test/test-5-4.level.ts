@@ -438,8 +438,11 @@ export const LEVEL_META = {
       lamp: ROOM_5_4_COLS.lamp4,
     },
     {
+      // Step 5 (the crown, the pendulum room): stands, and no warp — after the rooms that warp, holding the
+      // Echo key says NO WARP HERE (the tap still says NO ECHOES).
       echoes: 1,
       picture: 'stands',
+      warpOffCue: true,
       sign: ROOM_5_4_COLS.sign5,
       won: [{ col: ROOM_5_4_COLS.crownFirst, row: 8, cols: 3, rows: 3 }],
       lamp: ROOM_5_4_COLS.lamp5,

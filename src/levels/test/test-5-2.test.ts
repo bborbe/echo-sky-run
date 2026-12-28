@@ -117,6 +117,13 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(LEVEL_META.echoRooms.map((r) => 'keepsChaser' in r)).toEqual([false, false, false, false, false, false, false, true])
   })
 
+  it('tells each room’s Echo on its sign: which key is left with and how it moves; the crossing has no key and shows the crates', () => {
+    // Step 1 (C, stands), 1b (C, slow move), the crossing (no Echo, the crates picture, no key), the far bank (C,
+    // stands), 2b (C, stands), step 3 (SHIFT+C, moves), the ride (SHIFT+C, moves), the throw (C, thrown left).
+    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stands', 'movesSlow', 'crates', 'stands', 'stands', 'moves', 'moves', 'movesLeft'])
+    expect(LEVEL_META.echoRooms.map((r) => ('key' in r ? r.key : null))).toEqual(['echo', 'echo', null, 'echo', 'echo', 'run-echo', 'run-echo', 'echo'])
+  })
+
   it('is a 283 x 31 map with closed edges, one spawn, one goal, seven checkpoints, three coins, one beetle, one gull and four Chasers', () => {
     expect(LEVEL_ROWS).toHaveLength(31)
     for (const row of LEVEL_ROWS) expect(row).toHaveLength(283)
@@ -167,7 +174,10 @@ describe('test room test-5-2 "MINUTE HAND"', () => {
     expect(LEVEL_META.echoRooms[5]!.sign).toEqual({ col: G + B + 164, row: 16 })
     // Step 4's old sign (107,11) shifts +91, +3 rows and +B: (213,14), two tiles before the flag at (215,14).
     expect(LEVEL_META.echoRooms[6]!.sign).toEqual({ col: G + B + 198, row: 14 })
-    expect(LEVEL_META.echoRooms[7]!.sign).toEqual({ col: G + B + 245, row: 14 })
+    // The throw's sign moves one tile left of where it stood (260 -> 256): its board grows left only, so the lamp at
+    // 259 and the flag at 261 stay whole and clear of it.
+    expect(LEVEL_META.echoRooms[7]!.sign).toEqual({ col: G + B + 241, row: 14 })
+    expect(C.sign4b.col).toBe(G + B + 241)
     for (const s of [C.sign0, C.sign1, C.sign2, C.sign2a, C.sign2b, C.sign3, C.sign4, C.sign4b]) expect(tileAt(map, s.col, s.row)).toBe('.')
     // The lamps: room 0 (5,18), 1b (35,18), the far bank (121,21), 2b (166,23), step 3 (186,21), step 4's two lamps,
     // one per room: (218,15) on the shoulder and (259,15) on the island. The crossing has none.

@@ -213,7 +213,15 @@ export function puffMask(step: number): readonly string[] {
 
 /** The board's size, and the frames of one showing. */
 export const DEPART_W = 138
-export const DEPART_H = 70
+/** The picture's height: the water, the dock, the ship and Pip's whole jump. */
+export const DEPART_ANIM_H = 70
+/**
+ * The key strip reserved above the picture for two one-line keycaps (the keys are never over Pip). A long key
+ * name wraps to two lines and the board grows upward by 8 px for it (the bottom stays on its posts).
+ */
+export const DEPART_BAND_H = 19
+/** The whole board at the default bindings: the key strip and the picture under it. */
+export const DEPART_H = DEPART_ANIM_H + DEPART_BAND_H
 export const DEPART_F = 300
 /** On these frames he leaps and she casts off, the Echo is under him, he is over her deck, he drops, and he stands on it. */
 export const DEPART_AT = { leap: 44, echo: 70, over: 172, drop: 200, down: 216 } as const
