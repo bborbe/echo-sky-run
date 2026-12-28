@@ -92,11 +92,12 @@ const POSES = [
   { name: '2-1-dry-dock', query: '?level=2-1&x=576&y=322' },
   { name: '2-1-first-water', query: '?level=2-1&x=1376&y=322' },
   { name: '2-1-stack', query: '?level=2-1&x=1904&y=242' },
-  { name: '2-1-yard-flag', query: '?level=2-1&x=2096&y=322' },
-  { name: '2-1-beetle-yard', query: '?level=2-1&x=2192&y=322' },
-  { name: '2-1-launch', query: '?level=2-1&x=2816&y=322' },
-  { name: '2-1-shallows', query: '?level=2-1&x=3120&y=418' },
-  { name: '2-1-ship', query: '?level=2-1&x=3392&y=242' },
+  { name: '2-1-switch', query: '?level=2-1&x=2012&y=242', idle: 90 },
+  { name: '2-1-yard-flag', query: '?level=2-1&x=2400&y=322' },
+  { name: '2-1-beetle-yard', query: '?level=2-1&x=2496&y=322' },
+  { name: '2-1-launch', query: '?level=2-1&x=3120&y=322' },
+  { name: '2-1-shallows', query: '?level=2-1&x=3424&y=418' },
+  { name: '2-1-ship', query: '?level=2-1&x=3696&y=242' },
   // 2-2's readability judgements: the spawn with the first lift, the shuttle over the water, the pen with its crab,
   // the switch and gate, the winch house over the yard, and the moment: the lift, the stack and the far dock.
   { name: '2-2', query: '?level=2-2' },
@@ -157,9 +158,10 @@ const POSES = [
   // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
   // tall shaft from its foot.
   { name: '4-1', query: '?level=4-1' },
-  { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
-  { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
-  { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
+  { name: '4-1-wind', query: '?level=4-1&x=1100&y=498' },
+  { name: '4-1-hall', query: '?level=4-1&x=1532&y=562' },
+  { name: '4-1-ledge', query: '?level=4-1&x=1852&y=354' },
+  { name: '4-1-shaft', query: '?level=4-1&x=2522&y=322' },
   // 4-2's: the spawn, the board at the first stream, the pool with its switch and gate, the grating over the eel, the
   // bank before the pit with its fan, and the last stream.
   { name: '4-2', query: '?level=4-2' },

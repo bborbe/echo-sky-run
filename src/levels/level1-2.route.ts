@@ -83,7 +83,7 @@ export function level12RouteInputs(rows: readonly string[] = LEVEL_1_2_ROWS): Si
 /**
  * The fast route: the same turn round the sluice at a full sprint. It leaves the Echo in each gear on the
  * run instead of from a stand, and takes the wheel pit's first ledge off the last step behind the pen,
- * so it needs three Echoes, not four. It does not take the way through the attic, which skips the first gate.
+ * so it needs three Echoes, not four.
  */
 export const LEVEL_1_2_FAST_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'left', x: 574, jump: true, end: 'grounded' },

@@ -60,14 +60,14 @@ export const LEVEL_1_2_SPEC: LevelSpec = {
   forbiddenSolutions: [
     {
       id: 'sprint-over-the-first-gate',
-      description: 'accepted expert route: past the first gate with the Echo key never pressed, by a full sprint jump through the granary hatch and down from the attic',
+      description: 'past the first gate with the Echo key never pressed: a full sprint jump through the granary hatch ends in the attic, whose wall shuts it off from the shaft',
       target: SHAFT,
       echo: false,
-      expect: 'found',
+      expect: 'blocked',
     },
   ],
   notes: [
-    'Two of the three gates need the Echo from everyone: the cellar gate and the big sluice. The first one, where the gear is learned, does not: a full sprint jump clears the hatch into the attic, which comes down behind it.',
+    'All three gates need the Echo from everyone, the first one included, where the gear is learned: the attic over it is a dead end (`level1-2.gate.test.ts`).',
     'The first ledge of the wheel pit hangs six tiles up, more than a jump. A full sprint jump off the last step behind the pen reaches it without an Echo.',
     'The search does not find the way with the Echo inside its cap. That the level can be finished is the scripted route, replayed here; the time left at each gate is read in `level1-2.toolkit.test.ts`.',
   ],

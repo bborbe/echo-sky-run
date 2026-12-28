@@ -10,9 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
+- feat: 4-1 Updraft gets one more step between the tower and the fan's hall: wind that hangs in the air behind a gap of still air, so the Echo has to be left late in the jump; an Echo left early hangs still and costs only the way back up. The Steam-Turtle before the tower is a Gear-Goomba now, because its shell could be thrown up beside the wind without an Echo. A bright line shows where that wind begins. Best times of 4-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
 - feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 - test: the old 1-1 flicker check and the recorder's cost check no longer depend on the runner's speed
 - test: the longest Clockmaker slow tests run in separate files, and the restart check reads one state
+- feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times stay and the medal limits are 0.2 to 0.3 s shorter; an old challenge link that goes over the attic is refused; the ledge beside that gear is a stair now, so C is never refused where the ghost would press the gear, and the gate no longer lifts when Pip only runs past
 - feat: The Red Mill (1-4) gets one more storey between the first lift and the presses — one Echo at a gear holds a shutter open and is the step up to a block, from where Pip jumps back over his own ghost; old best times and recordings of 1-4 no longer count for comparison
 
 ## v0.66.0

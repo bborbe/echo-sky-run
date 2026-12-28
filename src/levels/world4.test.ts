@@ -75,7 +75,9 @@ describe('the way through 4-1 needs each of them', () => {
     // No updraft, no fan, and no Echo to stand on.
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('^', '.')))).toBe(false)
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('E', '.')))).toBe(false)
-    expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+    const without = { rows: LEVEL_ROWS, rules: LEVEL_4_1_PROFILE.rules, record: [] as SimInput[] }
+    expect(runScriptedRoute(route.map((move) => ({ ...move, echo: false, echoHold: undefined })), without).won).toBe(false)
+    expect(without.record.some((input) => input.echoPressed)).toBe(false)
   })
 })
 

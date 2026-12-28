@@ -128,7 +128,7 @@ describe('World 4 machines speak when they act', () => {
   it('hears the fan on the first frame of each blow, once per frame, and only within earshot', () => {
     // 4-1's hall fan, from the hall floor beneath it.
     const { sim, watcher } = room(ROWS_4_1, '4-1')
-    stand(sim, 70, GROUND_4_1)
+    stand(sim, 92, GROUND_4_1)
     const heard = play(sim, watcher, 200)
     expect(framesWith(heard, 'fan-blow')).toEqual([FAN_CLOCK.blowF + FAN_CLOCK.stillF])
     expect(fanDirection(120, 1, FAN_CLOCK)).not.toBe(0)
