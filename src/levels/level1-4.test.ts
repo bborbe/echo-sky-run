@@ -4,7 +4,7 @@ import { PISTON_EXTEND_PX, pistonCycleT } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { ghostPresses } from '../game/switches.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
-import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR_TILES_H, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR_TILES_H, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
 import { Camera, VIEW_H, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown } from '../render/camera.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
@@ -299,9 +299,11 @@ describe('The Red Mill', () => {
           if (sim.field.echoes.length === 0) refused.push(`x ${x}, ${dir}, C on frame ${press}: ${sim.echoRefusal?.reason}`)
         }
         expect(refused).toEqual([])
-        // Back towards the wall he never comes near the gear.
-        if (dir < 0) expect(presses).toBeLessThan(20)
-        else expect(presses).toBeGreaterThan(20)
+        // Back towards the wall he hardly comes near the gear. Measured: one press, from the step's right edge.
+        if (dir < 0) {
+          expect(presses).toBeGreaterThanOrEqual(1)
+          expect(presses).toBeLessThan(20)
+        } else expect(presses).toBeGreaterThan(20)
       })
 
       // One test for each speed he starts at, and the control on its own: together they are too slow for one test on GitHub.
@@ -469,17 +471,30 @@ describe('The Red Mill', () => {
         expect(tries).toBe(64)
       })
 
-      // Nothing scripted: from the lift's head at every quarter of its ride he hops by a fixed beat, right until he is up in
-      // the storey, then left and right through it, with three lengths of way. The control is
-      // the same beat with a plank beside the gear, halfway up to the block. With an Echo there: the test before this one.
-      for (const sprint of [false, true]) it(`is not passed without an Echo by hopping on from the moving lift by a beat (${who}, ${sprint ? 'sprint' : 'run'})`, () => {
+      // Nothing scripted: he rides the lift's head, at eight moments from just over the planks to the top and down again, and
+      // hops by a fixed beat, right until he is up in the storey, then left and right through it, with three lengths of way.
+      // Twice more he starts on the planks, the head still under them. The control is the same beat with a plank beside the
+      // gear, halfway up to the block. With an Echo there: the test before this one.
+      for (const sprint of [false, true]) for (const control of [false, true]) it(`${control ? 'the control: is passed over a plank' : 'is not passed without an Echo'} by hopping on from the moving lift by a beat (${who}, ${sprint ? 'sprint' : 'run'})`, () => {
         const plank = parseLevel(LEVEL_ROWS.map((line, r) => (r === GHOST.gear.row ? `${line.slice(0, GHOST.gear.col + 1)}===${line.slice(GHOST.gear.col + 4)}` : line)))
-        const hopping = (map = MAP): { arrived: number; past: number; tries: number } => {
+        let riding = 0
+        const hopping = (map: TileMap): { arrived: number; past: number; tries: number } => {
           const out = { arrived: 0, past: 0, tries: 0 }
-          for (const phase of range(0, 105, 15)) for (const every of [29, 45]) for (const hold of [16, 40]) for (const turn of [60, 90, 120]) {
+          for (const phase of [0, 105, ...range(22, 99, 11)]) for (const every of [29, 45]) for (const hold of [16, 40]) for (const turn of [60, 90, 120]) {
             const sim = standing(LIFTS.first.col + 1, GROUND_ROW, h, phase)
             sim.player.meter = sprint ? METER_MAX : 0
             Object.assign(sim, { map })
+            // The head's top, from the bottom of the lift's pit cell up; under the planks he stands on those.
+            const head = (): number => GROUND_ROW + 1 - reach(sim, LIFTS.first.col) / TILE
+            if (head() < GROUND_ROW) {
+              sim.player.y = head() * TILE - h
+              const before = feet(sim)
+              stepSim(sim, IDLE)
+              expect(feet(sim), `phase ${phase}: the lift carries him`).toBeCloseTo(head(), 5)
+              expect(Math.abs(feet(sim) - before), `phase ${phase}: he moves with it`).toBeGreaterThan(0.01)
+              expect(sim.player.grounded, `phase ${phase}: he stands on it`).toBe(true)
+              riding++
+            }
             out.tries++
             let up = -1
             for (let f = 0; f < 700; f++) {
@@ -497,10 +512,11 @@ describe('The Red Mill', () => {
           }
           return out
         }
-        const without = hopping()
-        expect(without.arrived, `of ${without.tries} get into the storey`).toBeGreaterThan(10)
-        expect(without.past).toBe(0)
-        expect(hopping(plank).past, 'the control').toBeGreaterThan(5)
+        const { arrived, past, tries } = hopping(control ? plank : MAP)
+        expect(riding, 'tries that begin on the moving head').toBe(8 * 12)
+        expect(arrived, `of ${tries} get into the storey`).toBeGreaterThan(10)
+        if (control) expect(past).toBeGreaterThan(5)
+        else expect(past).toBe(0)
       })
 
       // At a run, with the sprint key and no speed yet, and at a real full sprint.

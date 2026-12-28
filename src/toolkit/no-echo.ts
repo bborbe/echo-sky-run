@@ -188,11 +188,21 @@ function crosses(
 }
 
 /**
+ * Which part of the launch columns one `sweepNoEcho` call sweeps. The parts together are the whole
+ * sweep: every launch column goes to exactly one part (`(x - fromX) % count === index`), so the
+ * attempts of all parts add up to the one-call sweep's.
+ */
+export interface SweepPart {
+  readonly index: number
+  readonly count: number
+}
+
+/**
  * Sweep every launch state on the approach to `pit`. `reachPx` bounds how far back the sweep looks:
  * a launch further from the far lip than a sprint jump carries cannot reach it, so nothing beyond
- * that radius can be a bypass.
+ * that radius can be a bypass. `part` sweeps only one part of the launch columns (default: all).
  */
-export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpReach()): BypassSweep {
+export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpReach(), part: SweepPart = { index: 0, count: 1 }): BypassSweep {
   const { top, lipCol } = nearLip(map, pit)
   const lipX = lipCol * TILE
   const farLeft = (pit.lastCol + 1) * TILE
@@ -210,6 +220,7 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
   const phases = phaseOffsets(zones)
 
   for (let x = fromX; x <= lipX - PLAYER_W; x++) {
+    if ((x - fromX) % part.count !== part.index) continue
     for (const tier of TIERS) {
       const h = tierHeight(tier)
       for (const vx of SPEEDS) {

@@ -225,43 +225,62 @@ describe('the per-room Echo check: rooms with a ghost lamp', () => {
     expect(report.rooms[0]!.verdict).toBe('pass')
   })
 
-  it('does not ask about a chamber walled off on every side, also when a later room holds a timed door', () => {
-    // Room 0 with a closed chamber (cols 8..9, floor row 5) that nothing can enter, as 5-1's glass
-    // case has; the timed door K stands in room 1 only. A solid chamber floor would read as stuck.
-    const rows = [
-      '......................',
-      '......................',
-      '.......####...........',
-      '.......#..#...........',
-      '.......#..#...........',
-      'S......####.....C..K.F',
-      '######################',
-    ]
-    const rules: ProfileRules = {
-      echoRooms: [room(1, [{ col: 12, row: 0, cols: 4, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
-    }
-    const report = checkEchoRooms({ rows, rules }, { rooms: [0], roomStateBudget: 1_000_000 })
-    const inside = report.rooms[0]!.spots.filter((spot) => (spot.col === 8 || spot.col === 9) && spot.row === 5)
+  // Room 0 with a closed chamber (cols 6..7, floor row 5) that nothing can enter, as 5-1's glass case
+  // has; a solid chamber floor would read as stuck. The room is kept short — the chamber and its roof,
+  // the lamp at col 3, the places round it — so the check stays well inside the test's five seconds;
+  // the timed door K stands in room 1. One test per door layout: without K and with it.
+  const chamberRows = (door: string): string[] => [
+    '................',
+    '................',
+    '.....####.......',
+    '.....#..#.......',
+    '.....#..#.......',
+    `S....####..C.${door}.F`,
+    '################',
+  ]
+  const chamberRules: ProfileRules = {
+    echoRooms: [room(1, [{ col: 9, row: 0, cols: 2, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
+  }
+
+  it('does not ask about a chamber walled off on every side', () => {
+    const report = checkEchoRooms({ rows: chamberRows('.'), rules: chamberRules }, { rooms: [0], roomStateBudget: 1_000_000 })
+    const inside = report.rooms[0]!.spots.filter((spot) => (spot.col === 6 || spot.col === 7) && spot.row === 5)
     expect(inside).toEqual([])
     // The places round the chamber and on its roof are still asked.
-    expect(report.rooms[0]!.spots.some((spot) => spot.col === 8 && spot.row === 2)).toBe(true)
+    expect(report.rooms[0]!.spots.some((spot) => spot.col === 6 && spot.row === 2)).toBe(true)
     expect(report.rooms[0]!.verdict).toBe('pass')
   })
 
+  it('does not ask about a chamber walled off on every side, also when a later room holds a timed door', () => {
+    // The timed door K stands in room 1 only; room 0's chamber is asked about the same way.
+    const report = checkEchoRooms({ rows: chamberRows('K'), rules: chamberRules }, { rooms: [0], roomStateBudget: 1_000_000 })
+    const inside = report.rooms[0]!.spots.filter((spot) => (spot.col === 6 || spot.col === 7) && spot.row === 5)
+    expect(inside).toEqual([])
+    expect(report.rooms[0]!.spots.some((spot) => spot.col === 6 && spot.row === 2)).toBe(true)
+    expect(report.rooms[0]!.verdict).toBe('pass')
+  })
+
+  // The retry caps, one case per test: the tight run leaves places undecided, the retry decides them,
+  // and a retry that is too small stays undecided.
+  const retryRows = ['................', '................', '................', '................', '................', 'S..........C...F', '################']
+  const retryRules: ProfileRules = {
+    echoRooms: [room(1, [{ col: 9, row: 0, cols: 2, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
+  }
+  const retryTight = { caps: { maxStates: 4 }, rooms: [0], roomStateBudget: 1_000_000 }
+  const retryUndecided = (): number =>
+    checkEchoRooms({ rows: retryRows, rules: retryRules }, retryTight).rooms[0]!.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive').length
+
   it('asks a place it could not decide once more with the retry caps, and only then calls it decided', () => {
-    const rows = ['................', '................', '................', '................', '................', 'S..........C...F', '################']
-    const rules: ProfileRules = {
-      echoRooms: [room(1, [{ col: 9, row: 0, cols: 2, rows: 6 }], { col: 3, row: 6 }), room(null, [])],
-    }
-    const tight = { caps: { maxStates: 4 }, rooms: [0], roomStateBudget: 1_000_000 }
-    const once = checkEchoRooms({ rows, rules }, tight).rooms[0]!
-    const undecided = once.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive').length
-    expect(undecided).toBeGreaterThan(0)
-    const twice = checkEchoRooms({ rows, rules }, { ...tight, retryCaps: { maxStates: 20_000 } }).rooms[0]!
+    expect(retryUndecided()).toBeGreaterThan(0)
+    const twice = checkEchoRooms({ rows: retryRows, rules: retryRules }, { ...retryTight, retryCaps: { maxStates: 20_000 } }).rooms[0]!
     expect(twice.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive')).toEqual([])
     expect(twice.spots.some((spot) => spot.verdict === 'unreachable')).toBe(false)
-    // A second try that is too small as well stays undecided, never a pass.
-    const small = checkEchoRooms({ rows, rules }, { ...tight, retryCaps: { maxStates: 4 } }).rooms[0]!
+  })
+
+  it('a second try that is too small stays undecided, never a pass', () => {
+    const undecided = retryUndecided()
+    expect(undecided).toBeGreaterThan(0)
+    const small = checkEchoRooms({ rows: retryRows, rules: retryRules }, { ...retryTight, retryCaps: { maxStates: 4 } }).rooms[0]!
     expect(small.spots.filter((spot) => !spot.won && spot.verdict === 'inconclusive')).toHaveLength(undecided)
   })
 

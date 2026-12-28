@@ -60,14 +60,18 @@ describe('level 2-4 passes the level toolkit', () => {
     expect(echoBeats(MAP)).toHaveLength(3)
   })
 
+  // The water pit's sweep is the slowest of the three: in two parts by launch column, every try kept
+  // (the parts together are the whole sweep: 3,360 + 3,360 = 6,720 attempts). The two channels stay in
+  // one part each.
   it.each([
-    ['the water under the container', WATER.fromCol, WATER.toCol],
-    ['the channel between pier and mole', MOMENT.pierEnd + 1, MOMENT.mole.from - 1],
-    ['the channel between mole and quay', MOMENT.mole.to + 1, MOMENT.quayCol - 1],
-  ])('has no launch that clears %s without the Echo (C)', (_name, first, last) => {
+    ['the water under the container', 0, 2, WATER.fromCol, WATER.toCol],
+    ['the water under the container', 1, 2, WATER.fromCol, WATER.toCol],
+    ['the channel between pier and mole', 0, 1, MOMENT.pierEnd + 1, MOMENT.mole.from - 1],
+    ['the channel between mole and quay', 0, 1, MOMENT.mole.to + 1, MOMENT.quayCol - 1],
+  ])('has no launch that clears %s without the Echo (C), part %i of %i', (_name, index, count, first, last) => {
     const beat = echoBeats(MAP).find((pit) => pit.firstCol === first && pit.lastCol === last)!
     expect(beat).toBeDefined()
-    const sweep = sweepNoEcho(MAP, beat)
+    const sweep = sweepNoEcho(MAP, beat, undefined, { index, count })
     expect(sweep.attempts).toBeGreaterThan(100)
     expect(sweep.clears).toEqual([])
   })

@@ -92,9 +92,13 @@ describe('the shared level checks on World 4’s plain rooms', () => {
     expect(stateKey(fan)).not.toBe(fanRight)
   })
 
-  it('reaches test-current’s goal with the Echo, and finds no crossing of the 4-1 shaft without one', () => {
+  // One test per claim: the solve of test-current with the Echo, and the no-Echo sweep of the 4-1 shaft.
+  it('reaches test-current’s goal with the Echo', () => {
     const solved = solve({ rows: TEST_CURRENT, target: GOAL, echo: true, strip: true, rules: {}, caps: { maxStates: 60000 } })
     expect(solved.verdict).toBe('reachable')
+  })
+
+  it('finds no crossing of the 4-1 shaft without an Echo', () => {
     const map = parseLevel(ROOM_4_1_ROWS)
     const pits = findPits(map)
     expect(pits.map((p) => [p.firstCol, p.lastCol])).toEqual([[98, 103]])
