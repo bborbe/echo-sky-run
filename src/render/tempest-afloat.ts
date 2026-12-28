@@ -143,4 +143,42 @@ export class Afloat {
     dash(ahead, -2, 3)
     dash(vx > 0 ? ahead + 1 : ahead - 1, -3, 3)
   }
+
+}
+
+/** The two inks a floating Echo's ripple is drawn in: the ring near the board and the ring further out. */
+export interface RippleInks {
+  readonly foam: string
+  readonly light: string
+}
+
+/**
+ * The ripple of an Echo that floats on the water: two light rings round its board, both wider than the
+ * board (32 px), spreading slowly out from it in front of the board. `clock` 0 holds them still
+ * (reduced motion). Only where there is open water, never on the bank or off the map. The draw loop
+ * calls it for every floating Echo every frame, so it allocates nothing: no closures, no scratch boxes.
+ */
+export function drawRipple(ctx: Ctx, map: TileMap, line: number, cx: number, clock: number, ink: RippleInks): void {
+  const row = line / TILE
+  const cy = line + SKIN
+  for (let k = 0; k < 2; k++) {
+    // Two rings, half a cycle apart: each grows out from just wider than the board and fades as it goes.
+    const t = ((((clock + k * 36) % 72) + 72) % 72) / 72
+    const a = 18 + t * 14
+    const b = 2 + t * 3
+    ctx.fillStyle = k === 0 ? ink.foam : ink.light
+    const last = Math.round(a)
+    for (let i = -last; i <= last; i++) {
+      const x = cx + i
+      const col = Math.floor(x / TILE)
+      if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) continue
+      if (!openWater(map, col, row)) continue
+      const yoff = Math.round(b * Math.sqrt(Math.max(0, 1 - (i / a) ** 2)))
+      if (yoff === 0) ctx.fillRect(x, cy, 1, 1)
+      else {
+        ctx.fillRect(x, cy - yoff, 1, 1)
+        ctx.fillRect(x, cy + yoff, 1, 1)
+      }
+    }
+  }
 }

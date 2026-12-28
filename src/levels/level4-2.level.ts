@@ -278,7 +278,7 @@ export const LEVEL_META = {
   sectionBounds: LEVEL_4_2_SECTION_BOUNDS,
   // The board at the start shows the ghost going down the stream; the line says the one thing a picture cannot: he
   // has to be in the water when he leaves it.
-  hint: 'the stream carries your ghost — swim in, and leave it with C',
+  hint: 'the stream carries your ghost — swim in and leave it in the water with C',
   signText: true,
   // Read on the bank: gone as he swims off, for it lies over the stream's bed, or as soon as a ghost lies in the stream.
   hintGoneAtCol: FIRST.from + 3,

@@ -188,6 +188,7 @@ export class SoundWatcher {
   /** Last frame's spent-supply refusal in a limited room: the refusal sound speaks on the edge only. */
   private echoLimitRefused = false
   private taken = 0
+  private relics = 0
   private seeds = 0
   private seedGates = 0
   /** The cathedral before the step: how long its bats are still away, how far Pip is past the door, and the ghost under the wall. */
@@ -270,6 +271,7 @@ export class SoundWatcher {
     this.plateRefused = sim.plateRefused
     this.echoLimitRefused = sim.echoLimitRefused
     this.taken = takenCoins(sim)
+    this.relics = sim.relicCoins.collected
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
@@ -456,14 +458,20 @@ export class SoundWatcher {
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
       if (sim.plateRefused && !this.plateRefused) out.push('echo-refuse')
-      // A Relic Coin wakes its well with the low rumble; a glow seed has its own sprouting chime,
-      // and its gate speaks when it opens for the seed's picture.
+      // A Relic Coin taken plays the short pick-up chime, once for any number of coins in the step;
+      // a coin in a glow well also wakes its well with the low rumble; a glow seed has its own
+      // sprouting chime, and its gate speaks when it opens for the seed's picture.
+      if (sim.relicCoins.collected > this.relics) out.push('coin')
       if (takenCoins(sim) > this.taken) out.push('well-wake')
       if (takenSeeds(sim) > this.seeds) out.push('seed-taken')
       if (openSeedGates(sim) > this.seedGates) out.push('seed-gate')
       if (this.expiring > 0) out.push('echo-expire')
       if (this.power === 'super' && sim.power === 'small') out.push('power-down')
     }
+
+    // A Relic Coin taken on the very step that kills him still chimes: the pickup runs before the
+    // damage, so the coin is kept and its sound is not lost.
+    if (died && sim.relicCoins.collected > this.relics) out.push('coin')
 
     if (sim.stomped.length > 0) out.push('stomp')
 
