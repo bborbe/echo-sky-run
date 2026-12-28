@@ -144,7 +144,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_PAINT, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -159,6 +159,7 @@ import {
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
 import { crownColours, crownGrid, isCrown } from './art/crown.ts'
+import { isThirteenth, thirteenthColours, thirteenthGrid } from './art/thirteenth.ts'
 import { LAMP_GLASS, LAMP_H, LAMP_W } from './art/crown-machines.ts'
 import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
@@ -182,6 +183,7 @@ import { ceilingOver, drawWeightLift } from './weight-lift.ts'
 import { drawRope } from './rope.ts'
 import { drawBeltBoard } from './belt-board.ts'
 import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
+import { ThirteenthArt } from './thirteenth-draw.ts'
 import { liveLamp } from './crown-machines.ts'
 import { chaserLookOf } from './crown-guards.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-draw.ts'
@@ -1374,6 +1376,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: CROWN_TERRAIN.shine,
     arrow: CROWN_PAINT.dialMark,
   },
+  'thirteenth-hour': {
+    post: THIRTEENTH_TERRAIN.bodyDark,
+    postLit: THIRTEENTH_TERRAIN.lip,
+    face: THIRTEENTH_TERRAIN.lip,
+    seam: THIRTEENTH_TERRAIN.lipShade,
+    keySide: THIRTEENTH_TERRAIN.ice,
+    arrow: THIRTEENTH_PAINT.window,
+  },
 }
 
 /** The Echo board's drawn box on its cell: its hooks above the frame and its legs down to the cell's floor. */
@@ -2221,7 +2231,9 @@ export function kitGrid(
         ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
         : isCrown(kit)
           ? { grid: crownGrid(map, kit, pad), colours: crownColours(palette) }
-          : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+          : isThirteenth(kit)
+            ? { grid: thirteenthGrid(map, kit, pad), colours: thirteenthColours(palette) }
+            : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -2390,6 +2402,8 @@ export class WorldPainter {
   private readonly tempest: TempestArt | null
   /** What a Crown of Hours level adds to the shared look; null in every other kit. */
   private readonly crown: CrownArt | null
+  /** The Thirteenth Hour's look room pictures; null in every other kit. */
+  private readonly thirteenth: ThirteenthArt | null
   /** The Royal Beetle's visible fold, per enemy (WeakMaps): used only where the level opts in. */
   private readonly beetleFold = new BeetleFold()
   /** The saws of every other level; Tempest Works draws its own. */
@@ -2408,6 +2422,7 @@ export class WorldPainter {
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
     this.crown = isCrown(kit) ? new CrownArt(kit) : null
+    this.thirteenth = isThirteenth(kit) ? new ThirteenthArt(kit) : null
     this.saws = new SawPictures(plainSaw(palette))
   }
 
@@ -2524,6 +2539,7 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
     for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
+    this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
     this.drawJumpStrips(ctx, state, view)
     this.drawLaunchStrips(ctx, state, view)
     this.drawEchoRoomSigns(ctx, state)
@@ -4143,7 +4159,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit) || isTempest(kit) || isCrown(kit)) return
+    if (isPrism(kit) || isTempest(kit) || isCrown(kit) || isThirteenth(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue

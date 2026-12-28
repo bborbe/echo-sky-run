@@ -24,7 +24,7 @@ function contrast(a: string, b: string): number {
 }
 
 /** The skies an edge of dark glass cannot stand out against: there the glass itself has to, by the same limit. */
-const DARK_KITS: readonly string[] = ['kit prism-hollow', 'kit tempest-works']
+const DARK_KITS: readonly string[] = ['kit prism-hollow', 'kit tempest-works', 'kit thirteenth-hour']
 
 describe('Echo visibility', () => {
   // Play gate 2: "the ghost platforms are strange ... i can no see them". The Echo was pale blue on

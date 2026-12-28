@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: The Thirteenth Hour (the hidden bonus world's look) first appears as a look room (`?level=test-thirteenth-hour`): a blue-hour sky with stars and a thin pale-gold horizon, snow ground, one snow-roofed house, a lit and an unlit lantern, the bell tower stopped at 13, and the Dream-Eater's two walk frames, its squash, its awake frame and its closing ring; the Echo and the lamp hold a contrast of at least 3 against every sky colour
+
 ## v0.67.0
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
