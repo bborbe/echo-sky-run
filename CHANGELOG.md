@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 - feat: The Thirteenth Hour (the hidden bonus world's look) first appears as a look room (`?level=test-thirteenth-hour`): a blue-hour sky with stars and a thin pale-gold horizon, snow ground, one snow-roofed house, a lit and an unlit lantern, the bell tower stopped at 13, and the Dream-Eater's two walk frames, its squash, its awake frame and its closing ring; the Echo and the lamp hold a contrast of at least 3 against every sky colour
 
 ## v0.67.0

@@ -42,6 +42,20 @@ export const ENEMY_WALK_SPEED = 0.5
 export const SPIKE_BEETLE_SPEED = 0.5
 /** A Royal Beetle patrols at the walkers' half-pixel step, turns at walls and at the end of its floor. */
 export const ROYAL_BEETLE_SPEED = 0.5
+
+/** The Dream-Eater's box, and its reach: the nearest Echo within this many px is sensed. */
+export const DREAM_EATER_W = 16
+export const DREAM_EATER_H = 16
+/** The Dream-Eater's patrol speed, px/f — a Gear-Goomba's pace. */
+export const DREAM_EATER_SPEED = 0.5
+/** The speed it walks toward the Echo it senses, px/f. */
+export const DREAM_EATER_CHASE_SPEED = 1
+/** How far it senses an Echo, centre to centre, px. */
+export const DREAM_EATER_SENSE_PX = 96
+/** The highest an Echo's box may hang over its floor for it to be eaten, px: one tile. */
+export const DREAM_EATER_REACH_PX = 16
+/** Frames the closing ring takes to close round the Echo before it can be eaten. */
+export const DREAM_EATER_RING_F = 30
 /** Frames a Royal Beetle shakes with its spikes still folded before they push out, 18 f = 0.3 s. */
 export const ROYAL_BEETLE_SHAKE_F = 18
 
@@ -163,6 +177,7 @@ export type EnemyKind =
   | 'mirror-slime'
   | 'royal-beetle'
   | 'royal-chaser'
+  | 'dream-eater'
 /** The Royal Beetle's phase: walking while a lamp burns, shaking when the last goes out, spikes up. */
 export type RoyalBeetleState = 'walk' | 'shake' | 'spiked'
 /**
@@ -311,6 +326,12 @@ export interface Enemy {
   chaserRoom?: number
   /** Royal Chaser: the last room he is awake in; `chaserRoom` itself unless later rooms keep him (`keepsChaser`). */
   chaserLastRoom?: number
+  /** Dream-Eater: the Echo whose closing ring is running, or null. Every other enemy ignores it. */
+  eaterEcho?: EchoBox | null
+  /** Dream-Eater: frames the closing ring has run (0 when it is not closing on an Echo). */
+  eaterRing?: number
+  /** Dream-Eater: the side it faces and walks, +1 right or -1 left. */
+  eaterDir?: -1 | 1
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -343,6 +364,8 @@ export interface EnemyEvents {
   readonly knocked: boolean
   /** True when a Royal Chaser touched Pip: the room restarts at its flag, counted like a death. */
   readonly caught: boolean
+  /** The Echoes a Dream-Eater ate this frame; the caller drops them from the Echo field. */
+  readonly eaten: EchoBox[]
 }
 
 /**
@@ -350,11 +373,13 @@ export interface EnemyEvents {
  * caller reads the events before the next step overwrites them.
  */
 const STOMPED: Enemy[] = []
-const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean; caught: boolean } = {
+const EATEN: EchoBox[] = []
+const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean; caught: boolean; eaten: EchoBox[] } = {
   stomped: STOMPED,
   hit: false,
   knocked: false,
   caught: false,
+  eaten: EATEN,
 }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
 const NO_ECHOES: readonly EchoBox[] = []
@@ -399,6 +424,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: ROYAL_BEETLE_W, h: ROYAL_BEETLE_H }
     case 'royal-chaser':
       return { w: ROYAL_CHASER_W, h: ROYAL_CHASER_H }
+    case 'dream-eater':
+      return { w: DREAM_EATER_W, h: DREAM_EATER_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -417,6 +444,8 @@ function speedOf(kind: EnemyKind): number {
     case 'royal-chaser':
       // It steers itself at the target every frame (rule 5); it never walks at a fixed speed.
       return 0
+    case 'dream-eater':
+      return DREAM_EATER_SPEED
     case 'hook-gull':
     case 'glow-bat':
     case 'mirror-slime':
@@ -450,6 +479,9 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     windup: 0,
     ownThrow: false,
     baseY: y,
+    eaterEcho: null,
+    eaterRing: 0,
+    eaterDir: dir,
     snap: 0,
     snapDir: dir,
     cooldown: 0,
@@ -1408,6 +1440,81 @@ function stepRoyalChaser(
 }
 
 /**
+ * One frame of a Dream-Eater: patrols at 0.5 px/f and turns at walls and floor ends like a walker;
+ * senses the nearest Echo within DREAM_EATER_SENSE_PX and walks toward its column at 1 px/f. An Echo
+ * whose box hangs at most DREAM_EATER_REACH_PX over its floor is in reach: the closing ring runs
+ * DREAM_EATER_RING_F frames and, once closed and touching, the Echo is eaten (pushed into `eaten`,
+ * the caller drops it from the field). An Echo too high is walked under but never rung or eaten.
+ */
+function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[], eaten: EchoBox[]): void {
+  e.age += 1
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let target: EchoBox | null = null
+  let best = DREAM_EATER_SENSE_PX
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= best) {
+      best = d
+      target = b
+    }
+  }
+  // The Echo it was closing on is gone (faded, warped or eaten): the ring starts over.
+  if (e.eaterEcho !== null && e.eaterEcho !== undefined && !echoes.includes(e.eaterEcho)) {
+    e.eaterEcho = null
+    e.eaterRing = 0
+  }
+  const floor = e.y + e.h
+  const gap = target === null ? Infinity : floor - (target.y + target.h)
+  const inReach = target !== null && gap <= DREAM_EATER_REACH_PX && gap >= -target.h
+  let dir: -1 | 0 | 1 = 0
+  if (target !== null) {
+    const off = target.x + target.w / 2 - cx
+    dir = off > 0.5 ? 1 : off < -0.5 ? -1 : 0
+    if (dir !== 0) e.eaterDir = dir
+    if (inReach) {
+      if (e.eaterEcho !== target) {
+        e.eaterEcho = target
+        e.eaterRing = 1
+      } else {
+        e.eaterRing = (e.eaterRing ?? 0) + 1
+      }
+      if ((e.eaterRing ?? 0) >= DREAM_EATER_RING_F && overlaps(enemyBox(e), target)) {
+        eaten.push(target)
+        e.eaterEcho = null
+        e.eaterRing = 0
+      }
+    } else {
+      e.eaterEcho = null
+      e.eaterRing = 0
+    }
+    e.vx = dir * DREAM_EATER_CHASE_SPEED
+  } else {
+    e.eaterEcho = null
+    e.eaterRing = 0
+    e.vx = (e.eaterDir ?? -1) * DREAM_EATER_SPEED
+  }
+  if (e.vy === 0 && e.vx !== 0) {
+    const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01
+    if (!isSolid(tileAt(map, Math.floor(ahead / TILE), Math.floor((e.y + e.h) / TILE)))) {
+      if (target === null) e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+      e.vx = -e.vx
+    }
+  }
+  e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
+  const moved = moveBox(enemyBox(e), e.vx, e.vy, map)
+  e.x = moved.x
+  e.y = moved.y
+  if (moved.hitLeft || moved.hitRight) {
+    if (target === null) e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+    e.vx = 0
+  }
+  if (moved.hitTop || moved.hitBottom) e.vy = 0
+  if (e.y > map.rows * TILE) e.dead = true
+}
+
+/**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
  * A carried shell is pinned above Pip's head and touches nothing. A sliding shell kills the walkers
@@ -1436,6 +1543,7 @@ export function stepEnemies(
   solids: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
+  EATEN.length = 0
   for (const e of field.enemies) {
     if (e.mode === 'carried') {
       e.x = player.x
@@ -1482,6 +1590,13 @@ export function stepEnemies(
     // shakes, then raises its spikes.
     if (e.kind === 'royal-beetle') {
       stepRoyalBeetle(e, player, map, lampsOut)
+      continue
+    }
+
+    // A Dream-Eater patrols like a walker, senses the nearest Echo within 96 px and walks to it;
+    // a low Echo (within one tile of its floor) it eats once the 30 f closing ring has closed.
+    if (e.kind === 'dream-eater') {
+      stepDreamEater(e, map, echoes, EATEN)
       continue
     }
 
@@ -1618,7 +1733,8 @@ export function stepEnemies(
         e.kind === 'gust-wing' ||
         e.kind === 'crate-crab' ||
         e.kind === 'hook-gull' ||
-        e.kind === 'glow-bat'
+        e.kind === 'glow-bat' ||
+        e.kind === 'dream-eater'
       )
         e.dead = true
       else if (e.kind === 'mirror-slime') squashMirrorSlime(e)
