@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.70.0
 
 - feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag
 - feat: the ride boards of 2-2, 2-4 and 2-B mark the lane that does the job (slow or fast); 2-4's departure boards show SHIFT and C as two keycaps above the picture; 4-1's fan hall has a side-wind board with Pip's jump sprite pushed by the hall's own wind arrows
