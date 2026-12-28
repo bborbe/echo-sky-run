@@ -286,6 +286,7 @@ export const LEVEL_META = {
   // What the level takes from earlier worlds, and the forces on its map: `world4.test.ts` takes each away in turn.
   combines: ['platform', 'switch-holder'],
   forces: ['water', 'flowing-water', 'spark-eel', 'updraft', 'fan', 'wind'],
+  wholeGhostPresses: true,
   music: 'world-4',
   artKit: ART_KIT,
 } as const

@@ -26,8 +26,9 @@ describe('level 4-2, The Spillway', () => {
     expect(LEVEL_4_2_ROWS).toEqual(ROOM_ROWS)
     expect(LEVEL_META.artKit.name).toBe('tempest-works')
     expect(LEVEL_META.music).toBe('world-4')
-    expect(simRulesFor('4-2')).toEqual({})
-    expect(simRulesFor('4-2')).toEqual(simRulesFor('test-4-2'))
+    expect(simRulesFor('4-2')).toEqual({ wholeGhostPresses: true })
+    // The accepted room's rules, plus the one the shipped level adds: the whole Echo presses its gears.
+    expect(simRulesFor('4-2')).toEqual({ ...simRulesFor('test-4-2'), wholeGhostPresses: true })
   })
 
   it('is in the catalogue under World 4, and on the level list behind 4-1', () => {
