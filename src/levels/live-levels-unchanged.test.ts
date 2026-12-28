@@ -805,6 +805,22 @@ function compareLock(
   }
 }
 
+/** The new refusal and growth feedback fields: never part of the simulation comparison. */
+describe('the simulation fingerprint ignores the new bubble feedback fields', () => {
+  it('a shown or pending refusal, a pending spent-supply refusal and the flag-growth bubble leave it unchanged', () => {
+    const sim = createSim(parseLevel(['S..F', '####']), undefined, simRulesFor('1-1'))
+    const base = simFingerprint(sim)
+    sim.echoRefusal = { reason: 'wall', box: { x: 0, y: 0, w: 32, h: 4 }, parts: [{ x: 0, y: 0, w: 8, h: 4 }] }
+    sim.pendingRefusal = { reason: 'one-echo' }
+    sim.pendingLimitRefused = true
+    sim.flagGrew = true
+    expect(simFingerprint(sim)).toBe(base)
+    for (const key of ['echoRefusal', 'pendingRefusal', 'pendingLimitRefused', 'flagGrew']) {
+      expect(MESSAGE_KEYS as readonly string[], `${key} is not a message key`).not.toContain(key)
+    }
+  })
+})
+
 describe('every live level looks and plays as on master', () => {
   installPixelCanvas()
   const replayIds = RATING_INPUTS.filter((r) => r.replay !== undefined).map((r) => r.id)
