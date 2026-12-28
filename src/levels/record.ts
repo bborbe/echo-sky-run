@@ -16,7 +16,7 @@ import {
   SPIKE_BEETLE,
   STEAM_TURTLE,
   type TileMap,
-DREAM_EATER,
+  DREAM_EATER,
   } from '../physics/tilemap.ts'
 import { runAutopilot, type AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
