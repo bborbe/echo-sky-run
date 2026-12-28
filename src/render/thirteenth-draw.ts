@@ -42,7 +42,10 @@ export class ThirteenthArt {
       const x = Math.round(p.col * 16)
       if (p.kind !== 'ring' && (x < camX - 130 || x > camX + viewW + 130)) continue
       if (p.kind === 'ring') {
-        this.drawRing(ctx, p.col * 16, p.row * 16, p.r, clock)
+        // Culled by its own bounds: a ring may sit outside the strip the other pictures use.
+        const cx = p.col * 16
+        if (cx + p.r + 4 < camX || cx - p.r - 4 > camX + viewW) continue
+        this.drawRing(ctx, cx, p.row * 16, p.r, clock)
         continue
       }
       if (p.kind === 'lamp') {
@@ -84,14 +87,18 @@ export class ThirteenthArt {
     ctx.strokeStyle = P.windowLit
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.arc(cx, cy, r, start + (clock % 60) * 0.002, start + sweep + (clock % 60) * 0.002)
+    // A continuous phase, never wrapped: the gap turns smoothly and never jumps at a loop boundary.
+    const phase = clock * 0.002
+    ctx.arc(cx, cy, r, start + phase, start + sweep + phase)
     ctx.stroke()
-    // A dark inner hairline keeps the pale ring off the Echo's own glass.
-    ctx.strokeStyle = INK.outline
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.arc(cx, cy, r - 1.8, 0, Math.PI * 2)
-    ctx.stroke()
+    // A dark inner hairline keeps the pale ring off the Echo's own glass; a tiny ring has no room for it.
+    if (r > 2.2) {
+      ctx.strokeStyle = INK.outline
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(cx, cy, r - 1.8, 0, Math.PI * 2)
+      ctx.stroke()
+    }
     ctx.restore()
   }
 }
