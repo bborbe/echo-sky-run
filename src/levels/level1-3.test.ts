@@ -718,6 +718,9 @@ describe('Rooftop Ruse', () => {
       }
     })
 
+    /** The ways out at a full sprint without an Echo for small Pip, of 280 tries in each quarter of the cellar. */
+    const SPRINT_WAYS = [0, 0, 30, 0]
+
     /** Every start in the cellar, wait and take-off, without an Echo; the ways it ended, counted. */
     function withoutEcho(from: number, to: number, o: Pick<Try, 'h' | 'careful' | 'sprint'>): Record<Outcome['end'], number> {
       const ends = { out: 0, hit: 0, refused: 0, late: 0 }
@@ -738,12 +741,17 @@ describe('Rooftop Ruse', () => {
         }
       }
 
-      it(`leaves a full sprint without the Echo as an expert way: now and then for small Pip, never for Super (${who})`, () => {
-        const { out, hit, refused, late } = withoutEcho(66, 72.75, { h, sprint: true })
-        expect(out + hit + refused + late).toBe(1120)
-        // Small Pip: under one in twenty.
-        expect(out).toBeLessThan(h === SUPER_H ? 1 : 1120 / 20)
-      })
+      // The 1,120 tries in four parts by where he starts, 280 each: in one test they are too slow for GitHub. Each part
+      // knows its own number of ways out, so that all of them together can be held to under one in twenty.
+      const ways = h === SUPER_H ? [0, 0, 0, 0] : SPRINT_WAYS
+      for (const [part, from] of [66, 67.75, 69.5, 71.25].entries()) {
+        it(`leaves a full sprint without the Echo as an expert way: now and then for small Pip, never for Super (${who}, from ${from} to ${from + 1.5})`, () => {
+          const { out, hit, refused, late } = withoutEcho(from, from + 1.5, { h, sprint: true })
+          expect(out + hit + refused + late).toBe(280)
+          expect(out).toBe(ways[part])
+          expect(ways.reduce((a, b) => a + b), 'all four parts').toBeLessThan(h === SUPER_H ? 1 : 1120 / 20)
+        })
+      }
     }
 
     it('fits in two seconds without a power-up: he stands in the court by then, and needs the Echo no longer', () => {
