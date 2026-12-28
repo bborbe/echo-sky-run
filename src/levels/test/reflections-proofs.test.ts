@@ -318,6 +318,76 @@ describe('step 4, the guard over the shaft', () => {
     expect(randomTries(LEVEL_ROWS, 2, TRIES)).toBe(0)
   })
 
+  // The open half (row 22, col 62) must open no way past the guard without a ghost. Tries drop through
+  // the gap, turn and walk on: the room gets nowhere, a control with the wall beside the lower floor
+  // opened (cols 64..69, rows 23 and 24) is a bypass, and the same control with column 62 closed is not.
+  it('the open half opens no way past the guard without a ghost: dropping through column 62, turning and walking right gets nowhere on the room, while the control with the wall beside the lower floor opened is past, and not with column 62 closed', () => {
+    const openWall = (rows: readonly string[]): readonly string[] => {
+      const g = rows.map((r) => r.split(''))
+      for (let c = C.out4; c < C.out4 + 6; c++) for (const r of [C.ledge4, C.ledge4 + 1]) g[r]![c] = '.'
+      return g.map((r) => r.join(''))
+    }
+    const closeGap = (rows: readonly string[]): readonly string[] => {
+      const g = rows.map((r) => r.split(''))
+      g[C.slabs4[0]!]![C.shaft4] = '='
+      return g.map((r) => r.join(''))
+    }
+    // Hold left to drop through the gap, turn and walk right; past the guard is beyond its lane (out4 - 8 px).
+    const walk = (rows: readonly string[]): { past: boolean; feet: number } => {
+      const sim = createSim(parseLevel(rows), NO_ASSISTS, RULES)
+      Object.assign(sim.player, { x: C.shaft4 * TILE + 2, y: C.slabs4[0]! * TILE - SMALL_H, vx: 0, vy: 0, grounded: true })
+      for (let f = 0; f < 40; f++) stepSim(sim, { ...STILL, left: true })
+      for (let f = 0; f < 160; f++) {
+        stepSim(sim, { ...STILL, right: true })
+        if (sim.player.x > C.out4 * TILE - 8) return { past: true, feet: sim.player.y + sim.player.h }
+      }
+      return { past: false, feet: sim.player.y + sim.player.h }
+    }
+    const real = walk(LEVEL_ROWS)
+    expect(real.past, 'the room: no way past the guard through the open half').toBe(false)
+    expect(real.feet, 'the room: he drops through the open half to the lower floor').toBe(C.floor4 * TILE)
+    const bypass = openWall(LEVEL_ROWS)
+    expect(walk(bypass).past, 'the control with the wall beside the lower floor opened: the opening is a bypass').toBe(true)
+    expect(walk(closeGap(bypass)).past, 'the control with column 62 closed: no bypass').toBe(false)
+  })
+
+  // The shelf's open left half: from the remaining slab (column 63) holding left reaches the floor below
+  // unharmed, small and Super, from a range of places and moments; closed again it stays on the shelf.
+  it('the open half is a safe drop: holding left from the remaining slab reaches the floor below unharmed (small and Super, a range of x and moments), and stays on the shelf with column 62 closed', () => {
+    const closeGap = (rows: readonly string[]): readonly string[] => {
+      const g = rows.map((r) => r.split(''))
+      g[C.slabs4[0]!]![C.shaft4] = '='
+      return g.map((r) => r.join(''))
+    }
+    const drop = (rows: readonly string[], h: number, x: number, wait: number): { floor: boolean; hurt: boolean; feet: number } => {
+      const sim = createSim(parseLevel(rows), NO_ASSISTS, RULES)
+      Object.assign(sim.player, { x, y: C.slabs4[0]! * TILE - h, h, vx: 0, vy: 0, grounded: true })
+      sim.power = h > SMALL_H ? 'super' : 'small'
+      for (let f = 0; f < wait; f++) stepSim(sim, STILL)
+      if (sim.deaths > 0 || sim.invuln > 0) return { floor: false, hurt: true, feet: sim.player.y + sim.player.h }
+      const power = sim.power
+      for (let f = 0; f < 120; f++) {
+        stepSim(sim, { ...STILL, left: true })
+        if (sim.deaths > 0 || sim.invuln > 0 || sim.power !== power) return { floor: false, hurt: true, feet: sim.player.y + sim.player.h }
+        if (sim.player.grounded && Math.abs(sim.player.y + sim.player.h - C.floor4 * TILE) < 0.01) return { floor: true, hurt: false, feet: sim.player.y + sim.player.h }
+      }
+      return { floor: false, hurt: false, feet: sim.player.y + sim.player.h }
+    }
+    for (const h of [SMALL_H, SUPER_H]) {
+      for (const x of [C.shaft4 * TILE + 16, C.shaft4 * TILE + 18, C.shaft4 * TILE + 20]) {
+        for (const wait of [0, 90, 240]) {
+          const r = drop(LEVEL_ROWS, h, x, wait)
+          const who = `${h === SMALL_H ? 'small' : 'Super'} from x ${x}, wait ${wait}`
+          expect(r.hurt, `${who}: unharmed`).toBe(false)
+          expect(r.floor, `${who}: reaches the lower floor`).toBe(true)
+        }
+      }
+    }
+    const closed = drop(closeGap(LEVEL_ROWS), SMALL_H, C.shaft4 * TILE + 18, 0)
+    expect(closed.floor, 'with column 62 closed he stays on the shelf').toBe(false)
+    expect(closed.feet, 'with column 62 closed he is still on the shelf').toBe(C.slabs4[0]! * TILE)
+  })
+
   // The step is not proven: this is a way past the guard without a ghost, in the real simulation.
   it('can be passed without a ghost, by keys that are right to the frame, with and without Shift', () => {
     for (const sprint of [false, true]) expect(guardTries(LEVEL_ROWS, WAY_FROM, sprint)(WAY_PAST), `sprint ${sprint}`).toBe(true)

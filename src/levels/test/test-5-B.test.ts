@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../../game/sim.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { SMALL_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -680,9 +681,10 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
     }
   })
 
-  it('falling off the ledge after the room started without the lamp: the blows reach him on the floor and the death returns him to the room’s flag on the ledge', () => {
+  it('falling off the ledge after the room started without the lamp: as soon as he stands on the floor his Echo is back (the lamp is taken again), and standing still the blows still reach him and the death returns him to the room’s flag on the ledge', () => {
     for (const grown of [false, true]) {
-      const sim = startJoinedRoom(4, grown)
+      // The room starts in its quiet beat (cycle 200), so the fall lands between blows and the landing is observed.
+      const sim = startJoinedRoom(4, grown, 200)
       const field = joinedField(sim)
       const origin = field.originOf(4)
       const flag = origin + clockmakerRoomSpec(4).spawn.col * TILE
@@ -692,22 +694,170 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
         stepSim(sim, key(-1, j < 20, j === 0))
         if (sim.lampGhost !== 'home') lampTaken = true
       }
-      for (let f = 0; f < 200 && !(sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01) && sim.deaths === 0; f++) {
+      let landed = false
+      for (let f = 0; f < 200 && !landed && sim.deaths === 0; f++) {
         stepSim(sim, key(-1))
-        if (sim.lampGhost !== 'home') lampTaken = true
+        landed = sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+        if (!landed && sim.lampGhost !== 'home') lampTaken = true
       }
-      expect(lampTaken, 'the lamp was not taken').toBe(false)
+      expect(lampTaken, 'the lamp was not taken on the way off the ledge').toBe(false)
+      expect(landed, `${grown ? 'big' : 'small'}: he stands on the floor`).toBe(true)
+      // Standing on room 4's floor with the Echo gone home, he has it again at once.
+      expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${grown ? 'big' : 'small'}: the Echo is back on the floor`).toEqual(['carried', 'carried', 1])
+      // Standing still the blows still reach him there and the death returns him to the room's flag on the ledge.
       const deaths = sim.deaths
       let deathAt = -1
       for (let f = 0; f < 480 && deathAt < 0; f++) {
         stepSim(sim, key(0))
-        if (sim.lampGhost !== 'home') lampTaken = true
         if (sim.deaths > deaths) deathAt = f
       }
-      expect(lampTaken, 'the lamp was not taken').toBe(false)
       expect(deathAt, `${grown ? 'big' : 'small'}: the blows reach him on the floor within a cycle`).toBeGreaterThanOrEqual(0)
       expect(sim.player.x, 'back at room 4’s flag').toBe(flag)
       expect(sim.player.y + sim.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
+    }
+  })
+
+  it('standing on room 4’s floor with the Echo gone home: it is back at once, from every floor start of the study (small and big)', () => {
+    for (const grown of [false, true]) {
+      let starts = 0
+      for (let phase = 1; phase < 480; phase += 30) for (let x = 146; x < CM4_SHUTTER.x - 12; x += 22) {
+        const sim = startJoinedRoom(4, grown, phase)
+        stepSim(sim, key(0))
+        const origin = joinedField(sim).originOf(4)
+        Object.assign(sim.player, { x: origin + x, y: CM_FLOOR_Y - sim.player.h, vx: 0, vy: 0, grounded: true })
+        // The study's own skip: a start where a blow is already landing in the next 12 frames is not a floor start.
+        const q = cloneSim(sim)
+        let bad = false
+        for (let f = 0; f < 12; f++) {
+          stepSim(q, key(0))
+          if (q.deaths || (grown && q.power === 'small')) bad = true
+        }
+        if (bad) continue
+        starts++
+        const who = `${grown ? 'big' : 'small'} at x ${x}, phase ${phase}`
+        // Ghost home and no Echo in hand: the start the study measured on the live game.
+        expect([sim.lampGhost, sim.echoesLeft, sim.field.echoes.length], `${who}: the Echo is gone home`).toEqual(['home', 0, 0])
+        stepSim(sim, key(0))
+        expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${who}: the Echo is back at once`).toEqual(['carried', 'carried', 1])
+      }
+      expect(starts, `${grown ? 'big' : 'small'}: the study’s floor starts`).toBe(117)
+    }
+  })
+
+  it('whoever drops to room 4’s floor without the lamp gets the Echo there, otherwise that player is stuck again', () => {
+    // Wanted on purpose (topic manager, 2026-12-28): Pip cannot climb back to the lamp from this floor, so
+    // a player who drops down first gets the Echo on the floor instead of being stuck there again.
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const sim = startJoinedRoom(4, grown, 200)
+      const origin = joinedField(sim).originOf(4)
+      // Jump left over the lamp from the flag and drop to the floor: the lamp is never touched.
+      let lampTouched = false
+      for (let j = 0; j < 24; j++) {
+        stepSim(sim, key(-1, j < 20, j === 0))
+        if (sim.lampGhost !== 'home') lampTouched = true
+      }
+      let landed = false
+      for (let f = 0; f < 200 && !landed && sim.deaths === 0; f++) {
+        stepSim(sim, key(sim.player.x - origin > 212 ? -1 : 0))
+        landed = sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+        if (!landed && sim.lampGhost !== 'home') lampTouched = true
+      }
+      expect(lampTouched, `${who}: the lamp was not touched on the way down`).toBe(false)
+      expect(landed, `${who}: on the floor`).toBe(true)
+      expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${who}: the Echo is his on the floor`).toEqual(['carried', 'carried', 1])
+      expect([sim.deaths, sim.roomRestarts], `${who}: the room does not restart`).toEqual([0, 0])
+      // He is not stuck: the Echo he was given can be placed in the air.
+      stepSim(sim, key(0, true, true))
+      stepSim(sim, key(0, false, false, false, true))
+      expect(sim.field.echoes.length, `${who}: the given Echo can be placed`).toBe(1)
+    }
+  })
+
+  it('a real missed throw: when the Echo runs out he has it again in the same step while he stands on the floor, and on the step he lands when it ran out in the air; a second miss the same, no restart, the lamp goes back into his hand once per return', () => {
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const sim = startJoinedRoom(4, grown, 180)
+      const field = joinedField(sim)
+      const state = field.stateOf(4)!
+      const origin = field.originOf(4)
+      // The lamp going back into his hand: from anything else to carried.
+      let backInHand = 0
+      let last: string = sim.lampGhost
+      let jumpAt = 0
+      let prevJump = false
+      const step = (opts: { dir?: -1 | 0 | 1; jump?: number; echo?: boolean } = {}): void => {
+        const c = state.cycleF
+        const blow = c < 180 && c % 60 >= 30
+        if (opts.jump !== undefined) jumpAt = opts.jump
+        else if (blow && sim.player.grounded && jumpAt <= 0) jumpAt = 24
+        const jump = jumpAt > 0
+        const press = opts.echo === true && !sim.player.grounded && sim.player.y + sim.player.h < CM_FLOOR_Y - 40
+        stepSim(sim, key(opts.dir ?? 0, jump, jump && !prevJump, false, press))
+        prevJump = jump
+        if (jumpAt > 0) jumpAt -= 1
+        if (last !== 'carried' && sim.lampGhost === 'carried') backInHand += 1
+        last = sim.lampGhost
+      }
+      const onFloor = (): boolean => sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+      // Take the lamp on the ledge (it stands right of the flag) and walk left off the ledge to the floor.
+      const lampX = origin + 15 * TILE + 8
+      for (let f = 0; f < 200 && sim.lampGhost === 'home'; f++) step({ dir: sim.player.x + 6 < lampX ? 1 : 0 })
+      expect([sim.lampGhost, sim.echoesLeft], `${who}: the lamp is taken on the ledge`).toEqual(['carried', 1])
+      for (let f = 0; f < 300 && !onFloor(); f++) step({ dir: -1 })
+      expect(onFloor(), `${who}: on the floor`).toBe(true)
+      // A missed throw: jump and press C high in the air on the floor, away from the duct, and come down
+      // clear of the Echo so he stands on the floor while it runs out.
+      const miss = (dir: -1 | 1): void => {
+        for (let f = 0; f < 120 && !onFloor(); f++) step()
+        let placed = false
+        for (let f = 0; f < 60 && !placed; f++) {
+          step({ dir, jump: f === 0 ? 20 : undefined, echo: true })
+          placed = sim.field.echoes.length > 0
+        }
+        expect(placed, `${who}: the Echo is placed`).toBe(true)
+        expect(sim.lampGhost, `${who}: the lamp is out while the Echo is out`).toBe('out')
+        for (let f = 0; f < 120 && !onFloor(); f++) step({ dir })
+        expect(onFloor(), `${who}: on the floor, clear of the Echo`).toBe(true)
+      }
+      // Play until the Echo has run out; returns the frame of the expiry step and what he has then.
+      const runOut = (): { at: number; grounded: boolean; lamp: string; left: number } => {
+        expect(sim.field.echoes.length, `${who}: the Echo is out`).toBe(1)
+        for (let f = 0; f < 400; f++) {
+          step()
+          if (sim.field.echoes.length === 0) return { at: sim.frames, grounded: onFloor(), lamp: sim.lampGhost, left: sim.echoesLeft }
+        }
+        throw new Error(`${who}: the Echo never ran out`)
+      }
+      // First miss: it runs out while he stands on the floor, and he has it again in that same step.
+      miss(1)
+      const e1 = runOut()
+      expect(e1.grounded, `${who}: the first miss runs out on the floor`).toBe(true)
+      expect([e1.lamp, e1.left], `${who}: the Echo is back in the same step`).toEqual(['carried', 1])
+      expect(backInHand, `${who}: the lamp goes back into his hand once for the first return`).toBe(2)
+      // Second miss: the same again.
+      miss(-1)
+      const e2 = runOut()
+      expect(e2.grounded, `${who}: the second miss runs out on the floor`).toBe(true)
+      expect([e2.lamp, e2.left], `${who}: the Echo is back in the same step again`).toEqual(['carried', 1])
+      expect(backInHand, `${who}: the lamp goes back into his hand once for the second return`).toBe(3)
+      // Third miss: it runs out in the air; the Echo waits on the floor and is his on the step he lands.
+      for (let f = 0; f < 600 && !(state.cycleF >= 190 && state.cycleF <= 200); f++) step()
+      miss(1)
+      for (let f = 0; f < 400 && (sim.field.echoes[0]?.life ?? 0) > 12; f++) step()
+      step({ jump: 24 })
+      const e3 = runOut()
+      expect(e3.grounded, `${who}: the third miss runs out in the air`).toBe(false)
+      expect([e3.lamp, e3.left], `${who}: nothing is given in the air`).toEqual(['home', 0])
+      let landed: { lamp: string; left: number } | null = null
+      for (let f = 0; f < 120 && landed === null; f++) {
+        step()
+        if (onFloor()) landed = { lamp: sim.lampGhost, left: sim.echoesLeft }
+      }
+      expect(landed, `${who}: he lands on the floor`).not.toBeNull()
+      expect([landed!.lamp, landed!.left], `${who}: the Echo is his on the step he lands`).toEqual(['carried', 1])
+      expect(backInHand, `${who}: the lamp goes back into his hand once per return`).toBe(4)
+      expect([sim.roomRestarts, sim.deaths], `${who}: the room does not restart and no blow hits him`).toEqual([0, 0])
     }
   })
 
