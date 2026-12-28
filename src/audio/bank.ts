@@ -19,7 +19,7 @@ import {
 import { renderFerrierChaseMusic, renderFerrierMusic } from './ferrier-score.ts'
 import { renderStormwrightMusic } from './stormwright-score.ts'
 import { renderSound } from './synth.ts'
-import { renderThirteenthMusic, THIRTEENTH_VARIANTS } from './thirteenth-score.ts'
+import { renderThirteenthMusic } from './thirteenth-score.ts'
 
 export const EFFECT_SAMPLE_RATE = 32000
 
@@ -55,9 +55,7 @@ export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>>
   'world-4': () => renderThunderShiftMusic(),
   stormwright: () => renderStormwrightMusic(),
   'world-5': () => renderLooseSpringsMusic(),
-  'thirteenth-hour-a': () => renderThirteenthMusic(THIRTEENTH_VARIANTS.a),
-  'thirteenth-hour-b': () => renderThirteenthMusic(THIRTEENTH_VARIANTS.b),
-  'thirteenth-hour-c': () => renderThirteenthMusic(THIRTEENTH_VARIANTS.c),
+  'thirteenth-hour': () => renderThirteenthMusic(),
 }
 
 export function isExtraTrack(track: MusicTrack): track is ExtraMusicTrack {

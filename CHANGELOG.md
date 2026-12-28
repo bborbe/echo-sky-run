@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the bonus world's music, "The Thirteenth Hour": three candidate music-box waltzes in 3/4 at 80 bpm over a soft warm pad, no drums, each a 36 s loop, quoting no earlier melody; `?level=test-thirteenth-hour&music=a|b|c` previews one of them, none is assigned to a level yet
+- feat: the bonus world's music, "The Thirteenth Hour" — a slow music-box waltz over a soft warm pad, played in the look room
 
 ## v0.69.0
 
