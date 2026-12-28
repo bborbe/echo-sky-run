@@ -243,7 +243,7 @@ describe('The Millrace', () => {
       const underGear = LEVEL_1_2_ROUTE.slice(0, 3)
       const tries: Record<string, (f: number) => Partial<SimInput>> = {
         'no Echo at all': (f) => ({ jump: f < 40, jumpPressed: f === 0 }),
-        'an Echo left too low': (f) => ({ jump: f < 40, jumpPressed: f === 0, echoPressed: f === 2 }),
+        'an Echo left too low': (f) => ({ jump: f < 40, jumpPressed: f === 0, echoPressed: f === 5 }),
         'an Echo in the gear, and a dawdle until it is gone': (f) => ({ jump: f < 25, jumpPressed: f === 0, echoPressed: f === 25 }),
       }
       for (const [name, attempt] of Object.entries(tries)) {
@@ -251,10 +251,17 @@ describe('The Millrace', () => {
         const there = createRouteDriver(underGear)
         for (let f = 0; f < 300; f++) stepSim(sim, there.input(sim))
         let held = false
+        let laid = 0
         for (let f = 0; f < 300; f++) {
           stepSim(sim, { ...IDLE, ...attempt(f) })
-          held ||= gateOpen(sim, 'granary') && sim.field.echoes.length > 0
+          laid = Math.max(laid, sim.field.echoes.length)
+          // Held by the Echo, not lifted by himself on his way past the gear.
+          const p = sim.player
+          const gear = SWITCH.granary
+          const touches = p.x < (gear.col + 1) * TILE && p.x + PLAYER_W > gear.col * TILE && p.y < (gear.row + 1) * TILE && p.y + p.h > gear.row * TILE
+          held ||= gateOpen(sim, 'granary') && !touches
         }
+        expect(laid, `${name}: Echoes laid`).toBe(name.startsWith('an Echo') ? 1 : 0)
         expect(held, name).toBe(name.includes('in the gear'))
         expect(gateOpen(sim, 'granary'), `${name}: shut again`).toBe(false)
         // He runs at the shut gate, and is stopped, not hurt.

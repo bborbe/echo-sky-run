@@ -174,9 +174,9 @@ describe('1-2’s first gate opens only with its gear', () => {
 
 describe('C beside 1-2’s first gear', () => {
   const PACES = [['standing', 0], ['walking', 1.25], ['running', 2.25], ['sprinting', 3]] as const
-  /** Jumps from the floor, the step and the ledge, C on every second frame at which the ghost would press the gear: how many, and how many are refused. */
-  const tries = (map: TileMap, h: number, pace: number): { press: number; refused: number } => {
-    const out = { press: 0, refused: 0 }
+  /** Jumps from the floor, the step and the ledge, C on every second frame at which the ghost would press the gear: how many, and how many are refused, by what. */
+  const tries = (map: TileMap, h: number, pace: number): { press: number; refused: number; by: Set<string> } => {
+    const out = { press: 0, refused: 0, by: new Set<string>() }
     const solid = (x: number, row: number): boolean => isSolid(tileAt(map, Math.floor((x + 6) / TILE), row))
     for (const row of [GRANARY_ROW, STAIR.stepRow, STREET_ROW]) for (let x = (GATE.granary.toCol + 1) * TILE; x <= 268; x += 5) {
       if (!solid(x, row) || solid(x, row - 1)) continue
@@ -194,7 +194,12 @@ describe('C beside 1-2’s first gear', () => {
         if (!ghostPresses(gear, { x: p.x + PLAYER_W / 2 - 16, y: feet(sim), w: 32, h: 4, ghostH: h })) continue
         out.press++
         stepSim(sim, { ...go(), jump: press < hold, echoPressed: true })
-        if (sim.field.echoes.length === 0) out.refused++
+        if (sim.field.echoes.length > 0) continue
+        out.refused++
+        // By the ledge, and by nothing else: the part of the Echo in the wall lies in the old ledge's own tiles.
+        const parts = sim.echoRefusal?.parts ?? []
+        const ledge = parts.length > 0 && parts.every((part) => part.x >= STAIR.stepCol * TILE && part.y >= STREET_ROW * TILE - 1 && part.y < GRANARY_ROW * TILE)
+        out.by.add(`${sim.echoRefusal?.reason ?? 'none'}, ${ledge ? 'in the ledge' : 'elsewhere'}`)
       }
     }
     return out
@@ -206,7 +211,9 @@ describe('C beside 1-2’s first gear', () => {
       expect(now.press).toBeGreaterThan(100)
     })
     it(`was refused there with the ledge right beside it, the control (${who}, ${how})`, () => {
-      expect(tries(BEFORE, h, pace).refused).toBeGreaterThan(20)
+      const before = tries(BEFORE, h, pace)
+      expect(before.refused).toBeGreaterThan(20)
+      expect([...before.by]).toEqual(['wall, in the ledge'])
     })
   }
 
