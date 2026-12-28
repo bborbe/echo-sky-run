@@ -1,0 +1,61 @@
+// What moves a level has, read from the level's own tiles rather than from a generic list. The
+// controls card names only these, so a level without nets never tells a player to climb rigging, and
+// a move the game does not have (the old `Spin jump` row) is named on no level at all.
+//
+// Pure and DOM-free: the card, the tests and the level table all read the same function.
+
+import { isRigging, STEAM_TURTLE } from '../physics/tilemap.ts'
+
+/** A move a level can have. */
+export type LevelMove = 'move' | 'jump' | 'climb' | 'run' | 'carry' | 'echo'
+
+/** Every move a level can have, in the order the controls card lists them. */
+export const LEVEL_MOVES: readonly LevelMove[] = ['move', 'jump', 'climb', 'run', 'carry', 'echo']
+
+/** One controls-card row: the action and its key on the keyboard and on a pad. */
+export interface MoveRow {
+  readonly action: string
+  readonly keys: string
+  readonly pad: string
+}
+
+const ROWS: Readonly<Record<LevelMove, MoveRow>> = {
+  move: { action: 'Move', keys: '← → / A D', pad: 'Left stick / D-pad' },
+  jump: { action: 'Jump', keys: 'Space / K', pad: 'A' },
+  climb: { action: 'Climb rigging', keys: '↑ ↓ / W S', pad: 'D-pad ↑ ↓ / stick' },
+  run: { action: 'Run', keys: 'Shift / J', pad: 'LT' },
+  // A carried shell only exists where the level places a Steam-Turtle: it is the one enemy that
+  // becomes a shell (`toShell` in `src/game/enemies.ts`), so carry is the turtle's move alone.
+  carry: { action: 'Run / carry', keys: 'Shift / J', pad: 'LT' },
+  echo: { action: 'Echo', keys: 'C / I', pad: 'RT' },
+}
+
+/** The controls card's last row: the key that brings the card back, on every level. */
+export const CONTROLS_ROW: MoveRow = { action: 'Controls', keys: 'H', pad: 'View / Back' }
+
+/**
+ * The moves a level's map gives it. Move, jump, run and echo are on every level; climbing needs a
+ * rope net (`R` or a Hook-Gull on one, `Y`) and carrying needs a Steam-Turtle (`t`) to shell.
+ */
+export function movesOfLevel(rows: readonly string[]): readonly LevelMove[] {
+  let climb = false
+  let carry = false
+  for (const row of rows) {
+    for (const ch of row) {
+      if (isRigging(ch)) climb = true
+      if (ch === STEAM_TURTLE) carry = true
+    }
+  }
+  return LEVEL_MOVES.filter((move) => (move === 'climb' ? climb : move === 'carry' ? carry : true))
+}
+
+/** The card rows for a set of moves, in order, ending with the controls key. */
+export function moveRows(moves: readonly LevelMove[]): readonly MoveRow[] {
+  const rows: MoveRow[] = []
+  for (const move of moves) {
+    // A level with a shell names carry in the same row, so the plain Run row stands down.
+    if (move === 'run' && moves.includes('carry')) continue
+    rows.push(ROWS[move])
+  }
+  return [...rows, CONTROLS_ROW]
+}

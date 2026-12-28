@@ -130,6 +130,40 @@ describe('the checkpoint claim', () => {
     expect(claimed(sim)).toBe(true)
     expect(sim.power).toBe('super')
   })
+
+  it('marks the growth frame for the shell, and clears it on the next step', () => {
+    const { sim, cp } = newSim()
+    placePlayer(sim, cp.x - PLAYER_W / 2, cp.y)
+    stepSim(sim, IDLE)
+    expect(sim.power).toBe('super')
+    expect(sim.flagGrew, 'the step that grew Pip is marked').toBe(true)
+    stepSim(sim, IDLE)
+    expect(sim.flagGrew, 'the mark is one frame only').toBe(false)
+  })
+
+  it('marks nothing when the flag cannot grow him under a low ceiling: FLAG MAKES YOU BIG only when he really grows', () => {
+    // Floor at row 10, ceiling at row 8: one 16 px row between them, enough for small Pip (14) but
+    // not for Super (26). The midpoint flag is under that ceiling, so `setTier` keeps him small.
+    const cols = 40
+    const row = (cells: Readonly<Record<number, string>> = {}): string => {
+      const out = Array.from({ length: cols }, () => '.')
+      for (const [col, ch] of Object.entries(cells)) out[Number(col)] = ch
+      return out.join('')
+    }
+    const low = parseLevel([
+      row(), row(), row(), row(), row(), row(), row(), row(),
+      '#'.repeat(cols),
+      row({ 1: 'S', 30: 'C', 38: 'F' }),
+      '#'.repeat(cols),
+    ])
+    const sim = createSim(low)
+    const cp = sim.superCheckpoint
+    if (cp == null) throw new Error('the room has no midpoint flag')
+    placePlayer(sim, cp.x - PLAYER_W / 2, cp.y)
+    stepSim(sim, IDLE)
+    expect(sim.power, 'no room to grow: he stays small').toBe('small')
+    expect(sim.flagGrew, 'and the bubble is not told he grew').toBe(false)
+  })
 })
 
 /** A flat 40-column room: an early respawn point at 10 and the midpoint flag at 30 (midpoint 20). */

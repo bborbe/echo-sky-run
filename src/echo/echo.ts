@@ -109,7 +109,87 @@ export function createEchoField(): EchoField {
 }
 
 /**
- * True when a placement from this player box would be accepted.
+ * Why a placement is refused: no charge left, a live Echo under the one-Echo cap, Pip holding on to a
+ * rope net, a press on the ground, or an Echo that would stick in a wall although he does not.
+ */
+export type EchoRefusal = 'charge' | 'one-echo' | 'net' | 'ground' | 'wall'
+
+/**
+ * A refusal with what was in the way: the Echo's box where it would have stood and the parts of it in
+ * the wall (wall refusals only), so the wall sign stands where the rule said no.
+ */
+export interface EchoRefusalDetail {
+  readonly reason: EchoRefusal
+  readonly box?: Box
+  readonly parts?: readonly Box[]
+}
+
+/** What a press did: placed, or refused with the reason from the very check that said no. */
+export type EchoPlacement =
+  | { readonly placed: true }
+  | { readonly placed: false; readonly refusal: EchoRefusalDetail }
+
+/**
+ * Everything the placement decision reads. `climbing`, `grounded` and `wallSignOnGround` only name a
+ * refusal; they never change whether it is refused.
+ */
+export interface EchoPlacementOptions {
+  readonly lifeFrames?: number
+  readonly oneAtATime?: boolean
+  readonly momentumVx?: number | null
+  readonly maxEchoes?: number
+  readonly solids?: readonly Box[]
+  /** The boss's barred box (a region no Echo may be left in), the overlap with the Echo's box, or null. */
+  readonly barred?: Box | null
+  /** Pip holds on to a rope net: nothing is placed and the charge is kept. */
+  readonly climbing?: boolean
+  /** Pip stands on the ground: names a grounded press `ground` rather than `wall`. */
+  readonly grounded?: boolean
+  /** The room's wall sign rule: names a grounded press at a full wall `wall`. */
+  readonly wallSignOnGround?: boolean
+}
+
+/** The overlap of two boxes, or null when they do not overlap. */
+function overlapOf(a: Box, b: Box): Box | null {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  const w = Math.min(a.x + a.w, b.x + b.w) - x
+  const h = Math.min(a.y + a.h, b.y + b.h) - y
+  return w > 0 && h > 0 ? { x, y, w, h } : null
+}
+
+/**
+ * The placement decision alone, placing nothing: the checks in the order the rule makes them, and the
+ * reason and the parts in the way come from the check that said no.
+ */
+function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacementOptions): EchoPlacement {
+  if (o.climbing === true) return { placed: false, refusal: { reason: 'net' } }
+  if (field.airCharges <= 0) return { placed: false, refusal: { reason: 'charge' } }
+  if (o.oneAtATime === true && field.echoes.length > 0) return { placed: false, refusal: { reason: 'one-echo' } }
+  const box = echoBoxAt(player)
+  // The boss's own barred box, the region no Echo may be left in.
+  if (o.barred != null) return { placed: false, refusal: { reason: 'wall', box, parts: [o.barred] } }
+  // The boss's own solids (solidsFor: barriers, posts, roofs) refuse a placement that overlaps them,
+  // the same rule as for the map's tiles, and always as a wall (a roof is not the floor).
+  if (o.solids !== undefined) {
+    for (const s of o.solids) {
+      const part = overlapOf(box, s)
+      if (part !== null) return { placed: false, refusal: { reason: 'wall', box, parts: [part] } }
+    }
+  }
+  if (!overlapsSolid(box, map)) return { placed: true }
+  if (o.grounded !== true) return { placed: false, refusal: { reason: 'wall', box, parts: echoWallParts(player, map) } }
+  // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
+  // room with the wall sign rule, where a wall a jump cannot clear is the reason, not the floor.
+  if (o.wallSignOnGround !== true) return { placed: false, refusal: { reason: 'ground' } }
+  if (!wallAbove(box, map)) return { placed: false, refusal: { reason: 'ground' } }
+  // The wall sign stands where the Echo would be left after a jump: one tile up, in the wall above.
+  const jumped = { x: player.x, y: player.y - TILE, w: player.w, h: player.h }
+  return { placed: false, refusal: { reason: 'wall', box: echoBoxAt(jumped), parts: echoWallParts(jumped, map) } }
+}
+
+/**
+ * True when a placement from this player box would be accepted. A query: places nothing.
  *
  * `oneAtATime` is the one-Echo cap, and it is **off by default**. Enforcing it globally rewrites every
  * shipped route that places a second Echo while the first is still alive — 1-3's three-Echo climb, the
@@ -124,18 +204,12 @@ export function canPlaceEcho(
   oneAtATime = false,
   solids?: readonly Box[],
 ): boolean {
-  return echoRefusal(field, player, map, oneAtATime, false, false, solids) === null
+  return decideEcho(field, player, map, { oneAtATime, solids }).placed
 }
 
 /**
- * Why a placement is refused: no charge left, a live Echo under the one-Echo cap, a press while Pip
- * stands on something, or an Echo that would stick in a wall although he does not.
- */
-export type EchoRefusal = 'charge' | 'one-echo' | 'ground' | 'wall'
-
-/**
- * The reason a placement from this player box would be refused, or null when it would be accepted. This
- * is the rule itself (`canPlaceEcho` asks it), so what the player is told cannot disagree with it.
+ * The reason a placement from this player box would be refused, or null when it would be accepted.
+ * The same decision as the placement itself, named for a caller that only wants the word.
  *
  * `grounded` only names the reason, it never decides: on the ground the Echo's box is as a rule
  * in the floor, and "jump first" is the answer there rather than "there is a wall".
@@ -149,18 +223,8 @@ export function echoRefusal(
   wallSignOnGround = false,
   solids?: readonly Box[],
 ): EchoRefusal | null {
-  if (field.airCharges <= 0) return 'charge'
-  if (oneAtATime && field.echoes.length > 0) return 'one-echo'
-  const box = echoBoxAt(player)
-  // The boss's own solids (solidsFor: barriers, posts, roofs) refuse a placement that overlaps them,
-  // the same rule as for the map's tiles, and always as a wall (a roof is not the floor).
-  if (solids !== undefined && solids.some((s) => overlapsBox(box, s))) return 'wall'
-  if (!overlapsSolid(box, map)) return null
-  if (!grounded) return 'wall'
-  // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
-  // room with the wall sign rule, where a wall a jump cannot clear is the reason, not the floor.
-  if (!wallSignOnGround) return 'ground'
-  return wallAbove(box, map) ? 'wall' : 'ground'
+  const decision = decideEcho(field, player, map, { oneAtATime, grounded, wallSignOnGround, solids })
+  return decision.placed ? null : decision.refusal.reason
 }
 
 /** Rows above the Echo's box that a jump can lift it: the sprint jump's apex, rounded up. */
@@ -218,13 +282,40 @@ export function echoWallParts(player: Box, map: TileMap): Box[] {
 }
 
 /**
- * Place an Echo at the player's feet. False when refused: no charge, a live Echo when `oneAtATime` is
- * on, or the spot is inside a wall. `lifeFrames` is the lifetime assist's value — the caller passes
- * `echoLifeFor(...)`; the default is the shipped 240 f.
+ * Place an Echo at the player's feet, or say why not. The placement and its refusal are one decision:
+ * what was placed and what the player is told come from the same checks, in the same order.
  *
- * `momentumVx` is the world 2 momentum rule: the level passes Pip's horizontal speed on this frame and
- * the Echo keeps it for its lifetime until a wall zeroes it. `null` (the default) places the static
- * Echo every world 1 level and golden replay expects.
+ * `lifeFrames` is the lifetime assist's value — the caller passes `echoLifeFor(...)`; the default is
+ * the shipped 240 f. `momentumVx` is the world 2 momentum rule: the level passes Pip's horizontal speed
+ * on this frame and the Echo keeps it for its lifetime until a wall zeroes it. `null` (the default)
+ * places the static Echo every world 1 level and golden replay expects.
+ */
+export function echoPlacement(
+  field: EchoField,
+  player: Box,
+  map: TileMap,
+  options: EchoPlacementOptions = {},
+): EchoPlacement {
+  const decision = decideEcho(field, player, map, options)
+  if (!decision.placed) return decision
+  const { lifeFrames = ECHO_LIFE_F, momentumVx = null, maxEchoes = Infinity } = options
+  // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
+  // (FIFO), which is the game description's "2 Echoes, a third replaces the oldest". `oneAtATime` is
+  // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`
+  // compacts in place, so this stays allocation-free like `tickEchoes`.
+  if (field.echoes.length >= maxEchoes) field.echoes.shift()
+  const box = echoBoxAt(player)
+  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
+  if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
+  field.echoes.push(echo)
+  field.airCharges -= 1
+  return decision
+}
+
+/**
+ * Place an Echo at the player's feet. True when placed, false when refused: no charge, a live Echo
+ * when `oneAtATime` is on, or the spot is inside a wall. A thin wrapper over `echoPlacement` for the
+ * callers that only ask yes or no.
  */
 export function placeEcho(
   field: EchoField,
@@ -236,18 +327,7 @@ export function placeEcho(
   maxEchoes: number = Infinity,
   solids?: readonly Box[],
 ): boolean {
-  if (!canPlaceEcho(field, player, map, oneAtATime, solids)) return false
-  // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
-  // (FIFO), which is the game description's "2 Echoes, a third replaces the oldest". `oneAtATime` is
-  // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`
-  // compacts in place, so this stays allocation-free like `tickEchoes`.
-  if (field.echoes.length >= maxEchoes) field.echoes.shift()
-  const box = echoBoxAt(player)
-  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
-  if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
-  field.echoes.push(echo)
-  field.airCharges -= 1
-  return true
+  return echoPlacement(field, player, map, { lifeFrames, oneAtATime, momentumVx, maxEchoes, solids }).placed
 }
 
 /**

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { createEnemy, GEAR_GOOMBA_H, SHELL_H, SHELL_W, type Enemy } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExtension } from '../game/props.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
+import { LEVEL_ROWS as LEVEL_3_1_ROWS } from '../levels/level3-1.level.ts'
+import { LEVEL_ROWS as WARP_ROWS } from '../levels/test/test-warp.level.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { SoundWatcher } from './events.ts'
 import type { SoundEvent } from './recipes.ts'
 
@@ -329,5 +332,112 @@ describe('sound events from the fixed step', () => {
       stepSim(sim, input)
       expect(watcher.after(sim, input)).toBe(list)
     }
+  })
+})
+
+describe('the refusal sound is the bubble’s own moment', () => {
+  /** Jump, leave an Echo mid-air, then tap the Echo key: the press may begin a warp hold. */
+  function midAirTap(level: '3-1'): { sim: SimState; heard: SoundEvent[][] } {
+    const sim = createSim(parseLevel(LEVEL_3_1_ROWS), undefined, simRulesFor(level))
+    const heard = play(sim, 16, (i) => {
+      if (i === 0) return { ...IDLE, jump: true, jumpPressed: true }
+      if (i < 7) return { ...IDLE, jump: true }
+      if (i === 7) return { ...IDLE, jump: true, echoPressed: true }
+      if (i === 12) return { ...IDLE, echoPressed: true, echoHeldF: 1 }
+      if (i === 13) return { ...IDLE, echoHeldF: 0 }
+      return IDLE
+    })
+    return { sim, heard }
+  }
+
+  it('a tap whose press may warp: silent at the press, one refuse on the release frame', () => {
+    const { sim, heard } = midAirTap('3-1')
+    expect(heard[7], 'the mid-air press placed an Echo').toContain('echo-place')
+    expect(sim.field.airCharges, 'the mid-air Echo spent the charge').toBe(0)
+    expect(warpReady(sim), 'the warp is on offer').toBe(true)
+    expect(heard[12], 'nothing at the press').not.toContain('echo-refuse')
+    expect(heard[13], 'the refuse sound comes with the bubble at the release').toContain('echo-refuse')
+    expect(count(heard, 'echo-refuse')).toBe(1)
+  })
+
+  it('a hold that fires the warp: no refuse sound on any frame', () => {
+    const sim = createSim(parseLevel(LEVEL_3_1_ROWS), undefined, simRulesFor('3-1'))
+    const watcher = new SoundWatcher()
+    play(sim, 8, (i) => {
+      if (i === 0) return { ...IDLE, jump: true, jumpPressed: true }
+      if (i < 7) return { ...IDLE, jump: true }
+      return { ...IDLE, jump: true, echoPressed: true }
+    }, watcher)
+    expect(sim.field.echoes).toHaveLength(1)
+    const heard = play(sim, WARP_HOLD_F, (i) => ({ ...IDLE, echoPressed: i === 0, echoHeldF: i + 1 }), watcher)
+    expect(sim.warpFired, 'the warp fired on the hold frame').toBe(true)
+    expect(count(heard, 'echo-refuse'), 'the press became a warp: nothing is refused').toBe(0)
+    expect(count(heard, 'warp')).toBe(1)
+  })
+
+  it('a hold the room refuses to warp: no placement refusal sound at the press', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, simRulesFor('test-warp'))
+    for (let i = 0; i < 600 && sim.player.x < 320; i++) stepSim(sim, { ...IDLE, right: true })
+    let placed = false
+    for (let i = 0; i < 45; i++) {
+      const atApex = sim.player.vy >= 0 && sim.player.y < 120 && !placed
+      stepSim(sim, { ...IDLE, jump: i < 2, jumpPressed: i === 0, echoPressed: atApex })
+      if (atApex) placed = true
+    }
+    for (let i = 0; i < 40; i++) stepSim(sim, { ...IDLE, left: true })
+    for (let i = 0; i < 120 && Math.abs(sim.player.vx) > 0.01; i++) stepSim(sim, IDLE)
+    let guard = 0
+    while (guard++ < 240 && sim.field.echoes.length > 0 && warpReady(sim)) stepSim(sim, IDLE)
+    expect(warpReady(sim), 'the rod blocks the warp').toBe(false)
+    expect(sim.field.echoes, 'the Echo is still alive').toHaveLength(1)
+    const heard = play(sim, WARP_HOLD_F, (i) => ({ ...IDLE, echoPressed: i === 0, echoHeldF: i + 1 }))
+    expect(sim.warpFired).toBe(true)
+    expect(sim.warpRefused, 'the warp was refused').toBe(true)
+    expect(count(heard, 'echo-refuse'), 'a press that became a warp never plays the placement refusal').toBe(0)
+  })
+
+  /** A flat room for World 5's supply: floor at row 8, spawn at col 3. */
+  const SUPPLY_ROOM = parseLevel([
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '...S..............F.',
+    '####################',
+    '####################',
+  ])
+  const ONE_ECHO_ROOM = { echoes: 1, picture: 'stands', sign: { col: 1, row: 1 }, won: [] } as const
+
+  /** Jump, leave the room's only Echo mid-air (spending the supply), then press again. */
+  function spentSupply(warp: boolean): SoundEvent[][] {
+    const sim = createSim(SUPPLY_ROOM, undefined, warp ? { warp: true, echoRooms: [ONE_ECHO_ROOM] } : { echoRooms: [ONE_ECHO_ROOM] })
+    for (let i = 0; i < 5; i++) stepSim(sim, IDLE)
+    const heard = play(sim, 20, (i) => {
+      if (i === 0) return { ...IDLE, jump: true, jumpPressed: true }
+      if (i < 7) return { ...IDLE, jump: true }
+      if (i === 7) return { ...IDLE, jump: true, echoPressed: true }
+      if (i === 12) return warp ? { ...IDLE, echoPressed: true, echoHeldF: 1 } : { ...IDLE, echoPressed: true }
+      if (i === 13) return warp ? { ...IDLE, echoHeldF: 0 } : IDLE
+      return IDLE
+    })
+    expect(heard[7], 'the mid-air press spent the room’s Echo').toContain('echo-place')
+    expect(sim.echoesLeft).toBe(0)
+    return heard
+  }
+
+  it('World 5 spent supply with no warp: the refuse sound at the press', () => {
+    const heard = spentSupply(false)
+    expect(heard[12], 'the bubble and the sound at the press').toContain('echo-refuse')
+    expect(count(heard, 'echo-refuse')).toBe(1)
+  })
+
+  it('World 5 spent supply with the warp on offer: silent at the press, the refuse sound at the release', () => {
+    const heard = spentSupply(true)
+    expect(heard[12], 'nothing at the press').not.toContain('echo-refuse')
+    expect(heard[13], 'the refuse sound comes with the bubble at the release').toContain('echo-refuse')
+    expect(count(heard, 'echo-refuse')).toBe(1)
   })
 })
