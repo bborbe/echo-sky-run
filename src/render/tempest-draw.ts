@@ -106,6 +106,15 @@ const AIR_LANES = [4, 12] as const
 const DRAUGHT_PACE = 0.5
 const DRAUGHT_STRENGTH = 0.45
 
+/**
+ * One piece's span along a rightward arrow whose tip is at `tip`: the bright head (from 0) ends at the tip and
+ * the fading tail (to 25) trails to its left. The live streaks and the side-wind board share this transform,
+ * so the board's arrows point the way the hall's wind does.
+ */
+export function arrowPieceSpan(tip: number, from: number, to: number, grow = 0): { readonly lo: number; readonly hi: number } {
+  return { lo: tip - to - grow, hi: tip - from + grow }
+}
+
 /** The share of one lane's streaks that lies in this cell, so a streak runs on over a field's cells and never out of it. */
 function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, ink: string): void {
   const top = cell.floor - TILE
@@ -120,8 +129,9 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
       const near = Math.max(0, lane + lo - grow)
       const far = Math.min(TILE, lane + hi + grow)
       for (let lap = -AIR_PERIOD; lap <= AIR_PERIOD; lap += AIR_PERIOD) {
-        const low = Math.max(0, at + lap + (dir > 0 ? 1 - to : from) - grow)
-        const high = Math.min(TILE, at + lap + (dir > 0 ? 1 - from : to) + grow)
+        const span = dir > 0 ? arrowPieceSpan(at + lap + 1, from, to, grow) : { lo: at + lap + from - grow, hi: at + lap + to + grow }
+        const low = Math.max(0, span.lo)
+        const high = Math.min(TILE, span.hi)
         if (high <= low) continue
         if (upright) ctx.fillRect(side + near, start + low, far - near, high - low)
         else ctx.fillRect(start + low, side + near, high - low, far - near)
@@ -603,4 +613,70 @@ export function drawRiseBoard(ctx: Ctx, cell: PropCell, art: BoardArt, key: stri
     else ctx.drawImage(art.ride, Math.round(mid - art.ride.width / 2), foot - art.ride.height + 1)
   } else ctx.drawImage(art.leap, Math.round(mid - art.leap.width / 2), foot - art.leap.height - Math.round(t / 2))
   ctx.restore()
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The side-wind board (4-1's fan hall)
+// ---------------------------------------------------------------------------------------------------
+
+/** The side-wind board's size, and how far its frame stands off the ground on its posts. */
+export const WIND_BOARD_W = 52
+export const WIND_BOARD_H = 32
+const WIND_POST = 9
+
+/**
+ * One of the hall's own wind arrows: the same pieces, ink and dark rim the fan air is drawn with (`ARROW`,
+ * `AIR_INK`, `AIR_RIM`), drawn rightward by the live streak's own transform (`arrowPieceSpan`): its bright
+ * head ends at `tipX` and its fading tail trails left of it. Used by the side-wind board, so the picture and
+ * the real air read as one thing.
+ */
+export function drawWindArrow(ctx: Ctx, tipX: number, y: number): void {
+  const draw = (ink: string, grow: number): void => {
+    ctx.fillStyle = ink
+    for (const [from, to, lo, hi, alpha] of ARROW) {
+      ctx.globalAlpha = alpha
+      const span = arrowPieceSpan(tipX, from, to, grow)
+      ctx.fillRect(span.lo, y + lo - grow, span.hi - span.lo, hi - lo + 1 + grow * 2)
+    }
+    ctx.globalAlpha = 1
+  }
+  draw(AIR_RIM, 1)
+  draw(AIR_INK, 0)
+}
+
+/**
+ * The wind board's painted box: the board and its posts, whose tips stand 3 px above the board's top and whose
+ * feet reach the floor line. The cull and the drawing read the same box, so nothing of the board pops in late.
+ */
+export function windBoardBox(col: number, floorRow: number): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  const base = floorRow * TILE
+  return { x: Math.round(col * TILE), y: base - WIND_POST - WIND_BOARD_H - 3, w: WIND_BOARD_W, h: WIND_BOARD_H + WIND_POST + 3 }
+}
+
+/**
+ * The side-wind board: all of Pip in the game's own small jump sprite, whole (16 x 16), and two of the hall's
+ * wind arrows pushing him, one above the other and clearly apart — so a player sees the side wind pushes the
+ * fox in the air too. `frame` is unused (the picture stands still); kept for the other boards' signature.
+ */
+export function drawWindBoard(ctx: Ctx, x: number, base: number, art: BoardArt, _frame: number | null, paint: BoardPaint): void {
+  const W = WIND_BOARD_W
+  const H = WIND_BOARD_H
+  const y = base - WIND_POST - H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + rx, y + ry, w, h)
+  }
+  for (const px of [12, W - 16]) {
+    rect(paint.post, px, -3, 4, H + WIND_POST + 3)
+    rect(paint.postLit, px, -3, 1, H + WIND_POST + 3)
+  }
+  rect(paint.post, 0, 0, W, H)
+  rect(paint.postLit, 0, 0, W, 1)
+  rect(paint.face, 3, 3, W - 6, H - 6)
+  // Two of the hall's wind arrows, one above the other, clearly apart (with their rims: y 4..14 and y 17..27,
+  // two rows of face between them), their heads pointing right at Pip (tips at x + 30; tails at x + 5).
+  drawWindArrow(ctx, x + 30, y + 9)
+  drawWindArrow(ctx, x + 30, y + 22)
+  // All of Pip in his jump sprite, whole, at the right (x 32..48, y 8..24).
+  ctx.drawImage(art.leap, x + W - art.leap.width - 4, y + Math.round((H - art.leap.height) / 2))
 }
