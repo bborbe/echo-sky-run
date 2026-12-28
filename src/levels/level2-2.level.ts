@@ -199,6 +199,8 @@ export const LEVEL_2_2_HERO = { x: (MOMENT.stackCol + 0.5) * TILE, y: HIGH_ROW *
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
+  // The board before the moment: the slow Echo (C) is the one that glides under the great stack.
+  rideMarks: [{ col: 146, lane: 'slow' }],
   cargo: [
     // The first goods, the pen, the crates after the switch and the practice ride's goods.
     { fromCol: 17, toCol: 21, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'timber' },

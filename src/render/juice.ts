@@ -75,6 +75,11 @@ export const COIN_CUE_F = 60
 export const LIFT_SPENT_F = 60
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/**
+ * A room that declares no warp (5-4 step 5, after the rooms that warp): holding the Echo key — the warp
+ * hold — says the warp is off here too, instead of leaving the spent-supply line to answer it.
+ */
+export const NO_WARP_TEXT = 'NO WARP HERE'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
 export const FETCH_LAMP_TEXT = 'TOUCH THE LAMP'
 /** The slime-only plate's refusal: the plate wears the slime's mark and answers the Mirror-Slime alone. */

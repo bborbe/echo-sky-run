@@ -10,6 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag
+- feat: the ride boards of 2-2, 2-4 and 2-B mark the lane that does the job (slow or fast); 2-4's departure boards show SHIFT and C as two keycaps above the picture; 4-1's fan hall has a side-wind board with Pip's jump sprite pushed by the hall's own wind arrows
+- feat: 5-1's latching door has a brass hook that closes on the door only when it latches open, and its clock gate's gear wears a clock face; a gate bumped by a switch rattles in place with a brass bolt instead of lifting
+- feat: the Royal Chaser's eyes flash Echo blue for a moment when they turn to a ghost (5-2, 5-3 and 5-4)
+- feat: holding C in 5-4's pendulum room, which has no warp, says NO WARP HERE while a tap keeps NO ECHOES
+- feat: 5-B room 4's bird-hint outline also shows before the first blow and marks the lever while a living Echo hangs beside the duct mouth and misses
 - feat: In Heavy Lifting and Last Departure, an Echo's body can hold the gear even when its plank misses
 - feat: Echo-held gates in Brasswater Harbour and Crown of Hours begin to lower as the Echo fades, including the gallery hatch
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room

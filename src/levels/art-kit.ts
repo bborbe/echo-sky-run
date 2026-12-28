@@ -709,6 +709,12 @@ export interface HarbourKit {
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
    */
   readonly board?: 'ride'
+  /**
+   * Which lane of a ride board does the job at this board's sign cell (`col`, the sign tile's column): `slow`
+   * highlights the C lane (a slow Echo does the job), `fast` the run-key lane (only the flying Echo does).
+   * Drawing only: the board still paints both lanes.
+   */
+  readonly rideMarks?: readonly { readonly col: number; readonly lane: 'slow' | 'fast' }[]
   /** Boards that show what a Hook-Gull goes for: a ghost that flies, and not one that stands. No tile, no text, no rule. */
   readonly lureBoards?: readonly LureBoard[]
   /** The ships that leave as he leaps, and the boards that show how to catch one. */
@@ -817,6 +823,8 @@ export interface TempestKit {
   readonly board?: 'stream' | 'belt'
   /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
   readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
+  /** Boards that show the side wind pushes Pip too (4-1's fan hall): the left edge in tiles, and the floor their posts stand on. */
+  readonly windBoards?: readonly { readonly col: number; readonly floorRow: number }[]
   /** A column of an updraft whose left side and foot are drawn as a line: the Echo has to be left in it, and not a pixel before. */
   readonly windEdge?: number
   /** Framed pictures of the Echo where one belongs, as in World 1. */

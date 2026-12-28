@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { createDoor, createSwitch, createSwitchField, stepSwitches } from '../../game/switches.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
-import { CROWN_GATE_NUDGE_PX, CROWN_SWITCH_NUDGE_PX, CrownMachines, hatchTiles, liveLamp, type LampsNow } from '../crown-machines.ts'
+import { CROWN_SWITCH_NUDGE_PX, CrownMachines, hatchTiles, liveLamp, type LampsNow } from '../crown-machines.ts'
 import { lampAt, SHOW_F } from '../crown-shown.ts'
 import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
-import { CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, PLATE_HANG_PX, PLATE_PUSHED_PX, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask } from './crown-machines.ts'
+import { CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_INKS, FACE, GATE, GATE_H, GATE_JAMB, GATE_OPEN, GATE_W, PLATE_HANG_PX, PLATE_PUSHED_PX, clockSwitchMask, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask } from './crown-machines.ts'
 import { SLING_H } from './harbour.ts'
 import type { Mask } from './mask.ts'
 import { CROWN_TERRAIN, INK } from './palette.ts'
@@ -193,14 +194,108 @@ describe('the machines of the Crown', () => {
       expect(switchMask(false, true)).not.toEqual(switchMask(false))
     })
 
-    it('lifts a bumped gate off its floor and into the wall, and does nothing to an open one', () => {
+    it('rattles a bumped gate in place with a brass bolt at its foot, never lifts it, and does nothing to an open one', () => {
       const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
-      const gate = (open: boolean, bumped: boolean): number[] => record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open }], { x: 16, y: 32, open }, bumped)).images[0].at
-      const [sx, sy, sw, sh, x, y, w, h] = gate(false, true)
-      expect([sx, sy, sw, sh]).toEqual([0, CROWN_GATE_NUDGE_PX, GATE_W, GATE_H - CROWN_GATE_NUDGE_PX])
-      expect([x, y, w, h]).toEqual([16, 32, sw, sh])
-      expect(gate(false, false)).toEqual([16, 32])
-      expect(gate(true, true)).toEqual([16, 32])
+      const gate = (open: boolean, bumped: boolean, clock = 0): { at: number[]; bars: number[][] } => {
+        const r = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open }], { x: 16, y: 32, open }, bumped, 0, clock))
+        return { at: r.images[0].at, bars: r.bars }
+      }
+      // The rattle: 1 px either side, every two frames, on the whole gate — no lift, no source crop, no gap under it.
+      expect(gate(false, true).at).toEqual([16 + 1, 32])
+      expect(gate(false, true, 1).at).toEqual([16 + 1, 32])
+      expect(gate(false, true, 2).at).toEqual([16 - 1, 32])
+      expect(gate(false, true, 3).at).toEqual([16 - 1, 32])
+      expect(gate(false, true, 4).at).toEqual([16 + 1, 32])
+      // The whole gate image is drawn, its foot on the floor's line: nothing shows under it.
+      const rattle = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open: false }], { x: 16, y: 32, open: false }, true))
+      expect(rattle.images[0].img.height).toBe(GATE_H)
+      expect(rattle.images[0].img.px.at(8, GATE_H - 1)).not.toBe(NOTHING)
+      // The bolt sits at the foot of the gate: dark rim, gold body, dark keyhole.
+      expect(rattle.bars).toContainEqual([20, 32 + 40, 8, 1])
+      expect(rattle.bars).toContainEqual([20, 32 + 41, 8, 6])
+      expect(rattle.bars).toContainEqual([20, 32 + 47, 8, 1])
+      // A gate that is not bumped, and an open one however bumped, stand exactly where they are with no bolt.
+      expect(gate(false, false)).toEqual({ at: [16, 32], bars: [] })
+      expect(gate(true, true)).toEqual({ at: [16, 32], bars: [] })
+    })
+
+    it('hangs the latching door’s brass hook above it: open and empty unless the door is really latched', () => {
+      const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
+      const door = (open: boolean, latched: boolean): { at: number[]; bars: number[][] } => {
+        const d = { x: 16, y: 32, open, latches: true, latched }
+        const r = record((m, ctx) => m.drawDoor(ctx, map, [d], d))
+        return { at: r.images[0].at, bars: r.bars }
+      }
+      const shut = door(false, false)
+      const latched = door(true, true)
+      // A door held open by its switch or by Pip in the doorway (open, not latched): the hook stays open — it
+      // must not promise the door will stay up.
+      const heldOpen = door(true, false)
+      // The bracket on the wall above the doorway, at the door's own column.
+      for (const d of [shut, latched, heldOpen]) {
+        expect(d.bars).toContainEqual([15, 32 - 22, 18, 7])
+        expect(d.bars).toContainEqual([16, 32 - 21, 16, 5])
+        expect(d.bars).toContainEqual([22, 32 - 16, 5, 12])
+      }
+      // Open hook: two prongs apart, nothing between them (shut, and held open without a latch).
+      for (const openHook of [shut, heldOpen]) {
+        expect(openHook.bars).toContainEqual([17, 32 - 8, 5, 11])
+        expect(openHook.bars).toContainEqual([27, 32 - 8, 5, 11])
+        expect(openHook.bars).not.toContainEqual([15, 32 - 8, 18, 13])
+      }
+      // Latched: one closed jaw around the raised leaf, in the gate's own colours.
+      expect(latched.bars).toContainEqual([15, 32 - 8, 18, 13])
+      expect(latched.bars).not.toContainEqual([17, 32 - 8, 5, 11])
+      expect(latched.bars).toContainEqual([19, 32 - 5, 10, 7])
+      expect(latched.bars).toContainEqual([20, 32 - 4, 8, 5])
+      // A plain door carries no hook.
+      const plain = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open: false }], { x: 16, y: 32, open: false }))
+      expect(plain.bars).toEqual([])
+    })
+
+    it('drives the hook from the real switch and latch: pressed opens, past the door latches, back left clears', () => {
+      // The real switch field: a latching door and its switch beside it.
+      const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
+      const field = createSwitchField()
+      const sw = createSwitch(16, 8)
+      const d = createDoor(16, 32, 16, 48, true)
+      field.switches.push(sw)
+      field.doors.push(d)
+      const hookBars = (): number[][] => record((m, ctx) => m.drawDoor(ctx, map, field.doors, d)).bars
+      const closedHook = (bars: number[][]): boolean => bars.some((b) => b[0] === 15 && b[1] === 32 - 8 && b[2] === 18 && b[3] === 13)
+      // Shut, Pip left of the door: the hook is open.
+      stepSwitches(field, { x: 0, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([false, false])
+      expect(closedHook(hookBars())).toBe(false)
+      // Pip on the switch: the door opens but is not latched yet; the hook stays open.
+      stepSwitches(field, { x: 16, y: 8, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([true, false])
+      expect(closedHook(hookBars())).toBe(false)
+      // Past the door's right edge, off the switch: the door latches open and the hook closes on the leaf.
+      stepSwitches(field, { x: 40, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([true, true])
+      expect(closedHook(hookBars())).toBe(true)
+      // Back clear of the door's left edge: the latch clears and the hook opens again.
+      stepSwitches(field, { x: 0, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([false, false])
+      expect(closedHook(hookBars())).toBe(false)
+    })
+
+    it('wears the clock face on the clock gate’s gear: the same wheel with an ivory dial and the hands', () => {
+      const face = clockSwitchMask(false)
+      const wheel = switchMask(false)
+      expect(face.map((row) => row.length)).toEqual(wheel.map((row) => row.length))
+      expect(face).not.toEqual(wheel)
+      // The dial is ivory (I/i) where the ghost's wheel has its blue glass (e/k): the face reads as a clock.
+      expect(face[8]![11], 'the clock dial at (11,8)').toBe('i')
+      expect(wheel[8]![11], 'the ghost wheel’s glass at (11,8)').toBe('k')
+      expect(face.join('')).toContain('I')
+      expect(wheel.join('')).not.toContain('I')
+      expect(clockSwitchMask(true)).not.toEqual(face)
+      expect(clockSwitchMask(false, true)).not.toEqual(face)
+      // The draw uses the clock mask for a clock switch, and the plain wheel for every other.
+      const [plain, clock] = [false, true].map((c) => record((m, ctx) => m.drawSwitch(ctx, 32, 48, false, false, c)).images[0].img)
+      expect(clock.px.at(11, 8)).not.toBe(plain.px.at(11, 8))
     })
 
     it('lets the light in a clock gate sink with its time, to the foot of the slot', () => {

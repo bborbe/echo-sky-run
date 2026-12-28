@@ -35,6 +35,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { roomSoundsOf, SoundWatcher } from '../audio/events.ts'
+import type { Enemy } from '../game/enemies.ts'
 import { HarbourWatch } from '../game/harbour-watch.ts'
 import { echoRoomAtColumn, roomEchoLimit, roomLamps, roomStartSupply } from '../game/echo-rooms.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -43,6 +44,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import * as cameraModule from '../render/camera.ts'
 import { Camera, CAMERA_LOOK_MARGIN_X, lookRight, lookTop, VIEW_H, type CameraLook } from '../render/camera.ts'
 import { levelDrawMeta, type LevelDrawMeta } from '../render/draw-meta.ts'
+import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from '../render/chaser-flash.ts'
 import { Juice } from '../render/juice.ts'
 import { installPixelCanvas, Pixels } from '../render/pixel-canvas.ts'
 import { painterForLevel } from '../render/painters.ts'
@@ -325,6 +327,7 @@ function drawState(
   juice: Juice,
   warpFx: WarpFx,
   harbour: HarbourWatch | null,
+  chaserFlash: (enemy: Enemy) => number,
 ): WorldState {
   const meta = levelDrawMeta(id)
   const extra = meta as unknown as { openings?: unknown; lureCue?: unknown }
@@ -358,6 +361,7 @@ function drawState(
     jumpStrips: meta.jumpStrips,
     beetleFold: meta.beetleFold,
     gazeDeckOnly: meta.gazeDeckOnly,
+    chaserFlash,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
@@ -411,6 +415,7 @@ class LevelDriver {
   readonly sim: SimState
   readonly animator = new PipAnimator()
   readonly juice = new Juice()
+  readonly chaserFlashes: ChaserFlashMap = new Map()
   readonly warpFx = new WarpFx()
   readonly harbour: HarbourWatch | null
   readonly cameras: Camera[]
@@ -458,6 +463,7 @@ class LevelDriver {
     const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
     this.sounds.before(sim, input)
     stepSim(sim, input)
+    stepChaserFlash(this.chaserFlashes, sim.enemies.enemies, sim.deaths > deathsBefore || sim.roomRestarts > restartsBefore || sim.goalReached)
     this.frame += 1
     const p = sim.player
     this.animator.update({
@@ -553,6 +559,7 @@ function paintFrame(
     driver.juice,
     driver.warpFx,
     driver.harbour,
+    (enemy) => chaserFlashAt(driver.chaserFlashes, enemy),
   )
   painterForLevel(driver.id).draw(px.ctx, VIEW_WIDTHS[0], Math.round(cam0.x), Math.round(cam0.y), state)
   const messages = Object.keys(simMessages(driver.sim))
@@ -893,7 +900,7 @@ describe('every live level looks and plays as on master', () => {
     const sim = createSim(parseLevel(['S..F', '####']), undefined, simRulesFor('1-1'))
     const record = sim as unknown as Record<string, unknown>
     for (const key of MESSAGE_KEYS) if (key in record) record[key] = true
-    const state = drawState('1-1', sim, sim.player.x, sim.player.y, 0, new PipAnimator(), new Juice(), new WarpFx(), null)
+    const state = drawState('1-1', sim, sim.player.x, sim.player.y, 0, new PipAnimator(), new Juice(), new WarpFx(), null, () => 0)
     const produced = new Set(Object.keys(state))
     const missing = [...keys].filter((key) => !produced.has(key) && SHELL_FIELDS[key] === undefined).sort()
     expect(missing, 'fields main.ts draws that the lock neither passes nor explains').toEqual([])

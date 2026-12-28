@@ -129,6 +129,9 @@ export const LEVEL_2_B_HERO = {
 export const LEVEL_2_B_ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
+  // Before the glide: the slow Echo (C) is the one that comes when the load is up. Before the chase: only
+  // the flying Echo (the run key held) catches the ferry.
+  rideMarks: [{ col: 66, lane: 'slow' }, { col: 119, lane: 'fast' }],
   winchHouses: [{ fromCol: FERRIER_ROOM.hall.fromCol, toCol: FERRIER_ROOM.hall.toCol, fromRow: 0, toRow: FERRIER_ROOM.hall.toRow, shafts: [], windows: [64, 80, 84], sign: { col: 68, text: 'FERRY LINE' } }],
   dusk: true,
   signals: [{ cargo: CARGO_INDEX.load, col: 84.5, row: FERRIER_ROOM.hall.toRow, points: 'right' }],
