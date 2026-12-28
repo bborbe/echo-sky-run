@@ -13,6 +13,7 @@ import { profileRules } from '../level-rules.ts'
 import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_META, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
+/** The debug room's own rules: the pilot keeps them as its default; the shipped level's searches pass `simRulesFor('4-2')`. */
 export const RULES: SimRules = profileRules(LEVEL_META)
 export const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
@@ -365,9 +366,9 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 163, left: p.col > 163, sprint: run }), 300)
 }
 
-/** Pip at a place, small or Super. */
-export function standing(col: number, row: number, tall = false, run = false): Pilot {
-  const p = new Pilot(run)
+/** Pip at a place, small or Super, under the rules the caller names: the room's own (`RULES`) or the shipped level's. */
+export function standing(col: number, row: number, rules: SimRules, tall = false, run = false): Pilot {
+  const p = new Pilot(run, createSim(MAP, undefined, rules))
   const { player } = p.sim
   if (tall) {
     p.sim.power = 'super'
@@ -401,8 +402,8 @@ export function allPlaces(): Place[] {
 }
 
 /** Whether he gets from a place to the flag without losing a life. */
-export function leadsOn({ col, row, water }: Place, tall: boolean): boolean {
-  const p = standing(col + 0.1, water ? row + 0.2 : row, tall)
+export function leadsOn({ col, row, water }: Place, tall: boolean, rules: SimRules): boolean {
+  const p = standing(col + 0.1, water ? row + 0.2 : row, rules, tall)
   playOn(p, { run: false, coins: false })
   return p.sim.goalReached && p.sim.deaths === 0
 }

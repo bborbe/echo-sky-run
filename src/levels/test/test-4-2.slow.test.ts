@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../../echo/echo.ts'
 import { overlaps } from '../../game/enemies.ts'
-import type { SimState } from '../../game/sim.ts'
+import { createSim, type SimState } from '../../game/sim.ts'
 import { METER_MAX, PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
+import { simRulesFor } from '../sim-rules.ts'
 import { BRINK, DECK, FIRST, GATES, GROUND, LAST, LEDGE, STREAM } from './test-4-2.level.ts'
-import { Pilot, allPlaces, leadsOn } from './test-4-2-player.ts'
+import { MAP, Pilot, allPlaces, leadsOn } from './test-4-2-player.ts'
 import { hunt, type Hunt } from './test-4-2-search.ts'
 
 // What must not be possible in level 4-2's grey room, tried by a search over key presses with a full
@@ -12,14 +13,16 @@ import { hunt, type Hunt } from './test-4-2-search.ts'
 // same search gets there. Proven is one thing only, that the level cannot be finished without an Echo: by the
 // map, in `level4-2.test.ts`.
 
+/** The shipped level's rules (the room's own plus `wholeGhostPresses`), passed explicitly to every search here. */
+const SHIPPED = simRulesFor('4-2')
 const STEPS = 400_000
 const past = (col: number) => (sim: SimState): boolean => sim.player.x > col * TILE
 const touches = (n: number) => ({ player: p, switches }: SimState): boolean => overlaps({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, switches.switches[n])
 const standsBy = (col: number, row: number) => ({ player: p }: SimState): boolean => p.grounded && !p.onPlatform && p.x + PLAYER_W > col * TILE && p.y + p.h <= row * TILE
 
 /** One search for small Pip, one for Super, each from two seeds. True when any of them gets there. */
-const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed'>, steps = STEPS): boolean =>
-  [false, true].some((tall) => [1, 2].some((seed) => hunt({ ...h, tall, seed, steps }) !== null))
+const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed' | 'rules'>, steps = STEPS): boolean =>
+  [false, true].some((tall) => [1, 2].some((seed) => hunt({ ...h, tall, seed, steps, rules: SHIPPED }) !== null))
 
 const POOL_ROOM = { from: [59, DECK], cols: [57, 78] } as const
 /** From the ledge behind the pit, the highest place he can set out from. */
@@ -65,7 +68,7 @@ describe('4-2 cannot be cheated', () => {
         for (let pause = 1; pause < 16; pause += 2) {
           for (const hold of [12, 30]) {
             tries += 1
-            const p = new Pilot(run)
+            const p = new Pilot(run, createSim(MAP, undefined, SHIPPED))
             const { player } = p.sim
             if (tall) {
               p.sim.power = 'super'
@@ -97,6 +100,6 @@ describe('no dead end', () => {
   it('leads from every place he can stand on or swim in to the flag, small and Super', () => {
     const places = allPlaces()
     expect(places.length).toBeGreaterThan(300)
-    for (const from of places) for (const tall of [false, true]) expect(leadsOn(from, tall), `from ${from.col},${from.row}`).toBe(true)
+    for (const from of places) for (const tall of [false, true]) expect(leadsOn(from, tall, SHIPPED), `from ${from.col},${from.row}`).toBe(true)
   })
 })

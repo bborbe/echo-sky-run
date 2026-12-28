@@ -72,13 +72,13 @@ describe('test-4-2', () => {
 
 describe.each([['small', false], ['Super', true]] as const)('a late player, %s', (_, tall) => {
   it('steps 2 and 5: may leave the Echo almost anywhere in the stream', () => {
-    expect(frames(FIRST.from + 1, FIRST.end - 1.5, 0.5, (at) => works(standing(22, GROUND, tall), (p) => rideOut(p, { at })))).toHaveLength(23)
-    expect(frames(EEL_1.from + 1, EEL_1.eel - 2, 0.5, (at) => works(standing(82, STREAM, tall), (p) => grating(p, { at })))).toHaveLength(20)
+    expect(frames(FIRST.from + 1, FIRST.end - 1.5, 0.5, (at) => works(standing(22, GROUND, RULES, tall), (p) => rideOut(p, { at })))).toHaveLength(23)
+    expect(frames(EEL_1.from + 1, EEL_1.eel - 2, 0.5, (at) => works(standing(82, STREAM, RULES, tall), (p) => grating(p, { at })))).toHaveLength(20)
   })
 
   it('steps 2 and 5: has more than two seconds to jump off it', () => {
     for (const [col, row, at, to, top] of [[22, GROUND, FIRST.from + 3, FIRST.end + 1.5, DECK], [82, STREAM, EEL_1.from + 2, EEL_1.walk + 1.5, WALK]] as const) {
-      const p = standing(col, row, tall)
+      const p = standing(col, row, RULES, tall)
       p.float(at, row)
       let good = 0
       for (; p.sim.field.echoes.length > 0; p.step()) {
@@ -91,15 +91,15 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
 
   it('steps 4 and 7: may lose more than a second and a half on the way to the gate', () => {
     for (const late of [0, 30, 60, 90]) {
-      expect(works(standing(63, DECK, tall), (p) => pool(p, { late })), `pool, ${late} late`).toBe(true)
-      expect(works(standing(LAST.from - 2, STREAM, tall), (p) => race(p, { late })), `race, ${late} late`).toBe(true)
+      expect(works(standing(63, DECK, RULES, tall), (p) => pool(p, { late })), `pool, ${late} late`).toBe(true)
+      expect(works(standing(LAST.from - 2, STREAM, RULES, tall), (p) => race(p, { late })), `race, ${late} late`).toBe(true)
     }
   })
 
   it('step 4: nothing hangs over the place where he jumps off the Echo, and the ledge catches him', () => {
     for (let into = 0.7; into <= 2; into += 0.2) {
       for (let wait = 5; wait <= 33; wait += 7) {
-        const p = standing(POOL.from + into, DECK, tall)
+        const p = standing(POOL.from + into, DECK, RULES, tall)
         p.float(POOL.from + into, DECK)
         p.wait(wait)
         for (let t = 0; t < 90 && !(t > 3 && p.sim.player.grounded); t++) {
@@ -113,7 +113,7 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
 
   /** Step 6 from the pool: leave the Echo at frame `at` of the fan's cycle, stand still, and hop when the air rests or the bank is there. */
   function stands(at: number, into: number): boolean {
-    const p = standing(BRINK.from + into, STREAM, tall)
+    const p = standing(BRINK.from + into, STREAM, RULES, tall)
     p.sim.frames = (at + FAN_PERIOD_F - 3) % FAN_PERIOD_F
     p.wait(3)
     p.echo()
@@ -127,13 +127,13 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
   it('step 6: the habit works. Off the bank, the Echo in the air at any height of the jump, and over on it, around the turn of the air', () => {
     // He may take off anywhere on the last tile and press at any time of the jump.
     for (const call of [160, 180, 200, 215]) {
-      for (const edge of [-0.8, -0.4, 0, 0.3]) for (const hold of [16, 24, 32, 40]) expect(works(standing(122.5, STREAM, tall), (p) => brink(p, { call, edge, hold })), `${call}, ${edge}, ${hold}`).toBe(true)
+      for (const edge of [-0.8, -0.4, 0, 0.3]) for (const hold of [16, 24, 32, 40]) expect(works(standing(122.5, STREAM, RULES, tall), (p) => brink(p, { call, edge, hold })), `${call}, ${edge}, ${hold}`).toBe(true)
     }
   })
 
   it('step 6: nothing hangs over him from the bank to the ledge, wherever he left the Echo', () => {
     for (const hold of [16, 24, 32, 40]) {
-      const p = standing(122.5, STREAM, tall)
+      const p = standing(122.5, STREAM, RULES, tall)
       const step = p.step.bind(p)
       p.step = (keys) => {
         step(keys)
@@ -154,20 +154,20 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
   })
 
   it('step 7: may set out on any of 110 frames in a row of the eel’s clock, from before the shock is over', () => {
-    const good = frames(-120, EEL_PERIOD_F - 120, 5, (call) => works(standing(LAST.from - 2, STREAM, tall), (p) => race(p, { call: (call + EEL_PERIOD_F) % EEL_PERIOD_F })))
+    const good = frames(-120, EEL_PERIOD_F - 120, 5, (call) => works(standing(LAST.from - 2, STREAM, RULES, tall), (p) => race(p, { call: (call + EEL_PERIOD_F) % EEL_PERIOD_F })))
     expect(good.length * 5).toBeGreaterThanOrEqual(110)
     expect(good).toContain(0)
   })
 
   it('step 5: may swim through the second eel’s water on any of 100 frames in a row of its clock', () => {
-    const good = frames(-60, EEL_PERIOD_F - 60, 6, (call) => works(standing(105, STREAM, tall), (p) => swim(p, { call: (call + EEL_PERIOD_F) % EEL_PERIOD_F })) && call < 130)
+    const good = frames(-60, EEL_PERIOD_F - 60, 6, (call) => works(standing(105, STREAM, RULES, tall), (p) => swim(p, { call: (call + EEL_PERIOD_F) % EEL_PERIOD_F })) && call < 130)
     expect(good.length * 6).toBeGreaterThanOrEqual(100)
   })
 })
 
 describe('the streams', () => {
   it('step 5: the Echo he jumped from drifts on under the grating, and a shock destroys it', () => {
-    const p = standing(82, STREAM)
+    const p = standing(82, STREAM, RULES)
     p.until('the clock', () => p.sim.frames % EEL_PERIOD_F === 60)
     grating(p)
     const [echo] = p.sim.field.echoes
@@ -177,7 +177,7 @@ describe('the streams', () => {
   })
 
   it('step 6: an Echo that comes too early waits at the brink until the fan turns', () => {
-    const p = standing(122, STREAM)
+    const p = standing(122, STREAM, RULES)
     p.until('the clock', () => p.sim.frames % FAN_PERIOD_F === 90)
     p.float(BRINK.from + 1.4, STREAM)
     const [echo] = p.sim.field.echoes
@@ -190,7 +190,7 @@ describe('the streams', () => {
   })
 
   it('step 7: from the walk he sees his Echo, the eel, the switch and the gate until he is through', () => {
-    const p = standing(LAST.from - 2, STREAM)
+    const p = standing(LAST.from - 2, STREAM, RULES)
     p.wait(1)
     const viewW = logicalViewWidth(1920, 1080)
     const step = p.step.bind(p)
@@ -212,12 +212,12 @@ describe('the streams', () => {
 
   it('carries who lets go to a place where nothing hurts, except into the last eel', () => {
     for (const [col, row] of [[FIRST.from + 2, GROUND], [POOL.from + 1, DECK], [EEL_2.from + 1, STREAM], [BRINK.end + 3, PIT_WATER]] as const) {
-      const p = standing(col, row)
+      const p = standing(col, row, RULES)
       p.wait(1500)
       expect(p.sim.deaths, `from ${col}`).toBe(0)
     }
     // Out of the pit he comes up on the near bank without a key.
-    const p = standing(BRINK.end + 3, PIT_WATER - 2)
+    const p = standing(BRINK.end + 3, PIT_WATER - 2, RULES)
     p.wait(1500)
     expect(Math.abs(p.row - STREAM)).toBeLessThan(0.1)
   })
@@ -226,7 +226,7 @@ describe('the streams', () => {
 describe('an Echo pressed while leaning on a wall', () => {
   /** Swim against the wall, press on `frame`. */
   function pressAt(col: number, row: number, frame: number): boolean {
-    const p = standing(col, row)
+    const p = standing(col, row, RULES)
     for (let f = 0; f < 90 + frame; f++) p.step({ right: true })
     p.step({ right: true, echoPressed: true })
     return p.echoes.length === 1
@@ -241,7 +241,7 @@ describe('an Echo pressed while leaning on a wall', () => {
 
   it('is possible within four frames of leaving any bank', () => {
     for (const [col, row] of [[FIRST.from, GROUND], [POOL.from, DECK], [EEL_1.from, STREAM], [BRINK.from, STREAM], [LAST.from, STREAM]] as const) {
-      const p = standing(col - 0.9, row)
+      const p = standing(col - 0.9, row, RULES)
       p.until('the water', () => p.col >= col, () => ({ right: true }))
       for (let f = 0; f < 12; f++) p.step({ right: true })
       p.step({ echoPressed: true })
@@ -262,7 +262,7 @@ describe('the places to stand', () => {
   // Every one of them is tried in the slow file.
   it('leads from a sample of them, and from inside every stream, to the flag', () => {
     const some = places.filter(({ col, row }) => (col * 3 + row) % 23 === 0)
-    for (const from of some) expect(leadsOn(from, from.col % 2 === 0), `from ${from.col},${from.row}`).toBe(true)
+    for (const from of some) expect(leadsOn(from, from.col % 2 === 0, RULES), `from ${from.col},${from.row}`).toBe(true)
     for (const { from } of [FIRST, POOL, EEL_1, EEL_2, BRINK, LAST]) expect(some.some(({ col, water }) => water && col >= from && col < from + 18)).toBe(true)
   })
 })
@@ -270,7 +270,7 @@ describe('the places to stand', () => {
 describe('a gate', () => {
   it('is open only while an Echo holds its switch, and shuts when the Echo has gone', () => {
     for (const [col, row, go] of [[63, DECK, pool], [LAST.from - 2, STREAM, race]] as const) {
-      const p = standing(col, row)
+      const p = standing(col, row, RULES)
       p.wait(1)
       const step = p.step.bind(p)
       let open = 0
@@ -286,7 +286,7 @@ describe('a gate', () => {
       go(p)
       expect(open).toBeGreaterThan(0)
       // Too late: the Echo has gone.
-      expect(works(standing(col, row), (q) => go(q, { late: 170 }))).toBe(false)
+      expect(works(standing(col, row, RULES), (q) => go(q, { late: 170 }))).toBe(false)
     }
   })
 
@@ -294,7 +294,7 @@ describe('a gate', () => {
     const p = new Pilot()
     dive(p)
     expect(p.onSolid).toBe(true)
-    const q = standing(POOL.walk, LOFT)
+    const q = standing(POOL.walk, LOFT, RULES)
     for (let f = 0; f < 300; f++) q.step({ right: true, jump: f % 60 < 30, jumpPressed: f % 60 === 0 })
     expect(q.col).toBeLessThan(GATES[0])
   })

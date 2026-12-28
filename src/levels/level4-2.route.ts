@@ -184,7 +184,7 @@ export const LEVEL_4_2_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
 ])
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_4_2_FAST_FRAMES = 1856
+export const LEVEL_4_2_FAST_FRAMES = 1830
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_4_2_PROFILE: LevelToolkitProfile = {
