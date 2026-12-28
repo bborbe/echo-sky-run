@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../../game/sim.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { SMALL_H, TILE } from '../../physics/constants.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -680,9 +681,10 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
     }
   })
 
-  it('falling off the ledge after the room started without the lamp: the blows reach him on the floor and the death returns him to the room’s flag on the ledge', () => {
+  it('falling off the ledge after the room started without the lamp: as soon as he stands on the floor his Echo is back (the lamp is taken again), and standing still the blows still reach him and the death returns him to the room’s flag on the ledge', () => {
     for (const grown of [false, true]) {
-      const sim = startJoinedRoom(4, grown)
+      // The room starts in its quiet beat (cycle 200), so the fall lands between blows and the landing is observed.
+      const sim = startJoinedRoom(4, grown, 200)
       const field = joinedField(sim)
       const origin = field.originOf(4)
       const flag = origin + clockmakerRoomSpec(4).spawn.col * TILE
@@ -692,22 +694,53 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
         stepSim(sim, key(-1, j < 20, j === 0))
         if (sim.lampGhost !== 'home') lampTaken = true
       }
-      for (let f = 0; f < 200 && !(sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01) && sim.deaths === 0; f++) {
+      let landed = false
+      for (let f = 0; f < 200 && !landed && sim.deaths === 0; f++) {
         stepSim(sim, key(-1))
-        if (sim.lampGhost !== 'home') lampTaken = true
+        landed = sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+        if (!landed && sim.lampGhost !== 'home') lampTaken = true
       }
-      expect(lampTaken, 'the lamp was not taken').toBe(false)
+      expect(lampTaken, 'the lamp was not taken on the way off the ledge').toBe(false)
+      expect(landed, `${grown ? 'big' : 'small'}: he stands on the floor`).toBe(true)
+      // Standing on room 4's floor with the Echo gone home, he has it again at once.
+      expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${grown ? 'big' : 'small'}: the Echo is back on the floor`).toEqual(['carried', 'carried', 1])
+      // Standing still the blows still reach him there and the death returns him to the room's flag on the ledge.
       const deaths = sim.deaths
       let deathAt = -1
       for (let f = 0; f < 480 && deathAt < 0; f++) {
         stepSim(sim, key(0))
-        if (sim.lampGhost !== 'home') lampTaken = true
         if (sim.deaths > deaths) deathAt = f
       }
-      expect(lampTaken, 'the lamp was not taken').toBe(false)
       expect(deathAt, `${grown ? 'big' : 'small'}: the blows reach him on the floor within a cycle`).toBeGreaterThanOrEqual(0)
       expect(sim.player.x, 'back at room 4’s flag').toBe(flag)
       expect(sim.player.y + sim.player.h, 'on the ledge').toBe(CM4_LEDGE.y - 2)
+    }
+  })
+
+  it('standing on room 4’s floor with the Echo gone home: it is back at once, from every floor start of the study (small and big)', () => {
+    for (const grown of [false, true]) {
+      let starts = 0
+      for (let phase = 1; phase < 480; phase += 30) for (let x = 146; x < CM4_SHUTTER.x - 12; x += 22) {
+        const sim = startJoinedRoom(4, grown, phase)
+        stepSim(sim, key(0))
+        const origin = joinedField(sim).originOf(4)
+        Object.assign(sim.player, { x: origin + x, y: CM_FLOOR_Y - sim.player.h, vx: 0, vy: 0, grounded: true })
+        // The study's own skip: a start where a blow is already landing in the next 12 frames is not a floor start.
+        const q = cloneSim(sim)
+        let bad = false
+        for (let f = 0; f < 12; f++) {
+          stepSim(q, key(0))
+          if (q.deaths || (grown && q.power === 'small')) bad = true
+        }
+        if (bad) continue
+        starts++
+        const who = `${grown ? 'big' : 'small'} at x ${x}, phase ${phase}`
+        // Ghost home and no Echo in hand: the start the study measured on the live game.
+        expect([sim.lampGhost, sim.echoesLeft, sim.field.echoes.length], `${who}: the Echo is gone home`).toEqual(['home', 0, 0])
+        stepSim(sim, key(0))
+        expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${who}: the Echo is back at once`).toEqual(['carried', 'carried', 1])
+      }
+      expect(starts, `${grown ? 'big' : 'small'}: the study’s floor starts`).toBe(117)
     }
   })
 

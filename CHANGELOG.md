@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 5-B The Clockmaker's fourth room hands Pip his Echo back the moment he stands on its floor with the Echo gone home (the lamp back home, no Echo out): a missed throw or a fall off the ledge costs no life, and from every floor start of the study (117, small and big) he has it again at once; the clock, the blows, the box, the shutter and the lever stay as they are, the invincible assist keeps its way back to the flag, the browser check's recorded run still wins, and no other level or boss changes (the live-levels baseline stays as it was)
+
 ## v0.67.0
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
