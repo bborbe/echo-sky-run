@@ -449,6 +449,8 @@ export interface EchoSpot {
   readonly row: number
   /** An arrow beside the ghost: from here it rolls on. Speed lines are left to the ride board, where they mean the run key. */
   readonly rolls?: 'right'
+  /** The picture shows the Echo in a gear. For a picture that hangs beside the place, where no real gear completes it. */
+  readonly gear?: boolean
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */

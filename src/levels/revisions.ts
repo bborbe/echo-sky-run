@@ -11,8 +11,8 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '1-1': 3,
   // The Millrace replaced Gear Garden.
   '1-2': 2,
-  // Rooftop Ruse replaced Windmill Rise.
-  '1-3': 2,
+  // Rooftop Ruse replaced Windmill Rise, and then got the guarded roof before the tower.
+  '1-3': 3,
   // The Red Mill replaced Piston Works.
   '1-4': 2,
   // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.

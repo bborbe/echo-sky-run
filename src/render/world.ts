@@ -4778,6 +4778,7 @@ export class WorldPainter {
       rect('#4A5878', cx + 9, line - 9, 6, 2)
       for (let n = 0; n < 4; n++) rect('#4A5878', cx + 14 + n, line - 11 + n, 1, 6 - 2 * n)
     }
+    if (spot.gear === true) ctx.drawImage(gearsFor(this.palette)[0], cx + 8 - GEAR_R, line + 2 - GEAR_R)
     const key = state.echoKey ?? DEFAULT_ECHO_KEY
     const keyW = Math.max(15, textWidth(key) + 8)
     const kx = cx - Math.floor(keyW / 2)

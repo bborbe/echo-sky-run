@@ -194,7 +194,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const encounters = encounterList(map)
   const echo = encounters.filter((e) => e.mechanic === 'echo').sort((a, b) => a.x - b.x)
 
-  const power = powerUpReport(map)
+  const power = powerUpReport(map, profile.rules)
 
   let replay: Measurements['replay']
   if (inputs.replay !== undefined) {
