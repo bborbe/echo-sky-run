@@ -491,7 +491,9 @@ describe('a level whose look also lifts the view to a row above', () => {
     }
   })
 
-  it('shows 4-3 with the usual margins from its first frame on, for a player who left 4-1 on the step its look is made for', () => {
+  // The lip keeps the lift of the view, the bank the look's own bottom margin: from the lip the view stands so low that
+  // the margin has nothing to do on 4-3's first frame, from the bank so high that it alone decides where the view goes.
+  it.each(['lip', 'bank'] as const)('shows 4-3 with the usual margins from its first frame on, for a player who left 4-1 on the %s of the step its look is made for', (place) => {
     const [from, to] = ['4-1', '4-3'].map((id) => LEVEL_CATALOGUE.find((level) => level.id === id)!)
     const cam = new Camera()
     cam.setViewWidth(398)
@@ -504,12 +506,15 @@ describe('a level whose look also lifts the view to a row above', () => {
     // On the lip before the hanging wind the view is lifted so far that he stands nearer its lower edge than anywhere else.
     const lip = from.looks!.find((look) => look.bottomMargin !== undefined)!
     const lipRow = 32
-    for (let f = 0; f < 180; f++) frame(from, (lip.fromCol + 5) * TILE, lipRow * TILE)
-    expect(cam.y + VIEW_H - lipRow * TILE).toBeLessThan(CAMERA_MARGIN_Y)
+    // The bank begins in the look's last column, one row under the row it shows.
+    const [col, row] = place === 'lip' ? [lip.fromCol + 5, lipRow] : [lip.showCol - 1, lip.showRow! + 1]
+    expect(lookBottomMargin(from.looks, col * TILE, row * TILE - 14), 'the look is in force where he leaves').toBe(lip.bottomMargin)
+    for (let f = 0; f < 180; f++) frame(from, col * TILE, row * TILE)
+    if (place === 'lip') expect(cam.y + VIEW_H - lipRow * TILE).toBeLessThan(CAMERA_MARGIN_Y)
     // A camera that played the same level without its looks, moved to where this one stands.
     const plain = new Camera()
     plain.setViewWidth(398)
-    for (let f = 0; f < 180; f++) frame({ ...from, looks: undefined }, (lip.fromCol + 5) * TILE, lipRow * TILE, plain)
+    for (let f = 0; f < 180; f++) frame({ ...from, looks: undefined }, col * TILE, row * TILE, plain)
     plain.y = cam.y
     for (const camera of [cam, plain]) camera.startRun()
     const spawnRow = to.rows.findIndex((row) => row.includes('S'))
@@ -520,6 +525,7 @@ describe('a level whose look also lifts the view to a row above', () => {
     const lowest = to.rows.length * TILE - VIEW_H
     expect(cam.y).toBeGreaterThanOrEqual(Math.min(lowest, feet - (VIEW_H - CAMERA_MARGIN_Y)))
     expect(feet - 14 - cam.y).toBeGreaterThanOrEqual(CAMERA_MARGIN_Y)
+    if (place === 'bank') expect(cam.y, 'the bottom margin alone places the view').toBe(feet - (VIEW_H - CAMERA_MARGIN_Y))
     frame(to, x, feet, plain)
     expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
   })
