@@ -1419,6 +1419,7 @@ function advance(input: SimInput): void {
   const roped = warpFx.rope.on
   sounds.before(sim, input)
   stepSim(sim, input)
+  if (sim.cameraStop) cameraStopPending = true
   sessionLog?.frame(sim)
   let taken = false
   let tookFromHome = false
@@ -1508,10 +1509,21 @@ function advance(input: SimInput): void {
     ghostOutAfter: sim.field.echoes.length > 0,
   })
   // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
-  if (died) renderer.resetCameraShift()
+  if (died) {
+    renderer.resetCameraShift()
+    cameraStopPending = false
+  }
+  // A warp or a room restart cuts any glide at once: the view lands on today's place, never gliding
+  // across the jump (the warp's own animation still plays).
+  if (sim.warpFired && !warpFiredBefore && !sim.warpRefused) {
+    renderer.resetCameraLag()
+    cameraStopPending = false
+  }
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
   if (sim.roomRestarts > roomRestartsBefore) {
+    renderer.resetCameraLag()
+    cameraStopPending = false
     showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
     sessionLog?.event({ kind: 'room-restart', frame: sim.frames, x: deathBox.x, y: deathBox.y })
   }
@@ -1663,6 +1675,8 @@ beginLoggedRun()
 let harbour: HarbourWatch | null = newHarbourWatch()
 let prevX = sim.player.x
 let prevY = sim.player.y
+/** True when a fixed step since the last draw lost Pip's speed at once (`sim.cameraStop`). */
+let cameraStopPending = false
 /** Display only: the small blue light flying from a faded Echo back to its lamp. */
 /** Each lamp's ghost state before the step, refilled in place, to see which one was taken or came home. */
 const lampsBefore: ('home' | 'carried' | 'out')[] = []
@@ -1833,6 +1847,7 @@ function resetGame(): void {
   oxFlash.view = null
   renderer.startCameraRun()
   renderer.resetRun()
+  cameraStopPending = false
   // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
   sounds.reset()
   warpFx.reset()
@@ -2935,7 +2950,9 @@ function frame(now: number): void {
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
     preview: previewWorld(),
+    cameraStop: cameraStopPending,
   })
+  cameraStopPending = false
   placeSignHint(sim)
 
   pushOverlay(frameStats(frameMs, steps))

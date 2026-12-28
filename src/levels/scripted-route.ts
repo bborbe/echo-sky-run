@@ -341,7 +341,7 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
     const look = lookRight(options.looks, p.x, p.y)
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x, p.y), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(options.looks, p.x, p.y), lookInAir(options.looks, p.x, p.y))
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(options.looks, p.x, p.y), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(options.looks, p.x, p.y), lookInAir(options.looks, p.x, p.y), sim.cameraStop)
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     // A leap off a net is a take-off, and catching one is a landing.
@@ -352,7 +352,11 @@ export function runWithDriver(driver: { input(sim: SimState): SimInput }, option
     const viewTop = camera.y
     if (input.echoPressed) placedX.push(p.x)
     options.record?.push(input)
+    const warpBefore = sim.warpFired
+    const restartsBefore = sim.roomRestarts
     stepSim(sim, input)
+    if (sim.warpFired && !warpBefore && !sim.warpRefused) camera.resetLag()
+    if (sim.roomRestarts > restartsBefore) camera.resetLag()
     if (sim.field.echoes.length > previousEchoes) echoesPlaced += 1
     previousEchoes = sim.field.echoes.length
 

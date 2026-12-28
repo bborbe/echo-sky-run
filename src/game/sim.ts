@@ -16,7 +16,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
-import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
+import { ACCEL, CLIMB_SPEED, EPS, MAX_FALL, PLATFORM_FRICTION, PLAYER_H, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -819,6 +819,14 @@ export interface SimState {
    * the same step killed Pip or ended the hold.
    */
   echoPlacedThisStep: boolean
+  /**
+   * True on the step Pip lost his speed at once faster than the grip under him could brake it — a wall
+   * or a shut gate zeroed `vx`, a dead stop on an Echo, a rigging grab. The camera reads it (through the
+   * shell, once per drawn frame) to glide the look-ahead to rest instead of snapping. Observation only:
+   * nothing in the step reads it back, and a warp, death or room restart never reports it. Reset at the
+   * top of every step.
+   */
+  cameraStop: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -1314,6 +1322,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     warpFired: false,
     placingHold: false,
     echoPlacedThisStep: false,
+    cameraStop: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -2879,6 +2888,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (sim.goalReached) return
 
   const map = sim.map
+  const vxBefore = sim.player.vx
+  const deathsBefore = sim.deaths
+  const roomRestartsBefore = sim.roomRestarts
+  sim.cameraStop = false
   sim.frames += 1
   sim.forceHit = false
   sim.echoLimitRefused = false
@@ -3495,4 +3508,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
   } else {
     sim.restartHold = 0
   }
+
+  // The camera's stop event: Pip's speed gone in one step faster than the grip under him can brake it —
+  // the ground's turn `ACCEL` (above its friction), an Echo or other platform's `PLATFORM_FRICTION`.
+  // A warp, a death and a room restart are cuts the shell clears the camera at, so they report none.
+  const grip = sim.player.onPlatform ? PLATFORM_FRICTION : ACCEL
+  sim.cameraStop =
+    warpFrom === null &&
+    sim.deaths === deathsBefore &&
+    sim.roomRestarts === roomRestartsBefore &&
+    sim.player.vx === 0 &&
+    Math.abs(vxBefore) > grip + EPS
 }

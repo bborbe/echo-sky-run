@@ -9,7 +9,7 @@
 // gets the same look-ahead as a sprint rather than a shrunken one. It ramps in only over the first
 // few frames from rest, and fades to nothing once Pip stops, so the view shifts smoothly rather than
 // snapping when he turns.
-import { ACCEL, PLATFORM_FRICTION, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
+import { ACCEL, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 
 /** The logical view height is fixed at 14 tiles. */
 export const VIEW_H = 224
@@ -153,19 +153,11 @@ export const CAMERA_LEAD_RAMP = WALK_MAX
 /**
  * The share of the look-ahead that fades per 60 Hz frame when Pip loses his speed at once: the pace
  * the lead itself ramps up from rest (the simulation's `ACCEL` over `CAMERA_LEAD_RAMP`). A wall, a
- * shut gate or a stopped Echo zeroes Pip's speed in one frame; the lead then fades at this pace
+ * shut gate or a stopped Echo zeroes Pip's speed in one step; the lead then fades at this pace
  * instead of snapping, so the picture glides to its resting place — about 5 px a frame at the default
  * lead, inside the ~6 px a frame a normal run moves it — rather than jumping about 31 px.
  */
 export const CAMERA_LEAD_FALL = ACCEL / CAMERA_LEAD_RAMP
-
-/**
- * The most speed Pip can shed by his own braking in one 60 Hz frame: the grip of an Echo or another
- * platform (`PLATFORM_FRICTION`, stronger than the ground's friction or a turn's `ACCEL`). Only a
- * loss faster than this — a wall, a shut gate, a dead stop on an Echo — is treated as losing his
- * speed at once; everything he can brake, launch or turn by himself keeps today's framing exactly.
- */
-export const CAMERA_LEAD_BRAKE = PLATFORM_FRICTION
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(value, high))
@@ -185,10 +177,6 @@ export class Camera {
   private place = 0
   /** How far the picture still trails `place` after Pip lost his speed at once, in pixels. */
   private lag = 0
-  /** Pip's speed at the previous update, so his own braking is told from a stop he cannot brake. */
-  private prevVx = 0
-  /** Pip's x at the previous update, so a teleport (a warp) is told from a run and not glided across. */
-  private prevPlayerX: number | null = null
   /** How far the view top is lifted above where Pip alone would have it (`looks[].showRow`). */
   private topLift = 0
   /** How near Pip may come to the view's top: `CAMERA_MARGIN_Y`, and less in a look that holds in the air. */
@@ -216,8 +204,6 @@ export class Camera {
     this.over = 0
     this.place = 0
     this.lag = 0
-    this.prevVx = 0
-    this.prevPlayerX = null
     this.topLift = 0
     this.topMargin = CAMERA_MARGIN_Y
     this.unsettled = true
@@ -228,8 +214,14 @@ export class Camera {
     this.x = this.place
     this.over = 0
     this.lag = 0
-    this.prevVx = 0
-    this.prevPlayerX = null
+  }
+
+  /**
+   * Drop any glide at once — a warp or a room restart cuts the view to today's place; the warp's own
+   * animation still plays on top of it. `resetShift` clears the shift over to the right as well.
+   */
+  resetLag(): void {
+    this.lag = 0
   }
 
   /**
@@ -268,6 +260,12 @@ export class Camera {
    * `CAMERA_LOOK_MARGIN_X`), and glides back once it is gone. Absent, nothing changes.
    *
    * `keepTopInAir` lets the view go down to `keepTop` while he is in the air as well (`looks[].inAir`).
+   *
+   * `stop` is the fixed step's own stop event (`SimState.cameraStop`): true when Pip lost his speed
+   * at once faster than the grip under him could brake it. The jump today's place would make becomes
+   * `lag`, bounded by the look-ahead and faded at the pace the lead ramps up from rest; a rising speed,
+   * a turn, a launch or a warp (which clears the lag explicitly) adds none, and while lag remains the
+   * view moves with today's place at once.
    */
   update(
     playerX: number,
@@ -284,6 +282,7 @@ export class Camera {
     keepRightMargin: number = CAMERA_KEEP_MARGIN_X,
     keepTopDown = false,
     keepTopInAir = false,
+    stop = false,
   ): void {
     const target = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + target
@@ -296,24 +295,17 @@ export class Camera {
     const place = clamp(wantX, 0, maxX)
 
     // The view follows today's place exactly — starting, braking, turning, a launch, a change of direction —
-    // except when Pip loses speed faster than he can brake by himself (more than `CAMERA_LEAD_BRAKE` in one
-    // frame, without turning round): a wall, a shut gate or a dead stop on an Echo zeroes `vx` in one frame,
-    // and the jump today's place would make becomes `lag`. The lag fades at the pace the lead ramps up from
-    // rest (about 5 px a frame at the default lead, inside the ~6 px a frame a normal run moves the picture),
-    // so the picture glides to today's resting place instead of jumping ~31 px sideways. A rising speed, a
-    // change of direction or a teleport (a warp) adds no lag, and while lag remains the view moves with
-    // today's place at once and never stands further from it than the rest of the glide.
+    // except for the stop the fixed step reports (`stop`): a wall, a shut gate or a dead stop on an Echo,
+    // where the jump today's place would make becomes `lag`, bounded by the look-ahead (the one jump it
+    // eases) and faded at the pace the lead ramps up from rest (about 5 px a frame at the default lead,
+    // inside the ~6 px a frame a normal run moves the picture). While lag remains the view moves with
+    // today's place at once and never stands further from it than the rest of the glide; the level's
+    // limits and the look's margins are applied to the final view, lag and shift together.
+    if (stop) this.lag = clamp(this.lag + (place - this.place), -this.leadPx, this.leadPx)
     const fall = this.leadPx * CAMERA_LEAD_FALL * Math.max(dt, 0)
-    const dropVx = Math.abs(this.prevVx) - Math.abs(vx)
-    const teleported = this.prevPlayerX !== null && Math.abs(playerX - this.prevPlayerX) > this.leadPx * 2
-    if (teleported) this.lag = 0
-    else if (dropVx > CAMERA_LEAD_BRAKE + 1e-9 && vx * this.prevVx >= 0) this.lag += place - this.place
-    this.prevVx = vx
-    this.prevPlayerX = playerX
     if (Math.abs(this.lag) <= fall + 1e-9) this.lag = 0
     else this.lag -= Math.sign(this.lag) * fall
     this.place = place
-    this.x = clamp(place - this.lag, 0, maxX)
     if (keepRight !== undefined || this.over !== 0) {
       const most = maxX - place
       const over = keepRight === undefined ? 0 : clamp(Math.min(keepRight - this.viewW, playerX - keepRightMargin) - place, 0, most)
@@ -321,8 +313,19 @@ export class Camera {
       const share = gap * (1 - Math.pow(1 - CAMERA_EASE_X, Math.max(dt, 0)))
       const glide = CAMERA_GLIDE_X * Math.max(dt, 0)
       this.over = Math.abs(gap) < 0.25 ? over : Math.min(most, this.over + clamp(share, -glide, glide))
-      this.x += this.over
     }
+    // The lag and the shift over to the right are combined before the level's limits apply to the final
+    // view. A look's own limits hold too, measured from today's place (the base without the lag): the
+    // lag may not push Pip nearer the left edge than `keepRightMargin` nor take the look's right edge
+    // out of the picture beyond where today's view already has it.
+    const baseX = place + this.over
+    let outX = clamp(baseX - this.lag, 0, maxX)
+    if (keepRight !== undefined) {
+      const lowX = Math.max(0, Math.min(baseX, keepRight - this.viewW))
+      const highX = Math.min(maxX, Math.max(baseX, playerX - keepRightMargin))
+      outX = clamp(outX, lowX, highX)
+    }
+    this.x = outX
 
     const top = playerY
     const bottom = playerY + playerH

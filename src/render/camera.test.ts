@@ -33,6 +33,53 @@ function playerScreenX(playerX: number, cameraX: number): number {
   return playerX + PLAYER_W / 2 - cameraX
 }
 
+/** The fixed step's own stop event (the sim's `cameraStop`); absent on older builds. */
+function stopOf(sim: object): boolean {
+  return (sim as { readonly cameraStop?: boolean }).cameraStop === true
+}
+
+/** Clear the glide through the camera's explicit cut; a no-op on a build that has no such method. */
+function clearGlide(camera: Camera): void {
+  ;(camera as unknown as { resetLag?: () => void }).resetLag?.()
+}
+
+/** Today's camera (master a132d815), horizontal part, to compare every frame against. */
+class TodayCamera {
+  x = 0
+  over = 0
+  viewW = 398
+  setViewWidth(viewW: number): void {
+    this.viewW = viewW
+  }
+  resetShift(): void {
+    this.x -= this.over
+    this.over = 0
+  }
+  update(playerX: number, worldW: number, vx: number, dt = 1, keepRight?: number, keepRightMargin: number = CAMERA_KEEP_MARGIN_X): void {
+    const lean = CAMERA_LEAD_X * Math.max(-1, Math.min(1, vx / CAMERA_LEAD_RAMP))
+    const focus = playerX + PLAYER_W / 2 + lean
+    const from = this.x - this.over
+    const viewCentre = from + this.viewW / 2
+    let wantX = from
+    if (focus > viewCentre + CAMERA_DEADZONE_X) wantX = focus - CAMERA_DEADZONE_X - this.viewW / 2
+    else if (focus < viewCentre - CAMERA_DEADZONE_X) wantX = focus + CAMERA_DEADZONE_X - this.viewW / 2
+    const maxX = Math.max(0, worldW - this.viewW)
+    this.x = Math.max(0, Math.min(wantX, maxX))
+    if (keepRight !== undefined || this.over !== 0) {
+      const most = maxX - this.x
+      const over =
+        keepRight === undefined
+          ? 0
+          : Math.max(0, Math.min(Math.min(keepRight - this.viewW, playerX - keepRightMargin) - this.x, most))
+      const gap = over - this.over
+      const share = gap * (1 - Math.pow(1 - CAMERA_EASE_X, Math.max(dt, 0)))
+      const glide = CAMERA_GLIDE_X * Math.max(dt, 0)
+      this.over = Math.abs(gap) < 0.25 ? over : Math.min(most, this.over + Math.max(-glide, Math.min(share, glide)))
+      this.x += this.over
+    }
+  }
+}
+
 /**
  * Walk the camera along a straight line of player positions at a constant speed and report where it
  * ended up. The step is also the velocity each frame sees, so the look-ahead ramps with the speed.
@@ -554,7 +601,7 @@ describe('losing speed at once at a wall', () => {
         }
       }
       stepSim(sim, input)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1)
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, undefined, undefined, undefined, false, false, stopOf(sim))
       const d = cam.x - prevCam
       prevCam = cam.x
       const screenX = p.x + PLAYER_W / 2 - cam.x
@@ -623,43 +670,6 @@ describe('ordinary running, launches and landings match today’s camera frame f
   const H = 12
   const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
-  /** Today's camera (master a132d815), horizontal part, to compare every frame against. */
-  class TodayCamera {
-    x = 0
-    over = 0
-    viewW = 398
-    setViewWidth(viewW: number): void {
-      this.viewW = viewW
-    }
-    resetShift(): void {
-      this.x -= this.over
-      this.over = 0
-    }
-    update(playerX: number, worldW: number, vx: number, dt = 1, keepRight?: number, keepRightMargin: number = CAMERA_KEEP_MARGIN_X): void {
-      const lean = CAMERA_LEAD_X * Math.max(-1, Math.min(1, vx / CAMERA_LEAD_RAMP))
-      const focus = playerX + PLAYER_W / 2 + lean
-      const from = this.x - this.over
-      const viewCentre = from + this.viewW / 2
-      let wantX = from
-      if (focus > viewCentre + CAMERA_DEADZONE_X) wantX = focus - CAMERA_DEADZONE_X - this.viewW / 2
-      else if (focus < viewCentre - CAMERA_DEADZONE_X) wantX = focus + CAMERA_DEADZONE_X - this.viewW / 2
-      const maxX = Math.max(0, worldW - this.viewW)
-      this.x = Math.max(0, Math.min(wantX, maxX))
-      if (keepRight !== undefined || this.over !== 0) {
-        const most = maxX - this.x
-        const over =
-          keepRight === undefined
-            ? 0
-            : Math.max(0, Math.min(Math.min(keepRight - this.viewW, playerX - keepRightMargin) - this.x, most))
-        const gap = over - this.over
-        const share = gap * (1 - Math.pow(1 - CAMERA_EASE_X, Math.max(dt, 0)))
-        const glide = CAMERA_GLIDE_X * Math.max(dt, 0)
-        this.over = Math.abs(gap) < 0.25 ? over : Math.min(most, this.over + Math.max(-glide, Math.min(share, glide)))
-        this.x += this.over
-      }
-    }
-  }
-
   function room(fill?: (r: number, c: number) => string | null): string[] {
     const rows: string[] = []
     for (let r = 0; r < H; r++) {
@@ -699,7 +709,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
     today.setViewWidth(398)
     for (let f = 0; f < sc.frames; f++) {
       stepSim(sim, { ...IDLE, ...sc.input(f) } as any)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1)
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, undefined, undefined, undefined, false, false, stopOf(sim))
       today.update(p.x, map.cols * TILE, p.vx)
       expect(cam.x, `${name} frame ${f}`).toBeCloseTo(today.x, 9)
     }
@@ -824,7 +834,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       let prev = cam.x
       let most = 0
       for (let t = 0; t < 30; t += dt) {
-        cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, dt)
+        cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, dt, undefined, undefined, undefined, undefined, false, false, t === 0)
         xs.push(cam.x)
         most = Math.max(most, Math.abs(cam.x - prev))
         prev = cam.x
@@ -855,7 +865,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       today.update(x, WORLD_W, SPRINT_MAX)
       x += SPRINT_MAX
     }
-    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0)
+    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
     today.update(x, WORLD_W, 0)
     const restOfGlide = Math.abs(today.x - cam.x)
     expect(restOfGlide).toBeGreaterThan(1)
@@ -896,7 +906,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       today.update(x, WORLD_W, SPRINT_MAX)
       x += SPRINT_MAX
     }
-    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0)
+    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
     today.update(x, WORLD_W, 0)
     expect(Math.abs(today.x - cam.x)).toBeGreaterThan(1)
     cam.resetShift()
@@ -939,7 +949,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
     let prev2 = cam2.x
     for (let f = 0; f < 60; f++) {
       const keep = f < 2 ? lookRight(looks, x2) : undefined
-      cam2.update(x2, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, keep)
+      cam2.update(x2, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, keep, undefined, undefined, false, false, f === 0)
       today2.update(x2, WORLD_W, 0, 1, keep)
       expect(Math.abs(cam2.x - prev2), `combined frame ${f}`).toBeLessThanOrEqual(
         CAMERA_GLIDE_X + CAMERA_LEAD_X * CAMERA_LEAD_FALL + 1e-9,
@@ -947,5 +957,266 @@ describe('ordinary running, launches and landings match today’s camera frame f
       prev2 = cam2.x
     }
     expect(cam2.x).toBeCloseTo(today2.x, 6)
+  })
+})
+
+describe('the stop is the fixed step’s, not the drawn frame’s', () => {
+  const FLOOR = 10
+  const W = 120
+  const H = 14
+  const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+  const VIEW_W = logicalViewWidth(1920, 1080)
+
+  function flat(fill?: (r: number, c: number) => string | null): string[] {
+    const rows: string[] = []
+    for (let r = 0; r < H; r++) {
+      let row = ''
+      for (let c = 0; c < W; c++) {
+        let ch = '.'
+        if (r === FLOOR || r === FLOOR + 1) ch = '#'
+        if (r === FLOOR - 1 && c === 2) ch = 'S'
+        if (r === FLOOR - 1 && c === W - 2) ch = 'F'
+        const f = fill?.(r, c)
+        if (f !== undefined && f !== null) ch = f
+        row += ch
+      }
+      rows.push(row)
+    }
+    return rows
+  }
+
+  /** A shell-like loop: fixed 60 Hz steps, then a draw with interpolation and dt, like main.ts + renderer.ts. */
+  class Shell {
+    readonly sim: ReturnType<typeof createSim>
+    readonly map: ReturnType<typeof parseLevel>
+    readonly cam = new Camera()
+    readonly today = new TodayCamera()
+    readonly viewW: number
+    prevX: number
+    prevY: number
+    pendingStop = false
+    readonly newX: number[] = []
+    readonly todayX: number[] = []
+
+    constructor(rows: readonly string[], rules: object | undefined, startX: number, viewW: number = VIEW_W, meter = METER_MAX, floorRow = FLOOR) {
+      this.map = parseLevel(rows)
+      this.sim = createSim(this.map, undefined, rules as any)
+      const p = this.sim.player
+      const h = heightOf('small')
+      Object.assign(p, { x: startX, y: floorRow * TILE - h, h, vx: 0, vy: 0, grounded: true, meter })
+      this.viewW = viewW
+      this.cam.setViewWidth(viewW)
+      this.today.setViewWidth(viewW)
+      this.prevX = p.x
+      this.prevY = p.y
+    }
+
+    step(input: object): void {
+      const p = this.sim.player
+      this.prevX = p.x
+      this.prevY = p.y
+      const deathsBefore = this.sim.deaths
+      const restartsBefore = this.sim.roomRestarts
+      const warpBefore = this.sim.warpFired
+      stepSim(this.sim, { ...IDLE, ...input } as any)
+      if (stopOf(this.sim)) this.pendingStop = true
+      if (this.sim.deaths > deathsBefore) {
+        this.cam.resetShift()
+        this.today.resetShift()
+        this.pendingStop = false
+      }
+      if (this.sim.roomRestarts > restartsBefore) {
+        clearGlide(this.cam)
+        this.pendingStop = false
+      }
+      if (this.sim.warpFired && !warpBefore && !this.sim.warpRefused) {
+        clearGlide(this.cam)
+        this.pendingStop = false
+      }
+    }
+
+    draw(dt = 1, alpha = 0): void {
+      const p = this.sim.player
+      const px = this.prevX + (p.x - this.prevX) * alpha
+      const py = this.prevY + (p.y - this.prevY) * alpha
+      this.cam.update(
+        px,
+        py,
+        p.h,
+        this.map.cols * TILE,
+        this.map.rows * TILE,
+        p.vx,
+        viewSettles(p, this.sim.field.echoes, this.sim.cargo.cargo),
+        dt,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        false,
+        this.pendingStop,
+      )
+      this.today.update(px, this.map.cols * TILE, p.vx, dt)
+      this.pendingStop = false
+      this.newX.push(this.cam.x)
+      this.todayX.push(this.today.x)
+    }
+
+    tick(input: object): void {
+      this.step(input)
+      this.draw(1, 0)
+    }
+  }
+
+  it('an Echo braking over two fixed steps is no stop at 30 Hz', () => {
+    const shell = new Shell(flat(), { momentumEcho: true }, 30 * TILE)
+    const input = (f: number): object => {
+      if (f < 40) return { right: true }
+      if (f === 40) return { right: true, jump: true, jumpPressed: true }
+      if (f === 41) return { right: true, jump: true, echoPressed: true }
+      if (f < 46) return { right: true, jump: true }
+      if (f < 72) return { right: true }
+      return {}
+    }
+    let rode = false
+    for (let f = 0; f < 90; f += 2) {
+      shell.step(input(f))
+      shell.step(input(f + 1))
+      if (shell.sim.player.onPlatform) rode = true
+      shell.draw(2, 0)
+    }
+    expect(rode, 'he stood on the Echo and braked on it').toBe(true)
+    for (let i = 0; i < shell.newX.length; i++) {
+      expect(shell.newX[i], `draw ${i}`).toBeCloseTo(shell.todayX[i]!, 9)
+    }
+  })
+
+  it('a wall stop from walking speed glides like any other stop', () => {
+    const wallCol = 40
+    const rows = flat((r, c) => (c === wallCol && r >= FLOOR - 8 && r < FLOOR ? '#' : null))
+    const shell = new Shell(rows, undefined, wallCol * TILE - PLAYER_W - 8, VIEW_W, 0)
+    let stopAt = -1
+    for (let f = 0; f < 80; f++) {
+      shell.tick({ right: true })
+      const i = shell.newX.length - 1
+      if (stopAt < 0 && i > 1 && Math.abs(shell.newX[i]! - shell.todayX[i]!) > 1e-9) stopAt = i
+    }
+    expect(stopAt, 'a stop the glide eases').toBeGreaterThan(0)
+    let normalMost = 0
+    for (let i = 1; i < stopAt; i++) normalMost = Math.max(normalMost, Math.abs(shell.newX[i]! - shell.newX[i - 1]!))
+    let afterMost = 0
+    for (let i = stopAt; i < shell.newX.length; i++) afterMost = Math.max(afterMost, Math.abs(shell.newX[i]! - shell.newX[i - 1]!))
+    expect(afterMost, `after the stop vs normal ${normalMost.toFixed(2)}`).toBeLessThanOrEqual(normalMost + 1e-9)
+    expect(shell.newX[shell.newX.length - 1]).toBeCloseTo(shell.todayX[shell.todayX.length - 1]!, 6)
+  })
+
+  it('a short and a long warp cut the glide and keep today’s framing', () => {
+    for (const [label, runFrames] of [['short', 30], ['long', 200]] as const) {
+      const shell = new Shell(flat(), { warp: true }, 20 * TILE)
+      let warpFrame = -1
+      for (let f = 0; f < runFrames + 20; f++) {
+        const input: any = { right: f < runFrames }
+        if (f === 10) {
+          input.jump = true
+          input.jumpPressed = true
+          input.right = true
+        }
+        if (f === 11) {
+          input.jump = true
+          input.echoPressed = true
+          input.right = true
+        }
+        if (f > 11 && f < 16) input.jump = true
+        if (f >= runFrames) input.echoHeldF = f - runFrames + 1
+        shell.step(input)
+        if (warpFrame < 0 && shell.sim.warpFired && !shell.sim.warpRefused) warpFrame = f
+        // A partial frame after the warp: the renderer interpolates, so a long warp arrives in samples.
+        shell.draw(1, warpFrame >= 0 && f <= warpFrame + 1 ? 0.2 : 0)
+      }
+      expect(warpFrame, `${label} warp fired`).toBeGreaterThan(0)
+      for (let i = 0; i < shell.newX.length; i++) {
+        expect(shell.newX[i], `${label} draw ${i}`).toBeCloseTo(shell.todayX[i]!, 9)
+      }
+      const p = shell.sim.player
+      expect(p.x + PLAYER_W, `${label} Pip stays in the picture`).toBeGreaterThan(shell.cam.x)
+      expect(p.x).toBeLessThan(shell.cam.x + shell.viewW)
+    }
+  })
+
+  it('a room restart cuts the glide and keeps today’s framing', () => {
+    const width = 30
+    const rows = Array.from({ length: 6 }, (_, r) => {
+      let line = ''
+      for (let c = 0; c < width; c++) {
+        let ch = '.'
+        if (r >= 4) ch = '#'
+        else if (c === 12) ch = '#'
+        else if (r === 3 && c === 2) ch = 'S'
+        else if (r === 3 && c === width - 3) ch = 'F'
+        line += ch
+      }
+      return line
+    })
+    const shell = new Shell(rows, { echoLimit: 1, warp: true }, 2 * TILE, VIEW_W, METER_MAX, 4)
+    shell.sim.echoesLeft = 0
+    let restarted = -1
+    for (let f = 0; f < 60; f++) {
+      shell.tick({ right: true })
+      if (restarted < 0 && shell.sim.roomRestarts > 0) restarted = shell.newX.length - 1
+    }
+    expect(restarted, 'the room restarted').toBeGreaterThan(0)
+    for (let i = 0; i < shell.newX.length; i++) {
+      expect(shell.newX[i], `draw ${i}`).toBeCloseTo(shell.todayX[i]!, 9)
+    }
+  })
+
+  it('repeated stops never let the lag grow past the look-ahead', () => {
+    const cam = new Camera()
+    const today = new TodayCamera()
+    cam.setViewWidth(398)
+    today.setViewWidth(398)
+    const px = 30 * TILE + 200
+    for (let cycle = 0; cycle < 30; cycle++) {
+      cam.update(px, 100, 14, WORLD_W, WORLD_H, SPRINT_MAX)
+      today.update(px, WORLD_W, SPRINT_MAX)
+      expect(Math.abs(today.x - cam.x), `cycle ${cycle} run`).toBeLessThanOrEqual(CAMERA_LEAD_X + 1e-9)
+      cam.update(px, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
+      today.update(px, WORLD_W, 0)
+      expect(Math.abs(today.x - cam.x), `cycle ${cycle} stop`).toBeLessThanOrEqual(CAMERA_LEAD_X + 1e-9)
+      expect(cam.x).toBeGreaterThanOrEqual(0)
+      expect(cam.x).toBeLessThanOrEqual(WORLD_W - 398)
+    }
+  })
+
+  it('a stop and restart during a right look at the level’s right end stays inside the level', () => {
+    const viewW = logicalViewWidth(1440, 1080)
+    const worldW = 63 * TILE
+    const maxX = worldW - viewW
+    const cam = new Camera()
+    const today = new TodayCamera()
+    cam.setViewWidth(viewW)
+    today.setViewWidth(viewW)
+    const keepRight = worldW
+    const px = 780
+    for (let f = 0; f < 80; f++) {
+      cam.update(px, 100, 14, worldW, WORLD_H, SPRINT_MAX, false, 1, undefined, keepRight)
+      today.update(px, worldW, SPRINT_MAX, 1, keepRight)
+      expect(cam.x, `run ${f}`).toBeCloseTo(today.x, 9)
+    }
+    for (let cycle = 0; cycle < 10; cycle++) {
+      cam.update(px, 100, 14, worldW, WORLD_H, SPRINT_MAX, false, 1, undefined, keepRight)
+      today.update(px, worldW, SPRINT_MAX, 1, keepRight)
+      expect(cam.x, `cycle ${cycle} run`).toBeGreaterThanOrEqual(0)
+      expect(cam.x, `cycle ${cycle} run`).toBeLessThanOrEqual(maxX + 1e-9)
+      cam.update(px, 100, 14, worldW, WORLD_H, 0, false, 1, undefined, keepRight, undefined, undefined, false, false, true)
+      today.update(px, worldW, 0, 1, keepRight)
+      expect(cam.x, `cycle ${cycle} stop`).toBeGreaterThanOrEqual(0)
+      expect(cam.x, `cycle ${cycle} stop`).toBeLessThanOrEqual(maxX + 1e-9)
+    }
+    for (let f = 0; f < 40; f++) {
+      cam.update(px, 100, 14, worldW, WORLD_H, 0, false, 1, undefined, keepRight)
+      today.update(px, worldW, 0, 1, keepRight)
+    }
+    expect(cam.x).toBeCloseTo(today.x, 6)
   })
 })

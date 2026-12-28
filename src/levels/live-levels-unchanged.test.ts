@@ -392,6 +392,7 @@ function drawState(
     keepTopDown: lookTopDown(meta.looks, sim.player.x, sim.player.y),
     keepTopInAir: lookInAir(meta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    cameraStop: sim.cameraStop,
     ...simMessages(sim),
   } as unknown as WorldState
 }
@@ -444,6 +445,8 @@ class LevelDriver {
     this.prevY = before.y
     const deathsBefore = sim.deaths
     const framesBefore = sim.frames
+    const warpBefore = sim.warpFired
+    const restartsBefore = sim.roomRestarts
     const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
     this.sounds.before(sim, input)
     stepSim(sim, input)
@@ -470,6 +473,8 @@ class LevelDriver {
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
+      if (sim.warpFired && !warpBefore && !sim.warpRefused) cam.resetLag()
+      if (sim.roomRestarts > restartsBefore) cam.resetLag()
       cam.update(
         p.x,
         p.y,
@@ -485,6 +490,7 @@ class LevelDriver {
         keepRight === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
         keepTopDown,
         keepTopInAir,
+        sim.cameraStop,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }
