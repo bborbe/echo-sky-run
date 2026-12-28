@@ -1111,11 +1111,11 @@ try {
   )
   await switchPage.close()
 
-  // A practice start's switch touch is practice too: the old `?x=1010&y=256` start beside the switch
-  // walks into it with real keys, and nothing of it is saved — not even through the pause screen's
+  // A practice start's switch touch is practice too: a start in the alcove, 30 px before the switch, walks
+  // into it with real keys, and nothing of it is saved — not even through the pause screen's
   // flush, which writes whatever is unsaved. The live save must not list 1-S either.
   const practiceSwitchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await practiceSwitchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await practiceSwitchPage.goto(`${URL}?level=1-3&x=${SWITCH_1_3.x - 30}&y=256`, { waitUntil: 'load' })
   await practiceSwitchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
   await practiceSwitchPage.keyboard.down('ArrowRight')
   const practiceTouched = await practiceSwitchPage
