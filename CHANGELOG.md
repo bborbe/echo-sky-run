@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.67.0
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
 - feat: 4-1 Updraft gets one more step between the tower and the fan's hall: wind that hangs in the air behind a gap of still air, so the Echo has to be left late in the jump; an Echo left early hangs still and costs only the way back up. The Steam-Turtle before the tower is a Gear-Goomba now, because its shell could be thrown up beside the wind without an Echo. A bright line shows where that wind begins. Best times of 4-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
