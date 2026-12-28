@@ -7,7 +7,7 @@ import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_ROWS } from './test-4-2.level.ts'
-import { IDLE, RULES } from './test-4-2-player.ts'
+import { IDLE } from './test-4-2-player.ts'
 
 export interface Hunt {
   /** Where he starts: his left edge's column and the row his feet stand on. */
@@ -27,8 +27,8 @@ export interface Hunt {
   readonly run?: boolean
   readonly steps: number
   readonly seed?: number
-  /** The rules the search plays by: the room's own by default; the shipped level's searches pass `simRulesFor('4-2')`. */
-  readonly rules?: SimRules
+  /** The rules the search plays by: the room's own (`RULES`) or the shipped level's (`simRulesFor('4-2')`). */
+  readonly rules: SimRules
 }
 
 interface Node {
@@ -37,7 +37,7 @@ interface Node {
 }
 
 /** The run that got there, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', foul, tall = false, run = true, steps, seed: first = 12345, rules = RULES }: Hunt): SimState | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', foul, tall = false, run = true, steps, seed: first = 12345, rules }: Hunt): SimState | null {
   // The enemies stay out: they would only stop him.
   const gone = new Set(['x', ...without])
   const map = parseLevel(LEVEL_ROWS.map((row) => [...row].map((ch) => (gone.has(ch) ? '.' : ch)).join('')))
