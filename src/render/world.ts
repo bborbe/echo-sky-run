@@ -1328,6 +1328,8 @@ export interface BoardPaint {
   readonly keySide: string
   readonly arrow: string
 }
+/** The frame and the canvas of an Echo's picture in the harbour. */
+const HARBOUR_SPOT = { timber: HARBOUR_PAINT.navy, timberLit: HARBOUR_PAINT.navyLit, pane: HARBOUR_PAINT.canvas } as const
 /** The frame and the pane of an Echo's picture in the works. */
 const TEMPEST_SPOT = { timber: TEMPEST_TERRAIN.glassFrame, timberLit: TEMPEST_TERRAIN.trimLit, pane: TEMPEST_PAINT.dial } as const
 
@@ -2396,7 +2398,7 @@ export class WorldPainter {
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
     this.kit = kit
-    this.chains = (kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
+    this.chains = (isHarbour(kit) || kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
@@ -2484,6 +2486,8 @@ export class WorldPainter {
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
+      this.kit.chains?.forEach((chain, c) => this.drawChain(ctx, chain, this.chains[c], state))
+      for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, HARBOUR_SPOT)
     }
     if (isHarbour(this.kit)) {
       this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
@@ -4797,6 +4801,10 @@ export class WorldPainter {
     const ghost = this.ghost('idle', 0, 1, false, false)
     ctx.drawImage(platform, cx - platform.width / 2, line)
     ctx.drawImage(ghost, cx - Math.round(ghost.width / 2), line + 1 - ghost.height)
+    if (spot.rolls === 'right') {
+      rect('#4A5878', cx + 9, line - 9, 6, 2)
+      for (let n = 0; n < 4; n++) rect('#4A5878', cx + 14 + n, line - 11 + n, 1, 6 - 2 * n)
+    }
     if (spot.gear === true) ctx.drawImage(gearsFor(this.palette)[0], cx + 8 - GEAR_R, line + 2 - GEAR_R)
     const key = state.echoKey ?? DEFAULT_ECHO_KEY
     const keyW = Math.max(15, textWidth(key) + 8)

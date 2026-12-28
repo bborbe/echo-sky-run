@@ -447,6 +447,8 @@ export interface Stamp {
 export interface EchoSpot {
   readonly col: number
   readonly row: number
+  /** An arrow beside the ghost: from here it rolls on. Speed lines are left to the ride board, where they mean the run key. */
+  readonly rolls?: 'right'
   /** The picture shows the Echo in a gear. For a picture that hangs beside the place, where no real gear completes it. */
   readonly gear?: boolean
 }
@@ -693,6 +695,9 @@ export interface HarbourKit {
   readonly lowDock?: readonly Shallows[]
   readonly basins?: readonly Basin[]
   readonly buoys?: BuoyLine
+  /** The chain from an Echo switch to the gate it lifts, and framed pictures of the Echo where one belongs, as in World 1. */
+  readonly chains?: readonly ChainRun[]
+  readonly echoSpots?: readonly EchoSpot[]
   readonly signals?: readonly CargoSignal[]
   /** The shed over the yard, drawn as a building, and the hatches where its lifts rest. */
   readonly winchHouses?: readonly WinchHouse[]

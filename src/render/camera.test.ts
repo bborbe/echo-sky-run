@@ -546,7 +546,7 @@ describe('a look whose row lies below the rest line', () => {
     expect(lookTopDown([{ fromCol: 20, showCol: 45, showRow: 20, showRowDown: true }], 24 * TILE)).toBe(true)
   })
 
-  it('leaves every other level’s looks lift-only: only 1-1’s hollow and well and 5-3’s 4b deck opt in to a downward shift', () => {
+  it('leaves every other level’s looks lift-only: only 1-1’s hollow and well, the stack of 2-1 and 5-3’s 4b deck opt in to a downward shift', () => {
     const optIn: string[] = []
     const inAir: string[] = []
     for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
@@ -565,7 +565,7 @@ describe('a look whose row lies below the rest line', () => {
         }
       }
     }
-    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..37', '5-3:127..142', 'test-5-3:127..142'])
+    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..37', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'test-5-3:127..142'])
     expect(inAir).toEqual(['1-1:33..35', '1-1:26..37'])
   })
 })
