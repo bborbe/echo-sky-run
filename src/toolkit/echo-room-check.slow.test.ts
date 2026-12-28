@@ -195,7 +195,7 @@ describe('the per-room Echo check, slow cases', () => {
   // ECHO_GATE_FULL=1 npx vitest run --project slow src/toolkit/echo-room-check.slow.test.ts
   const FULL = process.env.ECHO_GATE_FULL === '1'
   const heavy = (room: number): PinnedRoom => (FULL ? PASS : budget(room))
-  const HEAVY: Readonly<Record<string, readonly number[]>> = { 'test-5-1': [1, 2, 3], 'test-5-2': [1] }
+  const HEAVY: Readonly<Record<string, readonly number[]>> = { 'test-5-1': [1, 2, 3], 'test-5-2': [1], 'test-b-1': [1, 2, 3, 4, 5, 6] }
   const fullOptions = (id: string): EchoRoomCheckOptions =>
     FULL && HEAVY[id] !== undefined
       ? {
@@ -269,6 +269,16 @@ describe('the per-room Echo check, slow cases', () => {
     // The final boss, plain and finished (the plain map has sign tiles the finished one leaves out, so both are asked).
     'test-5-B': CLOCKMAKER,
     '5-B': CLOCKMAKER,
+    // test-b-1 "B-1 THE BELL STAIR": room 0 (step 1a) passes at the default budget; rooms 1b to 6 are
+    // heavy (HEAVY below): the designer's run at the default budget ran out on 1b, 2 and 3, and 4, 5 and
+    // 6 were not asked. The full run (ECHO_GATE_FULL=1) asks them with a 4,000,000-state budget; the
+    // same rooms run as their own slow test in test-b-1-echo-rooms.slow.test.ts.
+    'test-b-1': {
+      verdict: FULL ? 'pass' : 'inconclusive',
+      reason: FULL ? null : budget(1).reason,
+      ids: [0, 1, 2, 3, 4, 5, 6],
+      rooms: [PASS, heavy(1), heavy(2), heavy(3), heavy(4), heavy(5), heavy(6)],
+    },
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
   }
