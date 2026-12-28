@@ -114,9 +114,11 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
     }
   })
 
-  it('the frame fills the inside with the deep slate and a thin rim; the pane covers the inside; the beetle is drawn over it', () => {
+  it('the draw order is dark backing, plate, beetle, pane (the plate is not covered)', () => {
     const rects: Rect[] = []
     const names: string[] = []
+    const order: string[] = []
+    const beetleFrames = new Set<HTMLCanvasElement>()
     const ctx = new Proxy(
       {
         fillStyle: '',
@@ -124,7 +126,20 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
         globalAlpha: 1,
         lineWidth: 1,
         fillRect: (x: number, y: number, w: number, h: number): void => {
-          rects.push({ x, y, w, h, style: String((ctx as unknown as { fillStyle: string }).fillStyle), alpha: Number((ctx as unknown as { globalAlpha: number }).globalAlpha) })
+          const style = String((ctx as unknown as { fillStyle: string }).fillStyle)
+          const alpha = Number((ctx as unknown as { globalAlpha: number }).globalAlpha)
+          rects.push({ x, y, w, h, style, alpha })
+          // The dark backing: the outline fill of the whole case box.
+          for (const c of GLASS_CASES) {
+            if (style === palette.outline && x === c.col * TILE && y === c.row * TILE && w === c.cols * TILE && h === c.rows * TILE) order.push(`backing${c.col}`)
+            // The plate's slab: the plain plate's own pad at the case's plate cell (col 118, row 15, two tiles).
+            if ((style === PRISM_PAINT.water || style === PRISM_PAINT.cyan || style === PRISM_PAINT.waterLit || style === PRISM_PAINT.cyanLit) && x === 118 * TILE + 1 && w === 2 * TILE - 2) order.push('plate')
+          }
+          // The pane: the faint blue over the inside.
+          if (style === palette.echo && alpha === 0.16) order.push('pane')
+        },
+        drawImage: (img: unknown): void => {
+          if (beetleFrames.has(img as HTMLCanvasElement)) order.push('beetle')
         },
         createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
         getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
@@ -143,7 +158,9 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
     const orig = raw.frame.bind(painter)
     raw.frame = (n: string, i: number, f?: number): HTMLCanvasElement => {
       names.push(n)
-      return orig(n, i, f)
+      const canvas = orig(n, i, f)
+      if (n === 'royal-beetle-spiked') beetleFrames.add(canvas)
+      return canvas
     }
     const case0 = GLASS_CASES[0]!
     const state: WorldState = {
@@ -180,7 +197,7 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
     const iy = case0.row * TILE + DARK_CASE_RIM_PX
     const iw = case0.cols * TILE - 2 * DARK_CASE_RIM_PX
     const ih = case0.rows * TILE - DARK_CASE_RIM_PX
-    // The dark inside: the deep slate panel exactly the inside box, for both cases.
+    // The dark inside: the outline panel exactly the inside box, for both cases.
     for (const c of GLASS_CASES) {
       const x = c.col * TILE + DARK_CASE_RIM_PX
       const y = c.row * TILE + DARK_CASE_RIM_PX
@@ -191,10 +208,100 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
     // The pane: the faint blue over the inside, and no bright streak crossing the beetle.
     expect(rects.some((r) => r.style === palette.echo && r.alpha === 0.16 && r.x === ix && r.y === iy && r.w === iw && r.h === ih), 'the pane over the inside').toBe(true)
     expect(rects.some((r) => r.style === palette.echoRim && r.alpha === 0.4 && r.x >= ix && r.x + r.w <= ix + iw && r.y >= iy && r.y <= iy + ih), 'no pane streak over the beetle').toBe(false)
-    // The beetle is drawn over the dark inside, spiked (its spikes' light pixels on the dark slate).
     expect(names, 'the spiked beetle is drawn').toContain('royal-beetle-spiked')
     expect(beetle.x).toBeGreaterThanOrEqual(case0.col * TILE)
     expect(beetle.x + beetle.w).toBeLessThanOrEqual((case0.col + case0.cols) * TILE)
+    // The order, as the frame draws them: the dark backing first, then the plate (drawProps), then the
+    // beetle, then the pane (drawn last, over the beetle).
+    const first = (what: string): number => {
+      const i = order.indexOf(what)
+      expect(i, `${what} is drawn (order: ${order.join(' ')}`).toBeGreaterThanOrEqual(0)
+      return i
+    }
+    const backing = first('backing118')
+    const plate = first('plate')
+    const beetleAt = first('beetle')
+    const pane = first('pane')
+    expect(backing, 'dark backing before the plate').toBeLessThan(plate)
+    expect(plate, 'the plate before the beetle').toBeLessThan(beetleAt)
+    expect(beetleAt, 'the beetle before the pane').toBeLessThan(pane)
+  })
+
+  it('control: 5-1\'s real framed case and palette keep their live order (frame after the plate, no dark backing)', () => {
+    const meta = findLevel('5-1')!
+    const crown = paletteFor('5-1')
+    const rows = meta.rows
+    const sim = createSim(parseLevel(rows), NO_ASSISTS, flagRules(meta as never))
+    const cases = meta.glassCases ?? []
+    const framed = cases.find((c) => c.framed === true)
+    expect(framed, '5-1 has a framed cage').toBeDefined()
+    const order: string[] = []
+    const rects: Rect[] = []
+    const ctx = new Proxy(
+      {
+        fillStyle: '',
+        strokeStyle: '',
+        globalAlpha: 1,
+        lineWidth: 1,
+        fillRect: (x: number, y: number, w: number, h: number): void => {
+          const style = String((ctx as unknown as { fillStyle: string }).fillStyle)
+          const alpha = Number((ctx as unknown as { globalAlpha: number }).globalAlpha)
+          rects.push({ x, y, w, h, style, alpha })
+          if (style === crown.brass && w === TILE - 2 && (x === framed!.col * TILE + 1 || x === (framed!.col + framed!.cols - 1) * TILE + 1)) order.push('frame')
+        },
+        createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        createLinearGradient: (): unknown => ({ addColorStop: (): void => {} }),
+        createRadialGradient: (): unknown => ({ addColorStop: (): void => {} }),
+      },
+      { get: (o, key) => (key in o ? (o as Record<string | symbol, unknown>)[key] : (): void => {}), set: (o, k, v) => ((o as Record<string | symbol, unknown>)[k] = v, true) },
+    ) as unknown as CanvasRenderingContext2D
+    const painter = new WorldPainter(crown, artKitFor('5-1'))
+    // 5-1's caged switch is a gear tile inside the cage, drawn by the Crown's own switch painter during
+    // the props pass; the cage's frame is drawn after the props (the live order).
+    const crownArt = (painter as unknown as { crown: { machines: { drawSwitch: (...a: unknown[]) => void } } }).crown
+    const drawSwitch = crownArt.machines.drawSwitch.bind(crownArt.machines)
+    crownArt.machines.drawSwitch = (...a: unknown[]): void => {
+      const x = Number(a[1])
+      if (x >= framed!.col * TILE && x < (framed!.col + framed!.cols) * TILE) order.push('switch')
+      drawSwitch(...a)
+    }
+    const state: WorldState = {
+      map: sim.map,
+      player: sim.player,
+      prevX: sim.player.x,
+      prevY: sim.player.y,
+      echoes: [],
+      enemies: sim.enemies.enemies,
+      mushrooms: [],
+      switches: sim.switches,
+      nimbus: sim.nimbus,
+      props: sim.props,
+      frames: 10,
+      usedBlocks: sim.usedBlocks,
+      tick: 10,
+      alpha: 1,
+      power: sim.power,
+      invuln: 0,
+      checkpointClaimed: false,
+      respawnX: 0,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      juice: new Juice(),
+      glassCases: cases,
+    }
+    painter.draw(ctx, 398, framed!.col * TILE - 190, framed!.row * TILE - 120, state)
+    const plate = order.indexOf('switch')
+    const frame = order.indexOf('frame')
+    expect(plate, `5-1's caged switch is drawn (${order.join(' ')})`).toBeGreaterThanOrEqual(0)
+    expect(frame, `5-1's case frame is drawn (${order.join(' ')})`).toBeGreaterThanOrEqual(0)
+    expect(plate, '5-1: the switch first, the frame over it, as on master').toBeLessThan(frame)
+    // No dark backing: nothing fills the whole cage box with the outline ink.
+    expect(
+      rects.some((r) => r.style === crown.outline && r.x === framed!.col * TILE && r.y === framed!.row * TILE && r.w === framed!.cols * TILE && r.h === framed!.rows * TILE),
+      'no dark backing on 5-1\'s cage',
+    ).toBe(false)
   })
 
   it('the dark inside is the look\'s outline ink; the World 5 gold beetle and its spikes\' light pixels stand out (≥ 3:1)', () => {
@@ -351,7 +458,13 @@ describe('The Thirteenth Hour\'s look keeps the World 5 gold: the pixels the pai
 describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in its glass in Echo cyan, dark when out', () => {
   type Arc = { x: number; y: number; r: number; style: string; alpha: number; op: 'fill' | 'stroke' }
   type Painted = { arcs: Arc[]; rects: Rect[]; draws: number; cx: number; headY: number }
-  function paintLamp(ghost: 'home' | 'out' | 'carried'): Painted {
+  // One painter for the whole describe: its atlas is baked once (a bake is ~300 ms).
+  let shared: WorldPainter | null = null
+  const lampPainter = (): WorldPainter => (shared ??= new WorldPainter(palette, kit))
+  function paintLamp(
+    ghost: 'home' | 'out' | 'carried',
+    o: { room?: number; ghosts?: readonly ('home' | 'out' | 'carried')[]; fly?: { fromX: number; fromY: number; toX: number; toY: number; t: number } } = {},
+  ): Painted {
     const arcs: Arc[] = []
     const rects: Rect[] = []
     let draws = 0
@@ -394,11 +507,13 @@ describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in it
     }) as unknown as CanvasRenderingContext2D
     const sim = createSim(map, NO_ASSISTS, rules)
     const rooms = sim.rules.echoRooms!
-    const lamp = roomLamps(rooms, 0)[0]!
+    const room = o.room ?? 0
+    const lamp = roomLamps(rooms, room)[0]!
     const box = lampBox(lamp)
     const cx = box.x + TILE / 2
     const headY = box.y + box.h - 24
-    const near = (x: number, y: number): boolean => Math.abs(x - cx) <= 16 && Math.abs(y - headY) <= 16
+    // Everything drawn inside the view this test frames (a room's other lamp included).
+    const near = (x: number, y: number): boolean => x >= box.x - 190 - 20 && x <= box.x - 190 + 398 + 20 && y >= box.y - 160 - 20 && y <= box.y - 160 + 224 + 20
     const state: WorldState = {
       map: sim.map,
       player: sim.player,
@@ -423,12 +538,13 @@ describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in it
       facing: 1,
       juice: new Juice(),
       echoRooms: rooms,
-      echoRoom: 0,
-      lampGhosts: [ghost],
+      echoRoom: room,
+      lampGhosts: o.ghosts ?? [ghost],
       lampGhost: ghost,
       lampHint: false,
+      lampFly: o.fly,
     }
-    new WorldPainter(palette, kit).draw(ctx, 398, box.x - 190, box.y - 160, state)
+    lampPainter().draw(ctx, 398, box.x - 190, box.y - 160, state)
     // Only the room 0 lamp's own head: the lamps of the later rooms (lit) draw elsewhere in the level.
     return { arcs: arcs.filter((a) => near(a.x, a.y)), rects: rects.filter((r) => near(r.x, r.y)), draws, cx, headY }
   }
@@ -458,6 +574,31 @@ describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in it
     expect(carried.arcs.some((a) => a.op === 'fill' && a.r === 11), 'no cyan glow').toBe(false)
     expect(ghostPixels(carried, palette.echoDeep), 'the spent outline').toBeGreaterThan(0)
   })
+
+  it('a returning ghost darkens only the lamp it flies to: the other lamp of the room stays lit', () => {
+    // Room 4 of B-1 has two lamps: (106,14) at home, (114,8) out, with the ghost flying home to (114,8).
+    const rooms = createSim(map, NO_ASSISTS, rules).rules.echoRooms!
+    const lamps = roomLamps(rooms, 4)
+    expect(lamps).toHaveLength(2)
+    const head = (j: number): { cx: number; headY: number } => {
+      const b = lampBox(lamps[j]!)
+      return { cx: b.x + TILE / 2, headY: b.y + b.h - 24 }
+    }
+    const h0 = head(0)
+    const h1 = head(1)
+    const painted = paintLamp('out', { room: 4, ghosts: ['home', 'out'], fly: { fromX: h1.cx, fromY: h1.headY, toX: h1.cx, toY: h1.headY, t: 0.5 } })
+    const at = (a: { x: number; y: number }, h: { cx: number; headY: number }): boolean => Math.abs(a.x - h.cx) < 1 && Math.abs(a.y - h.headY) < 1
+    const arcsAt = (h: { cx: number; headY: number }): Arc[] => painted.arcs.filter((a) => at(a, h))
+    const lamp0 = arcsAt(h0)
+    const lamp1 = arcsAt(h1)
+    // Lamp 0 (its ghost at home): lit glass, bright rim, cyan glow, the ghost in it.
+    expect(lamp0.some((a) => a.op === 'fill' && a.r === 7 && a.style === palette.echoDeep), 'lamp 0 stays lit').toBe(true)
+    expect(lamp0.some((a) => a.op === 'stroke' && a.r === 7 && a.style === palette.echoRim), 'lamp 0 bright rim').toBe(true)
+    expect(lamp0.some((a) => a.op === 'fill' && a.r === 11 && a.style === palette.echo), 'lamp 0 cyan glow').toBe(true)
+    // Lamp 1 (the ghost flying home to it): dark glass, no glow while the ghost is still in the air.
+    expect(lamp1.some((a) => a.op === 'fill' && a.r === 7 && a.style === palette.panel), 'lamp 1 dark while the ghost flies to it').toBe(true)
+    expect(lamp1.some((a) => a.op === 'fill' && a.r === 11), 'lamp 1 no glow yet').toBe(false)
+  })
 })
 
 // ---------------------------------------------------------------------------------------------------
@@ -476,6 +617,7 @@ describe('B-1\'s bumped gate rattles in place instead of lifting; a level withou
     }
     expect(nudged, 'the cased Royal Beetle bumps the plate').toBe(true)
     expect(door.open, 'the gate stays shut').toBe(false)
+    const painter = new WorldPainter(palette, kit)
     const drawn = (rattle: boolean | undefined): { x: number; y: number; bolt: boolean } => {
       const draws: { x: number; y: number; w: number; h: number }[] = []
       let bolt = false
@@ -535,7 +677,6 @@ describe('B-1\'s bumped gate rattles in place instead of lifting; a level withou
         juice: new Juice(),
         doorRattle: rattle,
       } as unknown as WorldState
-      const painter = new WorldPainter(palette, kit)
       painter.draw(ctx, 398, door.x - 190, door.y - 120, state)
       // The echo-door sprite is 16 x 48: its own drawImage near the gate's box.
       const doorDraw = draws.find((d) => d.w === 16 && d.h === 48 && Math.abs(d.x - door.x) <= 2 && Math.abs(d.y - door.y) <= 6)

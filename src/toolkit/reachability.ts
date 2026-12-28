@@ -1547,7 +1547,7 @@ function findPathOrdered(
     return chain.reverse().flat()
   }
   // A deadline already passed (a zero budget): no search at all.
-  if (deadline !== undefined && Date.now() >= deadline) {
+  if (deadline !== undefined && performance.now() >= deadline) {
     return { inputs: null, visited: 0, expanded: 0, capped: true, frameCapped: false, deathMatters: false, liftMatters: false }
   }
 
@@ -1556,7 +1556,7 @@ function findPathOrdered(
     const node = nodes[index]
     expanded += 1
     // A wall-clock deadline (a caller's time limit): a cut search is inconclusive, never a verdict.
-    if (deadline !== undefined && (expanded & 255) === 0 && Date.now() >= deadline) {
+    if (deadline !== undefined && (expanded & 255) === 0 && performance.now() >= deadline) {
       capped = true
       break
     }
@@ -1654,7 +1654,7 @@ function findPath(
   let remaining = cap
   for (const { ordering, slice } of attempts) {
     if (remaining <= 0) break
-    if (deadline !== undefined && Date.now() >= deadline) break
+    if (deadline !== undefined && performance.now() >= deadline) break
     const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp, deadline)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
@@ -1821,7 +1821,7 @@ export function exhaust(
   }
 
   // A deadline already passed (a zero budget): no search at all.
-  if (deadline !== undefined && Date.now() >= deadline) {
+  if (deadline !== undefined && performance.now() >= deadline) {
     return { found: false, capped: true, frameCapped: false, cap: 'time', visited: visited.size, expanded: 0, inputs: null, deathMatters: false, liftMatters: false }
   }
   // A dropped death that carried surviving state back to the checkpoint does not stop the search —
@@ -1834,7 +1834,7 @@ export function exhaust(
     node.sim = null
     expanded += 1
     // A wall-clock deadline (a caller's time limit): the space is not shown exhausted.
-    if (deadline !== undefined && (expanded & 255) === 0 && Date.now() >= deadline) {
+    if (deadline !== undefined && (expanded & 255) === 0 && performance.now() >= deadline) {
       capped = true
       cap = 'time'
       break
@@ -1900,7 +1900,8 @@ export function solve(options: ReachOptions): ReachResult {
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
   // A wall-clock cap (a slow-tier room's time limit): an unfinished search is inconclusive, never a verdict.
   const maxMs = options.caps?.maxMs
-  const deadline = maxMs === undefined ? undefined : startedAt + maxMs
+  // One monotonic deadline: a clock jump never moves it.
+  const deadline = maxMs === undefined ? undefined : performance.now() + maxMs
 
   const probe = options.start ?? createSim(map, undefined, options.rules)
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
@@ -2030,7 +2031,9 @@ export function solve(options: ReachOptions): ReachResult {
     stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
   })
   if (exact.capped) {
-    if (important) return deaths()
+    // A time cap stays the reason even when a dropped death mattered: the time ran out before the
+    // space was shown closed.
+    if (important && exact.cap !== 'time') return deaths()
     return {
       verdict: 'inconclusive',
       frames: null,

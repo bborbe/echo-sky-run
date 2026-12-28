@@ -99,7 +99,7 @@ import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import { TILE_ROW_PITCH, tileRowInView, tileViewportHeight } from './render/menu-layout.ts'
 import type { WorldState } from './render/world.ts'
-import { focusedLevelId, worldStateOf } from './render/preview.ts'
+import { focusedLevelId, worldStateOf, type PreviewDraw } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
@@ -2285,10 +2285,16 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
+/** The preview level's drawing metadata (puff, cases, rattle), resolved once per level: the menu draws every frame. */
+let previewDrawOf: { readonly id: string; readonly draw: PreviewDraw } | null = null
 function previewWorld(levelId: string | null): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? false : levelDrawMeta(levelId).returnPuff === true)
+  if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
+    const meta = levelDrawMeta(levelId)
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true } }
+  }
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */

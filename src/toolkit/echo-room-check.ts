@@ -395,9 +395,21 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     const roomStateBudget = options.roomStateBudgets?.[room] ?? defaultBudget
     // The room's own wall-clock deadline, when the caller sets one: every question is bounded by what
     // is left of it, so an unfinished room ends inside its limit and reports the time cap.
-    const deadline = options.roomTimeLimitMs === undefined ? undefined : Date.now() + options.roomTimeLimitMs
+    const deadline = options.roomTimeLimitMs === undefined ? undefined : performance.now() + options.roomTimeLimitMs
+    const timeReason = `hit the time cap (${options.roomTimeLimitMs} ms, ${spent} states); the room reached its time limit and no new question was asked`
     const ask = (start: SimState, askTarget: ReachTarget, askCaps = caps) => {
-      const bounded = deadline === undefined ? askCaps : { ...askCaps, maxMs: Math.max(0, deadline - Date.now()) }
+      // One deadline: once it has passed, no new question is started; the time cap stays the reason.
+      if (deadline !== undefined && performance.now() >= deadline) {
+        return {
+          verdict: 'inconclusive' as const,
+          frames: null,
+          inputs: null,
+          cap: 'time' as const,
+          reason: timeReason,
+          stats: { expanded: 0, visited: 0, ms: 0, engine: 'proof' as const },
+        }
+      }
+      const bounded = deadline === undefined ? askCaps : { ...askCaps, maxMs: Math.max(0, deadline - performance.now()) }
       const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps: bounded, rules, start })
       spent += result.stats.visited
       return result
@@ -479,6 +491,12 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       // inconclusive for the budget (a fail already found stays a fail).
       if (spent >= roomStateBudget) {
         budgetHit = true
+        break
+      }
+      // Past the room's time limit: no new spot is asked; the time cap is the room's reason (a fail
+      // already found stays a fail).
+      if (deadline !== undefined && performance.now() >= deadline) {
+        noteInconclusive(timeReason)
         break
       }
       const supply = 0

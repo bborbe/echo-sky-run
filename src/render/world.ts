@@ -2780,6 +2780,9 @@ export class WorldPainter {
     // the flag and the lamp are drawn over it by drawProps next.
     if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette, { camX, camY, viewW, viewH: VIEW_H })
     if (isTempest(this.kit) && this.kit.windEdge !== undefined) drawWindEdge(ctx, state.map, this.kit.windEdge, this.palette)
+    // A dark glass case's backing and rim go UNDER its pressure plate (B-1): the plate is drawn by
+    // drawProps next, then the beetle, then the pane. A live case keeps its frame above the props, as before.
+    for (const c of state.glassCases ?? []) if (c.dark === true) drawCaseFrame(ctx, c, this.palette)
     this.drawProps(ctx, viewW, camX, state)
     // Over the wind's arrows, which would hide the key, and behind Pip and every real Echo.
     if (isTempest(this.kit)) for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
@@ -2788,7 +2791,7 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
-    for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
+    for (const c of state.glassCases ?? []) if (c.dark !== true) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
     this.drawJumpStrips(ctx, state, view)
@@ -3903,7 +3906,13 @@ export class WorldPainter {
       const box = lampBox(lamp)
       const cx = box.x + TILE / 2
       const ground = box.y + box.h
-      const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
+      // A returning ghost darkens only the lamp it flies to: the flight's destination is that lamp's head.
+      const flyActive =
+        i === current &&
+        state.lampFly !== undefined &&
+        state.lampFly.t < 1 &&
+        Math.abs(state.lampFly.toX - cx) < 0.5 &&
+        Math.abs(state.lampFly.toY - (ground - 24)) < 0.5
       // A lamp of the current room shows its own ghost; the lamps of earlier rooms share the first one.
       // Lamps of later rooms have not been reached yet and stay lit.
       const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
