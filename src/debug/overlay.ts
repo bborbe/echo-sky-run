@@ -7,6 +7,7 @@
 // to match the game style ... is only for debugging while development"). It sits over the sky, never
 // over the ground where Pip runs.
 import { APP_VERSION, COMMIT_SHA } from '../build-info.ts'
+import type { MusicTrack } from '../audio/score.ts'
 import { CAMERA_LEAD_X } from '../render/camera.ts'
 
 /** The query parameter that forces the overlay on (`1`) or off (`0`) at load. */
@@ -113,6 +114,18 @@ export function readSpawn(search: string): SpawnPoint | null {
 export function readLevel(search: string): string {
   const raw = new URLSearchParams(search).get('level')
   return raw === null || raw.trim() === '' ? '1-1' : raw.trim()
+}
+
+/**
+ * `?music=a`, `?music=b` or `?music=c` plays one of the bonus world's three candidate waltzes on any
+ * level — the operator's way to hear them side by side on `?level=test-thirteenth-hour&music=a`.
+ * Null when absent or anything else, so a typo plays the level's own track.
+ */
+export function readMusic(search: string): MusicTrack | null {
+  const raw = new URLSearchParams(search).get('music')
+  if (raw === null) return null
+  const key = raw.trim().toLowerCase()
+  return key === 'a' || key === 'b' || key === 'c' ? `thirteenth-hour-${key}` : null
 }
 
 /**

@@ -12,7 +12,7 @@ import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, roundTrack, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
-import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readMusic, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
@@ -1151,6 +1151,9 @@ let frozenAtLoad = readFreeze(location.search)
 /** `?echo=x,y` starts the level with an Echo standing there — the screenshot tool's Echo poses. */
 let echoSpot = readEchoSpot(location.search)
 
+/** `?music=a|b|c` plays one of the bonus world's three candidate waltzes, read once at load. */
+const requestedMusic = readMusic(location.search)
+
 /** `?phase=2` jumps a boss fight to that phase; it belongs to the linked run and its retries. */
 let linkedPhase: string | null = params.get('phase')
 
@@ -1212,9 +1215,9 @@ function wakeGateColsFor(levelId: string): readonly number[] {
   return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
 }
 
-/** The music a level or test room plays. */
+/** The music a level or test room plays; `?music=a|b|c` previews one of the bonus world's candidates. */
 function trackOfLevel(id: string): MusicTrack {
-  return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
+  return musicTrackFor(id, requestedMusic ?? findLevel(id)?.music ?? findTestRoom(id)?.music)
 }
 
 /** An entrance has begun to play since the player came into this level; a restart leaves it, a choice on the map clears it. */

@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the bonus world's music, "The Thirteenth Hour": three candidate music-box waltzes in 3/4 at 80 bpm over a soft warm pad, no drums, each a 36 s loop, quoting no earlier melody; `?level=test-thirteenth-hour&music=a|b|c` previews one of them, none is assigned to a level yet
+
 ## v0.69.0
 
 - fix: 5-B The Clockmaker's fourth room hands Pip his Echo back the moment he stands on its floor with the Echo gone home (the lamp back home, no Echo out), and a player who drops to that floor without the lamp gets the Echo there too (wanted on purpose: he cannot climb back to the lamp, so otherwise he would be stuck again): a missed throw or a fall off the ledge costs no life, and from every floor start of the study (117, small and big) he has it again at once; a real missed throw gives it back in the same step while he stands on the floor and on the step he lands when it ran out in the air, a second miss the same, a missed throw in ordinary play never restarts the room and the lamp goes back into his hand once per return; the clock, the blows, the box, the shutter and the lever stay as they are, the invincible assist keeps its way back to the flag, the browser check's recorded run still wins, and no other level or boss changes (the live-levels baseline stays as it was). Old challenge links of 5-B whose run now ends earlier are refused with the game's message for changed levels (THIS CHALLENGE DOES NOT FIT THE LEVEL AS IT IS NOW), as with the gear rule; times and medals stay, no replay version
