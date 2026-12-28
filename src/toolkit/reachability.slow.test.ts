@@ -121,9 +121,11 @@ describe('Echo necessity', () => {
       expect(result.verdict).toBe('unreachable')
       expect(result.reason).toContain('static proof')
     }
-    // The control: with the attic open to the shaft, as it was, the same search finds the way over the gate.
+    // The control: on the map as it was, without the attic's wall and with its whole hatch of planks, the same search
+    // finds the way over the gate.
     const { target } = forbiddenSolutions[0]!
-    const open = rows.map((row, r) => (r >= 5 && r <= 7 ? `${row.slice(0, ATTIC.wallCol)}.${row.slice(ATTIC.wallCol + 1)}` : row))
+    const put = (row: string, col: number, tile: string): string => row.slice(0, col) + tile + row.slice(col + 1)
+    const open = rows.map((row, r) => (r >= 5 && r <= 7 ? put(row, ATTIC.wallCol, '.') : r === ATTIC.floorRow ? put(row, ATTIC.openCol, '=') : row))
     const bypass = solve({ rows: open, target, echo: false, strip: true, rules })
     expect(bypass.verdict).toBe('reachable')
     const map = parseLevel(stripEnemiesAndItems(open))

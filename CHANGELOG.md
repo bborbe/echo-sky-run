@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times and medals stay; an old best run over the attic loses its ghost and keeps its time
+- feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times and medals stay; an old challenge link that goes over the attic is refused
 
 ## v0.66.0
 

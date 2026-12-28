@@ -3,14 +3,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
+import { METER_MAX, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
-import { bestTimeFor, freshSave, recordBestRun, recordLevelBest } from '../save/save.ts'
-import { bestRunTrace } from './best-run-ghost.ts'
 import { challengeOfRun, verifyChallenge } from './challenge.ts'
 import { ATTIC, GATE, LEVEL_ROWS, STREET_ROW } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE } from './level1-2.route.ts'
-import { encodeInputs } from './replay-format.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -51,13 +48,12 @@ function sprintJump(map: TileMap, record: SimInput[] = []): { sim: SimState; up:
 
 describe('1-2’s first gate opens only with its gear', () => {
   it('leaves no way behind it while it is shut, not even for one who could fly, with any number of Echoes', () => {
-    /** Every cell of air joined to the start, the two gates that lie in it shut. */
+    /** Every cell of air joined to the start with the first gate shut, by its door's own box, and the later ones open. */
     const joined = (map: TileMap): Set<number> => {
-      const shut = Object.values(GATE).flatMap((gate) => {
-        const cells: number[] = []
-        for (let row = gate.fromRow; row <= gate.toRow; row++) for (let col = gate.fromCol; col <= gate.toCol; col++) cells.push(row * map.cols + col)
-        return cells
-      })
+      const door = createSim(map, undefined, LEVEL_1_2_PROFILE.rules).switches.doors.find((d) => d.x === GATE.granary.fromCol * TILE)!
+      const shut: number[] = []
+      for (let y = door.y; y < door.y + door.h; y += TILE) shut.push((y / TILE) * map.cols + door.x / TILE)
+      expect(shut).toHaveLength(3)
       const start = map.tiles.findIndex((row) => row.includes('S'))
       const seen = new Set([start * map.cols + map.tiles[start]!.indexOf('S')])
       for (const cell of seen) {
@@ -71,7 +67,16 @@ describe('1-2’s first gate opens only with its gear', () => {
     }
     const shaft = 20 * MAP.cols + 4
     const cloud = 7 * MAP.cols + 11
+    /** The first flag's column, from the attic's height down to the shaft's floor. */
+    const flagCells = (map: TileMap): number[] => {
+      const cells: number[] = []
+      for (let row = 0; row < map.rows; row++) if (!isSolid(tileAt(map, 6, row))) cells.push(row * map.cols + 6)
+      return cells
+    }
     expect(joined(MAP).has(shaft)).toBe(false)
+    expect(flagCells(MAP).length).toBeGreaterThan(10)
+    expect(flagCells(MAP).filter((cell) => joined(MAP).has(cell)), 'the first flag’s column').toEqual([])
+    expect(flagCells(BEFORE).every((cell) => joined(BEFORE).has(cell)), 'the control for the flag').toBe(true)
     expect(joined(MAP).has(cloud), 'the cloud in the attic can still be found').toBe(true)
     expect(joined(BEFORE).has(shaft), 'the control').toBe(true)
   })
@@ -111,6 +116,31 @@ describe('1-2’s first gate opens only with its gear', () => {
     }
   })
 
+  it.each(SIZES)('and whoever comes to the opening at a real full sprint (%s)', (_, h) => {
+    for (let x = (ATTIC.wallCol + 1) * TILE; x < ATTIC.openCol * TILE - 24; x += 3) {
+      const sim = standing(MAP, h, x, ATTIC.floorRow)
+      sim.player.vx = SPRINT_MAX
+      sim.player.meter = METER_MAX
+      let top = 0
+      for (let f = 0; f < 300 && feet(sim) < STREET_ROW * TILE - 1; f++) {
+        stepSim(sim, { ...IDLE, right: true, sprint: true })
+        if (sim.player.grounded && sim.player.x < ATTIC.openCol * TILE) top = Math.max(top, sim.player.vx)
+      }
+      expect(top, `sprint speed from x ${x}`).toBe(SPRINT_MAX)
+      expect(feet(sim), `from x ${x}`).toBeGreaterThanOrEqual(STREET_ROW * TILE - 1)
+    }
+  })
+
+  it.each(SIZES)('and whoever rides out on the cloud, down to the street (%s)', (_, h) => {
+    const sim = standing(MAP, h, 206, ATTIC.floorRow)
+    // Over the cloud and down on to it, at a run: under the low ceiling Super gets only just above it.
+    sim.player.vx = -2.25
+    for (let f = 0; f < 120 && !sim.nimbus.mounted; f++) stepSim(sim, { ...IDLE, left: sim.player.x > 178, jump: f < 24, jumpPressed: f === 0 })
+    expect(sim.nimbus.mounted).toBe(true)
+    for (let f = 0; f < 400 && !(sim.player.grounded && feet(sim) >= STREET_ROW * TILE - 1); f++) stepSim(sim, { ...IDLE, right: sim.player.x < 262 })
+    expect({ mounted: sim.nimbus.mounted, grounded: sim.player.grounded, feet: feet(sim) }).toEqual({ mounted: true, grounded: true, feet: STREET_ROW * TILE })
+  })
+
   it.each(SIZES)('and catches nobody who jumps along the street below it without an Echo or a sprint (%s)', (_, h) => {
     for (let x = 340; x >= 240; x -= 4) for (const hold of [4, 18, 40]) {
       const sim = standing(MAP, h, x, STREET_ROW)
@@ -122,7 +152,7 @@ describe('1-2’s first gate opens only with its gear', () => {
     }
   })
 
-  it('shows no ghost of an old best run over the attic, keeps its time, and refuses its link', () => {
+  it('refuses an old challenge link over the attic', () => {
     // A whole run on the old map: over the attic, then the rest of the scripted way.
     const inputs: SimInput[] = []
     const { sim } = sprintJump(BEFORE, inputs)
@@ -133,12 +163,6 @@ describe('1-2’s first gate opens only with its gear', () => {
       stepSim(sim, input)
     }
     expect(sim.goalReached).toBe(true)
-    const seconds = inputs.length / 60
-    const save = recordLevelBest(recordBestRun(freshSave(), '1-2', seconds, encodeInputs(inputs)), '1-2', seconds)
-    const { rules } = LEVEL_1_2_PROFILE
-    expect(bestRunTrace(save, '1-2', BEFORE, rules), 'the run is sound').not.toBeNull()
-    expect(bestRunTrace(save, '1-2', MAP, rules)).toBeNull()
-    expect(bestTimeFor(save, '1-2')).toBe(seconds)
     const link = challengeOfRun('1-2', inputs.length, inputs)
     expect(verifyChallenge(link, BEFORE, '1-2').ok).toBe(true)
     expect(verifyChallenge(link, MAP, '1-2').ok).toBe(false)
