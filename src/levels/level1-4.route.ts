@@ -100,8 +100,8 @@ export const LEVEL_1_4_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   { dir: 'none', jump: true, end: 'grounded' },
   // The Echo at the gear in passing, on the way down from a jump that goes higher than the gear. Off it on to the
   // block, back over it through the shutter, and in one more jump on to the planks.
-  { dir: 'left', x: at(GHOST.gear.col + 4), jump: true, echo: true, echoFrom: GHOST.gear.row * TILE, landX: at(GHOST.gear.col + 0.5), end: 'standing' },
-  { dir: 'left', x: at(GHOST.gear.col - 0.1), jump: true, landX: at(GHOST.block.toCol - 0.2), end: 'grounded' },
+  { dir: 'left', x: at(GHOST.gear.col + 4), jump: true, echo: true, echoFrom: GHOST.gear.row * TILE, landX: at(GHOST.gear.col + 0.2), end: 'standing' },
+  { dir: 'left', x: at(GHOST.gear.col + 0.2), jump: true, landX: at(GHOST.block.toCol), end: 'grounded' },
   { dir: 'right', x: at(GHOST.block.toCol + 1.2), jump: true, end: 'grounded' },
   { dir: 'right', x: at(GHOST.planks.fromCol + 0.2), jump: true, landX: at(GHOST.planks.fromCol + 0.7), end: 'grounded' },
   { dir: 'none', jump: true, end: 'grounded' },

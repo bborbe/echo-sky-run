@@ -59,8 +59,8 @@ export const PRESS = { cols: [50, 45], frame: { fromCol: 44, toCol: 53, fromRow:
 /**
  * The ghost's storey, between the first lift's landing and the presses. An Echo at the top of a jump under the gear
  * holds the shutter open for its four seconds and carries him up to the block on the left, seven over the floor. From
- * there he jumps back right over it, on to the ledge behind the shutter: one over the block, eight over the floor.
- * There are planks under the shutter only, so that he can come up through them as well.
+ * there he jumps back right over it, on to the ledge behind the shutter: two over the block, nine over the floor.
+ * The sill under the shutter is solid: through a plank there half the full sprints got straight up from the Echo in the gear.
  */
 export const GHOST = {
   fromCol: 44,
@@ -73,8 +73,10 @@ export const GHOST = {
    * It also takes him one tile higher, which is why the block is seven over the floor: at six a sprint gets up from it.
    */
   niche: { col: 45, fromRow: 36, toRow: 39 },
-  ledge: { fromCol: 48, toCol: 56, row: 33 },
-  shutter: { col: 48, row: 32 },
+  /** Two over the block and nine over the floor: from an Echo in the gear a jump straight up misses it by a whole tile. */
+  ledge: { fromCol: 48, toCol: 56, row: 32 },
+  /** The brick hangs down over its top tile: the doorway is two high, and the whole of it is in the picture from the floor. */
+  shutter: { col: 48, row: 31, topRow: 30 },
   planks: { fromCol: 54, toCol: 56, row: 30 },
 } as const
 /** The sack loft over the ground storey: the beetle's bed and the alcove behind it. */
@@ -145,8 +147,7 @@ function buildRows(): readonly string[] {
   fill(block.fromCol, block.toCol, block.row, LANDING_ROW - 1)
   dig(niche.col, niche.col, niche.fromRow, niche.toRow)
   fill(ledge.fromCol, ledge.toCol, ledge.row, ledge.row)
-  fill(shutter.col, shutter.col, ledge.row, ledge.row, '=')
-  fill(shutter.col, shutter.col, PRESS_ROW + 1, shutter.row - 3)
+  fill(shutter.col, shutter.col, PRESS_ROW + 1, shutter.topRow - 1)
   fill(planks.fromCol, planks.toCol, planks.row, planks.row, '=')
   fill(BLOCK.fromCol, BLOCK.toCol, PRESS_ROW, PRESS_ROW, '=')
   g[gear.row][gear.col] = 's'
@@ -213,7 +214,11 @@ const ART_KIT: ArtKit = {
     { fromCol: 42, toCol: 43, fromRow: 18, toRow: 18 },
     { fromCol: 54, toCol: 56, fromRow: 18, toRow: 20 },
     // From the presses' floor down to the hall's ceiling.
-    { fromCol: 36, toCol: 56, fromRow: PRESS_ROW, toRow: LANDING_ROW + 3 },
+    // But the block over the gear is of the pale stone the steps and kerbs outside are of: it is a place to stand on, not wall.
+    { fromCol: 36, toCol: 56, fromRow: PRESS_ROW, toRow: GHOST.block.row - 1 },
+    { fromCol: 36, toCol: GHOST.block.fromCol - 1, fromRow: GHOST.block.row, toRow: GHOST.niche.fromRow - 1 },
+    { fromCol: GHOST.block.toCol + 1, toCol: 56, fromRow: GHOST.block.row, toRow: GHOST.niche.fromRow - 1 },
+    { fromCol: 36, toCol: 56, fromRow: GHOST.niche.fromRow, toRow: LANDING_ROW + 3 },
   ],
   stone: [
     { fromCol: 0, toCol: 0, fromRow: 0, toRow: 45 },
@@ -222,7 +227,7 @@ const ART_KIT: ArtKit = {
   roofs: [{ fromCol: 77, toCol: 81, fromRow: 3, toRow: 4, colour: 'red' }],
   clocks: [{ col: 79.4, row: 7.6, reach: 20 }],
   chains: [
-    { door: { col: GHOST.shutter.col, row: GHOST.shutter.row }, points: [[47.5, 37], [47.5, 28.5], [48.5, 28.5], [48.5, 30]] },
+    { door: { col: GHOST.shutter.col, row: GHOST.shutter.row }, points: [[47.5, 37], [47.5, 27.5], [48.5, 27.5], [48.5, 30]] },
     { door: { col: 57, row: 11 }, points: [[50.5, 13], [50.5, 8.4], [58, 8.4], [58, 9]] },
   ],
   gateGuide: { door: { col: 57, row: 11 }, lift: { col: LIFTS.last.col, row: GEAR_ROW }, lightFromCol: 52 },
@@ -262,7 +267,7 @@ const ART_KIT: ArtKit = {
     { kind: 'sacks', col: 38.6, floorRow: 52, count: 3 },
     { kind: 'barrels', col: 49, floorRow: 52, count: 2 },
     { kind: 'sacks', col: 48, floorRow: 26, count: 1 },
-    { kind: 'sacks', col: 51.4, floorRow: 33, count: 2 },
+    { kind: 'sacks', col: 51.4, floorRow: 32, count: 2 },
     { kind: 'sacks', col: 45.6, floorRow: 17, count: 2 },
     { kind: 'barrels', col: 42.2, floorRow: 26, count: 1 },
     { kind: 'sacks', col: 49, floorRow: 47, count: 1 },
@@ -323,7 +328,7 @@ export const LEVEL_META = {
   // Under the landing the same columns are the hall, where the view rests as it does anywhere.
   looks: [
     { fromCol: GHOST.fromCol, showCol: MILL.toCol, rowOnly: true, belowRow: LANDING_ROW + 1 },
-    { fromCol: GHOST.fromCol, showCol: MILL.toCol, showRow: GHOST.shutter.row - 2, rowOnly: true, belowRow: GHOST.ledge.row },
+    { fromCol: GHOST.fromCol, showCol: MILL.toCol, showRow: GHOST.shutter.topRow, rowOnly: true, belowRow: GHOST.ledge.row },
   ],
   hint: 'leave an Echo in the gear with C to hold the gate up — then ride the lift and jump through',
   // A ghost seen covering a gear presses it.

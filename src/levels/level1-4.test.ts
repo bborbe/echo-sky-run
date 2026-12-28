@@ -3,7 +3,7 @@ import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_EXTEND_PX, pistonCycleT } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
-import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR_TILES_H, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
 import { Camera, VIEW_H, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown } from '../render/camera.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
@@ -93,6 +93,8 @@ const doorsOpen = (sim: SimState, at: number): boolean => {
 }
 const gateOpen = (sim: SimState): boolean => doorsOpen(sim, GATE.fromCol)
 const shutterOpen = (sim: SimState): boolean => doorsOpen(sim, GHOST.shutter.col)
+/** The top of the shutter's doorway: the highest of the door's tiles that the level's rows leave open. */
+const doorwayTop = Array.from({ length: DOOR_TILES_H }, (_, i) => GHOST.shutter.row - i).filter((row) => LEVEL_ROWS[row][GHOST.shutter.col] !== '#').at(-1)!
 const flagAt = (flag: { readonly col: number; readonly row: number }): { x: number; y: number } => ({ x: flag.col * TILE, y: flag.row * TILE })
 const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
@@ -314,6 +316,36 @@ describe('The Red Mill', () => {
         }
       })
 
+      it(`does not get him on to the ledge straight up from the Echo, standing or running (${who})`, () => {
+        // How many tries end on the ledge, from an Echo laid at every height that takes the gear, or `higher` px over that.
+        // A full sprint meter is not asked for: a skilled player who builds one up first can still get there, and that is fine.
+        const onto = (rows: readonly string[], pace: 'stand' | 'run', higher = 0): number => {
+          const map = parseLevel(rows)
+          let up = 0
+          for (let x = 740; x <= 764; x += 4) for (let y = GHOST.gear.row * TILE - 3; y < (GHOST.gear.row + 1) * TILE; y += 3) for (const steps of [0, 4, 8]) for (const hold of [26, 34]) {
+            const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            Object.assign(sim.player, { h, x, y: y - higher - h, grounded: true })
+            sim.field.echoes.push({ x: x + PLAYER_W / 2 - 16, y: y - higher, w: 32, h: 4, life: 200 })
+            for (let f = -steps; f < 80; f++) {
+              // On the spot he turns to the ledge once he is over it; with a run he holds right all the way.
+              const right = sim.player.x < 790 && (pace !== 'stand' ? true : f > 0 && feet(sim) < GHOST.ledge.row + 1.25)
+              stepSim(sim, { ...IDLE, right, jump: f >= 0 && f < hold, jumpPressed: f === 0 })
+              if (f < 5 || !sim.player.grounded) continue
+              if (feet(sim) <= GHOST.ledge.row && col(sim) > GHOST.shutter.col) up++
+              break
+            }
+          }
+          return up
+        }
+        // The shutter open, as the Echo holds it.
+        const open = LEVEL_ROWS.map((line, r) => (r === GHOST.shutter.row ? `${line.slice(0, GHOST.shutter.col)}.${line.slice(GHOST.shutter.col + 1)}` : line))
+        for (const pace of ['stand', 'run'] as const) {
+          expect(onto(open, pace), pace).toBe(0)
+          expect(onto(open, pace, 2 * TILE), `${pace}, the control: from two tiles higher`).toBeGreaterThan(20)
+        }
+      })
+
       it(`works with the key let go early: sixteen frames of holding are enough for the jump back (${who})`, () => {
         for (const from of [45, 45.3, 45.6]) {
           const sim = below(47.2, h)
@@ -366,7 +398,7 @@ describe('The Red Mill', () => {
             stepSim(sim, { ...IDLE, left: Math.abs(sim.player.vx) < vx, sprint: vx === 3 })
             look(camera, sim)
             const view = inView(camera)
-            const whole = view.top <= GHOST.shutter.row - 2 && view.bottom >= GHOST.ledge.row && view.left <= GHOST.shutter.col && view.right >= GHOST.shutter.col + 1
+            const whole = view.top <= doorwayTop && view.bottom >= GHOST.ledge.row && view.left <= GHOST.shutter.col && view.right >= GHOST.shutter.col + 1
             seen = whole ? seen + 1 : 0
           }
           // Under the gear, with the whole jump still before him.
@@ -425,7 +457,7 @@ describe('The Red Mill', () => {
             stepSim(sim, { ...IDLE, left: sprint || Math.abs(sim.player.vx) < 2.25, sprint })
             look(camera, sim)
             const all =
-              sees(GHOST.shutter.col, GHOST.shutter.col + 1, GHOST.shutter.row - 2, GHOST.ledge.row) &&
+              sees(GHOST.shutter.col, GHOST.shutter.col + 1, doorwayTop, GHOST.ledge.row) &&
               sees(GHOST.gear.col, GHOST.gear.col + 1, GHOST.gear.row, GHOST.gear.row + 1) &&
               sees(GHOST.block.fromCol, GHOST.block.toCol + 1, GHOST.block.row, LANDING_ROW)
             seen = all ? seen + 1 : 0
