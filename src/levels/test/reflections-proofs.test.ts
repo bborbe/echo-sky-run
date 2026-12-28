@@ -318,6 +318,13 @@ describe('step 4, the guard over the shaft', () => {
     expect(randomTries(LEVEL_ROWS, 2, TRIES)).toBe(0)
   })
 
+  it('the open half opens no way past the guard without a ghost: holding right and jumping finds none on the room, and on the control (no pillar, its shelf whole) the same tries do get past', () => {
+    // The new control goes red when a way past the guard without a ghost exists: the room's own open
+    // half (row 22, col 62) leaves the tries at 0, while the control, whose shelf is whole, is beaten.
+    expect(randomTries(LEVEL_ROWS, 2, TRIES)).toBe(0)
+    expect(randomTries(NO_PILLAR, 2, TRIES)).toBeGreaterThan(0)
+  })
+
   // The step is not proven: this is a way past the guard without a ghost, in the real simulation.
   it('can be passed without a ghost, by keys that are right to the frame, with and without Shift', () => {
     for (const sprint of [false, true]) expect(guardTries(LEVEL_ROWS, WAY_FROM, sprint)(WAY_PAST), `sprint ${sprint}`).toBe(true)

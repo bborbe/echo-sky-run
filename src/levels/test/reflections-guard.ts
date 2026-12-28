@@ -18,8 +18,16 @@ export const SETTLE_F = 200
 /** Right held all the while; the jump key down and up by turns, in frames, down first. */
 export const WAY_PAST: readonly number[] = [34, 1, 3, 1, 6, 2, 1, 2, 6, 1, 1, 2, 3, 1, 12]
 
-/** The room without the pillar he has to go round, which the guard walks straight over: the control. */
-export const NO_PILLAR: readonly string[] = LEVEL_ROWS.map((row, r) => (r > C.laneRow4 && r < C.ledge4 ? `${row.slice(0, C.pillar4)}.${row.slice(C.pillar4 + 1)}` : row))
+/**
+ * The control: the room without the pillar he has to go round, its shelf whole (row 22, cols 62 and 63),
+ * where a way past the guard without a ghost exists. The room's own shelf has its left half open (row 22,
+ * col 62) so a missed jump costs no life; with that gap the old control went blind, because the tries that
+ * hold right fell through it before they reached the guard. So the control keeps the shelf whole.
+ */
+export const NO_PILLAR: readonly string[] = LEVEL_ROWS.map((row, r) => {
+  const open = r > C.laneRow4 && r < C.ledge4 ? `${row.slice(0, C.pillar4)}.${row.slice(C.pillar4 + 1)}` : row
+  return r === C.slabs4[0] ? `${open.slice(0, C.shaft4)}==${open.slice(C.shaft4 + 2)}` : open
+})
 
 /** Tries from one place with the guard settled over it: true when he is out past it, unhurt and without a ghost. */
 export function guardTries(rows: readonly string[], fromTile: number, sprint = false): (jumps: readonly number[], tailF?: number) => boolean {
