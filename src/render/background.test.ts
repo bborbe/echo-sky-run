@@ -7,6 +7,7 @@ import { HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.
 import { MEADOW_LAYERS, SUN, VALLEY, paintMorning } from './meadow-scene.ts'
 import { PRISM_BARE_SHORE, PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
 import { TEMPEST_LAYERS } from './tempest-scene.ts'
+import { THIRTEENTH_LAYERS } from './thirteenth-scene.ts'
 
 /** A canvas that accepts every call and paints nothing: only which layers are asked to paint matters. */
 function blankCanvas(): HTMLCanvasElement {
@@ -22,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'brasswater-harbour': HARBOUR_LAYERS, 'prism-hollow': PRISM_LAYERS, 'tempest-works': TEMPEST_LAYERS, 'crown-of-hours': CROWN_LAYERS } as const
+const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'brasswater-harbour': HARBOUR_LAYERS, 'prism-hollow': PRISM_LAYERS, 'tempest-works': TEMPEST_LAYERS, 'crown-of-hours': CROWN_LAYERS, 'thirteenth-hour': THIRTEENTH_LAYERS } as const
 
 describe('each art kit gets its own background scene', () => {
   it.each([
@@ -31,6 +32,7 @@ describe('each art kit gets its own background scene', () => {
     ['test-prism-hollow', 'prism-hollow', 'windmill-meadows'],
     ['test-tempest-roof', 'tempest-works', 'prism-hollow'],
     ['test-crown', 'crown-of-hours', 'tempest-works'],
+    ['test-thirteenth-hour', 'thirteenth-hour', 'crown-of-hours'],
   ] as const)('%s paints the %s strips and none of %s', (level, own: ArtKitName, other: ArtKitName) => {
     vi.stubGlobal('document', { createElement: blankCanvas })
     const spies = (kit: ArtKitName) => SCENES[kit].map((layer) => vi.spyOn(layer, 'paint').mockImplementation(() => undefined))

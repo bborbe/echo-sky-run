@@ -15,7 +15,7 @@ import { findTestRoom } from './test-rooms.ts'
 /**
  * Every kit the renderer can draw, one per world.
  */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works' | 'crown-of-hours'
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works' | 'crown-of-hours' | 'thirteenth-hour'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -902,8 +902,44 @@ export type CrownDecor =
   /** A great crown round the goal: a gilt band on `row` (the plank's row) and five points rising `height` px, `tiles` wide. */
   | { readonly kind: 'crown'; readonly col: number; readonly row: number; readonly tiles: number; readonly height: number }
 
+/**
+ * One piece of The Thirteenth Hour's decoration. `col` is its left edge in tiles and `floorRow` the
+ * solid row it stands on. Decoration is art only; it never reaches the simulation.
+ */
+export type ThirteenthDecor =
+  /** A sleeping house under snow: a timber wall, a snow-laden roof, a window lit amber (or dark), pine shutters. */
+  | { readonly kind: 'house'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly roof: 'snow' | 'slate'; readonly window: 'amber' | 'dark'; readonly shutter: 'pine' | 'open' }
+  /** A hanging lantern on a dark post, its glass lit amber or unlit slate, with a dark edge and a snow cap. */
+  | { readonly kind: 'lantern'; readonly col: number; readonly floorRow: number; readonly height: number; readonly lit: boolean }
+  /** The bell tower stopped at 13: stone under a snow roof, a dial with its hand at the thirteenth hour, the bell in its arch. */
+  | { readonly kind: 'belltower'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** A snow-laden pine. */
+  | { readonly kind: 'snowpine'; readonly col: number; readonly floorRow: number; readonly height: number }
+
+/** A picture that plays nothing: the look's own things, drawn on the play layer in the look's test room. */
+export type ThirteenthPicture =
+  /** The Dream-Eater: its two walk frames and its squash, at its box's middle, feet on `floorRow`. */
+  | { readonly kind: 'dream-eater'; readonly look: 'walk-a' | 'walk-b' | 'awake' | 'squash'; readonly col: number; readonly floorRow: number }
+  /** The Dream-Eater's closing ring round an Echo: its centre at (`col`, `row`) in tiles, reach `r` px. */
+  | { readonly kind: 'ring'; readonly col: number; readonly row: number; readonly r: number }
+  /** A ghost lamp, lit or unlit, at its box's middle, feet on `floorRow`. */
+  | { readonly kind: 'lamp'; readonly look: 'lit' | 'dark'; readonly col: number; readonly floorRow: number }
+
+/**
+ * The Thirteenth Hour (the hidden bonus world): the hilltop town asleep under its first snow in the
+ * blue hour before sunrise. Snow-white ground, a deep navy starry sky with a thin pale-gold line on
+ * the horizon, dark pine-green shutters, warm amber windows, a bell tower stopped at 13.
+ */
+export interface ThirteenthHourKit {
+  readonly name: 'thirteenth-hour'
+  /** No horizon sink is used by the look room: the stars stand still. Kept optional like every kit's. */
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly decor?: readonly ThirteenthDecor[]
+  readonly shown?: readonly ThirteenthPicture[]
+}
+
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit | ThirteenthHourKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {
