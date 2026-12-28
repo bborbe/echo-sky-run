@@ -101,7 +101,7 @@ describe('the layout of 2-2', () => {
     if (resolved.kind !== 'level') throw new Error('2-2 did not resolve as a level')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect([MAP.cols, MAP.rows]).toEqual([195, 38])
-    expect(simRulesFor('2-2')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+    expect(simRulesFor('2-2')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO, wholeGhostPresses: true })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?xstD'].map((ch) => [ch, count(ch)])).toEqual([
       ['S', 1], ['F', 1], ['i', 2], ['c', 3], ['C', 3], ['?', 1], ['x', 2], ['s', 1], ['t', 1], ['D', 1],

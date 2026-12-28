@@ -90,7 +90,8 @@ describe('the layout of 2-4', () => {
     expect(LEVEL_META.artKit).toEqual(ROOM_META.artKit)
     for (const part of ['departures', 'departureBoards', 'buoys', 'beams', 'moles', 'shallows'] as const) expect(KIT[part], part).toBeDefined()
     expect([KIT.board, KIT.light]).toEqual(['ride', 'afternoon'])
-    expect(RULES).toEqual(simRulesFor('test-2-4'))
+    // The accepted room's rules, plus the one the shipped level adds: the whole Echo presses its gear.
+    expect(RULES).toEqual({ ...simRulesFor('test-2-4'), wholeGhostPresses: true })
     expect([LEVEL_META.music, LEVEL_META.name]).toEqual([ROOM_META.music, ROOM_META.name])
     // The picture board on the pier replaces the hint stone: the room has no sign text and no hint.
     expect('hint' in LEVEL_META).toBe(false)
@@ -101,7 +102,7 @@ describe('the layout of 2-4', () => {
     if (resolved.kind !== 'level') throw new Error('2-4 did not resolve as a level')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect([MAP.cols, MAP.rows]).toEqual([316, 39])
-    expect(simRulesFor('2-4')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+    expect(simRulesFor('2-4')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO, wholeGhostPresses: true })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?pbxsD'].map((ch) => [ch, count(ch)])).toEqual([
       ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1],

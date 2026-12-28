@@ -686,6 +686,9 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
       if (door !== left) return
       const hatch = frame(door.open ? 'hatch-open' : 'hatch-shut', 0, 1)
       ctx.drawImage(hatch, left.x, door.y)
+      // The leaf sinks into the open hatch through the last second of the Echo that holds it.
+      const creep = door.open ? Math.min(hatch.height, gateCreep(state, left)) : 0
+      if (creep > 0) ctx.drawImage(frame('hatch-shut', 0, 1), 0, 0, hatch.width, creep, left.x, door.y, hatch.width, creep)
       return
     }
   }
@@ -701,6 +704,9 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
   ctx.drawImage(img, 0, 0, jamb, img.height, x, y, jamb, img.height)
   ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
+  // The leaf sinks into the open doorway through the last second of the Echo that holds it.
+  const creep = Math.min(img.height, gateCreep(state, door))
+  if (creep > 0) ctx.drawImage(img, 0, 0, img.width, creep, x, y, img.width, creep)
 }
 
 /**
@@ -2088,20 +2094,65 @@ export const GATE_CREEP_PX = 15
 const GATE_DUST_F = 16
 
 /**
+ * True when a latching door would stay open if the gear were let go right now: the same condition
+ * `stepSwitches` sets and clears its latch with — already latched, or Pip past the door's right edge
+ * with nothing pressing, so the latch is set the moment the Echo fades (`!pressed && player.x >= door.x + door.w`).
+ */
+function staysLatched(door: Door, player: { readonly x: number }): boolean {
+  return door.latches && (door.latched || player.x >= door.x + door.w)
+}
+
+/**
  * How many px of its leaf hang in a gate's doorway. Shut, all of it. Held by an Echo it is up, and
  * through the Echo's blink it creeps down, so the last second is seen at the gate as well as on the
  * ghost. The doorway stays free until the door itself shuts.
+ *
+ * Only while a living Echo is what holds the gate: the gear is asked with the room's own rule
+ * (`echoRooms`, as the door, the lit gear and the sounds ask it), and there is no warning when
+ * something else holds the gate on its own — Pip on the gear or in the doorway, a slime or a beetle
+ * on the gear, a slime-only plate, a latch (or a latching door Pip is already past) — or when another
+ * Echo that lives longer keeps it up.
  */
-export function gateHangs(state: Pick<WorldState, 'switches' | 'player' | 'echoes'>, gate: SluiceGate, toe: number): number {
+export function gateHangs(
+  state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>,
+  gate: SluiceGate,
+  toe: number,
+): number {
   const door = gate.doors[0]
   if (!gate.doors.some((d) => d.open)) return gate.h
   const sw = switchOf(state.switches, door)
-  if (sw === null || overlaps(pressBox(state.player), sw)) return toe
+  if (sw === null || sw.slimeOnly === true || staysLatched(door, state.player)) return toe
+  const player = pressBox(state.player)
+  if (overlaps(player, sw) || gate.doors.some((d) => overlaps(player, d))) return toe
+  const wholeGhost = state.echoRooms !== undefined
+  if (switchPressed(sw, player, [], state.enemies, wholeGhost)) return toe
   let life = 0
   // Whichever ghost holds the gear by the door's own rule, by its body too: no gate shuts without its warning.
-  for (const echo of state.echoes) if (ghostPresses(sw, echo)) life = Math.max(life, echo.life)
+  for (const echo of state.echoes) if (ghostPresses(sw, echo, wholeGhost)) life = Math.max(life, echo.life)
   if (life === 0 || life >= ECHO_BLINK_F) return toe
   return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
+}
+
+/** A level's gates, grouped once per door list (the lists never change), as the Meadow machinery keeps them. */
+const gateGroups = new WeakMap<readonly Door[], readonly SluiceGate[]>()
+function groupsOf(doors: readonly Door[]): readonly SluiceGate[] {
+  let groups = gateGroups.get(doors)
+  if (groups === undefined) {
+    groups = sluiceGates(doors)
+    gateGroups.set(doors, groups)
+  }
+  return groups
+}
+
+/**
+ * How far a gate's leaf has crept into its doorway right now, for the looks that do not run the
+ * Meadow's machinery (the Crown of Hours and the plain rooms): 0 while no Echo is in its last second.
+ */
+export function gateCreep(state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>, door: Door): number {
+  if (!door.open) return 0
+  const gate = groupsOf(state.switches.doors).find((g) => g.doors.includes(door))
+  if (gate === undefined) return 0
+  return gateHangs(state, gate, 0)
 }
 
 /** The hanging gear's outer radius in px, a little past its tile so it reads across a hall. */
@@ -5212,7 +5263,7 @@ export class WorldPainter {
       const door = doorAt(state, x, floor - DOOR_H)
       // A bumped switch twitches its gate as well: a hint whose gate it is, and no way through.
       const sw = door === undefined ? null : switchOf(state.switches, door)
-      crown.machines.drawDoor(ctx, state.map, state.switches.doors, door ?? { x, y: floor - DOOR_H, open: false }, sw !== null && switchNudged(sw, state.enemies))
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, door ?? { x, y: floor - DOOR_H, open: false }, sw !== null && switchNudged(sw, state.enemies), door === undefined ? 0 : gateCreep(state, door))
     } else if (ch === SWITCH_TIMED_DOOR) {
       const door = state.timedDoors?.find((d) => d.x === x && d.y === floor - DOOR_H)
       crown.machines.drawClockGate(ctx, x, floor - DOOR_H, door === undefined ? 0 : (door.openUntil - state.frames) / SWITCH_TIMED_DOOR_OPEN_F)
