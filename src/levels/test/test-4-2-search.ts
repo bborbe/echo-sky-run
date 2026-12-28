@@ -2,7 +2,7 @@
  * A cheat for `test-4-2`: a seeded random search over key presses through the real step. It keeps every new
  * place he gets to and goes on from there, always with a full meter, so a sprint is a sprint from the start.
  */
-import { createSim, stepSim, type SimState } from '../../game/sim.ts'
+import { createSim, stepSim, type SimRules, type SimState } from '../../game/sim.ts'
 import { METER_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
@@ -27,6 +27,8 @@ export interface Hunt {
   readonly run?: boolean
   readonly steps: number
   readonly seed?: number
+  /** The rules the search plays by: the room's own by default; the shipped level's searches pass `simRulesFor('4-2')`. */
+  readonly rules?: SimRules
 }
 
 interface Node {
@@ -35,7 +37,7 @@ interface Node {
 }
 
 /** The run that got there, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', foul, tall = false, run = true, steps, seed: first = 12345 }: Hunt): SimState | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', foul, tall = false, run = true, steps, seed: first = 12345, rules = RULES }: Hunt): SimState | null {
   // The enemies stay out: they would only stop him.
   const gone = new Set(['x', ...without])
   const map = parseLevel(LEVEL_ROWS.map((row) => [...row].map((ch) => (gone.has(ch) ? '.' : ch)).join('')))
@@ -50,7 +52,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', foul, 
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff
     return seed / 0x7fffffff
   }
-  const start = createSim(map, undefined, RULES)
+  const start = createSim(map, undefined, rules)
   if (tall) {
     start.power = 'super'
     start.player.h = SUPER_H

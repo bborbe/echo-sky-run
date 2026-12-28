@@ -9,11 +9,12 @@ import { SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
-import { simRulesFor } from '../sim-rules.ts'
-import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
+import { profileRules } from '../level-rules.ts'
+import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_META, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
-export const RULES: SimRules = simRulesFor('4-2')
+/** The debug room's own rules: the pilot keeps them as its default; the shipped level's searches pass `simRulesFor('4-2')`. */
+export const RULES: SimRules = profileRules(LEVEL_META)
 export const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
 /** One Echo he left: where, when, and the frames until it had done its work. */
@@ -366,8 +367,8 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
 }
 
 /** Pip at a place, small or Super. */
-export function standing(col: number, row: number, tall = false, run = false): Pilot {
-  const p = new Pilot(run)
+export function standing(col: number, row: number, tall = false, run = false, rules: SimRules = RULES): Pilot {
+  const p = new Pilot(run, createSim(MAP, undefined, rules))
   const { player } = p.sim
   if (tall) {
     p.sim.power = 'super'
@@ -401,8 +402,8 @@ export function allPlaces(): Place[] {
 }
 
 /** Whether he gets from a place to the flag without losing a life. */
-export function leadsOn({ col, row, water }: Place, tall: boolean): boolean {
-  const p = standing(col + 0.1, water ? row + 0.2 : row, tall)
+export function leadsOn({ col, row, water }: Place, tall: boolean, rules: SimRules = RULES): boolean {
+  const p = standing(col + 0.1, water ? row + 0.2 : row, tall, false, rules)
   playOn(p, { run: false, coins: false })
   return p.sim.goalReached && p.sim.deaths === 0
 }

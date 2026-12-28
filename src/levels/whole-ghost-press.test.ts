@@ -491,6 +491,30 @@ describe('the whole ghost presses the gears of 4-2 and lets Pip through', () => 
     }
   })
 
+  it.each(SIZES)('near misses beside and below each gear leave the gate shut, and a pixel of the body opens it (%s)', (_, h) => {
+    // Fixed expected door states, independent of ghostPresses: the body's box is e.x + 10 .. e.x + 22 wide and
+    // e.y - h .. e.y tall; the gear is col*16 .. col*16 + 16 wide and row*16 .. row*16 + 16 tall.
+    for (const { col, row } of GEARS) {
+      const gx = col * TILE
+      const gy = row * TILE
+      const cases = [
+        { name: 'beside the gear, the body ending where the gear begins', x: gx - 22, y: gy + 18, open: false },
+        { name: 'below the gear, the body starting where the gear ends', x: gx - 16, y: gy + 16 + h, open: false },
+        { name: 'one pixel of the body on the gear', x: gx - 21, y: gy + 18, open: true },
+      ]
+      for (const c of cases) {
+        for (const whole of [true, false]) {
+          const sim = createSim(map, undefined, whole ? simRulesFor('4-2') : plankOnly)
+          sim.power = h === SUPER_H ? 'super' : 'small'
+          sim.enemies.enemies.length = 0
+          sim.field.echoes = [{ x: c.x, y: c.y, w: 32, h: 4, ghostH: h, life: ECHO_LIFE_F }]
+          stepSim(sim, IDLE)
+          expect(doorOf(sim, col, row).open, `${c.name} at ${col},${row}, ${whole ? 'whole ghost' : 'plank only'}`).toBe(whole && c.open)
+        }
+      }
+    }
+  })
+
   /** An Echo left floating in the stream below a pocket: the stream carries it to the wall, the updraft lifts it. */
   const lifted = (col: number, row: number, poolCol: number, poolRow: number, h: number, rules: SimRules): Contacts[] => {
     const sim = createSim(map, undefined, rules)
