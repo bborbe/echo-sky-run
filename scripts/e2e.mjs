@@ -1945,9 +1945,12 @@ try {
   const spawnMoved = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
   // A restart (R) is a real new run: the timer is back at 0 and Pip is at the link's spot.
   await spawnPage.keyboard.press('r')
-  // The restarted run is live again, so frames starts climbing from 0; wait for the spawn spot and a lower count.
-  await spawnPage.waitForFunction((before) => window.__echoSkyRun.state().x === 40 && window.__echoSkyRun.state().frames < before, spawnMoved.frames, { timeout: 5000 })
-  const spawnRestart = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  // The restarted run is live again, so frames starts climbing from 0; wait for the spawn spot and a lower count. The
+  // state that met the wait is the one checked: read again in a second call, the live run may already be past that count.
+  const spawnRestart = await (await spawnPage.waitForFunction((before) => {
+    const { x, frames } = window.__echoSkyRun.state()
+    return x === 40 && frames < before ? { x, frames } : false
+  }, spawnMoved.frames, { timeout: 5000 })).jsonValue()
   check(
     spawnStart.x === 40 && spawnMoved.x > 40 && spawnMoved.frames > 5 && spawnRestart.frames < spawnMoved.frames && spawnRestart.x === 40,
     'a restart is a real new run at the link’s spawn',
@@ -1961,8 +1964,11 @@ try {
     return { x: api.state().x, frames: api.state().frames }
   })
   await spawnPage.keyboard.press('Space') // RETRY is the first row
-  await spawnPage.waitForFunction((before) => { const s = window.__echoSkyRun.state(); return window.__echoSkyRun.screen() === 'level' && s.x === 40 && s.frames < before }, retryBefore.frames, { timeout: 5000 })
-  const spawnRetry = await spawnPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  const spawnRetry = await (await spawnPage.waitForFunction((before) => {
+    const screen = window.__echoSkyRun.screen()
+    const { x, frames } = window.__echoSkyRun.state()
+    return screen === 'level' && x === 40 && frames < before ? { screen, x, frames } : false
+  }, retryBefore.frames, { timeout: 5000 })).jsonValue()
   check(
     retryBefore.frames > 0 && retryBefore.x > 40 && spawnRetry.screen === 'level' && spawnRetry.frames < retryBefore.frames && spawnRetry.x === 40,
     'RETRY is a real new run at the link’s spawn',
@@ -4663,8 +4669,15 @@ try {
 
   // Flicker, running: frame to frame, the ground band only shifts by the camera's own move. On the old flat
   // 1-1, and then on the shipped levels, each from a spot where the camera moves for nearly
-  // the whole window while Pip holds right.
-  const flickerRunning = async (query, floorRow, height, toCol = Infinity) => {
+  // the whole window while Pip runs right.
+  //
+  // `fixed` steps the run through the seam — one fixed step per drawn frame (`step` then `hold`), as
+  // the 1-3 and 1-4 flicker checks do — for the spot where holding the key in real time ran Pip into a
+  // gap on a slow runner: the old 1-1's small gap (cols 28-30) is 328 px from the spawn, and a slow
+  // runner's 500 ms + 30 frames of holding right reached it and died inside the window, the death's
+  // shake and the camera's catch-up to the spawn moving the band. The shipped levels stay on the live
+  // loop with the real key, so one flicker check still watches the normal game loop.
+  const flickerRunning = async (query, floorRow, height, toCol = Infinity, fixed = false) => {
     await page.goto(`${URL}${query}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
     await page.evaluate(async () => {
@@ -4672,83 +4685,147 @@ try {
       window.__echoSkyRun.resume()
       await new Promise((r) => setTimeout(r, 300))
     })
-    return page.evaluate(async ({ floorRow, height, toX }) => {
-      const api = window.__echoSkyRun
-      const game = document.querySelector('#game')
-      const ctx = game.getContext('2d')
-      const W = game.width
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }))
-      await new Promise((r) => setTimeout(r, 500))
-      let prev = null
-      let mismatched = 0
-      let compared = 0
-      let moved = 0
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => requestAnimationFrame(r))
-        // Read the camera the canvas was actually drawn at, not the live camera: the render loop can
-        // advance the camera after it draws, and pairing that newer value with the older pixels
-        // reports a one-pixel shift the camera never made. If a frame is drawn between the pixel grab
-        // and the camera read, skip it — the sample cannot be attributed to a single frame.
-        const before = { x: api.drawnCameraX(), y: api.drawnCameraY() }
-        // The band follows its world rows on every frame. The camera's vertical look eases after a
-        // spawn (a few pixels), so a band pinned to the camera y of an earlier moment reaches above
-        // the ground row into the parallax background, whose hills move at their own rate and are
-        // no flicker of the ground.
-        const bandY = floorRow * 16 - before.y
-        const data = ctx.getImageData(0, bandY, W, height).data
-        const after = { x: api.drawnCameraX(), y: api.drawnCameraY() }
-        if (before.x !== after.x || before.y !== after.y) continue
-        if (prev) {
-          const d = before.x - prev.cam.x
-          const e = before.y - prev.cam.y
-          if (d !== 0 || e !== 0) moved++
-          // Every pixel of the overlap, every channel, shifted by the camera's own move on both axes.
-          // The drawn camera is rounded to whole pixels, while a frame is drawn at the camera's
-          // unrounded position, so the band's true horizontal shift can be `d` or one pixel either
-          // side of it; take the best of the three. A build that repaints the ground for any other
-          // reason — the flicker this check exists to catch — still mismatches on all three shifts.
-          let best = Infinity
-          for (const shift of [d - 1, d, d + 1]) {
-            let bad = 0
-            let n = 0
-            for (let y = Math.max(0, -e); y < Math.min(height, height - e); y++) {
-              for (let x = Math.max(0, -shift); x < Math.min(W, W - shift, toX - before.x); x++) {
-                const a = ((y + e) * W + x + shift) * 4
-                const b = (y * W + x) * 4
-                n++
-                if (
-                  prev.data[a] !== data[b] ||
-                  prev.data[a + 1] !== data[b + 1] ||
-                  prev.data[a + 2] !== data[b + 2] ||
-                  prev.data[a + 3] !== data[b + 3]
-                ) {
-                  bad++
-                }
+    return page.evaluate(
+      async ({ floorRow, height, toX, fixed }) => {
+        const api = window.__echoSkyRun
+        const game = document.querySelector('#game')
+        const ctx = game.getContext('2d')
+        const W = game.width
+        // The band is the ground's world rows `floorRow` on, read where the camera drew them. It
+        // follows its world rows on every frame, so the same row of two bands is the same world row
+        // even when the camera's y moved (its vertical look eases after a spawn).
+        const bandAt = (cam) => ctx.getImageData(0, floorRow * 16 - cam.y, W, height).data
+        // Pixels of the previous band that differ from this one shifted by `shift`; the bands hold the
+        // same world rows, so only the camera's horizontal move shifts one against the other. A pixel
+        // transparent in both bands is the sky showing through and is not compared; a pixel painted in
+        // either band is counted, so a tile that vanishes is a mismatch and `n` counts paint only.
+        const compare = (prevData, data, shift, limit) => {
+          let bad = 0
+          let n = 0
+          const from = Math.max(0, -shift)
+          const to = Math.min(W, W - shift, limit)
+          for (let y = 0; y < height; y++) {
+            for (let x = from; x < to; x++) {
+              const a = (y * W + x + shift) * 4
+              const b = (y * W + x) * 4
+              if (prevData[a + 3] === 0 && data[b + 3] === 0) continue
+              n++
+              if (
+                prevData[a] !== data[b] ||
+                prevData[a + 1] !== data[b + 1] ||
+                prevData[a + 2] !== data[b + 2] ||
+                prevData[a + 3] !== data[b + 3]
+              ) {
+                bad++
               }
             }
-            if (shift === d) compared += n
-            if (bad < best) best = bad
           }
-          mismatched += best
+          return { bad, n }
         }
-        prev = { cam: before, data }
-      }
-      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }))
-      return { moved, compared, mismatched }
-    }, { floorRow, height, toX: Math.min(toCol * 16, 1e6) })
+        if (!fixed) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }))
+        if (!fixed) await new Promise((r) => setTimeout(r, 500))
+        // A fixed run-up gets Pip to full speed and the camera following, so the measured frames all
+        // move as they did after the old 500 ms hold; with 30 + 30 steps from x=120 the run ends at
+        // about x=229, still 219 px short of the old 1-1's small gap.
+        if (fixed) {
+          for (let i = 0; i < 30; i++) {
+            api.step({ right: true })
+            api.hold()
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          }
+        }
+        let prev = null
+        let mismatched = 0
+        let compared = 0
+        let moved = 0
+        let lastLimit = 0
+        for (let i = 0; i < 30; i++) {
+          if (fixed) {
+            api.step({ right: true })
+            api.hold()
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          } else {
+            await new Promise((r) => requestAnimationFrame(r))
+          }
+          // Read the camera the canvas was actually drawn at, not the live camera: the render loop can
+          // advance the camera after it draws, and pairing that newer value with the older pixels
+          // reports a one-pixel shift the camera never made. If a frame is drawn between the pixel grab
+          // and the camera read, skip it — the sample cannot be attributed to a single frame.
+          const before = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+          const data = bandAt(before)
+          const after = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+          if (before.x !== after.x || before.y !== after.y) continue
+          if (prev) {
+            const d = before.x - prev.cam.x
+            if (d !== 0) moved++
+            // Every pixel of the band, every channel, shifted by the camera's own move. The drawn
+            // camera is rounded to whole pixels, while a frame is drawn at the camera's unrounded
+            // position, so the band's true horizontal shift can be `d` or one pixel either side of
+            // it; take the best of the three. A build that repaints the ground for any other
+            // reason — the flicker this check exists to catch — still mismatches on all three shifts.
+            let best = Infinity
+            const limit = toX - before.x
+            lastLimit = limit
+            for (const shift of [d - 1, d, d + 1]) {
+              const { bad, n } = compare(prev.data, data, shift, limit)
+              if (shift === d) compared += n
+              if (bad < best) best = bad
+            }
+            mismatched += best
+          }
+          prev = { cam: before, data }
+        }
+        if (!fixed) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }))
+        // Counter-proof: the same comparison rejects a band that moved 2 px against the camera — one
+        // pixel more than the rounding allowance — so a real repaint still fails it. The shifted copy
+        // is made from the band's own pixels (the last two columns repeat the edge, no transparent
+        // edge is injected), it is compared over the same columns as the live comparison, and only
+        // painted pixels count: a uniform band gives no mismatch and the control fails.
+        let control = 0
+        let controlCompared = 0
+        if (prev && lastLimit > 0) {
+          const shifted = new Uint8ClampedArray(prev.data.length)
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < W; x++) {
+              const to = (y * W + x) * 4
+              const from = (y * W + Math.min(x + 2, W - 1)) * 4
+              shifted[to] = prev.data[from]
+              shifted[to + 1] = prev.data[from + 1]
+              shifted[to + 2] = prev.data[from + 2]
+              shifted[to + 3] = prev.data[from + 3]
+            }
+          }
+          const results = [-1, 0, 1].map((shift) => compare(prev.data, shifted, shift, lastLimit))
+          control = Math.min(...results.map((r) => r.bad))
+          controlCompared = results[1].n
+        }
+        return { moved, compared, mismatched, deaths: api.state().deaths, control, controlCompared }
+      },
+      { floorRow, height, toX: Math.min(toCol * 16, 1e6), fixed },
+    )
   }
   // The band starts at the floor he runs on. On 1-2 it is that one row, up to col 50: the mill's cogs turn
   // behind the rest, and that is no flicker.
-  for (const [name, query, floorRow, height, toCol] of [
-    ['the old 1-1', '?level=test-old-1-1&x=120&y=178', 12, 32],
+  for (const [name, query, floorRow, height, toCol, fixed] of [
+    ['the old 1-1', '?level=test-old-1-1&x=120&y=178', 12, 32, Infinity, true],
     ["1-1's valley floor", '?level=1-1&x=870&y=322', 21, 32],
     ["1-2's street", '?level=1-2&x=512&y=194', 13, 16, 50],
   ]) {
-    const running = await flickerRunning(query, floorRow, height, toCol)
+    const running = await flickerRunning(query, floorRow, height, toCol, fixed === true)
     check(
       running.moved > 5 && running.compared > 1000 && running.mismatched === 0,
       `no flicker while running on ${name}: the ground band moves only with the camera`,
       JSON.stringify(running),
+    )
+    check(
+      running.deaths === 0,
+      `no death inside the flicker window on ${name}: a death would move the band and hide a flicker`,
+      JSON.stringify({ deaths: running.deaths }),
+    )
+    check(
+      running.control > 0 && running.controlCompared > 0,
+      `the flicker comparison rejects a band that moved 2 px against the camera on ${name}`,
+      JSON.stringify({ control: running.control, controlCompared: running.controlCompared }),
     )
   }
 
@@ -8403,41 +8480,53 @@ try {
   const nextPaint = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
 
-  // The recorder's cost, measured over three windows while Pip runs, jumps and places an Echo (not
-  // idle): the p99 of a frame's own work, without the parameter and with it. Compared absolutely —
-  // the two p99s differ by noise far below a share of a millisecond.
-  const movingP99s = async () => {
-    const p99s = []
-    for (let i = 0; i < 3; i++) {
-      await page.evaluate(() => {
-        window.__echoSkyRun.reset()
-        window.__echoSkyRun.resume()
-      })
-      await page.waitForTimeout(300)
-      await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
-      await page.keyboard.down('ArrowRight')
-      await page.waitForTimeout(350)
-      await page.keyboard.press('Space')
-      await page.waitForTimeout(350)
-      await page.keyboard.press('KeyC')
-      await page.waitForFunction((frames) => window.__echoSkyRun.frameTimings().samples >= frames, 120, {
-        timeout: 30000,
-        polling: 100,
-      })
-      await page.keyboard.up('ArrowRight')
-      const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
-      p99s.push(timings.work.p99Ms)
-    }
-    return p99s
+  // One window of the recorder's cost while Pip runs, jumps and places an Echo (not idle): the p99 of
+  // a frame's own work, on a page already opened on 1-1 with or without ?track=1 and the controls hidden.
+  const movingP99 = async () => {
+    await page.evaluate(() => {
+      window.__echoSkyRun.reset()
+      window.__echoSkyRun.resume()
+    })
+    await page.waitForTimeout(300)
+    await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+    await page.keyboard.down('ArrowRight')
+    await page.waitForTimeout(350)
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(350)
+    await page.keyboard.press('KeyC')
+    await page.waitForFunction((frames) => window.__echoSkyRun.frameTimings().samples >= frames, 120, {
+      timeout: 30000,
+      polling: 100,
+    })
+    await page.keyboard.up('ArrowRight')
+    const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+    return timings.work.p99Ms
+  }
+  // Open 1-1 with or without the recorder and measure one window.
+  const openForP99 = async (track) => {
+    await page.setViewportSize({ width: 960, height: 540 })
+    await page.goto(`${URL}?level=1-1&vol=0${track ? '&track=1' : ''}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await page.evaluate(() => window.__echoSkyRun.hideControls())
+    return movingP99()
   }
   const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
-
-  // The frame budget baseline without the recorder: 1-1, Pip moving and acting, three windows.
-  await page.setViewportSize({ width: 960, height: 540 })
-  await page.goto(`${URL}?level=1-1&vol=0`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.evaluate(() => window.__echoSkyRun.hideControls())
-  const noTrackP99s = await movingP99s()
+  // The recorder's cost rule: the tracked p99 stays under the frame budget and at most 0.5 ms above
+  // the untracked one, both on the medians of the windows and on the median of the paired differences
+  // (with minus without, each pair measured back to back so the runner's own drift touches both alike).
+  const holdsRecorderCost = (without, withTrack) => {
+    const trackP99 = median(withTrack)
+    const noTrackP99 = median(without)
+    const pairDiffs = withTrack.map((value, i) => value - without[i])
+    const medianDiff = median(pairDiffs)
+    return {
+      ok: trackP99 < PLAY_FRAME_LIMIT.ms && trackP99 <= noTrackP99 + 0.5 && medianDiff <= 0.5,
+      trackP99,
+      noTrackP99,
+      pairDiffs,
+      medianDiff,
+    }
+  }
 
   // Without the parameter: no log object, no button, E downloads nothing, the pause menu keeps its rows.
   await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
@@ -8845,18 +8934,57 @@ try {
   )
 
   // ---- the recorder's cost: p99 of the frame's own work with ?track=1 vs without --------------
+  // Measured as five interleaved pairs — one window without the parameter, then one with it, the
+  // order alternating — so the runner's own drift between the two touches both sides alike. In two
+  // blocks (three "without" windows first, three "with" windows later) a drift of half a millisecond
+  // between the blocks decided the difference; a 120-frame window's p99 is its second-largest
+  // sample, so one slow frame decides one window, and the median of five paired windows is the
+  // reading.
+  const withoutP99s = []
+  const trackP99s = []
+  for (let i = 0; i < 5; i++) {
+    if (i % 2 === 0) {
+      withoutP99s.push(await openForP99(false))
+      trackP99s.push(await openForP99(true))
+    } else {
+      trackP99s.push(await openForP99(true))
+      withoutP99s.push(await openForP99(false))
+    }
+  }
+  const cost = holdsRecorderCost(withoutP99s, trackP99s)
+  check(
+    cost.ok,
+    "p99 of a frame's own work with ?track=1 stays under 18 ms and at most 0.5 ms above the run without it (Pip moving and acting)",
+    JSON.stringify({ without: withoutP99s, with: trackP99s, ...cost }),
+  )
+  // Counter-proof: the difference rule must fail when the tracked frames really cost more. One
+  // warmed page with ?track=1 — a first window settles it — then a window, 3 ms added to every frame
+  // (`slowFrames(3)`), and a second window on the same page: the difference between the two windows
+  // is exactly the signal the rule reads. The rule itself (holdsRecorderCost) is applied to that
+  // pair: it must say no, and with the slowed window still under the 18 ms frame budget, so the
+  // difference and not the budget fails it; the same rule on two equal numbers must say yes, so a
+  // rule that always says no is noticed too.
   await page.setViewportSize({ width: 960, height: 540 })
-  await page.goto(`${URL}?level=1-1&track=1&vol=0`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=1-1&vol=0&track=1`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.hideControls())
-  const trackP99s = await movingP99s()
-  const trackP99 = median(trackP99s)
-  const noTrackP99 = median(noTrackP99s)
+  await movingP99()
+  const slowedBefore = await movingP99()
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(3))
+  const slowedAfter = await movingP99()
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(0))
+  const slowedDiff = slowedAfter - slowedBefore
+  const slowedCost = holdsRecorderCost([slowedBefore], [slowedAfter])
+  const equalCost = holdsRecorderCost([slowedBefore], [slowedBefore])
   check(
-    trackP99 < PLAY_FRAME_LIMIT.ms &&
-      trackP99 <= noTrackP99 + 0.5,
-    "p99 of a frame's own work with ?track=1 stays under 18 ms and at most 0.5 ms above the run without it (Pip moving and acting)",
-    JSON.stringify({ without: noTrackP99s, with: trackP99s, medianWithout: noTrackP99, medianWith: trackP99 }),
+    slowedDiff > 0.5 && slowedCost.ok === false && slowedAfter < PLAY_FRAME_LIMIT.ms,
+    "an artificial 3 ms in every tracked frame shows in the p99 difference — the rule fails on it, under the 18 ms budget",
+    JSON.stringify({ before: slowedBefore, after: slowedAfter, difference: slowedDiff, ruleOnThePair: slowedCost.ok, limit: PLAY_FRAME_LIMIT.ms }),
+  )
+  check(
+    equalCost.ok === true,
+    'the recorder\'s cost rule passes two equal numbers',
+    JSON.stringify({ value: slowedBefore, rule: equalCost.ok }),
   )
 
   // ---- a skipped boss entrance rebuilds: 1-B, save in the entrance, play ten seconds, save again --
