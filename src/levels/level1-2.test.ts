@@ -9,7 +9,7 @@ import { VIEW_H, CAMERA_REST_LINE_Y } from '../render/camera.ts'
 import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../render/world.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
-import { ATTIC, CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './level1-2.level.ts'
+import { ATTIC, CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STAIR, STREET_ROW, SWITCH } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE, level12RouteInputs } from './level1-2.route.ts'
 import { LEVEL_1_2_CASUAL_FRAMES } from './level1-2.times.ts'
 import { createRouteDriver } from './scripted-route.ts'
@@ -243,7 +243,7 @@ describe('The Millrace', () => {
       const underGear = LEVEL_1_2_ROUTE.slice(0, 3)
       const tries: Record<string, (f: number) => Partial<SimInput>> = {
         'no Echo at all': (f) => ({ jump: f < 40, jumpPressed: f === 0 }),
-        'an Echo left too low': (f) => ({ jump: f < 40, jumpPressed: f === 0, echoPressed: f === 5 }),
+        'an Echo left too low': (f) => ({ jump: f < 40, jumpPressed: f === 0, echoPressed: f === 2 }),
         'an Echo in the gear, and a dawdle until it is gone': (f) => ({ jump: f < 25, jumpPressed: f === 0, echoPressed: f === 25 }),
       }
       for (const [name, attempt] of Object.entries(tries)) {
@@ -410,29 +410,27 @@ describe('The Millrace', () => {
     expect(gates.map((g) => g.doors.length).sort()).toEqual([1, 1, 3])
   })
 
-  describe('the first gear, met by just running on', () => {
-    // From the street, at any pace from a stroll up, hands off the jump.
-    const arrive = (speed: number): { opened: number; shutAhead: boolean } => {
+  it('lifts the first gate for a moment when he jumps at its gear, and drops it again: from the floor, at a run and off the low step', () => {
+    const { stepCol, stepRow } = STAIR
+    const jumps = [
+      ...[200, 206, 212].map((x) => ['straight up from the floor', x, GRANARY_ROW, 0] as const),
+      ...[172, 180, 190].map((x) => ['running right from the floor', x, GRANARY_ROW, 1] as const),
+      ...[213, 216, 220].map((x) => ['straight up from the step’s left edge', x, stepRow, 0] as const),
+      ...[213, 218, 224].map((x) => ['to the left from the step', x, stepRow, -1] as const),
+    ]
+    expect(jumps.every(([, x, row]) => row === GRANARY_ROW || x + PLAYER_W > stepCol * TILE)).toBe(true)
+    for (const h of [SMALL_H, SUPER_H]) for (const [how, x, row, dir] of jumps) {
       const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
-      const p = sim.player
-      p.x = 17 * TILE
-      p.y = STREET_ROW * TILE - p.h
-      p.grounded = true
-      let opened = 0
-      for (let f = 0; f < 400 && !(p.grounded && feet(sim) === GRANARY_ROW); f++) {
-        stepSim(sim, { left: p.vx > -speed, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
-        if (sim.switches.doors.some((d) => d.open && d.x === GATE.granary.fromCol * TILE)) opened++
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      Object.assign(sim.player, { h, x, y: row * TILE - h, grounded: true })
+      let lifted = 0
+      for (let f = 0; f < 120; f++) {
+        stepSim(sim, { ...IDLE, left: dir < 0 && f < 40, right: dir > 0 && f < 40, jump: f < 26, jumpPressed: f === 0 })
+        if (gateOpen(sim, 'granary')) lifted++
       }
-      return { opened, shutAhead: !sim.switches.doors.some((d) => d.open) && p.x > (GATE.granary.toCol + 1) * TILE }
+      expect(lifted, `${how}, x ${x}, ${h} tall`).toBeGreaterThanOrEqual(10)
+      expect(gateOpen(sim, 'granary'), `${how}, x ${x}: shut again`).toBe(false)
     }
-
-    it('lifts the gate as he brushes past and drops it in front of him', () => {
-      for (const speed of [0.6, 1.25, 2.25]) {
-        const { opened, shutAhead } = arrive(speed)
-        expect(opened, `speed ${speed}`).toBeGreaterThanOrEqual(10)
-        expect(shutAhead, `speed ${speed}`).toBe(true)
-      }
-    })
   })
 
   it('shows every gate as what it is: shut when shut, up while held, creeping in the Echo’s last second', () => {

@@ -1,13 +1,15 @@
 // 1-2's first gate opens only with its gear. Until now the attic over the granary led round it: up through the hatch, with
-// an Echo in free air or at a full sprint without one, and down behind the gate. `BEFORE` is that map, the control.
+// an Echo in free air or at a full sprint without one, and down behind the gate. And the ledge stood right beside the gear,
+// where the wider Echo was refused. `BEFORE` is that map, the control.
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { METER_MAX, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
+import { ghostPresses } from '../game/switches.ts'
+import { METER_MAX, PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { challengeOfRun, verifyChallenge } from './challenge.ts'
-import { ATTIC, GATE, LEVEL_ROWS, STREET_ROW } from './level1-2.level.ts'
-import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE } from './level1-2.route.ts'
+import { ATTIC, GATE, GRANARY_ROW, LEVEL_ROWS, STAIR, STREET_ROW, SWITCH } from './level1-2.level.ts'
+import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE, level12FastRouteInputs } from './level1-2.route.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -15,7 +17,8 @@ const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 const MAP = parseLevel(LEVEL_ROWS)
 const put = (rows: readonly string[], col: number, r0: number, r1: number, tile: string): string[] =>
   rows.map((row, r) => (r >= r0 && r <= r1 ? row.slice(0, col) + tile + row.slice(col + 1) : row))
-const BEFORE = parseLevel(put(put(LEVEL_ROWS, ATTIC.wallCol, 5, 7, '.'), ATTIC.openCol, ATTIC.floorRow, ATTIC.floorRow, '='))
+const OLD_ATTIC = put(put(LEVEL_ROWS, ATTIC.wallCol, 5, 7, '.'), ATTIC.openCol, ATTIC.floorRow, ATTIC.floorRow, '=')
+const BEFORE = parseLevel(OLD_ATTIC.map((row, r) => (r >= STREET_ROW && r < STAIR.stepRow ? row.slice(0, STAIR.stepCol) + '#'.repeat(STAIR.ledgeCol - STAIR.stepCol) + row.slice(STAIR.ledgeCol) : row)))
 
 const standing = (map: TileMap, h: number, x: number, row: number): SimState => {
   const sim = createSim(map, undefined, LEVEL_1_2_PROFILE.rules)
@@ -166,5 +169,51 @@ describe('1-2’s first gate opens only with its gear', () => {
     const link = challengeOfRun('1-2', inputs.length, inputs)
     expect(verifyChallenge(link, BEFORE, '1-2').ok).toBe(true)
     expect(verifyChallenge(link, MAP, '1-2').ok).toBe(false)
+  })
+})
+
+describe('C beside 1-2’s first gear', () => {
+  const PACES = [['standing', 0], ['walking', 1.25], ['running', 2.25], ['sprinting', 3]] as const
+  /** Jumps from the floor, the step and the ledge, C on every second frame at which the ghost would press the gear: how many, and how many are refused. */
+  const tries = (map: TileMap, h: number, pace: number): { press: number; refused: number } => {
+    const out = { press: 0, refused: 0 }
+    const solid = (x: number, row: number): boolean => isSolid(tileAt(map, Math.floor((x + 6) / TILE), row))
+    for (const row of [GRANARY_ROW, STAIR.stepRow, STREET_ROW]) for (let x = (GATE.granary.toCol + 1) * TILE; x <= 268; x += 5) {
+      if (!solid(x, row) || solid(x, row - 1)) continue
+      for (const dir of pace === 0 ? [0] : [-1, 1]) for (const hold of [12, 26]) for (let press = 2; press <= 48; press += 2) {
+        const sim = standing(map, h, x, row)
+        const p = sim.player
+        Object.assign(p, { vx: dir * pace, meter: pace === SPRINT_MAX ? METER_MAX : 0 })
+        const go = (): SimInput => {
+          const more = pace !== 1.25 || Math.abs(p.vx) < pace
+          return { ...IDLE, left: dir < 0 && more, right: dir > 0 && more, sprint: pace === SPRINT_MAX }
+        }
+        for (let f = 0; f < press; f++) stepSim(sim, { ...go(), jump: f < hold, jumpPressed: f === 0 })
+        if (p.grounded) break
+        const gear = sim.switches.switches.find((s) => s.x === SWITCH.granary.col * TILE && s.y === SWITCH.granary.row * TILE)!
+        if (!ghostPresses(gear, { x: p.x + PLAYER_W / 2 - 16, y: feet(sim), w: 32, h: 4, ghostH: h })) continue
+        out.press++
+        stepSim(sim, { ...go(), jump: press < hold, echoPressed: true })
+        if (sim.field.echoes.length === 0) out.refused++
+      }
+    }
+    return out
+  }
+  for (const [who, h] of SIZES) for (const [how, pace] of PACES) {
+    it(`is never refused where the ghost would press the gear (${who}, ${how})`, () => {
+      const now = tries(MAP, h, pace)
+      expect(now.refused).toBe(0)
+      expect(now.press).toBeGreaterThan(100)
+    })
+    it(`was refused there with the ledge right beside it, the control (${who}, ${how})`, () => {
+      expect(tries(BEFORE, h, pace).refused).toBeGreaterThan(20)
+    })
+  }
+
+  it('leaves the fast route by the gear a good challenge link, on the old map and on this one', () => {
+    const inputs = level12FastRouteInputs()
+    const link = challengeOfRun('1-2', inputs.length, inputs)
+    expect(verifyChallenge(link, BEFORE, '1-2').ok).toBe(true)
+    expect(verifyChallenge(link, MAP, '1-2').ok).toBe(true)
   })
 })

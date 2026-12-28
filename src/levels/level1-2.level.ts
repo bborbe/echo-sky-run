@@ -2,8 +2,8 @@
 //
 // What the player sees: a mill village cut open like a doll's house. Pip stands on the street beside
 // the water wheel; right under his feet the goal flag waits in the millrace, behind a big shut sluice.
-// What he tries: he goes round it. The street runs him into a granary, off a ledge and past a blue gear:
-// a gate goes up, he lands, and it falls shut in front of him. An Echo left on the gear keeps it up. In
+// What he tries: he goes round it. The street runs him into a granary, down a stair and up to a shut gate with
+// a blue gear before it. A jump at the gear lifts the gate for a moment; an Echo left on it keeps it up. In
 // the cellar the gear is over a loft and the gate down on the floor: leave the Echo, hop down, run.
 // What he fails: an Echo left too low, or a dawdle. The gate drops in front of him and the gear is a
 // few steps back; nothing hurts. Only the walkers cost a life, and a plank walk goes over the cellar's.
@@ -45,6 +45,8 @@ export const ATTIC = { wallCol: 8, plankCol: 15, openCol: 16, floorRow: 8 } as c
 /** The street. The walls beside it end in the top of the level: no jump off it, Echo and sprint and all, clears them. */
 export const STREET_ROW = 13
 export const GRANARY_ROW = 16
+/** From the street down to the granary's floor: the ledge's first column, and before it a step one high and two wide. */
+export const STAIR = { stepCol: 14, stepRow: GRANARY_ROW - 1, ledgeCol: 16 } as const
 export const RACE_ROW = 17
 /** The sluice keeper's loft, where the race starts. */
 export const LOFT_ROW = 14
@@ -72,10 +74,11 @@ function buildRows(): readonly string[] {
 
   // --- the granary: the hall where the switch is learned, and the attic up through its hatch, a dead end
   // with a cloud in it: its wall shuts it off from the shaft, so the first gate opens only with its gear. The
-  // street ends in a ledge right beside the gear, at the gear's own height: whoever runs off it brushes
-  // the gear, sees the gate go up, lands, and sees it fall shut in front of him.
+  // street ends in a ledge and a low step. The Echo is ten pixels wider than Pip on either side: with the ledge right
+  // beside the gear C was refused where running right stops him. The step stops him there now, below the Echo's way.
   dig(9, 18, 9, GRANARY_ROW - 1)
-  build(14, 18, STREET_ROW, GRANARY_ROW - 1)
+  build(STAIR.ledgeCol, 18, STREET_ROW, GRANARY_ROW - 1)
+  build(STAIR.stepCol, STAIR.ledgeCol - 1, STAIR.stepRow, GRANARY_ROW - 1)
   build(18, 18, 9, 9)
   dig(1, 17, 5, 7)
   build(ATTIC.wallCol, ATTIC.wallCol, 5, 7)
