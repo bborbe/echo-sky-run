@@ -87,16 +87,33 @@ export interface LevelCompletion {
 }
 
 /**
+ * The one Relic Coin count the coin bubble, the LEVEL CLEAR line and the level selection share: the
+ * larger of the save's and this run's haul, floored, and clamped to the coins the level places. A
+ * fractional or oversized saved value (the save reader accepts any finite number) reads the same here
+ * as on the tile.
+ */
+export function relicFoundOf(saved: number, run: number, placed: number): number {
+  const best = Math.max(Number.isFinite(saved) ? saved : 0, Number.isFinite(run) ? run : 0)
+  return Math.max(0, Math.min(Math.max(0, placed), Math.floor(best)))
+}
+
+/**
+ * One level's Relic Coin tally with this run's haul counted in: the rule `levelCompletion` reads with
+ * no run, and the coin cue and the clear panel read with the run's own count.
+ */
+export function relicCountWithRun(save: Save, level: LevelEntry, runCollected = 0): CompletionCount {
+  const placed = relicCoinsInLevel(level)
+  return { found: relicFoundOf(relicsFor(save, level.id), runCollected, placed), total: placed }
+}
+
+/**
  * One level's collection state, read from the save against the coins its own map places. The single
  * per-level source the level selection draws from, and the one `worldCompletion` sums — so a level's
  * tile and its world's total can never count the same save two different ways.
  */
 export function levelCompletion(save: Save, level: LevelEntry, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): LevelCompletion {
-  const placed = relicCoinsInLevel(level)
-  // Rounded down once here, so the tile's slots and the world's total read the same whole count.
-  const found = Math.max(0, Math.min(placed, Math.floor(relicsFor(save, level.id))))
   return {
-    relics: { found, total: placed },
+    relics: relicCountWithRun(save, level),
     secretExit: levelHasSecretExit(level) ? secretExitFound(save, level, levels) : null,
   }
 }

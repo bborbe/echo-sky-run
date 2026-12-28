@@ -62,6 +62,17 @@ export const WARP_REFUSED_TEXT = NO_ROOM_TEXT
 export const FLAG_GREW_F = 90
 /** The reason shown at the moment the late flag grows Pip. */
 export const FLAG_GREW_TEXT = 'FLAG MAKES YOU BIG'
+/**
+ * How long the Relic Coin cue stays up: 1 s at 60 Hz. It names what the coin was and how many of the
+ * level's coins are found, above Pip, the moment one is touched.
+ */
+export const COIN_CUE_F = 60
+/**
+ * How long the spent-Echo lift sign stays up: 1 s at 60 Hz. The picture (the empty ghost, a down
+ * arrow and the ground) says the Echo is used up and comes back on the ground; it shows when Pip
+ * lands on a lift with a spent Echo and again when he presses C there, not for as long as he stands.
+ */
+export const LIFT_SPENT_F = 60
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
@@ -166,6 +177,15 @@ export interface StepFacts {
   readonly echoRefusal?: EchoRefusal | null
   /** The midpoint flag grew a Small Pip to Super this step: the bubble says why. */
   readonly flagGrew?: boolean
+  /** A Relic Coin was taken this step: the coin cue shows above Pip for a moment. */
+  readonly relicTaken?: boolean
+  /**
+   * The spent-Echo lift sign is raised this step: Pip landed on a lift (a piston head) with a spent
+   * Echo, or the game refused his press there for the spent charge.
+   */
+  readonly liftSpent?: boolean
+  /** Pip rests on a lift with a spent Echo right now: the sign ends the moment this is false. */
+  readonly onSpentLift?: boolean
   /** A limited room restarted this step (its Echo supply was spent): the bubbles clear. */
   readonly roomRestarted?: boolean
   /**
@@ -293,12 +313,27 @@ export class Juice {
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
   /**
+   * True while the refusal on screen is the charge refusal (`NO_CHARGE_TEXT`): only that one joins
+   * the spent-Echo lift sign in one bubble; `NO ROOM` and every other refusal keep their own bubble.
+   */
+  refusedCharge = false
+  /**
+   * True while the charge refusal on screen was raised on the lift itself (the press on a piston head
+   * with a spent Echo): only that refusal shares the lift sign's picture bubble. A charge refusal
+   * raised in the air keeps its own red bubble even if Pip lands on a lift before it has faded.
+   */
+  refusedJoinedLift = false
+  /**
    * Frames left on the flag-growth bubble: the reason Pip grew, shown above him when the late flag
    * makes him Super. Zero when none is up.
    */
   grewCue = 0
   /** The text the flag-growth bubble carries. */
   grewText = FLAG_GREW_TEXT
+  /** Frames left on the Relic Coin cue above Pip: the coin taken and how many are found. */
+  coinCue = 0
+  /** Frames left on the spent-Echo sign above Pip on a lift. */
+  liftSpentCue = 0
   /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
   private ghostHintOn = false
   /**
@@ -359,8 +394,12 @@ export class Juice {
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
+    this.refusedCharge = false
+    this.refusedJoinedLift = false
     this.grewCue = 0
     this.grewText = FLAG_GREW_TEXT
+    this.coinCue = 0
+    this.liftSpentCue = 0
     this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
@@ -472,9 +511,22 @@ export class Juice {
     if (this.shake > 0) this.shake -= 1
     const refusedWasUp = this.refusedCue > 0
     if (this.refusedCue > 0) this.refusedCue -= 1
-    // The flag-growth reason's count is paused while a refusal bubble holds the spot above Pip, so
-    // the time it had left is still readable once the refusal is gone.
-    if (this.grewCue > 0 && !refusedWasUp) this.grewCue -= 1
+    const liftWasUp = this.liftSpentCue > 0
+    const grewWasUp = this.grewCue > 0
+    // The flag-growth reason's count is paused while a refusal or the spent-Echo lift sign holds the
+    // spot above Pip, so the time it had left is still readable once the bubble is gone.
+    if (this.grewCue > 0 && !refusedWasUp && !liftWasUp) this.grewCue -= 1
+    // The coin cue waits its turn: its time stands still while any other bubble holds the spot
+    // above Pip (refusal, lift sign, flag growth), so it comes afterwards with its full time left.
+    // The spent-Echo sign always runs: on a press it shares its bubble with the refusal's words and
+    // fades in with them.
+    if (this.coinCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp) this.coinCue -= 1
+    if (this.liftSpentCue > 0) this.liftSpentCue -= 1
+    // A charge refusal that shared the lift sign's bubble ends with it: once the picture is gone the
+    // refusal must not come back as a red bubble for its remaining frames.
+    if (liftWasUp && this.liftSpentCue === 0 && this.refusedCharge && this.refusedJoinedLift && this.refusedCue > 0) {
+      this.refusedCue = 0
+    }
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
@@ -508,6 +560,8 @@ export class Juice {
     const refuse = (text: string, cue = ECHO_REFUSED_F): void => {
       this.refusedCue = cue
       this.refusedText = text
+      this.refusedCharge = text === NO_CHARGE_TEXT
+      this.refusedJoinedLift = false
       refusedNow = true
     }
 
@@ -667,6 +721,29 @@ export class Juice {
       this.grewCue = FLAG_GREW_F
       this.grewText = FLAG_GREW_TEXT
     }
+    if (f.relicTaken === true) {
+      // A Relic Coin taken: the coin cue shows what it was and how many are found.
+      this.coinCue = COIN_CUE_F
+    }
+    if (f.liftSpent === true) {
+      // A spent Echo on a lift: the picture of the empty ghost over the ground says where it comes
+      // back. On a landing it shows alone; on the charge refusal it shows with the refusal's own
+      // words (the draw puts the words under the picture), so the press never says less than off a lift.
+      this.liftSpentCue = LIFT_SPENT_F
+      // Only a refusal raised on the lift itself shares the picture bubble; a charge refusal from the
+      // air keeps its own red bubble even when Pip lands on a lift while it is still up.
+      if (refusedNow && this.refusedCharge) this.refusedJoinedLift = true
+    } else if (f.onSpentLift !== true) {
+      // He left the lift, got his charge back, died or cleared the level: the sign ends at once.
+      this.liftSpentCue = 0
+      // A charge refusal that shared the sign's bubble ends with it: leaving the lift must not bring
+      // it back as a red bubble. A refusal raised on this very step (a press in the air after leaving)
+      // is a new one and keeps its own red bubble.
+      if (this.refusedJoinedLift && !refusedNow) {
+        this.refusedCue = 0
+        this.refusedJoinedLift = false
+      }
+    }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.
     // It is not gated on `grounded` — a warp is pressed in mid-air by definition.
@@ -714,8 +791,19 @@ export class Juice {
     // A pause holds the step and the bubbles stay as they are.
     if (f.died || f.roomRestarted === true) {
       this.refusedCue = 0
+      this.refusedCharge = false
+      this.refusedJoinedLift = false
       this.grewCue = 0
+      this.coinCue = 0
+      this.liftSpentCue = 0
     }
+  }
+
+  /** The level is cleared (the results or ending screen shows): the coin cue and the lift sign end. */
+  clearOnLevelClear(): void {
+    this.coinCue = 0
+    this.liftSpentCue = 0
+    this.refusedJoinedLift = false
   }
 
   /**

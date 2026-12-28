@@ -8,7 +8,7 @@
 
 import type { ArtKit, ThirteenthDecor, ThirteenthHourKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { CONVEYOR_LEFT, CONVEYOR_RIGHT, QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import type { Keys, Mask } from './mask.ts'
@@ -82,7 +82,9 @@ export function bottomless(map: TileMap, col: number, row: number): boolean {
 
 /** One solid cell. Past the map's edge counts as solid, so the ground runs off the view instead of ending. */
 function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Float32Array): void {
-  const open = (c: number, r: number): boolean => c >= 0 && c < map.cols && r >= 0 && r < map.rows && !isSolid(tileAt(map, c, r))
+  // Padded columns repeat the map's edge column, so the neighbour lookup reads through `edgeColOf` too:
+  // the snow lip then runs on to the padded edge instead of stopping at the map's own last column.
+  const open = (c: number, r: number): boolean => r >= 0 && r < map.rows && !isSolid(tileAt(map, edgeColOf(c, map.cols), r))
   const [up, down, left, right] = [open(col, row - 1), open(col, row + 1), open(col - 1, row), open(col + 1, row)]
   const wide = map.cols * TILE
   const depthAt = (x: number, y: number): number => air[Math.min(map.rows * TILE - 1, y) * wide + Math.max(0, Math.min(wide - 1, x))]
@@ -103,8 +105,10 @@ const BOARD: readonly SolidInk[] = ['outline', 'lip', 'lip', 'lipShade', 'ice', 
 function drawBoard(pen: Pen, map: TileMap, col: number, row: number): void {
   const [x, y] = [col * TILE, row * TILE]
   BOARD.forEach((ink, j) => pen.rect(x, y + j, TILE, 1, ink))
-  if (!isOneWay(tileAt(map, col - 1, row))) pen.rect(x, y, 1, BOARD.length, 'outline')
-  if (!isOneWay(tileAt(map, col + 1, row))) pen.rect(x + TILE - 1, y, 1, BOARD.length, 'outline')
+  // Neighbours read through `edgeColOf`, so a shelf running to the map's edge carries on into the pad
+  // instead of gaining a repeated end cap there.
+  if (!isOneWay(tileAt(map, edgeColOf(col - 1, map.cols), row))) pen.rect(x, y, 1, BOARD.length, 'outline')
+  if (!isOneWay(tileAt(map, edgeColOf(col + 1, map.cols), row))) pen.rect(x + TILE - 1, y, 1, BOARD.length, 'outline')
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -238,7 +242,9 @@ function drawBelltower(pen: Pen, d: Extract<ThirteenthDecor, { kind: 'belltower'
       let a = Math.atan2(u, -v)
       if (a < 0) a += Math.PI * 2
       const k = Math.round(a / step) % 13
-      const off = Math.abs(a - k * step)
+      // Wrap the angle difference, or the mark at the top loses its left half (a is near 2π there).
+      const raw = Math.abs(a - k * step)
+      const off = Math.min(raw, Math.PI * 2 - raw)
       const thirteenth = k === 0
       const inner = thirteenth ? dialR * 0.46 : dialR * 0.62
       const mark = q > inner && q < dialR * 0.84 && off * q < (thirteenth ? 2.1 : 1.3)
@@ -330,7 +336,10 @@ export function thirteenthGrid(map: TileMap, kit: ThirteenthHourKit, pad: Pad = 
   for (let row = 0; row < map.rows; row++) {
     for (let col = -pad.left; col < map.cols + pad.right; col++) {
       const ch = tileAt(map, edgeColOf(col, map.cols), row)
-      if (isSolid(ch)) drawSolidCell(pen, map, col, row, air)
+      // A `?` block and a belt are drawn by the game's own prop painter, never as snow: baking snow
+      // behind them would leave a false solid when the block is bumped or the belt moves.
+      const belt = ch === CONVEYOR_RIGHT || ch === CONVEYOR_LEFT
+      if (isSolid(ch) && ch !== QUESTION && !belt) drawSolidCell(pen, map, col, row, air)
       else if (isOneWay(ch)) drawBoard(pen, map, col, row)
     }
   }
