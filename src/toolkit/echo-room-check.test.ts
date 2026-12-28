@@ -112,6 +112,17 @@ describe('the per-room Echo check', () => {
     expect(report.rooms[0]!.spots).toEqual([])
   })
 
+  it('reports a room inconclusive when it runs out of its wall-clock time limit, never as a pass, and names the time cap', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, [{ col: 6, row: 0, cols: 3, rows: 5 }]), room(null, [])] }
+    const report = checkEchoRooms({ rows, rules }, { roomTimeLimitMs: 0 })
+    expect(report.verdict).toBe('inconclusive')
+    expect(report.rooms).toHaveLength(1)
+    expect(report.rooms[0]!.verdict).toBe('inconclusive')
+    expect(report.rooms[0]!.reason).toMatch(/time cap/)
+    expect(report.rooms[0]!.states).toBeGreaterThanOrEqual(0)
+  })
+
   it('answers inconclusive for a Spark-Eel or a current, never pass', () => {
     for (const ch of ['}', '{', 'Z']) {
       const rows = ['............', `#S.${ch}...C.F.#`, '############']

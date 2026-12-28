@@ -161,7 +161,7 @@ export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
  * search, it bounds what the search CLAIMS — `unreachable` means "no completion within `maxFrames`",
  * and a longer path is outside the model rather than inconclusive.
  */
-export type ReachCap = 'states' | 'deaths' | 'frames'
+export type ReachCap = 'states' | 'deaths' | 'frames' | 'time'
 
 export interface ReachStats {
   /** States whose successors were generated. */
@@ -201,7 +201,7 @@ export interface ReachOptions {
    * ("on a map stripped of enemies and items only"). False searches the populated level.
    */
   readonly strip: boolean
-  readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
+  readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number; readonly maxMs: number }>
   /**
    * Optional intermediate targets, solved in order. A level's Echo beat is often a route rather than a
    * single jump — climb the ledge, reach the switch, then hold the door — and a route the finder cannot
@@ -1447,6 +1447,7 @@ function findPathOrdered(
   maxFrames: number,
   ordering: Ordering,
   warp: boolean,
+  deadline?: number,
 ): PathSearch {
   const goal = targetPoint(root, target)
   // On a warp level a closed Echo door between Pip and the goal is the way the goal is usually
@@ -1545,11 +1546,20 @@ function findPathOrdered(
     }
     return chain.reverse().flat()
   }
+  // A deadline already passed (a zero budget): no search at all.
+  if (deadline !== undefined && Date.now() >= deadline) {
+    return { inputs: null, visited: 0, expanded: 0, capped: true, frameCapped: false, deathMatters: false, liftMatters: false }
+  }
 
   while (heap.size > 0) {
     const index = heap.pop()
     const node = nodes[index]
     expanded += 1
+    // A wall-clock deadline (a caller's time limit): a cut search is inconclusive, never a verdict.
+    if (deadline !== undefined && (expanded & 255) === 0 && Date.now() >= deadline) {
+      capped = true
+      break
+    }
     if (node.frames >= maxFrames) {
       frameCapped = true
       continue
@@ -1615,6 +1625,7 @@ function findPath(
   attemptCap: number,
   warp: boolean,
   structured: boolean,
+  deadline?: number,
 ): PathSearch {
   const cap = Math.min(maxStates, attemptCap)
   let visited = 0
@@ -1643,7 +1654,8 @@ function findPath(
   let remaining = cap
   for (const { ordering, slice } of attempts) {
     if (remaining <= 0) break
-    const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp)
+    if (deadline !== undefined && Date.now() >= deadline) break
+    const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp, deadline)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
     frameCapped = frameCapped || attempt.frameCapped
@@ -1754,6 +1766,7 @@ export function exhaust(
   maxFrames: number,
   keyOf: (sim: SimState, heldF: number) => string,
   warp: boolean,
+  deadline?: number,
 ): ExactSearch {
   const targetX = targetPoint(root, target).x
   const priorityOf = (sim: SimState): number => Math.abs(targetX - sim.player.x)
@@ -1807,6 +1820,10 @@ export function exhaust(
     heap.push(nodes.length - 1, priorityOf(child))
   }
 
+  // A deadline already passed (a zero budget): no search at all.
+  if (deadline !== undefined && Date.now() >= deadline) {
+    return { found: false, capped: true, frameCapped: false, cap: 'time', visited: visited.size, expanded: 0, inputs: null, deathMatters: false, liftMatters: false }
+  }
   // A dropped death that carried surviving state back to the checkpoint does not stop the search —
   // a completion it finds is still a proof — but it can no longer show the space closed (see `solve`).
   while (heap.size > 0) {
@@ -1816,6 +1833,12 @@ export function exhaust(
     if (sim === null) continue
     node.sim = null
     expanded += 1
+    // A wall-clock deadline (a caller's time limit): the space is not shown exhausted.
+    if (deadline !== undefined && (expanded & 255) === 0 && Date.now() >= deadline) {
+      capped = true
+      cap = 'time'
+      break
+    }
     if (reachedTarget(sim, target)) {
       return {
         found: true,
@@ -1875,6 +1898,9 @@ export function solve(options: ReachOptions): ReachResult {
   const map = parseLevel(rows)
   const maxStates = options.caps?.maxStates ?? DEFAULT_MAX_STATES
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
+  // A wall-clock cap (a slow-tier room's time limit): an unfinished search is inconclusive, never a verdict.
+  const maxMs = options.caps?.maxMs
+  const deadline = maxMs === undefined ? undefined : startedAt + maxMs
 
   const probe = options.start ?? createSim(map, undefined, options.rules)
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
@@ -1931,7 +1957,7 @@ export function solve(options: ReachOptions): ReachResult {
   const collected: SimInput[] = []
   let viaFailed = false
   for (const waypoint of options.via ?? []) {
-    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
+    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap, warp, structured, deadline)
     if (leg.inputs === null) {
       viaFailed = true
       break
@@ -1941,7 +1967,7 @@ export function solve(options: ReachOptions): ReachResult {
   }
   const path = viaFailed
     ? { inputs: null, visited: 0, expanded: 0, capped: false, frameCapped: false, deathMatters: false, liftMatters: false }
-    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
+    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured, deadline)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
     const check = replay(map, inputs, options.target, options.rules, options.start)
@@ -1963,7 +1989,7 @@ export function solve(options: ReachOptions): ReachResult {
 
   // Engine 2: the exact search, which is the only one allowed to say "none exists".
   const keyOf = (sim: SimState, heldF: number): string => stateKey(sim, options.frameBlind !== true, heldF)
-  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames, keyOf, warp)
+  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames, keyOf, warp, deadline)
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
@@ -2011,8 +2037,9 @@ export function solve(options: ReachOptions): ReachResult {
       inputs: null,
       cap: exact.cap,
       reason:
-        `hit the ${exact.cap} cap (${maxStates}); ` +
-        'the space was not exhausted, so no verdict is claimed',
+        exact.cap === 'time'
+          ? `hit the time cap (${maxMs} ms, ${exact.visited} states); the space was not exhausted within the time limit, so no verdict is claimed`
+          : `hit the ${exact.cap} cap (${maxStates}); the space was not exhausted, so no verdict is claimed`,
       stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
     }
   }

@@ -5,15 +5,17 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { createSim } from '../../game/sim.ts'
+import { createSim, stepSim } from '../../game/sim.ts'
 import { artKitFor, type ThirteenthHourKit } from '../art-kit.ts'
 import { flagRules } from '../level-rules.ts'
 import { findLevel } from '../catalogue.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { TILE } from '../../physics/constants.ts'
-import { INK, paletteFor, PRISM_PAINT, skyFor, THIRTEENTH_THEME } from '../../render/art/palette.ts'
+import { CROWN_INK, INK, paletteFor, PRISM_PAINT, skyFor, THIRTEENTH_THEME } from '../../render/art/palette.ts'
 import { ROYAL_BEETLE_KEYS, ROYAL_BEETLE_SPIKED } from '../../render/art/enemies.ts'
 import { ECHO_DOOR_KEYS, ECHO_SWITCH_KEYS } from '../../render/art/props.ts'
+import { switchNudged } from '../../game/switches.ts'
+import { lampBox, roomLamps } from '../../game/echo-rooms.ts'
 import { DARK_CASE_RIM_PX, drawCaseFrame, drawCasePane, type GlassCase } from '../../render/glass-case.ts'
 import { Juice } from '../../render/juice.ts'
 import { WorldPainter, type WorldState } from '../../render/world.ts'
@@ -65,7 +67,8 @@ describe('B-1 wears the bonus world\'s look and its music', () => {
     expect(decor.filter((d) => d.kind === 'belltower')).toHaveLength(1)
     expect(decor.filter((d) => d.kind === 'house')).toHaveLength(5)
     expect(decor.filter((d) => d.kind === 'snowpine').length).toBeGreaterThanOrEqual(5)
-    expect(decor.filter((d) => d.kind === 'lantern').length).toBeGreaterThanOrEqual(5)
+    // No decor lantern: the only lamps a player sees are the ghost lamps, so the ghost in its glass reads as the lamp.
+    expect(decor.filter((d) => d.kind === 'lantern')).toHaveLength(0)
     for (const d of decor) {
       const cols = d.kind === 'house' || d.kind === 'belltower' ? d.tiles : 1
       const need = Math.ceil(d.height / TILE)
@@ -183,23 +186,25 @@ describe('B-1\'s glass cases: a dark inside, so the Royal Beetle and its spikes 
       const y = c.row * TILE + DARK_CASE_RIM_PX
       const w = c.cols * TILE - 2 * DARK_CASE_RIM_PX
       const h = c.rows * TILE - DARK_CASE_RIM_PX
-      expect(rects.some((r) => r.style === palette.steelDeep && r.x === x && r.y === y && r.w === w && r.h === h), `case ${c.col}: the dark inside`).toBe(true)
+      expect(rects.some((r) => r.style === palette.outline && r.x === x && r.y === y && r.w === w && r.h === h), `case ${c.col}: the dark inside`).toBe(true)
     }
-    // The pane: the faint blue over the inside.
+    // The pane: the faint blue over the inside, and no bright streak crossing the beetle.
     expect(rects.some((r) => r.style === palette.echo && r.alpha === 0.16 && r.x === ix && r.y === iy && r.w === iw && r.h === ih), 'the pane over the inside').toBe(true)
+    expect(rects.some((r) => r.style === palette.echoRim && r.alpha === 0.4 && r.x >= ix && r.x + r.w <= ix + iw && r.y >= iy && r.y <= iy + ih), 'no pane streak over the beetle').toBe(false)
     // The beetle is drawn over the dark inside, spiked (its spikes' light pixels on the dark slate).
     expect(names, 'the spiked beetle is drawn').toContain('royal-beetle-spiked')
     expect(beetle.x).toBeGreaterThanOrEqual(case0.col * TILE)
     expect(beetle.x + beetle.w).toBeLessThanOrEqual((case0.col + case0.cols) * TILE)
   })
 
-  it('the dark inside is the deep slate of the look; the beetle\'s brass and its spikes\' light pixels stand out (≥ 3:1)', () => {
-    const inside = palette.steelDeep
-    expect(inside).toBe(THIRTEENTH_THEME.ink.steelDeep)
-    // The beetle's body (brass, brassLight) and the spikes' light pixels (steelLight) against the inside.
-    expect(contrast(palette.brassLight, inside), 'brassLight on the inside').toBeGreaterThanOrEqual(3)
-    expect(contrast(palette.brass, inside), 'brass on the inside').toBeGreaterThanOrEqual(3)
-    expect(contrast(palette.steelLight, inside), 'steelLight on the inside').toBeGreaterThanOrEqual(3)
+  it('the dark inside is the look\'s outline ink; the World 5 gold beetle and its spikes\' light pixels stand out (≥ 3:1)', () => {
+    const inside = palette.outline
+    expect(inside).toBe(THIRTEENTH_THEME.ink.outline)
+    // The beetle is drawn in the World 5 (Crown) golds in this look: brass, brassLight, brassDark, steelLight.
+    expect(contrast(CROWN_INK.brassLight, inside), 'brassLight on the inside').toBeGreaterThanOrEqual(3)
+    expect(contrast(CROWN_INK.brass, inside), 'brass on the inside').toBeGreaterThanOrEqual(3)
+    expect(contrast(CROWN_INK.brassDark, inside), 'brassDark on the inside').toBeGreaterThanOrEqual(3)
+    expect(contrast(CROWN_INK.steelLight, inside), 'steelLight (the spikes) on the inside').toBeGreaterThanOrEqual(3)
     // The spiked sprite really carries those inks: steelLight 'S' and steelDeep 's' on the spikes' outline 'o'.
     const spiked = ROYAL_BEETLE_SPIKED.join('')
     expect(ROYAL_BEETLE_KEYS.S).toBe('steelLight')
@@ -266,5 +271,283 @@ describe('the play elements stay readable in The Thirteenth Hour\'s palette', ()
     for (const colour of Object.values(sky)) {
       expect(contrast(PRISM_PAINT.waterLit, colour), `lit cable on sky ${colour}`).toBeGreaterThanOrEqual(3)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// The World 5 gold: the pixels really baked for B-1
+// ---------------------------------------------------------------------------------------------------
+describe('The Thirteenth Hour\'s look keeps the World 5 gold: the pixels the painter bakes for B-1', () => {
+  type Fake = { width: number; height: number; pixels: Map<string, string>; getContext: () => CanvasRenderingContext2D }
+  beforeAll(() => {
+    ;(globalThis as unknown as { document: unknown }).document = {
+      createElement: () => {
+        const pixels = new Map<string, string>()
+        const st = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1 }
+        const target: Record<string, unknown> = {
+          fillRect: (x: number, y: number, w: number, h: number): void => {
+            if (w === 1 && h === 1) pixels.set(`${x},${y}`, String(st.fillStyle))
+          },
+          createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+          getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+          createLinearGradient: (): unknown => ({ addColorStop: (): void => {} }),
+          createRadialGradient: (): unknown => ({ addColorStop: (): void => {} }),
+        }
+        const ctx = new Proxy(target, {
+          get: (o, k) =>
+            k === 'fillStyle' ? st.fillStyle : k === 'strokeStyle' ? st.strokeStyle : k === 'globalAlpha' ? st.globalAlpha : k === 'lineWidth' ? st.lineWidth : k in o ? o[k as string] : (): void => {},
+          set: (_o, k, v) => {
+            if (k === 'fillStyle') st.fillStyle = String(v)
+            else if (k === 'strokeStyle') st.strokeStyle = String(v)
+            else if (k === 'globalAlpha') st.globalAlpha = Number(v)
+            else if (k === 'lineWidth') st.lineWidth = Number(v)
+            return true
+          },
+        }) as unknown as CanvasRenderingContext2D
+        const fake: Fake = { width: 0, height: 0, pixels, getContext: () => ctx }
+        return fake
+      },
+    }
+  })
+  const atlasOf = (painter: WorldPainter): Map<string, { right: HTMLCanvasElement[] }> =>
+    (painter as unknown as { atlas: Map<string, { right: HTMLCanvasElement[] }> }).atlas
+  const coloursOf = (canvas: HTMLCanvasElement | Fake): Set<string> => new Set(((canvas as unknown) as Fake).pixels.values())
+
+  it('the Royal Beetle in the case (spiked) and on the floor (walk), the Royal Chaser and the goal flag bake in the World 5 gold', () => {
+    const painter = new WorldPainter(palette, kit)
+    const atlas = atlasOf(painter)
+    const golds = [CROWN_INK.brass, CROWN_INK.brassLight, CROWN_INK.brassDark]
+    for (const name of ['royal-beetle-spiked', 'royal-beetle-walk', 'royal-beetle-shake', 'royal-chaser-stand', 'royal-chaser-roll', 'goal-flag']) {
+      const frame = atlas.get(name)!.right[0]! as unknown as Fake
+      const colours = coloursOf(frame)
+      expect(frame.pixels.size, `${name} has pixels`).toBeGreaterThan(10)
+      expect(golds.some((g) => colours.has(g)), `${name} wears the World 5 gold: ${[...colours].join(' ')}`).toBe(true)
+      expect(colours.has(THIRTEENTH_THEME.ink.brass!), `${name} is not the look's slate brass`).toBe(false)
+    }
+  })
+
+  it('the gears bake one step lighter in the look: the echo switch wears steelLight, not the slate steelMid', () => {
+    const atlas = atlasOf(new WorldPainter(palette, kit))
+    const colours = coloursOf(atlas.get('echo-switch')!.right[0]!)
+    expect(colours.has(palette.steelLight), 'the lighter gear body and rim').toBe(true)
+    expect(colours.has(palette.steelMid), 'not the slate steelMid').toBe(false)
+    expect(colours.has(palette.steelPale), 'the pale inner rim').toBe(true)
+    expect(contrast(palette.steelLight, sky.mid), 'steelLight on the night sky').toBeGreaterThanOrEqual(3)
+  })
+
+  it('a live look bakes them in its own palette, unchanged: the plain goal flag is still the plain gold', () => {
+    const atlas = atlasOf(new WorldPainter(INK))
+    const colours = coloursOf(atlas.get('goal-flag')!.right[0]!)
+    expect(colours.has(INK.brass), 'the plain goal flag keeps the plain gold').toBe(true)
+    expect(colours.has(CROWN_INK.brass), 'not the World 5 gold').toBe(false)
+    const gear = coloursOf(atlas.get('echo-switch')!.right[0]!)
+    expect(gear.has(INK.steelMid), 'the plain gear keeps its steelMid').toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// The ghost lamps: the ghost in its glass, not a lantern
+// ---------------------------------------------------------------------------------------------------
+describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in its glass in Echo cyan, dark when out', () => {
+  type Arc = { x: number; y: number; r: number; style: string; alpha: number; op: 'fill' | 'stroke' }
+  type Painted = { arcs: Arc[]; rects: Rect[]; draws: number; cx: number; headY: number }
+  function paintLamp(ghost: 'home' | 'out' | 'carried'): Painted {
+    const arcs: Arc[] = []
+    const rects: Rect[] = []
+    let draws = 0
+    const st = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1 }
+    let lastArc: { x: number; y: number; r: number } | null = null
+    const target: Record<string, unknown> = {
+      fillRect: (x: number, y: number, w: number, h: number): void => {
+        rects.push({ x, y, w, h, style: String(st.fillStyle), alpha: Number(st.globalAlpha) })
+      },
+      drawImage: (): void => {
+        draws++
+      },
+      beginPath: (): void => {
+        lastArc = null
+      },
+      arc: (x: number, y: number, r: number): void => {
+        lastArc = { x, y, r }
+      },
+      fill: (): void => {
+        if (lastArc !== null) arcs.push({ ...lastArc, style: String(st.fillStyle), alpha: Number(st.globalAlpha), op: 'fill' })
+      },
+      stroke: (): void => {
+        if (lastArc !== null) arcs.push({ ...lastArc, style: String(st.strokeStyle), alpha: Number(st.globalAlpha), op: 'stroke' })
+      },
+      createImageData: (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      getImageData: (_x: number, _y: number, w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      createLinearGradient: (): unknown => ({ addColorStop: (): void => {} }),
+      createRadialGradient: (): unknown => ({ addColorStop: (): void => {} }),
+    }
+    const ctx = new Proxy(target, {
+      get: (o, k) =>
+        k === 'fillStyle' ? st.fillStyle : k === 'strokeStyle' ? st.strokeStyle : k === 'globalAlpha' ? st.globalAlpha : k === 'lineWidth' ? st.lineWidth : k in o ? o[k as string] : (): void => {},
+      set: (_o, k, v) => {
+        if (k === 'fillStyle') st.fillStyle = String(v)
+        else if (k === 'strokeStyle') st.strokeStyle = String(v)
+        else if (k === 'globalAlpha') st.globalAlpha = Number(v)
+        else if (k === 'lineWidth') st.lineWidth = Number(v)
+        return true
+      },
+    }) as unknown as CanvasRenderingContext2D
+    const sim = createSim(map, NO_ASSISTS, rules)
+    const rooms = sim.rules.echoRooms!
+    const lamp = roomLamps(rooms, 0)[0]!
+    const box = lampBox(lamp)
+    const cx = box.x + TILE / 2
+    const headY = box.y + box.h - 24
+    const near = (x: number, y: number): boolean => Math.abs(x - cx) <= 16 && Math.abs(y - headY) <= 16
+    const state: WorldState = {
+      map: sim.map,
+      player: sim.player,
+      prevX: sim.player.x,
+      prevY: sim.player.y,
+      echoes: [],
+      enemies: sim.enemies.enemies,
+      mushrooms: [],
+      switches: sim.switches,
+      nimbus: sim.nimbus,
+      props: sim.props,
+      frames: 10,
+      usedBlocks: sim.usedBlocks,
+      tick: 10,
+      alpha: 1,
+      power: sim.power,
+      invuln: 0,
+      checkpointClaimed: false,
+      respawnX: 0,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      juice: new Juice(),
+      echoRooms: rooms,
+      echoRoom: 0,
+      lampGhosts: [ghost],
+      lampGhost: ghost,
+      lampHint: false,
+    }
+    new WorldPainter(palette, kit).draw(ctx, 398, box.x - 190, box.y - 160, state)
+    // Only the room 0 lamp's own head: the lamps of the later rooms (lit) draw elsewhere in the level.
+    return { arcs: arcs.filter((a) => near(a.x, a.y)), rects: rects.filter((r) => near(r.x, r.y)), draws, cx, headY }
+  }
+  /** The 1 px pixels drawn inside the glass head's ghost box (the ghost itself). */
+  const ghostPixels = (p: Painted, style: string): number =>
+    p.rects.filter((r) => r.w === 1 && r.h === 1 && r.style === style && r.x >= p.cx - 5 && r.x <= p.cx + 6 && r.y >= p.headY - 5 && r.y <= p.headY + 5).length
+
+  it('home: the glass is Echo cyan with the ghost in it and a cyan glow; never an amber lantern', () => {
+    const home = paintLamp('home')
+    expect(home.arcs.some((a) => a.op === 'fill' && a.r === 7 && a.style === palette.echoDeep), 'the lit glass (Echo cyan)').toBe(true)
+    expect(home.arcs.some((a) => a.op === 'stroke' && a.r === 7 && a.style === palette.echoRim), 'the bright rim').toBe(true)
+    expect(home.arcs.some((a) => a.op === 'fill' && a.r === 11 && a.style === palette.echo && a.alpha === 0.22), 'the cyan glow').toBe(true)
+    expect(home.arcs.some((a) => a.style === palette.lampGlass || a.style === palette.lampGlassLit), 'no amber lantern glass').toBe(false)
+    expect(ghostPixels(home, palette.echo), 'the ghost itself is drawn in the glass (Echo cyan)').toBeGreaterThan(10)
+  })
+
+  it('out: the glass is dark with the empty outline; carried: the spent outline; no cyan glow', () => {
+    const out = paintLamp('out')
+    expect(out.arcs.some((a) => a.op === 'fill' && a.r === 7 && a.style === palette.panel), 'the dark glass').toBe(true)
+    expect(out.arcs.some((a) => a.op === 'stroke' && a.r === 7 && a.style === palette.steelDeep), 'the empty outline').toBe(true)
+    expect(out.arcs.some((a) => a.op === 'fill' && a.r === 11), 'no cyan glow').toBe(false)
+    expect(out.arcs.some((a) => a.style === palette.echoDeep), 'no lit glass').toBe(false)
+    expect(ghostPixels(out, palette.echo), 'the empty outline (the recall ghost)').toBeGreaterThan(0)
+    expect(ghostPixels(out, palette.echoEdge), 'no full ghost when out').toBe(0)
+    const carried = paintLamp('carried')
+    expect(carried.arcs.some((a) => a.op === 'fill' && a.r === 7 && a.style === palette.panel), 'the dark glass').toBe(true)
+    expect(carried.arcs.some((a) => a.op === 'fill' && a.r === 11), 'no cyan glow').toBe(false)
+    expect(ghostPixels(carried, palette.echoDeep), 'the spent outline').toBeGreaterThan(0)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// The bumped gate rattles in place (B-1 only)
+// ---------------------------------------------------------------------------------------------------
+describe('B-1\'s bumped gate rattles in place instead of lifting; a level without doorRattle still lifts', () => {
+  it('with the Royal Beetle bumping the plate under the glass case, gate 123 shakes 1 px and wears the brass bolt, not lifted', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    const door = sim.switches.doors.find((d) => d.x === 123 * TILE)!
+    const sw = sim.switches.switches.find((s) => s.x === 118 * TILE)!
+    // Walk the sim until the beetle under the case bumps the plate (the sim's own nudged state).
+    let nudged = false
+    for (let f = 0; f < 120 && !nudged; f++) {
+      stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+      nudged = switchNudged(sw, sim.enemies.enemies)
+    }
+    expect(nudged, 'the cased Royal Beetle bumps the plate').toBe(true)
+    expect(door.open, 'the gate stays shut').toBe(false)
+    const drawn = (rattle: boolean | undefined): { x: number; y: number; bolt: boolean } => {
+      const draws: { x: number; y: number; w: number; h: number }[] = []
+      let bolt = false
+      const st = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1 }
+      const ctx = new Proxy(
+        {
+          fillRect: (_x: number, _y: number, w: number, h: number): void => {
+            if (w === 8 && h === 6 && String(st.fillStyle) === palette.brass) bolt = true
+          },
+          drawImage: (img: unknown, x: number, y: number): void => {
+            const c = img as { width?: number; height?: number }
+            draws.push({ x, y, w: Number(c?.width ?? 0), h: Number(c?.height ?? 0) })
+          },
+        },
+        {
+          get: (o, k) =>
+            k === 'fillStyle'
+              ? st.fillStyle
+              : k === 'strokeStyle'
+                ? st.strokeStyle
+                : k === 'globalAlpha'
+                  ? st.globalAlpha
+                  : k === 'lineWidth'
+                    ? st.lineWidth
+                    : k in o
+                      ? (o as Record<string, unknown>)[k as string]
+                      : (): void => {},
+          set: (_o, k, v) => {
+            if (k === 'fillStyle') st.fillStyle = String(v)
+            else if (k === 'strokeStyle') st.strokeStyle = String(v)
+            return true
+          },
+        },
+      ) as unknown as CanvasRenderingContext2D
+      const state = {
+        map: sim.map,
+        player: sim.player,
+        prevX: sim.player.x,
+        prevY: sim.player.y,
+        echoes: [],
+        enemies: sim.enemies.enemies,
+        mushrooms: [],
+        switches: sim.switches,
+        nimbus: sim.nimbus,
+        props: sim.props,
+        frames: 10,
+        usedBlocks: sim.usedBlocks,
+        tick: 10,
+        alpha: 1,
+        power: sim.power,
+        invuln: 0,
+        checkpointClaimed: false,
+        respawnX: 0,
+        pose: 'idle',
+        poseFrame: 0,
+        facing: 1,
+        juice: new Juice(),
+        doorRattle: rattle,
+      } as unknown as WorldState
+      const painter = new WorldPainter(palette, kit)
+      painter.draw(ctx, 398, door.x - 190, door.y - 120, state)
+      // The echo-door sprite is 16 x 48: its own drawImage near the gate's box.
+      const doorDraw = draws.find((d) => d.w === 16 && d.h === 48 && Math.abs(d.x - door.x) <= 2 && Math.abs(d.y - door.y) <= 6)
+      expect(doorDraw, 'the door is drawn').toBeDefined()
+      return { x: doorDraw!.x, y: doorDraw!.y, bolt }
+    }
+    const rattled = drawn(true)
+    expect(Math.abs(rattled.x - door.x), 'a 1 px shake either side, never a lift').toBe(1)
+    expect(rattled.y, 'the leaf stands on the floor (not lifted)').toBe(door.y)
+    expect(rattled.bolt, 'the brass bolt at its foot').toBe(true)
+    const lifted = drawn(undefined)
+    expect(lifted.y, 'a level without doorRattle lifts the shut leaf (DOOR_NUDGE_PX)').toBe(door.y - 4)
+    expect(lifted.bolt).toBe(false)
   })
 })

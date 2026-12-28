@@ -2952,6 +2952,7 @@ function frame(now: number): void {
     jumpStrips: drawMeta.jumpStrips,
     beetleFold: drawMeta.beetleFold,
     gazeDeckOnly: drawMeta.gazeDeckOnly,
+    doorRattle: drawMeta.doorRattle,
     chaserFlash: (enemy) => chaserFlashAt(chaserFlashes, enemy),
     lampFly:
       lampFly === null

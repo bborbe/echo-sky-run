@@ -12,9 +12,9 @@ export interface GlassCase {
   /** True when the box's outer ring of tiles is the case's own frame; false for a window in a wall (a thin rim). */
   readonly framed: boolean
   /**
-   * True for a framed case with a dark inside: a thin frame round a deep-slate panel, so what is shut
-   * inside it (B-1's golden Royal Beetle and its spikes) stands out against the frame's brass. Absent
-   * on every live case (5-1's cage keeps its glass over the background).
+   * True for a framed case with a dark inside: a thin frame round a near-black panel (the look's
+   * outline ink), so what is shut inside it (B-1's golden Royal Beetle and its spikes) stands out
+   * against it. Absent on every live case (5-1's cage keeps its glass over the background).
    */
   readonly dark?: boolean
 }
@@ -56,20 +56,16 @@ export function drawCaseFrame(ctx: Ctx, c: GlassCase, palette: Palette): void {
   }
 }
 
-/** A dark case's frame: the deep-slate inside, then the thin rim round its top and sides (the floor is its foot). */
+/** A dark case's frame: the near-black inside, then the thin rim round its top and sides (the floor is its foot). */
 function drawDarkCaseFrame(ctx: Ctx, c: GlassCase, palette: Palette): void {
   const x = c.col * TILE
   const y = c.row * TILE
   const w = c.cols * TILE
   const h = c.rows * TILE
   const inside = darkInside(c)
-  // The whole box deep slate first, then the thin rim: a dark outline, a brass line and a lit top edge.
-  ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(x, y, w, h)
+  // The whole box in the look's outline ink first, then the thin rim: a brass line and a lit top edge.
   ctx.fillStyle = palette.outline
-  ctx.fillRect(x, y, w, 1)
-  ctx.fillRect(x, y, 1, h)
-  ctx.fillRect(x + w - 1, y, 1, h)
+  ctx.fillRect(x, y, w, h)
   ctx.fillStyle = palette.brass
   ctx.fillRect(x + 1, y + 1, w - 2, DARK_CASE_RIM_PX - 2)
   ctx.fillRect(x + 1, y + 1, DARK_CASE_RIM_PX - 2, h - 1)
@@ -77,7 +73,7 @@ function drawDarkCaseFrame(ctx: Ctx, c: GlassCase, palette: Palette): void {
   ctx.fillStyle = palette.brassLight
   ctx.fillRect(x + 1, y + 1, w - 2, 1)
   // The inside itself, clean of the rim's fill where the bars ran into it.
-  ctx.fillStyle = palette.steelDeep
+  ctx.fillStyle = palette.outline
   ctx.fillRect(inside.x, inside.y, inside.w, inside.h)
 }
 
@@ -93,14 +89,17 @@ export function drawCasePane(ctx: Ctx, c: GlassCase, palette: Palette): void {
   ctx.globalAlpha = 0.16
   ctx.fillStyle = palette.echo
   ctx.fillRect(x, y, w, h)
-  ctx.globalAlpha = 0.4
-  ctx.fillStyle = palette.echoRim
-  for (const [from, wide] of [[0.22, 5], [0.22 + 9 / w, 2]] as const) {
-    for (let r = 0; r < h; r++) {
-      const at = Math.round(x + w * from + (h - r) / 2)
-      const left = Math.max(x, at)
-      const right = Math.min(x + w, at + wide)
-      if (right > left) ctx.fillRect(left, y + r, right - left, 1)
+  // No light streaks over a dark case: they would cross what is shut inside it (B-1's Royal Beetle).
+  if (c.dark !== true) {
+    ctx.globalAlpha = 0.4
+    ctx.fillStyle = palette.echoRim
+    for (const [from, wide] of [[0.22, 5], [0.22 + 9 / w, 2]] as const) {
+      for (let r = 0; r < h; r++) {
+        const at = Math.round(x + w * from + (h - r) / 2)
+        const left = Math.max(x, at)
+        const right = Math.min(x + w, at + wide)
+        if (right > left) ctx.fillRect(left, y + r, right - left, 1)
+      }
     }
   }
   ctx.globalAlpha = 1

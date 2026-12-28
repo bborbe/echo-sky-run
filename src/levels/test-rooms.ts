@@ -112,6 +112,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly beetleFold?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /** A bumped switch's shut gate rattles in place instead of lifting (B-1), as `LevelMeta.doorRattle`. Drawing only. */
+  readonly doorRattle?: boolean
   /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
   readonly returnPuff?: boolean
   /** The lamp hint's line from a column on (B-1's far landing): shown instead of the shell's walk-back line. Drawing only. */

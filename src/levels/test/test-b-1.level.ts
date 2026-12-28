@@ -85,34 +85,26 @@ export const GLASS_CASES: readonly GlassCase[] = [
 /**
  * The bonus world's look on B-1: The Thirteenth Hour (the snow ground, the navy sky with its stars, the
  * sleeping town behind the play layer). The decor stands on the floor row 14 in the open stretches,
- * behind the play layer: the bell tower behind the spawn, five houses along the level, snow-laden pines
- * and lit lanterns. Drawing only.
+ * behind the play layer: the bell tower behind the spawn, five houses along the level and snow-laden
+ * pines. No lantern stands here: the only lamps a player sees are the ghost lamps, and the ghost in its
+ * glass must be the one that reads as the lamp. Drawing only.
  */
 const ART_KIT: ThirteenthHourKit = {
   name: 'thirteenth-hour',
   decor: [
     { kind: 'belltower', col: 4, floorRow: 14, tiles: 4, height: 112 },
-    { kind: 'lantern', col: 2, floorRow: 14, height: 40, lit: true },
     { kind: 'snowpine', col: 10, floorRow: 14, height: 44 },
     { kind: 'snowpine', col: 21, floorRow: 14, height: 44 },
-    { kind: 'lantern', col: 25, floorRow: 14, height: 40, lit: true },
     { kind: 'house', col: 29, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
-    { kind: 'lantern', col: 46, floorRow: 14, height: 40, lit: true },
     { kind: 'snowpine', col: 48, floorRow: 14, height: 44 },
     { kind: 'house', col: 52, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'open' },
-    { kind: 'lantern', col: 74, floorRow: 14, height: 40, lit: true },
     { kind: 'snowpine', col: 77, floorRow: 14, height: 44 },
-    { kind: 'lantern', col: 100, floorRow: 14, height: 40, lit: true },
     { kind: 'house', col: 104, floorRow: 14, tiles: 4, height: 64, roof: 'slate', window: 'amber', shutter: 'pine' },
     { kind: 'snowpine', col: 110, floorRow: 14, height: 44 },
-    { kind: 'lantern', col: 124, floorRow: 14, height: 40, lit: true },
     { kind: 'house', col: 126, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'dark', shutter: 'pine' },
     { kind: 'snowpine', col: 134, floorRow: 14, height: 44 },
     { kind: 'snowpine', col: 158, floorRow: 14, height: 44 },
-    { kind: 'lantern', col: 159, floorRow: 14, height: 40, lit: true },
     { kind: 'house', col: 163, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
-    { kind: 'lantern', col: 175, floorRow: 14, height: 40, lit: true },
-    { kind: 'lantern', col: 196, floorRow: 14, height: 40, lit: true },
   ],
 }
 
@@ -132,6 +124,9 @@ export const LEVEL_META = {
   looks: LOOKS,
   glassCases: GLASS_CASES,
   wallSignOnGround: true,
+  // A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting:
+  // the plate under the glass case is bumped by the Royal Beetle when he is not raised.
+  doorRattle: true,
   lampHint: true,
   beetleWaitWide: true,
   // The gear at 171 and its gate at 178 get the plate's cable, one white flash and the gate-shut sound.

@@ -192,6 +192,8 @@ export interface LevelMeta {
   readonly returnPuff?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
+  readonly doorRattle?: boolean
   /**
    * The lamp hint (5-4): after a wasted ghost, the room's lamp holds its ghost again and Pip makes no
    * progress for `LAMP_HINT_F` frames: the lamp is ringed and the shell shows the hint line. Opt-in, so

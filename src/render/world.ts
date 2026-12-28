@@ -148,7 +148,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -292,6 +292,8 @@ export interface WorldState {
   readonly echoLimit?: number
   /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
+  readonly doorRattle?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
@@ -685,7 +687,7 @@ export const DOOR_JAMB_PX = 3
  * was the same sprite at 25 % alpha, which the operator could not tell from a door that had not
  * moved — "only the doors or not working, or i dont understand them".
  */
-const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
+const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state, palette = INK) => {
   const door = doorAt(state, cell.x, cell.floor - DOOR_H)
   const x = door?.x ?? cell.x
   const y = door?.y ?? cell.floor - DOOR_H
@@ -731,9 +733,28 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
     // A bumped or rolled-over switch lifts its gate a few pixels and lets it fall back; the collision
-    // stays shut, so it is a hint and no way through.
+    // stays shut, so it is a hint and no way through. A level that declares `doorRattle` (B-1) rattles
+    // it in place instead, as the Crown look's gate does: a 1 px shake either side and a brass bolt at
+    // its foot, so no gap opens under the leaf.
     const sw = door === undefined ? null : switchOf(state.switches, door)
-    const lift = sw !== null && switchNudged(sw, state.enemies) ? DOOR_NUDGE_PX : 0
+    const bumped = sw !== null && switchNudged(sw, state.enemies)
+    if (bumped && state.doorRattle === true) {
+      const shake = state.juice.reducedMotion ? 1 : Math.floor(state.frames / 2) % 2 === 0 ? 1 : -1
+      ctx.drawImage(img, x + shake, y)
+      // The brass bolt at the foot: the gate is held, not opened.
+      const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+        ctx.fillStyle = colour
+        ctx.fillRect(rx, ry, w, h)
+      }
+      rect(palette.outline, x + 4, y + 40, 8, 1)
+      rect(palette.outline, x + 4, y + 47, 8, 1)
+      rect(palette.brass, x + 4, y + 41, 8, 6)
+      rect(palette.brassLight, x + 4, y + 41, 8, 2)
+      rect(palette.brassDark, x + 4, y + 45, 8, 2)
+      rect(palette.outline, x + 7, y + 43, 2, 3)
+      return
+    }
+    const lift = bumped ? DOOR_NUDGE_PX : 0
     ctx.drawImage(img, x, y - lift)
     return
   }
@@ -2465,9 +2486,20 @@ export interface Sprites {
   readonly spawnRings: readonly HTMLCanvasElement[]
 }
 
+/** The sprites that keep the World 5 gold in The Thirteenth Hour's look: its palette turns brass to slate. */
+const WORLD5_GOLD = /^(royal-(beetle|chaser)-|goal-flag$)/
+
 export function bakeSprites(palette: Palette): Sprites {
+  // The Thirteenth Hour's look greys its brass, so its World 5 enemies (the Royal Beetle and the Royal
+  // Chaser) and the goal flag are baked in the World 5 palette: gold body, gold crown, a golden goal.
+  // Every other look bakes them in its own palette, as before.
+  const gold = isThirteenthPalette(palette)
+  // The look's slate steel greys the gear's rim: its echo switches are baked one step lighter (steelMid
+  // reads as steelLight), so the gears at 15 and 171 stand out against the night sky.
+  const lighter = gold ? { ...palette, steelMid: palette.steelLight } : palette
+  const inkFor = (name: string): Palette => (gold && WORLD5_GOLD.test(name) ? CROWN_INK : gold && name === 'echo-switch' ? lighter : palette)
   return {
-    atlas: new Map(CATALOGUE.map((anim) => [anim.name, bake(anim.frames, anim.keys, palette)])),
+    atlas: new Map(CATALOGUE.map((anim) => [anim.name, bake(anim.frames, anim.keys, inkFor(anim.name))])),
     rings: animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette)),
     spawnRings: SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette)),
   }
@@ -3840,21 +3872,9 @@ export class WorldPainter {
     const rooms = state.echoRooms
     if (rooms === undefined) return
     const current = state.echoRoom ?? 0
-    if (this.thirteenth !== null) {
-      for (let i = 0; i < rooms.length; i++) {
-        const lamps = roomLamps(rooms, i)
-        for (let j = 0; j < lamps.length; j++) {
-          const box = lampBox(lamps[j]!)
-          const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
-          const home = i > current || lampState === undefined || lampState === 'home'
-          this.thirteenth.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, home)
-          if (i === current && state.lampHint === true) {
-            this.drawLampHintRing(ctx, box.x + TILE / 2, box.y + box.h - 35 + 8, 12, state.juice.reducedMotion, state.frames)
-          }
-        }
-      }
-      return
-    }
+    // The Thirteenth Hour's ghost lamps are the plain lamp: the ghost itself in its glass, in Echo cyan
+    // with a cyan glow when home, dark with the empty outline when it is out. (Its palette's brass
+    // greys the post; the ghost stays cyan.) The look room's own lamp picture is not a ghost lamp.
     if (this.crown !== null) {
       const { lampFly, lampTake, player, juice } = state
       const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }
