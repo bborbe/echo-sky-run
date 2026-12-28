@@ -4471,8 +4471,14 @@ export class WorldPainter {
     if (!state.juice.reducedMotion) this.wheelTurn += passed * (doors.some((d) => d.open) ? 0.42 : 0.12)
     let views = this.gates.get(doors)
     if (views === undefined) {
-      views = sluiceGates(doors).map((gate) => {
-        const tall = !isSolid(tileAt(state.map, Math.floor(gate.x / TILE), Math.floor(gate.y / TILE) - 2))
+      views = sluiceGates(doors).map((box) => {
+        const col = Math.floor(box.x / TILE)
+        const row = Math.floor(box.y / TILE)
+        const tall = !isSolid(tileAt(state.map, col, row - 2))
+        // Where the wall hangs down over a gate's top (1-4's shutter), the leaf fills the doorway that is left.
+        let lid = 0
+        while (lid < box.h - TILE && isSolid(tileAt(state.map, col, row + lid / TILE))) lid += TILE
+        const gate = lid === 0 ? box : { ...box, y: box.y + lid, h: box.h - lid }
         return { gate, tall, hangs: gate.h, fell: -GATE_DUST_F }
       })
       this.gates.set(doors, views)

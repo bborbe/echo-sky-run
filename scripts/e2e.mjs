@@ -1946,9 +1946,12 @@ try {
   const spawnMoved = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
   // A restart (R) is a real new run: the timer is back at 0 and Pip is at the link's spot.
   await spawnPage.keyboard.press('r')
-  // The restarted run is live again, so frames starts climbing from 0; wait for the spawn spot and a lower count.
-  await spawnPage.waitForFunction((before) => window.__echoSkyRun.state().x === 40 && window.__echoSkyRun.state().frames < before, spawnMoved.frames, { timeout: 5000 })
-  const spawnRestart = await spawnPage.evaluate(() => ({ x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  // The restarted run is live again, so frames starts climbing from 0; wait for the spawn spot and a lower count. The
+  // state that met the wait is the one checked: read again in a second call, the live run may already be past that count.
+  const spawnRestart = await (await spawnPage.waitForFunction((before) => {
+    const { x, frames } = window.__echoSkyRun.state()
+    return x === 40 && frames < before ? { x, frames } : false
+  }, spawnMoved.frames, { timeout: 5000 })).jsonValue()
   check(
     spawnStart.x === 40 && spawnMoved.x > 40 && spawnMoved.frames > 5 && spawnRestart.frames < spawnMoved.frames && spawnRestart.x === 40,
     'a restart is a real new run at the link’s spawn',
@@ -1962,8 +1965,11 @@ try {
     return { x: api.state().x, frames: api.state().frames }
   })
   await spawnPage.keyboard.press('Space') // RETRY is the first row
-  await spawnPage.waitForFunction((before) => { const s = window.__echoSkyRun.state(); return window.__echoSkyRun.screen() === 'level' && s.x === 40 && s.frames < before }, retryBefore.frames, { timeout: 5000 })
-  const spawnRetry = await spawnPage.evaluate(() => ({ screen: window.__echoSkyRun.screen(), x: window.__echoSkyRun.state().x, frames: window.__echoSkyRun.state().frames }))
+  const spawnRetry = await (await spawnPage.waitForFunction((before) => {
+    const screen = window.__echoSkyRun.screen()
+    const { x, frames } = window.__echoSkyRun.state()
+    return screen === 'level' && x === 40 && frames < before ? { screen, x, frames } : false
+  }, retryBefore.frames, { timeout: 5000 })).jsonValue()
   check(
     retryBefore.frames > 0 && retryBefore.x > 40 && spawnRetry.screen === 'level' && spawnRetry.frames < retryBefore.frames && spawnRetry.x === 40,
     'RETRY is a real new run at the link’s spawn',

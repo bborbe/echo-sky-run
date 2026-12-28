@@ -68,11 +68,11 @@ export const GHOST = {
   gear: { col: 47, row: 37 },
   block: { fromCol: 44, toCol: 45, row: 34 },
   /**
-   * The block hangs over a niche beside the gear, one tile deep. The Echo is ten pixels wider than Pip on either side:
+   * The block hangs over a niche beside the gear, two tiles deep. The Echo is ten pixels wider than Pip on either side:
    * against a wall down to the floor it would be refused right where he stops running. The low step stops him there.
    * It also takes him one tile higher, which is why the block is seven over the floor: at six a sprint gets up from it.
    */
-  niche: { col: 45, fromRow: 36, toRow: 39 },
+  niche: { fromCol: 44, toCol: 45, fromRow: 36, toRow: 39 },
   /** Two over the block and nine over the floor: from an Echo in the gear a jump straight up misses it by a whole tile. */
   ledge: { fromCol: 48, toCol: 56, row: 32 },
   /** The brick hangs down over its top tile: the doorway is two high, and the whole of it is in the picture from the floor. */
@@ -145,7 +145,7 @@ function buildRows(): readonly string[] {
   const { block, niche, ledge, shutter, planks, gear } = GHOST
   dig(GHOST.fromCol, GHOST.toCol, PRESS_ROW + 1, LANDING_ROW - 1)
   fill(block.fromCol, block.toCol, block.row, LANDING_ROW - 1)
-  dig(niche.col, niche.col, niche.fromRow, niche.toRow)
+  dig(niche.fromCol, niche.toCol, niche.fromRow, niche.toRow)
   fill(ledge.fromCol, ledge.toCol, ledge.row, ledge.row)
   fill(shutter.col, shutter.col, PRESS_ROW + 1, shutter.topRow - 1)
   fill(planks.fromCol, planks.toCol, planks.row, planks.row, '=')

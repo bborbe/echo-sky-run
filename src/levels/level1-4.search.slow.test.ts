@@ -14,7 +14,9 @@ function climb(h: number, sprint: boolean, hold: number, blockRow: number = GHOS
       .map((tile, c) => {
         if (r <= PRESS_ROW || r >= LANDING_ROW || c < GHOST.fromCol || c > GHOST.toCol) return '#'
         if (c === GHOST.shutter.col && r < GHOST.ledge.row) return '#'
-        return c <= GHOST.block.toCol && r < blockRow ? '.' : tile
+        // The block itself, two rows of it, hung as low as `blockRow`.
+        if (c > GHOST.block.toCol || r >= blockRow + 2 || blockRow === GHOST.block.row) return tile
+        return r < blockRow ? '.' : '#'
       })
       .join(''),
   )
