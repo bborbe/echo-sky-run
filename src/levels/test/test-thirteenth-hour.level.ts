@@ -59,4 +59,4 @@ const ART_KIT: ThirteenthHourKit = {
 }
 
 /** The room's id and name, and the kit it exists to show. */
-export const LEVEL_META = { id: 'test-thirteenth-hour', name: 'THE THIRTEENTH HOUR', artKit: ART_KIT } as const
+export const LEVEL_META = { id: 'test-thirteenth-hour', name: 'THE THIRTEENTH HOUR', artKit: ART_KIT, music: 'thirteenth-hour' } as const
