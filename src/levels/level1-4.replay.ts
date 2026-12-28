@@ -6,9 +6,9 @@
 
 export const LEVEL_1_4_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '1x0,40x1,1x7,44x3,1x7,44x3,4x1,1x7,44x3,3x1,1x7,56x3,93x1,1x7,28x3,49x1,25xw,1x1,1xw,1x0,1x1,85x0,1x7,32x3,6x1,20xw,1x1,1xw,1x1,1x0,1x1,1x6,36x2,1x6,36x2,24xw,27x1,3xw,1x1,1x0,1xw,37x0,29xw,2x1,1xw,28x1,4xw,1x0,68xw,25x1,1xw,1x1,1x0,1xw,86x0,1x6,23x2,1xi,5x2,25x3,16x1,1x7,44x3,8x1,23xw,1x0,1x1,1x6,29x2,1xg,39x1,23xw,1x0,1x1,1x0,1x7,34x3,109x1,23xw,1x0,1x1,1x6,23x2,1xi,5x2,4x0',
+  inputs: '1x0,40x1,1x7,44x3,1x7,44x3,4x1,1x7,44x3,3x1,1x7,56x3,93x1,1x7,28x3,49x1,25xw,1x1,1xw,1x0,1x1,85x0,1x7,32x3,6x1,20xw,1x1,1xw,1x1,1x0,1x1,1x6,36x2,1x6,36x2,63xw,23x1,1xw,1x1,1x0,1xw,1x6,23x2,1xg,10xw,1xC,27xy,9x3,16x1,1x7,40x3,51x1,23xw,1x0,1x1,1x6,40x2,1x6,28x2,22xw,21x1,2x0,1xw,43x0,29xw,5x1,1xw,25x1,4xw,1x0,68xw,23x1,1x0,1xw,90x0,1x6,23x2,1xi,5x2,25x3,16x1,1x7,44x3,8x1,23xw,1x0,1x1,1x6,29x2,1xg,39x1,23xw,1x0,1x1,1x0,1x7,34x3,109x1,23xw,1x0,1x1,1x6,23x2,1xi,5x2,4x0',
   /** Frames the recorded run took to touch the flag. */
-  frames: 1453,
+  frames: 1813,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
     x: 1185.96875,
@@ -22,6 +22,6 @@ export const LEVEL_1_4_REPLAY = {
   sections: [
     { index: 0, bound: 544, frame: 277 },
     { index: 1, bound: 864, frame: 560 },
-    { index: 2, bound: 944, frame: 1299 },
+    { index: 2, bound: 944, frame: 1659 },
   ],
 } as const

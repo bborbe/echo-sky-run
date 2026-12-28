@@ -409,17 +409,20 @@ describe('a rebuilt level starts with fresh times', () => {
     })
   })
 
-  it('starts 1-4 fresh too, and leaves the way to the Baron open for who cleared its old layout', () => {
-    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-4', '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-4': 40.2, '1-4#0': 5, '1-4#5': 8 } }
+  it('starts 1-4 fresh too, and leaves the way to the Baron open for who cleared an old layout', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-4', '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-4': 40.2, '1-4#0': 5, '1-4#5': 8, '1-4@2': 29.5 }, bestRuns: { '1-4@2': '1x1' } }
     const { save } = load(veteran)
     expect(bestTimeFor(save, '1-4')).toBeNull()
+    // The run of the layout before stays in the save and is not played.
+    expect(bestRunFor(save, '1-4')).toBeNull()
+    expect(save.bestRuns).toEqual({ '1-4@2': '1x1' })
     expect(sectionBests(save, '1-4', 4)).toEqual([null, null, null, null])
     expect(hasClearTime(save, '1-4')).toBe(true)
     expect(isUnlocked(save, '1-B')).toBe(true)
     const cleared = recordSectionBests(recordLevelBest(save, '1-4', 28), '1-4', [5, 5, 12, 6])
     expect(bestTimeFor(cleared, '1-4')).toBe(28)
     expect(cleared.bestTimes).toEqual({
-      ...veteran.bestTimes, '1-4@2': 28, '1-4@2#0': 5, '1-4@2#1': 5, '1-4@2#2': 12, '1-4@2#3': 6,
+      ...veteran.bestTimes, '1-4@3': 28, '1-4@3#0': 5, '1-4@3#1': 5, '1-4@3#2': 12, '1-4@3#3': 6,
     })
   })
 
@@ -901,6 +904,45 @@ describe('4-1, which got a new layout', () => {
     const save = loadSave(storage)
     expect(relicsFor(save, '4-1')).toBe(1)
     expect(bestTimeFor(save, '4-1')).toBe(80)
+  })
+})
+
+describe('2-1, which got one more step', () => {
+  // What a player of the shorter 2-1 had in his store: a time, the bests of its sections, its three coins and the way on.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '2-1', '2-2'], relics: { '2-1': 3 }, bestTimes: { '2-1': 55.5, '2-1#0': 9, '2-2': 60 } })
+
+  it('compares no time of the shorter layout with the longer one, and takes nothing away', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    const before = loadSave(storage)
+    expect(bestTimeFor(before, '2-1')).toBeNull()
+    expect(sectionBests(before, '2-1', 1)).toEqual([null])
+    expect(hasClearTime(before, '2-1')).toBe(true)
+    // A slower clear than the old one is the longer level's best.
+    storeSave(storage, recordLevelBest(before, '2-1', 80))
+    const save = loadSave(storage)
+    expect(bestTimeFor(save, '2-1')).toBe(80)
+    expect(save.bestTimes).toMatchObject({ '2-1': 55.5, '2-1#0': 9, '2-2': 60 })
+    expect(relicsFor(save, '2-1')).toBe(3)
+    expect(save.unlockedLevels).toEqual(['1-1', '2-1', '2-2'])
+  })
+})
+
+describe('4-1, which got one more step', () => {
+  // What a player of Updraft before the hanging wind had: a time, a section best and its three coins, beside a time of Gale Crossing.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1', '4-1', '4-2'], relics: { '4-1@2': 3 }, bestTimes: { '4-1': 7.1, '4-1@2': 53.5, '4-1@2#0': 20 } })
+
+  it('compares no time of the shorter layout with the longer one, and takes nothing away', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    const before = loadSave(storage)
+    expect(bestTimeFor(before, '4-1')).toBeNull()
+    expect(sectionBests(before, '4-1', 1)).toEqual([null])
+    expect(hasClearTime(before, '4-1')).toBe(true)
+    storeSave(storage, recordLevelBest(before, '4-1', 80))
+    const save = loadSave(storage)
+    expect(bestTimeFor(save, '4-1')).toBe(80)
+    expect(save.bestTimes).toMatchObject({ '4-1': 7.1, '4-1@2': 53.5, '4-1@2#0': 20 })
+    expect(relicsFor(save, '4-1')).toBe(3)
+    expect(save.unlockedLevels).toEqual(['1-1', '4-1', '4-2'])
   })
 })
 

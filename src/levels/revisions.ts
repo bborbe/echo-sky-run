@@ -14,13 +14,16 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   // Rooftop Ruse replaced Windmill Rise, and then got the guarded roof before the tower.
   '1-3': 3,
   // The Red Mill replaced Piston Works.
-  '1-4': 2,
+  '1-4': 3,
   // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.
   '1-B': 2,
+  // Running the Pier got one more step between the stack and the yard. Its coins are the same three, so their count goes on.
+  '2-1': 2,
   // The ferry replaced the old Ferrier fight: its times are not comparable.
   '2-B': 2,
-  // Updraft replaced Gale Crossing.
-  '4-1': 2,
+  // Updraft replaced Gale Crossing, and then got one more step between the tower and the hall. Its coins are the same
+  // three as before that step, so their count goes on.
+  '4-1': 3,
   // Assembly Required got one more step between the lift and the slit. Its coins are the same three, so their count goes on.
   '4-3': 2,
   // The ox replaced the old Stormwright fight: its times are not comparable.

@@ -3,10 +3,10 @@
  * place he gets to and goes on from there, always with a full meter, so a sprint is a sprint from the start.
  */
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
-import { METER_MAX, TILE } from '../../physics/constants.ts'
+import { METER_MAX, PLAYER_W, RUN_MAX, SPRINT_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel, UPDRAFT } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
-import { LEVEL_ROWS } from './test-4-1.level.ts'
+import { HANG, LEVEL_ROWS, RIGHT_LEDGE } from './test-4-1.level.ts'
 import { IDLE, RULES } from './test-4-1-player.ts'
 
 export interface Hunt {
@@ -95,4 +95,99 @@ export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false,
     }
   }
   return null
+}
+
+/** How many key sequences were tried, and how many of them ended on the bank of step 3b. */
+export interface Count {
+  tries: number
+  lands: number
+}
+
+const place = (sim: SimState, tall: boolean, col: number, row: number): void => {
+  if (tall) {
+    sim.power = 'super'
+    sim.player.h = SUPER_H
+  }
+  sim.player.x = col * TILE
+  sim.player.y = row * TILE - sim.player.h
+  sim.player.grounded = true
+  sim.player.meter = METER_MAX
+}
+const stands = ({ player: p }: SimState, row: number): boolean =>
+  p.grounded && !p.onPlatform && p.y + p.h === row * TILE && p.x + PLAYER_W > HANG.bank.fromCol * TILE
+const fallen = (sim: SimState): boolean => sim.deaths > 0 || sim.player.y + sim.player.h > HANG.lip.row * TILE + 1
+
+/**
+ * A sprint off the tower's top with the shell of the map's own Steam-Turtle in his hands, if the map has one, and
+ * never an Echo. The run key is let go for one frame twice: a dropped shell he lands on throws him up and is caught again.
+ */
+export function doubleDrop(rows: readonly string[], tall: boolean, count: Count): void {
+  const run = createSim(parseLevel(rows), undefined, RULES)
+  place(run, tall, 47.5, RIGHT_LEDGE)
+  const turtle = run.enemies.enemies.find((e) => e.kind === 'steam-turtle')
+  if (turtle !== undefined) {
+    turtle.h = 16
+    turtle.mode = 'carried'
+    run.enemies.carried = turtle
+  }
+  const keys = { ...IDLE, right: true, sprint: true }
+  for (let start = 0; start < 62; start++) {
+    if (start >= 52) {
+      for (let first = 15; first <= 25; first++) {
+        const once = cloneSim(run)
+        for (let t = 0; t <= first; t++) stepSim(once, { ...keys, sprint: t !== first, jump: true, jumpPressed: t === 0 })
+        for (let second = 20; second <= 34; second++) {
+          const sim = cloneSim(once)
+          count.tries += 1
+          for (let t = 0; t < 200 && !fallen(sim); t++) {
+            stepSim(sim, { ...keys, sprint: t !== second, jump: true })
+            if (!stands(sim, HANG.bank.row)) continue
+            count.lands += 1
+            break
+          }
+        }
+      }
+    }
+    stepSim(run, keys)
+  }
+}
+
+/**
+ * From every quarter tile of the lip, walking or at a full sprint: a jump, C on every frame of it, and a second jump off that Echo,
+ * at once or up to 24 frames later. Only Echoes in the still air count: one that touches the wind is left out.
+ */
+export function stepInStillAir(rows: readonly string[], bankRow: number, tall: boolean, count: Count): void {
+  const base = createSim(parseLevel(rows.map((row) => row.replace(/[tgw]/g, '.'))), undefined, RULES)
+  for (const sprint of [false, true]) {
+    for (let from = 64; from < HANG.lip.col + 1; from += 0.25) {
+      // He comes down the tower's steps at speed, so he has it on the lip's first tile already.
+      const out = cloneSim(base)
+      place(out, tall, from, HANG.lip.row)
+      out.player.vx = sprint ? SPRINT_MAX : RUN_MAX
+      for (let t = 0; t < 60; t++) {
+        stepSim(out, { ...IDLE, right: true, sprint, jump: true, jumpPressed: t === 0 })
+        if (out.player.grounded && t > 3) break
+        const sim = cloneSim(out)
+        stepSim(sim, { ...IDLE, right: true, sprint, jump: true, echoPressed: true })
+        const echo = sim.field.echoes[0]
+        if (echo === undefined || echo.x + echo.w > HANG.wind.fromCol * TILE) continue
+        for (const right of [true, false]) {
+          const down = cloneSim(sim)
+          for (let f = 0; f < 60 && !down.player.onPlatform && !fallen(down); f++) stepSim(down, { ...IDLE, right, sprint })
+          if (!down.player.onPlatform) continue
+          for (let wait = 0; wait <= 24 && down.player.onPlatform; wait++) {
+            const up = cloneSim(down)
+            count.tries += 1
+            for (let f = 0; f < 160 && !fallen(up); f++) {
+              stepSim(up, { ...IDLE, right: true, sprint, jump: true, jumpPressed: f === 0 })
+              if (!stands(up, bankRow)) continue
+              count.lands += 1
+              break
+            }
+            stepSim(down, { ...IDLE, sprint })
+          }
+        }
+      }
+    }
+  }
 }

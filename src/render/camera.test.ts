@@ -13,6 +13,8 @@ import {
   CAMERA_MARGIN_Y,
   CAMERA_REST_LINE_Y,
   logicalViewWidth,
+  lookBottomMargin,
+  lookInAir,
   lookRight,
   lookTop,
   lookTopDown,
@@ -426,6 +428,129 @@ describe('a level whose look also lifts the view to a row above', () => {
     cam.update(x, y, 14, WORLD_W, TALL, 0, true, 1)
     expect(cam.y).toBe(y + 14 - CAMERA_REST_LINE_Y)
   })
+  it('a look with its own bottom margin asks for it only in its range', () => {
+    const own = [{ fromCol: 20, showCol: 45, showRow: 10, bottomMargin: 24 }]
+    expect(lookBottomMargin(own, 20 * TILE - 1)).toBeUndefined()
+    expect(lookBottomMargin(own, 20 * TILE)).toBe(24)
+    expect(lookBottomMargin(own, 45 * TILE - 1)).toBe(24)
+    expect(lookBottomMargin(own, 45 * TILE)).toBeUndefined()
+    expect(lookBottomMargin(looks, 30 * TILE)).toBeUndefined()
+    expect(lookBottomMargin(undefined, 20 * TILE)).toBeUndefined()
+  })
+
+  it('lets the view lift higher than the usual margin would, and not one pixel more than the look asks', () => {
+    const settle = (bottomMargin: number | undefined): number => {
+      const cam = new Camera()
+      cam.setViewWidth(398)
+      const y = 32 * TILE - 14
+      for (let f = 0; f < 120; f++) cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, 19 * TILE, undefined, false, false, bottomMargin)
+      return cam.y
+    }
+    // Standing on row 32 with the look asking for row 19: the usual margin of 48 px stops the view at row 21.
+    expect(settle(undefined)).toBe(32 * TILE - (VIEW_H - CAMERA_MARGIN_Y))
+    // A look's own margin of 24 px lets it reach the row it asks for, and the bottom margin is kept exactly.
+    expect(settle(24)).toBe(32 * TILE - (VIEW_H - 24))
+    // With the margin of the look it never gets nearer the bottom than that margin.
+    expect(settle(24) + VIEW_H - 32 * TILE).toBe(24)
+  })
+
+  it('a look without the field gives exactly the same view as before, the look of 5-2 included', () => {
+    // 5-2's look at the pit: showRow 10, no bottom margin. Master's settled view is recorded here.
+    const look = [{ fromCol: 30, showCol: 70, showRow: 10 }]
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const y = 20 * TILE - 14
+    for (let f = 0; f < 120; f++) cam.update(40 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, lookRight(look, 40 * TILE), lookTop(look, 40 * TILE))
+    expect(cam.y).toBe(10 * TILE)
+    // And the same call with the margin left at its default reaches the same pixel.
+    const other = new Camera()
+    other.setViewWidth(398)
+    for (let f = 0; f < 120; f++) other.update(40 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, lookRight(look, 40 * TILE, y), lookTop(look, 40 * TILE, y), undefined, false, false, lookBottomMargin(look, 40 * TILE, y))
+    expect(other.y).toBe(cam.y)
+  })
+
+  it('does not take the margin of one level along into the next', () => {
+    const own = [{ fromCol: 20, showCol: 45, showRow: 19, bottomMargin: 24 }]
+    const x = 24 * TILE
+    const y = 32 * TILE - 14
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    for (let f = 0; f < 120; f++) cam.update(x, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, lookTop(own, x, y), undefined, false, false, lookBottomMargin(own, x, y))
+    // A camera that stands as high, and was never in a look.
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    plain.x = cam.x
+    plain.y = cam.y
+    cam.startRun()
+    plain.startRun()
+    // The next level opens with Pip low in the view, and has no look.
+    for (let f = 0; f < 60; f++) {
+      cam.update(x, y, 14, WORLD_W, 40 * TILE, 0, false)
+      plain.update(x, y, 14, WORLD_W, 40 * TILE, 0, false)
+      expect(cam.y, `frame ${f}`).toBe(plain.y)
+    }
+  })
+
+  it('shows 4-3 with the usual margins from its first frame on, for a player who left 4-1 on the step its look is made for', () => {
+    const [from, to] = ['4-1', '4-3'].map((id) => LEVEL_CATALOGUE.find((level) => level.id === id)!)
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    /** One frame of the shell on this level, Pip small and standing with his left edge at `x` and his feet at `feet`. */
+    const frame = (level: typeof from, x: number, feet: number, camera = cam): void => {
+      const y = feet - 14
+      const right = lookRight(level.looks, x, y)
+      camera.update(x, y, 14, level.rows[0].length * TILE, level.rows.length * TILE, 0, true, 1, undefined, right, lookTop(level.looks, x, y), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(level.looks, x, y), lookInAir(level.looks, x, y), lookBottomMargin(level.looks, x, y))
+    }
+    // On the lip before the hanging wind the view is lifted so far that he stands nearer its lower edge than anywhere else.
+    const lip = from.looks!.find((look) => look.bottomMargin !== undefined)!
+    const lipRow = 32
+    for (let f = 0; f < 180; f++) frame(from, (lip.fromCol + 5) * TILE, lipRow * TILE)
+    expect(cam.y + VIEW_H - lipRow * TILE).toBeLessThan(CAMERA_MARGIN_Y)
+    // A camera that played the same level without its looks, moved to where this one stands.
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    for (let f = 0; f < 180; f++) frame({ ...from, looks: undefined }, (lip.fromCol + 5) * TILE, lipRow * TILE, plain)
+    plain.y = cam.y
+    for (const camera of [cam, plain]) camera.startRun()
+    const spawnRow = to.rows.findIndex((row) => row.includes('S'))
+    const x = to.rows[spawnRow].indexOf('S') * TILE
+    const feet = (spawnRow + 1) * TILE
+    frame(to, x, feet)
+    // The view ends at the level's own edge at the latest; short of it he has the whole margin at once.
+    const lowest = to.rows.length * TILE - VIEW_H
+    expect(cam.y).toBeGreaterThanOrEqual(Math.min(lowest, feet - (VIEW_H - CAMERA_MARGIN_Y)))
+    expect(feet - 14 - cam.y).toBeGreaterThanOrEqual(CAMERA_MARGIN_Y)
+    frame(to, x, feet, plain)
+    expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
+  })
+
+  it('glides to the looked row and back with a smooth ease, and never jumps', () => {
+    const own = [{ fromCol: 20, showCol: 45, showRow: 19, bottomMargin: 24 }]
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const y = 32 * TILE - 14
+    // Settle first, with no look in range: the view rests at the usual margin.
+    for (let f = 0; f < 120; f++) cam.update(5 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1)
+    let last = cam.y
+    let most = 0
+    // 60 frames standing in range: the view lifts to its highest row.
+    for (let f = 0; f < 60; f++) {
+      cam.update(24 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1, undefined, undefined, lookTop(own, 24 * TILE, y), undefined, false, false, lookBottomMargin(own, 24 * TILE, y))
+      most = Math.max(most, Math.abs(cam.y - last))
+      last = cam.y
+    }
+    expect(cam.y).toBe(32 * TILE - (VIEW_H - 24))
+    // 120 frames out of range: back to the rest line, still eased.
+    for (let f = 0; f < 120; f++) {
+      cam.update(5 * TILE, y, 14, WORLD_W, 40 * TILE, 0, true, 1)
+      most = Math.max(most, Math.abs(cam.y - last))
+      last = cam.y
+    }
+    expect(cam.y).toBeCloseTo(32 * TILE - CAMERA_REST_LINE_Y, 0)
+    // The ease is a tenth of what is left per frame: the largest move is under 6 px on the way up and under 4 px on the way back.
+    expect(most).toBeLessThan(6)
+  })
+
 })
 
 describe('a line that stays in the picture', () => {
@@ -476,7 +601,7 @@ describe('a look whose row lies below the rest line', () => {
     expect(lookTopDown([{ fromCol: 20, showCol: 45, showRow: 20, showRowDown: true }], 24 * TILE)).toBe(true)
   })
 
-  it('leaves every other level’s looks lift-only: only 1-1’s hollow and well and 5-3’s 4b deck opt in to a downward shift', () => {
+  it('leaves every other level’s looks lift-only: only 1-1’s hollow and well, the stack of 2-1 and 5-3’s 4b deck opt in to a downward shift', () => {
     const optIn: string[] = []
     const inAir: string[] = []
     for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
@@ -495,7 +620,7 @@ describe('a look whose row lies below the rest line', () => {
         }
       }
     }
-    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..37', '5-3:127..142', 'test-5-3:127..142'])
+    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..37', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'test-5-3:127..142'])
     expect(inAir).toEqual(['1-1:33..35', '1-1:26..37'])
   })
 })
@@ -601,7 +726,7 @@ describe('losing speed at once at a wall', () => {
         }
       }
       stepSim(sim, input)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, undefined, undefined, undefined, false, false, stopOf(sim))
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, undefined, undefined, undefined, false, false, undefined, stopOf(sim))
       const d = cam.x - prevCam
       prevCam = cam.x
       const screenX = p.x + PLAYER_W / 2 - cam.x
@@ -709,7 +834,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
     today.setViewWidth(398)
     for (let f = 0; f < sc.frames; f++) {
       stepSim(sim, { ...IDLE, ...sc.input(f) } as any)
-      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, undefined, undefined, undefined, false, false, stopOf(sim))
+      cam.update(p.x, p.y, p.h, map.cols * TILE, map.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, undefined, undefined, undefined, false, false, undefined, stopOf(sim))
       today.update(p.x, map.cols * TILE, p.vx)
       expect(cam.x, `${name} frame ${f}`).toBeCloseTo(today.x, 9)
     }
@@ -834,7 +959,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       let prev = cam.x
       let most = 0
       for (let t = 0; t < 30; t += dt) {
-        cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, dt, undefined, undefined, undefined, undefined, false, false, t === 0)
+        cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, dt, undefined, undefined, undefined, undefined, false, false, undefined, t === 0)
         xs.push(cam.x)
         most = Math.max(most, Math.abs(cam.x - prev))
         prev = cam.x
@@ -865,7 +990,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       today.update(x, WORLD_W, SPRINT_MAX)
       x += SPRINT_MAX
     }
-    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
+    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, undefined, true)
     today.update(x, WORLD_W, 0)
     const restOfGlide = Math.abs(today.x - cam.x)
     expect(restOfGlide).toBeGreaterThan(1)
@@ -906,7 +1031,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
       today.update(x, WORLD_W, SPRINT_MAX)
       x += SPRINT_MAX
     }
-    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
+    cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, undefined, true)
     today.update(x, WORLD_W, 0)
     expect(Math.abs(today.x - cam.x)).toBeGreaterThan(1)
     cam.resetShift()
@@ -949,7 +1074,7 @@ describe('ordinary running, launches and landings match today’s camera frame f
     let prev2 = cam2.x
     for (let f = 0; f < 60; f++) {
       const keep = f < 2 ? lookRight(looks, x2) : undefined
-      cam2.update(x2, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, keep, undefined, undefined, false, false, f === 0)
+      cam2.update(x2, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, keep, undefined, undefined, false, false, undefined, f === 0)
       today2.update(x2, WORLD_W, 0, 1, keep)
       expect(Math.abs(cam2.x - prev2), `combined frame ${f}`).toBeLessThanOrEqual(
         CAMERA_GLIDE_X + CAMERA_LEAD_X * CAMERA_LEAD_FALL + 1e-9,
@@ -1054,6 +1179,7 @@ describe('the stop is the fixed step’s, not the drawn frame’s', () => {
         undefined,
         false,
         false,
+        undefined,
         this.pendingStop,
       )
       this.today.update(px, this.map.cols * TILE, p.vx, dt)
@@ -1252,7 +1378,7 @@ describe('the stop is the fixed step’s, not the drawn frame’s', () => {
       cam.update(px, 100, 14, WORLD_W, WORLD_H, SPRINT_MAX)
       today.update(px, WORLD_W, SPRINT_MAX)
       expect(Math.abs(today.x - cam.x), `cycle ${cycle} run`).toBeLessThanOrEqual(CAMERA_LEAD_X + 1e-9)
-      cam.update(px, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, true)
+      cam.update(px, 100, 14, WORLD_W, WORLD_H, 0, false, 1, undefined, undefined, undefined, undefined, false, false, undefined, true)
       today.update(px, WORLD_W, 0)
       expect(Math.abs(today.x - cam.x), `cycle ${cycle} stop`).toBeLessThanOrEqual(CAMERA_LEAD_X + 1e-9)
       expect(cam.x).toBeGreaterThanOrEqual(0)
@@ -1280,7 +1406,7 @@ describe('the stop is the fixed step’s, not the drawn frame’s', () => {
       today.update(px, worldW, SPRINT_MAX, 1, keepRight)
       expect(cam.x, `cycle ${cycle} run`).toBeGreaterThanOrEqual(0)
       expect(cam.x, `cycle ${cycle} run`).toBeLessThanOrEqual(maxX + 1e-9)
-      cam.update(px, 100, 14, worldW, WORLD_H, 0, false, 1, undefined, keepRight, undefined, undefined, false, false, true)
+      cam.update(px, 100, 14, worldW, WORLD_H, 0, false, 1, undefined, keepRight, undefined, undefined, false, false, undefined, true)
       today.update(px, worldW, 0, 1, keepRight)
       expect(cam.x, `cycle ${cycle} stop`).toBeGreaterThanOrEqual(0)
       expect(cam.x, `cycle ${cycle} stop`).toBeLessThanOrEqual(maxX + 1e-9)

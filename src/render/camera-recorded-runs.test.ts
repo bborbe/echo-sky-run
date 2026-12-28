@@ -17,6 +17,7 @@ import {
   CAMERA_LEAD_X,
   CAMERA_LOOK_MARGIN_X,
   logicalViewWidth,
+  lookBottomMargin,
   lookInAir,
   lookRight,
   lookTop,
@@ -36,6 +37,7 @@ class MasterCamera {
   over = 0
   topLift = 0
   topMargin = 48
+  bottomMargin = 48
   unsettled = true
   viewW = 398
   setViewWidth(viewW: number): void {
@@ -60,6 +62,7 @@ class MasterCamera {
     keepRightMargin: number = 40,
     keepTopDown = false,
     keepTopInAir = false,
+    bottomMargin: number = 48,
   ): void {
     const clamp = (v: number, l: number, h: number): number => Math.max(l, Math.min(v, h))
     const lean = CAMERA_LEAD_X * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
@@ -95,9 +98,11 @@ class MasterCamera {
     } else if (keepTopInAir && keepTop !== undefined && wantY < keepTop) {
       wantY += (keepTop - wantY) * (1 - Math.pow(1 - 0.1, Math.max(dt, 0)))
     }
+    const marginGap = bottomMargin - this.bottomMargin
+    this.bottomMargin = Math.abs(marginGap) < 0.25 ? bottomMargin : this.bottomMargin + marginGap * (1 - Math.pow(1 - 0.1, Math.max(dt, 0)))
     if (keepTopInAir) this.topMargin = 16
     else this.topMargin += (48 - this.topMargin) * (1 - Math.pow(1 - 0.1, Math.max(dt, 0)))
-    if (bottom > wantY + VIEW_H - 48) wantY = bottom - (VIEW_H - 48)
+    if (bottom > wantY + VIEW_H - this.bottomMargin) wantY = bottom - (VIEW_H - this.bottomMargin)
     else if (top < wantY + this.topMargin) wantY = top - this.topMargin
     if (keepY !== undefined && wantY < keepY - VIEW_H) wantY = Math.min(keepY - VIEW_H, Math.max(wantY, top - 16))
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))
@@ -180,8 +185,9 @@ describe('the camera on the recorded live-level runs, 4:3', () => {
         }
         if (sim.roomRestarts > restartsBefore) (cam as unknown as { resetLag?: () => void }).resetLag?.()
         if (sim.warpFired && !warpBefore && !sim.warpRefused) (cam as unknown as { resetLag?: () => void }).resetLag?.()
-        cam.update(...args, sim.cameraStop)
-        master.update(...args)
+        const bottomMargin = lookBottomMargin(meta.looks, p.x, p.y)
+        cam.update(...args, bottomMargin, sim.cameraStop)
+        master.update(...args, bottomMargin)
         if (sim.cameraStop) glideUntil = frame + GLIDE_FRAMES
         if (frame > glideUntil) {
           if (Math.abs(cam.x - master.x) > 1e-9) {

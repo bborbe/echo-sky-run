@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_EXTEND_PX, pistonCycleT } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { ghostPresses } from '../game/switches.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
-import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR_TILES_H, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
-import { Camera, VIEW_H, logicalViewWidth } from '../render/camera.ts'
+import { Camera, VIEW_H, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown } from '../render/camera.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
@@ -13,12 +14,13 @@ import { levelHasSecretExit } from './map.ts'
 import { resolveLevel } from './resolve.ts'
 import { recordSplits } from '../game/splits.ts'
 import { createRouteDriver } from './scripted-route.ts'
+import { TEST_ROOMS } from './test-rooms.ts'
 import { LEVEL_1_4_PROFILE, LEVEL_1_4_ROUTE } from './level1-4.route.ts'
 import { LEVEL_1_4_CASUAL_FRAMES } from './level1-4.times.ts'
 import { OLD_LEVEL_1_4_ROWS } from './fixtures/old-level1-4.ts'
 import { searchWithoutEcho } from './test/bot-search.ts'
-import { BALCONY, BELL, BLOCK, FLAG, GATE, GEAR_ROW, GROUND_ROW, LEVEL_META, LEVEL_ROWS, LIFTS, LOFT, MILL, PEN, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE, TOWER } from './level1-4.level.ts'
-import { col, echoOnGear, feet, firstLift, gateRide, go, hopTo, jump, onward, pastPress, pistonAt, reach, rising, until, wait, type Plan } from './level1-4.moves.ts'
+import { BALCONY, BELL, BLOCK, FLAG, GATE, GEAR_ROW, GHOST, GROUND_ROW, LANDING_ROW, LEVEL_META, LEVEL_ROWS, LIFTS, LOFT, MILL, PEN, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE, TOWER } from './level1-4.level.ts'
+import { backOverGhost, col, echoOnGear, feet, firstLift, gateRide, go, hopTo, jump, onward, pastPress, pistonAt, reach, rising, until, upFromBlock, wait, type Plan } from './level1-4.moves.ts'
 import { LATE, MISSED_LIFT, PRESSED, RUN } from './level1-4.runs.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
@@ -75,18 +77,26 @@ function atFlag(n: number): SimState {
 function inView(camera: Camera): { left: number; right: number; top: number; bottom: number } {
   return { left: camera.x / TILE, right: (camera.x + camera.width) / TILE, top: camera.y / TILE, bottom: (camera.y + VIEW_H) / TILE }
 }
-function newCamera(): Camera {
+function newCamera(width = 960): Camera {
   const camera = new Camera()
-  camera.setViewWidth(logicalViewWidth(960, 540))
+  camera.setViewWidth(logicalViewWidth(width, 540))
   return camera
 }
 function look(camera: Camera, sim: SimState): void {
   const p = sim.player
-  camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded)
+  camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded, 1, undefined, lookRight(LEVEL_META.looks, p.x, p.y), lookTop(LEVEL_META.looks, p.x, p.y), undefined, lookTopDown(LEVEL_META.looks, p.x, p.y), lookInAir(LEVEL_META.looks, p.x, p.y))
 }
 
 const unhurt = (sim: SimState, h: number): boolean => sim.deaths === 0 && sim.invuln === 0 && sim.player.h === h
-const gateOpen = (sim: SimState): boolean => sim.switches.doors.length > 0 && sim.switches.doors.every((d) => d.open)
+/** The doors of the gate at the last lift, or of the ghost's shutter, are open. */
+const doorsOpen = (sim: SimState, at: number): boolean => {
+  const doors = sim.switches.doors.filter((d) => (at === GHOST.shutter.col) === (d.x === GHOST.shutter.col * TILE))
+  return doors.length > 0 && doors.every((d) => d.open)
+}
+const gateOpen = (sim: SimState): boolean => doorsOpen(sim, GATE.fromCol)
+const shutterOpen = (sim: SimState): boolean => doorsOpen(sim, GHOST.shutter.col)
+/** The top of the shutter's doorway: the highest of the door's tiles that the level's rows leave open. */
+const doorwayTop = Array.from({ length: DOOR_TILES_H }, (_, i) => GHOST.shutter.row - i).filter((row) => LEVEL_ROWS[row][GHOST.shutter.col] !== '#').at(-1)!
 const flagAt = (flag: { readonly col: number; readonly row: number }): { x: number; y: number } => ({ x: flag.col * TILE, y: flag.row * TILE })
 const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
@@ -225,6 +235,377 @@ describe('The Red Mill', () => {
         }
       }
       expect(ways).toBe(42)
+    })
+  })
+
+  describe('the ghost’s storey', () => {
+    /** Pip on its floor, his middle at `at`. */
+    const below = (at: number, h: number): SimState => standing(at, LANDING_ROW, h)
+    const onLedge = (sim: SimState): boolean => sim.player.grounded && feet(sim) === GHOST.ledge.row && col(sim) > GHOST.shutter.col + 0.4
+
+    it('is needed on the way: the run that knows it leaves its first Echo there, and climbs over it', () => {
+      let first: number | null = null
+      play(RUN, (s) => {
+        if (s.field.echoes.length > 0) first ??= feet(s)
+      })
+      expect(first).toBeGreaterThan(GHOST.block.row)
+      expect(first).toBeLessThan(LANDING_ROW)
+    })
+
+    for (const [who, h] of SIZES) {
+      it(`carries him over with a second to think at each stop (${who})`, () => {
+        for (const dawdle of [0, 15, 30, 45]) {
+          const sim = below(50, h)
+          follow(sim, backOverGhost(sim, dawdle), 600)
+          expect(onLedge(sim), `${dawdle} frames at each stop`).toBe(true)
+        }
+      })
+
+      it(`takes the Echo wherever he touches the gear, also where running left stops him (${who})`, () => {
+        const stop = below(52, h)
+        for (let f = 0; f < 120; f++) stepSim(stop, { ...IDLE, left: true })
+        // Where the step stops him, and where a player stood whose three Echoes were all refused by a wall beside the gear.
+        const spots = [stop.player.x, 736, 741, 745.5]
+        expect(stop.player.x).toBe(736)
+        for (const x of [...spots, ...Array.from({ length: 27 }, (_, i) => 741 + i)]) {
+          let touches = 0
+          for (let press = 8; press <= 40; press++) {
+            const sim = below(50, h)
+            sim.player.x = x
+            for (let f = 0; f < press; f++) stepSim(sim, { ...IDLE, jump: f < 26, jumpPressed: f === 0 })
+            expect(sim.player.grounded, `in the air from x ${x} on frame ${press}`).toBe(false)
+            stepSim(sim, { ...IDLE, jump: press < 26, echoPressed: true })
+            expect(sim.field.echoes, `from x ${x}, C on frame ${press}`).toHaveLength(1)
+            const [echo] = sim.field.echoes
+            if (echo && echo.y < (GHOST.gear.row + 1) * TILE && echo.y + echo.h > GHOST.gear.row * TILE && echo.x < (GHOST.gear.col + 1) * TILE && echo.x + echo.w > GHOST.gear.col * TILE) touches++
+          }
+          expect(touches, `frames that lay it on the gear from x ${x}`).toBeGreaterThan(15)
+        }
+      })
+
+      for (const [how, dir] of [['back', -1], ['straight up', 0], ['forward', 1]] as const) it(`takes the Echo in a jump from the low step too, wherever and whenever the ghost would press the gear (${who}, ${how})`, () => {
+        const gear = below(50, h).switches.switches.find((s) => s.x === GHOST.gear.col * TILE && s.y === GHOST.gear.row * TILE)!
+        const step = GHOST.niche.toRow + 1
+        let presses = 0
+        const refused: string[] = []
+        for (let x = GHOST.niche.fromCol * TILE; x < (GHOST.niche.toCol + 1) * TILE; x += 2) for (let press = 2; press <= 44; press++) {
+          const sim = below(50, h)
+          Object.assign(sim.player, { x, y: step * TILE - h })
+          for (let f = 0; f < press; f++) stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, jump: f < 26, jumpPressed: f === 0 })
+          const p = sim.player
+          if (p.grounded || !ghostPresses(gear, { x: p.x + PLAYER_W / 2 - 16, y: p.y + h, w: 32, h: 4, ghostH: h })) continue
+          presses++
+          stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, jump: press < 26, echoPressed: true })
+          if (sim.field.echoes.length === 0) refused.push(`x ${x}, ${dir}, C on frame ${press}: ${sim.echoRefusal?.reason}`)
+        }
+        expect(refused).toEqual([])
+        // Back towards the wall he never comes near the gear.
+        if (dir < 0) expect(presses).toBeLessThan(20)
+        else expect(presses).toBeGreaterThan(20)
+      })
+
+      // One test for each speed he starts at, and the control on its own: together they are too slow for one test on GitHub.
+      describe(`from the low step beside the gear without an Echo: out at a sprint and back on to the block (${who})`, () => {
+        // How many tries end on the block.
+        const onBlock = (rows: readonly string[], top: number, vx: number): number => {
+          const map = parseLevel(rows)
+          let up = 0
+          for (let x = GHOST.niche.fromCol * TILE; x <= 748; x += 3) for (const wait of [0, 4, 10]) for (let turn = 1; turn <= 30; turn += 2) {
+            const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            const floor = x < (GHOST.niche.toCol + 1) * TILE ? GHOST.niche.toRow + 1 : LANDING_ROW
+            Object.assign(sim.player, { h, x, y: floor * TILE - h, vx, meter: METER_MAX, grounded: true })
+            for (let f = 0; f < 80; f++) {
+              stepSim(sim, { ...IDLE, right: f < wait + turn, left: f >= wait + turn, sprint: true, jump: f >= wait && f < wait + 40, jumpPressed: f === wait })
+              if (!sim.player.grounded || f < wait + 4) continue
+              if (feet(sim) <= top) up++
+              break
+            }
+          }
+          return up
+        }
+        // The block itself, two rows of it, hung `rows` lower.
+        const lower = (rows: number): readonly string[] => {
+          const { fromCol, toCol, row } = GHOST.block
+          const bottom = GHOST.niche.fromRow - 1
+          return LEVEL_ROWS.map((line, r) => (r >= row && r <= bottom + rows ? `${line.slice(0, fromCol)}${r < row + rows ? '..' : '##'}${line.slice(toCol + 1)}` : line))
+        }
+        for (const vx of [-3, -2.25, 0, 2.25, 3]) {
+          it(`falls short at a start speed of ${vx}`, () => {
+            expect(onBlock(LEVEL_ROWS, GHOST.block.row, vx)).toBe(0)
+          })
+        }
+        // The controls. A start to the right has none: it carries him away from the block, however low that is.
+        for (const [vx, rows] of [[-3, 2], [-2.25, 2], [0, 1]] as const) {
+          it(`would get there with the block ${rows} lower, at a start speed of ${vx}`, () => {
+            expect(onBlock(lower(rows), GHOST.block.row + rows, vx)).toBeGreaterThan(20)
+          })
+        }
+      })
+
+      for (const pace of ['stand', 'run'] as const) it(`does not get him on to the ledge straight up from the Echo, ${pace === 'stand' ? 'standing' : 'running'} (${who})`, () => {
+        // How many tries end on the ledge, from an Echo laid at every height that takes the gear, or `higher` px over that.
+        // A full sprint meter is not asked for: a skilled player who builds one up first can still get there, and that is fine.
+        const onto = (rows: readonly string[], higher = 0): number => {
+          const map = parseLevel(rows)
+          let up = 0
+          for (let x = 740; x <= 764; x += 4) for (let y = GHOST.gear.row * TILE - 3; y < (GHOST.gear.row + 1) * TILE; y += 3) for (const steps of [0, 4, 8]) for (const hold of [26, 34]) {
+            const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            Object.assign(sim.player, { h, x, y: y - higher - h, grounded: true })
+            sim.field.echoes.push({ x: x + PLAYER_W / 2 - 16, y: y - higher, w: 32, h: 4, life: 200 })
+            for (let f = -steps; f < 80; f++) {
+              // On the spot he turns to the ledge once he is over it; with a run he holds right all the way.
+              const right = sim.player.x < 790 && (pace !== 'stand' ? true : f > 0 && feet(sim) < GHOST.ledge.row + 1.25)
+              stepSim(sim, { ...IDLE, right, jump: f >= 0 && f < hold, jumpPressed: f === 0 })
+              if (f < 5 || !sim.player.grounded) continue
+              if (feet(sim) <= GHOST.ledge.row && col(sim) > GHOST.shutter.col) up++
+              break
+            }
+          }
+          return up
+        }
+        // The shutter open, as the Echo holds it.
+        const open = LEVEL_ROWS.map((line, r) => (r === GHOST.shutter.row ? `${line.slice(0, GHOST.shutter.col)}.${line.slice(GHOST.shutter.col + 1)}` : line))
+        expect(onto(open)).toBe(0)
+        expect(onto(open, 2 * TILE), 'the control: from two tiles higher').toBeGreaterThan(20)
+      })
+
+      it(`works with the key let go early: sixteen frames of holding are enough for the jump back (${who})`, () => {
+        for (const from of [45, 45.3, 45.6]) {
+          const sim = below(47.2, h)
+          follow(sim, jump(sim, { echo: 24 }))
+          expect(sim.field.echoes).toHaveLength(1)
+          follow(sim, jump(sim, { to: GHOST.block.toCol + 0.4 }))
+          follow(sim, go(sim, from))
+          follow(sim, jump(sim, { to: GHOST.shutter.col + 1.6, hold: 16 }))
+          follow(sim, go(sim, GHOST.shutter.col + 1.6), 60)
+          expect(onLedge(sim), `from ${from}`).toBe(true)
+        }
+      })
+
+      it(`keeps him below without an Echo, by the real shutter: no try gets past it, and with the shutter gone many do (${who})`, () => {
+        const past = (rows: readonly string[], held: boolean): number => {
+          const map = parseLevel(rows)
+          let through = 0
+          // From the block too, where only the Echo takes him: the shutter alone has to hold there.
+          for (const [from, row] of [[47, LANDING_ROW], [51, LANDING_ROW], [45, GHOST.block.row], [45.6, GHOST.block.row]] as const) {
+            for (const sprint of [false, true]) for (const every of [24, 41, 60]) for (const hold of [14, 24, 40]) {
+              const sim = createSim(map, undefined, LEVEL_1_4_PROFILE.rules)
+              sim.power = h === SUPER_H ? 'super' : 'small'
+              Object.assign(sim.player, { h, x: from * TILE - PLAYER_W / 2, y: row * TILE - h, grounded: true, meter: sprint ? METER_MAX : 0 })
+              for (let f = 0; f < 240; f++) {
+                if (held && sim.field.echoes.length === 0) sim.field.echoes.push({ x: GHOST.gear.col * TILE - 8, y: GHOST.gear.row * TILE, w: 32, h: 4, life: ECHO_LIFE_F })
+                stepSim(sim, { ...IDLE, right: true, sprint, jump: f % every < hold, jumpPressed: f % every === 0 })
+                if (sim.player.x >= (GHOST.shutter.col + 1) * TILE && feet(sim) <= GHOST.ledge.row) {
+                  through++
+                  break
+                }
+              }
+            }
+          }
+          return through
+        }
+        expect(past(LEVEL_ROWS, false)).toBe(0)
+        // The controls: an Echo in the gear opens the same shutter, and without the shutter in the map the same tries pass.
+        expect(past(LEVEL_ROWS, true)).toBeGreaterThan(5)
+        const open = LEVEL_ROWS.map((line, r) => (r === GHOST.shutter.row ? `${line.slice(0, GHOST.shutter.col)}.${line.slice(GHOST.shutter.col + 1)}` : line))
+        expect(past(open, false)).toBeGreaterThan(5)
+      })
+
+      it(`shows the whole shutter before he presses C, however fast he comes (${who})`, () => {
+        for (const width of [960, 720]) for (const vx of [1.25, 2.25, 3]) {
+          const sim = below(55.5, h)
+          const camera = newCamera(width)
+          for (let f = 0; f < 120; f++) look(camera, sim)
+          let seen = 0
+          for (let f = 0; f < 200 && col(sim) > GHOST.gear.col + 0.9; f++) {
+            stepSim(sim, { ...IDLE, left: Math.abs(sim.player.vx) < vx, sprint: vx === 3 })
+            look(camera, sim)
+            const view = inView(camera)
+            const whole = view.top <= doorwayTop && view.bottom >= GHOST.ledge.row && view.left <= GHOST.shutter.col && view.right >= GHOST.shutter.col + 1
+            seen = whole ? seen + 1 : 0
+          }
+          // Under the gear, with the whole jump still before him.
+          expect(seen, `${width} wide, pace ${vx}`).toBeGreaterThan(10)
+        }
+      })
+    }
+
+    for (const [who, h] of SIZES) {
+      /** Up on the moving first lift and on to the landing, `phase` frames into its two seconds. */
+      const arrive = (phase: number, each: (sim: SimState) => void = () => {}): SimState => {
+        const sim = standing(LIFTS.first.col + 1, GROUND_ROW, h, phase)
+        const step = (): void => each(sim)
+        // At some moments the lift is already on its way down as he jumps: then he rides it again.
+        for (let ride = 0; ride < 3 && feet(sim) > BLOCK.row; ride++) follow(sim, firstLift(sim), 600, step)
+        follow(sim, upFromBlock(sim), 300, step)
+        expect(feet(sim), `phase ${phase}`).toBe(LANDING_ROW)
+        return sim
+      }
+
+      it(`is not passed without an Echo by whoever comes up on the moving lift, and is with one (${who})`, () => {
+        const past = (sim: SimState): boolean => feet(sim) <= GHOST.block.row && sim.player.grounded
+        let tries = 0
+        for (const phase of range(0, 105, 15)) {
+          for (const sprint of [false, true]) for (const every of [28, 45]) for (const hold of [16, 40]) {
+            const sim = arrive(phase)
+            sim.player.meter = sprint ? METER_MAX : 0
+            tries++
+            let got = false
+            // To the gear and its block, and back under the ledge and the planks, jumping all the way.
+            for (let f = 0; f < 360 && !got; f++) {
+              const left = f % 240 < 120
+              stepSim(sim, { ...IDLE, left, right: !left, sprint, jump: f % every < hold, jumpPressed: f % every === 0 })
+              got = past(sim)
+            }
+            expect(got, `phase ${phase}, sprint ${sprint}, a jump every ${every} frames, held ${hold}`).toBe(false)
+          }
+          // The control: the same arrival, and one Echo at the gear.
+          const sim = arrive(phase)
+          follow(sim, backOverGhost(sim), 600)
+          expect(onLedge(sim), `phase ${phase}, with an Echo`).toBe(true)
+        }
+        expect(tries).toBe(64)
+      })
+
+      // Nothing scripted: from the lift's head at every quarter of its ride he hops by a fixed beat, right until he is up in
+      // the storey, then left and right through it, with three lengths of way. The control is
+      // the same beat with a plank beside the gear, halfway up to the block. With an Echo there: the test before this one.
+      for (const sprint of [false, true]) it(`is not passed without an Echo by hopping on from the moving lift by a beat (${who}, ${sprint ? 'sprint' : 'run'})`, () => {
+        const plank = parseLevel(LEVEL_ROWS.map((line, r) => (r === GHOST.gear.row ? `${line.slice(0, GHOST.gear.col + 1)}===${line.slice(GHOST.gear.col + 4)}` : line)))
+        const hopping = (map = MAP): { arrived: number; past: number; tries: number } => {
+          const out = { arrived: 0, past: 0, tries: 0 }
+          for (const phase of range(0, 105, 15)) for (const every of [29, 45]) for (const hold of [16, 40]) for (const turn of [60, 90, 120]) {
+            const sim = standing(LIFTS.first.col + 1, GROUND_ROW, h, phase)
+            sim.player.meter = sprint ? METER_MAX : 0
+            Object.assign(sim, { map })
+            out.tries++
+            let up = -1
+            for (let f = 0; f < 700; f++) {
+              if (up < 0 && sim.player.grounded && feet(sim) <= LANDING_ROW) up = f
+              const left = up >= 0 && (f - up) % (2 * turn) < turn
+              // Up to the storey he stays over the lift, its block and the planks.
+              const right = up >= 0 ? !left : col(sim) < 55.4
+              stepSim(sim, { ...IDLE, left, right, sprint, jump: f % every < hold, jumpPressed: f % every === 0 })
+              if (feet(sim) <= GHOST.block.row && sim.player.grounded) {
+                out.past++
+                break
+              }
+            }
+            if (up >= 0) out.arrived++
+          }
+          return out
+        }
+        const without = hopping()
+        expect(without.arrived, `of ${without.tries} get into the storey`).toBeGreaterThan(10)
+        expect(without.past).toBe(0)
+        expect(hopping(plank).past, 'the control').toBeGreaterThan(5)
+      })
+
+      // At a run, with the sprint key and no speed yet, and at a real full sprint.
+      const paces = [['running', false, 0], ['holding sprint', true, 0], ['at a full sprint', true, METER_MAX]] as const
+      /** From the landing to under the gear: how many frames in a row, up to the last, show shutter, gear and block whole. */
+      const seenOnTheWay = (sim: SimState, camera: Camera, sprint: boolean, meter: number): number => {
+        const sees = (c0: number, c1: number, r0: number, r1: number): boolean => {
+          const view = inView(camera)
+          return view.left <= c0 && view.right >= c1 && view.top <= r0 && view.bottom >= r1
+        }
+        sim.player.meter = meter
+        let seen = 0
+        for (let f = 0; f < 200 && col(sim) > GHOST.gear.col + 0.7; f++) {
+          stepSim(sim, { ...IDLE, left: sprint || Math.abs(sim.player.vx) < 2.25, sprint })
+          look(camera, sim)
+          const all =
+            sees(GHOST.shutter.col, GHOST.shutter.col + 1, doorwayTop, GHOST.ledge.row) &&
+            sees(GHOST.gear.col, GHOST.gear.col + 1, GHOST.gear.row, GHOST.gear.row + 1) &&
+            sees(GHOST.block.fromCol, GHOST.block.toCol + 1, GHOST.block.row, LANDING_ROW)
+          seen = all ? seen + 1 : 0
+        }
+        return seen
+      }
+
+      it(`has shutter, gear and block wholly in the picture before he is under the gear, straight off the lift (${who})`, () => {
+        for (const width of [960, 720]) for (const [pace, sprint, meter] of paces) {
+          const camera = newCamera(width)
+          const sim = arrive(0, (now) => look(camera, now))
+          // The jump to the gear takes 24 frames more before he presses C. A full meter straight off the lift is the worst
+          // case and hardly to be had there: the last jumps up to the landing are made standing. Measured: 8 frames.
+          expect(seenOnTheWay(sim, camera, sprint, meter), `${width} wide, ${pace}`).toBeGreaterThanOrEqual(meter > 0 ? 8 : 15)
+        }
+      })
+
+      it(`has them again when he comes back: from under the gear to the lift and in once more (${who})`, () => {
+        for (const width of [960, 720]) for (const [pace, sprint, meter] of paces) {
+          const camera = newCamera(width)
+          const sim = arrive(0, (now) => look(camera, now))
+          seenOnTheWay(sim, camera, false, 0)
+          for (let f = 0; f < 200 && col(sim) < 55.5; f++) {
+            stepSim(sim, { ...IDLE, right: true })
+            look(camera, sim)
+          }
+          expect(col(sim)).toBeGreaterThanOrEqual(55.5)
+          expect(seenOnTheWay(sim, camera, sprint, meter), `${width} wide, ${pace}`).toBeGreaterThanOrEqual(15)
+        }
+      })
+
+      it(`and after a life lost: from the hall's flag up by the lift with the same camera (${who})`, () => {
+        for (const width of [960, 720]) {
+          const camera = newCamera(width)
+          const sim = atFlag(2)
+          // Somewhere else first, so that the view has to come back, and then a life is gone.
+          for (let f = 0; f < 60; f++) look(camera, sim)
+          const deaths = sim.deaths
+          for (let f = 0; f < 60 && sim.deaths === deaths; f++) {
+            sim.player.y = MAP.rows * TILE + 40
+            stepSim(sim, IDLE)
+          }
+          expect(sim.deaths).toBe(deaths + 1)
+          camera.resetShift()
+          expect(Math.abs(col(sim) - FLAG.hall.col)).toBeLessThan(1.5)
+          sim.power = h === SUPER_H ? 'super' : 'small'
+          Object.assign(sim.player, { y: sim.player.y + sim.player.h - h, h })
+          const step = (): void => look(camera, sim)
+          follow(sim, go(sim, LIFTS.first.col - 3), 600, step)
+          follow(sim, hopTo(sim, LIFTS.first.col + 1), 600, step)
+          for (let ride = 0; ride < 4 && feet(sim) > BLOCK.row; ride++) follow(sim, firstLift(sim), 600, step)
+          follow(sim, upFromBlock(sim), 300, step)
+          expect(feet(sim)).toBe(LANDING_ROW)
+          // Once more from the same moment at a full sprint, the worst case, as straight off the lift.
+          const again = structuredClone(sim)
+          const other = newCamera(width)
+          Object.assign(other, camera)
+          expect(seenOnTheWay(sim, camera, false, 0), `${width} wide`).toBeGreaterThanOrEqual(15)
+          expect(seenOnTheWay(again, other, true, METER_MAX), `${width} wide, at a full sprint`).toBeGreaterThanOrEqual(8)
+        }
+      })
+    }
+
+    it('is the only gate with wall over a part of its box, in every level and every room: all others are drawn as they were', () => {
+      const covered: string[] = []
+      let doors = 0
+      for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) level.rows.forEach((line, r) => [...line].forEach((tile, c) => {
+        if (tile !== 'D') return
+        doors++
+        for (let up = 1; up < DOOR_TILES_H; up++) if (level.rows[r - up]?.[c] === '#') covered.push(`${level.id} ${c},${r - up}`)
+      }))
+      expect(doors).toBeGreaterThan(20)
+      expect(covered).toEqual([`1-4 ${GHOST.shutter.col},${GHOST.shutter.row - 2}`])
+    })
+
+    it('never comes down on him: he stands in the doorway as long as he likes', () => {
+      for (const [who, h] of SIZES) for (const x of range(GHOST.shutter.col - 0.3, GHOST.shutter.col + 1.3, 0.2)) {
+        const sim = standing(x, GHOST.ledge.row, h)
+        sim.field.echoes.push({ x: GHOST.gear.col * TILE - 8, y: GHOST.gear.row * TILE, w: 32, h: 4, life: 20 })
+        let shutOnHim = false
+        for (let f = 0; f < 60; f++) {
+          stepSim(sim, IDLE)
+          const p = sim.player
+          shutOnHim ||= !shutterOpen(sim) && p.x + PLAYER_W > GHOST.shutter.col * TILE && p.x < (GHOST.shutter.col + 1) * TILE && feet(sim) <= GHOST.ledge.row && feet(sim) > GHOST.shutter.row - 2
+        }
+        expect(shutOnHim, `${who} at ${x}`).toBe(false)
+        expect(sim.deaths).toBe(0)
+      }
     })
   })
 
@@ -604,13 +985,16 @@ describe('The Red Mill', () => {
   describe('leaves nobody stuck', () => {
     /** From each spot he can end up on, by jumps alone, to the next one on the way. */
     const WAYS: readonly (readonly [string, number, number, number, number])[] = [
-      ['the turtle’s bed, ahead', 25, GROUND_ROW, 27, 36],
-      ['the turtle’s bed, back', 19, GROUND_ROW, 17, 34],
+      ['the turtle’s bed, ahead', 25, GROUND_ROW, 27, GROUND_ROW - 1],
+      ['the turtle’s bed, back', 19, GROUND_ROW, 17, GROUND_ROW - 3],
       ['the loft’s alcove', LOFT.fromCol + 1, LOFT.row, LOFT.kerbs[0], LOFT.row - 1],
       ['the beetle’s bed', LOFT.kerbs[1] - 1, LOFT.row, LOFT.kerbs[1], LOFT.row - 1],
       ['the loft’s edge', LOFT.toCol, LOFT.row, 51, GROUND_ROW],
-      ['the block', 55, BLOCK.row, 55, 29],
-      ['the plank', 55, 29, 54, PRESS_ROW],
+      ['the block', 55, BLOCK.row, 55, LANDING_ROW + 3],
+      ['the plank', 55, LANDING_ROW + 3, 54, LANDING_ROW],
+      ['the ghost’s block, down', GHOST.block.fromCol, GHOST.block.row, 47, LANDING_ROW],
+      ['the ledge behind the shutter', 50, GHOST.ledge.row, 54, GHOST.planks.row],
+      ['the planks over it', 55, GHOST.planks.row, 54, PRESS_ROW],
       ['the step', STEP.fromCol, STEP.row, 45, GEAR_ROW],
       ['the balcony, back', 64, BALCONY.row, TERRACE.toCol, TERRACE.row],
     ]
@@ -648,6 +1032,7 @@ describe('The Red Mill', () => {
       ['the fields', 5, GROUND_ROW],
       ['the hall', 40, GROUND_ROW],
       ['the loft', 45, LOFT.row],
+      ['the ghost’s storey', 50, LANDING_ROW],
       ['the press storey', 55, PRESS_ROW],
       ['the second lift', 39, PRESS_ROW],
       ['the gear storey', 50, GEAR_ROW],
@@ -800,7 +1185,7 @@ describe('The Red Mill', () => {
       const wrong: string[] = []
       let over = 0
       for (const [flags, flag, from, row, dir] of [
-        [0, FLAG.field, 9, 36, 1], [0, FLAG.field, 13, 35, 1], [1, FLAG.hall, 34.5, GROUND_ROW, 1], [2, FLAG.press, 55.5, PRESS_ROW, -1], [3, FLAG.terrace, 57.6, TERRACE.row, 1],
+        [0, FLAG.field, 9, GROUND_ROW - 1, 1], [0, FLAG.field, 13, GROUND_ROW - 2, 1], [1, FLAG.hall, 34.5, GROUND_ROW, 1], [2, FLAG.press, 55.5, PRESS_ROW, -1], [3, FLAG.terrace, 57.6, TERRACE.row, 1],
       ] as const) {
         for (const [who, h] of SIZES) {
           for (const vx of [0, 1.25, 2.25, 3]) {
@@ -832,9 +1217,11 @@ describe('The Red Mill', () => {
   }
   /** Every floor he can come to rest on inside. From each there is a way on: "leaves nobody stuck". */
   const FLOORS: readonly (readonly [string, number, number, number])[] = [
-    ['the turtle’s bed', PEN.fromCol, PEN.toCol, GROUND_ROW], ['before the door', 27, 35, GROUND_ROW], ['the kerb in the field', 27, 29, 36], ['the hall', 36, 53, GROUND_ROW], ['the millstones', 43, 46, 36],
+    ['the turtle’s bed', PEN.fromCol, PEN.toCol, GROUND_ROW], ['before the door', 27, 35, GROUND_ROW], ['the kerb in the field', 27, 29, GROUND_ROW - 1], ['the hall', 36, 53, GROUND_ROW], ['the millstones', 43, 46, GROUND_ROW - 1],
     ['the loft', LOFT.fromCol, LOFT.toCol, LOFT.row], ['the loft’s kerbs', 44, 48, LOFT.row - 1], ['the loft’s wall', 40, 40, LOFT.row - 2],
-    ['the block', BLOCK.fromCol, BLOCK.toCol, BLOCK.row], ['the plank', 55, 56, 29], ['the press storey', 36, 56, PRESS_ROW],
+    ['the block', BLOCK.fromCol, BLOCK.toCol, BLOCK.row], ['the plank', 55, 56, LANDING_ROW + 3],
+    ['the ghost’s storey', GHOST.block.toCol + 1, GHOST.toCol, LANDING_ROW], ['the ghost’s block', GHOST.block.fromCol, GHOST.block.toCol, GHOST.block.row], ['the low step under it', GHOST.niche.fromCol, GHOST.niche.toCol, GHOST.niche.toRow + 1],
+    ['the ledge behind the shutter', GHOST.ledge.fromCol, GHOST.ledge.toCol, GHOST.ledge.row], ['the planks over it', GHOST.planks.fromCol, GHOST.planks.toCol, GHOST.planks.row], ['the press storey', 36, 56, PRESS_ROW],
     ['the step', STEP.fromCol, STEP.toCol, STEP.row], ['the gear storey', 44, 56, GEAR_ROW], ['the gateway and the terrace', GATE.fromCol, TERRACE.toCol, TERRACE.row],
     ['the balcony', BALCONY.fromCol, BALCONY.toCol, BALCONY.row],
   ]
@@ -848,7 +1235,9 @@ describe('The Red Mill', () => {
 
   describe('is never shut in by an Echo', () => {
     const STOREYS = [
-      { name: 'in the hall', flags: 2, from: 37, to: 53.5, row: (at: number): number => (at > 42.6 && at < 47.4 ? 36 : GROUND_ROW) },
+      { name: 'in the hall', flags: 2, from: 37, to: 53.5, row: (at: number): number => (at > 42.6 && at < 47.4 ? GROUND_ROW - 1 : GROUND_ROW) },
+      { name: 'in the ghost’s storey', flags: 2, from: GHOST.block.toCol + 1.6, to: 56.4, row: (): number => LANDING_ROW },
+      { name: 'on the ledge behind the shutter', flags: 3, from: GHOST.ledge.fromCol + 0.6, to: 56.4, row: (): number => GHOST.ledge.row },
       { name: 'on the press storey', flags: 3, from: 36.6, to: 56.4, row: (): number => PRESS_ROW },
       { name: 'on the gear storey', flags: 3, from: 44.4, to: 56.4, row: (): number => GEAR_ROW },
     ] as const
@@ -889,12 +1278,62 @@ describe('The Red Mill', () => {
                 }
               }
               expect(faults).toEqual([])
-              expect(tries).toBeGreaterThan(150)
+              expect(tries).toBeGreaterThan(storey.to - storey.from > 9.9 ? 150 : 100)
             })
           }
         }
       }
     }
+
+    // At rest is not yet on his way. In the ghost's storey and on its ledge the try goes on: only an Echo that was
+    // really left and has faded counts, and from where he then stands, or starts again, he gets up to the presses.
+    for (const [place, from, row] of [['the ghost’s storey', GHOST.block.toCol + 1.6, LANDING_ROW], ['the ledge behind the shutter', GHOST.ledge.fromCol + 0.6, GHOST.ledge.row]] as const) {
+      for (const [who, h] of SIZES) for (const vx of [0, 2.25, -2.25, 3, -3]) for (const third of [0, 1, 2]) {
+        it(`gets on to the presses from ${place} after an Echo that has faded (${who}, speed ${vx}, Echo in every third frame from ${third + 1})`, () => {
+          const faults: string[] = []
+          let faded = 0
+          for (let start = from; start + 0.5 <= 56.4; start += 2) for (let echo = third + 1; echo <= 44; echo += 3) {
+            const at = start + (echo % 2) / 2
+            const then = (echo % 3) - 1
+            const sprint = Math.abs(vx) === 3
+            const sim = atFlag(2)
+            Object.assign(sim.player, { h, x: at * TILE - PLAYER_W / 2, y: row * TILE - h, vx, vy: 0, meter: sprint ? METER_MAX : 0, grounded: true })
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            for (let f = 0; f <= echo; f++) stepSim(sim, { ...IDLE, right: vx > 0, left: vx < 0, sprint, jump: true, jumpPressed: f === 0, echoPressed: f === echo })
+            if (sim.field.echoes.length === 0) continue
+            for (let f = 0; f < 60; f++) stepSim(sim, { ...IDLE, right: then > 0, left: then < 0, sprint, jump: f < 30 })
+            for (let f = 0; f < 2 * ECHO_LIFE_F && (sim.field.echoes.length > 0 || !sim.player.grounded); f++) stepSim(sim, IDLE)
+            expect(sim.field.echoes, `${at}, Echo ${echo}: it has really gone`).toHaveLength(0)
+            faded++
+            const rest = `${col(sim).toFixed(1)}, ${feet(sim)}`
+            const next = onward(sim)
+            // The whole way round again, from the floor by the gear, is the longest. Measured: 528 frames.
+            for (let f = 0; f < 560 && !(sim.player.grounded && feet(sim) === PRESS_ROW); f++) stepSim(sim, next.next().value ?? IDLE)
+            if (!(sim.player.grounded && feet(sim) === PRESS_ROW)) faults.push(`${at}, Echo ${echo}, then ${then}: rests at ${rest}, ends at ${col(sim).toFixed(1)}, ${feet(sim)}`)
+          }
+          expect(faults).toEqual([])
+          expect(faded).toBeGreaterThanOrEqual(20)
+        })
+      }
+    }
+
+    it.each(SIZES.flatMap(([who, h]) => [GHOST.niche.fromCol, GHOST.niche.toCol].map((at) => [who, at, h] as const)))('nor on the low step under the ghost’s block: from anywhere on it he goes on to the presses, after an Echo or without one (%s, column %s)', (_, at, h) => {
+      const faults: string[] = []
+      let left = 0
+      for (let x = at * TILE; x < (at + 1) * TILE; x++) for (let echo = 0; echo <= 40; echo += 4) {
+        const sim = atFlag(2)
+        Object.assign(sim.player, { h, x, y: (GHOST.niche.toRow + 1) * TILE - h, vx: 0, vy: 0, grounded: true })
+        sim.power = h === SUPER_H ? 'super' : 'small'
+        for (let f = 0; f <= echo; f++) stepSim(sim, { ...IDLE, jump: echo > 0, jumpPressed: echo > 0 && f === 0, echoPressed: echo > 0 && f === echo })
+        if (sim.field.echoes.length > 0) left++
+        for (let f = 0; f < 2 * ECHO_LIFE_F && (sim.field.echoes.length > 0 || !sim.player.grounded); f++) stepSim(sim, IDLE)
+        const next = onward(sim)
+        for (let f = 0; f < 560 && !(sim.player.grounded && feet(sim) === PRESS_ROW); f++) stepSim(sim, next.next().value ?? IDLE)
+        if (!(sim.player.grounded && feet(sim) === PRESS_ROW)) faults.push(`x ${x}, Echo ${echo}: ends at ${col(sim).toFixed(1)}, ${feet(sim)}`)
+      }
+      expect(faults).toEqual([])
+      expect(left).toBeGreaterThan(10)
+    })
 
     it.each(SIZES.flatMap(([who, h]) => [-2.25, 0, 2.25].flatMap((vx) => [1, 21].map((from) => [who, vx, from, h] as const))))('nor by the gate, at whatever frame it comes down on him or before him (%s, at %s, Echo with %s or up to 19 more frames left)', (_, vx, from, h) => {
       const faults: string[] = []
@@ -975,7 +1414,7 @@ describe('The Red Mill', () => {
         const x = sim.player.x
         stepSim(sim, driver.input(sim))
         recordSplits(splits, bounds, x, sim.player.x, sim.frames)
-        if (feet(sim) > PRESS_ROW + 3 && col(sim) < BLOCK.fromCol) expect(splits[1], 'still in the hall').toBeNull()
+        if (feet(sim) > LANDING_ROW + 3 && col(sim) < BLOCK.fromCol) expect(splits[1], 'still in the hall').toBeNull()
         if (feet(sim) >= GEAR_ROW) expect(splits[2], 'still inside').toBeNull()
       }
       expect(sim.goalReached).toBe(true)
@@ -1015,7 +1454,7 @@ describe('The Red Mill', () => {
   })
 
   it('has a mushroom before the mill that stays where it falls, and gives it to whoever hits the block', () => {
-    const sim = standing(14.5, 35)
+    const sim = standing(14.5, GROUND_ROW - 2)
     follow(sim, jump(sim, { hold: 30 }))
     expect(sim.powers.mushrooms).toHaveLength(1)
     follow(sim, wait(300))
@@ -1048,10 +1487,13 @@ describe('The Red Mill', () => {
       expect(isSolid(under) || under === '=', `${d.kind} at ${d.col} has no floor`).toBe(true)
       expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow - 1)), `${d.kind} at ${d.col} is buried`).toBe(false)
     }
-    // The chain runs from the gear to the gate, and the gate lights the way it opens.
-    const [chain] = kit.chains ?? []
-    expect(tileAt(MAP, Math.floor(chain.points[0][0]), chain.points[0][1])).toBe('s')
-    expect(tileAt(MAP, chain.door.col, chain.door.row)).toBe('D')
-    expect(kit.gateGuide?.door).toEqual(chain.door)
+    // Each chain runs from its gear to its gate, and the last gate lights the way it opens.
+    const chains = kit.chains ?? []
+    expect(chains).toHaveLength(2)
+    for (const chain of chains) {
+      expect(tileAt(MAP, Math.floor(chain.points[0][0]), chain.points[0][1])).toBe('s')
+      expect(tileAt(MAP, chain.door.col, chain.door.row)).toBe('D')
+    }
+    expect(kit.gateGuide?.door).toEqual(chains[1].door)
   })
 })

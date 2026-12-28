@@ -35,12 +35,12 @@ describe('the tools on 2-1', () => {
     expect(reached[1]).toBeGreaterThan(reached[0]!)
     expect(reached[2]).toBeGreaterThan(reached[1]!)
     expect(trace.path.some((point) => point.x > MOMENT.landCol * TILE && point.y === HIGH_ROW * TILE)).toBe(true)
-    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(4)
+    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(5)
   })
 
   it('cuts the run at the declared bounds, long sections in half, and the pieces follow one another', () => {
     const { sections, edgesCols } = measureFun(LEVEL)
-    expect(edgesCols).toEqual([0, 26, 52, 100, 130, 160, 191, 221])
+    expect(edgesCols).toEqual([0, 26, 52, 100, 140, 179, 210, 240])
     expect(sections).toHaveLength(7)
     for (const section of sections) expect(section.f1).toBeGreaterThan(section.f0)
     for (let i = 1; i < sections.length; i++) expect(sections[i]!.f0).toBe(sections[i - 1]!.f1)

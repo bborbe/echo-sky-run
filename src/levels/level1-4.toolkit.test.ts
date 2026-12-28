@@ -35,7 +35,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { FLAG, GROUND_ROW, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, LIFTS, PEN, PRESS, PRESS_ROW, TERRACE, TOWER } from './level1-4.level.ts'
+import { FLAG, GHOST, GROUND_ROW, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, LIFTS, PEN, PRESS, PRESS_ROW, TERRACE, TOWER } from './level1-4.level.ts'
 import { createLevel14RouteDriver, LEVEL_1_4_PROFILE, level14RouteInputs, runLevel14Route } from './level1-4.route.ts'
 
 const MAP = profileMap(LEVEL_1_4_PROFILE)
@@ -51,7 +51,7 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoesPlaced).toBe(4)
   })
 
   it('has no pit, and so no pit-based Echo beat: the gate seals the way without an Echo', () => {
@@ -82,13 +82,13 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
-  it('takes 35 to 45 s on the guide own `est.` base, measured along its own way', () => {
+  it('takes 45 to 50 s on the guide own `est.` base, measured along its own way', () => {
     // The guide's fallback when no designer run exists is path pixels ÷ WALK_MAX. The guide asks for
     // 60-90 s; the level is shorter than that and was accepted as played. Waiting for the pistons is not in it.
     const report = checkpointReport(LEVEL_1_4_PROFILE, createLevel14RouteDriver)
     const estSeconds = report.gaps.reduce((sum, gap) => sum + gap.seconds, 0)
-    expect(estSeconds).toBeGreaterThanOrEqual(35)
-    expect(estSeconds).toBeLessThanOrEqual(45)
+    expect(estSeconds).toBeGreaterThanOrEqual(45)
+    expect(estSeconds).toBeLessThanOrEqual(50)
   })
 
   it('measures the view the renderer actually draws at 960x540', () => {
@@ -192,19 +192,23 @@ describe('level 1-4 passes the level toolkit', () => {
   })
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
-    // The first and the last Echo are steps, which `echoTimingMargin` reads. The second one holds the gate: its job
-    // is done when he stands outside.
+    // The second and the last Echo are steps, which `echoTimingMargin` reads. The first holds the shutter over the
+    // landing, and is done when he stands on the ledge behind it. The third holds the gate, and is done when he
+    // stands outside.
     const steps = echoTimingMargin(MAP, level14RouteInputs(), true, LEVEL_1_4_PROFILE.rules)
-    expect(steps).toHaveLength(3)
-    expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(steps[2]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(steps.map((step) => step.heldSwitch)).toEqual([true, false, true, false])
+    expect(steps[1]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(steps[3]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
 
     const sim = createSim(MAP)
+    let through: number | null = null
     let left: number | null = null
     for (const input of level14RouteInputs()) {
       stepSim(sim, input)
+      if (sim.player.grounded && sim.player.x > (GHOST.shutter.col + 1) * TILE && sim.player.y + sim.player.h === GHOST.ledge.row * TILE) through ??= sim.field.echoes.at(-1)?.life ?? 0
       if (sim.player.x > TERRACE.fromCol * TILE) left ??= sim.field.echoes.at(-1)?.life ?? 0
     }
+    expect(through! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
     expect(left! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 

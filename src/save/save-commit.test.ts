@@ -56,7 +56,7 @@ describe('two tabs share one save', () => {
     const tab = new SaveSession(() => storage, loadSave(storage), undefined)
 
     // Another tab unlocks 2-1 and records its time while this tab is still open on its boot copy.
-    const other: Save = { ...freshSave(), unlockedLevels: ['1-1', '2-1'], bestTimes: { '2-1': 40 } }
+    const other: Save = { ...freshSave(), unlockedLevels: ['1-1', '2-1'], bestTimes: { [timesKey('2-1')]: 40 } }
     storeSave(storage, other)
 
     const result = commitSave(storage, completeLevel(tab.save, '1-1', 12), (latest) => completeLevel(latest, '1-1', 12))

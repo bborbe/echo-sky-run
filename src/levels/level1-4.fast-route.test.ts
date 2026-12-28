@@ -2,7 +2,7 @@
  * Level 1-4's fast route: the expert's line, measured through the real `stepSim`.
  *
  * It is another run than the careful route the medal base is read from: it sprints, passes both presses in one
- * dash, and leaves two of its three Echoes at a run. So "it earns the author medal" can fail when either changes.
+ * dash, and leaves three of its four Echoes at a run. So "it earns the author medal" can fail when either changes.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -41,20 +41,20 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-4 fast route', () => {
-  it('clears on the populated level with no death and no hit, on three Echoes', () => {
+  it('clears on the populated level with no death and no hit, on four Echoes', () => {
     const run = runLevel14FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoesPlaced).toBe(4)
     expect(run.frames).toBe(LEVEL_1_4_FAST_FRAMES)
   })
 
   it('is a run of its own, a good deal faster than the careful one and than the recorded casual run', () => {
     const fast = runLevel14FastRoute()
     const careful = runLevel14Route()
-    // Measured: 1017 f against 1453 f, 30 % less, and 40 % less than the casual 1690 f. The pistons set the pace
+    // Measured: 1257 f against 1813 f, 31 % less, and 42 % less than the casual 2170 f. The pistons set the pace
     // of both: an expert gains whole turns of theirs, two seconds each.
     expect(careful.frames).toBe(LEVEL_1_4_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.75)
@@ -99,8 +99,8 @@ describe('level 1-4 fast route', () => {
   it('pins the sections and the flags: the mill’s door, the block over the first lift, the gate, and the bell', () => {
     expect(LEVEL_1_4_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([34, 54, 59])
     expect(FLAG).toEqual({
-      field: { col: 16, row: 34 },
-      hall: { col: 37, row: 36 },
+      field: { col: 16, row: 49 },
+      hall: { col: 37, row: 51 },
       press: { col: 53, row: 25 },
       terrace: { col: 60, row: 11 },
     })

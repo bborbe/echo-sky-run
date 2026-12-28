@@ -41,20 +41,20 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 4-1 fast route', () => {
-  it('clears on the populated level with no death and no hit, on five Echoes', () => {
+  it('clears on the populated level with no death and no hit, on six Echoes', () => {
     const run = runLevel41FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(5)
+    expect(run.echoesPlaced).toBe(6)
     expect(run.frames).toBe(LEVEL_4_1_FAST_FRAMES)
   })
 
   it('is a run of its own, faster than the careful one', () => {
     const fast = runLevel41FastRoute()
     const careful = runLevel41Route()
-    // Measured: 2278 f against 3116 f, 27 % less: the first ride, the run key and the ends of the rides.
+    // Measured: 2603 f against 3534 f, 26 % less: the first ride, the run key and the ends of the rides.
     expect(careful.frames).toBe(LEVEL_4_1_AUTOPILOT_FRAMES)
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.8)
     expect(fast.frames / careful.frames).toBeGreaterThanOrEqual(0.6)
@@ -93,8 +93,8 @@ describe('level 4-1 fast route', () => {
   })
 
   it('pins the sections and the flags: behind the tower, at the pit, at the last flag, and the goal', () => {
-    expect(LEVEL_4_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([55, 91, 124])
-    expect(FLAG_COLS).toEqual([27, 91, 107, 124])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 146 * TILE, y: 9 * TILE })
+    expect(LEVEL_4_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([55, 113, 146])
+    expect(FLAG_COLS).toEqual([27, 66, 113, 129, 146])
+    expect(findTile(MAP, GOAL)).toEqual({ x: 168 * TILE, y: 9 * TILE })
   })
 })

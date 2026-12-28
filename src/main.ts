@@ -64,7 +64,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { isTempest } from './render/art/tempest.ts'
 import { surfaceAt } from './render/tempest-afloat.ts'
-import { CAMERA_LOOK_MARGIN_X, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, lookBottomMargin, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from './render/camera.ts'
 import { levelDrawMeta } from './render/draw-meta.ts'
 import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
@@ -2944,6 +2944,7 @@ function frame(now: number): void {
     keepTopDown: lookTopDown(drawMeta.looks, sim.player.x, sim.player.y),
     keepTopInAir: lookInAir(drawMeta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    keepBottomMargin: lookBottomMargin(drawMeta.looks, sim.player.x, sim.player.y),
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

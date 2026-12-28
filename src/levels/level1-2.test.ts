@@ -9,7 +9,7 @@ import { VIEW_H, CAMERA_REST_LINE_Y } from '../render/camera.ts'
 import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../render/world.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
-import { CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './level1-2.level.ts'
+import { ATTIC, CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STAIR, STREET_ROW, SWITCH } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE, level12RouteInputs } from './level1-2.route.ts'
 import { LEVEL_1_2_CASUAL_FRAMES } from './level1-2.times.ts'
 import { createRouteDriver } from './scripted-route.ts'
@@ -119,9 +119,9 @@ describe('The Millrace', () => {
       expect(proveDoorSealed(MAP, { kind: 'goal' }, LEVEL_1_2_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
       const longCellar = { kind: 'rect', x: 26 * TILE, y: 20 * TILE, w: TILE, h: TILE } as const
       expect(proveDoorSealed(MAP, longCellar, LEVEL_1_2_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
-      // It says nothing about the first gate, which a sprint gets round through the attic (the spec lists it).
+      // And the shaft behind the first gate, since the attic over it has a wall.
       const shaft = { kind: 'rect', x: 3 * TILE, y: 26 * TILE, w: TILE, h: TILE } as const
-      expect(proveDoorSealed(MAP, shaft, LEVEL_1_2_PROFILE.rules)).toBeNull()
+      expect(proveDoorSealed(MAP, shaft, LEVEL_1_2_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
     })
   })
 
@@ -222,17 +222,19 @@ describe('The Millrace', () => {
       expect(jumps).toBeGreaterThan(100)
     })
 
-    it('puts the first flag where every way to it has the first gate behind it', () => {
-      // Its column is open air in the shaft only, and the shaft is entered through the gate or from the attic.
+    it('puts the first flag where the only way to it is through the first gate', () => {
+      // Its column is open air in the shaft only, and the shaft is entered through the gate (`level1-2.gate.test.ts`).
       for (let row = 0; row < MAP.rows; row++) {
         if (!isSolid(tileAt(MAP, 6, row))) expect(row >= 5 && row < CELLAR_ROW, `row ${row}`).toBe(true)
       }
-      // Whoever comes down from the attic claims it on the way too.
+      // Whoever runs left in the attic is stopped by its wall, over the shaft he cannot get into.
       const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
-      sim.player.x = 9 * TILE
+      sim.player.x = 11 * TILE
       sim.player.y = 8 * TILE - sim.player.h
+      const start = { ...sim.respawn }
       for (let f = 0; f < 300; f++) stepSim(sim, { ...IDLE, left: true })
-      expect(sim.respawn).toEqual(FLAG.shaft)
+      expect(sim.player.x).toBe((ATTIC.wallCol + 1) * TILE)
+      expect(sim.respawn).toEqual(start)
     })
   })
 
@@ -249,10 +251,17 @@ describe('The Millrace', () => {
         const there = createRouteDriver(underGear)
         for (let f = 0; f < 300; f++) stepSim(sim, there.input(sim))
         let held = false
+        let laid = 0
         for (let f = 0; f < 300; f++) {
           stepSim(sim, { ...IDLE, ...attempt(f) })
-          held ||= gateOpen(sim, 'granary') && sim.field.echoes.length > 0
+          laid = Math.max(laid, sim.field.echoes.length)
+          // Held by the Echo, not lifted by himself on his way past the gear.
+          const p = sim.player
+          const gear = SWITCH.granary
+          const touches = p.x < (gear.col + 1) * TILE && p.x + PLAYER_W > gear.col * TILE && p.y < (gear.row + 1) * TILE && p.y + p.h > gear.row * TILE
+          held ||= gateOpen(sim, 'granary') && !touches
         }
+        expect(laid, `${name}: Echoes laid`).toBe(name.startsWith('an Echo') ? 1 : 0)
         expect(held, name).toBe(name.includes('in the gear'))
         expect(gateOpen(sim, 'granary'), `${name}: shut again`).toBe(false)
         // He runs at the shut gate, and is stopped, not hurt.
@@ -408,29 +417,27 @@ describe('The Millrace', () => {
     expect(gates.map((g) => g.doors.length).sort()).toEqual([1, 1, 3])
   })
 
-  describe('the first gear, met by just running on', () => {
-    // From the street, at any pace from a stroll up, hands off the jump.
-    const arrive = (speed: number): { opened: number; shutAhead: boolean } => {
+  it('lifts the first gate for a moment when he jumps at its gear, and drops it again: from the floor, at a run and off the low step', () => {
+    const { stepCol, stepRow } = STAIR
+    const jumps = [
+      ...[200, 206, 212].map((x) => ['straight up from the floor', x, GRANARY_ROW, 0] as const),
+      ...[172, 180, 190].map((x) => ['running right from the floor', x, GRANARY_ROW, 1] as const),
+      ...[213, 216, 220].map((x) => ['straight up from the step’s left edge', x, stepRow, 0] as const),
+      ...[213, 218, 224].map((x) => ['to the left from the step', x, stepRow, -1] as const),
+    ]
+    expect(jumps.every(([, x, row]) => row === GRANARY_ROW || x + PLAYER_W > stepCol * TILE)).toBe(true)
+    for (const h of [SMALL_H, SUPER_H]) for (const [how, x, row, dir] of jumps) {
       const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
-      const p = sim.player
-      p.x = 17 * TILE
-      p.y = STREET_ROW * TILE - p.h
-      p.grounded = true
-      let opened = 0
-      for (let f = 0; f < 400 && !(p.grounded && feet(sim) === GRANARY_ROW); f++) {
-        stepSim(sim, { left: p.vx > -speed, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
-        if (sim.switches.doors.some((d) => d.open && d.x === GATE.granary.fromCol * TILE)) opened++
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      Object.assign(sim.player, { h, x, y: row * TILE - h, grounded: true })
+      let lifted = 0
+      for (let f = 0; f < 120; f++) {
+        stepSim(sim, { ...IDLE, left: dir < 0 && f < 40, right: dir > 0 && f < 40, jump: f < 26, jumpPressed: f === 0 })
+        if (gateOpen(sim, 'granary')) lifted++
       }
-      return { opened, shutAhead: !sim.switches.doors.some((d) => d.open) && p.x > (GATE.granary.toCol + 1) * TILE }
+      expect(lifted, `${how}, x ${x}, ${h} tall`).toBeGreaterThanOrEqual(10)
+      expect(gateOpen(sim, 'granary'), `${how}, x ${x}: shut again`).toBe(false)
     }
-
-    it('lifts the gate as he brushes past and drops it in front of him', () => {
-      for (const speed of [0.6, 1.25, 2.25]) {
-        const { opened, shutAhead } = arrive(speed)
-        expect(opened, `speed ${speed}`).toBeGreaterThanOrEqual(10)
-        expect(shutAhead, `speed ${speed}`).toBe(true)
-      }
-    })
   })
 
   it('shows every gate as what it is: shut when shut, up while held, creeping in the Echo’s last second', () => {
