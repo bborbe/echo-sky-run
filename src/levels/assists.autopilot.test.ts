@@ -81,7 +81,7 @@ describe('assists never block completion', () => {
   it('clears the 1-3 that ships with every assist on, on its own route', () => {
     // The bot stands at an Echo that lasts half as long again, and Pip gets through all the same.
     const run = runLevel13Route({ assists: ALL_ASSISTS })
-    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 2 })
+    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 3 })
     expect(runLevel13Route().frames).toBe(LEVEL_1_3_AUTOPILOT_FRAMES)
   })
 

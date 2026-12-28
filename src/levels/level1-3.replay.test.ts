@@ -24,7 +24,7 @@ describe('golden replay of level 1-3', () => {
       LEVEL_1_3_REPLAY.frames,
     )
 
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_3_PROFILE.rules)
     for (const input of inputs) stepSim(sim, input)
 
     expect(sim.goalReached).toBe(true)

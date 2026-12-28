@@ -6,7 +6,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { AWNINGS, COURT, GLASSHOUSE, HATCH, LEVEL_1_3_COLS, LEVEL_1_3_ROWS, LEVEL_META, TERRACE_ROW } from './level1-3.level.ts'
+import { AWNINGS, COURT, GLASSHOUSE, GUARD, HATCH, LEVEL_1_3_COLS, LEVEL_1_3_ROWS, LEVEL_META, TERRACE_ROW } from './level1-3.level.ts'
 import { level13RouteInputs } from './level1-3.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
@@ -26,7 +26,7 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
   name: 'ROOFTOP RUSE',
   primaryProblem: 'Leave an Echo where the Chaser-Bot runs to it, and slip past while the bot stands there.',
   echoRole: 'central',
-  echoUses: ['bait', 'platform'],
+  echoUses: ['bait', 'platform', 'switch-holder'],
   difficulty: {
     precision: 1,
     timing: 2,
@@ -36,11 +36,13 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
     enemyPressure: 3,
   },
   structure: { cols: LEVEL_1_3_COLS, rows: LEVEL_1_3_ROWS.length },
-  // This check plays the map without its enemies, and what the Echo is for here is an enemy: with no bot
-  // over the hatch the way is open. The glasshouse, five up, is a full sprint jump. So the search does reach
-  // the flag without an Echo. That the bot needs the lure is proved with the bot in place, by the sweeps in
-  // `level1-3.test.ts` and the search in `level1-3.search.slow.test.ts`.
-  goalNeedsEcho: false,
+  // The shutter on the guarded roof stays shut without an Echo in its gear, at any speed and with or without its
+  // guard. The glasshouse, five up, is a full sprint jump. The court is the bot's alone: this check plays the map
+  // without its enemies, and with no bot over the hatch the way there is open. That the bot needs the lure is proved
+  // with the bot in place, by the sweeps in `level1-3.test.ts` and the search in `level1-3.search.slow.test.ts`.
+  // The search of this check reaches its cap before it can say so. The proof is in `level1-3.test.ts` (the real
+  // shutter) and `level1-3.search.slow.test.ts` (the guarded roof alone, searched to the end).
+  goalNeedsEcho: true,
   beats: [],
   forbiddenSolutions: [
     {
@@ -53,8 +55,9 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
   ],
   notes: [
     `The lure: the bot stands over the hatch at cols ${HATCH.fromCol}-${HATCH.toCol} until an Echo in the cellar draws it to the far end of its floor, at col ${COURT.stepCol - 1}. He needs the time from there to the balcony, row ${AWNINGS[0].row}.`,
+    `The guarded roof: one Echo at the gear, col ${GUARD.gear.col}, holds the shutter at col ${GUARD.shutter.col} and draws the guard into the trench.`,
     'Accepted expert routes: a full sprint jump onto the glasshouse, and for small Pip a climb past the bot at exactly the right frame. Super Pip has no way past the bot at a run.',
-    'The time left on both Echoes of the route is read in `level1-3.toolkit.test.ts`.',
+    'The time left on the Echoes of the route is read in `level1-3.toolkit.test.ts`.',
   ],
   route: () => level13RouteInputs(stripEnemiesAndItems(LEVEL_1_3_ROWS)),
   rows: LEVEL_1_3_ROWS,

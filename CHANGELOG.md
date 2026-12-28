@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 - feat: The Red Mill (1-4) gets one more storey between the first lift and the presses — one Echo at a gear holds a shutter open and is the step up to a block, from where Pip jumps back over his own ghost; old best times and recordings of 1-4 no longer count for comparison
 
 ## v0.66.0

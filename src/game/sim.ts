@@ -215,6 +215,11 @@ export interface SimRules {
    */
   readonly superSpawn?: boolean
   /**
+   * The column of the flag that grants Super, for a level whose first flag past its middle is a pure respawn
+   * (1-3). Absent, it is that first flag. A column without a flag is an authoring mistake and throws.
+   */
+  readonly superFlagCol?: number
+  /**
    * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
    * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
    * every shipped level.
@@ -1274,7 +1279,10 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
-  const superCheckpoint = rules.superSpawn === true ? { x: spawn.x, y: spawn.y } : (checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null)
+  const superFlagCol = rules.superFlagCol
+  const superFlag = checkpoints.find((cell) => (superFlagCol === undefined ? cell.x >= (map.cols * TILE) / 2 : cell.x === superFlagCol * TILE)) ?? null
+  if (superFlagCol !== undefined && superFlag === null) throw new Error(`level names a Super flag at column ${superFlagCol}, but no flag stands there`)
+  const superCheckpoint = rules.superSpawn === true ? { x: spawn.x, y: spawn.y } : superFlag
 
   // World 5's Echo limit: the Echo-free finishable regions per room exit, built once at load. Only
   // a level that opts into the limit pays for them; every other level gets null and is untouched.

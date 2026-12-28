@@ -19,7 +19,7 @@ import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from '../src/levels/level1-1.level.ts'
 import * as MILL_1_4 from '../src/levels/level1-4.level.ts'
-import { LEVEL_1_3_ROWS } from '../src/levels/level1-3.level.ts'
+import { CELLAR, COURT, DIP, HATCH, LEVEL_1_3_ROWS } from '../src/levels/level1-3.level.ts'
 import { profileRules } from '../src/levels/level-rules.ts'
 import { decodeInputs } from '../src/levels/replay-format.ts'
 import { createSim, stepSim } from '../src/game/sim.ts'
@@ -1112,11 +1112,11 @@ try {
   )
   await switchPage.close()
 
-  // A practice start's switch touch is practice too: the old `?x=1010&y=256` start beside the switch
-  // walks into it with real keys, and nothing of it is saved — not even through the pause screen's
+  // A practice start's switch touch is practice too: a start in the alcove, 30 px before the switch, walks
+  // into it with real keys, and nothing of it is saved — not even through the pause screen's
   // flush, which writes whatever is unsaved. The live save must not list 1-S either.
   const practiceSwitchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await practiceSwitchPage.goto(`${URL}?level=1-3&x=1010&y=256`, { waitUntil: 'load' })
+  await practiceSwitchPage.goto(`${URL}?level=1-3&x=${SWITCH_1_3.x - 30}&y=256`, { waitUntil: 'load' })
   await practiceSwitchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
   await practiceSwitchPage.keyboard.down('ArrowRight')
   const practiceTouched = await practiceSwitchPage
@@ -6605,12 +6605,15 @@ try {
   // are. The court's bot is read off the live enemies when Pip stands in the court: at the far end of its floor.
   await page.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const run13 = await page.evaluate(() => {
+  // Its places come from the level, in tiles; the lure is the last Echo of the route.
+  const court13 = { from: COURT.fromCol, step: COURT.stepCol, floor: COURT.floorRow, hatchFrom: HATCH.fromCol, hatchTo: HATCH.toCol }
+  const run13 = await page.evaluate((at) => {
     const game = window.__echoSkyRun
     game.reset()
     const inputs = game.routeInputs()
-    // The guard is the one enemy between the tower and the alcove, cols 49-56.
-    const guard = () => game.enemyXs().find((x) => x > 48 * 16 && x < 60 * 16) / 16
+    const lure = inputs.filter((input) => input.echoPressed).length
+    // The court's bot is the one enemy between the tower and the step in the court.
+    const guard = () => game.enemyXs().find((x) => x > (at.from - 1) * 16 && x < at.step * 16) / 16
     let echoesPlaced = 0
     let previousEchoes = game.state().echoes
     let during = null
@@ -6618,22 +6621,22 @@ try {
       const next = game.step(inputs[i])
       if (next.echoes > previousEchoes) echoesPlaced += 1
       previousEchoes = next.echoes
-      if (during === null && echoesPlaced === 2 && next.grounded && next.x > 48 * 16 && next.x < 51 * 16 && next.y < 18 * 16) during = guard()
+      if (during === null && echoesPlaced === lure && next.grounded && next.x > (at.hatchFrom - 1) * 16 && next.x < (at.hatchTo + 1) * 16 && next.y < at.floor * 16) during = guard()
       if (next.goalReached) return { won: true, frames: i + 1, deaths: next.deaths, echoesPlaced, during, x: next.x }
       if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
     }
     return { won: false, timedOut: true, steps: inputs.length }
-  })
+  }, court13)
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(
-    run13.echoesPlaced === 2 && run13.during - 50 > 4.4,
+    run13.echoesPlaced === 3 && run13.during - HATCH.toCol > 4.4,
     "1-3's bot stands at the far end of the court, at the Echo, when Pip comes up through the hatch",
     JSON.stringify(run13),
   )
 
   // The same two rules as on 1-1, for a solid tile and a sprite's feet, on 1-3's roofs and in its cellar.
   const ruseSeams = []
-  for (const query of ['?level=1-3&x=60&y=274', '?level=1-3&x=864&y=354', '?level=1-3&x=1200&y=210']) ruseSeams.push(await flightSeams(query))
+  for (const query of ['?level=1-3&x=60&y=274', `?level=1-3&x=${(CELLAR.fromCol + 3) * 16}&y=${CELLAR.floorRow * 16 - 14}`, `?level=1-3&x=${(DIP.fromCol + 5) * 16}&y=${DIP.floorRow * 16 - 14}`]) ruseSeams.push(await flightSeams(query))
   check(
     ruseSeams.every((s) => s.checked > 1000 && s.holes === 0) && new Set(ruseSeams.map((s) => s.camY)).size > 1,
     '1-3 has no seams on the first roofs, in the cellar and in the dip: solid tiles are opaque but for their rounded outer corners',
@@ -6645,7 +6648,7 @@ try {
   const lookAt = async (frame, idle = 0) => {
     await openFrozen('?level=1-3')
     return page.evaluate(
-      async ({ frame, idle }) => {
+      async ({ frame, idle, at }) => {
         const api = window.__echoSkyRun
         const inputs = api.routeInputs()
         for (let i = 0; i < frame; i++) api.step(inputs[i])
@@ -6668,34 +6671,35 @@ try {
           }
           return n
         }
-        const bot = api.elements().find((e) => e.name === 'steam-turtle' && e.x > 48 * 16 && e.x < 60 * 16)
+        const bot = api.elements().find((e) => e.name === 'steam-turtle' && e.x > (at.from - 1) * 16 && e.x < at.step * 16)
         const head = [Math.floor(bot.x) - 2, Math.floor(bot.y) - 16, 22, 26]
         const ring = api.elements().find((e) => e.name === 'echo-ring')
         return {
           bot: bot.x / 16,
-          chevrons: count('#EC4A50', 49 * 16, 18 * 16, 3 * 16, 3 * 16),
+          chevrons: count('#EC4A50', at.hatchFrom * 16, at.floor * 16, 3 * 16, 3 * 16),
           red: count('#FF4A3D', ...head),
           blue: count('#46C8F5', ...head),
           ring: ring === undefined ? -1 : count('#E9FBFF', Math.round(ring.x), Math.round(ring.y), ring.w, ring.h),
         }
       },
-      { frame, idle },
+      { frame, idle, at: court13 },
     )
   }
   const lure = await page.evaluate(() => {
     const inputs = window.__echoSkyRun.routeInputs()
     const echoes = inputs.flatMap((input, i) => (input.echoPressed ? [i] : []))
-    return { echo: echoes[1], up: inputs.findIndex((input, i) => i > echoes[1] + 45 && input.jumpPressed) }
+    const echo = echoes[echoes.length - 1]
+    return { echo, up: inputs.findIndex((input, i) => i > echo + 45 && input.jumpPressed) }
   })
   const guarded = await lookAt(lure.echo - 60)
   const clear = await lookAt(lure.up)
   check(
-    guarded.bot < 53 && guarded.chevrons === 0 && guarded.red > 4 && guarded.blue === 0,
+    guarded.bot < HATCH.toCol + 3 && guarded.chevrons === 0 && guarded.red > 4 && guarded.blue === 0,
     "1-3 before the lure: the bot is red-eyed, after Pip, and no chevron is lit under the hatch",
     JSON.stringify({ ...lure, ...guarded }),
   )
   check(
-    clear.bot > 54.4 && clear.chevrons > 60 && clear.blue > 4 && clear.red === 0,
+    clear.bot > HATCH.toCol + 4.4 && clear.chevrons > 60 && clear.blue > 4 && clear.red === 0,
     '1-3 with the Echo in the bay: the bot is blue-eyed, at the Echo, and the chevrons are lit under the hatch',
     JSON.stringify(clear),
   )

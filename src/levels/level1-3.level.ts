@@ -25,11 +25,11 @@
 // he has to step out from under it, towards the bot. The slow test searches for a way without an Echo.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint, 'g'
-// Gear-Goomba, 'r' Chaser-Bot, 'w' Gust-Wing, '?' ? block, 'X' secret switch.
+// Gear-Goomba, 'r' Chaser-Bot, 'w' Gust-Wing, '?' ? block, 'X' secret switch, 's' Echo switch, 'D' Echo door.
 import { TILE } from '../physics/constants.ts'
 import type { ArtKit } from './art-kit.ts'
 
-const COLS = 98
+const COLS = 112
 const ROWS = 28
 
 /** The glasshouse, walls and all; the bot runs inside it. Its roof is five over the terrace. */
@@ -39,29 +39,46 @@ export const TERRACE_ROW = 18
 export const SQUARE_ROW = 22
 /** The way under the tower and on under the hatch, a step up from the square and three below the court. */
 export const PASSAGE_ROW = 21
-export const TOWER = { fromCol: 45, toCol: 48 } as const
+/**
+ * The guarded roof between the square and the tower. Its bot stands on a roof before a shut shutter, and the
+ * gear that opens it hangs over the near end of a trench, as high as a jump off the awning before it. An Echo at the top of that jump does two
+ * things at once: it holds the gear, and the bot runs to it off its roof into the trench. The wall over the
+ * shutter goes up out of the map, and a stomp leaves the shutter shut, so there is no way on without one.
+ */
+export const GUARD = {
+  fromCol: 45,
+  toCol: 58,
+  cloth: { fromCol: 47, toCol: 50, row: 20 },
+  gear: { col: 51, row: 16 },
+  trench: { fromCol: 50, toCol: 52, floorRow: 24 },
+  roof: { fromCol: 53, toCol: 56, row: 20 },
+  shutter: { col: 56, row: 19 },
+  /** A step up behind the shutter. Bots walk through a shut shutter, and this keeps the guard from the flag beyond. */
+  step: { col: 57, row: 19 },
+} as const
+export const TOWER = { fromCol: 59, toCol: 62 } as const
 /** The courtyard, from wall to wall. Its floor is the ceiling of the way below. From `stepCol` on it lies a step higher: the bot stays off. */
-export const COURT = { fromCol: 49, toCol: 62, floorRow: 18, stepCol: 57 } as const
+export const COURT = { fromCol: 63, toCol: 76, floorRow: 18, stepCol: 71 } as const
 /** The hatch: planks in the court's floor. */
-export const HATCH = { fromCol: 49, toCol: 50 } as const
+export const HATCH = { fromCol: 63, toCol: 64 } as const
 /** The cellar beyond the hatch, two deeper, as far as the bench at its end. */
-export const CELLAR = { fromCol: 51, toCol: 59, floorRow: 23, benchCol: 58 } as const
+export const CELLAR = { fromCol: 65, toCol: 73, floorRow: 23, benchCol: 72 } as const
 /** The bay where the Echo goes, in tiles: Pip's middle anywhere in it, up to the bench. */
-export const BAY = { from: 54.75, to: 58 } as const
+export const BAY = { from: 68.75, to: 72 } as const
 /** The porch over the hatch, solid: he has to step out from under it before he can go up. */
-export const PORCH = { fromCol: 49, toCol: 50, row: 15 } as const
+export const PORCH = { fromCol: 63, toCol: 64, row: 15 } as const
 /** Balcony and awnings over the court, left to right. */
 export const AWNINGS = [
-  { fromCol: 51, toCol: 53, row: 15 },
-  { fromCol: 56, toCol: 58, row: 14 },
-  { fromCol: 60, toCol: 62, row: 13 },
+  { fromCol: 65, toCol: 67, row: 15 },
+  { fromCol: 70, toCol: 72, row: 14 },
+  { fromCol: 74, toCol: 76, row: 13 },
 ] as const
 export const HIGH_ROW = 10
 /** The dip between the high roofs, the Gust-Wing's home. */
-export const DIP = { fromCol: 70, toCol: 84, floorRow: 14 } as const
-export const FLAG = { square: { col: 44, row: SQUARE_ROW - 1 }, roof: { col: 66, row: HIGH_ROW - 1 } } as const
+export const DIP = { fromCol: 84, toCol: 98, floorRow: 14 } as const
+export const FLAG = { square: { col: 44, row: SQUARE_ROW - 1 }, tower: { col: 58, row: SQUARE_ROW - 1 }, roof: { col: 80, row: HIGH_ROW - 1 } } as const
 /** The alcove off the court with the secret switch, a step up: the bot stays out. */
-export const ALCOVE = { fromCol: 63, toCol: 65, floorRow: 17 } as const
+export const ALCOVE = { fromCol: 77, toCol: 79, floorRow: 17 } as const
 
 type Grid = string[][]
 
@@ -97,13 +114,24 @@ function buildRows(): readonly string[] {
   fill(37, 39, 16, 16, '=')
   fill(g1 + 1, TOWER.toCol, SQUARE_ROW, ROWS - 1)
 
+  // --- the guarded roof
+  const { cloth, gear, trench, roof, shutter, step } = GUARD
+  fill(trench.fromCol, trench.toCol, SQUARE_ROW, trench.floorRow - 1, '.')
+  fill(cloth.fromCol, cloth.toCol, cloth.row, cloth.row, '=')
+  fill(roof.fromCol, roof.toCol, roof.row, SQUARE_ROW - 1)
+  fill(shutter.col, shutter.col, 0, shutter.row - 3)
+  fill(step.col, step.col, step.row, SQUARE_ROW - 1)
+  g[gear.row][gear.col] = 's'
+  g[shutter.row][shutter.col] = 'D'
+  g[roof.row - 1][shutter.col - 1] = 'r'
+
   // --- the clock tower, higher than any jump, and the way under it
   fill(TOWER.fromCol, TOWER.toCol, 0, COURT.floorRow - 1)
   fill(TOWER.toCol, TOWER.toCol, COURT.floorRow, COURT.floorRow)
   fill(TOWER.fromCol, HATCH.toCol, PASSAGE_ROW, PASSAGE_ROW)
 
   // --- the court over its cellar
-  fill(COURT.fromCol, 69, COURT.floorRow, ROWS - 1)
+  fill(COURT.fromCol, 83, COURT.floorRow, ROWS - 1)
   fill(COURT.stepCol, COURT.toCol, ALCOVE.floorRow, ALCOVE.floorRow)
   fill(HATCH.fromCol, HATCH.toCol, COURT.floorRow, COURT.floorRow, '=')
   fill(HATCH.fromCol, HATCH.toCol, COURT.floorRow + 1, PASSAGE_ROW - 1, '.')
@@ -115,22 +143,24 @@ function buildRows(): readonly string[] {
   for (const a of AWNINGS) fill(a.fromCol, a.toCol, a.row, a.row, '=')
 
   // --- the high roofs
-  fill(COURT.toCol + 1, 69, HIGH_ROW, COURT.floorRow - 1)
+  fill(COURT.toCol + 1, 83, HIGH_ROW, COURT.floorRow - 1)
   fill(ALCOVE.fromCol, ALCOVE.toCol, ALCOVE.floorRow - 2, ALCOVE.floorRow - 1, '.')
   g[ALCOVE.floorRow - 1][ALCOVE.toCol] = 'X'
   fill(DIP.fromCol, DIP.toCol, DIP.floorRow, DIP.floorRow)
-  fill(82, DIP.toCol, 12, 12, '=')
-  g[11][80] = 'w'
+  fill(96, DIP.toCol, 12, 12, '=')
+  g[11][94] = 'w'
   fill(DIP.toCol + 1, DIP.toCol + 1, HIGH_ROW, ROWS - 1)
-  fill(DIP.toCol + 1, 90, HIGH_ROW, HIGH_ROW)
-  fill(90, COLS - 2, 8, 8)
-  fill(90, 90, 9, 9)
+  fill(DIP.toCol + 1, 104, HIGH_ROW, HIGH_ROW)
+  fill(104, COLS - 2, 8, 8)
+  fill(104, 104, 9, 9)
   // The house between the court and the dip is hollow, like every other: a front, a roof, two walls.
-  fill(COURT.toCol + 2, 68, HIGH_ROW + 1, ALCOVE.floorRow - 4, '.')
+  fill(COURT.toCol + 2, 82, HIGH_ROW + 1, ALCOVE.floorRow - 4, '.')
 
   g[17][3] = 'S'
-  g[7][94] = 'F'
+  g[7][108] = 'F'
   g[FLAG.square.row][FLAG.square.col] = 'C'
+  // A failed lure under the court puts him back here, not before the guarded roof.
+  g[FLAG.tower.row][FLAG.tower.col] = 'C'
   g[FLAG.roof.row][FLAG.roof.col] = 'C'
   return g.map((row) => row.join(''))
 }
@@ -141,11 +171,12 @@ const ART_KIT: ArtKit = {
   roofs: [
     { fromCol: 20, toCol: 25, fromRow: 18, toRow: 18, colour: 'red' },
     { fromCol: 1, toCol: 8, fromRow: 18, toRow: 18, colour: 'red' },
+    { fromCol: GUARD.roof.fromCol, toCol: GUARD.roof.toCol, fromRow: GUARD.roof.row, toRow: GUARD.roof.row, colour: 'slate' },
     { fromCol: 12, toCol: 19, fromRow: 17, toRow: 17, colour: 'slate' },
-    { fromCol: 63, toCol: 69, fromRow: 10, toRow: 10, colour: 'red' },
-    { fromCol: 70, toCol: 84, fromRow: 14, toRow: 14, colour: 'slate' },
-    { fromCol: 85, toCol: 89, fromRow: 10, toRow: 10, colour: 'red' },
-    { fromCol: 90, toCol: 96, fromRow: 8, toRow: 8, colour: 'red' },
+    { fromCol: 77, toCol: 83, fromRow: 10, toRow: 10, colour: 'red' },
+    { fromCol: 84, toCol: 98, fromRow: 14, toRow: 14, colour: 'slate' },
+    { fromCol: 99, toCol: 103, fromRow: 10, toRow: 10, colour: 'red' },
+    { fromCol: 104, toCol: 110, fromRow: 8, toRow: 8, colour: 'red' },
   ],
   glass: [
     { fromCol: 26, toCol: 35, fromRow: 13, toRow: 13 },
@@ -155,31 +186,39 @@ const ART_KIT: ArtKit = {
   ],
   stone: [
     { fromCol: 0, toCol: 35, fromRow: 0, toRow: 27 },
-    { fromCol: 45, toCol: 61, fromRow: 0, toRow: 24 },
-    { fromCol: 62, toCol: 84, fromRow: 0, toRow: 18 },
-    { fromCol: 85, toCol: 97, fromRow: 0, toRow: 27 },
+    // The wall over the shutter.
+    { fromCol: 56, toCol: 56, fromRow: 0, toRow: 16 },
+    { fromCol: 59, toCol: 75, fromRow: 0, toRow: 24 },
+    { fromCol: 76, toCol: 98, fromRow: 0, toRow: 18 },
+    { fromCol: 99, toCol: 111, fromRow: 0, toRow: 27 },
   ],
   awnings: [
     { fromCol: 9, toCol: 11, row: 19, colour: 'blue' },
     { fromCol: 37, toCol: 39, row: 16, colour: 'red' },
-    { fromCol: 56, toCol: 58, row: 14, colour: 'red' },
-    { fromCol: 60, toCol: 62, row: 13, colour: 'blue' },
-    { fromCol: 82, toCol: 84, row: 12, colour: 'blue' },
+    { fromCol: GUARD.cloth.fromCol, toCol: GUARD.cloth.toCol, row: GUARD.cloth.row, colour: 'blue' },
+    { fromCol: 70, toCol: 72, row: 14, colour: 'red' },
+    { fromCol: 74, toCol: 76, row: 13, colour: 'blue' },
+    { fromCol: 96, toCol: 98, row: 12, colour: 'blue' },
   ],
-  struts: [{ col: 49, row: 15, reach: 34, towards: 'right' }],
-  clocks: [{ col: 47, row: 14.4, reach: 25 }],
+  struts: [{ col: 63, row: 15, reach: 34, towards: 'right' }],
+  clocks: [{ col: 61, row: 14.4, reach: 25 }],
+  // From the gear up and over to its shutter.
+  chains: [{ door: { col: GUARD.shutter.col, row: GUARD.shutter.row }, points: [[51.5, 16], [51.5, 13.6], [56.5, 13.6], [56.5, 17]] }],
+  // Beside its place, between the flag and the awning, with a gear of its own: the real gear hangs free on its cable,
+  // and Pip is not hidden by the picture when he jumps at it.
+  echoSpots: [{ col: 46.3, row: 16.9, gear: true }],
   ruseBoards: [{ col: 36.3, floorRow: 22 }],
   guardedWay: {
-    col: 50,
+    col: 64,
     clear: 4.4,
     hatch: { fromCol: HATCH.fromCol, toCol: HATCH.toCol, row: COURT.floorRow, floorRow: PASSAGE_ROW },
     marks: [
-      { col: 50, floorRow: PASSAGE_ROW, topRow: 16.5, plankRow: COURT.floorRow },
+      { col: 64, floorRow: PASSAGE_ROW, topRow: 16.5, plankRow: COURT.floorRow },
       // Out from under the porch and up on to the balcony.
-      { col: 52.5, floorRow: COURT.floorRow, topRow: 13.5, plankRow: AWNINGS[0].row, onlyClear: true },
+      { col: 66.5, floorRow: COURT.floorRow, topRow: 13.5, plankRow: AWNINGS[0].row, onlyClear: true },
     ],
-    trail: { col: 51.4, floorRow: CELLAR.floorRow, tiles: 3 },
-    picture: { col: 51.4, row: 19.1 },
+    trail: { col: 65.4, floorRow: CELLAR.floorRow, tiles: 3 },
+    picture: { col: 65.4, row: 19.1 },
   },
   botMoods: true,
   fronts: [
@@ -187,22 +226,22 @@ const ART_KIT: ArtKit = {
     { col: 12, row: 18, tiles: 8, height: 160, wall: 'rose' },
     { col: 20, row: 19, tiles: 6, height: 144, wall: 'sky' },
     { col: 26, row: 19, tiles: 9, height: 144, wall: 'mint' },
-    { col: 70, row: 15, tiles: 7, height: 208, wall: 'rose' },
-    { col: 77, row: 15, tiles: 8, height: 208, wall: 'cream' },
-    { col: 64, row: 11, tiles: 5, height: 48, wall: 'sky' },
-    { col: 86, row: 11, tiles: 4, height: 272, wall: 'mint' },
-    { col: 90, row: 9, tiles: 7, height: 304, wall: 'sky' },
+    { col: 84, row: 15, tiles: 7, height: 208, wall: 'rose' },
+    { col: 91, row: 15, tiles: 8, height: 208, wall: 'cream' },
+    { col: 78, row: 11, tiles: 5, height: 48, wall: 'sky' },
+    { col: 100, row: 11, tiles: 4, height: 272, wall: 'mint' },
+    { col: 104, row: 9, tiles: 7, height: 304, wall: 'sky' },
   ],
   laundry: [{ col: 9, row: 22, tiles: 3 }],
   decor: [
     { kind: 'conservatory', col: 27, floorRow: 18, tiles: 8, height: 64 },
-    { kind: 'room', col: 45, floorRow: 21, tiles: 6, height: 48, style: 'calm' },
-    { kind: 'room', col: 51, floorRow: 23, tiles: 9, height: 64, style: 'calm' },
+    { kind: 'room', col: 59, floorRow: 21, tiles: 6, height: 48, style: 'calm' },
+    { kind: 'room', col: 65, floorRow: 23, tiles: 9, height: 64, style: 'calm' },
     { kind: 'echobay', col: BAY.from - 0.35, floorRow: 23, tiles: BAY.to - BAY.from + 0.35, height: 64 },
     // The court: a house across it, and its garden a step up.
-    { kind: 'cottage', col: 51.6, floorRow: 18, tiles: 5, height: 56, roof: 'slate' },
-    { kind: 'barrels', col: 60.6, floorRow: 17, count: 1 },
-    { kind: 'planter', col: 57.3, floorRow: 17, tiles: 2.4 },
+    { kind: 'cottage', col: 65.6, floorRow: 18, tiles: 5, height: 56, roof: 'slate' },
+    { kind: 'barrels', col: 74.6, floorRow: 17, count: 1 },
+    { kind: 'planter', col: 71.3, floorRow: 17, tiles: 2.4 },
     // The first roofs.
     { kind: 'dormer', col: 5.6, floorRow: 18, roof: 'red' },
     { kind: 'chimney', col: 8, floorRow: 18, height: 24 },
@@ -213,15 +252,15 @@ const ART_KIT: ArtKit = {
     { kind: 'pinwheel', col: 20.5, floorRow: 18, height: 24 },
     { kind: 'poppies', col: 43.4, floorRow: 22, count: 1 },
     // The high roofs.
-    { kind: 'chimney', col: 63.6, floorRow: 10, height: 26 },
-    { kind: 'pinwheel', col: 68.6, floorRow: 10, height: 26 },
-    { kind: 'chimney', col: 71, floorRow: 14, height: 20 },
-    { kind: 'dryingline', col: 73.4, floorRow: 14, tiles: 5 },
-    { kind: 'planter', col: 80, floorRow: 14, tiles: 1.5 },
-    { kind: 'chimney', col: 85.4, floorRow: 10, height: 22 },
-    { kind: 'dormer', col: 87.2, floorRow: 10, roof: 'red' },
-    { kind: 'planter', col: 90.4, floorRow: 8, tiles: 1.4 },
-    { kind: 'poppies', col: 95.2, floorRow: 8, count: 1 },
+    { kind: 'chimney', col: 77.6, floorRow: 10, height: 26 },
+    { kind: 'pinwheel', col: 82.6, floorRow: 10, height: 26 },
+    { kind: 'chimney', col: 85, floorRow: 14, height: 20 },
+    { kind: 'dryingline', col: 87.4, floorRow: 14, tiles: 5 },
+    { kind: 'planter', col: 94, floorRow: 14, tiles: 1.5 },
+    { kind: 'chimney', col: 99.4, floorRow: 10, height: 22 },
+    { kind: 'dormer', col: 101.2, floorRow: 10, roof: 'red' },
+    { kind: 'planter', col: 104.4, floorRow: 8, tiles: 1.4 },
+    { kind: 'poppies', col: 109.2, floorRow: 8, count: 1 },
   ],
 }
 
@@ -258,6 +297,11 @@ export const LEVEL_META = {
   // put here would teach 1-1's platform.
   hint: 'a red-eyed bot runs to the nearest of you two — leave an Echo with C, and slip past while it is there',
   artKit: ART_KIT,
+  // The flag before the dip, so that the Gust-Wing's first touch is free. The one at the tower stands past the
+  // middle too, but there he stays as he is.
+  superFlagCol: FLAG.roof.col,
+  // A ghost seen covering a gear presses it.
+  wholeGhostPresses: true,
 } as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */

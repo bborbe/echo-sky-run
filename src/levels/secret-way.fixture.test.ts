@@ -22,11 +22,12 @@ const start = (id: string) => createSim(parseLevel(findLevel(id)!.rows), undefin
 
 /** 1-3's own route, but off the first awning to the switch, out, and up again by the step and the awnings. */
 function alcoveDriver(): AutopilotDriver {
-  const up = LEVEL_1_3_ROUTE.findIndex((move) => move.x === 922)
+  const up = LEVEL_1_3_ROUTE.findIndex((move) => move.x === 1146)
+  if (up < 0) throw new Error('the route no longer jumps off the first awning at x 1146')
   return createRouteDriver([
     ...LEVEL_1_3_ROUTE.slice(0, up),
-    { dir: 'right', x: 1040, stop: true, end: 'stop' },
-    { dir: 'left', x: 985, jump: true, end: 'grounded' },
+    { dir: 'right', x: 1264, stop: true, end: 'stop' },
+    { dir: 'left', x: 1209, jump: true, end: 'grounded' },
     ...LEVEL_1_3_ROUTE.slice(up),
   ])
 }
