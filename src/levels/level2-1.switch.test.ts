@@ -492,12 +492,12 @@ describe('the rolling switch of 2-1', () => {
       }
       expect([sim.deaths, sim.player.x / TILE], `${name}: dies and is back at the water's flag`).toEqual([1, FLAG.water])
       for (const camera of [seen, plain]) camera.resetShift()
-      // On the first frame the whole view cuts to the flag, for every death. From there on it only glides.
-      stepSim(sim, IDLE)
+      // On the first frame, drawn from the state the death itself leaves, the shift to the side is gone at once. The
+      // view's height is not cut: it glides on from where it is, as it does after every respawn.
       follow(seen, sim)
       follow(plain, sim, false)
       shift = { x: seen.x - plain.x, y: seen.y - plain.y }
-      expect(shift.x, `${name}: after a respawn`).toBeCloseTo(0)
+      expect(shift.x, `${name}: after a respawn, sideways`).toBeCloseTo(0)
       go({}, (f) => f >= 90)
       expect([shift.x, shift.y].map(Math.round), name).toEqual([0, 0])
       expect(most.y, `${name}: the looks do move the view down`).toBeGreaterThan(4)
