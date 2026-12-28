@@ -1,14 +1,17 @@
 // The closing warning as it is drawn, through the real painters: the Crown of Hours' own look (5-1, 5-2, 5-4, the
-// gallery hatch included) and the plain rooms' look (test-5-4). Each case steps the sim through the Echo's whole
-// life at the gear: the gate open with its leaf up before the blink, the leaf creeping from the top of the doorway
-// in the last second (never more than GATE_CREEP_PX rows, the hatch over its full width), and the shut picture the
-// frame the Echo is gone.
+// gallery hatch included), the plain rooms' look (test-5-4) and Tempest Works' own look (4-2, 4-4). Each case steps
+// the sim through the Echo's whole life at the gear: the gate open with its leaf up before the blink, the leaf
+// creeping from the top of the doorway in the last second (never more than GATE_CREEP_PX rows, the hatch over its
+// full width), and the shut picture the frame the Echo is gone.
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
+import { createEnemy } from '../game/enemies.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import { switchOf, type EchoSwitch } from '../game/switches.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { LEVEL_ROWS as ROWS_4_2 } from '../levels/level4-2.level.ts'
+import { LEVEL_ROWS as ROWS_4_4 } from '../levels/level4-4.level.ts'
 import { LEVEL_ROWS as ROWS_5_1 } from '../levels/level5-1.level.ts'
 import { LEVEL_ROWS as ROWS_5_2 } from '../levels/level5-2.level.ts'
 import { LEVEL_ROWS as ROWS_5_4 } from '../levels/level5-4.level.ts'
@@ -71,18 +74,26 @@ interface Gate {
   readonly map: TileMap
   readonly rules: SimRules
   readonly painter: () => WorldPainter
+  /** How wide the frame's jambs are on each side of the doorway: the creep covers the opening between them. */
+  readonly jamb: number
+  /** Where the plank's left edge sits relative to the gear: clear of the updraft column in 4-2's pockets. */
+  readonly holdDx: number
 }
 
-const CROWN = (id: string, rows: readonly string[]): Gate => ({ id, map: parseLevel(rows), rules: simRulesFor(id), painter: () => painterForLevel(id) })
+const CROWN = (id: string, rows: readonly string[]): Gate => ({ id, map: parseLevel(rows), rules: simRulesFor(id), painter: () => painterForLevel(id), jamb: 3, holdDx: -8 })
+const TEMPEST = (id: string, rows: readonly string[]): Gate => ({ id, map: parseLevel(rows), rules: simRulesFor(id), painter: () => painterForLevel(id), jamb: 4, holdDx: -16 })
 const GATES: readonly Gate[] = [
   CROWN('5-1', ROWS_5_1),
   CROWN('5-2', ROWS_5_2),
   CROWN('5-4', ROWS_5_4),
-  { id: 'test-5-4', map: parseLevel(ROWS_T54), rules: flagRules(META_T54 as never), painter: () => new WorldPainter(INK) },
+  { id: 'test-5-4', map: parseLevel(ROWS_T54), rules: flagRules(META_T54 as never), painter: () => new WorldPainter(INK), jamb: 3, holdDx: -8 },
+  TEMPEST('4-2', ROWS_4_2),
+  TEMPEST('4-4', ROWS_4_4),
 ]
+const TEMPEST_GATES = GATES.filter((gate) => gate.jamb === 4)
 
 /** An Echo whose plank lies across the gear: it holds the gate in every level, and stays where it is put. */
-const holdEcho = (sw: EchoSwitch, life: number): Echo => ({ x: sw.x - 8, y: sw.y + 8, w: 32, h: 4, life })
+const holdEcho = (sw: EchoSwitch, life: number, dx = -8): Echo => ({ x: sw.x + dx, y: sw.y + 8, w: 32, h: 4, life })
 
 function paint(gate: Gate, sim: SimState, camX: number, camY: number): Pixels {
   const px = new Pixels(VIEW_W, VIEW_H)
@@ -125,7 +136,7 @@ describe('the closing warning is drawn at the Echo gates', () => {
     const camX = Math.max(0, door.x - 150)
     const camY = Math.max(0, door.y - 100)
     const box = { x: door.x - camX, y: door.y - camY, w: door.w, h: door.h }
-    sim.field.echoes = [holdEcho(sw, ECHO_LIFE_F)]
+    sim.field.echoes = [holdEcho(sw, ECHO_LIFE_F, gate.holdDx)]
     // Before the blink: the door is open by the Echo on the gear, the leaf fully up.
     stepToLife(sim, ECHO_BLINK_F + 20)
     expect(door.open, 'the Echo holds the door open').toBe(true)
@@ -141,7 +152,7 @@ describe('the closing warning is drawn at the Echo gates', () => {
       expect(c.rows.length, `never more than ${GATE_CREEP_PX} px at life ${life}`).toBeLessThanOrEqual(GATE_CREEP_PX)
       expect(c.rows[0], `the leaf starts at the top of the doorway at life ${life}`).toBe(box.y)
       expect(c.rows[c.rows.length - 1], `the rows are the top ${want} of the doorway at life ${life}`).toBe(box.y + want - 1)
-      expect([c.cols[0], c.cols[c.cols.length - 1]], `the leaf spans the opening at life ${life}`).toEqual([box.x + 3, box.x + box.w - 4])
+      expect([c.cols[0], c.cols[c.cols.length - 1]], `the leaf spans the opening at life ${life}`).toEqual([box.x + gate.jamb, box.x + box.w - 1 - gate.jamb])
     }
     // The Echo expires: the door shuts and the gate is drawn as its shut picture, not a creeping open one.
     while (sim.field.echoes.length > 0) stepSim(sim, IDLE)
@@ -209,5 +220,31 @@ describe('the closing warning is drawn at the Echo gates', () => {
     const held = paint(gate, sim, camX, camY)
     sim.field.echoes = [holdEcho(sw, 1)]
     expect(changed(paint(gate, sim, camX, camY), held, box).count, 'a slime-only plate gives no warning').toBe(0)
+  }, 30_000)
+
+  it.each(TEMPEST_GATES.map((gate) => [gate.id, gate] as const))('%s: Tempest Works’ gate shows no warning when Pip or an enemy holds it', (_, gate) => {
+    const sim = createSim(gate.map, undefined, gate.rules)
+    sim.enemies.enemies.length = 0
+    const sw = sim.switches.switches.find((s) => s.slimeOnly !== true && sim.switches.doors.some((d) => switchOf(sim.switches, d) === s))!
+    const door = sim.switches.doors.find((d) => switchOf(sim.switches, d) === sw)!
+    const camX = Math.max(0, door.x - 150)
+    const camY = Math.max(0, door.y - 100)
+    const box = { x: door.x - camX, y: door.y - camY, w: door.w, h: door.h }
+    sim.field.echoes = [holdEcho(sw, ECHO_LIFE_F, gate.holdDx)]
+    stepToLife(sim, ECHO_BLINK_F + 20)
+    expect(door.open, 'the Echo holds the door open').toBe(true)
+    const open = paint(gate, sim, camX, camY)
+    stepToLife(sim, 10)
+    expect(changed(paint(gate, sim, camX, camY), open, box).count, 'the warning shows while only the Echo holds it').toBeGreaterThan(0)
+    // Pip on the gear holds the gate himself: the gate is drawn as with no warning.
+    const was = { x: sim.player.x, y: sim.player.y }
+    Object.assign(sim.player, { x: sw.x, y: sw.y })
+    expect(changed(paint(gate, sim, camX, camY), open, box).count, 'Pip on the gear: no warning').toBe(0)
+    Object.assign(sim.player, was)
+    // An enemy pressing the gear holds the gate too (a raised Royal Beetle: neither level has one of its own).
+    const enemy = createEnemy('royal-beetle', sw.x, sw.y)
+    enemy.royalState = 'spiked'
+    sim.enemies.enemies.push(enemy)
+    expect(changed(paint(gate, sim, camX, camY), open, box).count, 'an enemy on the gear: no warning').toBe(0)
   }, 30_000)
 })
