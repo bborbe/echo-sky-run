@@ -87,6 +87,8 @@ export interface RenderState extends WorldState {
   readonly runSeconds: number
   /** The best time from localStorage, or null before the first finish. */
   readonly bestSeconds: number | null
+  /** True when a fixed step since the last draw lost Pip's speed at once (`SimState.cameraStop`). */
+  readonly cameraStop?: boolean
   /** The menu screen that is up, or null while the game plays. */
   readonly menu?: MenuView | null
   /**
@@ -513,6 +515,11 @@ export class Renderer {
     this.camera.resetShift()
   }
 
+  /** A warp or a room restart cuts any glide at once: the view lands on today's place, no glide across it. */
+  resetCameraLag(): void {
+    this.camera.resetLag()
+  }
+
   /** Opaque pixels per parallax layer above and below the haze line — the browser check's layer probe. */
   layerCoverage(): { name: string; above: number; below: number }[] {
     return this.background.layerCoverage()
@@ -622,6 +629,7 @@ export class Renderer {
         state.keepTopDown === true,
         state.keepTopInAir === true,
         state.keepBottomMargin,
+        state.cameraStop === true,
       )
     }
     const shake = juice.shakeOffset()
