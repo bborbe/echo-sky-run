@@ -15,6 +15,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 - test: the old 1-1 flicker check and the recorder's cost check no longer depend on the runner's speed
 - test: the longest Clockmaker slow tests run in separate files, and the restart check reads one state
+- feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times stay and the medal limits are 0.2 to 0.3 s shorter; an old challenge link that goes over the attic is refused; the ledge beside that gear is a stair now, so C is never refused where the ghost would press the gear, and the gate no longer lifts when Pip only runs past
 
 ## v0.66.0
 

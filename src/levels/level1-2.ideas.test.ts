@@ -81,7 +81,7 @@ describe('level 1-2 carries several distinct ideas', () => {
     // gone and with the pen's three enemies gone. It does not see the pen's two goombas, or its planks,
     // which this route does not use; the enemies are pinned below.
     expect(LEVEL.beats.map((beat) => beat.idea)).toEqual([
-      'walkers', 'drop', 'gear',
+      'walkers', 'gear',
       'drop', 'drop', 'drop', 'drop', 'climb', 'climb', 'gear',
       'drop', 'walkers', 'drop', 'echo-step', 'climb', 'climb', 'climb', 'climb', 'gear',
       'drop',
