@@ -848,7 +848,7 @@ const gamepad = mountGamepad(navigator, {
     controls.setPad(connected)
     // A pad that disconnects mid-hold is not the player letting go: the waiting refusal is dropped,
     // not said.
-    if (!connected) cancelEchoFeedback(sim)
+    if (!connected) cancelWaitingRefusal()
     sessionLog?.setDevice(connected ? 'pad' : 'keyboard', logPlace())
   },
   // Read live, so a rebind in the settings screen moves the pad on the next frame.
@@ -2564,7 +2564,17 @@ function releaseAll(): void {
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  cancelWaitingRefusal()
+}
+
+/**
+ * A hold cut off by a pause, a lost window focus or a lost gamepad is not the player letting go: the
+ * refusal the press was holding back (the sim's and the shell's warp-off cue) is dropped, not said when
+ * the key comes back as a release.
+ */
+function cancelWaitingRefusal(): void {
   cancelEchoFeedback(sim)
+  noWarpCueState = NO_WARP_CUE_IDLE
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {

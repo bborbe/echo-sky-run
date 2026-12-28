@@ -267,6 +267,7 @@ export const LEVEL_META = {
   hint: 'a lift rises while you stand on it — jump, leave a slow Echo with C, and it glides under the crane’s stack',
   echoMomentum: true,
   echoByRunKey: true,
+  wholeGhostPresses: true,
   music: 'heavy-lifting',
   cargo: CARGO,
   artKit: ART_KIT,

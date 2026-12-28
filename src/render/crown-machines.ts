@@ -127,11 +127,13 @@ export class CrownMachines {
   /**
    * A gate, or the hatch that several of them side by side in a floor are. Each door's own box and its own state. A
    * `bumped` gate rattles in place — a 1 px shake either side and a brass bolt at its foot — and stays shut: no gap
-   * and no light under it, so a gate that only twitched no longer reads as opened. A latching door (`latches`)
-   * carries a brass hook on the wall above it: open and empty while it is shut, closed on the raised leaf while it
-   * is latched open.
+   * and no light under it, so a gate that only twitched no longer reads as opened. `hang` is how far the leaf has
+   * crept down into an open doorway (`gateHangs`): the top `hang` px of the shut leaf are drawn over the open gate,
+   * so the last second of the Echo that holds it is seen at the gate as well. A latching door (`latches`) carries a
+   * brass hook on the wall above it: open and empty while it is shut, closed on the raised leaf while it is latched
+   * open.
    */
-  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox, bumped = false, clock = 0): void {
+  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox, bumped = false, hang = 0, clock = 0): void {
     const tiles = hatchTiles(map, doors, door)
     if (tiles === 0) return
     if (tiles === 1) {
@@ -154,6 +156,9 @@ export class CrownMachines {
       } else {
         ctx.drawImage(img, door.x, door.y)
       }
+      // The closing warning: the shut leaf's top `hang` px creep down into an open doorway.
+      const creep = door.open ? Math.min(GATE_H, hang) : 0
+      if (creep > 0) ctx.drawImage(this.picture('gate-false', () => canvasOf(GATE)), 0, 0, GATE_W, creep, door.x, door.y, GATE_W, creep)
       // The hook closes only when the door is really latched open: a switch press or Pip in the doorway can
       // hold the door up without latching it, and the hook must not promise it will stay up.
       if (door.latches === true) this.drawLatchHook(ctx, door.x, door.y, door.latched === true)
@@ -162,6 +167,11 @@ export class CrownMachines {
     const states = Array.from({ length: tiles }, (_, i) => doors.find((d) => d.y === door.y && d.x === door.x + i * TILE)?.open === true)
     const img = this.picture(`hatch-${tiles}-${states.map((open) => (open ? 'o' : 's')).join('')}`, () => canvasOf(hatch(tiles, states)))
     ctx.drawImage(img, door.x, door.y)
+    const creep = states.some((open) => open) ? Math.min(GATE_H, hang) : 0
+    if (creep > 0) {
+      const shut = this.picture(`hatch-shut-${tiles}`, () => canvasOf(hatch(tiles, false)))
+      ctx.drawImage(shut, 0, 0, tiles * 16, creep, door.x, door.y, tiles * 16, creep)
+    }
   }
 
   /**

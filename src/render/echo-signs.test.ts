@@ -27,8 +27,8 @@ import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMa
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
 import { ECHO_REFUSED_F, Juice, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
-import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard } from './tempest-draw.ts'
-import { WorldPainter, type BoardArt, type BoardPaint, type WorldState } from './world.ts'
+import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard, windBoardBox } from './tempest-draw.ts'
+import { WorldPainter, departureBoardBox, type BoardArt, type BoardPaint, type WorldState } from './world.ts'
 
 type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly style: string; readonly alpha: number }
 type Draw = { readonly img: unknown; readonly args: readonly number[] }
@@ -612,6 +612,32 @@ describe('the departure boards of 2-4: the keycaps sit in their own band, never 
       expect(g.args[0]! + 5).toBeLessThanOrEqual(cap!.x + cap!.w - 1)
     }
   })
+
+  it('culls by the painted box: the posts’ tips and the wrapped key band lie inside departureBoardBox', () => {
+    const painter = new WorldPainter(INK, DEPART_KIT)
+    for (const [echoKey, runKey] of [['C', 'SHIFT'], ['CONTEXTMENU', 'CONTROLLEFT']] as const) {
+      const p = boardPainted(painter, 0, { echoKey, runKey })
+      const box = departureBoardBox(2, 8, 9, echoKey, runKey)
+      const frame = p.rects.find((q) => q.x === BOARD_X && q.w === DEPART_W && q.h >= DEPART_H && q.h <= DEPART_H + 8)
+      expect(frame, `${echoKey}: the frame`).toBeDefined()
+      // The posts' tips stand 3 px above the frame's top and their feet on the floor line: the box holds both.
+      expect(box.y).toBe(frame!.y - 3)
+      expect(box.y + box.h).toBe(8 * TILE)
+      const post = p.rects.find((q) => q.x === BOARD_X + 14 && q.y === box.y && q.h === frame!.h + 9 + 3)
+      expect(post, `${echoKey}: the post’s tip at the box top`).toBeDefined()
+      expect(post!.y + post!.h).toBe(box.y + box.h)
+      // Every key rect of this board (in the band, over the board's columns) lies inside the box.
+      for (const q of p.rects) {
+        if (q.style !== '#4A5878' && q.style !== '#FFFFFF') continue
+        if (q.x + q.w < BOARD_X || q.x > BOARD_X + DEPART_W) continue
+        if (q.y < box.y || q.y >= box.y + DEPART_BAND_H + 8) continue
+        expect(q.x).toBeGreaterThanOrEqual(box.x)
+        expect(q.x + q.w).toBeLessThanOrEqual(box.x + box.w)
+        expect(q.y).toBeGreaterThanOrEqual(box.y)
+        expect(q.y + q.h).toBeLessThanOrEqual(box.y + box.h)
+      }
+    }
+  })
 })
 
 // ---------------------------------------------------------------------------------------------------
@@ -642,13 +668,24 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
     expect(arrowPieceSpan(30, 0, 2, 0)).toEqual({ lo: 28, hi: 30 })
     expect(arrowPieceSpan(30, 24, 25, 0)).toEqual({ lo: 5, hi: 6 })
     const r = recorder()
-    drawWindBoard(r.ctx, 0, 200, ART, null, PAINT)
+    const base = GROUND_4_1 * TILE
+    const box = windBoardBox(88, GROUND_4_1)
+    drawWindBoard(r.ctx, box.x, base, ART, null, PAINT)
     const p = r.painted()
-    const y = 200 - 9 - WIND_BOARD_H
+    const x = box.x
+    const y = base - 9 - WIND_BOARD_H
+    // The cull's box is the painted box: every rect (frame, posts, arrows, sprite) lies inside it.
+    for (const q of p.rects) {
+      expect(q.x, 'inside the cull box (x)').toBeGreaterThanOrEqual(box.x)
+      expect(q.x + q.w, 'inside the cull box (right)').toBeLessThanOrEqual(box.x + box.w)
+      expect(q.y, 'inside the cull box (top)').toBeGreaterThanOrEqual(box.y)
+      expect(q.y + q.h, 'inside the cull box (bottom)').toBeLessThanOrEqual(box.y + box.h)
+    }
+    expect(box.y, 'the posts’ tips stand 3 px above the board').toBe(y - 3)
     // The frame and its posts.
-    expect(has(p, { x: 0, y, w: 52, h: 32, style: PAINT.post })).toBe(true)
-    expect(has(p, { x: 12, y: y - 3, w: 4, h: 32 + 9 + 3, style: PAINT.post })).toBe(true)
-    expect(has(p, { x: 52 - 16, y: y - 3, w: 4, h: 32 + 9 + 3, style: PAINT.post })).toBe(true)
+    expect(has(p, { x, y, w: 52, h: 32, style: PAINT.post })).toBe(true)
+    expect(has(p, { x: x + 12, y: y - 3, w: 4, h: 32 + 9 + 3, style: PAINT.post })).toBe(true)
+    expect(has(p, { x: x + 52 - 16, y: y - 3, w: 4, h: 32 + 9 + 3, style: PAINT.post })).toBe(true)
     // The arrows are the hall's own: AIR_INK, in two bands with a gap between them.
     const ink = p.rects.filter((q) => q.style === AIR_INK)
     const ys = [...new Set(ink.map((q) => q.y))].sort((a, b) => a - b)
@@ -672,22 +709,22 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
       const tail = band.filter((q) => q.w === 1 && q.alpha === 0.4)
       expect(barbs.length).toBeGreaterThan(0)
       expect(tail.length).toBeGreaterThan(0)
-      // The arrow's tip (its rightmost ink) is 30 px into the board; the tail trails from x + 5.
-      expect(Math.max(...band.map((q) => q.x + q.w))).toBe(30)
-      expect(Math.min(...tail.map((q) => q.x))).toBe(5)
+      // The arrow's tip (its rightmost ink) is 30 px into the board; the tail trails from 5 px in.
+      expect(Math.max(...band.map((q) => q.x + q.w))).toBe(x + 30)
+      expect(Math.min(...tail.map((q) => q.x))).toBe(x + 5)
       expect(Math.max(...tail.map((q) => q.x + q.w))).toBeLessThan(Math.min(...barbs.map((q) => q.x)))
     }
     // Every ink row lies inside the board's face.
     for (const q of ink) {
       expect(q.y).toBeGreaterThanOrEqual(y + 3)
       expect(q.y + q.h).toBeLessThanOrEqual(y + 29)
-      expect(q.x).toBeGreaterThanOrEqual(3)
-      expect(q.x + q.w).toBeLessThanOrEqual(49)
+      expect(q.x).toBeGreaterThanOrEqual(x + 3)
+      expect(q.x + q.w).toBeLessThanOrEqual(x + 49)
     }
     // The whole small jump sprite, at the right, drawn as one image (no source crop).
     const jumps = p.draws.filter((d) => d.img === leap)
     expect(jumps).toHaveLength(1)
-    expect(jumps[0]!.args).toEqual([52 - 16 - 4, y + Math.round((32 - 16) / 2)])
+    expect(jumps[0]!.args).toEqual([x + 52 - 16 - 4, y + Math.round((32 - 16) / 2)])
   })
 })
 

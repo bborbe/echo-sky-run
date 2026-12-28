@@ -197,7 +197,7 @@ describe('the machines of the Crown', () => {
     it('rattles a bumped gate in place with a brass bolt at its foot, never lifts it, and does nothing to an open one', () => {
       const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
       const gate = (open: boolean, bumped: boolean, clock = 0): { at: number[]; bars: number[][] } => {
-        const r = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open }], { x: 16, y: 32, open }, bumped, clock))
+        const r = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open }], { x: 16, y: 32, open }, bumped, 0, clock))
         return { at: r.images[0].at, bars: r.bars }
       }
       // The rattle: 1 px either side, every two frames, on the whole gate — no lift, no source crop, no gap under it.

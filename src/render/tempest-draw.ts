@@ -645,6 +645,15 @@ export function drawWindArrow(ctx: Ctx, tipX: number, y: number): void {
 }
 
 /**
+ * The wind board's painted box: the board and its posts, whose tips stand 3 px above the board's top and whose
+ * feet reach the floor line. The cull and the drawing read the same box, so nothing of the board pops in late.
+ */
+export function windBoardBox(col: number, floorRow: number): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  const base = floorRow * TILE
+  return { x: Math.round(col * TILE), y: base - WIND_POST - WIND_BOARD_H - 3, w: WIND_BOARD_W, h: WIND_BOARD_H + WIND_POST + 3 }
+}
+
+/**
  * The side-wind board: all of Pip in the game's own small jump sprite, whole (16 x 16), and two of the hall's
  * wind arrows pushing him, one above the other and clearly apart — so a player sees the side wind pushes the
  * fox in the air too. `frame` is unused (the picture stands still); kept for the other boards' signature.

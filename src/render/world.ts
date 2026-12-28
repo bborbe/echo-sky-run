@@ -121,7 +121,7 @@ import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
-  BLAST_F, DEPART_ANIM_H, DEPART_BAND_H, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
+  BLAST_F, DEPART_ANIM_H, DEPART_BAND_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
   blastAge, departAt, lampLit, puffMask, puffThere, shipReady,
 } from './art/departure.ts'
 import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
@@ -188,7 +188,7 @@ import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
 import { ThirteenthArt } from './thirteenth-draw.ts'
 import { liveLamp } from './crown-machines.ts'
 import { chaserLookOf } from './crown-guards.ts'
-import { TempestArt, WIND_BOARD_H, WIND_BOARD_W, drawRiseBoard, drawTempestForce, drawWindBoard, fanLook } from './tempest-draw.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce, drawWindBoard, fanLook, windBoardBox } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard, RIDE_BOARD_H, RIDE_BOARD_POST, RIDE_BOARD_W } from './ride-board.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
@@ -726,6 +726,9 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
       if (door !== left) return
       const hatch = frame(door.open ? 'hatch-open' : 'hatch-shut', 0, 1)
       ctx.drawImage(hatch, left.x, door.y)
+      // The leaf sinks into the open hatch through the last second of the Echo that holds it.
+      const creep = door.open ? Math.min(hatch.height, gateCreep(state, left)) : 0
+      if (creep > 0) ctx.drawImage(frame('hatch-shut', 0, 1), 0, 0, hatch.width, creep, left.x, door.y, hatch.width, creep)
       return
     }
   }
@@ -741,6 +744,9 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
   ctx.drawImage(img, 0, 0, jamb, img.height, x, y, jamb, img.height)
   ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
+  // The leaf sinks into the open doorway through the last second of the Echo that holds it.
+  const creep = Math.min(img.height, gateCreep(state, door))
+  if (creep > 0) ctx.drawImage(img, 0, 0, img.width, creep, x, y, img.width, creep)
 }
 
 /**
@@ -2006,6 +2012,46 @@ const DEPART_UP = 20
 const DEPART_PIP = { x: 16, way: 94 } as const
 const DEPART_SHIP = { x: 46, way: 45, w: 38 } as const
 
+/** The gap between the departure board's two keycaps. */
+const DEPART_CAP_GAP = 3
+
+/** A departure board laid out: its keycap lines and widths, the band's height and its top y on the board's posts. */
+interface DepartLayout {
+  readonly runLines: readonly string[]
+  readonly echoLines: readonly string[]
+  readonly runW: number
+  readonly echoW: number
+  readonly bandH: number
+  readonly boardH: number
+  readonly y: number
+}
+
+/**
+ * Lay out a departure board: each keycap fits half the band's inner width; a name too long for its share
+ * wraps into lines, and every extra line grows the board upward (its bottom stays on its posts).
+ */
+function departureLayout(base: number, post: number, echoKey: string, runKey: string): DepartLayout {
+  const maxCapW = Math.floor((DEPART_W - 12 - DEPART_CAP_GAP) / 2)
+  const maxChars = Math.max(1, Math.floor((maxCapW - 7) / (GLYPH_W + GLYPH_GAP)))
+  const runLines = wrapKeyLabel(runKey, maxChars)
+  const echoLines = wrapKeyLabel(echoKey, maxChars)
+  const runW = keycapWidth(runLines, 17, 8)
+  const echoW = keycapWidth(echoLines, 17, 8)
+  const capH = (lines: readonly string[]): number => 17 + (lines.length - 1) * KEYCAP_LINE_H
+  const bandH = Math.max(DEPART_BAND_H, Math.max(capH(runLines), capH(echoLines)) + 2)
+  const boardH = DEPART_ANIM_H + bandH
+  return { runLines, echoLines, runW, echoW, bandH, boardH, y: base - post - boardH }
+}
+
+/**
+ * A departure board's painted box: the board (its wrapped key band included), its posts' tips 3 px above the
+ * board and their feet on the floor line. The cull and the drawing read the same box.
+ */
+export function departureBoardBox(col: number, floorRow: number, post: number, echoKey: string, runKey: string): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  const layout = departureLayout(floorRow * TILE, post, echoKey, runKey)
+  return { x: Math.round(col * TILE), y: layout.y - 3, w: DEPART_W, h: layout.boardH + post + 3 }
+}
+
 /**
  * How to catch a ship that leaves, in one moving picture: he leaps off the dock and she casts off on the same
  * frame, a fast Echo carries him after her, he stands still on it until he is over her deck, and drops. `frame` is
@@ -2016,19 +2062,9 @@ const DEPART_SHIP = { x: 46, way: 45, w: 38 } as const
  * the band, so the label never leaves the board.
  */
 function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, post: number, art: DepartArt, frame: number | null, P: BoardPaint, echoKey = 'C', runKey = 'SHIFT'): void {
-  // The two keycaps in the reserved band: each fits half the band's inner width; a name too long for its
-  // share wraps into lines, and every extra line grows the board upward (its bottom stays on its posts).
-  const capGap = 3
-  const maxCapW = Math.floor((DEPART_W - 12 - capGap) / 2)
-  const maxChars = Math.max(1, Math.floor((maxCapW - 7) / (GLYPH_W + GLYPH_GAP)))
-  const runLines = wrapKeyLabel(runKey, maxChars)
-  const echoLines = wrapKeyLabel(echoKey, maxChars)
-  const runW = keycapWidth(runLines, 17, 8)
-  const echoW = keycapWidth(echoLines, 17, 8)
+  const L = departureLayout(base, post, echoKey, runKey)
+  const { runLines, echoLines, runW, echoW, bandH, boardH, y } = L
   const capH = (lines: readonly string[]): number => 17 + (lines.length - 1) * KEYCAP_LINE_H
-  const bandH = Math.max(DEPART_BAND_H, Math.max(capH(runLines), capH(echoLines)) + 2)
-  const boardH = DEPART_ANIM_H + bandH
-  const y = base - post - boardH
   const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x + Math.round(rx), y + Math.round(ry), Math.round(w), h)
@@ -2062,7 +2098,7 @@ function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: numb
     }
   }
   keycap(runLines, runW, 6, 1)
-  keycap(echoLines, echoW, 6 + runW + capGap, 1)
+  keycap(echoLines, echoW, 6 + runW + DEPART_CAP_GAP, 1)
   const at = departAt(frame ?? DEPART_STILL)
   // The water, and the dock he leaves.
   arect(H.water, 3, DEPART_WATER, DEPART_W - 6, DEPART_ANIM_H - 3 - DEPART_WATER)
@@ -2261,20 +2297,65 @@ export const GATE_CREEP_PX = 15
 const GATE_DUST_F = 16
 
 /**
+ * True when a latching door would stay open if the gear were let go right now: the same condition
+ * `stepSwitches` sets and clears its latch with — already latched, or Pip past the door's right edge
+ * with nothing pressing, so the latch is set the moment the Echo fades (`!pressed && player.x >= door.x + door.w`).
+ */
+function staysLatched(door: Door, player: { readonly x: number }): boolean {
+  return door.latches && (door.latched || player.x >= door.x + door.w)
+}
+
+/**
  * How many px of its leaf hang in a gate's doorway. Shut, all of it. Held by an Echo it is up, and
  * through the Echo's blink it creeps down, so the last second is seen at the gate as well as on the
  * ghost. The doorway stays free until the door itself shuts.
+ *
+ * Only while a living Echo is what holds the gate: the gear is asked with the room's own rule
+ * (`echoRooms`, as the door, the lit gear and the sounds ask it), and there is no warning when
+ * something else holds the gate on its own — Pip on the gear or in the doorway, a slime or a beetle
+ * on the gear, a slime-only plate, a latch (or a latching door Pip is already past) — or when another
+ * Echo that lives longer keeps it up.
  */
-export function gateHangs(state: Pick<WorldState, 'switches' | 'player' | 'echoes'>, gate: SluiceGate, toe: number): number {
+export function gateHangs(
+  state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>,
+  gate: SluiceGate,
+  toe: number,
+): number {
   const door = gate.doors[0]
   if (!gate.doors.some((d) => d.open)) return gate.h
   const sw = switchOf(state.switches, door)
-  if (sw === null || overlaps(pressBox(state.player), sw)) return toe
+  if (sw === null || sw.slimeOnly === true || staysLatched(door, state.player)) return toe
+  const player = pressBox(state.player)
+  if (overlaps(player, sw) || gate.doors.some((d) => overlaps(player, d))) return toe
+  const wholeGhost = state.echoRooms !== undefined
+  if (switchPressed(sw, player, [], state.enemies, wholeGhost)) return toe
   let life = 0
   // Whichever ghost holds the gear by the door's own rule, by its body too: no gate shuts without its warning.
-  for (const echo of state.echoes) if (ghostPresses(sw, echo)) life = Math.max(life, echo.life)
+  for (const echo of state.echoes) if (ghostPresses(sw, echo, wholeGhost)) life = Math.max(life, echo.life)
   if (life === 0 || life >= ECHO_BLINK_F) return toe
   return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
+}
+
+/** A level's gates, grouped once per door list (the lists never change), as the Meadow machinery keeps them. */
+const gateGroups = new WeakMap<readonly Door[], readonly SluiceGate[]>()
+function groupsOf(doors: readonly Door[]): readonly SluiceGate[] {
+  let groups = gateGroups.get(doors)
+  if (groups === undefined) {
+    groups = sluiceGates(doors)
+    gateGroups.set(doors, groups)
+  }
+  return groups
+}
+
+/**
+ * How far a gate's leaf has crept into its doorway right now, for the looks that do not run the
+ * Meadow's machinery (the Crown of Hours and the plain rooms): 0 while no Echo is in its last second.
+ */
+export function gateCreep(state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>, door: Door): number {
+  if (!door.open) return 0
+  const gate = groupsOf(state.switches.doors).find((g) => g.doors.includes(door))
+  if (gate === undefined) return 0
+  return gateHangs(state, gate, 0)
 }
 
 /** The hanging gear's outer radius in px, a little past its tile so it reads across a hall. */
@@ -2693,18 +2774,17 @@ export class WorldPainter {
       for (const { col, floorRow } of this.kit.rides ?? []) {
         const bx = Math.round(col * TILE)
         const base = floorRow * TILE
-        // Cull by the board's own box: RIDE_BOARD_W x RIDE_BOARD_H on its post.
-        if (bx + RIDE_BOARD_W < camX || bx > camX + viewW || base - RIDE_BOARD_H - RIDE_BOARD_POST > camY + VIEW_H || base < camY) continue
+        // Cull by the board's own box: RIDE_BOARD_W x RIDE_BOARD_H on its post, its tips 3 px above the board.
+        if (bx + RIDE_BOARD_W < camX || bx > camX + viewW || base - RIDE_BOARD_H - RIDE_BOARD_POST - 3 > camY + VIEW_H || base < camY) continue
         this.board ??= this.boardArt()
         drawRideOverBoard(ctx, bx, base, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
       for (const { col, floorRow } of this.kit.windBoards ?? []) {
-        const bx = Math.round(col * TILE)
-        const base = floorRow * TILE
-        // Cull by the board's own box (52 x 32 on 9 px posts): nothing off screen is drawn.
-        if (bx + WIND_BOARD_W < camX || bx > camX + viewW || base - WIND_BOARD_H - 9 > camY + VIEW_H || base < camY) continue
+        // Cull by the board's own painted box (the posts' tips and feet included): nothing off screen is drawn.
+        const box = windBoardBox(col, floorRow)
+        if (box.x + box.w < camX || box.x > camX + viewW || box.y > camY + VIEW_H || box.y + box.h < camY) continue
         this.board ??= this.boardArt()
-        drawWindBoard(ctx, bx, base, this.board, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
+        drawWindBoard(ctx, box.x, floorRow * TILE, this.board, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
@@ -5484,7 +5564,7 @@ export class WorldPainter {
       // A bumped switch rattles its gate in place: a hint whose gate it is, and no way through. A latching
       // door carries its hook on the wall above it, open and empty while shut, closed on the leaf while latched.
       const sw = door === undefined ? null : switchOf(state.switches, door)
-      crown.machines.drawDoor(ctx, state.map, state.switches.doors, door ?? { x, y: floor - DOOR_H, open: false }, sw !== null && switchNudged(sw, state.enemies), clock)
+      crown.machines.drawDoor(ctx, state.map, state.switches.doors, door ?? { x, y: floor - DOOR_H, open: false }, sw !== null && switchNudged(sw, state.enemies), door === undefined ? 0 : gateCreep(state, door), clock)
     } else if (ch === SWITCH_TIMED_DOOR) {
       const door = state.timedDoors?.find((d) => d.x === x && d.y === floor - DOOR_H)
       crown.machines.drawClockGate(ctx, x, floor - DOOR_H, door === undefined ? 0 : (door.openUntil - state.frames) / SWITCH_TIMED_DOOR_OPEN_F)
@@ -5643,10 +5723,9 @@ export class WorldPainter {
     for (const b of kit.departureBoards) {
       const x = Math.round(b.col * TILE)
       const post = b.post ?? BOARD_POST
-      // The board is at least DEPART_H tall and grows 8 px upward for a wrapped key name: cull with that margin.
-      const top = b.floorRow * TILE - post - (DEPART_H + KEYCAP_LINE_H)
-      // Cull by the board's own box (it is drawn whole or not at all).
-      if (x > camX + viewW || x + DEPART_W < camX || top > camY + VIEW_H || b.floorRow * TILE < camY) continue
+      // Cull by the board's own painted box (its wrapped key band and its posts' tips and feet included).
+      const box = departureBoardBox(b.col, b.floorRow, post, echoKey, runKey)
+      if (box.x > camX + viewW || box.x + box.w < camX || box.y > camY + VIEW_H || box.y + box.h < camY) continue
       this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
       this.departArt ??= {
         idle: this.frame('pip-small-idle', 0, 1),
