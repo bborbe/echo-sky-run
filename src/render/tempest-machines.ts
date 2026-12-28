@@ -17,6 +17,7 @@ import {
   TIMED_DOOR, TIMED_DOOR_PHASE_1, TIMED_DOOR_PHASE_2, TIMED_DOOR_PHASE_3, WATER, isSolid, tileAt, type TileMap,
 } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME } from './art/palette.ts'
+import { gateCreep } from './gate-warning.ts'
 import { VIEW_H } from './camera.ts'
 import { SawPictures, TEMPEST_SAW } from './saw-picture.ts'
 import type { WorldState } from './world.ts'
@@ -515,7 +516,7 @@ export class TempestMachines {
     field.switches.forEach((sw, i) => {
       if (seen(sw.x, sw.y - TILE, sw.w, sw.h + TILE)) this.drawSwitch(ctx, state, sw, i, switchPressed(sw, pip, starts(state, sw) ? [] : state.echoes, starts(state, sw) ? [] : state.enemies))
     })
-    for (const door of field.doors) if (seen(door.x, door.y, door.w, door.h)) this.drawGate(ctx, door, signOf(state, door))
+    for (const door of field.doors) if (seen(door.x, door.y, door.w, door.h)) this.drawGate(ctx, door, signOf(state, door), gateCreep(state, door))
   }
 
   /** A switch: a blue button on a steel stand that sinks in while it is held, its gate's sign on the wall over it. */
@@ -538,14 +539,34 @@ export class TempestMachines {
     this.drawPlate(ctx, sign, sw.x + 3, free ? sw.y - 26 : sw.y - PLATE + 2, held)
   }
 
-  /** The gate of a switch: upright bars with the switch's sign on them. Open, the bars are gone into the lintel and the way is free. */
-  private drawGate(ctx: Ctx, door: Door, sign: number): void {
+  /**
+   * The gate of a switch: upright bars with the switch's sign on them. Open, the bars are gone into the lintel and the
+   * way is free. `hang` is how far the leaf has crept into an open doorway (`gateCreep`): the top `hang` px of the
+   * shut bars are drawn over the open gate, so the last second of the Echo that holds it is seen at the gate as well.
+   * The sign plate is drawn last and rides down with the leaf (at y + hang, lit), whole and readable: it nearly meets
+   * the shut gate's plate at y + 18 when the creep is at its deepest.
+   */
+  private drawGate(ctx: Ctx, door: Door, sign: number, hang = 0): void {
     const { x, y, w, h } = door
     this.drawJambs(ctx, x, y, w, h)
     if (door.open) {
       rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, 5)
       for (let i = JAMB + 1; i < w - JAMB; i += 3) rect(ctx, T.trimLit, x + i, y, 1, 4)
-      this.drawPlate(ctx, sign, x + 3, y, true)
+      const top = Math.min(h, hang)
+      if (top > 0) {
+        rect(ctx, T.hole, x + JAMB, y, w - 2 * JAMB, top)
+        for (let i = JAMB; i < w - JAMB; i += 3) {
+          rect(ctx, T.trimLit, x + i, y, 1, top)
+          rect(ctx, T.trim, x + i + 1, y, 1, top)
+        }
+        // The shut gate's top band (outline y+2..y+6, trim y+3..y+5) shows as far as the creep reaches; the lower band
+        // at h-8 stays below it (the creep is at most GATE_CREEP_PX, 15 px).
+        if (top > 2) {
+          rect(ctx, OUTLINE, x + JAMB, y + 2, w - 2 * JAMB, Math.min(5, top - 2))
+          if (top > 3) rect(ctx, T.trim, x + JAMB, y + 3, w - 2 * JAMB, Math.min(3, top - 3))
+        }
+      }
+      this.drawPlate(ctx, sign, x + 3, y + top, true)
       return
     }
     rect(ctx, T.hole, x + JAMB, y, w - 2 * JAMB, h)

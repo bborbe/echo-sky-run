@@ -23,12 +23,14 @@ import { type LaunchStrip,
 import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import { ghostFrameAt, ghostFrameIndexAt, type GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
 import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
+import { gateCreep, gateHangs, pressBox, sluiceGates, type SluiceGate } from './gate-warning.ts'
+export { GATE_CREEP_PX, gateCreep, gateHangs, sluiceGates, type SluiceGate } from './gate-warning.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -579,19 +581,6 @@ function standsOnGround(state: WorldState, prop: Prop): boolean {
     if (isSolid(tileAt(state.map, col, baseRow))) return true
   }
   return false
-}
-
-/**
- * One shared box for the renderer's "is a switch pressed" read. `PlayerState` carries no width, so
- * the box is built the way the sim builds it; it is filled per call and never retained.
- */
-const PRESS_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
-
-function pressBox(player: PlayerState): typeof PRESS_BOX {
-  PRESS_BOX.x = player.x
-  PRESS_BOX.y = player.y
-  PRESS_BOX.h = player.h
-  return PRESS_BOX
 }
 
 const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
@@ -2280,39 +2269,6 @@ function paintWheel(size: number, ink: (x: number, y: number) => keyof typeof ME
   return canvas
 }
 
-/** A gate as a kit draws it: every Echo door that touches another is one leaf in one frame. */
-export interface SluiceGate {
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-  readonly doors: readonly Door[]
-}
-
-/** The doors of a level, joined into gates: side by side or one above the other, they lift as one. */
-export function sluiceGates(doors: readonly Door[]): readonly SluiceGate[] {
-  const left = [...doors]
-  const gates: SluiceGate[] = []
-  while (left.length > 0) {
-    const group = left.splice(0, 1)
-    for (let grew = true; grew; ) {
-      grew = false
-      for (let i = left.length - 1; i >= 0; i--) {
-        const d = left[i]
-        if (!group.some((g) => d.x <= g.x + g.w && d.x + d.w >= g.x && d.y <= g.y + g.h && d.y + d.h >= g.y)) continue
-        group.push(...left.splice(i, 1))
-        grew = true
-      }
-    }
-    const x = Math.min(...group.map((d) => d.x))
-    const y = Math.min(...group.map((d) => d.y))
-    const w = Math.max(...group.map((d) => d.x + d.w)) - x
-    const h = Math.max(...group.map((d) => d.y + d.h)) - y
-    gates.push({ x, y, w, h, doors: group })
-  }
-  return gates
-}
-
 /** How far a gate's leaf travels a frame: hauled up in a dozen, down in three. */
 const GATE_UP_PX = 5
 const GATE_DOWN_PX = 16
@@ -2320,72 +2276,8 @@ const GATE_DOWN_PX = 16
 const GUIDED_GATE_UP_PX = 1.5
 /** How much of a raised leaf still shows under a stone lintel. */
 const GATE_TOE_PX = 6
-/** How far a leaf has crept back into the doorway by the end of its Echo's blink. Super Pip still fits. */
-export const GATE_CREEP_PX = 15
 /** How long the dust of a fallen gate rolls. */
 const GATE_DUST_F = 16
-
-/**
- * True when a latching door would stay open if the gear were let go right now: the same condition
- * `stepSwitches` sets and clears its latch with — already latched, or Pip past the door's right edge
- * with nothing pressing, so the latch is set the moment the Echo fades (`!pressed && player.x >= door.x + door.w`).
- */
-function staysLatched(door: Door, player: { readonly x: number }): boolean {
-  return door.latches && (door.latched || player.x >= door.x + door.w)
-}
-
-/**
- * How many px of its leaf hang in a gate's doorway. Shut, all of it. Held by an Echo it is up, and
- * through the Echo's blink it creeps down, so the last second is seen at the gate as well as on the
- * ghost. The doorway stays free until the door itself shuts.
- *
- * Only while a living Echo is what holds the gate: the gear is asked with the room's own rule
- * (`echoRooms`, as the door, the lit gear and the sounds ask it), and there is no warning when
- * something else holds the gate on its own — Pip on the gear or in the doorway, a slime or a beetle
- * on the gear, a slime-only plate, a latch (or a latching door Pip is already past) — or when another
- * Echo that lives longer keeps it up.
- */
-export function gateHangs(
-  state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>,
-  gate: SluiceGate,
-  toe: number,
-): number {
-  const door = gate.doors[0]
-  if (!gate.doors.some((d) => d.open)) return gate.h
-  const sw = switchOf(state.switches, door)
-  if (sw === null || sw.slimeOnly === true || staysLatched(door, state.player)) return toe
-  const player = pressBox(state.player)
-  if (overlaps(player, sw) || gate.doors.some((d) => overlaps(player, d))) return toe
-  const wholeGhost = state.echoRooms !== undefined
-  if (switchPressed(sw, player, [], state.enemies, wholeGhost)) return toe
-  let life = 0
-  // Whichever ghost holds the gear by the door's own rule, by its body too: no gate shuts without its warning.
-  for (const echo of state.echoes) if (ghostPresses(sw, echo, wholeGhost)) life = Math.max(life, echo.life)
-  if (life === 0 || life >= ECHO_BLINK_F) return toe
-  return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
-}
-
-/** A level's gates, grouped once per door list (the lists never change), as the Meadow machinery keeps them. */
-const gateGroups = new WeakMap<readonly Door[], readonly SluiceGate[]>()
-function groupsOf(doors: readonly Door[]): readonly SluiceGate[] {
-  let groups = gateGroups.get(doors)
-  if (groups === undefined) {
-    groups = sluiceGates(doors)
-    gateGroups.set(doors, groups)
-  }
-  return groups
-}
-
-/**
- * How far a gate's leaf has crept into its doorway right now, for the looks that do not run the
- * Meadow's machinery (the Crown of Hours and the plain rooms): 0 while no Echo is in its last second.
- */
-export function gateCreep(state: Pick<WorldState, 'switches' | 'player' | 'echoes' | 'enemies' | 'echoRooms'>, door: Door): number {
-  if (!door.open) return 0
-  const gate = groupsOf(state.switches.doors).find((g) => g.doors.includes(door))
-  if (gate === undefined) return 0
-  return gateHangs(state, gate, 0)
-}
 
 /** The hanging gear's outer radius in px, a little past its tile so it reads across a hall. */
 const GEAR_R = 12
