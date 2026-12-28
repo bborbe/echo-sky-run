@@ -53,9 +53,8 @@ describe('the whole ghost presses a switch in an echoRooms level', () => {
     stepSim(room, STILL)
     expect(room.switches.doors[0]!.open, 'the door opens in an echoRooms level').toBe(true)
     const sw = room.switches.switches[0]!
-    expect(sw.wholeGhost, 'the gear carries the mark, as the door does').toBe(true)
     expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], true), 'the lit look reads pressed').toBe(true)
-    expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], false), 'the mark on the gear presses without the flag too').toBe(true)
+    expect(switchPressed(sw, { x: 0, y: 0, w: 12, h: 14 }, room.field.echoes, [], false), 'the plank alone does not').toBe(false)
 
     const ordinary = withEcho(false, 80, 14)
     stepSim(ordinary, STILL)

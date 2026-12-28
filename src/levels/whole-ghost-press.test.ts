@@ -49,11 +49,11 @@ function stepAside(sim: SimState, { gear }: Place): void {
 }
 const gearOf = (sim: SimState, { gear }: Place) => sim.switches.switches.find((sw) => sw.x === gear.col * TILE && sw.y === gear.row * TILE)!
 const doorOf = (sim: SimState, place: Place): Door => sim.switches.doors.find((door) => switchOf(sim.switches, door) === gearOf(sim, place))!
-/** The Echo holds the gear by its body alone. */
+/** The Echo holds the gear by its body alone: measured with the whole-ghost boxes themselves, not the mark on the gear. */
 function byBody(sim: SimState, place: Place): boolean {
   const [echo] = sim.field.echoes
   const gear = gearOf(sim, place)
-  return echo !== undefined && ghostPresses(gear, echo) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+  return echo !== undefined && ghostPresses(gear, echo, true) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
 }
 
 /** From the Echo through the gate, the way each level asks for it: 1-2 by running on, 1-4 by its lift. True when he is behind it. */
@@ -136,7 +136,7 @@ describe.each(GEARS)('a ghost that covers the gear of $level opens its gate', (p
         let hung = 0
         let before = 0
         for (let f = 0; f < ECHO_LIFE_F && door.open; f++) {
-          hung = gateHangs({ switches: sim.switches, player: sim.player, echoes: sim.field.echoes }, gate, 0)
+          hung = gateHangs({ switches: sim.switches, player: sim.player, echoes: sim.field.echoes, enemies: sim.enemies.enemies, echoRooms: sim.rules.echoRooms }, gate, 0)
           expect(hung, 'it only ever comes down').toBeGreaterThanOrEqual(before)
           before = hung
           if (hung > 0) warned++
@@ -159,7 +159,7 @@ describe('the whole ghost presses the gear of 2-2 and lets Pip through', () => {
   const byBody = (sim: SimState): boolean => {
     const [echo] = sim.field.echoes
     const gear = gearOf(sim)
-    return echo !== undefined && ghostPresses(gear, echo) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+    return echo !== undefined && ghostPresses(gear, echo, true) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
   }
   /** A full jump on the spot under the gear, C on frame `press`. */
   const jumpWithC = (h: number, press: number, rules: SimRules = simRulesFor('2-2')): SimState => {
@@ -204,35 +204,31 @@ describe('the whole ghost presses the gear of 2-2 and lets Pip through', () => {
   })
 
   /** A running jump from 86, C on frame `press`: the Echo keeps his pace and glides on to the crates under the gear. */
-  const gliding = (h: number, press: number, rules: SimRules): { bodyFrames: number; firstBody: number; openFrames: number; openAtBody: boolean } => {
+  const gliding = (h: number, press: number, rules: SimRules): { body: boolean[]; open: boolean[] } => {
     const sim = createSim(place.map, undefined, rules)
     sim.power = h === SUPER_H ? 'super' : 'small'
     sim.enemies.enemies.length = 0
     Object.assign(sim.player, { h, x: 86 * TILE, y: DOCK_ROW_2_2 * TILE - h, grounded: true })
-    let bodyFrames = 0
-    let firstBody = -1
-    let openFrames = 0
-    let openAtBody = false
+    const body: boolean[] = []
+    const open: boolean[] = []
     for (let f = 0; f < 300; f++) {
       stepSim(sim, { ...IDLE, right: true, jump: f < 26, jumpPressed: f === 0, echoPressed: f === press })
-      if (byBody(sim)) {
-        bodyFrames++
-        if (firstBody < 0) firstBody = f
-      }
-      if (doorOf(sim).open) openFrames++
-      if (firstBody >= 0 && f === firstBody + 5) openAtBody = doorOf(sim).open
+      body.push(byBody(sim))
+      open.push(doorOf(sim).open)
     }
-    return { bodyFrames, firstBody, openFrames, openAtBody }
+    return { body, open }
   }
   it.each(SIZES)('a moving Echo that glides on to the crates holds the gear by its body alone, and the gate stays open far longer than today (%s)', (_, h) => {
     for (const press of [4, 5, 6, 7]) {
       const whole = gliding(h, press, simRulesFor('2-2'))
       const plank = gliding(h, press, plankOnly)
-      expect(whole.bodyFrames, `C on frame ${press}`).toBeGreaterThan(40)
-      expect(whole.openAtBody, `the gate is open while the body holds it, C on frame ${press}`).toBe(true)
-      expect(plank.firstBody, `the plank alone never reaches it, C on frame ${press}`).toBe(-1)
-      expect(plank.openAtBody, `the gate is shut with the plank alone, C on frame ${press}`).toBe(false)
-      expect(whole.openFrames - plank.openFrames, `open longer than today, C on frame ${press}`).toBeGreaterThanOrEqual(50)
+      expect(whole.body.filter(Boolean).length, `the body holds the gear, C on frame ${press}`).toBeGreaterThan(40)
+      // Frame by frame: the gate is open exactly while the body holds the gear or Pip presses it himself; the
+      // plank-only run is the control at the same frame, and never opens it through the body.
+      for (let f = 0; f < whole.open.length; f++) {
+        expect(whole.open[f], `frame ${f}, C on frame ${press}`).toBe(plank.open[f] === true || whole.body[f] === true)
+      }
+      expect(whole.open.filter(Boolean).length - plank.open.filter(Boolean).length, `open longer than today, C on frame ${press}`).toBeGreaterThanOrEqual(50)
     }
   })
 })
@@ -245,22 +241,28 @@ describe('the whole ghost presses the gear of 2-4 and lets Pip through', () => {
   const byBody = (sim: SimState): boolean => {
     const [echo] = sim.field.echoes
     const gear = gearOf(sim)
-    return echo !== undefined && ghostPresses(gear, echo) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+    return echo !== undefined && ghostPresses(gear, echo, true) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+  }
+  /** True while Pip stands in the doorway himself: the door stays open on his account, not the Echo's. */
+  const inDoorway = (sim: SimState): boolean => {
+    const door = doorOf(sim)
+    const p = sim.player
+    return p.x < door.x + door.w && p.x + PLAYER_W > door.x && p.y < door.y + door.h && p.y + p.h > door.y
   }
   /**
    * The jump the level asks for: a full jump off the ledge holding right, C on frame `press`. The Echo glides over
    * the roof to the switch; he lands on the roof, walks left off it, drops to the dock and walks right through the gate.
    */
-  const messenger = (h: number, press: number, rules: SimRules): { bodyFrames: number; openFrames: number; passedAt: number; openAtPass: boolean } => {
+  const messenger = (h: number, press: number, rules: SimRules): { body: boolean[]; open: boolean[]; inDoor: boolean[]; passedAt: number } => {
     const sim = createSim(place.map, undefined, rules)
     sim.power = h === SUPER_H ? 'super' : 'small'
     sim.enemies.enemies.length = 0
     Object.assign(sim.player, { h, x: GATE_2_4.ledgeEnd * TILE, y: LEDGE_ROW_2_4 * TILE - h, grounded: true })
     let phase: 'jump' | 'roof' | 'left' | 'fall' | 'right' = 'jump'
-    let bodyFrames = 0
-    let openFrames = 0
+    const body: boolean[] = []
+    const open: boolean[] = []
+    const inDoor: boolean[] = []
     let passedAt = -1
-    let openAtPass = false
     for (let f = 0; f < 600 && sim.deaths === 0; f++) {
       const p = sim.player
       const feet = p.y + p.h
@@ -272,28 +274,30 @@ describe('the whole ghost presses the gear of 2-4 and lets Pip through', () => {
         ? { ...IDLE, right: true, jump: true, jumpPressed: f === 0, echoPressed: f === press }
         : { ...IDLE, right: phase === 'roof' || phase === 'right', left: phase === 'left' }
       stepSim(sim, input)
-      if (byBody(sim)) bodyFrames++
-      if (doorOf(sim).open) openFrames++
-      if (passedAt < 0 && phase === 'right' && sim.player.x > (GATE_2_4.col + 1) * TILE && sim.player.y + sim.player.h === DOCK_ROW_2_4 * TILE) {
-        passedAt = f
-        openAtPass = doorOf(sim).open
-      }
+      body.push(byBody(sim))
+      open.push(doorOf(sim).open)
+      inDoor.push(inDoorway(sim))
+      if (passedAt < 0 && phase === 'right' && sim.player.x > (GATE_2_4.col + 1) * TILE && sim.player.y + sim.player.h === DOCK_ROW_2_4 * TILE) passedAt = f
     }
-    return { bodyFrames, openFrames, passedAt, openAtPass }
+    return { body, open, inDoor, passedAt }
   }
   /** A quarter of the Echo's life — it must still be there when he walks through. Later frames throw it too late. */
   const ENOUGH = ECHO_LIFE_F / 4
 
   it.each(SIZES)('with its body alone the gate opens and he gets through; with the plank alone it stays shut (%s)', (_, h) => {
-    const presses = Array.from({ length: 42 }, (_, i) => i + 3).filter((press) => messenger(h, press, simRulesFor('2-4')).bodyFrames >= ENOUGH)
+    const runs = Array.from({ length: 42 }, (_, i) => i + 3).map((press) => [press, messenger(h, press, simRulesFor('2-4'))] as const)
+    const presses = runs.filter(([, run]) => run.body.filter(Boolean).length >= ENOUGH)
     expect(presses.length).toBeGreaterThan(4)
-    for (const press of presses) {
-      const whole = messenger(h, press, simRulesFor('2-4'))
+    for (const [press, whole] of presses) {
       const plank = messenger(h, press, plankOnly)
       expect(whole.passedAt, `he gets through, C on frame ${press}`).toBeGreaterThan(0)
-      expect(whole.openAtPass, `the gate is open as he passes, C on frame ${press}`).toBe(true)
-      expect(whole.openFrames, `open exactly while the body holds it, C on frame ${press}`).toBe(whole.bodyFrames)
-      expect(plank.openFrames, `the plank alone never opens it, C on frame ${press}`).toBe(0)
+      expect(whole.open[whole.passedAt], `the gate is open as he passes, C on frame ${press}`).toBe(true)
+      // Frame by frame: the gate is open exactly while the body holds it, Pip holds the gear himself or Pip stands in
+      // the doorway; the plank-only run is the control at the same frame and adds no open frame of its own.
+      for (let f = 0; f < whole.open.length; f++) {
+        expect(whole.open[f], `frame ${f}, C on frame ${press}`).toBe(plank.open[f] === true || whole.body[f] === true || whole.inDoor[f] === true)
+      }
+      expect(plank.open.some(Boolean), `the plank alone never opens it, C on frame ${press}`).toBe(false)
       expect(plank.passedAt, `the plank alone never lets him through, C on frame ${press}`).toBe(-1)
     }
   })
@@ -313,7 +317,7 @@ describe('a ghost that covers the gear of 1-3 opens its shutter', () => {
   const holds = (sim: SimState): boolean => {
     const [echo] = sim.field.echoes
     const gear = sim.switches.switches.find((sw) => sw.x === GUARD.gear.col * TILE && sw.y === GUARD.gear.row * TILE)!
-    return echo !== undefined && ghostPresses(gear, echo) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+    return echo !== undefined && ghostPresses(gear, echo, true) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
   }
 
   it.each(SIZES)('with its body alone, and he runs on through it; with the plank alone it stays shut (%s)', (_, h) => {
@@ -328,9 +332,9 @@ describe('a ghost that covers the gear of 1-3 opens its shutter', () => {
   })
 })
 
-// World 5 levels already let the whole Echo press (`echoRooms`), but the closing warning asked only the plank,
-// so a gate held by the body opened without a warning creeping. The mark on the gear (`sw.wholeGhost`) is what
-// the door and the warning both read; without it these tests are red (gateHangs returns the toe, 0).
+// World 5 levels already let the whole Echo press (`echoRooms`), but the closing warning asked the gear with the
+// plank alone, so a gate held by the body opened without a warning creeping. `gateHangs` now asks the gear with the
+// room's own rule (`echoRooms`), and the warning is drawn in the Crown look and the plain rooms (gate-warning.test.ts).
 describe('the World 5 gates warn before every closing, as the door does', () => {
   const WORLD5 = [
     { id: '5-1', map: parseLevel(ROWS_5_1) },
@@ -339,14 +343,14 @@ describe('the World 5 gates warn before every closing, as the door does', () => 
     { id: '5-4', map: parseLevel(ROWS_5_4) },
   ] as const
   /** An Echo whose body stands over the gear and whose plank hangs clear of it: the same boxes the door reads. */
-  const bodyEcho = (sw: EchoSwitch): Echo => ({ x: sw.x - (32 - PLAYER_W) / 2, y: sw.y + sw.h + 4, w: 32, h: 4, ghostH: SMALL_H, life: 10 })
-  const doorsOf = (map: ReturnType<typeof parseLevel>, id: string) => {
-    const sim = createSim(map, undefined, simRulesFor(id))
-    return sim.switches.switches.filter((sw) => sim.switches.doors.some((door) => switchOf(sim.switches, door) === sw))
-  }
+  const bodyEcho = (sw: EchoSwitch, life = 10): Echo => ({ x: sw.x - (32 - PLAYER_W) / 2, y: sw.y + sw.h + 4, w: 32, h: 4, ghostH: SMALL_H, life })
+  const gateOf = (sim: SimState, door: Door) => sluiceGates(sim.switches.doors).find((g) => g.doors.includes(door))!
+  const warn = (sim: SimState, door: Door): number =>
+    gateHangs({ switches: sim.switches, player: sim.player, echoes: sim.field.echoes, enemies: sim.enemies.enemies, echoRooms: sim.rules.echoRooms }, gateOf(sim, door), 0)
 
-  it.each(WORLD5)('$id: every gate an Echo holds creeps in the Echo’s last second; a slime-only plate refuses the body', ({ id, map }) => {
-    const held = doorsOf(map, id).filter((sw) => sw.slimeOnly !== true)
+  it.each(WORLD5)('$id: every gate an Echo holds creeps in the Echo’s last second, and nothing else brings a warning', ({ id, map }) => {
+    const first = createSim(map, undefined, simRulesFor(id))
+    const held = first.switches.switches.filter((sw) => sw.slimeOnly !== true && first.switches.doors.some((door) => switchOf(first.switches, door) === sw))
     if (held.length === 0) {
       expect(id, 'only 5-3 has no gate an Echo holds').toBe('5-3')
     }
@@ -354,25 +358,70 @@ describe('the World 5 gates warn before every closing, as the door does', () => 
       const sim = createSim(map, undefined, simRulesFor(id))
       const sw = sim.switches.switches.find((s) => s.x === which.x && s.y === which.y)!
       const door = sim.switches.doors.find((d) => switchOf(sim.switches, d) === sw)!
+      const where = `at ${sw.x / TILE},${sw.y / TILE}`
+      // Physical contact, measured with the whole-ghost boxes themselves: the plank hangs clear of the gear.
       const echo = bodyEcho(sw)
-      expect(ghostPresses(sw, echo, true) && !ghostPresses({ ...sw, wholeGhost: false }, echo), `the body alone holds the gear at ${sw.x / TILE},${sw.y / TILE}`).toBe(true)
+      expect(ghostPresses(sw, echo, true) && !ghostPresses({ ...sw, wholeGhost: false }, echo), `the body alone holds the gear ${where}`).toBe(true)
       sim.field.echoes = [{ ...echo }]
       stepSim(sim, IDLE)
-      expect(door.open, `the door opens by the body alone at ${sw.x / TILE},${sw.y / TILE}`).toBe(true)
-      const gate = sluiceGates(sim.switches.doors).find((g) => g.doors.includes(door))!
-      const hung = gateHangs({ switches: sim.switches, player: sim.player, echoes: sim.field.echoes }, gate, 0)
-      expect(hung, `the gate warns while the body holds it at ${sw.x / TILE},${sw.y / TILE}`).toBeGreaterThan(0)
+      expect(door.open, `the door opens by the body alone ${where}`).toBe(true)
+      expect(warn(sim, door), `the gate warns while the body holds it ${where}`).toBeGreaterThan(0)
+      // Before the blink the leaf is fully up: no warning.
+      sim.field.echoes = [{ ...echo, life: ECHO_BLINK_F }]
+      expect(warn(sim, door), `no warning before the blink ${where}`).toBe(0)
+      // A later Echo that keeps the gate open: no warning while it lives.
+      sim.field.echoes = [{ ...echo, life: 10 }, { ...echo, life: ECHO_BLINK_F + 20 }]
+      expect(warn(sim, door), `a later Echo keeps the gate open ${where}`).toBe(0)
+      // With both in their last second the longer-lived one sets the creep.
+      sim.field.echoes = [{ ...echo, life: 20 }]
+      const alone = warn(sim, door)
+      sim.field.echoes = [{ ...echo, life: 10 }, { ...echo, life: 20 }]
+      expect(warn(sim, door), `the longer-lived Echo sets the creep ${where}`).toBe(alone)
+      expect(alone, `the creep is up in the last second ${where}`).toBeGreaterThan(0)
+      // Nothing else brings a warning: Pip on the gear or in the doorway, a slime, a beetle or a chaser on the gear.
+      sim.field.echoes = [{ ...echo }]
+      const was = { x: sim.player.x, y: sim.player.y }
+      Object.assign(sim.player, { x: sw.x, y: sw.y })
+      expect(warn(sim, door), `Pip on the gear ${where}`).toBe(0)
+      Object.assign(sim.player, { x: door.x, y: door.y + door.h - sim.player.h })
+      expect(warn(sim, door), `Pip in the doorway ${where}`).toBe(0)
+      Object.assign(sim.player, was)
+      for (const kind of ['mirror-slime', 'royal-beetle', 'royal-chaser'] as const) {
+        const enemy = sim.enemies.enemies.find((e) => e.kind === kind)
+        if (enemy === undefined) continue
+        const before = { x: enemy.x, y: enemy.y, slimeState: enemy.slimeState, royalState: enemy.royalState, chaserWay: enemy.chaserWay }
+        Object.assign(enemy, { x: sw.x, y: sw.y, ...(kind === 'royal-beetle' ? { royalState: 'spiked' } : {}), ...(kind === 'royal-chaser' ? { chaserWay: 0 } : {}) })
+        expect(warn(sim, door), `a ${kind} on the gear ${where}`).toBe(0)
+        Object.assign(enemy, before)
+      }
     }
-    // 5-4 step 3's plate answers only the Mirror-Slime: the same body boxes are refused, and its gate stays shut.
-    const plates = doorsOf(map, id).filter((sw) => sw.slimeOnly === true)
+    // 5-4 step 3's plate answers only the Mirror-Slime: the plate exists, the same body boxes are refused, its gate stays shut.
+    const plates = first.switches.switches.filter((sw) => sw.slimeOnly === true)
+    expect(plates.length, `${id} slime-only plates`).toBe(id === '5-4' ? 1 : 0)
     for (const which of plates) {
       const sim = createSim(map, undefined, simRulesFor(id))
       const sw = sim.switches.switches.find((s) => s.x === which.x && s.y === which.y)!
       const door = sim.switches.doors.find((d) => switchOf(sim.switches, d) === sw)!
+      const where = `at ${sw.x / TILE},${sw.y / TILE}`
       sim.field.echoes = [{ ...bodyEcho(sw) }]
       stepSim(sim, IDLE)
-      expect(door.open, `an Echo on the slime-only plate at ${sw.x / TILE},${sw.y / TILE} leaves its gate shut`).toBe(false)
-      expect(sim.plateRefused, `the body on the slime-only plate at ${sw.x / TILE},${sw.y / TILE} is refused`).toBe(true)
+      expect(door.open, `an Echo on the slime-only plate ${where} leaves its gate shut`).toBe(false)
+      expect(sim.plateRefused, `the body on the slime-only plate ${where} is refused`).toBe(true)
+      expect(warn(sim, door), `a shut gate shows no warning ${where}`).toBe(gateOf(sim, door).h)
     }
+  })
+
+  it('gives no warning when a latched door stays open on its own', () => {
+    const map = parseLevel(['..........', '.S.......F', '..........', '...s..d...', '##########'])
+    const sim = createSim(map, undefined, { wholeGhostPresses: true })
+    const sw = sim.switches.switches[0]!
+    const door = sim.switches.doors[0]!
+    expect([door.latches, door.latched], 'a latched door, not yet latched').toEqual([true, false])
+    sim.field.echoes = [{ ...bodyEcho(sw) }]
+    stepSim(sim, IDLE)
+    expect(door.open, 'the Echo opens it').toBe(true)
+    expect(warn(sim, door), 'the Echo holds it: the gate warns').toBeGreaterThan(0)
+    door.latched = true
+    expect(warn(sim, door), 'a latched door stays open on its own: no warning').toBe(0)
   })
 })

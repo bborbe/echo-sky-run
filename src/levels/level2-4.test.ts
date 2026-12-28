@@ -90,7 +90,8 @@ describe('the layout of 2-4', () => {
     expect(LEVEL_META.artKit).toEqual(ROOM_META.artKit)
     for (const part of ['departures', 'departureBoards', 'buoys', 'beams', 'moles', 'shallows'] as const) expect(KIT[part], part).toBeDefined()
     expect([KIT.board, KIT.light]).toEqual(['ride', 'afternoon'])
-    expect(RULES).toEqual(simRulesFor('test-2-4'))
+    // The accepted room's rules, plus the one the shipped level adds: the whole Echo presses its gear.
+    expect(RULES).toEqual({ ...simRulesFor('test-2-4'), wholeGhostPresses: true })
     expect([LEVEL_META.music, LEVEL_META.name]).toEqual([ROOM_META.music, ROOM_META.name])
     // The picture board on the pier replaces the hint stone: the room has no sign text and no hint.
     expect('hint' in LEVEL_META).toBe(false)

@@ -1174,7 +1174,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     if (existing === undefined) switches.switches.push(plate)
     else if (spec.slimeOnly === true) existing.slimeOnly = true
   }
-  if (rules.wholeGhostPresses === true || rules.echoRooms !== undefined) for (const sw of switches.switches) sw.wholeGhost = true
+  if (rules.wholeGhostPresses === true) for (const sw of switches.switches) sw.wholeGhost = true
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
   }

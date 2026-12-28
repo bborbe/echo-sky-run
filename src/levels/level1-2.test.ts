@@ -444,13 +444,15 @@ describe('The Millrace', () => {
     const sim = createSim(MAP, undefined, LEVEL_1_2_PROFILE.rules)
     const gate = sluiceGates(sim.switches.doors).find((g) => g.doors.length === 3) as SluiceGate
     const toe = 0
-    expect(gateHangs({ ...sim, echoes: sim.field.echoes }, gate, toe)).toBe(gate.h)
+    const hangsNow = (): number =>
+      gateHangs({ switches: sim.switches, player: sim.player, echoes: sim.field.echoes, enemies: sim.enemies.enemies, echoRooms: sim.rules.echoRooms }, gate, toe)
+    expect(hangsNow()).toBe(gate.h)
     const { col: c, row } = SWITCH.race
     let before = 0
     for (let life = ECHO_LIFE_F; life > 0; life--) {
       sim.field.echoes = [{ x: c * TILE - 8, y: row * TILE + 4, w: 32, h: 4, life }]
       for (const d of gate.doors) d.open = true
-      const hangs = gateHangs({ ...sim, echoes: sim.field.echoes }, gate, toe)
+      const hangs = hangsNow()
       if (life > 60) expect(hangs).toBe(toe)
       expect(hangs).toBeGreaterThanOrEqual(before)
       before = hangs

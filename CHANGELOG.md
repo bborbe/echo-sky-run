@@ -10,7 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the whole Echo presses the gears of 2-2 Heavy Lifting and 2-4 Last Departure (`wholeGhostPresses`), as it already does in 1-2, 1-3, 1-4 and 2-1: an Echo that sits on the gear opens its gate, and the plank alone does not; 3-2 stays as it is, because only Pip starts its timed doors. World 5's gates now warn before closing while the whole Echo holds them — the gear itself carries the whole-ghost mark in an `echoRooms` level, so the door, the drawing, the sounds and `gateHangs` agree. No level layout changes; the stored values of 2-2, 2-4 and World 5 are compared with master in the pull request
+- feat: in Heavy Lifting (2-2) and Last Departure (2-4) an Echo's body can hold the gear even when its plank misses, as it already does in 1-2, 1-3, 1-4 and 2-1 (`wholeGhostPresses`); the plank still presses when it overlaps the gear. No level layout changes
+- feat: the Echo gates of the Crown of Hours (5-1, 5-2, 5-4, the gallery hatch in 5-1 included) and the plain-drawn Echo doors of World 2 (2-1, 2-2, 2-4) show their closing warning as World 1's gates do: in the last second of the Echo that holds the gate, the gate's leaf sinks slowly into the open doorway, at most 15 px, and falls when the door closes. No warning before the blink, while something else holds the gate (Pip, a slime, a beetle, a chaser, a latch, a slime-only plate), or while a longer-lived Echo keeps it open
 
 ## v0.69.0
 
