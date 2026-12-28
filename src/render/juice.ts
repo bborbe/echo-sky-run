@@ -180,10 +180,12 @@ export interface StepFacts {
   /** A Relic Coin was taken this step: the coin cue shows above Pip for a moment. */
   readonly relicTaken?: boolean
   /**
-   * Pip landed on a lift (a piston head) with a spent Echo, or pressed C on one: the spent-Echo sign
-   * shows above him for a moment.
+   * The spent-Echo lift sign is raised this step: Pip landed on a lift (a piston head) with a spent
+   * Echo, or the game refused his press there for the spent charge.
    */
   readonly liftSpent?: boolean
+  /** Pip rests on a lift with a spent Echo right now: the sign ends the moment this is false. */
+  readonly onSpentLift?: boolean
   /** A limited room restarted this step (its Echo supply was spent): the bubbles clear. */
   readonly roomRestarted?: boolean
   /**
@@ -311,6 +313,11 @@ export class Juice {
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
   /**
+   * True while the refusal on screen is the charge refusal (`NO_CHARGE_TEXT`): only that one joins
+   * the spent-Echo lift sign in one bubble; `NO ROOM` and every other refusal keep their own bubble.
+   */
+  refusedCharge = false
+  /**
    * Frames left on the flag-growth bubble: the reason Pip grew, shown above him when the late flag
    * makes him Super. Zero when none is up.
    */
@@ -381,6 +388,7 @@ export class Juice {
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
+    this.refusedCharge = false
     this.grewCue = 0
     this.grewText = FLAG_GREW_TEXT
     this.coinCue = 0
@@ -499,10 +507,11 @@ export class Juice {
     // The flag-growth reason's count is paused while a refusal bubble holds the spot above Pip, so
     // the time it had left is still readable once the refusal is gone.
     if (this.grewCue > 0 && !refusedWasUp) this.grewCue -= 1
-    // The coin cue keeps its time while a refusal bubble holds the spot above Pip, so it is not lost
-    // under it. The spent-Echo sign always runs: on a press it shares its bubble with the refusal's
-    // words and fades in with them.
-    if (this.coinCue > 0 && !refusedWasUp) this.coinCue -= 1
+    // The coin cue waits its turn: its time stands still while any other bubble holds the spot
+    // above Pip (refusal, lift sign, flag growth), so it comes afterwards with its full time left.
+    // The spent-Echo sign always runs: on a press it shares its bubble with the refusal's words and
+    // fades in with them.
+    if (this.coinCue > 0 && !refusedWasUp && this.liftSpentCue === 0 && this.grewCue === 0) this.coinCue -= 1
     if (this.liftSpentCue > 0) this.liftSpentCue -= 1
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
@@ -537,6 +546,7 @@ export class Juice {
     const refuse = (text: string, cue = ECHO_REFUSED_F): void => {
       this.refusedCue = cue
       this.refusedText = text
+      this.refusedCharge = text === NO_CHARGE_TEXT
       refusedNow = true
     }
 
@@ -702,9 +712,12 @@ export class Juice {
     }
     if (f.liftSpent === true) {
       // A spent Echo on a lift: the picture of the empty ghost over the ground says where it comes
-      // back. On a landing it shows alone; on the press it shows with the refusal's own words (the
-      // draw puts the words under the picture), so the press never says less than off a lift.
+      // back. On a landing it shows alone; on the charge refusal it shows with the refusal's own
+      // words (the draw puts the words under the picture), so the press never says less than off a lift.
       this.liftSpentCue = LIFT_SPENT_F
+    } else if (f.onSpentLift !== true) {
+      // He left the lift, got his charge back, died or cleared the level: the sign ends at once.
+      this.liftSpentCue = 0
     }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.
@@ -753,10 +766,17 @@ export class Juice {
     // A pause holds the step and the bubbles stay as they are.
     if (f.died || f.roomRestarted === true) {
       this.refusedCue = 0
+      this.refusedCharge = false
       this.grewCue = 0
       this.coinCue = 0
       this.liftSpentCue = 0
     }
+  }
+
+  /** The level is cleared (the results or ending screen shows): the coin cue and the lift sign end. */
+  clearOnLevelClear(): void {
+    this.coinCue = 0
+    this.liftSpentCue = 0
   }
 
   /**

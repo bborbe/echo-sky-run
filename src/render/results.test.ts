@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { coinsLine, formatDelta, medalLine, resultsHeading, sectionLine, worldClearLine, Renderer, type RenderState } from './renderer.ts'
+import { coinsLine, formatDelta, medalLine, panelHeight, panelMetrics, resultsHeading, sectionLine, worldClearLine, Renderer, type RenderState } from './renderer.ts'
+import { VIEW_H } from './camera.ts'
 import { missingGlyphs } from './art/font.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { createSim } from '../game/sim.ts'
@@ -96,8 +97,15 @@ describe('the results panel with the Relic Coin line', () => {
     ;(globalThis as unknown as { document: unknown }).document = { createElement: (): HTMLCanvasElement => makeCanvas() }
   })
 
-  function resultsState(sections: number, coins: { found: number; total: number } | undefined): RenderState {
+  function resultsState(sections: number, coins: { found: number; total: number } | undefined, feedback = false): RenderState {
     const sim = createSim(MAP)
+    const rows = [
+      { id: 'continue' as const, label: 'CONTINUE' },
+      { id: 'retry' as const, label: 'RETRY' },
+      { id: 'share' as const, label: 'SHARE' },
+      { id: 'menu' as const, label: 'MENU' },
+      ...(feedback ? [{ id: 'feedback' as const, label: 'FEEDBACK' }] : []),
+    ]
     return {
       level: '3-1',
       map: sim.map,
@@ -127,7 +135,7 @@ describe('the results panel with the Relic Coin line', () => {
       bestSeconds: 32.1,
       menu: {
         screen: 'results',
-        items: (['continue', 'retry', 'share', 'menu'] as const).map((id) => ({ id, label: id.toUpperCase() })),
+        items: rows,
         index: 0,
         music: 0.5,
         effects: 0.5,
@@ -152,19 +160,31 @@ describe('the results panel with the Relic Coin line', () => {
     expect(noCoins.overlayLines.some((line) => line.startsWith('COINS'))).toBe(false)
   })
 
-  it('fits the panel with the most sections any level has, with the coin line, at 4:3 and 16:9', () => {
+  it('fits the tracked clear with the most sections any level has: FEEDBACK row, medal and COINS at 4:3 and 16:9', () => {
     const most = Math.max(...LEVEL_CATALOGUE.map((level) => level.sectionBounds?.length ?? 0)) + 1
+    // Heading + time + best + medal + COINS + the sections: the stat block's line count.
+    const lines = 4 + most
+    expect(panelHeight(lines, 5, panelMetrics(lines, 5))).toBeLessThanOrEqual(VIEW_H - 2)
     for (const [innerWidth, innerHeight, viewW] of [[1024, 768, 299], [960, 540, 398]] as const) {
       ;(globalThis as unknown as { window: unknown }).window = { innerWidth, innerHeight }
       const renderer = new Renderer(makeCanvas(), makeCanvas())
-      renderer.draw(resultsState(most, { found: 2, total: 3 }))
+      renderer.draw(resultsState(most, { found: 2, total: 3 }, true))
       const box = renderer.overlayBox!
       expect(box, `${innerWidth}x${innerHeight}`).not.toBeNull()
       expect(box.x, 'left edge').toBeGreaterThanOrEqual(0)
       expect(box.y, 'top edge').toBeGreaterThanOrEqual(0)
       expect(box.x + box.w, 'right edge').toBeLessThanOrEqual(viewW)
-      expect(box.y + box.h, 'bottom edge').toBeLessThanOrEqual(224)
+      expect(box.y + box.h, 'bottom edge').toBeLessThanOrEqual(VIEW_H)
       expect(renderer.overlayLines).toContain('COINS ◆◆◇')
+      expect(renderer.overlayLines).toContain('FEEDBACK')
+      // The mouse rows follow the compact layout: five rows, each inside the panel and the view.
+      expect(renderer.menuRows.rows).toHaveLength(5)
+      for (const row of renderer.menuRows.rows) {
+        expect(row.x, 'row left').toBeGreaterThanOrEqual(box.x)
+        expect(row.x + row.w, 'row right').toBeLessThanOrEqual(box.x + box.w)
+        expect(row.y, 'row top').toBeGreaterThanOrEqual(box.y)
+        expect(row.y + row.h, 'row bottom').toBeLessThanOrEqual(box.y + box.h)
+      }
     }
   })
 })

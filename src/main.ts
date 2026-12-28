@@ -79,15 +79,15 @@ import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
-import { bonusWorldUnlocked, levelCompletion, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, recordFoundExit, relicCountWithRun, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
-import { pistonBox } from './game/props.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { cueFacts } from './render/cue-facts.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
@@ -102,7 +102,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, relicsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
@@ -1293,27 +1293,8 @@ function carryThroughEnding(boss: BossHook): void {
   animator.update({ vx: 0, vy: pip.vy, grounded: pip.grounded, inputDir: 1, climbing: false, cheering: at.cheers })
 }
 
-/** One shared box for the lift read below, so the per-frame check allocates nothing. */
-const LIFT_HEAD = { x: 0, y: 0, w: 0, h: 0 }
 /** Whether Pip rested on a piston head on the previous fixed step: the spent-Echo sign shows when he lands. */
 let onLiftBefore = false
-
-/**
- * True when Pip's feet rest on a piston head (a lift) this frame. A read for the spent-Echo cue
- * only — the simulation's own rule is untouched: a lift never refills the Echo air charge.
- */
-function standsOnLift(sim: SimState): boolean {
-  const p = sim.player
-  const feet = p.y + p.h
-  const props = sim.props.props
-  for (let i = 0; i < props.length; i++) {
-    const prop = props[i]
-    if (prop.kind !== 'piston') continue
-    const head = pistonBox(prop, sim.frames, LIFT_HEAD)
-    if (p.x + PLAYER_W > head.x + 1e-6 && p.x < head.x + head.w - 1e-6 && Math.abs(feet - head.y) <= 1e-6) return true
-  }
-  return false
-}
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
@@ -1601,7 +1582,7 @@ function advance(input: SimInput): void {
       sessionLog.mark('warp', { frame, x: deathBox.x, y: deathBox.y })
     }
   }
-  const onLiftNow = standsOnLift(sim)
+  const cues = cueFacts(sim, { relicsBefore, died, onLiftBefore })
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1628,12 +1609,12 @@ function advance(input: SimInput): void {
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
         : null,
     flagGrew: sim.flagGrew,
-    // A Relic Coin taken this step: the coin cue shows what it was and the count found.
-    relicTaken: sim.relicCoins.collected > relicsBefore,
-    // A spent Echo on a lift: the sign shows when Pip lands on the lift with it (he was not on a
-    // piston head the step before), and again when he presses C there — never for as long as he
-    // stands on it.
-    liftSpent: !died && sim.field.airCharges <= 0 && onLiftNow && (!onLiftBefore || input.echoPressed),
+    // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
+    // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
+    // refusal there, and its state while he rests on that lift.
+    relicTaken: cues.relicTaken,
+    liftSpent: cues.liftSpent,
+    onSpentLift: cues.onSpentLift,
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
@@ -1656,7 +1637,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
-  onLiftBefore = onLiftNow
+  onLiftBefore = cues.onLift
   oxStepJuice(juice, bossBefore, bossAfter, facts, oxFlash)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
@@ -1870,6 +1851,9 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
+  // A coin chime still waiting for the unlock or its buffer belonged to the old run: drop it with
+  // the old run's Echoes, so a retry never sounds a coin taken a run ago.
+  audio.stopEvents(['coin'])
   // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
   // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
   restartOxRoom(audio, oxRoom(currentLevel))
@@ -2289,9 +2273,8 @@ function menuView(): MenuView | null {
         ? (() => {
             const level = findLevel(currentLevel)
             if (level === undefined) return undefined
-            const completion = levelCompletion(save, level)
-            if (completion.relics.total <= 0) return undefined
-            return { found: Math.max(completion.relics.found, sim.relicCoins.collected), total: completion.relics.total }
+            const tally = relicCountWithRun(save, level, sim.relicCoins.collected)
+            return tally.total > 0 ? tally : undefined
           })()
         : undefined,
     // A world's last level hands the screen its world, so the clear reads as an ending. Derived
@@ -2848,6 +2831,9 @@ function frame(now: number): void {
   const fistsEndingRunning =
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
+    // The level is cleared: the coin cue and the spent-Echo sign end with it (never left frozen
+    // behind the results panel).
+    juice.clearOnLevelClear()
     const outcome = clearOutcome(currentLevel)
     if (outcome !== 'clockmaker-ending') show(outcome)
     else if (clockmakerBeaten()) startClockmakerEnding()
@@ -2934,9 +2920,12 @@ function frame(now: number): void {
     props: sim.props,
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
-    // The save's Relic Coin count for this level (an earlier run counts too), so the coin cue shows
-    // the level's count and agrees with the level selection.
-    relicFound: relicsFor(save, currentLevel),
+    // The save's Relic Coin count for this level, normalised by the one shared rule (completion.ts),
+    // so the coin cue, the clear panel and the level selection count the same coins.
+    relicFound: (() => {
+      const level = findLevel(currentLevel)
+      return level === undefined ? 0 : relicCountWithRun(save, level).found
+    })(),
     frames: sim.frames,
     fanClock: bossStatus?.fanClock,
     beltsFlipped: bossStatus?.ox?.beltsFlipped,

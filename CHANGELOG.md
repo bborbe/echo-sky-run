@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Relic Coin, the scissor lift and the floating Echo explain themselves: taking a coin plays the coin chime and shows the coin with its count (1/3, an earlier run's coin counts too) above Pip, and LEVEL CLEAR carries a COINS ◆◆◇ line; the lift's dial danger zone and crush teeth wear the game's hazard orange and dark stripes, and standing on a lift with a spent Echo shows the empty ghost, a down arrow and the ground for a moment (with TOUCH THE GROUND when C is pressed there); a floating Echo has two light rings wider than its board and a hanging one has none, and 4-2's sign says the ghost goes in the water; no level layout, rule or recorded run changes
+
 ## v0.67.0
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
@@ -19,8 +23,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times stay and the medal limits are 0.2 to 0.3 s shorter; an old challenge link that goes over the attic is refused; the ledge beside that gear is a stair now, so C is never refused where the ghost would press the gear, and the gate no longer lifts when Pip only runs past
 - feat: The Red Mill (1-4) gets one more storey between the first lift and the presses — one Echo at a gear holds a shutter open and is the step up to a block, from where Pip jumps back over his own ghost; old best times and recordings of 1-4 no longer count for comparison
 - fix: the picture glides to its resting place instead of jumping about 31 px sideways when Pip loses his speed at once at a wall, a shut gate or a stopped Echo: the look-ahead eases back at the pace it ramps up from rest (about 5 px a frame, inside the ~6 px a frame a normal run moves it) and still ends exactly at today's resting place, while starting, braking, turning, launches, wind, belts, shell hits, pendulum blows, warps and respawns keep today's camera frame for frame; the live-levels baseline's `view` values change in every level and `draw` values where a painted frame sits in a glide (`sim` values unchanged), and the 5-2/5-1 look-regression digests are re-recorded at their wall frames with every sample unchanged
-
-- feat: the Relic Coin, the scissor lift and the floating Echo explain themselves: taking a coin plays the coin chime and shows the coin with its count (1/3, an earlier run's coin counts too) above Pip, and LEVEL CLEAR carries a COINS ◆◆◇ line; the lift's dial danger zone and crush teeth wear the game's hazard orange and dark stripes, and standing on a lift with a spent Echo shows the empty ghost, a down arrow and the ground for a moment (with TOUCH THE GROUND when C is pressed there); a floating Echo has two light rings wider than its board and a hanging one has none, and 4-2's sign says the ghost goes in the water; no level layout, rule or recorded run changes
 
 ## v0.66.0
 

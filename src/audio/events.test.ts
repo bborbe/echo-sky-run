@@ -446,18 +446,78 @@ describe('the Relic Coin chime', () => {
   // Two Relic Coins on the floor before the goal: walking right touches each in turn.
   const COINS = parseLevel(['..........', '..........', '..........', '.S.c.c...F', '##########'])
 
-  it('plays the coin chime on the frame each Relic Coin is taken, once per coin', () => {
+  it('plays the coin chime on the exact step each Relic Coin is taken, once per coin', () => {
     const sim = createSim(COINS)
-    const heard = play(sim, 200, (_, s) => (s.relicCoins.collected < 2 ? { ...IDLE, right: true } : IDLE))
+    const watcher = new SoundWatcher()
+    const takenAt: number[] = []
+    for (let i = 0; i < 200 && sim.relicCoins.collected < 2; i++) {
+      const input = { ...IDLE, right: true }
+      watcher.before(sim, input)
+      const before = sim.relicCoins.collected
+      stepSim(sim, input)
+      const events = [...watcher.after(sim, input)]
+      const took = sim.relicCoins.collected - before
+      if (took > 0) {
+        expect(events.filter((e) => e === 'coin'), `step ${i} took ${took}`).toHaveLength(took)
+        takenAt.push(i)
+      } else {
+        expect(events, `step ${i} took nothing`).not.toContain('coin')
+      }
+    }
     expect(sim.relicCoins.collected).toBe(2)
-    expect(heard.flat().filter((e) => e === 'coin')).toHaveLength(2)
-    // One chime per coin, never two on one frame.
-    for (const events of heard) expect(events.filter((e) => e === 'coin').length).toBeLessThanOrEqual(1)
+    expect(takenAt).toHaveLength(2)
+    expect(takenAt[0]).not.toBe(takenAt[1])
+  })
+
+  it('plays one chime per coin when one step takes two coins together', () => {
+    const sim = createSim(COINS)
+    for (let i = 0; i < 30; i++) stepSim(sim, IDLE) // settle on the floor
+    // Both coins under Pip's box: the one step takes both, so the watcher sees a delta of two.
+    sim.relicCoins.coins.splice(
+      0,
+      sim.relicCoins.coins.length,
+      { x: sim.player.x, y: sim.player.y, collected: false },
+      { x: sim.player.x, y: sim.player.y, collected: false },
+    )
+    const watcher = new SoundWatcher()
+    watcher.before(sim, IDLE)
+    stepSim(sim, IDLE)
+    const events = [...watcher.after(sim, IDLE)]
+    expect(sim.relicCoins.collected).toBe(2)
+    expect(events.filter((e) => e === 'coin')).toHaveLength(2)
+  })
+
+  it('still chimes on the step that kills him: the pickup runs before the damage', () => {
+    // Find the step on which the Gear-Goomba's walk reaches Pip.
+    const probe = settled(FLAT)
+    probe.enemies.enemies.push(createEnemy('gear-goomba', probe.player.x + 24, probe.player.y + probe.player.h - 16))
+    let deathStep = -1
+    for (let i = 0; i < 60 && deathStep < 0; i++) {
+      const before = probe.deaths
+      stepSim(probe, IDLE)
+      if (probe.deaths > before) deathStep = i
+    }
+    expect(deathStep).toBeGreaterThan(0)
+    // Replay it, with a Relic Coin under Pip on the killing step: one step takes the coin and kills him.
+    const sim = settled(FLAT)
+    sim.enemies.enemies.push(createEnemy('gear-goomba', sim.player.x + 24, sim.player.y + sim.player.h - 16))
+    const watcher = new SoundWatcher()
+    let events: SoundEvent[] = []
+    for (let i = 0; i <= deathStep; i++) {
+      if (i === deathStep) sim.relicCoins.coins.splice(0, 0, { x: sim.player.x, y: sim.player.y, collected: false })
+      watcher.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      events = [...watcher.after(sim, IDLE)]
+    }
+    expect(sim.deaths).toBe(1)
+    expect(sim.relicCoins.collected).toBe(1)
+    expect(events).toContain('death')
+    expect(events).toContain('coin')
   })
 
   it('is silent on the frames no coin is taken', () => {
     const sim = createSim(COINS)
     const heard = play(sim, 60, () => IDLE)
-    expect(heard.flat()).not.toContain('coin')
+    expect(all(heard)).not.toContain('coin')
   })
 })

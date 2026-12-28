@@ -242,6 +242,33 @@ export function coinsLine(coins: { readonly found: number; readonly total: numbe
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
 const ROW_H = 12
 
+/** The spacing of one panel: the full layout, or the compact one when the full would not fit the view. */
+export interface PanelMetrics {
+  readonly padTop: number
+  readonly padBottom: number
+  /** The gap between the stat lines and the menu rows. */
+  readonly statGap: number
+  /** The gap between the menu rows and the hint line. */
+  readonly rowGap: number
+}
+const FULL_PANEL: PanelMetrics = { padTop: PANEL_PAD_TOP, padBottom: PANEL_PAD_BOTTOM, statGap: 4, rowGap: 8 }
+const COMPACT_PANEL: PanelMetrics = { padTop: 4, padBottom: 4, statGap: 2, rowGap: 3 }
+
+/** One panel's height for its line count (heading, subtitle, stat lines) and its menu rows. */
+export function panelHeight(lines: number, rows: number, m: PanelMetrics): number {
+  return m.padTop + 10 + lines * 10 + m.statGap + rows * ROW_H + m.rowGap + 7 + m.padBottom
+}
+
+/**
+ * The spacing a panel uses: the full layout when it fits the 224 px view with 2 px to spare, else the
+ * compact one — so a tracked clear (`?track=1` adds the FEEDBACK row) with eight sections, the medal,
+ * COINS and the five rows still fits at 16:9 and 4:3. The mouse rows are pushed at the same pitch
+ * the rows are drawn at, so they follow the compact layout too.
+ */
+export function panelMetrics(lines: number, rows: number): PanelMetrics {
+  return panelHeight(lines, rows, FULL_PANEL) <= VIEW_H - 2 ? FULL_PANEL : COMPACT_PANEL
+}
+
 /** The scroll signs' names in the overlay line log, and their pixel shapes at the right edge. */
 const SCROLL_UP_SIGN = '▲'
 const SCROLL_DOWN_SIGN = '▼'
@@ -1023,16 +1050,9 @@ export class Renderer {
     for (const line of statLines) contentW = Math.max(contentW, textWidth(line))
 
     const w = Math.min(this.viewW - 16, contentW + 24)
-    const h =
-      PANEL_PAD_TOP +
-      10 +
-      (subtitle === null ? 0 : 10) +
-      statLines.length * 10 +
-      4 +
-      view.items.length * ROW_H +
-      8 +
-      7 +
-      PANEL_PAD_BOTTOM
+    const lines = (subtitle === null ? 0 : 1) + statLines.length
+    const m = panelMetrics(lines, view.items.length)
+    const h = panelHeight(lines, view.items.length, m)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
     this.panel(x, y, w, h)
@@ -1040,7 +1060,7 @@ export class Renderer {
     const cx = x + w / 2
     if (view.screen === 'ending') this.drawEndingArt(cx, y)
 
-    let cy = y + PANEL_PAD_TOP
+    let cy = y + m.padTop
     this.centred(heading, cx, cy, 'brassLight')
     cy += 10
     if (subtitle !== null) {
@@ -1055,7 +1075,7 @@ export class Renderer {
       else this.centred(line, cx, cy, 'cream')
       cy += 10
     }
-    cy += 4
+    cy += m.statGap
     for (let i = 0; i < view.items.length; i++) {
       const item = view.items[i]
       const selected = i === view.index
@@ -1068,7 +1088,7 @@ export class Renderer {
       this.menuRows.rows.push({ x: x + 1, y: cy - 2, w: w - 2, h: ROW_H })
       cy += ROW_H
     }
-    cy += 8
+    cy += m.rowGap
     this.centred(hint, cx, cy, 'echo')
   }
 
