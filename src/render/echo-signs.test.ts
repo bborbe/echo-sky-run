@@ -4,6 +4,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { WARP_HOLD_F } from '../echo/echo.ts'
+import type { Enemy } from '../game/enemies.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, simRoomWarp, stepSim, type SimState } from '../game/sim.ts'
 import type { ArtKit, HarbourKit, TempestKit } from '../levels/art-kit.ts'
@@ -15,15 +16,18 @@ import { profileRules } from '../levels/level-rules.ts'
 import { LEVEL_META as META_5_2, ROOM_5_2_COLS as C52 } from '../levels/test/test-5-2.level.ts'
 import { LEVEL_META as META_5_4, LEVEL_ROWS as ROWS_5_4 } from '../levels/test/test-5-4.level.ts'
 import { LEVEL_META as LIVE_5_4 } from '../levels/level5-4.level.ts'
+import { key as key54, lure3bWay, rules as rules54 } from '../levels/test/test-5-4-player.ts'
+import { startRoom } from '../levels/test/test-5-4-search.ts'
 import { TILE } from '../physics/constants.ts'
-import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { INK } from './art/palette.ts'
+import { DEPART_BAND_H, DEPART_F, DEPART_H, DEPART_W } from './art/departure.ts'
 import { textWidth } from './art/font.ts'
-import { warpOffCueShown } from './cue-facts.ts'
-import { Juice, NO_WARP_TEXT } from './juice.ts'
+import { INK } from './art/palette.ts'
+import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
+import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
+import { ECHO_REFUSED_F, Juice, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
-import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, drawWindBoard } from './tempest-draw.ts'
+import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard } from './tempest-draw.ts'
 import { WorldPainter, type BoardArt, type BoardPaint, type WorldState } from './world.ts'
 
 type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly style: string; readonly alpha: number }
@@ -137,6 +141,9 @@ beforeAll(() => {
 const has = (p: Painted, r: { x: number; y: number; w: number; h: number; style?: string }): boolean =>
   p.rects.some((q) => q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h && (r.style === undefined || q.style === r.style))
 
+const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+
 // ---------------------------------------------------------------------------------------------------
 // The Echo sign: the keycap and the picture (5-2)
 // ---------------------------------------------------------------------------------------------------
@@ -157,17 +164,21 @@ const SIGN_CELL = { col: 3, row: 7 }
 const SIGN_TOP = (SIGN_CELL.row + 1) * TILE - 6 - 28
 const SIGN_CELL_X = SIGN_CELL.col * TILE + TILE / 2
 
-function signPainted(room: Partial<EchoRoomRule> & { picture: EchoRoomRule['picture'] }, state: Partial<WorldState> = {}): Painted {
-  const rule: EchoRoomRule = {
-    echoes: 1,
-    sign: SIGN_CELL,
-    won: [{ col: 0, row: 0, cols: 26, rows: 9 }],
-    ...room,
-  }
+function signPainted(
+  room: Partial<EchoRoomRule> & { picture: EchoRoomRule['picture'] },
+  state: Partial<WorldState> = {},
+  o: { painter?: WorldPainter; sign?: { col: number; row: number }; camX?: number; camY?: number } = {},
+): Painted {
+  const sign = o.sign ?? SIGN_CELL
+  // The synthetic map is small: a real room's lamp and won box sit outside it, and the drawing reads neither.
+  const bare: Record<string, unknown> = { ...room, echoes: room.echoes ?? 1, sign, won: [{ col: 0, row: 0, cols: 26, rows: 9 }] }
+  delete bare.lamp
+  delete bare.lamps
+  const rule = bare as unknown as EchoRoomRule
   const sim = createSim(SIGN_MAP, undefined, { echoRooms: [rule] })
   const r = recorder()
-  const painter = new WorldPainter(INK)
-  painter.draw(r.ctx, 400, 0, 0, {
+  const painter = o.painter ?? new WorldPainter(INK)
+  painter.draw(r.ctx, 480, o.camX ?? 0, o.camY ?? 0, {
     map: sim.map,
     player: sim.player,
     prevX: sim.player.x,
@@ -197,11 +208,20 @@ function signPainted(room: Partial<EchoRoomRule> & { picture: EchoRoomRule['pict
   return r.painted()
 }
 
+/** The sign board's outline rect: the drawn board (its outer frame), found in the picture itself. */
+function signBoard(p: Painted, nearX: number): Rect {
+  const board = p.rects.find((q) => q.style === INK.outline && q.w >= 44 && q.h >= 28 && Math.abs(q.x + q.w / 2 - nearX) < 80 && q.y > 40)
+  expect(board, 'the sign board is drawn').toBeDefined()
+  return board!
+}
+
 describe('the Echo sign of 5-2: the keycap says which key, the picture says what the Echo does', () => {
   it('shows C as a keycap in the top row and keeps the 44 px board’s right edge', () => {
     const p = signPainted({ echoes: 1, picture: 'stands', key: 'echo' })
-    const left = SIGN_CELL_X + 22 - 44
-    expect(has(p, { x: left, y: SIGN_TOP, w: 44, h: 28, style: INK.outline }), 'the 44 px board').toBe(true)
+    const board = signBoard(p, SIGN_CELL_X)
+    expect([board.w, board.h]).toEqual([44, 28])
+    expect(board.x + board.w).toBe(SIGN_CELL_X + 22)
+    const left = board.x
     expect(has(p, { x: left + 2, y: SIGN_TOP + 2, w: 40, h: 24, style: INK.panel })).toBe(true)
     // The keycap: 15 px wide (C is 5 px, plus 6, at least 15), 13 px tall, in the top row of the board.
     const kx = left + Math.round((44 - 15) / 2)
@@ -220,12 +240,13 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     const label = 'SHIFT+C'
     const keyW = Math.max(15, textWidth(label) + 6)
     const boardW = Math.max(44, keyW + 8, 24 + 4)
-    const left = SIGN_CELL_X + 22 - boardW
     expect([keyW, boardW]).toEqual([47, 55])
-    expect(left).toBe(SIGN_CELL_X + 22 - 55)
-    expect(has(p, { x: left, y: SIGN_TOP, w: 55, h: 28, style: INK.outline }), 'the wider board').toBe(true)
+    const board = signBoard(p, SIGN_CELL_X)
+    expect([board.w, board.h]).toEqual([55, 28])
+    expect(board.x).toBe(SIGN_CELL_X + 22 - 55)
     // The right edge is the 44 px board's right edge: it grows to the left only.
-    expect(left + boardW).toBe(SIGN_CELL_X + 22)
+    expect(board.x + board.w).toBe(SIGN_CELL_X + 22)
+    const left = board.x
     const kx = left + Math.round((boardW - keyW) / 2)
     expect(has(p, { x: kx, y: SIGN_TOP + 2, w: 47, h: 13, style: '#4A5878' })).toBe(true)
     expect(has(p, { x: kx + 1, y: SIGN_TOP + 3, w: 45, h: 10, style: '#FFFFFF' })).toBe(true)
@@ -235,16 +256,81 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     for (let i = 1; i < glyphs.length; i++) expect(glyphs[i]!.args[0] - glyphs[i - 1]!.args[0]).toBe(6)
   })
 
-  it('reads the key names from the game’s own key state, so a rebound run key moves the keycap and the board', () => {
-    const p = signPainted({ echoes: 1, picture: 'moves', key: 'run-echo' }, { echoKey: 'C', runKey: 'CTRL' })
+  it('reads the key names from the game’s own key state on the same painter across a rebind', () => {
+    const painter = new WorldPainter(INK)
+    const room = { echoes: 1, picture: 'moves' as const, key: 'run-echo' as const }
+    const before = signPainted(room, { echoKey: 'C', runKey: 'CTRL' }, { painter })
     const label = 'CTRL+C'
     const keyW = Math.max(15, textWidth(label) + 6)
     const boardW = Math.max(44, keyW + 8, 28)
-    const left = SIGN_CELL_X + 22 - boardW
     expect([textWidth(label), keyW, boardW]).toEqual([35, 41, 49])
-    expect(has(p, { x: left, y: SIGN_TOP, w: 49, h: 28, style: INK.outline })).toBe(true)
-    const glyphs = p.draws.filter((d) => d.args.length === 2 && d.args[1] === SIGN_TOP + 4)
-    expect(glyphs).toHaveLength(6)
+    const b1 = signBoard(before, SIGN_CELL_X)
+    expect([b1.w, b1.x]).toEqual([49, SIGN_CELL_X + 22 - 49])
+    expect(before.draws.filter((d) => d.args.length === 2 && d.args[1] === SIGN_TOP + 4)).toHaveLength(6)
+    // Rebind Run to SPACE on the same painter: the very next draw shows the new key, with no stale cache.
+    const after = signPainted(room, { echoKey: 'C', runKey: 'SPACE' }, { painter })
+    const label2 = 'SPACE+C'
+    const keyW2 = Math.max(15, textWidth(label2) + 6)
+    const boardW2 = Math.max(44, keyW2 + 8, 28)
+    const b2 = signBoard(after, SIGN_CELL_X)
+    expect([b2.w, b2.x]).toEqual([boardW2, SIGN_CELL_X + 22 - boardW2])
+    expect(after.draws.filter((d) => d.args.length === 2 && d.args[1] === SIGN_TOP + 4)).toHaveLength(label2.length)
+  })
+
+  it('wraps a long key name into lines inside the space left of the fixed right edge, never off the map', () => {
+    // The first sign of 5-2 stands at col 2: its right edge is 62 px from the map's left edge, so a long name
+    // cannot fit on one line. The same painter draws it before and after the rebind.
+    const painter = new WorldPainter(INK)
+    const room = { echoes: 1, picture: 'stands' as const, key: 'echo' as const }
+    const short = signPainted(room, { echoKey: 'C' }, { painter, sign: { col: 2, row: 17 }, camY: 200 })
+    const long = signPainted(room, { echoKey: 'CONTEXTMENU' }, { painter, sign: { col: 2, row: 17 }, camY: 200 })
+    const cellX = 2 * TILE + TILE / 2
+    const ground = 18 * TILE
+    const b = signBoard(long, cellX)
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.w).toBe(cellX + 22)
+    // 11 characters do not fit 54 px on one line: two lines, and the board grew upward (bottom on its post).
+    const capH = 13 + 8
+    expect(b.h).toBe(28 + 8)
+    expect(b.y + b.h).toBe(ground - 6)
+    const cap = long.rects.find((q) => q.style === '#4A5878' && q.y === b.y + 2)
+    expect(cap, 'the wrapped keycap rim').toBeDefined()
+    expect(cap!.h).toBe(capH)
+    expect(cap!.x).toBeGreaterThanOrEqual(b.x + 2)
+    expect(cap!.x + cap!.w).toBeLessThanOrEqual(b.x + b.w - 2)
+    // Every glyph stays inside the board, on one of the two lines.
+    const glyphs = long.draws.filter((d) => d.args.length === 2 && (d.args[1] === b.y + 4 || d.args[1] === b.y + 12))
+    expect(glyphs).toHaveLength(11)
+    for (const g of glyphs) {
+      expect(g.args[0]).toBeGreaterThanOrEqual(cap!.x + 1)
+      expect(g.args[0] + 5).toBeLessThanOrEqual(cap!.x + cap!.w - 1)
+    }
+    expect(glyphs.filter((g) => g.args[1] === b.y + 4)).toHaveLength(8)
+    expect(glyphs.filter((g) => g.args[1] === b.y + 12)).toHaveLength(3)
+    // The short name on the same painter stayed a single line, 44 px wide, the same right edge.
+    const s = signBoard(short, cellX)
+    expect([s.w, s.h, s.x + s.w]).toEqual([44, 28, cellX + 22])
+  })
+
+  it('wraps a long run key and Echo key pair: up to four lines, still inside the map', () => {
+    const p = signPainted(
+      { echoes: 1, picture: 'moves', key: 'run-echo' },
+      { echoKey: 'CONTEXTMENU', runKey: 'CONTROLLEFT' },
+      { sign: { col: 2, row: 17 }, camY: 200 },
+    )
+    const cellX = 2 * TILE + TILE / 2
+    const b = signBoard(p, cellX)
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.w).toBe(cellX + 22)
+    const label = 'CONTROLLEFT+CONTEXTMENU'
+    const glyphs = p.draws.filter((d) => d.args.length === 2 && d.args[1] > b.y + 3 && d.args[1] < b.y + b.h)
+    expect(glyphs).toHaveLength(label.length)
+    for (const g of glyphs) {
+      expect(g.args[0]).toBeGreaterThanOrEqual(b.x + 1)
+      expect(g.args[0] + 5).toBeLessThanOrEqual(b.x + b.w - 1)
+      expect(g.args[1]).toBeGreaterThanOrEqual(b.y + 4)
+      expect(g.args[1] + 7).toBeLessThanOrEqual(b.y + b.h - 2)
+    }
   })
 
   it('draws the slow Echo with one short tick, the fast Echo with two speed lines, and the thrown Echo mirrored left', () => {
@@ -289,37 +375,29 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     expect(board.some((r) => r.style === INK.echoEdge)).toBe(false)
   })
 
-  it('stands the throw’s sign at 256 clear of the lamp at 259 and the flag at 261, and keeps every 5-2 sign’s right edge', () => {
+  it('draws every 5-2 sign from its own rule: the right edge stays at cellX + 22, the board inside the map, and the throw clear of the lamp and flag', () => {
     const rooms = META_5_2.echoRooms
     expect(rooms.map((r) => r.picture)).toEqual(['stands', 'movesSlow', 'crates', 'stands', 'stands', 'moves', 'moves', 'movesLeft'])
     expect(rooms.map((r) => ('key' in r ? r.key : null))).toEqual(['echo', 'echo', null, 'echo', 'echo', 'run-echo', 'run-echo', 'echo'])
-    expect(rooms[7]!.sign).toEqual({ col: C52.sign4b.col, row: 14 })
-    expect(C52.sign4b.col).toBe(C52.lamp4b.col - 3)
-    expect(C52.checkpoint4.col).toBe(C52.lamp4b.col + 2)
     for (const room of rooms) {
-      const key = 'key' in room ? room.key : undefined
-      const keyLabel = key === undefined ? null : key === 'run-echo' ? 'SHIFT+C' : 'C'
-      const keyW = keyLabel === null ? 0 : Math.max(15, textWidth(keyLabel) + 6)
-      const picW = 24
-      const ghosts = room.echoes ?? 0
-      const rowW = ghosts > 0 ? ghosts * 10 + (ghosts - 1) * 2 : 0
-      const boardW = keyLabel === null ? Math.max(44, rowW + 8, picW + 4) : Math.max(44, keyW + 8, picW + 4)
       const cellX = room.sign.col * TILE + TILE / 2
-      const right = keyLabel === null ? Math.round(cellX - boardW / 2) + boardW : cellX + 22
-      // Every 5-2 sign keeps the 44 px board's right edge, cellX + 22: a keycap board grows to the left only.
-      expect(right, `room at col ${room.sign.col}`).toBe(cellX + 22)
+      const camX = Math.max(0, Math.round(cellX) - 240)
+      const camY = room.sign.row * TILE - 100
+      const p = signPainted({ ...room }, {}, { sign: room.sign, camX, camY })
+      const board = signBoard(p, cellX)
+      expect(board.x + board.w, `room at col ${room.sign.col}`).toBe(cellX + 22)
+      expect(board.x, `room at col ${room.sign.col}: inside the map`).toBeGreaterThanOrEqual(0)
+      if (room.sign.col === 2) expect(board.w).toBe(44)
     }
-    // The throw's board at 256: 44 wide (key C), its right edge clear of the lamp image and the flag.
+    // The throw's sign at 256: its drawn board clears the lamp at 259 (24 px wide, centred on its tile) and the flag at 261.
     const throwRoom = rooms[7]!
     const cellX = throwRoom.sign.col * TILE + TILE / 2
-    const boardRight = cellX + 22
-    const lampLeft = C52.lamp4b.col * TILE - 4 // the lamp mask is 24 wide, centred on its tile
-    expect(boardRight).toBeLessThan(lampLeft)
-    expect(lampLeft - boardRight).toBeGreaterThanOrEqual(10)
-    expect(boardRight).toBeLessThan(C52.checkpoint4.col * TILE)
-    // The crossing's board is the plain 44 px one, no key.
-    expect('key' in rooms[2]!).toBe(false)
-    expect(rooms[2]!.picture).toBe('crates')
+    const p = signPainted({ ...throwRoom }, {}, { sign: throwRoom.sign, camX: Math.round(cellX) - 240, camY: throwRoom.sign.row * TILE - 100 })
+    const board = signBoard(p, cellX)
+    expect(throwRoom.sign.col).toBe(C52.sign4b.col)
+    expect(C52.sign4b.col).toBe(C52.lamp4b.col - 3)
+    expect(board.x + board.w).toBeLessThan(C52.lamp4b.col * TILE - 4)
+    expect(board.x + board.w).toBeLessThan(C52.checkpoint4.col * TILE)
   })
 })
 
@@ -412,11 +490,48 @@ describe('the ride board marks the lane that does the job', () => {
 })
 
 // ---------------------------------------------------------------------------------------------------
-// 2-4's departure boards: SHIFT and C as two keycaps in the sky at the top left
+// 2-4's departure boards: SHIFT and C as two keycaps in the reserved band at the top
 // ---------------------------------------------------------------------------------------------------
 
-describe('the departure boards of 2-4 show SHIFT and C in the sky at the top left', () => {
-  it('draws both keycaps on both boards, clear of the ship and the frame', () => {
+describe('the departure boards of 2-4: the keycaps sit in their own band, never over Pip', () => {
+  const DEPART_KIT = { name: 'brasswater-harbour', board: 'ride', departureBoards: [{ col: 2, floorRow: 8 }] } as unknown as ArtKit
+  const BOARD_X = 2 * TILE
+  const BOARD_Y = 8 * TILE - 9 - DEPART_H
+
+  function boardPainted(painter: WorldPainter, frame: number | null, state: Partial<WorldState> = {}): Painted {
+    const sim = createSim(RIDE_MAP)
+    const r = recorder()
+    painter.draw(r.ctx, 480, 0, 0, {
+      map: sim.map,
+      player: sim.player,
+      prevX: sim.player.x,
+      prevY: sim.player.y,
+      echoes: sim.field.echoes,
+      enemies: [],
+      mushrooms: [],
+      switches: sim.switches,
+      nimbus: sim.nimbus,
+      props: sim.props,
+      frames: frame ?? 0,
+      usedBlocks: sim.usedBlocks,
+      tick: 0,
+      alpha: 1,
+      power: sim.power,
+      invuln: 0,
+      checkpointClaimed: false,
+      respawnX: 0,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      juice: worldStateOf(sim, sim.player.x, sim.player.y).juice,
+      echoKey: 'C',
+      runKey: 'SHIFT',
+      ...state,
+    })
+    return r.painted()
+  }
+
+  it('draws SHIFT and C on the real 2-4 boards, in the band above the picture', () => {
     const kit = META_2_4.artKit as HarbourKit
     expect(kit.departureBoards).toEqual([
       { col: 178, floorRow: DOCK_ROW_2_4, post: 52 },
@@ -424,27 +539,77 @@ describe('the departure boards of 2-4 show SHIFT and C in the sky at the top lef
     ])
     const sim = createSim(RIDE_MAP)
     const r = recorder()
-    new WorldPainter(INK, kit).draw(r.ctx, 800, 178 * TILE, 0, worldStateOf(sim, sim.player.x, sim.player.y))
+    // The dock's camera y is 240 (the 2-4 dock shot): the whole board, band and all, is in view.
+    new WorldPainter(INK, kit).draw(r.ctx, 800, 178 * TILE, 240, worldStateOf(sim, sim.player.x, sim.player.y))
     const p = r.painted()
-    const DEPART_W = 138
-    const DEPART_H = 70
     const caps = [37, 17] // max(17, textWidth('SHIFT')+8) and max(17, textWidth('C')+8)
     for (const board of kit.departureBoards!) {
       const x = Math.round(board.col * TILE)
       const y = board.floorRow * TILE - (board.post ?? 9) - DEPART_H
-      expect(x).toBeGreaterThanOrEqual(178 * TILE)
-      expect(x + DEPART_W).toBeLessThanOrEqual(178 * TILE + 800)
       const kx1 = x + 6
       const kx2 = kx1 + caps[0]! + 3
-      // The rim, the white face and the side of each keycap, both in the top-left sky of the board.
-      expect(has(p, { x: kx1, y: y + 6, w: 37, h: 17, style: '#4A5878' }), `board ${board.col}: SHIFT rim`).toBe(true)
-      expect(has(p, { x: kx1 + 1, y: y + 7, w: 35, h: 12, style: '#FFFFFF' }), `board ${board.col}: SHIFT face`).toBe(true)
-      expect(has(p, { x: kx2, y: y + 6, w: 17, h: 17, style: '#4A5878' }), `board ${board.col}: C rim`).toBe(true)
-      expect(has(p, { x: kx2 + 1, y: y + 7, w: 15, h: 12, style: '#FFFFFF' }), `board ${board.col}: C face`).toBe(true)
-      // Both keycaps sit inside the face of the board: clear of the frame on every side.
+      expect(has(p, { x: kx1, y: y + 1, w: 37, h: 17, style: '#4A5878' }), `board ${board.col}: SHIFT rim`).toBe(true)
+      expect(has(p, { x: kx1 + 1, y: y + 2, w: 35, h: 12, style: '#FFFFFF' }), `board ${board.col}: SHIFT face`).toBe(true)
+      expect(has(p, { x: kx2, y: y + 1, w: 17, h: 17, style: '#4A5878' }), `board ${board.col}: C rim`).toBe(true)
+      expect(has(p, { x: kx2 + 1, y: y + 2, w: 15, h: 12, style: '#FFFFFF' }), `board ${board.col}: C face`).toBe(true)
+      // Both keycaps sit inside the face of the board: clear of the frame on every side, inside the band.
       expect(kx1).toBeGreaterThan(x + 3)
       expect(kx2 + 17).toBeLessThan(x + DEPART_W - 3)
-      expect(y + 6 + 17).toBeLessThan(y + DEPART_H - 3)
+      expect(y + 1 + 17).toBeLessThanOrEqual(y + DEPART_BAND_H)
+    }
+  })
+
+  it('never covers Pip in any of the 300 poses: the picture lies below the reserved band', () => {
+    const painter = new WorldPainter(INK, DEPART_KIT)
+    for (let frame = 0; frame < DEPART_F; frame++) {
+      const p = boardPainted(painter, frame)
+      // The board's own frame spans the whole height (the band is part of the board).
+      expect(p.rects.some((q) => q.x === BOARD_X && q.y === BOARD_Y && q.w === DEPART_W && q.h === DEPART_H), `frame ${frame}: the board frame`).toBe(true)
+      // The pip sprite is the 16 x 16 image (pip-small-idle or pip-small-jump), drawn whole.
+      const pips = p.draws.filter((d) => d.args.length === 2 && (d.img as { width: number }).width === 16 && (d.img as { height: number }).height === 16)
+      expect(pips.length, `frame ${frame}: Pip is drawn`).toBeGreaterThan(0)
+      for (const pip of pips) {
+        const box = { x: pip.args[0]!, y: pip.args[1]!, w: 16, h: 16 }
+        expect(box.y, `frame ${frame}: Pip’s top stays below the key band`).toBeGreaterThanOrEqual(BOARD_Y + DEPART_BAND_H)
+        // Nothing of the key band (its dark rim or white face) touches him.
+        for (const q of p.rects) {
+          if (q.style !== '#4A5878' && q.style !== '#FFFFFF') continue
+          if (q.y >= BOARD_Y + DEPART_BAND_H) continue
+          expect(overlaps(box, q), `frame ${frame}: Pip ${JSON.stringify(box)} over key rect ${JSON.stringify(q)}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('fits long key names inside the band: two lines each, all glyphs inside their keycap', () => {
+    const painter = new WorldPainter(INK, DEPART_KIT)
+    const p = boardPainted(painter, 0, { runKey: 'CONTROLLEFT', echoKey: 'CONTEXTMENU' })
+    // A wrapped name grows the board upward by one line (8 px): the frame is 8 px taller.
+    const frame = p.rects.find((q) => q.x === BOARD_X && q.w === DEPART_W && q.h === DEPART_H + 8)
+    expect(frame, 'the taller board frame').toBeDefined()
+    const top = frame!.y
+    expect(top + frame!.h).toBe(BOARD_Y + DEPART_H)
+    const bandH = DEPART_BAND_H + 8
+    const rims = p.rects.filter((q) => q.style === '#4A5878' && q.y === top + 1)
+    expect(rims).toHaveLength(2)
+    for (const rim of rims) {
+      // Two lines: 17 + 8 tall; inside the band and the board's face.
+      expect(rim.h).toBe(17 + 8)
+      expect(rim.x).toBeGreaterThanOrEqual(BOARD_X + 3)
+      expect(rim.x + rim.w).toBeLessThanOrEqual(BOARD_X + DEPART_W - 3)
+      expect(rim.y + rim.h).toBeLessThanOrEqual(top + bandH)
+    }
+    // The two caps sit side by side inside the board's inner width, with the 3 px gap.
+    expect(rims[1]!.x).toBe(rims[0]!.x + rims[0]!.w + 3)
+    expect(rims[1]!.x + rims[1]!.w).toBeLessThanOrEqual(BOARD_X + DEPART_W - 6)
+    // Every glyph of both names is drawn, on one of the two lines, inside its own keycap.
+    const glyphs = p.draws.filter((d) => d.args.length === 2 && (d.args[1] === top + 5 || d.args[1] === top + 13))
+    expect(glyphs).toHaveLength(11 + 11)
+    for (const g of glyphs) {
+      const cap = rims.find((rim) => g.args[0]! >= rim.x && g.args[0]! + 5 <= rim.x + rim.w)
+      expect(cap, `glyph at ${g.args[0]}`).toBeDefined()
+      expect(g.args[0]!).toBeGreaterThanOrEqual(cap!.x + 1)
+      expect(g.args[0]! + 5).toBeLessThanOrEqual(cap!.x + cap!.w - 1)
     }
   })
 })
@@ -472,7 +637,10 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
     expect(x + WIND_BOARD_W).toBeLessThan(97 * TILE)
   })
 
-  it('draws two of the hall’s wind arrows clearly apart, in the hall’s own air ink, and the whole leap sprite', () => {
+  it('draws two of the hall’s wind arrows clearly apart, their heads at Pip (to the right), and the whole leap sprite', () => {
+    // The live streak's own transform: a rightward arrow's bright head ends at its tip, its tail trails left.
+    expect(arrowPieceSpan(30, 0, 2, 0)).toEqual({ lo: 28, hi: 30 })
+    expect(arrowPieceSpan(30, 24, 25, 0)).toEqual({ lo: 5, hi: 6 })
     const r = recorder()
     drawWindBoard(r.ctx, 0, 200, ART, null, PAINT)
     const p = r.painted()
@@ -485,7 +653,6 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
     const ink = p.rects.filter((q) => q.style === AIR_INK)
     const ys = [...new Set(ink.map((q) => q.y))].sort((a, b) => a - b)
     expect(ys.length).toBeGreaterThan(6)
-    // Split the bands at the widest jump between the rows of ink: the gap between the two arrows.
     let split = -1
     let widest = 0
     for (let i = 1; i < ys.length; i++) {
@@ -498,6 +665,18 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
     const secondMin = ys[split]!
     const firstBottom = Math.max(...ink.filter((q) => q.y < secondMin).map((q) => q.y + q.h))
     expect(secondMin - firstBottom, 'rows of face between the two arrows').toBeGreaterThanOrEqual(3)
+    // The tip is at the right: the widest piece (the barbs, 7 px tall) sits at the right end of its arrow, the
+    // fading tail (alpha 0.4, 1 px wide) at the left, so the arrows push right at Pip.
+    for (const band of [ink.filter((q) => q.y < secondMin), ink.filter((q) => q.y >= secondMin)]) {
+      const barbs = band.filter((q) => q.h === 7)
+      const tail = band.filter((q) => q.w === 1 && q.alpha === 0.4)
+      expect(barbs.length).toBeGreaterThan(0)
+      expect(tail.length).toBeGreaterThan(0)
+      // The arrow's tip (its rightmost ink) is 30 px into the board; the tail trails from x + 5.
+      expect(Math.max(...band.map((q) => q.x + q.w))).toBe(30)
+      expect(Math.min(...tail.map((q) => q.x))).toBe(5)
+      expect(Math.max(...tail.map((q) => q.x + q.w))).toBeLessThan(Math.min(...barbs.map((q) => q.x)))
+    }
     // Every ink row lies inside the board's face.
     for (const q of ink) {
       expect(q.y).toBeGreaterThanOrEqual(y + 3)
@@ -513,64 +692,87 @@ describe('the side-wind board of 4-1: all of Pip in his jump sprite, pushed by t
 })
 
 // ---------------------------------------------------------------------------------------------------
-// 5-4's Chaser: eyes blue on the ghost, one short flash on the turn
+// 5-4's Chaser: eyes blue on the ghost, one short flash aged by the game step
 // ---------------------------------------------------------------------------------------------------
 
 describe('the Chaser of 5-4 step 3b turns his eyes Echo blue when both lamps are dark, with one short flash', () => {
-  const map = parseLevel(ROWS_5_4)
-  const rules = profileRules(META_5_4)
-  const kit = LIVE_5_4.artKit
+  it('plays the lure: the flash starts on the step his prey turns to the ghost, lasts 14 steps and comes once', () => {
+    // The room's own entry state (the landing flag claimed, both lamps home), as the lure plan expects.
+    const sim = startRoom(ROWS_5_4, rules54, 4, false)
+    const chaser = sim.enemies.enemies.find((e: Enemy) => e.kind === 'royal-chaser' && Math.round(e.x / TILE) >= 100)
+    expect(chaser, 'the Chaser of step 3b').toBeDefined()
+    const flashes: ChaserFlashMap = new Map()
+    const plan = lure3bWay()
+    const series: { f: number; prey: string; echoes: number; lamps: string }[] = []
+    for (let f = 0; f < 1400 && sim.deaths === 0 && sim.echoRoom === 4; f++) {
+      const input = plan(sim, f) ?? key54(0)
+      stepSim(sim, input)
+      stepChaserFlash(flashes, sim.enemies.enemies, false)
+      series.push({ f: chaserFlashAt(flashes, chaser!), prey: chaser!.chaserPrey ?? 'pip', echoes: sim.field.echoes.length, lamps: sim.lampGhosts.join('') })
+    }
+    expect(sim.deaths).toBe(0)
+    // The turn: the step the prey first reads ghost (both lamps out, an Echo alive) starts the flash at 14.
+    const turn = series.findIndex((s) => s.prey === 'ghost')
+    expect(turn, 'the Chaser turns to a ghost').toBeGreaterThan(0)
+    expect(series[turn - 1]!.prey).toBe('pip')
+    expect(series[turn]!.lamps).toBe('outout')
+    expect(series[turn]!.echoes).toBeGreaterThan(0)
+    expect(series[turn]!.f).toBe(CHASER_EYES_FLASH_F)
+    // 14 steps of flash: 14, 13, ..., 1, then none, once per turn.
+    expect(series.slice(turn, turn + CHASER_EYES_FLASH_F).map((s) => s.f)).toEqual(Array.from({ length: CHASER_EYES_FLASH_F }, (_, i) => CHASER_EYES_FLASH_F - i))
+    for (let i = turn + CHASER_EYES_FLASH_F; i < Math.min(series.length, turn + CHASER_EYES_FLASH_F + 20); i++) {
+      expect(series[i]!.f, `step ${i}: no second flash`).toBe(0)
+    }
+    // A reset (death, room restart, room change) forgets the flash at once.
+    expect(chaserFlashAt(flashes, chaser!)).toBe(0)
+    stepChaserFlash(flashes, sim.enemies.enemies, true)
+    expect(chaserFlashAt(flashes, chaser!)).toBe(0)
+  })
 
-  function chaserFrame(painter: WorldPainter, sim: SimState, chaser: { x: number; y: number; w: number; h: number }): Painted {
-    const r = recorder()
-    painter.draw(r.ctx, 480, 1720, 300, worldStateOf(sim, sim.player.x, sim.player.y))
+  it('draws the ring on the Chaser himself while the step ages it, and only the steady blue eyes with reduced motion', () => {
+    const sim = createSim(parseLevel(ROWS_5_4), undefined, profileRules(META_5_4))
+    const chaser = sim.enemies.enemies.find((e: Enemy) => e.kind === 'royal-chaser' && Math.round(e.x / TILE) >= 100)!
+    const flashes: ChaserFlashMap = new Map()
+    const painter = new WorldPainter(INK, LIVE_5_4.artKit)
     const cx = chaser.x + chaser.w / 2
     const cy = chaser.y + chaser.h / 2
-    const p = r.painted()
-    // The flash is the only Echo-blue arc and the only 2 x 2 Echo-blue sparks around this Chaser.
-    const near = (x: number, y: number): boolean => Math.abs(x - cx) <= 24 && Math.abs(y - cy) <= 24
-    return {
-      rects: p.rects.filter((q) => q.style === INK.echoRim && near(q.x, q.y)),
-      draws: p.draws,
-      arcs: p.arcs.filter((a) => a.style === INK.echoRim && Math.hypot(a.x - cx, a.y - cy) <= 1),
+    const ring = (reducedMotion: boolean): Painted => {
+      const r = recorder()
+      const state = { ...worldStateOf(sim, sim.player.x, sim.player.y, reducedMotion), chaserFlash: (e: Enemy) => chaserFlashAt(flashes, e) }
+      painter.draw(r.ctx, 480, 1720, 300, state)
+      const p = r.painted()
+      return { rects: p.rects, draws: p.draws, arcs: p.arcs.filter((a) => a.style === INK.echoRim && Math.hypot(a.x - cx, a.y - cy) <= 1) }
     }
-  }
-
-  it('flashes once when his prey turns to the ghost, and not again while he keeps to it', () => {
-    const sim = createSim(map, undefined, rules)
-    const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && Math.round(e.x / TILE) >= 100)
-    expect(chaser, 'the Chaser of step 3b').toBeDefined()
-    const painter = new WorldPainter(INK, kit)
-    // While at least one lamp burns he follows Pip: no flash, no Echo-blue sparks.
-    chaser!.chaserPrey = 'pip'
-    const before = chaserFrame(painter, sim, chaser!)
-    expect(before.arcs).toEqual([])
-    expect(before.rects.filter((q) => q.w === 2 && q.h === 2)).toEqual([])
-    // Both lamps dark: his prey turns to the ghost, and the flash starts on that frame.
-    chaser!.chaserPrey = 'ghost'
-    const rings: number[] = []
-    let sparks = 0
-    for (let f = 0; f < 16; f++) {
-      const p = chaserFrame(painter, sim, chaser!)
-      if (p.arcs.length === 0) continue
-      expect(p.arcs.length, `frame ${f}: one ring`).toBe(1)
-      rings.push(p.arcs[0]!.r)
-      sparks += p.rects.filter((q) => q.w === 2 && q.h === 2).length
-    }
-    // 14 frames of flash: the ring starts at 11 px and spreads to just under 20, the sparks ride it out.
-    expect(rings).toHaveLength(14)
-    expect(rings.map((r) => Math.round(r))).toEqual([11, 12, 12, 13, 14, 14, 15, 16, 16, 17, 17, 18, 19, 19])
-    expect(sparks).toBe(14 * 5)
-    // He keeps to the ghost: the blue eyes stay (the mask's own inks) but the flash does not come again.
-    const after = chaserFrame(painter, sim, chaser!)
-    expect(after.arcs).toEqual([])
-    expect(after.rects.filter((q) => q.w === 2 && q.h === 2)).toEqual([])
-    // Back to Pip and to the ghost again: a new turn, a new flash, once.
-    chaser!.chaserPrey = 'pip'
-    expect(chaserFrame(painter, sim, chaser!).arcs).toEqual([])
-    chaser!.chaserPrey = 'ghost'
-    expect(chaserFrame(painter, sim, chaser!).arcs).toHaveLength(1)
-    expect(chaserFrame(painter, sim, chaser!).arcs).toHaveLength(1)
+    // Pip's prey: no flash.
+    chaser.chaserPrey = 'pip'
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(ring(false).arcs).toEqual([])
+    // The prey turns to the ghost: the step sets the flash; the ring shows until the step ages it out.
+    chaser.chaserPrey = 'ghost'
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(chaserFlashAt(flashes, chaser)).toBe(CHASER_EYES_FLASH_F)
+    const first = ring(false)
+    expect(first.arcs).toHaveLength(1)
+    expect(first.arcs[0]!.r).toBe(11)
+    // Reduced motion: the steady blue eyes stay (the mask's own inks) and no ring is drawn.
+    expect(ring(true).arcs).toEqual([])
+    // Each game step ages it; the ring grows as it fades, and after 14 steps there is none.
+    for (let i = 0; i < CHASER_EYES_FLASH_F - 1; i++) stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(chaserFlashAt(flashes, chaser)).toBe(1)
+    expect(ring(false).arcs).toHaveLength(1)
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(chaserFlashAt(flashes, chaser)).toBe(0)
+    expect(ring(false).arcs).toEqual([])
+    // The eyes leave the ghost: the flash ends at once (nothing to age).
+    chaser.chaserPrey = 'pip'
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    chaser.chaserPrey = 'ghost'
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(chaserFlashAt(flashes, chaser)).toBe(CHASER_EYES_FLASH_F)
+    chaser.chaserPrey = 'pip'
+    stepChaserFlash(flashes, sim.enemies.enemies, false)
+    expect(chaserFlashAt(flashes, chaser)).toBe(0)
+    expect(ring(false).arcs).toEqual([])
   })
 })
 
@@ -578,36 +780,136 @@ describe('the Chaser of 5-4 step 3b turns his eyes Echo blue when both lamps are
 // 5-4 step 5: NO WARP HERE on a held Echo key, the tap keeps its own refusal
 // ---------------------------------------------------------------------------------------------------
 
-describe('the pendulum room of 5-4: holding C says NO WARP HERE, a tap does not', () => {
+describe('the pendulum room of 5-4: holding C says NO WARP HERE once, a tap says NO ECHOES on release', () => {
   const map = parseLevel(ROWS_5_4)
   const rules = profileRules(META_5_4)
 
-  it('shows the cue only on a hold past the warp hold, in the one room that declares it', () => {
+  /** A quiet StepFacts for the refusal bubble, carrying only what the cue under test sets. */
+  function facts(over: Partial<StepFacts>): StepFacts {
+    const box = { x: 100, y: 178, w: 12, h: 14 }
+    return {
+      inputDir: 0,
+      grounded: true,
+      wasGrounded: true,
+      prevVy: 0,
+      vx: 0,
+      vy: 0,
+      player: box,
+      stomps: [],
+      died: false,
+      deathBox: box,
+      deathSuper: false,
+      bigHit: false,
+      baronHit: false,
+      echoPlaced: null,
+      echoRefused: false,
+      blockHit: null,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      superForm: false,
+      ...over,
+    }
+  }
+
+  function room6(): SimState {
     const sim = createSim(map, undefined, rules)
     sim.echoRoom = 6
     sim.echoesLeft = 0
-    expect(simRoomWarp(sim), 'step 5 has no warp').toBe(false)
-    expect(NO_WARP_TEXT).toBe('NO WARP HERE')
-    // A tap (held under the hold) never says it.
-    expect(warpOffCueShown(sim, 0)).toBe(false)
-    expect(warpOffCueShown(sim, 1)).toBe(false)
-    expect(warpOffCueShown(sim, WARP_HOLD_F - 1)).toBe(false)
-    expect(warpOffCueShown(sim, WARP_HOLD_F)).toBe(true)
-    // The press itself: the room's own refusal is NO ECHOES, and the sim's state is untouched by the cue.
-    stepSim(sim, { ...NO_INPUT, echoPressed: true, echoHeldF: 1 })
-    expect(sim.echoLimitRefused, 'the tap’s own refusal').toBe(true)
-    expect(sim.warpRefused).toBe(false)
-    expect(warpOffCueShown(sim, 1)).toBe(false)
-    for (let f = 2; f <= WARP_HOLD_F; f++) {
-      stepSim(sim, { ...NO_INPUT, echoPressed: false, echoHeldF: f })
-      expect(warpOffCueShown(sim, f), `held ${f}`).toBe(f >= WARP_HOLD_F)
+    sim.lampGhosts = ['out']
+    sim.lampGhost = 'out'
+    return sim
+  }
+
+  /** One real step of the room: the sim, the shell's cue state, and the real Juice reading the shell's facts. */
+  function stepOnce(sim: SimState, juice: Juice, state: NoWarpCueState, input: { echoPressed?: boolean; echoHeldF?: number; reset?: boolean }): { state: NoWarpCueState; cue: boolean } {
+    stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: input.echoPressed ?? false, echoHeldF: input.echoHeldF ?? 0 })
+    const out = stepNoWarpCue(state, {
+      roomOff: sim.rules.echoRooms?.[sim.echoRoom]?.warpOffCue === true && !simRoomWarp(sim),
+      echoPressed: input.echoPressed ?? false,
+      echoHeldF: input.echoHeldF ?? 0,
+      placed: sim.placingHold,
+      simLimitRefused: sim.echoLimitRefused,
+      reset: input.reset ?? false,
+    })
+    juice.tick()
+    juice.observe(facts({ echoLimitRefused: out.limitRefused, warpRefusedText: out.warpOffCue ? NO_WARP_TEXT : null }))
+    return { state: out.state, cue: out.warpOffCue }
+  }
+
+  it('holds the tap’s refusal for the release, raises NO WARP HERE once on the hold, and keeps it visible while held', () => {
+    // A tap: nothing on the press step, NO ECHOES on the release.
+    const tapSim = room6()
+    const tapJuice = new Juice()
+    let state: NoWarpCueState = NO_WARP_CUE_IDLE
+    let r = stepOnce(tapSim, tapJuice, state, { echoPressed: true, echoHeldF: 1 })
+    state = r.state
+    expect(tapSim.echoLimitRefused, 'the sim’s own refusal is there on the press step').toBe(true)
+    expect([tapJuice.refusedCue, tapJuice.refusedText], 'the tap waits for the release').toEqual([0, expect.any(String)])
+    r = stepOnce(tapSim, tapJuice, state, { echoHeldF: 0 })
+    expect([tapJuice.refusedCue, tapJuice.refusedText]).toEqual([ECHO_REFUSED_F, OUT_OF_ECHOES_TEXT])
+    expect(r.state).toEqual(NO_WARP_CUE_IDLE)
+    // A hold: no bubble before the warp hold, NO WARP HERE on the hold step, once, then the bubble ages on
+    // its own while the key stays held (never reset to the fade-in start).
+    const sim = room6()
+    const juice = new Juice()
+    state = NO_WARP_CUE_IDLE
+    r = stepOnce(sim, juice, state, { echoPressed: true, echoHeldF: 1 })
+    state = r.state
+    expect(juice.refusedCue).toBe(0)
+    for (let f = 2; f < WARP_HOLD_F; f++) {
+      r = stepOnce(sim, juice, state, { echoHeldF: f })
+      state = r.state
+      expect(juice.refusedCue, `held ${f}: no bubble yet`).toBe(0)
     }
+    r = stepOnce(sim, juice, state, { echoHeldF: WARP_HOLD_F })
+    state = r.state
+    expect(r.cue).toBe(true)
+    expect([juice.refusedCue, juice.refusedText]).toEqual([ECHO_REFUSED_F, NO_WARP_TEXT])
+    // Still held: the cue ages (the bubble fades in and stays readable), no new refusal.
+    for (let f = WARP_HOLD_F + 1; f <= WARP_HOLD_F + 10; f++) {
+      r = stepOnce(sim, juice, state, { echoHeldF: f })
+      state = r.state
+      expect(r.cue, `held ${f}: one bubble`).toBe(false)
+      expect(juice.refusedText).toBe(NO_WARP_TEXT)
+      expect(juice.refusedCue).toBe(ECHO_REFUSED_F - (f - WARP_HOLD_F))
+    }
+    expect(ECHO_REFUSED_F - juice.refusedCue, 'the bubble’s fade-in has advanced').toBeGreaterThanOrEqual(4)
+    // The release adds nothing: the press was spent on the hold cue.
+    r = stepOnce(sim, juice, state, { echoHeldF: 0 })
+    expect(r.cue).toBe(false)
+    expect(juice.refusedText).toBe(NO_WARP_TEXT)
+    expect(r.state).toEqual(NO_WARP_CUE_IDLE)
     expect(sim.warpFired, 'no warp fires').toBe(false)
     expect(sim.warpRefused, 'no warp is refused').toBe(false)
-    // A room that warps never shows the cue, and no other room declares it.
-    sim.echoRoom = 4
-    expect(simRoomWarp(sim), 'step 3b warps').toBe(true)
-    expect(warpOffCueShown(sim, WARP_HOLD_F)).toBe(false)
-    expect(META_5_4.echoRooms.map((r) => ('warpOffCue' in r ? r.warpOffCue : false))).toEqual([false, false, false, false, false, false, true])
+  })
+
+  it('spends the press on a death, a restart or a room change, and never fires the cue in a room that warps', () => {
+    // A death while held: the press is forgotten; holding on raises no cue.
+    const sim = room6()
+    const juice = new Juice()
+    let state: NoWarpCueState = NO_WARP_CUE_IDLE
+    let r = stepOnce(sim, juice, state, { echoPressed: true, echoHeldF: 1 })
+    state = r.state
+    r = stepOnce(sim, juice, state, { echoHeldF: 2, reset: true })
+    state = r.state
+    expect(state).toEqual(NO_WARP_CUE_IDLE)
+    expect(juice.refusedCue).toBe(0)
+    for (let f = 3; f <= WARP_HOLD_F + 2; f++) {
+      r = stepOnce(sim, juice, state, { echoHeldF: f })
+      state = r.state
+      expect(r.cue, `held ${f} after the reset: no cue`).toBe(false)
+    }
+    // A room that warps never shows the cue: the sim's own refusal passes straight through.
+    const warping = createSim(map, undefined, rules)
+    warping.echoRoom = 4
+    warping.echoesLeft = 0
+    const wj = new Juice()
+    r = stepOnce(warping, wj, NO_WARP_CUE_IDLE, { echoPressed: true, echoHeldF: 1 })
+    expect(r.cue).toBe(false)
+    r = stepOnce(warping, wj, r.state, { echoHeldF: WARP_HOLD_F })
+    expect(r.cue).toBe(false)
+    expect(NO_WARP_TEXT).toBe('NO WARP HERE')
+    expect(META_5_4.echoRooms.map((x) => ('warpOffCue' in x ? x.warpOffCue : false))).toEqual([false, false, false, false, false, false, true])
   })
 })

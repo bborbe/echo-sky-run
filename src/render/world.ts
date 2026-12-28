@@ -120,7 +120,7 @@ import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
-  BLAST_F, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
+  BLAST_F, DEPART_ANIM_H, DEPART_BAND_H, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
   blastAge, departAt, lampLit, puffMask, puffThere, shipReady,
 } from './art/departure.ts'
 import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
@@ -176,6 +176,7 @@ import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { drawRoomPicturesBehind, drawRoomPicturesOver, type PictureView, type RoomPicture } from './room-pictures.ts'
 import { BeetleFold } from './beetle-fold.ts'
 import { chaserGazeY } from './chaser-gaze.ts'
+import { CHASER_EYES_FLASH_F } from './chaser-flash.ts'
 import { drawPictureArrow } from './picture-arrow.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
@@ -186,9 +187,9 @@ import { BLINK, BODY, CROWN_WIRE_DIM, CrownArt } from './crown-draw.ts'
 import { ThirteenthArt } from './thirteenth-draw.ts'
 import { liveLamp } from './crown-machines.ts'
 import { chaserLookOf } from './crown-guards.ts'
-import { TempestArt, drawRiseBoard, drawTempestForce, drawWindBoard, fanLook } from './tempest-draw.ts'
+import { TempestArt, WIND_BOARD_H, WIND_BOARD_W, drawRiseBoard, drawTempestForce, drawWindBoard, fanLook } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
-import { drawRideOverBoard } from './ride-board.ts'
+import { drawRideOverBoard, RIDE_BOARD_H, RIDE_BOARD_POST, RIDE_BOARD_W } from './ride-board.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
 import { ECHO_SINK, PIP_SINK, drawRipple, sinkOf, surfaceAt, type RippleInks } from './tempest-afloat.ts'
 import { relicFoundOf } from '../levels/completion.ts'
@@ -313,6 +314,11 @@ export interface WorldState {
   readonly beetleFold?: boolean
   /** 5-4's chaser gaze: lifted only onto a real deck, never into thick rock. Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /**
+   * Display-only: the Royal Chaser's one-shot eye flash, the game steps of flash left for this enemy (0 for
+   * none). Aged by the presentation step (`stepChaserFlash`), never by the draw, so it is frozen in pause.
+   */
+  readonly chaserFlash?: (enemy: Enemy) => number
   /** Display-only: the small blue light flying from a faded Echo back to its lamp (t 0..1). */
   readonly lampFly?: { readonly fromX: number; readonly fromY: number; readonly toX: number; readonly toY: number; readonly t: number }
   /** Display-only: the ghost Pip has just taken out of the lamp of room `room`, on his way to him (t 0..1). */
@@ -634,9 +640,12 @@ export const DOOR_NUDGE_PX = 4
 /**
  * Frames of the one-shot flash round a Royal Chaser the moment his eyes turn Echo blue (5-4's 3b hall:
  * the moment both lamps go dark and he starts following the ghost). The blue eyes then stay as long as the
- * rule keeps him on the ghost; the flash comes once. Drawing only.
+ * rule keeps him on the ghost; the flash comes once. Drawing only. The state and its step live in
+ * `chaser-flash.ts`; the painter reads the frames left from the state it is given.
  */
-export const CHASER_EYES_FLASH_F = 14
+export { CHASER_EYES_FLASH_F } from './chaser-flash.ts'
+/** Where the flash's sparks sit round the Chaser's centre, as shares of the ring's spread (hoisted: no per-draw array). */
+const CHASER_FLASH_SPARKS: readonly (readonly [number, number])[] = [[-13, -9], [12, -10], [-14, 8], [13, 8], [0, -14]]
 /** How far a Royal Beetle's back rises on its legs when it stretches up at a switch. */
 export const BEETLE_STRETCH_PX = 5
 /** The rows of legs at the bottom of his walking frame. */
@@ -1908,6 +1917,75 @@ function drawLureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, a
   lay(art.climb, net + 10 - art.climb.width / 2, LURE_H - 6 - art.climb.height - at.pip * 24)
 }
 
+/** The line spacing of a keycap's wrapped label: one overlay-font line (7 px) and 1 px between lines. */
+const KEYCAP_LINE_H = GLYPH_H + 1
+
+/**
+ * Split a key name into lines of at most `maxChars` characters: at a '+' when one falls inside the first
+ * `maxChars` (the run key and the Echo key stay whole where they can), otherwise at the character. Every
+ * line is non-empty and at most `maxChars` long; a name that already fits stays on one line.
+ */
+function wrapKeyLabel(label: string, maxChars: number): string[] {
+  const lines: string[] = []
+  let rest = label
+  while (rest.length > maxChars) {
+    let cut = maxChars
+    const plus = rest.lastIndexOf('+', maxChars - 1)
+    if (plus >= 0) cut = plus + 1
+    lines.push(rest.slice(0, cut))
+    rest = rest.slice(cut)
+  }
+  lines.push(rest)
+  return lines
+}
+
+/** A keycap's width for its lines: the widest line plus the side padding, at least `minW`. */
+function keycapWidth(lines: readonly string[], minW: number, pad: number): number {
+  let widest = 0
+  for (const line of lines) widest = Math.max(widest, textWidth(line))
+  return Math.max(minW, widest + pad)
+}
+
+/** One room's sign laid out: its board box (the top-left corner, in level px) and its keycap, if any. */
+interface SignBox {
+  readonly left: number
+  readonly top: number
+  readonly w: number
+  readonly h: number
+  readonly picW: number
+  readonly keyLines: readonly string[] | null
+  readonly keyW: number
+}
+
+/**
+ * Where a room's sign stands and how big its board is. A keycap board keeps the 44 px board's right edge
+ * (cellX + 22) and grows to the left only; a key name too long for the space left of that edge (to the map's
+ * own left edge) wraps into lines, and every extra line grows the board upward (the bottom stays on its post).
+ */
+function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
+  const ghosts = room.echoes ?? 0
+  const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
+  const picW = room.picture === 'lures' ? 52 : 24
+  const keyLabel =
+    room.key === undefined
+      ? null
+      : room.key === 'run-echo'
+        ? `${state.runKey ?? DEFAULT_RUN_KEY}+${state.echoKey ?? DEFAULT_ECHO_KEY}`
+        : (state.echoKey ?? DEFAULT_ECHO_KEY)
+  const cellX = Math.round(room.sign.col * TILE + TILE / 2)
+  const maxBoardW = Math.max(44, cellX + 22)
+  const maxKeyW = maxBoardW - 8
+  const maxChars = Math.max(1, Math.floor((maxKeyW - 5) / (GLYPH_W + GLYPH_GAP)))
+  const keyLines = keyLabel === null ? null : wrapKeyLabel(keyLabel, maxChars)
+  const keyW = keyLines === null ? 0 : keycapWidth(keyLines, 15, 6)
+  const baseH = room.picture === 'throws' || room.picture === 'carried' ? 42 : room.picture === 'lures' ? 51 : 28
+  const boardH = baseH + (keyLines === null ? 0 : (keyLines.length - 1) * KEYCAP_LINE_H)
+  const boardW = keyLines === null ? Math.max(44, rowW + 8, picW + 4) : Math.max(44, keyW + 8, picW + 4)
+  const left = keyLines === null ? Math.round(cellX - boardW / 2) : cellX + 22 - boardW
+  const bottom = (room.sign.row + 1) * TILE - 6
+  return { left, top: bottom - boardH, w: boardW, h: boardH, picW, keyLines, keyW }
+}
+
 interface DepartArt {
   readonly idle: HTMLCanvasElement
   readonly leap: HTMLCanvasElement
@@ -1931,48 +2009,86 @@ const DEPART_SHIP = { x: 46, way: 45, w: 38 } as const
  * How to catch a ship that leaves, in one moving picture: he leaps off the dock and she casts off on the same
  * frame, a fast Echo carries him after her, he stands still on it until he is over her deck, and drops. `frame` is
  * null for a player who wants no motion: he then stands over her deck, with the arrow down to it.
+ *
+ * The board's top band is reserved for the two keycaps (the run key, then the Echo key) and the picture lies
+ * below it, so no pose of the jump ever passes under a keycap. A long key name is wrapped to fit its share of
+ * the band, so the label never leaves the board.
  */
 function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, post: number, art: DepartArt, frame: number | null, P: BoardPaint, echoKey = 'C', runKey = 'SHIFT'): void {
-  const y = base - post - DEPART_H
+  // The two keycaps in the reserved band: each fits half the band's inner width; a name too long for its
+  // share wraps into lines, and every extra line grows the board upward (its bottom stays on its posts).
+  const capGap = 3
+  const maxCapW = Math.floor((DEPART_W - 12 - capGap) / 2)
+  const maxChars = Math.max(1, Math.floor((maxCapW - 7) / (GLYPH_W + GLYPH_GAP)))
+  const runLines = wrapKeyLabel(runKey, maxChars)
+  const echoLines = wrapKeyLabel(echoKey, maxChars)
+  const runW = keycapWidth(runLines, 17, 8)
+  const echoW = keycapWidth(echoLines, 17, 8)
+  const capH = (lines: readonly string[]): number => 17 + (lines.length - 1) * KEYCAP_LINE_H
+  const bandH = Math.max(DEPART_BAND_H, Math.max(capH(runLines), capH(echoLines)) + 2)
+  const boardH = DEPART_ANIM_H + bandH
+  const y = base - post - boardH
   const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x + Math.round(rx), y + Math.round(ry), Math.round(w), h)
   }
+  // The picture's own rects sit under the key strip: the board's y plus the band.
+  const ay = y + bandH
+  const arect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + Math.round(rx), ay + Math.round(ry), Math.round(w), h)
+  }
   const H = HARBOUR_PAINT
   for (const px of [14, DEPART_W - 18]) {
-    rect(P.post, px, -3, 4, DEPART_H + post + 3)
-    rect(P.postLit, px, -3, 1, DEPART_H + post + 3)
+    rect(P.post, px, -3, 4, boardH + post + 3)
+    rect(P.postLit, px, -3, 1, boardH + post + 3)
   }
-  rect(P.post, 0, 0, DEPART_W, DEPART_H)
+  rect(P.post, 0, 0, DEPART_W, boardH)
   rect(P.postLit, 0, 0, DEPART_W, 1)
-  rect(P.face, 3, 3, DEPART_W - 6, DEPART_H - 6)
+  rect(P.face, 3, 3, DEPART_W - 6, boardH - 6)
+  const keycap = (lines: readonly string[], capW: number, kx: number, ky: number): void => {
+    const h = capH(lines)
+    rect('#4A5878', kx, ky, capW, h)
+    rect('#FFFFFF', kx + 1, ky + 1, capW - 2, h - 5)
+    rect(P.keySide, kx + 1, ky + h - 4, capW - 2, 4)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!
+      let gx = Math.round(kx + Math.floor((capW - textWidth(line)) / 2))
+      for (const ch of line) {
+        ctx.drawImage(art.glyph(ch), x + gx, y + ky + 4 + i * KEYCAP_LINE_H)
+        gx += GLYPH_W + GLYPH_GAP
+      }
+    }
+  }
+  keycap(runLines, runW, 6, 1)
+  keycap(echoLines, echoW, 6 + runW + capGap, 1)
   const at = departAt(frame ?? DEPART_STILL)
   // The water, and the dock he leaves.
-  rect(H.water, 3, DEPART_WATER, DEPART_W - 6, DEPART_H - 3 - DEPART_WATER)
-  rect(H.waterLit, 3, DEPART_WATER, DEPART_W - 6, 1)
-  rect(BOARD_DARK, 3, DEPART_FLOOR, 27, 2)
-  rect(H.wood, 3, DEPART_FLOOR + 2, 27, 4)
-  rect(H.pileShade, 20, DEPART_FLOOR + 6, 4, 8)
+  arect(H.water, 3, DEPART_WATER, DEPART_W - 6, DEPART_ANIM_H - 3 - DEPART_WATER)
+  arect(H.waterLit, 3, DEPART_WATER, DEPART_W - 6, 1)
+  arect(BOARD_DARK, 3, DEPART_FLOOR, 27, 2)
+  arect(H.wood, 3, DEPART_FLOOR + 2, 27, 4)
+  arect(H.pileShade, 20, DEPART_FLOOR + 6, 4, 8)
   // The ship: her steam blows back, and her wake shows how far she has gone.
   const sx = DEPART_SHIP.x + Math.round(at.ship * DEPART_SHIP.way)
   const moving = at.ship > 0
   if (moving) {
     // An arrow in the water, from her berth to where she is now.
     const bow = sx + DEPART_SHIP.w - 12
-    rect(H.flagWhite, DEPART_SHIP.x, DEPART_WATER + 4, bow - DEPART_SHIP.x, 2)
-    for (let i = 0; i < 4; i++) rect(H.flagWhite, bow + i, DEPART_WATER + 1 + i, 1, 8 - i * 2)
+    arect(H.flagWhite, DEPART_SHIP.x, DEPART_WATER + 4, bow - DEPART_SHIP.x, 2)
+    for (let i = 0; i < 4; i++) arect(H.flagWhite, bow + i, DEPART_WATER + 1 + i, 1, 8 - i * 2)
   }
   // Under way one puff is left of it, so it never hides who flies over her.
   for (let i = 0; i < (moving ? 1 : 3); i++) {
     const puff = art.puffs[i]
     const back = moving ? 5 : 1 + i * 2
-    ctx.drawImage(puff, x + sx + 14 - back - Math.floor(PUFF_SIZE / 2), y + DEPART_FLOOR - 17 - i * 5 - Math.floor(PUFF_SIZE / 2))
+    ctx.drawImage(puff, x + sx + 14 - back - Math.floor(PUFF_SIZE / 2), ay + DEPART_FLOOR - 17 - i * 5 - Math.floor(PUFF_SIZE / 2))
   }
-  rect(BOARD_DARK, sx + 11, DEPART_FLOOR - 16, 7, 10)
-  rect(H.flagCoral, sx + 11, DEPART_FLOOR - 12, 7, 3)
-  rect(P.post, sx + 7, DEPART_FLOOR - 7, 21, 7)
-  for (let i = 0; i < 3; i++) rect(H.pane, sx + 10 + i * 6, DEPART_FLOOR - 5, 3, 3)
-  for (let v = 0; v < 9; v++) rect(v === 1 ? H.flagWhite : BOARD_DARK, sx + (v >> 2), DEPART_FLOOR + v, DEPART_SHIP.w - (v >> 2) - v, 1)
+  arect(BOARD_DARK, sx + 11, DEPART_FLOOR - 16, 7, 10)
+  arect(H.flagCoral, sx + 11, DEPART_FLOOR - 12, 7, 3)
+  arect(P.post, sx + 7, DEPART_FLOOR - 7, 21, 7)
+  for (let i = 0; i < 3; i++) arect(H.pane, sx + 10 + i * 6, DEPART_FLOOR - 5, 3, 3)
+  for (let v = 0; v < 9; v++) arect(v === 1 ? H.flagWhite : BOARD_DARK, sx + (v >> 2), DEPART_FLOOR + v, DEPART_SHIP.w - (v >> 2) - v, 1)
   // His way so far, as the trail of a fast Echo.
   const floor = DEPART_FLOOR - at.up * DEPART_UP
   const px = DEPART_PIP.x + at.pip * DEPART_PIP.way
@@ -1980,35 +2096,20 @@ function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: numb
   const line = DEPART_FLOOR - DEPART_UP
   if (at.echoThere) {
     const from = DEPART_PIP.x + 0.12 * DEPART_PIP.way - 6
-    for (let i = 0; i < 3; i++) rect(P.arrow, from + i * 5, line - 2 - i * 5, Math.max(0, ex - art.platform.width / 2 - 3 - from - i * 5), 1)
-    ctx.drawImage(art.platform, x + Math.round(ex - art.platform.width / 2), y + line)
-    if (at.up < 0.98) ctx.drawImage(art.still, x + Math.round(ex - art.still.width / 2), y + line + 1 - art.still.height)
+    for (let i = 0; i < 3; i++) arect(P.arrow, from + i * 5, line - 2 - i * 5, Math.max(0, ex - art.platform.width / 2 - 3 - from - i * 5), 1)
+    ctx.drawImage(art.platform, x + Math.round(ex - art.platform.width / 2), ay + line)
+    if (at.up < 0.98) ctx.drawImage(art.still, x + Math.round(ex - art.still.width / 2), ay + line + 1 - art.still.height)
   }
   // Over her deck: down here.
   if (at.pip === 1 && at.up > 0.2) {
     const tip = DEPART_FLOOR - 2
-    rect(BOARD_DARK, ex - 3, tip - 14, 7, 9)
-    for (let i = 0; i < 7; i++) rect(BOARD_DARK, ex - i, tip - i, 1 + i * 2, 1)
-    rect(H.flagGilt, ex - 2, tip - 13, 5, 8)
-    for (let i = 0; i < 5; i++) rect(H.flagGilt, ex - i, tip - 1 - i, 1 + i * 2, 1)
+    arect(BOARD_DARK, ex - 3, tip - 14, 7, 9)
+    for (let i = 0; i < 7; i++) arect(BOARD_DARK, ex - i, tip - i, 1 + i * 2, 1)
+    arect(H.flagGilt, ex - 2, tip - 13, 5, 8)
+    for (let i = 0; i < 5; i++) arect(H.flagGilt, ex - i, tip - 1 - i, 1 + i * 2, 1)
   }
   const pip = at.airborne ? art.leap : art.idle
-  ctx.drawImage(pip, x + Math.round(px - pip.width / 2), y + Math.round(floor) + (at.up === 1 ? 1 : 0) - pip.height)
-  // The keys that catch her, as two keycaps in the empty sky at the top left of the board (clear of the
-  // ship, the puffs, Pip and the frame): the run key, then the Echo key.
-  const keycap = (name: string, kx: number, ky: number): void => {
-    const cap = Math.max(17, textWidth(name) + 8)
-    rect('#4A5878', kx, ky, cap, 17)
-    rect('#FFFFFF', kx + 1, ky + 1, cap - 2, 12)
-    rect(P.keySide, kx + 1, ky + 13, cap - 2, 4)
-    let gx = kx + Math.floor((cap - textWidth(name)) / 2)
-    for (const ch of name) {
-      ctx.drawImage(art.glyph(ch), x + gx, y + ky + 4)
-      gx += GLYPH_W + GLYPH_GAP
-    }
-  }
-  keycap(runKey, 6, 6)
-  keycap(echoKey, 6 + Math.max(17, textWidth(runKey) + 8) + 3, 6)
+  ctx.drawImage(pip, x + Math.round(px - pip.width / 2), ay + Math.round(floor) + (at.up === 1 ? 1 : 0) - pip.height)
 }
 
 /**
@@ -2588,12 +2689,20 @@ export class WorldPainter {
     this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion, state.fanClock ?? FAN_CLOCK, state.ox?.paint, px, py, camY)
     if (isTempest(this.kit)) {
       for (const { col, floorRow } of this.kit.rides ?? []) {
+        const bx = Math.round(col * TILE)
+        const base = floorRow * TILE
+        // Cull by the board's own box: RIDE_BOARD_W x RIDE_BOARD_H on its post.
+        if (bx + RIDE_BOARD_W < camX || bx > camX + viewW || base - RIDE_BOARD_H - RIDE_BOARD_POST > camY + VIEW_H || base < camY) continue
         this.board ??= this.boardArt()
-        drawRideOverBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
+        drawRideOverBoard(ctx, bx, base, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
       for (const { col, floorRow } of this.kit.windBoards ?? []) {
+        const bx = Math.round(col * TILE)
+        const base = floorRow * TILE
+        // Cull by the board's own box (52 x 32 on 9 px posts): nothing off screen is drawn.
+        if (bx + WIND_BOARD_W < camX || bx > camX + viewW || base - WIND_BOARD_H - 9 > camY + VIEW_H || base < camY) continue
         this.board ??= this.boardArt()
-        drawWindBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
+        drawWindBoard(ctx, bx, base, this.board, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
       }
     }
     // Tempest Works pairs a door with its switch by a sign instead of a wire.
@@ -2613,7 +2722,7 @@ export class WorldPainter {
     }
     if (isHarbour(this.kit)) {
       this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
-      this.drawDepartureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY)
+      this.drawDepartureBoards(ctx, viewW, camX, camY, this.kit, juice.reducedMotion ? null : state.frames, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY)
     }
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
@@ -2649,7 +2758,7 @@ export class WorldPainter {
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
     this.drawJumpStrips(ctx, state, view)
     this.drawLaunchStrips(ctx, state, view)
-    this.drawEchoRoomSigns(ctx, state)
+    this.drawEchoRoomSigns(ctx, state, viewW, camX, camY)
     this.drawEchoRoomLampsWorld(ctx, state)
     if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker)
     this.drawPendulums(ctx, state, camX, camY, viewW)
@@ -2734,9 +2843,9 @@ export class WorldPainter {
   }
 
   /** A ghost of Pip in the corner and on the signs: 11 x 10 logical px, 3 px apart. */
-  private static readonly GHOST_W = 11
+  static readonly GHOST_W = 11
   private static readonly GHOST_H = 10
-  private static readonly GHOST_GAP = 3
+  static readonly GHOST_GAP = 3
   /** The corner plate's distance from the screen edge and its padding around the ghosts. */
   private static readonly PLATE_X = 6
   private static readonly PLATE_Y = 6
@@ -3078,29 +3187,19 @@ export class WorldPainter {
    * A room that declares `key` (5-2's rooms) shows the keycap in that top row instead of the small
    * ghost row: the corner counter already shows the room's Echoes, and the keycap says which key the
    * Echo that does the job is left with. A keycap board keeps the 44 px board's right edge (it grows
-   * to the left only), so it never reaches a lamp or a flag beside its cell.
+   * to the left only), so it never reaches a lamp or a flag beside its cell; a long key name wraps into
+   * more lines inside the space left of that edge, growing the board upward, so the label never leaves
+   * the board or the map.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, state: WorldState): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
-    const picW = room.picture === 'lures' ? 52 : 24
-    const keyLabel =
-      room.key === undefined
-        ? null
-        : room.key === 'run-echo'
-          ? `${state.runKey ?? DEFAULT_RUN_KEY}+${state.echoKey ?? DEFAULT_ECHO_KEY}`
-          : (state.echoKey ?? DEFAULT_ECHO_KEY)
-    const keyW = keyLabel === null ? 0 : Math.max(15, textWidth(keyLabel) + 6)
-    const boardW = keyLabel === null ? Math.max(44, rowW + 8, picW + 4) : Math.max(44, keyW + 8, picW + 4)
-    const boardH = room.picture === 'throws' || room.picture === 'carried' ? 42 : room.picture === 'lures' ? 51 : 28
+    const { left, top, w: boardW, h: boardH, picW, keyLines, keyW } = box
     const postH = 6
     const cellX = Math.round(room.sign.col * TILE + TILE / 2)
-    const left = keyLabel === null ? Math.round(cellX - boardW / 2) : cellX + 22 - boardW
-    const ground = (room.sign.row + 1) * TILE
-    const bottom = ground - postH
-    const top = bottom - boardH
+    const bottom = top + boardH
     // The post, bottom on the ground, and the board on top of it.
     ctx.fillStyle = this.palette.outline
     ctx.fillRect(cellX - 2, bottom, 4, postH)
@@ -3112,10 +3211,11 @@ export class WorldPainter {
     ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
-    if (keyLabel !== null) {
-      // The keycap in the top row, the picture below it.
-      this.drawSignKeycap(ctx, left + Math.round((boardW - keyW) / 2), top + 2, keyLabel)
-      this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 15, room.picture)
+    if (keyLines !== null) {
+      // The keycap in the top row, the picture below it (moved down for every extra line of the keycap).
+      const capH = 13 + (keyLines.length - 1) * KEYCAP_LINE_H
+      this.drawSignKeycap(ctx, left + Math.round((boardW - keyW) / 2), top + 2, keyLines, keyW)
+      this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 2 + capH, room.picture)
     } else if (room.picture === 'crates') {
       // No Echo in the room: the crates picture fills the board.
       this.drawCratesPicture(ctx, left + 4, top + 4)
@@ -3129,19 +3229,22 @@ export class WorldPainter {
     }
   }
 
-  /** The sign's keycap, 13 px tall: dark rim, white face, coloured side, the key's name in the outline ink. */
-  private drawSignKeycap(ctx: CanvasRenderingContext2D, x: number, y: number, label: string): void {
-    const cap = Math.max(15, textWidth(label) + 6)
+  /** The sign's keycap: dark rim, white face, coloured side, the key's name in the outline ink, one line per line. */
+  private drawSignKeycap(ctx: CanvasRenderingContext2D, x: number, y: number, lines: readonly string[], capW: number): void {
+    const capH = 13 + (lines.length - 1) * KEYCAP_LINE_H
     ctx.fillStyle = '#4A5878'
-    ctx.fillRect(x, y, cap, 13)
+    ctx.fillRect(x, y, capW, capH)
     ctx.fillStyle = '#FFFFFF'
-    ctx.fillRect(x + 1, y + 1, cap - 2, 10)
+    ctx.fillRect(x + 1, y + 1, capW - 2, capH - 3)
     ctx.fillStyle = this.palette.steelPale
-    ctx.fillRect(x + 1, y + 11, cap - 2, 2)
-    let gx = Math.round(x + Math.floor((cap - textWidth(label)) / 2))
-    for (const ch of label) {
-      ctx.drawImage(this.glyph(ch, 'outline'), gx, y + 2)
-      gx += GLYPH_W + GLYPH_GAP
+    ctx.fillRect(x + 1, y + capH - 2, capW - 2, 2)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!
+      let gx = Math.round(x + Math.floor((capW - textWidth(line)) / 2))
+      for (const ch of line) {
+        ctx.drawImage(this.glyph(ch, 'outline'), gx, y + 2 + i * KEYCAP_LINE_H)
+        gx += GLYPH_W + GLYPH_GAP
+      }
     }
   }
 
@@ -3187,17 +3290,20 @@ export class WorldPainter {
   }
 
   /** Every room's sign, drawn in the world at its declared tile — a lamp room's too (5-1's page: each sign stands before its room). */
-  private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) this.drawEchoSign(ctx, rooms[i]!, state)
+    for (let i = 0; i < rooms.length; i++) {
+      const room = rooms[i]!
+      const box = echoSignBox(room, state)
+      // Nothing off screen is drawn: cull by the board's own box and its post's foot.
+      if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+      this.drawEchoSign(ctx, room, box)
+    }
   }
 
   /** The release frame of a ghost carried by a bob, as a WeakMap: the first frame the painter saw it hung. */
   private readonly hungAt = new WeakMap<Echo, number>()
-
-  /** The Royal Chaser's eyes: whether he was on the ghost last frame, and the frames left of the one-shot flash. */
-  private readonly chaserFlash = new WeakMap<Enemy, { prey: 'pip' | 'ghost'; f: number }>()
 
   /**
    * An in-room lure cue: a faint ghost outline on the exact spot where the Echo should stand (drawn
@@ -5530,11 +5636,15 @@ export class WorldPainter {
   }
 
   /** The kit's boards about the ship that leaves, painted from Pip's and the Echo's own sprites. */
-  private drawDepartureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frame: number | null, echoKey: string, runKey: string): void {
+  private drawDepartureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, kit: HarbourKit, frame: number | null, echoKey: string, runKey: string): void {
     if (kit.departureBoards === undefined) return
     for (const b of kit.departureBoards) {
       const x = Math.round(b.col * TILE)
-      if (x > camX + viewW || x + DEPART_W < camX) continue
+      const post = b.post ?? BOARD_POST
+      // The board is at least DEPART_H tall and grows 8 px upward for a wrapped key name: cull with that margin.
+      const top = b.floorRow * TILE - post - (DEPART_H + KEYCAP_LINE_H)
+      // Cull by the board's own box (it is drawn whole or not at all).
+      if (x > camX + viewW || x + DEPART_W < camX || top > camY + VIEW_H || b.floorRow * TILE < camY) continue
       this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
       this.departArt ??= {
         idle: this.frame('pip-small-idle', 0, 1),
@@ -5544,7 +5654,7 @@ export class WorldPainter {
         puffs: this.puffs,
         glyph: (ch) => this.glyph(ch, 'outline'),
       }
-      drawDepartureBoard(ctx, x, b.floorRow * TILE, b.post ?? BOARD_POST, this.departArt, frame, BOARD_PAINTS[kit.name], echoKey, runKey)
+      drawDepartureBoard(ctx, x, b.floorRow * TILE, post, this.departArt, frame, BOARD_PAINTS[kit.name], echoKey, runKey)
     }
   }
 
@@ -5858,8 +5968,9 @@ export class WorldPainter {
       // ghost's light while he follows one (the mask's own inks); the one-shot flash marks the moment they turn.
       const look = chaserLookOf(enemy)
       this.crown.guards.drawChaser(ctx, enemy.x + enemy.w / 2, enemy.y + enemy.h, look, tick)
-      const flashF = this.chaserFlashFrames(enemy, look.prey === 'ghost')
-      if (flashF > 0) this.drawChaserEyesFlash(ctx, enemy, flashF)
+      const flashF = state.chaserFlash?.(enemy) ?? 0
+      // Reduced motion keeps the steady blue eyes (the mask's own inks) and draws no ring.
+      if (flashF > 0 && !state.juice.reducedMotion) this.drawChaserEyesFlash(ctx, enemy, flashF)
       return
     }
     if (enemy.kind === 'mirror-slime') {
@@ -5989,25 +6100,6 @@ export class WorldPainter {
   }
 
   /**
-   * The one-shot flash's frame counter for one Chaser: it starts on the frame his prey turns from Pip to the
-   * ghost and counts down `CHASER_EYES_FLASH_F` frames; it never starts again while he keeps to the ghost, and
-   * a Chaser first seen already on the ghost does not flash. Returns the frames left to draw (0 for none).
-   */
-  private chaserFlashFrames(enemy: Enemy, ghost: boolean): number {
-    const seen = this.chaserFlash.get(enemy)
-    if (seen === undefined) {
-      this.chaserFlash.set(enemy, { prey: ghost ? 'ghost' : 'pip', f: 0 })
-      return 0
-    }
-    if (ghost && seen.prey !== 'ghost') seen.f = CHASER_EYES_FLASH_F
-    seen.prey = ghost ? 'ghost' : 'pip'
-    if (seen.f <= 0) return 0
-    const f = seen.f
-    seen.f -= 1
-    return f
-  }
-
-  /**
    * The Royal Chaser's gaze: two eyes over his head — red on Pip, cyan on the Echo — lifted onto the top
    * of a solid deck above him so the player on the deck sees whom he follows before dropping through the
    * hole. When he follows a ghost, a soft cyan ring pulses around him.
@@ -6016,10 +6108,10 @@ export class WorldPainter {
     const ghost = enemy.chaserPrey === 'ghost'
     const cx = enemy.x + enemy.w / 2
     // The eyes turn Echo blue the moment his prey turns to the ghost (the rule's own state: both lamps dark
-    // and an Echo out); a short flash on the Chaser himself marks that moment, once, and the blue eyes stay
-    // while the rule keeps him on the ghost.
-    const flashF = this.chaserFlashFrames(enemy, ghost)
-    if (flashF > 0) this.drawChaserEyesFlash(ctx, enemy, flashF)
+    // and an Echo out); the one-shot flash the presentation step ages marks that moment, once, and the blue
+    // eyes stay while the rule keeps him on the ghost. Reduced motion draws no ring.
+    const flashF = state.chaserFlash?.(enemy) ?? 0
+    if (flashF > 0 && !state.juice.reducedMotion) this.drawChaserEyesFlash(ctx, enemy, flashF)
     if (ghost) {
       const pulse = 0.45 + 0.25 * Math.sin(state.frames / 5)
       ctx.globalAlpha = pulse
@@ -6058,8 +6150,10 @@ export class WorldPainter {
     ctx.arc(cx, cy, 11 + (1 - t) * 9, 0, Math.PI * 2)
     ctx.stroke()
     ctx.fillStyle = this.palette.echoRim
-    for (const [dx, dy] of [[-13, -9], [12, -10], [-14, 8], [13, 8], [0, -14]] as const) {
-      ctx.fillRect(Math.round(cx + dx * (0.7 + 0.3 * t)), Math.round(cy + dy * (0.7 + 0.3 * t)), 2, 2)
+    const spread = 0.7 + 0.3 * t
+    for (let i = 0; i < CHASER_FLASH_SPARKS.length; i++) {
+      const spark = CHASER_FLASH_SPARKS[i]!
+      ctx.fillRect(Math.round(cx + spark[0] * spread), Math.round(cy + spark[1] * spread), 2, 2)
     }
     ctx.restore()
   }

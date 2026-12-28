@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { createDoor, createSwitch, createSwitchField, stepSwitches } from '../../game/switches.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CROWN_SWITCH_NUDGE_PX, CrownMachines, hatchTiles, liveLamp, type LampsNow } from '../crown-machines.ts'
 import { lampAt, SHOW_F } from '../crown-shown.ts'
@@ -218,32 +219,66 @@ describe('the machines of the Crown', () => {
       expect(gate(true, true)).toEqual({ at: [16, 32], bars: [] })
     })
 
-    it('hangs the latching door’s brass hook above it: open and empty while shut, closed on the leaf while up', () => {
+    it('hangs the latching door’s brass hook above it: open and empty unless the door is really latched', () => {
       const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
-      const door = (open: boolean): { at: number[]; bars: number[][] } => {
-        const r = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open, latches: true, latched: open }], { x: 16, y: 32, open, latches: true, latched: open }))
+      const door = (open: boolean, latched: boolean): { at: number[]; bars: number[][] } => {
+        const d = { x: 16, y: 32, open, latches: true, latched }
+        const r = record((m, ctx) => m.drawDoor(ctx, map, [d], d))
         return { at: r.images[0].at, bars: r.bars }
       }
-      const shut = door(false)
-      const up = door(true)
+      const shut = door(false, false)
+      const latched = door(true, true)
+      // A door held open by its switch or by Pip in the doorway (open, not latched): the hook stays open — it
+      // must not promise the door will stay up.
+      const heldOpen = door(true, false)
       // The bracket on the wall above the doorway, at the door's own column.
-      for (const d of [shut, up]) {
+      for (const d of [shut, latched, heldOpen]) {
         expect(d.bars).toContainEqual([15, 32 - 22, 18, 7])
         expect(d.bars).toContainEqual([16, 32 - 21, 16, 5])
         expect(d.bars).toContainEqual([22, 32 - 16, 5, 12])
       }
-      // Shut: two prongs apart, nothing between them; up: one closed jaw around the raised leaf.
-      expect(shut.bars).toContainEqual([17, 32 - 8, 5, 11])
-      expect(shut.bars).toContainEqual([27, 32 - 8, 5, 11])
-      expect(shut.bars).not.toContainEqual([15, 32 - 8, 18, 13])
-      expect(up.bars).toContainEqual([15, 32 - 8, 18, 13])
-      expect(up.bars).not.toContainEqual([17, 32 - 8, 5, 11])
-      // The leaf inside the jaw is the gate's own colours, so the hook reads as holding the door.
-      expect(up.bars).toContainEqual([19, 32 - 5, 10, 7])
-      expect(up.bars).toContainEqual([20, 32 - 4, 8, 5])
+      // Open hook: two prongs apart, nothing between them (shut, and held open without a latch).
+      for (const openHook of [shut, heldOpen]) {
+        expect(openHook.bars).toContainEqual([17, 32 - 8, 5, 11])
+        expect(openHook.bars).toContainEqual([27, 32 - 8, 5, 11])
+        expect(openHook.bars).not.toContainEqual([15, 32 - 8, 18, 13])
+      }
+      // Latched: one closed jaw around the raised leaf, in the gate's own colours.
+      expect(latched.bars).toContainEqual([15, 32 - 8, 18, 13])
+      expect(latched.bars).not.toContainEqual([17, 32 - 8, 5, 11])
+      expect(latched.bars).toContainEqual([19, 32 - 5, 10, 7])
+      expect(latched.bars).toContainEqual([20, 32 - 4, 8, 5])
       // A plain door carries no hook.
       const plain = record((m, ctx) => m.drawDoor(ctx, map, [{ x: 16, y: 32, open: false }], { x: 16, y: 32, open: false }))
       expect(plain.bars).toEqual([])
+    })
+
+    it('drives the hook from the real switch and latch: pressed opens, past the door latches, back left clears', () => {
+      // The real switch field: a latching door and its switch beside it.
+      const map = parseLevel(['....', '.#..', '....', '....', '.D..', '####'])
+      const field = createSwitchField()
+      const sw = createSwitch(16, 8)
+      const d = createDoor(16, 32, 16, 48, true)
+      field.switches.push(sw)
+      field.doors.push(d)
+      const hookBars = (): number[][] => record((m, ctx) => m.drawDoor(ctx, map, field.doors, d)).bars
+      const closedHook = (bars: number[][]): boolean => bars.some((b) => b[0] === 15 && b[1] === 32 - 8 && b[2] === 18 && b[3] === 13)
+      // Shut, Pip left of the door: the hook is open.
+      stepSwitches(field, { x: 0, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([false, false])
+      expect(closedHook(hookBars())).toBe(false)
+      // Pip on the switch: the door opens but is not latched yet; the hook stays open.
+      stepSwitches(field, { x: 16, y: 8, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([true, false])
+      expect(closedHook(hookBars())).toBe(false)
+      // Past the door's right edge, off the switch: the door latches open and the hook closes on the leaf.
+      stepSwitches(field, { x: 40, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([true, true])
+      expect(closedHook(hookBars())).toBe(true)
+      // Back clear of the door's left edge: the latch clears and the hook opens again.
+      stepSwitches(field, { x: 0, y: 32, w: 12, h: 14 }, [])
+      expect([d.open, d.latched]).toEqual([false, false])
+      expect(closedHook(hookBars())).toBe(false)
     })
 
     it('wears the clock face on the clock gate’s gear: the same wheel with an ivory dial and the hands', () => {

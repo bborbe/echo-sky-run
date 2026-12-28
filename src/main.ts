@@ -35,7 +35,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { cancelEchoFeedback, createSim, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { cancelEchoFeedback, createSim, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
@@ -87,7 +87,8 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
-import { cueFacts, warpOffCueShown } from './render/cue-facts.ts'
+import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './render/cue-facts.ts'
+import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
@@ -1512,6 +1513,9 @@ function advance(input: SimInput): void {
     ghostBefore: ghostBefore !== undefined ? { x: ghostBeforeX, y: ghostBeforeY } : undefined,
     ghostOutAfter: sim.field.echoes.length > 0,
   })
+  // The Royal Chaser's eye flash is aged by the game step, never by the draw: frozen in pause, started on
+  // the step his prey turns to a ghost, ended the step it leaves, forgotten on a death, restart or room change.
+  stepChaserFlash(chaserFlashes, sim.enemies.enemies, died || sim.roomRestarts > roomRestartsBefore || sim.echoRoom !== roomBefore || sim.goalReached)
   // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
   if (died) {
     renderer.resetCameraShift()
@@ -1584,10 +1588,19 @@ function advance(input: SimInput): void {
   }
   const cues = cueFacts(sim, { relicsBefore, died, onLiftBefore })
   // A room that declares no warp (5-4 step 5) but follows the rooms that warp: holding the Echo key past
-  // the warp hold says so in the refusal bubble, through the same text path a refused warp uses. The
-  // sim is untouched: a warp hold is refused here by the room's own rule (no warp), and the tap keeps
-  // NO ECHOES.
-  const noWarpCue = warpOffCueShown(sim, input.echoHeldF)
+  // the warp hold says NO WARP HERE in the refusal bubble, once for that press, through the same text path
+  // a refused warp uses; a tap's refusal (NO ECHOES) waits for the release, as in the rooms with a warp.
+  // The sim is untouched: the shell holds back its press-step refusal and speaks on its behalf.
+  const roomOff = sim.rules.echoRooms?.[sim.echoRoom]?.warpOffCue === true && !simRoomWarp(sim)
+  const noWarp = stepNoWarpCue(noWarpCueState, {
+    roomOff,
+    echoPressed: input.echoPressed && !roped,
+    echoHeldF: input.echoHeldF ?? 0,
+    placed: sim.placingHold,
+    simLimitRefused: sim.echoLimitRefused,
+    reset: died || sim.roomRestarts > roomRestartsBefore || sim.echoRoom !== roomBefore || sim.goalReached,
+  })
+  noWarpCueState = noWarp.state
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1622,7 +1635,7 @@ function advance(input: SimInput): void {
     onSpentLift: cues.onSpentLift,
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
-    echoLimitRefused: sim.echoLimitRefused,
+    echoLimitRefused: noWarp.limitRefused,
     roomRestarted: sim.roomRestarts > roomRestartsBefore,
     lampBurns: sim.lampGhosts.includes('home'),
     plateRefused: sim.plateRefused,
@@ -1633,7 +1646,7 @@ function advance(input: SimInput): void {
       ? sim.field.echoes.length === 0
         ? ECHO_REFUSED_TEXT
         : WARP_REFUSED_TEXT
-      : noWarpCue
+      : noWarp.warpOffCue
         ? NO_WARP_TEXT
         : null,
     blockHit,
@@ -1708,6 +1721,16 @@ let lampTake: { room: number; frames: number } | null = null
  * when it was needed (5-4 step 2). Its state machine lives in `src/game/echo-miss.ts`.
  */
 const echoMissState: EchoMissState = { echoMiss: null, ghostFade: null }
+/**
+ * Display only: the press followed in a room with `warpOffCue` (5-4 step 5): the tap's refusal waits for the
+ * release and a held key raises NO WARP HERE once (`src/render/cue-facts.ts`). Reset with the run.
+ */
+let noWarpCueState: NoWarpCueState = NO_WARP_CUE_IDLE
+/**
+ * Display only: each Royal Chaser's one-shot eye flash, aged by the game step (`src/render/chaser-flash.ts`).
+ * Reset with the run.
+ */
+const chaserFlashes: ChaserFlashMap = new Map()
 /** The room whose lamp stands nearest to `x`: the one Pip has just touched. */
 function lampNearest(x: number): number {
   let nearest = 0
@@ -1827,6 +1850,8 @@ function resetGame(): void {
   lampTake = null
   echoMissState.echoMiss = null
   echoMissState.ghostFade = null
+  noWarpCueState = NO_WARP_CUE_IDLE
+  chaserFlashes.clear()
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
   // down after R keeps the player moving, which is what the player is asking for. Clearing it would
   // strand that key, because the browser only re-sends repeat events for keys it still holds and the
@@ -2906,6 +2931,7 @@ function frame(now: number): void {
     jumpStrips: drawMeta.jumpStrips,
     beetleFold: drawMeta.beetleFold,
     gazeDeckOnly: drawMeta.gazeDeckOnly,
+    chaserFlash: (enemy) => chaserFlashAt(chaserFlashes, enemy),
     lampFly:
       lampFly === null
         ? undefined

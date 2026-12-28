@@ -436,10 +436,15 @@ export interface ClockmakerState {
   /** Room 1: true once he has shown the stool on beat 4; stays until the key goes in. */
   outlineShown: boolean
   /**
-   * Room 4: an Echo is alive in the room and not on the lever (it hangs beside the mouth and misses): the
-   * dashed outline marks the lever, where the Echo belongs. Drawing only.
+   * Room 4: a living Echo hangs beside the duct mouth and has missed (it is not on the lever, not flying in,
+   * not in its last frame): the dashed outline marks the lever, where the Echo belongs. Drawing only.
    */
   echoMiss: boolean
+  /**
+   * Room 4: the entry hint (the bird's dashed outline at the slit's mouth) before the first blow after
+   * coming in. Separate from `outlineShown` so it stays out of the boss's search key. Drawing only.
+   */
+  entryHint: boolean
   /** The last frame's feet y, for the key stomp's crossing test. */
   prevFeet: number
   /** A blow that hurt on the step just run (for the tests and the picture). */
@@ -469,6 +474,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     lastLaunchF: -1,
     outlineShown: false,
     echoMiss: false,
+    entryHint: room === 4,
     prevFeet: Number.NaN,
     hitBy: null,
     hitCount: 0,
@@ -495,6 +501,7 @@ export function respawnClockmaker(s: ClockmakerState): void {
   s.stompedNow = false
   s.outlineShown = false
   s.echoMiss = false
+  s.entryHint = s.room === 4
   s.pipX = clockmakerRoomSpec(s.room).spawn.col * TILE
 }
 
@@ -513,6 +520,37 @@ export function cm4EchoHoldsLever(
   return false
 }
 
+/**
+ * The duct mouth zone beside the slit, where an Echo that has missed hangs: from the lever's right edge to
+ * 32 px past the wall face (the mouth), 12 px above and below the slit rows.
+ */
+export const CM4_MISS_ZONE: Box = {
+  x: CM4_LEVER.x + CM4_LEVER.w,
+  y: CM4_SLIT.y - 12,
+  w: CM4_SLIT.x + CM4_SLIT.w - (CM4_LEVER.x + CM4_LEVER.w) + 32,
+  h: CM4_SLIT.h + 24,
+}
+
+/**
+ * True when a living Echo hangs beside the duct mouth and has missed: it is not on the lever, it is not
+ * moving this step (the wind blowing it in along the duct, or its own momentum: `prevX` differs from `x`, or
+ * `vx` is not 0), and it is not in its last frame — the same expiry convention as the lever (`life <= 1` is
+ * gone after the step's ageing). An Echo on its way in or on the lever is not a miss.
+ */
+export function cm4EchoMisses(echoes: readonly CmEchoLike[]): boolean {
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]!
+    if (e.life !== undefined && e.life <= 1) continue
+    if ((e.vx ?? 0) !== 0) continue
+    if (e.prevX !== undefined && e.prevX !== e.x) continue
+    // On the lever is the lever's own job, never a miss.
+    if (e.x + e.w > CM4_LEVER.x && e.x < CM4_LEVER.x + CM4_LEVER.w && e.y + e.h > CM4_LEVER.y && e.y < CM4_LEVER.y + CM4_LEVER.h) continue
+    // Beside the mouth: its box overlaps the mouth zone right of the lever.
+    if (e.x + e.w > CM4_MISS_ZONE.x && e.x < CM4_MISS_ZONE.x + CM4_MISS_ZONE.w && e.y + e.h > CM4_MISS_ZONE.y && e.y < CM4_MISS_ZONE.y + CM4_MISS_ZONE.h) return true
+  }
+  return false
+}
+
 // --- The step --------------------------------------------------------------------------------------
 
 /** What the room's step needs from the field: the Echoes as the boss sees them. */
@@ -521,6 +559,12 @@ export interface CmEchoLike {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Frames of life left (the real Echo's own); `<= 1` is gone after the step's ageing. */
+  readonly life?: number
+  /** The Echo's own momentum, if any (0 for a laid Echo; the wind moves it by position instead). */
+  readonly vx?: number
+  /** Its x at the start of the step, so a ghost the wind is blowing in reads as moving. */
+  readonly prevX?: number
 }
 
 /** One fixed step of the fight's clock and room state. `echoes` are the live Echoes this step. */
@@ -554,14 +598,14 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   // death and a room entry clear it.
   if ((s.room === 1 || s.room === 2 || s.room === 3 || s.room === 4) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
   if (s.cycleF === CM_LAUGH_FROM) s.outlineShown = false
-  // Room 4: the bird's hint (the dashed outline at the slit's mouth) also comes in the 60 frames before the
-  // first blow — the room enters at cycle frame 462 and the first blow lands at 42. And while an Echo is alive
-  // in the room and not on the lever (it hangs beside the mouth and misses), the outline moves to the lever,
-  // where the Echo belongs. Drawing only: the simulation's rules are unchanged.
+  // Room 4, presentation only (neither enters the boss's search key, which reads `outlineShown` alone):
+  // - the entry hint (the bird's dashed outline at the slit's mouth) shows only before the first blow after
+  //   coming in: the room enters at cycle frame 462 and the first blow lands at 42;
+  // - the lever outline shows only for a living Echo that hangs beside the duct mouth and has missed: not
+  //   while the wind blows it in, not in its last frame, and not on the lever.
   if (s.room === 4) {
-    if (s.cycleF === CM_BLOW_AT) s.outlineShown = false
-    if (s.cycleF >= CM4_ENTRY_CYCLE_F || s.cycleF < CM_BLOW_AT) s.outlineShown = true
-    s.echoMiss = !s.roomWon && !s.leverHeld && echoes.length > 0
+    if (s.cycleF === CM_BLOW_AT) s.entryHint = false
+    s.echoMiss = !s.roomWon && !s.leverHeld && cm4EchoMisses(echoes)
   }
   // Room 4: the duct wind, the beat 4 show's bird and the lever. The wind is off while the lever is
   // held; the streaks' drift stops with it.
@@ -708,9 +752,9 @@ export function clockmakerOutline(s: ClockmakerState): CmMark | null {
   if (s.roomWon) return null
   if (s.room === 4) {
     // An Echo that misses the lever: the dashed outline marks the lever, where it belongs; otherwise the
-    // bird's show (and the 60 frames before the first blow) marks the slit's mouth.
+    // bird's show, or the entry hint before the first blow, marks the slit's mouth.
     if (s.echoMiss) return { kind: 'outline', box: CM4_LEVER, beat: 0 }
-    return s.outlineShown ? { kind: 'outline', box: CM_ROOM4.mark, beat: 0 } : null
+    return s.outlineShown || s.entryHint ? { kind: 'outline', box: CM_ROOM4.mark, beat: 0 } : null
   }
   if (!s.outlineShown) return null
   if (s.room === 1) return { kind: 'outline', box: CM_ROOM1.mark, beat: 0 }

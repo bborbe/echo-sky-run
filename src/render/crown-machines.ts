@@ -154,7 +154,9 @@ export class CrownMachines {
       } else {
         ctx.drawImage(img, door.x, door.y)
       }
-      if (door.latches === true) this.drawLatchHook(ctx, door.x, door.y, door.open === true)
+      // The hook closes only when the door is really latched open: a switch press or Pip in the doorway can
+      // hold the door up without latching it, and the hook must not promise it will stay up.
+      if (door.latches === true) this.drawLatchHook(ctx, door.x, door.y, door.latched === true)
       return
     }
     const states = Array.from({ length: tiles }, (_, i) => doors.find((d) => d.y === door.y && d.x === door.x + i * TILE)?.open === true)
