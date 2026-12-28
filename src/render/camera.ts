@@ -177,6 +177,11 @@ export class Camera {
   private place = 0
   /** How far the picture still trails `place` after Pip lost his speed at once, in pixels. */
   private lag = 0
+  /**
+   * True after a cut (warp, room restart, respawn, run start) until the next update has placed the
+   * camera on the far side: a stop reported before then belongs to the cut's own jump, not a glide.
+   */
+  private anchorPending = false
   /** How far the view top is lifted above where Pip alone would have it (`looks[].showRow`). */
   private topLift = 0
   /** How near Pip may come to the view's top: `CAMERA_MARGIN_Y`, and less in a look that holds in the air. */
@@ -204,6 +209,7 @@ export class Camera {
     this.over = 0
     this.place = 0
     this.lag = 0
+    this.anchorPending = true
     this.topLift = 0
     this.topMargin = CAMERA_MARGIN_Y
     this.unsettled = true
@@ -214,6 +220,7 @@ export class Camera {
     this.x = this.place
     this.over = 0
     this.lag = 0
+    this.anchorPending = true
   }
 
   /**
@@ -222,6 +229,7 @@ export class Camera {
    */
   resetLag(): void {
     this.lag = 0
+    this.anchorPending = true
   }
 
   /**
@@ -301,7 +309,8 @@ export class Camera {
     // inside the ~6 px a frame a normal run moves the picture). While lag remains the view moves with
     // today's place at once and never stands further from it than the rest of the glide; the level's
     // limits and the look's margins are applied to the final view, lag and shift together.
-    if (stop) this.lag = clamp(this.lag + (place - this.place), -this.leadPx, this.leadPx)
+    if (stop && !this.anchorPending) this.lag = clamp(this.lag + (place - this.place), -this.leadPx, this.leadPx)
+    this.anchorPending = false
     const fall = this.leadPx * CAMERA_LEAD_FALL * Math.max(dt, 0)
     if (Math.abs(this.lag) <= fall + 1e-9) this.lag = 0
     else this.lag -= Math.sign(this.lag) * fall

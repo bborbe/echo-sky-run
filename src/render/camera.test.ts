@@ -1143,29 +1143,101 @@ describe('the stop is the fixed step’s, not the drawn frame’s', () => {
     }
   })
 
-  it('a room restart cuts the glide and keeps today’s framing', () => {
-    const width = 30
+  it('a cut and a stop within one drawn frame keep the camera on today’s place', () => {
+    const wallCol = 30
+    const rows = flat((r, c) => (c === wallCol && r >= FLOOR - 8 && r < FLOOR ? '#' : null))
+    const shell = new Shell(rows, { warp: true }, 20 * TILE)
+    let phase: 'right' | 'left' | 'warp' | 'run' = 'right'
+    let jumpF = -1
+    let echoF = -1
+    let leftF = -1
+    let hold = 0
+    let warpF = -1
+    let stopped = false
+    for (let f = 0; f < 220; f++) {
+      const input: any = {}
+      if (phase === 'right') {
+        input.right = true
+        if (shell.sim.player.x >= 440 && jumpF < 0) {
+          jumpF = f
+          input.jumpPressed = true
+          input.jump = true
+        }
+        if (jumpF >= 0 && f < jumpF + 4) input.jump = true
+        if (jumpF >= 0 && echoF < 0 && shell.sim.player.x >= 455) {
+          echoF = f
+          input.echoPressed = true
+          input.jump = true
+        }
+        if (echoF >= 0 && f === echoF + 1) {
+          phase = 'left'
+          leftF = f
+        }
+      } else if (phase === 'left') {
+        input.left = true
+        if (shell.sim.player.x <= 330 || f > leftF + 60) {
+          phase = 'warp'
+          hold = 0
+        }
+      } else if (phase === 'warp') {
+        hold += 1
+        input.echoHeldF = hold
+      } else {
+        input.right = true
+      }
+      shell.step(input)
+      const warped = phase === 'warp' && shell.sim.warpFired && !shell.sim.warpRefused
+      if (warped) {
+        warpF = f
+        phase = 'run'
+      }
+      // No draw between the cut and the stop: several fixed steps land in one drawn frame.
+      if (phase !== 'run') {
+        shell.draw(1, 0)
+      } else if (!warped && shell.sim.cameraStop) {
+        stopped = true
+        break
+      }
+    }
+    expect(warpF, 'the warp cut').toBeGreaterThan(0)
+    expect(stopped, 'a stop after the cut in the same drawn frame').toBe(true)
+    shell.draw(3, 0)
+    const i = shell.newX.length - 1
+    expect(shell.newX[i], 'the cut placed the camera; the stop is ignored').toBeCloseTo(shell.todayX[i]!, 9)
+    const p = shell.sim.player
+    expect(p.x + PLAYER_W, 'Pip stays in the picture').toBeGreaterThan(shell.cam.x)
+    expect(p.x).toBeLessThan(shell.cam.x + shell.viewW)
+  })
+
+  it('a room restart cuts a running glide and keeps today’s framing', () => {
+    const width = 40
     const rows = Array.from({ length: 6 }, (_, r) => {
       let line = ''
       for (let c = 0; c < width; c++) {
         let ch = '.'
         if (r >= 4) ch = '#'
-        else if (c === 12) ch = '#'
-        else if (r === 3 && c === 2) ch = 'S'
+        else if (c === 15) ch = '#'
+        else if (r === 3 && c === 12) ch = 'S'
         else if (r === 3 && c === width - 3) ch = 'F'
         line += ch
       }
       return line
     })
-    const shell = new Shell(rows, { echoLimit: 1, warp: true }, 2 * TILE, VIEW_W, METER_MAX, 4)
+    const shell = new Shell(rows, { echoLimit: 1, warp: true }, 12 * TILE, VIEW_W, METER_MAX, 4)
     shell.sim.echoesLeft = 0
     let restarted = -1
     for (let f = 0; f < 60; f++) {
-      shell.tick({ right: true })
+      shell.tick(shell.sim.roomRestarts > 0 ? {} : { right: true })
       if (restarted < 0 && shell.sim.roomRestarts > 0) restarted = shell.newX.length - 1
     }
     expect(restarted, 'the room restarted').toBeGreaterThan(0)
-    for (let i = 0; i < shell.newX.length; i++) {
+    // The wall stop just before the restart leaves a glide running …
+    expect(
+      Math.abs(shell.newX[restarted - 1]! - shell.todayX[restarted - 1]!),
+      'a glide is running at the restart',
+    ).toBeGreaterThan(1)
+    // … and the cut drops it at once: from the restart on the camera is today's place again.
+    for (let i = restarted; i < shell.newX.length; i++) {
       expect(shell.newX[i], `draw ${i}`).toBeCloseTo(shell.todayX[i]!, 9)
     }
   })

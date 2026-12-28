@@ -2893,13 +2893,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // every entity stop on that frame — otherwise a player who keeps holding right walks off the
   // level behind the tally while the timer climbs (operator playtest, 2026-11-01). A retry builds a
   // fresh sim; nothing here can un-finish this one.
+  sim.cameraStop = false
   if (sim.goalReached) return
 
   const map = sim.map
   const vxBefore = sim.player.vx
   const deathsBefore = sim.deaths
   const roomRestartsBefore = sim.roomRestarts
-  sim.cameraStop = false
   sim.frames += 1
   sim.forceHit = false
   sim.echoLimitRefused = false
