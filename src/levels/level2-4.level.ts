@@ -187,6 +187,8 @@ export const LEVEL_2_4_HERO = { x: (MOMENT.boxCol + MOMENT.boxTiles + 1) * TILE,
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
+  // The board before the practice: the tender is caught only by the flying Echo (the run key held).
+  rideMarks: [{ col: 125, lane: 'fast' }],
   // Late in the day, and the harbour ends here: past its last quay there is only the sea.
   light: 'afternoon',
   horizon: { openSea: true },
@@ -260,6 +262,7 @@ export const LEVEL_META = {
   sectionBounds: LEVEL_2_4_SECTION_BOUNDS,
   echoMomentum: true,
   echoByRunKey: true,
+  wholeGhostPresses: true,
   music: 'last-departure',
   cargo: CARGO,
   artKit: ART_KIT,

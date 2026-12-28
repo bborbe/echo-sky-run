@@ -250,6 +250,9 @@ const ART_KIT: TempestKit = {
   wheels: WHEELS,
   windEdge: HANG.wind.fromCol,
   echoSpots: [HANG.spot],
+  // The side-wind board on the hall floor at its left edge (col 88), clear of the way to the updraft and of
+  // where Pip lands at the hall's far bank.
+  windBoards: [{ col: 88, floorRow: GROUND }],
   signals: SIGNALS,
   light: LIGHT,
   decor: [
