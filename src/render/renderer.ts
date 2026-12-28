@@ -130,6 +130,12 @@ export interface MenuView {
   /** The results screen's per-section splits, in play order. Empty when the level has no sections. */
   readonly sections?: readonly SectionLine[]
   /**
+   * The results screen's Relic Coin line: found of the coins the level places, drawn as the level
+   * selection's own slots after the word COINS. Absent on a level that places none, and on every
+   * other screen.
+   */
+  readonly coins?: { readonly found: number; readonly total: number }
+  /**
    * The world this clear finished, when the finished level was the last of its own set (see
    * `isLastLevelOfWorld`). The results screen reads it for a heading and a line that make a world
    * clear read as an ending; undefined on every other clear and on every other screen.
@@ -224,8 +230,44 @@ export function worldClearLine(world: string | undefined): string | null {
   return world === undefined ? null : `${world} COMPLETE`
 }
 
+/**
+ * The results screen's Relic Coin line: the word, then the level selection's own slots (`COINS ◆◆◇`,
+ * a found coin in its gold and a missing one dim). Null when the level places no coins, so such a
+ * level draws no line at all.
+ */
+export function coinsLine(coins: { readonly found: number; readonly total: number } | undefined): string | null {
+  return coins === undefined || coins.total <= 0 ? null : `${OVERLAY_TEXT.coins} ${relicGlyphs(coins.found, coins.total)}`
+}
+
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
 const ROW_H = 12
+
+/** The spacing of one panel: the full layout, or the compact one when the full would not fit the view. */
+export interface PanelMetrics {
+  readonly padTop: number
+  readonly padBottom: number
+  /** The gap between the stat lines and the menu rows. */
+  readonly statGap: number
+  /** The gap between the menu rows and the hint line. */
+  readonly rowGap: number
+}
+const FULL_PANEL: PanelMetrics = { padTop: PANEL_PAD_TOP, padBottom: PANEL_PAD_BOTTOM, statGap: 4, rowGap: 8 }
+const COMPACT_PANEL: PanelMetrics = { padTop: 4, padBottom: 4, statGap: 2, rowGap: 3 }
+
+/** One panel's height for its line count (heading, subtitle, stat lines) and its menu rows. */
+export function panelHeight(lines: number, rows: number, m: PanelMetrics): number {
+  return m.padTop + 10 + lines * 10 + m.statGap + rows * ROW_H + m.rowGap + 7 + m.padBottom
+}
+
+/**
+ * The spacing a panel uses: the full layout when it fits the 224 px view with 2 px to spare, else the
+ * compact one — so a tracked clear (`?track=1` adds the FEEDBACK row) with eight sections, the medal,
+ * COINS and the five rows still fits at 16:9 and 4:3. The mouse rows are pushed at the same pitch
+ * the rows are drawn at, so they follow the compact layout too.
+ */
+export function panelMetrics(lines: number, rows: number): PanelMetrics {
+  return panelHeight(lines, rows, FULL_PANEL) <= VIEW_H - 2 ? FULL_PANEL : COMPACT_PANEL
+}
 
 /** The scroll signs' names in the overlay line log, and their pixel shapes at the right edge. */
 const SCROLL_UP_SIGN = '▲'
@@ -987,9 +1029,10 @@ export class Renderer {
       )
     }
     // The results screen's stat block: the time, the best, the medal (or the practice-start line in
-    // its place) and one line per section. A world clear adds its own line under them, so the last
-    // level of a world reads as an ending.
+    // its place), the level's Relic Coins when it places any, and one line per section. A world clear
+    // adds its own line under them, so the last level of a world reads as an ending.
     const worldLine = stats ? worldClearLine(view.world) : null
+    const coinLine = stats ? coinsLine(view.coins) : null
     const statLines = stats
       ? [
           `${OVERLAY_TEXT.time} ${formatTime(view.runSeconds)}`,
@@ -999,6 +1042,7 @@ export class Renderer {
             : view.medal === undefined
               ? []
               : [medalLine(view.medal)]),
+          ...(coinLine === null ? [] : [coinLine]),
           ...(view.sections ?? []).map(sectionLine),
           ...(worldLine === null ? [] : [worldLine]),
         ]
@@ -1006,16 +1050,9 @@ export class Renderer {
     for (const line of statLines) contentW = Math.max(contentW, textWidth(line))
 
     const w = Math.min(this.viewW - 16, contentW + 24)
-    const h =
-      PANEL_PAD_TOP +
-      10 +
-      (subtitle === null ? 0 : 10) +
-      statLines.length * 10 +
-      4 +
-      view.items.length * ROW_H +
-      8 +
-      7 +
-      PANEL_PAD_BOTTOM
+    const lines = (subtitle === null ? 0 : 1) + statLines.length
+    const m = panelMetrics(lines, view.items.length)
+    const h = panelHeight(lines, view.items.length, m)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
     this.panel(x, y, w, h)
@@ -1023,7 +1060,7 @@ export class Renderer {
     const cx = x + w / 2
     if (view.screen === 'ending') this.drawEndingArt(cx, y)
 
-    let cy = y + PANEL_PAD_TOP
+    let cy = y + m.padTop
     this.centred(heading, cx, cy, 'brassLight')
     cy += 10
     if (subtitle !== null) {
@@ -1031,12 +1068,14 @@ export class Renderer {
       cy += 10
     }
     // `centred` records each line as it draws it, so the browser check reads the medal and the
-    // section deltas off the screen.
+    // section deltas off the screen. The Relic Coin line wears the level selection's own slot inks:
+    // a found coin in its gold, a missing one dim.
     for (const line of statLines) {
-      this.centred(line, cx, cy, 'cream')
+      if (line === coinLine) this.centredRich(line, cx, cy, (ch) => tallyInk(ch, 'cream'))
+      else this.centred(line, cx, cy, 'cream')
       cy += 10
     }
-    cy += 4
+    cy += m.statGap
     for (let i = 0; i < view.items.length; i++) {
       const item = view.items[i]
       const selected = i === view.index
@@ -1049,7 +1088,7 @@ export class Renderer {
       this.menuRows.rows.push({ x: x + 1, y: cy - 2, w: w - 2, h: ROW_H })
       cy += ROW_H
     }
-    cy += 8
+    cy += m.rowGap
     this.centred(hint, cx, cy, 'echo')
   }
 

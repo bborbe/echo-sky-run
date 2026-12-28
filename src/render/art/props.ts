@@ -404,7 +404,7 @@ export const ECHO_DOOR: Mask = echoDoorMask()
 // drew it (2026-12-07: head H2 "timing gauge", mount M2 "rotor base", effects FX1–FX4), so the masks are
 // that mockup's pixels rather than a hand-typed copy of them.
 
-/** One ink map for every piston part: brass shell, steel legs and shoe, cream dial, amber lamp. */
+/** One ink map for every piston part: brass shell, steel legs and shoe, cream dial, hazard lamp. */
 export const PISTON_KEYS: Keys = {
   o: 'outline',
   b: 'brass',
@@ -414,7 +414,9 @@ export const PISTON_KEYS: Keys = {
   l: 'steelLight',
   d: 'steelDeep',
   c: 'cream',
-  a: 'amber',
+  a: 'hazard',
+  H: 'hazard',
+  D: 'hazardDark',
 }
 
 /** A pixel grid the piston generators paint into; `.` until painted. Built once, at module load. */
@@ -505,15 +507,19 @@ function pistonHeadMask(): Mask {
   rect(g, 6, 10, 24, 16, 'o')
   rect(g, 7, 11, 22, 14, 'd')
   rect(g, 7, 11, 22, 1, 'S')
-  // The toothed crush face.
+  // The toothed crush face: the hazard pair's diagonal stripes, so the crushing edge reads as danger
+  // the same way the press floor under a lift and the saw's warning do.
   rect(g, 1, 27, 34, 1, 'o')
-  for (let i = 0; i < 34; i++) rect(g, 1 + i, 28, 1, 3, Math.floor(i / 3) % 2 === 0 ? 'l' : 's')
-  // The half-dial.
+  for (let y = 28; y <= 30; y++) {
+    for (let x = 1; x <= 34; x++) rect(g, x, y, 1, 1, Math.floor((x + y) / 3) % 2 === 0 ? 'H' : 'D')
+  }
+  // The half-dial. Its danger zone — the last 15 % of the arc, the warning window — is hazard
+  // stripes rather than a checker, so the right end of the gauge reads as danger and not as a goal.
   for (let dy = -10; dy <= 0; dy++) {
     for (let dx = -10; dx <= 9; dx++) {
       const kind = dialPixel(dx, dy)
       if (kind === null) continue
-      const key = kind === 'rim' ? 'o' : kind === 'danger' && ((dx + dy) & 1) !== 0 ? 'o' : 'c'
+      const key = kind === 'rim' ? 'o' : kind === 'danger' ? (((dx + dy) & 1) === 0 ? 'H' : 'D') : 'c'
       rect(g, DIAL_CX + dx, DIAL_CY + dy, 1, 1, key)
     }
   }
@@ -526,7 +532,7 @@ function pistonHeadMask(): Mask {
 export const PISTON_HEAD: Mask = pistonHeadMask()
 
 /**
- * The warning lamp: the dial's danger zone filled amber, blitted over the head at
+ * The warning lamp: the dial's danger zone filled hazard orange, blitted over the head at
  * (`PISTON_DIAL_X`, `PISTON_DIAL_Y`) on the lit beats of the warning window. The hatch stays under it
  * on the dark beats, so the state is a texture and a light, not only a hue — the cue must survive a
  * colour-blind or muted player (spec § Presentation contract). A light, not a body: loose pixels with

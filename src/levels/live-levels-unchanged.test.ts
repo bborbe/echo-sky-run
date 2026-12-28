@@ -367,6 +367,8 @@ function drawState(
     props: sim.props,
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
+    // The save's Relic Coin count for the level; the lock holds no save, so none were found earlier.
+    relicFound: 0,
     frames: sim.frames,
     usedBlocks: sim.usedBlocks,
     tick,
