@@ -3205,10 +3205,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   )
   sim.stomped = events.stomped
   // A Dream-Eater that finished its ring and reached the Echo ate it: gone at once, whatever its life.
-  for (let i = 0; i < events.eaten.length; i++) {
-    const at = sim.field.echoes.indexOf(events.eaten[i] as (typeof sim.field.echoes)[number])
-    if (at >= 0) sim.field.echoes.splice(at, 1)
-  }
+  for (let i = 0; i < events.eaten.length; i++) removeEcho(sim, events.eaten[i] as Echo)
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
   if (events.knocked) {
     sim.player.vy = MAX_FALL

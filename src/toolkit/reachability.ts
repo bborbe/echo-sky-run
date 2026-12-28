@@ -610,9 +610,15 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
       // that flag set has a different future from one without it; an unset flag adds nothing to the key.
       const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
+      // A Dream-Eater's ring progress, the Echo it is closing on (by index in the live Echo list) and
+      // the side it faces decide its next bite and step, so they are keyed beside the Chaser's state.
+      const eater =
+        e.kind === 'dream-eater'
+          ? `:${e.eaterRing ?? 0}:${e.eaterEcho === null || e.eaterEcho === undefined ? -1 : (sim.field.echoes as readonly Box[]).indexOf(e.eaterEcho)}:${e.eaterDir ?? -1}`
+          : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}${own}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}${eater}${own}`
       )
     })
     .join(';')
@@ -735,19 +741,26 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
  */
 export function cloneSim(sim: SimState): SimState {
   const echoes = sim.field.echoes.map((e) => ({ ...e }))
-  const enemies = sim.enemies.enemies.map((e) =>
-    e.kind === 'glow-bat'
-      ? {
-          ...e,
-          // A Glow-Bat holds references to the Echo boxes it has dived at; re-point them at the cloned
-          // Echoes so the copy's lock list is its own (sharing the array let a child mutate its parent).
-          batEchoes: e.batEchoes.map((b) => {
-            const at = (sim.field.echoes as readonly Box[]).indexOf(b)
-            return at >= 0 ? echoes[at] : { ...b }
-          }),
-        }
-      : { ...e },
-  )
+  const enemies = sim.enemies.enemies.map((e) => {
+    if (e.kind === 'glow-bat') {
+      return {
+        ...e,
+        // A Glow-Bat holds references to the Echo boxes it has dived at; re-point them at the cloned
+        // Echoes so the copy's lock list is its own (sharing the array let a child mutate its parent).
+        batEchoes: e.batEchoes.map((b) => {
+          const at = (sim.field.echoes as readonly Box[]).indexOf(b)
+          return at >= 0 ? echoes[at] : { ...b }
+        }),
+      }
+    }
+    if (e.kind === 'dream-eater') {
+      // A Dream-Eater holds the Echo whose closing ring is running; re-point it at the cloned Echo so a
+      // branch's ring is its own and never resets against its parent's Echo list.
+      const at = e.eaterEcho === null || e.eaterEcho === undefined ? -1 : (sim.field.echoes as readonly Box[]).indexOf(e.eaterEcho)
+      return { ...e, eaterEcho: at >= 0 ? echoes[at] : null }
+    }
+    return { ...e }
+  })
   const carriedIndex = sim.enemies.carried === null ? -1 : sim.enemies.enemies.indexOf(sim.enemies.carried)
   // A glow well's coin is a reference into the Relic Coin list; the clone's wells must point at the
   // cloned coins, or collecting one in a branch would collect it in its siblings too.

@@ -16,7 +16,8 @@ import {
   SPIKE_BEETLE,
   STEAM_TURTLE,
   type TileMap,
-} from '../physics/tilemap.ts'
+DREAM_EATER,
+  } from '../physics/tilemap.ts'
 import { runAutopilot, type AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
@@ -90,7 +91,7 @@ export function recordRun(
 
 /** The enemy and `?` tiles a recorded run strips; a gull in front of a net leaves the net, the same ones `level1-1.test.ts` strips. */
 const STRIPPED = new Set([
-  GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, HOOK_GULL, GLOW_BAT, MIRROR_SLIME, QUESTION,
+  GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, HOOK_GULL, GLOW_BAT, MIRROR_SLIME, DREAM_EATER, QUESTION,
 ])
 
 /**

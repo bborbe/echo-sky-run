@@ -5753,7 +5753,11 @@ export class WorldPainter {
       const ring = enemy.eaterRing ?? 0
       img = ring > 0 ? this.frame('dream-eater-awake', 0, look) : this.frame('dream-eater-walk', Math.floor(tick / 10), look)
       const target = enemy.eaterEcho
-      if (ring > 0 && target !== null && target !== undefined) this.drawEaterRing(ctx, target, ring, state)
+      if (ring > 0 && target !== null && target !== undefined) {
+        // Only round a living Echo, at the place the Echo is drawn (blended between its last two steps).
+        const live = state.echoes.find((e) => e === target)
+        if (live !== undefined) this.drawEaterRing(ctx, live, ring, state)
+      }
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {
@@ -5920,11 +5924,13 @@ export class WorldPainter {
 
   /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
   /** The Dream-Eater's closing ring: a pale ring with a dark edge round the Echo it is about to eat, closing over its 30 frames. */
-  private drawEaterRing(ctx: CanvasRenderingContext2D, echo: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, ring: number, state: WorldState): void {
-    const ghost = state.echoes.find((e) => e === echo)
-    const ghostH = ghost?.ghostH ?? 14
-    const cx = Math.round(echo.x + echo.w / 2)
-    const cy = Math.round(echo.y - ghostH / 2 + 1)
+  private drawEaterRing(ctx: CanvasRenderingContext2D, echo: Echo, ring: number, state: WorldState): void {
+    const ghostH = echo.ghostH ?? 14
+    const alpha = state.alpha
+    const ex = (echo.prevX ?? echo.x) + (echo.x - (echo.prevX ?? echo.x)) * alpha
+    const ey = (echo.prevY ?? echo.y) + (echo.y - (echo.prevY ?? echo.y)) * alpha
+    const cx = Math.round(ex + echo.w / 2)
+    const cy = Math.round(ey - ghostH / 2 + 1)
     const r = 9 + ghostH * 0.14
     const sweep = Math.PI * 2 * Math.min(1, ring / DREAM_EATER_RING_F)
     ctx.save()

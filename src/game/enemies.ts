@@ -1442,12 +1442,22 @@ function stepRoyalChaser(
 /**
  * One frame of a Dream-Eater: patrols at 0.5 px/f and turns at walls and floor ends like a walker;
  * senses the nearest Echo within DREAM_EATER_SENSE_PX and walks toward its column at 1 px/f. An Echo
- * whose box hangs at most DREAM_EATER_REACH_PX over its floor is in reach: the closing ring runs
- * DREAM_EATER_RING_F frames and, once closed and touching, the Echo is eaten (pushed into `eaten`,
- * the caller drops it from the field). An Echo too high is walked under but never rung or eaten.
+ * whose board's underside hangs at most DREAM_EATER_REACH_PX over its floor is in reach: the closing
+ * ring runs DREAM_EATER_RING_F frames — only while the eater stands on a floor — and the bite is
+ * resolved after combat in `stepEnemies`, on its post-move box, so a stomp or a shell on the closing
+ * frame saves the Echo. An Echo too high is walked under but never rung. At the edge of its floor it
+ * stands still while it wants an Echo, and turns round there only on patrol. One-way boards count as
+ * floor; a belt is solid ground and does not carry it.
  */
-function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[], eaten: EchoBox[]): void {
+function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void {
   e.age += 1
+  // The floor ahead: solid tiles and one-way boards count; a belt is solid ground and does not carry it.
+  const floorAt = (col: number, row: number): boolean => {
+    const ch = tileAt(map, col, row)
+    return isSolid(ch) || isOneWay(ch)
+  }
+  // Standing on a floor at the start of the frame: not falling and a floor under its feet.
+  const grounded = e.vy === 0 && floorAt(Math.floor((e.x + e.w / 2) / TILE), Math.floor((e.y + e.h) / TILE))
   const cx = e.x + e.w / 2
   const cy = e.y + e.h / 2
   let target: EchoBox | null = null
@@ -1466,6 +1476,7 @@ function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[], eate
     e.eaterRing = 0
   }
   const floor = e.y + e.h
+  // The reach is measured to the underside of the Echo's board: at most one tile over the floor.
   const gap = target === null ? Infinity : floor - (target.y + target.h)
   const inReach = target !== null && gap <= DREAM_EATER_REACH_PX && gap >= -target.h
   let dir: -1 | 0 | 1 = 0
@@ -1473,19 +1484,14 @@ function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[], eate
     const off = target.x + target.w / 2 - cx
     dir = off > 0.5 ? 1 : off < -0.5 ? -1 : 0
     if (dir !== 0) e.eaterDir = dir
-    if (inReach) {
+    if (inReach && grounded) {
       if (e.eaterEcho !== target) {
         e.eaterEcho = target
         e.eaterRing = 1
       } else {
         e.eaterRing = (e.eaterRing ?? 0) + 1
       }
-      if ((e.eaterRing ?? 0) >= DREAM_EATER_RING_F && overlaps(enemyBox(e), target)) {
-        eaten.push(target)
-        e.eaterEcho = null
-        e.eaterRing = 0
-      }
-    } else {
+    } else if (!inReach) {
       e.eaterEcho = null
       e.eaterRing = 0
     }
@@ -1495,20 +1501,30 @@ function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[], eate
     e.eaterRing = 0
     e.vx = (e.eaterDir ?? -1) * DREAM_EATER_SPEED
   }
+  const footRow = Math.floor((e.y + e.h) / TILE)
   if (e.vy === 0 && e.vx !== 0) {
     const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01
-    if (!isSolid(tileAt(map, Math.floor(ahead / TILE), Math.floor((e.y + e.h) / TILE)))) {
-      if (target === null) e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
-      e.vx = -e.vx
+    if (!floorAt(Math.floor(ahead / TILE), footRow)) {
+      if (target === null) {
+        // On patrol it turns at the edge; wanting an Echo it stands still at the edge, never jittering.
+        e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+        e.vx = -e.vx
+      } else {
+        e.vx = 0
+      }
     }
   }
   e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
-  const moved = moveBox(enemyBox(e), e.vx, e.vy, map)
+  const moved = moveBox(e, e.vx, e.vy, map)
   e.x = moved.x
   e.y = moved.y
   if (moved.hitLeft || moved.hitRight) {
-    if (target === null) e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
-    e.vx = 0
+    if (target === null) {
+      e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+      e.vx = e.eaterDir * DREAM_EATER_SPEED
+    } else {
+      e.vx = 0
+    }
   }
   if (moved.hitTop || moved.hitBottom) e.vy = 0
   if (e.y > map.rows * TILE) e.dead = true
@@ -1596,7 +1612,7 @@ export function stepEnemies(
     // A Dream-Eater patrols like a walker, senses the nearest Echo within 96 px and walks to it;
     // a low Echo (within one tile of its floor) it eats once the 30 f closing ring has closed.
     if (e.kind === 'dream-eater') {
-      stepDreamEater(e, map, echoes, EATEN)
+      stepDreamEater(e, map, echoes)
       continue
     }
 
@@ -1823,6 +1839,24 @@ export function stepEnemies(
     // The Crate-Crab's snap: the live claw box for the snap frames only. A rider who left the Echo
     // for another platform is outside it, which is how the wind-up is dodged.
     if (e.kind === 'crate-crab' && (e.snap ?? 0) > CRATE_CRAB_WINDUP_F && overlaps(player, crabSnapBox(e))) hit = true
+  }
+
+  // --- 4. the Dream-Eater's bite: resolved after combat, only for an eater still alive, on its
+  // post-move box and an Echo still in the field. A stomp or a shell on the closing frame saves the Echo.
+  for (const e of field.enemies) {
+    if (e.kind !== 'dream-eater' || e.dead) continue
+    const target = e.eaterEcho
+    if (target === null || target === undefined) continue
+    if ((e.eaterRing ?? 0) < DREAM_EATER_RING_F) continue
+    if (!echoes.includes(target)) continue
+    // Contact: the box overlaps the board, or touches it flush at the 16 px reach (the board's
+    // underside lies on the eater's head), judged on the post-move box.
+    const touching =
+      e.x < target.x + target.w && e.x + e.w > target.x && e.y < target.y + target.h + EPS && e.y + e.h > target.y
+    if (!touching) continue
+    EATEN.push(target)
+    e.eaterEcho = null
+    e.eaterRing = 0
   }
 
   // Compact in place rather than filtering: `filter` builds a new array every frame, and the
