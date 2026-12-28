@@ -4690,7 +4690,9 @@ try {
         // even when the camera's y moved (its vertical look eases after a spawn).
         const bandAt = (cam) => ctx.getImageData(0, floorRow * 16 - cam.y, W, height).data
         // Pixels of the previous band that differ from this one shifted by `shift`; the bands hold the
-        // same world rows, so only the camera's horizontal move shifts one against the other.
+        // same world rows, so only the camera's horizontal move shifts one against the other. A pixel
+        // transparent in both bands is the sky showing through and is not compared; a pixel painted in
+        // either band is counted, so a tile that vanishes is a mismatch and `n` counts paint only.
         const compare = (prevData, data, shift, limit) => {
           let bad = 0
           let n = 0
@@ -4700,6 +4702,7 @@ try {
             for (let x = from; x < to; x++) {
               const a = (y * W + x + shift) * 4
               const b = (y * W + x) * 4
+              if (prevData[a + 3] === 0 && data[b + 3] === 0) continue
               n++
               if (
                 prevData[a] !== data[b] ||
@@ -4729,6 +4732,7 @@ try {
         let mismatched = 0
         let compared = 0
         let moved = 0
+        let lastLimit = 0
         for (let i = 0; i < 30; i++) {
           if (fixed) {
             api.step({ right: true })
@@ -4754,8 +4758,10 @@ try {
             // it; take the best of the three. A build that repaints the ground for any other
             // reason — the flicker this check exists to catch — still mismatches on all three shifts.
             let best = Infinity
+            const limit = toX - before.x
+            lastLimit = limit
             for (const shift of [d - 1, d, d + 1]) {
-              const { bad, n } = compare(prev.data, data, shift, toX - before.x)
+              const { bad, n } = compare(prev.data, data, shift, limit)
               if (shift === d) compared += n
               if (bad < best) best = bad
             }
@@ -4765,27 +4771,29 @@ try {
         }
         if (!fixed) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }))
         // Counter-proof: the same comparison rejects a band that moved 2 px against the camera — one
-        // pixel more than the rounding allowance — so a real repaint still fails it.
+        // pixel more than the rounding allowance — so a real repaint still fails it. The shifted copy
+        // is made from the band's own pixels (the last two columns repeat the edge, no transparent
+        // edge is injected), it is compared over the same columns as the live comparison, and only
+        // painted pixels count: a uniform band gives no mismatch and the control fails.
         let control = 0
-        if (prev) {
+        let controlCompared = 0
+        if (prev && lastLimit > 0) {
           const shifted = new Uint8ClampedArray(prev.data.length)
           for (let y = 0; y < height; y++) {
-            for (let x = 0; x + 2 < W; x++) {
+            for (let x = 0; x < W; x++) {
               const to = (y * W + x) * 4
-              const from = (y * W + x + 2) * 4
+              const from = (y * W + Math.min(x + 2, W - 1)) * 4
               shifted[to] = prev.data[from]
               shifted[to + 1] = prev.data[from + 1]
               shifted[to + 2] = prev.data[from + 2]
               shifted[to + 3] = prev.data[from + 3]
             }
           }
-          control = Math.min(
-            compare(prev.data, shifted, -1, W).bad,
-            compare(prev.data, shifted, 0, W).bad,
-            compare(prev.data, shifted, 1, W).bad,
-          )
+          const results = [-1, 0, 1].map((shift) => compare(prev.data, shifted, shift, lastLimit))
+          control = Math.min(...results.map((r) => r.bad))
+          controlCompared = results[1].n
         }
-        return { moved, compared, mismatched, deaths: api.state().deaths, control }
+        return { moved, compared, mismatched, deaths: api.state().deaths, control, controlCompared }
       },
       { floorRow, height, toX: Math.min(toCol * 16, 1e6), fixed },
     )
@@ -4809,9 +4817,9 @@ try {
       JSON.stringify({ deaths: running.deaths }),
     )
     check(
-      running.control > 0,
+      running.control > 0 && running.controlCompared > 0,
       `the flicker comparison rejects a band that moved 2 px against the camera on ${name}`,
-      JSON.stringify({ control: running.control }),
+      JSON.stringify({ control: running.control, controlCompared: running.controlCompared }),
     )
   }
 
@@ -8488,14 +8496,12 @@ try {
     const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
     return timings.work.p99Ms
   }
-  // Open 1-1 with or without the recorder and measure one window; `slowMs` adds that much work to
-  // every frame (the counter-proof's fault).
-  const openForP99 = async (track, slowMs = 0) => {
+  // Open 1-1 with or without the recorder and measure one window.
+  const openForP99 = async (track) => {
     await page.setViewportSize({ width: 960, height: 540 })
     await page.goto(`${URL}?level=1-1&vol=0${track ? '&track=1' : ''}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
     await page.evaluate(() => window.__echoSkyRun.hideControls())
-    if (slowMs > 0) await page.evaluate((ms) => window.__echoSkyRun.slowFrames(ms), slowMs)
     return movingP99()
   }
   const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
@@ -8945,24 +8951,34 @@ try {
     "p99 of a frame's own work with ?track=1 stays under 18 ms and at most 0.5 ms above the run without it (Pip moving and acting)",
     JSON.stringify({ without: withoutP99s, with: trackP99s, ...cost }),
   )
-  // Counter-proof: the same rule must fail when the recorder's frames really cost more — 3 ms in
-  // every tracked frame, measured as three alternating pairs like the reading itself.
-  const slowedWithout = []
-  const slowedWith = []
-  for (let i = 0; i < 3; i++) {
-    if (i % 2 === 0) {
-      slowedWithout.push(await openForP99(false))
-      slowedWith.push(await openForP99(true, 3))
-    } else {
-      slowedWith.push(await openForP99(true, 3))
-      slowedWithout.push(await openForP99(false))
-    }
-  }
-  const slowedCost = holdsRecorderCost(slowedWithout, slowedWith)
+  // Counter-proof: the difference rule must fail when the tracked frames really cost more. One
+  // warmed page with ?track=1 — a first window settles it — then a window, 3 ms added to every frame
+  // (`slowFrames(3)`), and a second window on the same page: the difference between the two windows
+  // is exactly the signal the rule reads. The rule itself (holdsRecorderCost) is applied to that
+  // pair: it must say no, and with the slowed window still under the 18 ms frame budget, so the
+  // difference and not the budget fails it; the same rule on two equal numbers must say yes, so a
+  // rule that always says no is noticed too.
+  await page.setViewportSize({ width: 960, height: 540 })
+  await page.goto(`${URL}?level=1-1&vol=0&track=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await movingP99()
+  const slowedBefore = await movingP99()
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(3))
+  const slowedAfter = await movingP99()
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(0))
+  const slowedDiff = slowedAfter - slowedBefore
+  const slowedCost = holdsRecorderCost([slowedBefore], [slowedAfter])
+  const equalCost = holdsRecorderCost([slowedBefore], [slowedBefore])
   check(
-    !slowedCost.ok,
-    "an artificial 3 ms in every tracked frame breaks the recorder's cost rule",
-    JSON.stringify({ without: slowedWithout, with: slowedWith, ...slowedCost }),
+    slowedDiff > 0.5 && slowedCost.ok === false && slowedAfter < PLAY_FRAME_LIMIT.ms,
+    "an artificial 3 ms in every tracked frame shows in the p99 difference — the rule fails on it, under the 18 ms budget",
+    JSON.stringify({ before: slowedBefore, after: slowedAfter, difference: slowedDiff, ruleOnThePair: slowedCost.ok, limit: PLAY_FRAME_LIMIT.ms }),
+  )
+  check(
+    equalCost.ok === true,
+    'the recorder\'s cost rule passes two equal numbers',
+    JSON.stringify({ value: slowedBefore, rule: equalCost.ok }),
   )
 
   // ---- a skipped boss entrance rebuilds: 1-B, save in the entrance, play ten seconds, save again --
