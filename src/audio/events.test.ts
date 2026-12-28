@@ -3,6 +3,8 @@ import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { createEnemy, GEAR_GOOMBA_H, SHELL_H, SHELL_W, type Enemy } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExtension } from '../game/props.ts'
 import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../game/sim.ts'
+import { NO_ASSISTS } from '../game/assists.ts'
+import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
@@ -519,5 +521,40 @@ describe('the Relic Coin chime', () => {
     const sim = createSim(COINS)
     const heard = play(sim, 60, () => IDLE)
     expect(all(heard)).not.toContain('coin')
+  })
+})
+
+describe('a wide plate whose gate shuts (B-1 step 6: the bell\'s gate, a lost weight)', () => {
+  // Open floor, a plate at cols 5-6, its gate at col 12. Walking over the plate opens the gate; walking
+  // off it shuts the gate again — the light echo-door click plus the heavy gate-shut, heard where he is.
+  const ROOM = parseLevel([
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '.S..........D.....F.',
+    '####################',
+  ])
+  const run = (tiles: number): SoundEvent[][] => {
+    const sim = createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles }] })
+    for (let i = 0; i < 30; i++) stepSim(sim, IDLE)
+    return play(sim, 240, (_i, s) => ({ ...IDLE, right: s.player.x < 9 * TILE }))
+  }
+
+  it('speaks gate-shut on the frame the gate closes, and echo-door on both changes', () => {
+    const heard = run(2)
+    const shutAt = heard.findIndex((e) => e.includes('gate-shut'))
+    expect(shutAt).toBeGreaterThan(0)
+    expect(heard[shutAt]).toContain('echo-door')
+    expect(count(heard, 'gate-shut')).toBe(1)
+    expect(count(heard, 'echo-door')).toBe(2)
+    // no gate-shut while the gate opens and stands open
+    expect(heard.slice(0, shutAt).some((e) => e.includes('gate-shut'))).toBe(false)
+  })
+
+  it('a one-tile plate keeps the plain echo-door alone', () => {
+    const heard = run(1)
+    expect(count(heard, 'echo-door')).toBe(2)
+    expect(count(heard, 'gate-shut')).toBe(0)
   })
 })

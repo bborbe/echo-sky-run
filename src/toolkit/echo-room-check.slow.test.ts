@@ -269,15 +269,17 @@ describe('the per-room Echo check, slow cases', () => {
     // The final boss, plain and finished (the plain map has sign tiles the finished one leaves out, so both are asked).
     'test-5-B': CLOCKMAKER,
     '5-B': CLOCKMAKER,
-    // test-b-1 "B-1 THE BELL STAIR": room 0 (step 1a) passes at the default budget; rooms 1b to 6 are
-    // heavy (HEAVY below): the designer's run at the default budget ran out on 1b, 2 and 3, and 4, 5 and
-    // 6 were not asked. The full run (ECHO_GATE_FULL=1) asks them with a 4,000,000-state budget; the
-    // same rooms run as their own slow test in test-b-1-echo-rooms.slow.test.ts.
+    // test-b-1 "B-1 THE BELL STAIR": every room, room 0 (step 1a) included, is over the default budget of
+    // 15000 states on the built map (room 0 measured at 15000 states after about 95 s); the earlier
+    // "room 0 passes" was the designer's paper run, not a run of this map. Rooms 1b to 6 are heavy
+    // (HEAVY below) and pass at the full 4,000,000-state budget (ECHO_GATE_FULL=1); room 0 keeps the
+    // default budget and stays inconclusive, and the same rooms run as their own slow test in
+    // test-b-1-echo-rooms.slow.test.ts.
     'test-b-1': {
-      verdict: FULL ? 'pass' : 'inconclusive',
-      reason: FULL ? null : budget(1).reason,
+      verdict: 'inconclusive',
+      reason: budget(0).reason,
       ids: [0, 1, 2, 3, 4, 5, 6],
-      rooms: [PASS, heavy(1), heavy(2), heavy(3), heavy(4), heavy(5), heavy(6)],
+      rooms: [budget(0), heavy(1), heavy(2), heavy(3), heavy(4), heavy(5), heavy(6)],
     },
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },

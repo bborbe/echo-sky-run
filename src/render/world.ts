@@ -107,6 +107,7 @@ import {
   WIND_LEFT,
   WIND_RIGHT,
   WINDMILL,
+  findEnemySpawns,
   isOneWay,
   isRigging,
   isSolid,
@@ -171,7 +172,7 @@ import { VIEW_H } from './camera.ts'
 import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
-import { drawPlates } from './plate-draw.ts'
+import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { drawRoomPicturesBehind, drawRoomPicturesOver, type PictureView, type RoomPicture } from './room-pictures.ts'
@@ -2605,6 +2606,7 @@ export class WorldPainter {
       this.drawEnemy(ctx, enemy, state)
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
     }
+    this.drawReturnPuff(ctx, state)
     for (const c of state.glassCases ?? []) drawCasePane(ctx, c, this.palette)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) {
@@ -2754,7 +2756,8 @@ export class WorldPainter {
    *   under  — the same under a low hanging block (the Clockmaker's room 2);
    *   warps  — Pip, a dotted curve, the platform (Pip warps back to the ghost);
    *   rises  — the platform with two arrowheads up (the way up);
-   *   drifts — the platform riding two wave lines (a ghost the water carries along).
+   *   drifts — the platform riding two wave lines (a ghost the water carries along);
+   *   turns  — the platform on a brass gear and the gate it opens, its shutter raised clear (B-1's gears).
    *   carried — two panels, see `drawCarriedPicture`;
    *   duct   — the slit with the ghost blown left to the lever, the glowing wire, the shutter raised.
    */
@@ -2806,6 +2809,35 @@ export class WorldPainter {
       this.drawMiniPlatform(ctx, x + 12, y + 7)
       // The dotted curve from Pip back to the platform.
       for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else if (picture === 'turns') {
+      // The Echo sits on a gear and the gate it opens stands open: the blue platform on a brass gear at
+      // the left, and the gate at the right with its shutter raised clear of the way.
+      rect('brass', 3, 4, 1, 1)
+      rect('brass', 7, 4, 1, 1)
+      rect('brass', 11, 4, 1, 1)
+      rect('outline', 3, 5, 9, 1)
+      rect('outline', 2, 6, 11, 2)
+      rect('outline', 3, 8, 9, 1)
+      rect('brass', 4, 5, 7, 1)
+      rect('brass', 4, 6, 7, 2)
+      rect('brass', 4, 8, 7, 1)
+      rect('brass', 1, 6, 1, 2)
+      rect('brass', 13, 6, 1, 2)
+      rect('brass', 4, 9, 1, 1)
+      rect('brass', 7, 9, 1, 1)
+      rect('brass', 10, 9, 1, 1)
+      rect('steel', 6, 6, 3, 2)
+      rect('brassLight', 6, 6, 1, 1)
+      this.drawMiniPlatform(ctx, x + 1, y + 1)
+      // The gate: a lintel and two posts, the shutter raised at the top of the open passage.
+      rect('outline', 15, 0, 9, 2)
+      rect('brass', 16, 1, 7, 1)
+      rect('outline', 15, 2, 2, 8)
+      rect('outline', 22, 2, 2, 8)
+      rect('brass', 16, 2, 1, 8)
+      rect('brass', 22, 2, 1, 8)
+      rect('outline', 18, 2, 3, 2)
+      rect('steel', 19, 2, 1, 2)
     } else if (picture === 'drifts') {
       // The platform afloat on two short waves, drifting with the current.
       this.drawMiniPlatform(ctx, x + 6, y + 3)
@@ -2976,6 +3008,64 @@ export class WorldPainter {
     rect('white', 16, 14, 5, 1)
     rect('white', 17, 15, 3, 1)
     rect('white', 18, 16, 1, 2)
+  }
+
+  /** Frames a stomped enemy's return puff shows before the room's enemies come back. */
+  private static readonly RETURN_PUFF_F = 30
+
+  /**
+   * A short puff at the place of a stomped enemy of the current room, in the half second before the last
+   * Echo of the room fades and the room's enemies come back (settleLampGhost). Drawing only.
+   */
+  private drawReturnPuff(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const rooms = state.echoRooms
+    const room = state.echoRoom ?? 0
+    const rule = rooms?.[room]
+    if (rooms === undefined || rule === undefined || rule.enemiesReturn !== true) return
+    const lamps = state.lampGhosts ?? (state.lampGhost !== undefined ? [state.lampGhost] : [])
+    if (lamps.length === 0 || !lamps.includes('out')) return
+    if (state.echoes.length === 0) return
+    let life = Infinity
+    for (const e of state.echoes) life = Math.min(life, e.life)
+    if (life > WorldPainter.RETURN_PUFF_F) return
+    const fromX = room === 0 ? 0 : (rooms[room - 1]?.won[0]?.col ?? 0) * TILE
+    const toX = (rule.won[0]?.col ?? state.map.cols) * TILE
+    const t = 1 - life / WorldPainter.RETURN_PUFF_F
+    for (const spawn of findEnemySpawns(state.map)) {
+      if (spawn.kind === 'royal-chaser') continue
+      if (spawn.x < fromX || spawn.x >= toX) continue
+      let present = false
+      for (const e of state.enemies) {
+        if (e.kind === spawn.kind && e.baseX === spawn.x && e.baseY === spawn.y && !e.dead) {
+          present = true
+          break
+        }
+      }
+      if (present) continue
+      const cx = spawn.x + 8
+      const cy = spawn.y + 8
+      const grow = Math.round(t * 2)
+      ctx.fillStyle = this.palette.cloudShade
+      for (const [dx, dy, r] of [[-4, 2, 2], [3, 0, 2], [0, 4, 3]] as const) {
+        const rr = r + grow
+        ctx.fillRect(Math.round(cx + dx - rr), Math.round(cy + dy - rr), rr * 2, rr * 2)
+      }
+      ctx.fillStyle = this.palette.cream
+      ctx.fillRect(Math.round(cx - 1), Math.round(cy - 2), 2, 2)
+    }
+  }
+
+  /** Frames since each plate-held door shut, so its cable can flash once when it goes dark. */
+  private readonly cableOpen = new Map<Door, boolean>()
+  private readonly cableShutAt = new Map<Door, number>()
+
+  private plateCableFlashF(door: Door, state: WorldState): number | null {
+    if (this.cableOpen.get(door) === true && !door.open) this.cableShutAt.set(door, state.frames)
+    this.cableOpen.set(door, door.open)
+    const at = this.cableShutAt.get(door)
+    if (at === undefined) return null
+    const f = state.frames - at
+    return f >= 0 && f <= PLATE_CABLE_FLASH_F ? f : null
   }
 
   /**
@@ -5194,7 +5284,7 @@ export class WorldPainter {
         if (sw.plate !== true) continue
         this.crown.machines.drawPlate(ctx, state.switches, sw, switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined))
       }
-    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
+    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette, (door) => this.plateCableFlashF(door, state))
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.

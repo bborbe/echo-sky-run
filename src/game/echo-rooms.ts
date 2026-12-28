@@ -22,9 +22,10 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * throws Pip up, then he stands on the Echo beside the ledge. `lures` is 4b's two panels: the Echo above
  * the deck lures the Royal Chaser to it, then the bob throws Pip up. `carried` is two panels too: the bob
  * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
- * the boss's passage under a low block and its slit.
+ * the boss's passage under a low block and its slit. `turns` is the gear: the Echo sits on a gear and the gate
+ * it opens stands open (B-1's steps 1, 4, 5 and 6).
  */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns'
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the

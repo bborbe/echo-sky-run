@@ -10,7 +10,7 @@ import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { pendulumTurning } from '../game/pendulum.ts'
 import type { BossStatus, SimInput, SimState } from '../game/sim.ts'
-import { switchNudged, switchPressed } from '../game/switches.ts'
+import { switchNudged, switchOf, switchPressed, type Door } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
 import type { OxView } from '../boss/ox.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
@@ -178,6 +178,8 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
+  /** Plate-held gates open before the step, by identity: a wide low plate's gate shutting has its own word. */
+  private readonly plateGatesOpen = new Set<Door>()
   /** Mirror-Slimes in the air and lying flat before the step. */
   private flying = 0
   private flat = 0
@@ -559,6 +561,15 @@ export class SoundWatcher {
     } else {
       if (pressed > this.pressed) out.push('echo-switch')
       if (open !== this.open) out.push('echo-door')
+      // A wide plate standing in the open (B-1's glass-case and bell plates) holds its gate by weight:
+      // when that gate shuts the heavier gate-shut speaks, so a lost weight is heard where he is.
+      for (const door of sim.switches.doors) {
+        const sw = switchOf(sim.switches, door)
+        if (sw === null || sw.plate !== true || sw.hangs === true || sw.slimeOnly === true || sw.w < 2 * TILE) continue
+        if (this.plateGatesOpen.has(door) && !door.open) out.push('gate-shut')
+      }
+      this.plateGatesOpen.clear()
+      for (const door of sim.switches.doors) if (door.open) this.plateGatesOpen.add(door)
     }
 
     this.roomSounds(sim, died, out)

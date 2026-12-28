@@ -3,12 +3,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimRules, type SimState } from '../game/sim.ts'
+import type { Door } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { INK } from './art/palette.ts'
+import { INK, PRISM_PAINT } from './art/palette.ts'
 import { Juice } from './juice.ts'
-import { drawPlates, PLATE_DOWN_PX, PLATE_UP_PX, PLATE_WIRE_DIM } from './plate-draw.ts'
+import { drawPlates, PLATE_CABLE_FLASH_F, PLATE_DOWN_PX, PLATE_UP_PX, PLATE_WIRE_DIM } from './plate-draw.ts'
 import { WorldPainter } from './world.ts'
 
 const ROWS = ['....................', '....................', '....................', '....................', '.S....s..M.....D..F.', '####################']
@@ -80,30 +81,56 @@ describe('a switch placed by its cell', () => {
   })
 
   /** Every filled box the plates of `s` draw. */
-  function boxes(s: SimState, pressed: boolean): { x: number; y: number; w: number; h: number; alpha: number }[] {
-    const out: { x: number; y: number; w: number; h: number; alpha: number }[] = []
-    const ctx = { fillStyle: '', globalAlpha: 1, fillRect(x: number, y: number, w: number, h: number): void { out.push({ x, y, w, h, alpha: this.globalAlpha }) } }
-    drawPlates(ctx as unknown as CanvasRenderingContext2D, s.switches, () => pressed, INK)
+  function boxes(s: SimState, pressed: boolean, flashSince?: (door: Door) => number | null): { x: number; y: number; w: number; h: number; alpha: number; color: string }[] {
+    const out: { x: number; y: number; w: number; h: number; alpha: number; color: string }[] = []
+    const ctx = { fillStyle: '', globalAlpha: 1, fillRect(x: number, y: number, w: number, h: number): void { out.push({ x, y, w, h, alpha: this.globalAlpha, color: this.fillStyle }) } }
+    drawPlates(ctx as unknown as CanvasRenderingContext2D, s.switches, () => pressed, INK, flashSince)
     return out
   }
 
   it('is drawn once, from end to end of what it presses with, lower under a weight', () => {
     const s = sim({ plates: [{ col: 8, row: 4, tiles: 3 }, { col: 8, row: 4, tiles: 3 }] })
     for (const [pressed, h] of [[false, PLATE_UP_PX], [true, PLATE_DOWN_PX]] as const) {
-      const drawn = boxes(s, pressed)
+      const drawn = boxes(s, pressed).filter((b) => b.x >= 8 * TILE && b.x <= 8 * TILE + 1)
       expect(drawn).toHaveLength(3)
       expect(drawn[0]).toMatchObject({ x: 8 * TILE, w: 3 * TILE, y: 5 * TILE - h - 1 })
     }
     expect(boxes(sim(), true)).toEqual([])
   })
 
-  it('has a wire to a gate right under it, dim until it is pressed, and none to one elsewhere', () => {
+  it('has a wire to a gate right under it, dim until it is pressed', () => {
     const rows = ['.S....M......F.', '#########.#####', '....#####.#####', '....#####.#####', '....#####.#####', '....#####D#####', '###############']
     const s = createSim(parseLevel(rows), NO_ASSISTS, { plates: [{ col: 8, row: 0, tiles: 3 }] })
     const gate = s.switches.doors[0]
     const wire = (pressed: boolean) => boxes(s, pressed).filter((b) => b.x > gate.x && b.w < TILE)
     expect(wire(false).map((b) => [b.y, b.y + b.h, b.alpha])).toEqual([[TILE, gate.y, PLATE_WIRE_DIM], [TILE, gate.y, PLATE_WIRE_DIM]])
     expect(wire(true).every((b) => b.alpha === 1)).toBe(true)
-    expect(boxes(sim({ plates: [{ col: 9, row: 4 }] }), true)).toHaveLength(3)
+  })
+
+  it('runs a cable to a gate elsewhere at the plate\'s row: dim, lit when pressed, one bright flash when it shuts', () => {
+    const s = sim({ plates: [{ col: 9, row: 4 }] })
+    const sw = s.switches.switches[1]
+    const gate = s.switches.doors[0]
+    const x0 = sw.x + sw.w
+    const w = gate.x - x0
+    const y = sw.y + Math.floor(sw.h / 2)
+    const cable = (pressed: boolean, flashSince?: (door: Door) => number | null) =>
+      boxes(s, pressed, flashSince).filter((b) => (b.x === x0 && b.w === w) || (b.x === x0 - 1 && b.w === w + 2))
+    const dim = cable(false)
+    expect(dim.map((b) => [b.y, b.h, b.alpha, b.color])).toEqual([[y - 2, 4, PLATE_WIRE_DIM, INK.outline], [y - 1, 2, PLATE_WIRE_DIM, PRISM_PAINT.cyanDeep]])
+    expect(cable(true).every((b) => b.alpha === 1)).toBe(true)
+    expect(cable(true)[1].color).toBe(PRISM_PAINT.waterLit)
+    // The frame it shuts: white, full height, bright, then dark again once the flash is over.
+    const flash = cable(false, () => 0)
+    expect(flash.every((b) => b.alpha === 1)).toBe(true)
+    expect(flash.filter((b) => b.color === INK.white)).toHaveLength(2)
+    expect(flash.filter((b) => b.color === INK.white && b.h === 4)).toHaveLength(1)
+    expect(cable(false, () => PLATE_CABLE_FLASH_F).filter((b) => b.color === INK.white)).toHaveLength(2)
+    expect(cable(false, () => PLATE_CABLE_FLASH_F + 1).map((b) => b.alpha)).toEqual([PLATE_WIRE_DIM, PLATE_WIRE_DIM])
+    expect(cable(false, () => null).map((b) => b.alpha)).toEqual([PLATE_WIRE_DIM, PLATE_WIRE_DIM])
+    // A plate whose gate stands under it draws no cable: the vertical wire is all there is.
+    const rows = ['.S....M......F.', '#########.#####', '....#####.#####', '....#####.#####', '....#####.#####', '....#####D#####', '###############']
+    const under = createSim(parseLevel(rows), NO_ASSISTS, { plates: [{ col: 8, row: 0, tiles: 3 }] })
+    expect(boxes(under, false).filter((b) => b.w >= 8 && b.w < TILE)).toEqual([])
   })
 })

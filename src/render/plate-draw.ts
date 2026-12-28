@@ -3,7 +3,7 @@
 // it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it.
 // Drawing only: which gate is whose is `switchOf`, the sim's own rule.
 import { TILE } from '../physics/constants.ts'
-import { switchOf, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { switchOf, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import { PRISM_PAINT, type Palette } from './art/palette.ts'
 
 /** How high the slab stands over the floor, free and pressed, in px. */
@@ -72,18 +72,54 @@ function drawHanging(ctx: CanvasRenderingContext2D, field: SwitchField, sw: Echo
   ctx.globalAlpha = 1
 }
 
+/** Frames the cable flashes after its gate shuts. */
+export const PLATE_CABLE_FLASH_F = 14
+
+/**
+ * A cable from a plate to a gate it holds that is not straight under it: a straight run at the plate's
+ * own row to the gate's nearer side. Lit while the plate is pressed; when the gate shuts it flashes
+ * once, bright, then goes dark.
+ */
+function drawPlateCable(
+  ctx: CanvasRenderingContext2D,
+  sw: EchoSwitch,
+  door: Door,
+  lit: boolean,
+  flashF: number | null,
+  palette: Palette,
+): void {
+  const y = sw.y + Math.floor(sw.h / 2)
+  const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
+  const toX = door.x < sw.x ? door.x + door.w : door.x
+  const x0 = Math.min(fromX, toX)
+  const w = Math.abs(toX - fromX)
+  if (w <= 0) return
+  const flash = flashF !== null && flashF >= 0 && flashF <= PLATE_CABLE_FLASH_F
+  ctx.globalAlpha = flash || lit ? 1 : PLATE_WIRE_DIM
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(x0 - 1, y - 2, w + 2, 4)
+  ctx.fillStyle = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  ctx.fillRect(x0, y - 1, w, 2)
+  if (flash) ctx.fillRect(x0, y - 2, w, 4)
+  ctx.globalAlpha = 1
+}
+
 export function drawPlates(
   ctx: CanvasRenderingContext2D,
   field: SwitchField,
   pressed: (sw: EchoSwitch) => boolean,
   palette: Palette,
+  flashSince?: (door: Door) => number | null,
 ): void {
   for (const door of field.doors) {
     const sw = switchOf(field, door)
     if (sw?.plate !== true) continue
     const x = door.x + door.w / 2
     const from = sw.y + sw.h
-    if (x < sw.x || x > sw.x + sw.w || door.y < from) continue
+    if (x < sw.x || x > sw.x + sw.w || door.y < from) {
+      drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
+      continue
+    }
     const lit = pressed(sw)
     ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
     ctx.fillStyle = palette.outline
