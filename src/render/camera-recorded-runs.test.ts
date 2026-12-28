@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { RATING_INPUTS } from '../levels/rating-inputs.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
-import { TILE, parseLevel, tileAt, RIGGING } from '../physics/tilemap.ts'
+import { TILE } from '../physics/constants.ts'
+import { parseLevel, tileAt, RIGGING } from '../physics/tilemap.ts'
 import {
   Camera,
   CAMERA_DEADZONE_X,
