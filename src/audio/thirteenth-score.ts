@@ -32,8 +32,6 @@ export interface ThirteenthParts {
   readonly pad: Voice[]
   /** The soft root on the first beat. */
   readonly bass: Voice[]
-  /** A low chime where the hour turns. */
-  readonly chime: Voice[]
 }
 
 export interface ThirteenthVariant {
@@ -49,7 +47,7 @@ export interface ThirteenthVariant {
   readonly parts: () => ThirteenthParts
 }
 
-const emptyParts = (): ThirteenthParts => ({ melody: [], pah: [], pad: [], bass: [], chime: [] })
+const emptyParts = (): ThirteenthParts => ({ melody: [], pah: [], pad: [], bass: [] })
 const beat = 60 / THIRTEENTH_BPM
 const barSeconds = beat * THIRTEENTH_BEATS_PER_BAR
 

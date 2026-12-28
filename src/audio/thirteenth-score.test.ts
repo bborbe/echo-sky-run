@@ -59,26 +59,32 @@ function differs(one: Float32Array, other: Float32Array): boolean {
   return differing > n / 2
 }
 
-/** The wrap seam, measured on the loop rendered at the comparison rate. */
-const WRAP = (() => {
+/** The wrap seam of the loop at `rate`, against a second pass of the same voices. */
+function wrapAt(rate: number, loop: number, music: Float32Array): { steady: number; cut: number; seam: number; largest: number } {
   const v = THIRTEENTH_HOUR
-  const music = DIFF
-  const second = renderLoopPasses(thirteenthVoices(v), THIRTEENTH_LOOP_SECONDS, DIFF_RATE, 2).subarray(DIFF_LOOP, DIFF_LOOP * 2)
-  const cut = renderLoopPasses(thirteenthVoices(v), THIRTEENTH_LOOP_SECONDS, DIFF_RATE, 1).subarray(0, DIFF_LOOP)
+  const passes = renderLoopPasses(thirteenthVoices(v), THIRTEENTH_LOOP_SECONDS, rate, 2)
+  const second = passes.subarray(loop, loop * 2)
+  const cut = passes.subarray(0, loop)
   const worst = (played: (i: number) => number): number => {
     let max = 0
-    for (let i = 0; i < DIFF_LOOP; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * v.level)))
+    for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * v.level)))
     return max
   }
   let largest = 0
-  for (let i = 1; i < DIFF_LOOP; i++) largest = Math.max(largest, Math.abs(music[i] - music[i - 1]))
+  for (let i = 1; i < loop; i++) largest = Math.max(largest, Math.abs(music[i] - music[i - 1]))
   return {
     steady: worst((i) => music[i]),
     cut: worst((i) => roundOff(cut[i] * v.level)),
-    seam: Math.abs(music[0] - music[DIFF_LOOP - 1]),
+    seam: Math.abs(music[0] - music[loop - 1]),
     largest,
   }
-})()
+}
+
+/** The seam at the game's own rate and at the comparison rate. */
+const WRAP: Readonly<Record<number, ReturnType<typeof wrapAt>>> = {
+  [MUSIC_SAMPLE_RATE]: wrapAt(MUSIC_SAMPLE_RATE, Math.round(THIRTEENTH_LOOP_SECONDS * MUSIC_SAMPLE_RATE), PROD),
+  [DIFF_RATE]: wrapAt(DIFF_RATE, DIFF_LOOP, DIFF),
+}
 
 describe('the bonus world’s music: The Thirteenth Hour', () => {
   it('is a waltz in 3/4 at about 80 bpm, a 36 s loop on an exact sample grid', () => {
@@ -124,11 +130,14 @@ describe('the bonus world’s music: The Thirteenth Hour', () => {
     expect(Math.max(...long.map((x) => x.freq)), 'long note pitch').toBeLessThan(1500)
   })
 
-  it('wraps seamlessly, and the check catches a hard cut', () => {
-    expect(WRAP.steady, 'steady pass').toBeLessThanOrEqual(1e-6)
-    expect(WRAP.cut, 'hard cut').toBeGreaterThan(0.002)
-    // No click: the step over the wrap is an ordinary one, well under the loop's largest.
-    expect(WRAP.seam, 'seam').toBeLessThan(WRAP.largest / 4)
+  it('wraps seamlessly at the game’s 32 kHz and at the comparison rate, and the check catches a hard cut', () => {
+    for (const rate of [MUSIC_SAMPLE_RATE, DIFF_RATE]) {
+      const w = WRAP[rate]!
+      expect(w.steady, `${rate} Hz steady pass`).toBeLessThanOrEqual(1e-6)
+      expect(w.cut, `${rate} Hz hard cut`).toBeGreaterThan(0.002)
+      // No click: the step over the wrap is an ordinary one, well under the loop's largest.
+      expect(w.seam, `${rate} Hz seam`).toBeLessThan(w.largest / 4)
+    }
   })
 
   it('does not clip, plays in every bar, and is about as loud as World 1’s track', () => {
@@ -147,7 +156,7 @@ describe('the bonus world’s music: The Thirteenth Hour', () => {
     for (const [id, samples] of Object.entries(EARLIER)) expect(differs(DIFF, samples), `vs ${id}`).toBe(true)
   })
 
-  it('quotes no earlier melody', () => {
+  it('quotes no earlier melody: none of the five world themes — World 1’s Brass Clockwork Skies, World 2’s Brasswater Harbour, World 3’s Prism Hollow, World 4’s Thunder Shift and World 5’s Loose Springs — is in its six-note windows', () => {
     const earlier: readonly Tune[] = [MELODY, WORLD2_MELODY, PRISM_MELODY, THUNDER_MELODY, LOOSE_SPRINGS.melody]
     const earlierWindows = new Set(earlier.flatMap((tune) => windows(tune, 6)))
     expect(THIRTEENTH_HOUR.melody[0][0][0], 'starts at once').not.toBeNull()

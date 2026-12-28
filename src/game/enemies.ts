@@ -42,6 +42,20 @@ export const ENEMY_WALK_SPEED = 0.5
 export const SPIKE_BEETLE_SPEED = 0.5
 /** A Royal Beetle patrols at the walkers' half-pixel step, turns at walls and at the end of its floor. */
 export const ROYAL_BEETLE_SPEED = 0.5
+
+/** The Dream-Eater's box, and its reach: the nearest Echo within this many px is sensed. */
+export const DREAM_EATER_W = 16
+export const DREAM_EATER_H = 16
+/** The Dream-Eater's patrol speed, px/f — a Gear-Goomba's pace. */
+export const DREAM_EATER_SPEED = 0.5
+/** The speed it walks toward the Echo it senses, px/f. */
+export const DREAM_EATER_CHASE_SPEED = 1
+/** How far it senses an Echo, centre to centre, px. */
+export const DREAM_EATER_SENSE_PX = 96
+/** The highest an Echo's box may hang over its floor for it to be eaten, px: one tile. */
+export const DREAM_EATER_REACH_PX = 16
+/** Frames the closing ring takes to close round the Echo before it can be eaten. */
+export const DREAM_EATER_RING_F = 30
 /** Frames a Royal Beetle shakes with its spikes still folded before they push out, 18 f = 0.3 s. */
 export const ROYAL_BEETLE_SHAKE_F = 18
 
@@ -163,6 +177,7 @@ export type EnemyKind =
   | 'mirror-slime'
   | 'royal-beetle'
   | 'royal-chaser'
+  | 'dream-eater'
 /** The Royal Beetle's phase: walking while a lamp burns, shaking when the last goes out, spikes up. */
 export type RoyalBeetleState = 'walk' | 'shake' | 'spiked'
 /**
@@ -311,6 +326,12 @@ export interface Enemy {
   chaserRoom?: number
   /** Royal Chaser: the last room he is awake in; `chaserRoom` itself unless later rooms keep him (`keepsChaser`). */
   chaserLastRoom?: number
+  /** Dream-Eater: the Echo whose closing ring is running, or null. Every other enemy ignores it. */
+  eaterEcho?: EchoBox | null
+  /** Dream-Eater: frames the closing ring has run (0 when it is not closing on an Echo). */
+  eaterRing?: number
+  /** Dream-Eater: the side it faces and walks, +1 right or -1 left. */
+  eaterDir?: -1 | 1
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -343,6 +364,8 @@ export interface EnemyEvents {
   readonly knocked: boolean
   /** True when a Royal Chaser touched Pip: the room restarts at its flag, counted like a death. */
   readonly caught: boolean
+  /** The Echoes a Dream-Eater ate this frame; the caller drops them from the Echo field. */
+  readonly eaten: EchoBox[]
 }
 
 /**
@@ -350,11 +373,13 @@ export interface EnemyEvents {
  * caller reads the events before the next step overwrites them.
  */
 const STOMPED: Enemy[] = []
-const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean; caught: boolean } = {
+const EATEN: EchoBox[] = []
+const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean; caught: boolean; eaten: EchoBox[] } = {
   stomped: STOMPED,
   hit: false,
   knocked: false,
   caught: false,
+  eaten: EATEN,
 }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
 const NO_ECHOES: readonly EchoBox[] = []
@@ -399,6 +424,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: ROYAL_BEETLE_W, h: ROYAL_BEETLE_H }
     case 'royal-chaser':
       return { w: ROYAL_CHASER_W, h: ROYAL_CHASER_H }
+    case 'dream-eater':
+      return { w: DREAM_EATER_W, h: DREAM_EATER_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -417,6 +444,8 @@ function speedOf(kind: EnemyKind): number {
     case 'royal-chaser':
       // It steers itself at the target every frame (rule 5); it never walks at a fixed speed.
       return 0
+    case 'dream-eater':
+      return DREAM_EATER_SPEED
     case 'hook-gull':
     case 'glow-bat':
     case 'mirror-slime':
@@ -450,6 +479,9 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     windup: 0,
     ownThrow: false,
     baseY: y,
+    eaterEcho: null,
+    eaterRing: 0,
+    eaterDir: dir,
     snap: 0,
     snapDir: dir,
     cooldown: 0,
@@ -1174,7 +1206,7 @@ const SPIKED_TOUCH = { x: 0, y: 0, w: 0, h: 0 }
  * push out: 20 px taller, hurting from every side at once and solid to Pip, walking on. They fold
  * again only when a lamp burns. The spikes wait while Pip is still inside the raised box.
  */
-function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean): void {
+function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean, waitWide = false): void {
   const state = e.royalState ?? 'walk'
   if (!lampsOut) {
     if (state !== 'walk') {
@@ -1191,7 +1223,10 @@ function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean)
   } else if (state === 'shake') {
     if ((e.royalTimer ?? 0) < ROYAL_BEETLE_SHAKE_F) e.royalTimer = (e.royalTimer ?? 0) + 1
     if ((e.royalTimer ?? 0) >= ROYAL_BEETLE_SHAKE_F) {
-      RAISED_BOX.x = e.x
+      // The waiting box: the raised box, 2 px wider on each side where the level asks for it
+      // (`beetleWaitWide`), so a ride at 1 px/f is not pricked from behind as Pip's box leaves it.
+      RAISED_BOX.x = e.x - (waitWide ? 2 : 0)
+      RAISED_BOX.w = e.w + (waitWide ? 4 : 0)
       RAISED_BOX.y = e.y - ROYAL_BEETLE_SPIKES_PX
       if (!overlaps(player, RAISED_BOX)) {
         e.royalState = 'spiked'
@@ -1407,6 +1442,98 @@ function stepRoyalChaser(
   else e.chaserLook = 'reach'
 }
 
+/** True when the tile is floor for a walker: a solid tile or a one-way board (a belt is solid and carries it not). */
+function floorAt(map: TileMap, col: number, row: number): boolean {
+  const ch = tileAt(map, col, row)
+  return isSolid(ch) || isOneWay(ch)
+}
+
+/**
+ * One frame of a Dream-Eater: patrols at 0.5 px/f and turns at walls and floor ends like a walker;
+ * senses the nearest Echo within DREAM_EATER_SENSE_PX and walks toward its column at 1 px/f. An Echo
+ * whose board's underside hangs at most DREAM_EATER_REACH_PX over its floor is in reach: the closing
+ * ring runs DREAM_EATER_RING_F frames — only while the eater stands on a floor — and the bite is
+ * resolved after combat in `stepEnemies`, on its post-move box, so a stomp or a shell on the closing
+ * frame saves the Echo. An Echo too high is walked under but never rung. At the edge of its floor it
+ * stands still while it wants an Echo, and turns round there only on patrol. One-way boards count as
+ * floor; a belt is solid ground and does not carry it.
+ */
+function stepDreamEater(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void {
+  e.age += 1
+  // Standing on a floor at the start of the frame: not falling and a floor under its feet.
+  const grounded = e.vy === 0 && floorAt(map, Math.floor((e.x + e.w / 2) / TILE), Math.floor((e.y + e.h) / TILE))
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let target: EchoBox | null = null
+  let best = DREAM_EATER_SENSE_PX
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= best) {
+      best = d
+      target = b
+    }
+  }
+  // The Echo it was closing on is gone (faded, warped or eaten): the ring starts over.
+  if (e.eaterEcho !== null && e.eaterEcho !== undefined && !echoes.includes(e.eaterEcho)) {
+    e.eaterEcho = null
+    e.eaterRing = 0
+  }
+  const floor = e.y + e.h
+  // The reach is measured to the underside of the Echo's board: at most one tile over the floor.
+  const gap = target === null ? Infinity : floor - (target.y + target.h)
+  const inReach = target !== null && gap <= DREAM_EATER_REACH_PX && gap >= -target.h
+  let dir: -1 | 0 | 1 = 0
+  if (target !== null) {
+    const off = target.x + target.w / 2 - cx
+    dir = off > 0.5 ? 1 : off < -0.5 ? -1 : 0
+    if (dir !== 0) e.eaterDir = dir
+    if (inReach && grounded) {
+      if (e.eaterEcho !== target) {
+        e.eaterEcho = target
+        e.eaterRing = 1
+      } else {
+        e.eaterRing = (e.eaterRing ?? 0) + 1
+      }
+    } else if (!inReach) {
+      e.eaterEcho = null
+      e.eaterRing = 0
+    }
+    e.vx = dir * DREAM_EATER_CHASE_SPEED
+  } else {
+    e.eaterEcho = null
+    e.eaterRing = 0
+    e.vx = (e.eaterDir ?? -1) * DREAM_EATER_SPEED
+  }
+  const footRow = Math.floor((e.y + e.h) / TILE)
+  if (e.vy === 0 && e.vx !== 0) {
+    const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01
+    if (!floorAt(map, Math.floor(ahead / TILE), footRow)) {
+      if (target === null) {
+        // On patrol it turns at the edge; wanting an Echo it stands still at the edge, never jittering.
+        e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+        e.vx = -e.vx
+      } else {
+        e.vx = 0
+      }
+    }
+  }
+  e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
+  const moved = moveBox(e, e.vx, e.vy, map)
+  e.x = moved.x
+  e.y = moved.y
+  if (moved.hitLeft || moved.hitRight) {
+    if (target === null) {
+      e.eaterDir = ((e.eaterDir ?? -1) * -1) as -1 | 1
+      e.vx = e.eaterDir * DREAM_EATER_SPEED
+    } else {
+      e.vx = 0
+    }
+  }
+  if (moved.hitTop || moved.hitBottom) e.vy = 0
+  if (e.y > map.rows * TILE) e.dead = true
+}
+
 /**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
@@ -1434,8 +1561,10 @@ export function stepEnemies(
   lampsOut = false,
   room = 0,
   solids: readonly Box[] = NO_SUPPORTS,
+  beetleWaitWide = false,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
+  EATEN.length = 0
   for (const e of field.enemies) {
     if (e.mode === 'carried') {
       e.x = player.x
@@ -1481,7 +1610,14 @@ export function stepEnemies(
     // A Royal Beetle is an ordinary walker while a lamp burns; when the room's last lamp goes out it
     // shakes, then raises its spikes.
     if (e.kind === 'royal-beetle') {
-      stepRoyalBeetle(e, player, map, lampsOut)
+      stepRoyalBeetle(e, player, map, lampsOut, beetleWaitWide)
+      continue
+    }
+
+    // A Dream-Eater patrols like a walker, senses the nearest Echo within 96 px and walks to it;
+    // a low Echo (within one tile of its floor) it eats once the 30 f closing ring has closed.
+    if (e.kind === 'dream-eater') {
+      stepDreamEater(e, map, echoes)
       continue
     }
 
@@ -1618,7 +1754,8 @@ export function stepEnemies(
         e.kind === 'gust-wing' ||
         e.kind === 'crate-crab' ||
         e.kind === 'hook-gull' ||
-        e.kind === 'glow-bat'
+        e.kind === 'glow-bat' ||
+        e.kind === 'dream-eater'
       )
         e.dead = true
       else if (e.kind === 'mirror-slime') squashMirrorSlime(e)
@@ -1707,6 +1844,24 @@ export function stepEnemies(
     // The Crate-Crab's snap: the live claw box for the snap frames only. A rider who left the Echo
     // for another platform is outside it, which is how the wind-up is dodged.
     if (e.kind === 'crate-crab' && (e.snap ?? 0) > CRATE_CRAB_WINDUP_F && overlaps(player, crabSnapBox(e))) hit = true
+  }
+
+  // --- 4. the Dream-Eater's bite: resolved after combat, only for an eater still alive, on its
+  // post-move box and an Echo still in the field. A stomp or a shell on the closing frame saves the Echo.
+  for (const e of field.enemies) {
+    if (e.kind !== 'dream-eater' || e.dead) continue
+    const target = e.eaterEcho
+    if (target === null || target === undefined) continue
+    if ((e.eaterRing ?? 0) < DREAM_EATER_RING_F) continue
+    if (!echoes.includes(target)) continue
+    // Contact: the box overlaps the board, or touches it flush at the 16 px reach (the board's
+    // underside lies on the eater's head), judged on the post-move box.
+    const touching =
+      e.x < target.x + target.w && e.x + e.w > target.x && e.y < target.y + target.h + EPS && e.y + e.h > target.y
+    if (!touching) continue
+    EATEN.push(target)
+    e.eaterEcho = null
+    e.eaterRing = 0
   }
 
   // Compact in place rather than filtering: `filter` builds a new array every frame, and the
