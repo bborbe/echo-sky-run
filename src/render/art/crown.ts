@@ -394,15 +394,16 @@ function drawPlaque(pen: Pen, x: number, y: number): void {
   ENGRAVED.forEach((row, j) => [...row].forEach((ch, i) => ch === 'k' && pen.dot(x - 6 + i, y - 4 + j, 'd-ink')))
 }
 
+/** An hourglass on its foot, as high as two tiles: a quiet relief in the clouds' own middle tones, never gilt. */
 function drawHourglass(pen: Pen, x: number, floor: number): void {
   for (const v of [floor - 32, floor - 4]) {
-    pen.rect(x - 9, v, 18, 1, 'd-giltLit')
-    pen.rect(x - 9, v + 1, 18, 2, 'd-gilt')
-    pen.rect(x - 9, v + 3, 18, 1, 'd-giltShade')
+    pen.rect(x - 9, v, 18, 1, 'd-post')
+    pen.rect(x - 9, v + 1, 18, 2, 'd-postShade')
+    pen.rect(x - 9, v + 3, 18, 1, 'd-postShade')
   }
   for (const u of [-8, 6]) {
-    pen.rect(x + u, floor - 28, 1, 24, 'd-giltLit')
-    pen.rect(x + u + 1, floor - 28, 1, 24, 'd-giltShade')
+    pen.rect(x + u, floor - 28, 1, 24, 'd-post')
+    pen.rect(x + u + 1, floor - 28, 1, 24, 'd-postShade')
   }
   for (let v = 0; v < 24; v++) {
     const half = Math.max(1, Math.round(5.4 * Math.sqrt(Math.abs(v - 11.5) / 11.5)))
@@ -410,7 +411,7 @@ function drawHourglass(pen: Pen, x: number, floor: number): void {
       const sand = v < 11 ? v > 5 : v > 23 - (5 - Math.abs(u + 0.5)) * 1.1
       // The grains that fall have stopped on their way.
       const grain = (u === -1 || u === 0) && v > 11 && v < 19 && (v + u) % 3 === 0
-      pen.dot(x + u, floor - 28 + v, sand || grain ? 'd-sand' : u === -half ? 'd-ivory' : u === half - 1 ? 'd-frameShade' : 'd-frame')
+      pen.dot(x + u, floor - 28 + v, sand || grain ? 'd-panelSeam' : u === -half ? 'd-wallSeam' : u === half - 1 ? 'd-panel' : 'd-wall')
     }
   }
 }

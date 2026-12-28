@@ -10,13 +10,13 @@
  * areas are what the world-select screen lists and what a map draw picks between, so adding a world
  * is adding an area rather than growing a single path.
  */
-import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_3_B_ID } from './level3-B.level.ts'
 import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
-import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
+import { CLOCKMAKER_WIN_MIN_SECONDS, hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, RELIC_COIN, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
@@ -346,6 +346,9 @@ export function openEarnedWorlds(save: Save): Save {
  * what it writes is what a reload reads back.
  */
 export function completeLevel(save: Save, levelId: string, seconds: number): Save {
+  // The Clockmaker's win takes about 40 s; a time under 20 s is a debug start beside his flag, not
+  // a win, and is refused here rather than written and dropped again on the next read.
+  if (levelId === CLOCKMAKER_LEVEL_ID && seconds < CLOCKMAKER_WIN_MIN_SECONDS) return save
   let next = recordLevelBest(save, levelId, seconds)
   // A cleared level on a world's path is open itself: a link can start any level, so the save can
   // hold the clear of one it never unlocked, and the map must show it selectable without a reload.
@@ -367,15 +370,26 @@ export function unlockSecretLevel(save: Save): Save {
 /** Relic-Coin slots a level holds, the denominator of `◆◆◇`. */
 export const RELIC_SLOTS = 3
 
-/** A level's Relic Coins as three slots, collected ones filled: 2 → `◆◆◇`, 1 → `◆◇◇`. */
-export function relicGlyphs(collected: number): string {
-  const filled = Math.max(0, Math.min(RELIC_SLOTS, Math.floor(collected)))
-  return '◆'.repeat(filled) + '◇'.repeat(RELIC_SLOTS - filled)
+/** A found Relic Coin's slot — drawn in the coin's gold. */
+export const RELIC_FOUND_GLYPH = '◆'
+/** A still-missing Relic Coin's slot — drawn as a dim outline. */
+export const RELIC_MISSING_GLYPH = '◇'
+
+/**
+ * A level's Relic Coins as slots, collected ones filled: 2 of 3 → `◆◆◇`, 1 → `◆◇◇`. `slots`
+ * defaults to the map's three and is the level's placed count on a tile; zero slots draws nothing.
+ */
+export function relicGlyphs(collected: number, slots: number = RELIC_SLOTS): string {
+  const count = Math.max(0, Math.floor(slots))
+  const filled = Math.max(0, Math.min(count, Math.floor(collected)))
+  return RELIC_FOUND_GLYPH.repeat(filled) + RELIC_MISSING_GLYPH.repeat(count - filled)
 }
 
-/** The map's secret-exit marker: filled once found, hollow while it is still hidden. */
+/** The secret-exit door: open once the exit is found, shut while it is still hidden. */
+export const SECRET_EXIT_OPEN_GLYPH = '◫'
+export const SECRET_EXIT_SHUT_GLYPH = '▯'
+/** The found secret level's own tile mark — the star 1-S has always worn. */
 export const SECRET_FOUND_GLYPH = '✦'
-export const SECRET_HIDDEN_GLYPH = '✧'
 
 /**
  * True when a level's rows place a secret switch — the only producer of a secret exit. Takes the
@@ -427,7 +441,7 @@ export function formatMapTime(seconds: number): string {
  *
  * `secretExit` is `null` (or omitted) for a level that holds no secret exit, so every other node's
  * line stays byte-identical to what it drew before this dimension existed. A level that *does* hold
- * one carries the marker after the time: `✦` found, `✧` still hidden.
+ * one carries the door after the time: `◫` open once found, `▯` shut while still hidden.
  */
 export function mapNodeMeta(
   node: MapNode,
@@ -443,7 +457,7 @@ export function mapNodeMeta(
   const time = bestSeconds === null ? '--' : formatMapTime(bestSeconds)
   const base = `${relicGlyphs(relics)} · ${time}`
   if (secretExit === null) return base
-  return `${base} ${secretExit ? SECRET_FOUND_GLYPH : SECRET_HIDDEN_GLYPH}`
+  return `${base} ${secretExit ? SECRET_EXIT_OPEN_GLYPH : SECRET_EXIT_SHUT_GLYPH}`
 }
 
 /** What the map reads off a save, keyed by level id: the coins, and the times `bestTimesFor` returns. */

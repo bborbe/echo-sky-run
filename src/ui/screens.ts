@@ -33,6 +33,13 @@ export type MenuId =
   | 'reducedMotion'
   | 'rebind'
   | 'reset'
+  | 'feedback'
+
+/** A level's Relic-Coin tally: collected against the coins its map places. */
+export interface MenuItemCoins {
+  readonly found: number
+  readonly total: number
+}
 
 export interface MenuItem {
   readonly id: MenuId
@@ -46,10 +53,20 @@ export interface MenuItem {
    */
   readonly locked?: boolean
   /**
-   * True on a found secret level's tile: the tile view draws the map's `✦` marker on its corner, so
-   * a secret reads as a secret rather than as one more level in the row. Absent on every other tile.
+   * True on a found secret level's tile: the tile view draws its `✦` star on the corner, so a secret
+   * reads as a secret rather than as one more level in the row. Absent on every other tile.
    */
   readonly secret?: boolean
+  /**
+   * The level's Relic Coins found of those it places, when it places any. Absent on a level without
+   * coins (and on every non-tile row), so its tile draws nothing instead of an empty tally.
+   */
+  readonly coins?: MenuItemCoins
+  /**
+   * True once this level's secret exit is found, false while it is still hidden. Absent on a level
+   * that holds no secret exit (and on every non-tile row), so only a level with one wears the mark.
+   */
+  readonly secretExit?: boolean
 }
 
 /**
@@ -106,16 +123,26 @@ export interface MenuContext {
   readonly assistSkip?: boolean
   /** The live settings values, so the settings screen's labels are built from them. */
   readonly settings?: SettingsView
+  /**
+   * True while a session log is recording (`?track=1`): the pause menu and the results screen then
+   * offer a FEEDBACK row that writes a note into the log. Absent on every other screen, and false
+   * when tracking is off, so a normal player sees the old rows only.
+   */
+  readonly feedback?: boolean
 }
+
+/** The FEEDBACK row, offered only while a session log is recording. */
+const FEEDBACK_ROW: MenuItem = { id: 'feedback', label: 'FEEDBACK' }
 
 /**
  * The results screen's rows: `CONTINUE` first when there is a level to continue into, then the three
- * fixed rows. `CONTINUE` carries the level it starts in `level`, exactly as a tile does, so the shell
- * needs no path of its own for it — confirming a row already starts whatever level that row names.
+ * fixed rows, and FEEDBACK last while a session log is recording. `CONTINUE` carries the level it
+ * starts in `level`, exactly as a tile does, so the shell needs no path of its own for it —
+ * confirming a row already starts whatever level that row names.
  */
-function resultsRows(next: string | undefined): readonly MenuItem[] {
-  if (next === undefined) return MENUS.results
-  return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
+function resultsRows(next: string | undefined, feedback = false): readonly MenuItem[] {
+  const rows = next === undefined ? MENUS.results : [{ id: 'continue' as const, label: 'CONTINUE', level: next }, ...MENUS.results]
+  return feedback ? [...rows, FEEDBACK_ROW] : rows
 }
 
 /**
@@ -181,9 +208,12 @@ export function menuFor(
 ): readonly MenuItem[] {
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
-  if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'results') return resultsRows(context.next, context.feedback === true)
   if (screen === 'ending') return endingRows(context.next)
-  if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
+  if (screen === 'pause' && (context.assistSkip === true || context.feedback === true)) {
+    const rows = context.assistSkip === true ? [SKIP_ROW, ...MENUS.pause] : MENUS.pause
+    return context.feedback === true ? [...rows, FEEDBACK_ROW] : rows
+  }
   if (screen === 'settings' && context.settings !== undefined) return settingsRows(context.settings)
   return MENUS[screen]
 }
@@ -329,6 +359,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen, restart: false, controls: true }
     case 'share':
       // The share row acts without leaving the results screen; the shell builds the link.
+      return { screen, restart: false, controls: false }
+    case 'feedback':
+      // The feedback row opens the note field over the screen without leaving it.
       return { screen, restart: false, controls: false }
     case 'music':
     case 'effects':

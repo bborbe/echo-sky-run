@@ -32,8 +32,16 @@ export interface GamepadOptions {
 
 const TOAST_MS = 2500
 
+/** The key events the pad raised: the shell tells them apart from the keyboard's own presses. */
+const PAD_EVENTS = new WeakSet<Event>()
+
 /** The keydown events the pad's A button raised: a dedicated jump, never a key shared with up. */
 const PAD_JUMP_EVENTS = new WeakSet<Event>()
+
+/** True when the pad raised this event: its key is held and released by the pad's own source. */
+export function isPadEvent(event: Event): boolean {
+  return PAD_EVENTS.has(event)
+}
 
 /** True when this event is the pad's A button going down — a dedicated jump. */
 export function isPadJumpEvent(event: Event): boolean {
@@ -47,6 +55,7 @@ function dispatch(code: string, down: boolean, dedicatedJump = false): void {
     bubbles: true,
     cancelable: true,
   })
+  PAD_EVENTS.add(event)
   if (down && dedicatedJump) PAD_JUMP_EVENTS.add(event)
   window.dispatchEvent(event)
 }

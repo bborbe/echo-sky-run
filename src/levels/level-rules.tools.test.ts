@@ -23,7 +23,7 @@ import { runImperfect, traceInputs } from '../toolkit/imperfect.ts'
 import { echoTimingMargin } from '../toolkit/level-check.ts'
 import { sprintTrace } from '../toolkit/level-map-trace.ts'
 import { solve } from '../toolkit/reachability.ts'
-import { autopilotPlanFor, levelRouteFor } from './autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './autopilot-routes.ts'
 import { findLevel, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { verifyChallenge } from './challenge.ts'
 import { createLevel11RouteDriver, LEVEL_1_1_PROFILE } from './level1-1.route.ts'
@@ -159,13 +159,15 @@ describe('a preview shows the level under its rules', () => {
     expect(runner.current()!.sim.deaths).toBe(0)
   })
 
-  it('live: every level keeps its flags, and no preview has a boss', () => {
+  it("live: every level keeps its flags, and only 1-B's preview keeps its boss", () => {
     for (const entry of LEVEL_CATALOGUE) {
-      const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
+      const runner = createPreviewRunner(autopilotPlanFor, simRulesFor, undefined, previewBossFightFor)
       runner.focus(entry)
-      const { boss: _boss, ...flags } = simRulesFor(entry.id)
-      expect(runner.current()!.sim.rules, entry.id).toEqual(flags)
-      expect(runner.current()!.sim.boss, entry.id).toBeNull()
+      const { boss: _ruleBoss, ...flags } = simRulesFor(entry.id)
+      const { boss: _simBoss, ...kept } = runner.current()!.sim.rules
+      expect(kept, entry.id).toEqual(flags)
+      if (entry.id === '1-B') expect(runner.current()!.sim.boss, entry.id).not.toBeNull()
+      else expect(runner.current()!.sim.boss, entry.id).toBeNull()
     }
   })
 })

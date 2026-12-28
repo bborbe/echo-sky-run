@@ -10,39 +10,15 @@
  *
  * Both namespaces are consulted in `resolveLevel`'s order: a shipped level wins an id collision.
  */
-import type { BossHook, SimRules } from '../game/sim.ts'
-import { createFistsField } from '../boss/fists-field.ts'
-import { createFerryField } from '../boss/ferry-field.ts'
-import { createKeeperField } from '../boss/keeper-field.ts'
-import { createOxField } from '../boss/ox-field.ts'
-import { createClockmakerJoinedField } from '../boss/clockmaker-joined.ts'
+import type { SimRules } from '../game/sim.ts'
+import { createBossFor } from './boss-for.ts'
 import { findLevel } from './catalogue.ts'
 import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/**
- * The fresh boss a level's metadata asks for, or undefined when it has none. A boss is state, not a
- * flag: every sim gets its own fight, so a retry starts from round 1. A level with `boss: true` must
- * name its `bossId` — there is no default fight to fall back to, and an unnamed one is a clear error
- * rather than a silent choice.
- */
-export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): BossHook | undefined {
-  if (meta.boss !== true) return undefined
-  switch (meta.bossId) {
-    case 'fists':
-      return createFistsField()
-    case 'ferry':
-      return createFerryField()
-    case 'keeper':
-      return createKeeperField()
-    case 'ox':
-      return createOxField()
-    case 'clockmaker':
-      return createClockmakerJoinedField()
-    default:
-      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'fists', 'ferry', 'keeper', 'ox', 'clockmaker')`)
-  }
-}
+// The boss factory lives apart from this module (which reads the catalogue's Vite glob), so the
+// plain-node rebuild CLI can import it; re-exported here for the callers that already read it.
+export { createBossFor } from './boss-for.ts'
 
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {

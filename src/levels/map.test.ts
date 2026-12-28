@@ -278,10 +278,10 @@ describe('the map against two seeded saves', () => {
   })
 
   it('marks a secret exit as found, hidden, or absent', () => {
-    // Found: the filled sparkle after the time.
-    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, true)).toBe('◆◆◇ · 42.3 s ✦')
-    // Not yet found: the hollow sparkle, so the map still tells the player one is there.
-    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, false)).toBe('◆◆◇ · 42.3 s ✧')
+    // Found: the open door after the time.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, true)).toBe('◆◆◇ · 42.3 s ◫')
+    // Not yet found: the shut door, so the map still tells the player one is there.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, false)).toBe('◆◆◇ · 42.3 s ▯')
     // No secret exit on the level: the line is byte-identical to the pre-marker shape.
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3, false, null)).toBe('◆◆◇ · 42.3 s')
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3)).toBe('◆◆◇ · 42.3 s')
@@ -292,7 +292,7 @@ describe('the map against two seeded saves', () => {
     const layout = layoutMap(nodes, { relics: {}, bestTimes: {} }, { x: 0, y: 0, w: 224, h: 160 }, undefined, (id) =>
       id === '1-3' ? false : null,
     )
-    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · -- ✧')
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · -- ▯')
     expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('◇◇◇ · --')
   })
 })
@@ -472,6 +472,19 @@ describe('the secret level is a branch, not a step of the path', () => {
     const after13 = completeLevel(freshSave(), '1-3', 12)
     expect(after13.unlockedLevels).toContain('1-4')
     expect(after13.unlockedLevels).not.toContain('1-S')
+  })
+})
+
+describe('the Clockmaker’s clear refuses a time his fight cannot have', () => {
+  it('refuses a 5-B time under 20 seconds inside the clear, and records a real win', () => {
+    const before = freshSave()
+    // A debug start beside his flag takes about a second: the clear is refused, so nothing is written
+    // that the save's own read would have to drop again.
+    expect(completeLevel(before, '5-B', 1.5)).toBe(before)
+    expect(bestTimeFor(completeLevel(before, '5-B', 1.5), '5-B')).toBeNull()
+    // A win takes about 40 seconds and is recorded.
+    const won = completeLevel(before, '5-B', 40)
+    expect(bestTimeFor(won, '5-B')).toBe(40)
   })
 })
 

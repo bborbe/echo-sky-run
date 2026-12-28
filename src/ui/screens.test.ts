@@ -401,3 +401,36 @@ describe("The Clockmaker's ending screen", () => {
     expect(backTarget('clockending')).toBe('tiles')
   })
 })
+
+describe('the FEEDBACK row', () => {
+  it('is offered in the pause menu and on the results screen only while a session log records', () => {
+    expect(menuFor('pause').some((row) => row.id === 'feedback')).toBe(false)
+    expect(menuFor('results').some((row) => row.id === 'feedback')).toBe(false)
+    expect(menuFor('pause', [], { feedback: false }).map((row) => row.id)).toEqual(['resume', 'restart', 'settings', 'menu'])
+    expect(menuFor('pause', [], { feedback: true }).map((row) => row.id)).toEqual(['resume', 'restart', 'settings', 'menu', 'feedback'])
+    expect(menuFor('pause', [], { feedback: true, assistSkip: true }).map((row) => row.id)).toEqual([
+      'skip',
+      'resume',
+      'restart',
+      'settings',
+      'menu',
+      'feedback',
+    ])
+    expect(menuFor('results', [], { feedback: true }).map((row) => row.label)).toEqual(['RETRY', 'SHARE', 'MENU', 'FEEDBACK'])
+    expect(menuFor('results', [], { next: '1-2', feedback: true }).map((row) => row.id)).toEqual([
+      'continue',
+      'retry',
+      'share',
+      'menu',
+      'feedback',
+    ])
+    // Other screens never gain the row.
+    expect(menuFor('settings', [], { feedback: true, settings: undefined }).some((row) => row.id === 'feedback')).toBe(false)
+    expect(menuFor('ending', [], { next: '2-1', feedback: true }).some((row) => row.id === 'feedback')).toBe(false)
+  })
+
+  it('opens the note field without leaving the screen', () => {
+    expect(activate('pause', 'feedback')).toEqual({ screen: 'pause', restart: false, controls: false })
+    expect(activate('results', 'feedback')).toEqual({ screen: 'results', restart: false, controls: false })
+  })
+})

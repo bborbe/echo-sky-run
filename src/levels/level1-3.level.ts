@@ -300,6 +300,8 @@ export const LEVEL_META = {
   // The flag before the dip, so that the Gust-Wing's first touch is free. The one at the tower stands past the
   // middle too, but there he stays as he is.
   superFlagCol: FLAG.roof.col,
+  // A ghost seen covering a gear presses it.
+  wholeGhostPresses: true,
 } as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
