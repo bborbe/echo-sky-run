@@ -74,6 +74,7 @@ import {
   WIND_LEFT,
   WIND_RIGHT,
   WINDMILL,
+  DREAM_EATER,
 } from '../physics/tilemap.ts'
 import type { LevelSpec } from './level-spec.ts'
 import { difficultyViolations } from './level-spec.ts'
@@ -144,6 +145,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   TIMED_DOOR,
   RELIC_COIN,
   // World 5's Royal Chaser (level 5-2): stands on its floor and hunts Pip or the ghost.
+  DREAM_EATER,
   ROYAL_CHASER,
   // World 3's Glow-Bat, Mirror-Slime, switch-started door and sweeping slab wall.
   GLOW_BAT,
