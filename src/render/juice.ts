@@ -736,6 +736,13 @@ export class Juice {
     } else if (f.onSpentLift !== true) {
       // He left the lift, got his charge back, died or cleared the level: the sign ends at once.
       this.liftSpentCue = 0
+      // A charge refusal that shared the sign's bubble ends with it: leaving the lift must not bring
+      // it back as a red bubble. A refusal raised on this very step (a press in the air after leaving)
+      // is a new one and keeps its own red bubble.
+      if (this.refusedJoinedLift && !refusedNow) {
+        this.refusedCue = 0
+        this.refusedJoinedLift = false
+      }
     }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.

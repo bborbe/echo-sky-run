@@ -339,6 +339,41 @@ describe('the spent-Echo sign on a lift', () => {
     expect(run.sim.field.airCharges).toBe(1)
   })
 
+  it('ends the joined refusal when Pip leaves the lift: no red bubble afterwards', () => {
+    const run = spendAndLand()
+    run.step({ ...IDLE, echoPressed: true })
+    expect(run.juice.refusedJoinedLift).toBe(true)
+    expect(run.juice.refusedCue).toBeGreaterThan(0)
+    // Walk off the lift: the joined refusal ends with the sign, before its own 72 frames could run out.
+    let steps = 0
+    for (; steps < 200 && run.juice.liftSpentCue > 0; steps++) run.step({ ...IDLE, right: true })
+    expect(run.juice.liftSpentCue).toBe(0)
+    expect(steps).toBeLessThan(LIFT_SPENT_F)
+    expect(run.juice.refusedCue, 'the joined refusal ended with the picture').toBe(0)
+    draw(stateOf(run))
+    expect(painter!.refusalCue()).toBeNull()
+    expect(rects.some((r) => r.style === INK.refuse)).toBe(false)
+  })
+
+  it('after leaving the lift a new press in the air shows its own red bubble for its full time', () => {
+    const run = spendAndLand()
+    run.step({ ...IDLE, echoPressed: true }) // press on the lift: joined bubble
+    for (let i = 0; i < 200 && run.juice.liftSpentCue > 0; i++) run.step({ ...IDLE, right: true })
+    expect(run.juice.liftSpentCue).toBe(0)
+    run.step({ ...IDLE, echoPressed: true }) // pressed again in the air after leaving
+    expect(run.juice.refusedText).toBe(NO_CHARGE_TEXT)
+    expect(run.juice.refusedCharge).toBe(true)
+    expect(run.juice.refusedJoinedLift).toBe(false)
+    expect(run.juice.refusedCue).toBe(ECHO_REFUSED_F)
+    for (let i = 0; i < 3; i++) run.step() // fade in
+    expect(run.juice.refusedCue).toBe(ECHO_REFUSED_F - 3)
+    draw(stateOf(run))
+    const p = painter!
+    expect(p.refusalCue()?.text).toBe(NO_CHARGE_TEXT)
+    expect(rects.some((r) => r.style === INK.refuse && r.w === textWidth(NO_CHARGE_TEXT) + 8 && r.h === 13)).toBe(true)
+    expect(rects.some((r) => r.style === INK.steelLight && r.h === 38)).toBe(false)
+  })
+
   it('keeps the bubble inside the view at both edges, at the top edge and at 4:3', () => {
     const run = spendAndLand()
     run.step({ ...IDLE, echoPressed: true })

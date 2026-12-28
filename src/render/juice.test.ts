@@ -679,6 +679,19 @@ describe('the Relic Coin cue and the spent-Echo lift sign', () => {
     expect(j.grewCue).toBe(FLAG_GREW_F - 1)
   })
 
+  it('ends the joined refusal when Pip leaves the lift, but a new air refusal keeps its red bubble', () => {
+    const j = new Juice()
+    step(j, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true, onSpentLift: true }))
+    expect(j.refusedJoinedLift).toBe(true)
+    step(j, facts()) // off the lift (no onSpentLift)
+    expect([j.liftSpentCue, j.refusedCue, j.refusedJoinedLift]).toEqual([0, 0, false])
+    const k = new Juice()
+    step(k, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true, onSpentLift: true }))
+    step(k, facts()) // off the lift
+    step(k, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' })) // pressed again in the air
+    expect([k.refusedCue, k.refusedCharge, k.refusedJoinedLift, k.liftSpentCue]).toEqual([ECHO_REFUSED_F, true, false, 0])
+  })
+
   it('the lift picture joins only a charge refusal raised on the lift, not one from the air', () => {
     const j = new Juice()
     step(j, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' }))
