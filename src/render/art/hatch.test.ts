@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { wayIsClear } from '../../levels/guarded-way.ts'
-import { LEVEL_META, LEVEL_ROWS } from '../../levels/level1-3.level.ts'
+import { HATCH, LEVEL_META, LEVEL_ROWS } from '../../levels/level1-3.level.ts'
 import { RUN } from '../../levels/level1-3.runs.ts'
 import { decodeInputs } from '../../levels/replay-format.ts'
 import { TILE } from '../../physics/constants.ts'
@@ -198,10 +198,12 @@ describe('the guarded hatch as the world painter draws it', () => {
       const ys = all.map(([, y]) => y)
       const [left, right] = [Math.min(...xs), Math.max(...xs) + 1]
       const [top, bottom] = [Math.min(...ys), Math.max(...ys) + 1]
-      const whole = painted(640, 140)
+      // Two views that move with the hatch: it is well inside the one, and off the left edge of the other.
+      const [inside, beyond] = [(HATCH.fromCol - 9) * TILE, (HATCH.fromCol + 19) * TILE]
+      const whole = painted(inside, 140)
       expect(whole).toBeGreaterThan(100)
-      for (const [camX, camY] of [[left - 479, 140], [right - 1, 140], [640, top - VIEW_H + 1], [640, bottom - 1]]) expect(painted(camX, camY), `in view at ${camX},${camY}`).toBe(whole)
-      for (const [camX, camY] of [[0, 140], [left - 482, 140], [right + 2, 140], [1088, 140], [640, top - VIEW_H - 2], [640, bottom + 2]]) expect(painted(camX, camY), `out of view at ${camX},${camY}`).toBe(0)
+      for (const [camX, camY] of [[left - 479, 140], [right - 1, 140], [inside, top - VIEW_H + 1], [inside, bottom - 1]]) expect(painted(camX, camY), `in view at ${camX},${camY}`).toBe(whole)
+      for (const [camX, camY] of [[0, 140], [left - 482, 140], [right + 2, 140], [beyond, 140], [inside, top - VIEW_H - 2], [inside, bottom + 2]]) expect(painted(camX, camY), `out of view at ${camX},${camY}`).toBe(0)
     }
   })
 })

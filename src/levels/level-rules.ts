@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'boss' | 'bossId' | 'windZones'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -58,6 +58,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.shutGatePush === true ? { shutGatePush: true } : {}),
     // The lamp hint (5-4): after a wasted ghost, a player who waits is shown the way back to the lamp.
     ...(meta.lampHint === true ? { lampHint: true } : {}),
+    // The flag that grants Super, where it is not the first one past the middle.
+    ...(meta.superFlagCol !== undefined ? { superFlagCol: meta.superFlagCol } : {}),
   }
 }
 

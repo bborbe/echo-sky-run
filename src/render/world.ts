@@ -4770,6 +4770,7 @@ export class WorldPainter {
     const ghost = this.ghost('idle', 0, 1, false, false)
     ctx.drawImage(platform, cx - platform.width / 2, line)
     ctx.drawImage(ghost, cx - Math.round(ghost.width / 2), line + 1 - ghost.height)
+    if (spot.gear === true) ctx.drawImage(gearsFor(this.palette)[0], cx + 8 - GEAR_R, line + 2 - GEAR_R)
     const key = state.echoKey ?? DEFAULT_ECHO_KEY
     const keyW = Math.max(15, textWidth(key) + 8)
     const kx = cx - Math.floor(keyW / 2)

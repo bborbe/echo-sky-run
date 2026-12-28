@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { searchWithoutEcho, type BotSearchResult } from './test/bot-search.ts'
-import { ALCOVE, AWNINGS, COURT, HATCH, LEVEL_ROWS, PASSAGE_ROW, PORCH, TOWER } from './level1-3.level.ts'
+import { ALCOVE, AWNINGS, COURT, GUARD, HATCH, LEVEL_ROWS, PASSAGE_ROW, PORCH, SQUARE_ROW, TOWER } from './level1-3.level.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
 
@@ -15,6 +15,40 @@ function climb(rows: readonly string[], h: number, hold: number): BotSearchResul
     hold,
   })
 }
+
+/**
+ * From the square past the guarded roof without an Echo. The shutter is `D` in the map and shut without an Echo: here
+ * it is a wall (`#`), or open air for the control. The guard is left out, or the search would not end: he can only
+ * hinder, and a bounce off him helps no one through a column that is shut from the top of the map to its floor
+ * (`level1-3.test.ts`, which also tries the real shutter with the guard there).
+ */
+function pastTheGuard(h: number, sprint: boolean, hold: number, shutter: '#' | '.'): BotSearchResult {
+  const s = GUARD.shutter
+  const rows = LEVEL_ROWS.map((row, r) => {
+    const room = [...row].map((tile, c) => (c < 40 || c > TOWER.fromCol ? '#' : tile))
+    if (r > s.row - 3 && r <= s.row) room[s.col] = shutter
+    return room.join('')
+  })
+  return searchWithoutEcho(parseLevel(rows), {
+    from: { col: 42, row: SQUARE_ROW, h },
+    goal: (p) => p.x >= (s.col + 1) * TILE,
+    sprint,
+    hold,
+  })
+}
+
+describe('1-3: the guarded roof without an Echo', () => {
+  for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) for (const sprint of [false, true]) {
+    for (const hold of [2, 3, 4]) {
+      it(`has no way past the shutter (${who}, ${sprint ? 'sprint' : 'run'}, keys held ${hold} frames)`, () => {
+        expect(pastTheGuard(h, sprint, hold, '#')).toEqual({ found: false, exhausted: true, frames: 0 })
+      })
+    }
+    it(`would have one with the shutter open: the search can find it (${who}, ${sprint ? 'sprint' : 'run'})`, () => {
+      expect(pastTheGuard(h, sprint, 4, '.').found).toBe(true)
+    })
+  }
+})
 
 // Up to a minute a search.
 describe('1-3: the court without the lure', () => {
