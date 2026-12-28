@@ -18,6 +18,7 @@ import { createServer } from 'vite'
 import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from '../src/levels/level1-1.level.ts'
+import * as MILL_1_4 from '../src/levels/level1-4.level.ts'
 import { CELLAR, COURT, DIP, HATCH, LEVEL_1_3_ROWS } from '../src/levels/level1-3.level.ts'
 import { DOCK_ROW as DOCK_ROW_2_1, FLAG as FLAG_2_1 } from '../src/levels/level2-1.level.ts'
 import { profileRules } from '../src/levels/level-rules.ts'
@@ -6846,10 +6847,14 @@ try {
   // ---- level 1-4's pictures ------------------------------------------------------------------
   // The same rule as on 1-1 for a solid tile, in the field, on every storey of the mill and outside.
   const millSeams = []
-  for (const query of ['?level=1-4&x=60&y=578', '?level=1-4&x=620&y=578', '?level=1-4&x=860&y=402', '?level=1-4&x=760&y=258', '?level=1-4&x=1080&y=226']) millSeams.push(await flightSeams(query))
+  const { GROUND_ROW, LANDING_ROW, PRESS_ROW, GEAR_ROW, BALCONY } = MILL_1_4
+  // Where he stands: in the field, in the hall, in the ghost's storey, by the presses, by the gear and outside.
+  for (const [x, row] of [[60, GROUND_ROW], [620, GROUND_ROW], [850, LANDING_ROW], [860, PRESS_ROW], [760, GEAR_ROW], [1080, BALCONY.row]]) {
+    millSeams.push(await flightSeams(`?level=1-4&x=${x}&y=${row * 16 - 14}`))
+  }
   check(
-    millSeams.every((s) => s.checked > 1000 && s.holes === 0) && new Set(millSeams.map((s) => s.camY)).size > 3,
-    '1-4 has no seams in the field, on the three storeys and on the balcony: solid tiles are opaque but for their rounded outer corners',
+    millSeams.every((s) => s.checked > 1000 && s.holes === 0) && new Set(millSeams.map((s) => s.camY)).size > 4,
+    '1-4 has no seams in the field, on the four storeys and on the balcony: solid tiles are opaque but for their rounded outer corners',
     JSON.stringify(millSeams),
   )
 
@@ -6911,7 +6916,8 @@ try {
       if (s.x + 6 < 52 * 16 && s.x + 6 > 50 * 16 && s.y > 23 * 16 && s.y < 26 * 16) under.push(i + 1)
       if (outside < 0 && s.x > 63 * 16 && s.grounded) outside = i + 1
     }
-    return { under: under[0], outside, echoes: inputs.flatMap((input, i) => (input.echoPressed ? [i] : [])) }
+    // The last Echo rings the bell, the one before it goes into the gate's gear.
+    return { under: under[0], outside, gear: inputs.flatMap((input, i) => (input.echoPressed ? [i] : [])).at(-2) }
   })
   const pressDown = await millAt(mill.under + 30)
   const pressUp = await millAt(mill.under - 30)
@@ -6921,15 +6927,15 @@ try {
     JSON.stringify({ frame: mill.under, down: pressDown.lamp, up: pressUp.lamp }),
   )
   // Before he jumps: on his way up he brushes the gear himself.
-  const gateShut = await millAt(mill.echoes[1] - 40)
-  const gateUp = await millAt(mill.echoes[1] + 75)
+  const gateShut = await millAt(mill.gear - 40)
+  const gateUp = await millAt(mill.gear + 75)
   check(
     gateShut.gate > 400 && gateUp.gate >= 0 && gateUp.gate < gateShut.gate / 2,
     "1-4's gate fills its doorway until the Echo is in the gear, and then the sky shows through",
     JSON.stringify({ shut: gateShut.gate, up: gateUp.gate }),
   )
-  const gearNew = await millAt(mill.echoes[1] + 1)
-  const gearOld = await millAt(mill.echoes[1] + 1, 120)
+  const gearNew = await millAt(mill.gear + 1)
+  const gearOld = await millAt(mill.gear + 1, 120)
   check(
     gearNew.ring > 0 && gearOld.ring > 0 && gearOld.ring / gearNew.ring >= 0.3 && gearOld.ring / gearNew.ring <= 0.7,
     "on 1-4 the timer ring of the Echo in the gear is drawn and halves as it ages 120 of its 240 frames",
@@ -6966,7 +6972,7 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run14.won, 'level 1-4 is cleared', JSON.stringify(run14))
-  check(run14.echoesPlaced === 3, 'level 1-4 clears with three Echoes: the second lift, the gear, the bell', JSON.stringify(run14))
+  check(run14.echoesPlaced === 4, 'level 1-4 clears with four Echoes: the ghost’s storey, the second lift, the gear, the bell', JSON.stringify(run14))
   // The next drawn frame after the finish opens the results screen. A key pressed before it goes to the level and
   // is lost, so wait for the CONTINUE row first and for the arena after it, not for a number of frames.
   const seen = (test) => page.waitForFunction(test, null, { timeout: 60000 }).then(() => true, () => false)

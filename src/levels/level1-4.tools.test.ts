@@ -38,7 +38,7 @@ describe('the tools on 1-4', () => {
     expect(presses).toBeGreaterThan(hall)
     expect(gear).toBeGreaterThan(presses)
     expect(terrace).toBeGreaterThan(gear)
-    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(3)
+    expect(trace.echoes.filter((mark) => mark.kind === 'place')).toHaveLength(4)
   })
 
   it('cuts the run into four sections that follow one another', () => {

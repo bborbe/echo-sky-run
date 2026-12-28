@@ -6,7 +6,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { BALCONY, GATE, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, LEVEL_META, SWITCH, TERRACE } from './level1-4.level.ts'
+import { BALCONY, GATE, GHOST, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, LEVEL_META, SWITCH, TERRACE } from './level1-4.level.ts'
 import { level14RouteInputs } from './level1-4.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
@@ -48,7 +48,7 @@ export const LEVEL_1_4_SPEC: LevelSpec = {
   ],
   forbiddenSolutions: [],
   notes: [
-    'Three places need the Echo: the second lift (a step out of reach even for a sprint jump off its head), the gate, and the bell. The first and the last are proved by the sweeps in `level1-4.test.ts`.',
+    `Four places need the Echo: the ghost's storey over the first lift (one Echo at the gear, col ${GHOST.gear.col}, holds the shutter at col ${GHOST.shutter.col} and is the step up to the block he jumps back from), the second lift (a step out of reach even for a sprint jump off its head), the gate, and the bell. All but the gate are proved by the sweeps in \`level1-4.test.ts\`, the storey also by \`level1-4.search.slow.test.ts\`.`,
     'Hardly ever, a spring off the Echo in the gear reaches the gate without the lift. It needs the Echo all the same.',
     'The search does not find the way with the Echo inside its cap. That the level can be finished is the scripted route, replayed here; the time left on its Echoes is read in `level1-4.toolkit.test.ts`.',
   ],

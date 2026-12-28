@@ -14,7 +14,7 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   // Rooftop Ruse replaced Windmill Rise, and then got the guarded roof before the tower.
   '1-3': 3,
   // The Red Mill replaced Piston Works.
-  '1-4': 2,
+  '1-4': 3,
   // The Clockwork Baron (FISTS) replaced the old Baron fight: its times are not comparable.
   '1-B': 2,
   // Running the Pier got one more step between the stack and the yard. Its coins are the same three, so their count goes on.

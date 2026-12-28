@@ -16,6 +16,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - test: the old 1-1 flicker check and the recorder's cost check no longer depend on the runner's speed
 - test: the longest Clockmaker slow tests run in separate files, and the restart check reads one state
 - feat: The Millrace (1-2)'s first gate opens only with its gear — the attic over it is a dead end with its cloud now, with a wall toward the shaft and an opening back down to the street; until now an Echo in free air, or a full sprint jump without one, led over the gate past the level's first lesson. Clear times stay and the medal limits are 0.2 to 0.3 s shorter; an old challenge link that goes over the attic is refused; the ledge beside that gear is a stair now, so C is never refused where the ghost would press the gear, and the gate no longer lifts when Pip only runs past
+- feat: The Red Mill (1-4) gets one more storey between the first lift and the presses — one Echo at a gear holds a shutter open and is the step up to a block, from where Pip jumps back over his own ghost; old best times and recordings of 1-4 no longer count for comparison
 
 ## v0.66.0
 

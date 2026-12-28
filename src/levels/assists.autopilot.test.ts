@@ -88,7 +88,7 @@ describe('assists never block completion', () => {
   it('clears the 1-4 that ships with every assist on, on its own route', () => {
     // An Echo that lasts half as long again holds the gate longer, and hangs over the second lift longer.
     const run = runLevel14Route({ assists: ALL_ASSISTS })
-    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 3 })
+    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 4 })
     expect(runLevel14Route().frames).toBe(LEVEL_1_4_AUTOPILOT_FRAMES)
   })
 
