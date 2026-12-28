@@ -1,5 +1,5 @@
-// The whole ghost presses a gear in 1-2, 1-3, 1-4, 2-2 and 2-4 (`wholeGhostPresses`), from real jumps: C at every frame of a
-// jump on the spot under a gear. The frames that count here are those in which the plank misses the gear and the body holds it.
+// The whole ghost presses a gear in 1-2, 1-3, 1-4, 2-2, 2-4 and 4-2 (`wholeGhostPresses`), from real jumps and real
+// rides: the frames that count here are those in which the plank misses the gear and the body holds it.
 
 import { describe, expect, it } from 'vitest'
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
@@ -15,6 +15,8 @@ import { LEVEL_ROWS as ROWS_1_4, SWITCH as SWITCH_1_4 } from './level1-4.level.t
 import { gateRide } from './level1-4.moves.ts'
 import { DOCK_ROW as DOCK_ROW_2_2, LEVEL_ROWS as ROWS_2_2 } from './level2-2.level.ts'
 import { DOCK_ROW as DOCK_ROW_2_4, GATE as GATE_2_4, LEDGE_ROW as LEDGE_ROW_2_4, LEVEL_ROWS as ROWS_2_4 } from './level2-4.level.ts'
+import { LEVEL_ROWS as ROWS_4_2 } from './level4-2.level.ts'
+import { level42RouteInputs } from './level4-2.route.ts'
 import { LEVEL_ROWS as ROWS_5_1 } from './level5-1.level.ts'
 import { LEVEL_ROWS as ROWS_5_2 } from './level5-2.level.ts'
 import { LEVEL_ROWS as ROWS_5_3 } from './level5-3.level.ts'
@@ -447,5 +449,161 @@ describe('the World 5 gates warn before every closing, as the door does', () => 
     const before = run(latch.x - 40)
     expect(before.blink, 'the warning shows while the gate depends on the Echo').toBeGreaterThan(0)
     expect([before.latched, before.open], 'no latch before the gate: it shuts').toEqual([false, false])
+  })
+})
+
+// 4-2 The Spillway: its two gears (69,19) and (156,19) sit in a pocket that an updraft lifts a floating Echo into. As
+// the Echo rises its body stands over the gear while its plank is still below it (14 frames for a small ghost, 26 for
+// a Super one), so with `wholeGhostPresses` the gate opens on those frames too.
+describe('the whole ghost presses the gears of 4-2 and lets Pip through', () => {
+  const map = parseLevel(ROWS_4_2)
+  const plankOnly: SimRules = { ...simRulesFor('4-2'), wholeGhostPresses: false }
+  /** Both gears, and where an Echo floats in the stream below each pocket before the updraft lifts it. */
+  const GEARS = [
+    { col: 69, row: 19, pool: { col: 62.8, row: 23 } },
+    { col: 156, row: 19, pool: { col: 148, row: 22 } },
+  ] as const
+  const gearOf = (sim: SimState, col: number, row: number) => sim.switches.switches.find((sw) => sw.x === col * TILE && sw.y === row * TILE)!
+  const doorOf = (sim: SimState, col: number, row: number) => sim.switches.doors.find((d) => switchOf(sim.switches, d) === gearOf(sim, col, row))!
+
+  /** A standing Echo whose body covers the gear while its plank hangs clear of it (the updraft column stays clear). */
+  const standing = (col: number, row: number, h: number, rules: SimRules = simRulesFor('4-2')): SimState => {
+    const sim = createSim(map, undefined, rules)
+    sim.power = h === SUPER_H ? 'super' : 'small'
+    sim.enemies.enemies.length = 0
+    const gear = gearOf(sim, col, row)
+    sim.field.echoes = [{ x: gear.x - 16, y: gear.y + 18, w: 32, h: 4, ghostH: h, life: ECHO_LIFE_F }]
+    return sim
+  }
+
+  it.each(SIZES)('a standing Echo whose body covers each gear opens its gate; with the plank alone it stays shut (%s)', (_, h) => {
+    for (const { col, row } of GEARS) {
+      for (const whole of [true, false]) {
+        const sim = standing(col, row, h, whole ? undefined : plankOnly)
+        const gear = gearOf(sim, col, row)
+        const door = doorOf(sim, col, row)
+        const [echo] = sim.field.echoes
+        expect(ghostPresses(gear, echo!, true) && !ghostPresses({ ...gear, wholeGhost: false }, echo!), `the body alone holds the gear at ${col},${row}`).toBe(true)
+        stepSim(sim, IDLE)
+        expect(sim.field.echoes, 'the Echo is still there').toHaveLength(1)
+        expect(door.open, `the gate at ${col},${row}, ${whole ? 'whole ghost' : 'plank only'}`).toBe(whole)
+      }
+    }
+  })
+
+  it.each(SIZES)('near misses beside and below each gear leave the gate shut, and a pixel of the body opens it (%s)', (_, h) => {
+    // Fixed expected door states, independent of ghostPresses: the body's box is e.x + 10 .. e.x + 22 wide and
+    // e.y - h .. e.y tall; the gear is col*16 .. col*16 + 16 wide and row*16 .. row*16 + 16 tall.
+    for (const { col, row } of GEARS) {
+      const gx = col * TILE
+      const gy = row * TILE
+      const cases = [
+        { name: 'beside the gear, the body ending where the gear begins', x: gx - 22, y: gy + 18, open: false },
+        { name: 'below the gear, the body starting where the gear ends', x: gx - 16, y: gy + 16 + h, open: false },
+        { name: 'one pixel of the body on the gear', x: gx - 21, y: gy + 18, open: true },
+      ]
+      for (const c of cases) {
+        for (const whole of [true, false]) {
+          const sim = createSim(map, undefined, whole ? simRulesFor('4-2') : plankOnly)
+          sim.power = h === SUPER_H ? 'super' : 'small'
+          sim.enemies.enemies.length = 0
+          sim.field.echoes = [{ x: c.x, y: c.y, w: 32, h: 4, ghostH: h, life: ECHO_LIFE_F }]
+          stepSim(sim, IDLE)
+          expect(doorOf(sim, col, row).open, `${c.name} at ${col},${row}, ${whole ? 'whole ghost' : 'plank only'}`).toBe(whole && c.open)
+        }
+      }
+    }
+  })
+
+  /** An Echo left floating in the stream below a pocket: the stream carries it to the wall, the updraft lifts it. */
+  const lifted = (col: number, row: number, poolCol: number, poolRow: number, h: number, rules: SimRules): Contacts[] => {
+    const sim = createSim(map, undefined, rules)
+    sim.power = h === SUPER_H ? 'super' : 'small'
+    sim.enemies.enemies.length = 0
+    sim.field.echoes = [{ x: poolCol * TILE, y: poolRow * TILE, w: 32, h: 4, ghostH: h, life: ECHO_LIFE_F }]
+    const frames: Contacts[] = []
+    for (let f = 0; f < 240; f++) {
+      stepSim(sim, IDLE)
+      frames.push(contacts(sim, gearOf(sim, col, row)))
+    }
+    return frames
+  }
+
+  it.each(SIZES)('the Echo the stream carries and the updraft lifts holds each gear by its body, frame by frame against its own contacts (%s)', (_, h) => {
+    for (const { col, row, pool } of GEARS) {
+      const whole = lifted(col, row, pool.col, pool.row, h, simRulesFor('4-2'))
+      const plank = lifted(col, row, pool.col, pool.row, h, plankOnly)
+      expect(whole.filter((c) => c.body).length, `the body alone holds the gear at ${col},${row}`).toBe(h)
+      expect(whole.filter((c) => c.plank).length, `the plank reaches the gear too, later, at ${col},${row}`).toBeGreaterThan(50)
+      for (let f = 0; f < whole.length; f++) {
+        const w = whole[f]!
+        expect(w.open, `whole ghost, frame ${f}, gear ${col},${row}`).toBe(heldBy(w, true))
+        const p = plank[f]!
+        expect(p.open, `plank only, frame ${f}, gear ${col},${row}`).toBe(heldBy(p, false))
+      }
+      // The gate opens on the first frame the body covers the gear; the plank alone opens it only once the plank arrives.
+      const firstOpenWhole = whole.findIndex((c) => c.open)
+      const firstOpenPlank = plank.findIndex((c) => c.open)
+      expect(firstOpenWhole, `the gate opens with the body at ${col},${row}`).toBe(whole.findIndex((c) => c.body))
+      expect(firstOpenPlank, `the plank alone opens it when the plank arrives at ${col},${row}`).toBe(plank.findIndex((c) => c.plank))
+      expect(firstOpenPlank - firstOpenWhole, `the gate opens ${h} frames sooner at ${col},${row}`).toBe(h)
+    }
+  })
+
+  it('the level’s own careful route: each run against its own contacts; the plank-only replay of the same inputs never passes the second gate', () => {
+    const inputs = level42RouteInputs()
+    const runs = [true, false].map((whole) => {
+      const sim = createSim(map, undefined, whole ? simRulesFor('4-2') : plankOnly)
+      const gears = GEARS.map(({ col, row }) => ({ gear: gearOf(sim, col, row), door: doorOf(sim, col, row) }))
+      const frames: Contacts[][] = gears.map(() => [])
+      const passed = gears.map(() => -1)
+      inputs.forEach((input, f) => {
+        stepSim(sim, input)
+        gears.forEach(({ gear, door }, i) => {
+          frames[i]!.push(contacts(sim, gear))
+          if (passed[i]! < 0 && sim.player.x > door.x + door.w) passed[i] = f
+        })
+      })
+      return { whole, frames, passed, won: sim.goalReached }
+    })
+    const whole = runs[0]!
+    const plank = runs[1]!
+    for (let i = 0; i < GEARS.length; i++) {
+      expect(whole.frames[i]!.filter((c) => c.body).length, `the route's Echo holds the gear (${GEARS[i]!.col},${GEARS[i]!.row}) by its body`).toBeGreaterThan(0)
+      for (let f = 0; f < whole.frames[i]!.length; f++) {
+        const w = whole.frames[i]![f]!
+        expect(w.open, `whole ghost, frame ${f}, gear ${i}`).toBe(heldBy(w, true))
+        const p = plank.frames[i]![f]!
+        expect(p.open, `plank only, frame ${f}, gear ${i}`).toBe(heldBy(p, false))
+      }
+    }
+    expect(whole.passed.every((at) => at > 0), 'the route passes both gates with the whole ghost').toBe(true)
+    expect(whole.won, 'the route reaches the goal').toBe(true)
+    expect(plank.passed[0], 'the plank-only replay passes the first gate, later').toBeGreaterThan(whole.passed[0]!)
+    expect(plank.passed[1], 'the plank-only replay of the same inputs never passes the second gate').toBe(-1)
+    expect(plank.won).toBe(false)
+  })
+
+  it('an Echo moved by the fan over the pit presses no gear and opens nothing, with or without the rule', () => {
+    for (const whole of [true, false]) {
+      const sim = createSim(map, undefined, whole ? simRulesFor('4-2') : plankOnly)
+      sim.enemies.enemies.length = 0
+      // In the fan's air over the pit (cols 127..138, rows 16..21): the fan blows it back and forth, far from any gear.
+      sim.field.echoes = [{ x: 127 * TILE, y: 17 * TILE, w: 32, h: 4, ghostH: SMALL_H, life: ECHO_LIFE_F }]
+      let opened = 0
+      let moved = 0
+      let last = sim.field.echoes[0]!.x
+      for (let f = 0; f < 200; f++) {
+        stepSim(sim, IDLE)
+        const echo = sim.field.echoes[0]
+        if (echo !== undefined && echo.x !== last) {
+          moved++
+          last = echo.x
+        }
+        if (sim.switches.doors.some((d) => d.open)) opened++
+      }
+      expect(moved, 'the fan moves the Echo').toBeGreaterThan(20)
+      expect(opened, 'no gate opens for an Echo in the fan’s air').toBe(0)
+    }
   })
 })
