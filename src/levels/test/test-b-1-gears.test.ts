@@ -17,6 +17,9 @@ import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-1.level.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { levelDrawMeta } from '../../render/draw-meta.ts'
+import { levelMapSource } from '../../render/level-map.ts'
+import { findLevel } from '../catalogue.ts'
+import { findTestRoom } from '../test-rooms.ts'
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
@@ -133,6 +136,15 @@ describe('B-1: Pip\'s own body on a gear opens its gate for a moment, never a wa
     // Live 5-4 declares enemiesReturn but neither the puff nor any gate cue.
     expect(levelDrawMeta('5-4').returnPuff).toBeUndefined()
     expect(simRulesFor('5-4').gateCues).toBeUndefined()
+    // B-1's retry hint on the far landing: declared on B-1 alone, never on a live level.
+    expect(findTestRoom('test-b-1')?.retryHint).toEqual({ fromCol: 195, text: 'the ghost is back in its lamp: jump into the pit to try again' })
+    expect(findLevel('5-4')?.retryHint).toBeUndefined()
+    // The map preview's opening state carries the cue metadata: the gear cable, the checkpoints, the puff.
+    const preview = levelMapSource('test-b-1')
+    expect(preview?.state.gateCues).toEqual([{ switchCol: 171, gateCol: 178 }])
+    expect(preview?.state.checkpoints?.length).toBe(6)
+    expect(preview?.state.returnPuff).toBe(true)
+    expect(levelMapSource('5-4')?.state.returnPuff).toBeUndefined()
   })
 
   it('the two plates inside the glass cases (steps 4 and 5) are out of Pip\'s reach: solid floor above them, and no hop or walk opens their gate', () => {

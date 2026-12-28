@@ -8,6 +8,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { applyRunStart } from '../game/run-start.ts'
 import { flagRules } from '../levels/level-rules.ts'
+import { cloneSim } from '../toolkit/reachability.ts'
 import { SoundWatcher } from './events.ts'
 import type { SoundEvent } from './recipes.ts'
 import { LEVEL_META as M42, LEVEL_ROWS as R42 } from '../levels/level4-2.level.ts'
@@ -107,6 +108,36 @@ describe('a death or a room reset in a live level keeps master\'s doors and soun
     expect(died.deaths).toEqual([1, 1, 1, 1, 1, 1])
     expect(died.doors).toEqual(['12', '', '', '', '', ''])
     expect(died.sounds).toEqual([['death'], ['echo-door'], [], [], [], []])
+  })
+
+  it('a clone of a post-death state keeps the pending reset step: the clone shuts the gate silently too', () => {
+    // The Echo on gear 171 holds gate 178; a pit death sets the pending reset step on the switch field.
+    // A search clone of that state must shut the gate without a cue, as the original does.
+    const map = parseLevel(RB1)
+    const sim = createSim(map, undefined, flagRules(MB1 as never))
+    sim.echoRoom = 6
+    applyRunStart(sim, map, { x: 168 * TILE, y: 15 * TILE - 14 })
+    for (let i = 0; i < 5; i++) stepSim(sim, IDLE)
+    const gear = sim.switches.switches.find((sw) => sw.x === 171 * TILE && sw.plate !== true)!
+    sim.field.echoes.push({ x: gear.x, y: gear.y + gear.h - 4, w: 32, h: 4, life: 200 })
+    stepSim(sim, IDLE)
+    expect(sim.switches.doors.find((d) => d.x === 178 * TILE)!.open).toBe(true)
+    fallOut(sim)
+    stepSim(sim, IDLE)
+    expect(sim.deaths).toBe(1)
+    expect(sim.switches.resetStep, 'the death left the reset step pending').toBe(true)
+    const copy = cloneSim(sim)
+    expect(copy.switches.resetStep, 'the clone carries the pending reset step').toBe(true)
+    for (const [name, state] of [['original', sim], ['clone', copy]] as const) {
+      const watcher = new SoundWatcher()
+      watcher.before(state, IDLE)
+      stepSim(state, IDLE)
+      const heard = [...watcher.after(state, IDLE)]
+      const gate = state.switches.doors.find((d) => d.x === 178 * TILE)!
+      expect(heard, `${name}: silent on the reset step`).toEqual([])
+      expect(gate.open, `${name}: the gate shuts on the reset step`).toBe(false)
+      expect(gate.shutF, `${name}: no shut frame on the reset step`).toBeUndefined()
+    }
   })
 
   it('B-1: a cued gate (gear 171 / gate 178) closed by a reset is silent — no click, no gate-shut, no flash state', () => {

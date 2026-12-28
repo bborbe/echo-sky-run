@@ -198,6 +198,12 @@ export interface LevelMeta {
    * shipped 5-1 and 5-2 keep their look.
    */
   readonly lampHint?: boolean
+  /**
+   * The line the lamp hint shows from column `fromCol` on, instead of the shell's "walk back and take
+   * it" (B-1's far landing, where the walk back to a lamp is impossible and the pit is the retry).
+   * Drawing only: the sim never reads it.
+   */
+  readonly retryHint?: { readonly fromCol: number; readonly text: string }
   /** The column of the flag that grants Super, when it is not the first one past the middle (`SimRules.superFlagCol`). */
   readonly superFlagCol?: number
   /**

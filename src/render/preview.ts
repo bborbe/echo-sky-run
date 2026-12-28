@@ -48,14 +48,14 @@ export interface PreviewFrame {
  * and spawn rather than a hand-drawn image.
  */
 export function previewSource(level: LevelEntry): PreviewSource {
-  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id)) }
+  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id), level.returnPuff === true) }
 }
 
 /**
  * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
  * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
  */
-export function previewSourceForRows(rows: readonly string[], rules: SimRules): Omit<PreviewSource, 'level'> {
+export function previewSourceForRows(rows: readonly string[], rules: SimRules, returnPuff = false): Omit<PreviewSource, 'level'> {
   const map = parseLevel(rows)
   const sim = createSim(map, undefined, rules)
   const state: WorldState = {
@@ -74,6 +74,11 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules): 
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     pendulums: sim.pendulums,
+    // The level's own cue metadata: the cable of a declared gear pair, the room checkpoints the return
+    // puff reads, and the puff itself where the level declares it.
+    gateCues: sim.rules.gateCues,
+    checkpoints: sim.checkpoints,
+    returnPuff: returnPuff ? true : undefined,
     frames: 0,
     usedBlocks: sim.usedBlocks,
     tick: 0,
@@ -107,6 +112,7 @@ export function worldStateOf(
   prevY: number,
   reducedMotion = false,
   hideGoal = sim.boss?.hidesGoal === true,
+  returnPuff = false,
 ): WorldState {
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
@@ -131,6 +137,9 @@ export function worldStateOf(
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     pendulums: sim.pendulums,
+    gateCues: sim.rules.gateCues,
+    checkpoints: sim.checkpoints,
+    returnPuff: returnPuff ? true : undefined,
     frames: sim.frames,
     usedBlocks: sim.usedBlocks,
     tick: sim.frames,

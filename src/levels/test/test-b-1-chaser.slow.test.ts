@@ -38,6 +38,9 @@ const LANES: readonly Lane[] = [
   { name: 'step 5', startCols: [137, 139, 141, 142], targetCol: 150, chaserCol: 146 },
 ]
 
+/** The meter's class in the search key: 16-point bands, so the band just below full (96-111) is its own, apart from empty. */
+const METER_CLASS = 16
+
 function key(dir: -1 | 0 | 1, jumpHeld: boolean, pressed: boolean, sprint: boolean): SimInput {
   return {
     left: dir < 0,
@@ -80,7 +83,7 @@ function crosses(lane: Lane, keepChaser: boolean, maxStates = 120_000): { found:
     const chaser = sim.enemies.enemies.find((e) => e.kind === 'royal-chaser' && Math.abs(e.baseX - lane.chaserCol * TILE) < TILE)
     return (
       `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},` +
-      `${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${p.meter >= METER_MAX ? 1 : 0},${sim.invuln > 0 ? 1 : 0},` +
+      `${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${Math.floor(p.meter / METER_CLASS)},${sim.invuln > 0 ? 1 : 0},` +
       (chaser === undefined ? 'x' : `${Math.round(chaser.x / 4)},${chaser.vx > 0 ? 1 : 0}`)
     )
   }

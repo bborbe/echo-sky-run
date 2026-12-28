@@ -807,6 +807,8 @@ export function cloneSim(sim: SimState): SimState {
     switches: {
       switches: sim.switches.switches.map((s) => ({ ...s })),
       doors: sim.switches.doors.map((d) => ({ ...d })),
+      // The pending reset step: a clone of a post-death state must shut its doors as silently as the original.
+      ...(sim.switches.resetStep === true ? { resetStep: true } : {}),
     },
     props: { props: sim.props.props.map((p) => ({ ...p })) },
     cargo: { cargo: sim.cargo.cargo.map((c) => ({ ...c })) },

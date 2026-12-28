@@ -99,4 +99,6 @@ export const LEVEL_META = {
   gateCues: [{ switchCol: 171, gateCol: 178 }],
   // A short puff where a stomped room enemy comes back, in the last half second of the last Echo.
   returnPuff: true,
+  // On the far landing (cols 195-196) the lamp hint says how to retry: the pit is the way back.
+  retryHint: { fromCol: 195, text: 'the ghost is back in its lamp: jump into the pit to try again' },
 } as const

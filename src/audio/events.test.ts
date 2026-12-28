@@ -544,23 +544,44 @@ describe('a wide plate whose gate shuts (B-1 step 6: the bell\'s gate, a lost we
     '.S...s......D.....F.',
     '####################',
   ])
-  const run = (map: ReturnType<typeof parseLevel>, rules: SimRules, stopX: number): SoundEvent[][] => {
+  /** Play a run, keeping each frame's sound beside the door's open state after that frame. */
+  const runWithDoors = (
+    map: ReturnType<typeof parseLevel>,
+    rules: SimRules,
+    stopX: number,
+  ): { heard: SoundEvent[][]; door: boolean[] } => {
     const sim = createSim(map, NO_ASSISTS, rules)
     for (let i = 0; i < 30; i++) stepSim(sim, IDLE)
-    return play(sim, 300, (_i, s) => ({ ...IDLE, right: s.player.x < stopX * TILE }))
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[][] = []
+    const door: boolean[] = []
+    for (let i = 0; i < 300; i++) {
+      const input = { ...IDLE, right: sim.player.x < stopX * TILE }
+      watcher.before(sim, input)
+      stepSim(sim, input)
+      heard.push([...watcher.after(sim, input)])
+      door.push(sim.switches.doors[0]!.open)
+    }
+    return { heard, door }
   }
+  const run = (map: ReturnType<typeof parseLevel>, rules: SimRules, stopX: number): SoundEvent[][] =>
+    runWithDoors(map, rules, stopX).heard
 
-  it('speaks gate-shut on the frame the gate closes, and echo-door only on the opening (never both)', () => {
-    const heard = run(ROOM, { plates: [{ col: 5, row: 4, tiles: 2 }] }, 9)
+  it('speaks gate-shut on the exact frame the gate closes, and echo-door only on the opening (never both)', () => {
+    const { heard, door } = runWithDoors(ROOM, { plates: [{ col: 5, row: 4, tiles: 2 }] }, 9)
     const shutAt = heard.findIndex((e) => e.includes('gate-shut'))
     expect(shutAt).toBeGreaterThan(0)
+    expect(door[shutAt], 'the gate is shut on the gate-shut frame itself').toBe(false)
+    expect(door[shutAt - 1], 'the gate was open the frame before').toBe(true)
     expect(heard[shutAt], 'one sound for the closing gate').not.toContain('echo-door')
     expect(count(heard, 'gate-shut')).toBe(1)
     expect(count(heard, 'echo-door'), 'the opening click only').toBe(1)
     // no gate-shut while the gate opens and stands open
     expect(heard.slice(0, shutAt).some((e) => e.includes('gate-shut'))).toBe(false)
-    // the opening is the echo-door frame, before the shut
-    expect(heard.findIndex((e) => e.includes('echo-door'))).toBeLessThan(shutAt)
+    // the opening is the echo-door frame, before the shut, on the frame the gate opens
+    const openAt = heard.findIndex((e) => e.includes('echo-door'))
+    expect(openAt).toBeLessThan(shutAt)
+    expect(door[openAt], 'the gate is open on the echo-door frame').toBe(true)
   })
 
   it('a one-tile plate keeps the plain echo-door alone', () => {
@@ -580,13 +601,20 @@ describe('a wide plate whose gate shuts (B-1 step 6: the bell\'s gate, a lost we
     expect(count(plain, 'echo-door')).toBe(2)
   })
 
-  it('a new run starts silent: a fresh sim and watcher raise no gate-shut for the gate the old run left open', () => {
+  it('a new run starts silent on the shell\'s reused watcher: no gate-shut for the gate the old run left open', () => {
+    // The shell keeps one watcher across a restart: the old run leaves its gate open, then a fresh sim
+    // (fresh doors, closed) steps through the same watcher — nothing is heard for the old gate.
+    const watcher = new SoundWatcher()
     const first = createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles: 2 }] })
     for (let i = 0; i < 30; i++) stepSim(first, IDLE)
-    for (let i = 0; i < 200 && first.player.x < 4 * TILE; i++) stepSim(first, { ...IDLE, right: true })
+    for (let i = 0; i < 200 && first.player.x < 4 * TILE; i++) {
+      watcher.before(first, { ...IDLE, right: true })
+      stepSim(first, { ...IDLE, right: true })
+      watcher.after(first, { ...IDLE, right: true })
+    }
     for (let i = 0; i < 60; i++) stepSim(first, IDLE)
     expect(first.switches.doors[0]!.open, 'the old run left its gate open').toBe(true)
-    const heard = play(createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles: 2 }] }), 60, () => IDLE)
+    const heard = play(createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles: 2 }] }), 60, () => IDLE, watcher)
     expect(all(heard)).not.toContain('gate-shut')
     expect(all(heard)).not.toContain('echo-door')
   })

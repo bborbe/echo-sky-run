@@ -963,6 +963,14 @@ function updateHintStone(sim: SimState): void {
 
 /** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
 const LAMP_HINT = 'the ghost is back in its lamp — walk back and take it'
+/**
+ * The lamp hint's line for this frame: the shell's walk-back line, unless the level declares a retry
+ * hint from this column on (B-1's far landing, where the walk back is impossible and the pit retries).
+ */
+function lampHintText(sim: SimState): string {
+  const retry = (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.retryHint
+  return retry !== undefined && sim.player.x >= retry.fromCol * TILE ? retry.text : LAMP_HINT
+}
 /** The lamp hint's popup, kept between frames while it applies. */
 let lampHintEl: HTMLDivElement | null = null
 
@@ -990,7 +998,7 @@ function updateLampHint(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(lampHintEl)
   }
-  lampHintEl.textContent = LAMP_HINT
+  lampHintEl.textContent = lampHintText(sim)
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -2277,10 +2285,10 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
-function previewWorld(): WorldState | null {
+function previewWorld(levelId: string | null): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? false : levelDrawMeta(levelId).returnPuff === true)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -3033,7 +3041,7 @@ function frame(now: number): void {
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
-    preview: previewWorld(),
+    preview: previewWorld(previewLevel?.id ?? null),
     cameraStop: cameraStopPending,
   })
   cameraStopPending = false

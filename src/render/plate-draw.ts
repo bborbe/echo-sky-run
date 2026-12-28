@@ -1,7 +1,7 @@
 // A plate placed by its cell (`SimRules.plates`), and the wire to its gate: plain shapes until they have a picture
 // of their own. The plate is a slab as wide as what it presses with, so it shows on both sides of whoever sits on
-// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it; a gate
-// elsewhere gets a cable at the plate's row, and a declared gear-and-gate pair (`gateCues`) gets the same cable.
+// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it; a cued
+// gate (`gateCued`: a wide low plate or a pair the level declares in `gateCues`) gets a cable at the plate's row.
 // Drawing only: which gate is whose is `switchOf`, the sim's own rule.
 import { TILE } from '../physics/constants.ts'
 import { switchOf, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
@@ -117,21 +117,23 @@ export function drawPlates(
     const sw = switchOf(field, door)
     if (sw === null) continue
     const plateDoor = sw.plate === true
-    // A wide plate's gate is cued by its own rule; a gear's gate only when the level declares the pair
-    // (`gateCues`, B-1's gear 171 and gate 178). Everything else keeps the plain door.
-    if (!plateDoor && cabled?.(door) !== true) continue
     const x = door.x + door.w / 2
     const from = sw.y + sw.h
-    if (!plateDoor || x < sw.x || x > sw.x + sw.w || door.y < from) {
-      drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
+    // The vertical wire from a plate standing right over its gate: the old wire, for every plate.
+    if (plateDoor && x >= sw.x && x <= sw.x + sw.w && door.y >= from) {
+      const lit = pressed(sw)
+      ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
+      ctx.fillStyle = palette.outline
+      ctx.fillRect(x - 3, from, 6, door.y - from)
+      ctx.fillStyle = lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+      ctx.fillRect(x - 1, from, 2, door.y - from)
       continue
     }
-    const lit = pressed(sw)
-    ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
-    ctx.fillStyle = palette.outline
-    ctx.fillRect(x - 3, from, 6, door.y - from)
-    ctx.fillStyle = lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
-    ctx.fillRect(x - 1, from, 2, door.y - from)
+    // The horizontal cable and its one flash: only for a cued gate (`gateCued` — a wide low plate or a
+    // pair the level declares in `gateCues`, B-1's gear 171 and gate 178). Every other plate or gear
+    // draws no cable, as before.
+    if (cabled?.(door) !== true) continue
+    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
   }
   ctx.globalAlpha = 1
   for (const sw of field.switches) {

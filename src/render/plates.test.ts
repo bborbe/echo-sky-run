@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimRules, type SimState } from '../game/sim.ts'
-import type { Door } from '../game/switches.ts'
+import { gateCued, type Door } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -136,14 +136,15 @@ describe('a switch placed by its cell', () => {
     expect(wire(true).every((b) => b.alpha === 1)).toBe(true)
   })
 
-  it('runs a cable to a gate elsewhere at the plate\'s row: dim, lit when pressed', () => {
-    const s = sim({ plates: [{ col: 9, row: 4 }] })
+  it('runs a cable to a gate elsewhere at the plate\'s row: dim, lit when pressed, and only for a cued (wide) plate', () => {
+    const s = sim({ plates: [{ col: 9, row: 4, tiles: 2 }] })
     const sw = s.switches.switches[1]
     const gate = s.switches.doors[0]
     const x0 = sw.x + sw.w
     const w = gate.x - x0
     const y = sw.y + Math.floor(sw.h / 2)
-    const cable = (pressed: boolean) => boxes(s, pressed).filter((b) => (b.x === x0 && b.w === w) || (b.x === x0 - 1 && b.w === w + 2))
+    const cabled = (door: Door) => gateCued(s.switches, door, {})
+    const cable = (pressed: boolean) => boxes(s, pressed, { cabled }).filter((b) => (b.x === x0 && b.w === w) || (b.x === x0 - 1 && b.w === w + 2))
     expect(cable(false).map((b) => [b.y, b.h, b.alpha, b.color])).toEqual([[y - 2, 4, PLATE_WIRE_DIM, INK.outline], [y - 1, 2, PLATE_WIRE_DIM, PRISM_PAINT.cyanDeep]])
     expect(cable(true).every((b) => b.alpha === 1)).toBe(true)
     expect(cable(true)[1].color).toBe(PRISM_PAINT.waterLit)
@@ -151,6 +152,9 @@ describe('a switch placed by its cell', () => {
     const rows = ['.S....M......F.', '#########.#####', '....#####.#####', '....#####.#####', '....#####.#####', '....#####D#####', '###############']
     const under = createSim(parseLevel(rows), NO_ASSISTS, { plates: [{ col: 8, row: 0, tiles: 3 }] })
     expect(boxes(under, false).filter((b) => b.w >= 8 && b.w < TILE)).toEqual([])
+    // A one-tile plate is not cued: no cable, as before (plain test-5-2 keeps its look).
+    const narrow = sim({ plates: [{ col: 9, row: 4 }] })
+    expect(boxes(narrow, false, { cabled: (door) => gateCued(narrow.switches, door, {}) }).filter((b) => b.x >= 9 * TILE && b.w > TILE)).toEqual([])
   })
 
   it('a wide plate shutting flashes its cable white for 14 frames, from the run\'s own shut frame, then dim', () => {
@@ -222,9 +226,11 @@ describe('a switch placed by its cell', () => {
     expect(cable(paint(s, {})), 'no declared pair, no cable').toEqual([])
   })
 
-  it('a death with the gate open resets it without a flash: no shut frame is recorded and the cable stays dim', () => {
-    // The plate at cols 5-6, the pit at cols 8-10, the gate at 12: walking right opens the gate and then
-    // drops him into the pit; the respawn shuts the gate with the reset, not as a gate closing.
+  it('a death with the gate open resets it without a flash: open on the death step, shut on the next, no shut frame, cable dim', () => {
+    // The plate at cols 5-6, the pit at cols 8-10, the gate at 12. An Echo on the plate holds the gate
+    // open while Pip walks into the pit (the plate fixture alone shut it before he fell). The pit death
+    // runs after stepSwitches: the gate is still open on the death step, the switch step after it shuts
+    // the gate with the reset — no shut frame, no flash, cable dim.
     const room = parseLevel([
       '....................',
       '....................',
@@ -240,10 +246,17 @@ describe('a switch placed by its cell', () => {
     const x0 = sw.x + sw.w
     const w = door.x - x0
     const cable = (b: Box[]) => b.filter((r) => (r.x === x0 && r.w === w) || (r.x === x0 - 1 && r.w === w + 2))
+    s.field.echoes.push({ x: sw.x, y: sw.y + sw.h - 4, w: 32, h: 4, life: 300 })
+    stepSim(s, STILL)
+    expect(door.open, 'the Echo holds the gate open').toBe(true)
     for (let f = 0; f < 300 && s.deaths === 0; f++) stepSim(s, { ...STILL, right: true })
     expect(s.deaths, 'fell into the pit').toBe(1)
-    expect(door.open, 'shut with the reset').toBe(false)
-    expect(door.shutF, 'no shut frame from a death').toBeUndefined()
+    expect(s.lastDeath, 'a pit death').toBe('pit')
+    expect(door.open, 'still open on the death step (the pit death follows the switch step)').toBe(true)
+    expect(door.shutF, 'no shut frame on the death step').toBeUndefined()
+    stepSim(s, STILL)
+    expect(door.open, 'shut on the switch step after the death').toBe(false)
+    expect(door.shutF, 'no shut frame from the reset').toBeUndefined()
     const after = cable(paint(s, rules))
     expect(after.map((b) => b.alpha), 'dim, no flash').toEqual([PLATE_WIRE_DIM, PLATE_WIRE_DIM])
     expect(after.filter((b) => b.color === INK.white)).toEqual([])

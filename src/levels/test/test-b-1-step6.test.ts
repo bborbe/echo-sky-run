@@ -242,9 +242,12 @@ describe('B-1 step 6: the gate wall at 178 and the way back to lamp 165', () => 
       }
       expect(maxX + PLAYER_W, `Super ${big}: held at the shut gate`).toBeLessThanOrEqual(197 * TILE + 1)
       // The fast retry: walk left off the landing into the pit; the death returns him to flag 161 and the
-      // gate shuts with the reset without recording a flash (shutF stays clear).
+      // gate shuts with the reset without recording a flash (shutF stays clear). The fall is caught as a
+      // hazard death (the Chaser of the lower belt, col 189), which is why the reset runs before the
+      // switch step here; the genuine pit death (after the switch step) has its own test below.
       for (let f = 0; f < 200 && sim.deaths === 0; f++) stepSim(sim, key({ dir: -1 }))
       expect(sim.deaths, `Super ${big}: the pit is the retry`).toBe(1)
+      expect(sim.lastDeath, `Super ${big}: the retry death is the Chaser's hazard`).toBe('hazard')
       expect(sim.respawn.x, `Super ${big}: back at flag 161`).toBe(161 * TILE)
       expect(sim.player.x, `Super ${big}: standing at 161`).toBeLessThanOrEqual(161 * TILE + TILE)
       expect(bell197().open, 'gate shut after the respawn').toBe(false)
@@ -293,6 +296,48 @@ describe('B-1 step 6: the gate wall at 178 and the way back to lamp 165', () => 
       expect(bell197().open, `Super ${big}: shut with the reset`).toBe(false)
       expect(bell197().shutF, `Super ${big}: no flash state from the death`).toBeUndefined()
       expect(heard.slice(deathAt).flat(), `Super ${big}: nothing after the death`).not.toContain('gate-shut')
+    }
+  })
+
+  it('a genuine pit death (below the map, after the switch step) with the bell gate open: open on the death step, shut silently on the next', () => {
+    // The bell gate 197 is held by an Echo on the plate; the fall below the map is a `pit` death, handled
+    // after stepSwitches: the gate stands open on the death step and the switch step after it shuts the
+    // gate with the reset — no click, no gate-shut, no shutF.
+    for (const big of [false, true]) {
+      const sim = at(161, big)
+      const watcher = new SoundWatcher()
+      const heard: SoundEvent[][] = []
+      const doors: string[] = []
+      const step = (input: SimInput): void => {
+        watcher.before(sim, input)
+        stepSim(sim, input)
+        heard.push([...watcher.after(sim, input)])
+        doors.push(sim.switches.doors.filter((d) => d.open).map((d) => d.x / TILE).join('|'))
+      }
+      const { go, hop, gearHop } = route(sim, step)
+      const bell197 = () => sim.switches.doors.find((d) => d.x === 197 * TILE)!
+      expect(go(1, 171)).toBe(true)
+      expect(gearHop()).toBe(true)
+      expect(hop(1, 20)).toBe(true)
+      expect(go(1, 184)).toBe(true)
+      expect(hop(0, 14, 6)).toBe(true)
+      expect(bell197().open, `Super ${big}: the bell gate is open`).toBe(true)
+      const before = doors.length
+      sim.player.y = sim.map.rows * TILE + 10
+      step(key({ dir: 0 }))
+      expect(sim.deaths, `Super ${big}: the pit kills him`).toBe(1)
+      expect(sim.lastDeath, `Super ${big}: a pit death`).toBe('pit')
+      // Both lamps were taken on the way (165, 180), so the raised beetles hold their gates: gate 178 and
+      // the bell gate 197 stand open on the death step (and the glass-case gates too, when their beetles
+      // were raised), all of them cued.
+      expect(doors[before].split('|'), `Super ${big}: the gates are still open on the death step`).toEqual(expect.arrayContaining(['178', '197']))
+      expect(heard[before], `Super ${big}: death only on the pit step`).toEqual(['death'])
+      step(key({ dir: 0 }))
+      expect(doors[before + 1], `Super ${big}: shut on the switch step after`).toBe('')
+      expect(heard[before + 1], `Super ${big}: the cued gates are silent on the reset`).toEqual([])
+      for (const col of [123, 157, 178, 197]) {
+        expect(sim.switches.doors.find((d) => d.x === col * TILE)!.shutF, `Super ${big}: no flash state on gate ${col}`).toBeUndefined()
+      }
     }
   })
 

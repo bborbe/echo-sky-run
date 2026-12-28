@@ -114,6 +114,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly gazeDeckOnly?: boolean
   /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
   readonly returnPuff?: boolean
+  /** The lamp hint's line from a column on (B-1's far landing): shown instead of the shell's walk-back line. Drawing only. */
+  readonly retryHint?: { readonly fromCol: number; readonly text: string }
   /**
    * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
    * its `i` sign.
