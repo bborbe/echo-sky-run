@@ -3504,6 +3504,23 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.echoesLeft <= 0 &&
       sim.field.echoes.length === 0 &&
       sim.boss?.stranded?.(sim.player) === true
+    // Room 4's floor is out of reach of its lamp and lever: with the Echo gone home (the lamp back home and
+    // no Echo out) the room hands the ghost back to him the moment he stands on that floor, so a missed
+    // throw costs no life. Only the boss's own stranded place (room 4's floor before the shutter); with the
+    // invincible assist the way back to the flag below stays as it was.
+    if (
+      !sim.assists.invincible &&
+      !sim.goalReached &&
+      sim.lampGhosts.length > 0 &&
+      sim.lampGhost === 'home' &&
+      sim.echoesLeft <= 0 &&
+      sim.field.echoes.length === 0 &&
+      sim.boss?.stranded?.(sim.player) === true
+    ) {
+      setLampState(sim, 0, 'carried')
+      sim.echoesLeft = 1
+      syncLampGhost(sim)
+    }
     if (!sim.goalReached && (spent || stranded)) {
       sim.restartHold += 1
       if (sim.restartHold >= RESTART_GRACE_F) {
