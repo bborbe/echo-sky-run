@@ -160,6 +160,26 @@ describe('the results panel with the Relic Coin line', () => {
     expect(noCoins.overlayLines.some((line) => line.startsWith('COINS'))).toBe(false)
   })
 
+  it('keeps an ordinary LEVEL CLEAR in the same place and size as before the compact layout', () => {
+    // 7 sections + medal + COINS + 4 rows: the full spacing fits (h = 205 <= 222), so nothing moves.
+    const lines = 4 + 7
+    expect(panelMetrics(lines, 4)).toEqual({ padTop: 9, padBottom: 9, statGap: 4, rowGap: 8 })
+    const h = 9 + 10 + lines * 10 + 4 + 4 * 12 + 8 + 7 + 9
+    expect(h).toBe(205)
+    for (const [innerWidth, innerHeight, viewW] of [[960, 540, 398], [1024, 768, 299]] as const) {
+      ;(globalThis as unknown as { window: unknown }).window = { innerWidth, innerHeight }
+      const renderer = new Renderer(makeCanvas(), makeCanvas())
+      renderer.draw(resultsState(7, { found: 2, total: 3 }, false))
+      const box = renderer.overlayBox!
+      expect(box.h, `${innerWidth}x${innerHeight} height`).toBe(h)
+      expect(box.y, `${innerWidth}x${innerHeight} top`).toBe(Math.round((VIEW_H - h) / 2))
+      expect(box.x, `${innerWidth}x${innerHeight} left`).toBe(Math.round((viewW - box.w) / 2))
+      expect(renderer.menuRows.rows).toHaveLength(4)
+      expect(renderer.menuRows.rows[0].y).toBe(box.y + 9 + 10 + lines * 10 + 4 - 2)
+      for (let i = 1; i < 4; i++) expect(renderer.menuRows.rows[i].y - renderer.menuRows.rows[i - 1].y).toBe(12)
+    }
+  })
+
   it('fits the tracked clear with the most sections any level has: FEEDBACK row, medal and COINS at 4:3 and 16:9', () => {
     const most = Math.max(...LEVEL_CATALOGUE.map((level) => level.sectionBounds?.length ?? 0)) + 1
     // Heading + time + best + medal + COINS + the sections: the stat block's line count.

@@ -3731,7 +3731,7 @@ export class WorldPainter {
     this.coinBox = null
     const j = state.juice
     if (j.refusedCue > 0) {
-      if (j.liftSpentCue > 0 && j.refusedCharge) {
+      if (j.liftSpentCue > 0 && j.refusedCharge && j.refusedJoinedLift) {
         this.refusalBox = this.drawLiftSpentBubble(ctx, px, py, j.refusedText, j.liftSpentCue, viewW, camX, camY)
       } else {
         this.refusalBox = this.drawBubble(ctx, j.refusedText, ECHO_REFUSED_F - j.refusedCue, j.refusedCue, px, py, 'refuse', viewW, camX, camY)

@@ -627,9 +627,11 @@ describe('the Relic Coin cue and the spent-Echo lift sign', () => {
 
   it('shows the spent-Echo sign on a lift for a moment only, not for as long as he stands there', () => {
     const j = new Juice()
-    step(j, facts({ liftSpent: true }))
+    step(j, facts({ liftSpent: true, onSpentLift: true }))
     expect(j.liftSpentCue).toBe(LIFT_SPENT_F)
-    for (let i = 0; i < LIFT_SPENT_F; i++) step(j, facts())
+    for (let i = 0; i < LIFT_SPENT_F - 1; i++) step(j, facts({ onSpentLift: true }))
+    expect(j.liftSpentCue).toBe(1)
+    step(j, facts({ onSpentLift: true }))
     expect(j.liftSpentCue).toBe(0)
   })
 
@@ -637,16 +639,55 @@ describe('the Relic Coin cue and the spent-Echo lift sign', () => {
     const off = new Juice()
     step(off, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' }))
     const on = new Juice()
-    step(on, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true }))
+    step(on, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true, onSpentLift: true }))
     expect(on.liftSpentCue).toBe(LIFT_SPENT_F)
     expect([on.refusedCue, on.refusedText]).toEqual([off.refusedCue, off.refusedText])
     expect(on.refusedText).toBe(NO_CHARGE_TEXT)
+    expect(on.refusedJoinedLift).toBe(true)
+    expect(off.refusedJoinedLift).toBe(false)
     // It runs its moment with the words beside it: the sign fades in and counts down while the refusal is up.
-    step(on, facts())
-    step(on, facts())
-    step(on, facts())
+    step(on, facts({ onSpentLift: true }))
+    step(on, facts({ onSpentLift: true }))
+    step(on, facts({ onSpentLift: true }))
     expect(on.liftSpentCue).toBe(LIFT_SPENT_F - 3)
     expect(on.refusedCue).toBe(ECHO_REFUSED_F - 3)
+  })
+
+  it('ends a joined charge refusal with the lift picture, so it never returns as a red bubble', () => {
+    const j = new Juice()
+    step(j, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true, onSpentLift: true }))
+    expect([j.refusedCue, j.liftSpentCue, j.refusedJoinedLift]).toEqual([ECHO_REFUSED_F, LIFT_SPENT_F, true])
+    for (let i = 0; i < LIFT_SPENT_F - 1; i++) step(j, facts({ onSpentLift: true }))
+    expect([j.liftSpentCue, j.refusedCue]).toEqual([1, ECHO_REFUSED_F - (LIFT_SPENT_F - 1)])
+    step(j, facts({ onSpentLift: true }))
+    expect([j.liftSpentCue, j.refusedCue]).toEqual([0, 0])
+  })
+
+  it('the flag-growth reason waits behind the lift sign, as behind a refusal', () => {
+    const j = new Juice()
+    step(j, facts({ liftSpent: true, onSpentLift: true }))
+    step(j, facts({ flagGrew: true, onSpentLift: true }))
+    expect(j.grewCue).toBe(FLAG_GREW_F)
+    for (let i = 0; i < 10; i++) step(j, facts({ onSpentLift: true }))
+    expect(j.grewCue).toBe(FLAG_GREW_F)
+    expect(j.liftSpentCue).toBe(LIFT_SPENT_F - 11)
+    // The sign's last tick does not eat the reason's first frame either.
+    for (let i = 0; i < LIFT_SPENT_F - 11; i++) step(j, facts({ onSpentLift: true }))
+    expect(j.liftSpentCue).toBe(0)
+    expect(j.grewCue).toBe(FLAG_GREW_F)
+    step(j, facts({ onSpentLift: true }))
+    expect(j.grewCue).toBe(FLAG_GREW_F - 1)
+  })
+
+  it('the lift picture joins only a charge refusal raised on the lift, not one from the air', () => {
+    const j = new Juice()
+    step(j, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' }))
+    expect([j.refusedCharge, j.refusedJoinedLift]).toEqual([true, false])
+    // Landing on the lift with the spent Echo while the air refusal is still up: the sign starts, but
+    // the refusal keeps its own red bubble and does not join the picture.
+    step(j, facts({ liftSpent: true, onSpentLift: true }))
+    expect(j.liftSpentCue).toBe(LIFT_SPENT_F)
+    expect(j.refusedJoinedLift).toBe(false)
   })
 
   it('off a lift a charge refusal keeps its words, and no lift sign shows', () => {

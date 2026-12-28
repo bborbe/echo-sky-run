@@ -469,10 +469,10 @@ describe('the Relic Coin chime', () => {
     expect(takenAt[0]).not.toBe(takenAt[1])
   })
 
-  it('plays one chime per coin when one step takes two coins together', () => {
+  it('plays one chime when one step takes two coins together', () => {
     const sim = createSim(COINS)
     for (let i = 0; i < 30; i++) stepSim(sim, IDLE) // settle on the floor
-    // Both coins under Pip's box: the one step takes both, so the watcher sees a delta of two.
+    // Both coins under Pip's box: the one step takes both, and still plays one chime.
     sim.relicCoins.coins.splice(
       0,
       sim.relicCoins.coins.length,
@@ -484,7 +484,7 @@ describe('the Relic Coin chime', () => {
     stepSim(sim, IDLE)
     const events = [...watcher.after(sim, IDLE)]
     expect(sim.relicCoins.collected).toBe(2)
-    expect(events.filter((e) => e === 'coin')).toHaveLength(2)
+    expect(events.filter((e) => e === 'coin')).toHaveLength(1)
   })
 
   it('still chimes on the step that kills him: the pickup runs before the damage', () => {

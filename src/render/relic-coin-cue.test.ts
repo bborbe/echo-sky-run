@@ -7,7 +7,7 @@ import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { textWidth } from './art/font.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, Juice, LIFT_SPENT_F, NO_CHARGE_TEXT, NO_ROOM_TEXT, type StepFacts } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NO_CHARGE_TEXT, NO_ROOM_TEXT, type StepFacts } from './juice.ts'
 import { cueFacts } from './cue-facts.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
@@ -157,6 +157,17 @@ function draw(state: WorldState, viewW = 398, camX = 0): WorldPainter {
   return painter
 }
 
+/** The same world state carrying another juice: the real `observe` path drives the bubbles. */
+function stateWith(run: Run, juice: Juice, relicFound?: number): WorldState {
+  return { ...stateOf(run, relicFound), juice }
+}
+
+/** One fixed step the way main.ts runs it for the juice: tick, then observe the step's facts. */
+function juiceStep(j: Juice, over: Partial<StepFacts> = {}): void {
+  j.tick()
+  j.observe(facts(over))
+}
+
 /** The glyph images drawn on one row (text is drawn as glyph images, never as fillRect). */
 function glyphsAt(y: number, box: { x: number; w: number }): number {
   return images.filter((img) => img.y === y && img.x >= box.x && img.x < box.x + box.w).length
@@ -300,22 +311,28 @@ describe('the spent-Echo sign on a lift', () => {
   it('joins only its own refusal: a NO ROOM refusal keeps its red bubble and the sign is not drawn', () => {
     const run = spendAndLand()
     // A different refusal while the sign is up: the refusal owns the bubble, the sign does not join.
-    run.juice.refusedCue = ECHO_REFUSED_F - 3 // already faded in
-    run.juice.refusedText = NO_ROOM_TEXT
-    run.juice.refusedCharge = false
-    run.juice.liftSpentCue = LIFT_SPENT_F
+    const j = run.juice
+    juiceStep(j, { onSpentLift: true }) // the sign is up; NO ROOM comes on the next step
+    j.liftSpentCue = LIFT_SPENT_F - 3 // faded in
+    juiceStep(j, { echoPressed: true, echoRefused: true, echoRefusal: 'wall', onSpentLift: true })
+    for (let i = 0; i < 3; i++) juiceStep(j, { onSpentLift: true }) // the red bubble fades in
+    expect(j.refusedCharge).toBe(false)
+    expect(j.liftSpentCue).toBeGreaterThan(0)
     const p = draw(stateOf(run))
     expect(p.refusalCue()?.text).toBe(NO_ROOM_TEXT)
     expect(rects.some((r) => r.style === p_palette('4-3').refuse && r.w === textWidth(NO_ROOM_TEXT) + 8 && r.h === 13)).toBe(true)
     expect(rects.some((r) => r.style === p_palette('4-3').steelLight && r.h === 38)).toBe(false)
   })
 
-  it('ends when Pip leaves the lift (or has his charge again)', () => {
+  it('ends when Pip leaves the lift, before its moment could run out', () => {
     const run = spendAndLand()
-    expect(run.juice.liftSpentCue).toBeGreaterThan(0)
-    // Walk off the lift: the moment he is not on a piston head the sign ends.
-    for (let i = 0; i < 200 && run.juice.liftSpentCue > 0; i++) run.step({ ...IDLE, right: true })
+    expect(run.juice.liftSpentCue).toBe(LIFT_SPENT_F)
+    // Walk off the lift: the moment he is not on a piston head the sign ends, long before 60 frames.
+    let steps = 0
+    for (; steps < 200 && run.juice.liftSpentCue > 0; steps++) run.step({ ...IDLE, right: true })
     expect(run.juice.liftSpentCue).toBe(0)
+    expect(steps, 'ended by leaving the lift, not by the timer').toBeGreaterThan(0)
+    expect(steps).toBeLessThan(LIFT_SPENT_F)
     // The charge comes back once he touches solid ground, not while he is still falling.
     for (let i = 0; i < 200 && !run.sim.player.grounded; i++) run.step({ ...IDLE, right: true })
     expect(run.sim.player.grounded).toBe(true)
@@ -347,44 +364,85 @@ function p_palette(_level: string): typeof INK {
 }
 
 describe('one bubble above Pip at a time', () => {
-  it('refusal first, then the lift sign, then the flag growth, then the coin cue — which keeps its full time', () => {
+  function coinRun(): Run {
     const run = new Run(MAP)
     for (let i = 0; i < 300 && run.sim.relicCoins.collected === 0; i++) run.step({ ...IDLE, right: true })
-    const j = run.juice
-    // A refusal is up: the coin cue waits and its time stands still.
-    j.refusedCue = 5
-    j.refusedText = NO_ROOM_TEXT
-    j.refusedCharge = false
-    const before = j.coinCue
-    draw(stateOf(run, 0))
-    expect(painter!.coinCue()).toBeNull()
-    for (let i = 0; i < 5; i++) run.juice.tick()
-    expect(j.refusedCue).toBe(0)
-    expect(j.coinCue, 'the waiting coin cue kept its full time').toBe(before)
-    draw(stateOf(run, 0))
+    expect(run.sim.relicCoins.collected).toBe(1)
+    return run
+  }
+
+  it('plays the four bubbles in order through the real steps: refusal, lift sign, flag growth, then the coin cue with its full time', () => {
+    const run = coinRun()
+    const j = new Juice()
+    // The coin is taken: its cue is up first.
+    juiceStep(j, { relicTaken: true })
+    expect(j.coinCue).toBe(COIN_CUE_F)
+    draw(stateWith(run, j, 0))
     expect(painter!.coinCue()?.text).toBe('1/3')
-  })
-
-  it('the lift sign wins over the coin cue, and the coin cue waits again', () => {
-    const run = new Run(MAP)
-    for (let i = 0; i < 300 && run.sim.relicCoins.collected === 0; i++) run.step({ ...IDLE, right: true })
-    const j = run.juice
-    j.liftSpentCue = LIFT_SPENT_F - 3 // faded in
-    const before = j.coinCue
-    draw(stateOf(run, 0))
+    // A refusal (a press in the air): it owns the bubble; the coin cue waits with its time standing still.
+    juiceStep(j, { echoPressed: true, echoRefused: true, echoRefusal: 'wall' })
+    for (let i = 0; i < 3; i++) juiceStep(j)
+    const waiting = j.coinCue
+    draw(stateWith(run, j, 0))
     expect(painter!.coinCue()).toBeNull()
-    expect(rects.some((r) => r.style === p_palette('3-1').steelLight && r.w === 26 && r.h === 29)).toBe(true)
-    run.juice.tick()
-    expect(j.coinCue).toBe(before)
-  })
-
-  it('the flag-growth reason wins over the coin cue too', () => {
-    const run = new Run(MAP)
-    for (let i = 0; i < 300 && run.sim.relicCoins.collected === 0; i++) run.step({ ...IDLE, right: true })
-    const j = run.juice
-    j.grewCue = 10
-    draw(stateOf(run, 0))
+    expect(painter!.refusalCue()?.text).toBe(NO_ROOM_TEXT)
+    for (let i = 0; i < ECHO_REFUSED_F - 3; i++) juiceStep(j)
+    expect(j.refusedCue).toBe(0)
+    expect(j.coinCue, 'after the refusal the coin cue still has its whole time').toBe(waiting)
+    draw(stateWith(run, j, 0))
+    expect(painter!.coinCue()?.text).toBe('1/3')
+    // The flag-growth reason: it owns the bubble next, the coin cue waits again.
+    juiceStep(j, { flagGrew: true })
+    const waitingGrowth = j.coinCue
+    draw(stateWith(run, j, 0))
     expect(painter!.coinCue()).toBeNull()
     expect(painter!.grewCue()).not.toBeNull()
+    for (let i = 0; i < FLAG_GREW_F; i++) juiceStep(j)
+    expect(j.grewCue).toBe(0)
+    expect(j.coinCue, 'after the growth reason the coin cue still has its whole time').toBe(waitingGrowth)
+    // The lift sign: it owns the bubble next, the coin cue waits again.
+    juiceStep(j, { liftSpent: true, onSpentLift: true })
+    for (let i = 0; i < 3; i++) juiceStep(j, { onSpentLift: true })
+    const waitingLift = j.coinCue
+    draw(stateWith(run, j, 0))
+    expect(painter!.coinCue()).toBeNull()
+    expect(rects.some((r) => r.style === INK.steelLight && r.w === 26 && r.h === 29)).toBe(true)
+    for (let i = 0; i < LIFT_SPENT_F - 3; i++) juiceStep(j, { onSpentLift: true })
+    expect(j.liftSpentCue).toBe(0)
+    expect(j.coinCue, 'after the lift sign the coin cue still has its whole time').toBe(waitingLift)
+    draw(stateWith(run, j, 0))
+    expect(painter!.coinCue()?.text).toBe('1/3')
+    // Its own full time runs out.
+    for (let i = 0; i < COIN_CUE_F; i++) juiceStep(j)
+    expect(j.coinCue).toBe(0)
+    draw(stateWith(run, j, 0))
+    expect(painter!.coinCue()).toBeNull()
+  })
+
+  it('ends a joined charge refusal with the lift picture, so it never returns as a red bubble', () => {
+    const run = coinRun()
+    const j = new Juice()
+    juiceStep(j, { echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true, onSpentLift: true })
+    expect(j.refusedJoinedLift).toBe(true)
+    for (let i = 0; i < LIFT_SPENT_F; i++) juiceStep(j, { onSpentLift: true })
+    expect([j.liftSpentCue, j.refusedCue]).toEqual([0, 0])
+    draw(stateWith(run, j, 0))
+    expect(painter!.refusalCue()).toBeNull()
+    expect(rects.some((r) => r.style === INK.refuse)).toBe(false)
+  })
+
+  it('the lift picture joins only a charge refusal raised on the lift, not one from the air', () => {
+    const run = coinRun()
+    const j = new Juice()
+    // A charge refusal pressed in the air, faded in, still up when Pip lands on a lift with a spent Echo.
+    juiceStep(j, { echoPressed: true, echoRefused: true, echoRefusal: 'charge' })
+    for (let i = 0; i < 3; i++) juiceStep(j)
+    juiceStep(j, { liftSpent: true, onSpentLift: true })
+    expect(j.liftSpentCue).toBe(LIFT_SPENT_F)
+    expect(j.refusedJoinedLift).toBe(false)
+    draw(stateWith(run, j, 0))
+    expect(painter!.refusalCue()?.text).toBe(NO_CHARGE_TEXT)
+    expect(rects.some((r) => r.style === INK.refuse && r.w === textWidth(NO_CHARGE_TEXT) + 8 && r.h === 13)).toBe(true)
+    expect(rects.some((r) => r.style === INK.steelLight && r.h === 38)).toBe(false)
   })
 })

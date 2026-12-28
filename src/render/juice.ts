@@ -318,6 +318,12 @@ export class Juice {
    */
   refusedCharge = false
   /**
+   * True while the charge refusal on screen was raised on the lift itself (the press on a piston head
+   * with a spent Echo): only that refusal shares the lift sign's picture bubble. A charge refusal
+   * raised in the air keeps its own red bubble even if Pip lands on a lift before it has faded.
+   */
+  refusedJoinedLift = false
+  /**
    * Frames left on the flag-growth bubble: the reason Pip grew, shown above him when the late flag
    * makes him Super. Zero when none is up.
    */
@@ -389,6 +395,7 @@ export class Juice {
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
     this.refusedCharge = false
+    this.refusedJoinedLift = false
     this.grewCue = 0
     this.grewText = FLAG_GREW_TEXT
     this.coinCue = 0
@@ -504,15 +511,22 @@ export class Juice {
     if (this.shake > 0) this.shake -= 1
     const refusedWasUp = this.refusedCue > 0
     if (this.refusedCue > 0) this.refusedCue -= 1
-    // The flag-growth reason's count is paused while a refusal bubble holds the spot above Pip, so
-    // the time it had left is still readable once the refusal is gone.
-    if (this.grewCue > 0 && !refusedWasUp) this.grewCue -= 1
+    const liftWasUp = this.liftSpentCue > 0
+    const grewWasUp = this.grewCue > 0
+    // The flag-growth reason's count is paused while a refusal or the spent-Echo lift sign holds the
+    // spot above Pip, so the time it had left is still readable once the bubble is gone.
+    if (this.grewCue > 0 && !refusedWasUp && !liftWasUp) this.grewCue -= 1
     // The coin cue waits its turn: its time stands still while any other bubble holds the spot
     // above Pip (refusal, lift sign, flag growth), so it comes afterwards with its full time left.
     // The spent-Echo sign always runs: on a press it shares its bubble with the refusal's words and
     // fades in with them.
-    if (this.coinCue > 0 && !refusedWasUp && this.liftSpentCue === 0 && this.grewCue === 0) this.coinCue -= 1
+    if (this.coinCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp) this.coinCue -= 1
     if (this.liftSpentCue > 0) this.liftSpentCue -= 1
+    // A charge refusal that shared the lift sign's bubble ends with it: once the picture is gone the
+    // refusal must not come back as a red bubble for its remaining frames.
+    if (liftWasUp && this.liftSpentCue === 0 && this.refusedCharge && this.refusedJoinedLift && this.refusedCue > 0) {
+      this.refusedCue = 0
+    }
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
@@ -547,6 +561,7 @@ export class Juice {
       this.refusedCue = cue
       this.refusedText = text
       this.refusedCharge = text === NO_CHARGE_TEXT
+      this.refusedJoinedLift = false
       refusedNow = true
     }
 
@@ -715,6 +730,9 @@ export class Juice {
       // back. On a landing it shows alone; on the charge refusal it shows with the refusal's own
       // words (the draw puts the words under the picture), so the press never says less than off a lift.
       this.liftSpentCue = LIFT_SPENT_F
+      // Only a refusal raised on the lift itself shares the picture bubble; a charge refusal from the
+      // air keeps its own red bubble even when Pip lands on a lift while it is still up.
+      if (refusedNow && this.refusedCharge) this.refusedJoinedLift = true
     } else if (f.onSpentLift !== true) {
       // He left the lift, got his charge back, died or cleared the level: the sign ends at once.
       this.liftSpentCue = 0
@@ -767,6 +785,7 @@ export class Juice {
     if (f.died || f.roomRestarted === true) {
       this.refusedCue = 0
       this.refusedCharge = false
+      this.refusedJoinedLift = false
       this.grewCue = 0
       this.coinCue = 0
       this.liftSpentCue = 0
@@ -777,6 +796,7 @@ export class Juice {
   clearOnLevelClear(): void {
     this.coinCue = 0
     this.liftSpentCue = 0
+    this.refusedJoinedLift = false
   }
 
   /**

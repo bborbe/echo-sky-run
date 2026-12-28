@@ -458,11 +458,10 @@ export class SoundWatcher {
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
       if (sim.plateRefused && !this.plateRefused) out.push('echo-refuse')
-      // Every Relic Coin taken plays the short pick-up chime, keyed to the step's pickup delta (two
-      // coins can be taken in one step). A coin in a glow well also wakes its well with the low
-      // rumble; a glow seed has its own sprouting chime, and its gate speaks when it opens for the
-      // seed's picture.
-      for (let i = sim.relicCoins.collected - this.relics; i > 0; i--) out.push('coin')
+      // A Relic Coin taken plays the short pick-up chime, once for any number of coins in the step;
+      // a coin in a glow well also wakes its well with the low rumble; a glow seed has its own
+      // sprouting chime, and its gate speaks when it opens for the seed's picture.
+      if (sim.relicCoins.collected > this.relics) out.push('coin')
       if (takenCoins(sim) > this.taken) out.push('well-wake')
       if (takenSeeds(sim) > this.seeds) out.push('seed-taken')
       if (openSeedGates(sim) > this.seedGates) out.push('seed-gate')
@@ -471,9 +470,8 @@ export class SoundWatcher {
     }
 
     // A Relic Coin taken on the very step that kills him still chimes: the pickup runs before the
-    // damage, so the coin is kept and its sound is not lost. The engine cuts a recipe's still-sounding
-    // voice on a retrigger, so a step's several chimes stay one crisp sound rather than stacking.
-    if (died) for (let i = sim.relicCoins.collected - this.relics; i > 0; i--) out.push('coin')
+    // damage, so the coin is kept and its sound is not lost.
+    if (died && sim.relicCoins.collected > this.relics) out.push('coin')
 
     if (sim.stomped.length > 0) out.push('stomp')
 
