@@ -12,6 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
 - feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
+- test: the old 1-1 flicker check and the recorder's cost check no longer depend on the runner's speed
 
 ## v0.66.0
 
