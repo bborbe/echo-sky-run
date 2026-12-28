@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)
+- feat: B-1 The Bell Stair wears the bonus world's look (The Thirteenth Hour): the snow ground, the navy starry sky and the sleeping town behind the play layer (the bell tower behind the spawn, houses, snow-laden pines and lit lanterns), and plays its music, "Snow Lullaby" (track thirteenth-hour)
+- feat: a framed glass case can declare a dark inside (B-1's two cases): a thin brass rim round a deep-slate panel, so the Royal Beetle and its spikes stand out; 5-1's cage keeps its glass
+
 ## v0.70.0
 
 - feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag
@@ -22,7 +28,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: In 4-2 and 4-4 the Echo gates of Tempest Works begin to lower as the Echo fades, as World 1's gates do
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 - feat: the bonus world's music, "The Thirteenth Hour" — a slow music-box waltz over a soft warm pad, played in the look room
-- feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)
 
 ## v0.69.0
 

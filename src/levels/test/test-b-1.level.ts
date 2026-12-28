@@ -10,6 +10,7 @@
 import type { EchoRoomRule, EchoLamp, EchoTileBox } from '../../game/echo-rooms.ts'
 import type { PlateSpec } from '../../game/switches.ts'
 import type { CameraLook } from '../../render/camera.ts'
+import type { ThirteenthHourKit } from '../art-kit.ts'
 import type { GlassCase } from '../../render/glass-case.ts'
 
 /** The rows the test-room loader reads. */
@@ -77,9 +78,43 @@ export const LOOKS: readonly CameraLook[] = [
 ]
 
 export const GLASS_CASES: readonly GlassCase[] = [
-  { col: 118, row: 14, cols: 2, rows: 3, framed: true },
-  { col: 153, row: 14, cols: 2, rows: 3, framed: true },
+  { col: 118, row: 14, cols: 2, rows: 3, framed: true, dark: true },
+  { col: 153, row: 14, cols: 2, rows: 3, framed: true, dark: true },
 ]
+
+/**
+ * The bonus world's look on B-1: The Thirteenth Hour (the snow ground, the navy sky with its stars, the
+ * sleeping town behind the play layer). The decor stands on the floor row 14 in the open stretches,
+ * behind the play layer: the bell tower behind the spawn, five houses along the level, snow-laden pines
+ * and lit lanterns. Drawing only.
+ */
+const ART_KIT: ThirteenthHourKit = {
+  name: 'thirteenth-hour',
+  decor: [
+    { kind: 'belltower', col: 4, floorRow: 14, tiles: 4, height: 112 },
+    { kind: 'lantern', col: 2, floorRow: 14, height: 40, lit: true },
+    { kind: 'snowpine', col: 10, floorRow: 14, height: 44 },
+    { kind: 'snowpine', col: 21, floorRow: 14, height: 44 },
+    { kind: 'lantern', col: 25, floorRow: 14, height: 40, lit: true },
+    { kind: 'house', col: 29, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'lantern', col: 46, floorRow: 14, height: 40, lit: true },
+    { kind: 'snowpine', col: 48, floorRow: 14, height: 44 },
+    { kind: 'house', col: 52, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'open' },
+    { kind: 'lantern', col: 74, floorRow: 14, height: 40, lit: true },
+    { kind: 'snowpine', col: 77, floorRow: 14, height: 44 },
+    { kind: 'lantern', col: 100, floorRow: 14, height: 40, lit: true },
+    { kind: 'house', col: 104, floorRow: 14, tiles: 4, height: 64, roof: 'slate', window: 'amber', shutter: 'pine' },
+    { kind: 'snowpine', col: 110, floorRow: 14, height: 44 },
+    { kind: 'lantern', col: 124, floorRow: 14, height: 40, lit: true },
+    { kind: 'house', col: 126, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'dark', shutter: 'pine' },
+    { kind: 'snowpine', col: 134, floorRow: 14, height: 44 },
+    { kind: 'snowpine', col: 158, floorRow: 14, height: 44 },
+    { kind: 'lantern', col: 159, floorRow: 14, height: 40, lit: true },
+    { kind: 'house', col: 163, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'lantern', col: 175, floorRow: 14, height: 40, lit: true },
+    { kind: 'lantern', col: 196, floorRow: 14, height: 40, lit: true },
+  ],
+}
 
 /** The columns each step starts at: the spawn, then each checkpoint's column. */
 export const STEP_START_COLS: readonly number[] = [3, 50, 75, 102, 128, 161]
@@ -88,6 +123,10 @@ export const LEVEL_META = {
   id: 'test-b-1',
   name: 'B-1 THE BELL STAIR',
   role: 'intro',
+  // The bonus world's look and its own music (The Thirteenth Hour): the snow ground, the navy sky,
+  // the sleeping town behind the play layer.
+  artKit: ART_KIT,
+  music: 'thirteenth-hour',
   echoRooms: ECHO_ROOMS,
   plates: PLATES,
   looks: LOOKS,
