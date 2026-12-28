@@ -2,7 +2,7 @@
 // gallery hatch included), the plain rooms' look (test-5-4) and Tempest Works' own look (4-2, 4-4). Each case steps
 // the sim through the Echo's whole life at the gear: the gate open with its leaf up before the blink, the leaf
 // creeping from the top of the doorway in the last second (never more than GATE_CREEP_PX rows, the hatch over its
-// full width), and the shut picture the frame the Echo is gone.
+// full width, Tempest Works' lit sign plate riding down whole with its bars), and the shut picture the frame the Echo is gone.
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
@@ -87,17 +87,23 @@ const GATES: readonly Gate[] = [
   CROWN('5-2', ROWS_5_2),
   CROWN('5-4', ROWS_5_4),
   { id: 'test-5-4', map: parseLevel(ROWS_T54), rules: flagRules(META_T54 as never), painter: () => new WorldPainter(INK), jamb: 3, holdDx: -8 },
-  TEMPEST('4-2', ROWS_4_2),
-  TEMPEST('4-4', ROWS_4_4),
 ]
-const TEMPEST_GATES = GATES.filter((gate) => gate.jamb === 4)
+const TEMPEST_GATES: readonly Gate[] = [TEMPEST('4-2', ROWS_4_2), TEMPEST('4-4', ROWS_4_4)]
 
 /** An Echo whose plank lies across the gear: it holds the gate in every level, and stays where it is put. */
 const holdEcho = (sw: EchoSwitch, life: number, dx = -8): Echo => ({ x: sw.x + dx, y: sw.y + 8, w: 32, h: 4, life })
 
+/** One painter per gate, as the game keeps it: a new one bakes the room again on its first picture. */
+const painters = new WeakMap<Gate, WorldPainter>()
+
 function paint(gate: Gate, sim: SimState, camX: number, camY: number): Pixels {
+  let painter = painters.get(gate)
+  if (painter === undefined) {
+    painter = gate.painter()
+    painters.set(gate, painter)
+  }
   const px = new Pixels(VIEW_W, VIEW_H)
-  gate.painter().draw(px.ctx, VIEW_W, camX, camY, stateOf(sim))
+  painter.draw(px.ctx, VIEW_W, camX, camY, stateOf(sim))
   return px
 }
 
@@ -123,6 +129,23 @@ function stepToLife(sim: SimState, life: number): void {
   expect(sim.field.echoes[0]?.life, `the Echo still holds the gear at life ${life}`).toBe(life)
 }
 
+/** The columns of row `y` from `x0` to `x1` (inclusive) where two pictures differ. */
+function rowDiff(a: Pixels, b: Pixels, y: number, x0: number, x1: number): number[] {
+  const cols: number[] = []
+  for (let x = x0; x <= x1; x++) if (a.at(x, y) !== b.at(x, y)) cols.push(x)
+  return cols
+}
+
+/** True when the `w` by `h` patch at (ax, ay) of `a` is pixel for pixel the patch at (bx, by) of `b`. */
+function samePatch(a: Pixels, ax: number, ay: number, b: Pixels, bx: number, by: number, w: number, h: number): boolean {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a.at(ax + x, ay + y) !== b.at(bx + x, by + y)) return false
+  return true
+}
+
+/** The sign plate a Tempest Works gate carries: 11 px square, at 3 px from the door's left edge. */
+const SIGN_PLATE = 11
+const PLATE_DX = 3
+
 describe('the closing warning is drawn at the Echo gates', () => {
   beforeAll(() => {
     installPixelCanvas()
@@ -136,8 +159,9 @@ describe('the closing warning is drawn at the Echo gates', () => {
     const camX = Math.max(0, door.x - 150)
     const camY = Math.max(0, door.y - 100)
     const box = { x: door.x - camX, y: door.y - camY, w: door.w, h: door.h }
-    sim.field.echoes = [holdEcho(sw, ECHO_LIFE_F, gate.holdDx)]
-    // Before the blink: the door is open by the Echo on the gear, the leaf fully up.
+    // The Echo already on its gear just before the blink (no walk of its whole life from the room's start): the
+    // first frame opens the door and the leaf is still fully up.
+    sim.field.echoes = [holdEcho(sw, ECHO_BLINK_F + 21, gate.holdDx)]
     stepToLife(sim, ECHO_BLINK_F + 20)
     expect(door.open, 'the Echo holds the door open').toBe(true)
     const open = paint(gate, sim, camX, camY)
@@ -222,29 +246,60 @@ describe('the closing warning is drawn at the Echo gates', () => {
     expect(changed(paint(gate, sim, camX, camY), held, box).count, 'a slime-only plate gives no warning').toBe(0)
   }, 30_000)
 
-  it.each(TEMPEST_GATES.map((gate) => [gate.id, gate] as const))('%s: Tempest Works’ gate shows no warning when Pip or an enemy holds it', (_, gate) => {
+  it.each(TEMPEST_GATES.map((gate) => [gate.id, gate] as const))('%s: Tempest Works’ gate lowers its bars with the lit sign plate riding down whole, and shows no warning when Pip or an enemy holds it', (_, gate) => {
     const sim = createSim(gate.map, undefined, gate.rules)
     sim.enemies.enemies.length = 0
     const sw = sim.switches.switches.find((s) => s.slimeOnly !== true && sim.switches.doors.some((d) => switchOf(sim.switches, d) === s))!
-    const door = sim.switches.doors.find((d) => switchOf(sim.switches, d) === sw)!
+    const doorIndex = sim.switches.doors.findIndex((d) => switchOf(sim.switches, d) === sw)
+    const door = sim.switches.doors[doorIndex]!
     const camX = Math.max(0, door.x - 150)
     const camY = Math.max(0, door.y - 100)
     const box = { x: door.x - camX, y: door.y - camY, w: door.w, h: door.h }
-    sim.field.echoes = [holdEcho(sw, ECHO_LIFE_F, gate.holdDx)]
+    const opening = [box.x + gate.jamb, box.x + box.w - 1 - gate.jamb] as const
+    sim.field.echoes = [holdEcho(sw, ECHO_BLINK_F + 21, gate.holdDx)]
     stepToLife(sim, ECHO_BLINK_F + 20)
     expect(door.open, 'the Echo holds the door open').toBe(true)
     const open = paint(gate, sim, camX, camY)
-    stepToLife(sim, 10)
-    expect(changed(paint(gate, sim, camX, camY), open, box).count, 'the warning shows while only the Echo holds it').toBeGreaterThan(0)
-    // Pip on the gear holds the gate himself: the gate is drawn as with no warning.
+    // Hang 0 is the plain open gate, as with no warning at all: the same picture as a gate that stands open on its own.
+    const ref = createSim(gate.map, undefined, gate.rules)
+    ref.enemies.enemies.length = 0
+    ref.switches.doors[doorIndex]!.open = true
+    expect(changed(open, paint(gate, ref, camX, camY), box).count, 'with no creep the gate is the plain open gate').toBe(0)
+    // In the last second the shut gate's bars come down from the top of the doorway, across its whole opening, and the
+    // lit sign plate rides down with them (at y + hang), drawn last: whole and readable, never cut by the bars.
+    for (const life of [40, 32, 10, 1]) {
+      stepToLife(sim, life)
+      expect(door.open, `the door is still open at life ${life}`).toBe(true)
+      const pic = paint(gate, sim, camX, camY)
+      const want = Math.round(GATE_CREEP_PX * (1 - life / ECHO_BLINK_F))
+      expect(want, `the hang at life ${life}`).toBeLessThanOrEqual(GATE_CREEP_PX)
+      // The top row of the leaf spans the whole opening between the jambs: every column there is bars, not open gate.
+      expect(rowDiff(pic, open, box.y, opening[0], opening[1]).length, `the bars span the opening at life ${life}`).toBe(opening[1] - opening[0] + 1)
+      // The plate has moved down by the hang and is the same whole lit plate as at the lintel: drawn after the bars.
+      expect(samePatch(pic, box.x + PLATE_DX, box.y + want, open, box.x + PLATE_DX, box.y, SIGN_PLATE, SIGN_PLATE), `the plate rides whole at y + ${want} (life ${life})`).toBe(true)
+      const c = changed(pic, open, box)
+      expect(c.rows[0], `the warning starts at the top of the doorway at life ${life}`).toBe(box.y)
+      expect(c.rows[c.rows.length - 1], `the plate's foot is the bottom of the warning at life ${life}`).toBe(box.y + want + SIGN_PLATE - 1)
+      expect(samePatch(pic, box.x + PLATE_DX, box.y, open, box.x + PLATE_DX, box.y, SIGN_PLATE, SIGN_PLATE), `the plate no longer sits at the lintel at life ${life}`).toBe(false)
+    }
+    // Pip on the gear holds the gate himself: no warning. So does an enemy on the gear (a raised Royal Beetle: neither
+    // level has one of its own).
     const was = { x: sim.player.x, y: sim.player.y }
     Object.assign(sim.player, { x: sw.x, y: sw.y })
     expect(changed(paint(gate, sim, camX, camY), open, box).count, 'Pip on the gear: no warning').toBe(0)
     Object.assign(sim.player, was)
-    // An enemy pressing the gear holds the gate too (a raised Royal Beetle: neither level has one of its own).
     const enemy = createEnemy('royal-beetle', sw.x, sw.y)
     enemy.royalState = 'spiked'
     sim.enemies.enemies.push(enemy)
     expect(changed(paint(gate, sim, camX, camY), open, box).count, 'an enemy on the gear: no warning').toBe(0)
+    sim.enemies.enemies.pop()
+    // The Echo expires: the door shuts and the gate is drawn as its shut picture, the plate back at y + 18 unlit.
+    while (sim.field.echoes.length > 0) stepSim(sim, IDLE)
+    expect(door.open, 'the door shuts when the Echo is gone').toBe(false)
+    const shut = paint(gate, sim, camX, camY)
+    const shutRef = createSim(gate.map, undefined, gate.rules)
+    shutRef.enemies.enemies.length = 0
+    expect(changed(shut, paint(gate, shutRef, camX, camY), box).count, 'the shut picture the frame the Echo is gone').toBe(0)
+    expect(changed(shut, open, box).count, 'the shut gate differs from the open one').toBeGreaterThan(0)
   }, 30_000)
 })
