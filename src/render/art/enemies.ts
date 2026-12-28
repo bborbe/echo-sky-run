@@ -1577,3 +1577,98 @@ export const ROYAL_CHASER_GHOST_TURN: readonly Mask[] = [
 export const ROYAL_CHASER_GHOST_REACH: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'reach', lean: 0 })
 /** Royal Chaser looking up at the ghost, both hands raised. */
 export const ROYAL_CHASER_GHOST_LOOKUP: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'front', arm: 'up', lean: 0 })
+
+// The Thirteenth Hour's Dream-Eater: a round, low, dark-plum walker with two closed crescent eyes and a
+// wide mouth. Its eyes open as two pale lamps and a pale ring closes over 30 frames when it smells an
+// Echo; these are its two walk frames and its squash (the closing ring is drawn by the kit). 18x17,
+// faces left, feet on the bottom row.
+export const DREAM_EATER_KEYS: Keys = {
+  o: 'outline',
+  p: 'plum',
+  d: 'plumDark',
+  l: 'plumLight',
+  e: 'plumEye',
+}
+
+export const DREAM_EATER_WALK: readonly Mask[] = [
+  [
+    '..................',
+    '..................',
+    '..................',
+    '.....oooooooo.....',
+    '...oolllpppppoo...',
+    '..olllllpppppppo..',
+    '..olllllpppppppo..',
+    '.oplllllppppddddo.',
+    '.opleeelppeeedddo.',
+    '.oppppppppppddddo.',
+    '.oppppppppppddddo.',
+    '..oddooooooooddo..',
+    '..odddoooooodddo..',
+    '...ooddddddddoo...',
+    '.....oooooooo.....',
+    '....oo......oo....',
+    '....oo......oo....',
+  ],
+  [
+    '..................',
+    '..................',
+    '..................',
+    '.....oooooooo.....',
+    '...oolllpppppoo...',
+    '..olllllpppppppo..',
+    '..olllllpppppppo..',
+    '.oplllllppppddddo.',
+    '.opleeelppeeedddo.',
+    '.oppppppppppddddo.',
+    '.oppppppppppddddo.',
+    '..oddooooooooddo..',
+    '..odddoooooodddo..',
+    '...ooddddddddoo...',
+    '.....oooooooo.....',
+    '...oo........oo...',
+    '...o..........o...',
+  ],
+]
+
+/** Flattened under a stomp: 18 wide, pressed onto the floor. */
+export const DREAM_EATER_SQUASH: Mask = [
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '....oooooooooo....',
+  '..oollppppppddoo..',
+  '.olleepppppeedddo.',
+  '..ooppooooooddoo..',
+  '....oooooooooo....',
+]
+
+/** Awake: the eyes open as two pale lamps and the mouth widens, facing the Echo it is about to eat. */
+export const DREAM_EATER_AWAKE: Mask = [
+  '..................',
+  '..................',
+  '..................',
+  '.....oooooooo.....',
+  '...oolllpppppoo...',
+  '..olllllpppppppo..',
+  '..olddllppddpppo..',
+  '.opdeedlpdeeddddo.',
+  '.opdeedlpdeeddddo.',
+  '.oppppppppppddddo.',
+  '.oppppppppppddddo.',
+  '..odoooooooooodo..',
+  '..oddooooooooddo..',
+  '...oodoooooodoo...',
+  '.....oooooooo.....',
+  '....oo......oo....',
+  '....oo......oo....',
+]

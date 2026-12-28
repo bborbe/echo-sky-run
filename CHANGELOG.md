@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## v0.68.0
 
+- feat: The Thirteenth Hour look — the hidden bonus world's art kit: a blue-hour sky with stars and a thin pale-gold horizon, snow ground, a snow-roofed house, lit and unlit lanterns, a bell tower stopped at 13, and the Dream-Eater's art (two walk frames, squash, awake frame and closing ring); the Echo and the lamp hold a contrast of at least 3 against every sky colour
 - feat: the Relic Coin, the scissor lift and the floating Echo explain themselves: taking a coin plays the coin chime and shows the coin with its count (1/3, an earlier run's coin counts too) above Pip, and LEVEL CLEAR carries a COINS ◆◆◇ line; the lift's dial danger zone and crush teeth wear the game's hazard orange and dark stripes, and standing on a lift with a spent Echo shows the empty ghost, a down arrow and the ground for a moment (with TOUCH THE GROUND when C is pressed there); a floating Echo has two light rings wider than its board and a hanging one has none, and 4-2's sign says the ghost goes in the water; no level layout, rule or recorded run changes
 
 ## v0.67.0

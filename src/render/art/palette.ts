@@ -94,6 +94,27 @@ export const INK = {
 
   /** The panel behind the pixel font. Opaque, so text sits on one known colour; only the level selection draws it at 80 %. */
   panel: '#1C1826',
+
+  // The Thirteenth Hour (the hidden bonus world): snow white, ice blue, slate, pine green, amber windows.
+  snow: '#F4F9FF',
+  snowShade: '#C6D8EE',
+  iceBlue: '#7F9CC4',
+  slateBlue: '#33456A',
+  slateDeep: '#1A2644',
+  pine: '#1F4A3E',
+  pineDark: '#143028',
+  pineLight: '#2F6A56',
+  amberWin: '#FFC65C',
+  amberWinLit: '#FFE9A8',
+  lampGlass: '#FFC65C',
+  lampGlassLit: '#FFE9A8',
+  lampGlassDark: '#4E668C',
+
+  // The Dream-Eater: dark plum with pale lamp eyes that open when it smells an Echo.
+  plum: '#5A3A62',
+  plumDark: '#3A2342',
+  plumLight: '#8A5E92',
+  plumEye: '#FFE9A8',
 } as const
 
 /**
@@ -861,12 +882,131 @@ export const CROWN_TERRAIN = {
   bodyNight: '#1A183B',
 } as const
 
+/**
+ * The Thirteenth Hour: the blue hour before sunrise. The sky is deep navy with stars and no moon; the
+ * ground is snow white over ice-blue and slate. It is a dark kit: the Echo's pale glass carries him,
+ * not his dark edge (see `echo-visibility.test.ts`).
+ */
+export const THIRTEENTH_THEME: LevelTheme = {
+  ink: {
+    outline: '#0A1024',
+    grassLip: '#F4F9FF',
+    grass: '#33456A',
+    grassLit: '#EAF2FF',
+    earth: '#243356',
+    earthDark: '#1A2644',
+    earthLight: '#4E668C',
+    earthPale: '#C6D8EE',
+    pebble: '#7F9CC4',
+    brass: '#6A7A9C',
+    brassDark: '#3E4C68',
+    brassLight: '#A8C0E0',
+    steel: '#2A3752',
+    steelLight: '#7F9CC4',
+    steelMid: '#56688A',
+    steelPale: '#C6D8EE',
+    steelDeep: '#1A2644',
+    leaf: '#1F4A3E',
+    leafDark: '#143028',
+  },
+  sky: {
+    top: '#070D24',
+    mid: '#13224C',
+    horizon: '#2C3F70',
+    sunGlow: '#2C3F70',
+    cloud: '#22345F',
+    farIsland: '#1A2A52',
+    farIslandShade: '#16244A',
+    hill: '#1E2F58',
+    hillShade: '#18284E',
+    ruin: '#263A66',
+    bush: '#1C2C54',
+    bushShade: '#18264A',
+    haze: '#33466F',
+  },
+}
+
+/** The Thirteenth Hour's scenery paint: stars, a thin pale-gold horizon, snow hills and the sleeping town. */
+export const THIRTEENTH_PAINT = {
+  starDim: '#8FA8D8',
+  star: '#DCE8FF',
+  starWarm: '#FFF0C8',
+  horizonLine: '#E9D8A6',
+  horizonGlow: '#3A4F80',
+  hillFar: '#1A2A52',
+  hillFarLit: '#243A68',
+  hillMid: '#20325C',
+  hillMidLit: '#B9CCE6',
+  hillMidShade: '#16244A',
+  town: '#16244A',
+  townLit: '#22345F',
+  roofSnow: '#C6D8EE',
+  roofSnowShade: '#8FA8C8',
+  window: '#FFC65C',
+  windowLit: '#FFE9A8',
+  pine: '#12203E',
+  pineLit: '#1E3358',
+  nearSnow: '#2A3C66',
+  nearSnowLit: '#3A4F80',
+  light: '#8FB0D8',
+} as const
+
+/** The Thirteenth Hour's solids: snow white over ice blue and slate. `lip` is the snow line Pip stands on. */
+export const THIRTEENTH_TERRAIN = {
+  lip: '#F4F9FF',
+  lipShade: '#C6D8EE',
+  snowDeep: '#9FB8D8',
+  ice: '#7F9CC4',
+  iceDark: '#4E668C',
+  shine: '#8FB0D8',
+  body: '#33456A',
+  bodyDark: '#243356',
+  bodyDeep: '#1A2644',
+  bodyNight: '#121C36',
+} as const
+
+/** The Thirteenth Hour's decoration: snow roofs, timber walls, amber windows, pine shutters, stone, brass, dark lamp posts. */
+export const THIRTEENTH_DECOR = {
+  wall: '#5A4450',
+  wallLit: '#7A5E62',
+  wallShade: '#3E3040',
+  beam: '#3A2C36',
+  roofSnow: '#B9CCE6',
+  roofSnowShade: '#8FA8C8',
+  roofSnowDeep: '#6E86A8',
+  roofSlate: '#3A4C6E',
+  roofSlateLit: '#556A90',
+  windowAmber: '#FFC65C',
+  windowAmberLit: '#FFE9A8',
+  windowAmberDark: '#C8893A',
+  windowDark: '#2A3752',
+  shutterPine: '#1F4A3E',
+  shutterPineLit: '#2F6A56',
+  shutterPineDark: '#143028',
+  door: '#2A4A44',
+  stone: '#4A5878',
+  stoneLit: '#6A7A9C',
+  stoneShade: '#323E5C',
+  stoneDeep: '#202A44',
+  clockFace: '#FFE9B0',
+  clockInk: '#1A2238',
+  bell: '#D4A52A',
+  bellLit: '#FFE07A',
+  bellDark: '#8E6A12',
+  post: '#1A2744',
+  postLit: '#4E668C',
+  postShade: '#0E1730',
+  snowCap: '#B9CCE6',
+  glow: '#FFD98A',
+} as const
+
 const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
   'prism-hollow': PRISM_THEME,
   'tempest-works': TEMPEST_THEME,
   'crown-of-hours': CROWN_THEME,
+  'thirteenth-hour': THIRTEENTH_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
