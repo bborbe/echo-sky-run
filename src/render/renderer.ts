@@ -120,6 +120,11 @@ export interface MenuView {
    * Undefined when the level has no medal table at all — then no medal line is drawn.
    */
   readonly medal?: string | null
+  /**
+   * True when the run started somewhere other than the level's own start (a practice start): the
+   * results screen draws one short line instead of a medal, because the run records nothing.
+   */
+  readonly practiceStart?: boolean
   /** The results screen's per-section splits, in play order. Empty when the level has no sections. */
   readonly sections?: readonly SectionLine[]
   /**
@@ -972,14 +977,19 @@ export class Renderer {
         sliders && isVolumeRow(item) ? this.volumeRowWidth() : this.menuRowWidth(item.label),
       )
     }
-    // The results screen's stat block: the time, the best, the medal and one line per section. A
-    // world clear adds its own line under them, so the last level of a world reads as an ending.
+    // The results screen's stat block: the time, the best, the medal (or the practice-start line in
+    // its place) and one line per section. A world clear adds its own line under them, so the last
+    // level of a world reads as an ending.
     const worldLine = stats ? worldClearLine(view.world) : null
     const statLines = stats
       ? [
           `${OVERLAY_TEXT.time} ${formatTime(view.runSeconds)}`,
           this.bestLine(view.bestSeconds),
-          ...(view.medal === undefined ? [] : [medalLine(view.medal)]),
+          ...(view.practiceStart === true
+            ? [OVERLAY_TEXT.practiceStart]
+            : view.medal === undefined
+              ? []
+              : [medalLine(view.medal)]),
           ...(view.sections ?? []).map(sectionLine),
           ...(worldLine === null ? [] : [worldLine]),
         ]

@@ -4,6 +4,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { createSim } from '../game/sim.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
+import { LEVEL_CATALOGUE } from './catalogue.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as ROWS_1_S } from './level1-S.level.ts'
 import { LEVEL_ROWS as ROWS_1_1 } from './level1-1.level.ts'
@@ -71,7 +72,12 @@ describe('the Echo Goggles', () => {
   it('wires the goggles into the sim for 1-S and only 1-S', () => {
     // The level's metadata reaches the sim through simRulesFor, so the browser and the tests agree.
     expect(simRulesFor('1-S')).toEqual({ echoBudget: 2, echoLifeF: 360 })
-    for (const id of ['1-1', '1-2', '1-3', '1-4']) expect(simRulesFor(id)).toEqual({})
+    // No other level has them. It may have rules of its own.
+    for (const { id } of LEVEL_CATALOGUE) {
+      if (id === '1-S') continue
+      expect(simRulesFor(id).echoBudget, `${id} echo budget`).toBeUndefined()
+      expect(simRulesFor(id).echoLifeF, `${id} echo life`).toBeUndefined()
+    }
 
     // End to end: a sim built for 1-S carries the goggle rules; one built for 1-1 carries none.
     const simS = createSim(parseLevel(ROWS_1_S), NO_ASSISTS, simRulesFor('1-S'))

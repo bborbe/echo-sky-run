@@ -232,6 +232,8 @@ export const LEVEL_META = {
   // For a sign (`i`), of which the level has none: it teaches by the first gate. Without this line a sign
   // put here would teach 1-1's platform.
   hint: 'the gear lifts the gate — jump, press C at the top to leave the Echo on it, then run through',
+  // A ghost seen covering a gear presses it.
+  wholeGhostPresses: true,
   artKit: ART_KIT,
 } as const
 

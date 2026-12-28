@@ -84,14 +84,14 @@ jobs:
           echo "test parts: $TESTS ($DONE), build: $BUILD"
           [ "$TESTS" = success ] && [ "$BUILD" = success ] && [ "$DONE" = "done done done" ]
 
-  # The browser check, in four parts side by side; scripts/e2e.mjs says which checks belong to which part.
+  # The browser check, in five parts side by side; scripts/e2e.mjs says which checks belong to which part.
   e2e-part:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -107,11 +107,11 @@ jobs:
       - name: Install the browser
         run: npx playwright install chromium
       - name: Build
-        # Only part 3 reads the per-section review artifacts (`artifacts/sections`, written by `npm run fun`,
-        # about 4.5 minutes of the job); the other parts build the app alone, which keeps each part well inside
-        # its 15-minute limit.
+        # Only part 5 reads the per-section review artifacts (`artifacts/sections`, written by `npm run fun`,
+        # about 4.5 minutes of the job); parts 1 to 4 build the app alone, which keeps each part well inside
+        # its 20-minute limit.
         run: |
-          if [ "${{ matrix.part }}" = "3" ]; then
+          if [ "${{ matrix.part }}" = "5" ]; then
             npm run build
           else
             npx tsc && npx vite build

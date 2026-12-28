@@ -33,6 +33,7 @@ export type MenuId =
   | 'reducedMotion'
   | 'rebind'
   | 'reset'
+  | 'feedback'
 
 /** A level's Relic-Coin tally: collected against the coins its map places. */
 export interface MenuItemCoins {
@@ -122,16 +123,26 @@ export interface MenuContext {
   readonly assistSkip?: boolean
   /** The live settings values, so the settings screen's labels are built from them. */
   readonly settings?: SettingsView
+  /**
+   * True while a session log is recording (`?track=1`): the pause menu and the results screen then
+   * offer a FEEDBACK row that writes a note into the log. Absent on every other screen, and false
+   * when tracking is off, so a normal player sees the old rows only.
+   */
+  readonly feedback?: boolean
 }
+
+/** The FEEDBACK row, offered only while a session log is recording. */
+const FEEDBACK_ROW: MenuItem = { id: 'feedback', label: 'FEEDBACK' }
 
 /**
  * The results screen's rows: `CONTINUE` first when there is a level to continue into, then the three
- * fixed rows. `CONTINUE` carries the level it starts in `level`, exactly as a tile does, so the shell
- * needs no path of its own for it — confirming a row already starts whatever level that row names.
+ * fixed rows, and FEEDBACK last while a session log is recording. `CONTINUE` carries the level it
+ * starts in `level`, exactly as a tile does, so the shell needs no path of its own for it —
+ * confirming a row already starts whatever level that row names.
  */
-function resultsRows(next: string | undefined): readonly MenuItem[] {
-  if (next === undefined) return MENUS.results
-  return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
+function resultsRows(next: string | undefined, feedback = false): readonly MenuItem[] {
+  const rows = next === undefined ? MENUS.results : [{ id: 'continue' as const, label: 'CONTINUE', level: next }, ...MENUS.results]
+  return feedback ? [...rows, FEEDBACK_ROW] : rows
 }
 
 /**
@@ -197,9 +208,12 @@ export function menuFor(
 ): readonly MenuItem[] {
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
-  if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'results') return resultsRows(context.next, context.feedback === true)
   if (screen === 'ending') return endingRows(context.next)
-  if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
+  if (screen === 'pause' && (context.assistSkip === true || context.feedback === true)) {
+    const rows = context.assistSkip === true ? [SKIP_ROW, ...MENUS.pause] : MENUS.pause
+    return context.feedback === true ? [...rows, FEEDBACK_ROW] : rows
+  }
   if (screen === 'settings' && context.settings !== undefined) return settingsRows(context.settings)
   return MENUS[screen]
 }
@@ -345,6 +359,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen, restart: false, controls: true }
     case 'share':
       // The share row acts without leaving the results screen; the shell builds the link.
+      return { screen, restart: false, controls: false }
+    case 'feedback':
+      // The feedback row opens the note field over the screen without leaving it.
       return { screen, restart: false, controls: false }
     case 'music':
     case 'effects':

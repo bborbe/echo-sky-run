@@ -1,5 +1,6 @@
 // How a level's sign line looks while it is up. The shell owns the element; this is only its style, so the line
 // can be tested without a page.
+import type { EnemyKind } from '../game/enemies.ts'
 import type { ArtKit, TileRegion } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { PRISM_PAINT } from '../render/art/palette.ts'
@@ -55,13 +56,20 @@ export function captionAt(board: Box, camera: { readonly x: number; readonly y: 
   }
 }
 
-/** True once the line has said its piece: Pip is past the room's column for it, or a ghost stands where it asks for one. */
+/**
+ * True once the line has said its piece: Pip is past the room's column for it or back before its other one, a ghost
+ * stands where it asks for one, or the enemy it speaks of is dead. `enemies` is the sim's live list; omitted, the
+ * enemy rule is not asked.
+ */
 export function signLineDone(
-  room: { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined,
+  room: { readonly hintGoneAtCol?: number; readonly hintGoneBeforeCol?: number; readonly hintGoneAtGhost?: TileRegion; readonly hintGoneAtEnemy?: EnemyKind } | undefined,
   pipX: number,
   ghosts: readonly Box[],
+  enemies?: readonly { readonly kind: EnemyKind; readonly dead: boolean }[],
 ): boolean {
   if (room?.hintGoneAtCol !== undefined && pipX >= room.hintGoneAtCol * TILE) return true
+  if (room?.hintGoneBeforeCol !== undefined && pipX < room.hintGoneBeforeCol * TILE) return true
+  if (room?.hintGoneAtEnemy !== undefined && enemies !== undefined && !enemies.some((e) => e.kind === room.hintGoneAtEnemy && !e.dead)) return true
   const spot = room?.hintGoneAtGhost
   if (spot === undefined) return false
   return ghosts.some((g) => {

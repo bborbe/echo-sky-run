@@ -242,6 +242,12 @@ export interface SimRules {
    */
   readonly echoRooms?: readonly EchoRoomRule[]
   /**
+   * The whole ghost presses a gear: the plank and the body standing on it, as in a level with `echoRooms` but without
+   * that rule's lamps and counts. Without it a ghost can cover a gear in the picture while its plank hangs just under
+   * it, and nothing happens. Absent keeps the plank alone.
+   */
+  readonly wholeGhostPresses?: boolean
+  /**
    * The run key picks a momentum Echo's speed (see `echoSpeed`): held, it keeps Pip's speed; not held,
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
    */
@@ -807,6 +813,12 @@ export interface SimState {
   warpFired: boolean
   /** The Echo key is still down from the press that placed an Echo: this hold never warps. */
   placingHold: boolean
+  /**
+   * True on the step a press placed an Echo, cleared at the top of every step. Unlike `placingHold`
+   * it is not cleared by a released key or a respawn, so the shell can log the placement even when
+   * the same step killed Pip or ended the hold.
+   */
+  echoPlacedThisStep: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -1149,6 +1161,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     if (existing === undefined) switches.switches.push(plate)
     else if (spec.slimeOnly === true) existing.slimeOnly = true
   }
+  if (rules.wholeGhostPresses === true) for (const sw of switches.switches) sw.wholeGhost = true
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
   }
@@ -1300,6 +1313,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     warpRefused: false,
     warpFired: false,
     placingHold: false,
+    echoPlacedThisStep: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -2871,6 +2885,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.echoRefusal = null
   sim.flagGrew = false
   sim.echoLimitBlocked = false
+  sim.echoPlacedThisStep = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
   if (sim.blowCooldownF > 0) sim.blowCooldownF -= 1
@@ -2919,6 +2934,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         wallSignOnGround: sim.rules.wallSignOnGround === true,
       })
       sim.placingHold = placement.placed
+      if (sim.placingHold) sim.echoPlacedThisStep = true
       if (placement.placed) sim.echoRefusal = null
       else if (holdOffered) sim.pendingRefusal = placement.refusal
       else sim.echoRefusal = placement.refusal
