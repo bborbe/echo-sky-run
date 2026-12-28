@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { echoRefusal } from '../echo/echo.ts'
-import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { Camera, CAMERA_EASE_Y, CAMERA_GLIDE_X, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
@@ -273,9 +273,9 @@ describe('the rolling switch of 2-1', () => {
   // test of them all takes longer than a test may on GitHub.
   const STARTS: number[] = []
   for (let from = 125; from < EDGE; from += 0.1) STARTS.push(from)
-  const inFrame = { small: 0, Super: 0 }
   const PARTS = SIZES.flatMap(([who, tall]) => [0, 1, 2, 3].map((part) => [who, part, tall] as const))
-  it.each(PARTS)('takes a player literally who presses C in the framed Echo, over the switch and through the gate: %s, part %i of 0 to 3', (who, part, tall) => {
+  it.each(PARTS)('takes a player literally who presses C in the framed Echo, over the switch and through the gate: %s, part %i of 0 to 3', (_, part, tall) => {
+    let inFrame = 0
     for (const from of STARTS.filter((_, n) => n % 4 === part)) {
       for (let echoAt = 8; echoAt <= 45; echoAt++) {
         let near = false
@@ -285,12 +285,12 @@ describe('the rolling switch of 2-1', () => {
         }
         const sim = cast({ from, echoAt, tall, pressed })
         if (!near) continue
-        inFrame[who]++
+        inFrame++
         expect([through(sim), sim.deaths], `from ${from.toFixed(1)}, press at ${echoAt}`).toEqual([true, 0])
       }
     }
-    // Asked over all four parts together, after the last of them.
-    if (part === 3) expect(inFrame[who]).toBeGreaterThan(20)
+    // Every part has its own presses in the frame, so that each says something by itself.
+    expect(inFrame).toBeGreaterThan(20)
   })
 
   // An Echo is ten pixels wider than Pip on each side: beside the post it is refused until he has moved clear of it.
@@ -427,7 +427,13 @@ describe('the rolling switch of 2-1', () => {
       // The same run seen twice: with the level's looks, and as Pip alone would have the view.
       const [seen, plain] = [new Camera(), new Camera()]
       for (const camera of [seen, plain]) camera.setViewWidth(viewW)
-      const sim = stand(POST_COLS[1] - 3, ROLL.crate.row, false)
+      // He has walked past the water's flag, and so claimed it. The Gust-Wing waits until the test needs it.
+      const sim = stand(FLAG.water, DOCK_ROW, false)
+      for (let f = 0; f < 120; f++) stepSim(sim, { ...IDLE, right: f < 30 })
+      expect(sim.respawn.x / TILE).toBe(FLAG.water)
+      Object.assign(sim.player, { x: (POST_COLS[1] - 3) * TILE, y: ROLL.crate.row * TILE - sim.player.h, vx: 0 })
+      const wing = createSim(MAP, undefined, LEVEL_2_1_PROFILE.rules).enemies.enemies.find((e) => e.kind === 'gust-wing')!
+      const start = sim.frames
       let shift = { x: 0, y: 0 }
       const most = { x: 0, y: 0 }
       const look = (): void => {
@@ -435,7 +441,7 @@ describe('the rolling switch of 2-1', () => {
         follow(plain, sim, false)
         const now = { x: seen.x - plain.x, y: seen.y - plain.y }
         const at = `${name}, frame ${sim.frames}`
-        if (sim.frames > 1) {
+        if (sim.frames > start + 1) {
           expect(Math.abs(now.x - shift.x), `${at}, sideways`).toBeLessThanOrEqual(CAMERA_GLIDE_X + 1e-9)
           // The look moves the view by no more than its row lies over the dock's rest line.
           expect(Math.abs(now.y - shift.y), `${at}, up and down`).toBeLessThanOrEqual(CAMERA_EASE_Y * 4.5 * TILE + 0.5)
@@ -477,10 +483,14 @@ describe('the rolling switch of 2-1', () => {
       go({ right: true }, () => sim.player.x >= ROLL.crate.fromCol * TILE + 4)
       go({}, (f) => f >= 60)
       expect(shift.x, `${name}: held before the death`).toBeGreaterThan(4)
-      const flag = sim.checkpoints[0]
-      sim.respawn = { x: flag.x, y: flag.y }
-      respawnPlayer(sim)
-      expect(sim.player.x / TILE).toBe(FLAG.water)
+      // The Gust-Wing comes to him, small Pip dies of it, and stands at the flag he has claimed himself.
+      Object.assign(wing, { x: sim.player.x + 4, y: sim.player.y, baseY: sim.player.y })
+      sim.enemies.enemies.push(wing)
+      for (let f = 0; f < 120 && sim.deaths === 0; f++) {
+        stepSim(sim, IDLE)
+        if (sim.deaths === 0) look()
+      }
+      expect([sim.deaths, sim.player.x / TILE], `${name}: dies and is back at the water's flag`).toEqual([1, FLAG.water])
       for (const camera of [seen, plain]) camera.resetShift()
       // On the first frame the whole view cuts to the flag, for every death. From there on it only glides.
       stepSim(sim, IDLE)
