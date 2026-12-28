@@ -230,12 +230,12 @@ export function createLevel41RouteDriver(): RouteDriver {
 
 /** Play 4-1 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel41Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_4_1_ROUTE, { rows: LEVEL_4_1_ROWS, rules: LEVEL_4_1_PROFILE.rules, ...options })
+  return runScriptedRoute(LEVEL_4_1_ROUTE, { rows: LEVEL_4_1_ROWS, rules: LEVEL_4_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** Play 4-1 along the expert's line. */
 export function runLevel41FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_4_1_FAST_ROUTE, { rows: LEVEL_4_1_ROWS, rules: LEVEL_4_1_PROFILE.rules, ...options })
+  return runScriptedRoute(LEVEL_4_1_FAST_ROUTE, { rows: LEVEL_4_1_ROWS, rules: LEVEL_4_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */

@@ -10,6 +10,7 @@ import {
   CAMERA_MARGIN_Y,
   CAMERA_REST_LINE_Y,
   lookBottomMargin,
+  lookInAir,
   lookRight,
   lookTop,
   lookTopDown,
@@ -433,6 +434,39 @@ describe('a level whose look also lifts the view to a row above', () => {
       plain.update(x, y, 14, WORLD_W, 40 * TILE, 0, false)
       expect(cam.y, `frame ${f}`).toBe(plain.y)
     }
+  })
+
+  it('shows 4-3 with the usual margins from its first frame on, for a player who left 4-1 on the step its look is made for', () => {
+    const [from, to] = ['4-1', '4-3'].map((id) => LEVEL_CATALOGUE.find((level) => level.id === id)!)
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    /** One frame of the shell on this level, Pip small and standing with his left edge at `x` and his feet at `feet`. */
+    const frame = (level: typeof from, x: number, feet: number, camera = cam): void => {
+      const y = feet - 14
+      const right = lookRight(level.looks, x, y)
+      camera.update(x, y, 14, level.rows[0].length * TILE, level.rows.length * TILE, 0, true, 1, undefined, right, lookTop(level.looks, x, y), right === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(level.looks, x, y), lookInAir(level.looks, x, y), lookBottomMargin(level.looks, x, y))
+    }
+    // On the lip before the hanging wind the view is lifted so far that he stands nearer its lower edge than anywhere else.
+    const lip = from.looks!.find((look) => look.bottomMargin !== undefined)!
+    const lipRow = 32
+    for (let f = 0; f < 180; f++) frame(from, (lip.fromCol + 5) * TILE, lipRow * TILE)
+    expect(cam.y + VIEW_H - lipRow * TILE).toBeLessThan(CAMERA_MARGIN_Y)
+    // A camera that played the same level without its looks, moved to where this one stands.
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    for (let f = 0; f < 180; f++) frame({ ...from, looks: undefined }, (lip.fromCol + 5) * TILE, lipRow * TILE, plain)
+    plain.y = cam.y
+    for (const camera of [cam, plain]) camera.startRun()
+    const spawnRow = to.rows.findIndex((row) => row.includes('S'))
+    const x = to.rows[spawnRow].indexOf('S') * TILE
+    const feet = (spawnRow + 1) * TILE
+    frame(to, x, feet)
+    // The view ends at the level's own edge at the latest; short of it he has the whole margin at once.
+    const lowest = to.rows.length * TILE - VIEW_H
+    expect(cam.y).toBeGreaterThanOrEqual(Math.min(lowest, feet - (VIEW_H - CAMERA_MARGIN_Y)))
+    expect(feet - 14 - cam.y).toBeGreaterThanOrEqual(CAMERA_MARGIN_Y)
+    frame(to, x, feet, plain)
+    expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
   })
 
   it('glides to the looked row and back with a smooth ease, and never jumps', () => {
