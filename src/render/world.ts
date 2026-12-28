@@ -2726,7 +2726,7 @@ export class WorldPainter {
     } else if (picture === 'stands') {
       this.drawMiniPlatform(ctx, x + 6, y + 7)
       this.drawMiniPip(ctx, x + 9, y + 1)
-    } else if (picture === 'moves' || picture === 'under') {
+    } else if (picture === 'moves' || picture === 'under' || picture === 'movesSlow') {
       this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
       if (picture === 'under') {
         // The low hanging block over the ghost (room 2's passage): grass top, earth, a dark lower edge.
@@ -2734,13 +2734,30 @@ export class WorldPainter {
         rect('earth', 5, 0, 6, 2)
         rect('grass', 5, 0, 6, 1)
       }
-      // Two speed lines trailing behind, and a clear arrowhead pointing right.
-      rect('echoRim', 0, 3, 4, 1)
-      rect('echoRim', 0, 6, 5, 1)
+      if (picture === 'movesSlow') {
+        // The slow Echo: one short tick behind it, no speed lines, and the clear arrowhead pointing right.
+        rect('echoRim', 0, 5, 3, 1)
+      } else {
+        // Two speed lines trailing behind, and a clear arrowhead pointing right.
+        rect('echoRim', 0, 3, 4, 1)
+        rect('echoRim', 0, 6, 5, 1)
+      }
       rect('echoRim', 15, 2, 2, 7)
       rect('echoRim', 15, 3, 3, 5)
       rect('echoRim', 15, 4, 4, 3)
       rect('echoRim', 15, 5, 6, 1)
+    } else if (picture === 'movesLeft') {
+      // The throw: the same Echo and arrowhead mirrored, thrown to the left.
+      this.drawMiniPlatform(ctx, x + 11, y + 7, 10)
+      rect('echoRim', 20, 3, 4, 1)
+      rect('echoRim', 19, 6, 5, 1)
+      rect('echoRim', 7, 2, 2, 7)
+      rect('echoRim', 6, 3, 3, 5)
+      rect('echoRim', 5, 4, 4, 3)
+      rect('echoRim', 3, 5, 6, 1)
+    } else if (picture === 'crates') {
+      // No Echo in the room: Pip on one crate, an arrow to the next, water below the gap.
+      this.drawCratesPicture(ctx, x, y)
     } else if (picture === 'duct') {
       // The bellows duct: the slit with the ghost blown left to the lever (the streaks), the glowing
       // wire up the wall and along the ceiling, and the shutter raised (up) at the right.

@@ -22,9 +22,11 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * throws Pip up, then he stands on the Echo beside the ledge. `lures` is 4b's two panels: the Echo above
  * the deck lures the Royal Chaser to it, then the bob throws Pip up. `carried` is two panels too: the bob
  * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
- * the boss's passage under a low block and its slit.
+ * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
+ * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
+ * crossing on two crates with no Echo in the room (5-2 step 2).
  */
-export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the
@@ -57,6 +59,18 @@ export interface EchoRoomRule {
   readonly echoes: number | null
   /** The picture on the room's sign for what the Echo does here. */
   readonly picture: EchoPicture
+  /**
+   * The keycap the room's sign shows in its top row, in place of the small ghost row (the corner counter
+   * already shows the room's Echoes): `echo` is the Echo key alone (a laid or slow Echo does the job),
+   * `run-echo` the run key held with the Echo key (only the flying Echo does the job). Drawing only: the
+   * keys' own names come from the player's bindings.
+   */
+  readonly key?: 'echo' | 'run-echo'
+  /**
+   * The room declares no warp: holding the Echo key (the warp hold) says NO WARP HERE instead of the
+   * spent-supply line alone (5-4 step 5, after the rooms that warp). Drawing and text only.
+   */
+  readonly warpOffCue?: boolean
   /**
    * The tile the room's sign stands on (bottom on the ground). Put it two tiles before the checkpoint
    * that begins the room (or, for the first room, within the first screen), so the sign is read
