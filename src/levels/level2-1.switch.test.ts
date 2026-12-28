@@ -5,12 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { echoRefusal } from '../echo/echo.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { Camera, CAMERA_GLIDE_X, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
+import { Camera, CAMERA_EASE_Y, CAMERA_GLIDE_X, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
-import { DOCK_ROW, LEVEL_META, LEVEL_ROWS, POST_COLS, ROLL } from './level2-1.level.ts'
+import { DOCK_ROW, FLAG, LEVEL_META, LEVEL_ROWS, POST_COLS, ROLL } from './level2-1.level.ts'
 import { LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE } from './level2-1.route.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
@@ -110,7 +110,7 @@ describe('the rolling switch of 2-1', () => {
     }
   })
 
-  it('is out of reach for Pip himself and for an Echo that stands still: from the floor, both crates, and off an Echo in the air', () => {
+  it('is out of reach for Pip himself and for an Echo that stands still: from the floor, both crates, and off an Echo in the air without a new charge', () => {
     const { x: left, y: top, w, h } = stand(125, ROLL.crate.row, false).switches.switches[0]
     let tries = 0
     for (const [who, tall] of SIZES) {
@@ -148,6 +148,47 @@ describe('the rolling switch of 2-1', () => {
       }
     }
     expect(tries).toBeGreaterThan(5000)
+  })
+
+  // A skilled way with the Echo, not a way round it: two Echoes, two timed jumps, and the gate really held open.
+  it.each(SIZES)('and yet opens to a second Echo left from the back of a first one that stands still under it: %s', (_, tall) => {
+    const { switches } = stand(125, ROLL.crate.row, false).switches
+    const sim = stand(switches[0].x / TILE - 0.5, DOCK_ROW, tall)
+    const step = (frames: number, input: (t: number) => Partial<SimInput>): void => {
+      for (let t = 0; t < frames; t++) stepSim(sim, { ...IDLE, ...input(t) })
+    }
+    const until = (input: Partial<SimInput>, done: () => boolean): void => {
+      for (let t = 0; !done(); t++) {
+        expect(t, 'gets there').toBeLessThan(120)
+        stepSim(sim, { ...IDLE, ...input })
+      }
+    }
+    // The first Echo, straight up from the dock. It alone presses nothing.
+    step(21, (t) => ({ jump: true, jumpPressed: t === 0, echoPressed: t === 20 }))
+    until({}, () => sim.player.onPlatform)
+    expect(sim.switches.doors[0].open).toBe(false)
+    // Off it to the left, braking as he falls, a new charge on the dock, and a jump back up on it.
+    const [first] = sim.field.echoes
+    until({ left: true }, () => !sim.player.onPlatform && feet(sim) > first.y / TILE + 0.1)
+    until({ right: true }, () => sim.player.vx >= 0)
+    until({}, () => sim.player.grounded && !sim.player.onPlatform)
+    expect(sim.field.airCharges).toBe(1)
+    until({ right: true }, () => sim.player.x + PLAYER_W > first.x - 8)
+    until({ left: true }, () => sim.player.vx <= 0)
+    step(1, () => ({ jump: true, jumpPressed: true }))
+    until({ jump: true }, () => feet(sim) < first.y / TILE - 0.1)
+    until({ jump: true, right: true }, () => sim.player.x >= first.x)
+    until({}, () => sim.player.onPlatform)
+    // Under the switch, where the body of the next one touches it.
+    until({ right: true }, () => sim.player.x >= switches[0].x - 10)
+    until({ left: true }, () => sim.player.vx <= 0)
+    // From its back the second one, and the switch is held.
+    step(27, (t) => ({ jump: true, jumpPressed: t === 0, echoPressed: t === 26 }))
+    expect(sim.field.echoes).toHaveLength(2)
+    expect(sim.switches.doors[0].open).toBe(true)
+    until({ left: true }, () => sim.player.grounded && !sim.player.onPlatform)
+    until({ right: true }, () => through(sim))
+    expect(sim.deaths).toBe(0)
   })
 
   it('lets nobody through who leaves no Echo, whether he walks, hops or runs, from the stack, the lower crate and the dock', () => {
@@ -323,6 +364,21 @@ describe('the rolling switch of 2-1', () => {
     }
   })
 
+  it('leaves the careful player more than a second and a half of the Echo when he is through, and the last press that works a few frames', () => {
+    /** The life left in the Echo at the switch on the frame he is through the gate. */
+    const spare = (sim: SimState): number => sim.field.echoes[0]?.life ?? 0
+    const sim = createSim(MAP, undefined, LEVEL_2_1_PROFILE.rules)
+    const driver = createRouteDriver(LEVEL_2_1_ROUTE)
+    for (let f = 0; f < 4000 && !through(sim); f++) stepSim(sim, driver.input(sim))
+    expect(spare(sim)).toBeGreaterThanOrEqual(90)
+    // From a stand, on the way up and with a full jump: from the 14th frame on nearly a second is left. Before it he has hardly
+    // any speed yet, the Echo is as slow as he, and on the 10th frame it is at the switch only as it fades.
+    expect(spare(cast({ from: 126, echoAt: 14 }))).toBeGreaterThanOrEqual(50)
+    const last = cast({ from: 126, echoAt: 10 })
+    expect(through(last)).toBe(true)
+    expect(spare(last)).toBeLessThan(10)
+  })
+
   it('costs a wrong try less than six seconds, from the press until he stands on the stack again, and the second try gets through', () => {
     const sim = stand(126, ROLL.crate.row, false)
     const onRow = (row: number) => (s: SimState): boolean => s.player.grounded && !s.player.onPlatform && feet(s) === row
@@ -356,54 +412,76 @@ describe('the rolling switch of 2-1', () => {
     expect([through(sim), sim.deaths]).toEqual([true, 0])
   })
 
-  it('moves the view for the look at a glide and never at a jump: at the shut gate, back over the edge of the look, and after a respawn', () => {
+  it('moves the view for the look at a glide and never at a jump, sideways and up and down: at the shut gate, back up the crates and over the edge of the look, and after a respawn', () => {
     for (const [name, w] of VIEWS) {
       const viewW = logicalViewWidth(w, 1080)
-      // The same run seen twice: with the level's look, and as Pip alone would have the view.
+      // The same run seen twice: with the level's looks, and as Pip alone would have the view.
       const [seen, plain] = [new Camera(), new Camera()]
       for (const camera of [seen, plain]) camera.setViewWidth(viewW)
       const sim = stand(POST_COLS[1] - 3, ROLL.crate.row, false)
-      let shift = 0
-      let most = 0
+      let shift = { x: 0, y: 0 }
+      const most = { x: 0, y: 0 }
+      const look = (): void => {
+        follow(seen, sim)
+        follow(plain, sim, false)
+        const now = { x: seen.x - plain.x, y: seen.y - plain.y }
+        const at = `${name}, frame ${sim.frames}`
+        if (sim.frames > 1) {
+          expect(Math.abs(now.x - shift.x), `${at}, sideways`).toBeLessThanOrEqual(CAMERA_GLIDE_X + 1e-9)
+          // The look moves the view by no more than its row lies over the dock's rest line.
+          expect(Math.abs(now.y - shift.y), `${at}, up and down`).toBeLessThanOrEqual(CAMERA_EASE_Y * 4.5 * TILE + 0.5)
+        }
+        shift = now
+        most.x = Math.max(most.x, Math.abs(now.x))
+        most.y = Math.max(most.y, Math.abs(now.y))
+      }
       const go = (input: Partial<SimInput>, until: (f: number) => boolean): void => {
         for (let f = 0; !until(f); f++) {
           expect(f, `${name}: gets there`).toBeLessThan(400)
           stepSim(sim, { ...IDLE, ...input })
-          follow(seen, sim)
-          follow(plain, sim, false)
-          const now = seen.x - plain.x
-          if (sim.frames > 1) expect(Math.abs(now - shift), `${name}, frame ${sim.frames}`).toBeLessThanOrEqual(CAMERA_GLIDE_X + 1e-9)
-          shift = now
-          most = Math.max(most, now)
+          look()
         }
       }
-      const atGate = (): boolean => sim.player.x >= ROLL.wallCol * TILE - PLAYER_W - 1
-      go({ right: true }, atGate)
-      go({ right: true }, (f) => f >= 60)
-      // On the way back his own view would lose the gate at once: here the look has something to hold.
-      go({ left: true }, () => sim.player.x <= (ROLL.step.toCol + 1.1) * TILE)
-      expect(most, `${name}: the look does move the view`).toBeGreaterThan(1)
-      // On the stack back over the look's edge, which is the post's.
-      const onTheStack = (col: number): void => {
-        sim.player.x = col * TILE
-        sim.player.y = ROLL.crate.row * TILE - sim.player.h
-        sim.player.vx = 0
-        for (const camera of [seen, plain]) camera.resetShift()
-        shift = seen.x - plain.x
-      }
-      onTheStack(ROLL.crate.toCol)
       go({}, (f) => f >= 60)
-      expect(shift, `${name}: held on the stack`).toBeGreaterThan(8)
+      expect(shift.y, `${name}: the floor under the gate comes into the picture`).toBeCloseTo(8, 0)
+      go({ right: true }, () => sim.player.x >= ROLL.wallCol * TILE - PLAYER_W - 1)
+      go({ right: true }, (f) => f >= 60)
+      expect(shift.y, `${name}: and down at the gate the view is his own`).toBeCloseTo(0, 0)
+      // Back, where his own view would lose the gate, and up the two crates.
+      const up = createRouteDriver([
+        { dir: 'left', x: (ROLL.step.toCol + 2.4) * TILE, jump: true, landX: (ROLL.step.toCol - 0.2) * TILE, end: 'grounded' },
+        { dir: 'left', x: (ROLL.step.toCol - 0.4) * TILE, jump: true, landX: (ROLL.crate.toCol - 0.2) * TILE, end: 'grounded' },
+        { dir: 'none', end: 'when', when: () => false },
+      ])
+      for (let f = 0; f < 400 && !(sim.player.grounded && feet(sim) === ROLL.crate.row); f++) {
+        stepSim(sim, up.input(sim))
+        look()
+      }
+      expect(feet(sim), `${name}: is back on the stack`).toBe(ROLL.crate.row)
+      go({}, (f) => f >= 60)
+      expect(shift.x, `${name}: held on the stack`).toBeGreaterThan(8)
+      // Over the look's edge, which is the post's, and it lets go of him.
       go({ left: true }, () => sim.player.x < (POST_COLS[1] - 2) * TILE)
       go({}, (f) => f >= 90)
-      expect(shift, `${name}: and lets go of it again`).toBe(0)
-      // A respawn out of the look: the shift is dropped, the view is Pip's own at once and stays it.
-      onTheStack(ROLL.crate.toCol)
-      go({}, () => shift > 8)
-      onTheStack(POST_COLS[1] - 3)
-      expect(shift, `${name}: after a respawn`).toBeCloseTo(0)
+      expect(shift.x, `${name}: and lets go of it again`).toBe(0)
+      // A death inside the look: the sim puts him back at the last flag, and the shell drops the shift, as it does on every death.
+      go({ right: true }, () => sim.player.x >= ROLL.crate.fromCol * TILE + 4)
       go({}, (f) => f >= 60)
-      expect(shift, name).toBeCloseTo(0)
+      expect(shift.x, `${name}: held before the death`).toBeGreaterThan(4)
+      const flag = sim.checkpoints[0]
+      sim.respawn = { x: flag.x, y: flag.y }
+      respawnPlayer(sim)
+      expect(sim.player.x / TILE).toBe(FLAG.water)
+      for (const camera of [seen, plain]) camera.resetShift()
+      // On the first frame the whole view cuts to the flag, for every death. From there on it only glides.
+      stepSim(sim, IDLE)
+      follow(seen, sim)
+      follow(plain, sim, false)
+      shift = { x: seen.x - plain.x, y: seen.y - plain.y }
+      expect(shift.x, `${name}: after a respawn`).toBeCloseTo(0)
+      go({}, (f) => f >= 90)
+      expect([shift.x, shift.y].map(Math.round), name).toEqual([0, 0])
+      expect(most.y, `${name}: the looks do move the view down`).toBeGreaterThan(4)
     }
   })
 

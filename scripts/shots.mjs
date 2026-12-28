@@ -91,7 +91,7 @@ const POSES = [
   { name: '2-1-dry-dock', query: '?level=2-1&x=576&y=322' },
   { name: '2-1-first-water', query: '?level=2-1&x=1376&y=322' },
   { name: '2-1-stack', query: '?level=2-1&x=1904&y=242' },
-  { name: '2-1-switch', query: '?level=2-1&x=2012&y=242' },
+  { name: '2-1-switch', query: '?level=2-1&x=2012&y=242', idle: 90 },
   { name: '2-1-yard-flag', query: '?level=2-1&x=2400&y=322' },
   { name: '2-1-beetle-yard', query: '?level=2-1&x=2496&y=322' },
   { name: '2-1-launch', query: '?level=2-1&x=3120&y=322' },

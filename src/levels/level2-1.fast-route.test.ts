@@ -2,7 +2,7 @@
  * Level 2-1's fast route: the expert's line, measured through the real `stepSim`.
  *
  * It is another run than the careful route the medal base is read from: it holds the run key all the
- * way but for the run-up to the switch, rides fast Echoes and flies over the beetle yard. So "it earns the author medal" can fail when either changes.
+ * way, leaves and rides fast Echoes and flies over the beetle yard. So "it earns the author medal" can fail when either changes.
  */
 
 import { describe, expect, it } from 'vitest'

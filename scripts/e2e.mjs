@@ -19,6 +19,7 @@ import { level11FastRouteInputs } from '../src/levels/level1-1.route.ts'
 import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { LEVEL_1_1_ROWS, LEVEL_META } from '../src/levels/level1-1.level.ts'
 import { LEVEL_1_3_ROWS } from '../src/levels/level1-3.level.ts'
+import { DOCK_ROW as DOCK_ROW_2_1, FLAG as FLAG_2_1 } from '../src/levels/level2-1.level.ts'
 import { profileRules } from '../src/levels/level-rules.ts'
 import { decodeInputs } from '../src/levels/replay-format.ts'
 import { createSim, stepSim } from '../src/game/sim.ts'
@@ -6528,7 +6529,8 @@ try {
     'World 3: a tap of C with an Echo alive says nothing at the press and ONE ECHO in the painted bubble at the release',
     JSON.stringify({ ...oneEcho, ...oneEchoPainted }),
   )
-  await page.goto(`${URL}?level=2-1&x=2080&y=300`, { waitUntil: 'load' })
+  // On the dock a tile before the yard's flag, behind the gate.
+  await page.goto(`${URL}?level=2-1&x=${(FLAG_2_1.yard - 1) * TILE}&y=${DOCK_ROW_2_1 * TILE - SMALL_H}`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.hideControls())
   const grew = await page.evaluate(() => {
