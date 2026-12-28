@@ -86,8 +86,8 @@ import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
-import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
-import { cueFacts } from './render/cue-facts.ts'
+import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { cueFacts, warpOffCueShown } from './render/cue-facts.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
@@ -1583,6 +1583,11 @@ function advance(input: SimInput): void {
     }
   }
   const cues = cueFacts(sim, { relicsBefore, died, onLiftBefore })
+  // A room that declares no warp (5-4 step 5) but follows the rooms that warp: holding the Echo key past
+  // the warp hold says so in the refusal bubble, through the same text path a refused warp uses. The
+  // sim is untouched: a warp hold is refused here by the room's own rule (no warp), and the tap keeps
+  // NO ECHOES.
+  const noWarpCue = warpOffCueShown(sim, input.echoHeldF)
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1628,7 +1633,9 @@ function advance(input: SimInput): void {
       ? sim.field.echoes.length === 0
         ? ECHO_REFUSED_TEXT
         : WARP_REFUSED_TEXT
-      : null,
+      : noWarpCue
+        ? NO_WARP_TEXT
+        : null,
     blockHit,
     pose: animator.pose,
     poseFrame: animator.frame,

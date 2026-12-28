@@ -604,3 +604,58 @@ export function drawRiseBoard(ctx: Ctx, cell: PropCell, art: BoardArt, key: stri
   } else ctx.drawImage(art.leap, Math.round(mid - art.leap.width / 2), foot - art.leap.height - Math.round(t / 2))
   ctx.restore()
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The side-wind board (4-1's fan hall)
+// ---------------------------------------------------------------------------------------------------
+
+/** The side-wind board's size, and how far its frame stands off the ground on its posts. */
+export const WIND_BOARD_W = 52
+export const WIND_BOARD_H = 32
+const WIND_POST = 9
+
+/**
+ * One of the hall's own wind arrows: the same pieces, ink and dark rim the fan air is drawn with (`ARROW`,
+ * `AIR_INK`, `AIR_RIM`), its tail at (x, y) and its head to the right. Used by the side-wind board, so the
+ * picture and the real air read as one thing.
+ */
+export function drawWindArrow(ctx: Ctx, x: number, y: number): void {
+  const draw = (ink: string, grow: number): void => {
+    ctx.fillStyle = ink
+    for (const [from, to, lo, hi, alpha] of ARROW) {
+      ctx.globalAlpha = alpha
+      ctx.fillRect(x + from - grow, y + lo - grow, to - from + 1 + grow * 2, hi - lo + 1 + grow * 2)
+    }
+    ctx.globalAlpha = 1
+  }
+  draw(AIR_RIM, 1)
+  draw(AIR_INK, 0)
+}
+
+/**
+ * The side-wind board: all of Pip in the game's own small jump sprite, whole (16 x 16), and two of the hall's
+ * wind arrows pushing him, one above the other and clearly apart — so a player sees the side wind pushes the
+ * fox in the air too. `frame` is unused (the picture stands still); kept for the other boards' signature.
+ */
+export function drawWindBoard(ctx: Ctx, x: number, base: number, art: BoardArt, _frame: number | null, paint: BoardPaint): void {
+  const W = WIND_BOARD_W
+  const H = WIND_BOARD_H
+  const y = base - WIND_POST - H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + rx, y + ry, w, h)
+  }
+  for (const px of [12, W - 16]) {
+    rect(paint.post, px, -3, 4, H + WIND_POST + 3)
+    rect(paint.postLit, px, -3, 1, H + WIND_POST + 3)
+  }
+  rect(paint.post, 0, 0, W, H)
+  rect(paint.postLit, 0, 0, W, 1)
+  rect(paint.face, 3, 3, W - 6, H - 6)
+  // Two of the hall's wind arrows, one above the other, clearly apart (with their rims: y 4..14 and y 17..27,
+  // two rows of face between them), pushing right.
+  drawWindArrow(ctx, x + 5, y + 9)
+  drawWindArrow(ctx, x + 5, y + 22)
+  // All of Pip in his jump sprite, whole, at the right (x 32..48, y 8..24).
+  ctx.drawImage(art.leap, x + W - art.leap.width - 4, y + Math.round((H - art.leap.height) / 2))
+}

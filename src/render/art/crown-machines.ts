@@ -169,6 +169,28 @@ export function switchMask(pressed: boolean, bumped = false): Mask {
   return s.rows
 }
 
+/**
+ * The clock gate's switch: the same gold wheel, its centre an ivory dial with the hands, so the gear that starts a
+ * clock gate (`K`) reads as a clock and not as the ghost's glass. Pressed, the wheel has turned by half a tooth and
+ * light stands out on four sides; bumped, it is knocked a quarter of a tooth round and stays dim.
+ */
+export function clockSwitchMask(pressed: boolean, bumped = false): Mask {
+  const s = new Sketch(SWITCH_W, SWITCH_H)
+  const c = 9.5
+  s.area(0, 0, 19, 19, (x, y) => {
+    const d = Math.hypot(x - c, y - c)
+    const turn = ((Math.atan2(y - c, x - c) / (Math.PI * 2)) * 8 + 8 + (pressed ? 0.5 : bumped ? 0.25 : 0) + 0.25) % 1
+    if (d < 4.6) return d < 1.0 ? 'o' : x + y < 19 ? 'I' : 'i'
+    if (d < 6.7) return x + y < 17 ? 'G' : x + y < 23 ? 'g' : 'd'
+    return d < 8.4 && turn < 0.5 ? (x + y < 19 ? 'g' : 'd') : null
+  })
+  // The hands: one up from the hub, one to the right.
+  s.rect(9, 5, 1, 5, 'o').rect(10, 9, 4, 1, 'o')
+  s.outline()
+  if (pressed) for (const [x, y, w, h] of [[9, 0, 2, 1], [9, 19, 2, 1], [0, 9, 1, 2], [19, 9, 1, 2]] as const) s.rect(x, y, w, h, 'R')
+  return s.rows
+}
+
 /** The little ghost's face, as the signs and the corner of the screen show him. */
 export const FACE: Mask = ['..EE...EE..', '.EReE.EReE.', '.EeeeeeeeE.', 'EeeeeeeeeeE', 'EReeeeeeeeE', 'EeEEeeeEEeE', 'EeEEeeeEEeE', 'EeeeeeeeeeE', '.EeeeeeeeE.', '..EEEEEEE..']
 export const LAMP_W = 24

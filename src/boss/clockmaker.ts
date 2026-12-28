@@ -435,6 +435,11 @@ export interface ClockmakerState {
   lastLaunchF: number
   /** Room 1: true once he has shown the stool on beat 4; stays until the key goes in. */
   outlineShown: boolean
+  /**
+   * Room 4: an Echo is alive in the room and not on the lever (it hangs beside the mouth and misses): the
+   * dashed outline marks the lever, where the Echo belongs. Drawing only.
+   */
+  echoMiss: boolean
   /** The last frame's feet y, for the key stomp's crossing test. */
   prevFeet: number
   /** A blow that hurt on the step just run (for the tests and the picture). */
@@ -463,6 +468,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     sweepLateHurts: true,
     lastLaunchF: -1,
     outlineShown: false,
+    echoMiss: false,
     prevFeet: Number.NaN,
     hitBy: null,
     hitCount: 0,
@@ -488,6 +494,7 @@ export function respawnClockmaker(s: ClockmakerState): void {
   s.hitBy = null
   s.stompedNow = false
   s.outlineShown = false
+  s.echoMiss = false
   s.pipX = clockmakerRoomSpec(s.room).spawn.col * TILE
 }
 
@@ -547,6 +554,15 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   // death and a room entry clear it.
   if ((s.room === 1 || s.room === 2 || s.room === 3 || s.room === 4) && s.cycleF >= CM_SHOW_FROM && s.cycleF < CM_KEY_FROM) s.outlineShown = true
   if (s.cycleF === CM_LAUGH_FROM) s.outlineShown = false
+  // Room 4: the bird's hint (the dashed outline at the slit's mouth) also comes in the 60 frames before the
+  // first blow — the room enters at cycle frame 462 and the first blow lands at 42. And while an Echo is alive
+  // in the room and not on the lever (it hangs beside the mouth and misses), the outline moves to the lever,
+  // where the Echo belongs. Drawing only: the simulation's rules are unchanged.
+  if (s.room === 4) {
+    if (s.cycleF === CM_BLOW_AT) s.outlineShown = false
+    if (s.cycleF >= CM4_ENTRY_CYCLE_F || s.cycleF < CM_BLOW_AT) s.outlineShown = true
+    s.echoMiss = !s.roomWon && !s.leverHeld && echoes.length > 0
+  }
   // Room 4: the duct wind, the beat 4 show's bird and the lever. The wind is off while the lever is
   // held; the streaks' drift stops with it.
   if (s.room === 4) {
@@ -689,11 +705,17 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
 
 /** The echo outline that stays until the key goes in, or null before he has shown it. */
 export function clockmakerOutline(s: ClockmakerState): CmMark | null {
-  if (!s.outlineShown || s.roomWon) return null
+  if (s.roomWon) return null
+  if (s.room === 4) {
+    // An Echo that misses the lever: the dashed outline marks the lever, where it belongs; otherwise the
+    // bird's show (and the 60 frames before the first blow) marks the slit's mouth.
+    if (s.echoMiss) return { kind: 'outline', box: CM4_LEVER, beat: 0 }
+    return s.outlineShown ? { kind: 'outline', box: CM_ROOM4.mark, beat: 0 } : null
+  }
+  if (!s.outlineShown) return null
   if (s.room === 1) return { kind: 'outline', box: CM_ROOM1.mark, beat: 0 }
   if (s.room === 2) return { kind: 'outline', box: CM_ROOM2.mark, beat: 0 }
   if (s.room === 3) return { kind: 'outline', box: CM_ROOM3.mark, beat: 0 }
-  if (s.room === 4) return { kind: 'outline', box: CM_ROOM4.mark, beat: 0 }
   return null
 }
 
@@ -844,6 +866,7 @@ export function clockmakerStomp(s: ClockmakerState): void {
   s.leverHeld = false
   s.leverHeldF = 0
   s.outlineShown = false
+  s.echoMiss = false
 }
 
 // --- The view --------------------------------------------------------------------------------------

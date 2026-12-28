@@ -10,7 +10,7 @@ import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { SLING_H } from './art/harbour.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import {
-  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, PLATE_HANG_PX, RECALL, SWITCH_H, SWITCH_W, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask,
+  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, PLATE_HANG_PX, RECALL, SWITCH_H, SWITCH_W, clockSwitchMask, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask,
 } from './art/crown-machines.ts'
 import { paintRim, rimAround } from './crown-rim.ts'
 import { PLANK_W, WAITING_GHOST } from './plate-draw.ts'
@@ -57,11 +57,14 @@ export function liveLamp(i: number, now: LampsNow): LampLook {
 export const CROWN_GATE_NUDGE_PX = 4
 export const CROWN_SWITCH_NUDGE_PX = 2
 
-/** A door as the simulation keeps it: its box, and whether it is open. */
+/** A door as the simulation keeps it: its box, whether it is open, and (a latching door) its latch state. */
 interface DoorBox {
   readonly x: number
   readonly y: number
   readonly open: boolean
+  /** A latching door: drawn with the brass hook on the wall above it. */
+  readonly latches?: boolean
+  readonly latched?: boolean
 }
 
 /** The run of doors side by side in the same row that this one belongs to. */
@@ -123,21 +126,84 @@ export class CrownMachines {
 
   /**
    * A gate, or the hatch that several of them side by side in a floor are. Each door's own box and its own state. A
-   * `bumped` gate twitches: it lifts a little into the wall over it, so light shows under its foot, and stays shut.
+   * `bumped` gate rattles in place — a 1 px shake either side and a brass bolt at its foot — and stays shut: no gap
+   * and no light under it, so a gate that only twitched no longer reads as opened. A latching door (`latches`)
+   * carries a brass hook on the wall above it: open and empty while it is shut, closed on the raised leaf while it
+   * is latched open.
    */
-  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox, bumped = false): void {
+  drawDoor(ctx: Ctx, map: TileMap, doors: readonly DoorBox[], door: DoorBox, bumped = false, clock = 0): void {
     const tiles = hatchTiles(map, doors, door)
     if (tiles === 0) return
     if (tiles === 1) {
       const img = this.picture(`gate-${door.open}`, () => canvasOf(door.open ? GATE_OPEN : GATE))
-      const lift = CROWN_GATE_NUDGE_PX
-      if (bumped && !door.open) ctx.drawImage(img, 0, lift, GATE_W, GATE_H - lift, door.x, door.y, GATE_W, GATE_H - lift)
-      else ctx.drawImage(img, door.x, door.y)
+      if (bumped && !door.open) {
+        // The rattle: 1 px either side, every two frames; a still clock holds it at the right.
+        const shake = clock === 0 ? 1 : Math.floor(clock / 2) % 2 === 0 ? 1 : -1
+        ctx.drawImage(img, door.x + shake, door.y)
+        // The brass bolt at the foot: the gate is held, not opened.
+        const P = CROWN_INKS
+        ctx.fillStyle = P.o
+        ctx.fillRect(door.x + 4, door.y + 40, 8, 1)
+        ctx.fillRect(door.x + 4, door.y + 47, 8, 1)
+        ctx.fillStyle = P.G
+        ctx.fillRect(door.x + 4, door.y + 41, 8, 6)
+        ctx.fillStyle = P.g
+        ctx.fillRect(door.x + 4, door.y + 45, 8, 2)
+        ctx.fillStyle = P.o
+        ctx.fillRect(door.x + 7, door.y + 43, 2, 3)
+      } else {
+        ctx.drawImage(img, door.x, door.y)
+      }
+      if (door.latches === true) this.drawLatchHook(ctx, door.x, door.y, door.open === true)
       return
     }
     const states = Array.from({ length: tiles }, (_, i) => doors.find((d) => d.y === door.y && d.x === door.x + i * TILE)?.open === true)
     const img = this.picture(`hatch-${tiles}-${states.map((open) => (open ? 'o' : 's')).join('')}`, () => canvasOf(hatch(tiles, states)))
     ctx.drawImage(img, door.x, door.y)
+  }
+
+  /**
+   * The brass hook of a latching door, on the wall above the doorway (its top-left at `x`, `y`). Shut, the hook
+   * hangs open and empty — two prongs apart, nothing in its jaws. Latched open, the hook has closed on the raised
+   * leaf and holds it: the clear sign that the door stays up while Pip is on its far side.
+   */
+  drawLatchHook(ctx: Ctx, x: number, y: number, caught: boolean): void {
+    const P = CROWN_INKS
+    const rect = (ch: string, rx: number, ry: number, w: number, h: number): void => {
+      ctx.fillStyle = P[ch] as string
+      ctx.fillRect(x + rx, y + ry, w, h)
+    }
+    // The bracket on the wall above the doorway, and the stem down from it.
+    rect('o', -1, -22, 18, 7)
+    rect('g', 0, -21, 16, 5)
+    rect('G', 0, -21, 16, 1)
+    rect('o', 6, -16, 5, 12)
+    rect('g', 7, -15, 3, 11)
+    rect('G', 7, -15, 1, 11)
+    if (!caught) {
+      // Open and empty: two prongs apart, nothing between them.
+      rect('o', 1, -8, 5, 11)
+      rect('g', 2, -7, 3, 9)
+      rect('G', 2, -7, 1, 9)
+      rect('o', 11, -8, 5, 11)
+      rect('g', 12, -7, 3, 9)
+      rect('G', 12, -7, 1, 9)
+      rect('o', 1, 2, 3, 3)
+      rect('g', 2, 2, 1, 2)
+      rect('o', 13, 2, 3, 3)
+      rect('g', 13, 2, 1, 2)
+      return
+    }
+    // Closed on the raised leaf: the jaws shut around it and hold it.
+    rect('o', -1, -8, 18, 13)
+    rect('g', 0, -7, 16, 11)
+    rect('G', 0, -7, 16, 1)
+    rect('o', 3, -5, 10, 7)
+    rect('G', 4, -4, 8, 5)
+    rect('g', 4, -2, 8, 2)
+    rect('G', 4, -4, 8, 1)
+    rect('o', 1, 3, 14, 4)
+    rect('g', 2, 4, 12, 2)
   }
 
   /** A gate on a clock, its box's corner at (x, y). `left` is how much of its time is left, 1 to 0; 0 is shut. */
@@ -152,11 +218,12 @@ export class CrownMachines {
 
   /**
    * A switch in the tile at (x, y): its wheel reaches two px over the tile on every side. A `bumped` one jolts: it jumps
-   * and its wheel is knocked round, and its glass stays as dim as before.
+   * and its wheel is knocked round, and its glass stays as dim as before. A `clock` switch is the clock gate's gear:
+   * the same wheel with an ivory dial and the hands.
    */
-  drawSwitch(ctx: Ctx, x: number, y: number, pressed: boolean, bumped = false): void {
+  drawSwitch(ctx: Ctx, x: number, y: number, pressed: boolean, bumped = false, clock = false): void {
     const jolt = bumped && !pressed
-    const img = this.picture(`switch-${pressed}-${jolt}`, () => canvasOf(switchMask(pressed, jolt)))
+    const img = this.picture(`switch-${pressed}-${jolt}-${clock}`, () => canvasOf(clock ? clockSwitchMask(pressed, jolt) : switchMask(pressed, jolt)))
     ctx.drawImage(img, x - (SWITCH_W - TILE) / 2, y - (SWITCH_H - TILE) / 2 - (jolt ? CROWN_SWITCH_NUDGE_PX : 0))
   }
 

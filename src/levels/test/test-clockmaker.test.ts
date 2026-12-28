@@ -21,8 +21,11 @@ import {
 import { cmSearchStart } from '../../toolkit/clockmaker-search.ts'
 import {
   CM3_RIGHT_DROP,
+  CM_BLOW_AT,
+  CM_SHOW_FROM,
   clockmakerHit,
   createClockmakerState,
+  stepClockmaker,
   CM_FLOOR_Y,
   CM_KEY_FROM,
   CM_KEY_TO,
@@ -31,6 +34,7 @@ import {
   CM_ROOM4,
   CM4_BIRD_FROM_X,
   CM4_BIRD_STOP_X,
+  CM4_ENTRY_CYCLE_F,
   CM4_LEDGE,
   CM4_LEVER,
   CM4_SHUTTER,
@@ -841,6 +845,46 @@ describe('watching must mean dodging: every standing place on every surface is a
     // A ghost on its last frame does not hold the lever.
     expect(cm4EchoHoldsLever([{ x: 100, y: 126, w: 32, h: 4, life: 1 }])).toBe(false)
     expect(cm4EchoHoldsLever([{ x: 100, y: 126, w: 32, h: 4, life: 2 }])).toBe(true)
+  })
+
+  it('room 4: the bird hint’s dashed outline also comes in the 60 frames before the first blow, clears at the blow, and moves to the lever while an Echo misses it', () => {
+    // The room enters 60 frames before the first blow: at cycle frame 462 (the cycle is 480, the blow lands at 42).
+    expect(CM4_ENTRY_CYCLE_F).toBe(CM_CYCLE_F - (60 - CM_BLOW_AT))
+    const state = createClockmakerState(4)
+    expect(state.cycleF).toBe(CM4_ENTRY_CYCLE_F)
+    // Step through the whole entry and the first beat: the outline shows for 60 frames, then the blow lands at 42.
+    const shown: number[] = []
+    const hidden: number[] = []
+    for (let f = 0; f < 80; f++) {
+      stepClockmaker(state, [])
+      const out = clockmakerOutline(state)
+      if (out === null) hidden.push(state.cycleF)
+      else {
+        expect(out.box, `frame ${f}: at the slit mouth`).toEqual(CM_ROOM4.mark)
+        shown.push(state.cycleF)
+      }
+    }
+    expect(shown).toEqual([...Array.from({ length: 18 }, (_, i) => CM4_ENTRY_CYCLE_F + i), ...Array.from({ length: 42 }, (_, i) => i)])
+    expect(shown).toHaveLength(60)
+    expect(hidden.slice(0, 1)).toEqual([CM_BLOW_AT])
+    // The show's own outline still starts on beat 4 (180), as before.
+    for (let f = 0; f < 140 && state.cycleF < CM_SHOW_FROM; f++) stepClockmaker(state, [])
+    expect(state.cycleF).toBe(CM_SHOW_FROM)
+    expect(clockmakerOutline(state)?.box).toEqual(CM_ROOM4.mark)
+    // An Echo alive in the room but not on the lever (it hangs beside the mouth and misses): the outline marks the lever.
+    const miss: { x: number; y: number; w: number; h: number; life: number } = { x: 200, y: 100, w: 10, h: 10, life: 60 }
+    const fresh = createClockmakerState(4)
+    stepClockmaker(fresh, [])
+    expect(clockmakerOutline(fresh)?.box, 'no Echo: the slit mouth').toEqual(CM_ROOM4.mark)
+    stepClockmaker(fresh, [miss])
+    expect(fresh.echoMiss).toBe(true)
+    expect(clockmakerOutline(fresh)?.box, 'the Echo misses: the lever').toEqual(CM4_LEVER)
+    // On the lever, the Echo holds it and the outline goes back to the slit mouth (the show's hint).
+    const onLever = { x: CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, w: 10, h: 10, life: 60 }
+    stepClockmaker(fresh, [onLever])
+    expect(fresh.leverHeld).toBe(true)
+    expect(fresh.echoMiss).toBe(false)
+    expect(clockmakerOutline(fresh)?.box).toEqual(CM_ROOM4.mark)
   })
 
   it('without a ghost: sprint-jumps (including coyote-timed ones) never win in rooms 1, 3 and 4', () => {

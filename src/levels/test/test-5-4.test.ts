@@ -64,6 +64,8 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     // Only step 2 shows the miss mark (where the ghost was at the catch or where it faded).
     expect(LEVEL_META.echoRooms.map((r) => ('missMark' in r ? r.missMark : false))).toEqual([false, true, false, false, false, false, false])
     expect(LEVEL_META.echoRooms.map((r) => ('warp' in r ? r.warp : false))).toEqual([false, false, true, true, true, false, false])
+    // Only step 5 (the pendulum room, after the rooms that warp) tells a held Echo key that no warp is here.
+    expect(LEVEL_META.echoRooms.map((r) => ('warpOffCue' in r ? r.warpOffCue : false))).toEqual([false, false, false, false, false, false, true])
     // Enemies return in the rooms of the beetles and the slime (steps 1, 3 and 3b).
     expect(LEVEL_META.echoRooms.map((r) => ('enemiesReturn' in r ? r.enemiesReturn : false))).toEqual([true, false, true, false, true, false, false])
     expect(LEVEL_META.echoRooms[4]!.lamps).toEqual([C.lamp3bBack, C.lamp3bFront])

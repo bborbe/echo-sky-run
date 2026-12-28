@@ -1,8 +1,9 @@
 // The shell's cue facts, read off the simulation after one fixed step: whether a Relic Coin was
 // taken, and whether the spent-Echo lift sign is raised or should end. Pure and DOM-free, so the
 // shell (main.ts) and its tests read the very same facts from the game's own step.
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import { pistonBox } from '../game/props.ts'
-import type { SimState } from '../game/sim.ts'
+import { simRoomWarp, type SimState } from '../game/sim.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 
 /** What the step raised for the coin cue and the spent-Echo lift sign. */
@@ -35,6 +36,21 @@ export function standsOnLift(sim: SimState): boolean {
     if (p.x + PLAYER_W > head.x + 1e-6 && p.x < head.x + head.w - 1e-6 && Math.abs(feet - head.y) <= 1e-6) return true
   }
   return false
+}
+
+/**
+ * True when a room that declares `warpOffCue` (5-4 step 5, the pendulum room, after the rooms that warp) and
+ * has no warp of its own should say NO WARP HERE: the Echo key is held past the warp hold (`WARP_HOLD_F`
+ * frames) and no placement is under way. A tap (held less than the hold) never says it: the room's own
+ * refusal stays NO ECHOES. Drawing and text only: the simulation's rules are untouched.
+ */
+export function warpOffCueShown(sim: SimState, echoHeldF: number | undefined): boolean {
+  return (
+    sim.rules.echoRooms?.[sim.echoRoom]?.warpOffCue === true &&
+    !simRoomWarp(sim) &&
+    !sim.placingHold &&
+    (echoHeldF ?? 0) >= WARP_HOLD_F
+  )
 }
 
 /**

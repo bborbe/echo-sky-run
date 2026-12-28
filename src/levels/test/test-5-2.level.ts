@@ -214,7 +214,8 @@ export const ROOM_5_2_COLS = {
   exitFloorRow: 19,
   /** The island's own flag: it ends the ride and begins the throw. */
   checkpoint4: { col: G + 246 + B, row: 14 },
-  sign4b: { col: G + 245 + B, row: 14 },
+  // Moved aside from 260 to 256: the board (44 wide, 4082..4126) clears the lamp at col 259 (drawn from 4141) and the flag at 261.
+  sign4b: { col: G + 241 + B, row: 14 },
   goal4: { col: G + 261 + B, row: 18 },
   rightWall: COLS - 1,
 } as const
@@ -468,16 +469,22 @@ export const LEVEL_META = {
   hintGoneAtEnemy: 'royal-beetle',
   echoRooms: [
     {
+      // The shadow: a laid Echo left over the plate holds the Chaser still; only a laid (standing) Echo
+      // does the job, so the sign shows the Echo key alone (C).
       echoes: 1,
-      picture: 'moves',
+      picture: 'stands',
+      key: 'echo',
       sign: { col: ROOM_5_2_COLS.sign0.col, row: ROOM_5_2_COLS.sign0.row },
       // Won right of the gate, before the flag at col 31.
       won: [{ col: 24, row: 0, cols: 7, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp0.col, row: ROOM_5_2_COLS.lamp0.row },
     },
     {
+      // As slow as my ghost: only the slow Echo (no run key) carries him over the pit, so the sign shows
+      // the slow-move picture and the Echo key alone (C).
       echoes: 1,
-      picture: 'moves',
+      picture: 'movesSlow',
+      key: 'echo',
       sign: { col: ROOM_5_2_COLS.sign1.col, row: ROOM_5_2_COLS.sign1.row },
       // Won in the exit corridor: sketch 37,0,18,28 = map cols 67..84.
       won: [{ col: ROOM_5_2_COLS.exitStep, row: 0, cols: 18, rows: ROWS }],
@@ -485,48 +492,60 @@ export const LEVEL_META = {
     },
     {
       // The crossing on the crates: the way there, not a riddle. No lamp, no ghost (`echoes: 0`), never restarts.
+      // No Echo in the room, so the sign shows the crates and no key.
       echoes: 0,
-      picture: 'moves',
+      picture: 'crates',
       sign: { col: ROOM_5_2_COLS.sign2.col, row: ROOM_5_2_COLS.sign2.row },
       won: [{ col: ROOM_5_2_COLS.dockFirst, row: 0, cols: ROOM_5_2_COLS.farBankLast - ROOM_5_2_COLS.dockFirst + 1, rows: ROWS }],
     },
     {
       // The far bank: the flag ends the crossing, the lamp gives the tunnel's ghost; won behind the gate.
+      // The laid Echo over the hanging plate does the job, so the sign shows the Echo key alone (C).
       echoes: 1,
-      picture: 'moves',
+      picture: 'stands',
+      key: 'echo',
       sign: { col: ROOM_5_2_COLS.sign2a.col, row: ROOM_5_2_COLS.sign2a.row },
       won: [{ col: ROOM_5_2_COLS.won2First, row: 0, cols: ROOM_5_2_COLS.won2Last - ROOM_5_2_COLS.won2First + 1, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp2.col, row: ROOM_5_2_COLS.lamp2.row },
     },
     {
+      // The bait is me: the laid Echo is the step up to the exit ledge; the sign shows the Echo key alone (C).
       echoes: 1,
-      picture: 'moves',
+      picture: 'stands',
+      key: 'echo',
       sign: { col: ROOM_5_2_COLS.sign2b.col, row: ROOM_5_2_COLS.sign2b.row },
       // Won on the exit ledge: sketch 30,0,12,14 = map cols 157..168, rows 3..16.
       won: [{ col: ROOM_5_2_COLS.exitLedgeFirst, row: 3, cols: 12, rows: 14 }],
       lamp: { col: ROOM_5_2_COLS.lamp2b.col, row: ROOM_5_2_COLS.lamp2b.row },
     },
     {
+      // To the wall: only the flying Echo does the job (the run key held at the cast), so the sign shows
+      // the moves picture with the run key and the Echo key together.
       echoes: 1,
       picture: 'moves',
+      key: 'run-echo',
       sign: { col: ROOM_5_2_COLS.sign3.col, row: ROOM_5_2_COLS.sign3.row },
       // Won on the far wall's top: old 104,0,5,28 = map cols 195..199.
       won: [{ col: ROOM_5_2_COLS.wall3First, row: 0, cols: 5, rows: ROWS }],
       lamp: { col: ROOM_5_2_COLS.lamp3.col, row: ROOM_5_2_COLS.lamp3.row },
     },
     {
-      // The ride: over the pit and the lane to the island, with the Chaser running along below.
+      // The ride: over the pit and the lane to the island, with the Chaser running along below. The ride's
+      // canonical Echo flies, so the sign shows the run key with the Echo key.
       echoes: 1,
       picture: 'moves',
+      key: 'run-echo',
       sign: { col: ROOM_5_2_COLS.sign4.col, row: ROOM_5_2_COLS.sign4.row },
       // Won on the island's top (his feet at row 15), not in the lane under it.
       won: [{ col: ROOM_5_2_COLS.islandFirst, row: 0, cols: ROOM_5_2_COLS.wall4 - ROOM_5_2_COLS.islandFirst, rows: ROOM_5_2_COLS.islandTopRow + 1 }],
       lamp: { col: ROOM_5_2_COLS.lamp4a.col, row: ROOM_5_2_COLS.lamp4a.row },
     },
     {
-      // The throw: the same Chaser, still awake, and the island's own lamp.
+      // The throw: the same Chaser, still awake, and the island's own lamp. The ghost is thrown to the
+      // left, so the sign shows the left-moving picture; the Echo key alone (C) does the job.
       echoes: 1,
-      picture: 'moves',
+      picture: 'movesLeft',
+      key: 'echo',
       keepsChaser: true,
       sign: { col: ROOM_5_2_COLS.sign4b.col, row: ROOM_5_2_COLS.sign4b.row },
       // Won past the wall on the exit side: old 157,0,20,28 = map cols 248..267.
