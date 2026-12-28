@@ -9,7 +9,7 @@ import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/e
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { pendulumTurning } from '../game/pendulum.ts'
-import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
+import type { BossStatus, SimInput, SimState } from '../game/sim.ts'
 import { switchNudged, switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
 import type { OxView } from '../boss/ox.ts'
@@ -181,11 +181,12 @@ export class SoundWatcher {
   /** Mirror-Slimes in the air and lying flat before the step. */
   private flying = 0
   private flat = 0
-  /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
-  private warpReady = false
+  /** One hold has already warped, and what the wells had taken. */
   private warpFired = false
   /** Last frame's slime-only plate refusal: the refusal sound speaks on the edge only. */
   private plateRefused = false
+  /** Last frame's spent-supply refusal in a limited room: the refusal sound speaks on the edge only. */
+  private echoLimitRefused = false
   private taken = 0
   private seeds = 0
   private seedGates = 0
@@ -265,9 +266,9 @@ export class SoundWatcher {
     this.open = openDoors(sim)
     this.flying = slimesIn(sim, 'leap')
     this.flat = slimesIn(sim, 'squashed')
-    this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.plateRefused = sim.plateRefused
+    this.echoLimitRefused = sim.echoLimitRefused
     this.taken = takenCoins(sim)
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
@@ -442,13 +443,16 @@ export class SoundWatcher {
       // Placement is a count delta, never a life value. The old read (`life === ECHO_LIFE_F − 1`)
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
-      // With a warp on offer the press is the start of a hold, not a refused placement.
+      // The refusal sound is the bubble's own moment, so it follows the simulation's refusal pulse:
+      // a press says why at once, a press that may begin a warp hold says nothing until the release
+      // (or the warp going away), and a warp that fires never refuses. A limited room's spent
+      // supply speaks the same refusal on its own edge.
       // While the boss carries Pip (the ferry's steam flight) no key counts, so the Echo key neither
       // places nor refuses.
       const carried = sim.boss !== null && sim.boss.status().carrying === true
-      if (input.echoPressed && !carried) {
-        if (sim.field.echoes.length > this.echoes) out.push('echo-place')
-        else if (!this.warpReady) out.push('echo-refuse')
+      if (!carried) {
+        if (input.echoPressed && sim.field.echoes.length > this.echoes) out.push('echo-place')
+        if (sim.echoRefusal !== null || (sim.echoLimitRefused && !this.echoLimitRefused)) out.push('echo-refuse')
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
       if (sim.plateRefused && !this.plateRefused) out.push('echo-refuse')

@@ -17,7 +17,7 @@ import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts } from './echo/echo.ts'
+import { EchoHold, echoLifeFor } from './echo/echo.ts'
 import { applyRunStart, hasRunStart, type RunStart } from './game/run-start.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
@@ -35,7 +35,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { bossSolidsInto, createSim, echoBarredBy, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { cancelEchoFeedback, createSim, setTier, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
@@ -105,6 +105,7 @@ import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun,
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
+import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
@@ -299,14 +300,9 @@ window.addEventListener('resize', () => {
 // Fullscreen changes the window size, so the canvas has to re-fit on every change, not just a resize.
 watchFullscreen(() => renderer.fit())
 
-// The controls card, opened by H, by pad SELECT, and from a menu row. It is not shown on load: the
-// title screen is the first thing a player sees, and it carries CONTROLS as a row of its own. Its
-// labels are read from the pad's live state on every open, so a card opened while a pad is connected
-// never falls back to keyboard codes.
-const controls = createControlsCard(document.body, { padConnected: () => gamepad.isConnected() })
 // The SAVE LOG button and the FEEDBACK note box it opens from the pause menu or the results screen.
-// Both are DOM overlays beside the controls card and exist only while tracking is on: without
-// ?track=1 nothing is added to the page at all.
+// Both are DOM overlays beside the controls card (built after `currentLevel` is set) and exist only
+// while tracking is on: without ?track=1 nothing is added to the page at all.
 const saveLogButton =
   sessionLog === null
     ? null
@@ -316,7 +312,6 @@ const saveLogButton =
         exportSessionLog()
       })
 const feedback = sessionLog === null ? null : createFeedbackBox(document.body)
-
 // On by default on the dev server, `?debug=1` forces it on and `?debug=0` hides it; a production
 // build hides it unless `?debug=1` is set, so a shipped screenshot carries no debug noise. O copies
 // the spot Pip is standing on, so a visual bug can be reopened exactly there — P stays the pause.
@@ -592,6 +587,18 @@ followTileSelection()
 let currentLevel = resolution.id
 let map = parseLevel(resolution.rows)
 
+// The controls card, opened by H, by pad SELECT, and from a menu row. It is not shown on load: the
+// title screen is the first thing a player sees, and it carries CONTROLS as a row of its own. Its
+// labels are read from the pad's live state on every open, so a card opened while a pad is connected
+// never falls back to keyboard codes. It is built after `currentLevel` is set, because its first
+// render reads the level's moves (a dev page keeps the `let` in its temporal dead zone).
+const controls = createControlsCard(document.body, {
+  padConnected: () => gamepad.isConnected(),
+  // The card names only the moves the level it opens over has: a level without nets never says
+  // "Climb rigging", and the old Spin jump row is on no level.
+  moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
+})
+
 /** The name tag each tier's ghost carries. Uppercase because the font has no lowercase. */
 const GHOST_LABELS: Readonly<Record<Medal, string>> = {
   author: OVERLAY_TEXT.ghostAuthor,
@@ -837,6 +844,9 @@ let loopRestartTimer = 0
 const gamepad = mountGamepad(navigator, {
   onConnect: (connected) => {
     controls.setPad(connected)
+    // A pad that disconnects mid-hold is not the player letting go: the waiting refusal is dropped,
+    // not said.
+    if (!connected) cancelEchoFeedback(sim)
     sessionLog?.setDevice(connected ? 'pad' : 'keyboard', logPlace())
   },
   // Read live, so a rebind in the settings screen moves the pad on the next frame.
@@ -1404,18 +1414,9 @@ function advance(input: SimInput): void {
   const fromX = sim.player.x
   const checkpointBefore = sim.checkpoint
   const checkpointIndexBefore = sim.nextCheckpointIndex
+  // A roped warp (5-3's chain) swallows the Echo key: the session log names a press as refused only
+  // when the rope is not carrying it.
   const roped = warpFx.rope.on
-  // Asked before the step too, of the same state the placement is judged on.
-  const wallSignOnGround = sim.rules.wallSignOnGround === true
-  const refusal = input.echoPressed && !roped
-    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded, wallSignOnGround, bossSolidsInto(sim))
-    : null
-  const barred = input.echoPressed && !roped && refusal === null ? echoBarredBy(sim, deathBox) : null
-  // A grounded press at a wall corner is refused by the wall, not by the floor, in a room with the
-  // wall sign rule: the sign stands where the Echo would be left after a jump, on the wall in the way.
-  const echoWallBox = refusal === 'wall' && wallSignOnGround && wasGrounded ? { ...deathBox, y: deathBox.y - TILE } : deathBox
-  const echoWall = refusal === 'wall' ? { box: echoBoxAt(echoWallBox), parts: echoWallParts(echoWallBox, map) }
-    : barred !== null ? { box: echoBoxAt(deathBox), parts: [barred] } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   sessionLog?.frame(sim)
@@ -1540,12 +1541,14 @@ function advance(input: SimInput): void {
     if (placed !== null) sessionLog.event({ kind: 'echo', frame, x: placed.x, y: placed.y })
     else if (placedByStep) sessionLog.event({ kind: 'echo', frame, x: deathBox.x, y: deathBox.y })
     else if (input.echoPressed && !roped) {
+      // The simulation's own reason for the press: shown now, or held back while a warp hold is on
+      // offer (the reason the release will show).
       const reason =
         sim.echoLimitRefused || sim.echoLimitBlocked
           ? 'no-echoes'
           : sim.warpRefused
             ? warpRefusalReason
-            : (refusal ?? (barred !== null ? 'barred' : 'refused'))
+            : (sim.echoRefusal?.reason ?? sim.pendingRefusal?.reason ?? 'refused')
       sessionLog.event({ kind: 'refused', reason, frame, x: deathBox.x, y: deathBox.y })
     } else if (sim.warpRefused) {
       // A long press refused at the warp threshold: the press edge was frames ago.
@@ -1579,18 +1582,23 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    // While the rope is up, the key is a hold that has begun, not a placement that failed; a
-    // limited room's blocked press with a live Echo is the start of a hold too.
-    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
+    // The placement's own decision: null when nothing was refused, otherwise the reason and (for a
+    // wall) the box where the Echo would have stood and the parts in the way. The bubble shows this
+    // and never works the reason out a second time.
+    echoRefused: sim.echoRefusal !== null,
+    echoRefusal: sim.echoRefusal?.reason ?? null,
+    echoWall:
+      sim.echoRefusal !== null && sim.echoRefusal.reason === 'wall' && sim.echoRefusal.box !== undefined
+        ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
+        : null,
+    flagGrew: sim.flagGrew,
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
+    roomRestarted: sim.roomRestarts > roomRestartsBefore,
     lampBurns: sim.lampGhosts.includes('home'),
     plateRefused: sim.plateRefused,
     ghostHint: bossAfter?.ghostHint === true,
-    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
-    wallSignOnGround,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -2474,12 +2482,14 @@ window.addEventListener('click', (event) => {
 })
 
 // A key still physically down when the tab loses focus never delivers keyup, so the player would
-// keep running after refocus. Drop every held key and any latched edge.
+// keep running after refocus. Drop every held key and any latched edge. A hold cut off this way (or
+// by a pause) is not the player letting go: the refusal it was holding back is dropped, not said.
 function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  cancelEchoFeedback(sim)
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {
@@ -3170,6 +3180,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The flag-growth bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  grewCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
   wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
@@ -3568,6 +3580,20 @@ const api: EchoSkyRunTestApi = {
     if (juice.refusedCue > 0) {
       return {
         text: juice.refusedText,
+        active: true,
+        x: cue === null ? 0 : cue.x,
+        y: cue === null ? 0 : cue.y,
+        w: cue === null ? 0 : cue.w,
+        h: cue === null ? 0 : cue.h,
+      }
+    }
+    return cue === null ? null : { ...cue, active: false }
+  },
+  grewCue: () => {
+    const cue = renderer.grewCue()
+    if (juice.grewCue > 0) {
+      return {
+        text: juice.grewText,
         active: true,
         x: cue === null ? 0 : cue.x,
         y: cue === null ? 0 : cue.y,
