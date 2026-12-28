@@ -22,6 +22,8 @@ import { Camera, VIEW_H } from './camera.ts'
 import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
+import type { LevelSign } from '../game/echo-rooms.ts'
+import { levelDrawMeta } from './draw-meta.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
 /** Which spot a still is framed on: the level's opening state, or its declared set piece. */
@@ -48,18 +50,23 @@ export interface PreviewFrame {
  * and spawn rather than a hand-drawn image.
  */
 export function previewSource(level: LevelEntry): PreviewSource {
-  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id)) }
+  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id), levelDrawMeta(level.id).signs) }
 }
 
 /**
  * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
  * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
  */
-export function previewSourceForRows(rows: readonly string[], rules: SimRules): Omit<PreviewSource, 'level'> {
+export function previewSourceForRows(
+  rows: readonly string[],
+  rules: SimRules,
+  signs?: readonly LevelSign[],
+): Omit<PreviewSource, 'level'> {
   const map = parseLevel(rows)
   const sim = createSim(map, undefined, rules)
   const state: WorldState = {
     map,
+    signs,
     player: sim.player,
     prevX: sim.player.x,
     prevY: sim.player.y,
@@ -107,6 +114,7 @@ export function worldStateOf(
   prevY: number,
   reducedMotion = false,
   hideGoal = sim.boss?.hidesGoal === true,
+  signs?: readonly LevelSign[],
 ): WorldState {
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
@@ -117,6 +125,7 @@ export function worldStateOf(
   const boss = sim.boss === null ? null : sim.boss.status()
   return {
     map: sim.map,
+    signs,
     player: sim.player,
     prevX,
     prevY,

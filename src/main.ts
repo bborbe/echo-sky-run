@@ -2277,10 +2277,17 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
-function previewWorld(): WorldState | null {
+function previewWorld(levelId: string | undefined): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal)
+  return worldStateOf(
+    run.sim,
+    run.prevX,
+    run.prevY,
+    settings.reducedMotion,
+    run.hideGoal,
+    levelId === undefined ? undefined : levelDrawMeta(levelId).signs,
+  )
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -2927,6 +2934,7 @@ function frame(now: number): void {
     echoLimit:
       sim.rules.echoLimit !== undefined ? sim.rules.echoLimit : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom),
     echoRooms: sim.rules.echoRooms,
+    signs: drawMeta.signs,
     echoFlashF: sim.echoLampFlashF,
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
@@ -3030,7 +3038,7 @@ function frame(now: number): void {
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
-    preview: previewWorld(),
+    preview: previewWorld(previewLevel?.id),
     cameraStop: cameraStopPending,
   })
   cameraStopPending = false

@@ -20,7 +20,7 @@ import { type LaunchStrip,
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoPicture, type EchoRoomRule, type JumpStrip, type LevelSign, type LureCue, type SignKey } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -291,6 +291,8 @@ export interface WorldState {
   readonly echoLimit?: number
   /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** A level's own sign boards (B-2): a picture and an optional keycap at its declared tile. Drawing only. */
+  readonly signs?: readonly LevelSign[]
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
@@ -1958,7 +1960,15 @@ interface SignBox {
  * (cellX + 22) and grows to the left only; a key name too long for the space left of that edge (to the map's
  * own left edge) wraps into lines, and every extra line grows the board upward (the bottom stays on its post).
  */
-function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
+/** What a sign board draws: a room's sign, or a level's own `signs` entry (no Echo row). */
+type SignSpec = {
+  readonly echoes?: number | null
+  readonly picture: EchoPicture
+  readonly key?: SignKey
+  readonly sign: { readonly col: number; readonly row: number }
+}
+
+function echoSignBox(room: SignSpec, state: WorldState): SignBox {
   const ghosts = room.echoes ?? 0
   const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
   const picW = room.picture === 'lures' ? 52 : 24
@@ -1967,7 +1977,9 @@ function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
       ? null
       : room.key === 'run-echo'
         ? `${state.runKey ?? DEFAULT_RUN_KEY}+${state.echoKey ?? DEFAULT_ECHO_KEY}`
-        : (state.echoKey ?? DEFAULT_ECHO_KEY)
+        : room.key === 'run'
+          ? (state.runKey ?? DEFAULT_RUN_KEY)
+          : (state.echoKey ?? DEFAULT_ECHO_KEY)
   const cellX = Math.round(room.sign.col * TILE + TILE / 2)
   const maxBoardW = Math.max(44, cellX + 22)
   const maxKeyW = maxBoardW - 8
@@ -2989,6 +3001,10 @@ export class WorldPainter {
       rect('echoRim', 17, 8, 4, 1)
       rect('echoRim', 18, 7, 1, 1)
       rect('echoRim', 16, 9, 3, 1)
+    } else if (picture === 'swims') {
+      this.drawSwimPicture(ctx, x, y)
+    } else if (picture === 'leaps') {
+      this.drawLeapPicture(ctx, x, y)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.
@@ -2999,6 +3015,71 @@ export class WorldPainter {
         rect('echoRim', px, 3, 1, 5)
       }
     }
+  }
+
+  /**
+   * The swim sign (24 x 10 px, B-2 steps 2 and 7): Pip level in the water swimming to the right, three
+   * speed lines trailing behind him, the wave line under him and a splash at his front. The sign's
+   * keycap says which key sprints; no solution is given.
+   */
+  private drawSwimPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The wave line under him, with a ripple where he swims.
+    rect('echoRim', 0, 9, 5, 1)
+    rect('echoRim', 7, 8, 2, 1)
+    rect('echoRim', 10, 9, 6, 1)
+    rect('echoRim', 18, 8, 2, 1)
+    rect('echoRim', 21, 9, 3, 1)
+    // Three speed lines trailing behind him (left).
+    rect('echoRim', 0, 2, 4, 1)
+    rect('echoRim', 1, 5, 3, 1)
+    rect('echoRim', 3, 7, 3, 1)
+    // Pip level in the water: dark edge, fur, the ears on top of his head, the goggle band and lenses.
+    rect('outline', 8, 1, 10, 6)
+    rect('fur', 9, 2, 8, 4)
+    rect('outline', 11, 0, 2, 2)
+    rect('fur', 11, 0, 1, 1)
+    rect('outline', 15, 0, 2, 2)
+    rect('fur', 15, 0, 1, 1)
+    rect('brass', 10, 3, 7, 1)
+    rect('lens', 12, 3, 1, 1)
+    rect('lens', 14, 3, 1, 1)
+    rect('cream', 10, 5, 4, 1)
+    // A splash at his front.
+    rect('echoRim', 19, 2, 2, 1)
+    rect('echoRim', 20, 4, 2, 1)
+  }
+
+  /**
+   * The high-jump sign (24 x 10 px, B-2 step 5): the boat on the water at the bottom left, a dotted arc
+   * rising from it, Pip high at the top of the arc and the gear he is jumping to at the top right.
+   */
+  private drawLeapPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The boat on the water, and the wave line beside it.
+    this.drawMiniPlatform(ctx, x + 1, y + 7, 10)
+    rect('echoRim', 12, 9, 4, 1)
+    rect('echoRim', 14, 8, 1, 1)
+    rect('echoRim', 17, 9, 4, 1)
+    rect('echoRim', 19, 8, 1, 1)
+    // The dotted arc up from the boat to Pip.
+    for (const [px, py] of [[6, 6], [7, 5], [8, 4]] as const) rect('echoRim', px, py, 1, 1)
+    // Pip high at the top of the arc.
+    this.drawMiniPip(ctx, x + 9, y + 0)
+    // The gear at the top right: teeth, dark edge, brass ring and its steel hub.
+    rect('brass', 18, 0, 1, 1)
+    rect('brass', 22, 0, 1, 1)
+    rect('outline', 18, 1, 5, 1)
+    rect('outline', 17, 2, 7, 2)
+    rect('outline', 18, 4, 5, 1)
+    rect('brass', 19, 1, 3, 1)
+    rect('brass', 18, 2, 5, 2)
+    rect('brass', 19, 4, 3, 1)
+    rect('brass', 16, 2, 1, 2)
+    rect('brass', 23, 2, 1, 2)
+    rect('brass', 18, 5, 1, 1)
+    rect('brass', 22, 5, 1, 1)
+    rect('steel', 20, 2, 1, 2)
   }
 
   /**
@@ -3165,7 +3246,7 @@ export class WorldPainter {
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -3266,13 +3347,20 @@ export class WorldPainter {
   /** Every room's sign, drawn in the world at its declared tile — a lamp room's too (5-1's page: each sign stands before its room). */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
     const rooms = state.echoRooms
-    if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) {
-      const room = rooms[i]!
-      const box = echoSignBox(room, state)
-      // Nothing off screen is drawn: cull by the board's own box and its post's foot.
+    if (rooms !== undefined) {
+      for (let i = 0; i < rooms.length; i++) {
+        const room = rooms[i]!
+        const box = echoSignBox(room, state)
+        // Nothing off screen is drawn: cull by the board's own box and its post's foot.
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, room, box)
+      }
+    }
+    // A level's own sign boards (B-2), drawn the same way, without an Echo row.
+    for (const sign of state.signs ?? []) {
+      const box = echoSignBox(sign, state)
       if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-      this.drawEchoSign(ctx, room, box)
+      this.drawEchoSign(ctx, sign, box)
     }
   }
 

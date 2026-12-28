@@ -352,6 +352,7 @@ function drawState(
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
+    signs: meta.signs,
     glassCases: meta.glassCases,
     openings: extra.openings,
     throwStrips: meta.throwStrips,

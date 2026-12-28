@@ -24,9 +24,33 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
  * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
- * crossing on two crates with no Echo in the room (5-2 step 2).
+ * crossing on two crates with no Echo in the room (5-2 step 2). `swims` is Pip swimming with speed lines
+ * (B-2 steps 2 and 7: the sprint while swimming) and `leaps` the high jump to a gear over the stream
+ * (B-2 step 5).
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'swims' | 'leaps'
+
+/**
+ * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
+ * laid or slow Echo does the job), `run-echo` the run key held with the Echo key (only the flying Echo does
+ * the job), `run` the run key alone (the sprint while swimming, B-2 step 7). Drawing only: the keys' own
+ * names come from the player's bindings.
+ */
+export type SignKey = 'echo' | 'run-echo' | 'run'
+
+/**
+ * A sign board a level draws in the world beside its steps without echo rooms (B-2): one picture on a
+ * board on a post, with an optional keycap in its top row, as a room's sign has. Drawing only: the sim
+ * never reads it, and no live level declares one.
+ */
+export interface LevelSign {
+  /** The tile the sign stands on (bottom on the ground), as `EchoRoomRule.sign`. */
+  readonly sign: { readonly col: number; readonly row: number }
+  /** The picture on the sign. */
+  readonly picture: EchoPicture
+  /** The keycap in the sign's top row; absent, no keycap. */
+  readonly key?: SignKey
+}
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the
@@ -62,10 +86,10 @@ export interface EchoRoomRule {
   /**
    * The keycap the room's sign shows in its top row, in place of the small ghost row (the corner counter
    * already shows the room's Echoes): `echo` is the Echo key alone (a laid or slow Echo does the job),
-   * `run-echo` the run key held with the Echo key (only the flying Echo does the job). Drawing only: the
-   * keys' own names come from the player's bindings.
+   * `run-echo` the run key held with the Echo key (only the flying Echo does the job), `run` the run key
+   * alone. Drawing only: the keys' own names come from the player's bindings.
    */
-  readonly key?: 'echo' | 'run-echo'
+  readonly key?: SignKey
   /**
    * The room declares no warp: holding the Echo key (the warp hold) says NO WARP HERE instead of the
    * spent-supply line alone (5-4 step 5, after the rooms that warp). Drawing and text only.

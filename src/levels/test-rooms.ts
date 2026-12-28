@@ -82,7 +82,7 @@ import type { CameraLook } from '../render/camera.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
-import type { LureCue } from '../game/echo-rooms.ts'
+import type { LevelSign, LureCue } from '../game/echo-rooms.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -94,6 +94,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /** Sign boards drawn in the world without echo rooms, as `LevelMeta.signs`. Drawing only. */
+  readonly signs?: readonly LevelSign[]
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
   /** Plain-look pictures beyond the tiles (`src/render/room-pictures.ts`): floor rings, slime marks, plate wires. Drawing only. */

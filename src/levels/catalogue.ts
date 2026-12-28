@@ -16,7 +16,7 @@ import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
-import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
+import type { EchoRoomRule, JumpStrip, LevelSign, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
@@ -169,6 +169,11 @@ export interface LevelMeta {
   readonly echoRooms?: readonly EchoRoomRule[]
   /** The whole ghost presses a gear, not its plank alone (`SimRules.wholeGhostPresses`). Absent keeps the plank. */
   readonly wholeGhostPresses?: boolean
+  /**
+   * Sign boards drawn in the world beside a level's steps without echo rooms (B-2): one picture on a
+   * board on a post, with an optional keycap. Drawing only; absent on every live level.
+   */
+  readonly signs?: readonly LevelSign[]
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */

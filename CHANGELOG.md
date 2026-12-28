@@ -8,6 +8,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: B-2 The Sleeping Fountain's plain room (`?level=test-b-2`): 213 x 24, seven steps on the Echo Goggles and the stream — five gear gates, the Dream-Eater on the deck, the Hook-Gull over the last pit; three sign boards (the run-key keycap with Pip swimming at steps 2 and 7, the high jump to the gear at step 5); step 4's view one row higher and step 6's look from its own start
+- feat: a level's own sign boards (`signs`): a picture and an optional keycap drawn in the world without echo rooms, with the new `swims` and `leaps` pictures and the `run` keycap (the run key alone); no live level declares one
+
 ## v0.70.0
 
 - feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag
