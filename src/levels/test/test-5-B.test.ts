@@ -744,6 +744,123 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
     }
   })
 
+  it('whoever drops to room 4’s floor without the lamp gets the Echo there, otherwise that player is stuck again', () => {
+    // Wanted on purpose (topic manager, 2026-12-28): Pip cannot climb back to the lamp from this floor, so
+    // a player who drops down first gets the Echo on the floor instead of being stuck there again.
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const sim = startJoinedRoom(4, grown, 200)
+      const origin = joinedField(sim).originOf(4)
+      // Jump left over the lamp from the flag and drop to the floor: the lamp is never touched.
+      let lampTouched = false
+      for (let j = 0; j < 24; j++) {
+        stepSim(sim, key(-1, j < 20, j === 0))
+        if (sim.lampGhost !== 'home') lampTouched = true
+      }
+      let landed = false
+      for (let f = 0; f < 200 && !landed && sim.deaths === 0; f++) {
+        stepSim(sim, key(sim.player.x - origin > 212 ? -1 : 0))
+        landed = sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+        if (!landed && sim.lampGhost !== 'home') lampTouched = true
+      }
+      expect(lampTouched, `${who}: the lamp was not touched on the way down`).toBe(false)
+      expect(landed, `${who}: on the floor`).toBe(true)
+      expect([sim.lampGhost, sim.lampGhosts[0], sim.echoesLeft], `${who}: the Echo is his on the floor`).toEqual(['carried', 'carried', 1])
+      expect([sim.deaths, sim.roomRestarts], `${who}: the room does not restart`).toEqual([0, 0])
+      // He is not stuck: the Echo he was given can be placed in the air.
+      stepSim(sim, key(0, true, true))
+      stepSim(sim, key(0, false, false, false, true))
+      expect(sim.field.echoes.length, `${who}: the given Echo can be placed`).toBe(1)
+    }
+  })
+
+  it('a real missed throw: when the Echo runs out he has it again in the same step while he stands on the floor, and on the step he lands when it ran out in the air; a second miss the same, no restart, the pick-up cue once per return', () => {
+    for (const grown of [false, true]) {
+      const who = grown ? 'big' : 'small'
+      const sim = startJoinedRoom(4, grown, 180)
+      const field = joinedField(sim)
+      const state = field.stateOf(4)!
+      const origin = field.originOf(4)
+      // The pick-up cue the shell plays: a lamp going to carried from anything else.
+      let picks = 0
+      let last: string = sim.lampGhost
+      let jumpAt = 0
+      let prevJump = false
+      const step = (opts: { dir?: -1 | 0 | 1; jump?: number; echo?: boolean } = {}): void => {
+        const c = state.cycleF
+        const blow = c < 180 && c % 60 >= 30
+        if (opts.jump !== undefined) jumpAt = opts.jump
+        else if (blow && sim.player.grounded && jumpAt <= 0) jumpAt = 24
+        const jump = jumpAt > 0
+        const press = opts.echo === true && !sim.player.grounded && sim.player.y + sim.player.h < CM_FLOOR_Y - 40
+        stepSim(sim, key(opts.dir ?? 0, jump, jump && !prevJump, false, press))
+        prevJump = jump
+        if (jumpAt > 0) jumpAt -= 1
+        if (last !== 'carried' && sim.lampGhost === 'carried') picks += 1
+        last = sim.lampGhost
+      }
+      const onFloor = (): boolean => sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
+      // Take the lamp on the ledge (it stands right of the flag) and walk left off the ledge to the floor.
+      const lampX = origin + 15 * TILE + 8
+      for (let f = 0; f < 200 && sim.lampGhost === 'home'; f++) step({ dir: sim.player.x + 6 < lampX ? 1 : 0 })
+      expect([sim.lampGhost, sim.echoesLeft], `${who}: the lamp is taken on the ledge`).toEqual(['carried', 1])
+      for (let f = 0; f < 300 && !onFloor(); f++) step({ dir: -1 })
+      expect(onFloor(), `${who}: on the floor`).toBe(true)
+      // A missed throw: jump and press C high in the air on the floor, away from the duct, and come down
+      // clear of the Echo so he stands on the floor while it runs out.
+      const miss = (dir: -1 | 1): void => {
+        for (let f = 0; f < 120 && !onFloor(); f++) step()
+        let placed = false
+        for (let f = 0; f < 60 && !placed; f++) {
+          step({ dir, jump: f === 0 ? 20 : undefined, echo: true })
+          placed = sim.field.echoes.length > 0
+        }
+        expect(placed, `${who}: the Echo is placed`).toBe(true)
+        expect(sim.lampGhost, `${who}: the lamp is out while the Echo is out`).toBe('out')
+        for (let f = 0; f < 120 && !onFloor(); f++) step({ dir })
+        expect(onFloor(), `${who}: on the floor, clear of the Echo`).toBe(true)
+      }
+      // Play until the Echo has run out; returns the frame of the expiry step and what he has then.
+      const runOut = (): { at: number; grounded: boolean; lamp: string; left: number } => {
+        expect(sim.field.echoes.length, `${who}: the Echo is out`).toBe(1)
+        for (let f = 0; f < 400; f++) {
+          step()
+          if (sim.field.echoes.length === 0) return { at: sim.frames, grounded: onFloor(), lamp: sim.lampGhost, left: sim.echoesLeft }
+        }
+        throw new Error(`${who}: the Echo never ran out`)
+      }
+      // First miss: it runs out while he stands on the floor, and he has it again in that same step.
+      miss(1)
+      const e1 = runOut()
+      expect(e1.grounded, `${who}: the first miss runs out on the floor`).toBe(true)
+      expect([e1.lamp, e1.left], `${who}: the Echo is back in the same step`).toEqual(['carried', 1])
+      expect(picks, `${who}: the pick-up cue once for the first return`).toBe(2)
+      // Second miss: the same again.
+      miss(-1)
+      const e2 = runOut()
+      expect(e2.grounded, `${who}: the second miss runs out on the floor`).toBe(true)
+      expect([e2.lamp, e2.left], `${who}: the Echo is back in the same step again`).toEqual(['carried', 1])
+      expect(picks, `${who}: the pick-up cue once for the second return`).toBe(3)
+      // Third miss: it runs out in the air; the Echo waits on the floor and is his on the step he lands.
+      for (let f = 0; f < 600 && !(state.cycleF >= 190 && state.cycleF <= 200); f++) step()
+      miss(1)
+      for (let f = 0; f < 400 && (sim.field.echoes[0]?.life ?? 0) > 12; f++) step()
+      step({ jump: 24 })
+      const e3 = runOut()
+      expect(e3.grounded, `${who}: the third miss runs out in the air`).toBe(false)
+      expect([e3.lamp, e3.left], `${who}: nothing is given in the air`).toEqual(['home', 0])
+      let landed: { lamp: string; left: number } | null = null
+      for (let f = 0; f < 120 && landed === null; f++) {
+        step()
+        if (onFloor()) landed = { lamp: sim.lampGhost, left: sim.echoesLeft }
+      }
+      expect(landed, `${who}: he lands on the floor`).not.toBeNull()
+      expect([landed!.lamp, landed!.left], `${who}: the Echo is his on the step he lands`).toEqual(['carried', 1])
+      expect(picks, `${who}: the pick-up cue once per return`).toBe(4)
+      expect([sim.roomRestarts, sim.deaths], `${who}: the room does not restart and no blow hits him`).toEqual([0, 0])
+    }
+  })
+
   it('the farthest corners (behind the board, at the shutter, under the ledge): the room starts on the way there, the blows reach him and the death returns him to the room’s flag on the ledge', () => {
     for (const grown of [false, true]) {
       for (const [name, corner] of [['behind the board', 310], ['at the shutter', 324], ['under the ledge', 290]] as const) {
