@@ -5,6 +5,7 @@ import { createSim, stepSim } from '../../game/sim.ts'
 import { METER_MAX, PLAYER_W, RUN_MAX, SPRINT_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../../render/camera.ts'
+import { drawWindEdge } from '../../render/world.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, HANG, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
@@ -285,31 +286,48 @@ describe('step 3b', () => {
     }
   })
 
-  it('shows the way to the painted Echo: its pale shapes lie on one real jump off the lip, and C where that jump meets the painted Echo carries him to the bank', () => {
-    const { from } = HANG.spot
-    // The first shape stands on the lip, as near its edge as he can.
-    expect(from[0][1]).toBe(HANG.lip.row)
-    expect(from[0][0]).toBeGreaterThan(HANG.lip.col)
-    expect(from[0][0]).toBeLessThan(HANG.lip.col + 1)
-    /** The jump the shapes show, with C on frame `echoAt`: his middle and his feet on every frame up to it. */
-    const jump = (echoAt: number): { path: [number, number][]; up: boolean } => {
+  it('draws the line of the hanging wind on the very pixel where the wind takes an Echo along', () => {
+    expect(LEVEL_META.artKit.windEdge).toBe(HANG.wind.fromCol)
+    const drawn: number[][] = []
+    const ctx = { fillStyle: '', globalAlpha: 1, fillRect: (...r: number[]) => drawn.push(r) }
+    drawWindEdge(ctx as unknown as CanvasRenderingContext2D, MAP, HANG.wind.fromCol)
+    const left = Math.min(...drawn.map(([x]) => x!))
+    const foot = Math.max(...drawn.map(([, y, , h]) => y! + h!))
+    /** Whether the wind takes an Echo along that he leaves in the air with his middle at `x` and his feet at `y`. */
+    const rises = (x: number, y: number): boolean => {
       const p = standing(65, HANG.lip.row)
-      p.pass(HANG.lip.col)
-      const path: [number, number][] = [[p.sim.player.x + PLAYER_W / 2, p.feet]]
-      for (let t = 0; t <= echoAt; t++) {
-        p.step({ right: true, jump: t < 20, jumpPressed: t === 0, echoPressed: t === echoAt })
-        path.push([p.sim.player.x + PLAYER_W / 2, p.feet])
-      }
-      return { path, up: works(() => p.rideTo(HANG.bank.row)) && p.sim.player.onPlatform }
+      p.sim.player.x = x - PLAYER_W / 2
+      p.sim.player.y = y - p.sim.player.h
+      p.step({ echoPressed: true })
+      const [echo] = p.sim.field.echoes
+      const from = echo!.y
+      p.wait(20)
+      return echo!.y < from - 10
     }
-    const { path } = jump(32)
-    for (const [col, row] of from) {
-      const off = Math.min(...path.map(([x, y]) => Math.hypot(x - col * TILE, y - row * TILE)))
-      expect(off, `the shape at ${col},${row}`).toBeLessThan(3)
+    // The Echo reaches 16 px to either side of his middle, and lies with its top at his feet.
+    expect([rises(left - 16, foot - 40), rises(left - 15, foot - 40)]).toEqual([false, true])
+    expect([rises(left + 24, foot), rises(left + 24, foot - 1)]).toEqual([false, true])
+  })
+
+  it('keeps the board off the wind’s lower left corner, and on a running jump off the lip: C as he passes it carries him to the bank, three frames early or late too', () => {
+    const { col, row } = HANG.spot
+    // The board is 44 px wide and 50 high, 26 of them over its line.
+    expect(col * TILE - 22).toBeGreaterThanOrEqual((HANG.wind.fromCol + 0.5) * TILE)
+    expect(row * TILE + 24).toBeLessThan((HANG.wind.toRow + 1) * TILE)
+    // The plain jump of a player who comes along the lip and holds jump, with no run key, which this step never asks for.
+    // It passes the painted Echo at 3.1 px, 34 frames after he leaves the ground.
+    const jump = (echoAt: number): { off: number; up: boolean } => {
+      const p = standing(65, HANG.lip.row)
+      p.pass(HANG.lip.col + 0.5)
+      for (let t = 0; t < echoAt; t++) p.step({ right: true, jump: t < 30, jumpPressed: t === 0 })
+      const off = Math.hypot(p.sim.player.x + PLAYER_W / 2 - col * TILE, p.feet - row * TILE)
+      p.step({ right: true, echoPressed: true })
+      return { off, up: works(() => p.rideTo(HANG.bank.row)) && p.sim.player.onPlatform }
     }
-    expect(Math.hypot(path[32]![0] - HANG.spot.col * TILE, path[32]![1] - HANG.spot.row * TILE)).toBeLessThan(3)
-    // Not on the edge of what works: three frames either way are as good.
-    for (let echoAt = 29; echoAt <= 35; echoAt++) expect(jump(echoAt).up, `C on frame ${echoAt}`).toBe(true)
+    const offs = Array.from({ length: 50 }, (_, t) => jump(t).off)
+    const at = offs.indexOf(Math.min(...offs))
+    expect(offs[at]).toBeLessThan(5)
+    for (let echoAt = at - 3; echoAt <= at + 3; echoAt++) expect(jump(echoAt).up, `C on frame ${echoAt}`).toBe(true)
   })
 
   it('shows the Echo where one works, with ten pixels to spare on either side: one left there comes up to the bank, small and Super', () => {
@@ -476,13 +494,17 @@ describe('the places to stand', () => {
     expect(SHAFT_TOP).toBeGreaterThanOrEqual(9)
   })
 
-  it('leads from each of them to the flag', () => {
-    const some = places.filter(({ col }) => col % 3 === 0)
-    // Every floor is among them: the slab, the ledges, the steps down, the far bank and the windows.
+  const some = places.filter(({ col }) => col % 3 === 0)
+
+  it('has every floor among the places tried: the slab, the ledges, the steps down, the far bank and the windows', () => {
     for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HANG.lip.row, HANG.step.row, HANG.bank.row, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL]) {
       expect(some.map((place) => place.row)).toContain(row)
     }
-    for (const { col, row } of some) {
+  })
+
+  // In four parts, each every fourth place: one test of them all takes longer than a test may on GitHub.
+  it.each([0, 1, 2, 3])('leads from each of them to the flag, part %i of 0 to 3', (part) => {
+    for (const { col, row } of some.filter((_, i) => i % 4 === part)) {
       const p = standing(col + 0.1, row)
       playOn(p, { ...CAREFUL, direct: true })
       expect([p.sim.goalReached, p.sim.deaths], `from ${col},${row}`).toEqual([true, 0])

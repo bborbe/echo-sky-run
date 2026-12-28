@@ -49,7 +49,7 @@ import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
 import { KeeperPainter } from './keeper-draw.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, flowDirection, type FanClock } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTravel, findForceZones, type ForceZone, flowDirection, type FanClock } from '../game/forces.ts'
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
@@ -210,10 +210,6 @@ const RUN_GHOST_KEYS: Keys = {
   k: 'brassDark',
   w: 'white',
 }
-
-/** Pip as one flat pale shape, no face and no outline: the jump to a painted Echo (`EchoSpot.from`), never a live ghost. */
-const WAY_KEYS: Keys = { o: 'cream', e: 'cream', r: 'cream', c: 'cream', k: 'cream', w: 'cream' }
-const WAY_ALPHA = 0.42
 
 /** The alpha a recorded ghost is drawn at, so it never reads as the live player. */
 const RUN_GHOST_ALPHA = 0.55
@@ -925,6 +921,29 @@ function drawAirStreak(ctx: CanvasRenderingContext2D, cell: PropCell, upright: b
         else ctx.fillRect(start + low, v, high - low, 2 * side + 1)
       }
     }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** The updrafts of a map as the game knows them (`findForceZones`), asked once per map. */
+const MAP_UPDRAFTS = new WeakMap<TileMap, readonly ForceZone[]>()
+
+/**
+ * The outline of an updraft that hangs over a floor (`TempestKit.windEdge`): a pale body and a bright line down its
+ * left side and along its foot. It is laid on the game's own zones, so the line is the first pixel that lifts an Echo.
+ */
+export function drawWindEdge(ctx: CanvasRenderingContext2D, map: TileMap, col: number, palette: Palette = INK): void {
+  let zones = MAP_UPDRAFTS.get(map)
+  if (zones === undefined) MAP_UPDRAFTS.set(map, (zones = findForceZones(map).filter(({ kind }) => kind === 'updraft')))
+  const own = zones.filter(({ x, w }) => x <= col * TILE && col * TILE < x + w)
+  const foot = Math.max(...own.map(({ y, h }) => y + h))
+  ctx.fillStyle = palette.cream
+  for (const { x, y, w, h } of own) {
+    ctx.globalAlpha = 0.12
+    ctx.fillRect(x, y, w, h)
+    ctx.globalAlpha = 0.75
+    ctx.fillRect(x, y, 2, h)
+    if (y + h === foot) ctx.fillRect(x + 2, foot - 2, w - 2, 2)
   }
   ctx.globalAlpha = 1
 }
@@ -2294,7 +2313,6 @@ export class WorldPainter {
   private readonly flashGhosts = new Map<string, Baked>()
   private readonly edgeGhosts = new Map<string, Baked>()
   private readonly runGhosts = new Map<string, Baked>()
-  private readonly wayShapes = new Map<string, Baked>()
   private readonly rings: readonly HTMLCanvasElement[]
   private readonly spawnRings: readonly HTMLCanvasElement[]
   /**
@@ -2451,6 +2469,7 @@ export class WorldPainter {
     // A glow seed's link wire lies on the floor and climbs the wall behind what stands on it: the board,
     // the flag and the lamp are drawn over it by drawProps next.
     if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette, { camX, camY, viewW, viewH: VIEW_H })
+    if (isTempest(this.kit) && this.kit.windEdge !== undefined) drawWindEdge(ctx, state.map, this.kit.windEdge, this.palette)
     this.drawProps(ctx, viewW, camX, state)
     // Over the wind's arrows, which would hide the key, and behind Pip and every real Echo.
     if (isTempest(this.kit)) for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
@@ -4680,13 +4699,6 @@ export class WorldPainter {
       ctx.fillStyle = colour
       ctx.fillRect(rx, ry, rw, rh)
     }
-    spot.from?.forEach(([col, row], i) => {
-      const shape = this.wayShape(i === 0 ? 'idle' : 'jump')
-      ctx.save()
-      ctx.globalAlpha = WAY_ALPHA
-      ctx.drawImage(shape, Math.round(col * TILE - shape.width / 2), Math.round(row * TILE) - shape.height)
-      ctx.restore()
-    })
     rect(P.timber, x, y, w, h)
     rect(P.timberLit, x, y, w, 1)
     rect(P.pane, x + 3, y + 3, w - 6, h - 6)
@@ -5683,13 +5695,6 @@ export class WorldPainter {
       this.edgeGhosts.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
-  }
-
-  /** Pip's flat shape on the way to a painted Echo, baked once per pose. */
-  private wayShape(pose: 'idle' | 'jump'): HTMLCanvasElement {
-    let baked = this.wayShapes.get(pose)
-    if (!baked) this.wayShapes.set(pose, (baked = bake([ghostMask(PIP_SMALL[pose][0])], WAY_KEYS, this.palette)))
-    return baked.right[0]
   }
 
   /** A run ghost's sprite, baked in its own tint and cached per pose and animation frame. */
