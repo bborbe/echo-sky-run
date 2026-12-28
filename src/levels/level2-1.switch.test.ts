@@ -64,8 +64,8 @@ interface Cast {
   readonly tall?: boolean
   readonly viewW?: number
   readonly row?: number
-  /** Called on the frame after the press. */
-  readonly pressed?: (sim: SimState, camera: Camera) => void
+  /** Called on the frame after the press. Where it says false, the rest of the jump can change nothing for the test, and is not played. */
+  readonly pressed?: (sim: SimState, camera: Camera) => boolean
 }
 
 /** From a stand on the stack a jump to the right, the press, and on to the right as far as it goes. */
@@ -80,7 +80,7 @@ function cast({ from, echoAt, hold = 40, run = false, tall = false, viewW = logi
   for (let t = 0; t < 420 && !through(sim); t++) {
     stepSim(sim, { ...IDLE, right: true, sprint: run && t <= echoAt, jump: t < hold, jumpPressed: t === 0, echoPressed: t === echoAt })
     follow(camera, sim)
-    if (t === echoAt) pressed?.(sim, camera)
+    if (t === echoAt && pressed?.(sim, camera) === false) break
   }
   return sim
 }
@@ -254,34 +254,43 @@ describe('the rolling switch of 2-1', () => {
 
   it.each(VIEWS)('in %s shows switch, gate and floor in one picture on the very frame he presses, for every full jump that works', (_, w) => {
     const viewW = logicalViewWidth(w, 1080)
+    let seen = 0
     for (const [who, tall] of SIZES) {
       for (const from of SPOTS) {
         for (let echoAt = 8; echoAt <= 44; echoAt++) {
           let both = false
-          const sim = cast({ from, echoAt, tall, viewW, pressed: (s, camera) => (both = seesBoth(camera, viewW) && s.player.x >= camera.x) })
-          if (through(sim)) expect(both, `${who}, from ${from}, press at ${echoAt}`).toBe(true)
+          // Where he sees it all, it does not matter whether the jump works.
+          const sim = cast({ from, echoAt, tall, viewW, pressed: (s, camera) => !(both = seesBoth(camera, viewW) && s.player.x >= camera.x) })
+          if (!both) expect(through(sim), `${who}, from ${from}, press at ${echoAt}: works, and does not show it all`).toBe(false)
+          seen += both ? 1 : 0
         }
       }
     }
+    expect(seen).toBeGreaterThan(100)
   })
 
-  // Every jump off the stack whose press comes within half a tile of the painted Echo.
-  it.each(SIZES)('takes a player literally who presses C in the framed Echo, over the switch and through the gate: %s', (_, tall) => {
-    let inFrame = 0
-    for (let from = 125; from < EDGE; from += 0.1) {
+  // Every jump off the stack whose press comes within half a tile of the painted Echo. In four parts, each every fourth start: one
+  // test of them all takes longer than a test may on GitHub.
+  const STARTS: number[] = []
+  for (let from = 125; from < EDGE; from += 0.1) STARTS.push(from)
+  const inFrame = { small: 0, Super: 0 }
+  const PARTS = SIZES.flatMap(([who, tall]) => [0, 1, 2, 3].map((part) => [who, part, tall] as const))
+  it.each(PARTS)('takes a player literally who presses C in the framed Echo, over the switch and through the gate: %s, part %i of 0 to 3', (who, part, tall) => {
+    for (const from of STARTS.filter((_, n) => n % 4 === part)) {
       for (let echoAt = 8; echoAt <= 45; echoAt++) {
         let near = false
-        const pressed = (sim: SimState): void => {
+        const pressed = (sim: SimState): boolean => {
           const echo = sim.field.echoes[0]
-          near = echo !== undefined && Math.abs(echo.x + echo.w / 2 - ROLL.spot.col * TILE) <= TILE / 2 && Math.abs(echo.y - ROLL.spot.row * TILE) <= TILE / 2
+          return (near = echo !== undefined && Math.abs(echo.x + echo.w / 2 - ROLL.spot.col * TILE) <= TILE / 2 && Math.abs(echo.y - ROLL.spot.row * TILE) <= TILE / 2)
         }
         const sim = cast({ from, echoAt, tall, pressed })
         if (!near) continue
-        inFrame++
+        inFrame[who]++
         expect([through(sim), sim.deaths], `from ${from.toFixed(1)}, press at ${echoAt}`).toEqual([true, 0])
       }
     }
-    expect(inFrame).toBeGreaterThan(20)
+    // Asked over all four parts together, after the last of them.
+    if (part === 3) expect(inFrame[who]).toBeGreaterThan(20)
   })
 
   // An Echo is ten pixels wider than Pip on each side: beside the post it is refused until he has moved clear of it.
