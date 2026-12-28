@@ -166,7 +166,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { ECHO_REFUSED_F, FLAG_GREW_F, Juice } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates } from './plate-draw.ts'
@@ -188,7 +188,8 @@ import { TempestArt, drawRiseBoard, drawTempestForce, fanLook } from './tempest-
 import { drawStreamBoard } from './stream-board.ts'
 import { drawRideOverBoard } from './ride-board.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
-import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
+import { ECHO_SINK, PIP_SINK, drawRipple, sinkOf, surfaceAt, type RippleInks } from './tempest-afloat.ts'
+import { relicFoundOf } from '../levels/completion.ts'
 import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
 import { paintBeltPull } from './belt-pull.ts'
 import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
@@ -350,6 +351,11 @@ export interface WorldState {
   readonly props: PropField
   /** The level's Relic Coins, so a collected coin is not drawn. Optional: previews may omit it. */
   readonly relicCoins?: RelicCoinField
+  /**
+   * How many of the level's Relic Coins the save already records (an earlier run counts too). The
+   * coin cue shows the larger of this and this run's count, so it agrees with the level selection.
+   */
+  readonly relicFound?: number
   /**
    * The simulation's own frame count. A prop's extension and angle are derived from it, so the
    * drawn prop and the box `pistonSolid` tests read the same clock — `tick` advances per rendered
@@ -732,6 +738,29 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
   ctx.fillStyle = palette.brassLight
   ctx.fillRect(x + 2, y + 2, 3, 3)
 }
+
+/**
+ * The Relic Coin as the cave's cut gem draws it, 9×9: a gold diamond with its light middle. The coin
+ * cue shows this beside the count, so the player recognises what was just taken.
+ */
+const COIN_GEM: readonly string[] = [
+  '....b....',
+  '...hbb...',
+  '..ccbbb..',
+  '.hccbbbb.',
+  'bbbbsssss',
+  '.bbbssss.',
+  '..bbsss..',
+  '...bss...',
+  '....s....',
+]
+const COIN_GEM_KEYS: Readonly<Record<string, InkName>> = { h: 'brassLight', b: 'brass', s: 'brassDark', c: 'cream' }
+
+/** One scratch box for the Echo's water read, so the draw loop allocates nothing per Echo. */
+const ECHO_WATER_BOX = { x: 0, y: 0, w: 0, h: 0 }
+/** The floating Echo's ripple in Tempest Works' own water colours, and in the Echo cyan every other stream draws. */
+const TEMPEST_RIPPLE: RippleInks = { foam: TEMPEST_PAINT.foam, light: TEMPEST_PAINT.waterLit }
+const ECHO_RIPPLE: RippleInks = { foam: INK.echo, light: INK.echoRim }
 
 /**
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
@@ -1153,7 +1182,7 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
 
   ctx.drawImage(head, left, headY)
 
-  // The warning lamp: the dial's hatched danger zone filled amber in the last 18 frames of the descent,
+  // The warning lamp: the dial's hazard-striped danger zone filled hazard orange in the last 18 frames of the descent,
   // blinking in 3-frame beats so the cue is a motion as well as a colour. It rides with the head.
   if (pistonWarning(prop, state.frames)) {
     const beat = Math.floor((t - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
@@ -2379,6 +2408,8 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private grewBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  /** The Relic Coin cue's box and text as last drawn, in world coordinates. Null when no cue is up. */
+  private coinBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -2587,11 +2618,8 @@ export class WorldPainter {
     // Boss pictures that must read over everything in the play layer, Pip and the particles included:
     // the Keeper's red arrow.
     this.drawBossSprites(ctx, camY, state, false, true)
-    // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
-    this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
-    // One bubble above Pip at a time: the refusal answers the press just made, so it wins while it is
-    // up; the flag-growth reason shows when no refusal is on screen.
-    this.drawGrewCue(ctx, px, py, state, viewW, camX, camY)
+    // Last, so the one bubble reads over Pip, the effects and the particles rather than behind them.
+    this.drawCues(ctx, px, py, state, viewW, camX, camY)
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
@@ -3614,6 +3642,11 @@ export class WorldPainter {
     return this.grewBox
   }
 
+  /** The Relic Coin cue's box and text as last drawn, in world coordinates. Null when none is up. */
+  coinCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.coinBox
+  }
+
   /**
    * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
    * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
@@ -3677,12 +3710,14 @@ export class WorldPainter {
   }
 
   /**
-   * The refusal cue: a brass-red bubble above Pip reading `ECHO_REFUSED_TEXT`. A grounded press is
-   * refused by design and the old feedback — a 12 px glint at his feet and a fizzle — was too quiet
-   * to read as a refusal, so the cue says what happened and what to do instead: jump, then press C.
-   * It is drawn on an opaque panel like the menus, so the text never competes with the sky.
+   * The bubbles above Pip: exactly one is drawn at a time, decided here and nowhere else. In order:
+   * the refusal (the answer to the press just made), the spent-Echo lift sign, the flag-growth
+   * reason, the Relic Coin cue. The lift sign joins only its own refusal — the charge spent, whose
+   * words go under its picture in the same bubble — never another refusal (`NO ROOM` keeps its red
+   * bubble). The coin cue waits its turn: its time stands still while any other bubble is up (see
+   * `tick`), so it shows afterwards with its full time left.
    */
-  private drawRefusalCue(
+  private drawCues(
     ctx: CanvasRenderingContext2D,
     px: number,
     py: number,
@@ -3691,40 +3726,142 @@ export class WorldPainter {
     camX: number,
     camY: number,
   ): void {
-    const cue = state.juice.refusedCue
-    if (cue <= 0) {
-      this.refusalBox = null
+    this.refusalBox = null
+    this.grewBox = null
+    this.coinBox = null
+    const j = state.juice
+    if (j.refusedCue > 0) {
+      if (j.liftSpentCue > 0 && j.refusedCharge && j.refusedJoinedLift) {
+        this.refusalBox = this.drawLiftSpentBubble(ctx, px, py, j.refusedText, j.liftSpentCue, viewW, camX, camY)
+      } else {
+        this.refusalBox = this.drawBubble(ctx, j.refusedText, ECHO_REFUSED_F - j.refusedCue, j.refusedCue, px, py, 'refuse', viewW, camX, camY)
+      }
       return
     }
-    this.refusalBox = this.drawBubble(ctx, state.juice.refusedText, ECHO_REFUSED_F - cue, cue, px, py, 'refuse', viewW, camX, camY)
+    if (j.liftSpentCue > 0) {
+      this.drawLiftSpentBubble(ctx, px, py, null, j.liftSpentCue, viewW, camX, camY)
+      return
+    }
+    if (j.grewCue > 0) {
+      // Lifted clear of the flag it explains: the checkpoint flag is a 48 px sprite standing on the
+      // floor under the flag tile, its pennant at the top (feet - 48 .. feet - 39). Pip is Super when
+      // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
+      // above his head, leaving the pennant and the pole top in view.
+      this.grewBox = this.drawBubble(ctx, j.grewText, FLAG_GREW_F - j.grewCue, j.grewCue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
+      return
+    }
+    if (j.coinCue > 0) this.drawCoinBubble(ctx, px, py, state, j.coinCue, viewW, camX, camY)
   }
 
   /**
-   * The flag-growth bubble: the late checkpoint flag made a Small Pip Super, and the bubble says why
-   * at the moment it happens. The same panel as the refusal cue, with a brass rim instead of red so a
-   * growth never reads as a refusal.
+   * The Relic Coin cue: the coin just taken, drawn as the level draws it — a small gold diamond with
+   * its light middle — beside the count found in this level (`1/3`), in a brass-rimmed bubble above
+   * Pip. The count is the shared rule of completion.ts: the larger of the save's and this run's,
+   * clamped to the coins the level places, so it agrees with the clear panel and the level selection.
    */
-  private drawGrewCue(
+  private drawCoinBubble(
     ctx: CanvasRenderingContext2D,
     px: number,
     py: number,
     state: WorldState,
+    cue: number,
     viewW: number,
     camX: number,
     camY: number,
   ): void {
-    const cue = state.juice.grewCue
-    // The refusal bubble owns the spot above Pip while it is up: a refusal and the flag reason must
-    // never be drawn over each other (a press at the flag raises both).
-    if (cue <= 0 || state.juice.refusedCue > 0) {
-      this.grewBox = null
-      return
+    const total = state.relicCoins?.coins.length ?? 0
+    if (total <= 0) return
+    const found = relicFoundOf(state.relicFound ?? 0, state.relicCoins?.collected ?? 0, total)
+    const line = `${found}/${total}`
+    const padX = 4
+    const padY = 3
+    const gem = COIN_GEM.length
+    const w = padX * 2 + gem + 3 + textWidth(line)
+    const h = padY * 2 + gem
+    const minX = Math.round(camX + 2)
+    const maxX = Math.round(camX + viewW - w - 2)
+    const centred = Math.round(px + PLAYER_W / 2 - w / 2)
+    const x = Math.max(minX, Math.min(centred, maxX))
+    const y = Math.max(Math.round(camY + 2), Math.round(py - h - 4))
+    ctx.globalAlpha = Math.min(1, (COIN_CUE_F - cue) / 3, cue / 10)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(x, y, w, h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+    const gx = x + padX
+    const gy = y + padY
+    for (let row = 0; row < COIN_GEM.length; row++) {
+      for (let col = 0; col < COIN_GEM[row].length; col++) {
+        const ch = COIN_GEM[row][col]
+        if (ch === '.') continue
+        ctx.fillStyle = this.palette[COIN_GEM_KEYS[ch]]
+        ctx.fillRect(gx + col, gy + row, 1, 1)
+      }
     }
-    // Lifted clear of the flag it explains: the checkpoint flag is a 48 px sprite standing on the
-    // floor under the flag tile, its pennant at the top (feet - 48 .. feet - 39). Pip is Super when
-    // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
-    // above his head, leaving the pennant and the pole top in view.
-    this.grewBox = this.drawBubble(ctx, state.juice.grewText, FLAG_GREW_F - cue, cue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
+    this.text(ctx, line, gx + gem + 3, gy + 1, 'cream')
+    ctx.globalAlpha = 1
+    this.coinBox = { text: line, x, y, w, h }
+  }
+
+  /**
+   * The spent-Echo sign on a lift: the empty ghost outline (as the boards draw a spent Echo, eyes and
+   * all), a down arrow and a short ground line — "used up; you get it back on the ground". A calm
+   * steel rim, no red. With `words` (the charge refusal's own text) the words sit under the picture
+   * in the same bubble, so the press never says less than off a lift.
+   */
+  private drawLiftSpentBubble(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    words: string | null,
+    cue: number,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): { text: string; x: number; y: number; w: number; h: number } {
+    const w = words === null ? 26 : Math.max(26, textWidth(words) + 8)
+    const h = words === null ? 29 : 38
+    const minX = Math.round(camX + 2)
+    const maxX = Math.round(camX + viewW - w - 2)
+    const centred = Math.round(px + PLAYER_W / 2 - w / 2)
+    const x = Math.max(minX, Math.min(centred, maxX))
+    const y = Math.max(Math.round(camY + 2), Math.round(py - h - 4))
+    ctx.globalAlpha = Math.min(1, (LIFT_SPENT_F - cue) / 3, cue / 10)
+    ctx.fillStyle = this.palette.steelLight
+    ctx.fillRect(x, y, w, h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+    const cx = x + Math.round(w / 2)
+    this.drawSpentGhost(ctx, cx - 5, y + 4)
+    // The arrow down: a 1 px shaft and a 5 px head, clear of the ground line below.
+    ctx.fillStyle = this.palette.cream
+    ctx.fillRect(cx, y + 15, 1, 2)
+    ctx.fillRect(cx - 2, y + 17, 5, 1)
+    ctx.fillRect(cx - 1, y + 18, 3, 1)
+    ctx.fillRect(cx, y + 19, 1, 1)
+    // The short ground line.
+    ctx.fillRect(cx - 8, y + 23, 16, 1)
+    ctx.fillStyle = this.palette.steelLight
+    ctx.fillRect(cx - 8, y + 24, 16, 1)
+    if (words !== null) this.text(ctx, words, Math.round(x + (w - textWidth(words)) / 2), y + 28, 'cream')
+    ctx.globalAlpha = 1
+    return { text: words ?? '', x, y, w, h }
+  }
+
+  /** The spent Echo's outline: the ghost's edge and its two eyes, in the deep Echo cyan of a spent ghost. */
+  private drawSpentGhost(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const mask = WorldPainter.ECHO_GHOST
+    const solid = (col: number, row: number): boolean =>
+      row >= 0 && row < mask.length && col >= 0 && col < mask[row].length && mask[row][col] !== '.'
+    ctx.fillStyle = this.palette.echoDeep
+    for (let row = 0; row < mask.length; row++) {
+      for (let col = 0; col < mask[row].length; col++) {
+        if (mask[row][col] === '.') continue
+        const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
+        const eye = (row === 5 || row === 6) && (col === 2 || col === 3 || col === 7 || col === 8)
+        if (edge || eye) ctx.fillRect(x + col, y + row, 1, 1)
+      }
+    }
   }
 
   /**
@@ -6062,9 +6199,15 @@ export class WorldPainter {
     // snapping a pixel per step.
     const prevEchoY = echo.prevY ?? echo.y
     const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
-    const box = { x: ex, y: ey, w: echo.w, h: echo.h }
-    const line = this.tempest === null ? null : surfaceAt(state.map, box)
-    const y = Math.round(ey) + (line === null ? 0 : sinkOf(state.map, box, ECHO_SINK))
+    // One interpolated sample for the Echo's box: the water surface under it, whether it floats and
+    // the ring all read it. The Tempest sink and lap keep their own gate.
+    ECHO_WATER_BOX.x = ex
+    ECHO_WATER_BOX.y = ey
+    ECHO_WATER_BOX.w = echo.w
+    ECHO_WATER_BOX.h = echo.h
+    const waterLine = surfaceAt(state.map, ECHO_WATER_BOX)
+    const line = this.tempest === null ? null : waterLine
+    const y = Math.round(ey) + (line === null ? 0 : sinkOf(state.map, ECHO_WATER_BOX, ECHO_SINK))
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     // Where a force moves the Echoes, the picture goes with its Echo.
@@ -6095,6 +6238,13 @@ export class WorldPainter {
     ctx.globalAlpha = hidden ? (this.crown === null ? 0.45 : BLINK.platform) : 1
     ctx.drawImage(this.frame(hidden ? 'echo-fading' : 'echo-platform', hidden ? 1 : 0, 1), x, y)
     ctx.globalAlpha = 1
+    if (waterLine !== null && ey + echo.h >= waterLine - 0.5) {
+      // An Echo the water holds — its underside at or below the surface, from the same interpolated
+      // sample as the surface — floats: two light rings spread round its board in front of it, in the
+      // world's own water colours (Tempest Works' pool foam, or the Echo cyan of every other stream).
+      // One hanging above the surface has none.
+      drawRipple(ctx, state.map, waterLine, x + Math.round(echo.w / 2), state.juice.reducedMotion ? 0 : state.frames, this.tempest !== null ? TEMPEST_RIPPLE : ECHO_RIPPLE)
+    }
     if (this.tempest !== null && line !== null && y + echo.h > line) {
       this.tempest.afloat.drawLap(ctx, state.map, line, x, x + Math.round(echo.w), 0, state.juice.reducedMotion ? 0 : state.frames, true)
     }

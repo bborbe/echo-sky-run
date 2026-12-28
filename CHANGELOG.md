@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Relic Coin, the scissor lift and the floating Echo explain themselves: taking a coin plays the coin chime and shows the coin with its count (1/3, an earlier run's coin counts too) above Pip, and LEVEL CLEAR carries a COINS ◆◆◇ line; the lift's dial danger zone and crush teeth wear the game's hazard orange and dark stripes, and standing on a lift with a spent Echo shows the empty ghost, a down arrow and the ground for a moment (with TOUCH THE GROUND when C is pressed there); a floating Echo has two light rings wider than its board and a hanging one has none, and 4-2's sign says the ghost goes in the water; no level layout, rule or recorded run changes
+
 ## v0.67.0
 
 - feat: 2-1 Running the Pier gets one more step between the warehouse stack and the beetle yard: a wall with a shut gate in its foot, and a switch beside it that no jump reaches; from the stack he leaves an Echo that rolls high over the dock to the switch while he drops down and runs under it through the gate. The whole ghost presses this switch, not the plank alone. Best times of 2-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
