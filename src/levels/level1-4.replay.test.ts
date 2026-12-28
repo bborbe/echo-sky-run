@@ -24,7 +24,7 @@ describe('golden replay of level 1-4', () => {
       LEVEL_1_4_REPLAY.frames,
     )
 
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     for (const input of inputs) stepSim(sim, input)
 
     expect(sim.goalReached).toBe(true)
@@ -40,9 +40,9 @@ describe('golden replay of level 1-4', () => {
 
   it('is reproducible: a second replay lands on the same frame', () => {
     const inputs = decodeInputs(LEVEL_1_4_REPLAY.inputs)
-    const first = createSim(MAP)
+    const first = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     for (const input of inputs) stepSim(first, input)
-    const second = createSim(MAP)
+    const second = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     for (const input of inputs) stepSim(second, input)
 
     expect(second.frames).toBe(first.frames)
@@ -59,7 +59,7 @@ describe('golden replay of level 1-4', () => {
     const altered = inputs.map((input, index) => (index === press ? { ...input, jumpPressed: false } : input))
     expect(altered).toHaveLength(inputs.length)
 
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_4_PROFILE.rules)
     for (const input of altered) stepSim(sim, input)
 
     const moved =

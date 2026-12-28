@@ -7,6 +7,7 @@
  * nothing here is a hand-maintained array.
  */
 import type { CargoSpec } from '../game/cargo.ts'
+import type { EnemyKind } from '../game/enemies.ts'
 import type { MusicTrack } from '../audio/score.ts'
 import type { CameraLook } from '../render/camera.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -91,8 +92,12 @@ export interface LevelMeta {
   readonly signText?: boolean
   /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
   readonly hintGoneAtCol?: number
+  /** A column: the sign's text is taken down as soon as Pip is back before it (left of it), instead of after its 6 s. */
+  readonly hintGoneBeforeCol?: number
   /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
   readonly hintGoneAtGhost?: TileRegion
+  /** An enemy: the sign's text is taken down as soon as no living one is left, because then it is done. */
+  readonly hintGoneAtEnemy?: EnemyKind
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
    * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
@@ -162,6 +167,8 @@ export interface LevelMeta {
    * not declare both `echoLimit` and `echoRooms`.
    */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** The whole ghost presses a gear, not its plank alone (`SimRules.wholeGhostPresses`). Absent keeps the plank. */
+  readonly wholeGhostPresses?: boolean
   /** Closed glass cases (`src/render/glass-case.ts`): what is inside is out of Pip's reach. Drawing only. */
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */

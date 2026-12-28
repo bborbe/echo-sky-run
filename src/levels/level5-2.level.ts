@@ -47,6 +47,10 @@ const arch = (col: number, row: number, tiles: number, height: number): HallWind
 const ART_KIT: CrownKit = {
   name: 'crown-of-hours',
   horizon: { sink: 0.06 },
+  // The picture board hangs 48 px above its cell (drawing only: the sign cell at col 122, row 20 stays where it
+  // is), so its frame is clear of the lamp's crown at col 121 and of Pip reading at the tile; hung, it stands on
+  // no legs, and its hooks carry two thin chains up out of the picture.
+  boardDy: [{ col: C.board.col, dy: 48 }],
   halls: [
     { fromCol: C.exitStep, toCol: C.wall1bLast, fromRow: 19, toRow: 20 },
     {
@@ -65,7 +69,8 @@ const ART_KIT: CrownKit = {
     { kind: 'hourglass', col: 28.5, floorRow: 18 },
     { kind: 'hourglass', col: 38.5, floorRow: 18 },
     { kind: 'hourglass', col: 86.5, floorRow: 21 },
-    { kind: 'hourglass', col: 122.5, floorRow: 21 },
+    // On the dock: the far bank's 122.5 is where the beetle's picture board stands.
+    { kind: 'hourglass', col: 89.2, floorRow: 21 },
     { kind: 'hourglass', col: 154.5, floorRow: 23 },
     { kind: 'hourglass', col: 177.5, floorRow: 17 },
     { kind: 'hourglass', col: 190.5, floorRow: 21 },
@@ -89,6 +94,10 @@ export const LEVEL_META = {
   hero: LEVEL_5_2_HERO,
   sectionBounds: LEVEL_5_2_SECTION_BOUNDS,
   hint: ROOM_META.hint,
+  hintGoneAtCol: ROOM_META.hintGoneAtCol,
+  hintGoneBeforeCol: ROOM_META.hintGoneBeforeCol,
+  // The line speaks of the tunnel's Royal Beetle: it goes down when the beetle is dead.
+  hintGoneAtEnemy: ROOM_META.hintGoneAtEnemy,
   signText: true,
   echoMomentum: ROOM_META.echoMomentum,
   echoByRunKey: ROOM_META.echoByRunKey,

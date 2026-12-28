@@ -57,8 +57,8 @@ export const LEVEL_3_B_ART_KIT: PrismKit = {
   decor: [
     { kind: 'chain', col: 4, row: 3, length: 26, lamp: 'cyan' },
     { kind: 'chain', col: 19, row: 3, length: 22, lamp: 'violet' },
-    { kind: 'crystals', col: 1.4, floorRow: KEEPER_FLOOR_ROW, height: 20, tint: 'cyan' },
-    { kind: 'crystals', col: 22.2, floorRow: KEEPER_FLOOR_ROW, height: 18, tint: 'violet' },
+    { kind: 'crystals', col: 1.4, floorRow: KEEPER_FLOOR_ROW, height: 20, tint: 'cyan', muted: true },
+    { kind: 'crystals', col: 22.2, floorRow: KEEPER_FLOOR_ROW, height: 18, tint: 'violet', muted: true },
   ],
 }
 

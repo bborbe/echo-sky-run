@@ -124,5 +124,7 @@ export const OVERLAY_TEXT = {
   noBest: 'BEST --',
   medal: 'MEDAL',
   noMedal: 'MEDAL --',
+  /** The results screen's line instead of a medal for a practice start: it records nothing. */
+  practiceStart: 'PRACTICE START - NOT SAVED',
   selectHint: 'SPACE / A: SELECT',
 } as const
