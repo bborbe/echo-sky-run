@@ -143,4 +143,35 @@ export class Afloat {
     dash(ahead, -2, 3)
     dash(vx > 0 ? ahead + 1 : ahead - 1, -3, 3)
   }
+
+  /**
+   * The ripple of an Echo that floats on the water: two light rings round its board, both wider than the
+   * board (which is 32 px), spreading slowly out from it in front of the board. `clock` 0 holds them
+   * still (reduced motion). Only where there is water, never on the bank. An Echo hanging above the
+   * surface gets none — the caller only calls this for one the water holds.
+   */
+  drawRipple(ctx: Ctx, map: TileMap, line: number, cx: number, clock: number): void {
+    const row = line / TILE
+    const cy = line + SKIN
+    const water = (x: number): boolean => openWater(map, Math.floor(x / TILE), row)
+    const cycle = 72
+    for (let k = 0; k < 2; k++) {
+      // Two rings, half a cycle apart: each grows out from just wider than the board and fades as it goes.
+      const t = (((clock + k * (cycle / 2)) % cycle) + cycle) % cycle / cycle
+      const a = 18 + t * 14
+      const b = 2 + t * 3
+      ctx.fillStyle = k === 0 ? P.foam : P.waterLit
+      const last = Math.round(a)
+      for (let i = -last; i <= last; i++) {
+        const x = cx + i
+        if (!water(x)) continue
+        const yoff = Math.round(b * Math.sqrt(Math.max(0, 1 - (i / a) ** 2)))
+        if (yoff === 0) ctx.fillRect(x, cy, 1, 1)
+        else {
+          ctx.fillRect(x, cy - yoff, 1, 1)
+          ctx.fillRect(x, cy + yoff, 1, 1)
+        }
+      }
+    }
+  }
 }

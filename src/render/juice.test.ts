@@ -16,6 +16,8 @@ import {
   FLAG_GREW_F,
   FLAG_GREW_TEXT,
   NO_CHARGE_TEXT,
+  COIN_CUE_F,
+  LIFT_SPENT_F,
   NO_ROOM_TEXT,
   ONE_ECHO_TEXT,
   HIT_STOP_STOMP_F,
@@ -609,5 +611,57 @@ describe('a boss hit reaches the juice through the real step', () => {
     const before = field.state.hitsLanded
     stepSim(sim, autopilot.next())
     expect(baronHitThisStep(before, field.state.hitsLanded)).toBe(false)
+  })
+})
+
+describe('the Relic Coin cue and the spent-Echo lift sign', () => {
+  it('shows the coin cue for a moment when a Relic Coin is taken, then it runs out', () => {
+    const j = new Juice()
+    step(j, facts({ relicTaken: true }))
+    expect(j.coinCue).toBe(COIN_CUE_F)
+    for (let i = 0; i < COIN_CUE_F - 1; i++) step(j)
+    expect(j.coinCue).toBe(1)
+    step(j)
+    expect(j.coinCue).toBe(0)
+  })
+
+  it('shows the spent-Echo sign on a lift for a moment only, not for as long as he stands there', () => {
+    const j = new Juice()
+    step(j, facts({ liftSpent: true }))
+    expect(j.liftSpentCue).toBe(LIFT_SPENT_F)
+    for (let i = 0; i < LIFT_SPENT_F; i++) step(j, facts())
+    expect(j.liftSpentCue).toBe(0)
+  })
+
+  it('on a lift the spent-Echo sign shows with the press, and the words are the same as off a lift', () => {
+    const off = new Juice()
+    step(off, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' }))
+    const on = new Juice()
+    step(on, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge', liftSpent: true }))
+    expect(on.liftSpentCue).toBe(LIFT_SPENT_F)
+    expect([on.refusedCue, on.refusedText]).toEqual([off.refusedCue, off.refusedText])
+    expect(on.refusedText).toBe(NO_CHARGE_TEXT)
+    // It runs its moment with the words beside it: the sign fades in and counts down while the refusal is up.
+    step(on, facts())
+    step(on, facts())
+    step(on, facts())
+    expect(on.liftSpentCue).toBe(LIFT_SPENT_F - 3)
+    expect(on.refusedCue).toBe(ECHO_REFUSED_F - 3)
+  })
+
+  it('off a lift a charge refusal keeps its words, and no lift sign shows', () => {
+    const j = new Juice()
+    step(j, facts({ echoPressed: true, echoRefused: true, echoRefusal: 'charge' }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_CHARGE_TEXT])
+    expect(j.liftSpentCue).toBe(0)
+  })
+
+  it('clears both on a death and on a room restart', () => {
+    for (const clear of [facts({ died: true }), facts({ roomRestarted: true })]) {
+      const j = new Juice()
+      step(j, facts({ relicTaken: true, liftSpent: true }))
+      step(j, clear)
+      expect([j.coinCue, j.liftSpentCue]).toEqual([0, 0])
+    }
   })
 })

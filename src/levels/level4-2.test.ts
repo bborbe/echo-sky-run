@@ -42,6 +42,8 @@ describe('level 4-2, The Spillway', () => {
   it('says at its sign what the picture cannot: he leaves the ghost while he swims', () => {
     expect(showsSignText('4-2')).toBe(true)
     expect(LEVEL_META.hint).toContain('stream carries your ghost')
+    // The words say where: in the water, so a ghost left just above the surface does not read as the same.
+    expect(LEVEL_META.hint).toContain('in the water')
   })
 
   it('takes that line down as he swims off, and not while he reads it on the bank or at its edge', () => {

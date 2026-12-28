@@ -130,6 +130,12 @@ export interface MenuView {
   /** The results screen's per-section splits, in play order. Empty when the level has no sections. */
   readonly sections?: readonly SectionLine[]
   /**
+   * The results screen's Relic Coin line: found of the coins the level places, drawn as the level
+   * selection's own slots after the word COINS. Absent on a level that places none, and on every
+   * other screen.
+   */
+  readonly coins?: { readonly found: number; readonly total: number }
+  /**
    * The world this clear finished, when the finished level was the last of its own set (see
    * `isLastLevelOfWorld`). The results screen reads it for a heading and a line that make a world
    * clear read as an ending; undefined on every other clear and on every other screen.
@@ -222,6 +228,15 @@ export function resultsHeading(world: string | undefined): string {
  */
 export function worldClearLine(world: string | undefined): string | null {
   return world === undefined ? null : `${world} COMPLETE`
+}
+
+/**
+ * The results screen's Relic Coin line: the word, then the level selection's own slots (`COINS ◆◆◇`,
+ * a found coin in its gold and a missing one dim). Null when the level places no coins, so such a
+ * level draws no line at all.
+ */
+export function coinsLine(coins: { readonly found: number; readonly total: number } | undefined): string | null {
+  return coins === undefined || coins.total <= 0 ? null : `${OVERLAY_TEXT.coins} ${relicGlyphs(coins.found, coins.total)}`
 }
 
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
@@ -987,9 +1002,10 @@ export class Renderer {
       )
     }
     // The results screen's stat block: the time, the best, the medal (or the practice-start line in
-    // its place) and one line per section. A world clear adds its own line under them, so the last
-    // level of a world reads as an ending.
+    // its place), the level's Relic Coins when it places any, and one line per section. A world clear
+    // adds its own line under them, so the last level of a world reads as an ending.
     const worldLine = stats ? worldClearLine(view.world) : null
+    const coinLine = stats ? coinsLine(view.coins) : null
     const statLines = stats
       ? [
           `${OVERLAY_TEXT.time} ${formatTime(view.runSeconds)}`,
@@ -999,6 +1015,7 @@ export class Renderer {
             : view.medal === undefined
               ? []
               : [medalLine(view.medal)]),
+          ...(coinLine === null ? [] : [coinLine]),
           ...(view.sections ?? []).map(sectionLine),
           ...(worldLine === null ? [] : [worldLine]),
         ]
@@ -1031,9 +1048,11 @@ export class Renderer {
       cy += 10
     }
     // `centred` records each line as it draws it, so the browser check reads the medal and the
-    // section deltas off the screen.
+    // section deltas off the screen. The Relic Coin line wears the level selection's own slot inks:
+    // a found coin in its gold, a missing one dim.
     for (const line of statLines) {
-      this.centred(line, cx, cy, 'cream')
+      if (line === coinLine) this.centredRich(line, cx, cy, (ch) => tallyInk(ch, 'cream'))
+      else this.centred(line, cx, cy, 'cream')
       cy += 10
     }
     cy += 4

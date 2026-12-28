@@ -62,6 +62,17 @@ export const WARP_REFUSED_TEXT = NO_ROOM_TEXT
 export const FLAG_GREW_F = 90
 /** The reason shown at the moment the late flag grows Pip. */
 export const FLAG_GREW_TEXT = 'FLAG MAKES YOU BIG'
+/**
+ * How long the Relic Coin cue stays up: 1 s at 60 Hz. It names what the coin was and how many of the
+ * level's coins are found, above Pip, the moment one is touched.
+ */
+export const COIN_CUE_F = 60
+/**
+ * How long the spent-Echo lift sign stays up: 1 s at 60 Hz. The picture (the empty ghost, a down
+ * arrow and the ground) says the Echo is used up and comes back on the ground; it shows when Pip
+ * lands on a lift with a spent Echo and again when he presses C there, not for as long as he stands.
+ */
+export const LIFT_SPENT_F = 60
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
@@ -166,6 +177,13 @@ export interface StepFacts {
   readonly echoRefusal?: EchoRefusal | null
   /** The midpoint flag grew a Small Pip to Super this step: the bubble says why. */
   readonly flagGrew?: boolean
+  /** A Relic Coin was taken this step: the coin cue shows above Pip for a moment. */
+  readonly relicTaken?: boolean
+  /**
+   * Pip landed on a lift (a piston head) with a spent Echo, or pressed C on one: the spent-Echo sign
+   * shows above him for a moment.
+   */
+  readonly liftSpent?: boolean
   /** A limited room restarted this step (its Echo supply was spent): the bubbles clear. */
   readonly roomRestarted?: boolean
   /**
@@ -299,6 +317,10 @@ export class Juice {
   grewCue = 0
   /** The text the flag-growth bubble carries. */
   grewText = FLAG_GREW_TEXT
+  /** Frames left on the Relic Coin cue above Pip: the coin taken and how many are found. */
+  coinCue = 0
+  /** Frames left on the spent-Echo sign above Pip on a lift. */
+  liftSpentCue = 0
   /** The boss's ghost hint was up last frame: it leaves the moment the hint stops, not 72 f later. */
   private ghostHintOn = false
   /**
@@ -361,6 +383,8 @@ export class Juice {
     this.refusedText = ECHO_REFUSED_TEXT
     this.grewCue = 0
     this.grewText = FLAG_GREW_TEXT
+    this.coinCue = 0
+    this.liftSpentCue = 0
     this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
@@ -475,6 +499,11 @@ export class Juice {
     // The flag-growth reason's count is paused while a refusal bubble holds the spot above Pip, so
     // the time it had left is still readable once the refusal is gone.
     if (this.grewCue > 0 && !refusedWasUp) this.grewCue -= 1
+    // The coin cue keeps its time while a refusal bubble holds the spot above Pip, so it is not lost
+    // under it. The spent-Echo sign always runs: on a press it shares its bubble with the refusal's
+    // words and fades in with them.
+    if (this.coinCue > 0 && !refusedWasUp) this.coinCue -= 1
+    if (this.liftSpentCue > 0) this.liftSpentCue -= 1
     if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
@@ -667,6 +696,16 @@ export class Juice {
       this.grewCue = FLAG_GREW_F
       this.grewText = FLAG_GREW_TEXT
     }
+    if (f.relicTaken === true) {
+      // A Relic Coin taken: the coin cue shows what it was and how many are found.
+      this.coinCue = COIN_CUE_F
+    }
+    if (f.liftSpent === true) {
+      // A spent Echo on a lift: the picture of the empty ghost over the ground says where it comes
+      // back. On a landing it shows alone; on the press it shows with the refusal's own words (the
+      // draw puts the words under the picture), so the press never says less than off a lift.
+      this.liftSpentCue = LIFT_SPENT_F
+    }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.
     // It is not gated on `grounded` — a warp is pressed in mid-air by definition.
@@ -715,6 +754,8 @@ export class Juice {
     if (f.died || f.roomRestarted === true) {
       this.refusedCue = 0
       this.grewCue = 0
+      this.coinCue = 0
+      this.liftSpentCue = 0
     }
   }
 

@@ -79,8 +79,9 @@ import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
-import { bonusWorldUnlocked, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, levelCompletion, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
+import { pistonBox } from './game/props.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -101,7 +102,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, relicsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
@@ -1292,6 +1293,28 @@ function carryThroughEnding(boss: BossHook): void {
   animator.update({ vx: 0, vy: pip.vy, grounded: pip.grounded, inputDir: 1, climbing: false, cheering: at.cheers })
 }
 
+/** One shared box for the lift read below, so the per-frame check allocates nothing. */
+const LIFT_HEAD = { x: 0, y: 0, w: 0, h: 0 }
+/** Whether Pip rested on a piston head on the previous fixed step: the spent-Echo sign shows when he lands. */
+let onLiftBefore = false
+
+/**
+ * True when Pip's feet rest on a piston head (a lift) this frame. A read for the spent-Echo cue
+ * only — the simulation's own rule is untouched: a lift never refills the Echo air charge.
+ */
+function standsOnLift(sim: SimState): boolean {
+  const p = sim.player
+  const feet = p.y + p.h
+  const props = sim.props.props
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    const head = pistonBox(prop, sim.frames, LIFT_HEAD)
+    if (p.x + PLAYER_W > head.x + 1e-6 && p.x < head.x + head.w - 1e-6 && Math.abs(feet - head.y) <= 1e-6) return true
+  }
+  return false
+}
+
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
@@ -1578,6 +1601,7 @@ function advance(input: SimInput): void {
       sessionLog.mark('warp', { frame, x: deathBox.x, y: deathBox.y })
     }
   }
+  const onLiftNow = standsOnLift(sim)
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1604,6 +1628,12 @@ function advance(input: SimInput): void {
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
         : null,
     flagGrew: sim.flagGrew,
+    // A Relic Coin taken this step: the coin cue shows what it was and the count found.
+    relicTaken: sim.relicCoins.collected > relicsBefore,
+    // A spent Echo on a lift: the sign shows when Pip lands on the lift with it (he was not on a
+    // piston head the step before), and again when he presses C there — never for as long as he
+    // stands on it.
+    liftSpent: !died && sim.field.airCharges <= 0 && onLiftNow && (!onLiftBefore || input.echoPressed),
     echoPressed: input.echoPressed,
     onNet: wasClimbing,
     echoLimitRefused: sim.echoLimitRefused,
@@ -1626,6 +1656,7 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
     afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
   }
+  onLiftBefore = onLiftNow
   oxStepJuice(juice, bossBefore, bossAfter, facts, oxFlash)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
@@ -1801,6 +1832,7 @@ function resetGame(): void {
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
   // silently suppresses the warp for as long as the old frame count.
   echoHold.reset()
+  onLiftBefore = false
   prevX = sim.player.x
   prevY = sim.player.y
   lampFly = null
@@ -2249,6 +2281,19 @@ function menuView(): MenuView | null {
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     practiceStart: screen === 'results' && runSummary?.practiceStart === true ? true : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
+    // The clear's Relic Coin line, from the same per-level source the level selection draws (so the
+    // two cannot disagree), the larger of the save's count and this run's. A level without coins,
+    // and every test room, draws no line.
+    coins:
+      screen === 'results'
+        ? (() => {
+            const level = findLevel(currentLevel)
+            if (level === undefined) return undefined
+            const completion = levelCompletion(save, level)
+            if (completion.relics.total <= 0) return undefined
+            return { found: Math.max(completion.relics.found, sim.relicCoins.collected), total: completion.relics.total }
+          })()
+        : undefined,
     // A world's last level hands the screen its world, so the clear reads as an ending. Derived
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
@@ -2889,6 +2934,9 @@ function frame(now: number): void {
     props: sim.props,
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
+    // The save's Relic Coin count for this level (an earlier run counts too), so the coin cue shows
+    // the level's count and agrees with the level selection.
+    relicFound: relicsFor(save, currentLevel),
     frames: sim.frames,
     fanClock: bossStatus?.fanClock,
     beltsFlipped: bossStatus?.ox?.beltsFlipped,
@@ -3525,6 +3573,8 @@ const api: EchoSkyRunTestApi = {
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
       refusedCue: juice.refusedCue,
+      coinCue: juice.coinCue,
+      liftSpentCue: juice.liftSpentCue,
     }
   },
   layers: () => renderer.layerCoverage(),

@@ -441,3 +441,23 @@ describe('the refusal sound is the bubble’s own moment', () => {
     expect(count(heard, 'echo-refuse')).toBe(1)
   })
 })
+
+describe('the Relic Coin chime', () => {
+  // Two Relic Coins on the floor before the goal: walking right touches each in turn.
+  const COINS = parseLevel(['..........', '..........', '..........', '.S.c.c...F', '##########'])
+
+  it('plays the coin chime on the frame each Relic Coin is taken, once per coin', () => {
+    const sim = createSim(COINS)
+    const heard = play(sim, 200, (_, s) => (s.relicCoins.collected < 2 ? { ...IDLE, right: true } : IDLE))
+    expect(sim.relicCoins.collected).toBe(2)
+    expect(heard.flat().filter((e) => e === 'coin')).toHaveLength(2)
+    // One chime per coin, never two on one frame.
+    for (const events of heard) expect(events.filter((e) => e === 'coin').length).toBeLessThanOrEqual(1)
+  })
+
+  it('is silent on the frames no coin is taken', () => {
+    const sim = createSim(COINS)
+    const heard = play(sim, 60, () => IDLE)
+    expect(heard.flat()).not.toContain('coin')
+  })
+})
