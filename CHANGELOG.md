@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
+
+## v0.66.0
+
 - fix: the session log no longer records the frame skipped after a hidden tab comes back as a slow frame of the whole hidden time: the `visible` mark already carries that time as `gapMs`, and the skipped frame advances nothing
 - test: the death-pose test draws its reference frame once per camera position and keeps one painter instead of drawing both twice per frame; the same rows for every age, and it no longer times out on a slow machine
 - test: two browser checks that came and went are fixed at their cause without loosening them: the 1-1 valley-floor flicker check takes its ground band from each frame's drawn camera y, because the camera's vertical look eases a few pixels after a spawn and a band pinned to the earlier y reached above the ground row into the parallax background; the Clockmaker ending's tick check waits for the audio engine to be ready before it starts the ending, because the first tick could be queued until the sounds arrived and then dropped as stale over 500 ms on a slow machine
@@ -24,7 +28,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: the background crystals and hourglasses in Worlds 3 to 5 no longer look like something to collect: the crystal clusters on the running line in World 3 are blunt, flat-topped basalt rock in the cave's own tones with no glow (the gold clusters in 3-3 lose their gold and become stone), the Prism Keeper's cave floor clusters are low, round-topped rocks instead of spikes while the roof ones stay, and the hourglasses in World 5 are a quiet relief in the clouds' own middle tones instead of gilt and sand; only the drawing changed, sim and view are untouched
 - feat: in 1-2 and 1-4 the whole ghost presses a gear, not only the thin plank under it: a ghost that covers the gear in the picture now always opens the gate — a level setting (`wholeGhostPresses`), read by the door, the drawing, the sounds and the level check alike
 - feat: the game says why — a refused C now names its reason in the bubble above Pip: TOUCH THE GROUND when the air charge is spent (on the ground or in the air), NO ROOM beside a wall (with the wall sign, on every level and in the wall-sign rooms' grounded refusal) and ONE ECHO under World 3's one-Echo rule; JUMP THEN C stays for a plain grounded press and TOUCH THE LAMP / NO ECHOES for a spent Echo room. The controls card names only the moves the level has: the Spin jump row is gone everywhere (the game has no spin jump), Climb rigging shows only on levels with a net (2-3, 2-4, 5-4) and Run / carry only where a Steam-Turtle can shell (1-2, 1-4, 2-2, 4-1, 5-1), otherwise Run. The late checkpoint flag that grows a Small Pip to Super says FLAG MAKES YOU BIG above him when it happens (in World 3 the SUPER word gives way to it, and a refusal bubble always wins the spot above Pip). A check over one full 240-frame fan cycle proves 4-2's fan-pit arrow points with the wind on every frame (it was already fixed in a6aabef8).
-- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 
 ## v0.65.1
 
