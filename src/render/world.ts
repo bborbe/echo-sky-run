@@ -23,7 +23,7 @@ import { type LaunchStrip,
 import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import { ghostFrameAt, ghostFrameIndexAt, type GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import { cargoGives, type Cargo, type CargoSpec } from '../game/cargo.ts'
@@ -60,6 +60,7 @@ import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
   CHECKPOINT_AT_HEIGHT,
+  DREAM_EATER,
   CHASER_BOT,
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
@@ -2008,6 +2009,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [MIRROR_SLIME, 'enemy'],
   [ROYAL_BEETLE, 'enemy'],
   [ROYAL_CHASER, 'enemy'],
+  [DREAM_EATER, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -5774,6 +5776,17 @@ export class WorldPainter {
       } else {
         img = this.frame(`royal-chaser-${prey}${look}`, 0, dir > 0 ? -1 : 1)
       }
+    } else if (enemy.kind === 'dream-eater') {
+      // Asleep on patrol or under a high Echo; awake with its ring closing once a low Echo is in reach.
+      const look: -1 | 1 = (enemy.eaterDir ?? (enemy.vx > 0 ? 1 : -1)) > 0 ? -1 : 1
+      const ring = enemy.eaterRing ?? 0
+      img = ring > 0 ? this.frame('dream-eater-awake', 0, look) : this.frame('dream-eater-walk', Math.floor(tick / 10), look)
+      const target = enemy.eaterEcho
+      if (ring > 0 && target !== null && target !== undefined) {
+        // Only round a living Echo, at the place the Echo is drawn (blended between its last two steps).
+        const live = state.echoes.find((e) => e === target)
+        if (live !== undefined) this.drawEaterRing(ctx, live, ring, state)
+      }
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {
@@ -5936,6 +5949,31 @@ export class WorldPainter {
       }
       ctx.restore()
     }
+  }
+
+  /** The Dream-Eater's closing ring: a pale ring with a dark edge round the Echo it is about to eat, closing over its 30 frames. */
+  private drawEaterRing(ctx: CanvasRenderingContext2D, echo: Echo, ring: number, state: WorldState): void {
+    const ghostH = echo.ghostH ?? 14
+    const alpha = state.alpha
+    const ex = (echo.prevX ?? echo.x) + (echo.x - (echo.prevX ?? echo.x)) * alpha
+    const ey = (echo.prevY ?? echo.y) + (echo.y - (echo.prevY ?? echo.y)) * alpha
+    const cx = Math.round(ex + echo.w / 2)
+    const cy = Math.round(ey - ghostH / 2 + 1)
+    const r = 9 + ghostH * 0.14
+    const sweep = Math.PI * 2 * Math.min(1, ring / DREAM_EATER_RING_F)
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = this.palette.outline
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.strokeStyle = this.palette.lampGlassLit
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + sweep)
+    ctx.stroke()
+    ctx.restore()
   }
 
   /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */

@@ -36,6 +36,8 @@ export const MIRROR_SLIME = 'M'
 export const ROYAL_BEETLE = 'y'
 /** A Royal Chaser stands on this cell's floor and hunts Pip, or the ghost while it is out (level 5-2). */
 export const ROYAL_CHASER = 'u'
+/** A Dream-Eater patrols this cell's floor and eats a low Echo it senses (The Thirteenth Hour). */
+export const DREAM_EATER = 'v'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** World 5's pendulum pivot in the air: not solid, and the pendulum hangs from the cell's centre. */
@@ -304,6 +306,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [MIRROR_SLIME, 'mirror-slime'],
     [ROYAL_BEETLE, 'royal-beetle'],
     [ROYAL_CHASER, 'royal-chaser'],
+    [DREAM_EATER, 'dream-eater'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
