@@ -1488,13 +1488,11 @@ export function cancelEchoFeedback(sim: SimState): void {
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   cancelEchoFeedback(sim)
-  // A death or a room restart is no gate closing: every door that is not latched shuts with the reset
-  // and forgets when it last shut, so neither the cable flash nor the `gate-shut` sound fires for it.
-  for (let i = 0; i < sim.switches.doors.length; i++) {
-    const door = sim.switches.doors[i]!
-    if (!(door.latches && door.latched)) door.open = false
-    door.shutF = undefined
-  }
+  // A death or a room restart is no gate closing: the doors stay as master leaves them (stepSwitches
+  // shuts them on the step after), and only the bookkeeping is cleared — no flash state, and the next
+  // stepSwitches does not record the reset's close as a shut (`resetStep`).
+  for (let i = 0; i < sim.switches.doors.length; i++) sim.switches.doors[i]!.shutF = undefined
+  sim.switches.resetStep = true
   sim.power = 'small'
   sim.invuln = 0
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))

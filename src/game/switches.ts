@@ -97,6 +97,11 @@ export interface Door {
 export interface SwitchField {
   switches: EchoSwitch[]
   doors: Door[]
+  /**
+   * Set by `respawnPlayer` (a death or a room restart) and consumed by the next `stepSwitches`: the
+   * doors that close with that reset are not a gate shutting, so no `shutF` is recorded for them.
+   */
+  resetStep?: boolean
 }
 
 export function createSwitchField(): SwitchField {
@@ -311,9 +316,11 @@ export function stepSwitches(
     if (overlaps(player, field.doors[d])) openBeside(field, field.doors[d])
   }
   // The frame a gate shut from an open state, for the cable flash and the `gate-shut` cue. After the
-  // overlap and side-by-side passes, so a door kept open by either is not a close. A respawn resets the
-  // doors itself (`respawnPlayer`) and never records one.
-  if (frame !== undefined) {
+  // overlap and side-by-side passes, so a door kept open by either is not a close. A reset step (the
+  // doors shutting with a death or a room restart) records nothing: `respawnPlayer` set `resetStep`.
+  const resetStep = field.resetStep === true
+  field.resetStep = false
+  if (frame !== undefined && !resetStep) {
     for (let d = 0; d < field.doors.length; d++) {
       const door = field.doors[d]
       if (WAS_OPEN[d] === true && !door.open) door.shutF = frame

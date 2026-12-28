@@ -180,8 +180,6 @@ export class SoundWatcher {
   private open = 0
   /** Cued gates (a wide plate's or a declared pair's) open before the step, by identity. */
   private readonly cuedOpen = new Set<Door>()
-  /** Room restarts before the step: a restart shuts its gates with the reset and says nothing. */
-  private roomRestarts = 0
   /** Mirror-Slimes in the air and lying flat before the step. */
   private flying = 0
   private flat = 0
@@ -271,7 +269,6 @@ export class SoundWatcher {
     this.open = openDoors(sim)
     this.cuedOpen.clear()
     for (const door of sim.switches.doors) if (door.open && gateCued(sim.switches, door, sim.rules)) this.cuedOpen.add(door)
-    this.roomRestarts = sim.roomRestarts
     this.flying = slimesIn(sim, 'leap')
     this.flat = slimesIn(sim, 'squashed')
     this.warpFired = sim.warpFired
@@ -566,25 +563,23 @@ export class SoundWatcher {
     } else {
       if (pressed > this.pressed) out.push('echo-switch')
       // A cued gate (B-1's wide plates and its declared gear 171 / gate 178 pair) speaks the heavier
-      // gate-shut when it closes, in place of the plain click; every other door keeps echo-door. A
-      // death or a room restart shuts its gates with the reset: no cue then, and the next step reads
-      // the doors afresh.
-      const reset = died || sim.roomRestarts > this.roomRestarts
-      if (!reset) {
-        let cuedAfter = 0
-        let cuedOpened = false
-        let cuedShut = false
-        for (const door of sim.switches.doors) {
-          if (!gateCued(sim.switches, door, sim.rules)) continue
-          if (door.open) cuedAfter += 1
-          const was = this.cuedOpen.has(door)
-          if (!was && door.open) cuedOpened = true
-          if (was && !door.open) cuedShut = true
-        }
-        // The click for every other door's change (by count, as before) and for a cued gate opening.
-        if (open - cuedAfter !== this.open - this.cuedOpen.size || cuedOpened) out.push('echo-door')
-        if (cuedShut) out.push('gate-shut')
+      // gate-shut when it closes, in place of the plain click; every other door keeps echo-door as
+      // master had it, on a death step too. A cued gate shut by a reset (a death, a respawn, a room
+      // restart) is no gate shutting: the sim records no `shutF` for it (`resetStep`), and it stays
+      // silent. Every other door's change still counts for the click, whatever closed it.
+      let cuedAfter = 0
+      let cuedOpened = false
+      let cuedShut = false
+      for (const door of sim.switches.doors) {
+        if (!gateCued(sim.switches, door, sim.rules)) continue
+        if (door.open) cuedAfter += 1
+        const was = this.cuedOpen.has(door)
+        if (!was && door.open) cuedOpened = true
+        if (was && !door.open && door.shutF === sim.frames) cuedShut = true
       }
+      // The click for every other door's change (by count, as master) and for a cued gate opening.
+      if (open - cuedAfter !== this.open - this.cuedOpen.size || cuedOpened) out.push('echo-door')
+      if (cuedShut) out.push('gate-shut')
     }
 
     this.roomSounds(sim, died, out)
