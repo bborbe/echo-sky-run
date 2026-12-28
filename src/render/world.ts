@@ -144,7 +144,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_PAINT, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -1382,7 +1382,7 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     face: THIRTEENTH_TERRAIN.lip,
     seam: THIRTEENTH_TERRAIN.lipShade,
     keySide: THIRTEENTH_TERRAIN.ice,
-    arrow: THIRTEENTH_PAINT.window,
+    arrow: THIRTEENTH_TERRAIN.bodyDeep,
   },
 }
 
@@ -3453,6 +3453,21 @@ export class WorldPainter {
     const rooms = state.echoRooms
     if (rooms === undefined) return
     const current = state.echoRoom ?? 0
+    if (this.thirteenth !== null) {
+      for (let i = 0; i < rooms.length; i++) {
+        const lamps = roomLamps(rooms, i)
+        for (let j = 0; j < lamps.length; j++) {
+          const box = lampBox(lamps[j]!)
+          const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
+          const home = i > current || lampState === undefined || lampState === 'home'
+          this.thirteenth.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, home)
+          if (i === current && state.lampHint === true) {
+            this.drawLampHintRing(ctx, box.x + TILE / 2, box.y + box.h - 35 + 8, 12, state.juice.reducedMotion, state.frames)
+          }
+        }
+      }
+      return
+    }
     if (this.crown !== null) {
       const { lampFly, lampTake, player, juice } = state
       const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }

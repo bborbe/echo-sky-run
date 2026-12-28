@@ -157,17 +157,24 @@ export function paintThirteenthLight(c: Ctx, viewW: number): void {
 }
 
 /** The stars twinkle: a handful of points breathe at their own pace. Frame 0 is what reduced motion shows. */
+/** The twinkling stars, placed once: the same points every frame, never rebuilt in the hot path. */
+const TWINKLES: readonly { readonly x: number; readonly y: number; readonly phase: number; readonly pace: number; readonly warm: boolean }[] = (() => {
+  const r = rng(71)
+  return Array.from({ length: 22 }, () => ({
+    x: r() * STARS_W,
+    y: 4 + r() * 100,
+    phase: r() * Math.PI * 2,
+    pace: 24 + r() * 40,
+    warm: r() > 0.8,
+  }))
+})()
+
 export function drawThirteenthLive(c: Ctx, layer: string, frames: number): void {
   if (layer !== 'stars') return
-  const r = rng(71)
   c.save()
-  for (let i = 0; i < 22; i++) {
-    const x = r() * STARS_W
-    const y = 4 + r() * 100
-    const phase = r() * Math.PI * 2
-    const pace = 24 + r() * 40
-    c.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(frames / pace + phase))
-    blob(c, r() > 0.8 ? P.starWarm : P.star, x, y, 0.9)
+  for (const star of TWINKLES) {
+    c.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(frames / star.pace + star.phase))
+    blob(c, star.warm ? P.starWarm : P.star, star.x, star.y, 0.9)
   }
   c.restore()
 }

@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: The Thirteenth Hour (the hidden bonus world's look) first appears as a look room (`?level=test-thirteenth-hour`): a blue-hour sky with stars and a thin pale-gold horizon, snow ground, one snow-roofed house, a lit and an unlit lantern, the bell tower stopped at 13, and the Dream-Eater's two walk frames, its squash, its awake frame and its closing ring; the Echo and the lamp hold a contrast of at least 3 against every sky colour
+- feat: The Thirteenth Hour look — the hidden bonus world's art kit: a blue-hour sky with stars and a thin pale-gold horizon, snow ground, a snow-roofed house, lit and unlit lanterns, a bell tower stopped at 13, and the Dream-Eater's art (two walk frames, squash, awake frame and closing ring); the Echo and the lamp hold a contrast of at least 3 against every sky colour
 
 ## v0.67.0
 

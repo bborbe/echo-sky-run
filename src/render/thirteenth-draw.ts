@@ -46,14 +46,7 @@ export class ThirteenthArt {
         continue
       }
       if (p.kind === 'lamp') {
-        const mask = p.look === 'lit' ? THIRTEENTH_LAMP_LIT : THIRTEENTH_LAMP_DARK
-        const img = this.picture(`lamp-${p.look}`, () => canvasOf(mask, LAMP_INKS))
-        const floor = p.floorRow * 16
-        ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(floor - img.height))
-        if (p.look === 'lit') {
-          const glow = this.picture('lamp-glow', () => paintGlow(26))
-          ctx.drawImage(glow, Math.round(x - glow.width / 2), Math.round(floor - img.height - glow.height / 2 + 2))
-        }
+        this.drawLamp(ctx, x, p.floorRow * 16, p.look === 'lit')
         continue
       }
       const mask: Mask = p.look === 'squash' ? DREAM_EATER_SQUASH : p.look === 'awake' ? DREAM_EATER_AWAKE : DREAM_EATER_WALK[p.look === 'walk-a' ? 0 : 1]
@@ -61,6 +54,17 @@ export class ThirteenthArt {
       const img = this.picture(`dream-eater-${p.look}`, () => canvasOf(mask, DREAM_EATER_INKS, p.look === 'awake'))
       const floor = p.floorRow * 16
       ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(floor - img.height))
+    }
+  }
+
+  /** A ghost lamp of the look, lit (home) or dark: the snowy lamp mask, and the glow of a lit one. */
+  drawLamp(ctx: Ctx, cx: number, floor: number, lit: boolean): void {
+    const mask = lit ? THIRTEENTH_LAMP_LIT : THIRTEENTH_LAMP_DARK
+    const img = this.picture(`lamp-${lit ? 'lit' : 'dark'}`, () => canvasOf(mask, LAMP_INKS))
+    ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(floor - img.height))
+    if (lit) {
+      const glow = this.picture('lamp-glow', () => paintGlow(26))
+      ctx.drawImage(glow, Math.round(cx - glow.width / 2), Math.round(floor - img.height - glow.height / 2 + 2))
     }
   }
 
