@@ -774,15 +774,15 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
     }
   })
 
-  it('a real missed throw: when the Echo runs out he has it again in the same step while he stands on the floor, and on the step he lands when it ran out in the air; a second miss the same, no restart, the pick-up cue once per return', () => {
+  it('a real missed throw: when the Echo runs out he has it again in the same step while he stands on the floor, and on the step he lands when it ran out in the air; a second miss the same, no restart, the lamp goes back into his hand once per return', () => {
     for (const grown of [false, true]) {
       const who = grown ? 'big' : 'small'
       const sim = startJoinedRoom(4, grown, 180)
       const field = joinedField(sim)
       const state = field.stateOf(4)!
       const origin = field.originOf(4)
-      // The pick-up cue the shell plays: a lamp going to carried from anything else.
-      let picks = 0
+      // The lamp going back into his hand: from anything else to carried.
+      let backInHand = 0
       let last: string = sim.lampGhost
       let jumpAt = 0
       let prevJump = false
@@ -796,7 +796,7 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
         stepSim(sim, key(opts.dir ?? 0, jump, jump && !prevJump, false, press))
         prevJump = jump
         if (jumpAt > 0) jumpAt -= 1
-        if (last !== 'carried' && sim.lampGhost === 'carried') picks += 1
+        if (last !== 'carried' && sim.lampGhost === 'carried') backInHand += 1
         last = sim.lampGhost
       }
       const onFloor = (): boolean => sim.player.grounded && Math.abs(sim.player.y + sim.player.h - CM_FLOOR_Y) < 0.01
@@ -834,13 +834,13 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
       const e1 = runOut()
       expect(e1.grounded, `${who}: the first miss runs out on the floor`).toBe(true)
       expect([e1.lamp, e1.left], `${who}: the Echo is back in the same step`).toEqual(['carried', 1])
-      expect(picks, `${who}: the pick-up cue once for the first return`).toBe(2)
+      expect(backInHand, `${who}: the lamp goes back into his hand once for the first return`).toBe(2)
       // Second miss: the same again.
       miss(-1)
       const e2 = runOut()
       expect(e2.grounded, `${who}: the second miss runs out on the floor`).toBe(true)
       expect([e2.lamp, e2.left], `${who}: the Echo is back in the same step again`).toEqual(['carried', 1])
-      expect(picks, `${who}: the pick-up cue once for the second return`).toBe(3)
+      expect(backInHand, `${who}: the lamp goes back into his hand once for the second return`).toBe(3)
       // Third miss: it runs out in the air; the Echo waits on the floor and is his on the step he lands.
       for (let f = 0; f < 600 && !(state.cycleF >= 190 && state.cycleF <= 200); f++) step()
       miss(1)
@@ -856,7 +856,7 @@ describe('room 4 before its flag: holding C, the falls and the corners', () => {
       }
       expect(landed, `${who}: he lands on the floor`).not.toBeNull()
       expect([landed!.lamp, landed!.left], `${who}: the Echo is his on the step he lands`).toEqual(['carried', 1])
-      expect(picks, `${who}: the pick-up cue once per return`).toBe(4)
+      expect(backInHand, `${who}: the lamp goes back into his hand once per return`).toBe(4)
       expect([sim.roomRestarts, sim.deaths], `${who}: the room does not restart and no blow hits him`).toEqual([0, 0])
     }
   })
