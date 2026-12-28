@@ -17,6 +17,7 @@ import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { OLD_LEVEL_1_2_CEILING, OLD_LEVEL_1_2_LEDGE, OLD_LEVEL_1_2_SPEC } from '../levels/fixtures/old-level1-2.ts'
 import { WELL } from '../levels/level1-1.level.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
+import { ATTIC } from '../levels/level1-2.level.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
@@ -113,17 +114,19 @@ describe('Echo necessity', () => {
     expect(replay(map, result.inputs ?? [], GOAL, OLD_LEVEL_1_2_SPEC.rules).won).toBe(true)
   })
 
-  it('cannot reach 1-2’s flag or its long cellar without the Echo, by proof, and gets past its first gate on a sprint', () => {
+  it('cannot reach 1-2’s flag, its long cellar or the shaft behind its first gate without the Echo, by proof', () => {
     const { rows, beats, forbiddenSolutions, rules } = LEVEL_1_2_SPEC
-    for (const target of [GOAL, ...beats.map((beat) => beat.target)]) {
+    for (const target of [GOAL, ...beats.map((beat) => beat.target), forbiddenSolutions[0]!.target]) {
       const result = solve({ rows, target, echo: false, strip: true, caps: SMALL_CAP, rules })
       expect(result.verdict).toBe('unreachable')
       expect(result.reason).toContain('static proof')
     }
+    // The control: with the attic open to the shaft, as it was, the same search finds the way over the gate.
     const { target } = forbiddenSolutions[0]!
-    const bypass = solve({ rows, target, echo: false, strip: true, rules })
+    const open = rows.map((row, r) => (r >= 5 && r <= 7 ? `${row.slice(0, ATTIC.wallCol)}.${row.slice(ATTIC.wallCol + 1)}` : row))
+    const bypass = solve({ rows: open, target, echo: false, strip: true, rules })
     expect(bypass.verdict).toBe('reachable')
-    const map = parseLevel(stripEnemiesAndItems(rows))
+    const map = parseLevel(stripEnemiesAndItems(open))
     const inputs = bypass.inputs ?? []
     expect(replay(map, inputs, target, rules).won).toBe(true)
     // It is the sprint that does it: the same keys without it stay in front of the gate.

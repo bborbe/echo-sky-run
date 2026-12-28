@@ -17,8 +17,8 @@
 // A door answers the switch nearest to it by column, at any height, and checkpoints are claimed in order
 // from left to right. Both rules shape the plan: see SWITCH and GATE below, and the flags. The way crosses
 // the columns of the last two flags on other storeys: the street runs over the cellar's flag, and the
-// cellar under the loft's. Those two are `f`, claimed in their own room only. The first one is reached by
-// two ways, through the gate or down from the attic, and both have the gate behind them.
+// cellar under the loft's. Those two are `f`, claimed in their own room only. The first one lies
+// behind the first gate, and that gate is the only way to it.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
 // 'f' a checkpoint claimed only from its own room, 'g' Gear-Goomba, 't' Steam-Turtle, 'n' Nimbus, 's' Echo switch, 'D' Echo door.
@@ -40,6 +40,8 @@ export const GATE = {
   cellar: { fromCol: 25, toCol: 25, fromRow: 25, toRow: 27 },
   race: { fromCol: 32, toCol: 34, fromRow: 14, toRow: 16 },
 } as const
+/** The attic over the granary: the wall at its left end, and its hatch, half a plank to come up by and half an opening to drop out of. */
+export const ATTIC = { wallCol: 8, plankCol: 15, openCol: 16, floorRow: 8 } as const
 /** The street. The walls beside it end in the top of the level: no jump off it, Echo and sprint and all, clears them. */
 export const STREET_ROW = 13
 export const GRANARY_ROW = 16
@@ -68,14 +70,18 @@ function buildRows(): readonly string[] {
   build(26, 26, 12, 12)
   build(31, 31, 12, 12)
 
-  // --- the granary: the hall where the switch is learned, and the attic up through its hatch. The
+  // --- the granary: the hall where the switch is learned, and the attic up through its hatch, a dead end
+  // with a cloud in it: its wall shuts it off from the shaft, so the first gate opens only with its gear. The
   // street ends in a ledge right beside the gear, at the gear's own height: whoever runs off it brushes
   // the gear, sees the gate go up, lands, and sees it fall shut in front of him.
   dig(9, 18, 9, GRANARY_ROW - 1)
   build(14, 18, STREET_ROW, GRANARY_ROW - 1)
   build(18, 18, 9, 9)
   dig(1, 17, 5, 7)
-  build(15, 16, 8, 8, '=')
+  build(ATTIC.wallCol, ATTIC.wallCol, 5, 7)
+  build(ATTIC.plankCol, ATTIC.plankCol, 8, 8, '=')
+  // Up over the plank, and down again beside it: nobody stays shut in up there.
+  dig(ATTIC.openCol, ATTIC.openCol, 8, 8)
 
   // --- down past it: the hoist shaft
   dig(1, 7, 5, CELLAR_ROW - 1)
