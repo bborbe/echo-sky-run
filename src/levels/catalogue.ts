@@ -175,6 +175,11 @@ export interface LevelMeta {
   readonly roomPictures?: readonly RoomPicture[]
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
+  /**
+   * The raised Royal Beetle's waiting box is 2 px wider on each side, so a ride at 1 px/f is not
+   * pricked from behind the moment Pip's box leaves it. Off by default: World 5 keeps today's values.
+   */
+  readonly beetleWaitWide?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
   /**

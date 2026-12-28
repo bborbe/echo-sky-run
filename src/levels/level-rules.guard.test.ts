@@ -224,6 +224,7 @@ describe('a test room keeps every rule it declares', () => {
       echoMomentum: true,
       echoByRunKey: true,
       gullGuards: true,
+      beetleWaitWide: true,
       cargo: [{ look: 'pallet', col: 1, row: 1, cols: 2, rows: 1, path: { axis: 'x', tiles: 1, speed: 1, holdF: 10 } }],
       warp: true,
       oneEcho: true,

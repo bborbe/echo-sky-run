@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: a level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind; B-1 The Bell Stair's plain room switches it on and World 5 keeps today's values; `?level=test-b-1` is B-1's plain room
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 
 ## v0.68.0

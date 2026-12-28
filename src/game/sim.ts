@@ -263,6 +263,8 @@ export interface SimRules {
    * Off by default.
    */
   readonly gullGuards?: boolean
+  /** The raised Royal Beetle's waiting box 2 px wider on each side (`beetleWaitWide`). Off by default. */
+  readonly beetleWaitWide?: boolean
   /**
    * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
    * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
@@ -3202,6 +3204,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     lampsOut,
     sim.echoRoom,
     SHELL_DOORS,
+    sim.rules.beetleWaitWide === true,
   )
   sim.stomped = events.stomped
   // A Dream-Eater that finished its ring and reached the Echo ate it: gone at once, whatever its life.
