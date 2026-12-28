@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: In Heavy Lifting and Last Departure, an Echo's body can hold the gear even when its plank misses
+- feat: In 4-2 The Spillway an Echo's body can hold each gear even when its plank misses: its two gates open 14 and 26 frames sooner, and old challenge links of 4-2 no longer fit the level as it is now
 - feat: Echo-held gates in Brasswater Harbour and Crown of Hours begin to lower as the Echo fades, including the gallery hatch
 - feat: the Dream-Eater (The Thirteenth Hour's enemy): a walker that patrols at 0.5 px/f, senses the nearest Echo within 96 px and walks to it at 1 px/f; an Echo within one tile of its floor gets a 30-frame closing ring and is eaten, one higher is safe; one stomp defeats it; its tile is `v` and `?level=test-dream-eater` is its debut room
 - feat: the bonus world's music, "The Thirteenth Hour" — a slow music-box waltz over a soft warm pad, played in the look room

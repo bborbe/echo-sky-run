@@ -154,9 +154,11 @@ describe('level 4-2 passes the level toolkit', () => {
     const careful = neededFor(level42RouteInputs())
     const fast = neededFor(scriptedRouteInputs(LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_ROWS, LEVEL_4_2_PROFILE.rules))
     for (const frames of [...careful, ...fast]) expect(left(frames)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    // What the spec's notes say: the least is at the last gate.
-    expect(Math.min(...careful.map(left))).toBe(left(careful[4]))
-    expect(Math.round(100 * left(careful[4]))).toBe(28)
+    // With the whole-ghost press the last gate's Echo is needed 26 frames less (28% → 39% left); the least is now the
+    // first stream's Echo, at 32%.
+    expect(Math.min(...careful.map(left))).toBe(left(careful[0]))
+    expect(Math.round(100 * left(careful[0]))).toBe(32)
+    expect(Math.round(100 * left(careful[4]))).toBe(39)
     // The 3-second rule: from leaving a needed Echo to the end of its job.
     for (const frames of fast) expect(frames).toBeLessThanOrEqual(180)
   })

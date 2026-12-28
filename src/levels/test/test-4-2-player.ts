@@ -9,11 +9,11 @@ import { SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
-import { profileRules } from '../level-rules.ts'
-import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_META, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
+import { simRulesFor } from '../sim-rules.ts'
+import { BRINK, DECK, EEL_1, EEL_2, FIRST, GATES, GROUND, LAST, LEDGE, LEVEL_ROWS, LOFT, POOL, STREAM, WALK } from './test-4-2.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
-export const RULES: SimRules = profileRules(LEVEL_META)
+export const RULES: SimRules = simRulesFor('4-2')
 export const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
 /** One Echo he left: where, when, and the frames until it had done its work. */
