@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: 4-1 Updraft gets one more step between the tower and the fan's hall: wind that hangs in the air behind a gap of still air, so the Echo has to be left late in the jump; an Echo left early hangs still and costs only the way back up. The Steam-Turtle before the tower is a Gear-Goomba now, because its shell could be thrown up beside the wind without an Echo. A bright line shows where that wind begins. Best times of 4-1 start afresh on the longer layout, old times stay in the save, and its three Relic Coins count on
+- feat: Rooftop Ruse (1-3) gets a guarded roof before the clock tower — one Echo at the top of a jump holds the gear of a shutter and draws the Chaser-Bot off the roof behind it; a new flag stands behind the shutter; old best times and recordings of 1-3 no longer count for comparison
 
 ## v0.66.0
 

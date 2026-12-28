@@ -3,8 +3,8 @@
  * power-up grant anything on the casual route?
  *
  * A Mushroom only buys anything while Pip is Small (`src/game/sim.ts`), and the level's **midpoint
- * flag** — the first checkpoint at or past the level's midpoint — grants Super to a Small Pip that
- * touches it. So after that flag Pip is Super, and a `?` block there grants nothing unless a hazard
+ * flag** — the first checkpoint at or past the level's midpoint, or the one the level names
+ * (`superFlagCol`) — grants Super to a Small Pip that touches it. So after that flag Pip is Super, and a `?` block there grants nothing unless a hazard
  * between could have taken the tier away first. Before it the player may still be Small, so a block
  * there is earned. An earlier respawn point is a pure respawn: it never grants Super, so a block
  * after one is still earned.
@@ -96,7 +96,7 @@ export function classifyPowerUps(
   return { dead, marginal, earned }
 }
 
-/** Read a level's power-up utility: which `?` blocks grant nothing, only on a hit, or Super. */
-export function powerUpReport(map: TileMap): PowerUpReport {
-  return classifyPowerUps(powerUpColumns(map), superCheckpointColumn(map), hazardColumns(map))
+/** Read a level's power-up utility under its own rules: which `?` blocks grant nothing, only on a hit, or Super. */
+export function powerUpReport(map: TileMap, rules: { readonly superFlagCol?: number } = {}): PowerUpReport {
+  return classifyPowerUps(powerUpColumns(map), rules.superFlagCol ?? superCheckpointColumn(map), hazardColumns(map))
 }

@@ -34,7 +34,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { COURT, FLAG, GLASSHOUSE, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
+import { COURT, FLAG, GLASSHOUSE, GUARD, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
 import { createLevel13RouteDriver, LEVEL_1_3_PROFILE, level13RouteInputs, runLevel13Route } from './level1-3.route.ts'
 
 const MAP = profileMap(LEVEL_1_3_PROFILE)
@@ -50,7 +50,7 @@ describe('level 1-3 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(2)
+    expect(run.echoesPlaced).toBe(3)
   })
 
   it('has no pit, and so no pit-based Echo beat: the Echo requirement is the bot', () => {
@@ -80,13 +80,14 @@ describe('level 1-3 passes the level toolkit', () => {
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
-  it('takes 35 to 45 s on the guide own `est.` base, measured along its own way', () => {
+  it('takes 45 to 50 s on the guide own `est.` base, measured along its own way', () => {
     // The guide's fallback when no designer run exists is path pixels ÷ WALK_MAX. The guide asks for
-    // 60-90 s; the level is shorter than that and was accepted as played.
+    // 60-90 s; the level is shorter than that and was accepted as played. It was 35 to 45 s before the guarded roof,
+    // which makes the way longer on purpose: 47 s now.
     const report = checkpointReport(LEVEL_1_3_PROFILE, createLevel13RouteDriver)
     const estSeconds = report.gaps.reduce((sum, gap) => sum + gap.seconds, 0)
-    expect(estSeconds).toBeGreaterThanOrEqual(35)
-    expect(estSeconds).toBeLessThanOrEqual(45)
+    expect(estSeconds).toBeGreaterThanOrEqual(45)
+    expect(estSeconds).toBeLessThanOrEqual(50)
   })
 
   it('measures the view the renderer actually draws at 960x540', () => {
@@ -102,9 +103,9 @@ describe('level 1-3 passes the level toolkit', () => {
   })
 
   it('claims its respawn points in order, so a death past one does not send Pip back to the start', () => {
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_3_PROFILE.rules)
     const spawn = findTile(MAP, SPAWN)!
-    expect(sim.checkpoints.map((cp) => cp.x / TILE)).toEqual([FLAG.square.col, FLAG.roof.col])
+    expect(sim.checkpoints.map((cp) => cp.x / TILE)).toEqual([FLAG.square.col, FLAG.tower.col, FLAG.roof.col])
 
     for (const cp of sim.checkpoints) {
       sim.player.x = cp.x
@@ -113,7 +114,7 @@ describe('level 1-3 passes the level toolkit', () => {
       expect(sim.respawn).toEqual({ x: cp.x, y: cp.y })
       expect(sim.respawn.x).not.toBe(spawn.x)
     }
-    // Only the second flag grants Super: it is the first at or past the level's middle.
+    // Only the last flag grants Super. The one at the tower stands past the middle too; the level names the roof's.
     expect(sim.superCheckpoint?.x).toBe(FLAG.roof.col * TILE)
     expect(sim.power).toBe('super')
   })
@@ -127,8 +128,8 @@ describe('level 1-3 passes the level toolkit', () => {
     const report = checkpointReport(LEVEL_1_3_PROFILE, createLevel13RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
-    // Start to the square's flag, to the roof's, to the goal.
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 44], [44, 66], [66, 94]])
+    // Start to the square's flag, to the tower's, to the roof's, to the goal.
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[3, 44], [44, 58], [58, 80], [80, 108]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -178,35 +179,40 @@ describe('level 1-3 passes the level toolkit', () => {
         .sort((a, b) => a.x - b.x)
         .map((bot) => seen.has(`${bot.x / TILE},${bot.y / TILE}`))
     }
-    expect(loose(LEVEL_1_3_ROWS)).toEqual([false, true])
+    expect(loose(LEVEL_1_3_ROWS)).toEqual([false, true, true])
     // One pane out of the glasshouse, and the first bot he ever sees gets at him.
     const row = GLASSHOUSE.floorRow - 1
     const open = LEVEL_1_3_ROWS.map((line, r) => (r === row ? `${line.slice(0, GLASSHOUSE.fromCol)}.${line.slice(GLASSHOUSE.fromCol + 1)}` : line))
-    expect(loose(open)).toEqual([true, true])
+    expect(loose(open)).toEqual([true, true, true])
   })
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
-    // The first Echo is a step, which `echoTimingMargin` reads. The second is the lure: its job is done when
-    // he is off the court's floor and on the balcony, out of the bot's reach.
+    // The first Echo is a step, which `echoTimingMargin` reads. The second holds the shutter: its job is done when he
+    // is through it, which `echoTimingMargin` cannot see, because it counts a held gear until the Echo is gone. The
+    // third is the lure: its job is done when he is off the court's floor and on the balcony, out of the bot's reach.
     const steps = echoTimingMargin(MAP, level13RouteInputs(), true, LEVEL_1_3_PROFILE.rules)
-    expect(steps).toHaveLength(2)
+    expect(steps).toHaveLength(3)
+    expect(steps.map((step) => step.heldSwitch)).toEqual([false, true, false])
     expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
 
-    const sim = createSim(MAP)
+    const sim = createSim(MAP, undefined, LEVEL_1_3_PROFILE.rules)
+    let through: number | null = null
     let left: number | null = null
     let entered = false
     for (const input of level13RouteInputs()) {
       stepSim(sim, input)
+      if (sim.player.x >= (GUARD.shutter.col + 1) * TILE) through ??= sim.field.echoes[0]?.life ?? 0
       const feet = (sim.player.y + sim.player.h) / TILE
       const inCourt = sim.player.x > COURT.fromCol * TILE && sim.player.x < COURT.toCol * TILE
       entered ||= inCourt && sim.player.grounded && feet === COURT.floorRow
       if (entered && sim.player.grounded && feet < COURT.floorRow) left ??= sim.field.echoes[0]?.life ?? 0
     }
+    expect(through! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
     expect(left! / ECHO_LIFE_F).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 
   it('has no dead or marginal power-up: the one mushroom comes before the first bot (O)', () => {
-    const report = powerUpReport(MAP)
+    const report = powerUpReport(MAP, LEVEL_1_3_PROFILE.rules)
     expect(report.dead).toEqual([])
     expect(report.marginal).toEqual([])
     expect(report.earned).toEqual([16])

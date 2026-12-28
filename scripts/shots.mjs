@@ -72,10 +72,10 @@ const POSES = [
   // 1-3's readability judgements: the glasshouse with its bot, the hatch from the cellar with the court's bot
   // over it, the bay where the Echo goes, the awnings over the court, and the Gust-Wing's dip.
   { name: '1-3-glasshouse', query: '?level=1-3&x=382&y=274' },
-  { name: '1-3-hatch', query: '?level=1-3&x=792&y=322' },
-  { name: '1-3-bay', query: '?level=1-3&x=896&y=354' },
-  { name: '1-3-awnings', query: '?level=1-3&x=905&y=210' },
-  { name: '1-3-dip', query: '?level=1-3&x=1200&y=210' },
+  { name: '1-3-hatch', query: '?level=1-3&x=1016&y=322' },
+  { name: '1-3-bay', query: '?level=1-3&x=1120&y=354' },
+  { name: '1-3-awnings', query: '?level=1-3&x=1129&y=210' },
+  { name: '1-3-dip', query: '?level=1-3&x=1424&y=210' },
   // 1-4's readability judgements: the mill beyond the field from the first footstep, the first lift beside its
   // block, the two presses from the flag, the picture over the second lift, the gear with its lift and gate, and
   // the bell from under it.

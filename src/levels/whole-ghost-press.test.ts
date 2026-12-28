@@ -1,4 +1,4 @@
-// The whole ghost presses a gear in 1-2 and 1-4 (`wholeGhostPresses`), from real jumps: C at every frame of a jump on the
+// The whole ghost presses a gear in 1-2, 1-3 and 1-4 (`wholeGhostPresses`), from real jumps: C at every frame of a jump on the
 // spot under a gear. The frames that count here are those in which the plank misses the gear and the body holds it.
 
 import { describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { GATE_CREEP_PX, gateHangs, sluiceGates } from '../render/world.ts'
 import { LEVEL_ROWS as ROWS_1_2, SWITCH as SWITCH_1_2 } from './level1-2.level.ts'
+import { GUARD, LEVEL_ROWS as ROWS_1_3 } from './level1-3.level.ts'
 import { LEVEL_ROWS as ROWS_1_4, SWITCH as SWITCH_1_4 } from './level1-4.level.ts'
 import { gateRide } from './level1-4.moves.ts'
 import { simRulesFor } from './sim-rules.ts'
@@ -141,4 +142,33 @@ describe.each(GEARS)('a ghost that covers the gear of $level opens its gate', (p
       }
     })
   }
+})
+
+describe('a ghost that covers the gear of 1-3 opens its shutter', () => {
+  const place = { level: '1-3', map: parseLevel(ROWS_1_3), gear: GUARD.gear } as const
+  /** The jump of a fresh player: a run along the awning, a full jump off it at the gear, and C on frame `press` of the jump. */
+  const jumpOff = (h: number, press: number, rules: SimRules = simRulesFor('1-3')): SimState => {
+    const sim = createSim(place.map, undefined, rules)
+    sim.power = h === SUPER_H ? 'super' : 'small'
+    sim.enemies.enemies.length = 0
+    Object.assign(sim.player, { h, x: 749, y: GUARD.cloth.row * TILE - h, grounded: true })
+    for (let f = 0; f <= 31 + press; f++) stepSim(sim, { ...IDLE, right: true, jump: f >= 31, jumpPressed: f === 31, echoPressed: f === 31 + press })
+    return sim
+  }
+  const holds = (sim: SimState): boolean => {
+    const [echo] = sim.field.echoes
+    const gear = sim.switches.switches.find((sw) => sw.x === GUARD.gear.col * TILE && sw.y === GUARD.gear.row * TILE)!
+    return echo !== undefined && ghostPresses(gear, echo) && !ghostPresses({ ...gear, wholeGhost: false }, echo)
+  }
+
+  it.each(SIZES)('with its body alone, and he runs on through it; with the plank alone it stays shut (%s)', (_, h) => {
+    const presses = Array.from({ length: 40 }, (_, i) => i + 3).filter((press) => holds(jumpOff(h, press)))
+    expect(presses.length).toBeGreaterThan(2)
+    for (const press of presses) for (const whole of [true, false]) {
+      const sim = jumpOff(h, press, whole ? undefined : { ...simRulesFor('1-3'), wholeGhostPresses: false })
+      for (let f = 0; f < 120; f++) stepSim(sim, { ...IDLE, right: true, jump: f < 26 - press })
+      // Open, he stands in the shutter's doorway, before the step up behind it. Shut, it stops him before that.
+      expect(sim.player.x > GUARD.shutter.col * TILE,`C on frame ${press} of the jump, ${whole ? 'whole ghost' : 'plank only'}`).toBe(whole)
+    }
+  })
 })

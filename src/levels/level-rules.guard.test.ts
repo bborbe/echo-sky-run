@@ -239,6 +239,7 @@ describe('a test room keeps every rule it declares', () => {
       wholeGhostPresses: true,
       goggles: { maxEchoes: 2, lifeF: 360 },
       wallSignOnGround: true,
+      superFlagCol: 3,
       shutGatePush: true,
       lampHint: true,
       boss: true,
