@@ -58,10 +58,10 @@ export const LOOKS: readonly CameraLook[] = [
 ]
 
 /**
- * The sign boards, each two tiles before the flag that begins its step, no key:
+ * The sign boards stand after each step's start (not before the flags), no key:
  * - step 1 (col 8, the belt's edge where one has to stand): two pictures — left Pip stands beside the belt, the Echo on the gear and the gate open; right Pip runs, the Echo past the gear at the wall and the gate shut (beltStands);
- * - step 2 (col 31): the existing moves picture;
- * - step 4 (col 86): Pip running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear (beltRuns).
+ * - step 2 (col 31, after flag 28): the existing moves picture;
+ * - step 4 (col 86, on the hump, after flag 81): Pip running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear (beltRuns).
  */
 export const SIGNS: readonly LevelSign[] = [
   { sign: { col: 8, row: 12 }, picture: 'beltStands' },
