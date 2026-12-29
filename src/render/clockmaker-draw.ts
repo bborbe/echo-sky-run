@@ -89,7 +89,8 @@ const WIRE_LIT = '#ffe66b'
 // Room 4's warning, blow and rhythm lamps: dark orange for the warning, bright white and red for the
 // blow (bright means "hurts"), and three lamps whose shapes — filled, hollow, exclamation — tell the
 // state without colour alone.
-const WARN_LINE = '#B4531A'
+const WARN_LINE = '#FF9A2E'
+const WARN_SPARK = '#FFD34A'
 const WAVE_RED = '#F03B2E'
 const WAVE_DARK = '#A82018'
 const DUST = '#E9D9B4'
@@ -808,8 +809,14 @@ function drawRoom4Warning(ctx: Ctx, v: ClockmakerDraw): void {
   const startX = Math.min(v.body.x + v.body.w, rightX)
   const t = (f + 1) / CM_BLOW_AT
   const x0 = Math.round(startX + (wallX - startX) * t)
-  rect(ctx, WARN_LINE, x0, CM_FLOOR_Y - 3, startX - x0, 3)
-  rect(ctx, INK, x0 - 1, CM_FLOOR_Y - 4, 2, 5)
+  const w = startX - x0
+  // A bright orange core with a dark rim, so it reads on the pink clouds and the gold floor edge.
+  rect(ctx, INK, x0 - 1, CM_FLOOR_Y - 5, w + 2, 5)
+  rect(ctx, WARN_LINE, x0, CM_FLOOR_Y - 4, w, 3)
+  // The growing tip: a small spark (dark rim, bright centre), calmer than the red and white blow.
+  rect(ctx, INK, x0 - 2, CM_FLOOR_Y - 5, 5, 5)
+  rect(ctx, WARN_SPARK, x0 - 1, CM_FLOOR_Y - 4, 3, 3)
+  rect(ctx, WARN_LINE, x0, CM_FLOOR_Y - 3, 1, 1)
 }
 
 /** Room 4's blow: the bright white and red wave on the whole floor for all 18 frames at its true height. */

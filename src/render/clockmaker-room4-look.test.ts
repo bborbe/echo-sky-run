@@ -20,7 +20,9 @@ import { Pixels } from './pixel-canvas.ts'
 
 const WALL = CM4_SLIT.x + CM4_SLIT.w
 const WAVE_COLORS = ['#f03b2e', '#a82018', '#ffffff']
-const WARN_LINE = '#b4531a'
+const WARN_LINE = '#ff9a2e'
+const WARN_SPARK = '#ffd34a'
+const WARN_RIM = '#2a1e14'
 const GOLD = '#ffd34a'
 const OUTLINE = '#f7f1c6'
 const LAMP_GREEN = '#55d66b'
@@ -54,9 +56,14 @@ const waveAt = (px: Pixels, x: number, y: number): boolean => WAVE_COLORS.includ
 const at = (px: Pixels, x: number, y: number): string => px.at(Math.round(x), Math.round(y)).toLowerCase()
 
 describe('room 4 picture: the warning line grows, then the blow wave at its true height', () => {
-  it('the warning is a thin dark orange line from the rabbit to the wall at frame 20, full at 41, gone at 42', () => {
-    expect(at(paint(viewAt(20)), 300, CM_FLOOR_Y - 2), 'half-grown line').toBe(WARN_LINE)
-    expect(at(paint(viewAt(20)), 160, CM_FLOOR_Y - 2), 'not yet at the wall').not.toBe(WARN_LINE)
+  it('the warning is a bright orange line with a dark rim and a small spark at its tip: half-grown at 20, full at 41, gone at 42', () => {
+    const w20 = paint(viewAt(20))
+    expect(at(w20, 300, CM_FLOOR_Y - 2), 'half-grown bright core').toBe(WARN_LINE)
+    expect(at(w20, 300, CM_FLOOR_Y - 5), 'dark rim above the core').toBe(WARN_RIM)
+    expect(at(w20, 300, CM_FLOOR_Y - 1), 'dark rim below the core').toBe(WARN_RIM)
+    expect(at(w20, 280, CM_FLOOR_Y - 4), 'the growing tip is a bright spark').toBe(WARN_SPARK)
+    expect(at(w20, 278, CM_FLOOR_Y - 5), 'the spark has a dark rim').toBe(WARN_RIM)
+    expect(at(w20, 160, CM_FLOOR_Y - 2), 'not yet at the wall').not.toBe(WARN_LINE)
     expect(at(paint(viewAt(41)), 160, CM_FLOOR_Y - 2), 'full line at the wall').toBe(WARN_LINE)
     expect(at(paint(viewAt(42)), 160, CM_FLOOR_Y - 2), 'the warning is gone when the blow lands').not.toBe(WARN_LINE)
   })

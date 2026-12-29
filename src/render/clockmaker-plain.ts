@@ -87,7 +87,8 @@ const PIP = '#3498db'
 const GHOST = '#8fe3ff'
 const GHOST_TIP = '#d6f5ff'
 const OUTLINE = '#f7f1c6'
-const WARN_LINE = '#B4531A'
+const WARN_LINE = '#FF9A2E'
+const WARN_SPARK = '#FFD34A'
 const WAVE_RED = '#F03B2E'
 const WAVE_DARK = '#A82018'
 const WAVE_WHITE = '#FFFFFF'
@@ -247,8 +248,12 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
     const startX = Math.min(CM_ROOM4.bossX + 16, rightWall)
     const t = (f + 1) / CM_BLOW_AT
     const x0 = Math.round(startX + (wallFace - startX) * t)
-    rect(x0, CM_FLOOR_Y - 3, startX - x0, 3, WARN_LINE)
-    rect(x0 - 1, CM_FLOOR_Y - 4, 2, 5, INK)
+    const w = startX - x0
+    rect(x0 - 1, CM_FLOOR_Y - 5, w + 2, 5, INK)
+    rect(x0, CM_FLOOR_Y - 4, w, 3, WARN_LINE)
+    rect(x0 - 2, CM_FLOOR_Y - 5, 5, 5, INK)
+    rect(x0 - 1, CM_FLOOR_Y - 4, 3, 3, WARN_SPARK)
+    rect(x0, CM_FLOOR_Y - 3, 1, 1, WARN_LINE)
   }
   if (blowBeat !== 0) {
     const h = CM4_BLOW_H[blowBeat - 1]!
