@@ -49,6 +49,11 @@ export interface JitterRun {
   readonly frames: number
   /** The first frame a jump press actually fired — the evidence the delay was applied. */
   readonly firstJumpFrame: number | null
+  /** Jump presses scheduled to fire late and how many actually fired (equal unless one was replaced). */
+  readonly scheduled: number
+  readonly delivered: number
+  /** True when the run held the run key on any step. */
+  readonly sprinted: boolean
 }
 
 export interface SafeSpotGap {
@@ -134,6 +139,11 @@ interface Drive {
   readonly frames: number
   readonly safeFrames: readonly number[]
   readonly firstJumpFrame: number | null
+  /** True when any step of the run held the run key (after the mode was applied). */
+  readonly sprinted: boolean
+  /** Jump presses scheduled to fire late (one per rising edge) and how many actually fired. */
+  readonly scheduled: number
+  readonly delivered: number
 }
 
 /**
@@ -164,6 +174,9 @@ function drive(
   let placementIndex = 0
   let echoUsed = false
   let firstJumpFrame: number | null = null
+  let sprinted = false
+  let scheduled = 0
+  let delivered = 0
   const scripted = driverFactory?.() ?? null
 
   for (let frame = 0; frame < maxFrames; frame++) {
@@ -186,22 +199,31 @@ function drive(
     if (decision.jumpPressed && !wasTrigger) {
       if (delayF <= 0) jumpPressed = true
       // `+ 1` because the countdown below also runs on this frame: `delayF = 1` must fire on the
-      // next frame, not this one.
-      else pending = delayF + 1
+      // next frame, not this one. A press scheduled while another is still pending replaces it, so
+      // the scheduled and delivered counts are how a caller sees that a perturbation was lost.
+      else {
+        pending = delayF + 1
+        scheduled += 1
+      }
     }
     wasTrigger = decision.jumpPressed
     if (pending > 0) {
       pending -= 1
-      if (pending === 0) jumpPressed = true
+      if (pending === 0) {
+        jumpPressed = true
+        delivered += 1
+      }
     }
     if (jumpPressed && firstJumpFrame === null) firstJumpFrame = frame
+    const sprintInput = sprint === 'route' ? decision.sprint === true : sprint
+    if (sprintInput) sprinted = true
 
     stepSim(sim, {
       left: decision.left,
       right: decision.right,
       jump: decision.jump,
       jumpPressed,
-      sprint: sprint === 'route' ? decision.sprint === true : sprint,
+      sprint: sprintInput,
       echoPressed: decision.echoPressed,
       ...(decision.up === true ? { up: true } : {}),
       // World 3's warp is a hold: a route that holds the Echo key (the room's own players do) must keep it.
@@ -210,13 +232,13 @@ function drive(
     if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits, sim.forceZones)) safeFrames.push(frame)
 
     if (sim.goalReached) {
-      return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }
+      return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame, sprinted, scheduled, delivered }
     }
     if (sim.deaths > 0) {
-      return { won: false, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }
+      return { won: false, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame, sprinted, scheduled, delivered }
     }
   }
-  return { won: false, deaths: sim.deaths, frames: maxFrames, safeFrames, firstJumpFrame }
+  return { won: false, deaths: sim.deaths, frames: maxFrames, safeFrames, firstJumpFrame, sprinted, scheduled, delivered }
 }
 
 /** One jitter run: the route with every jump press `delayF` frames late. */
@@ -233,6 +255,9 @@ export function runWithJumpDelay(
     deaths: run.deaths,
     frames: run.frames,
     firstJumpFrame: run.firstJumpFrame,
+    scheduled: run.scheduled,
+    delivered: run.delivered,
+    sprinted: run.sprinted,
   }
 }
 
@@ -242,6 +267,8 @@ export interface JitterReport {
   readonly passes: boolean
   /** True when the delays actually changed the run — otherwise the check is vacuous. */
   readonly perturbationReal: boolean
+  /** True when the run held the run key on any step (after the sprint mode was applied). */
+  readonly sprinted: boolean
 }
 
 /**
@@ -266,6 +293,7 @@ export function jitterClear(
     perturbationReal:
       base !== null &&
       runs.every((run) => run.firstJumpFrame === base + run.delayF),
+    sprinted: runs.some((run) => run.sprinted),
   }
 }
 
