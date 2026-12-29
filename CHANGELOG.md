@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.71.0
 
 - feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)
 - feat: B-1 The Bell Stair wears the bonus world's look (The Thirteenth Hour): the snow ground, the navy starry sky and the sleeping town behind the play layer (the bell tower behind the spawn, houses and snow-laden pines), and plays its music, "Snow Lullaby" (track thirteenth-hour); its ghost lamps are the plain lamp with the ghost in its glass in Echo cyan (dark when out, no lantern beside them); the World 5 Royal Beetle and Royal Chaser and the goal flag keep their gold, the gears read one step lighter
