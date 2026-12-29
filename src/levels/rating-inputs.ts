@@ -20,7 +20,7 @@ import type { LevelRole } from './catalogue.ts'
 
 import { LEVEL_META as META_1_1 } from './level1-1.level.ts'
 import { createLevel11RouteDriver, LEVEL_1_1_PROFILE, runLevel11FastRoute, runLevel11Route } from './level1-1.route.ts'
-import { LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
+import { LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
 
@@ -195,7 +195,6 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_1_1_REPLAY.finish.deaths,
     },
     fastRoute: runLevel11FastRoute,
-    designerFrames: LEVEL_1_1_CASUAL_FRAMES,
     goldFrames: LEVEL_1_1_MEDAL_TIMES.gold,
   },
   {

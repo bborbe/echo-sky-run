@@ -321,10 +321,74 @@ function drawSnowpine(pen: Pen, d: Extract<ThirteenthDecor, { kind: 'snowpine' }
   void top
 }
 
+/** The sleeping fountain: a wide stone basin under a snow cap, a frozen pool, a pedestal and its still spout. */
+function drawFountain(pen: Pen, d: Extract<ThirteenthDecor, { kind: 'fountain' }>): void {
+  const x = Math.round(d.col * TILE)
+  const floor = d.floorRow * TILE
+  const w = Math.round(d.tiles * TILE)
+  const top = floor - d.height
+  const mid = x + Math.round(w / 2)
+  const basinH = Math.max(12, Math.round(d.height * 0.36))
+  const basinTop = floor - basinH
+  // The basin: a stone bowl, lit on the left, shaded on the right, its lip a light band under snow.
+  const bowlTop = Math.round(w * 0.86)
+  const bowlBottom = Math.round(w * 0.56)
+  for (let y = basinTop; y < floor; y++) {
+    const t = (y - basinTop) / Math.max(1, basinH - 1)
+    const half = Math.round((bowlTop + (bowlBottom - bowlTop) * t) / 2)
+    for (let u = -half; u <= half; u++) {
+      const edge = Math.abs(u) >= half - 1
+      const ink: DecorInk = edge ? 'stoneDeep' : u < -half * 0.45 ? 'stoneLit' : u > half * 0.55 ? 'stoneShade' : 'stone'
+      pen.dot(mid + u, y, `d-${ink}`)
+    }
+  }
+  // A plinth under the bowl.
+  const plinth = Math.round(w * 0.36)
+  for (let y = floor - 3; y < floor; y++) {
+    for (let u = -plinth; u <= plinth; u++) pen.dot(mid + u, y, `d-${Math.abs(u) >= plinth - 1 ? 'stoneDeep' : u < 0 ? 'stoneShade' : 'stone'}`)
+  }
+  // The frozen pool inside the rim: a dark slate sheet under a thin snow cap.
+  for (let u = -Math.round(bowlTop / 2) + 3; u <= Math.round(bowlTop / 2) - 3; u++) {
+    pen.dot(mid + u, basinTop + 2, 'd-roofSlateLit')
+    pen.dot(mid + u, basinTop + 3, 'd-roofSlate')
+    pen.dot(mid + u, basinTop + 4, 'd-stoneDeep')
+  }
+  // The snow on the basin's rim, thicker on the left.
+  for (let u = -Math.round(bowlTop / 2); u <= Math.round(bowlTop / 2); u++) {
+    pen.dot(mid + u, basinTop, 'd-roofSnow')
+    pen.dot(mid + u, basinTop + 1, 'd-roofSnowShade')
+  }
+  for (let u = -Math.round(bowlTop / 2) + 1; u <= -Math.round(bowlTop / 4); u++) pen.dot(mid + u, basinTop - 1, 'd-snowCap')
+  // The pedestal: a slim stone column from the pool up to the upper bowl.
+  const colW = Math.max(6, Math.round(w * 0.16))
+  const upperTop = top + Math.round(d.height * 0.16)
+  for (let y = upperTop; y < basinTop + 2; y++) {
+    for (let u = -Math.floor(colW / 2); u <= Math.floor(colW / 2); u++) {
+      const ink: DecorInk = Math.abs(u) === Math.floor(colW / 2) ? 'stoneDeep' : u < 0 ? 'stoneLit' : 'stoneShade'
+      pen.dot(mid + u, y, `d-${ink}`)
+    }
+  }
+  // The upper bowl: a small stone dish with a snow cap and the frozen spout above it.
+  const dish = Math.round(w * 0.3)
+  for (let v = 0; v < 4; v++) {
+    const half = Math.round(dish * (0.55 + 0.45 * (v / 3)))
+    for (let u = -half; u <= half; u++) {
+      const ink: DecorInk = v === 0 ? 'roofSnow' : v === 1 ? 'roofSnowShade' : Math.abs(u) >= half - 1 ? 'stoneDeep' : u < 0 ? 'stoneLit' : 'stoneShade'
+      pen.dot(mid + u, upperTop + v, `d-${ink}`)
+    }
+  }
+  // The spout: a short stone stem and a finial, its snow cap on top. Nothing runs.
+  pen.rect(mid - 2, upperTop - Math.round(d.height * 0.16), 5, Math.round(d.height * 0.16) + 1, 'd-stone')
+  pen.rect(mid - 2, upperTop - Math.round(d.height * 0.16), 1, Math.round(d.height * 0.16) + 1, 'd-stoneLit')
+  pen.rect(mid - 3, top, 7, 3, 'd-snowCap')
+  pen.rect(mid - 3, top + 3, 7, 1, 'd-roofSnowShade')
+}
+
 function drawDecor(pen: Pen, d: ThirteenthDecor): void {
   if (d.kind === 'house') drawHouse(pen, d)
   else if (d.kind === 'belltower') drawBelltower(pen, d)
   else if (d.kind === 'lantern') drawLantern(pen, d)
+  else if (d.kind === 'fountain') drawFountain(pen, d)
   else drawSnowpine(pen, d)
 }
 

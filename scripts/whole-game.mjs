@@ -211,8 +211,14 @@ console.log(`page ${ADDRESS}, commit ${await page.evaluate(() => document.queryS
 const first = await saveOf(page)
 check(Object.keys(first?.bestTimes ?? {}).length === 0 && first?.unlockedLevels?.join() === '1-1', 'starts with a new save: only 1-1 is open, no time', JSON.stringify(first))
 
-const tiles = await page.evaluate(() => (window.__echoSkyRun.screen() === 'tiles' ? window.__echoSkyRun.menu().items : []))
-check(tiles.join() === PATH.join(), 'the run plays every level a new save’s selection offers, and 1-S is not shown yet', `${tiles.length} levels: ${tiles.join(' ')}`)
+const tileMenu = await page.evaluate(() => (window.__echoSkyRun.screen() === 'tiles' ? window.__echoSkyRun.menu().items : []))
+// The menu ends with the fixed SETTINGS entry: the level rows are what the run plays.
+const tiles = tileMenu.filter((label) => label !== 'SETTINGS')
+check(
+  tileMenu.at(-1) === 'SETTINGS' && tiles.join() === PATH.join(),
+  'the run plays every level a new save’s selection offers, SETTINGS follows the levels, and 1-S is not shown yet',
+  `${tiles.length} levels: ${tiles.join(' ')}`,
+)
 
 const { played, seconds } = await playPath(page, PATH)
 check(played === PATH.length, `all ${PATH.length} levels and bosses cleared in one run`, `${played} cleared, ${Math.round(seconds)} s of play`)

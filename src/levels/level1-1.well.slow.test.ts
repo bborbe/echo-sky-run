@@ -13,8 +13,14 @@ const STARTS = [
   ['the grass', WELL.fromCol + 1, WELL.floorRow],
 ] as const
 
-// The search is coarse and what it finds depends on its grain: a lip one tile thinner looked sealed at one
-// grain and had a way out at another. So it asks at three.
+// The search is coarse: it holds keys for 2 to 4 frames and merges states closer than a few pixels. It is
+// no proof. One frame-exact expert trick passes the well without an Echo and this search misses it: a
+// small fox with a full run meter, a sprint jump from the grass, slips over the perch's edge and jumps
+// again in the last coyote frame (9 hits of 84,370 searched runs before the repair, 3 after). For
+// ordinary play the well needs the Echo.
+//
+// What it finds also depends on its grain: a lip one tile thinner looked sealed at one grain and had a
+// way out at another. So it asks at three.
 describe('1-1: the well without an Echo', () => {
   for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
     for (const sprint of [false, true]) {

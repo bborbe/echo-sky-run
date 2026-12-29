@@ -1,6 +1,7 @@
 // B-2 step 5 without an Echo: from the step's start (the map's own spawn for step 1, its flag for the
 // others), the Echo key never pressed, on the populated map, small and Super, a search over sampled inputs and rounded
-// states (src/toolkit/no-echo-ways.ts; inputs of 1, 2 and 6 frames, the sprint meter kept full) empties
+// states (src/toolkit/no-echo-ways.ts; inputs of 6 frames, the sprint meter kept full — the fine search of 1, 2 and 6
+// frames is the by-hand command, stored in test-b-2-no-echo-fine.ts) empties
 // its frontier without reaching the next flag (the bell in step 7). A found way or an unfinished search fails the test. Controls and the
 // seed assertion live in test-b-2-no-echo.slow.test.ts.
 

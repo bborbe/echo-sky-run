@@ -1,7 +1,15 @@
 // Shared pieces of B-2's no-Echo slow tests (one file per step, so the nightly's slow shards spread
-// them): the world, the step's exit target, the search (a search over sampled inputs and rounded
-// states: inputs of 1, 2 and 6 frames, the sprint meter kept full) and the seed assertion. See
+// them): the world, the step's exit target, the nightly search (a search over sampled inputs and
+// rounded states: inputs of 6 frames, the sprint meter kept full) and the seed assertion. See
 // src/toolkit/no-echo-ways.ts for the search itself.
+//
+// The nightly search is the one that was green on ce466225 (6-frame inputs) with the full sprint
+// meter, and each step must empty its frontier within 8 minutes on GitHub (450 states a second is
+// the measured rate, so about 216,000 states): step 3 is the biggest at 260,913 / 224,898 states
+// (about 10 and 8.3 minutes, a factor of two under the 20-minute test limit). Step 6 Super (535,751
+// states) is too big for the nightly: its full search is the stored one in test-b-2-no-echo-fine.ts.
+// The finer search (inputs of 1, 2 and 6 frames) is the by-hand command `npm run no-echo-fine`,
+// stored with the level's checksum in test-b-2-no-echo-fine.ts.
 
 import { expect } from 'vitest'
 import { overlapsSolid } from '../../physics/collision.ts'
@@ -12,10 +20,10 @@ import { noEchoWorld, searchNoEcho, startsAtFlag, type NoEchoWorld, type SearchN
 
 export const rules = flagRules(LEVEL_META as never)
 export const world = noEchoWorld(LEVEL_ROWS, rules, [])
-/** The move lengths offered at every expansion: 1, 2 and 6 frames, so taps and releases off the 6-frame grid exist. */
-export const HOLDS: readonly number[] = [1, 2, 6]
+/** The nightly search's move length: 6 frames. The fine search (1, 2 and 6 frames) is `npm run no-echo-fine`. */
+export const HOLDS: readonly number[] = [6]
 export const MAX_STATES = 2_000_000
-/** The search's wall-clock limit: step 6 Super alone takes about 7 minutes on a loaded laptop (1.9M states), so 18 min leaves room under the test's 20-minute timeout. */
+/** The search's own wall-clock limit: 18 minutes, a factor of two under the test's 20-minute timeout. */
 export const MAX_MS = 18 * 60_000
 export const MAX_FRAMES = 400
 
@@ -28,10 +36,10 @@ export function targetFor(w: NoEchoWorld, room: number): (s: { respawn: { x: num
 /**
  * The step's search: from the step's start (the map's spawn for step 1, its flag for the others), the
  * Echo key never pressed, on the populated map (the Dream-Eater patrols its deck), every door's open
- * bit in the state key, inputs of 1, 2 and 6 frames at every expansion, the sprint meter kept full for
- * the whole search (more than the game allows, so it can only find more ways). The enemies are
- * simulated but not in the key: the eater's patrol phase multiplied step 6's state space past what the
- * slow tier can exhaust (step 6 big with the eater keyed: over 2,000,000 states in 20 moves). It is a
+ * bit in the state key, inputs of 6 frames at every expansion, the sprint meter kept full for the
+ * whole search (more than the game allows, so it can only find more ways). The enemies are simulated
+ * but not in the key: the eater's patrol phase multiplied step 6's state space past what the slow
+ * tier can exhaust (step 6 big with the eater keyed: over 2,000,000 states in 20 moves). It is a
  * search over sampled inputs and rounded states.
  */
 export function stepSearch(w: NoEchoWorld, room: number, big: boolean): SearchNoEchoResult {
