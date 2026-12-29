@@ -87,7 +87,10 @@ export const ROOM_5_4_COLS = {
   deckLast: 78,
   deckRow: 28,
   lamp1: { col: 49, row: 36 },
-  sign1: { col: 42, row: 35 },
+  // The step-2 sign stands inside the chamber, before the threshold (2026-12-29): from every place the
+  // operator stood asking (col 48.9 to 58.9) it is whole in the picture at 16:9 and 4:3, where the old
+  // board at col 42 was out of the picture from col 56 on. It no longer stands beside checkpoint0's flag.
+  sign1: { col: 56, row: 35 },
   checkpoint1: { col: 67, row: 27 },
   // Step 3
   floorRow: 28,
@@ -395,8 +398,12 @@ export const LEVEL_META = {
       // Step 2 after him: the ghost moves out ahead and the Chaser follows it. It goes at three quarters
       // of a sprint (2.25 px/f, `echoRunSpeed`): a slightly slower ghost, so the doorway and the net stay
       // in reach of the timing (with the two-tile threshold: about two thirds of the jump/leave runs out).
+      // The sign shows the move in two pictures: Pip running in the jump taps the Echo key and the ghost
+      // leaves him to the right; then the ghost far right, the king rolling after it past the net, and Pip
+      // already on the net, climbing up. The keycap is the Echo key alone: plain C works better here than
+      // SHIFT+C (no SHIFT on the sign).
       echoes: 1,
-      picture: 'moves',
+      picture: 'leads',
       momentumEcho: true,
       echoByRunKey: true,
       echoRunSpeed: STEP2_ECHO_RUN_SPEED,

@@ -26,6 +26,8 @@ import { CROWN_INK, INK } from './art/palette.ts'
 import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
 import { logicalViewWidth } from './camera.ts'
 import { STOMP_PANEL_H, STOMP_PANEL_W, STOMP_SIGN_H, STOMP_SIGN_LIFT, STOMP_SIGN_W, stompSignBox } from './stomp-sign.ts'
+import { LEAD_CHASER, LEAD_CHASER_H, LEAD_CHASER_W, LEAD_NET, LEAD_PANEL_H, LEAD_PANEL_W, LEAD_SIGN_H, LEAD_SIGN_POST, LEAD_SIGN_W, leadSignBox } from './lead-sign.ts'
+import { CAP_H, CAP_LINE_H, keyLayout } from './sign-keycap.ts'
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
 import { ECHO_REFUSED_F, Juice, NO_ROOM_TEXT, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
@@ -637,6 +639,179 @@ describe('5-4 step 1’s wide sign: the stomp with Run and Jump held, Pip on the
         const inSecond = g.x >= x2 + 1 && g.x + 5 <= x2 + STOMP_PANEL_W - 1 && g.y >= top + 1 && g.y + 7 <= top + STOMP_PANEL_H - 1
         expect(inFirst || inSecond, `${c.name}: glyph at ${g.x},${g.y} inside a panel`).toBe(true)
       }
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5-4 step 2's wide sign: two pictures at the boards' size, the Echo key alone (no SHIFT)
+// ---------------------------------------------------------------------------------------------------
+
+describe('5-4 step 2’s wide sign: Pip running in the jump taps the Echo key and the ghost leaves him; then the ghost far right, the king rolling after it past the net, Pip on the net', () => {
+  const ROOM = META_5_4.echoRooms[1]!
+  const BOX = leadSignBox(ROOM.sign.col, ROOM.sign.row)
+  let sharedPainter: WorldPainter | null = null
+  const shared = (): WorldPainter => (sharedPainter ??= new WorldPainter(INK))
+  /** A glyph's canvas is 5 x 7: the draws that are keycap letters. */
+  const glyphDraws = (p: Painted): { x: number; y: number }[] =>
+    p.draws
+      .filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 5 && (d.img as { height?: number })?.height === 7)
+      .map((d) => ({ x: d.args[0]!, y: d.args[1]! }))
+  const draws = (p: Painted, w: number, h: number): { x: number; y: number }[] =>
+    p.draws
+      .filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === w && (d.img as { height?: number })?.height === h)
+      .map((d) => ({ x: d.args[0]!, y: d.args[1]! }))
+  const paint = (state: Partial<WorldState> = {}, painter?: WorldPainter): Painted =>
+    signPainted({ ...ROOM }, state, { painter: painter ?? shared(), sign: ROOM.sign, camX: 700, camY: 400 })
+  const LEFT = BOX.x + 3
+  const TOP = BOX.y + 3
+  const X2 = LEFT + LEAD_PANEL_W + 2
+  /** The Echo keycap's left edge and top in picture 1 (the same layout `lead-sign.ts` draws). */
+  const capOf = (echoKey: string): { x: number; top: number; w: number; h: number } => {
+    const k = keyLayout(echoKey)
+    return { x: LEFT + Math.max(1, Math.min(LEAD_PANEL_W - 1 - k.w, 6 + Math.floor((16 - k.w) / 2))), top: TOP + 30, w: k.w, h: k.h }
+  }
+
+  it('is the room’s picture at col 56, row 35: a 140 x 78 board on the standard 6 px post on the chamber floor, clear of the lamp and the ghost display', () => {
+    expect(ROOM.picture).toBe('leads')
+    expect(ROOM.sign).toEqual({ col: 56, row: 35 })
+    expect([LEAD_SIGN_W, LEAD_SIGN_H, LEAD_PANEL_W, LEAD_PANEL_H, LEAD_SIGN_POST]).toEqual([140, 78, 66, 72, 6])
+    expect(BOX).toEqual({ x: 834, y: 492, w: 140, h: 78 })
+    // On the chamber floor row 36 (its top y 576), the board's foot 6 px above it on its post.
+    expect(BOX.y + BOX.h).toBe(36 * TILE - LEAD_SIGN_POST)
+    // Inside the chamber's floor: right of the lamp at col 49 (x 784..800) and clear of the ghost display
+    // at the screen's top left from the standing spots (camY 432: world y 437..456).
+    expect(BOX.x).toBeGreaterThan(49 * TILE + TILE)
+    expect(BOX.y).toBeGreaterThan(432 + 24)
+    // Inside the map.
+    expect(BOX.x).toBeGreaterThanOrEqual(0)
+    expect(BOX.x + BOX.w).toBeLessThanOrEqual(ROWS_5_4[0]!.length * TILE)
+  })
+
+  it('draws both panels on the dark board: Pip in the jump with speed lines and the Echo key tapped under him, the ghost leaving to the right, the net, Pip climbing it, the ghost far right and the king rolling after it', () => {
+    const p = paint()
+    // The board's frame at its box, and its dark face: no light plate, the same dark ground as the other signs.
+    expect(has(p, { x: BOX.x, y: BOX.y, w: 140, h: 78, style: INK.outline })).toBe(true)
+    expect(has(p, { x: BOX.x + 2, y: BOX.y + 2, w: 136, h: 74, style: INK.panel })).toBe(true)
+    expect(p.rects.some((q) => q.style === INK.steelPale), 'no light plate on the dark board').toBe(false)
+    // The divider between the two panels.
+    expect(has(p, { x: LEFT + LEAD_PANEL_W, y: TOP, w: 2, h: LEAD_PANEL_H, style: INK.brass }), 'the divider').toBe(true)
+    // Picture 1: the chamber floor, Pip in the jump at the left with his speed lines, the Echo key under
+    // him, and the ghost just leaving to the right with its own speed lines.
+    expect(has(p, { x: LEFT + 4, y: TOP + 64, w: 58, h: 1, style: INK.grassLip }), 'picture 1’s floor lip').toBe(true)
+    expect(has(p, { x: LEFT + 4, y: TOP + 65, w: 58, h: 1, style: INK.grassLit }), 'picture 1’s lit floor').toBe(true)
+    expect(has(p, { x: LEFT + 4, y: TOP + 66, w: 58, h: 6, style: INK.earthLight }), 'picture 1’s earth').toBe(true)
+    expect(draws(p, 16, 16), 'Pip in the jump').toContainEqual({ x: LEFT + 6, y: TOP + 10 })
+    expect(draws(p, 32, 4), 'the ghost leaving to the right').toContainEqual({ x: LEFT + 32, y: TOP + 22 })
+    expect(has(p, { x: LEFT + 1, y: TOP + 13, w: 4, h: 1, style: INK.echoRim }), 'a speed line behind Pip').toBe(true)
+    expect(has(p, { x: LEFT + 0, y: TOP + 18, w: 5, h: 1, style: INK.echoRim }), 'the second speed line behind Pip').toBe(true)
+    expect(has(p, { x: LEFT + 24, y: TOP + 23, w: 7, h: 1, style: INK.echoRim }), 'a speed line behind the ghost').toBe(true)
+    expect(has(p, { x: LEFT + 26, y: TOP + 25, w: 5, h: 1, style: INK.echoRim }), 'the second speed line behind the ghost').toBe(true)
+    // Picture 2: the hall floor, the net at the left with its spar and side ropes, Pip climbing on it,
+    // the small arrow up above him, the ghost far right with its speed lines, and the king below it.
+    expect(has(p, { x: X2 + 0, y: TOP + 64, w: 66, h: 1, style: INK.grassLip }), 'picture 2’s floor lip').toBe(true)
+    expect(has(p, { x: X2 + LEAD_NET.x, y: TOP + LEAD_NET.y, w: LEAD_NET.w, h: 1, style: INK.brassLight }), 'the net’s spar').toBe(true)
+    expect(has(p, { x: X2 + LEAD_NET.x, y: TOP + LEAD_NET.y + 2, w: 1, h: 50, style: INK.brass }), 'the net’s left rope').toBe(true)
+    expect(has(p, { x: X2 + LEAD_NET.x + LEAD_NET.w - 1, y: TOP + LEAD_NET.y + 2, w: 1, h: 50, style: INK.brass }), 'the net’s right rope').toBe(true)
+    const mesh = p.rects.filter((q) => q.w === 1 && q.h === 1 && (q.style === INK.brass || q.style === INK.brassLight) && q.x >= X2 + LEAD_NET.x + 1 && q.x < X2 + LEAD_NET.x + LEAD_NET.w - 1 && q.y >= TOP + LEAD_NET.y + 2 && q.y < TOP + 64)
+    expect(mesh.length, 'the net’s diamond mesh').toBeGreaterThan(40)
+    expect(draws(p, 16, 18), 'Pip climbing the net').toContainEqual({ x: X2 + 2, y: TOP + 28 })
+    // The arrow up above Pip: a shaft 2 px wide with a head widening upward.
+    expect(has(p, { x: X2 + 9, y: TOP + 16, w: 2, h: 1, style: INK.echoRim }), 'the arrow’s tip').toBe(true)
+    expect(has(p, { x: X2 + 7, y: TOP + 18, w: 6, h: 1, style: INK.echoRim }), 'the arrow’s head').toBe(true)
+    expect(has(p, { x: X2 + 9, y: TOP + 19, w: 2, h: 7, style: INK.echoRim }), 'the arrow’s shaft').toBe(true)
+    expect(draws(p, 32, 4), 'the ghost far right').toContainEqual({ x: X2 + 32, y: TOP + 12 })
+    expect(has(p, { x: X2 + 24, y: TOP + 13, w: 7, h: 1, style: INK.echoRim }), 'a speed line behind the far ghost').toBe(true)
+    // The king in the plain painter: his 28 x 40 box past the net (right of the net's x 2..18), on the
+    // floor, the visor's one Echo-blue band (his prey is the ghost), his dust behind him.
+    const king = { x: X2 + LEAD_CHASER.cx - LEAD_CHASER_W / 2, y: TOP + LEAD_CHASER.floor - LEAD_CHASER_H, w: LEAD_CHASER_W, h: LEAD_CHASER_H }
+    expect(king).toEqual({ x: X2 + 30, y: TOP + 24, w: 28, h: 40 })
+    expect(king.x, 'the king past the net').toBeGreaterThan(X2 + LEAD_NET.x + LEAD_NET.w)
+    expect(has(p, { x: X2 + 34, y: TOP + 36, w: 20, h: 1, style: INK.echo }), 'the visor’s Echo band').toBe(true)
+    expect(has(p, { x: X2 + 31, y: TOP + 59, w: 26, h: 5, style: INK.outline }), 'the king’s base').toBe(true)
+    expect(has(p, { x: X2 + 24, y: TOP + 61, w: 4, h: 2, style: INK.steelMid }), 'the king’s dust behind him').toBe(true)
+  })
+
+  it('shows the Echo key alone: tapped (sunk, no hold bar) under Pip, the player’s own bound key, and no run key anywhere', () => {
+    const p = paint({ echoKey: 'C', runKey: 'SHIFT' })
+    const cap = capOf('C')
+    expect(cap).toEqual({ x: LEFT + 6, top: TOP + 30, w: 15, h: 14 })
+    // Sunk 2 px: the rim starts at top + 32, the face at top + 33, and there is no coloured side.
+    expect(has(p, { x: cap.x, y: cap.top + 2, w: 15, h: 12, style: '#4A5878' }), 'the keycap rim, sunk').toBe(true)
+    expect(has(p, { x: cap.x + 1, y: cap.top + 3, w: 13, h: 9, style: '#FFFFFF' }), 'the keycap face').toBe(true)
+    expect(has(p, { x: cap.x + 1, y: cap.top + 3, w: 13, h: 9, style: INK.echo }), 'no hold bar: the key is tapped').toBe(false)
+    // Its one glyph is the C, centred on the face.
+    const glyphs = glyphDraws(p)
+    expect(glyphs).toHaveLength(1)
+    expect(glyphs[0]).toEqual({ x: cap.x + Math.floor((15 - textWidth('C')) / 2), y: cap.top + 4 })
+    // No SHIFT: a rebound run key changes nothing on the picture; the echo key is the player’s own.
+    const ctrl = paint({ echoKey: 'C', runKey: 'CTRL' })
+    const sig = (q: Painted): string => q.rects.map((r) => `${r.x},${r.y},${r.w},${r.h},${r.style}`).join('|')
+    expect(sig(ctrl)).toBe(sig(p))
+    expect(glyphDraws(ctrl)).toEqual(glyphs)
+    // Rebinding the Echo key changes the cap’s letter: 'E' is its own glyph, and the cap stays under Pip.
+    const glyphImages = (q: Painted): unknown[] =>
+      q.draws.filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 5 && (d.img as { height?: number })?.height === 7).map((d) => d.img)
+    const e = paint({ echoKey: 'E', runKey: 'SHIFT' })
+    expect(glyphDraws(e)).toHaveLength(1)
+    expect(glyphDraws(e)[0]).toEqual({ x: capOf('E').x + Math.floor((15 - textWidth('E')) / 2), y: cap.top + 4 })
+    expect(glyphImages(e)[0]).not.toBe(glyphImages(p)[0])
+  })
+
+  it('draws the Crown’s own Royal Chaser in its real colours when the painter has the Crown guards, and no plain figure', () => {
+    const crown = new WorldPainter(CROWN_INK, LIVE_5_4.artKit as ArtKit)
+    const p = paint({}, crown)
+    // The Crown's chaser is his 28 x 40 picture, its box's middle at cx = 44 and its rollers on the floor
+    // at 64: drawn at (30, 24) of picture 2.
+    expect(draws(p, 28, 40), 'the Crown’s Royal Chaser').toContainEqual({ x: X2 + LEAD_CHASER.cx - 14, y: TOP + LEAD_CHASER.floor - 40 })
+    // No plain figure beside him: no steelMid dust rect and no plain base.
+    expect(p.rects.some((q) => q.style === INK.steelMid), 'no plain king dust').toBe(false)
+    // The plain painter draws no 28 x 40 picture: its own figure stands there instead.
+    const plain = paint()
+    expect(draws(plain, 28, 40)).toEqual([])
+  })
+
+  it('wraps the longest Echo key names inside picture 1, under Pip, with no cap over Pip, the ghost, the speed lines or the floor', () => {
+    const LONGEST = ['INTLBACKSLASH', 'BRACKETRIGHT', 'BRACKETLEFT', 'PRINTSCREEN', 'SCROLLLOCK', 'BACKSPACE', 'SEMICOLON', 'CONTEXTMENU', 'CONTROLLEFT']
+    const painter = shared()
+    const pip = { x: LEFT + 6, y: TOP + 10, w: 16, h: 16 }
+    const ghost = { x: LEFT + 32, y: TOP + 22, w: 32, h: 4 }
+    const lines = [
+      { x: LEFT + 1, y: TOP + 13, w: 4, h: 1 },
+      { x: LEFT + 0, y: TOP + 18, w: 5, h: 1 },
+      { x: LEFT + 1, y: TOP + 23, w: 4, h: 1 },
+      { x: LEFT + 2, y: TOP + 27, w: 3, h: 1 },
+      { x: LEFT + 24, y: TOP + 23, w: 7, h: 1 },
+      { x: LEFT + 26, y: TOP + 25, w: 5, h: 1 },
+    ]
+    const floor = { x: LEFT + 4, y: TOP + 64, w: 58, h: 8 }
+    for (const name of LONGEST) {
+      const p = paint({ echoKey: name }, painter)
+      const k = keyLayout(name)
+      const cap = capOf(name)
+      expect(cap.w).toBe(k.w)
+      expect(cap.h).toBe(k.h)
+      expect(cap.x, `${name}: the cap inside picture 1`).toBeGreaterThanOrEqual(LEFT + 1)
+      expect(cap.x + cap.w, `${name}: the cap inside picture 1`).toBeLessThanOrEqual(LEFT + LEAD_PANEL_W - 1)
+      expect(cap.top, `${name}: the cap below Pip`).toBeGreaterThan(pip.y + pip.h)
+      expect(cap.top + cap.h, `${name}: the cap above the floor`).toBeLessThan(TOP + 64)
+      const rim = { x: cap.x, y: cap.top + 2, w: cap.w, h: cap.h - 2 }
+      expect(has(p, { ...rim, style: '#4A5878' }), `${name}: the rim`).toBe(true)
+      for (const box of [pip, ghost, ...lines, floor]) expect(overlaps(rim, box), `${name}: the cap over ${JSON.stringify(box)}`).toBe(false)
+      // Every glyph of the name is drawn, on the cap's own lines, inside its face.
+      const glyphs = glyphDraws(p)
+      expect(glyphs, `${name}: glyphs`).toHaveLength(name.length)
+      for (const g of glyphs) {
+        expect(g.x, `${name}: a glyph inside the cap`).toBeGreaterThanOrEqual(cap.x + 1)
+        expect(g.x + 5, `${name}: a glyph inside the cap`).toBeLessThanOrEqual(cap.x + cap.w - 1)
+        expect(g.y, `${name}: a glyph on a line of the cap`).toBeGreaterThanOrEqual(cap.top + 4)
+        expect(g.y + 7, `${name}: a glyph on a line of the cap`).toBeLessThanOrEqual(cap.top + cap.h - 1)
+      }
+      // Two lines at most: the first line at top + 4, the second 8 px lower.
+      const ys = [...new Set(glyphs.map((g) => g.y))].sort((a, b) => a - b)
+      expect(ys.length, `${name}: lines`).toBeLessThanOrEqual(2)
+      if (ys.length === 2) expect(ys[1]! - ys[0]!).toBe(CAP_LINE_H)
+      expect(k.h).toBe(CAP_H + (ys.length - 1) * CAP_LINE_H)
     }
   })
 })
