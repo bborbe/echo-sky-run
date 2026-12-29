@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.78.0
 
 - feat: B-3 The Clockmaker's Yard wears The Thirteenth Hour's look and sound: the snow ground, the navy starry sky and the sleeping town, its music (`thirteenth-hour`), the level's own sky picture — the Clockmaker's Yard behind the great clock: the great clock with its thirteenth mark, a timber crane, a row of big wheels at rest and the workshop's one lit window, darker than the play layer, painted once through the art store and placed per part — and houses, the bell tower and snow pines in open stretches on the floor; the tall blade's warning outline (`sawWarningOutline`) and the pale edge on the unlit cables (`cableEdge`) as B-4's, the blades' warning (`sawWarn`) and a clock strike at the bell (`goalStrike`); drawing and sound only, the room's tiles, rules and times unchanged
 - feat: the gate cable flashes in the frame the gear is pressed and the gate opens (`gateFlashOnPress`) in B-1 and B-2 as in B-3 (drawing only), and the four bonus levels declare their Echo combination in `LEVEL_META.echoes` (B-1 two-lamps + conveyor, B-2 goggles + water, B-3 goggles + momentum, B-4 warp + saw) with the SC1 test (`src/levels/test/bonus-echoes.test.ts`)
