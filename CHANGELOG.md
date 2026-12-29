@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Stormwright's round 3 steam warning shows the jump: while the white frame shows, round 1's dashed Pip stands on his ghost inside the frame (on the side away from the real Echo) and hops over it on the held jump, taking off as the ox pulls the lever (the frame's 20th frame) and at his apex above the strip through the steam blow; it shows until the first steam haul has been cleared and returns after a steam death, is two still pictures under reduced motion, and drawing only — no rule, tile or time changes
+
 ## v0.75.0
 
 - feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.

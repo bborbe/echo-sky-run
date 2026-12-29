@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_RIDE_TOP_Y, advanceOx, createOxState, oxView, type OxState, type OxView } from '../boss/ox.ts'
+import {
+  OX_FLOOR_Y,
+  OX_GEN_REACH,
+  OX_GEN_TOP_Y,
+  OX_GEN_X,
+  OX_LOOK_F,
+  OX_MIDDLE_X,
+  OX_RIDE_TOP_Y,
+  OX_STRIP_X0,
+  OX_STRIP_X1,
+  OX_STRIP_Y0,
+  OX_STRIP_Y1,
+  advanceOx,
+  createOxState,
+  oxView,
+  oxWatch,
+  respawnOx,
+  type OxState,
+  type OxView,
+} from '../boss/ox.ts'
 import { OX_ENDING_F, OX_ENTRANCE_F, oxEndingView, oxEntranceView } from '../boss/ox-show.ts'
 import { paletteFor } from './art/palette.ts'
 import { PIP_SMALL } from './art/pip.ts'
-import { drawOx } from './ox-draw.ts'
+import { drawOx, drawOxHint } from './ox-draw.ts'
 import { shaftBesideFace } from './tempest-draw.ts'
 
 function luminance(hex: string): number {
@@ -203,5 +222,309 @@ describe('the updraft in front of him', () => {
 
   it('is one shaft up to the fans’ air: its outer lanes never break off', () => {
     for (let floor = 112; floor <= OX_FLOOR_Y; floor += 16) for (const x of [lanes[0], lanes[7]]) expect(shaftBesideFace(x, floor), `${x},${floor}`).toBeGreaterThanOrEqual(0.7)
+  })
+})
+
+// --- Round 3's steam warning: the dashed Pip hops over the frame ---------------------------------
+
+const HINT = '#9FD4E8'
+const HINT_RIM = '#0B2530'
+
+interface Dab {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly ink: string
+}
+
+/** Everything `drawOxHint` puts down for a view. */
+function hintDabs(view: OxView, reducedMotion = false): Dab[] {
+  const out: Dab[] = []
+  const target = {
+    fillStyle: '',
+    globalAlpha: 1,
+    fillRect(x: number, y: number, w: number, h: number) {
+      out.push({ x, y, w, h, ink: String(target.fillStyle) })
+    },
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    fill() {},
+  }
+  drawOxHint(target as unknown as CanvasRenderingContext2D, view, reducedMotion)
+  return out
+}
+
+/** The dashed Pip's pixels (the hint ink), or null when the hint is not drawn. */
+function dashedPip(view: OxView, reducedMotion = false): { x0: number; x1: number; y0: number; y1: number; feet: number; n: number } | null {
+  const px = hintDabs(view, reducedMotion).filter((r) => r.ink === HINT)
+  if (px.length === 0) return null
+  let x0 = Infinity
+  let x1 = -1
+  let y0 = Infinity
+  let y1 = -1
+  for (const r of px) {
+    x0 = Math.min(x0, r.x)
+    x1 = Math.max(x1, r.x + r.w - 1)
+    y0 = Math.min(y0, r.y)
+    y1 = Math.max(y1, r.y + r.h - 1)
+  }
+  return { x0, x1, y0, y1, feet: y1 + 1, n: px.length }
+}
+
+/** The x of the two ear tips on the dashed Pip's top drawn row. */
+function ears(view: OxView): number[] {
+  const px = hintDabs(view).filter((r) => r.ink === HINT)
+  const top = Math.min(...px.map((r) => r.y))
+  return px
+    .filter((r) => r.y === top)
+    .map((r) => r.x)
+    .sort((a, b) => a - b)
+}
+
+/** A round-1 view through the hint: the shell draws round 1 on a retry, which forgets round 3's hint. */
+function resetHint(): void {
+  hintDabs(oxView(createOxState()))
+}
+
+/** A fresh round-3 fight: the wind at its start and an Echo up in the fan wind. */
+function round3(echoX = OX_MIDDLE_X): OxState {
+  const s = createOxState()
+  s.round = 3
+  s.roundsWon = 2
+  s.frames = 0
+  s.echoAlive = true
+  s.echoX = echoX
+  return s
+}
+
+/** One frame of the room's round-3 step: his clock, then the watch of the Echo up in the fan wind. */
+function step3(s: OxState, alive = true, echoX = OX_MIDDLE_X): OxView {
+  advanceOx(s)
+  oxWatch(s, alive, echoX, OX_RIDE_TOP_Y)
+  return oxView(s)
+}
+
+describe('round 3’s steam warning shows the jump', () => {
+  it('stands the dashed Pip inside the frame at the ride height, on the side away from the real Echo', () => {
+    resetHint()
+    const s = round3()
+    const v = step3(s)
+    expect(v.looking).toBe(true)
+    expect(v.look).toBe(1)
+    expect(v.strip).toBe('warn')
+    const pip = dashedPip(v)
+    expect(pip).not.toBeNull()
+    expect(pip!.feet).toBe(OX_RIDE_TOP_Y)
+    expect(pip!.y0).toBe(OX_RIDE_TOP_Y - 15)
+    // Inside the frame's rectangle [128, 256) x [76, 96), at the ride height.
+    expect(pip!.x0).toBeGreaterThanOrEqual(OX_STRIP_X0)
+    expect(pip!.x1).toBeLessThan(OX_STRIP_X1)
+    expect(pip!.y0).toBeGreaterThanOrEqual(OX_STRIP_Y0)
+    expect(pip!.y1).toBeLessThan(OX_STRIP_Y1)
+    // The Echo is at the frame's middle, so the dashed Pip stands in its right half: ears at 220, 228.
+    expect(ears(v)).toEqual([OX_MIDDLE_X + 28, OX_MIDDLE_X + 36])
+    // Round 1's hint Pip: the dark rim and the dashed hint ink, in Pip's own ears-and-body shape.
+    expect(hintDabs(v).some((r) => r.ink === HINT_RIM)).toBe(true)
+    expect(pip!.n).toBeGreaterThan(30)
+  })
+
+  it('stands clear of the real Pip wherever the Echo rides, and keeps its side while the Echo drifts', () => {
+    for (const echoX of [100, 140, 176, 190, 192, 193, 210, 240, 280]) {
+      resetHint()
+      const s = round3(echoX)
+      const v = step3(s, true, echoX)
+      const pip = dashedPip(v)
+      expect(pip, `echo at ${echoX}`).not.toBeNull()
+      // The real Pip's 16 px sprite spans echoX - 8 .. echoX + 8: the dashed Pip never shares a column.
+      expect(pip!.x0 > echoX + 8 || pip!.x1 < echoX - 8, `echo at ${echoX}: dashed ${pip!.x0}..${pip!.x1}`).toBe(true)
+    }
+    // The side is latched at the warning's first frame: an Echo drifting across the middle does not flip it.
+    resetHint()
+    const s = round3(190)
+    const first = dashedPip(step3(s, true, 190))!
+    expect(ears(oxView(s))).toEqual([OX_MIDDLE_X + 28, OX_MIDDLE_X + 36])
+    for (const echoX of [192, 194, 196, 200]) {
+      const v = step3(s, true, echoX)
+      expect(v.looking).toBe(true)
+      expect(dashedPip(v)!.x0, `echo drifted to ${echoX}`).toBe(first.x0)
+    }
+  })
+
+  it('takes off as the lever is pulled — inside the window that survives — and is above the strip on every steam blow frame', () => {
+    resetHint()
+    const s = round3()
+    const frames: { p: number; feet: number; strip: OxView['strip']; pull: number; looking: boolean; x0: number; x1: number; y0: number }[] = []
+    let started = false
+    let ended = false
+    for (let i = 0; i < 120 && !ended; i++) {
+      const v = step3(s)
+      if (v.looking || v.pull >= 0) {
+        started = true
+        const p = v.looking ? v.look - 1 : OX_LOOK_F - 1 + v.pull
+        const pip = dashedPip(v)
+        expect(pip, `frame p ${p} draws the dashed Pip`).not.toBeNull()
+        frames.push({ p, feet: pip!.feet, strip: v.strip, pull: v.pull, looking: v.looking, x0: pip!.x0, x1: pip!.x1, y0: pip!.y0 })
+      } else if (started) ended = true
+    }
+    expect(ended).toBe(true)
+    // The 19 look frames and the 30 pull frames (24 warning, 6 blow): every frame carries the hint.
+    expect(frames.map((f) => f.p)).toEqual(Array.from({ length: 49 }, (_, i) => i))
+    // The warning frame shows 43 frames: the 19 look frames and 24 pull frames before the blow.
+    const warn = frames.filter((f) => f.strip === 'warn')
+    expect(warn).toHaveLength(19 + 24)
+    expect(warn.at(-1)!.p).toBe(42)
+    // Standing on the ghost through the look: the feet at the ride height, the Pip inside the frame.
+    for (const f of frames.filter((f) => f.looking)) {
+      expect(f.feet, `look p ${f.p}`).toBe(OX_RIDE_TOP_Y)
+      expect(f.y0, `look p ${f.p}`).toBeGreaterThanOrEqual(OX_STRIP_Y0)
+    }
+    // Take-off: the first frame the feet leave the ride height — 20 frames after the frame came (the
+    // pull's first step), inside the measured window that survives (15, 20, 25 or 30 f: 7 of 8 live).
+    const takeoff = frames.find((f) => f.feet < OX_RIDE_TOP_Y)!
+    expect(takeoff.p).toBe(OX_LOOK_F)
+    expect(takeoff.p).toBeGreaterThanOrEqual(15)
+    expect(takeoff.p).toBeLessThanOrEqual(30)
+    // The frame before is the lever's pull at the ride height: the hop starts as the lever is pulled.
+    expect(frames.find((f) => f.p === OX_LOOK_F - 1)).toMatchObject({ pull: 0, feet: OX_RIDE_TOP_Y })
+    // Every steam blow frame (pull 24..29) has the whole dashed Pip above the strip: feet at or above
+    // the strip's top y 76, so his 14 px box clears the 76..96 hitbox.
+    const blows = frames.filter((f) => f.strip === 'blow')
+    expect(blows).toHaveLength(6)
+    for (const f of blows) {
+      expect(f.pull).toBeGreaterThanOrEqual(24)
+      expect(f.pull).toBeLessThanOrEqual(29)
+      expect(f.feet, `blow pull ${f.pull}`).toBeLessThanOrEqual(OX_STRIP_Y0)
+      expect(f.y0, `blow pull ${f.pull} on screen`).toBeGreaterThanOrEqual(0)
+    }
+    // It is the real held jump: at the apex (66.67 px above the ride height) through the blow.
+    const apex = OX_RIDE_TOP_Y - 66.67
+    for (const f of blows) expect(Math.abs(f.feet - apex), `blow pull ${f.pull}`).toBeLessThan(2)
+    // Positive control: before the pull the dashed Pip never leaves the ride height.
+    expect(frames.filter((f) => f.p < OX_LOOK_F - 1).every((f) => f.feet === OX_RIDE_TOP_Y)).toBe(true)
+    // And the hop stays inside the frame's columns all the way up.
+    for (const f of frames) {
+      expect(f.x0).toBeGreaterThanOrEqual(OX_STRIP_X0)
+      expect(f.x1).toBeLessThan(OX_STRIP_X1)
+    }
+  })
+
+  it('shows on the first haul, hides after its steam blow is cleared, and returns after a steam death', () => {
+    resetHint()
+    const s = round3()
+    // First haul: the hint on all 49 warning and blow frames, and none once the blow has ended.
+    let shown = 0
+    let cleared = false
+    for (let i = 0; i < 120 && !cleared; i++) {
+      const v = step3(s)
+      if (v.looking || v.pull >= 0) {
+        expect(dashedPip(v), `first haul frame ${i}`).not.toBeNull()
+        shown++
+      } else if (shown > 0) {
+        expect(dashedPip(v), `after the first haul frame ${i}`).toBeNull()
+        cleared = true
+      }
+    }
+    expect(shown).toBe(19 + 30)
+    expect(cleared).toBe(true)
+    expect(oxView(s).answered).toBe(true)
+    // A second haul in the same round: the hint stays away (the first haul was cleared).
+    oxWatch(s, false, 0, 0)
+    let second = 0
+    for (let i = 0; i < 400 && second < 49; i++) {
+      const v = step3(s)
+      if (v.looking || v.pull >= 0) {
+        expect(dashedPip(v), `second haul frame ${i}`).toBeNull()
+        second++
+      }
+    }
+    expect(second).toBe(49)
+    // A steam death on a later haul: the death record (the blow's strip with the pull already
+    // cleared) is drawn without the hop, and the hint is owed again.
+    const d = round3()
+    let h1 = false
+    for (let i = 0; i < 120; i++) {
+      const v = step3(d)
+      if (v.looking || v.pull >= 0) h1 = true
+      else if (h1) break
+    }
+    oxWatch(d, false, 0, 0)
+    let died = false
+    for (let i = 0; i < 400 && !died; i++) {
+      const v = step3(d)
+      if ((v.looking || v.pull >= 0) && d.pullF === 24) {
+        expect(dashedPip(v), 'cleared: hidden on the second haul').toBeNull()
+        respawnOx(d)
+        const death = oxView(d)
+        expect(death.strip).toBe('blow')
+        expect(death.pull).toBe(-1)
+        expect(dashedPip(death), 'the death record draws the steam, not the hop').toBeNull()
+        died = true
+      }
+    }
+    expect(died).toBe(true)
+    // The round restarted: the next haul's warning shows the hint again, all 49 frames.
+    let back = 0
+    for (let i = 0; i < 120 && back < 49; i++) {
+      const v = step3(d)
+      if (v.looking || v.pull >= 0) {
+        expect(dashedPip(v), `after the steam death frame ${i}`).not.toBeNull()
+        back++
+      }
+    }
+    expect(back).toBe(49)
+  })
+
+  it('a retry restarts the level in round 1, and round 3’s hint shows again', () => {
+    resetHint()
+    const s = round3()
+    let hauling = false
+    for (let i = 0; i < 120; i++) {
+      const v = step3(s)
+      if (v.looking || v.pull >= 0) hauling = true
+      else if (hauling) break
+    }
+    expect(oxView(s).answered).toBe(true)
+    // The retry: the level starts over in round 1, which the shell draws through the same hint.
+    resetHint()
+    // Round 3 again: the first haul's warning shows the hint.
+    const again = round3()
+    const v = step3(again)
+    expect(v.looking).toBe(true)
+    expect(dashedPip(v)).not.toBeNull()
+  })
+
+  it('under reduced motion the hop is two still pictures: standing through the look, at the apex from the pull on', () => {
+    resetHint()
+    const s = round3()
+    const moving: { looking: boolean; feet: number }[] = []
+    for (let i = 0; i < 120; i++) {
+      const v = step3(s)
+      if (!(v.looking || v.pull >= 0)) {
+        if (moving.length > 0) break
+        continue
+      }
+      moving.push({ looking: v.looking, feet: dashedPip(v)!.feet })
+    }
+    resetHint()
+    const r = round3()
+    const still: { looking: boolean; feet: number }[] = []
+    for (let i = 0; i < 120; i++) {
+      const v = step3(r)
+      if (!(v.looking || v.pull >= 0)) {
+        if (still.length > 0) break
+        continue
+      }
+      still.push({ looking: v.looking, feet: dashedPip(v, true)!.feet })
+    }
+    expect(moving).toHaveLength(49)
+    expect(still).toHaveLength(49)
+    // Reduced motion: the look frames stand at the ride height, the pull frames stand at the apex.
+    expect(new Set(still.filter((f) => f.looking).map((f) => f.feet))).toEqual(new Set([OX_RIDE_TOP_Y]))
+    expect(new Set(still.filter((f) => !f.looking).map((f) => f.feet))).toEqual(new Set([Math.round(OX_RIDE_TOP_Y - 66.67)]))
+    // With motion: the hop passes through many heights.
+    expect(new Set(moving.map((f) => f.feet)).size).toBeGreaterThan(20)
   })
 })

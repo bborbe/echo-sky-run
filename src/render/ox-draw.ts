@@ -27,6 +27,7 @@ import {
   OX_HIT_POSE_F,
   OX_LAMPS,
   OX_LEVER_F,
+  OX_LOOK_F,
   OX_MIDDLE_X,
   OX_PULL_F,
   OX_RIDE_TOP_Y,
@@ -385,6 +386,99 @@ function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillRect(x + 3, y + 7, 5, 2)
 }
 
+// --- Round 3's hop hint: the dashed Pip hops over the steam strip ---------------------------------
+
+/** The dashed Pip stands on his ghost at the ride height, this far either side of the frame's middle. */
+const HOP_SIDE_PX = 32
+/** The take-off: the lever's pull, the 20th of the warning frame's 43 frames (19 frames after its first). */
+const HOP_TAKEOFF_P = OX_LOOK_F - 1
+/** The held jump's apex, frames after take-off, and its height: the round 1 hint's leap. */
+const HOP_APEX_F = 26.67
+const HOP_APEX_PX = 66.67
+
+/**
+ * The round-3 hop hint's memory. Presentation only: the fight's rules never read it, and it follows
+ * the views the room draws in order. The hint shows until the first steam haul has been cleared,
+ * and comes back after a steam death; leaving round 3 (a retry, a new visit) forgets it.
+ */
+let hopCleared = false
+let hopInHaul = false
+let hopSawBlow = false
+/** The frame's side the dashed Pip stands on, latched when a haul's warning starts, clear of the real Pip. */
+let hopMid = OX_MIDDLE_X + HOP_SIDE_PX
+
+function forgetHop(): void {
+  hopCleared = false
+  hopInHaul = false
+  hopSawBlow = false
+}
+
+/** Follow round 3's views: a haul's steam blow ended without the death record is cleared; the death record brings the hint back. */
+function trackHop(view: OxView): void {
+  if (view.pausing || view.defeated || view.entrance !== undefined || view.ending !== undefined) {
+    forgetHop()
+    return
+  }
+  // The killing steam's one-step record: the blow's strip with the pull already cleared.
+  if (view.strip === 'blow' && view.pull < 0) {
+    forgetHop()
+    return
+  }
+  if (view.looking || view.pull >= 0) {
+    if (!hopInHaul) {
+      // A new warning frame: the dashed Pip stands on the side of the frame away from the real Echo,
+      // so the real Pip never hides him; the side stays put while the Echo drifts.
+      hopMid = (view.following ? view.echoX : OX_MIDDLE_X) <= OX_MIDDLE_X ? OX_MIDDLE_X + HOP_SIDE_PX : OX_MIDDLE_X - HOP_SIDE_PX
+    }
+    hopInHaul = true
+    if (view.strip === 'blow') hopSawBlow = true
+    return
+  }
+  if (hopInHaul) {
+    // The haul is over and no death record came: its steam blow was cleared.
+    if (hopSawBlow || view.answered) hopCleared = true
+    hopInHaul = false
+    hopSawBlow = false
+  }
+}
+
+/** Frames from the warning frame's first shown frame (0) to its blow's last frame; -1 when no warning frame shows. */
+function hopFrame(view: OxView): number {
+  if (view.looking) return view.look - 1
+  if (view.pull >= 0) return OX_LOOK_F - 1 + view.pull
+  return -1
+}
+
+/**
+ * Round 3's steam hint: while the warning frame shows, a dashed Pip — round 1's hint Pip, in its
+ * hint colour and dark rim — stands on his ghost at the ride height inside the frame, then hops
+ * over it on the real held jump: he takes off as the ox pulls the lever (the frame's 20th frame)
+ * and is at his apex above the strip while the steam blows. It shows until the first steam haul
+ * has been cleared, and again after a steam death. Under reduced motion the hop is shown as two
+ * still pictures: standing while the ox looks, and at the apex from the pull on, so the moment he
+ * takes off still reads.
+ */
+export function drawSteamHop(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  trackHop(view)
+  const p = hopFrame(view)
+  if (p < 0 || hopCleared) return
+  const t = p - HOP_TAKEOFF_P
+  let feet = OX_RIDE_TOP_Y
+  let pose: 'jump' | 'idle' = 'idle'
+  if (t >= 0) {
+    if (reducedMotion) {
+      feet = OX_RIDE_TOP_Y - HOP_APEX_PX
+    } else {
+      // The held jump, as round 1's hint leaps: up on the held gravity to the apex, then the fall.
+      const rise = t <= HOP_APEX_F ? 5 * t - 0.5 * 0.1875 * t * t : HOP_APEX_PX
+      const fall = t <= HOP_APEX_F ? 0 : 0.5 * 0.375 * (t - HOP_APEX_F) * (t - HOP_APEX_F)
+      feet = OX_RIDE_TOP_Y - rise + fall
+    }
+    pose = 'jump'
+  }
+  hintPip(ctx, hopMid, feet, pose)
+}
+
 /**
  * The dashed ride shown after 5 s without a hit in round 1, and again every 5 s without a hit: a
  * dashed Pip (Pip's own shape) jumps at the grate to the jump apex, and there the C mark shows the
@@ -393,9 +487,15 @@ function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
  * leaps onto it. It starts at the lever's swing, so the ride it shows is the ride that works against
  * this wind: the Echo reaches the top while the old wind still blows, waits out the still time, then
  * drifts with the new wind to the generator it opens, and the leap lands on it. Drawn in front of the
- * wind and behind Pip, so nobody takes it for the real Pip or Echo.
+ * wind and behind Pip, so nobody takes it for the real Pip or Echo. In round 3 it is the steam hop
+ * (`drawSteamHop`) instead.
  */
-export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  if (view.round === 3) {
+    drawSteamHop(ctx, view, reducedMotion)
+    return
+  }
+  forgetHop()
   const p = view.hint
   if (p < 0) return
   const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
