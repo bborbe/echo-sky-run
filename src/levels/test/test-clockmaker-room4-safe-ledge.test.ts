@@ -4,7 +4,7 @@
 //   npx vitest run --project fast src/levels/test/test-clockmaker-room4-safe-ledge.test.ts
 
 import { describe, expect, it } from 'vitest'
-import { bossSolidsInto, createSim, simRoomWarp, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { bossSolidsInto, createSim, respawnPlayer, simRoomWarp, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -26,6 +26,7 @@ import {
   clockmakerHit,
   clockmakerKeyOpen,
   clockmakerOutline,
+  clockmakerRoomSpec,
   clockmakerTells,
   cm4EchoMissHint,
   cm4EchoMouth,
@@ -617,6 +618,20 @@ describe('room 4: miss advice, one-pixel boundary seeds, live-floor dodge and th
       expect(sim.echoRoom, 'room 4 is the current echo room').toBe(4)
       expect(sim.respawn.x, 'the respawn is still room 3’s flag').toBeLessThan(joinedField(sim).originOf(4))
     }
+  })
+
+  it('after a respawn the echo room is the room of the claimed flag (only a level with startsAtCol reads this)', () => {
+    const corridor = startJoinedCorridor(false)
+    const origin = joinedField(corridor).originOf(4)
+    expect(corridor.echoRoom, 'in the corridor before the room 4 flag: room 4 rules').toBe(4)
+    respawnPlayer(corridor)
+    expect(corridor.echoRoom, 'dying before the room 4 flag returns to room 3, the claimed flag').toBe(3)
+    expect(simRoomWarp(corridor), 'room 3’s warp is back with its room').toBe(true)
+    const atFlag = startJoinedCorridor(false)
+    atFlag.respawn = { x: origin + clockmakerRoomSpec(4).spawn.col * TILE, y: clockmakerRoomSpec(4).spawn.row * TILE }
+    respawnPlayer(atFlag)
+    expect(atFlag.echoRoom, 'dying after claiming room 4’s flag returns to room 4').toBe(4)
+    expect(simRoomWarp(atFlag), 'room 4 has no warp').toBe(false)
   })
 
   it('room 4 begins at its first column in the game: applyRunStart in every corridor column 0..13 gives echoRoom 4 and no warp, and walking in crosses it', () => {

@@ -1543,6 +1543,12 @@ export function respawnPlayer(sim: SimState): void {
   // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
   // moving wall returns to its start of the sweep.
   if (sim.rules.echoRooms !== undefined) {
+    // A level that begins a room before its flag (5-B room 4's corridor, `startsAtCol`): after a
+    // respawn the Echo room follows the claimed flag's room, not the corridor he died in. Only such a
+    // level takes this read, so no other level's recorded run moves.
+    if (sim.rules.echoRooms.some((r) => r.startsAtCol !== undefined)) {
+      sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms, sim.checkpoints, sim.respawn.x)
+    }
     sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
     resetLampGhosts(sim)
     sim.echoLampFlashF = 0
