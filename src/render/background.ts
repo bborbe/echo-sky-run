@@ -26,7 +26,7 @@ import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } fr
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
-import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthClock, paintThirteenthLight, thirteenthClockCentre, thirteenthClockRadius } from './thirteenth-scene.ts'
+import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthClock, paintThirteenthLight, paintThirteenthYard, thirteenthClockCentre, thirteenthClockRadius } from './thirteenth-scene.ts'
 import { artCanvas, canvasPixels, context2d, scratchCanvas } from './art-store.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -413,6 +413,9 @@ export class Background {
   /** The Thirteenth Hour level's own sky picture (the great clock face), baked once at its largest reach. */
   private clock: HTMLCanvasElement | null = null
   private clockFace: { readonly fromCol: number; readonly toCol: number; readonly startR: number; readonly endR: number; readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] } | null = null
+  /** B-3's own sky picture (the Clockmaker's Yard), baked once at its logical size, and where it stands per part. */
+  private yard: HTMLCanvasElement | null = null
+  private yardSpec: { readonly w: number; readonly h: number; readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] } | null = null
   /** The same scene in a golden evening, for a kit that asks for one: painted with the level, so nothing waits for it in play. */
   private evening: Scene | null = null
   private strips = this.stripsFor(this.skyPalette)
@@ -472,6 +475,13 @@ export class Background {
     } else {
       this.clockFace = null
       this.clock = null
+    }
+    if (kit?.name === 'thirteenth-hour' && kit.yard !== undefined) {
+      this.yardSpec = kit.yard
+      this.yard = paintThirteenthYard(kit.yard.w, kit.yard.h)
+    } else {
+      this.yardSpec = null
+      this.yard = null
     }
     if (kit?.name === 'windmill-meadows' && kit.horizon?.chasm === true) valleyPicture()
     this.paintSky()
@@ -635,6 +645,14 @@ export class Background {
       const cx = centre.x * k
       const cy = centre.y * k
       ctx.drawImage(this.clock, cx - w / 2, cy - h / 2, w, h)
+    }
+    // The Thirteenth Hour level's own sky picture: the Clockmaker's Yard, behind the town, placed per part.
+    if (this.yardSpec !== null && this.yard !== null) {
+      const yard = this.yardSpec
+      const centre = thirteenthClockCentre(yard, cameraX, this.viewW)
+      const w = yard.w * k
+      const h = yard.h * k
+      ctx.drawImage(this.yard, centre.x * k - w / 2, centre.y * k - h / 2, w, h)
     }
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
     const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
