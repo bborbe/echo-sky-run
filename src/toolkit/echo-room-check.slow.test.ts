@@ -273,8 +273,9 @@ describe('the per-room Echo check, slow cases', () => {
     // 15000 states on the built map (room 0 measured at 15000 states after about 95 s); the earlier
     // "room 0 passes" was the designer's paper run, not a run of this map. Rooms 1b to 6 are heavy
     // (HEAVY below) and pass at the full 4,000,000-state budget (ECHO_GATE_FULL=1); room 0 keeps the
-    // default budget and stays inconclusive, and the same rooms run as their own slow test in
-    // test-b-1-echo-rooms.slow.test.ts.
+    // default budget and stays inconclusive; the rooms' needs-an-Echo proofs are the no-Echo step
+    // searches (test-b-1-no-echo-step-*.slow.test.ts), the Chaser lanes (test-b-1-chaser.slow.test.ts)
+    // and the never-stuck witness (test-b-1-never-stuck.slow.test.ts).
     'test-b-1': {
       verdict: 'inconclusive',
       reason: budget(0).reason,

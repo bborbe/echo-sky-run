@@ -291,7 +291,13 @@ function findEnemyKindSpawns(map: TileMap, ch: string, kind: EnemyKind): { x: nu
  * without the author having to offset it. Every `EnemyKind` has a tile character, and each height
  * comes from `sizeOf` rather than a hand-kept ternary, so a new kind needs no edit here.
  */
+const enemySpawnsByMap = new WeakMap<TileMap, { kind: EnemyKind; x: number; y: number }[]>()
+
 export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: number }[] {
+  // The tiles of a map never change after parse, so the spawns are the map's own: a room restart or a
+  // death asks again every time (a no-Echo search dies thousands of times), and the scan is the cost.
+  const cached = enemySpawnsByMap.get(map)
+  if (cached !== undefined) return cached
   const spawns: { kind: EnemyKind; x: number; y: number }[] = []
   for (const [ch, kind] of [
     [GEAR_GOOMBA, 'gear-goomba'],
@@ -310,6 +316,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
+  enemySpawnsByMap.set(map, spawns)
   return spawns
 }
 
