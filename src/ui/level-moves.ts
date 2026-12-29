@@ -50,23 +50,32 @@ export function movesOfLevel(rows: readonly string[]): readonly LevelMove[] {
   return LEVEL_MOVES.filter((move) => (move === 'climb' ? climb : move === 'carry' ? carry : true))
 }
 
-/** True when the bindings are still the game's defaults, code for code. */
-function areDefaultBindings(bindings: Bindings): boolean {
-  return ACTIONS.every((action) => {
-    const a = bindings[action]
-    const b = DEFAULT_BINDINGS[action]
-    return a.length === b.length && a.every((code, i) => code === b[i])
-  })
+/** True when one action's bindings are still the game's defaults, code for code. */
+function actionIsDefault(bindings: Bindings, action: (typeof ACTIONS)[number]): boolean {
+  const a = bindings[action]
+  const b = DEFAULT_BINDINGS[action]
+  return a.length === b.length && a.every((code, i) => code === b[i])
 }
 
-const names = (codes: readonly string[]): string => codes.map(keyName).join(' / ')
+/** The actions whose keys a row shows. */
+const ROW_ACTIONS: Readonly<Record<LevelMove, readonly (typeof ACTIONS)[number][]>> = {
+  move: ['left', 'right'],
+  jump: ['jump'],
+  climb: ['up', 'down'],
+  run: ['run'],
+  carry: ['run'],
+  echo: ['echo'],
+}
+
+const names = (codes: readonly string[]): string => [...new Set(codes.map(keyName))].join(' / ')
 
 /**
- * A row's keyboard keys, from the bindings the player really has. With the default bindings it is
- * today's text exactly; once a key is rebound the row names the keys really set for the move.
+ * A row's keyboard keys, from the bindings the player really has. A row whose own keys are still the
+ * defaults keeps today's text exactly; only the row whose key was moved names the key really set,
+ * once even when two codes share a name (ShiftLeft and ShiftRight are one SHIFT).
  */
 export function moveRowKeys(move: LevelMove, bindings: Bindings): string {
-  if (areDefaultBindings(bindings)) return ROWS[move].keys
+  if (ROW_ACTIONS[move].every((action) => actionIsDefault(bindings, action))) return ROWS[move].keys
   switch (move) {
     case 'move':
       return `${names(bindings.left)} / ${names(bindings.right)}`
@@ -82,9 +91,9 @@ export function moveRowKeys(move: LevelMove, bindings: Bindings): string {
   }
 }
 
-/** The controls row's keyboard key: today's H with the default bindings, else the key really set. */
+/** The controls row's keyboard key: today's H with the default binding, else the key really set. */
 export function controlsRowKeys(bindings: Bindings): string {
-  return areDefaultBindings(bindings) ? CONTROLS_ROW.keys : names(bindings.controls)
+  return actionIsDefault(bindings, 'controls') ? CONTROLS_ROW.keys : names(bindings.controls)
 }
 
 /**

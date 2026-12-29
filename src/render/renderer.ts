@@ -221,6 +221,15 @@ const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level' | 'clockending'>
   ending: OVERLAY_TEXT.ending,
 }
 
+/**
+ * The pause menu's controls line: today's keyboard line with the Controls key set, or a pad's own
+ * button only (never SELECT / SELECT).
+ */
+export function pauseHintFor(keys: { readonly controls: string; readonly pad?: boolean } | undefined): string {
+  if (keys === undefined) return OVERLAY_TEXT.pausedControls
+  return keys.pad === true ? `${keys.controls}: CONTROLS` : OVERLAY_TEXT.pausedControls.replace('H', keys.controls)
+}
+
 const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level' | 'clockending'>, string>> = {
   tiles: OVERLAY_TEXT.selectHint,
   pause: OVERLAY_TEXT.pausedControls,
@@ -1081,11 +1090,9 @@ export class Renderer {
     // The settings screen's footer line names how the selected row is changed; the panel is sized
     // for the widest line it can show, so moving the selection never resizes the panel.
     const keys = view.keys === undefined ? undefined : { ...view.keys, capturing: view.capturing === true }
-    const menuHint = (screen: Exclude<GameScreen, 'level' | 'clockending'>): string => {
-      if (screen !== 'pause' || keys === undefined) return MENU_HINT[screen]
-      // Keyboard keeps today's line with the Controls key set; a pad names its own button only.
-      return keys.pad === true ? `${keys.controls}: CONTROLS` : OVERLAY_TEXT.pausedControls.replace('H', keys.controls)
-    }
+    const measureKeys = keys === undefined ? undefined : { ...keys, capturing: false }
+    const menuHint = (screen: Exclude<GameScreen, 'level' | 'clockending'>): string =>
+      screen === 'pause' ? pauseHintFor(view.keys) : MENU_HINT[screen]
     const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index], keys) : menuHint(view.screen)
     const maxHintW = Math.max(40, this.viewW - 24)
     const hintLines = wrapMenuText(hint, maxHintW)
@@ -1096,7 +1103,7 @@ export class Renderer {
     let contentW = Math.max(textWidth(heading), ...hintLines.map((l) => textWidth(l)))
     if (view.screen === 'settings') {
       for (const item of view.items) {
-        for (const line of wrapMenuText(settingsHintFor(item, keys), maxHintW)) contentW = Math.max(contentW, textWidth(line))
+        for (const line of wrapMenuText(settingsHintFor(item, measureKeys), maxHintW)) contentW = Math.max(contentW, textWidth(line))
       }
     }
     if (subtitle !== null) contentW = Math.max(contentW, textWidth(subtitle))

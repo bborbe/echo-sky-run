@@ -30,10 +30,10 @@ export function hintNames(isPad: boolean, bindings: Bindings): HintNames {
       echo: padButtonName('echo'),
       run: padButtonName('run'),
       jump: padButtonName('jump'),
-      up: 'D-pad ↑',
-      down: 'D-pad ↓',
-      left: padButtonName('left'),
-      right: padButtonName('right'),
+      up: 'UP',
+      down: 'DOWN',
+      left: 'LEFT',
+      right: 'RIGHT',
     }
   }
   const name = (action: keyof HintNames): string => hintKey(bindings[action][0] ?? '')

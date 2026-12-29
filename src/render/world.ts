@@ -656,6 +656,38 @@ const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame, state, palette = INK) =>
  * the word alone is wider than the line (a long key name like BACKSPACE).
  */
 /** Break a key name into the fewest lines that fit `maxTextW` pixels, inside a word when it must. */
+/** One board keycap's geometry: its lines, size, and where the face, side strip and glyphs sit. */
+export interface BoardCapLayout {
+  readonly lines: readonly string[]
+  readonly keyW: number
+  readonly capH: number
+  readonly ky: number
+  readonly faceH: number
+  readonly sideY: number
+  readonly sideH: number
+  readonly textYs: readonly number[]
+}
+
+/**
+ * Lay out a board's keycap for `key`: today's 17 px cap and pixels for the default key, growing taller
+ * and wrapping inside `maxTextW` for a long name. `bottomLimit` is the rim's bottom edge (exclusive):
+ * the Echo board's floor, or the cap's own bottom on the warp board.
+ */
+export function boardCapLayout(key: string, maxTextW: number, pressed: boolean, topY: number, bottomLimit: number): BoardCapLayout {
+  const lines = wrapKeyLines(key, maxTextW)
+  const textW = Math.max(...lines.map((l) => textWidth(l)))
+  const keyW = Math.max(17, textW + 8)
+  const capH = 17 + (lines.length - 1) * 8
+  const ky = topY + (pressed ? 2 : 0)
+  const faceH = capH - 5
+  const sideY = ky + capH - 4
+  const sideH = Math.max(1, bottomLimit - 1 - sideY)
+  const textH = lines.length * 7 + (lines.length - 1)
+  const start = ky + 1 + Math.ceil((faceH - textH) / 2)
+  const textYs = lines.map((_, i) => start + i * 8)
+  return { lines, keyW, capH, ky, faceH, sideY, sideH, textYs }
+}
+
 export function wrapKeyLines(key: string, maxTextW: number): string[] {
   const lines: string[] = []
   let line = ''
@@ -1714,19 +1746,15 @@ function drawEchoBoard(
   // Left: Pip at the top of a jump, and the key to press there.
   const floor = y + BOARD_H - 5
   ctx.drawImage(art.leap, x + 7, y + 6)
-  const capLines = wrapKeyLines(key, 26)
-  const capTextW = Math.max(...capLines.map((l) => textWidth(l)))
-  const keyW = Math.max(17, capTextW + 8)
-  const capH = Math.max(17, capLines.length * 7 + (capLines.length - 1) + 6)
-  const kx = x + 17 - Math.floor(keyW / 2)
-  const ky = floor - capH + (pressed ? 2 : 0)
-  rect('#4A5878', kx, ky, keyW, floor - ky)
-  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, capH - 5)
-  rect(P.keySide, kx + 1, ky + capH - 4, keyW - 2, 3)
-  for (let i = 0; i < capLines.length; i++) {
-    let gx = kx + Math.floor((keyW - textWidth(capLines[i])) / 2)
-    for (const ch of capLines[i]) {
-      ctx.drawImage(art.glyph(ch), gx, ky + 2 + i * 8)
+  const cap = boardCapLayout(key, 26, pressed, floor - 17, floor)
+  const kx = x + 17 - Math.floor(cap.keyW / 2)
+  rect('#4A5878', kx, cap.ky, cap.keyW, floor - cap.ky)
+  rect('#FFFFFF', kx + 1, cap.ky + 1, cap.keyW - 2, cap.faceH)
+  rect(P.keySide, kx + 1, cap.sideY, cap.keyW - 2, cap.sideH)
+  for (let i = 0; i < cap.lines.length; i++) {
+    let gx = kx + Math.floor((cap.keyW - textWidth(cap.lines[i])) / 2)
+    for (const ch of cap.lines[i]) {
+      ctx.drawImage(art.glyph(ch), gx, cap.textYs[i])
       gx += GLYPH_W + GLYPH_GAP
     }
   }
@@ -1929,19 +1957,16 @@ function drawWarpBoard(
   const rim = y + 22
 
   // Beat 1 — leave your ghost: the Echo key held down, Pip jumping off the ghost on its platform.
-  const capLines = wrapKeyLines(key, 30)
-  const capTextW = Math.max(...capLines.map((l) => textWidth(l)))
-  const keyW = Math.max(17, capTextW + 8)
-  const capH = Math.max(17, capLines.length * 7 + (capLines.length - 1) + 6)
+  const capProbe = boardCapLayout(key, 30, pressed, y + 6, 0)
+  const cap = boardCapLayout(key, 30, pressed, y + 6, capProbe.ky + capProbe.capH)
   const kx = x + 6
-  const ky = y + 6 + (pressed ? 2 : 0)
-  rect('#4A5878', kx, ky, keyW, capH)
-  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, capH - 5)
-  rect(P.keySide, kx + 1, ky + capH - 4, keyW - 2, 3)
-  for (let i = 0; i < capLines.length; i++) {
-    let gx = kx + Math.floor((keyW - textWidth(capLines[i])) / 2)
-    for (const ch of capLines[i]) {
-      ctx.drawImage(art.glyph(ch), gx, ky + 2 + i * 8)
+  rect('#4A5878', kx, cap.ky, cap.keyW, cap.capH)
+  rect('#FFFFFF', kx + 1, cap.ky + 1, cap.keyW - 2, cap.faceH)
+  rect(P.keySide, kx + 1, cap.sideY, cap.keyW - 2, cap.sideH)
+  for (let i = 0; i < cap.lines.length; i++) {
+    let gx = kx + Math.floor((cap.keyW - textWidth(cap.lines[i])) / 2)
+    for (const ch of cap.lines[i]) {
+      ctx.drawImage(art.glyph(ch), gx, cap.textYs[i])
       gx += GLYPH_W + GLYPH_GAP
     }
   }

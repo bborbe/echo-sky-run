@@ -7,13 +7,13 @@ import { LEVEL_META as TEST_2_3_META } from '../levels/test/test-2-3.level.ts'
 import { Juice, echoRefusedText, nimbusGlideText, type StepFacts } from '../render/juice.ts'
 import { controlName } from './gamepad.ts'
 import { clearKeyLayout, DEFAULT_BINDINGS, keyName, loadKeyLayout, noteKeyLetter, rebind } from './bindings.ts'
-import { ECHO_HINT, echoHint } from './controls-card.ts'
+import { ECHO_HINT, controlsCardView, echoHint } from './controls-card.ts'
 import { hintNames, renderHint } from './hint-text.ts'
 import { controlsRowKeys, LEVEL_MOVES, moveRowKeys, moveRows, movesOfLevel } from './level-moves.ts'
 import { settingsHintFor } from './screens.ts'
 import { INK } from '../render/art/palette.ts'
-import { wrapMenuText } from '../render/renderer.ts'
-import { drawSignPlate, wrapPixelText } from '../render/world.ts'
+import { pauseHintFor, wrapMenuText } from '../render/renderer.ts'
+import { boardCapLayout, drawSignPlate, wrapPixelText } from '../render/world.ts'
 import { missingGlyphs, textWidth } from '../render/art/font.ts'
 
 afterEach(() => clearKeyLayout())
@@ -50,6 +50,12 @@ describe('the controls card keys', () => {
     expect(moveRowKeys('jump', rebind(DEFAULT_BINDINGS, 'jump', ['KeyK']))).toBe('K')
     expect(moveRowKeys('run', rebind(DEFAULT_BINDINGS, 'run', ['KeyJ']))).toBe('J')
     expect(moveRowKeys('move', rebind(DEFAULT_BINDINGS, 'left', ['KeyF']))).toContain('F')
+    // Only the row whose own key was moved changes; the rest keep today's text, and a name never repeats.
+    const jumpK = rebind(DEFAULT_BINDINGS, 'jump', ['KeyK'])
+    expect(moveRowKeys('jump', jumpK)).toBe('K')
+    expect(moveRowKeys('run', jumpK)).toBe('Shift / J')
+    expect(moveRowKeys('echo', jumpK)).toBe('C / I')
+    expect(moveRowKeys('run', rebind(DEFAULT_BINDINGS, 'run', ['ShiftLeft']))).toBe('SHIFT')
     expect(controlsRowKeys(rebind(DEFAULT_BINDINGS, 'controls', ['KeyT']))).toBe('T')
     for (const move of LEVEL_MOVES) expect(moveRowKeys(move, DEFAULT_BINDINGS)).toBe(moveRows([move]).find((r) => r.action !== 'Controls')?.keys)
   })
@@ -79,7 +85,7 @@ describe('the hint lines and settings footer', () => {
     const moved = hintNames(false, rebind(rebind(rebind(DEFAULT_BINDINGS, 'up', ['KeyU']), 'left', ['KeyF']), 'right', ['KeyH']))
     expect(renderHint(TEST_2_3_META.hint, moved)).toBe('HOLD U TO CLIMB,  F OR H AND JUMP TO LEAP OFF')
     const pad = hintNames(true, DEFAULT_BINDINGS)
-    expect(renderHint(TEST_2_3_META.hint, pad)).toBe('HOLD D-pad ↑ TO CLIMB,  D-pad ← OR D-pad → AND JUMP TO LEAP OFF')
+    expect(renderHint(TEST_2_3_META.hint, pad)).toBe('HOLD UP TO CLIMB,  LEFT OR RIGHT AND JUMP TO LEAP OFF')
   })
 
   it('the settings footer keeps ESC with the default pause key, and follows a rebound pause key', () => {
@@ -188,5 +194,49 @@ describe('the Nimbus glide hint of the merged changes', () => {
     expect(nimbusGlideText(controlName(false, rebind(DEFAULT_BINDINGS, 'jump', ['KeyK']), 'jump'))).toBe('HOLD K TO GLIDE')
     expect(nimbusGlideText(controlName(true, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD A TO GLIDE')
     for (const text of ['HOLD SPACE TO GLIDE', 'HOLD K TO GLIDE', 'HOLD A TO GLIDE']) expect(missingGlyphs(text)).toEqual([])
+  })
+})
+
+describe('the card and pause line as shown on a pad', () => {
+  const moves = movesOfLevel(['..........', '....S.....', '##########'])
+  it('names pad buttons, keeps the default Echo hint C, and names RT when the Echo key was moved', () => {
+    const def = controlsCardView(moves, DEFAULT_BINDINGS, true)
+    expect(def.hint).toBe(ECHO_HINT)
+    expect(def.rows.find((r) => r.action === 'Echo')?.keys).toBe('RT')
+    expect(def.footer).toBe('View / Back — controls again · any button — start')
+    const moved = controlsCardView(moves, rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ']), true)
+    expect(moved.hint).toBe('RT leaves a ghost platform where you are — jump on it')
+    const keyboard = controlsCardView(moves, rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ']), false)
+    expect(keyboard.hint).toBe('Q leaves a ghost platform where you are — jump on it')
+    expect(keyboard.rows.find((r) => r.action === 'Echo')?.keys).toBe('Q')
+  })
+
+  it('the pause line keeps H / SELECT on the keyboard and names only SELECT on a pad', () => {
+    expect(pauseHintFor(undefined)).toBe('H / SELECT: CONTROLS')
+    expect(pauseHintFor({ controls: 'H', pad: false })).toBe('H / SELECT: CONTROLS')
+    expect(pauseHintFor({ controls: 'Q', pad: false })).toBe('Q / SELECT: CONTROLS')
+    expect(pauseHintFor({ controls: 'SELECT', pad: true })).toBe('SELECT: CONTROLS')
+  })
+})
+
+describe('the board keycaps with the default key keep their old pixels', () => {
+  it('draws C at the same place and keeps the pressed side strip 1 px high on the Echo board', () => {
+    const standing = boardCapLayout('C', 26, false, 100, 117)
+    expect(standing).toEqual({ lines: ['C'], keyW: 17, capH: 17, ky: 100, faceH: 12, sideY: 113, sideH: 3, textYs: [104] })
+    const pressed = boardCapLayout('C', 26, true, 100, 117)
+    expect(pressed).toEqual({ lines: ['C'], keyW: 17, capH: 17, ky: 102, faceH: 12, sideY: 115, sideH: 1, textYs: [106] })
+    // The warp board's cap is a fixed 17 tall with a 3 px side strip, pressed or not.
+    const warp = boardCapLayout('C', 30, false, 100, 117)
+    expect([warp.ky, warp.faceH, warp.sideY, warp.sideH, warp.textYs]).toEqual([100, 12, 113, 3, [104]])
+    const warpPressed = boardCapLayout('C', 30, true, 100, 119)
+    expect([warpPressed.ky, warpPressed.faceH, warpPressed.sideY, warpPressed.sideH, warpPressed.textYs]).toEqual([102, 12, 115, 3, [106]])
+  })
+
+  it('grows and wraps a long key name inside the cap', () => {
+    const back = boardCapLayout('BACKSPACE', 26, false, 100, 117)
+    expect(back.lines.length).toBeGreaterThan(1)
+    expect(back.lines.join('')).toBe('BACKSPACE')
+    expect(back.capH).toBe(17 + (back.lines.length - 1) * 8)
+    for (const line of back.lines) expect(textWidth(line)).toBeLessThanOrEqual(26)
   })
 })

@@ -6,6 +6,7 @@
 // not have — is gone from every level.
 
 import { keyName, type Bindings } from './bindings.ts'
+import { padButtonName } from './gamepad.ts'
 import { LEVEL_MOVES, moveRows, type LevelMove } from './level-moves.ts'
 
 /** The Echo line with the Echo key's name: today's words with the default C. */
@@ -71,6 +72,20 @@ function installStyles(): void {
   document.head.append(style)
 }
 
+/** What the card shows for a set of moves, bindings and device. Pure, so tests read the same lines. */
+export function controlsCardView(
+  moves: readonly LevelMove[],
+  bindings: Bindings | undefined,
+  pad: boolean,
+): { readonly rows: readonly { readonly action: string; readonly keys: string }[]; readonly hint: string; readonly footer: string } {
+  const rows = moveRows(moves, bindings).map((row) => ({ action: row.action, keys: pad ? row.pad : row.keys }))
+  const echoMoved = bindings !== undefined && (bindings.echo.length !== 1 || bindings.echo[0] !== 'KeyC')
+  const hint = bindings === undefined ? ECHO_HINT : echoHint(pad && echoMoved ? padButtonName('echo') : keyName(bindings.echo[0] ?? 'KeyC'))
+  const controlsKey = bindings === undefined ? 'H' : keyName(bindings.controls[0] ?? 'KeyH')
+  const footer = pad ? 'View / Back — controls again · any button — start' : `${controlsKey} — controls again · any key — start`
+  return { rows, hint, footer }
+}
+
 /**
  * Build the card into `root`. It starts hidden; the caller decides when it is on screen, because
  * "first start only" and "H brings it back" are the shell's rules, not the card's.
@@ -105,20 +120,16 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
 
   function render(): void {
     list.replaceChildren()
-    const bindings = options.bindings?.()
-    const rows = moveRows(options.moves?.() ?? LEVEL_MOVES, bindings)
-    for (const row of rows) {
+    const view = controlsCardView(options.moves?.() ?? LEVEL_MOVES, options.bindings?.(), pad)
+    for (const row of view.rows) {
       const dt = document.createElement('dt')
       dt.textContent = row.action
       const dd = document.createElement('dd')
-      dd.textContent = pad ? row.pad : row.keys
+      dd.textContent = row.keys
       list.append(dt, dd)
     }
-    hint.textContent = bindings === undefined ? ECHO_HINT : echoHint(keyName(bindings.echo[0] ?? 'KeyC'))
-    const controlsKey = bindings === undefined ? 'H' : keyName(bindings.controls[0] ?? 'KeyH')
-    footer.textContent = pad
-      ? 'View / Back — controls again · any button — start'
-      : `${controlsKey} — controls again · any key — start`
+    hint.textContent = view.hint
+    footer.textContent = view.footer
     card.dataset.layout = pad ? 'pad' : 'keyboard'
   }
 

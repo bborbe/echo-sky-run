@@ -91,8 +91,6 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it. Only a fresh
   // press skips: the jump key of the last hit may still be down.
   if (state.screen === 'clockending') return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-ending' }
-  // The Controls key opens the card wherever it is bound; H stays a fixed key so an old habit still works.
-  if (state.bindings.controls.includes(code) || code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
@@ -109,8 +107,14 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
     // Pause and Spin are bound to; a waiting rebind row and fullscreen keep their handling above.
     const fixedMenuBack = code === 'Escape' && (state.screen === 'tiles' || (state.screen === 'settings' && state.settingsOrigin === 'tiles'))
     const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code) || fixedMenuBack
-    return options.repeat === true && once ? { kind: 'repeat' } : { kind: 'menu', code }
+    if (once) return options.repeat === true ? { kind: 'repeat' } : { kind: 'menu', code }
+    // The Controls key opens the card outside a level only after the fixed menu keys: a Controls key
+    // bound to K, an arrow or Space never takes that key away from the menus. H stays a fixed key.
+    if (state.bindings.controls.includes(code) || code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
+    return { kind: 'menu', code }
   }
+  // In a level the Controls key opens the card wherever it is bound; H stays a fixed key too.
+  if (state.bindings.controls.includes(code) || code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
   // Held, the pause key would open and close the pause menu in turns.
   if (state.bindings.pause.includes(code)) return options.repeat === true ? { kind: 'repeat' } : { kind: 'pause' }
   // R restarts the run; it is a fixed key, not a bindable action.

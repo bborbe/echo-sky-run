@@ -362,4 +362,17 @@ describe('the Controls key the player moved still opens the card', () => {
     expect(padCodes(pad([PAD.SELECT]), moved)).toEqual(['KeyQ'])
     expect(routeKeyDown(state, padCodes(pad([PAD.SELECT]), moved)[0]!)).toEqual({ kind: 'controls' })
   })
+
+  it('outside a level the fixed menu keys go first, the Controls key second', () => {
+    const onTiles = { ...IN_LEVEL, screen: 'tiles' as const }
+    // Controls bound to K (a menu confirm key): the fixed menu key wins.
+    const k = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['KeyK']) }
+    expect(routeKeyDown(k, 'KeyK')).toEqual({ kind: 'menu', code: 'KeyK' })
+    // Controls bound to Space: Space still confirms menus.
+    const space = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['Space']) }
+    expect(routeKeyDown(space, 'Space')).toEqual({ kind: 'menu', code: 'Space' })
+    // A Controls key that is no fixed menu key opens the card on the tile screen.
+    const q = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['KeyQ']) }
+    expect(routeKeyDown(q, 'KeyQ')).toEqual({ kind: 'controls' })
+  })
 })
