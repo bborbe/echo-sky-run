@@ -31,6 +31,10 @@ export interface LevelDrawMeta {
   readonly beetleFold?: boolean
   /** 5-4's chaser gaze: lifted only onto a real deck, never into thick rock. Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /** A bumped switch's shut gate rattles in place instead of lifting (B-1). Drawing only. */
+  readonly doorRattle?: boolean
+  /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
+  readonly returnPuff?: boolean
   readonly looks?: readonly CameraLook[]
   readonly goggles: boolean
 }
@@ -47,6 +51,8 @@ export const LEVEL_DRAW_META_FIELDS = [
   'jumpStrips',
   'beetleFold',
   'gazeDeckOnly',
+  'doorRattle',
+  'returnPuff',
   'looks',
 ] as const
 
@@ -64,6 +70,8 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     jumpStrips: meta?.jumpStrips,
     beetleFold: meta?.beetleFold === true ? true : undefined,
     gazeDeckOnly: meta?.gazeDeckOnly === true ? true : undefined,
+    doorRattle: meta?.doorRattle === true ? true : undefined,
+    returnPuff: meta?.returnPuff === true ? true : undefined,
     looks: meta?.looks,
     goggles: findLevel(levelId)?.goggles !== undefined,
   }

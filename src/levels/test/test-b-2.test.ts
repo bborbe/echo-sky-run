@@ -136,7 +136,7 @@ describe('B-2 signs: the high jump (step 5) and the fall over the pit (step 7)',
   })
 
   it('the leap board shows the gear and no keycap; the falls board the whole move (stream, ghost, far bank, two Pips) and no keycap; neither is another picture', () => {
-    const source = previewSourceForRows(LEVEL_ROWS, RULES, SIGNS)
+    const source = previewSourceForRows(LEVEL_ROWS, RULES, { signs: SIGNS })
     const base = { ...source.state, runKey: 'SHIFT', echoKey: 'C' } as WorldState
     const paint = (col: number, signs: typeof SIGNS): { rects: Rect[]; draws: Draw[] } => {
       const camX = (col - 3) * TILE

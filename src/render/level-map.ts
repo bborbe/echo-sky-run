@@ -178,7 +178,14 @@ export function levelRowsFor(id: string): readonly string[] | null {
 /** The opening state the map paints, under the level's own rules, or null for an unknown id. */
 export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null {
   const rows = levelRowsFor(id)
-  return rows === null ? null : previewSourceForRows(rows, simRulesFor(id), levelDrawMeta(id).signs)
+  if (rows === null) return null
+  const meta = levelDrawMeta(id)
+  return previewSourceForRows(rows, simRulesFor(id), {
+    returnPuff: meta.returnPuff === true,
+    glassCases: meta.glassCases,
+    doorRattle: meta.doorRattle === true,
+    signs: meta.signs,
+  })
 }
 
 function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {

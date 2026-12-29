@@ -36,7 +36,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { cancelEchoFeedback, createSim, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { ghostCameHome, lampBox, roomEchoLimit, roomLamps, type LevelSign } from './game/echo-rooms.ts'
+import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
 import { LEVEL_REVISIONS } from './levels/revisions.ts'
@@ -99,7 +99,7 @@ import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import { TILE_ROW_PITCH, tileRowInView, tileViewportHeight } from './render/menu-layout.ts'
 import type { WorldState } from './render/world.ts'
-import { focusedLevelId, worldStateOf } from './render/preview.ts'
+import { focusedLevelId, worldStateOf, type PreviewDraw } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor, previewBossFightFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
@@ -963,6 +963,14 @@ function updateHintStone(sim: SimState): void {
 
 /** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
 const LAMP_HINT = 'the ghost is back in its lamp — walk back and take it'
+/**
+ * The lamp hint's line for this frame: the shell's walk-back line, unless the level declares a retry
+ * hint from this column on (B-1's far landing, where the walk back is impossible and the pit retries).
+ */
+function lampHintText(sim: SimState): string {
+  const retry = (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.retryHint
+  return retry !== undefined && sim.player.x >= retry.fromCol * TILE ? retry.text : LAMP_HINT
+}
 /** The lamp hint's popup, kept between frames while it applies. */
 let lampHintEl: HTMLDivElement | null = null
 
@@ -990,7 +998,7 @@ function updateLampHint(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(lampHintEl)
   }
-  lampHintEl.textContent = LAMP_HINT
+  lampHintEl.textContent = lampHintText(sim)
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -2277,19 +2285,16 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
-/** The preview level's sign boards, resolved once per level: the menu preview draws every frame. */
-let previewSignsOf: { readonly id: string; readonly signs: readonly LevelSign[] | undefined } | null = null
-function previewWorld(levelId: string | undefined): WorldState | null {
+/** The preview level's drawing metadata (puff, cases, rattle, sign boards), resolved once per level: the menu draws every frame. */
+let previewDrawOf: { readonly id: string; readonly draw: PreviewDraw } | null = null
+function previewWorld(levelId: string | null): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  let signs: readonly LevelSign[] | undefined
-  if (levelId !== undefined) {
-    if (previewSignsOf === null || previewSignsOf.id !== levelId) {
-      previewSignsOf = { id: levelId, signs: levelDrawMeta(levelId).signs }
-    }
-    signs = previewSignsOf.signs
+  if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
+    const meta = levelDrawMeta(levelId)
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, signs: meta.signs } }
   }
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, signs)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -2942,6 +2947,9 @@ function frame(now: number): void {
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
     echoRoom: sim.echoRoom,
+    checkpoints: sim.checkpoints,
+    gateCues: sim.rules.gateCues,
+    returnPuff: drawMeta.returnPuff,
     glassCases: drawMeta.glassCases,
     roomPictures: drawMeta.roomPictures,
     openings: drawMeta.openings,
@@ -2951,6 +2959,7 @@ function frame(now: number): void {
     jumpStrips: drawMeta.jumpStrips,
     beetleFold: drawMeta.beetleFold,
     gazeDeckOnly: drawMeta.gazeDeckOnly,
+    doorRattle: drawMeta.doorRattle,
     chaserFlash: (enemy) => chaserFlashAt(chaserFlashes, enemy),
     lampFly:
       lampFly === null
@@ -3040,7 +3049,7 @@ function frame(now: number): void {
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
-    preview: previewWorld(previewLevel?.id),
+    preview: previewWorld(previewLevel?.id ?? null),
     cameraStop: cameraStopPending,
   })
   cameraStopPending = false

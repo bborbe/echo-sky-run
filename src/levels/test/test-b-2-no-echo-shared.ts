@@ -1,4 +1,4 @@
-// Shared pieces of B-2's no-Echo slow proofs (one file per step, so the nightly's slow shards spread
+// Shared pieces of B-2's no-Echo slow tests (one file per step, so the nightly's slow shards spread
 // them): the world, the step's exit target, the search and the seed assertion. See
 // src/toolkit/no-echo-ways.ts for the search itself.
 

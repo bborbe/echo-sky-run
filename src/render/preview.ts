@@ -24,6 +24,7 @@ import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
 import type { LevelSign } from '../game/echo-rooms.ts'
 import { levelDrawMeta } from './draw-meta.ts'
+import type { GlassCase } from './glass-case.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
 /** Which spot a still is framed on: the level's opening state, or its declared set piece. */
@@ -50,23 +51,36 @@ export interface PreviewFrame {
  * and spawn rather than a hand-drawn image.
  */
 export function previewSource(level: LevelEntry): PreviewSource {
-  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id), levelDrawMeta(level.id).signs) }
+  return {
+    level,
+    ...previewSourceForRows(level.rows, simRulesFor(level.id), {
+      returnPuff: level.returnPuff === true,
+      glassCases: level.glassCases,
+      doorRattle: level.doorRattle === true,
+      signs: levelDrawMeta(level.id).signs,
+    }),
+  }
+}
+
+/** The drawing-only metadata a preview source carries: the level's own declared fields. */
+export interface PreviewDraw {
+  readonly returnPuff?: boolean
+  readonly glassCases?: readonly GlassCase[]
+  readonly doorRattle?: boolean
+  /** The level's own sign boards (B-2), from its draw metadata. */
+  readonly signs?: readonly LevelSign[]
 }
 
 /**
  * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
  * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
  */
-export function previewSourceForRows(
-  rows: readonly string[],
-  rules: SimRules,
-  signs?: readonly LevelSign[],
-): Omit<PreviewSource, 'level'> {
+export function previewSourceForRows(rows: readonly string[], rules: SimRules, draw: PreviewDraw = {}): Omit<PreviewSource, 'level'> {
   const map = parseLevel(rows)
   const sim = createSim(map, undefined, rules)
   const state: WorldState = {
     map,
-    signs,
+    signs: draw.signs,
     player: sim.player,
     prevX: sim.player.x,
     prevY: sim.player.y,
@@ -81,6 +95,13 @@ export function previewSourceForRows(
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     pendulums: sim.pendulums,
+    // The level's own cue metadata: the cable of a declared gear pair, the room checkpoints the return
+    // puff reads, and the puff itself where the level declares it.
+    gateCues: sim.rules.gateCues,
+    checkpoints: sim.checkpoints,
+    returnPuff: draw.returnPuff === true ? true : undefined,
+    glassCases: draw.glassCases,
+    doorRattle: draw.doorRattle === true ? true : undefined,
     frames: 0,
     usedBlocks: sim.usedBlocks,
     tick: 0,
@@ -114,7 +135,7 @@ export function worldStateOf(
   prevY: number,
   reducedMotion = false,
   hideGoal = sim.boss?.hidesGoal === true,
-  signs?: readonly LevelSign[],
+  draw: PreviewDraw = {},
 ): WorldState {
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
@@ -125,7 +146,7 @@ export function worldStateOf(
   const boss = sim.boss === null ? null : sim.boss.status()
   return {
     map: sim.map,
-    signs,
+    signs: draw.signs,
     player: sim.player,
     prevX,
     prevY,
@@ -140,6 +161,11 @@ export function worldStateOf(
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     pendulums: sim.pendulums,
+    gateCues: sim.rules.gateCues,
+    checkpoints: sim.checkpoints,
+    returnPuff: draw.returnPuff === true ? true : undefined,
+    glassCases: draw.glassCases,
+    doorRattle: draw.doorRattle === true ? true : undefined,
     frames: sim.frames,
     usedBlocks: sim.usedBlocks,
     tick: sim.frames,

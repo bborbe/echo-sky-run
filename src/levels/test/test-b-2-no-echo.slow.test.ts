@@ -6,7 +6,7 @@
 //    col 47 '#') while the built tiles empty the frontier;
 //  - every seed of every step stands clear of solid ground on his floor.
 //
-// It is a search over rounded states, not a proof; an unfinished search fails the test.
+// It is a search over rounded states; an unfinished search fails the test.
 
 import { describe, expect, it } from 'vitest'
 import { LEVEL_ROWS } from './test-b-2.level.ts'

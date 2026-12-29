@@ -75,7 +75,7 @@ describe('preview frames', () => {
     for (const on of [false, true]) expect(worldStateOf(sim, 0, 0, on).juice.reducedMotion).toBe(on)
     // The shell hands it the player's setting; it has no other test than the browser.
     const shell = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
-    expect(shell).toMatch(/return worldStateOf\(\s*run\.sim,\s*run\.prevX,\s*run\.prevY,\s*settings\.reducedMotion,\s*run\.hideGoal,\s*signs,?\s*\)/)
+    expect(shell).toMatch(/return worldStateOf\(run\.sim, run\.prevX, run\.prevY, settings\.reducedMotion, run\.hideGoal, /)
   })
 
   it('every catalogue level yields a frame — the catalogue is the only source', () => {

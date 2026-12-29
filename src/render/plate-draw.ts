@@ -1,9 +1,10 @@
 // A plate placed by its cell (`SimRules.plates`), and the wire to its gate: plain shapes until they have a picture
 // of their own. The plate is a slab as wide as what it presses with, so it shows on both sides of whoever sits on
-// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it.
+// it. It goes down and lights up under a weight, and so does the wire to a gate that stands right under it; a cued
+// gate (`gateCued`: a wide low plate or a pair the level declares in `gateCues`) gets a cable at the plate's row.
 // Drawing only: which gate is whose is `switchOf`, the sim's own rule.
 import { TILE } from '../physics/constants.ts'
-import { switchOf, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { switchOf, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import { PRISM_PAINT, type Palette } from './art/palette.ts'
 
 /** How high the slab stands over the floor, free and pressed, in px. */
@@ -72,24 +73,67 @@ function drawHanging(ctx: CanvasRenderingContext2D, field: SwitchField, sw: Echo
   ctx.globalAlpha = 1
 }
 
+/** Frames the cable flashes after its gate shuts. */
+export const PLATE_CABLE_FLASH_F = 14
+
+/**
+ * A cable from a plate (or a declared gear-and-gate pair) to a gate it holds that is not straight under
+ * it: a straight run at the plate's own row to the gate's nearer side. Lit while the plate is pressed;
+ * when the gate shuts it flashes once, bright, then goes dark.
+ */
+function drawPlateCable(
+  ctx: CanvasRenderingContext2D,
+  sw: EchoSwitch,
+  door: Door,
+  lit: boolean,
+  flashF: number | null,
+  palette: Palette,
+): void {
+  const y = sw.y + Math.floor(sw.h / 2)
+  const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
+  const toX = door.x < sw.x ? door.x + door.w : door.x
+  const x0 = Math.min(fromX, toX)
+  const w = Math.abs(toX - fromX)
+  if (w <= 0) return
+  const flash = flashF !== null && flashF >= 0 && flashF <= PLATE_CABLE_FLASH_F
+  ctx.globalAlpha = flash || lit ? 1 : PLATE_WIRE_DIM
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(x0 - 1, y - 2, w + 2, 4)
+  ctx.fillStyle = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  ctx.fillRect(x0, y - 1, w, 2)
+  if (flash) ctx.fillRect(x0, y - 2, w, 4)
+  ctx.globalAlpha = 1
+}
+
 export function drawPlates(
   ctx: CanvasRenderingContext2D,
   field: SwitchField,
   pressed: (sw: EchoSwitch) => boolean,
   palette: Palette,
+  flashSince?: (door: Door) => number | null,
+  cabled?: (door: Door) => boolean,
 ): void {
   for (const door of field.doors) {
     const sw = switchOf(field, door)
-    if (sw?.plate !== true) continue
+    if (sw === null) continue
+    const plateDoor = sw.plate === true
     const x = door.x + door.w / 2
     const from = sw.y + sw.h
-    if (x < sw.x || x > sw.x + sw.w || door.y < from) continue
-    const lit = pressed(sw)
-    ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
-    ctx.fillStyle = palette.outline
-    ctx.fillRect(x - 3, from, 6, door.y - from)
-    ctx.fillStyle = lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
-    ctx.fillRect(x - 1, from, 2, door.y - from)
+    // The vertical wire from a plate standing right over its gate: the old wire, for every plate.
+    if (plateDoor && x >= sw.x && x <= sw.x + sw.w && door.y >= from) {
+      const lit = pressed(sw)
+      ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
+      ctx.fillStyle = palette.outline
+      ctx.fillRect(x - 3, from, 6, door.y - from)
+      ctx.fillStyle = lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+      ctx.fillRect(x - 1, from, 2, door.y - from)
+      continue
+    }
+    // The horizontal cable and its one flash: only for a cued gate (`gateCued` — a wide low plate or a
+    // pair the level declares in `gateCues`, B-1's gear 171 and gate 178). Every other plate or gear
+    // draws no cable, as before.
+    if (cabled?.(door) !== true) continue
+    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
   }
   ctx.globalAlpha = 1
   for (const sw of field.switches) {
