@@ -20,6 +20,7 @@
     "review": "node --experimental-strip-types src/toolkit/review-bundle-cli.ts",
     "rebuild-log": "node --experimental-strip-types src/toolkit/session-rebuild-cli.ts",
     "no-echo-fine": "node --experimental-strip-types src/toolkit/no-echo-fine-cli.ts",
+    "no-echo-fine-b3": "node --experimental-strip-types src/toolkit/no-echo-fine-b3-cli.ts",
     "level-map": "node scripts/level-map.mjs",
     "level-map-review": "node --experimental-strip-types src/toolkit/level-map-review-cli.ts",
     "shots": "node scripts/shots.mjs"

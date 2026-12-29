@@ -423,7 +423,7 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
 }
 
 /** The starts a step's search begins from: standing at the flag, small and big, and already moving at walk speed, meter empty and full. */
-export function startsAtFlag(world: NoEchoWorld, room: number, big: boolean): SimState[] {
+export function startsAtFlag(world: NoEchoWorld, room: number, big: boolean, shiftSuperSeed = false): SimState[] {
   const col = world.starts[room] ?? 0
   const height = big ? 26 : 14
   // The flag's row: the floor under the flag column (the topmost standable tile at or below the flag's
@@ -438,10 +438,18 @@ export function startsAtFlag(world: NoEchoWorld, room: number, big: boolean): Si
       break
     }
   }
+  // A small seed on the Super flag claims it in its first step and is Super: with `shiftSuperSeed`
+  // (B-3 step 5) it stands two tiles right of the flag instead, small.
+  let col2 = col
+  if (shiftSuperSeed && !big) {
+    const probe = startAtPlace(world, { col, row, height }, room) as any
+    stepSim(probe, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+    if (probe.power === 'super') col2 = col + 2
+  }
   const out: SimState[] = []
   for (const vx of [-2.25, 0, 2.25]) {
     for (const meter of [0, METER_MAX]) {
-      const sim = startAtPlace(world, { col, row, height }, room)
+      const sim = startAtPlace(world, { col: col2, row, height }, room)
       sim.player.vx = vx
       sim.player.meter = meter
       out.push(sim)

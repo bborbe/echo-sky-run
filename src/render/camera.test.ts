@@ -628,8 +628,9 @@ describe('a look whose row lies below the rest line', () => {
     }
     // B-1's three looks (step 3's shaft, step 4's shelf and step 5's far lamp) opt in and are in-air: the
     // camera must shift down to show the low corridor, the shelf six tiles up and the far ledge. B-2's
-    // three (steps 1, 4 and 6) opt in too; step 6's is in-air.
-    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..38', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'test-5-3:127..142', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:1..24', 'test-b-2:85..108', 'test-b-2:147..174'])
+    // three (steps 1, 4 and 6) opt in too; step 6's is in-air. B-3's step 3 look opts in (its tunnel);
+    // step 4's plain showRow is lift-only.
+    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..38', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'test-5-3:127..142', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:1..24', 'test-b-2:85..108', 'test-b-2:147..174', 'test-b-3:57..81'])
     expect(inAir).toEqual(['1-1:33..35', '1-1:26..38', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:147..174'])
   })
 })
