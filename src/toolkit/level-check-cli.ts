@@ -26,6 +26,7 @@ import { LEVEL_5_1_SPEC } from '../levels/level5-1.spec.ts'
 import { LEVEL_5_2_SPEC } from '../levels/level5-2.spec.ts'
 import { LEVEL_5_3_SPEC } from '../levels/level5-3.spec.ts'
 import { TEST_B_1_SPEC } from '../levels/test/test-b-1.spec.ts'
+import { TEST_B_2_SPEC } from '../levels/test/test-b-2.spec.ts'
 import { levelCheck, renderReport, renderWorldRule } from './level-check.ts'
 import type { LevelSpec } from './level-spec.ts'
 
@@ -38,8 +39,8 @@ export const LEVEL_SPECS: readonly LevelSpec[] = [
   LEVEL_5_1_SPEC, LEVEL_5_2_SPEC, LEVEL_5_3_SPEC,
 ]
 
-/** The test rooms that carry a spec, outside the catalogue (the bonus world's B-1 today). */
-export const TEST_ROOM_SPECS: readonly LevelSpec[] = [TEST_B_1_SPEC]
+/** The test rooms that carry a spec, outside the catalogue (the bonus world's B-1 and B-2 today). */
+export const TEST_ROOM_SPECS: readonly LevelSpec[] = [TEST_B_1_SPEC, TEST_B_2_SPEC]
 
 const ALL_SPECS: readonly LevelSpec[] = [...LEVEL_SPECS, ...TEST_ROOM_SPECS]
 

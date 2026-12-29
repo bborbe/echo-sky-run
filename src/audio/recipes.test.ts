@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARON_EVENTS, CATHEDRAL_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FERRY_EVENTS, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LAMP_EVENTS, LATER_RECIPES, OX_EVENTS, RECIPE_IDS, RECIPES, REFLECTION_EVENTS, RELIC_EVENTS, SEED_EVENTS, SHIP_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS, WORLD4_EVENTS, WORLD5_EVENTS } from './recipes.ts'
+import { BARON_EVENTS, CATHEDRAL_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FERRY_EVENTS, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LAMP_EVENTS, LATER_RECIPES, OX_EVENTS, RECIPE_IDS, RECIPES, REFLECTION_EVENTS, RELIC_EVENTS, SECRET_EVENTS, SEED_EVENTS, SHIP_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS, WORLD4_EVENTS, WORLD5_EVENTS } from './recipes.ts'
 import { distinct, fingerprint, peak, renderSound, rms } from './synth.ts'
 import { EFFECT_SAMPLE_RATE } from './bank.ts'
 
@@ -7,7 +7,7 @@ const rendered = new Map(RECIPE_IDS.map((id) => [id, renderSound(RECIPES[id], EF
 const prints = new Map(RECIPE_IDS.map((id) => [id, fingerprint(rendered.get(id)!, EFFECT_SAMPLE_RATE)]))
 
 describe('effect recipes, measured from their rendered samples', () => {
-  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the eighteen FISTS sounds, the eleven of the Ferrier, the ox’s, the two of world 3, the two of a glow seed, the five of World 3’s clocks, the seven of the mirror slime, the six of the cathedral, the four harbour sounds, the sound of a guarded way, the Royal Beetle’s two, the two lamp sounds, the six World 4 machine sounds, the ship’s whistle, the Relic Coin, spin and switch', () => {
+  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the eighteen FISTS sounds, the eleven of the Ferrier, the ox’s, the two of world 3, the two of a glow seed, the five of World 3’s clocks, the seven of the mirror slime, the six of the cathedral, the four harbour sounds, the sound of a guarded way, the Royal Beetle’s two, the two lamp sounds, the six World 4 machine sounds, the ship’s whistle, the Relic Coin, the secret switch, spin and switch', () => {
     expect(GAME_EVENTS).toHaveLength(17)
     expect(WORLD1_EVENTS).toHaveLength(9)
     expect(BARON_EVENTS).toHaveLength(3)
@@ -26,8 +26,9 @@ describe('effect recipes, measured from their rendered samples', () => {
     expect(WORLD4_EVENTS).toHaveLength(6)
     expect(SHIP_EVENTS).toHaveLength(1)
     expect(RELIC_EVENTS).toEqual(['coin'])
+    expect(SECRET_EVENTS).toEqual(['secret-found'])
     expect([...LATER_RECIPES]).toEqual(['spin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(119)
+    expect(RECIPE_IDS).toHaveLength(120)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
