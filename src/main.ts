@@ -77,7 +77,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
-import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, secretLevelOpen, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, relicCountWithRun, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -87,7 +87,7 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, echoRefusedText, type StepFacts, type StompFact } from './render/juice.ts'
-import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './render/cue-facts.ts'
+import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, stepSecretNimbus, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -1301,12 +1301,6 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
-/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
-function wakeGateColsFor(levelId: string): readonly number[] {
-  const kit = artKitFor(levelId)
-  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
-}
-
 /** The music a level or test room plays. */
 function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
@@ -1321,7 +1315,6 @@ function newSim(): SimState {
   // The last round's track is rendered ahead, so that the change falls on the burst and not into silence.
   audio.requestTrack(roundTrack(trackOfLevel(currentLevel), 2))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   sounds.room = roomSoundsOf(kit)
@@ -1497,6 +1490,7 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const goalBefore = sim.goalReached
   const switchBefore = sim.secretSwitchTouched
+  const nimbusBefore = sim.nimbus.mounted
   const relicsBefore = sim.relicCoins.collected
   const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
@@ -1695,6 +1689,15 @@ function advance(input: SimInput): void {
     reset: died || sim.roomRestarts > roomRestartsBefore || sim.echoRoom !== roomBefore || sim.goalReached,
   })
   noWarpCueState = noWarp.state
+  // The secret switch's first touch of the run: its golden flash plays, and the SECRET LEVEL FOUND
+  // message only when this touch really opens the secret level — the save has no secret level open
+  // yet, and this is no practice start (a practice start records nothing as before). Nimbus's glide
+  // hint shows when Pip gets on, naming the jump control of the device in use.
+  const secretNimbus = stepSecretNimbus(
+    { switchTouched: switchBefore, nimbusMounted: nimbusBefore },
+    { switchTouched: sim.secretSwitchTouched, nimbusMounted: sim.nimbus.mounted, secretKnown: secretLevelOpen(save) || practiceStartRun() },
+  )
+  const { secretTouched, secretFound, nimbusMounted } = secretNimbus
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1722,6 +1725,10 @@ function advance(input: SimInput): void {
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
         : null,
     flagGrew: sim.flagGrew,
+    secretTouched,
+    secretFound,
+    nimbusMounted,
+    nimbusRiding: sim.nimbus.mounted,
     // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
     // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
     // refusal there, and its state while he rests on that lift.
@@ -1978,9 +1985,9 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
-  // A coin chime still waiting for the unlock or its buffer belonged to the old run: drop it with
-  // the old run's Echoes, so a retry never sounds a coin taken a run ago.
-  audio.stopEvents(['coin'])
+  // A coin chime or a secret-switch chime still waiting for the unlock or its buffer belonged to
+  // the old run: drop them with the old run's Echoes, so a retry never sounds one taken a run ago.
+  audio.stopEvents(['coin', 'secret-found'])
   // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
   // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
   restartOxRoom(audio, oxRoom(currentLevel))
@@ -1994,7 +2001,6 @@ function resetGame(): void {
   // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
   sounds.reset()
   warpFx.reset()
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   beginLoggedRun()
 }
 
@@ -3183,15 +3189,16 @@ function frame(now: number): void {
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: drawMeta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
     juice,
-    echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
-    runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
-    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    echoKey: controlName(controls.isPad(), settings.bindings, 'echo'),
+    runKey: controlName(controls.isPad(), settings.bindings, 'run'),
+    jumpKey: controlName(controls.isPad(), settings.bindings, 'jump'),
     // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
     leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
     rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
@@ -3476,6 +3483,10 @@ interface EchoSkyRunTestApi {
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The flag-growth bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
   grewCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The SECRET LEVEL FOUND bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  secretCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The Nimbus glide hint as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  nimbusCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
   wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
@@ -3815,6 +3826,9 @@ const api: EchoSkyRunTestApi = {
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
       refusedCue: juice.refusedCue,
+      secretFlash: juice.secretFlash,
+      secretCue: juice.secretCue,
+      nimbusCue: juice.nimbusCue,
       coinCue: juice.coinCue,
       liftSpentCue: juice.liftSpentCue,
     }
@@ -3912,6 +3926,16 @@ const api: EchoSkyRunTestApi = {
       }
     }
     return cue === null ? null : { ...cue, active: false }
+  },
+  // A cue is active only when its bubble was really drawn this frame: a queued or expired cue has
+  // no box and reads null, never an active cue at the origin.
+  secretCue: () => {
+    const cue = renderer.secretCue()
+    return cue === null ? null : { ...cue, active: true }
+  },
+  nimbusCue: () => {
+    const cue = renderer.nimbusCue()
+    return cue === null ? null : { ...cue, active: true }
   },
   wallSign: () =>
     juice.wallSign === null

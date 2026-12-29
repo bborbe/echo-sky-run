@@ -100,6 +100,8 @@ export interface Measurements {
   readonly blindJumps: { readonly blind: number; readonly lethal: number; readonly unseenFalls: number }
   /** Check H. */
   readonly jitter: { readonly passes: boolean; readonly perturbationReal: boolean }
+  /** The pace the jitter runs really played: 'sprint' when the run key was held, 'walk' otherwise. */
+  readonly jitterPace?: 'sprint' | 'walk'
   readonly safeSpots: { readonly applicable: boolean; readonly longestSeconds: number }
   /** Check L, plus the lethal-capable mechanics present that check L does not model. */
   readonly encounters: {
@@ -132,6 +134,8 @@ export interface Measurements {
   }
   /** Scripted no-Echo probes (criterion 1), when the level has them. */
   readonly probes?: readonly { readonly source: string; readonly withEcho: boolean; readonly withoutEcho: boolean }[]
+  /** Criterion 1 is not rated for this level; the note is its evidence (the slow no-Echo proofs). */
+  readonly echoNecessityNote?: string
   readonly fastFrames?: number
   readonly designerFrames?: number
   readonly goldFrames?: number
@@ -152,6 +156,7 @@ export const TELEGRAPH_MIN_F = 18
 type Scored = { readonly score: Score | Unscored; readonly evidence: string; readonly ceiling?: Score }
 
 function c1(m: Measurements): Scored {
+  if (m.echoNecessityNote !== undefined) return { score: 'n/r', evidence: m.echoNecessityNote }
   if (m.role === 'breather' || m.role === 'secret') return { score: 'n/a', evidence: `role ${m.role}: movement-only by design` }
   if (m.role === 'intro') {
     // Intro levels are scored on cue-and-practice (guide criterion 1, role rule). The guide gives no
@@ -276,8 +281,9 @@ function c8(m: Measurements): Scored {
   if (!m.jitter.perturbationReal || !m.safeSpots.applicable) return { score: 'n/r', evidence: 'jitter delays did not change the run, or the route never finished' }
   const s = m.safeSpots.longestSeconds
   if (s > SAFE_SPOT_MAX_S) return { score: 0, evidence: `no safe spot for ${s.toFixed(1)} s (> ${SAFE_SPOT_MAX_S})` }
-  if (s > SAFE_SPOT_GOOD_S) return { score: 2, ceiling: 3, evidence: `jitter clean at a sprint; longest stretch without a safe spot ${s.toFixed(1)} s (between ${SAFE_SPOT_GOOD_S} and ${SAFE_SPOT_MAX_S})` }
-  return { score: 3, ceiling: 3, evidence: `jitter clean at a sprint; safe spot every ≤ ${s.toFixed(1)} s; capped at 3 — no death heatmap yet` }
+  const pace = m.jitterPace ?? 'sprint'
+  if (s > SAFE_SPOT_GOOD_S) return { score: 2, ceiling: 3, evidence: `jitter clean at a ${pace}; longest stretch without a safe spot ${s.toFixed(1)} s (between ${SAFE_SPOT_GOOD_S} and ${SAFE_SPOT_MAX_S})` }
+  return { score: 3, ceiling: 3, evidence: `jitter clean at a ${pace}; safe spot every ≤ ${s.toFixed(1)} s; capped at 3 — no death heatmap yet` }
 }
 
 function c10(m: Measurements): Scored {

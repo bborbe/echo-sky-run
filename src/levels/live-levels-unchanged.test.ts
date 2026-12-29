@@ -389,6 +389,7 @@ function drawState(
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     goggles: meta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
@@ -441,7 +442,6 @@ class LevelDriver {
     this.sim = sim
     this.meta = levelDrawMeta(id)
     const kit = artKitFor(id)
-    this.warpFx.wakeGateCols = kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
     this.harbour = kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
     this.cameras = VIEW_WIDTHS.map((width) => {
       const camera = new Camera()
@@ -851,7 +851,8 @@ describe('the simulation fingerprint ignores the new bubble feedback fields', ()
 
 describe('every live level looks and plays as on master', () => {
   installPixelCanvas()
-  const replayIds = RATING_INPUTS.filter((r) => r.replay !== undefined).map((r) => r.id)
+  // The live levels are the catalogue's: a test room with a replay (`test-b-1`) is not one.
+  const replayIds = RATING_INPUTS.filter((r) => r.replay !== undefined && !r.id.startsWith('test-')).map((r) => r.id)
   const lampIds = lampLevels(replayIds)
   const baseline: Baseline = RECORD ? {} : (JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline)
 
