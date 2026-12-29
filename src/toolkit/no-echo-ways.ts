@@ -2,8 +2,9 @@
 //
 //  1. `standingPlaces`: every place where Pip (small or big) can stand, over a column range.
 //  2. `witnessFor`: from one place, a seeded run with the Echo key never pressed on the populated map,
-//     ending at a lamp, the exit or a death. After a death the respawn is played for real and the run
-//     goes on from it to the exit: he stands at the flag ground and reaches a lamp or the exit.
+//     ending at the room's own lamp, the exit or a death. After a death the respawn is played for real
+//     and the run goes on from it: he stands at the flag ground and reaches the room's lamp or the exit.
+//     A lamp of an earlier room is not an endpoint (it proves only the pickup).
 //  3. `searchNoEcho`: an exhaustive breadth-first search over the game's legal inputs with the enemies
 //     in the state key, for a place without a witness or for a whole step (the step's flag to the
 //     next flag or the goal). It is a search over rounded states (Pip's position to 2 px and speed to
@@ -19,7 +20,7 @@
 import { METER_MAX, PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { createPlayer } from '../physics/player.ts'
-import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { findCheckpoints, findTile, isOneWay, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { lampBox, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { cloneSim } from './reachability.ts'
@@ -44,7 +45,10 @@ export function noEchoWorld(
   const map = parseLevel(rows)
   const checkpoints = findCheckpoints(map)
   const rooms = rules.echoRooms ?? []
-  return { map, rules, checkpoints, rooms, starts: [0, ...checkpoints.map((c) => c.x / TILE)], glassCases }
+  // Room 0 starts where the sim puts Pip: the map's own spawn tile (a level without one has no sim).
+  const spawn = findTile(map, SPAWN)
+  const spawnCol = spawn === null ? 0 : spawn.x / TILE
+  return { map, rules, checkpoints, rooms, starts: [spawnCol, ...checkpoints.map((c) => c.x / TILE)], glassCases }
 }
 
 /** The room a column belongs to: the last checkpoint at or left of it. */
@@ -119,16 +123,18 @@ function exitReached(world: NoEchoWorld, sim: SimState, room: number): boolean {
   return sim.echoRoom > room
 }
 
-/** True when Pip's box touches a lamp of the current room or an earlier one (the sim's own touch rule). */
-export function touchesLamp(world: NoEchoWorld, sim: SimState): boolean {
+/**
+ * True when Pip's box touches a lamp of the room he is in (the sim's own touch rule). A lamp of an
+ * earlier room is not an endpoint: picking its ghost up proves only the pickup, not a way on from there.
+ */
+export function touchesRoomLamp(world: NoEchoWorld, sim: SimState): boolean {
   const p = sim.player
-  for (let i = 0; i <= sim.echoRoom && i < world.rooms.length; i++) {
-    const rule = world.rooms[i]!
-    const lamps = rule.lamps ?? (rule.lamp !== undefined ? [rule.lamp] : [])
-    for (const lamp of lamps) {
-      const box = lampBox(lamp)
-      if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return true
-    }
+  const rule = world.rooms[sim.echoRoom]
+  if (rule === undefined) return false
+  const lamps = rule.lamps ?? (rule.lamp !== undefined ? [rule.lamp] : [])
+  for (const lamp of lamps) {
+    const box = lampBox(lamp)
+    if (p.x + PLAYER_W > box.x && p.x < box.x + box.w && p.y + p.h > box.y && p.y < box.y + box.h) return true
   }
   return false
 }
@@ -180,12 +186,12 @@ export function witnessFor(world: NoEchoWorld, place: Place, room: number, tries
         // ground and then reach a lamp or the exit.
         const p = sim.player
         if (p.grounded && Math.abs(p.x - sim.respawn.x) <= 24) atFlag = true
-        if (atFlag && (touchesLamp(world, sim) || exitReached(world, sim, room))) {
+        if (atFlag && (touchesRoomLamp(world, sim) || exitReached(world, sim, room))) {
           return { place, room, witnessed: true, via: 'death', frames: f + 1 }
         }
         continue
       }
-      if (touchesLamp(world, sim)) return { place, room, witnessed: true, via: 'lamp', frames: f + 1 }
+      if (touchesRoomLamp(world, sim)) return { place, room, witnessed: true, via: 'lamp', frames: f + 1 }
       if (exitReached(world, sim, room)) return { place, room, witnessed: true, via: 'exit', frames: f + 1 }
     }
   }
@@ -207,6 +213,12 @@ export interface SearchNoEchoOptions {
    * in the key, so the search stays in the room it proves and its state space stays reachable.
    */
   readonly keyEnemies?: EnemyFilter
+  /**
+   * Follow a death (or room restart) through the respawn the sim performs, as the seeded witness runs do:
+   * the state after the step is the respawned one and the search goes on from it. Off by default: a step
+   * search stops at a death.
+   */
+  readonly followDeaths?: boolean
 }
 
 export interface SearchNoEchoResult {
@@ -242,7 +254,10 @@ export function noEchoKey(sim: SimState, keyEnemies?: EnemyFilter): string {
     // its speed at 1 px/f (vx, the same value) and whether he moved at all (the plate rule).
     es += `|${e.kind},${Math.round(e.x / 4)},${Math.round(e.y / 4)},${Math.round(e.vx)},${e.dead ? 1 : 0},${e.royalState ?? ''},${(e.chaserWay ?? 0) === 0 ? 0 : 1},${e.eaterDir ?? ''},${e.eaterRing ?? 0},${Math.round((e.eaterTimer ?? 0) / 4)},${e.lock ?? 0},${e.dive ?? 0}`
   }
-  return `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${Math.floor(p.meter / 16)},${sim.invuln > 0 ? 1 : 0}${es}`
+  // The open bit of every door: a closed and an open gate are different states for Pip.
+  let doors = ''
+  for (const d of sim.switches.doors) doors += d.open ? '1' : '0'
+  return `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${Math.floor(p.meter / 16)},${sim.invuln > 0 ? 1 : 0},${doors}${es}`
 }
 
 /** The input alphabet the search expands: the chaser lane's (walk, full jump, sprint), no Echo key. */
@@ -278,6 +293,7 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
   const maxFrames = options.maxFrames ?? 400
   const deadline = maxMs === undefined ? undefined : startedAt + maxMs
   const keyEnemies = options.keyEnemies
+  const followDeaths = options.followDeaths === true
   const seen = new Set<string>()
   let layer: SimState[] = []
   for (const start of options.starts) {
@@ -313,13 +329,17 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
     frames++
     const next: SimState[] = []
     for (const sim of layer) {
+      if (deadline !== undefined && performance.now() >= deadline) {
+        unfinished = 'time'
+        break
+      }
       for (const input of moves(sim)) {
         const c = cloneSim(sim)
         stepSim(c, input)
         // The target is asked first: a death can be the target (a way out to the respawn), while a
         // search for the next flag never names it.
         if (options.target(c)) return result(true, false)
-        if (c.deaths > 0 || c.roomRestarts > 0) continue
+        if ((c.deaths > 0 || c.roomRestarts > 0) && !followDeaths) continue
         const id = noEchoKey(c, keyEnemies)
         if (seen.has(id)) continue
         seen.add(id)
@@ -333,6 +353,8 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
     }
     layer = next
   }
+  // A deadline that expired in the last layer stops the search unfinished, never as an empty frontier.
+  if (unfinished === null && layer.length === 0 && deadline !== undefined && performance.now() >= deadline) unfinished = 'time'
   return result(false, unfinished === null && layer.length === 0)
 }
 

@@ -4,12 +4,13 @@
 // reaches a lamp or the exit. A place without a witness gets an exhaustive search of its own (rounded
 // states, the enemies in the key): only a place with no way out is listed, by col,row,height.
 // The control: a copy of the rows with a 1-wide, 6-deep pit (deeper than a full jump, no way out, no
-// death) must be flagged.
+// death) must be flagged. The fallback search follows a death through the respawn like the seeded runs
+// do, and ends at the place's own room's lamp or the exit, never at an earlier room's lamp.
 
 import { describe, expect, it } from 'vitest'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-1.level.ts'
-import { noEchoWorld, roomAt, roomEnemyFilter, searchNoEcho, standingPlaces, startAtPlace, touchesLamp, witnessFor } from '../../toolkit/no-echo-ways.ts'
+import { noEchoWorld, roomAt, roomEnemyFilter, searchNoEcho, standingPlaces, startAtPlace, touchesRoomLamp, witnessFor } from '../../toolkit/no-echo-ways.ts'
 
 const rules = flagRules(LEVEL_META as never)
 const glassCases = (LEVEL_META as { glassCases?: readonly { col: number; row: number; cols: number; rows: number }[] }).glassCases ?? []
@@ -34,8 +35,9 @@ describe('B-1 never stuck: a witness from every standing place, small and big', 
       const room = roomAt(world, p.col)
       const r = searchNoEcho({
         starts: [startAtPlace(world, p, room)],
-        target: (s) => s.deaths > 0 || touchesLamp(world, s) || (room >= world.rooms.length - 1 ? s.goalReached : s.echoRoom > room),
+        target: (s) => touchesRoomLamp(world, s) || (room >= world.rooms.length - 1 ? s.goalReached : s.echoRoom > room),
         keyEnemies: roomEnemyFilter(world, room),
+        followDeaths: true,
         maxStates: 300_000,
         maxMs: 120_000,
       })
@@ -53,13 +55,28 @@ describe('B-1 never stuck: a witness from every standing place, small and big', 
       expect(w.witnessed, `control place ${place.col},${place.row},${height}: no witness`).toBe(false)
       const r = searchNoEcho({
         starts: [startAtPlace(ctrl, place, roomAt(ctrl, place.col))],
-        target: (s) => s.deaths > 0 || touchesLamp(ctrl, s),
+        target: (s) => touchesRoomLamp(ctrl, s),
         keyEnemies: roomEnemyFilter(ctrl, roomAt(ctrl, place.col)),
+        followDeaths: true,
         maxStates: 50_000,
         maxMs: 60_000,
       })
       expect(r.found, `control place ${place.col},${place.row},${height}: no way out`).toBe(false)
       expect(r.exhausted, `control place ${place.col},${place.row},${height}: search exhausted`).toBe(true)
     }
+  })
+
+  it('control: the fallback search follows a death through the respawn — a ledge whose only way on is a fall to the death and the respawn at the spawn', () => {
+    // A wall (col 6, five tiles) seals the ledge (col 8) from the spawn side; the hole at col 7 drops out
+    // of the map (a pit death), the respawn is the spawn (col 1) and the goal F stands at col 4.
+    const rows = ['......#...', '......#...', '......#...', '.S..F.#...', '#####.#.#.']
+    const ctrl = noEchoWorld(rows, { ...rules, echoRooms: undefined }, [])
+    const starts = [startAtPlace(ctrl, { col: 8, row: 4, height: 14 }, 0)]
+    const followed = searchNoEcho({ starts, target: (s) => s.goalReached, followDeaths: true, maxStates: 50_000, maxMs: 30_000 })
+    expect(followed.found, `death followed through the respawn: ${JSON.stringify({ found: followed.found, unfinished: followed.unfinished, states: followed.states })}`).toBe(true)
+    expect(followed.unfinished).toBeNull()
+    const stopped = searchNoEcho({ starts, target: (s) => s.goalReached, followDeaths: false, maxStates: 50_000, maxMs: 30_000 })
+    expect(stopped.found, 'without following deaths the ledge has no way on').toBe(false)
+    expect(stopped.exhausted).toBe(true)
   })
 })

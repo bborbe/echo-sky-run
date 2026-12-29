@@ -576,7 +576,9 @@ describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in it
   })
 
   it('a returning ghost darkens only the lamp it flies to: the other lamp of the room stays lit', () => {
-    // Room 4 of B-1 has two lamps: (106,14) at home, (114,8) out, with the ghost flying home to (114,8).
+    // Room 4 of B-1 has two lamps: (106,14) and (114,8). A ghost returns to (114,8): as in the live game
+    // both lamps are at home while the flight is in the air, and the flight to (114,8) keeps that lamp
+    // dark until it lands; the other lamp stays lit.
     const rooms = createSim(map, NO_ASSISTS, rules).rules.echoRooms!
     const lamps = roomLamps(rooms, 4)
     expect(lamps).toHaveLength(2)
@@ -586,7 +588,7 @@ describe('The Thirteenth Hour\'s ghost lamps are the plain lamp: the ghost in it
     }
     const h0 = head(0)
     const h1 = head(1)
-    const painted = paintLamp('out', { room: 4, ghosts: ['home', 'out'], fly: { fromX: h1.cx, fromY: h1.headY, toX: h1.cx, toY: h1.headY, t: 0.5 } })
+    const painted = paintLamp('home', { room: 4, ghosts: ['home', 'home'], fly: { fromX: h1.cx, fromY: h1.headY, toX: h1.cx, toY: h1.headY, t: 0.5 } })
     const at = (a: { x: number; y: number }, h: { cx: number; headY: number }): boolean => Math.abs(a.x - h.cx) < 1 && Math.abs(a.y - h.headY) < 1
     const arcsAt = (h: { cx: number; headY: number }): Arc[] => painted.arcs.filter((a) => at(a, h))
     const lamp0 = arcsAt(h0)

@@ -1,15 +1,19 @@
 // The shared "needs an Echo" step suite for the bonus levels (B-1, and later B-2, B-3, B-4):
 //
-// From the step's flag, the Echo key never pressed, on the populated map, small and big, an exhaustive
-// search over rounded states (Pip 2 px, enemies 4 px, the meter in 16-point bands; see
+// From the step's start (the map's own spawn for room 0, the step's flag for the others), the Echo key
+// never pressed, on the populated map, small and big, a search over rounded states (Pip 2 px, enemies
+// 4 px, the meter in 16-point bands, the room's enemies and every door's open bit in the key; see
 // src/toolkit/no-echo-ways.ts) finds no way to the next flag (or the goal in the last room): the
-// frontier empties without reaching it. The search's own control is a two-tile gap the same search
-// crosses: it finds a way when there is one.
+// frontier empties without reaching it. Every seed is first asserted to stand clear of solid ground on
+// his floor. The controls: a two-tile gap the same search crosses, and a gate Pip opens with his own
+// body and crosses (both found, so the search does find a way when there is one).
 //
 // A found way fails the test with the step's name; an unfinished search (state cap, wall-clock limit,
 // frame limit) fails too — never a pass, never a hang. The test's own timeout (20 min) is the backstop.
 
 import { describe, expect, it } from 'vitest'
+import { overlapsSolid } from '../../physics/collision.ts'
+import { PLAYER_W } from '../../physics/constants.ts'
 import { noEchoWorld, roomEnemyFilter, searchNoEcho, startAtPlace, startsAtFlag, type NoEchoWorld } from '../../toolkit/no-echo-ways.ts'
 
 export interface NoEchoStep {
@@ -43,6 +47,34 @@ export function describeNoEchoStep(step: NoEchoStep): void {
       })
       expect(r.found, `control two-tile gap: ${JSON.stringify({ found: r.found, unfinished: r.unfinished, states: r.states })}`).toBe(true)
       expect(r.unfinished).toBeNull()
+    })
+
+    it('control: a gate Pip opens with his own body and crosses is found by the same search', () => {
+      // Gear at col 5, gate at col 6 (one tile apart): standing on the gear opens the gate; stepping
+      // into the door keeps it open while he overlaps it; stepping out past it, the gate shuts behind him.
+      const rows = ['......#...', '..........', '..........', '.S...sD..F', '##########']
+      const ctrl = noEchoWorld(rows, { ...world.rules, echoRooms: undefined }, [])
+      const r = searchNoEcho({
+        starts: [startAtPlace(ctrl, { col: 1, row: 4, height: 14 }, 0)],
+        target: (s) => s.goalReached,
+        maxStates: 200_000,
+        maxMs: 60_000,
+      })
+      expect(r.found, `control body gate: ${JSON.stringify({ found: r.found, unfinished: r.unfinished, states: r.states })}`).toBe(true)
+      expect(r.unfinished).toBeNull()
+    })
+
+    it('every seed of the step stands clear of solid ground on his floor, small and big', () => {
+      for (const big of [false, true]) {
+        const starts = startsAtFlag(world, room, big)
+        expect(starts.length, `${label} ${big ? 'big' : 'small'}: seeds`).toBeGreaterThan(0)
+        for (const s of starts) {
+          const p = s.player
+          const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+          expect(overlapsSolid(box, world.map), `${label} ${big ? 'big' : 'small'}: seed at col ${p.x / 16}, row ${(p.y + p.h) / 16} overlaps solid`).toBe(false)
+          expect(p.grounded, `${label} ${big ? 'big' : 'small'}: seed stands on his floor`).toBe(true)
+        }
+      }
     })
 
     it.each([
