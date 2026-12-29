@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingGlyphs } from '../render/art/font.ts'
+import { missingGlyphs, textWidth } from '../render/art/font.ts'
 import { TILE_ROW_PITCH, tilePanelHeight, tilePreviewBand, tileRowInView, tileVisibleRows, tileViewportHeight } from '../render/menu-layout.ts'
 import {
   activate,
@@ -13,7 +13,10 @@ import {
   rowOfIndex,
   scrollToUniformRow,
   scrollUniformBy,
+  settingsHintFor,
   settingsRows,
+  tileFocusRows,
+  TILES_SETTINGS_ROW,
   type GameScreen,
   type MenuItem,
 } from './screens.ts'
@@ -399,6 +402,81 @@ describe("The Clockmaker's ending screen", () => {
   it('has no rows and goes back to the map: any key skips it, and it ends by itself', () => {
     expect(menuFor('clockending')).toEqual([])
     expect(backTarget('clockending')).toBe('tiles')
+  })
+})
+
+describe('the level selection SETTINGS entry', () => {
+  it('is a plain settings row the pixel font draws, never a tile', () => {
+    expect(TILES_SETTINGS_ROW).toEqual({ id: 'settings', label: 'SETTINGS' })
+    expect(TILES_SETTINGS_ROW.level).toBeUndefined()
+    expect(canActivate(TILES_SETTINGS_ROW)).toBe(true)
+    expect(missingGlyphs(TILES_SETTINGS_ROW.label)).toEqual([])
+    expect(activate('tiles', TILES_SETTINGS_ROW.id)).toEqual({ screen: 'settings', restart: false, controls: false })
+  })
+
+  it('is reachable from the tiles by down or right, and returns to the last set row', () => {
+    const rows = tileFocusRows([3, 2], true)
+    expect(rows).toEqual([3, 2, 1])
+    expect(moveFocus(rows, 4, 'down')).toBe(5)
+    expect(moveFocus(rows, 3, 'down')).toBe(5)
+    expect(moveFocus(rows, 0, 'down')).toBe(3)
+    expect(moveFocus(rows, 4, 'right')).toBe(5)
+    expect(moveFocus(rows, 5, 'up')).toBe(3)
+    expect(moveFocus(rows, 5, 'left')).toBe(4)
+    expect(moveFocus(rows, 5, 'right')).toBe(0)
+    // Without the entry the grid is the catalogue's rows alone.
+    expect(tileFocusRows([3, 2], false)).toEqual([3, 2])
+  })
+
+  it('leaves the settings for the level selection, on BACK and the back key, when opened from there', () => {
+    expect(activate('settings', 'back', 'tiles')).toEqual({ screen: 'tiles', restart: false, controls: false })
+    expect(activate('settings', 'back', 'pause')).toEqual({ screen: 'pause', restart: false, controls: false })
+    expect(backTarget('settings', 'tiles')).toBe('tiles')
+    expect(backTarget('settings', 'pause')).toBe('pause')
+  })
+})
+
+describe('the settings screen footer line', () => {
+  const VIEW = {
+    speed: 100,
+    invincible: false,
+    longEcho: false,
+    recharge: false,
+    reducedMotion: false,
+    rebindAction: 'echo',
+    capturing: false,
+  }
+  const rows = settingsRows(VIEW)
+  const hintOf = (id: string) => settingsHintFor(rows.find((row) => row.id === id))
+
+  it('names the slider keys on the volume rows', () => {
+    expect(hintOf('music')).toBe('< >: VOLUME · ESC / B: BACK')
+    expect(hintOf('effects')).toBe('< >: VOLUME · ESC / B: BACK')
+    expect(settingsHintFor(undefined)).toBe('< >: VOLUME · ESC / B: BACK')
+  })
+
+  it('says how every other row is changed, not only the volume rows', () => {
+    expect(hintOf('speed')).toContain('CHANGE')
+    expect(hintOf('rebind')).toContain('CHANGE')
+    for (const id of ['invincible', 'longEcho', 'recharge', 'reducedMotion']) expect(hintOf(id), id).toContain('CHANGE')
+    expect(hintOf('reset')).toContain('RESET')
+    expect(hintOf('controls')).toContain('OPEN')
+    expect(hintOf('back')).toBe('ESC / B: BACK')
+    // The volume line's own wording never leaks onto a row it does not describe.
+    for (const id of ['speed', 'rebind', 'invincible', 'reset', 'controls']) expect(hintOf(id), id).not.toContain('VOLUME')
+  })
+
+  it('draws every footer line with the pixel font and inside the narrowest panel', () => {
+    for (const row of rows) {
+      const hint = settingsHintFor(row)
+      expect(missingGlyphs(hint), hint).toEqual([])
+      expect(textWidth(hint), hint).toBeLessThanOrEqual(220 - 16)
+    }
+  })
+
+  it('keeps the generic line for a row it does not know, never claiming a toggle', () => {
+    const unknown: MenuItem = { id: 'feedback', label: 'FEEDBACK' }
+    expect(settingsHintFor(unknown)).toBe('< >: VOLUME · ESC / B: BACK')
   })
 })
 

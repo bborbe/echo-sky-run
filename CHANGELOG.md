@@ -12,6 +12,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: World 1's four small misreads, drawing only (no tile, rule, timing or recorded run changes): 1-2's millrace (and 1-S's) is a plain-rimmed trough with the water's bright surface below the rim and wave-crest marks travelling with the flow, so it reads as water and not as a walkway; the lift's dial on every piston (1-4, 2-4, 4-3) carries a small lift head on the needle's tip — left at rest, top at full reach, in the hatched danger zone on the warning — so the dial shows by itself what it counts; 1-4's framed Echo picture in the ghost's storey shows two ghost platforms at once, the lower one in the gear, each with its own C key; and the NO ROOM mark clears on a death and on a room restart, and a press latched during the death pop leaves no mark at the old place while the simulation keeps its own result
 
+## v0.73.0
+
+- feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row
+
 ## v0.72.0
 
 - feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout
