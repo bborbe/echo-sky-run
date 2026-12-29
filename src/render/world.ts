@@ -194,6 +194,7 @@ import { liveLamp } from './crown-machines.ts'
 import { chaserLookOf } from './crown-guards.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce, drawWindBoard, fanLook, windBoardBox } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
+import { drawThrownSign, thrownSignBox, type ThrownSignArt } from './thrown-sign.ts'
 import { drawRideOverBoard, RIDE_BOARD_H, RIDE_BOARD_POST, RIDE_BOARD_W } from './ride-board.ts'
 import { SawPictures, plainSaw } from './saw-picture.ts'
 import { ECHO_SINK, PIP_SINK, drawRipple, sinkOf, surfaceAt, type RippleInks } from './tempest-afloat.ts'
@@ -1629,6 +1630,8 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 const DEFAULT_ECHO_KEY = 'C'
 /** The jump key's name when the shell gives none: the default binding. */
 const DEFAULT_JUMP_KEY = 'SPACE'
+/** The left key's name when the shell gives none: the default binding. */
+const DEFAULT_LEFT_KEY = '<'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
 export const BOARD_W = 74
 const BOARD_H = 54
@@ -2227,6 +2230,11 @@ type SignSpec = {
 }
 
 function echoSignBox(room: SignSpec, state: WorldState): SignBox {
+  if (room.picture === 'thrownLeft') {
+    // 5-3's thrown-left sign: two dark scenes stacked on the board's own face (see `thrown-sign.ts`).
+    const box = thrownSignBox(room.sign.col, room.sign.row)
+    return { left: box.x, top: box.y, w: box.w, h: box.h, picW: 24, keyLines: null, keyW: 0 }
+  }
   const ghosts = room.echoes ?? 0
   const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
   const picW = room.picture === 'lures' ? 52 : 24
@@ -2777,6 +2785,8 @@ export class WorldPainter {
   private leapBoard: LeapBoardArt | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
+  /** 5-3's wide thrown-left sign art: its glyphs and mini Pip, baked on first use. */
+  private thrownSign: ThrownSignArt | null = null
   /** The steps of a puff of steam. Baked on first use. */
   private puffs: readonly HTMLCanvasElement[] | null = null
   /** The frame each departing ship got ready on, by her place in the kit's list; -1 while she lies at rest. */
@@ -3622,8 +3632,8 @@ export class WorldPainter {
   /**
    * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
    * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
-   * what the Echo does there. No words. The board widens for more than three ghosts and for the
-   * pendulum's two-panel picture.
+   * what the Echo does there. No words. The board widens for more than three ghosts, for the
+   * pendulum's two-panel picture, and for 5-3's wide thrown-left sign (two dark scenes, no ghost row).
    *
    * A room that declares `key` (5-2's rooms) shows the keycap in that top row instead of the small
    * ghost row: the corner counter already shows the room's Echoes, and the keycap says which key the
@@ -3632,15 +3642,17 @@ export class WorldPainter {
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox, state: WorldState): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
     const { left, top, w: boardW, h: boardH, picW, keyLines, keyW } = box
-    const postH = 6
     const cellX = Math.round(room.sign.col * TILE + TILE / 2)
     const bottom = top + boardH
+    // The post reaches down to the floor row under the sign: 6 px for the 44 px board, 4 px for 5-3's
+    // lower-hung thrown-left board.
+    const postH = Math.max(0, (room.sign.row + 1) * TILE - bottom)
     // The post, bottom on the ground, and the board on top of it.
     ctx.fillStyle = this.palette.outline
     ctx.fillRect(cellX - 2, bottom, 4, postH)
@@ -3652,6 +3664,12 @@ export class WorldPainter {
     ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
+    if (room.picture === 'thrownLeft') {
+      // 5-3's right chamber: the ball's left arrow throws Pip left through the window, the held left key
+      // on its keycap; no ghost row and no Echo key (see `thrown-sign.ts`).
+      drawThrownSign(ctx, left + 5, top + 3, this.thrownSignArt(), this.palette, state.leftKey ?? DEFAULT_LEFT_KEY)
+      return
+    }
     if (keyLines !== null) {
       // The keycap in the top row, the picture below it (moved down for every extra line of the keycap).
       const capH = 13 + (keyLines.length - 1) * KEYCAP_LINE_H
@@ -3674,6 +3692,14 @@ export class WorldPainter {
     } else {
       this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 9, room.picture)
     }
+  }
+
+  /** 5-3's wide thrown-left sign: the two dark scenes, painted from the painter's palette and the bound left key. */
+  private thrownSignArt(): ThrownSignArt {
+    return (this.thrownSign ??= {
+      glyph: (ch) => this.glyph(ch, 'outline'),
+      pip: (ctx, x, y) => this.drawMiniPip(ctx, x, y, 2),
+    })
   }
 
   /** The sign's keycap: dark rim, white face, coloured side, the key's name in the outline ink, one line per line. */
@@ -3745,7 +3771,7 @@ export class WorldPainter {
         const box = echoSignBox(room, state)
         // Nothing off screen is drawn: cull by the board's own box and its post's foot.
         if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-        this.drawEchoSign(ctx, room, box)
+        this.drawEchoSign(ctx, room, box, state)
       }
     }
     // A level's own sign boards (B-2), drawn the same way, without an Echo row. No iterable is built
@@ -3754,7 +3780,7 @@ export class WorldPainter {
       for (const sign of state.signs) {
         const box = echoSignBox(sign, state)
         if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-        this.drawEchoSign(ctx, sign, box)
+        this.drawEchoSign(ctx, sign, box, state)
       }
     }
   }
