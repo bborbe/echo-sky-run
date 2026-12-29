@@ -11,6 +11,7 @@ const ownStart: PracticeStart = {
   autopilot: false,
   agent: false,
   imperfect: false,
+  bonusPreview: false,
 }
 
 describe('a practice start', () => {
@@ -48,5 +49,9 @@ describe('a practice start', () => {
 
   it('is the imperfect runner playing the level (?imperfect=)', () => {
     expect(isPracticeStart({ ...ownStart, imperfect: true })).toBe(true)
+  })
+
+  it('is the test-only bonus preview (?bonus=1): its runs write nothing to the save', () => {
+    expect(isPracticeStart({ ...ownStart, bonusPreview: true })).toBe(true)
   })
 })

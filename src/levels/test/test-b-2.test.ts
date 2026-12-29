@@ -104,9 +104,15 @@ describe('B-2 signs: the high jump (step 5), the ghost over the stone (step 6) a
     expect(tileAt(map, 151, 13), 'open air at the board').toBe('.')
   })
 
-  it('reaches the draw meta, the map and the preview; no live level declares a sign', () => {
+  it('reaches the draw meta, the map and the preview; B-2 is the one live level with these signs, and no other declares one', () => {
     expect(levelDrawMeta('test-b-2').signs).toEqual(SIGNS)
-    for (const level of LEVEL_CATALOGUE) expect(levelDrawMeta(level.id).signs, `${level.id} declares no sign`).toBeUndefined()
+    // B-2 The Sleeping Fountain is the accepted room as a real level, so it declares the same three
+    // sign boards; no other live level declares any sign.
+    expect(levelDrawMeta('B-2').signs).toEqual(SIGNS)
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === 'B-2') continue
+      expect(levelDrawMeta(level.id).signs, `${level.id} declares no sign`).toBeUndefined()
+    }
     const mapSource = levelMapSource('test-b-2')
     expect(mapSource?.state.signs).toEqual(SIGNS)
     const room = findTestRoom('test-b-2')!

@@ -153,6 +153,12 @@ export interface MenuView {
    */
   readonly previewLevel?: string | null
   /**
+   * The footer line the tile view and the map draw instead of their own hint, when the shell has one:
+   * the test-only `?bonus=1` preview says on one line that nothing it shows is saved. Absent on every
+   * ordinary page.
+   */
+  readonly hint?: string
+  /**
    * True when the settings screen was opened from the level selection: the renderer draws the tile
    * view's preview backdrop behind the settings panel instead of the running level. Absent otherwise.
    */
@@ -1205,7 +1211,7 @@ export class Renderer {
   private drawTiles(view: MenuView): void {
     const groups = view.groups ?? []
     const heading = MENU_HEADING.tiles
-    const hint = MENU_HINT.tiles
+    const hint = view.hint ?? MENU_HINT.tiles
     // The fixed SETTINGS entry is the tile screen's last item, drawn in the panel's header line beside
     // the title rather than in the scrolling catalogue, so it stays visible without scrolling on any
     // save. The panel is sized to hold the title, a gap and the entry on that one line.
@@ -1442,11 +1448,11 @@ export class Renderer {
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)
       ctx.globalAlpha = previous
     } else if (unbuilt) {
-      // A level not built yet: its tile says so on two lines in the ice inks, over a night sky.
+      // A level not built yet: one line of NOT BUILT over a night sky, in the ice inks; the number
+      // sits on the label line below like every other tile's, so it never runs into a word.
       ctx.fillStyle = BONUS_LOOK.nightMid
       ctx.fillRect(x + THUMB_X, y + THUMB_Y, thumbW, THUMB_H)
       this.text('NOT BUILT', Math.round(x + (w - textWidth('NOT BUILT')) / 2), y + THUMB_Y, 'steelPale')
-      this.text('YET', Math.round(x + (w - textWidth('YET')) / 2), y + THUMB_Y + GLYPH_H + 1, 'steelPale')
     }
     const exit = exitMark(item)
     if (exit !== null) {
@@ -1498,7 +1504,7 @@ export class Renderer {
     const map = view.map
     if (map === undefined) return
     const heading = map.heading ?? OVERLAY_TEXT.world
-    const hint = MENU_HINT.tiles
+    const hint = view.hint ?? MENU_HINT.tiles
     const w = Math.min(this.viewW - 16, 240)
     const h = Math.min(VIEW_H - 16, 200)
     const x = Math.round((this.viewW - w) / 2)

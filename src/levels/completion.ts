@@ -199,6 +199,7 @@ export function tileGroupsWithCompletion(
   save: Save,
   unlocked: (levelId: string) => boolean,
   levels: readonly LevelEntry[] = LEVEL_CATALOGUE,
+  bonusUnlocked: boolean = bonusWorldUnlocked(save, levels),
 ): readonly LevelGroupView[] {
   const bySet = new Map(worldCompletion(save, levels).map((world) => [world.set, world]))
   const groups: LevelGroupView[] = []
@@ -206,7 +207,7 @@ export function tileGroupsWithCompletion(
     const completion = bySet.get(group.set)
     if (completion !== undefined) groups.push({ set: group.set, items: group.items, completion })
   }
-  if (bonusWorldUnlocked(save, levels)) {
+  if (bonusUnlocked) {
     const bonus = bonusTileGroup()
     groups.push({ set: bonus.set, items: bonus.items, look: bonus.look })
   }

@@ -136,5 +136,7 @@ export const OVERLAY_TEXT = {
   coins: 'COINS',
   /** The results screen's line instead of a medal for a practice start: it records nothing. */
   practiceStart: 'PRACTICE START - NOT SAVED',
+  /** The test-only `?bonus=1` preview's one footer line on the level selection and the map. */
+  bonusPreview: 'BONUS PREVIEW - NOTHING IS SAVED',
   selectHint: 'SPACE / A: SELECT',
 } as const

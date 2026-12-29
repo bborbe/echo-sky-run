@@ -82,7 +82,7 @@ import { lampHintShown } from './render/lamp-hint.ts'
 import { ECHO_MISS_F, stepEchoMiss, type EchoMissState } from './game/echo-miss.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { TAKE_F } from './render/crown-machines.ts'
-import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { CLOCKMAKER_LEVEL_ID, clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileIndexFor, type LevelEntry } from './levels/catalogue.ts'
 import { sectionBoundsFor, sectionClaimBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -296,6 +296,12 @@ let screen: GameScreen = clockEndingEntry ? 'clockending' : endingEntry ? 'endin
 let endingCapture = endingEntry
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
+/**
+ * `?bonus=1`: test-only preview of the unlocked bonus world. The grid's BONUS WORLD row and the map's
+ * bonus area show as if the 100 % unlock were met, without writing the save; runs started under it
+ * are practice starts (no best time, unlock or medal is recorded).
+ */
+const bonusPreview = params.get('bonus') === '1'
 /** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
 const testTileRows = readTileRows(location.search)
 /** The selected row on the current menu screen. */
@@ -497,7 +503,7 @@ function levelGroupsNow(): TileGroupsView {
   // recounts.
   if (groupsSave !== save) {
     const unlocked = (id: string) => isUnlocked(save, id)
-    const shipped = tileGroupsWithCompletion(save, unlocked)
+    const shipped = tileGroupsWithCompletion(save, unlocked, undefined, bonusUnlockedNow())
     // Test-only rows (`?tileRows=<n>`) sit below the shipped ones; without the parameter this is the
     // shipped catalogue untouched, so no new level can appear in the game's own list.
     groupsCache = testTileRows <= shipped.length ? shipped : [...shipped, ...testTileGroups(testTileRows - shipped.length, unlocked)]
@@ -521,6 +527,15 @@ function tileRowSizesNow() {
 let mapOnBonus = false
 
 /**
+ * True when the bonus world is shown as unlocked: the save holds the 100 % unlock, or the test-only
+ * `?bonus=1` preview asks to see it without touching the save. The grid's BONUS WORLD row and the
+ * map's bonus area read this; nothing writes it to the save.
+ */
+function bonusUnlockedNow(): boolean {
+  return bonusPreview || bonusWorldUnlocked(save)
+}
+
+/**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
  * a level writes an unlock, and the map must show it on the next frame without a reload. The bonus
  * area's nodes are all open once the bonus world is unlocked: B-1 and B-2 ship a level module, B-3 and
@@ -540,7 +555,7 @@ function mapNodesNow() {
  */
 function mapAreaNow() {
   const base = isClockmakerDefeated(save) ? WORLD5_AREA : WORLD1_AREA
-  return mapOnBonus && bonusWorldUnlocked(save) ? BONUS_AREA : base
+  return mapOnBonus && bonusUnlockedNow() ? BONUS_AREA : base
 }
 
 /**
@@ -661,6 +676,36 @@ function focusedTileVisible(): boolean {
 }
 
 /**
+ * The last bonus level whose module exists (B-2 while B-3 and B-4 are not built): the picture a
+ * not-built bonus tile keeps behind the panel, so selecting B-3 or B-4 never jumps to a world's
+ * meadow.
+ */
+function lastBuiltBonusLevel(): LevelEntry | null {
+  for (let i = BONUS_PATH.length - 1; i >= 0; i--) {
+    const level = findLevel(BONUS_PATH[i])
+    if (level !== undefined) return level
+  }
+  return null
+}
+
+/**
+ * The level the tile view previews for `id`: the level itself, or — for a bonus tile whose module is
+ * not built yet (B-3, B-4) — the last built bonus level, whose night sky and snow stay behind the
+ * panel. Any other unknown id has no preview.
+ */
+function previewLevelFor(id: string | null): LevelEntry | null {
+  if (id === null) return null
+  const level = findLevel(id)
+  if (level !== undefined) return level
+  return BONUS_PATH.includes(id) ? lastBuiltBonusLevel() : null
+}
+
+/** The id of the level the preview plays for `id`, or null — `previewLevelFor` as the still's id. */
+function previewLevelIdFor(id: string | null): string | null {
+  return previewLevelFor(id)?.id ?? null
+}
+
+/**
  * The level the menu's live preview plays, or null: the selected tile on the tile view, the last
  * selected tile while SETTINGS has the focus there, and that same last tile as the backdrop of the
  * settings screen when they were opened from the level selection. The map view plays no preview, and
@@ -672,13 +717,13 @@ function previewTargetLevel() {
     if (settingsRowSelected()) {
       if (lastTileLevel === null) return null
       const index = tilesNow().findIndex((item) => item.level === lastTileLevel)
-      return tileIndexVisible(index) ? (findLevel(lastTileLevel) ?? null) : null
+      return tileIndexVisible(index) ? previewLevelFor(lastTileLevel) : null
     }
-    return focusedTileVisible() ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null) : null
+    return focusedTileVisible() ? previewLevelFor(focusedLevelId({ items: menuItems(), index: selected }) ?? null) : null
   }
   if (screen === 'settings' && settingsFrom === 'tiles') {
     // The same level id captured when the settings opened serves the backdrop and the return.
-    return tileReturnLevel === null ? null : (findLevel(tileReturnLevel) ?? null)
+    return previewLevelFor(tileReturnLevel)
   }
   return null
 }
@@ -2090,6 +2135,7 @@ function practiceStartRun(): boolean {
     autopilot: autopilot !== null,
     agent: agent !== null,
     imperfect: imperfect !== null,
+    bonusPreview,
   })
 }
 
@@ -2152,7 +2198,7 @@ function show(next: GameScreen): void {
   if (next === 'tiles' && mapMode) {
     const bonusLevel = focusedLevel !== null && BONUS_PATH.includes(focusedLevel)
     const bonusReturn = tileReturnLevel !== null && BONUS_PATH.includes(tileReturnLevel)
-    mapOnBonus = bonusWorldUnlocked(save) && (bonusLevel || bonusReturn)
+    mapOnBonus = bonusUnlockedNow() && (bonusLevel || bonusReturn)
   }
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once. Coming
@@ -2299,7 +2345,7 @@ function tileFocusDirection(code: string): FocusDirection | null {
  * base area's last node. Returns true when the press moved between the two areas.
  */
 function stepMapArea(dir: FocusDirection): boolean {
-  if (!mapMode || !bonusWorldUnlocked(save)) return false
+  if (!mapMode || !bonusUnlockedNow()) return false
   const onBonus = mapAreaNow() === BONUS_AREA
   if (dir === 'right' && !onBonus && selected === mapItemsNow().length - 1) {
     mapOnBonus = true
@@ -2594,12 +2640,12 @@ function menuView(): MenuView | null {
     // (the map view's still backdrop too: the map node's own level).
     previewLevel:
       screen === 'tiles' && !mapMode
-        ? settingsRowSelected()
-          ? lastTileLevel
-          : (focusedLevelId({ items: menuItems(), index: selected }) ?? null)
+        ? previewLevelIdFor(settingsRowSelected() ? lastTileLevel : (focusedLevelId({ items: menuItems(), index: selected }) ?? null))
         : screen === 'settings' && settingsFrom === 'tiles'
-          ? tileReturnLevel
+          ? previewLevelIdFor(tileReturnLevel)
           : undefined,
+    // The test-only bonus preview says so on its one footer line: nothing played under it is saved.
+    hint: bonusPreview ? OVERLAY_TEXT.bonusPreview : undefined,
     tileBackdrop: screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
@@ -2623,7 +2669,7 @@ function menuView(): MenuView | null {
             finishedNode: mapAreaNow() === WORLD5_AREA ? mapFinishedNodeNow() : undefined,
             cleared: mapAreaNow() === WORLD1_AREA ? worldCleared(save) : undefined,
             completion: mapCompletionNow(),
-            bonusUnlocked: bonusWorldUnlocked(save),
+            bonusUnlocked: bonusUnlockedNow(),
             secretExit: secretExitStateNow,
           }
         : undefined,

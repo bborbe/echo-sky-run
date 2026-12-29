@@ -5750,6 +5750,16 @@ try {
   // tile, is cleared by script, its medal and best time are saved, and CONTINUE leads to B-2.
   // The map: right from World 5's last node steps into the bonus area, left from B-1 steps back.
   const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, '5-B': 80 } }
+  const FRESH_SAVE_FOR_PREVIEW = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: ['1-1'],
+    relics: {},
+    bestTimes: {},
+    skipped: [],
+    baronDefeated: false,
+    secretExits: {},
+  }
   const gridAt = async (target, save) => {
     await target.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
     await target.goto(URL, { waitUntil: 'load' })
@@ -5818,7 +5828,9 @@ try {
     }
   }
   await focusOn(page, 'B-3')
+  await page.waitForTimeout(400)
   const focusedB3 = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+  const previewOnB3 = await page.evaluate(() => window.__echoSkyRun.preview().level)
   await page.keyboard.press('Space')
   await page.waitForTimeout(250)
   const keyOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
@@ -5831,9 +5843,9 @@ try {
   }
   const clickOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
   check(
-    focusedB3 === 'B-3' && keyOnB3 === 'tiles' && clickOnB3 === 'tiles',
-    'B-3 can be focused and starts nothing by key or mouse: it is NOT BUILT YET',
-    JSON.stringify({ focusedB3, keyOnB3, clickOnB3 }),
+    focusedB3 === 'B-3' && keyOnB3 === 'tiles' && clickOnB3 === 'tiles' && previewOnB3 === 'B-2',
+    'B-3 can be focused and starts nothing by key or mouse (NOT BUILT YET), and the preview behind the panel stays on B-2',
+    JSON.stringify({ focusedB3, keyOnB3, clickOnB3, previewOnB3 }),
   )
   // SC3: B-1 starts from its tile, is cleared by its own route, the medal and best time are saved,
   // and CONTINUE leads to B-2.
@@ -5921,6 +5933,65 @@ try {
       oldTimeSave?.bestTimes?.['B-1'] === undefined,
     'an old save’s test-b-1 time shows on B-1’s node and its old key stays untouched',
     JSON.stringify({ oldTimeLines: oldTimeLines.filter((l) => l.startsWith('B-')), best: oldTimeSave?.bestTimes }),
+  )
+
+  // The test-only bonus preview (`?bonus=1`): the grid and the map show the unlocked bonus world
+  // without writing the save; a run played to its end under it is practice — localStorage is byte for
+  // byte the same before and after, and the results screen says PRACTICE START - NOT SAVED.
+  const BONUS_PREVIEW_URL = `${URL}${URL.includes('?') ? '&' : '?'}bonus=1`
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), FRESH_SAVE_FOR_PREVIEW)
+  await page.goto(BONUS_PREVIEW_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await page.waitForTimeout(250)
+  const previewBefore = await page.evaluate(() => ({
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    rows: window.__echoSkyRun.tileScroll().rows,
+  }))
+  check(
+    previewBefore.rows === 6 &&
+      ['B-1', 'B-2', 'B-3', 'B-4'].every((id) => previewBefore.items.includes(id)) &&
+      previewBefore.raw !== null &&
+      JSON.parse(previewBefore.raw).unlockedLevels?.length === 1,
+    '?bonus=1 shows the unlocked BONUS WORLD row on a fresh save, and the save is still a fresh save',
+    JSON.stringify({ rows: previewBefore.rows, items: previewBefore.items, raw: previewBefore.raw }),
+  )
+  await focusOn(page, 'B-1')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  const previewLevel = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (const input of api.routeInputs()) if (api.step(input).goalReached) break
+  })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
+  const previewAfter = await page.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    raw: localStorage.getItem('echo-sky-run.v1'),
+    writes: window.__saveWrites,
+  }))
+  check(
+    previewLevel === 'B-1' &&
+      previewAfter.lines.includes('PRACTICE START - NOT SAVED') &&
+      !previewAfter.lines.some((l) => l.startsWith('MEDAL ')) &&
+      previewAfter.raw === previewBefore.raw,
+    'playing B-1 to its end under ?bonus=1 is practice: PRACTICE START - NOT SAVED, no medal, localStorage byte for byte the same',
+    JSON.stringify({ previewLevel, lines: previewAfter.lines.filter((l) => /PRACTICE|MEDAL|BEST|TIME/.test(l)), same: previewAfter.raw === previewBefore.raw }),
+  )
+  // The map under the preview: the bonus area opens from the base area's last node, save untouched.
+  await page.goto(`${BONUS_PREVIEW_URL}&map=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(250)
+  const previewMap = await page.evaluate(() => ({ lines: window.__echoSkyRun.overlayLines(), raw: localStorage.getItem('echo-sky-run.v1') }))
+  check(
+    previewMap.lines.includes('B-3 NOT BUILT YET') && previewMap.raw === previewBefore.raw,
+    '?bonus=1&map=1 opens the bonus area from the world map, and writes nothing to the save',
+    JSON.stringify({ lines: previewMap.lines.filter((l) => l.startsWith('B-')), same: previewMap.raw === previewBefore.raw }),
   )
 
   // ---- The Clockmaker's ending (?ending=clockmaker) and the finished map -------------------------
