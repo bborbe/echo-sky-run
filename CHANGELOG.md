@@ -8,7 +8,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.75.0
+
+- feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.
+
+## v0.74.0
 
 - feat: B-3 The Clockmaker's Yard's plain room (`?level=test-b-3`): 171 x 25, six steps on the belts, the momentum Echo and the Dream-Eater — the Echo Goggles (two Echoes, 6 s), `echoMomentum` without `echoByRunKey` (the Echo keeps Pip's own speed: no SHIFT), four gear gates (24<-23, 79<-78, 104<-103, 125<-120) each with the bent cable, the one flash and the gate-shut sound; the Dream-Eater at (93,16); step 3's flag at (81,15) is an at-height flag (`f`: claimed only with the feet between its floor and the tunnel floor above it); the new sign pictures `beltStands` (step 1) and `beltRuns` (step 4), the existing `moves` at step 2; no look or music yet
 - feat: the no-Echo search seeds a checkpoint from the flag's own row (`startsAtFlag`): a flag standing high (B-3's at rows 8, 11 and 15) no longer seeds Pip inside the solid below it; a small seed on the Super flag stands two tiles right of it (`shiftSuperSeed`, B-3 step 5)
