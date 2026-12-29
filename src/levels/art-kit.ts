@@ -446,6 +446,12 @@ export interface EchoSpot {
   readonly rolls?: 'right'
   /** The picture shows the Echo in a gear. For a picture that hangs beside the place, where no real gear completes it. */
   readonly gear?: boolean
+  /**
+   * Two Echoes at once: a second ghost platform above the first, each ghost with its own C key under
+   * its platform. For a room where a second Echo may be alive while the first still stands (1-4's
+   * ghost storey). The lower platform is the spot's own line; the upper one stands 40 px over it.
+   */
+  readonly twoEchoes?: boolean
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */

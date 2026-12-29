@@ -214,3 +214,12 @@ export const FIZZLE: readonly Mask[] = [
     '............',
   ],
 ]
+
+/** The water crests of a flowing stream: the same loose pixels in the meadow's water colours. */
+export const WATER_CREST_KEYS: Keys = { '#': 'cream' }
+
+/**
+ * One wave crest travelling with the current, 5 × 2: a two-px peak over a five-px body. Blitted at
+ * the water's own line, inside the water band, in place of a fill per pixel.
+ */
+export const WATER_CREST: Mask = ['.##..', '#####']

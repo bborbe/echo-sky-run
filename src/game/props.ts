@@ -188,6 +188,27 @@ export function pistonReleasing(p: Prop, frame: number): boolean {
   return p.reach < p.stop && pistonExtension(p, frame) > p.was
 }
 
+/** What the head really does on a frame — the symbol the lift's window shows. */
+export type PistonMove = 'up' | 'down' | 'held' | 'standing'
+
+/**
+ * What the head does on this frame, from its real movement and not the clock alone: an Echo can pull a
+ * raised head down under a rising clock (`down`), hold it still (`held`), or let it go to rise again
+ * under a falling clock (`up`). `standing` is full reach with nothing moving; at rest (`t` 0) the head
+ * waits to rise, so that reads `up`. A caller that never stepped the sim (`was` undefined) reads the
+ * clock alone.
+ */
+export function pistonMove(p: Prop, frame: number): PistonMove {
+  const t = pistonCycleT(p, frame)
+  const was = p.was
+  if (was === undefined) return t < PISTON_HALF_F ? 'up' : t === PISTON_HALF_F ? 'standing' : 'down'
+  if (t === 0) return 'up'
+  const delta = pistonExtension(p, frame) - was
+  if (delta > 1e-9) return 'up'
+  if (delta < -1e-9) return 'down'
+  return t === PISTON_HALF_F ? 'standing' : 'held'
+}
+
 /**
  * The rod's body is solid from full extension through the retraction half (t ∈ [60, 120)), so it
  * blocks from the side only while it is out; it crushes only while extending, so solid and crushing

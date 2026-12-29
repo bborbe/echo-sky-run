@@ -38,6 +38,7 @@ import {
 import { SMALL_H, SMALL_W, SUPER_H, SUPER_W } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CATALOGUE, animation } from './catalogue.ts'
+import { PISTON_ARROW_DOWN, PISTON_ARROW_UP, PISTON_CALM_BAR, PISTON_TWO_BARS } from './props.ts'
 import { ECHO_PLATFORM, RING_SEGMENTS, litSegments, ringFraction } from './fx.ts'
 import { boundaryKeys, bottomRow, maskColours, maskSize, opaqueBounds, pixelDiff, unionBounds } from './mask.ts'
 import { INK, INK_HEX } from './palette.ts'
@@ -230,7 +231,6 @@ describe('the sprite catalogue', () => {
       'hatch-open',
       'piston-head',
       'piston-legs',
-      'piston-lamp',
       'piston-shoe',
       'piston-rotor',
       'windmill-spin',
@@ -380,36 +380,40 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     }
   })
 
-  it('gives the head a cream half-dial with a hazard-striped danger zone, and a lamp that fills that zone (H2)', () => {
+  it('gives the head a dark inset window for the lift\'s next action, and the four 10 × 8 symbol sprites (H2)', () => {
     const head = animation('piston-head')
-    const lamp = animation('piston-lamp')
-    expect(maskSize(lamp.frames[0])).toEqual({ w: 20, h: 11 })
     const headInk = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
-    // The lamp is the dial's box, placed at (8, 12) in the head. Every lit pixel is the hazard orange
-    // and sits on a hazard-striped pixel of the dial — the danger zone's orange and dark pair — and
-    // they are the right-hand 15 %.
-    let lit = 0
-    let orange = 0
-    let dark = 0
-    lamp.frames[0].forEach((row, y) => {
-      ;[...row].forEach((ch, x) => {
-        if (ch === '.') return
-        lit += 1
-        expect(INK[lamp.keys[ch]]).toBe(INK.hazard)
-        expect(x, 'the danger zone is the right end of the arc').toBeGreaterThanOrEqual(13)
-        const under = headInk(8 + x, 12 + y)
-        if (under === INK.hazard) orange += 1
-        else if (under === INK.hazardDark) dark += 1
-        else throw new Error(`lamp pixel ${x},${y} sits on ${under}`)
-      })
-    })
-    expect(lit).toBeGreaterThanOrEqual(12)
-    expect(orange).toBeGreaterThan(0)
-    expect(dark).toBeGreaterThan(0)
-    // The rest of the dial is plain cream: the left half carries no hazard stripe at all.
-    let plain = 0
-    for (let y = 12; y <= 22; y++) for (let x = 8; x < 18; x++) if (headInk(x, y) === INK.cream) plain += 1
-    expect(plain).toBeGreaterThanOrEqual(50)
+    // The inset window: the deep-steel pane inside its outline frame, with a steel highlight on its top row.
+    for (let y = 12; y <= 24; y++) {
+      for (let x = 7; x <= 28; x++) expect(headInk(x, y), `window pixel ${x},${y}`).toBe(INK.steelDeep)
+    }
+    for (let x = 7; x <= 28; x++) expect(headInk(x, 11), `window highlight ${x}`).toBe(INK.steel)
+    // No dial and no scale: only the pane's own steel is inside the window, its frame is outline.
+    for (let y = 11; y <= 25; y++) {
+      for (let x = 6; x <= 29; x++) {
+        const ink = headInk(x, y)
+        if (x === 6 || x === 29 || y === 25) expect(ink, `frame pixel ${x},${y}`).toBe(INK.outline)
+        else expect([INK.steelDeep, INK.steel], `window pixel ${x},${y}`).toContain(ink)
+      }
+    }
+    // The four symbols are 10 × 8 sprites in the catalogue: arrow up, calm bar, arrow down and the two-bar still sign.
+    const names = ['piston-symbol-up', 'piston-symbol-calm', 'piston-symbol-down', 'piston-symbol-held']
+    for (const name of names) expect(maskSize(animation(name).frames[0]), name).toEqual({ w: 10, h: 8 })
+    expect(animation('piston-symbol-up').keys['#']).toBe('cream')
+    expect(animation('piston-symbol-down').keys['#']).toBe('hazard')
+    expect(animation('piston-symbol-calm').keys['#']).toBe('steelLight')
+    expect(animation('piston-symbol-held').keys['#']).toBe('steelLight')
+    // The arrow down is the arrow up turned over, so the two differ by shape and not only by colour; the
+    // calm bar is one bar in the middle and the still sign two bars apart.
+    expect([...PISTON_ARROW_DOWN].reverse()).toEqual([...PISTON_ARROW_UP])
+    expect(PISTON_ARROW_UP).not.toEqual(PISTON_ARROW_DOWN)
+    expect(PISTON_CALM_BAR.filter((row) => row.includes('#'))).toHaveLength(2)
+    expect(PISTON_TWO_BARS.filter((row) => row.includes('#'))).toHaveLength(4)
+    expect(PISTON_TWO_BARS).not.toEqual(PISTON_CALM_BAR)
+    for (const rows of [PISTON_ARROW_UP, PISTON_ARROW_DOWN, PISTON_CALM_BAR, PISTON_TWO_BARS]) {
+      expect(rows).toHaveLength(8)
+      for (const row of rows) expect(row).toHaveLength(10)
+    }
   })
 
   it('draws the shoe as a 36×5 plate with a slot, and the rotor base no wider than it, with two blade frames (M2)', () => {

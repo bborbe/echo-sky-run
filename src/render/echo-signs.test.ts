@@ -25,7 +25,7 @@ import { textWidth } from './art/font.ts'
 import { INK } from './art/palette.ts'
 import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
-import { ECHO_REFUSED_F, Juice, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
+import { ECHO_REFUSED_F, Juice, NO_ROOM_TEXT, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
 import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard, windBoardBox } from './tempest-draw.ts'
 import { THROWN_PANEL_W, THROWN_SIGN_H, THROWN_SIGN_LIFT, THROWN_SIGN_W, THROWN_WHEN_H, thrownSignBox } from './thrown-sign.ts'
@@ -1131,4 +1131,46 @@ describe('the pendulum room of 5-4: holding C says NO WARP HERE once, a tap says
     expect(NO_WARP_TEXT).toBe('NO WARP HERE')
     expect(META_5_4.echoRooms.map((x) => ('warpOffCue' in x ? x.warpOffCue : false))).toEqual([false, false, false, false, false, false, true])
   })
+})
+
+
+describe('a refusal bubble is fully drawn on its first frame', () => {
+  const box = { x: 100, y: 178, w: 12, h: 14 }
+  const facts = (over: Partial<StepFacts>): StepFacts => ({
+    inputDir: 0,
+    grounded: true,
+    wasGrounded: true,
+    prevVy: 0,
+    vx: 0,
+    vy: 0,
+    player: box,
+    stomps: [],
+    died: false,
+    deathBox: box,
+    deathSuper: false,
+    bigHit: false,
+    baronHit: false,
+    echoPlaced: null,
+    echoRefused: false,
+    blockHit: null,
+    pose: 'idle',
+    poseFrame: 0,
+    facing: 1,
+    superForm: false,
+    ...over,
+  })
+
+  it('paints the red rim and its words at full alpha on the step the refusal is raised (NO ROOM)', () => {
+    const j = new Juice()
+    j.tick()
+    j.observe(facts({ echoPressed: true, echoRefused: true, echoRefusal: 'wall', echoWall: { box, parts: [] } }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+    const p = signPainted({ picture: 'stands' }, { juice: j })
+    const rim = p.rects.find((r) => r.style === INK.refuse && r.w === textWidth(NO_ROOM_TEXT) + 8 && r.h === 13)
+    expect(rim, 'the refusal bubble is drawn on its first frame').toBeDefined()
+    expect(rim!.alpha, 'at full alpha, not faded in').toBe(1)
+    // Its words are drawn in the same frame, one glyph image per character.
+    expect(p.draws.length).toBeGreaterThanOrEqual(NO_ROOM_TEXT.length)
+  })
+
 })
