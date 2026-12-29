@@ -1148,12 +1148,13 @@ try {
       const w = window.__secretWatch
       const j = api.juice()
       if (j.secretFlash > w.maxFlash) w.maxFlash = j.secretFlash
+      // The flash only plays on the touch the game registered: it is the watcher's touch mark.
+      if (j.secretFlash > 0) w.touched = true
       const cue = api.secretCue()
       if (cue !== null && cue.active === true) {
         w.sawCue = true
         w.cueText = cue.text
       }
-      if (api.state().secretSwitchTouched === true) w.touched = true
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
