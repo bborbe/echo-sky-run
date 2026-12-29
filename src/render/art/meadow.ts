@@ -659,7 +659,13 @@ function drawFlume(pen: Pen, wheel: WaterWheel): void {
 /** How deep a flume's trough is, in px. */
 const FLUME_H = 9
 
-/** A long flume: the water standing in small waves over a boarded trough, on corbels at the vault's piers. */
+/**
+ * A long flume: the water standing in small waves inside a boarded trough, on corbels at the vault's piers.
+ * The trough's rim is two plain timber rows with no bright lip line, and the water's surface sits two to
+ * three px below it, so the rim is not a walkable plank edge: the water is clearly inside the trough. The
+ * marks that travel with the flow are drawn per frame by the world painter (`drawWater`), as short wave
+ * crests inside the water band — the same shapes World 4's streams use.
+ */
 function drawWatercourse(pen: Pen, d: Watercourse): void {
   if (d.kind !== 'flume') return
   const x0 = Math.round(d.col * TILE)
@@ -667,14 +673,19 @@ function drawWatercourse(pen: Pen, d: Watercourse): void {
   const top = Math.round(d.row * TILE)
   for (let i = 0; i < w; i++) {
     const x = x0 + i
-    // Never a straight line: a flat rim would read as a ledge.
-    const wave = Math.round(1.2 + Math.sin(x / 5) + 0.7 * Math.sin(x / 2.3 + 1))
-    pen.rect(x, top - wave, 1, wave + 2, 'water')
-    pen.dot(x, top - wave, 'waterLit')
-    pen.rect(x, top + 2, 1, 1, 'timberLit')
-    pen.rect(x, top + 3, 1, FLUME_H - 3, 'timber')
-    if (hash(x >> 3, 33) > 0.5) pen.dot(x, top + 5, 'timberLit')
-    if (i % 16 < 2) pen.rect(x, top + 1, 1, FLUME_H, 'timberLit')
+    // The trough's rim, plain timber: no bright top line to read as footing.
+    pen.rect(x, top, 1, 2, 'timber')
+    // The water, inside the trough: a wavy surface two to three px below the rim, then the body.
+    const wave = Math.max(0, Math.min(1, Math.round(0.5 + 0.7 * Math.sin(x / 5) + 0.5 * Math.sin(x / 2.3 + 1))))
+    const surface = top + 2 + wave
+    if (surface > top + 2) pen.dot(x, top + 2, 'waterShade')
+    pen.dot(x, surface, 'waterLit')
+    pen.dot(x, surface + 1, 'water')
+    if (surface + 2 <= top + 5) pen.rect(x, surface + 2, 1, top + 5 - (surface + 2) + 1, 'waterShade')
+    // The front board of the trough, below the water: plain timber, a grain dot here and there.
+    pen.rect(x, top + 6, 1, FLUME_H - 6, 'timber')
+    if (hash(x >> 3, 33) > 0.5) pen.dot(x, top + 7, 'timberLit')
+    if (i % 16 < 2) pen.rect(x, top + 6, 1, FLUME_H - 6, 'timberLit')
     if (i % 80 === 40) pen.rect(x, top + FLUME_H, 1, 3 + Math.floor(hash(x, 3) * 6), 'water')
     // A corbel on every pier of the undercroft.
     const pier = x % (6 * TILE)

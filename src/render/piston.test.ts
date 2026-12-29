@@ -436,6 +436,32 @@ describe('the timing gauge\'s needle reads the cycle (H2)', () => {
     // 'q' starts half a cycle later: at frame 0 it is where a phase-0 piston is at frame 60.
     expect(needlePixels(late, 2, 4, 0).sort()).toEqual(needlePixels(sim, 2, 4, 60).sort())
   })
+
+  it('the dial\'s lift head rides the needle\'s tip: left at rest, top at full reach, in the danger zone on the warning', () => {
+    const sim = createSim(GROUND)
+    const head = (frame: number): { x: number; y: number } => {
+      const { draws, fills } = paintAt(sim, 2, 4, frame)
+      const body = only(draws, 'piston-head')
+      const marks = fills.filter((f) => f.style === INK.brassLight && f.w === 3 && f.h === 1)
+      expect(marks, `frame ${frame} head mark`).toHaveLength(1)
+      const mark = marks[0]!
+      return { x: mark.x - body.x, y: mark.y - body.y }
+    }
+    // At rest the little head is at the left end of the dial, on the hub row; at full reach, at the top of the arc.
+    expect(head(0)).toEqual({ x: 9, y: 20 })
+    expect(head(60)).toEqual({ x: 17, y: 12 })
+    // On the warning it is in the hatched danger zone at the right end, where the head comes down.
+    expect(head(102).x).toBeGreaterThanOrEqual(23)
+    expect(head(102).y).toBeGreaterThanOrEqual(15)
+    // It never leaves the 20 × 11 dial face at (8, 12), on any frame of the cycle.
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
+      const h = head(frame)
+      expect(h.x, `frame ${frame} x`).toBeGreaterThanOrEqual(8)
+      expect(h.x + 2, `frame ${frame} x right`).toBeLessThanOrEqual(27)
+      expect(h.y, `frame ${frame} y`).toBeGreaterThanOrEqual(12)
+      expect(h.y + 1, `frame ${frame} y bottom`).toBeLessThanOrEqual(22)
+    }
+  })
 })
 
 /**

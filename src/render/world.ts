@@ -157,6 +157,7 @@ import {
   PISTON_LEGS_MAX,
   PISTON_LEGS_MIN,
   PISTON_NEEDLE,
+  PISTON_NEEDLE_TIP,
   PISTON_ROTOR_BLADE,
   PISTON_ROTOR_DROP,
   PISTON_ROTOR_SWEEP_X,
@@ -1285,6 +1286,15 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
     ctx.fillStyle = needleInk[needle[i + 2]]
     ctx.fillRect(left + needle[i], headY + needle[i + 1], 1, 1)
   }
+  // The dial's own lift, small, riding the needle's tip: a brass head over a hazard-striped underside,
+  // in the piston's own inks. The dial then shows by itself what it counts — the head's own travel —
+  // and at the hatched end of the arc the little head is down where the big one comes down to the
+  // floor. Loose pixels inside the dial face, so it never touches the needle's own pixels or the box.
+  const [tipX, tipY] = PISTON_NEEDLE_TIP[t]
+  ctx.fillStyle = palette.brassLight
+  ctx.fillRect(left + tipX - 1, headY + tipY - 1, 3, 1)
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(left + tipX - 1, headY + tipY, 3, 1)
 
   // The scissor legs: the frame drawn for this reach, its rows stretched by under a pixel so they run
   // from the head's underside to the floor line exactly, whatever fraction the extension is on. Below
@@ -5127,10 +5137,14 @@ export class WorldPainter {
       if (d.kind === 'flume') {
         const y = Math.round(d.row * TILE)
         const run = d.runs === 'right' ? frames : -frames
+        // The flow's own marks, in the shape World 4's streams use: short wave crests travelling with
+        // the current, inside the water band below the trough's rim — never a bright line along the rim.
         ctx.fillStyle = MEADOW_PAINT.petalWhite
-        for (let i = 0; i * 22 < w; i++) {
-          const at = (((i * 22 + run) % w) + w) % w
-          ctx.fillRect(x + at, y, Math.min(8 + (i % 3) * 3, w - at), 1)
+        for (let i = 0; i * 28 < w; i++) {
+          const at = (((i * 28 + run) % w) + w) % w
+          const len = Math.min(5, w - at)
+          ctx.fillRect(x + at, y + 4, len, 1)
+          if (len >= 4) ctx.fillRect(x + at + 1, y + 3, 2, 1)
         }
         continue
       }
@@ -5349,9 +5363,13 @@ export class WorldPainter {
   private drawEchoSpot(ctx: CanvasRenderingContext2D, spot: EchoSpot, state: WorldState, P: { readonly timber: string; readonly timberLit: string; readonly pane: string } = MEADOW_PAINT): void {
     const cx = Math.round(spot.col * TILE)
     const line = Math.round(spot.row * TILE)
-    const [w, h] = [44, 50]
+    // A two-Echo picture stacks a second ghost platform 40 px over the first: its frame is 88 px tall
+    // and hangs from 61 px above the lower platform's line, so both ghosts, both platforms and both C
+    // keys stay whole inside the pane.
+    const two = spot.twoEchoes === true
+    const [w, h] = [44, two ? 88 : 50]
     const x = cx - w / 2
-    const y = line - 26
+    const y = two ? line - 61 : line - 26
     const rect = (colour: string, rx: number, ry: number, rw: number, rh: number): void => {
       ctx.fillStyle = colour
       ctx.fillRect(rx, ry, rw, rh)
@@ -5361,23 +5379,34 @@ export class WorldPainter {
     rect(P.pane, x + 3, y + 3, w - 6, h - 6)
     const platform = this.frame('echo-platform', 0, 1)
     const ghost = this.ghost('idle', 0, 1, false, false)
-    ctx.drawImage(platform, cx - platform.width / 2, line)
-    ctx.drawImage(ghost, cx - Math.round(ghost.width / 2), line + 1 - ghost.height)
-    if (spot.rolls === 'right') {
-      rect('#4A5878', cx + 9, line - 9, 6, 2)
-      for (let n = 0; n < 4; n++) rect('#4A5878', cx + 14 + n, line - 11 + n, 1, 6 - 2 * n)
-    }
-    if (spot.gear === true) ctx.drawImage(gearsFor(this.palette)[0], cx + 8 - GEAR_R, line + 2 - GEAR_R)
     const key = state.echoKey ?? DEFAULT_ECHO_KEY
     const keyW = Math.max(15, textWidth(key) + 8)
     const kx = cx - Math.floor(keyW / 2)
-    const ky = line + 7 + (!state.juice.reducedMotion && state.frames % 60 >= 44 ? 1 : 0)
-    rect('#4A5878', kx, ky, keyW, line + 21 - ky)
-    rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 11)
-    let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
-    for (const ch of key) {
-      ctx.drawImage(this.glyph(ch, 'outline'), gx, ky + 3)
-      gx += GLYPH_W + GLYPH_GAP
+    const bob = !state.juice.reducedMotion && state.frames % 60 >= 44 ? 1 : 0
+    // One ghost platform with its own keycap under it: the ghost stands on the platform, the C key bobs below.
+    const group = (at: number, gear: boolean, rolls: boolean): void => {
+      ctx.drawImage(platform, cx - platform.width / 2, at)
+      ctx.drawImage(ghost, cx - Math.round(ghost.width / 2), at + 1 - ghost.height)
+      if (rolls) {
+        rect('#4A5878', cx + 9, at - 9, 6, 2)
+        for (let n = 0; n < 4; n++) rect('#4A5878', cx + 14 + n, at - 11 + n, 1, 6 - 2 * n)
+      }
+      if (gear) ctx.drawImage(gearsFor(this.palette)[0], cx + 8 - GEAR_R, at + 2 - GEAR_R)
+      const ky = at + 7 + bob
+      rect('#4A5878', kx, ky, keyW, at + 21 - ky)
+      rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 11)
+      let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
+      for (const ch of key) {
+        ctx.drawImage(this.glyph(ch, 'outline'), gx, ky + 3)
+        gx += GLYPH_W + GLYPH_GAP
+      }
+    }
+    if (two) {
+      // Two Echoes alive at the same time: the upper ghost platform with its own C key, then the lower one.
+      group(line - 40, false, false)
+      group(line, spot.gear === true, false)
+    } else {
+      group(line, spot.gear === true, spot.rolls === 'right')
     }
   }
 

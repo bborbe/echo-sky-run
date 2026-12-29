@@ -587,6 +587,23 @@ function pistonNeedle(cycle: number): readonly Int8Array[] {
 /** One entry per frame of the sim's cycle, indexed by `pistonCycleT`. */
 export const PISTON_NEEDLE: readonly Int8Array[] = pistonNeedle(PISTON_CYCLE_F)
 
+/**
+ * The needle's tip on each frame of the cycle — the outline line's far end, in head-local pixels —
+ * built from the same angle as the needle, so the painter sets the dial's small lift head on it
+ * without walking the needle's table.
+ */
+function pistonNeedleTips(cycle: number): readonly (readonly [number, number])[] {
+  const tips: (readonly [number, number])[] = []
+  for (let t = 0; t < cycle; t++) {
+    const a = Math.PI * (1 - t / cycle)
+    tips.push([Math.round(DIAL_CX + Math.cos(a) * 8), Math.round(DIAL_CY - 1 - Math.sin(a) * 8)])
+  }
+  return tips
+}
+
+/** Where the dial's small lift head sits: the needle's tip, one entry per frame of the cycle. */
+export const PISTON_NEEDLE_TIP: readonly (readonly [number, number])[] = pistonNeedleTips(PISTON_CYCLE_F)
+
 /** The scissor bars' fixed length: the feet slide in as the head rises, as a real scissor lift's do. */
 const LEG_BAR = 28
 /** The legs' tallest frame is the sim's full travel; below `PISTON_LEGS_MIN` px of reach none is drawn. */

@@ -353,6 +353,14 @@ export class Juice {
   wallSign: EchoWallFact | null = null
   /** Frames left on the wall sign. */
   wallSignF = 0
+  /**
+   * The next observed step is the first one after a death — the respawn step. A press made while the
+   * death pop holds the world stays latched in the shell (`main.ts` `edge.echo`) and lands on that
+   * step, so its refusal is the mark of a press made before the death: the simulation keeps its own
+   * result, and only the picture (bubble, fizzle, wall sign) is dropped here. A room restart holds no
+   * step, so a press after it is a fresh one and shows at once as it always did.
+   */
+  private respawnStep = false
   readonly effects: Effect[] = Array.from({ length: MAX_EFFECTS }, () => ({
     active: false,
     kind: 'spawn-ring' as EffectKind,
@@ -405,6 +413,7 @@ export class Juice {
     this.grewText = FLAG_GREW_TEXT
     this.coinCue = 0
     this.liftSpentCue = 0
+    this.respawnStep = false
     this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
@@ -557,6 +566,10 @@ export class Juice {
   observe(f: StepFacts): void {
     const feetX = f.player.x + f.player.w / 2
     const feetY = f.player.y + f.player.h
+    // The first step after a death is the respawn step: a press latched during the death pop lands on
+    // it, and its mark is dropped below (the sim's own result is untouched).
+    const respawnStep = this.respawnStep
+    this.respawnStep = false
     // A new refusal takes the bubble over from the flag-growth reason: the answer to the press the
     // player just made wins over a sign already up. Both share the one spot above Pip. The reason is
     // not cleared — its count is paused while a refusal is up (see `tick`) and it shows again for the
@@ -635,6 +648,7 @@ export class Juice {
       }
       this.ghosts.length = 0
       this.clearWallSign()
+      this.respawnStep = true
     } else if (f.bigHit) {
       this.shake = SHAKE_F
       this.shakePeak = SHAKE_F
@@ -673,7 +687,7 @@ export class Juice {
     // placement's own decision says when a refusal is the wall's (a press in the air whose Echo would
     // stick, a boss's solid or barred box, or a grounded press at a full wall in a room with the wall
     // sign rule): `echoWall` comes only with that decision, so the sign cannot disagree with the rule.
-    const walled = f.echoWall != null && !f.died
+    const walled = f.echoWall != null && !f.died && !respawnStep
     if (walled) {
       this.wallSign = f.echoWall ?? null
       this.wallSignF = WALL_SIGN_F
@@ -696,11 +710,11 @@ export class Juice {
       this.plateRefusedOn = false
       this.plateRefusedAge = 0
     }
-    if (f.plateRefused !== true && f.echoLimitRefused === true) {
+    if (!respawnStep && f.plateRefused !== true && f.echoLimitRefused === true) {
       // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       refuse(f.lampBurns === true ? FETCH_LAMP_TEXT : OUT_OF_ECHOES_TEXT)
-    } else if (f.echoRefused) {
+    } else if (!respawnStep && f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Every refused press says why, in its own words: a red mark with no reason left the player
       // guessing (world 4 fine-tuning list). The reason is the placement's own decision, shown as
@@ -753,7 +767,7 @@ export class Juice {
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.
     // It is not gated on `grounded` — a warp is pressed in mid-air by definition.
     const warpText = f.warpRefusedText ?? null
-    if (warpText !== null) {
+    if (warpText !== null && !respawnStep) {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       refuse(warpText)
     }
@@ -762,7 +776,7 @@ export class Juice {
     // the hint is asked for and with no fizzle or sound — nothing was refused. It must not cover the
     // answer to a press: it stands down while a refusal is up (this step's or one still counting).
     // It goes the frame the ring stops following (the cage locks, a ghost comes out).
-    const otherCue = refusedNow || warpText !== null
+    const otherCue = refusedNow || (warpText !== null && !respawnStep)
     if (f.ghostHint === true) {
       if (refusedNow) {
         // A refusal answers the press: the hint stands down until the refusal is gone.
@@ -792,8 +806,8 @@ export class Juice {
       }
     }
 
-    // A death and a room restart clear both bubbles: nothing said before them is still true.
-    // A pause holds the step and the bubbles stay as they are.
+    // A death and a room restart clear the bubbles and the wall sign: nothing said before them is
+    // still true, and no mark stays at the old place. A pause holds the step and they stay as they are.
     if (f.died || f.roomRestarted === true) {
       this.refusedCue = 0
       this.refusedCharge = false
@@ -801,6 +815,7 @@ export class Juice {
       this.grewCue = 0
       this.coinCue = 0
       this.liftSpentCue = 0
+      this.clearWallSign()
     }
   }
 
