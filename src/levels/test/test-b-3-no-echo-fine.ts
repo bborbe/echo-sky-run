@@ -16,6 +16,11 @@
 //
 // A search that stops at its limit is no proof: only a frontier that emptied counts.
 //
+// Part 1 is variant C now (gear 18, gate 19, no saws, boards at (19,12) and (17-18,9)), part 3 has the
+// rock at cols 80-81 rows 6-10 and part 5 is K3 (rows 9-14, cols 102-129): the whole-row checksum is
+// recomputed (e9c4c02e...), and the stored numbers of steps 1, 3 and 5 are being re-measured on the
+// changed rows (the nightly 6-frame ones and the fine ones).
+//
 // Step 4's belt is only at col 97 now (95 and 96 plain floor: the list-after-player repair so a held
 // jump keeps the ride): its two coarse numbers were re-measured on the changed rows (314,186 small /
 // 796,032 Super). The other steps' numbers were measured before that tile change; their rooms are
@@ -200,4 +205,4 @@ export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 6 Super': { states: 826980, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
 }
 
-export const FINE_CHECKSUM = '18132abc71ea9d4140c9720bcf068f4a6b0b46b22be88ff84c6179282845139e'
+export const FINE_CHECKSUM = 'e9c4c02e16b616067f1f62d9d10e8780128f5c829a558e6d21accbf3782f4af9'

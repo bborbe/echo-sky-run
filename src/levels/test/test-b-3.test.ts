@@ -17,15 +17,15 @@ import { stepSim } from '../../game/sim.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 
 const IDLE = { ...NO_INPUT, echoPressed: false }
-import { clear, MAP, RULES, T, mk, steps, Pilot, setSH } from './test-b-3-route.ts'
+import { clear, MAP, RULES, T, mk, roof, step1Boards, step1Run, steps, Pilot, setSH } from './test-b-3-route.ts'
 
 describe('B-3 loads', () => {
   it('is 171 x 25 with four gears and four gates, the Dream-Eater, five flags and the bell, the Goggles and momentum rules', () => {
     expect(LEVEL_ROWS).toHaveLength(25)
     for (const r of LEVEL_ROWS) expect(r).toHaveLength(171)
     const sim = createSim(MAP, NO_ASSISTS, RULES)
-    expect(sim.switches.switches.map((s) => Math.round(s.x / T)).sort((a, b) => a - b)).toEqual([23, 78, 103, 120])
-    expect(sim.switches.doors.map((d) => Math.round(d.x / T)).sort((a, b) => a - b)).toEqual([24, 79, 104, 125])
+    expect(sim.switches.switches.map((s) => Math.round(s.x / T)).sort((a, b) => a - b)).toEqual([18, 78, 103, 120])
+    expect(sim.switches.doors.map((d) => Math.round(d.x / T)).sort((a, b) => a - b)).toEqual([19, 79, 104, 125])
     expect(sim.switches.doors.every((d) => d.w === 16 && d.h === 48)).toBe(true)
     expect(sim.enemies.enemies.filter((e) => e.kind === 'dream-eater')).toHaveLength(1)
     expect(sim.checkpoints.map((c) => Math.round(c.x / T))).toEqual([28, 55, 81, 107, 128])
@@ -108,11 +108,11 @@ describe('B-3 gate cables flash in the frame the gear is pressed and the gate op
 
   it('the door records the frame it opens, and the cable flash follows the open frame in B-3', () => {
     const s = mk(1, false) as any
-    const door = s.switches.doors.find((d: any) => Math.round(d.x / T) === 24)
+    const door = s.switches.doors.find((d: any) => Math.round(d.x / T) === 19)
     expect(door.openF, 'no open frame before the press').toBeUndefined()
-    // Stand on the gear at 23: the body presses it and the gate 24 opens.
-    s.player.x = 23 * T + 2
-    s.player.y = 12 * T - s.player.h
+    // Stand on the gear at 18: the body presses it and the gate 19 opens.
+    s.player.x = 18 * T + 2
+    s.player.y = 11 * T - s.player.h
     s.player.vx = 0
     s.player.grounded = true
     for (let i = 0; i < 20 && !door.open; i++) stepSim(s, { ...IDLE })
@@ -144,7 +144,7 @@ describe('B-3 gear-gate cables: each gear and its gate cued, the cable bends to 
     const sim = createSim(MAP, NO_ASSISTS, RULES)
     const cues = LEVEL_META.gateCues as readonly GateCue[]
     expect(cues.map((c) => [c.switchCol, c.gateCol, c.bend === true])).toEqual([
-      [23, 24, true],
+      [18, 19, true],
       [78, 79, true],
       [103, 104, true],
       [120, 125, true],
@@ -208,19 +208,30 @@ describe('B-3 gear-gate cables: each gear and its gate cued, the cable bends to 
 })
 
 describe('B-3 scripted clear: the designer\'s route reaches the bell, small and Super', () => {
-  it('small and Super clear in 65.9 s (small 2095, Super 2093 frames, the belt only at col 97), 0 deaths; every gate and its gear whole in the picture at the press, 4:3 and 16:9', () => {
+  it('small and Super clear in 66.4 s (small 2109, Super 2107 frames; part 1 variant C, the belt at col 97, part 5 K3), 0 deaths; every gate and its gear whole in the picture at the press, 4:3 and 16:9', () => {
     for (const big of [false, true]) {
       const r = clear(big, 0)
       expect(r.error, `clear ${big ? 'Super' : 'small'}: ${r.error}`).toBeNull()
       expect(r.goalReached, `clear ${big ? 'Super' : 'small'}: the bell`).toBe(true)
       expect(r.deaths, `clear ${big ? 'Super' : 'small'}: deaths`).toBe(0)
-      expect(r.frames, `clear ${big ? 'Super' : 'small'}: frames`).toBe(big ? 2093 : 2095)
+      expect(r.frames, `clear ${big ? 'Super' : 'small'}: frames`).toBe(big ? 2107 : 2109)
       expect(r.endPower, `clear ${big ? 'Super' : 'small'}: ends Super`).toBe('super')
       const cuts = r.views.filter((v) => v.includes('CUT'))
       expect(cuts, `clear ${big ? 'Super' : 'small'}: views cut: ${cuts.join(' | ')}`).toEqual([])
       expect(r.views.filter((v) => v.includes('ok')).length).toBe(22)
     }
   })
+  it('a second script over the boards and one with a running cast at the belt, small and Super', () => {
+    for (const big of [false, true]) {
+      for (const [name, fn] of [['running cast at the belt', step1Run], ['over the boards', step1Boards]] as const) {
+        const q = new Pilot(mk(1, big))
+        fn(q)
+        expect(q.x, `${big ? 'Super' : 'small'} ${name}: reaches flag 28`).toBeGreaterThanOrEqual(28 * T)
+        expect(q.s.deaths, `${big ? 'Super' : 'small'} ${name}: no death`).toBe(0)
+      }
+    }
+  })
+
   it('with 30-frame pauses where he decides, and step 4 on foot over the roof, the level still clears', () => {
     const paused = clear(false, 30)
     expect(paused.error, `paused: ${paused.error}`).toBeNull()
@@ -251,12 +262,8 @@ describe('B-3 step 1 still-Echo window: C pressed at hop frame k works up to the
           }
           if (!c) continue
           if (q.s.field.echoes.length === 0) continue
-          q.until('off', () => q.p.grounded && !q.p.onPlatform && q.x < 5.6 * T, { left: true }, 200)
-          q.hopTo(4.6 * T, 24)
-          q.hopTo(6.6 * T, 24)
-          q.until('saw', () => q.x >= 12.8 * T, { right: true })
-          q.hopTo(18.5 * T)
-          q.until('gate1', () => q.x > 25.2 * T, { right: true })
+          roof(q, 19)
+          q.until('flag', () => q.x >= 28 * T, { right: true })
           ok.push(k)
         } catch {
           /* not this frame */

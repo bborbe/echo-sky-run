@@ -256,6 +256,62 @@ export function goLeft(q: Pilot, col: number, floor: number): void {
   }, 260)
 }
 
+/** Two hops: from floor to the board at row b (stand near x1), from there to row 9 (aim x2, leave from between lo and hi). */
+function climb2(q: Pilot, b: number, x1: number, x2: number, lo: number, hi: number): void {
+  let h = 0
+  let second = false
+  q.until('climb', () => q.p.grounded && q.feet <= 9 * T + 0.5, () => {
+    const p = q.p
+    if (b === 11 && p.grounded && !p.onPlatform && q.feet > 13 * T + 1 && q.x < 13 * T && h <= 0) h = 27
+    if ((b === 11 && q.feet > 13 * T + 1) || (h > 0 && q.x > 7 * T)) {
+      h--
+      return { left: true, jump: h > 0, jumpPressed: h === 26 }
+    }
+    const on = p.grounded && q.feet <= b * T + 0.5
+    if (p.grounded && h <= 0) second = on
+    const aim = second ? (p.grounded && h <= 0 && (q.x < lo || q.x > hi) ? (lo + hi) / 2 : x2) : x1
+    const a = aim - q.x - (p.vx * Math.abs(p.vx)) / 0.125
+    let first = false
+    if (p.grounded && h <= 0 && (second ? q.x >= lo && q.x <= hi : Math.abs(x1 - q.x) < 14)) {
+      h = 24
+      first = true
+    } else h--
+    return { right: a > 2, left: a < -2, jump: h > 0, jumpPressed: first }
+  }, 400)
+}
+
+/** Step 1 (variant C): from the trough up the board at (4-5,11) to the ledge at row 9, then through the gate at g. */
+export function roof(q: Pilot, g: number): void {
+  climb2(q, 11, 4.6 * T, 6.6 * T, 3.4 * T, 5 * T)
+  q.until('gate', () => q.x > (g + 1) * T, { right: true }, 330)
+}
+
+/** Step 1 (variant C): up the boards at (g,12) and (g-2..g-1,9) to the gate at g. */
+export function ladder(q: Pilot, g: number): void {
+  climb2(q, 12, g * T + 2, (g - 1.4) * T, (g - 0.7) * T, (g + 0.3) * T)
+  q.until('gate', () => q.x > (g + 1) * T, { right: true }, 330)
+}
+
+/** Step 1 with a running cast at the belt (a newcomer runs, jumps and presses C), then over the roof. */
+export function step1Run(q: Pilot): void {
+  setSH(0)
+  q.until('run', () => q.x >= 6.5 * T, { right: true })
+  for (let i = 0; i < 6; i++) q.step({ right: true, jump: i < 5, jumpPressed: i === 0 })
+  q.c({ right: true })
+  roof(q, 19)
+  q.until('flag', () => q.x >= 28 * T, { right: true })
+}
+
+/** Step 1 over the boards at (19,12) and (17-18,9): the ghost holds the gate, Pip climbs up through the boards. */
+export function step1Boards(q: Pilot): void {
+  setSH(0)
+  q.think()
+  slowGhost(q, 8.1)
+  q.think()
+  ladder(q, 19)
+  q.until('flag', () => q.x >= 28 * T, { right: true })
+}
+
 const start4 = (q: Pilot): void => {
   q.until('off', () => q.p.grounded && !q.p.onPlatform, () => ({ left: q.p.onPlatform }), 80)
   q.think()
@@ -278,13 +334,8 @@ export const steps: Record<number, (q: Pilot) => void> = {
     q.think()
     slowGhost(q, 8.1)
     q.think()
-    q.until('off', () => q.p.grounded && !q.p.onPlatform && q.x < px(5.6), { left: true }, 200)
-    q.hopTo(px(4.6), 24)
-    q.hopTo(px(6.6), 24)
-    q.until('saw', () => q.x >= px(12.8), { right: true })
-    q.hopTo(px(18.5))
-    q.until('gate1', () => q.x > px(25.2), { right: true })
-    q.until('flag', () => q.x >= px(28), { right: true })
+    roof(q, 19)
+    q.until('flag', () => q.x >= 28 * T, { right: true })
   },
   2(q) {
     setSH(0)
@@ -344,9 +395,9 @@ export const steps: Record<number, (q: Pilot) => void> = {
   5(q) {
     setSH(5)
     q.think()
-    q.to(px(108))
+    q.to(px(110))
     sure(q, (q) => {
-      slowGhost(q, 108)
+      slowGhost(q, 110)
       const e = q.s.field.echoes.at(-1)
       if (q.pause) q.wait(10)
       goLeft(q, 106, 12)
