@@ -26,21 +26,21 @@ const VALLEY_ROWS = 23
 const HILLS_SINK = 0.18
 
 /** The wheel's hub cell. Everything at the mill is placed from it. */
-export const MILL = { col: 61, row: 8 } as const
+export const MILL = { col: 61, row: 10 } as const
 /** The launch ledge's grass, the grass below it that catches a missed leap, and the first roof home. */
 export const LAUNCH_ROW = 12
 export const CATCH_ROW = 16
 export const HOME_ROW = 5
 /**
- * The well at the gallery's end. A shaft drops him onto a perch; the grass is five below it, the plank out
- * two above it and seven above the grass. So he needs an Echo either way: left in the fall off the perch,
+ * The well at the gallery's end. A shaft drops him onto a perch; the grass is four below it, the plank out
+ * two above it and six above the grass. So he needs an Echo either way: left in the fall off the perch,
  * or at the top of a jump from the grass. The stone lip between shaft and plank is what keeps a jump off the
  * perch from the plank. It is two thick down to its foot, a row over the plank, and two over the perch: with
  * more air under it a late jump gets round it, with less Super Pip could not leave the perch.
  */
-export const WELL = { fromCol: 33, toCol: 37, perchRow: 22, floorRow: 27, plankRow: 20, plankCol: 36 } as const
+export const WELL = { fromCol: 33, toCol: 38, perchRow: 22, floorRow: 26, plankRow: 20, plankCol: 36 } as const
 /** The deadly pit's columns, first and last. */
-export const PIT = { fromCol: 39, toCol: 46 } as const
+export const PIT = { fromCol: 40, toCol: 47 } as const
 /** The roof-home checkpoint's column (roof row 5, just past the big leap): small Pip comes back here. */
 export const ROOF_CHECKPOINT_COL = 57
 
@@ -92,7 +92,7 @@ function buildRows(): readonly string[] {
   // --- the mill and the stair behind it
   g[MILL.row][MILL.col] = 'm'
   // The launch tower with a grassy shoulder on its near side, and the passage beneath both. The hub
-  // stands four rows over the ledge and the first roof seven, so a leap sprung from an Echo at the top of
+  // stands two rows over the ledge and the first roof seven, so a leap sprung from an Echo at the top of
   // a jump crosses the wheel at its hub and comes down on the roof from above.
   fill(g, 65, 71, LAUNCH_ROW, 17)
   fill(g, 63, 64, CATCH_ROW, 17)
@@ -103,9 +103,11 @@ function buildRows(): readonly string[] {
   fill(g, 75, 78, 6, 6)
 
   // --- the way home: the roofs, right to left
-  // The first roof ends in a lip over the wheel. A jump without an Echo that bounces off a plank comes
-  // up under it; a leap from above, or a hop off a plank ridden past it, does not.
-  fill(g, 46, 57, HOME_ROW, HOME_ROW)
+  // The first roof ends in a lip over the wheel, with its last tile a one-way plank: a board that carries
+  // him up past the roof's end is not knocked off it. A jump without an Echo that bounces off a plank
+  // still comes up under the stone; a leap from above, or a hop off a plank ridden past it, does not.
+  fill(g, 46, 56, HOME_ROW, HOME_ROW)
+  fill(g, 57, 57, HOME_ROW, HOME_ROW, '=')
   // The mill gate: it frames the wheel on the way in, and stops a missed leap from sailing past the
   // valley floor into the pit.
   fill(g, 54, 55, HOME_ROW, 17)
@@ -178,7 +180,7 @@ const ART_KIT: ArtKit = {
     { kind: 'poppies', col: 22.6, floorRow: 21, count: 2 },
     { kind: 'poppies', col: 24.4, floorRow: 20, count: 2 },
     { kind: 'poppies', col: 28.2, floorRow: 16, count: 4 },
-    { kind: 'poppies', col: 35.2, floorRow: 27, count: 3 },
+    { kind: 'poppies', col: 35.2, floorRow: 26, count: 3 },
     // The bank over the pit, and the mill's own meadow.
     { kind: 'poppies', col: 48.4, floorRow: 18, count: 5 },
     { kind: 'buttercups', col: 51, floorRow: 18, count: 2 },

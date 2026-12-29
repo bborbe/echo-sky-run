@@ -17,6 +17,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: B-2's second review repairs (tests and one preview line, no tile change): the shut-in checks assert nobody died while the Echo ran out and also cover a replaced Echo (a third cast evicts the one on the gear) and an eaten Echo (the Dream-Eater eats the one over gear 157); the preview still reads `level.signs` directly
 - fix: B-2's look review repairs: the no-Echo search's traced way never overwrites the parent of a known key and the walk back is bounded (a hit that rounded to its own predecessor key returned a self-parent loop; the untraced search is unchanged); the sprint control's gap is 8 tiles so a running start with a held walking jump falls in; the short-jump control checks a short jump or release at the jump; step 6's water-back search starts in the water beside the stone (157.2, not on top of it)
 
+## v0.73.0
+
+- feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row
+
+## v0.72.0
+
+- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout
+
 ## v0.71.0
 
 - feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)

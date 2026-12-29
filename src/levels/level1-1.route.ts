@@ -86,7 +86,7 @@ export function level11RouteInputs(rows: readonly string[] = LEVEL_1_1_ROWS): Si
 }
 
 /** The route's no-sprint clear — 1-1's automatic-clear reference, in frames. */
-export const LEVEL_1_1_ROUTE_FRAMES = 1548
+export const LEVEL_1_1_ROUTE_FRAMES = 1570
 
 /**
  * The fast route: a full sprint from the first step, and another way through the level than the route
@@ -106,12 +106,15 @@ export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'none', jump: true, echo: true, end: 'bounced' },
   { dir: 'left', x: 576, stop: true, holdJump: true, end: 'when', when: onThePlank },
   { dir: 'left', x: 584, stop: true, end: 'stop' },
-  { dir: 'right', x: 606, jump: true, end: 'grounded' },
+  { dir: 'right', x: 620, jump: true, end: 'grounded' },
   // Under the mill, up on the grass and on up to the ledge.
   { dir: 'right', x: 862, jump: true, end: 'grounded' },
   { dir: 'right', x: 910, jump: true, end: 'grounded' },
   { dir: 'right', x: 1021, jump: true, end: 'grounded' },
-  { dir: 'left', x: 1087, jump: true, echo: true, echoFrom: 7 * TILE, end: 'grounded' },
+  // Off the ledge, the Echo at the top of the jump, as on the walking route: it springs him through the
+  // wheel and down onto the roof. The sprint jump's top is a few pixels higher than the walk's, and an
+  // Echo left there would bounce him above the level's top row, so it is left seven tiles down instead.
+  { dir: 'left', x: 1037.688, jump: true, echo: true, echoFrom: 7 * TILE, end: 'grounded' },
   // Home over the pens. No jump off the first roof: from there a sprint jump leaves the top of the level.
   { dir: 'left', x: 580, jump: true, end: 'grounded' },
   { dir: 'left', x: 406, jump: true, end: 'grounded' },
@@ -119,7 +122,7 @@ export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /** The fast route's clear, in frames. A measurement of its own: no medal time is derived from it. */
-export const LEVEL_1_1_FAST_FRAMES = 1017
+export const LEVEL_1_1_FAST_FRAMES = 997
 
 /** Play 1-1's fast route on the populated level. */
 export function runLevel11FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
