@@ -451,8 +451,10 @@ export const LEVEL_META = {
       sign: ROOM_5_3_COLS.sign3b,
       won: [{ col: ROOM_5_3_COLS.right3bFirst, row: ROOM_5_3_COLS.right3bTopRow, cols: 15, rows: 12 }],
       lamp: ROOM_5_3_COLS.lamp3b,
-      // An airborne touch by the bob shows STAND ON YOUR GHOST (it pushes sideways, never lifts).
-      standOnGhostCue: true,
+      // The right chamber (this room's won place) has no Echo and none can be had: the lamp is in the
+      // left chamber, so an airborne touch by the bob says STAND ON THE GROUND — the floor under the
+      // swing is thrown up, holding left through the window.
+      airTouchLine: 'ground',
       // No drop-point brackets: they mark the turning points, read as a place to stand.
       dropMarksOff: true,
     },
@@ -464,7 +466,9 @@ export const LEVEL_META = {
       sign: ROOM_5_3_COLS.sign3b2,
       won: [{ col: ROOM_5_3_COLS.exit3bFirst, row: 33, cols: 15, rows: 19 }],
       lamp: ROOM_5_3_COLS.lamp3b,
-      standOnGhostCue: true,
+      // The left chamber, where the lamp is at hand: an airborne touch by the bob says STAND ON YOUR
+      // GHOST — standing on the Echo near the wall is thrown over the fence.
+      airTouchLine: 'ghost',
       dropMarksOff: true,
     },
     {

@@ -56,6 +56,13 @@ export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crat
 export type SignKey = 'echo' | 'run-echo'
 
 /**
+ * The short line a pendulum bob's air touch shows (5-3 3b): `'ghost'` — STAND ON YOUR GHOST, standing on
+ * the Echo is the throw; `'ground'` — STAND ON THE GROUND, standing on the floor under the swing is
+ * thrown up, holding the way out. Text only: the sim never reads it.
+ */
+export type AirTouchLine = 'ghost' | 'ground'
+
+/**
  * A sign board a level draws in the world beside its steps without echo rooms (B-2): one picture on a
  * board on a post, with an optional keycap in its top row, as a room's sign has. Drawing only: the sim
  * never reads it, and no live level declares one.
@@ -113,11 +120,14 @@ export interface EchoRoomRule {
    */
   readonly warpOffCue?: boolean
   /**
-   * A pendulum bob touching an airborne Pip in this room shows the short line STAND ON YOUR GHOST
-   * (5-3 3b's both chambers): an airborne Pip is only pushed sideways, never lifted; standing on his
-   * Echo is the throw. Text only: the sim never reads it.
+   * The short line a pendulum bob's air touch shows in this room's own place (5-3 3b): `'ghost'` —
+   * STAND ON YOUR GHOST, an airborne Pip is only pushed sideways, never lifted, and standing on his
+   * Echo is the throw (the left chamber, where the lamp is at hand); `'ground'` — STAND ON THE GROUND,
+   * standing on the floor under the swing is thrown up, holding the way out (the right chamber, where
+   * no Echo can be had). A touch inside another room's `won` place takes that room's line (the right
+   * chamber is room 3's won place), else the current room's own. Text only: the sim never reads it.
    */
-  readonly standOnGhostCue?: boolean
+  readonly airTouchLine?: AirTouchLine
   /**
    * This room shows no drop-point brackets of a carrier bob (5-3 3b's both chambers): the brackets
    * mark the turning points where a carried ghost is set down, and players read them as a place to
@@ -316,6 +326,27 @@ export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number):
   const top = y + h - 14
   for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, top, 14)) return true
   return false
+}
+
+/**
+ * The line an air touch shows (5-3 3b): the line of the room whose won place Pip is in when that room
+ * names one, else the current room's own line. The right chamber is room 3's won place and names
+ * `'ground'`; the left chamber lies in no room's won place and uses the current room's line (room 4
+ * names `'ghost'`; the fresh start at the left-chamber flag is room 4 through both chambers).
+ */
+export function airTouchLineAt(
+  rooms: readonly EchoRoomRule[] | undefined,
+  room: number,
+  x: number,
+  y: number,
+  h: number,
+): AirTouchLine | undefined {
+  if (rooms === undefined) return undefined
+  for (let i = 0; i < rooms.length; i++) {
+    const r = rooms[i]!
+    if (r.airTouchLine !== undefined && inWonPlace(r, x, y, h)) return r.airTouchLine
+  }
+  return rooms[room]?.airTouchLine
 }
 
 /** The Echo limit of room `index`, or undefined for a room without one (and for any other rule set). */

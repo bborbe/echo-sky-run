@@ -172,7 +172,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, STAND_ON_GHOST_TEXT, nimbusGlideText } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, isAirTouchLine, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, nimbusGlideText } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawLeapStepSign, leapStepSignBox, type LeapStepSignArt } from './leap-step-sign.ts'
@@ -4851,10 +4851,11 @@ export class WorldPainter {
       if (j.liftSpentCue > 0 && j.refusedCharge && j.refusedJoinedLift) {
         this.refusalBox = this.drawLiftSpentBubble(ctx, px, py, j.refusedText, j.liftSpentCue, viewW, camX, camY)
       } else {
-        // STAND ON YOUR GHOST (5-3 3b's air touch) goes above the ball when the ball is close, so it
-        // never covers the ball or Pip, as far as the view allows; every other line stays above Pip.
+        // The air-touch lines (5-3 3b: STAND ON YOUR GHOST, STAND ON THE GROUND) go above the ball when
+        // the ball is close, so they never cover the ball or Pip, as far as the view allows; every other
+        // line stays above Pip.
         const ballTop = state.bobPass === undefined ? null : Math.round(state.bobPass.y) - PENDULUM.box / 2
-        const bubblePy = j.refusedText === STAND_ON_GHOST_TEXT && ballTop !== null ? Math.min(py, ballTop) : py
+        const bubblePy = isAirTouchLine(j.refusedText) && ballTop !== null ? Math.min(py, ballTop) : py
         this.refusalBox = this.drawBubble(ctx, j.refusedText, ECHO_REFUSED_F - j.refusedCue, j.refusedCue, px, bubblePy, 'refuse', viewW, camX, camY, false)
       }
       return

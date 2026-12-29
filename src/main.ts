@@ -48,7 +48,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { cancelEchoFeedback, createSim, PENDULUM_PASS_F, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
+import { airTouchLineAt, ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
 import { LEVEL_REVISIONS } from './levels/revisions.ts'
@@ -1870,9 +1870,13 @@ function advance(input: SimInput): void {
     echoLimitRefused: noWarp.limitRefused,
     roomRestarted: sim.roomRestarts > roomRestartsBefore,
     lampBurns: sim.lampGhosts.includes('home'),
-    // A bob touching an airborne Pip in 5-3 3b's chambers: pushed sideways, never lifted — the short line.
-    standOnGhost:
-      pendulumPassBefore === 0 && sim.pendulumPassF > 0 && sim.rules.echoRooms?.[sim.echoRoom]?.standOnGhostCue === true,
+    // A bob touching an airborne Pip in 5-3 3b's chambers: pushed sideways, never lifted — the short
+    // line, named per chamber: STAND ON YOUR GHOST where the Echo is at hand, STAND ON THE GROUND where
+    // none can be had (the right chamber, room 3's won place).
+    airTouch:
+      pendulumPassBefore === 0 && sim.pendulumPassF > 0
+        ? airTouchLineAt(sim.rules.echoRooms, sim.echoRoom, sim.player.x, sim.player.y, sim.player.h)
+        : undefined,
     plateRefused: sim.plateRefused,
     ghostHint: bossAfter?.ghostHint === true,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an

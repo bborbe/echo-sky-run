@@ -8,9 +8,13 @@ import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, PENDULUM_PASS_F, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PENDULUM_BLOW_VX } from '../game/pendulum.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
+import { applyRunStart } from '../game/run-start.ts'
+import { airTouchLineAt } from '../game/echo-rooms.ts'
+import { LEVEL_ROWS } from '../levels/test/test-5-3.level.ts'
+import { forceTier } from '../levels/test/test-5-3-player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
-import { Juice, STAND_ON_GHOST_F, STAND_ON_GHOST_TEXT, type StepFacts } from './juice.ts'
+import { Juice, STAND_ON_GHOST_F, STAND_ON_GHOST_TEXT, STAND_ON_GROUND_TEXT, type StepFacts } from './juice.ts'
 import { WarpFx } from './warp-fx.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
@@ -199,30 +203,34 @@ describe('the air-touch cue (5-3)', () => {
     expect(cue(paint(sim).rects)).toEqual([])
   })
 
-  it('says STAND ON YOUR GHOST for 1.5 s on an air touch, and not when Pip stood and was thrown', () => {
-    const air = new Juice()
-    air.tick()
-    air.observe(facts({ standOnGhost: true }))
-    expect(air.refusedText).toBe(STAND_ON_GHOST_TEXT)
+  it('says STAND ON YOUR GHOST or STAND ON THE GROUND for 1.5 s on an air touch, and not when Pip stood and was thrown', () => {
+    for (const [line, text] of [['ghost', STAND_ON_GHOST_TEXT], ['ground', STAND_ON_GROUND_TEXT]] as const) {
+      const air = new Juice()
+      air.tick()
+      air.observe(facts({ airTouch: line }))
+      expect(air.refusedText).toBe(text)
+      expect(air.refusedCue).toBe(STAND_ON_GHOST_F)
+      // Counts down to zero over its 1.5 s.
+      for (let i = 0; i < STAND_ON_GHOST_F; i++) air.tick()
+      expect(air.refusedCue).toBe(0)
+    }
     expect(STAND_ON_GHOST_TEXT).toBe('STAND ON YOUR GHOST')
+    expect(STAND_ON_GROUND_TEXT).toBe('STAND ON THE GROUND')
     expect(STAND_ON_GHOST_F).toBe(90)
-    expect(air.refusedCue).toBe(STAND_ON_GHOST_F)
-    // Counts down to zero over its 1.5 s.
-    for (let i = 0; i < STAND_ON_GHOST_F; i++) air.tick()
-    expect(air.refusedCue).toBe(0)
-    // A standing throw carries no standOnGhost fact: no bubble.
+    // A standing throw carries no air-touch fact: no bubble.
     const stood = new Juice()
     stood.tick()
     stood.observe(facts())
     expect(stood.refusedCue).toBe(0)
     expect(stood.refusedText).not.toBe(STAND_ON_GHOST_TEXT)
+    expect(stood.refusedText).not.toBe(STAND_ON_GROUND_TEXT)
   })
 
   it('hides HOLD C: BACK TO YOUR GHOST while the line is up, and lets it back when the line is gone', () => {
     const sim = airbornePass()
     const j = new Juice()
     j.tick()
-    j.observe(facts({ standOnGhost: true }))
+    j.observe(facts({ airTouch: 'ghost' }))
     const warp = new WarpFx()
     warp.hintF = 30
     const whileUp = paint(sim, { juice: j, warp })
@@ -234,9 +242,51 @@ describe('the air-touch cue (5-3)', () => {
     expect(whenGone.painter.warpHint()?.text).toBe('HOLD C: BACK TO YOUR GHOST')
   })
 
-  it('is declared by 5-3 3b’s both chambers alone (standOnGhostCue)', () => {
+  it('names the line per room (airTouchLine): the right chamber’s room names STAND ON THE GROUND, the left chamber’s STAND ON YOUR GHOST, and no other room names one', () => {
     const rooms = simRulesFor('test-5-3').echoRooms ?? []
-    expect(rooms.map((r) => r.standOnGhostCue === true)).toEqual([false, false, false, true, true, false, false, false])
-    for (const id of ['5-4', '5-1', '5-2']) expect((simRulesFor(id).echoRooms ?? []).some((r) => r.standOnGhostCue === true), id).toBe(false)
+    // Room 3 is the right chamber's room (its won place is the right chamber, its board thrownLeft);
+    // room 4 is the left chamber's room (its board thrownStand at col 74).
+    expect(rooms.map((r) => r.airTouchLine ?? null)).toEqual([null, null, null, 'ground', 'ghost', null, null, null])
+    for (const id of ['5-4', '5-1', '5-2']) expect((simRulesFor(id).echoRooms ?? []).some((r) => r.airTouchLine !== undefined), id).toBe(false)
+  })
+
+  it('shows the right line in both chambers of 5-3 3b, driven through the real sim: the left chamber STAND ON YOUR GHOST, the right chamber STAND ON THE GROUND', () => {
+    const map = parseLevel(LEVEL_ROWS)
+    const touch = (col: number, floorRow: number, room: number | null): { sim: SimState; line: string | undefined } => {
+      const sim = createSim(map, NO_ASSISTS, simRulesFor('test-5-3'))
+      applyRunStart(sim, map, { x: col * 16, y: floorRow * 16 - 14 })
+      if (room !== null) sim.echoRoom = room
+      for (let f = 0; f < 200; f++) {
+        stepSim(sim, f < 40 ? { ...IDLE, jump: true, jumpPressed: f === 0 } : IDLE)
+        if (sim.pendulumPassF > 0) return { sim, line: airTouchLineAt(sim.rules.echoRooms, sim.echoRoom, sim.player.x, sim.player.y, sim.player.h) }
+      }
+      throw new Error(`no air touch at col ${col}`)
+    }
+    // The fresh start at the left-chamber flag (col 77) is room 4 through both chambers.
+    const left = touch(79, 52, null)
+    expect([left.sim.echoRoom, left.line], 'left chamber, fresh start (room 4): STAND ON YOUR GHOST').toEqual([4, 'ghost'])
+    const rightFresh = touch(85, 50, null)
+    expect([rightFresh.sim.echoRoom, rightFresh.line], 'right chamber, fresh start (room 4, room 3’s won place): STAND ON THE GROUND').toEqual([4, 'ground'])
+    // The first arrival from the ceiling, before the left-chamber flag: room 3 in the right chamber.
+    const rightFirst = touch(85, 50, 3)
+    expect([rightFirst.sim.echoRoom, rightFirst.line], 'right chamber, first arrival (room 3): STAND ON THE GROUND').toEqual([3, 'ground'])
+  })
+
+  it('confirms the way back from the right chamber from the rules: standing on the floor, holding left, the bob throws Pip up through the window into the left chamber, small and Super', () => {
+    const map = parseLevel(LEVEL_ROWS)
+    for (const grown of [false, true]) {
+      const sim = createSim(map, NO_ASSISTS, simRulesFor('test-5-3'))
+      applyRunStart(sim, map, { x: 85 * 16, y: 50 * 16 - (grown ? 26 : 14) })
+      forceTier(sim, grown)
+      let thrown = false
+      let crossed = false
+      for (let f = 0; f < 300 && sim.deaths === 0; f++) {
+        stepSim(sim, LEFT)
+        if (sim.thrown) thrown = true
+        if (thrown && sim.player.x + 12 <= 82 * 16) { crossed = true; break }
+      }
+      expect(thrown, `grown ${grown}: the standing Pip is thrown`).toBe(true)
+      expect(crossed, `grown ${grown}: thrown left through the window into the left chamber`).toBe(true)
+    }
   })
 })
