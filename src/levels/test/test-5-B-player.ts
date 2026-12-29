@@ -95,15 +95,19 @@ export function startJoinedCorridor(grown = false): SimState {
   const origin = field.originOf(4)
   const x = origin + CM4_SLIT.x + CM4_SLIT.w - 12
   const y = CM4_LEDGE.y - 14
-  sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, origin - 1)
+  // The room 4 rules already apply on its corridor (its lamp, its supply and no warp): the game's own
+  // room lookup puts the corridor in room 4 from its first column, while the respawn stays at room 3's
+  // flag until the room 4 flag is claimed.
+  const prior = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, origin - TILE)
+  sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, x)
   sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
   sim.lampGhosts = roomLamps(sim.rules.echoRooms, sim.echoRoom).map(() => 'home')
   sim.lampClears = sim.lampGhosts.map(() => true)
   sim.lampEchoes = sim.lampGhosts.map(() => null)
   sim.lampGhost = 'home'
   sim.lampClear = true
-  const cp = sim.checkpoints[sim.echoRoom - 1]
-  sim.nextCheckpointIndex = Math.min(sim.echoRoom, sim.checkpoints.length - 1)
+  const cp = sim.checkpoints[prior - 1]
+  sim.nextCheckpointIndex = Math.min(prior, sim.checkpoints.length - 1)
   sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
   sim.checkpoint = cp ?? null
   sim.respawn = cp !== undefined ? { x: cp.x, y: cp.y } : { x, y }
@@ -131,7 +135,7 @@ export function joinedRoomPlan(
   if (room === 1) return room1Plan({ originX, actAt: o.watch === true ? 180 : 240, actCycle: o.watch === true ? 1 : 0 })
   if (room === 2) return room2Plan({ originX, actAt: 240, actCycle: o.watch === true ? 1 : 0, joinedHop: o.joinedHop === true })
   if (room === 3) return room3Plan({ originX, placeAt: 242, actCycle: o.watch === true ? 1 : 0 })
-  // Room 4's clock starts at the model's entry frame (462); the plan acts at 216 of the next cycle.
+  // Room 4's clock starts at cycle frame 0; the plan acts at 216 of the first (or watched) cycle.
   return room4Plan({ originX, actAt: 216, actCycle: o.watch === true ? 1 : 0 })
 }
 

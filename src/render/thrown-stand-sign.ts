@@ -79,10 +79,15 @@ function drawBall(
   rodX: number,
   rodY: number,
   dir: 1 | -1,
-  alpha = 1,
+  alpha: number,
+  clipX0: number,
+  clipY0: number,
+  clipX1: number,
+  clipY1: number,
 ): void {
   ctx.globalAlpha = alpha
-  // The chain: a dark rod with a thin steel highlight, from the bob's middle to the pivot.
+  // The chain: a dark rod with a thin steel highlight, from the bob's middle to the pivot, clipped at
+  // the panel's inner edge so it never runs over the board's frame.
   const dx = rodX - cx
   const dy = rodY - cy
   const len = Math.max(1, Math.hypot(dx, dy))
@@ -90,12 +95,18 @@ function drawBall(
   ctx.fillStyle = palette.outline
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
-    ctx.fillRect(Math.round(cx + dx * t) - 1, Math.round(cy + dy * t) - 1, 3, 3)
+    const rx = Math.round(cx + dx * t)
+    const ry = Math.round(cy + dy * t)
+    if (rx - 1 < clipX0 || rx + 1 > clipX1 || ry - 1 < clipY0 || ry + 1 > clipY1) continue
+    ctx.fillRect(rx - 1, ry - 1, 3, 3)
   }
   ctx.fillStyle = palette.steelLight
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
-    ctx.fillRect(Math.round(cx + dx * t), Math.round(cy + dy * t), 1, 1)
+    const rx = Math.round(cx + dx * t)
+    const ry = Math.round(cy + dy * t)
+    if (rx < clipX0 || rx > clipX1 || ry < clipY0 || ry > clipY1) continue
+    ctx.fillRect(rx, ry, 1, 1)
   }
   // The bob: dark outline, brass body, bright highlight.
   ctx.fillStyle = palette.outline
@@ -118,6 +129,23 @@ function drawBall(
     drawLeftArrowhead(ctx, palette.white, cx, cy, 3)
   }
   ctx.globalAlpha = 1
+}
+
+/** The two dotted arcs, fixed once: the draw path builds no arrays per frame. */
+const JUMP_ARC: readonly (readonly [number, number])[] = [
+  [1, 22], [2, 20], [4, 17], [6, 14], [9, 11], [12, 9], [15, 10], [18, 12], [21, 16], [23, 20], [24, 22],
+]
+const THROW_ARC: readonly (readonly [number, number])[] = [
+  [14, 3], [18, 2], [22, 1], [26, 1], [30, 1], [34, 1], [38, 1], [42, 1], [46, 1], [49, 2],
+]
+
+/** A dotted arc in one ink: `arc` entries are panel coordinates, 1 x 1 each. */
+function drawArc(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, arc: readonly (readonly [number, number])[]): void {
+  ctx.fillStyle = colour
+  for (let i = 0; i < arc.length; i++) {
+    const p = arc[i]!
+    ctx.fillRect(x + p[0], y + p[1], 1, 1)
+  }
 }
 
 /** The Echo platform at rest: a cyan bar 16 x 4 with a dark edge and a bright top line. */
@@ -147,13 +175,9 @@ export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number,
     rect(palette.grassLip, 0, 24, THROWN_STAND_PANEL_W, 1)
     rect(palette.earthLight, 0, 25, THROWN_STAND_PANEL_W, 1)
     // The small jump arc, dotted, from the floor up and down again.
-    const arc: readonly (readonly [number, number])[] = [
-      [1, 22], [2, 20], [4, 17], [6, 14], [9, 11], [12, 9], [15, 10], [18, 12], [21, 16], [23, 20], [24, 22],
-    ]
-    ctx.fillStyle = palette.echoRim
-    for (const [px, py] of arc) ctx.fillRect(x + px, y + py, 1, 1)
+    drawArc(ctx, palette.echoRim, x, y, JUMP_ARC)
     // The ball behind Pip, faint (drawn first so Pip is in front): it passes through him and nothing happens.
-    drawBall(ctx, palette, x + 24, y + 12, 6, x + 54, y - 6, -1, 0.6)
+    drawBall(ctx, palette, x + 24, y + 12, 6, x + 44, y, -1, 0.6, x, y, x + THROWN_STAND_PANEL_W - 1, y + THROWN_STAND_WHEN_H - 1)
     // Pip at the top of his jump, nothing under his feet.
     art.pip(ctx, x + 8, y + 4)
   }
@@ -177,15 +201,11 @@ export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number,
     rect('echoRim', 38, 1, 1, 7)
     rect('echoRim', 51, 1, 1, 7)
     // The dotted arc from Pip up and over the wall, its arrowhead beyond the wall.
-    const arc: readonly (readonly [number, number])[] = [
-      [14, 3], [18, 2], [22, 1], [26, 1], [30, 1], [34, 1], [38, 1], [42, 1], [46, 1], [49, 2],
-    ]
-    ctx.fillStyle = palette.echoRim
-    for (const [px, py] of arc) ctx.fillRect(x + px, y + py, 1, 1)
+    drawArc(ctx, palette.echoRim, x, y, THROW_ARC)
     drawRightArrowhead(ctx, palette.echoRim, x + 53, y + 3, 2)
     // Pip standing on his Echo at the left, the ball at him (bright, its arrow to the right).
     drawMiniPlatform(ctx, palette, x + 2, y + 18)
     art.pip(ctx, x + 4, y + 4)
-    drawBall(ctx, palette, x + 24, y + 12, 6, x + 50, y - 6, 1, 1)
+    drawBall(ctx, palette, x + 24, y + 12, 6, x + 41, y, 1, 1, x, y, x + THROWN_STAND_PANEL_W - 1, y + THROWN_STAND_THROW_H - 1)
   }
 }

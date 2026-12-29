@@ -77,11 +77,28 @@ function wrapKey(label: string, max: number): string[] {
   return lines
 }
 
-/** A keycap's width for its lines: the widest line plus the side padding, at least 15 px. */
-function capWidth(lines: readonly string[]): number {
-  let widest = 0
-  for (const line of lines) widest = Math.max(widest, textWidth(line))
-  return Math.max(15, widest + 6)
+interface KeyLayout {
+  readonly lines: readonly string[]
+  readonly w: number
+  readonly h: number
+}
+
+/**
+ * One key name's cap layout, made once and kept: the draw path is per frame and must not allocate, so
+ * the wrapped lines and the cap's size are cached per key name (a rebound key is a new entry).
+ */
+const KEY_LAYOUTS = new Map<string, KeyLayout>()
+
+function keyLayout(label: string): KeyLayout {
+  let layout = KEY_LAYOUTS.get(label)
+  if (layout === undefined) {
+    const lines = wrapKey(label, CAP_MAX_CHARS)
+    let widest = 0
+    for (const line of lines) widest = Math.max(widest, textWidth(line))
+    layout = { lines, w: Math.max(15, widest + 6), h: CAP_H + (lines.length - 1) * CAP_LINE_H }
+    KEY_LAYOUTS.set(label, layout)
+  }
+  return layout
 }
 
 /**
@@ -96,9 +113,7 @@ function drawKeycap(
   x: number,
   top: number,
 ): void {
-  const lines = wrapKey(label, CAP_MAX_CHARS)
-  const w = capWidth(lines)
-  const h = CAP_H + (lines.length - 1) * CAP_LINE_H
+  const { lines, w, h } = keyLayout(label)
   ctx.fillStyle = '#4A5878'
   ctx.fillRect(x, top, w, h)
   ctx.fillStyle = '#FFFFFF'
@@ -221,8 +236,17 @@ function arrowHead(ctx: CanvasRenderingContext2D, colour: string, x: number, y: 
 /** A dotted path in one ink: `dots` are panel coordinates, 2 x 2 each. */
 function dots(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, list: readonly (readonly [number, number])[]): void {
   ctx.fillStyle = colour
-  for (const [px, py] of list) ctx.fillRect(x + px, y + py, 2, 2)
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i]!
+    ctx.fillRect(x + d[0], y + d[1], 2, 2)
+  }
 }
+
+/** The boards' dot tables and jump arc, fixed once: the draw path builds no arrays per frame. */
+const LEAP_1_SLIME: readonly (readonly [number, number])[] = [[20, 18], [18, 20], [17, 22]]
+const LEAP_1_WARP: readonly (readonly [number, number])[] = [[24, 23], [28, 22], [32, 21], [36, 20], [40, 20]]
+const LEAP_2_SLIME: readonly (readonly [number, number])[] = [[22, 18], [24, 15], [27, 13], [30, 11]]
+const LEAP_2_WARP: readonly (readonly [number, number])[] = [[42, 12], [45, 13], [47, 16]]
 
 /**
  * Draw the sign's three scenes with the top-left corner of the first at (left, top): the board's
@@ -257,16 +281,15 @@ export function drawLeapStepSign(
     drawRing(ctx, palette, x + 12, y + 25, 8, 2)
     drawPipGhost(ctx, palette, x + 6, y + 12)
     // The rose dotted leap from the slime down into the ring, its arrowhead at the ring.
-    dots(ctx, palette.roseLight, x, y, [[20, 18], [18, 20], [17, 22]])
+    dots(ctx, palette.roseLight, x, y, LEAP_1_SLIME)
     arrowHead(ctx, palette.roseLight, x + 16, y + 24, 'down')
     // The Echo platform at the door side, the real Pip standing on it, the Echo keycap above it.
     drawMiniPlatform(ctx, palette, x + 44, y + 20)
     art.pip(ctx, x + 46, y + 6)
-    const keyLines = wrapKey(echoKey, CAP_MAX_CHARS)
-    const keyW = capWidth(keyLines)
+    const keyW = keyLayout(echoKey).w
     drawKeycap(ctx, art, palette, echoKey, x + 44 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
     // The cyan dotted warp from the outline in the ring to the Echo, its arrowhead at the Echo.
-    dots(ctx, palette.echoRim, x, y, [[24, 23], [28, 22], [32, 21], [36, 20], [40, 20]])
+    dots(ctx, palette.echoRim, x, y, LEAP_1_WARP)
     arrowHead(ctx, palette.echoRim, x + 43, y + 21, 'right')
   }
 
@@ -285,7 +308,7 @@ export function drawLeapStepSign(
     drawRing(ctx, palette, x + 11, y + 25, 7, 2)
     ctx.drawImage(art.slime, x - 1, y + 11)
     // The rose dotted leap from the ring onto the gear, its arrowhead at the gear.
-    dots(ctx, palette.roseLight, x, y, [[22, 18], [24, 15], [27, 13], [30, 11]])
+    dots(ctx, palette.roseLight, x, y, LEAP_2_SLIME)
     arrowHead(ctx, palette.roseLight, x + 33, y + 10, 'right')
     // The gear plate with the pale outline of Pip where he warped away.
     drawGear(ctx, palette, x + 36, y + 20, 6)
@@ -293,11 +316,10 @@ export function drawLeapStepSign(
     // The Echo platform at the door side with its keycap, the real Pip standing on it.
     drawMiniPlatform(ctx, palette, x + 48, y + 20)
     art.pip(ctx, x + 50, y + 6)
-    const keyLines = wrapKey(echoKey, CAP_MAX_CHARS)
-    const keyW = capWidth(keyLines)
+    const keyW = keyLayout(echoKey).w
     drawKeycap(ctx, art, palette, echoKey, x + 48 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
     // The cyan dotted warp from the outline on the gear to the Echo, its arrowhead at the Echo.
-    dots(ctx, palette.echoRim, x, y, [[42, 12], [45, 13], [47, 16]])
+    dots(ctx, palette.echoRim, x, y, LEAP_2_WARP)
     arrowHead(ctx, palette.echoRim, x + 48, y + 20, 'down')
   }
 

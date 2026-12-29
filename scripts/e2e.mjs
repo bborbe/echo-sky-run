@@ -5593,7 +5593,7 @@ try {
   const WORLD5_COIN_SAVE = {
     ...MAP_SAVE,
     unlockedLevels: ['1-1', '5-1', '5-2', '5-3', '5-4', '5-B'],
-    bestTimes: { [BEST_1_1]: 42.3, '5-B': 80 },
+    bestTimes: { [BEST_1_1]: 42.3, [timesKey('5-B')]: 80 },
     relics: { '5-1': 1 },
   }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD5_COIN_SAVE)
@@ -5768,7 +5768,7 @@ try {
   // SC2: the bonus row is absent before the unlock and present after it. SC3: B-1 starts from its
   // tile, is cleared by script, its medal and best time are saved, and CONTINUE leads to B-2.
   // The map: right from World 5's last node steps into the bonus area, left from B-1 steps back.
-  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, '5-B': 80 } }
+  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, [timesKey('5-B')]: 80 } }
   const FRESH_SAVE_FOR_PREVIEW = {
     version: 5,
     bestSeconds: null,
@@ -6235,7 +6235,8 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
   // The key goes down inside the page, on the ending's own clock. A machine that draws no frame between 0.15 s and
   // 0.9 s starts the ending again.
-  const earlyKey = await bounded(page.evaluate(async () => {
+  const fiveBKey = timesKey('5-B')
+  const earlyKey = await bounded(page.evaluate(async (fiveBKey) => {
     const api = window.__echoSkyRun
     let keyAt = null
     for (let n = 0; n < 20 && keyAt === null; n++) {
@@ -6248,8 +6249,8 @@ try {
     }
     await window.__frame()
     await window.__frame()
-    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined }
-  }), 2 * HANG_MS)
+    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[fiveBKey] !== undefined }
+  }, fiveBKey), 2 * HANG_MS)
   check(
     earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.keyAt !== null && earlyKey.keyAt < earlyKey.ending.ignoreSkip && !earlyKey.won,
     'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
@@ -6258,12 +6259,12 @@ try {
   await endingPast(1.1)
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).catch(() => {})
-  const skipped = await page.evaluate(() => ({
+  const skipped = await page.evaluate((fiveBKey) => ({
     framesAfterKey: window.__after,
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
-  }))
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[fiveBKey] !== undefined,
+  }), fiveBKey)
   check(
     skipped.screen === 'tiles' && skipped.framesAfterKey !== null && skipped.framesAfterKey <= 2 && skipped.ending === null && !skipped.won,
     'after the first second a key skips the ending to the map',
@@ -6288,6 +6289,61 @@ try {
     return { won: false, deaths: 0, hits: game.boss().hitsLanded }
   }, winRuns)
   check(fight.won && fight.deaths === 0 && fight.hits === 4, 'the recorded run beats the Clockmaker in 5-B', JSON.stringify(fight))
+  // ---- 5-B room 4: the mouth box turns gold in the running game while a press would work ----------
+  {
+    const goldMouth = async (gold) => {
+      const goldPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+      try {
+        await goldPage.goto(`${URL}?level=5-B&x=2176&y=48&freeze=1`, { waitUntil: 'load', timeout: HANG_MS })
+        await goldPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+        return await goldPage.evaluate(async (gold) => {
+          const api = window.__echoSkyRun
+          api.hideControls()
+          api.skipEntrance?.()
+          const origin = 1952
+          const wall = origin + 144
+          const floor = 192
+          for (let f = 0; f < 180; f++) api.step({})
+          for (let f = 0; f < 200; f++) {
+            if (api.state().lampGhost === 'carried') break
+            api.step({ right: true })
+          }
+          for (let f = 0; f < 400; f++) {
+            const s = api.state()
+            if (s.lampGhost === 'carried' && s.grounded && s.x <= wall + 0.01 && Math.abs(s.y + 14 - floor) < 0.01) break
+            api.step({ left: true })
+          }
+          if (gold) {
+            for (let f = 0; f < 80; f++) {
+              api.step({ left: true, jump: true, jumpPressed: f === 0 })
+              const s = api.state()
+              const bx = s.x - 10
+              const by = s.y + 14
+              if (s.lampGhost === 'carried' && api.echoBoxes().length === 0 && !s.grounded && bx >= origin + 112 && bx <= origin + 168 && by >= 108 && by <= 149) break
+            }
+          }
+          api.hold()
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          const ctx = document.querySelector('#game').getContext('2d')
+          const camX = Math.round(api.drawnCameraX())
+          const camY = Math.round(api.drawnCameraY())
+          const { data } = ctx.getImageData(Math.round(origin + 112 - camX), Math.round(108 - camY), 56, 41)
+          let goldPixels = 0
+          for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 211 && data[i + 2] === 74) goldPixels++
+          return { goldPixels, lampGhost: api.state().lampGhost, grounded: api.state().grounded, boxes: api.echoBoxes().length }
+        }, gold)
+      } finally {
+        await goldPage.close()
+      }
+    }
+    const before = await goldMouth(false)
+    const during = await goldMouth(true)
+    check(
+      before.goldPixels === 0 && during.goldPixels > 0 && during.lampGhost === 'carried' && during.grounded === false && during.boxes === 0,
+      '5-B room 4: the mouth box turns gold in the running game while a press would work',
+      JSON.stringify({ before, during }),
+    )
+  }
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS }).catch(() => {})
   for (let n = 0; n < HANG_MS / 100; n++) {
     await page.waitForTimeout(100)

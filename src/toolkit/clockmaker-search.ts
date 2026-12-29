@@ -14,13 +14,14 @@
 
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { placeEcho } from '../echo/echo.ts'
+import { echoPlacement } from '../echo/echo.ts'
+import { bossSolidsInto } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from './reachability.ts'
 import { createClockmakerField, type ClockmakerField } from '../boss/clockmaker-field.ts'
 import { CLOCKMAKER_ROOMS } from '../levels/test/test-clockmaker.level.ts'
-import { CM3_RIGHT_DROP, CM4_WIND_ZONE, CM_ROOM3, cm2TrayX, type ClockmakerRoomId } from '../boss/clockmaker.ts'
+import { CM3_RIGHT_DROP, CM4_WIND_ZONE, CM_ROOM3, cm2TrayX, cm4EchoMouth, type ClockmakerRoomId } from '../boss/clockmaker.ts'
 
 export interface CmSearchOptions {
   readonly room: ClockmakerRoomId
@@ -69,6 +70,8 @@ export function cmSearchRules(room: ClockmakerRoomId, old = false): Parameters<t
     ],
     // Room 4's duct wind (cols 1..8, rows 7..8, left at 2.25 px/f): the model's own zone.
     windZones: room === 4 ? [CM4_WIND_ZONE] : undefined,
+    // Room 4's duct mouth: the same pull the game's room 4 declares (5-B and its plain test room).
+    echoMouths: room === 4 ? [cm4EchoMouth()] : undefined,
     boss: createClockmakerField(room, undefined, old),
   }
 }
@@ -91,7 +94,7 @@ export function cmSearchStart(room: ClockmakerRoomId, grown: boolean, phase = 0,
 
 /** Put a ghost at a wrong place (not the one the boss showed) for the wrong-place runs. */
 export function cmPlaceGhost(sim: SimState, x: number, y: number): boolean {
-  return placeEcho(sim.field, { x, y, w: 12, h: 14 }, sim.map)
+  return echoPlacement(sim.field, { x, y, w: 12, h: 14 }, sim.map, { echoMouths: sim.rules.echoMouths, solids: bossSolidsInto(sim) }).placed
 }
 
 const input = (dir: -1 | 0 | 1, jump: boolean, pressed: boolean, sprint: boolean, echo: boolean, held: number): SimInput => ({

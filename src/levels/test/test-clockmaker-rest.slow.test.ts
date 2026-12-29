@@ -15,7 +15,8 @@ import {
   startClockmakerRoom,
 } from './test-clockmaker-player.ts'
 import { beamClockmaker, cmSearchStart, randomClockmakerRun, replayClockmaker } from '../../toolkit/clockmaker-search.ts'
-import { CM4_LEDGE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4 } from '../../boss/clockmaker.ts'
+import { CM4_LEDGE, CM4_MOUTH_ZONE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4 } from '../../boss/clockmaker.ts'
+import { echoBoxAt } from '../../echo/echo.ts'
 import { PHASES, PHASE_COUNT, ROOMS, RUNS, STANDING, latePlan } from './clockmaker-slow.ts'
 
 describe('§ 5 point 1: the way through works in at least 6 of 10 cycle phases, 0.6 s late, small and big', () => {
@@ -84,7 +85,7 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
   }
 })
 
-describe('§ 5 point 3: standing still on the floor never wins the room (some places are also safe from every blow; the ledge of room 4 is not in it) — 0 of 100 standing runs per room', () => {
+describe('§ 5 point 3: standing still on the floor never wins the room (some places are also safe from every blow; room 4’s ledge is safe from the blows but wins nothing) — 0 of 100 standing runs per room', () => {
   for (const room of ROOMS) {
     it(`slow room ${room} standing`, () => {
       const spec = room === 1 ? CM_ROOM1 : room === 2 ? CM_ROOM2 : room === 3 ? CM_ROOM3 : CM_ROOM4
@@ -121,23 +122,47 @@ describe('§ 5 point 3: standing still on the floor never wins the room (some pl
 describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the ledge edge, then only trying to win', () => {
   it('room 4 entrance ghost', () => {
     // Every jump height: standing (jumpFrame -1) and the Echo pressed at frames 0..60 of the jump.
+    // A ghost left while falling past the slit is now pulled into the duct mouth (the room's new rule):
+    // those runs hold the lever, so they are the mouth's known positive, not an entrance miss.
     const frames = [-1, 0, 2, 5, 8, 12, 16, 20, 24, 28, 32, 36, 40, 45, 50, 55, 60]
     for (const grown of [false, true]) {
       for (const placeAt of ['flag', 'lamp', 'ledge-edge'] as const) {
         let total = 0
+        let pulled = 0
+        let pulledWins = 0
         const rows: string[] = []
         for (const jumpFrame of frames) {
           let n = 0
           for (let f0 = 0; f0 < 180; f0++) {
             const sim = startClockmakerRoom(4, grown, f0)
-            const r = playClockmaker(sim, room4EntrancePlan({ placeAt, jumpFrame, dodges: false }), { cap: 1400 })
+            const base = room4EntrancePlan({ placeAt, jumpFrame, dodges: false })
+            let inMouth = false
+            const plan = (s: typeof sim, f: number) => {
+              const inp = base(s, f)
+              if (inp.echoPressed) {
+                const b = echoBoxAt({ x: s.player.x, y: s.player.y, w: 12, h: s.player.h })
+                inMouth =
+                  b.x >= CM4_MOUTH_ZONE.x &&
+                  b.x <= CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w &&
+                  b.y >= CM4_MOUTH_ZONE.y &&
+                  b.y <= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
+              }
+              return inp
+            }
+            const r = playClockmaker(sim, plan, { cap: 1400 })
+            if (inMouth) {
+              pulled += 1
+              if (r.won) pulledWins += 1
+              continue
+            }
             if (r.won) n += 1
           }
           total += n
           if (n > 0) rows.push(`j${jumpFrame}: ${n}`)
         }
-        console.log(`CLOCKMAKER room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: ${total} wins of ${180 * frames.length}${rows.length > 0 ? ' — ' + rows.join('; ') : ''}`)
-        expect(total, `room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: 0 of 180 in every row`).toBe(0)
+        console.log(`CLOCKMAKER room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: ${total} wrong-place wins of ${180 * frames.length}; ${pulledWins} of ${pulled} pulled into the mouth won${rows.length > 0 ? ' — ' + rows.join('; ') : ''}`)
+        expect(total, `room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: 0 of 180 in every row outside the mouth`).toBe(0)
+        if (pulled > 0) expect(pulledWins, `room 4 entrance ghost ${grown ? 'big' : 'small'} ${placeAt}: a ghost pulled into the mouth wins`).toBeGreaterThan(0)
       }
     }
   }, 600_000)

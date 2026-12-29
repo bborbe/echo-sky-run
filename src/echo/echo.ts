@@ -65,6 +65,13 @@ export interface Echo {
   /** Frames of life left. Reaching 0 removes the Echo. */
   life: number
   /**
+   * The box the Echo was pressed at, when a declared duct mouth pulled it into its slit (5-B room 4).
+   * The wind streaks read it for the first frames after the capture, from where the ghost really was;
+   * absent on a ghost that was not pulled (a miss keeps no streaks).
+   */
+  pullFromX?: number
+  pullFromY?: number
+  /**
    * The life it was placed with. The renderer reads it for the spawn flash window, so a 360 f Echo
    * flashes for its first frames rather than for the first 120 of them. Absent on a fixture that
    * predates the assist, and then `ECHO_LIFE_F` is assumed.
@@ -130,8 +137,27 @@ export type EchoPlacement =
   | { readonly placed: false; readonly refusal: EchoRefusalDetail }
 
 /**
+ * A duct mouth that pulls a static Echo left near it into its slit (the Clockmaker's room 4): a ghost
+ * whose box is as it would be left within `reachY` of the slit and up to `frontPx` in front of its face
+ * is drawn to the slit's height and `inset` px inside the mouth, where the wind takes it. Level px.
+ */
+export interface EchoMouthSpec {
+  /** The slit's box in level px; its right edge is the mouth face. */
+  readonly slit: Box
+  /** The left limit of a captured ghost's box (the lever's right edge: never one already on the lever). */
+  readonly minX: number
+  /** How far in front of the mouth face the capture reaches, px. */
+  readonly frontPx: number
+  /** How far above the slit's top and below its bottom the capture reaches, px. */
+  readonly reachY: number
+  /** How far inside the mouth the pulled ghost is set, px. */
+  readonly inset: number
+}
+
+/**
  * Everything the placement decision reads. `climbing`, `grounded` and `wallSignOnGround` only name a
- * refusal; they never change whether it is refused.
+ * refusal; they never change whether it is refused. `echoMouths` is the level's own list of ducts that
+ * pull a ghost left near them into the slit (the Clockmaker's room 4); absent on every other level.
  */
 export interface EchoPlacementOptions {
   readonly lifeFrames?: number
@@ -147,10 +173,64 @@ export interface EchoPlacementOptions {
   readonly grounded?: boolean
   /** The room's wall sign rule: names a grounded press at a full wall `wall`. */
   readonly wallSignOnGround?: boolean
+  /** Duct mouths that pull a ghost left close to them into the slit. Absent on every shipped level but 5-B. */
+  readonly echoMouths?: readonly EchoMouthSpec[]
+
   /** The room's narrow-mouth rule: a grounded press in a one-tile mouth says `wall` (B-4). Display only. */
   readonly gearHoleNoRoom?: boolean
   /** B-4's shut-gate advice: beside a shut gate no jump can clear, a grounded press says `wall` with the gate as its part. Display only. */
   readonly shutGateNoRoom?: boolean
+}
+
+/** True when the slit's straight line in front of its mouth is free of the map and the boss's solids up to `box`. */
+function mouthLineFree(box: Box, mouth: EchoMouthSpec, map: TileMap, solids: readonly Box[]): boolean {
+  const face = mouth.slit.x + mouth.slit.w
+  const nearX = Math.max(face, box.x)
+  if (nearX <= face) return true
+  const line = { x: face, y: mouth.slit.y, w: nearX - face, h: mouth.slit.h }
+  if (overlapsSolid(line, map)) return false
+  for (let i = 0; i < solids.length; i++) {
+    const s = solids[i]!
+    if (line.x + line.w > s.x && line.x < s.x + s.w && line.y + line.h > s.y && line.y < s.y + s.h) return false
+  }
+  return true
+}
+
+/**
+ * True when an Echo's top-left (x, y) lies in a mouth's capture bounds: from the lever's right edge to
+ * `frontPx` in front of the wall face, and `reachY` above or below the slit's reach. One shared rule
+ * for the pull itself, the miss advice and the gold mouth box in the finished picture.
+ */
+export function echoMouthReach(x: number, y: number, mouth: EchoMouthSpec): boolean {
+  const face = mouth.slit.x + mouth.slit.w
+  return (
+    x >= mouth.minX &&
+    x <= face + mouth.frontPx &&
+    y >= mouth.slit.y - mouth.reachY &&
+    y <= mouth.slit.y + mouth.slit.h - ECHO_H + mouth.reachY
+  )
+}
+
+/**
+ * The Echo box as it would be left, after any declared mouth pulls it into its slit. Uses the box of
+ * the ghost as it would be left (`echoBoxAt(player)`): a ghost left within the mouth's reach and with a
+ * free straight line to the slit is set at the slit's height and `inset` px inside the mouth.
+ */
+export function echoMouthBox(box: Box, mouths: readonly EchoMouthSpec[] | undefined, map: TileMap, solids: readonly Box[] = []): Box {
+  if (mouths === undefined) return box
+  for (let i = 0; i < mouths.length; i++) {
+    const m = mouths[i]!
+    const face = m.slit.x + m.slit.w
+    if (!echoMouthReach(box.x, box.y, m)) continue
+    if (!mouthLineFree(box, m, map, solids)) continue
+    return {
+      x: Math.min(box.x, face - m.inset),
+      y: Math.max(m.slit.y, Math.min(m.slit.y + m.slit.h - ECHO_H, box.y)),
+      w: box.w,
+      h: box.h,
+    }
+  }
+  return box
 }
 
 /** The overlap of two boxes, or null when they do not overlap. */
@@ -166,11 +246,11 @@ function overlapOf(a: Box, b: Box): Box | null {
  * The placement decision alone, placing nothing: the checks in the order the rule makes them, and the
  * reason and the parts in the way come from the check that said no.
  */
-function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacementOptions): EchoPlacement {
+function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacementOptions, pulled?: Box): EchoPlacement {
   if (o.climbing === true) return { placed: false, refusal: { reason: 'net' } }
   if (field.airCharges <= 0) return { placed: false, refusal: { reason: 'charge' } }
   if (o.oneAtATime === true && field.echoes.length > 0) return { placed: false, refusal: { reason: 'one-echo' } }
-  const box = echoBoxAt(player)
+  const box = pulled ?? echoMouthBox(echoBoxAt(player), o.echoMouths, map, o.solids)
   // The boss's own barred box, the region no Echo may be left in.
   if (o.barred != null) return { placed: false, refusal: { reason: 'wall', box, parts: [o.barred] } }
   // The boss's own solids (solidsFor: barriers, posts, roofs) refuse a placement that overlaps them,
@@ -182,7 +262,7 @@ function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacemen
     }
   }
   if (!overlapsSolid(box, map)) return { placed: true }
-  if (o.grounded !== true) return { placed: false, refusal: { reason: 'wall', box, parts: echoWallParts(player, map) } }
+  if (o.grounded !== true) return { placed: false, refusal: { reason: 'wall', box, parts: wallPartsOfBox(box, map) } }
   // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
   // room with the wall sign rule, where a wall a jump cannot clear is the reason, not the floor.
   if (o.wallSignOnGround !== true) return { placed: false, refusal: { reason: 'ground' } }
@@ -241,8 +321,9 @@ export function canPlaceEcho(
   map: TileMap,
   oneAtATime = false,
   solids?: readonly Box[],
+  echoMouths?: readonly EchoMouthSpec[],
 ): boolean {
-  return decideEcho(field, player, map, { oneAtATime, solids }).placed
+  return decideEcho(field, player, map, { oneAtATime, solids, echoMouths }).placed
 }
 
 /**
@@ -260,9 +341,10 @@ export function echoRefusal(
   grounded = false,
   wallSignOnGround = false,
   solids?: readonly Box[],
+  echoMouths?: readonly EchoMouthSpec[],
   gearHoleNoRoom = false,
 ): EchoRefusal | null {
-  const decision = decideEcho(field, player, map, { oneAtATime, grounded, wallSignOnGround, solids, gearHoleNoRoom })
+  const decision = decideEcho(field, player, map, { oneAtATime, grounded, wallSignOnGround, solids, echoMouths, gearHoleNoRoom })
   return decision.placed ? null : decision.refusal.reason
 }
 
@@ -361,7 +443,10 @@ export function echoPlacement(
   map: TileMap,
   options: EchoPlacementOptions = {},
 ): EchoPlacement {
-  const decision = decideEcho(field, player, map, options)
+  // The mouth is asked once per press: the same pulled box decides the placement and is the box placed.
+  const raw = echoBoxAt(player)
+  const box = echoMouthBox(raw, options.echoMouths, map, options.solids)
+  const decision = decideEcho(field, player, map, options, box)
   if (!decision.placed) return decision
   const { lifeFrames = ECHO_LIFE_F, momentumVx = null, maxEchoes = Infinity } = options
   // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
@@ -369,8 +454,11 @@ export function echoPlacement(
   // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
-  const box = echoBoxAt(player)
   const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
+  if (box.x !== raw.x || box.y !== raw.y) {
+    echo.pullFromX = raw.x
+    echo.pullFromY = raw.y
+  }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)
   field.airCharges -= 1

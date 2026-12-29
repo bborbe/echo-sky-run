@@ -114,6 +114,12 @@ export interface EchoRoomRule {
   /** Tile boxes where the room counts as won: with no Echoes left the room never restarts there. */
   readonly won: readonly EchoTileBox[]
   /**
+   * The room's first column, when its Echo rules begin before its checkpoint flag (5-B room 4's
+   * corridor, cols 0..13): a practice start and a player walking in both enter the room at this column.
+   * Absent on every room that begins at its flag.
+   */
+  readonly startsAtCol?: number
+  /**
    * The ghost lamp's foot tile. A room with a lamp starts with no ghost in hand (supply 0); touching
    * the lamp of this room or an earlier one gives the one ghost, leaving it as an Echo spends it, and
    * when the Echo fades the ghost is home in the lamp again. Every lamp of the rooms reached so far is
@@ -315,6 +321,12 @@ export function echoRoomAtColumn(
 ): number {
   let passed = 0
   for (const flag of checkpoints) if (flag.x <= x + PLAYER_W) passed += 1
+  // A room that declares its own first column begins there, before its flag (5-B room 4's corridor).
+  while (passed + 1 < rooms.length) {
+    const next = rooms[passed + 1]!
+    if (next.startsAtCol === undefined || x + PLAYER_W < next.startsAtCol * TILE) break
+    passed += 1
+  }
   return Math.min(passed, rooms.length - 1)
 }
 

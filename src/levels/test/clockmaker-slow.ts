@@ -35,12 +35,20 @@ export const ROOM2_BEAM = 6000
 export const ROOM3_BEAM = 2000
 export const ROOM3_BEAM_BIG = 8000
 // Wrong ghost places: the ghost is left there at the start and no new ghost is placed. Room 4: the
-// places are outside the duct wind (cols 1..8, rows 7..8): a ghost left there never moves and never
-// reaches the lever. Room 3 has its own search below, with ghosts set by key presses.
+// places are one pixel outside the duct mouth's right, top and bottom edges (and outside the duct wind,
+// cols 1..8, rows 7..8), so a ghost left there is not pulled in, never moves and never reaches the lever. Room 3 has its own search below, with
+// ghosts set by key presses.
 export const WRONG_PLACES: Record<1 | 2 | 4, readonly (readonly [number, number])[]> = {
   1: [[200, 170], [200, 80], [410, 150]],
   2: [[60, 150], [200, 100], [400, 100]],
-  4: [[200, 170], [300, 170], [200, 100]],
+  4: [[179, 112], [160, 93], [160, 136]],
+}
+// The working seed beside each of room 4's three wrong places: one pixel inside the duct mouth's
+// right, top and bottom edges (player coordinates, as WRONG_PLACES). Each is pulled into the slit.
+export const WORKING_SEEDS: Record<1 | 2 | 4, readonly (readonly [number, number])[]> = {
+  1: [],
+  2: [],
+  4: [[177, 112], [160, 94], [160, 135]],
 }
 
 /** The plan for a room acting 36 f (0.6 s) late after its first cue at or after the start phase. */

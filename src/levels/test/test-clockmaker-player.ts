@@ -21,6 +21,7 @@ import {
   CM1_MARK_HIGH,
   CM1_MARK_LOW,
   clockmakerKeyOpen,
+  cm4EchoMouth,
   type ClockmakerRoomId,
 } from '../../boss/clockmaker.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
@@ -55,6 +56,8 @@ export function clockmakerRules(room: ClockmakerRoomId): Parameters<typeof creat
     ],
     // Room 4's wind blows left inside the duct only (cols 1..8, rows 7..8), at 2.25 px/f.
     windZones: room === 4 ? [CM4_WIND_ZONE] : undefined,
+    // Room 4's duct mouth pulls a ghost left near the slit into it; every other room keeps the plain placement.
+    echoMouths: room === 4 ? [cm4EchoMouth()] : undefined,
     superSpawn: room === 3,
     boss: createClockmakerField(room),
   }
@@ -767,7 +770,9 @@ export function room4EntrancePlan(o: { placeAt: 'flag' | 'lamp' | 'ledge-edge'; 
     }
     if (phase === 'jump') {
       const j = f - jumpF
-      const dir: -1 | 0 | 1 = o.placeAt === 'ledge-edge' ? -1 : 0
+      // Steer off the ledge only while the jump is held; once he lands he stays where he is (a
+      // late jumpFrame leaves the ghost at the landing spot, not walking on into the slit's mouth).
+      const dir: -1 | 0 | 1 = o.placeAt === 'ledge-edge' && j < 30 ? -1 : 0
       const echo = j === o.jumpFrame
       if (echo) {
         placed = true
