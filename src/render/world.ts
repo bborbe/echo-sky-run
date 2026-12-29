@@ -177,6 +177,7 @@ import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawStompSign, stompSignBox, type StompSignArt } from './stomp-sign.ts'
 import { drawLeadSign, leadSignBox, type LeadSignArt } from './lead-sign.ts'
+import { keyLayout, type KeyLayout } from './sign-keycap.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
 import { drawHoleLamp, holeLampLight, type HoleLampSpec } from './hole-lamps.ts'
 import { drawDoorWires } from './door-wire.ts'
@@ -2817,6 +2818,8 @@ export class WorldPainter {
   private leapBoard: LeapBoardArt | null = null
   private stompSign: StompSignArt | null = null
   private leadSign: LeadSignArt | null = null
+  /** The wide step-2 sign's Echo key layout, kept per bound key name so a frame allocates nothing. */
+  private leadSignKey: { readonly name: string; readonly layout: KeyLayout } | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
   /** 5-3's wide thrown-left sign art: its glyphs and mini Pip, baked on first use. */
@@ -3811,7 +3814,9 @@ export class WorldPainter {
           }
         : {}),
     }
-    drawLeadSign(ctx, left, top, this.leadSign, this.palette, state.echoKey ?? DEFAULT_ECHO_KEY)
+    const echoKey = state.echoKey ?? DEFAULT_ECHO_KEY
+    if (this.leadSignKey === null || this.leadSignKey.name !== echoKey) this.leadSignKey = { name: echoKey, layout: keyLayout(echoKey) }
+    drawLeadSign(ctx, left, top, this.leadSign, this.palette, this.leadSignKey.layout)
   }
 
   /** 5-3's wide thrown-left sign: the two dark scenes, painted from the painter's palette and the bound left key. */

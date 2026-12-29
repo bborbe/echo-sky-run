@@ -18,7 +18,7 @@
 
 import { TILE } from '../physics/constants.ts'
 import type { InkName, Palette } from './art/palette.ts'
-import { CAP_H, CAP_LINE_H, CAP_TOP, drawKeycap, keyLayout } from './sign-keycap.ts'
+import { CAP_H, CAP_LINE_H, CAP_TOP, drawKeycap, type KeyLayout } from './sign-keycap.ts'
 
 /** The wide step-2 sign: two panels side by side inside its frame. */
 export const LEAD_SIGN_W = 140
@@ -162,22 +162,15 @@ function drawNet(ctx: CanvasRenderingContext2D, x: number, y: number, palette: P
 
 /**
  * Picture 1's small hop arc: 1 px Echo-rim dots along a shallow quadratic from the floor on Pip's left,
- * up to his feet, and down to the floor on his right.
+ * up to his feet, and down to the floor on his right — a fixed table, so a frame allocates nothing.
  */
+const HOP_ARC: readonly (readonly [number, number])[] = [
+  [1, 62], [3, 60], [4, 59], [6, 58], [8, 57], [9, 56], [11, 56], [13, 56], [14, 57], [16, 58], [18, 59], [19, 60], [21, 62],
+]
+
 function drawHopArc(ctx: CanvasRenderingContext2D, x: number, y: number, palette: Palette): void {
   ctx.fillStyle = palette.echoRim
-  const steps = 24
-  let last = ''
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const u = 1 - t
-    const px = Math.round(u * u * 1 + 2 * u * t * 11 + t * t * 21)
-    const py = Math.round(u * u * 62 + 2 * u * t * 50 + t * t * 62)
-    const key = `${px},${py}`
-    if (key === last || i % 2 === 1) continue
-    last = key
-    ctx.fillRect(x + px, y + py, 1, 1)
-  }
+  for (const [px, py] of HOP_ARC) ctx.fillRect(x + px, y + py, 1, 1)
 }
 
 /**
@@ -191,7 +184,7 @@ export function drawLeadSign(
   top: number,
   art: LeadSignArt,
   palette: Palette,
-  echoKey: string,
+  echo: KeyLayout,
 ): void {
   // The divider between the two panels: the board's brass through the 2 px gap.
   ctx.fillStyle = palette.brass
@@ -218,8 +211,8 @@ export function drawLeadSign(
     rect('brassLight', 2, 54, 3, 1)
     // Pip in the jump, only a small hop above the floor.
     ctx.drawImage(art.pipJump, x + LEAD_HOP.pipX, y + LEAD_HOP.pipY)
-    // The Echo key, tapped (sunk, no hold bar), above his head: he is low in the hop.
-    const echo = keyLayout(echoKey)
+    // The Echo key, tapped (sunk, no hold bar), above his head: he is low in the hop. The layout is the
+    // painter's cached one (the bound key's name), so a frame allocates nothing here.
     const echoX = x + Math.max(1, Math.min(LEAD_PANEL_W - 1 - echo.w, LEAD_KEY.x + Math.floor((16 - echo.w) / 2)))
     drawKeycap(ctx, palette, echo, echoX, y + LEAD_KEY.top, true, 0, art.glyph)
     // The ghost just leaving, below his feet, in the air, with its own speed lines behind it.
