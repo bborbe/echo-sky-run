@@ -12,7 +12,8 @@ import { CAVE_FLAG_CLAIMED, CAVE_FLAG_OPEN, CAVE_FLAG_SUPER_CLAIMED, CAVE_FLAG_S
 import { flagMask as crownFlagMask } from './art/crown-machines.ts'
 import { paletteFor } from './art/palette.ts'
 import { CHECKPOINT_CLAIMED, CHECKPOINT_OPEN, CHECKPOINT_SUPER_CLAIMED, CHECKPOINT_SUPER_OPEN, MUSHROOM, MUSHROOM_KEYS } from './art/props.ts'
-import { Juice } from './juice.ts'
+import { flagCeilingBottom } from './super-flag.ts'
+import { FLAG_GREW_F, Juice } from './juice.ts'
 import { superFlagMask } from './crown-machines.ts'
 import { bakeSprites, WorldPainter, type WorldState } from './world.ts'
 
@@ -244,5 +245,75 @@ describe('the mushroom on the pole top is baked into the flag that makes Pip big
 
   it('the mushroom’s inks are real palette colours in every look', () => {
     for (const name of Object.values(MUSHROOM_KEYS)) expect(PALETTE[name], name).toBeTruthy()
+  })
+
+  it('shortens the pole under a ceiling that overlaps the mushroom, so the top stops at the ceiling bottom and the foot stays on the floor', () => {
+    // A ceiling tile two rows above the flag cell: its bottom is the flag's plain top (FLOOR - 48).
+    const ceilingRow = 6 - 3
+    const rows = Array.from({ length: 8 }, (_, r) => {
+      const row = Array.from({ length: 12 }, () => '.')
+      if (r === 6) row[1] = 'S'
+      if (r === 6) row[4] = 'C'
+      if (r === 6) row[8] = 'f'
+      if (r === 6) row[10] = 'F'
+      if (r === ceilingRow) row[8] = '#'
+      if (r === 7) row.fill('#')
+      return row.join('')
+    })
+    const map = parseLevel(rows)
+    expect(flagCeilingBottom(map, 8 * TILE, FLOOR - 60)).toBe(FLOOR - 48)
+    const state = (extra: Partial<WorldState> = {}): WorldState => {
+      const sim = createSim(map, NO_ASSISTS, {})
+      return {
+        map, player: sim.player, prevX: 0, prevY: 0, echoes: [], enemies: [], mushrooms: [], switches: sim.switches, nimbus: sim.nimbus,
+        props: sim.props, frames: 1000, usedBlocks: sim.usedBlocks, tick: 0, alpha: 1, power: 'small', invuln: 0,
+        checkpointClaimed: true, respawnX: 9 * TILE, superCheckpoint: SUPER, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(), ...extra,
+      }
+    }
+    const drawState = (kit: keyof typeof KITS, over: Partial<WorldState> = {}): Blit[] => {
+      const { ctx, blits } = recorder()
+      painters.get(kit)!.draw(ctx, 192, 0, 0, state(over))
+      return blits
+    }
+    // Shared pennant: 60 -> 48 tall, top part 45 rows at FLOOR-48 and the 3-row foot at FLOOR-3.
+    const meadow = drawState('meadow').filter((b) => /flag|checkpoint/.test(b.name) && b.x === 8 * TILE)
+    expect(meadow.map((b) => [b.y, b.h])).toEqual([[FLOOR - 48, 45], [FLOOR - 3, 3]])
+    // Cave flag: 59 -> 48 tall, top part 42 rows at FLOOR-48 and the 6-row foot at FLOOR-6.
+    const prism = drawState('prism').filter((b) => b.name.startsWith('cave-flag-') && b.x === 8 * TILE)
+    expect(prism.map((b) => [b.y, b.h])).toEqual([[FLOOR - 48, 42], [FLOOR - 6, 6]])
+    // Tempest and crown: 57/59 -> 48 tall, foot 4 rows.
+    expect(drawState('tempest').filter((b) => b.name === '' && b.x === 8 * TILE).map((b) => [b.y, b.h])).toEqual([[FLOOR - 48, 44], [FLOOR - 4, 4]])
+    expect(drawState('crown').filter((b) => b.name === '' && b.x === 8 * TILE).map((b) => [b.y, b.h])).toEqual([[FLOOR - 48, 44], [FLOOR - 4, 4]])
+  })
+
+  it('shortens the tempest pole under a switchboard overlapping the mushroom', () => {
+    const sim = createSim(MAP, NO_ASSISTS, {})
+    const kit = { name: 'tempest-works', decor: [{ kind: 'board', col: 7.5, row: 2, tiles: 2 }] } as unknown as ArtKit
+    const painter = new WorldPainter(PALETTE, kit, sprites)
+    const { ctx, blits } = recorder()
+    painter.draw(ctx, 192, 0, 0, {
+      map: MAP, player: sim.player, prevX: 0, prevY: 0, echoes: [], enemies: [], mushrooms: [], switches: sim.switches, nimbus: sim.nimbus,
+      props: sim.props, frames: 1000, usedBlocks: sim.usedBlocks, tick: 0, alpha: 1, power: 'small', invuln: 0, checkpointClaimed: true,
+      respawnX: 9 * TILE, superCheckpoint: SUPER, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
+    })
+    // Board bottom 64: the 57-tall picture is shortened to FLOOR - 64 = 48.
+    expect(blits.filter((b) => b.name === '' && b.x === 8 * TILE).map((b) => [b.y, b.h])).toEqual([[FLOOR - 48, 44], [FLOOR - 4, 4]])
+  })
+
+  it('lifts FLAG MAKES YOU BIG above the super flag’s mushroom cap', () => {
+    const sim = createSim(MAP, NO_ASSISTS, {})
+    const juice = new Juice()
+    juice.grewCue = FLAG_GREW_F - 3
+    const { ctx } = recorder()
+    const painter = new WorldPainter(PALETTE)
+    painter.draw(ctx, 192, 0, 0, {
+      map: MAP, player: { ...sim.player, x: 8 * TILE, y: FLOOR - 26, h: 26 }, prevX: 8 * TILE, prevY: FLOOR - 26,
+      echoes: [], enemies: [], mushrooms: [], switches: sim.switches, nimbus: sim.nimbus, props: sim.props, frames: 1000, usedBlocks: sim.usedBlocks,
+      tick: 0, alpha: 1, power: 'super', invuln: 0, checkpointClaimed: true, respawnX: 9 * TILE, superCheckpoint: SUPER,
+      pose: 'idle', poseFrame: 0, facing: 1, juice,
+    })
+    const box = painter.grewCue()!
+    // The bubble's bottom stays clear of the super flag's top (60 px over the floor).
+    expect(box.y + box.h).toBeLessThanOrEqual(FLOOR - 60)
   })
 })

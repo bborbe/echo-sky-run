@@ -259,10 +259,18 @@ export class CrownMachines {
    * cloth still. `superFlag` picks the cached picture with the Mushroom on the pole top (the flag
    * that makes Pip big), painted once with the rest.
    */
-  drawFlag(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false): void {
+  drawFlag(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false, total = CROWN_FLAG_H + SUPER_FLAG_TOP): void {
     const step = claimed ? Math.floor(clock / 9) % CROWN_FLAG_STEPS : 0
     if (superFlag) {
-      ctx.drawImage(this.picture(`flag-super-${claimed}-${step}`, () => canvasOf(superFlagMask(claimed, step))), x, floor - (CROWN_FLAG_H + SUPER_FLAG_TOP))
+      const img = this.picture(`flag-super-${claimed}-${step}`, () => canvasOf(superFlagMask(claimed, step)))
+      // A low ceiling shortens the pole: the top (mushroom and cloth) stops under it and the foot stays.
+      if (total < img.height) {
+        const foot = 4
+        ctx.drawImage(img, 0, 0, img.width, total - foot, x, floor - total, img.width, total - foot)
+        ctx.drawImage(img, 0, img.height - foot, img.width, foot, x, floor - foot, img.width, foot)
+        return
+      }
+      ctx.drawImage(img, x, floor - img.height)
       return
     }
     ctx.drawImage(this.picture(`flag-${claimed}-${step}`, () => canvasOf(flagMask(claimed, step))), x, floor - CROWN_FLAG_H)

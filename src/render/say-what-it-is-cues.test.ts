@@ -108,7 +108,6 @@ class Run {
         secretFound: cues.secretFound,
         nimbusMounted: cues.nimbusMounted,
         nimbusRiding: this.sim.nimbus.mounted,
-        ...(cues.nimbusMounted ? { nimbusText: nimbusGlideText(controlName(this.isPad, this.bindings, 'jump')) } : {}),
       }),
     )
   }
@@ -137,6 +136,7 @@ function stateOf(run: Run): WorldState {
     respawnX: 0,
     superCheckpoint: sim.superCheckpoint,
     secretSwitchDown: sim.secretSwitchTouched,
+    jumpKey: controlName(run.isPad, run.bindings, 'jump'),
     pose: 'idle',
     poseFrame: 0,
     facing: 1,
@@ -248,13 +248,19 @@ describe('the Nimbus glide hint, from the real mount to the drawn bubble', () =>
       if (!before && run.sim.nimbus.mounted) mountStep = i
     }
     expect(mountStep).toBeGreaterThanOrEqual(0)
-    expect([run.juice.nimbusCue, run.juice.nimbusText]).toEqual([NIMBUS_CUE_F, 'HOLD SPACE TO GLIDE'])
+    expect(run.juice.nimbusCue).toBe(NIMBUS_CUE_F)
     for (let i = 0; i < 3; i++) run.step()
     const p = draw(stateOf(run))
     const box = p.nimbusCue()!
     expect(box.text).toBe('HOLD SPACE TO GLIDE')
     expect(glyphsAt(box.y + 3, box)).toBe('HOLD SPACE TO GLIDE'.length)
     expect(rects.some((r) => r.style === INK.brass && r.w === box.w && r.h === box.h)).toBe(true)
+    // The words are built when drawn from the jump control in hand: a rebind or another device
+    // changes them at once, without a new mount.
+    const rebound = draw({ ...stateOf(run), jumpKey: 'A' })
+    expect(rebound.nimbusCue()?.text).toBe('HOLD A TO GLIDE')
+    const relaid = draw({ ...stateOf(run), jumpKey: 'K' })
+    expect(relaid.nimbusCue()?.text).toBe('HOLD K TO GLIDE')
     // The steps while he rides raise no second hint.
     for (let i = 0; i < 10; i++) run.step()
     expect(run.juice.nimbusCue).toBe(NIMBUS_CUE_F - 13)
@@ -326,6 +332,14 @@ describe('the secret message through the real save: once per save for 1-S', () =
     expect(touch(secretLevelOpen(reloaded)).secretFound).toBe(false)
   })
 
+  it('a save with no unlock list already knows the secret level, so it never says it', () => {
+    const untracked = { ...freshSave() }
+    delete (untracked as { unlockedLevels?: readonly string[] }).unlockedLevels
+    expect(secretLevelOpen(untracked)).toBe(true)
+    expect(touch(secretLevelOpen(untracked)).secretFound).toBe(false)
+    expect(touch(secretLevelOpen(untracked)).secretTouched).toBe(true)
+  })
+
   it('never says it in a practice start, though the flash and the chime stay, and records nothing', () => {
     const practice = isPracticeStart({
       spawn: true, echoPose: false, freeze: false, fixture: false, phase: false, autopilot: false, agent: false, imperfect: false,
@@ -368,7 +382,8 @@ describe('the glide hint names the device in use and follows a rebind', () => {
       const run = new Run(NIMBUS_MAP, options)
       for (let i = 0; i < 120 && !run.sim.nimbus.mounted; i++) run.step()
       expect(run.sim.nimbus.mounted).toBe(true)
-      expect(run.juice.nimbusText).toBe(expected)
+      for (let i = 0; i < 3; i++) run.step()
+      expect(draw(stateOf(run)).nimbusCue()?.text).toBe(expected)
     }
   })
 })
@@ -379,7 +394,7 @@ describe('a queued glide hint is not visible and does not count as shown', () =>
     // Queue the hint behind the secret-found bubble on the same step, riding Nimbus.
     run.juice.observe(facts({
       secretTouched: true, secretFound: true,
-      nimbusMounted: true, nimbusRiding: true, nimbusText: 'HOLD SPACE TO GLIDE',
+      nimbusMounted: true, nimbusRiding: true,
     }))
     expect(run.juice.secretCue).toBe(SECRET_FOUND_F)
     expect(run.juice.nimbusCue).toBe(NIMBUS_CUE_F)

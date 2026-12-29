@@ -13,7 +13,7 @@ import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
 import { pastDoor, shutterFollow } from '../levels/cathedral-cues.ts'
 import { TILE } from '../physics/constants.ts'
 import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, PISTON, PISTON_PHASE_2, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
-import { isSuperFlag } from './super-flag.ts'
+import { flagCeilingBottom, isSuperFlag } from './super-flag.ts'
 import {
   DOOR_JAMB_W,
   DOOR_LEAF_H,
@@ -1073,7 +1073,13 @@ export class RoomArt {
       const img = this.frame(name, claimed && !still ? Math.floor(state.frames / FLAG_WAVE_F) : 0, 1)
       const plainH = superFlag ? img.height - 11 : img.height
       const tall = kit.flagPx ?? plainH
-      const total = superFlag ? tall + 11 : tall
+      // A short flag (flagPx) keeps the mushroom within the same height, so the air over it stays;
+      // a ceiling right over the pole top shortens the pole under it too.
+      let total = superFlag ? (kit.flagPx ?? tall + 11) : tall
+      if (superFlag) {
+        const ceiling = flagCeilingBottom(state.map, x, floor - total)
+        if (ceiling !== null) total = Math.min(total, floor - ceiling)
+      }
       if (!onScreen(view, x, floor - total, img.width, total)) return true
       // Knob, cloth and foot as they are, and as much of the pole between them as the flag is tall.
       ctx.drawImage(img, 0, 0, img.width, total - FLAG_FOOT, x, floor - total, img.width, total - FLAG_FOOT)

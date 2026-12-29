@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime of its own and, the first time a save opens the secret level, the message SECRET LEVEL FOUND. Getting on Nimbus shows HOLD <jump key> TO GLIDE with the bound key or pad button, once per level run and only while Pip rides. The flag that makes Pip big carries the ? block's mushroom on its pole top in place of the knob, in every world's look, before and after it is claimed; the other flags stay as they are.
+- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime and, the first time a touch opens the secret level, the message SECRET LEVEL FOUND; getting on Nimbus shows HOLD <jump key> TO GLIDE for the control in hand while Pip rides, and the flag that makes Pip big carries the ? block's mushroom on its pole top in every world's look. Drawing, text and sound only; the stored live-level baselines change in drawing only for the 19 levels with such a flag.
 
 ## v0.73.0
 

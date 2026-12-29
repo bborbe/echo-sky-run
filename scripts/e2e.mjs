@@ -1099,6 +1099,22 @@ try {
     "playing 1-3's recorded way to its secret switch persists the 1-S unlock in the save",
     JSON.stringify({ reach: switchReach, unlocked: switchSave }),
   )
+  // The first touch on a fresh save really opens 1-S: the bubble is drawn (active, with a box and
+  // the words) and the flash plays. A restart and a second touch on the same save: the flash still
+  // plays, the bubble is not drawn, so secretCue() is null (never an active cue at the origin).
+  const firstCue = await switchPage.evaluate(() => ({ cue: window.__echoSkyRun.secretCue(), flash: window.__echoSkyRun.juice().secretFlash }))
+  check(
+    firstCue.cue?.active === true && firstCue.cue?.text === 'SECRET LEVEL FOUND' && firstCue.cue.w > 0 && firstCue.flash > 0,
+    'the first touch of 1-3\'s secret switch on a fresh save draws SECRET LEVEL FOUND and flashes',
+    JSON.stringify(firstCue),
+  )
+  const secondReach = await playToSwitch(switchPage)
+  const secondCue = await switchPage.evaluate(() => ({ cue: window.__echoSkyRun.secretCue(), flash: window.__echoSkyRun.juice().secretFlash }))
+  check(
+    secondReach.reached && secondCue.cue === null && secondCue.flash > 0,
+    'after a restart, touching the secret switch again flashes with no SECRET LEVEL FOUND bubble',
+    JSON.stringify({ reach: secondReach, ...secondCue }),
+  )
   await switchPage.keyboard.press('KeyP')
   await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
   for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
@@ -1143,10 +1159,13 @@ try {
     window.__echoSkyRun.openScreen('tiles')
     return window.__echoSkyRun.menu()?.items ?? []
   })
+  const practiceCue = await practiceSwitchPage
+    .waitForFunction(() => window.__echoSkyRun.juice().secretFlash > 0, null, { timeout: 5000 })
+    .then(() => practiceSwitchPage.evaluate(() => ({ cue: window.__echoSkyRun.secretCue(), flash: window.__echoSkyRun.juice().secretFlash })), () => null)
   check(
-    practiceTouched && practiceSave?.unlockedLevels?.includes('1-S') !== true && practiceSave?.secretExits?.['1-3'] === undefined && !practiceList.includes('1-S'),
-    "the practice start beside 1-3's switch touches it and saves nothing",
-    JSON.stringify({ touched: practiceTouched, unlocked: practiceSave?.unlockedLevels ?? null, exits: practiceSave?.secretExits ?? null, lists1S: practiceList.includes('1-S') }),
+    practiceTouched && practiceCue !== null && practiceCue.cue === null && practiceCue.flash > 0 && practiceSave?.unlockedLevels?.includes('1-S') !== true && practiceSave?.secretExits?.['1-3'] === undefined && !practiceList.includes('1-S'),
+    "the practice start beside 1-3's switch touches it with flash and chime, draws no SECRET LEVEL FOUND bubble and saves nothing",
+    JSON.stringify({ touched: practiceTouched, cue: practiceCue, unlocked: practiceSave?.unlockedLevels ?? null, exits: practiceSave?.secretExits ?? null, lists1S: practiceList.includes('1-S') }),
   )
   await practiceSwitchPage.close()
   await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))

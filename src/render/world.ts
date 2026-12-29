@@ -121,7 +121,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
-import { isSuperFlag } from './super-flag.ts'
+import { flagCeilingBottom, isSuperFlag } from './super-flag.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
@@ -172,7 +172,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, nimbusGlideText } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
@@ -620,11 +620,15 @@ function flagClaimed(state: WorldState, x: number): boolean {
   return state.checkpointClaimed && x <= state.respawnX
 }
 
+/** The shared pennant's foot rows (the last rows of its 48-row mask), drawn at the floor on a short pole. */
+const PENNANT_FOOT = 3
+
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
   const claimed = flagClaimed(state, cell.x)
   // The flag that makes Pip big is the same pennant with the ? block's mushroom baked in place of
   // the pole knob; the other flags keep the plain pennant.
-  const name = isSuperFlag(state, cell.x, cell.floor - TILE)
+  const superFlag = isSuperFlag(state, cell.x, cell.floor - TILE)
+  const name = superFlag
     ? claimed
       ? 'checkpoint-super-claimed'
       : 'checkpoint-super-open'
@@ -632,7 +636,20 @@ const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
       ? 'checkpoint-claimed'
       : 'checkpoint-open'
   const img = frame(name, cell.wave, 1)
-  ctx.drawImage(img, cell.x, cell.floor - img.height)
+  if (!superFlag) {
+    ctx.drawImage(img, cell.x, cell.floor - img.height)
+    return
+  }
+  // A ceiling right over the pole top shortens the pole so the mushroom sits below it; the cloth
+  // moves down with the top, and the foot stays on the floor.
+  const ceiling = flagCeilingBottom(state.map, cell.x, cell.floor - img.height)
+  const total = ceiling === null ? img.height : Math.min(img.height, cell.floor - ceiling)
+  if (total >= img.height) {
+    ctx.drawImage(img, cell.x, cell.floor - img.height)
+    return
+  }
+  ctx.drawImage(img, 0, 0, img.width, total - PENNANT_FOOT, cell.x, cell.floor - total, img.width, total - PENNANT_FOOT)
+  ctx.drawImage(img, 0, img.height - PENNANT_FOOT, img.width, PENNANT_FOOT, cell.x, cell.floor - PENNANT_FOOT, img.width, PENNANT_FOOT)
 }
 
 const DRAW_GOAL: PropPainter = (ctx, cell, frame) => {
@@ -2558,11 +2575,16 @@ export function bakeSprites(palette: Palette): Sprites {
 export const SUPER_GROW_F = 84
 const SUPER_WORD_F = 62
 /**
- * How far above its usual spot the flag-growth bubble sits, px: clear of the 48 px checkpoint flag
- * standing under the flag tile (Super Pip is 26 px, the pennant's top 48 px over his feet; 48 - 26
- * + 4 - 4 = 22 leaves the pennant in view).
+ * How far above its usual spot the flag-growth bubble sits, px: clear of the checkpoint flag
+ * standing under the flag tile, with the mushroom on its pole top (Super Pip is 26 px, the flag's
+ * top 60 px over his feet; 60 - 26 + 4 - 4 = 34 leaves the mushroom and pennant in view).
  */
-const FLAG_BUBBLE_LIFT = 22
+const FLAG_BUBBLE_LIFT = 34
+/** The full heights of the tempest and crown super-flag pictures (mushroom on the pole top included). */
+const TEMPEST_SUPER_H = 57
+const CROWN_SUPER_H = 59
+const TEMPEST_FLAG_H = 48
+const CROWN_FLAG_H = 50
 
 /**
  * True on the frame Pip grows from Small to Super while standing on the midpoint flag — the rule's
@@ -4240,7 +4262,9 @@ export class WorldPainter {
     }
     if (j.nimbusCue > 0) {
       // HOLD <jump key> TO GLIDE, in the same brass bubble, once per level run when Pip gets on.
-      this.nimbusBox = this.drawBubble(ctx, j.nimbusText, NIMBUS_CUE_F - j.nimbusCue, j.nimbusCue, px, py, 'brass', viewW, camX, camY)
+      // The words are built as they are drawn from the jump control in hand, so a rebind or another
+      // device changes them at once.
+      this.nimbusBox = this.drawBubble(ctx, nimbusGlideText(state.jumpKey ?? 'SPACE'), NIMBUS_CUE_F - j.nimbusCue, j.nimbusCue, px, py, 'brass', viewW, camX, camY)
       return
     }
     if (j.coinCue > 0) this.drawCoinBubble(ctx, px, py, state, j.coinCue, viewW, camX, camY)
@@ -5622,8 +5646,12 @@ export class WorldPainter {
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
           const claimed = flagClaimed(state, col * TILE)
-          // The flag that makes Pip big carries the Mushroom baked in place of the pole lamp.
-          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, claimed, state.juice.reducedMotion ? 0 : state.frames, isSuperFlag(state, col * TILE, row * TILE))
+          const superFlag = isSuperFlag(state, col * TILE, row * TILE)
+          const floor = (row + 1) * TILE
+          // The flag that makes Pip big carries the Mushroom baked in place of the pole lamp; a
+          // ceiling or a switchboard right over the pole top shortens the pole under it.
+          const total = superFlag ? this.shortSuperFlagTotal(state, col * TILE, floor, TEMPEST_SUPER_H) : TEMPEST_FLAG_H
+          this.tempest.flags.draw(ctx, col * TILE, floor, claimed, state.juice.reducedMotion ? 0 : state.frames, superFlag, total)
           continue
         }
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
@@ -5677,6 +5705,35 @@ export class WorldPainter {
     }
   }
 
+  /**
+   * The height a super flag is drawn at: its full picture, or shorter when a solid ceiling or a
+   * tempest switchboard overlaps the mushroom on its pole top — the top stops at the obstruction's
+   * bottom, so the cloth moves down with it and the foot stays on the floor.
+   */
+  private shortSuperFlagTotal(state: WorldState, x: number, floor: number, full: number): number {
+    let total = full
+    const ceiling = flagCeilingBottom(state.map, x, floor - full)
+    if (ceiling !== null) total = Math.min(total, floor - ceiling)
+    const board = this.flagBoardBottom(x, floor - full)
+    if (board !== null) total = Math.min(total, floor - board)
+    return total
+  }
+
+  /** The bottom of a tempest switchboard overlapping the 16 px box at (x, top), or null. */
+  private flagBoardBottom(x: number, top: number): number | null {
+    if (this.kit === undefined || !isTempest(this.kit)) return null
+    let bottom: number | null = null
+    for (const d of this.kit.decor ?? []) {
+      if (d.kind !== 'board') continue
+      const bx = Math.round(d.col * TILE)
+      const by = Math.round(d.row * TILE)
+      const bw = Math.round(d.tiles * TILE)
+      const bh = 2 * TILE
+      if (bx < x + 16 && bx + bw > x && by < top + 16 && by + bh > top) bottom = Math.max(bottom ?? -Infinity, by + bh)
+    }
+    return bottom
+  }
+
   /** A machine of the Crown of Hours in a cell; false for a tile it has no picture of its own for. */
   private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
     const clock = state.juice.reducedMotion ? 0 : state.frames
@@ -5696,8 +5753,11 @@ export class WorldPainter {
     } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
       const claimed = flagClaimed(state, x)
-      // The flag that makes Pip big carries the Mushroom baked in place of the pole ball.
-      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock, isSuperFlag(state, x, floor - TILE))
+      // The flag that makes Pip big carries the Mushroom baked in place of the pole ball; a ceiling
+      // right over the pole top shortens the pole under it.
+      const superFlag = isSuperFlag(state, x, floor - TILE)
+      const total = superFlag ? this.shortSuperFlagTotal(state, x + dx, floor, CROWN_SUPER_H) : CROWN_FLAG_H
+      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock, superFlag, total)
     }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false

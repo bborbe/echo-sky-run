@@ -86,7 +86,7 @@ import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
-import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, nimbusGlideText, type StepFacts, type StompFact } from './render/juice.ts'
+import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, stepSecretNimbus, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
@@ -109,7 +109,7 @@ import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
-import { controlName, padButtonName } from './ui/gamepad.ts'
+import { controlName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -1724,7 +1724,6 @@ function advance(input: SimInput): void {
     secretFound,
     nimbusMounted,
     nimbusRiding: sim.nimbus.mounted,
-    ...(nimbusMounted ? { nimbusText: nimbusGlideText(controlName(controls.isPad(), settings.bindings, 'jump')) } : {}),
     // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
     // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
     // refusal there, and its state while he rests on that lift.
@@ -3183,9 +3182,9 @@ function frame(now: number): void {
     poseFrame: animator.frame,
     facing: animator.facing,
     juice,
-    echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
-    runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
-    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    echoKey: controlName(controls.isPad(), settings.bindings, 'echo'),
+    runKey: controlName(controls.isPad(), settings.bindings, 'run'),
+    jumpKey: controlName(controls.isPad(), settings.bindings, 'jump'),
     // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
     leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
     rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
@@ -3914,33 +3913,15 @@ const api: EchoSkyRunTestApi = {
     }
     return cue === null ? null : { ...cue, active: false }
   },
+  // A cue is active only when its bubble was really drawn this frame: a queued or expired cue has
+  // no box and reads null, never an active cue at the origin.
   secretCue: () => {
     const cue = renderer.secretCue()
-    if (juice.secretCue > 0) {
-      return {
-        text: juice.secretText,
-        active: true,
-        x: cue === null ? 0 : cue.x,
-        y: cue === null ? 0 : cue.y,
-        w: cue === null ? 0 : cue.w,
-        h: cue === null ? 0 : cue.h,
-      }
-    }
-    return cue === null ? null : { ...cue, active: false }
+    return cue === null ? null : { ...cue, active: true }
   },
   nimbusCue: () => {
     const cue = renderer.nimbusCue()
-    if (juice.nimbusCue > 0) {
-      return {
-        text: juice.nimbusText,
-        active: true,
-        x: cue === null ? 0 : cue.x,
-        y: cue === null ? 0 : cue.y,
-        w: cue === null ? 0 : cue.w,
-        h: cue === null ? 0 : cue.h,
-      }
-    }
-    return cue === null ? null : { ...cue, active: false }
+    return cue === null ? null : { ...cue, active: true }
   },
   wallSign: () =>
     juice.wallSign === null

@@ -76,10 +76,15 @@ export const SECRET_FOUND_F = 120
 /** The message the first touch of a secret switch shows when the save did not know the exit yet. */
 export const SECRET_FOUND_TEXT = 'SECRET LEVEL FOUND'
 /**
- * How long the Nimbus glide hint stays up: 2 s at 60 Hz, in the same brass bubble, with the bound
- * jump key's name in it (`HOLD SPACE TO GLIDE`). It shows once per level run, when Pip gets on.
+ * How long the Nimbus glide hint stays up: 2 s at 60 Hz, in the same brass bubble, with the jump
+ * control's name in it (`HOLD SPACE TO GLIDE`). It shows once per level run, when Pip gets on.
  */
 export const NIMBUS_CUE_F = 120
+/**
+ * Visible frames the glide hint must have been on screen for before it counts as shown: about half a
+ * second. A hint swallowed by another bubble or a death before then can show again on the next mount.
+ */
+export const NIMBUS_SHOWN_F = 30
 /** The glide hint's words, with the bound jump key's name. */
 export function nimbusGlideText(key: string): string {
   return `HOLD ${key} TO GLIDE`
@@ -212,8 +217,6 @@ export interface StepFacts {
   readonly nimbusMounted?: boolean
   /** Pip rides Nimbus this step (after the step): the glide hint shows only while he rides. */
   readonly nimbusRiding?: boolean
-  /** The glide hint's words, with the bound jump key's name. */
-  readonly nimbusText?: string
   /** A Relic Coin was taken this step: the coin cue shows above Pip for a moment. */
   readonly relicTaken?: boolean
   /**
@@ -375,8 +378,8 @@ export class Juice {
   secretText = SECRET_FOUND_TEXT
   /** Frames left on the Nimbus glide hint above Pip. */
   nimbusCue = 0
-  /** The glide hint's words, with the bound jump key's name. */
-  nimbusText = nimbusGlideText('SPACE')
+  /** Visible frames the current hint has had on screen, counted towards `NIMBUS_SHOWN_F`. */
+  private nimbusVisibleF = 0
   /** True once the glide hint has been shown in this run: it comes once per level run. */
   private nimbusShown = false
   /** Frames left on the Relic Coin cue above Pip: the coin taken and how many are found. */
@@ -451,7 +454,7 @@ export class Juice {
     this.secretCue = 0
     this.secretText = SECRET_FOUND_TEXT
     this.nimbusCue = 0
-    this.nimbusText = nimbusGlideText('SPACE')
+    this.nimbusVisibleF = 0
     this.nimbusShown = false
     this.coinCue = 0
     this.liftSpentCue = 0
@@ -796,13 +799,17 @@ export class Juice {
       }
     }
     // The Nimbus hint shows only while Pip rides: leaving Nimbus or dying ends it. It counts as
-    // shown only on a frame it was really on screen (the top bubble, past its invisible first
-    // frame), so a queued hint swallowed by a death can show again on the next mount.
-    if (f.nimbusRiding !== true && this.nimbusCue > 0) this.nimbusCue = 0
+    // shown only after NIMBUS_SHOWN_F frames it was really on screen (the top bubble, past its
+    // invisible first frame), so a hint queued behind another bubble or cut short by a death can
+    // show again on the next mount.
+    if (f.nimbusRiding !== true && this.nimbusCue > 0) {
+      this.nimbusCue = 0
+      this.nimbusVisibleF = 0
+    }
     if (f.nimbusMounted === true && !this.nimbusShown && this.nimbusCue === 0) {
-      // Getting on Nimbus: how to glide, once per level run, with the jump control's name.
+      // Getting on Nimbus: how to glide, once per level run.
       this.nimbusCue = NIMBUS_CUE_F
-      this.nimbusText = f.nimbusText ?? this.nimbusText
+      this.nimbusVisibleF = 0
     }
     if (
       this.nimbusCue > 0 &&
@@ -813,7 +820,8 @@ export class Juice {
       this.secretCue === 0 &&
       f.nimbusRiding === true
     ) {
-      this.nimbusShown = true
+      this.nimbusVisibleF += 1
+      if (this.nimbusVisibleF >= NIMBUS_SHOWN_F) this.nimbusShown = true
     }
     if (f.relicTaken === true) {
       // A Relic Coin taken: the coin cue shows what it was and how many are found.
@@ -890,6 +898,7 @@ export class Juice {
       this.grewCue = 0
       this.secretCue = 0
       this.nimbusCue = 0
+      this.nimbusVisibleF = 0
       this.coinCue = 0
       this.liftSpentCue = 0
     }
@@ -899,6 +908,7 @@ export class Juice {
   clearOnLevelClear(): void {
     this.secretCue = 0
     this.nimbusCue = 0
+    this.nimbusVisibleF = 0
     this.coinCue = 0
     this.liftSpentCue = 0
     this.refusedJoinedLift = false

@@ -90,7 +90,7 @@ export class TempestFlags {
    * still. `superFlag` picks the cached picture with the Mushroom on the pole top (the flag that
    * makes Pip big), painted once with the rest.
    */
-  draw(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false): void {
+  draw(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false, total?: number): void {
     this.pictures ??= {
       open: paint(false, 0, false),
       claimed: Array.from({ length: FLAG_STEPS }, (_, i) => paint(true, i, false)),
@@ -105,6 +105,13 @@ export class TempestFlags {
       : claimed
         ? this.pictures.claimed[step]
         : this.pictures.open
+    // A low ceiling shortens the pole: the top (mushroom and cloth) stops under it and the foot stays.
+    if (superFlag && total !== undefined && total < picture.height) {
+      const foot = 4
+      ctx.drawImage(picture, 0, 0, FLAG_W, total - foot, x, floor - total, FLAG_W, total - foot)
+      ctx.drawImage(picture, 0, picture.height - foot, FLAG_W, foot, x, floor - foot, FLAG_W, foot)
+      return
+    }
     ctx.drawImage(picture, x, floor - picture.height)
   }
 }

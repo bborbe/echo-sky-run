@@ -16,7 +16,7 @@ import { LEVEL_3_B_ID } from './level3-B.level.ts'
 import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
-import { CLOCKMAKER_WIN_MIN_SECONDS, hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
+import { CLOCKMAKER_WIN_MIN_SECONDS, hasClearTime, isBaronDefeated, isSkipped, isUnlocked, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, RELIC_COIN, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
@@ -367,9 +367,13 @@ export function unlockSecretLevel(save: Save): Save {
   return unlockLevel(save, SECRET_LEVEL_ID)
 }
 
-/** True once the secret level is open in this save: the first touch of any secret switch has happened. */
+/**
+ * True once the secret level is open in this save: the first touch of any secret switch has happened.
+ * Read through `isUnlocked`, so a save with no unlock list (an old save, which has every level open)
+ * counts as knowing the secret level and does not get the SECRET LEVEL FOUND message on every run.
+ */
 export function secretLevelOpen(save: Save): boolean {
-  return save.unlockedLevels?.includes(SECRET_LEVEL_ID) === true
+  return isUnlocked(save, SECRET_LEVEL_ID)
 }
 
 /** Relic-Coin slots a level holds, the denominator of `◆◆◇`. */
