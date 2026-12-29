@@ -94,18 +94,21 @@ describe('B-4 step 3 ride and cut, small and Super', () => {
   })
 
   it.each([
-    { big: false, size: 'small', waits: 1562 },
-    { big: true, size: 'Super', waits: 456 },
-  ])('$size: waiting below and warping takes the Echo away and never reaches the ledge ($waits warps, 0 on the ledge)', ({ big, waits }) => {
+    { big: false, size: 'small', from: 0, to: 90, waits: 1368 },
+    { big: false, size: 'small', from: 90, to: 180, waits: 194 },
+    { big: true, size: 'Super', from: 0, to: 90, waits: 380 },
+    { big: true, size: 'Super', from: 90, to: 180, waits: 76 },
+  ])('$size, beats $from..$to: waiting below and warping takes the Echo away and never reaches the ledge ($waits warps, 0 on the ledge)', ({ big, from, to, waits }) => {
     const z = new Pilot(mk(85 + 1.2, big, 0), big)
     z.cam = false
+    const base = z.copy()
+    base.to(91 * 16 + 18)
     let n = 0
     let on = 0
-    for (let ph = 0; ph < 180; ph += 5) {
+    for (let ph = from; ph < to; ph += 5) {
       for (let w = 0; w < 200; w += 5) {
         for (const dir of [1, 0]) {
-          const q = z.copy()
-          q.to(91 * 16 + 18)
+          const q = base.copy()
           q.s.frames = 720 + ph
           try {
             cast(q, 18, 6)
@@ -125,5 +128,5 @@ describe('B-4 step 3 ride and cut, small and Super', () => {
     }
     expect(n, 'accepted warps from below').toBe(waits)
     expect(on, 'warping from below reaches the ledge').toBe(0)
-  })
+  }, 30_000)
 })
