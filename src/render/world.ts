@@ -20,7 +20,7 @@ import { type LaunchStrip,
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoPicture, type EchoRoomRule, type JumpStrip, type LevelSign, type LureCue, type SignKey } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -46,7 +46,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, gateBent, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -122,6 +122,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
+import { flagCeilingBottom, isSuperFlag } from './super-flag.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
@@ -150,7 +151,7 @@ import {
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
 import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
-import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -172,7 +173,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, nimbusGlideText } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
@@ -200,7 +201,7 @@ import { ECHO_SINK, PIP_SINK, drawRipple, sinkOf, surfaceAt, type RippleInks } f
 import { relicFoundOf } from '../levels/completion.ts'
 import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
 import { paintBeltPull } from './belt-pull.ts'
-import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
+import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, paintGlowSeed } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
@@ -293,6 +294,8 @@ export interface WorldState {
   readonly echoLimit?: number
   /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** A level's own sign boards (B-2): a picture and an optional keycap at its declared tile. Drawing only. */
+  readonly signs?: readonly LevelSign[]
   /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
@@ -360,6 +363,11 @@ export interface WorldState {
   readonly respawnX: number
   /** The midpoint flag that grants Super, as the simulation placed it. Optional: previews may omit it. */
   readonly superCheckpoint?: { readonly x: number; readonly y: number } | null
+  /**
+   * True once this run has touched the level's secret switch: it draws sunk and stays so. Drawing
+   * only — the latch is the simulation's `secretSwitchTouched`. Absent on previews and before a touch.
+   */
+  readonly secretSwitchDown?: boolean
   /** Pip's pose, from the shell's animator. */
   readonly pose: PipPose
   readonly poseFrame: number
@@ -615,9 +623,36 @@ function flagClaimed(state: WorldState, x: number): boolean {
   return state.checkpointClaimed && x <= state.respawnX
 }
 
+/** The shared pennant's foot rows (the last rows of its 48-row mask), drawn at the floor on a short pole. */
+const PENNANT_FOOT = 3
+
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  const img = frame(flagClaimed(state, cell.x) ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
-  ctx.drawImage(img, cell.x, cell.floor - img.height)
+  const claimed = flagClaimed(state, cell.x)
+  // The flag that makes Pip big is the same pennant with the ? block's mushroom baked in place of
+  // the pole knob; the other flags keep the plain pennant.
+  const superFlag = isSuperFlag(state, cell.x, cell.floor - TILE)
+  const name = superFlag
+    ? claimed
+      ? 'checkpoint-super-claimed'
+      : 'checkpoint-super-open'
+    : claimed
+      ? 'checkpoint-claimed'
+      : 'checkpoint-open'
+  const img = frame(name, cell.wave, 1)
+  if (!superFlag) {
+    ctx.drawImage(img, cell.x, cell.floor - img.height)
+    return
+  }
+  // A ceiling right over the pole top shortens the pole so the mushroom sits below it; the cloth
+  // moves down with the top, and the foot stays on the floor.
+  const ceiling = flagCeilingBottom(state.map, cell.x, cell.floor - img.height)
+  const total = ceiling === null ? img.height : Math.min(img.height, cell.floor - ceiling)
+  if (total >= img.height) {
+    ctx.drawImage(img, cell.x, cell.floor - img.height)
+    return
+  }
+  ctx.drawImage(img, 0, 0, img.width, total - PENNANT_FOOT, cell.x, cell.floor - total, img.width, total - PENNANT_FOOT)
+  ctx.drawImage(img, 0, img.height - PENNANT_FOOT, img.width, PENNANT_FOOT, cell.x, cell.floor - PENNANT_FOOT, img.width, PENNANT_FOOT)
 }
 
 const DRAW_GOAL: PropPainter = (ctx, cell, frame) => {
@@ -781,14 +816,47 @@ const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   }
 }
 
+/** How far the secret switch sinks into its cell once touched: it stays down for the rest of the run. */
+export const SECRET_SWITCH_SINK_PX = 6
+
 /**
- * The secret switch: the brass plate that unlocks the secret level. It latches on contact rather
- * than holding a door open, so it has no pressed/idle read of its own — it stands on its cell and
- * the save remembers the touch.
+ * The secret switch: the brass plate that unlocks the secret level. It latches on contact and stays
+ * down: the first touch of a run sinks it by `SECRET_SWITCH_SINK_PX` (the top of the plate slides
+ * into the floor, its foot clipped) and a short golden flash plays round it — the flash still plays
+ * under reduced motion, since it is the switch's own answer and not motion decoration. Both are
+ * drawing only; the latch and the save are the simulation's and the shell's.
  */
-const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
+const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame, state, palette = INK) => {
   const img = frame('secret-switch', 0, 1)
-  ctx.drawImage(img, cell.x, cell.floor - TILE)
+  const top = cell.floor - TILE
+  if (state.secretSwitchDown === true) {
+    const sunk = img.height - SECRET_SWITCH_SINK_PX
+    ctx.drawImage(img, 0, 0, img.width, sunk, cell.x, top + SECRET_SWITCH_SINK_PX, img.width, sunk)
+  } else {
+    ctx.drawImage(img, cell.x, top)
+  }
+  const flash = state.juice.secretFlash
+  if (flash > 0) {
+    // A golden flash: a white core and four growing rays out from the plate's centre, fading as the
+    // frames run out. Drawn the same way under reduced motion.
+    const t = 1 - flash / SECRET_FLASH_F
+    const cx = cell.x + TILE / 2
+    const cy = top + TILE / 2
+    const reach = 3 + t * 10
+    ctx.globalAlpha = Math.max(0, 1 - t)
+    ctx.fillStyle = palette.brassLight
+    for (let i = 1; i <= Math.round(reach); i++) {
+      ctx.fillRect(Math.round(cx + i * 1.15) - 1, cy - 1, 2, 2)
+      ctx.fillRect(Math.round(cx - i * 1.15) - 1, cy - 1, 2, 2)
+      ctx.fillRect(cx - 1, Math.round(cy - i * 0.8) - 1, 2, 2)
+      ctx.fillRect(cx - 1, Math.round(cy + i * 0.8) - 1, 2, 2)
+    }
+    ctx.fillStyle = palette.white
+    ctx.globalAlpha = Math.max(0, (1 - t) * 0.95)
+    const core = Math.max(1, Math.round(4 - t * 3))
+    ctx.fillRect(Math.round(cx - core), Math.round(cy - core), core * 2, core * 2)
+    ctx.globalAlpha = 1
+  }
 }
 
 /** A Relic Coin: a brass diamond that bobs a pixel; it vanishes once the sim has collected it. */
@@ -2009,7 +2077,15 @@ interface SignBox {
  * (cellX + 22) and grows to the left only; a key name too long for the space left of that edge (to the map's
  * own left edge) wraps into lines, and every extra line grows the board upward (the bottom stays on its post).
  */
-function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
+/** What a sign board draws: a room's sign, or a level's own `signs` entry (no Echo row). */
+type SignSpec = {
+  readonly echoes?: number | null
+  readonly picture: EchoPicture
+  readonly key?: SignKey
+  readonly sign: { readonly col: number; readonly row: number }
+}
+
+function echoSignBox(room: SignSpec, state: WorldState): SignBox {
   const ghosts = room.echoes ?? 0
   const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
   const picW = room.picture === 'lures' ? 52 : 24
@@ -2510,11 +2586,16 @@ export function bakeSprites(palette: Palette): Sprites {
 export const SUPER_GROW_F = 84
 const SUPER_WORD_F = 62
 /**
- * How far above its usual spot the flag-growth bubble sits, px: clear of the 48 px checkpoint flag
- * standing under the flag tile (Super Pip is 26 px, the pennant's top 48 px over his feet; 48 - 26
- * + 4 - 4 = 22 leaves the pennant in view).
+ * How far above its usual spot the flag-growth bubble sits, px: clear of the checkpoint flag
+ * standing under the flag tile, with the mushroom on its pole top (Super Pip is 26 px, the flag's
+ * top 60 px over his feet; 60 - 26 + 4 - 4 = 34 leaves the mushroom and pennant in view).
  */
-const FLAG_BUBBLE_LIFT = 22
+const FLAG_BUBBLE_LIFT = 34
+/** The full heights of the tempest and crown super-flag pictures (mushroom on the pole top included). */
+const TEMPEST_SUPER_H = 57
+const CROWN_SUPER_H = 59
+const TEMPEST_FLAG_H = 48
+const CROWN_FLAG_H = 50
 
 /**
  * True on the frame Pip grows from Small to Super while standing on the midpoint flag — the rule's
@@ -2637,6 +2718,8 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private grewBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private secretBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private nimbusBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The Relic Coin cue's box and text as last drawn, in world coordinates. Null when no cue is up. */
   private coinBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
@@ -3110,6 +3193,8 @@ export class WorldPainter {
       rect('echoRim', 17, 8, 4, 1)
       rect('echoRim', 18, 7, 1, 1)
       rect('echoRim', 16, 9, 3, 1)
+    } else if (picture === 'leaps') {
+      this.drawLeapPicture(ctx, x, y)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.
@@ -3120,6 +3205,114 @@ export class WorldPainter {
         rect('echoRim', px, 3, 1, 5)
       }
     }
+  }
+
+  /**
+   * The high-jump sign (24 x 10 px, B-2 step 5): the boat on the water at the bottom left, a dotted arc
+   * rising from it, Pip high at the top of the arc and the gear he is jumping to at the top right.
+   */
+  private drawLeapPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The boat on the water, and the wave line beside it.
+    this.drawMiniPlatform(ctx, x + 1, y + 7, 10)
+    rect('echoRim', 12, 9, 4, 1)
+    rect('echoRim', 14, 8, 1, 1)
+    rect('echoRim', 17, 9, 4, 1)
+    rect('echoRim', 19, 8, 1, 1)
+    // The dotted arc up from the boat to Pip.
+    for (const [px, py] of [[6, 6], [7, 5], [8, 4]] as const) rect('echoRim', px, py, 1, 1)
+    // Pip high at the top of the arc.
+    this.drawMiniPip(ctx, x + 9, y + 0)
+    // The gear at the top right: teeth, dark edge, brass ring and its steel hub.
+    rect('brass', 18, 0, 1, 1)
+    rect('brass', 22, 0, 1, 1)
+    rect('outline', 18, 1, 5, 1)
+    rect('outline', 17, 2, 7, 2)
+    rect('outline', 18, 4, 5, 1)
+    rect('brass', 19, 1, 3, 1)
+    rect('brass', 18, 2, 5, 2)
+    rect('brass', 19, 4, 3, 1)
+    rect('brass', 16, 2, 1, 2)
+    rect('brass', 23, 2, 1, 2)
+    rect('brass', 18, 5, 1, 1)
+    rect('brass', 22, 5, 1, 1)
+    rect('steel', 20, 2, 1, 2)
+  }
+
+  /**
+   * B-2 step 7's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): left,
+   * Pip on the stream at its edge, a white arrow in the water pointing left; a dotted line over the edge
+   * and down; Pip on the blue ghost platform low in the gap; a dotted line with an arrowhead up to the
+   * far bank with its grass top. No key, no words.
+   */
+  private drawFallsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream on its bed, the brink at x 11, and its arrow pointing left.
+    rect('echoDeep', 0, 8, 11, 5)
+    rect('echoRim', 0, 8, 11, 1)
+    rect('earthLight', 0, 13, 11, 7)
+    rect('echoRim', 2, 10, 5, 1)
+    rect('echoRim', 3, 9, 1, 3)
+    // Over the edge and down, dotted.
+    rect('white', 12, 4, 1, 1)
+    rect('white', 14, 5, 1, 1)
+    rect('white', 15, 7, 1, 1)
+    rect('white', 16, 9, 1, 1)
+    // Up and over, with its arrowhead.
+    rect('white', 22, 9, 1, 1)
+    rect('white', 23, 7, 1, 1)
+    rect('white', 24, 5, 1, 1)
+    rect('white', 26, 4, 1, 1)
+    rect('white', 28, 4, 1, 1)
+    rect('white', 30, 3, 1, 1)
+    rect('white', 28, 2, 1, 1)
+    rect('white', 28, 6, 1, 1)
+    rect('white', 29, 5, 1, 1)
+    rect('white', 29, 3, 1, 1)
+    // The far bank, with its grass top.
+    rect('grass', 31, 8, 5, 1)
+    rect('earthLight', 31, 9, 5, 11)
+    // The ghost in the gap.
+    rect('echoEdge', 13, 17, 12, 3)
+    rect('echo', 14, 17, 10, 2)
+    rect('echoRim', 14, 17, 10, 1)
+    // Pip on the stream, and Pip on the ghost low in the gap.
+    this.drawMiniPip(ctx, x + 4, y + 1)
+    this.drawMiniPip(ctx, x + 16, y + 10)
+  }
+
+  /**
+   * B-2 step 6's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): the
+   * stream across the bottom; on its surface the first blue ghost platform at the left end, faint
+   * ghost platforms along the way, a stone standing in the water, the last ghost platform beyond the
+   * stone, and one white arrow to the right above it. No key, no words: start here, the ghost drifts
+   * over the stone.
+   */
+  private drawOverstonePicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream across the bottom, its bright surface and its bed.
+    rect('echoDeep', 0, 9, 36, 5)
+    rect('echoRim', 0, 9, 36, 1)
+    rect('earthLight', 0, 14, 36, 6)
+    // The first ghost platform on the water at the left end.
+    this.drawMiniPlatform(ctx, x + 2, y + 8, 10)
+    // Faint ghost platforms along the way, a step above the water surface.
+    rect('echoRim', 13, 7, 3, 1)
+    rect('echoRim', 16, 7, 1, 1)
+    rect('echoRim', 23, 7, 3, 1)
+    rect('echoRim', 25, 7, 1, 1)
+    // The stone standing in the water.
+    rect('outline', 17, 3, 6, 10)
+    rect('earth', 18, 4, 4, 8)
+    rect('earthLight', 18, 4, 4, 2)
+    rect('earthPale', 18, 4, 2, 1)
+    // The last ghost platform beyond the stone.
+    this.drawMiniPlatform(ctx, x + 26, y + 8, 9)
+    // One white arrow to the right, above it.
+    rect('white', 24, 2, 7, 1)
+    rect('white', 31, 1, 1, 1)
+    rect('white', 32, 2, 1, 1)
+    rect('white', 31, 3, 1, 1)
   }
 
   /**
@@ -3340,7 +3533,7 @@ export class WorldPainter {
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -3368,6 +3561,12 @@ export class WorldPainter {
     } else if (room.picture === 'crates') {
       // No Echo in the room: the crates picture fills the board.
       this.drawCratesPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'falls') {
+      // B-2 step 7's sign: the whole move, no key, fills the board (36 x 20 px, as crates).
+      this.drawFallsPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'overstone') {
+      // B-2 step 6's sign: the ghost on the stream drifting over the stone, no key (36 x 20 px).
+      this.drawOverstonePicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)
@@ -3441,13 +3640,23 @@ export class WorldPainter {
   /** Every room's sign, drawn in the world at its declared tile — a lamp room's too (5-1's page: each sign stands before its room). */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
     const rooms = state.echoRooms
-    if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) {
-      const room = rooms[i]!
-      const box = echoSignBox(room, state)
-      // Nothing off screen is drawn: cull by the board's own box and its post's foot.
-      if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-      this.drawEchoSign(ctx, room, box)
+    if (rooms !== undefined) {
+      for (let i = 0; i < rooms.length; i++) {
+        const room = rooms[i]!
+        const box = echoSignBox(room, state)
+        // Nothing off screen is drawn: cull by the board's own box and its post's foot.
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, room, box)
+      }
+    }
+    // A level's own sign boards (B-2), drawn the same way, without an Echo row. No iterable is built
+    // when the level declares none: every live level draws through here each frame.
+    if (state.signs !== undefined) {
+      for (const sign of state.signs) {
+        const box = echoSignBox(sign, state)
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, sign, box)
+      }
     }
   }
 
@@ -4092,6 +4301,16 @@ export class WorldPainter {
     return this.coinBox
   }
 
+  /** The SECRET LEVEL FOUND bubble's box and text as last drawn, in world coordinates. Null when none is up. */
+  secretCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.secretBox
+  }
+
+  /** The Nimbus glide hint's box and text as last drawn, in world coordinates. Null when none is up. */
+  nimbusCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.nimbusBox
+  }
+
   /**
    * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
    * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
@@ -4157,10 +4376,11 @@ export class WorldPainter {
   /**
    * The bubbles above Pip: exactly one is drawn at a time, decided here and nowhere else. In order:
    * the refusal (the answer to the press just made), the spent-Echo lift sign, the flag-growth
-   * reason, the Relic Coin cue. The lift sign joins only its own refusal — the charge spent, whose
-   * words go under its picture in the same bubble — never another refusal (`NO ROOM` keeps its red
-   * bubble). The coin cue waits its turn: its time stands still while any other bubble is up (see
-   * `tick`), so it shows afterwards with its full time left.
+   * reason, the secret-found message, the Nimbus glide hint, the Relic Coin cue. The lift sign joins
+   * only its own refusal — the charge spent, whose words go under its picture in the same bubble —
+   * never another refusal (`NO ROOM` keeps its red bubble). The coin cue waits its turn: its time
+   * stands still while any other bubble is up (see `tick`), so it shows afterwards with its full
+   * time left.
    */
   private drawCues(
     ctx: CanvasRenderingContext2D,
@@ -4173,6 +4393,8 @@ export class WorldPainter {
   ): void {
     this.refusalBox = null
     this.grewBox = null
+    this.secretBox = null
+    this.nimbusBox = null
     this.coinBox = null
     const j = state.juice
     if (j.refusedCue > 0) {
@@ -4193,6 +4415,18 @@ export class WorldPainter {
       // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
       // above his head, leaving the pennant and the pole top in view.
       this.grewBox = this.drawBubble(ctx, j.grewText, FLAG_GREW_F - j.grewCue, j.grewCue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
+      return
+    }
+    if (j.secretCue > 0) {
+      // SECRET LEVEL FOUND, in the same brass bubble as FLAG MAKES YOU BIG, above Pip.
+      this.secretBox = this.drawBubble(ctx, j.secretText, SECRET_FOUND_F - j.secretCue, j.secretCue, px, py, 'brass', viewW, camX, camY)
+      return
+    }
+    if (j.nimbusCue > 0) {
+      // HOLD <jump key> TO GLIDE, in the same brass bubble, once per level run when Pip gets on.
+      // The words are built as they are drawn from the jump control in hand, so a rebind or another
+      // device changes them at once.
+      this.nimbusBox = this.drawBubble(ctx, nimbusGlideText(state.jumpKey ?? 'SPACE'), NIMBUS_CUE_F - j.nimbusCue, j.nimbusCue, px, py, 'brass', viewW, camX, camY)
       return
     }
     if (j.coinCue > 0) this.drawCoinBubble(ctx, px, py, state, j.coinCue, viewW, camX, camY)
@@ -5573,7 +5807,13 @@ export class WorldPainter {
         if (this.crown !== null && this.drawCrownProp(ctx, this.crown, ch, col * TILE, (row + 1) * TILE, state)) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
-          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
+          const claimed = flagClaimed(state, col * TILE)
+          const superFlag = isSuperFlag(state, col * TILE, row * TILE)
+          const floor = (row + 1) * TILE
+          // The flag that makes Pip big carries the Mushroom baked in place of the pole lamp; a
+          // ceiling or a switchboard right over the pole top shortens the pole under it.
+          const total = superFlag ? this.shortSuperFlagTotal(state, col * TILE, floor, TEMPEST_SUPER_H) : TEMPEST_FLAG_H
+          this.tempest.flags.draw(ctx, col * TILE, floor, claimed, state.juice.reducedMotion ? 0 : state.frames, superFlag, total)
           continue
         }
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
@@ -5615,6 +5855,7 @@ export class WorldPainter {
         this.palette,
         (door) => WorldPainter.cableFlashF(door, state),
         (door) => gateCued(state.switches, door, cues),
+        (door) => gateBent(state.switches, door, cues),
       )
     }
     if (slabs || state.walls === undefined) return
@@ -5625,6 +5866,35 @@ export class WorldPainter {
       if (col >= first && col <= last) continue
       DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
+  }
+
+  /**
+   * The height a super flag is drawn at: its full picture, or shorter when a solid ceiling or a
+   * tempest switchboard overlaps the mushroom on its pole top — the top stops at the obstruction's
+   * bottom, so the cloth moves down with it and the foot stays on the floor.
+   */
+  private shortSuperFlagTotal(state: WorldState, x: number, floor: number, full: number): number {
+    let total = full
+    const ceiling = flagCeilingBottom(state.map, x, floor - full)
+    if (ceiling !== null) total = Math.min(total, floor - ceiling)
+    const board = this.flagBoardBottom(x, floor - full)
+    if (board !== null) total = Math.min(total, floor - board)
+    return total
+  }
+
+  /** The bottom of a tempest switchboard overlapping the 16 px box at (x, top), or null. */
+  private flagBoardBottom(x: number, top: number): number | null {
+    if (this.kit === undefined || !isTempest(this.kit)) return null
+    let bottom: number | null = null
+    for (const d of this.kit.decor ?? []) {
+      if (d.kind !== 'board') continue
+      const bx = Math.round(d.col * TILE)
+      const by = Math.round(d.row * TILE)
+      const bw = Math.round(d.tiles * TILE)
+      const bh = 2 * TILE
+      if (bx < x + 16 && bx + bw > x && by < top + 16 && by + bh > top) bottom = Math.max(bottom ?? -Infinity, by + bh)
+    }
+    return bottom
   }
 
   /** A machine of the Crown of Hours in a cell; false for a tile it has no picture of its own for. */
@@ -5645,7 +5915,12 @@ export class WorldPainter {
       crown.machines.drawSwitch(ctx, x, floor - TILE, pressed, sw !== undefined && switchNudged(sw, state.enemies), sw !== undefined && clockGateSwitch(state, sw))
     } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
-      crown.machines.drawFlag(ctx, x + dx, floor, flagClaimed(state, x), clock)
+      const claimed = flagClaimed(state, x)
+      // The flag that makes Pip big carries the Mushroom baked in place of the pole ball; a ceiling
+      // right over the pole top shortens the pole under it.
+      const superFlag = isSuperFlag(state, x, floor - TILE)
+      const total = superFlag ? this.shortSuperFlagTotal(state, x + dx, floor, CROWN_SUPER_H) : CROWN_FLAG_H
+      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock, superFlag, total)
     }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false
@@ -6572,13 +6847,6 @@ export class WorldPainter {
     spent.x = trip.toX - ECHO_W / 2
     spent.y = trip.toY
     spent.life = trip.life
-    // The well's light climbs visibly back to the rim behind Pip, then spills up the ghost's line: a
-    // picture cue, so a quick warp still shows what the light did behind him.
-    const woke = trip.well >= 0 && state.wells !== undefined ? state.wells[trip.well] : undefined
-    if (woke !== undefined && prismWakeWell(this.kit, Math.round(woke.gate.x / TILE))) {
-      const age = trip.age + state.alpha
-      if (wakeActive(age)) drawWellWake(ctx, state.wells![trip.well], this.palette, state.map, age, trip.toY, trip.toX, trip.toY, this.warmWell(woke))
-    }
     if (!warp.travelling()) {
       this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
       return

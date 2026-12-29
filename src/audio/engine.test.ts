@@ -565,6 +565,25 @@ describe('stopping events', () => {
     expect(audio.log?.filter((e) => !e.played).map((e) => e.event)).toEqual(['ox-haul'])
   })
 
+  it('drops a secret-switch chime queued before the unlock when the next run starts over', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.prepare()
+    startup(worker)
+    const secretBank = (): BankMessage =>
+      ({
+        kind: 'effects',
+        bank: { sampleRate: 32000, effects: { jump: new Float32Array([1]), 'secret-found': new Float32Array([12]) } },
+      }) as unknown as BankMessage
+    worker.reply(secretBank())
+    audio.play('secret-found')
+    audio.play('jump')
+    audio.stopEvents(['coin', 'secret-found'])
+    audio.unlock()
+    expect(audio.log?.filter((e) => e.played).map((e) => e.event)).toEqual(['jump'])
+    expect(audio.log?.filter((e) => !e.played).map((e) => e.event)).toEqual(['secret-found'])
+  })
+
   it('drops a coin chime queued before the unlock when the next run starts over', () => {
     const worker = new FakeWorker()
     const audio = engine(worker)

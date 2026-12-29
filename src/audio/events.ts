@@ -208,6 +208,8 @@ export class SoundWatcher {
   private echoLimitRefused = false
   private taken = 0
   private relics = 0
+  /** The secret switch before the step: its first touch speaks the golden chime, once per run. */
+  private secretSwitch = false
   private seeds = 0
   private seedGates = 0
   /** The cathedral before the step: how long its bats are still away, how far Pip is past the door, and the ghost under the wall. */
@@ -295,6 +297,7 @@ export class SoundWatcher {
     this.echoLimitRefused = sim.echoLimitRefused
     this.taken = takenCoins(sim)
     this.relics = sim.relicCoins.collected
+    this.secretSwitch = sim.secretSwitchTouched
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
@@ -486,6 +489,9 @@ export class SoundWatcher {
       // a coin in a glow well also wakes its well with the low rumble; a glow seed has its own
       // sprouting chime, and its gate speaks when it opens for the seed's picture.
       if (sim.relicCoins.collected > this.relics) out.push('coin')
+      // The secret switch latches on its first touch of a run: the golden chime of its own plays on
+      // that step, whether or not the save already knows the exit (the message is the shell's).
+      if (!this.secretSwitch && sim.secretSwitchTouched) out.push('secret-found')
       if (takenCoins(sim) > this.taken) out.push('well-wake')
       if (takenSeeds(sim) > this.seeds) out.push('seed-taken')
       if (openSeedGates(sim) > this.seedGates) out.push('seed-gate')

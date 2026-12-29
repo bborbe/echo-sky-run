@@ -9,29 +9,14 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { animation } from '../../render/art/catalogue.ts'
 import { GLYPH_H, textWidth } from '../../render/art/font.ts'
 import { PRISM_PAINT, paletteFor } from '../../render/art/palette.ts'
-import { prismEnemyGlow, prismSuperSign, prismWakeWell, prismWarmWell } from '../../render/art/prism.ts'
-import { VIEW_H } from '../../render/camera.ts'
+import { prismEnemyGlow, prismSuperSign, prismWarmWell } from '../../render/art/prism.ts'
 import { BOARD_W, boxHitsSign, grewSuperAtFlag, WARP_BOARD_H, WARP_BOARD_W } from '../../render/world.ts'
-import { TRIP_F, WarpFx, warpHintText } from '../../render/warp-fx.ts'
-import {
-  WAKE_CLIMB_F,
-  WAKE_END_F,
-  WAKE_START_F,
-  WAKE_START_PX,
-  drawCoinFlight,
-  drawTreasure,
-  drawWellGate,
-  wakeActive,
-  wakeFrontY,
-  wakeSpill,
-  wellLook,
-} from '../../render/well-draw.ts'
+import { warpHintText } from '../../render/warp-fx.ts'
+import { drawCoinFlight, drawTreasure, drawWellGate, wellLook } from '../../render/well-draw.ts'
 import { SoundWatcher } from '../../audio/events.ts'
 import type { SoundEvent } from '../../audio/recipes.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { CELLS, LEVEL_META, LEVEL_ROWS } from './test-leave-a-light.level.ts'
-import { LeaveALightPlayer } from './leave-a-light-player.ts'
-import { WellPlayer } from './warp-well-player.ts'
 import { LEVEL_META as WARP_WELL_META, LEVEL_ROWS as WARP_WELL_ROWS } from './test-warp-well.level.ts'
 
 const ID = 'test-leave-a-light'
@@ -160,52 +145,6 @@ describe('the glow seed looks like the lock on its gate', () => {
   })
 })
 
-describe('the light is seen climbing after a quick warp', () => {
-  const rimY = 7 * TILE
-
-  it('climbs from below the rim to the rim and then spills, visible within a 0.3 s and 0.6 s warp', () => {
-    expect(wakeActive(WAKE_START_F - 1)).toBe(false)
-    expect(wakeActive(WAKE_START_F)).toBe(true)
-    expect(wakeFrontY(WAKE_START_F, rimY)).toBe(rimY + WAKE_START_PX)
-    expect(wakeFrontY(WAKE_START_F + WAKE_CLIMB_F, rimY)).toBe(rimY)
-    for (let age = WAKE_START_F; age < WAKE_START_F + WAKE_CLIMB_F; age++) {
-      expect(wakeFrontY(age + 1, rimY), `age ${age}`).toBeLessThan(wakeFrontY(age, rimY))
-    }
-    // A 0.3 s reaction after the landing (TRIP_F + 18): the front is inside the view at the rim.
-    const quick = TRIP_F + 18
-    expect(wakeFrontY(quick, rimY)).toBeLessThan(rimY + VIEW_H)
-    expect(wakeFrontY(quick, rimY)).toBeGreaterThan(rimY)
-    // A 0.6 s reaction after the landing (TRIP_F + 36): it has reached the rim and is spilling.
-    const slow = TRIP_F + 36
-    expect(wakeFrontY(slow, rimY)).toBe(rimY)
-    expect(wakeSpill(slow)).toBeGreaterThan(0)
-    expect(wakeSpill(WAKE_END_F)).toBe(1)
-    expect(wakeActive(WAKE_END_F + 1)).toBe(false)
-  })
-
-  it('remembers the lit well under the ghost when a warp fires', () => {
-    const sim = room()
-    const fx = new WarpFx()
-    fx.wakeGateCols = LEVEL_META.artKit.wakeWells ?? []
-    const player = new LeaveALightPlayer({ warp: true, reactF: 18 })
-    const wellsAtWarp: number[] = []
-    let warpsSeen = 0
-    for (let f = 0; f < 60 * 40 && player.warps < 2; f++) {
-      const { x, y } = sim.player
-      const input = player.input(sim)
-      stepSim(sim, input)
-      fx.step(sim, input, x, y, 'idle', 1)
-      if (player.warps > warpsSeen) {
-        warpsSeen = player.warps
-        wellsAtWarp.push(fx.trip.well)
-      }
-    }
-    expect(player.warps).toBe(2)
-    // The first warp is out of the pit, whose coin well has no light; the second is out of step 2's well.
-    expect(wellsAtWarp).toEqual([-1, 1])
-  })
-})
-
 describe('the Spike-Beetle in Prism Hollow', () => {
   it('wears a crown of thorns and a rose warning glow, apart from the other cave enemies', () => {
     const crown = animation('spike-beetle-crown')
@@ -290,38 +229,6 @@ describe('the old warp-well room looks as before', () => {
     expect(LEVEL_META.artKit.warmWells).toEqual([CELLS[1].last + 6])
     expect(prismWarmWell(LEVEL_META.artKit, CELLS[1].last + 6)).toBe(true)
     expect(prismWarmWell(WARP_WELL_META.artKit, CELLS[1].last + 6)).toBe(false)
-  })
-
-  it('plays no wake cue after its warps, because its kit asks for none', () => {
-    expect(WARP_WELL_META.artKit.wakeWells).toBeUndefined()
-    expect(prismWakeWell(WARP_WELL_META.artKit, 32)).toBe(false)
-    expect(prismWakeWell(undefined, 70)).toBe(false)
-    expect(LEVEL_META.artKit.wakeWells).toEqual([CELLS[1].last + 6, CELLS[3].last + 6])
-    // Control: the probe can see a wake well when one is asked for.
-    const play = (wakeGateCols: readonly number[]): number[] => {
-      const sim = oldRoom()
-      const fx = new WarpFx()
-      fx.wakeGateCols = wakeGateCols
-      const player = new WellPlayer({ warp: true })
-      const recorded: number[] = []
-      for (let f = 0; f < 60 * 60 && !sim.goalReached; f++) {
-        const { x, y } = sim.player
-        const input = player.input(sim)
-        stepSim(sim, input)
-        fx.step(sim, input, x, y, 'idle', 1)
-        if (fx.trip.age === 0) recorded.push(fx.trip.well)
-      }
-      expect(sim.goalReached).toBe(true)
-      return recorded
-    }
-    const oldWells = play([])
-    expect(oldWells.length).toBeGreaterThanOrEqual(3)
-    expect(oldWells.every((w) => w === -1)).toBe(true)
-    // With the two lit gate columns named, the same run records both lit wells.
-    const litCols = oldRoom()
-      .wells.filter((w) => w.spec.light !== undefined)
-      .map((w) => Math.round(w.gate.x / TILE))
-    expect(play(litCols).filter((w) => w >= 0).length).toBeGreaterThanOrEqual(2)
   })
 })
 

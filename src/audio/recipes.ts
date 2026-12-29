@@ -182,6 +182,9 @@ export const SHIP_EVENTS = ['ship-whistle'] as const
 /** A Relic Coin taken: the short two-note pick-up chime. */
 export const RELIC_EVENTS = ['coin'] as const
 
+/** The secret switch touched: a short golden chime of its own, heard with or without the message. */
+export const SECRET_EVENTS = ['secret-found'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -202,6 +205,7 @@ export type SoundEvent =
   | (typeof WORLD4_EVENTS)[number]
   | (typeof SHIP_EVENTS)[number]
   | (typeof RELIC_EVENTS)[number]
+  | (typeof SECRET_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'switch'] as const
@@ -334,6 +338,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   thunder: 'thunder',
   'ship-whistle': 'ship-whistle',
   coin: 'coin',
+  'secret-found': 'secret-found',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -751,6 +756,16 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
   coin: [
     chip(0, 83, 0.06, 0.22, { release: 0.01, lowpass: 5000 }),
     chip(0.07, 88, 0.3, 0.22, { decay: 0.3, sustain: 0, lowpass: 5000 }),
+  ],
+  // The secret switch: a short golden chime — three brass notes up a major arpeggio with a glass
+  // shimmer over them, so a switch that opens the hidden world sounds like a small reward of its own,
+  // apart from the Relic Coin's two chips and the checkpoint's single brass call.
+  'secret-found': [
+    brass(0, 84, 0.1, 0.26, { release: 0.06 }),
+    brass(0.07, 88, 0.1, 0.26, { release: 0.06 }),
+    brass(0.14, 91, 0.32, 0.28, { release: 0.18 }),
+    { wave: 'sine', at: 0.14, dur: 0.36, freq: hz(96), gain: 0.12, decay: 0.36, sustain: 0 },
+    { wave: 'triangle', at: 0.2, dur: 0.22, freq: hz(100), gain: 0.08, decay: 0.22, sustain: 0 },
   ],
   switch: [
     { wave: 'square', at: 0, dur: 0.015, freq: 1800, gain: 0.2, decay: 0.015, sustain: 0 },
@@ -1294,5 +1309,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...WORLD4_EVENTS,
   ...SHIP_EVENTS,
   ...RELIC_EVENTS,
+  ...SECRET_EVENTS,
   ...LATER_RECIPES,
 ]

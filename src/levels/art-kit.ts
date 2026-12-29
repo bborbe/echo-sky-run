@@ -260,11 +260,6 @@ export interface PrismKit {
    * Absent: every lit well keeps the base rose look, as every older room draws it.
    */
   readonly warmWells?: readonly number[]
-  /**
-   * Gate columns of this room's glow wells that show the light climbing back to the rim after a warp.
-   * Absent: no wake cue, as every older room draws it.
-   */
-  readonly wakeWells?: readonly number[]
   /** Show the short `SUPER` sign when the midpoint flag makes Pip Super. Absent: no sign. */
   readonly superSign?: boolean
   /**
@@ -915,6 +910,8 @@ export type ThirteenthDecor =
   | { readonly kind: 'belltower'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   /** A snow-laden pine. */
   | { readonly kind: 'snowpine'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** The sleeping fountain: a round stone basin under snow, its water frozen, the spout still. */
+  | { readonly kind: 'fountain'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
 
 /** A picture that plays nothing: the look's own things, drawn on the play layer in the look's test room. */
 export type ThirteenthPicture =
