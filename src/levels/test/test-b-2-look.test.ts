@@ -10,13 +10,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim } from '../../game/sim.ts'
-import { gateCued } from '../../game/switches.ts'
+import { gateBent, gateCued, type GateCue } from '../../game/switches.ts'
 import { artKitFor, type ThirteenthHourKit } from '../art-kit.ts'
+import { decorPaintBoxes } from '../../render/art/thirteenth.ts'
 import { findLevel } from '../catalogue.ts'
 import { flagRules } from '../level-rules.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { TILE } from '../../physics/constants.ts'
-import { CROWN_INK, INK, paletteFor, skyFor, THIRTEENTH_THEME } from '../../render/art/palette.ts'
+import { CROWN_INK, INK, PRISM_PAINT, paletteFor, skyFor, THIRTEENTH_THEME } from '../../render/art/palette.ts'
+import { drawPlates } from '../../render/plate-draw.ts'
+import { LEVEL_META as B1_META } from './test-b-1.level.ts'
 import { Juice } from '../../render/juice.ts'
 import { WorldPainter, type WorldState } from '../../render/world.ts'
 import { musicTrackFor } from '../../audio/score.ts'
@@ -70,17 +73,26 @@ describe('B-2 wears the bonus world\'s look and its music', () => {
     expect(decor.filter((d) => d.kind === 'snowpine').length).toBeGreaterThanOrEqual(5)
     // No decor lantern: the only lamps a player sees are the ghost lamps.
     expect(decor.filter((d) => d.kind === 'lantern')).toHaveLength(0)
-    // The play layer's columns: signs, gears, gates, flags, the bell, the stone, the deck and the eater.
-    const signs = (LEVEL_META.signs ?? []).map((s) => s.sign.col)
+    // The play markers' painted boxes: the sign boards (44 px wide, 28 tall, bottom 6 px above the
+    // floor), the gears, flags and the bell (16 x 16 at their tile), the gates (16 x 48), the deck
+    // tiles and the Dream-Eater (its box on the deck).
     const sim = createSim(map, NO_ASSISTS, rules)
-    const gears = sim.switches.switches.map((s) => Math.round(s.x / TILE))
-    const gates = sim.switches.doors.map((d) => Math.round(d.x / TILE))
-    const flags = LEVEL_ROWS.map((row, r) => (r === 13 ? [...row].map((ch, c) => (ch === 'C' || ch === 'S' || ch === 'F' ? c : -1)).filter((c) => c >= 0) : [])).flat()
-    const bell = LEVEL_ROWS[13]!.indexOf('F')
-    const stone = 158
-    const deck = [121, 122, 123, 155, 156, 157, 158, 159, 160]
-    const eater = sim.enemies.enemies.filter((e) => e.kind === 'dream-eater').map((e) => Math.round(e.x / TILE))
-    const play = new Set([...signs, ...gears, ...gates, ...flags, bell, stone, ...deck, ...eater])
+    const markers: { name: string; x0: number; y0: number; x1: number; y1: number }[] = []
+    for (const sg of LEVEL_META.signs ?? []) {
+      const cx = sg.sign.col * TILE + TILE / 2
+      const bottom = (sg.sign.row + 1) * TILE - 6
+      markers.push({ name: `sign ${sg.sign.col}`, x0: cx - 22, y0: bottom - 28, x1: cx + 22, y1: bottom })
+    }
+    for (const sw of sim.switches.switches) markers.push({ name: `gear ${Math.round(sw.x / TILE)}`, x0: sw.x, y0: sw.y, x1: sw.x + sw.w, y1: sw.y + sw.h })
+    for (const d of sim.switches.doors) markers.push({ name: `gate ${Math.round(d.x / TILE)}`, x0: d.x, y0: d.y, x1: d.x + d.w, y1: d.y + d.h })
+    LEVEL_ROWS.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) {
+        const ch = row[c]!
+        if (ch === 'C' || ch === 'S' || ch === 'F') markers.push({ name: `${ch} ${c},${r}`, x0: c * TILE, y0: r * TILE, x1: c * TILE + TILE, y1: r * TILE + TILE })
+        if (ch === '=') markers.push({ name: `deck ${c},${r}`, x0: c * TILE, y0: r * TILE, x1: c * TILE + TILE, y1: r * TILE + TILE })
+      }
+    })
+    for (const e of sim.enemies.enemies) if (e.kind === 'dream-eater') markers.push({ name: 'Dream-Eater', x0: e.x, y0: e.y, x1: e.x + e.w, y1: e.y + e.h })
     for (const d of decor) {
       const cols = d.kind === 'house' || d.kind === 'belltower' || d.kind === 'fountain' ? d.tiles : 1
       const need = Math.ceil(d.height / TILE)
@@ -90,7 +102,14 @@ describe('B-2 wears the bonus world\'s look and its music', () => {
           expect(tileAt(map, c, r), `${d.kind} col ${c} row ${r}: open air`).toBe('.')
           expect(isSolid(tileAt(map, c, r)), `${d.kind} col ${c} row ${r}: not solid`).toBe(false)
         }
-        expect(play.has(c), `${d.kind} col ${c}: not behind a sign, a gear, a gate, a flag, the bell, the stone, the deck or the Dream-Eater`).toBe(false)
+      }
+      // The painted footprint (the snowpine's boughs reach up to 65 px, the roofs overhang 4 px each
+      // side) never overlaps a play marker's painted box.
+      for (const box of decorPaintBoxes(d)) {
+        for (const m of markers) {
+          const overlap = box.x0 < m.x1 && box.x1 > m.x0 && box.y0 < m.y1 && box.y1 > m.y0
+          expect(overlap, `${d.kind} at col ${d.col} (painted x ${box.x0}..${box.x1 - 1}, y ${box.y0}..${box.y1 - 1}) overlaps ${m.name} (x ${m.x0}..${m.x1 - 1}, y ${m.y0}..${m.y1 - 1})`).toBe(false)
+        }
       }
     }
   })
@@ -309,5 +328,76 @@ describe('the five gear-gate pairs are cued: each declared pair is a gear and it
       const doorNoCue = sim2.switches.doors.find((d) => Math.round(d.x / TILE) === c.gateCol)!
       expect(gateCued(sim2.switches, doorNoCue, flagRules({ ...LEVEL_META, gateCues: undefined } as never)), `gate ${c.gateCol} without the cue`).toBe(false)
     }
+  })
+
+  it('the painted cable ends on the gate\'s box: 61-76 runs straight into its side, the other four bend along the wall to the gate\'s edge, at rest, pressed and on the flash', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    type Rect = { x: number; y: number; w: number; h: number; style: string; alpha: number }
+    const capture = (lit: boolean, flashF: number | null): Rect[] => {
+      const rects: Rect[] = []
+      const ctx = new Proxy(
+        {
+          fillStyle: '',
+          strokeStyle: '',
+          globalAlpha: 1,
+          lineWidth: 1,
+          fillRect: (x: number, y: number, w: number, h: number): void => {
+            rects.push({ x, y, w, h, style: String((ctx as unknown as { fillStyle: string }).fillStyle), alpha: Number((ctx as unknown as { globalAlpha: number }).globalAlpha) })
+          },
+        },
+        { get: (o, key) => (key in o ? (o as Record<string | symbol, unknown>)[key] : (): void => {}), set: (o, k, v) => ((o as Record<string | symbol, unknown>)[k] = v, true) },
+      ) as unknown as CanvasRenderingContext2D
+      drawPlates(
+        ctx,
+        sim.switches,
+        () => lit,
+        palette,
+        () => flashF,
+        (d) => gateCued(sim.switches, d, rules),
+        (d) => gateBent(sim.switches, d, rules),
+      )
+      return rects
+    }
+    const cases = [
+      { lit: false, flashF: null, ink: PRISM_PAINT.cyanDeep, what: 'at rest' },
+      { lit: true, flashF: null, ink: PRISM_PAINT.waterLit, what: 'pressed' },
+      { lit: false, flashF: 0, ink: palette.white, what: 'on the flash' },
+    ] as const
+    const cues = LEVEL_META.gateCues as readonly GateCue[]
+    for (const c of cues) {
+      const door = sim.switches.doors.find((d) => Math.round(d.x / TILE) === c.gateCol)!
+      const bent = gateBent(sim.switches, door, rules)
+      expect(bent, `gate ${c.gateCol} bends: ${c.bend === true}`).toBe(c.bend === true)
+      for (const k of cases) {
+        const rects = capture(k.lit, k.flashF)
+        const cable = rects.filter((r) => r.style === palette.outline || r.style === k.ink)
+        const inCol = cable.filter((r) => r.x <= door.x + door.w && r.x + r.w >= door.x)
+        const line = inCol.filter((r) => r.style === k.ink)
+        expect(line.length, `gate ${c.gateCol} ${k.what}: the cable's line in the gate's column`).toBeGreaterThan(0)
+        if (bent) {
+          // The vertical run: 2 px wide on the gate's centre column, its lit end exactly on the gate's edge.
+          const v = line.find((r) => r.w === 2)!
+          expect(v, `gate ${c.gateCol} ${k.what}: the vertical run`).toBeDefined()
+          expect(v.x).toBe(door.x + Math.floor(door.w / 2) - 1)
+          const endsAtEdge = v.y === door.y + door.h || v.y + v.h === door.y
+          expect(endsAtEdge, `gate ${c.gateCol} ${k.what}: the vertical run ends at the gate's edge (y ${v.y}..${v.y + v.h - 1}, gate y ${door.y}..${door.y + door.h - 1})`).toBe(true)
+          // The outline closes the end: it overlaps the gate's box.
+          const outline = inCol.find((r) => r.style === palette.outline && r.w === 4)!
+          expect(outline, `gate ${c.gateCol} ${k.what}: the vertical outline`).toBeDefined()
+          expect(outline.y < door.y + door.h && outline.y + outline.h > door.y, `gate ${c.gateCol} ${k.what}: the outline meets the gate's box`).toBe(true)
+        } else {
+          // Straight: the horizontal run ends on the gate's side, its row inside the gate's box.
+          const h = line.find((r) => r.h === 2)!
+          expect(h, `gate ${c.gateCol} ${k.what}: the straight run`).toBeDefined()
+          expect(h.x + h.w === door.x || h.x === door.x + door.w, `gate ${c.gateCol} ${k.what}: the run ends on the gate's side (x ${h.x}..${h.x + h.w - 1}, gate x ${door.x}..${door.x + door.w - 1})`).toBe(true)
+          expect(h.y >= door.y && h.y + h.h <= door.y + door.h, `gate ${c.gateCol} ${k.what}: the run's row inside the gate's box`).toBe(true)
+        }
+      }
+    }
+    // No live level or B-1 changes: their cues declare no bend, and their cables stay straight.
+    const b1 = (B1_META.gateCues ?? []) as readonly GateCue[]
+    expect(b1).toHaveLength(1)
+    expect(b1.every((q) => q.bend === undefined), 'B-1 declares no bent cable').toBe(true)
+    for (const id of ['5-1', '5-2', '5-3', '5-4']) expect(findLevel(id)?.gateCues ?? []).toHaveLength(0)
   })
 })

@@ -83,11 +83,13 @@ const ART_KIT: ThirteenthHourKit = {
     { kind: 'fountain', col: 11, floorRow: 14, tiles: 4, height: 44 },
     { kind: 'snowpine', col: 16, floorRow: 14, height: 44 },
     { kind: 'house', col: 57, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
-    { kind: 'snowpine', col: 63, floorRow: 14, height: 40 },
+    // Moved from 63: the painted boughs (29 px each side) reached behind gear 61; at 64 the boughs start at 995, right of the gear's 976-992.
+    { kind: 'snowpine', col: 64, floorRow: 14, height: 40 },
     { kind: 'house', col: 79, floorRow: 14, tiles: 4, height: 64, roof: 'slate', window: 'amber', shutter: 'open' },
     { kind: 'house', col: 86, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'dark', shutter: 'pine' },
     { kind: 'snowpine', col: 96, floorRow: 14, height: 44 },
-    { kind: 'snowpine', col: 180, floorRow: 14, height: 44 },
+    // Moved from 180: the painted boughs (32 px each side) reached behind flag 178; at 181 they start at 2864, the flag's right edge.
+    { kind: 'snowpine', col: 181, floorRow: 14, height: 44 },
     { kind: 'house', col: 201, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
     { kind: 'snowpine', col: 209, floorRow: 14, height: 44 },
   ],
@@ -105,13 +107,16 @@ export const LEVEL_META = {
   // and 6 is the order of leaving them).
   goggles: { maxEchoes: 2, lifeF: 360 },
   // Each gear and the gate it opens get the cable, one white flash and the gate-shut sound, as B-1's
-  // pair does: 21<-8, 76<-61, 107<-92, 143<-134, 172<-157.
+  // pair does: 21<-8, 76<-61, 107<-92, 143<-134, 172<-157. Four of the five gear rows miss their gate
+  // (the cable at the gear's row would end against the wall above or below it): those pairs declare
+  // `bend`, so the cable turns at the gate's column and ends at the gate's edge. 61-76 meets its gate
+  // straight (the gear's row 200 lies inside the gate's box 176-224) and keeps the straight run.
   gateCues: [
-    { switchCol: 8, gateCol: 21 },
+    { switchCol: 8, gateCol: 21, bend: true },
     { switchCol: 61, gateCol: 76 },
-    { switchCol: 92, gateCol: 107 },
-    { switchCol: 134, gateCol: 143 },
-    { switchCol: 157, gateCol: 172 },
+    { switchCol: 92, gateCol: 107, bend: true },
+    { switchCol: 134, gateCol: 143, bend: true },
+    { switchCol: 157, gateCol: 172, bend: true },
   ],
   // The whole ghost presses a gear: a ghost seen covering one always does.
   wholeGhostPresses: true,

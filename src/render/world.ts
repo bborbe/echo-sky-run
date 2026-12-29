@@ -46,7 +46,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, gateBent, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -5725,6 +5725,7 @@ export class WorldPainter {
         this.palette,
         (door) => WorldPainter.cableFlashF(door, state),
         (door) => gateCued(state.switches, door, cues),
+        (door) => gateBent(state.switches, door, cues),
       )
     }
     if (slabs || state.walls === undefined) return
