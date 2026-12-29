@@ -55,7 +55,9 @@ export default defineConfig({
   },
   test: {
     projects: [
-      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: SLOW_TESTS } },
+      // 20 s instead of the default 5: a test that plays a whole route takes 2 to 4 s alone and ran into the default
+      // on a busy GitHub machine five times on 2026-12-29. A test that really hangs still fails.
+      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: SLOW_TESTS, testTimeout: 20_000 } },
       // The slow tier is the reachability solver: a single exact search runs for minutes by design, so
       // the tier carries its own generous timeout rather than every test restating one. The longest, the check of
       // 2-2, took 18 minutes on the laptop and 63 on the trial GitHub run (2026-12-27, run 52022826940); 90
