@@ -11,6 +11,7 @@ import { findTestRoom } from '../levels/test-rooms.ts'
 import { fanDirection, fanTravel } from '../game/forces.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { PLAYER_W } from '../physics/constants.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import { drawOx, drawOxHint, drawOxLamps } from '../render/ox-draw.ts'
 import { OX_INK, oxKnob } from '../render/art/ox.ts'
 import { oxHaul, oxPose, oxSlamHand } from '../render/ox-draw.ts'
@@ -380,6 +381,55 @@ describe('the room', () => {
     expect(out).toHaveLength(1)
     expect(out[0]).toEqual(OX_ROOF)
     expect(out[0].y + out[0].h).toBe(0)
+  })
+
+  it('the roof in warpSolids changes nothing in 4-B: the recorded run and a warp under the roof', () => {
+    const inputs: SimInput[] = []
+    const played = playOx({ x: OX_SPAWN_X, h: 14, clock: 0, air: 14, react: 36, keepSpawn: true, fight: true, rnd: seeded(1), limit: 8000, record: inputs })
+    expect(played.won).toBe(true)
+    const normal = oxSim({ keepSpawn: true })
+    const noRoof = oxSim({ keepSpawn: true })
+    ;(noRoof.boss as { solidsFor?: unknown }).solidsFor = undefined
+    for (const inp of inputs) {
+      stepSim(normal, inp)
+      stepSim(noRoof, inp)
+    }
+    expect([normal.goalReached, normal.deaths, normal.frames], 'the recorded run is identical without the roof solid').toEqual([
+      noRoof.goalReached,
+      noRoof.deaths,
+      noRoof.frames,
+    ])
+    expect(oxField(normal).status().hp).toBe(oxField(noRoof).status().hp)
+    expect(oxField(normal).state.hits).toBe(oxField(noRoof).state.hits)
+    // A warp under the roof: the top edge is where the roof sits; the arrival is free in both.
+    const warpWith = oxSim({ keepSpawn: true })
+    const warpWithout = oxSim({ keepSpawn: true })
+    ;(warpWithout.boss as { solidsFor?: unknown }).solidsFor = undefined
+    for (const sim of [warpWith, warpWithout]) {
+      ;(sim.rules as { warp?: boolean }).warp = true
+      const p = sim.player
+      p.x = 100
+      p.y = OX_FLOOR_Y - p.h
+      p.vx = 0
+      p.vy = 0
+      p.grounded = true
+      sim.field.echoes.push({ x: 120, y: 14, prevX: 120, prevY: 14, w: 32, h: 4, life: 240 })
+    }
+    stepSim(warpWith, IDLE)
+    stepSim(warpWithout, IDLE)
+    expect(warpWith.warpSolids.some((b) => b.x === OX_ROOF.x && b.y === OX_ROOF.y && b.w === OX_ROOF.w && b.h === OX_ROOF.h), 'the roof is in warpSolids').toBe(true)
+    expect(warpWithout.warpSolids.some((b) => b.x === OX_ROOF.x && b.y === OX_ROOF.y && b.w === OX_ROOF.w && b.h === OX_ROOF.h), 'without the roof solid').toBe(false)
+    for (let f = 1; f <= WARP_HOLD_F + 1; f++) {
+      stepSim(warpWith, { ...IDLE, echoHeldF: f })
+      stepSim(warpWithout, { ...IDLE, echoHeldF: f })
+    }
+    expect([warpWith.warpFired, warpWith.warpRefused, warpWith.player.x, warpWith.player.y], 'the warp under the roof is the same with the roof in the list').toEqual([
+      warpWithout.warpFired,
+      warpWithout.warpRefused,
+      warpWithout.player.x,
+      warpWithout.player.y,
+    ])
+    expect(warpWith.warpFired, 'the warp under the roof happened').toBe(true)
   })
 
   it('seals the goal until two hits win the fight', () => {

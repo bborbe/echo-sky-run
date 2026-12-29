@@ -12,6 +12,7 @@ import {
   WARP_HOLD_F,
   type Echo,
   type EchoField,
+  type EchoMouthSpec,
   type EchoRefusalDetail,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
@@ -209,6 +210,11 @@ export interface SimRules {
   readonly updrafts?: readonly UpdraftSpec[]
   /** Wind areas declared beside the tiles (the Clockmaker's room 4). Absent on every shipped level. */
   readonly windZones?: readonly WindSpec[]
+  /**
+   * Duct mouths that pull a static Echo left close to them into the slit (the Clockmaker's room 4).
+   * Absent on every shipped level but 5-B, so no other level's Echo placement changes.
+   */
+  readonly echoMouths?: readonly EchoMouthSpec[]
   /**
    * True: the level's spawn flag grants Super on entry and on every respawn (the Clockmaker's room 3,
    * whose flag makes Pip big). Off by default, so every shipped level keeps its midpoint flag.
@@ -425,6 +431,11 @@ export interface BossHook {
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
   /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
   solidsFor?(player: PlayerState, out: Box[]): void
+  /**
+   * A boss whose solid has just closed on Pip moves him out (the Clockmaker's shutter puts a Pip inside
+   * its column through to the key's side, never stuck and never hurt). Absent on every other boss.
+   */
+  pushOut?(player: PlayerState, map: TileMap, solids: readonly Box[]): void
   /** True where Pip can never win from and only a blow would send him back: with the invincible assist the room restarts instead. */
   stranded?(player: PlayerState): boolean
   /**
@@ -1532,6 +1543,12 @@ export function respawnPlayer(sim: SimState): void {
   // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
   // moving wall returns to its start of the sweep.
   if (sim.rules.echoRooms !== undefined) {
+    // A level that begins a room before its flag (5-B room 4's corridor, `startsAtCol`): after a
+    // respawn the Echo room follows the claimed flag's room, not the corridor he died in. Only such a
+    // level takes this read, so no other level's recorded run moves.
+    if (sim.rules.echoRooms.some((r) => r.startsAtCol !== undefined)) {
+      sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms, sim.checkpoints, sim.respawn.x)
+    }
     sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
     resetLampGhosts(sim)
     sim.echoLampFlashF = 0
@@ -2860,6 +2877,30 @@ export function roomLampsOut(sim: SimState): boolean {
 }
 
 /**
+ * A room whose Echo rules begin before its flag (5-B room 4's corridor, `startsAtCol`) takes over as
+ * soon as Pip reaches that column, so walking in gives the room's own lamp, supply and no warp before
+ * the flag is claimed. The checkpoint and respawn stay at the previous room until the flag itself.
+ */
+function enterEchoRoomAtColumn(sim: SimState): void {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return
+  let target = sim.echoRoom
+  while (target + 1 < rooms.length) {
+    const next = rooms[target + 1]!
+    if (next.startsAtCol === undefined || sim.player.x + PLAYER_W < next.startsAtCol * TILE) break
+    target += 1
+  }
+  if (target === sim.echoRoom) return
+  sim.field.echoes.length = 0
+  sim.echoRoom = target
+  sim.echoesLeft = roomStartSupply(rooms, target)
+  resetLampGhosts(sim)
+  sim.restartHold = 0
+  sim.echoLampFlashF = 0
+  sim.echoRelightF = -1
+}
+
+/**
  * Claim the next flag once Pip has reached it. A checkpoint claims the respawn point the first time he
  * passes its column and keeps it thereafter, one at a time in level order: passing a later flag without the
  * earlier one does not skip ahead.
@@ -2993,6 +3034,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         climbing: sim.player.climb,
         grounded: sim.player.grounded,
         wallSignOnGround: sim.rules.wallSignOnGround === true,
+        echoMouths: sim.rules.echoMouths,
         gearHoleNoRoom: sim.rules.gearHoleNoRoom === true,
         shutGateNoRoom: sim.rules.shutGateRefusesEcho === true,
       })
@@ -3046,8 +3088,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.gateBoxes.length = 0
   fillWellGates(sim.wells, sim.gateBoxes)
   for (let i = 0; i < sim.gateBoxes.length; i++) sim.solidBoxes.push(sim.gateBoxes[i])
-  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
-  fillWarpSolids(sim)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -3055,8 +3095,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPendulums(sim)
   STANDING_BEFORE = echoUnderFoot(sim)
   // The boss's own solids (its `solidsFor`: barriers, posts, roofs) are real walls for the Echoes too:
-  // a ghost the wind carries into one stops at its side, the same as at a tile.
+  // a ghost the wind carries into one stops at its side, the same as at a tile. They are in the
+  // warp's solid list too, so a warp never lands in a boss solid (the shutter, the duct fillers).
   sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
+  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
+  fillWarpSolids(sim)
   stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
@@ -3295,6 +3338,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   let bossHit = false
   if (sim.boss !== null) {
     sim.boss.step(sim.field.echoes, sim.props.props)
+    sim.boss.pushOut?.(sim.player, map, sim.solidBoxes)
     bossHit = sim.boss.hits(
       sim.player.x,
       sim.player.y,
@@ -3435,6 +3479,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).
   // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
   // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
+  enterEchoRoomAtColumn(sim)
   claimNextCheckpoint(sim)
 
   // The midpoint flag grants Super whenever Pip stands on its tile — not once, and not only while it

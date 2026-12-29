@@ -16,11 +16,15 @@
 import { Pixels } from './pixel-canvas.ts'
 import {
   CM4_BIRD_H,
+  CM4_BLOW_H,
   CM4_BOTTOM_FILLER,
   CM4_LEDGE,
   CM4_LEVER,
+  CM4_MOUTH_ZONE,
   CM4_SLIT,
   CM4_TOP_FILLER,
+  CM_BEAT_F,
+  CM_BLOW_AT,
   CM_FLOOR_Y,
   CM_ROOM4,
   type ClockmakerView,
@@ -43,6 +47,17 @@ export interface PlainRoom4Scene {
   readonly cameraWidth: number
   /** Pixels per room px (default 2). */
   readonly scale?: number
+  /** Exact output size in pixels; when given it sets the scale (height / 224) and the camera width. */
+  readonly outWidth?: number
+  readonly outHeight?: number
+  /** Reduced motion: no pulse or bobbing. */
+  readonly reducedMotion?: boolean
+  /** Room 4's lamp state; home (or absent) draws the pulse and arrow. */
+  readonly lampGhost?: 'home' | 'carried' | 'out'
+  /** True when C would work: the dashed mouth box is solid gold. */
+  readonly gold?: boolean
+  /** The ghost's life fraction 0..1 while the lever is held, for the shrinking ring. */
+  readonly ghostLife?: number
 }
 
 const WALL = '#5b6472'
@@ -71,15 +86,27 @@ const BIRD = '#e8a33d'
 const PIP = '#3498db'
 const GHOST = '#8fe3ff'
 const GHOST_TIP = '#d6f5ff'
-const TELL = '#d9c05a'
 const OUTLINE = '#f7f1c6'
+const WARN_LINE = '#FF9A2E'
+const WARN_SPARK = '#FFD34A'
+const WAVE_RED = '#F03B2E'
+const WAVE_DARK = '#A82018'
+const WAVE_WHITE = '#FFFFFF'
+const DUST = '#E9D9B4'
+const LAMP_GREEN = '#55D66B'
+const LAMP_OFF = '#2A241C'
+const LAMP_RED = '#FF4438'
+const LAMP_AMBER = '#C98A2A'
+const GOLD = '#FFD34A'
+const GOLD_LIGHT = '#FFF2A8'
+const INK = '#2A1E14'
 
 /** Paint one room-4 scene on a new Pixels canvas (cameraWidth * scale wide, 224 * scale high). */
 export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
-  const S = scene.scale ?? 2
-  const W = scene.cameraWidth
   const H = 14 * TILE
-  const px = new Pixels(W * S, H * S)
+  const S = scene.scale ?? (scene.outHeight !== undefined ? scene.outHeight / H : 2)
+  const W = scene.outWidth !== undefined ? scene.outWidth / S : scene.cameraWidth
+  const px = new Pixels(scene.outWidth ?? Math.round(W * S), scene.outHeight ?? Math.round(H * S))
   const ctx = px.ctx
   const left = scene.cameraLeft
   const rect = (x: number, y: number, w: number, h: number, color: string): void => {
@@ -121,8 +148,6 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
     rect(x, y - 1, 1, 3, STREAK)
     rect(x + 1, y, 1, 1, STREAK)
   }
-  // The blow's tells on the floor and the ledge (the 42 f warning before each blow).
-  for (const m of view.tellMarks) rect(m.box.x, m.box.y, m.box.w, m.box.h, TELL)
   // The lever in the slit: pressed down while held, half down on the beat 4 tap (drawing only).
   if (view.lever !== null) {
     const down = view.leverClick ? 1 : 0
@@ -130,13 +155,15 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
     rect(CM4_LEVER.x, CM4_LEVER.y + (held ? 2 : down), CM4_LEVER.w, CM4_LEVER.h - (held ? 2 : down), held ? LEVER_DOWN : LEVER)
     rect(CM4_LEVER.x + 6, CM4_LEVER.y + (held ? 4 : down + 3), 4, 6, LEVER_KNOB)
   }
-  // The outline on beat 4: where the ghost goes (the slit mouth).
+  // The outline on beat 4: where the ghost goes (the slit mouth). Solid gold when C would work.
   if (view.outline !== null) {
     const o = view.outline.box
-    rect(o.x, o.y, o.w, 1, OUTLINE)
-    rect(o.x, o.y + o.h - 1, o.w, 1, OUTLINE)
-    rect(o.x, o.y, 1, o.h, OUTLINE)
-    rect(o.x + o.w - 1, o.y, 1, o.h, OUTLINE)
+    const color = scene.gold === true ? GOLD : OUTLINE
+    const t = scene.gold === true ? 2 : 1
+    rect(o.x, o.y, o.w, t, color)
+    rect(o.x, o.y + o.h - t, o.w, t, color)
+    rect(o.x, o.y, t, o.h, color)
+    rect(o.x + o.w - t, o.y, t, o.h, color)
   }
   // The glowing wire: from the lever up the wall, along the ceiling, down to the shutter. It lights
   // in the same frame the lever goes down, under the ghost or the beat 4 bird.
@@ -168,9 +195,38 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
       for (let y = 0; y < foot; y += 8) rect(x, y, sh.box.w, 2, SHUTTER_BAR)
     }
   }
-  // The key behind it.
+  // The rabbit's hammer: raised through the 42 f warning, down on the floor for the 18 f blow.
+  const f = view.cycleF % CM_BEAT_F
+  const warnBeat = !view.roomWon && view.beat >= 1 && view.beat <= 3
+  const bossX = CM_ROOM4.bossX
+  if (warnBeat && f < CM_BLOW_AT) {
+    rect(bossX - 30, 118, 4, 34, INK)
+    rect(bossX - 38, 112, 18, 10, INK)
+    rect(bossX - 36, 114, 14, 6, '#9AA3AD')
+  } else if (warnBeat) {
+    rect(bossX - 30, 146, 4, 26, INK)
+    rect(bossX - 38, 168, 18, 10, INK)
+    rect(bossX - 36, 170, 14, 6, '#9AA3AD')
+  }
+  // The key behind it: gold; the ghost's own time is the shrinking ring on the red column.
   rect(CM_ROOM4.key.x, CM_ROOM4.key.y, CM_ROOM4.key.w, CM_ROOM4.key.h, KEY)
   rect(CM_ROOM4.key.x + 8, CM_ROOM4.key.y + 4, 6, 4, KEY_DARK)
+  if (view.shutter?.open === true && scene.ghostLife !== undefined && scene.ghostLife > 0) {
+    const t = Math.max(0, Math.min(1, scene.ghostLife))
+    const sx = view.shutter.box.x
+    const cx = sx + view.shutter.box.w / 2
+    const cy = CM_FLOOR_Y / 2
+    const halfW = view.shutter.box.w / 2 + 3
+    const halfH = Math.max(2, (CM_FLOOR_Y / 2 + 3) * t)
+    rect(cx - halfW - 1, cy - halfH - 1, 2 * halfW + 2, 2, INK)
+    rect(cx - halfW - 1, cy + halfH - 1, 2 * halfW + 2, 2, INK)
+    rect(cx - halfW - 1, cy - halfH - 1, 2, 2 * halfH + 2, INK)
+    rect(cx + halfW - 1, cy - halfH - 1, 2, 2 * halfH + 2, INK)
+    rect(cx - halfW, cy - halfH, 2 * halfW, 2, GOLD_LIGHT)
+    rect(cx - halfW, cy + halfH - 2, 2 * halfW, 2, GOLD_LIGHT)
+    rect(cx - halfW, cy - halfH, 2, 2 * halfH, GOLD_LIGHT)
+    rect(cx + halfW - 2, cy - halfH, 2, 2 * halfH, GOLD_LIGHT)
+  }
   // The Clockmaker's body at the right end.
   rect(CM_ROOM4.bossX - 16, CM_FLOOR_Y - 44, 32, 44, BODY)
   // The lamp and the flag on the ledge.
@@ -184,6 +240,105 @@ export function paintClockmakerRoom4(scene: PlainRoom4Scene): Pixels {
   rect(flagX + 5, flagY + 2, 10, 6, FLAG)
   // The beat 4 bird in the duct.
   for (const b of view.birds) rect(b.x, b.y, 16, CM4_BIRD_H, BIRD)
+  // Room 4's warning line, blow wave, lamps and lamp pulse (the plain look's own drawing).
+  const blowBeat = !view.roomWon && view.beat >= 1 && view.beat <= 3 && f >= CM_BLOW_AT ? view.beat : 0
+  const wallFace = CM4_SLIT.x + CM4_SLIT.w
+  const rightWall = (CM_ROOM4.cols - 1) * TILE
+  if (!view.roomWon && view.beat >= 1 && view.beat <= 3 && f < CM_BLOW_AT) {
+    const startX = Math.min(CM_ROOM4.bossX + 16, rightWall)
+    const t = (f + 1) / CM_BLOW_AT
+    const x0 = Math.round(startX + (wallFace - startX) * t)
+    const w = startX - x0
+    rect(x0 - 1, CM_FLOOR_Y - 5, w + 2, 5, INK)
+    rect(x0, CM_FLOOR_Y - 4, w, 3, WARN_LINE)
+    rect(x0 - 2, CM_FLOOR_Y - 5, 5, 5, INK)
+    rect(x0 - 1, CM_FLOOR_Y - 4, 3, 3, WARN_SPARK)
+    rect(x0, CM_FLOOR_Y - 3, 1, 1, WARN_LINE)
+  }
+  if (blowBeat !== 0) {
+    const h = CM4_BLOW_H[blowBeat - 1]!
+    const y = CM_FLOOR_Y - h
+    rect(wallFace, y, rightWall - wallFace, h, WAVE_DARK)
+    rect(wallFace, y + 1, rightWall - wallFace, Math.max(1, h - 2), WAVE_RED)
+    rect(wallFace, y, rightWall - wallFace, 2, WAVE_WHITE)
+    rect(wallFace, y + h - 1, rightWall - wallFace, 1, WAVE_WHITE)
+    const off = scene.reducedMotion === true ? 0 : f - CM_BLOW_AT
+    for (let i = 0; i < 6; i++) {
+      const x = wallFace + 6 + ((i * 44 + off * 2) % Math.max(1, rightWall - wallFace - 18))
+      rect(x, y + 2, 10, Math.max(1, h - 4), WAVE_WHITE)
+    }
+    for (const [dx, dy, w] of [
+      [6, -4, 4],
+      [26, -7, 3],
+      [48, -3, 5],
+      [92, -6, 4],
+      [130, -4, 3],
+      [170, -7, 4],
+      [220, -3, 3],
+    ] as const) {
+      rect(wallFace + dx, CM_FLOOR_Y - 4 + dy, w, 2, DUST)
+    }
+  }
+  // The three lamps over the red column.
+  if (view.shutter !== null) {
+    const sx = view.shutter.box.x + 1
+    const sy = 4
+    rect(sx - 1, sy - 1, 18, 10, INK)
+    rect(sx, sy, 16, 8, '#3A3026')
+    for (let i = 0; i < 3; i++) {
+      const lx = sx + 1 + i * 5
+      const ly = sy + 2
+      let kind: 0 | 1 | 2 | 3 = 2
+      if (view.roomWon) kind = 2
+      else if (view.cycleF < 180) {
+        const blows = view.cycleF >= 162 ? 3 : view.cycleF >= 102 ? 2 : view.cycleF >= 42 ? 1 : 0
+        kind = i < blows ? 1 : 0
+      } else if (view.cycleF >= 420) {
+        const red = view.cycleF >= 460 ? 3 : view.cycleF >= 440 ? 2 : 1
+        kind = i < red ? 3 : 2
+      }
+      rect(lx - 1, ly - 1, 6, 6, INK)
+      if (kind === 0) {
+        rect(lx, ly, 4, 4, LAMP_AMBER)
+        rect(lx + 1, ly + 1, 2, 2, LAMP_GLOW)
+      } else if (kind === 1) {
+        rect(lx, ly, 4, 4, LAMP_OFF)
+        rect(lx + 1, ly + 1, 2, 2, '#5A4A32')
+      } else if (kind === 2) {
+        rect(lx, ly, 4, 4, LAMP_GREEN)
+        rect(lx + 1, ly + 1, 2, 2, LAMP_GLOW)
+      } else {
+        rect(lx, ly, 4, 4, LAMP_RED)
+        rect(lx + 2, ly, 1, 3, WAVE_WHITE)
+        rect(lx + 2, ly + 3, 1, 1, WAVE_WHITE)
+      }
+    }
+  }
+  // The lamp pulse and arrow until the ghost is fetched.
+  if (!view.roomWon && (scene.lampGhost === undefined || scene.lampGhost === 'home')) {
+    const cx = CM_ROOM4.lamp.col * TILE + TILE / 2
+    const cy = (CM_ROOM4.lamp.row - 2) * TILE + 24
+    const pulse = scene.reducedMotion === true ? 0 : Math.round(1 + Math.sin(view.cycleF / 8))
+    const r = 10 + pulse
+    rect(cx - r, cy - r, r * 2, 2, OUTLINE)
+    rect(cx - r, cy + r - 2, r * 2, 2, OUTLINE)
+    rect(cx - r, cy - r, 2, r * 2, OUTLINE)
+    rect(cx + r - 2, cy - r, 2, r * 2, OUTLINE)
+    const bob = scene.reducedMotion === true ? 0 : Math.round(Math.sin(view.cycleF / 10))
+    const ay = cy - r - 8 + bob
+    rect(cx - 4, ay - 1, 9, 7, INK)
+    rect(cx - 3, ay, 7, 1, LAMP_GLOW)
+    for (let row = 0; row < 4; row++) rect(cx - 3 + row, ay + 1 + row, 7 - 2 * row, 1, LAMP_GLOW)
+  }
+  // Wind streaks reaching out of the mouth for a ghost near it.
+  for (const e of scene.echoes ?? []) {
+    if (e.y + e.h <= CM4_MOUTH_ZONE.y || e.y >= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h) continue
+    if (e.x + e.w <= CM4_MOUTH_ZONE.x || e.x >= CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w) continue
+    if (e.x > wallFace) {
+      const len = Math.max(4, Math.round(e.x - wallFace))
+      for (let k = 0; k < 3; k++) rect(wallFace, Math.round(e.y) + k, len, 1, STREAK)
+    }
+  }
   // The Echoes and Pip.
   for (const e of scene.echoes) {
     rect(e.x, e.y, e.w, e.h, GHOST)

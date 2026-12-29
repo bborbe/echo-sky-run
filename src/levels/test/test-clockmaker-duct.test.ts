@@ -267,7 +267,7 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
     }
   })
 
-  it('no place is safe for two cycles (ledge included), small and big', () => {
+  it('no floor place is safe for two cycles, small and big; the ledge is safe', () => {
     const bad: string[] = []
     for (const grown of [false, true]) {
       for (const place of standPlaces()) {
@@ -278,26 +278,36 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
           stepSim(sim, IDLE)
           if (clockmakerField(sim).state.hitCount > 0) firstHit = f + 1
         }
-        if (firstHit < 0) bad.push(`${grown ? 'big' : 'small'} ${place.where} x=${place.x}`)
+        if (place.where === 'ledge') {
+          if (firstHit >= 0) bad.push(`${grown ? 'big' : 'small'} ledge x=${place.x} was hit`)
+        } else if (firstHit < 0) {
+          bad.push(`${grown ? 'big' : 'small'} ${place.where} x=${place.x}`)
+        }
       }
     }
-    console.log(`STEP 5 safe-for-two-cycles: ${bad.length === 0 ? 'every place is hit within 2 cycles' : bad.join('; ')}`)
+    console.log(`STEP 5 safe-for-two-cycles: ${bad.length === 0 ? 'every floor place is hit within 2 cycles; the ledge is safe' : bad.join('; ')}`)
     expect(bad).toEqual([])
   })
 
-  it('first hit is not before 60 frames after entry, nor after a restart', () => {
+  it('the first floor hit is the first blow at 42 after entry and after a restart; the ledge is never hit', () => {
     for (const grown of [false, true]) {
-      const sim = startClockmakerRoom(4, grown)
+      const onLedge = startClockmakerRoom(4, grown)
+      for (let f = 0; f < 960 && !onLedge.goalReached; f++) stepSim(onLedge, IDLE)
+      expect(clockmakerField(onLedge).state.hitCount, 'the ledge is never hit').toBe(0)
+      const sim = startClockmakerRoom(4, grown, 0)
+      standAt(sim, 160, DUCT_FLOOR_Y)
       let entryHit = -1
       for (let f = 0; f < 200 && entryHit < 0; f++) {
         stepSim(sim, IDLE)
         if (clockmakerField(sim).state.hitCount > 0) entryHit = f + 1
       }
-      console.log(`STEP 5 first hit after entry (${grown ? 'big' : 'small'}): frame ${entryHit}`)
-      expect(entryHit, 'first hit after entry').toBeGreaterThanOrEqual(60)
+      console.log(`STEP 5 first floor hit after entry (${grown ? 'big' : 'small'}): frame ${entryHit}`)
+      expect(entryHit, 'first floor hit after entry is the first blow at 42').toBe(43)
     }
-    // A restart: small dies on the first hit and respawns at the flag; the next hit comes >= 60 f later.
+    // A restart: small dies on the first floor hit and respawns at the flag on the ledge (safe); put him
+    // back on the floor and the next hit is again the first blow of the new cycle.
     const sim = startClockmakerRoom(4, false)
+    standAt(sim, 160, DUCT_FLOOR_Y)
     let deathF = -1
     let restartHit = -1
     for (let f = 0; f < 400; f++) {
@@ -308,13 +318,18 @@ describe('step 5: every blow dodgeable from every place (8 px, ledge too), no sa
         deathF = f
         continue
       }
+      if (deathF >= 0 && f === deathF + 1) {
+        // The room restarts at its flag; step off the safe ledge onto the floor.
+        standAt(sim, 160, DUCT_FLOOR_Y)
+        continue
+      }
       if (deathF >= 0 && clockmakerField(sim).state.hitCount > hitsBefore) {
         restartHit = f - deathF
         break
       }
     }
-    console.log(`STEP 5 first hit after restart: frame ${restartHit} after the death`)
-    expect(restartHit, 'first hit after a restart').toBeGreaterThanOrEqual(60)
+    console.log(`STEP 5 first floor hit after restart: frame ${restartHit} after the death`)
+    expect(restartHit, 'first floor hit after a restart').toBeGreaterThanOrEqual(42)
   })
 })
 
@@ -409,31 +424,15 @@ describe('step 2: way back from the wall to the key under the ledge and lamp, gh
     }
   })
 
-  it('also wins when a floor blow lands right under the ledge and lamp and he jumps over it there', () => {
+  it('while the ghost holds the lever the clock stands: no blow lands under the ledge or on the floor on the way back', () => {
     for (const grown of [false, true]) {
-      let found: { cycleAtJump: number; r: WayBackResult; underAt: string } | null = null
-      for (let c0 = 0; c0 < 480 && found === null; c0 += 8) {
-        const r = runWayBack({ grown, cycleAtJump: c0 })
-        if (!r.won || r.deaths > 0 || r.hits > 0 || r.framesFromPlace >= 240 || !r.echoAliveAtStomp) continue
-        const under = r.blowsAt.find((e) => {
-          const m = /x(\d+)/.exec(e)
-          if (m === null) return false
-          const x = Number(m[1])
-          return x >= CM4_LEDGE.x && x <= CM4_LEDGE.x + CM4_LEDGE.w
-        })
-        if (under !== undefined) found = { cycleAtJump: c0, r, underAt: under }
-      }
-      if (found === null) {
-        console.log(`STEP 2 blow-under-ledge ${grown ? 'big' : 'small'}: no cycle found`)
-        expect(found, 'a blow lands under the ledge in some start cycle').not.toBeNull()
-      } else {
-        const r = found.r
-        console.log(`STEP 2 blow-under-ledge ${grown ? 'big' : 'small'}: jump at cycle ${found.cycleAtJump}, blow ${found.underAt}, won ${r.won} cycle ${r.wonCycleF}, ${r.framesFromPlace} f after placing, lamp recalled ${r.lampRecalled}, deaths ${r.deaths}, hits ${r.hits}, all events: ${r.blowsAt.join(' ') || 'none'}`)
-        expect(r.won).toBe(true)
-        expect(r.lampRecalled).toBe(false)
+      for (const cycleAtJump of [0, 60, 120, 180, 240, 300, 360, 420]) {
+        const r = runWayBack({ grown, cycleAtJump })
+        expect(r.won, `${grown ? 'big' : 'small'} jump at cycle ${cycleAtJump}: wins on the way back`).toBe(true)
         expect(r.deaths).toBe(0)
-        expect(r.hits).toBe(0)
+        expect(r.hits, 'no hit while the clock stands').toBe(0)
         expect(r.framesFromPlace).toBeLessThan(240)
+        expect(r.echoAliveAtStomp).toBe(true)
       }
     }
   })
@@ -558,7 +557,7 @@ describe('step 4: the whole room from the flag, 10 start phases 48 f apart, acti
         const phase = 48 * i
         const sim = startClockmakerRoom(4, grown, phase)
         // Phase 0 is a real start phase of the sweep (startClockmakerRoom's 0 means the room's entry
-        // cycle 462), so set the clock explicitly for every phase.
+        // cycle 0), so set the clock explicitly for every phase.
         ;(sim.boss as ClockmakerField).startAtPhase(phase)
         const plan = room4Plan({ actAt: 216 })
         let placedAt = -1
