@@ -831,6 +831,14 @@ export const DOOR_NUDGE_PX = 4
 export { CHASER_EYES_FLASH_F } from './chaser-flash.ts'
 /** Where the flash's sparks sit round the Chaser's centre, as shares of the ring's spread (hoisted: no per-draw array). */
 const CHASER_FLASH_SPARKS: readonly (readonly [number, number])[] = [[-13, -9], [12, -10], [-14, 8], [13, 8], [0, -14]]
+/** B-3's beltStands sign: the belt's brass marks and the white dotted line from Pip up to the Echo, as px in its 36 x 20 picture (hoisted: no per-draw array). */
+const BELT_STANDS_MARKS: readonly number[] = [12, 15, 18, 21]
+const BELT_STANDS_DOTS: readonly (readonly [number, number])[] = [[10, 9], [13, 8], [16, 7], [19, 6], [22, 5], [24, 4]]
+/** B-3's beltRuns sign: the belt's brass marks. */
+const BELT_RUNS_MARKS: readonly number[] = [10, 13, 16, 19, 22]
+/** B-3's speed lines behind a ghost with its own speed: [dy, length] px, the rim first and then the shorter cream core (hoisted: no per-draw array). */
+const ECHO_SPEED_RIM_LINES: readonly (readonly [number, number])[] = [[2, 5], [6, 7], [10, 4]]
+const ECHO_SPEED_CORE_LINES: readonly (readonly [number, number])[] = [[2, 3], [6, 4], [10, 2]]
 /** How far a Royal Beetle's back rises on its legs when it stretches up at a switch. */
 export const BEETLE_STRETCH_PX = 5
 /** The rows of legs at the bottom of his walking frame. */
@@ -3455,7 +3463,7 @@ export class WorldPainter {
     rect('earthLight', 0, 16, 36, 4)
     rect('outline', 10, 16, 15, 2)
     rect('steel', 11, 16, 13, 1)
-    for (const px of [12, 15, 18, 21]) rect('brassLight', px, 16, 2, 1)
+    for (const px of BELT_STANDS_MARKS) rect('brassLight', px, 16, 2, 1)
     // Pip standing beside the belt.
     this.drawMiniPip(ctx, x + 2, y + 10)
     // The gear at the belt's end: teeth, dark edge, brass ring and its steel hub.
@@ -3475,7 +3483,7 @@ export class WorldPainter {
     // The Echo on the gear: the blue ghost platform on its top.
     this.drawMiniPlatform(ctx, x + 26, y + 2, 9)
     // The white dotted line from Pip up to the Echo.
-    for (const [px, py] of [[10, 9], [13, 8], [16, 7], [19, 6], [22, 5], [24, 4]] as const) rect('white', px, py, 1, 1)
+    for (const [px, py] of BELT_STANDS_DOTS) rect('white', px, py, 1, 1)
   }
 
   /**
@@ -3489,7 +3497,7 @@ export class WorldPainter {
     rect('earthLight', 0, 16, 36, 4)
     rect('outline', 8, 16, 15, 2)
     rect('steel', 9, 16, 13, 1)
-    for (const px of [10, 13, 16, 19, 22]) rect('brassLight', px, 16, 2, 1)
+    for (const px of BELT_RUNS_MARKS) rect('brassLight', px, 16, 2, 1)
     // Pip running onto the belt's left end.
     this.drawMiniPip(ctx, x + 1, y + 10)
     // The Echo riding the belt, with Pip on it.
@@ -7296,9 +7304,9 @@ export class WorldPainter {
       const dir = echo.vx > 0 ? -1 : 1
       const bx = dir < 0 ? gx - 1 : gx + ghost.width
       ctx.fillStyle = this.palette.echoRim
-      for (const [dy, len] of [[2, 5], [6, 7], [10, 4]] as const) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+      for (const [dy, len] of ECHO_SPEED_RIM_LINES) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
       ctx.fillStyle = this.palette.cream
-      for (const [dy, len] of [[2, 3], [6, 4], [10, 2]] as const) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+      for (const [dy, len] of ECHO_SPEED_CORE_LINES) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
     }
 
     this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
