@@ -115,6 +115,10 @@ import { LEVEL_META as META_TEST_B_2 } from './test/test-b-2.level.ts'
 import { createTestB2RouteDriver, runTestB2FastRoute, runTestB2Route, TEST_B_2_PROFILE } from './test/test-b-2.route.ts'
 import { TEST_B_2_REPLAY } from './test/test-b-2.replay.ts'
 import { TEST_B_2_SPEC } from './test/test-b-2.spec.ts'
+import { LEVEL_META as META_TEST_B_3 } from './test/test-b-3.level.ts'
+import { createTestB3RouteDriver, runTestB3FastRoute, runTestB3Route, TEST_B_3_PROFILE } from './test/test-b-3.route.ts'
+import { TEST_B_3_REPLAY } from './test/test-b-3.replay.ts'
+import { TEST_B_3_SPEC } from './test/test-b-3.spec.ts'
 import { LEVEL_META as META_TEST_B_4 } from './test/test-b-4.level.ts'
 import { createTestB4RouteDriver, runTestB4FastRoute, runTestB4Route, TEST_B_4_PROFILE } from './test/test-b-4.route.ts'
 import { TEST_B_4_REPLAY } from './test/test-b-4.replay.ts'
@@ -664,6 +668,31 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     // proven by the populated-room slow tests instead, so criterion 1 is not rated here.
     echoNecessityNote:
       'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-2-no-echo-step-{1..7}.slow.test.ts, test-b-2-no-echo.slow.test.ts, test-b-2-step6-back.slow.test.ts)',
+  },
+  {
+    id: 'test-b-3',
+    name: META_TEST_B_3.name,
+    role: META_TEST_B_3.role,
+    profile: TEST_B_3_PROFILE,
+    route: { run: runTestB3Route, driver: createTestB3RouteDriver, sprint: 'route' },
+    spec: TEST_B_3_SPEC,
+    replay: {
+      // The room's belts, saws and Dream-Eater are its mechanism: its replay is recorded on its own rows.
+      rows: TEST_B_3_PROFILE.rows,
+      inputs: decodeInputs(TEST_B_3_REPLAY.inputs),
+      frames: TEST_B_3_REPLAY.frames,
+      finishX: TEST_B_3_REPLAY.finish.x,
+      finishY: TEST_B_3_REPLAY.finish.y,
+      finishVx: TEST_B_3_REPLAY.finish.vx,
+      finishVy: TEST_B_3_REPLAY.finish.vy,
+      score: TEST_B_3_REPLAY.finish.score,
+      deaths: TEST_B_3_REPLAY.finish.deaths,
+    },
+    fastRoute: runTestB3FastRoute,
+    // The rater's role rule reads a no-Echo proof: B-3's necessity is proven by the populated-room slow
+    // tests instead, so criterion 1 is not rated here.
+    echoNecessityNote:
+      'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-3-no-echo-step-{2,5,6}-*.slow.test.ts, test-b-3-no-echo.slow.test.ts, test-b-3-no-echo-fine.ts)',
   },
   {
     id: 'test-b-4',

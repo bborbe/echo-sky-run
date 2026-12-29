@@ -53,7 +53,7 @@ export const LOOKS: readonly CameraLook[] = [
   { fromCol: 2, showCol: 26 },
   { fromCol: 29, showCol: 52 },
   { fromCol: 57, showCol: 81, showRow: 5, showRowDown: true },
-  { fromCol: 83, showCol: 106, showRow: 9 },
+  { fromCol: 83, showCol: 106, showRow: 9, showRowDown: true },
   { fromCol: 106, showCol: 128 },
   { fromCol: 128, showCol: 152 },
 ]

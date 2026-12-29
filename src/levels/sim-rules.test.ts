@@ -36,18 +36,19 @@ describe('simRulesFor', () => {
     }
   })
 
-  it('turns the wall sign on the ground on for the ox’s room, 4-B, 5-3 and the bonus levels B-1, B-2 and B-4 alone, and for no other catalogue level', () => {
+  it('turns the wall sign on the ground on for the ox’s room, 4-B, 5-3 and the bonus levels B-1 to B-4 alone, and for no other catalogue level', () => {
     expect(findTestRoom('test-stormwright')?.wallSignOnGround).toBe(true)
     expect(simRulesFor('test-stormwright').wallSignOnGround).toBe(true)
     expect(simRulesFor('4-B').wallSignOnGround).toBe(true)
     expect(simRulesFor('5-3').wallSignOnGround).toBe(true)
-    // B-1, B-2 and B-4 are their accepted rooms as levels, and all three rooms declare it: a refused cast on the
+    // B-1 to B-4 are their accepted rooms as levels, and all four rooms declare it: a refused cast on the
     // ground beside a full wall is the wall's doing there too.
     expect(simRulesFor('B-1').wallSignOnGround).toBe(true)
     expect(simRulesFor('B-2').wallSignOnGround).toBe(true)
+    expect(simRulesFor('B-3').wallSignOnGround).toBe(true)
     expect(simRulesFor('B-4').wallSignOnGround).toBe(true)
     for (const level of LEVEL_CATALOGUE) {
-      if (level.id === '4-B' || level.id === '5-3' || level.id === 'B-1' || level.id === 'B-2' || level.id === 'B-4') continue
+      if (level.id === '4-B' || level.id === '5-3' || level.id === 'B-1' || level.id === 'B-2' || level.id === 'B-3' || level.id === 'B-4') continue
       expect(simRulesFor(level.id).wallSignOnGround, level.id).toBeUndefined()
     }
   })
@@ -88,9 +89,9 @@ describe('simRulesFor', () => {
       expect(rules.wallSignOnGround === true, `${level.id} wall sign on ground`).toBe(level.wallSignOnGround === true)
       expect(rules.superFlagCol, `${level.id} Super flag`).toBe(level.superFlagCol)
       // World 1's levels with a gear, 2-1's one switch, the gears of 2-2 and 2-4, 4-2's two and the
-      // bonus level B-2's (its accepted room declares `wholeGhostPresses`), and no other, let the whole
-      // ghost press it.
-      expect(rules.wholeGhostPresses, `${level.id} whole ghost`).toBe(['1-2', '1-3', '1-4', '2-1', '2-2', '2-4', '4-2', 'B-2'].includes(level.id) ? true : undefined)
+      // bonus levels B-2's and B-3's (their accepted rooms declare `wholeGhostPresses`), and no other,
+      // let the whole ghost press it.
+      expect(rules.wholeGhostPresses, `${level.id} whole ghost`).toBe(['1-2', '1-3', '1-4', '2-1', '2-2', '2-4', '4-2', 'B-2', 'B-3'].includes(level.id) ? true : undefined)
       if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined && level.echoRooms === undefined && level.superFlagCol === undefined) {
         expect(rules, level.id).toEqual(level.wholeGhostPresses === true ? { wholeGhostPresses: true } : {})
       }
