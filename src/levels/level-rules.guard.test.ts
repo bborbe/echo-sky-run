@@ -164,6 +164,13 @@ describe('a profile or spec agrees with its level’s LEVEL_META', () => {
     // 7 route profiles, 5 specs, 6 fun rows, 6 rating rows: a glob that matched nothing would pass.
     expect(carriers.length).toBeGreaterThanOrEqual(24)
     for (const { where, value } of carriers) {
+      // A test room is not in the catalogue: its rules come from the room's own metadata.
+      if (value.id.startsWith('test-')) {
+        const room = findTestRoom(value.id)
+        expect(room, where).toBeDefined()
+        expect(value.rules, where).toEqual(flagRules(room!))
+        continue
+      }
       expect(findLevel(value.id), where).toBeDefined()
       expect(value.rules, where).toEqual(simRulesFor(value.id))
     }

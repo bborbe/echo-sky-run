@@ -5,7 +5,7 @@
 //
 // Standard mapping (https://w3c.github.io/gamepad/#remapping), Xbox button names.
 
-import { DEFAULT_BINDINGS, type Action, type Bindings } from './bindings.ts'
+import { DEFAULT_BINDINGS, keyName, type Action, type Bindings } from './bindings.ts'
 
 /** Standard-mapping button indices. */
 export const PAD = {
@@ -149,6 +149,15 @@ export function padJumpCode(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDI
 /** The name of the pad button that stands for an action: the first one the table lists for it. */
 export function padButtonName(action: Action): string {
   return PAD_BINDINGS.find((binding) => binding.action === action)?.name ?? ''
+}
+
+/**
+ * The name of the control for `action` on the device in use: the pad's own button when a pad is in
+ * use, else the bound key's name (`keyName`). The one place a hint, sign or picture asks what to
+ * press, so a rebind or a controller is named correctly everywhere.
+ */
+export function controlName(isPad: boolean, bindings: Bindings, action: Action): string {
+  return isPad ? padButtonName(action) : keyName(bindings[action][0] ?? '')
 }
 
 /** The pad to read: the first connected standard-mapping pad, else the first connected one. */
