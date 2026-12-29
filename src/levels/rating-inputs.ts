@@ -115,6 +115,10 @@ import { LEVEL_META as META_TEST_B_2 } from './test/test-b-2.level.ts'
 import { createTestB2RouteDriver, runTestB2FastRoute, runTestB2Route, TEST_B_2_PROFILE } from './test/test-b-2.route.ts'
 import { TEST_B_2_REPLAY } from './test/test-b-2.replay.ts'
 import { TEST_B_2_SPEC } from './test/test-b-2.spec.ts'
+import { LEVEL_META as META_TEST_B_4 } from './test/test-b-4.level.ts'
+import { createTestB4RouteDriver, runTestB4FastRoute, runTestB4Route, TEST_B_4_PROFILE } from './test/test-b-4.route.ts'
+import { TEST_B_4_REPLAY } from './test/test-b-4.replay.ts'
+import { TEST_B_4_SPEC } from './test/test-b-4.spec.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -660,6 +664,31 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     // proven by the populated-room slow tests instead, so criterion 1 is not rated here.
     echoNecessityNote:
       'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-2-no-echo-step-{1..7}.slow.test.ts, test-b-2-no-echo.slow.test.ts, test-b-2-step6-back.slow.test.ts)',
+  },
+  {
+    id: 'test-b-4',
+    name: META_TEST_B_4.name,
+    role: META_TEST_B_4.role,
+    profile: TEST_B_4_PROFILE,
+    route: { run: runTestB4Route, driver: createTestB4RouteDriver, sprint: 'route' },
+    spec: TEST_B_4_SPEC,
+    replay: {
+      // The room's blades, belts and shaft are its mechanism: its replay is recorded on its own rows.
+      rows: TEST_B_4_PROFILE.rows,
+      inputs: decodeInputs(TEST_B_4_REPLAY.inputs),
+      frames: TEST_B_4_REPLAY.frames,
+      finishX: TEST_B_4_REPLAY.finish.x,
+      finishY: TEST_B_4_REPLAY.finish.y,
+      finishVx: TEST_B_4_REPLAY.finish.vx,
+      finishVy: TEST_B_4_REPLAY.finish.vy,
+      score: TEST_B_4_REPLAY.finish.score,
+      deaths: TEST_B_4_REPLAY.finish.deaths,
+    },
+    fastRoute: runTestB4FastRoute,
+    // The rater's role rule reads a no-Echo proof: B-4's necessity is proven by the populated-room slow
+    // tests instead, so criterion 1 is not rated here.
+    echoNecessityNote:
+      'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-4-no-echo-step-{2,3,4,5}.slow.test.ts, test-b-4-no-echo.slow.test.ts, test-b-4-windows.slow.test.ts)',
   },
 ]
 

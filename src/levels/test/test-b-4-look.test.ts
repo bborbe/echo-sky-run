@@ -74,7 +74,7 @@ describe('B-4 drawing metadata: the lamps, the plank outline, the cables and the
     expect(meta.sawWarningOutline).toBe(true)
     expect(meta.roomPictures).toEqual(ROOM_PICTURES)
     for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
-      if (level.id === 'test-b-4') continue
+      if (level.id === 'test-b-4' || level.id === 'B-4') continue
       const m = levelDrawMeta(level.id)
       expect(m.holeLamps, `${level.id} declares no shoulder lamps`).toBeUndefined()
       // B-3 wears the same blade warning outline as B-4; no other level or room declares it.

@@ -39,6 +39,7 @@ import { createLevel53RouteDriver, level53RouteInputs, runLevel53Route } from '.
 import { createLevel54RouteDriver, level54RouteInputs, runLevel54Route } from './level5-4.route.ts'
 import { createTestB1RouteDriver, runTestB1Route, testB1RouteInputs } from './test/test-b-1.route.ts'
 import { createTestB2RouteDriver, runTestB2Route, testB2RouteInputs } from './test/test-b-2.route.ts'
+import { createTestB4RouteDriver, runTestB4Route, testB4RouteInputs } from './test/test-b-4.route.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -84,10 +85,13 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   'test-b-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
   // The bonus world's second room, B-2 The Sleeping Fountain, as a test room: its designer route.
   'test-b-2': { driver: createTestB2RouteDriver, run: runTestB2Route, inputs: () => testB2RouteInputs() },
-  // The bonus world's finished levels B-1 and B-2 are the same maps and the same routes as their
+  // The bonus world's fourth room, B-4 The Thirteenth Hour, as a test room: its designer route.
+  'test-b-4': { driver: createTestB4RouteDriver, run: runTestB4Route, inputs: () => testB4RouteInputs() },
+  // The bonus world's finished levels B-1, B-2 and B-4 are the same maps and the same routes as their
   // accepted rooms: the tile view's live preview and the scripted clear play them with these.
   'B-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
   'B-2': { driver: createTestB2RouteDriver, run: runTestB2Route, inputs: () => testB2RouteInputs() },
+  'B-4': { driver: createTestB4RouteDriver, run: runTestB4Route, inputs: () => testB4RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */
