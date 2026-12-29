@@ -908,25 +908,25 @@ describe('watching must mean dodging: every standing place on every surface is a
     expect(clockmakerOutline(state)?.box).toEqual(CM_ROOM4.mark)
     // The lever outline: a living Echo that hangs still beside the duct mouth (right of the wall face, out of
     // the wind) and misses it.
-    const resting = { x: 148, y: 126, w: 10, h: 10, life: 60 }
+    const resting = { x: 169, y: 126, w: 10, h: 10, life: 60 }
     const fresh = createClockmakerState(4)
     stepClockmaker(fresh, [])
     expect(clockmakerOutline(fresh)?.box, 'no Echo: the slit mouth').toEqual(CM_ROOM4.mark)
     stepClockmaker(fresh, [resting])
     expect(fresh.echoMiss).toBe(true)
-    expect(clockmakerOutline(fresh)?.box, 'the Echo misses: the lever').toEqual(CM4_LEVER)
+    expect(clockmakerOutline(fresh)?.box, 'the Echo misses: the mouth stays outlined').toEqual(CM_ROOM4.mark)
     // Not while the wind carries it in: moving this step (prevX differs) or its own momentum (vx) — no miss.
-    const movingIn = { x: 140, y: 126, w: 10, h: 10, life: 60, prevX: 142.25 }
+    const movingIn = { x: 169, y: 126, w: 10, h: 10, life: 60, prevX: 171.25 }
     stepClockmaker(fresh, [movingIn])
     expect(fresh.echoMiss).toBe(false)
     expect(fresh.leverHeld).toBe(false)
-    const flying = { x: 148, y: 126, w: 10, h: 10, life: 60, vx: 2.25 }
+    const flying = { x: 169, y: 126, w: 10, h: 10, life: 60, vx: 2.25 }
     stepClockmaker(fresh, [flying])
     expect(fresh.echoMiss).toBe(false)
     // Not in its last frame: life 1 is gone after the step's ageing, like the lever's own expiry.
     stepClockmaker(fresh, [{ ...resting, life: 1 }])
     expect(fresh.echoMiss).toBe(false)
-    // On the lever, the Echo holds it and the outline goes back to the slit mouth (the show's hint).
+    // On the lever, the Echo holds it and is not a miss; the outline stays the mouth.
     const onLever = { x: CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, w: 10, h: 10, life: 60 }
     stepClockmaker(fresh, [onLever])
     expect(fresh.leverHeld).toBe(true)

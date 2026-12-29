@@ -230,7 +230,8 @@ export function echoMouthBox(box: Box, mouths: readonly EchoMouthSpec[] | undefi
       h: box.h,
     }
   }
-  return box}
+  return box
+}
 
 /** The overlap of two boxes, or null when they do not overlap. */
 function overlapOf(a: Box, b: Box): Box | null {
