@@ -1,8 +1,12 @@
 // B-2 step 6 without an Echo: from the step's start (its flag, 147), the Echo key never pressed, on the
-// populated map (the Dream-Eater alive on the deck), small and Super:
-//  - a search over sampled inputs and rounded states (inputs of 1, 2 and 6 frames, the sprint meter kept
-//    full, every door's open bit in the state key) empties its frontier without reaching the next flag;
-//  - a second, seeded test: thousands of runs that wait, stomp the eater and jump, never across.
+// populated map (the Dream-Eater alive on the deck):
+//  - small only, a search over sampled inputs and rounded states (inputs of 6 frames, the sprint meter
+//    kept full, every door's open bit in the state key) empties its frontier without reaching the next
+//    flag. Super's full search is too big for the nightly (535,751 states with 6-frame inputs, about 20
+//    minutes on GitHub; 1,908,784 fine): its stored result is in test-b-2-no-echo-fine.ts, checked by
+//    the fast test test-b-2-no-echo-fine.test.ts;
+//  - a second, seeded test: thousands of runs that wait, stomp the eater and jump, never across, small
+//    and Super.
 // A found way or an unfinished search fails the test. Controls and the seed assertion live in
 // test-b-2-no-echo.slow.test.ts.
 
@@ -27,17 +31,14 @@ function rng(seed: number): () => number {
   }
 }
 
-describe(`B-2 ${LABEL} without an Echo: a search over sampled inputs and rounded states`, () => {
+describe(`B-2 ${LABEL} without an Echo: a search over sampled inputs and rounded states (small in the nightly; Super's full search is the stored one)`, () => {
   it('every seed stands clear of solid ground on his floor, small and Super', () => {
     expectSeedsClear(world, ROOM, LABEL)
   })
 
-  it.each([
-    { big: false, size: 'small' },
-    { big: true, size: 'Super' },
-  ])('$size: the frontier empties without reaching the next flag', ({ big, size }) => {
-    const r = stepSearch(world, ROOM, big)
-    const line = `B-2 ${LABEL} ${size}: found ${r.found} exhausted ${r.exhausted} unfinished ${r.unfinished} | states ${r.states} | moves ${r.frames} | ${r.seconds.toFixed(1)} s`
+  it('small: the frontier empties without reaching the next flag (Super\'s full search is the stored one in test-b-2-no-echo-fine.ts)', () => {
+    const r = stepSearch(world, ROOM, false)
+    const line = `B-2 ${LABEL} small: found ${r.found} exhausted ${r.exhausted} unfinished ${r.unfinished} | states ${r.states} | moves ${r.frames} | ${r.seconds.toFixed(1)} s`
     process.stdout.write(`${line}\n`)
     expect(r.found, `${line}: a way was found without the Echo key`).toBe(false)
     expect(r.unfinished, `${line}: unfinished (${r.unfinished})`).toBeNull()

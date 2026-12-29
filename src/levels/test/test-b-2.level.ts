@@ -9,6 +9,7 @@
 // One character per tile: the game's own, with `v` the Dream-Eater, `}` `{` the stream, `~` still
 // water and `=` a one-way deck. No echoRooms: the room is the Echo Goggles and the water and the deck.
 import type { LevelSign } from '../../game/echo-rooms.ts'
+import type { ThirteenthHourKit } from '../art-kit.ts'
 import type { CameraLook } from '../../render/camera.ts'
 
 /** The rows the test-room loader reads. */
@@ -67,13 +68,51 @@ export const SIGNS: readonly LevelSign[] = [
   { sign: { col: 176, row: 13 }, picture: 'falls' },
 ]
 
+/**
+ * The bonus world's look on B-2: The Thirteenth Hour (the snow ground, the navy sky with its stars, the
+ * sleeping town behind the play layer). The bell tower stands behind the spawn and the sleeping fountain
+ * (the level's name) in the open stretch after the first gear; houses and snow-laden pines stand only
+ * in open stretches of the bank, never behind a sign, a gear, a gate, the Dream-Eater or the bell. No
+ * lantern stands here: the ghost lamps (none in this room) and the water are the only things that
+ * shine. Drawing only.
+ */
+const ART_KIT: ThirteenthHourKit = {
+  name: 'thirteenth-hour',
+  decor: [
+    { kind: 'belltower', col: 4, floorRow: 14, tiles: 4, height: 112 },
+    { kind: 'fountain', col: 11, floorRow: 14, tiles: 4, height: 44 },
+    { kind: 'snowpine', col: 16, floorRow: 14, height: 44 },
+    { kind: 'house', col: 57, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'snowpine', col: 63, floorRow: 14, height: 40 },
+    { kind: 'house', col: 79, floorRow: 14, tiles: 4, height: 64, roof: 'slate', window: 'amber', shutter: 'open' },
+    { kind: 'house', col: 86, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'dark', shutter: 'pine' },
+    { kind: 'snowpine', col: 96, floorRow: 14, height: 44 },
+    { kind: 'snowpine', col: 180, floorRow: 14, height: 44 },
+    { kind: 'house', col: 201, floorRow: 14, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'snowpine', col: 209, floorRow: 14, height: 44 },
+  ],
+}
+
 export const LEVEL_META = {
   id: 'test-b-2',
   name: 'B-2 THE SLEEPING FOUNTAIN',
   role: 'develop',
+  // The bonus world's look and its own music (The Thirteenth Hour): the snow ground, the navy sky,
+  // the sleeping town and the sleeping fountain behind the play layer.
+  artKit: ART_KIT,
+  music: 'thirteenth-hour',
   // The Echo Goggles: two Echoes at once, 6 s each, a third replaces the oldest (the puzzle of steps 4
   // and 6 is the order of leaving them).
   goggles: { maxEchoes: 2, lifeF: 360 },
+  // Each gear and the gate it opens get the cable, one white flash and the gate-shut sound, as B-1's
+  // pair does: 21<-8, 76<-61, 107<-92, 143<-134, 172<-157.
+  gateCues: [
+    { switchCol: 8, gateCol: 21 },
+    { switchCol: 61, gateCol: 76 },
+    { switchCol: 92, gateCol: 107 },
+    { switchCol: 134, gateCol: 143 },
+    { switchCol: 157, gateCol: 172 },
+  ],
   // The whole ghost presses a gear: a ghost seen covering one always does.
   wholeGhostPresses: true,
   // A refused cast on the ground beside a full wall is the wall's doing.

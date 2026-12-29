@@ -1,10 +1,11 @@
 // B-2 step 6: big Pip in the water right of the stone (158, 14-15) gets back to the bank. A search over
-// sampled inputs and rounded states (inputs of 1, 2 and 6 frames, the Echo key never pressed, the cast
-// spent — no boat, the sprint meter kept full, the enemies simulated but not in the state key): from
-// each water start on its own (cols 158.2, 160, 162 and 165), small and Super, the search finds a way
-// back to the bank (grounded on row 14 at or left of col 152), and Super stays Super. The stone is the
-// step: he swims to it, stands on it, jumps up through the deck (155-160, row 12) and walks the deck to
-// the bank.
+// sampled inputs and rounded states (inputs of 6 frames, the Echo key never pressed, the cast spent — no
+// boat, the sprint meter kept full, the enemies simulated but not in the state key): from each water
+// start on its own (cols 157.2 beside the stone, 160, 162 and 165), small and Super, the search finds a
+// way back to the bank (grounded on row 14 at or left of col 152), and Super stays Super. The stone is
+// the step: he swims to it, stands on it, jumps up through the deck (155-160, row 12) and walks the deck
+// to the bank. The finest numbers (inputs of 1, 2 and 6 frames: 79, 155, 560 and 8,162 states small,
+// 48,678, 417,235, 216,106 and 11,319 Super) are stored in test-b-2-no-echo-fine.ts.
 
 import { describe, expect, it } from 'vitest'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
@@ -13,7 +14,8 @@ import { mk } from './test-b-2-route.ts'
 import { searchNoEcho } from '../../toolkit/no-echo-ways.ts'
 
 const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
-const STARTS = [158.2, 160, 162, 165] as const
+// In the water beside the stone (157.2 is the water left of it; 158.2 would stand on top of the stone at 158).
+const STARTS = [157.2, 160, 162, 165] as const
 
 describe('B-2 step 6: from the water right of the stone back to the bank', () => {
   it('each water start on its own: small and Super find a way back to the bank, and Super stays Super, no Echo key', () => {
@@ -32,9 +34,9 @@ describe('B-2 step 6: from the water right of the stone back to the bank', () =>
           keyEnemies: () => false,
           keyMeter: false,
           fullMeter: true,
-          holdFrames: [1, 2, 6],
+          holdFrames: [6],
           maxStates: 2_000_000,
-          maxMs: 15 * 60_000,
+          maxMs: 18 * 60_000,
           maxFrames: 400,
         })
         process.stdout.write(`B-2 step 6 water back (${big ? 'Super' : 'small'}, col ${col}): found ${r.found} states ${r.states} moves ${r.frames} | ${r.seconds.toFixed(1)} s\n`)

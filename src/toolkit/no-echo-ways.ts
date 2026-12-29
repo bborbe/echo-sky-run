@@ -339,7 +339,9 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
   const wayTo = (key: string): { hold: number; input: SimInput }[] => {
     const path: { hold: number; input: SimInput }[] = []
     let k: string | null = key
-    while (k !== null && parents !== null) {
+    // Bounded: the parent map has one entry per seen key, so a chain longer than it can only be a cycle.
+    const bound = parents === null ? 0 : parents.size
+    for (let steps = 0; k !== null && parents !== null && steps <= bound; steps++) {
       const node = parents.get(k)
       if (node === undefined || node.prev === null) break
       path.push({ hold: node.hold, input: node.input })
@@ -391,9 +393,10 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
           // search for the next flag never names it.
           if (options.target(c)) {
             if (parents !== null) {
-              const foundKey = noEchoKey(c, keyEnemies, keyMeter)
-              parents.set(foundKey, { prev: fromKey, hold, input })
-              return result(true, false, wayTo(foundKey))
+              // The hit's key may already be known — even its own predecessor's key, when the last move
+              // stays inside one rounded bucket. The parents of a known key are never overwritten: the
+              // way is the chain to the state expanded here plus the hit's own move.
+              return result(true, false, [...wayTo(fromKey), { hold, input }])
             }
             return result(true, false)
           }
