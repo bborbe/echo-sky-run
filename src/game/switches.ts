@@ -60,6 +60,18 @@ export interface PlateSpec {
   readonly slimeOnly?: boolean
 }
 
+/**
+ * A gate cue declared by its cell pair: a switch that is not a wide plate (B-1's gear at column 171)
+ * and the gate it holds (column 178) get the plate's cable, the one white flash when the gate shuts and
+ * the `gate-shut` sound. Only a pair a level declares; every other gear keeps the plain door click.
+ */
+export interface GateCue {
+  /** The switch's column, as an `s` tile or a plate cell. */
+  readonly switchCol: number
+  /** The gate's column, the `D` tile. */
+  readonly gateCol: number
+}
+
 export interface Door {
   x: number
   y: number
@@ -74,11 +86,22 @@ export interface Door {
   latches: boolean
   /** The latch state. Only meaningful when `latches` is true. */
   latched: boolean
+  /**
+   * The frame the door last shut from an open state while a step ran (`stepSwitches`), for the cable
+   * flash and the `gate-shut` cue. Absent until it first shuts, and cleared on a respawn, so a death
+   * or a room restart never flashes or speaks for a gate that closed with the reset.
+   */
+  shutF?: number
 }
 
 export interface SwitchField {
   switches: EchoSwitch[]
   doors: Door[]
+  /**
+   * Set by `respawnPlayer` (a death or a room restart) and consumed by the next `stepSwitches`: the
+   * doors that close with that reset are not a gate shutting, so no `shutF` is recorded for them.
+   */
+  resetStep?: boolean
 }
 
 export function createSwitchField(): SwitchField {
@@ -103,6 +126,28 @@ export function createPlate(spec: PlateSpec): EchoSwitch {
 
 export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {
   return { x, y, w, h, open: false, latches, latched: false }
+}
+
+/**
+ * True when this door's gate is one the heavier cues follow: a wide low plate (B-1's glass-case and bell
+ * plates: the plate is at least two tiles wide, stands on the ground and answers every press) or a
+ * switch-and-gate pair a level declares in `gateCues` (B-1's gear 171 and gate 178). The drawing, the
+ * cable flash and the `gate-shut` sound all ask here, so they can never disagree.
+ */
+export function gateCued(
+  field: SwitchField,
+  door: Door,
+  rules: { readonly gateCues?: readonly GateCue[] },
+): boolean {
+  const sw = switchOf(field, door)
+  if (sw === null) return false
+  if (sw.plate === true && sw.hangs !== true && sw.slimeOnly !== true && sw.w >= 2 * TILE) return true
+  const cues = rules.gateCues
+  if (cues === undefined) return false
+  const swCol = Math.round(sw.x / TILE)
+  const gateCol = Math.round(door.x / TILE)
+  for (let i = 0; i < cues.length; i++) if (cues[i]!.switchCol === swCol && cues[i]!.gateCol === gateCol) return true
+  return false
 }
 
 /** True when a resting Mirror-Slime overlaps this switch: it presses while it sits there (resting or
@@ -241,7 +286,9 @@ export function stepSwitches(
   echoes: readonly EchoPressBox[],
   enemies: readonly Enemy[] = NO_ENEMIES,
   wholeGhost = false,
+  frame?: number,
 ): void {
+  for (let d = 0; d < field.doors.length; d++) WAS_OPEN[d] = field.doors[d].open
   for (let d = 0; d < field.doors.length; d++) {
     const door = field.doors[d]
     const nearest = switchOf(field, door)
@@ -268,7 +315,21 @@ export function stepSwitches(
   for (let d = 0; d < field.doors.length; d++) {
     if (overlaps(player, field.doors[d])) openBeside(field, field.doors[d])
   }
+  // The frame a gate shut from an open state, for the cable flash and the `gate-shut` cue. After the
+  // overlap and side-by-side passes, so a door kept open by either is not a close. A reset step (the
+  // doors shutting with a death or a room restart) records nothing: `respawnPlayer` set `resetStep`.
+  const resetStep = field.resetStep === true
+  field.resetStep = false
+  if (frame !== undefined && !resetStep) {
+    for (let d = 0; d < field.doors.length; d++) {
+      const door = field.doors[d]
+      if (WAS_OPEN[d] === true && !door.open) door.shutF = frame
+    }
+  }
 }
+
+/** Scratch for the doors' open state before a step, reused between frames. */
+const WAS_OPEN: boolean[] = []
 
 /** Open the shut doors that stand flush beside this one, and those beside them. */
 function openBeside(field: SwitchField, door: Door): void {

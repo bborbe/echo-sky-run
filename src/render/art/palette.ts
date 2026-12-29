@@ -926,6 +926,18 @@ export const THIRTEENTH_THEME: LevelTheme = {
   },
 }
 
+/**
+ * The Crown of Hours (World 5) palette: the gold the Royal Beetle and the Royal Chaser wear there. The
+ * Thirteenth Hour's look keeps its World 5 enemies (and the goal flag) in these golds: its own palette
+ * turns brass to slate, which would grey them out.
+ */
+export const CROWN_INK: Palette = { ...INK, ...CROWN_THEME.ink }
+
+/** True for The Thirteenth Hour's palette (snow ground, slate brass): the look that must not recolour World 5's gold. */
+export function isThirteenthPalette(palette: Palette): boolean {
+  return palette.grassLip === THIRTEENTH_THEME.ink.grassLip && palette.brass === THIRTEENTH_THEME.ink.brass
+}
+
 /** The Thirteenth Hour's scenery paint: stars, a thin pale-gold horizon, snow hills and the sleeping town. */
 export const THIRTEENTH_PAINT = {
   starDim: '#8FA8D8',

@@ -138,4 +138,23 @@ describe('the sign picture "drifts"', () => {
     expect(at(17, 8, 4, 1)?.style, 'right wave').toBe(INK.echoRim)
     expect(at(6, 3, 12, 3)?.style, 'the platform').toBe(INK.echoEdge)
   })
+
+  it('turns: the Echo on a gear and the gate it opens, open — distinct from every other picture', () => {
+    const pictures: EchoPicture[] = ['stands', 'moves', 'warps', 'rises', 'drifts', 'turns']
+    const drawn = pictures.map((p) => pictureRects(p).map((r) => `${r.x},${r.y},${r.w},${r.h},${r.style}`).join('|'))
+    expect(new Set(drawn).size, 'turns is its own picture').toBe(pictures.length)
+    const boardW = 44
+    const left = Math.round(SIGN.col * TILE + TILE / 2 - boardW / 2)
+    const top = (SIGN.row + 1) * TILE - 6 - 28
+    const px = left + Math.round((boardW - 24) / 2)
+    const py = top + 15
+    const turns = pictureRects('turns')
+    const at = (x: number, y: number, w: number, h: number): Rect | undefined =>
+      turns.find((r) => r.x === px + x && r.y === py + y && r.w === w && r.h === h)
+    expect(at(1, 1, 12, 3)?.style, 'the Echo platform sitting on the gear').toBe(INK.echoEdge)
+    expect(at(2, 6, 11, 2)?.style, 'the gear').toBe(INK.outline)
+    expect(at(6, 6, 3, 2)?.style, 'its hub').toBe(INK.steel)
+    expect(at(15, 0, 9, 2)?.style, 'the gate lintel').toBe(INK.outline)
+    expect(at(19, 2, 1, 2)?.style, 'the shutter raised clear').toBe(INK.steel)
+  })
 })

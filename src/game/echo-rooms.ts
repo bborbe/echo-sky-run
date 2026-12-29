@@ -24,9 +24,10 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
  * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
- * crossing on two crates with no Echo in the room (5-2 step 2).
+ * crossing on two crates with no Echo in the room (5-2 step 2). `turns` is the gear: the Echo sits on a
+ * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6).
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns'
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the

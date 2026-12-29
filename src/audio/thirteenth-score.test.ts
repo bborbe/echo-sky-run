@@ -163,12 +163,12 @@ describe('the bonus world’s music: The Thirteenth Hour', () => {
     for (const w of windows(THIRTEENTH_HOUR.melody, 6)) expect(earlierWindows.has(w), `quotes ${w}`).toBe(false)
   })
 
-  it('is the look room’s track alone: rendered on demand, asked for by test-thirteenth-hour and by no other level or room', () => {
+  it('is the bonus world’s track: rendered on demand, asked for by the look room and by B-1 The Bell Stair', () => {
     expect(Object.keys(EXTRA_TRACKS)).toContain('thirteenth-hour')
     expect(EXTRA_TRACKS['thirteenth-hour']).toBeTypeOf('function')
     expect(findTestRoom('test-thirteenth-hour')?.music).toBe('thirteenth-hour')
     expect(musicTrackFor('test-thirteenth-hour', findTestRoom('test-thirteenth-hour')?.music)).toBe('thirteenth-hour')
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'thirteenth-hour')
-    expect(asking.map((it) => it.id)).toEqual(['test-thirteenth-hour'])
+    expect(asking.map((it) => it.id)).toEqual(['test-b-1', 'test-thirteenth-hour'])
   })
 })

@@ -20,7 +20,7 @@ import { type LaunchStrip,
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -46,7 +46,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -109,6 +109,7 @@ import {
   WIND_LEFT,
   WIND_RIGHT,
   WINDMILL,
+  findEnemySpawns,
   isOneWay,
   isRigging,
   isSolid,
@@ -147,7 +148,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -173,7 +174,7 @@ import { VIEW_H } from './camera.ts'
 import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
-import { drawPlates } from './plate-draw.ts'
+import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { drawRoomPicturesBehind, drawRoomPicturesOver, type PictureView, type RoomPicture } from './room-pictures.ts'
@@ -291,6 +292,8 @@ export interface WorldState {
   readonly echoLimit?: number
   /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
+  readonly doorRattle?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
@@ -299,6 +302,12 @@ export interface WorldState {
   /** Every lamp's state in the current room, in lamp order (one entry for a one-lamp room). */
   readonly lampGhosts?: readonly ('home' | 'carried' | 'out')[]
   readonly echoRoom?: number
+  /** The level's checkpoints (flags), in order: the rooms' enemies come back and the puff shows by the same room column. */
+  readonly checkpoints?: readonly { readonly x: number }[]
+  /** Switch-and-gate pairs declared by the level (`gateCues`): their cable, flash and `gate-shut` sound. */
+  readonly gateCues?: readonly GateCue[]
+  /** B-1's return puff: on only where the level declares it (`returnPuff`). Drawing only. */
+  readonly returnPuff?: boolean
   /** The level's closed glass cases, drawn over the solid tiles that make them. */
   readonly glassCases?: readonly GlassCase[]
   /** The room's plain-look pictures beyond the tiles: floor rings, slime marks and plate wires. */
@@ -678,7 +687,7 @@ export const DOOR_JAMB_PX = 3
  * was the same sprite at 25 % alpha, which the operator could not tell from a door that had not
  * moved — "only the doors or not working, or i dont understand them".
  */
-const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
+const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state, palette = INK) => {
   const door = doorAt(state, cell.x, cell.floor - DOOR_H)
   const x = door?.x ?? cell.x
   const y = door?.y ?? cell.floor - DOOR_H
@@ -724,9 +733,28 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const img = frame('echo-door', 0, 1)
   if (door?.open !== true) {
     // A bumped or rolled-over switch lifts its gate a few pixels and lets it fall back; the collision
-    // stays shut, so it is a hint and no way through.
+    // stays shut, so it is a hint and no way through. A level that declares `doorRattle` (B-1) rattles
+    // it in place instead, as the Crown look's gate does: a 1 px shake either side and a brass bolt at
+    // its foot, so no gap opens under the leaf.
     const sw = door === undefined ? null : switchOf(state.switches, door)
-    const lift = sw !== null && switchNudged(sw, state.enemies) ? DOOR_NUDGE_PX : 0
+    const bumped = sw !== null && switchNudged(sw, state.enemies)
+    if (bumped && state.doorRattle === true) {
+      const shake = state.juice.reducedMotion ? 1 : Math.floor(state.frames / 2) % 2 === 0 ? 1 : -1
+      ctx.drawImage(img, x + shake, y)
+      // The brass bolt at the foot: the gate is held, not opened.
+      const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+        ctx.fillStyle = colour
+        ctx.fillRect(rx, ry, w, h)
+      }
+      rect(palette.outline, x + 4, y + 40, 8, 1)
+      rect(palette.outline, x + 4, y + 47, 8, 1)
+      rect(palette.brass, x + 4, y + 41, 8, 6)
+      rect(palette.brassLight, x + 4, y + 41, 8, 2)
+      rect(palette.brassDark, x + 4, y + 45, 8, 2)
+      rect(palette.outline, x + 7, y + 43, 2, 3)
+      return
+    }
+    const lift = bumped ? DOOR_NUDGE_PX : 0
     ctx.drawImage(img, x, y - lift)
     return
   }
@@ -861,6 +889,28 @@ export function eelStretchIndex(map: TileMap): ReadonlySet<number> {
 /** True when this cell is one of a Spark-Eel's stretch cells. */
 function inEelStretch(map: TileMap, col: number, row: number): boolean {
   return eelStretchIndex(map).has(col * 65536 + row)
+}
+
+/**
+ * `findEnemySpawns` once per map: the return puff asks for the enemy spawns on every eligible draw
+ * frame, and the scan allocates a list for the whole map. Worked out once per map, as the eel index is.
+ */
+let ENEMY_SPAWNS = new WeakMap<TileMap, ReturnType<typeof findEnemySpawns>>()
+/** How many times a map's enemy spawn list has been worked out — a test counts it, never times it. */
+export let enemySpawnComputations = 0
+/** Drop the enemy spawn cache and its count, for tests. */
+export function resetEnemySpawns(): void {
+  ENEMY_SPAWNS = new WeakMap<TileMap, ReturnType<typeof findEnemySpawns>>()
+  enemySpawnComputations = 0
+}
+/** Every enemy spawn of this map, in the map's own order, worked out once per map. */
+export function enemySpawnsOf(map: TileMap): ReturnType<typeof findEnemySpawns> {
+  const cached = ENEMY_SPAWNS.get(map)
+  if (cached !== undefined) return cached
+  const spawns = findEnemySpawns(map)
+  enemySpawnComputations += 1
+  ENEMY_SPAWNS.set(map, spawns)
+  return spawns
 }
 
 /**
@@ -2436,9 +2486,20 @@ export interface Sprites {
   readonly spawnRings: readonly HTMLCanvasElement[]
 }
 
+/** The sprites that keep the World 5 gold in The Thirteenth Hour's look: its palette turns brass to slate. */
+const WORLD5_GOLD = /^(royal-(beetle|chaser)-|goal-flag$)/
+
 export function bakeSprites(palette: Palette): Sprites {
+  // The Thirteenth Hour's look greys its brass, so its World 5 enemies (the Royal Beetle and the Royal
+  // Chaser) and the goal flag are baked in the World 5 palette: gold body, gold crown, a golden goal.
+  // Every other look bakes them in its own palette, as before.
+  const gold = isThirteenthPalette(palette)
+  // The look's slate steel greys the gear's rim: its echo switches are baked one step lighter (steelMid
+  // reads as steelLight), so the gears at 15 and 171 stand out against the night sky.
+  const lighter = gold ? { ...palette, steelMid: palette.steelLight } : palette
+  const inkFor = (name: string): Palette => (gold && WORLD5_GOLD.test(name) ? CROWN_INK : gold && name === 'echo-switch' ? lighter : palette)
   return {
-    atlas: new Map(CATALOGUE.map((anim) => [anim.name, bake(anim.frames, anim.keys, palette)])),
+    atlas: new Map(CATALOGUE.map((anim) => [anim.name, bake(anim.frames, anim.keys, inkFor(anim.name))])),
     rings: animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette)),
     spawnRings: SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette)),
   }
@@ -2719,6 +2780,9 @@ export class WorldPainter {
     // the flag and the lamp are drawn over it by drawProps next.
     if (state.wells !== undefined) for (const well of state.wells) drawSeedLink(ctx, well, state.map, this.palette, { camX, camY, viewW, viewH: VIEW_H })
     if (isTempest(this.kit) && this.kit.windEdge !== undefined) drawWindEdge(ctx, state.map, this.kit.windEdge, this.palette)
+    // A dark glass case's backing and rim go UNDER its pressure plate (B-1): the plate is drawn by
+    // drawProps next, then the beetle, then the pane. A live case keeps its frame above the props, as before.
+    for (const c of state.glassCases ?? []) if (c.dark === true) drawCaseFrame(ctx, c, this.palette)
     this.drawProps(ctx, viewW, camX, state)
     // Over the wind's arrows, which would hide the key, and behind Pip and every real Echo.
     if (isTempest(this.kit)) for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
@@ -2727,7 +2791,7 @@ export class WorldPainter {
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
     if (state.ox !== undefined) drawOxHint(ctx, state.ox)
-    for (const c of state.glassCases ?? []) drawCaseFrame(ctx, c, this.palette)
+    for (const c of state.glassCases ?? []) if (c.dark !== true) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
     this.drawJumpStrips(ctx, state, view)
@@ -2762,6 +2826,7 @@ export class WorldPainter {
       this.drawEnemy(ctx, enemy, state)
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
     }
+    this.drawReturnPuff(ctx, state)
     for (const c of state.glassCases ?? []) drawCasePane(ctx, c, this.palette)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) {
@@ -2911,7 +2976,8 @@ export class WorldPainter {
    *   under  — the same under a low hanging block (the Clockmaker's room 2);
    *   warps  — Pip, a dotted curve, the platform (Pip warps back to the ghost);
    *   rises  — the platform with two arrowheads up (the way up);
-   *   drifts — the platform riding two wave lines (a ghost the water carries along).
+   *   drifts — the platform riding two wave lines (a ghost the water carries along);
+   *   turns  — the platform on a brass gear and the gate it opens, its shutter raised clear (B-1's gears).
    *   carried — two panels, see `drawCarriedPicture`;
    *   duct   — the slit with the ghost blown left to the lever, the glowing wire, the shutter raised.
    */
@@ -2980,6 +3046,35 @@ export class WorldPainter {
       this.drawMiniPlatform(ctx, x + 12, y + 7)
       // The dotted curve from Pip back to the platform.
       for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else if (picture === 'turns') {
+      // The Echo sits on a gear and the gate it opens stands open: the blue platform on a brass gear at
+      // the left, and the gate at the right with its shutter raised clear of the way.
+      rect('brass', 3, 4, 1, 1)
+      rect('brass', 7, 4, 1, 1)
+      rect('brass', 11, 4, 1, 1)
+      rect('outline', 3, 5, 9, 1)
+      rect('outline', 2, 6, 11, 2)
+      rect('outline', 3, 8, 9, 1)
+      rect('brass', 4, 5, 7, 1)
+      rect('brass', 4, 6, 7, 2)
+      rect('brass', 4, 8, 7, 1)
+      rect('brass', 1, 6, 1, 2)
+      rect('brass', 13, 6, 1, 2)
+      rect('brass', 4, 9, 1, 1)
+      rect('brass', 7, 9, 1, 1)
+      rect('brass', 10, 9, 1, 1)
+      rect('steel', 6, 6, 3, 2)
+      rect('brassLight', 6, 6, 1, 1)
+      this.drawMiniPlatform(ctx, x + 1, y + 1)
+      // The gate: a lintel and two posts, the shutter raised at the top of the open passage.
+      rect('outline', 15, 0, 9, 2)
+      rect('brass', 16, 1, 7, 1)
+      rect('outline', 15, 2, 2, 8)
+      rect('outline', 22, 2, 2, 8)
+      rect('brass', 16, 2, 1, 8)
+      rect('brass', 22, 2, 1, 8)
+      rect('outline', 18, 2, 3, 2)
+      rect('steel', 19, 2, 1, 2)
     } else if (picture === 'drifts') {
       // The platform afloat on two short waves, drifting with the current.
       this.drawMiniPlatform(ctx, x + 6, y + 3)
@@ -3150,6 +3245,60 @@ export class WorldPainter {
     rect('white', 16, 14, 5, 1)
     rect('white', 17, 15, 3, 1)
     rect('white', 18, 16, 1, 2)
+  }
+
+  /** Frames a stomped enemy's return puff shows before the room's enemies come back. */
+  private static readonly RETURN_PUFF_F = 30
+
+  /**
+   * A short puff at the place of a stomped enemy of the current room, in the half second before the
+   * LAST living Echo of the room fades and the room's enemies come back (settleLampGhost). Opt-in
+   * (`returnPuff`): B-1 alone shows it, so live 5-4 keeps its look. The room is the enemies' own:
+   * `echoRoomAtColumn` over the checkpoints, as `restoreRoomEnemies` assigns them. Drawing only.
+   */
+  private drawReturnPuff(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    if (state.returnPuff !== true) return
+    const rooms = state.echoRooms
+    const room = state.echoRoom ?? 0
+    const rule = rooms?.[room]
+    if (rooms === undefined || rule === undefined || rule.enemiesReturn !== true) return
+    const lamps = state.lampGhosts ?? (state.lampGhost !== undefined ? [state.lampGhost] : [])
+    if (lamps.length === 0 || !lamps.includes('out')) return
+    if (state.echoes.length === 0) return
+    // The enemies come back when the LAST Echo fades: the one with the most life left, not the first.
+    let life = 0
+    for (const e of state.echoes) if (e.life > life) life = e.life
+    if (life > WorldPainter.RETURN_PUFF_F) return
+    const t = 1 - life / WorldPainter.RETURN_PUFF_F
+    for (const spawn of enemySpawnsOf(state.map)) {
+      if (spawn.kind === 'royal-chaser') continue
+      if (echoRoomAtColumn(rooms, state.checkpoints ?? [], spawn.x) !== room) continue
+      let present = false
+      for (const e of state.enemies) {
+        if (e.kind === spawn.kind && e.baseX === spawn.x && e.baseY === spawn.y && !e.dead) {
+          present = true
+          break
+        }
+      }
+      if (present) continue
+      const cx = spawn.x + 8
+      const cy = spawn.y + 8
+      const grow = Math.round(t * 2)
+      ctx.fillStyle = this.palette.cloudShade
+      for (const [dx, dy, r] of [[-4, 2, 2], [3, 0, 2], [0, 4, 3]] as const) {
+        const rr = r + grow
+        ctx.fillRect(Math.round(cx + dx - rr), Math.round(cy + dy - rr), rr * 2, rr * 2)
+      }
+      ctx.fillStyle = this.palette.cream
+      ctx.fillRect(Math.round(cx - 1), Math.round(cy - 2), 2, 2)
+    }
+  }
+
+  /** The frame a cued gate shut, while its cable's one flash lasts; null otherwise. The state is the run's (`door.shutF`). */
+  private static cableFlashF(door: Door, state: WorldState): number | null {
+    if (door.shutF === undefined) return null
+    const f = state.frames - door.shutF
+    return f >= 0 && f <= PLATE_CABLE_FLASH_F ? f : null
   }
 
   /**
@@ -3726,21 +3875,9 @@ export class WorldPainter {
     const rooms = state.echoRooms
     if (rooms === undefined) return
     const current = state.echoRoom ?? 0
-    if (this.thirteenth !== null) {
-      for (let i = 0; i < rooms.length; i++) {
-        const lamps = roomLamps(rooms, i)
-        for (let j = 0; j < lamps.length; j++) {
-          const box = lampBox(lamps[j]!)
-          const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
-          const home = i > current || lampState === undefined || lampState === 'home'
-          this.thirteenth.drawLamp(ctx, box.x + TILE / 2, box.y + box.h, home)
-          if (i === current && state.lampHint === true) {
-            this.drawLampHintRing(ctx, box.x + TILE / 2, box.y + box.h - 35 + 8, 12, state.juice.reducedMotion, state.frames)
-          }
-        }
-      }
-      return
-    }
+    // The Thirteenth Hour's ghost lamps are the plain lamp: the ghost itself in its glass, in Echo cyan
+    // with a cyan glow when home, dark with the empty outline when it is out. (Its palette's brass
+    // greys the post; the ghost stays cyan.) The look room's own lamp picture is not a ghost lamp.
     if (this.crown !== null) {
       const { lampFly, lampTake, player, juice } = state
       const take = lampTake === undefined ? undefined : { ...lampTake, toX: player.x + PLAYER_W / 2, toY: player.y + player.h / 2 }
@@ -3769,7 +3906,13 @@ export class WorldPainter {
       const box = lampBox(lamp)
       const cx = box.x + TILE / 2
       const ground = box.y + box.h
-      const flyActive = i === current && state.lampFly !== undefined && state.lampFly.t < 1
+      // A returning ghost darkens only the lamp it flies to: the flight's destination is that lamp's head.
+      const flyActive =
+        i === current &&
+        state.lampFly !== undefined &&
+        state.lampFly.t < 1 &&
+        Math.abs(state.lampFly.toX - cx) < 0.5 &&
+        Math.abs(state.lampFly.toY - (ground - 24)) < 0.5
       // A lamp of the current room shows its own ghost; the lamps of earlier rooms share the first one.
       // Lamps of later rooms have not been reached yet and stay lit.
       const lampState = i === current ? (state.lampGhosts?.[j] ?? (j === 0 ? state.lampGhost : undefined)) : state.lampGhost
@@ -5437,7 +5580,17 @@ export class WorldPainter {
         if (sw.plate !== true) continue
         this.crown.machines.drawPlate(ctx, state.switches, sw, switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined))
       }
-    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined), this.palette)
+    } else if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) {
+      const cues = { gateCues: state.gateCues }
+      drawPlates(
+        ctx,
+        state.switches,
+        (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies, state.echoRooms !== undefined),
+        this.palette,
+        (door) => WorldPainter.cableFlashF(door, state),
+        (door) => gateCued(state.switches, door, cues),
+      )
+    }
     if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
