@@ -6,6 +6,10 @@ import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevel
 import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
+  BONUS_AREA,
+  BONUS_NODE_IDS,
+  BONUS_PATH,
+  BONUS_WORLD_SET,
   builtPathLevels,
   completeLevel,
   continueLevel,
@@ -239,14 +243,14 @@ describe('the map against two seeded saves', () => {
       h: 160,
     })
 
-  it('labels the node from state A with its coins and its best time', () => {
+  it('labels the node from state A with its best time — and no coin marks, since 1-1 places no coins', () => {
     const node = layoutFor(STATE_A).nodes.find((n) => n.id === '1-1')
-    expect(node?.meta).toBe('◆◆◇ · 42.3 s')
+    expect(node?.meta).toBe('42.3 s')
   })
 
   it('labels the node from state B differently, so a save-blind renderer fails', () => {
     const node = layoutFor(STATE_B).nodes.find((n) => n.id === '1-1')
-    expect(node?.meta).toBe('◆◇◇ · 31.0 s')
+    expect(node?.meta).toBe('31.0 s')
   })
 
   it('joins the linear path and hangs the secret branch off 1-3, never off 1-4', () => {
@@ -266,15 +270,37 @@ describe('the map against two seeded saves', () => {
   it('draws a locked node and an open node with their own reasons, not a time', () => {
     const save = { ...STATE_A, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'] }
     const layout = layoutFor(save)
-    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('--')
     // 1-S ships a module now, so it reads as an open level with no time rather than a placeholder.
-    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('--')
     expect(layout.nodes.find((n) => n.id === '1-4')?.meta).toBe('LOCKED')
   })
 
-  it('shows a level with no recorded time as coins and a dash', () => {
-    const node = mapNodeMeta({ id: '1-1', state: 'open' }, 0, null)
-    expect(node).toBe('◇◇◇ · --')
+  it('shows a level with no recorded time as coins and a dash where it places coins, and a bare dash where it places none', () => {
+    // The default `placed` is the three slots (a caller that does not know the level's map).
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, null)).toBe('◇◇◇ · --')
+    // A level without coins shows its time slot alone.
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, null, false, null, 0)).toBe('--')
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, 42.3, false, null, 0)).toBe('42.3 s')
+    // A level with coins shows its slots, clamped to the coins it places.
+    expect(mapNodeMeta({ id: '2-1', state: 'open' }, 2, null, false, null, 3)).toBe('◆◆◇ · --')
+    expect(mapNodeMeta({ id: '2-1', state: 'open' }, 9, 42.3, false, null, 3)).toBe('◆◆◆ · 42.3 s')
+  })
+
+  it('draws the coin slots only under a level that places coins, as the tiles do', () => {
+    // A save claiming coins on a level that places none (1-1 has no Relic Coins in its map) shows no
+    // slots; a level that places them (2-1) does. No empty slots a 100 % player could read as missing.
+    const world1 = layoutMap(mapNodes(() => true), { relics: { '1-1': 2 }, bestTimes: { '1-1': 42.3 } }, { x: 0, y: 0, w: 224, h: 160 })
+    expect(world1.nodes.find((n) => n.id === '1-1')?.meta).toBe('42.3 s')
+    expect(world1.nodes.every((n) => !/[◇◆]/.test(n.meta))).toBe(true)
+    const world2 = layoutMap(mapNodes(() => true, () => true, WORLD2_AREA), { relics: { '2-1': 2 } }, { x: 0, y: 0, w: 240, h: 160 }, WORLD2_AREA)
+    expect(world2.nodes.find((n) => n.id === '2-1')?.meta).toBe('◆◆◇ · --')
+    // 2-B is the world 2 boss and places no coins: no slots under it either.
+    expect(world2.nodes.find((n) => n.id === '2-B')?.meta).toBe('--')
+    // The bonus levels place no Relic Coins (the circular-gate trap): no coin slots under B-1 or B-2.
+    const bonus = layoutMap(mapNodes(() => true, undefined, BONUS_AREA), { relics: { 'B-1': 3 } }, { x: 0, y: 0, w: 224, h: 145 }, BONUS_AREA)
+    expect(bonus.nodes.find((n) => n.id === 'B-1')?.meta).toBe('--')
+    expect(bonus.nodes.find((n) => n.id === 'B-2')?.meta).toBe('--')
   })
 
   it('marks a secret exit as found, hidden, or absent', () => {
@@ -285,6 +311,8 @@ describe('the map against two seeded saves', () => {
     // No secret exit on the level: the line is byte-identical to the pre-marker shape.
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3, false, null)).toBe('◆◆◇ · 42.3 s')
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3)).toBe('◆◆◇ · 42.3 s')
+    // A level without coins keeps the door after its time, with no slots.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 0, 42.3, false, true, 0)).toBe('42.3 s ◫')
   })
 
   it('draws the marker only on the node whose level carries a secret exit', () => {
@@ -292,8 +320,8 @@ describe('the map against two seeded saves', () => {
     const layout = layoutMap(nodes, { relics: {}, bestTimes: {} }, { x: 0, y: 0, w: 224, h: 160 }, undefined, (id) =>
       id === '1-3' ? false : null,
     )
-    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · -- ▯')
-    expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('-- ▯')
+    expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('--')
   })
 })
 
@@ -343,8 +371,8 @@ describe('clearing a level unlocks the next one through the completion path', ()
     const meta = (save: typeof old) =>
       layoutMap(mapNodes((id) => isUnlocked(save, id)), { bestTimes: bestTimesFor(save, MAP_NODE_IDS) }, { x: 0, y: 0, w: 224, h: 160 })
         .nodes.find((n) => n.id === '1-1')?.meta
-    expect(meta(old)).toBe('◇◇◇ · --')
-    expect(meta({ ...old, ...completeLevel(old, '1-1', 25) } as typeof old)).toBe('◇◇◇ · 25.0 s')
+    expect(meta(old)).toBe('--')
+    expect(meta({ ...old, ...completeLevel(old, '1-1', 25) } as typeof old)).toBe('25.0 s')
   })
 
   it('refuses a locked node, while an open one is activatable', () => {
@@ -722,7 +750,7 @@ describe('the world 2 map area', () => {
   })
 
   it('lists all five worlds as areas, each drawing exactly its own path and one spot per node', () => {
-    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5'])
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5', 'bonus'])
     for (const area of MAP_AREAS) {
       expect(area.nodeIds.slice(0, area.path.length)).toEqual(area.path)
       expect(area.spots).toHaveLength(area.nodeIds.length)
@@ -1008,5 +1036,93 @@ describe('the world 5 map area', () => {
       ['5-4', '5-B'],
     ])
     expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
+  })
+})
+
+describe('the bonus world map area', () => {
+  /** The map's real layout box: the panel's 240 px width less its 8 px margins each side. */
+  const MAP_BOX = { x: 0, y: 0, w: 224, h: 145 }
+  const WORLDS = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA, WORLD5_AREA]
+
+  it('is the sixth area, after World 5, drawing B-1 to B-4 in order', () => {
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5', 'bonus'])
+    expect(BONUS_PATH).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
+    expect(BONUS_NODE_IDS).toEqual(BONUS_PATH)
+    expect(BONUS_AREA.heading).toBe(BONUS_WORLD_SET)
+    expect(BONUS_AREA.spots).toHaveLength(4)
+    expect(areaForLevel('B-1')?.world).toBe('bonus')
+    expect(areaForLevel('B-2')?.world).toBe('bonus')
+  })
+
+  it('places its spots outside the areas of Worlds 1 to 5', () => {
+    // Every world area laid out in the same map box: the bonus area's spot centres lie outside every
+    // world node box, so the bonus area is its own place and never a world's spot.
+    const worldNodes = WORLDS.flatMap((area) => layoutMap(mapNodes(() => true, () => true, area), {}, MAP_BOX, area).nodes)
+    expect(worldNodes.length).toBe(6 + 5 + 5 + 5 + 5)
+    for (const spot of BONUS_AREA.spots) {
+      const cx = MAP_BOX.x + spot.fx * MAP_BOX.w
+      const cy = MAP_BOX.y + spot.fy * MAP_BOX.h
+      for (const node of worldNodes) {
+        const inside = cx >= node.x && cx <= node.x + node.w && cy >= node.y && cy <= node.y + node.h
+        expect(inside, `bonus spot ${spot.fx},${spot.fy} inside ${node.id}`).toBe(false)
+      }
+    }
+    // Its spots are its own: none is any world area's spot.
+    for (const world of WORLDS) {
+      for (const spot of BONUS_AREA.spots) expect(world.spots).not.toContainEqual(spot)
+    }
+  })
+
+  it('lays out four nodes on its own spots, three connectors, no overlap, all inside the map', () => {
+    const layout = layoutMap(mapNodes(() => true, () => true, BONUS_AREA), {}, MAP_BOX, BONUS_AREA)
+    expect(layout.nodes.map((n) => n.id)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
+    expect(layout.connectors.map((c) => `${c.from}>${c.to}`)).toEqual(['B-1>B-2', 'B-2>B-3', 'B-3>B-4'])
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    for (const node of layout.nodes) {
+      expect(node.x).toBeGreaterThanOrEqual(MAP_BOX.x)
+      expect(node.y).toBeGreaterThanOrEqual(MAP_BOX.y)
+      expect(node.x + node.w).toBeLessThanOrEqual(MAP_BOX.x + MAP_BOX.w)
+      expect(node.y + node.h).toBeLessThanOrEqual(MAP_BOX.y + MAP_BOX.h)
+    }
+    for (let i = 0; i < layout.nodes.length; i++) {
+      for (let j = i + 1; j < layout.nodes.length; j++) {
+        const a = layout.nodes[i]
+        const b = layout.nodes[j]
+        const overlaps = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+        expect(overlaps, `${a.id} overlaps ${b.id}`).toBe(false)
+      }
+    }
+  })
+
+  it('draws B-1, B-2 and B-4 open, and B-3 as not built yet and not startable', () => {
+    const nodes = mapNodes(() => true, undefined, BONUS_AREA)
+    expect(nodes.map((n) => [n.id, n.state])).toEqual([
+      ['B-1', 'open'],
+      ['B-2', 'open'],
+      ['B-3', 'unbuilt'],
+      ['B-4', 'open'],
+    ])
+    const items = mapItems(nodes)
+    expect(canActivate(items.find((item) => item.level === 'B-1'))).toBe(true)
+    expect(canActivate(items.find((item) => item.level === 'B-2'))).toBe(true)
+    expect(canActivate(items.find((item) => item.level === 'B-3'))).toBe(false)
+    expect(canActivate(items.find((item) => item.level === 'B-4'))).toBe(true)
+    expect(mapNodeMeta(nodes[2], 0, null)).toBe('NOT BUILT YET')
+  })
+
+  it('chains B-1 into B-2, and B-2 offers nothing while B-3 is not built yet', () => {
+    const save = saveWith(['B-1', 'B-2'])
+    expect(nextLevelId('B-1')).toBe('B-2')
+    expect(nextLevelId('B-2')).toBe('B-3')
+    expect(nextLevel('B-1')).toBe('B-2')
+    // B-3 has no level module yet, so CONTINUE offers nothing — it does not skip on to the built B-4;
+    // the moment B-3's module lands, B-2 leads to it.
+    expect(nextLevel('B-2')).toBeUndefined()
+    expect(continueLevel('B-2', (id) => isUnlocked(save, id))).toBeUndefined()
+    expect(nextLevel('B-4')).toBeUndefined()
+    expect(continueLevel('B-4', (id) => isUnlocked(save, id))).toBeUndefined()
+    const after = completeLevel(save, 'B-1', 60)
+    expect(isUnlocked(after, 'B-2')).toBe(true)
+    expect(continueLevel('B-1', (id) => isUnlocked(after, id))).toBe('B-2')
   })
 })

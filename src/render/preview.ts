@@ -235,9 +235,13 @@ const PREVIEW_RESPAWN_PX = 4 * TILE
  * other level keeps the base band it always had, so no other small picture moves by a pixel.
  */
 export function tileSkyBand(levelId: string | undefined): { readonly mid: string; readonly horizon: string } {
-  if (levelId !== undefined && artKitFor(levelId)?.name === 'prism-hollow') {
-    const sky = skyFor(levelId)
-    return { mid: sky.mid, horizon: sky.horizon }
+  if (levelId !== undefined) {
+    const kit = artKitFor(levelId)?.name
+    // Prism Hollow's cave and The Thirteenth Hour's blue hour use their own dark skies behind the crop.
+    if (kit === 'prism-hollow' || kit === 'thirteenth-hour') {
+      const sky = skyFor(levelId)
+      return { mid: sky.mid, horizon: sky.horizon }
+    }
   }
   return { mid: SKY.mid, horizon: SKY.horizon }
 }

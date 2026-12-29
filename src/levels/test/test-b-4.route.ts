@@ -15,8 +15,12 @@
  */
 
 import type { AutopilotDriver } from '../../autopilot-driver.ts'
-import { stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import type { AutopilotRun } from '../../toolkit/autopilot.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { PLAYER_W } from '../../physics/constants.ts'
+import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookBottomMargin, lookInAir, lookRight, lookTop, lookTopDown } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
+import { TOOLKIT_VIEWPORT, type AutopilotRun, type Takeoff } from '../../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../../toolkit/level.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-4.level.ts'
@@ -295,82 +299,29 @@ function* phaseIn(q: B4Pilot, a: number, b: number): Script {
   yield* q.until('phase', () => (a <= b ? q.ph >= a && q.ph <= b : q.ph >= a || q.ph <= b), {}, 200)
 }
 
-interface JumpOpts {
-  /** Hold the run key through the run-up and the jump. */
-  readonly sprint: boolean
-  /** Frames of run-up the sweep tries at most. */
-  readonly maxRun?: number
-  /** Frames the jump key is held. */
-  readonly hold?: number
+/**
+ * One jump of a rolling chain: press as soon as Pip is grounded at or past `trig` (a column, in tiles),
+ * hold the jump `hold` frames and the run key (with sprint) throughout. The press window is the stretch
+ * of ground before `trig` plus the hold's travel; the chain was chosen so a press 0–3 frames late still
+ * lands (check H).
+ */
+function* chainJump(q: B4Pilot, trig: number, hold: number): Script {
+  const runKeys = { right: true, sprint: true }
+  for (let i = 0; i < 240; i++) {
+    if (q.sim.deaths > 0) return
+    if (q.p.grounded && q.x / T >= trig) break
+    yield* q.step(runKeys)
+  }
+  yield* q.step({ ...runKeys, jump: true, jumpPressed: true })
+  for (let i = 1; i < hold; i++) yield* q.step({ ...runKeys, jump: true })
+  yield* q.until('chain land', () => q.p.grounded, runKeys, 120)
 }
 
 /**
- * A jump with margin: from the standing spot, sweep the run-up `f` frames on clones of the live sim
- * (the beat, the belts and the blades advance with it), keep the frames whose jump lands inside `land`,
- * and take the middle of the longest run of them — so a press up to half that window late (check H's
- * 3-frame jitter) still lands.
+ * The careful designer route: the paper's steps with every dash jump replaced by a jump with margin
+ * (a standing run-up whose press lands inside a window, taken at its middle), and the tunnel crossed the
+ * same way — so a jump press 0–3 frames late still clears (check H). Longer than the paper's route.
  */
-function* robustJump(q: B4Pilot, land: readonly [number, number], opts: JumpOpts): Script {
-  const runKeys = { right: true, sprint: opts.sprint }
-  const maxRun = opts.maxRun ?? 12
-  const hold = opts.hold ?? 40
-  const good: boolean[] = []
-  for (let f = 0; f <= maxRun; f++) {
-    const z: any = cloneSim(q.sim)
-    const pw = z.power
-    const d0 = z.deaths
-    let ok = true
-    for (let i = 0; i < f; i++) {
-      stepSim(z, { ...IDLE, ...runKeys })
-      if (z.deaths > d0 || z.power !== pw) {
-        ok = false
-        break
-      }
-    }
-    if (ok) {
-      let grounded = false
-      for (let i = 0; i < 120; i++) {
-        stepSim(z, { ...IDLE, ...runKeys, jump: i < hold, jumpPressed: i === 0 })
-        if (z.deaths > d0 || z.power !== pw) {
-          ok = false
-          break
-        }
-        if (i > 0 && z.player.grounded) {
-          grounded = true
-          break
-        }
-      }
-      ok = ok && grounded && z.player.x / T >= land[0] && z.player.x / T <= land[1]
-    }
-    good.push(ok)
-  }
-  let bestA = -1
-  let bestB = -1
-  for (let a = 0; a <= maxRun; a++) {
-    if (!good[a]) continue
-    let b = a
-    while (b + 1 <= maxRun && good[b + 1]) b++
-    if (b - a > bestB - bestA) {
-      bestA = a
-      bestB = b
-    }
-    a = b
-  }
-  if (bestA < 0) throw new Error('no robust jump to ' + land.join('-') + ' at x' + (q.x / T).toFixed(2) + ' y' + q.p.y.toFixed(0) + ' g' + (q.p.grounded ? 1 : 0) + ' ph' + q.ph + ' meter' + (q.p as any).meter + ' good[' + good.map((g) => (g ? '1' : '0')).join('') + ']')
-  const pick = Math.floor((bestA + bestB) / 2)
-  yield* q.wait(pick, runKeys)
-  let j = 0
-  yield* q.until(
-    'rjump',
-    () => j > 0 && q.p.grounded,
-    (i: number) => {
-      j = i + 1
-      return { ...runKeys, jump: i < hold, jumpPressed: i === 0 }
-    },
-    160,
-  )
-}
-
 const stepsB4: Record<StepName, (q: B4Pilot, t: number) => Script> = {
   '1a': function* (q, t) {
     yield* q.wait(t)
@@ -446,29 +397,6 @@ const stepsB4: Record<StepName, (q: B4Pilot, t: number) => Script> = {
   },
 }
 
-/**
- * One jump of a rolling chain: press as soon as Pip is grounded at or past `trig` (a column, in tiles),
- * hold the jump `hold` frames and the run key (with sprint) throughout. The press window is the stretch
- * of ground before `trig` plus the hold's travel; the chain was chosen so a press 0–3 frames late still
- * lands (check H).
- */
-function* chainJump(q: B4Pilot, trig: number, hold: number): Script {
-  const runKeys = { right: true, sprint: true }
-  for (let i = 0; i < 240; i++) {
-    if (q.sim.deaths > 0) return
-    if (q.p.grounded && q.x / T >= trig) break
-    yield* q.step(runKeys)
-  }
-  yield* q.step({ ...runKeys, jump: true, jumpPressed: true })
-  for (let i = 1; i < hold; i++) yield* q.step({ ...runKeys, jump: true })
-  yield* q.until('chain land', () => q.p.grounded, runKeys, 120)
-}
-
-/**
- * The careful designer route: the paper's steps with every dash jump replaced by a jump with margin
- * (a standing run-up whose press lands inside a window, taken at its middle), and the tunnel crossed the
- * same way — so a jump press 0–3 frames late still clears (check H). Longer than the paper's route.
- */
 const stepsRobust: Record<StepName, (q: B4Pilot, t: number) => Script> = {
   '1a': function* (q) {
     yield* chainJump(q, 7.4, 12)
@@ -584,4 +512,75 @@ export function testB4RouteInputs(rows: readonly string[] = LEVEL_ROWS): SimInpu
 /** The fast route's per-frame input stream. */
 export function testB4FastRouteInputs(rows: readonly string[] = LEVEL_ROWS): SimInput[] {
   return driverRouteInputs(b4Driver(stepsB4, TEST_B_4_FAST_PAUSES), rows, TEST_B_4_PROFILE.rules)
+}
+
+/** A walk-off drop: footing lost without a jump press, tracked to its landing. */
+export interface WalkOffDrop {
+  readonly takeoff: Takeoff
+  /** True when the landing was on an Echo platform rather than the room's own ground. */
+  readonly onPlatform: boolean
+  /** The tile under the feet on the landing frame (the room's own ground when not on an Echo). */
+  readonly landingTile: string
+}
+
+/**
+ * The walk-off drops of a route: every frame footing is lost without a jump press, tracked to its
+ * landing with the same camera and `looks` as the run, so check E's visibility checks can see them
+ * too. A jump (`jumpPressed` while on footing) is not a drop — it is already in the route's takeoffs.
+ */
+export function testB4WalkOffDrops(fast: boolean): readonly WalkOffDrop[] {
+  const inputs = fast ? testB4FastRouteInputs() : testB4RouteInputs()
+  const map = parseLevel(LEVEL_ROWS)
+  const sim = createSim(map, undefined, TEST_B_4_PROFILE.rules)
+  const camera = new Camera()
+  camera.setViewWidth(logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height))
+  const worldW = map.cols * T
+  const worldH = map.rows * T
+  const looks = LEVEL_META.looks
+  const drops: WalkOffDrop[] = []
+  let open: Takeoff | null = null
+  let apex = 0
+  for (let frame = 0; frame < inputs.length; frame++) {
+    const p = sim.player
+    const look = lookRight(looks, p.x, p.y)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes), 1, undefined, look, lookTop(looks, p.x, p.y), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(looks, p.x, p.y), lookInAir(looks, p.x, p.y), lookBottomMargin(looks, p.x, p.y), sim.cameraStop)
+    const input = inputs[frame]!
+    const hadFooting = p.grounded || p.climb
+    const x = p.x
+    const y = p.y
+    const viewLeft = camera.x
+    const viewTop = camera.y
+    stepSim(sim, input)
+    if (open !== null && sim.player.y < apex) apex = sim.player.y
+    if (open !== null && (sim.player.grounded || sim.player.climb)) {
+      const feet = sim.player.y + sim.player.h
+      const row = Math.floor((feet + 1) / T)
+      // A landing can straddle a hole's edge: the footing is any solid or one-way tile under his box.
+      let tile = tileAt(map, Math.floor(sim.player.x / T), row)
+      for (let c = Math.floor(sim.player.x / T); c <= Math.floor((sim.player.x + PLAYER_W - 1e-6) / T); c++) {
+        const tt = tileAt(map, c, row)
+        if (isSolid(tt) || isOneWay(tt)) {
+          tile = tt
+          break
+        }
+      }
+      drops.push({
+        takeoff: { ...open, apexY: apex, landingFrame: frame, landingX: sim.player.x, landingY: sim.player.y },
+        onPlatform: sim.player.onPlatform,
+        landingTile: tile,
+      })
+      open = null
+    }
+    if (open === null && hadFooting && input.jumpPressed !== true && input.jump !== true && !sim.player.grounded && !sim.player.climb) {
+      apex = y
+      open = { frame, x, y, viewLeft, viewTop, apexY: y, landingFrame: null, landingX: null, landingY: null }
+    }
+  }
+  if (open !== null) drops.push({ takeoff: open, onPlatform: false, landingTile: '' })
+  return drops
+}
+
+/** True when a walk-off drop's landing is a safe footing: an Echo platform, the room's own solid floor or its one-way board. */
+export function dropLandsSafely(drop: WalkOffDrop): boolean {
+  return drop.onPlatform || isSolid(drop.landingTile) || isOneWay(drop.landingTile)
 }

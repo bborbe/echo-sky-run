@@ -413,6 +413,8 @@ export class Background {
   /** The Thirteenth Hour level's own sky picture (the great clock face), baked once at its largest reach. */
   private clock: HTMLCanvasElement | null = null
   private clockFace: { readonly fromCol: number; readonly toCol: number; readonly startR: number; readonly endR: number; readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] } | null = null
+  /** The clock face's centre on the screen, reused every frame (no per-frame object). */
+  private readonly clockCentre = { x: 0, y: 0 }
   /** The same scene in a golden evening, for a kit that asks for one: painted with the level, so nothing waits for it in play. */
   private evening: Scene | null = null
   private strips = this.stripsFor(this.skyPalette)
@@ -628,7 +630,7 @@ export class Background {
     if (this.clockFace !== null && this.clock !== null) {
       const face = this.clockFace
       const r = thirteenthClockRadius(face, cameraX, this.viewW)
-      const centre = thirteenthClockCentre(face, cameraX, this.viewW)
+      const centre = thirteenthClockCentre(face, cameraX, this.viewW, this.clockCentre)
       // The baked canvas is square at the largest reach; drawn at (2r + 4) logical px, its radius is r.
       const w = (2 * r + 4) * k
       const h = w

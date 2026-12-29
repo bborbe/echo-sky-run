@@ -81,12 +81,17 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '5-2': { driver: createLevel52RouteDriver, run: runLevel52Route, inputs: () => level52RouteInputs() },
   '5-3': { driver: createLevel53RouteDriver, run: runLevel53Route, inputs: () => level53RouteInputs() },
   '5-4': { driver: createLevel54RouteDriver, run: runLevel54Route, inputs: () => level54RouteInputs() },
-  // The bonus world's first room, B-1 The Bell Stair, as a test room: its designer route (no live level yet).
+  // The bonus world's first room, B-1 The Bell Stair, as a test room: its designer route.
   'test-b-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
-  // The bonus world's second room, B-2 The Sleeping Fountain, as a test room: its designer route (no live level yet).
+  // The bonus world's second room, B-2 The Sleeping Fountain, as a test room: its designer route.
   'test-b-2': { driver: createTestB2RouteDriver, run: runTestB2Route, inputs: () => testB2RouteInputs() },
-  // The bonus world's fourth room, B-4 The Thirteenth Hour, as a test room: its designer route (no live level yet).
+  // The bonus world's fourth room, B-4 The Thirteenth Hour, as a test room: its designer route.
   'test-b-4': { driver: createTestB4RouteDriver, run: runTestB4Route, inputs: () => testB4RouteInputs() },
+  // The bonus world's finished levels B-1, B-2 and B-4 are the same maps and the same routes as their
+  // accepted rooms: the tile view's live preview and the scripted clear play them with these.
+  'B-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
+  'B-2': { driver: createTestB2RouteDriver, run: runTestB2Route, inputs: () => testB2RouteInputs() },
+  'B-4': { driver: createTestB4RouteDriver, run: runTestB4Route, inputs: () => testB4RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

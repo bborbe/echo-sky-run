@@ -69,6 +69,11 @@ export interface MenuItem {
    * that holds no secret exit (and on every non-tile row), so only a level with one wears the mark.
    */
   readonly secretExit?: boolean
+  /**
+   * True on a bonus-world tile whose level module does not exist yet (B-3): the tile is drawn as
+   * a placeholder reading NOT BUILT YET. It is locked too, so it can be focused but never started.
+   */
+  readonly unbuilt?: boolean
 }
 
 /**

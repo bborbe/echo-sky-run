@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE, tileGroups } from './catalogue.ts'
 import { completeLevel, unlockSecretLevel } from './map.ts'
+import { BONUS_WORLD_SET } from './world-paths.ts'
 import { freshSave, isUnlocked, type Save } from '../save/save.ts'
 
 /**
@@ -18,8 +19,12 @@ describe('the tile view grid', () => {
   // expected flags are derived from the catalogue rather than hand-listed: the property under test is
   // that the flags follow the save on every read, not that the game has a particular number of levels,
   // and a hand-listed array turns every new level into a false failure.
+  // The bonus world's row has its own gate (the 100 % unlock) and is never one of the grid's default
+  // rows, so it is left out of the shipped catalogue's rows here; `completion.test.ts` covers its gate.
+  const shipped = LEVEL_CATALOGUE.filter((level) => level.set !== BONUS_WORLD_SET)
+
   it('resolves its lock flags against the current save on every read', () => {
-    const linear = LEVEL_CATALOGUE.filter((level) => level.role !== 'secret' && level.unlisted !== true)
+    const linear = shipped.filter((level) => level.role !== 'secret' && level.unlisted !== true)
     expect(linear.length).toBeGreaterThanOrEqual(5)
     const before = freshSave()
     expect(before.unlockedLevels).toEqual(['1-1'])
@@ -53,7 +58,7 @@ describe('the tile view grid', () => {
     const groups = tileGroups((id) => isUnlocked(save, id))
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.flatMap((group) => group.items.map((item) => item.label))).toEqual(
-      LEVEL_CATALOGUE.filter((level) => level.role !== 'secret' && level.unlisted !== true).map((level) => level.id),
+      shipped.filter((level) => level.role !== 'secret' && level.unlisted !== true).map((level) => level.id),
     )
     expect(groups.flatMap((group) => group.items.map((item) => item.label))).not.toContain('1-S')
     expect(groups.flatMap((group) => group.items).filter((item) => item.locked !== true).map((item) => item.level)).toEqual(['1-1'])

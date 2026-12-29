@@ -50,6 +50,11 @@ export const TEST_B_4_SPEC: LevelSpec = {
     'Step 1 is blades only — no Echo beat; the four Echo crossings are steps 2 to 5.',
     'The no-Echo proofs on the populated room: `test/test-b-4-no-echo-step-{2,3,4,5}.slow.test.ts` (one per step, zero clears, also with all blades removed), the controls in `test/test-b-4-no-echo.slow.test.ts` and the Echo/warp window sweep in `test/test-b-4-windows.slow.test.ts`.',
   ],
+  // The room's blades and Echo-gated crossings put every search on the stripped map at its cap before
+  // it can decide: 1,000 states keeps the check under a minute on the laptop and claims only the
+  // structure (the same shape as B-1, B-2, 5-1 and 5-4). The populated-room proofs are the slow tests
+  // named in the notes.
+  maxStates: 1_000,
   route: () => testB4RouteInputs(),
   rows: LEVEL_ROWS,
   rules: profileRules(LEVEL_META),

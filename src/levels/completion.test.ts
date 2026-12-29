@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE, tileGroups, type LevelEntry } from './catalogue.ts'
+import { findLevel, LEVEL_CATALOGUE, tileGroups, type LevelEntry } from './catalogue.ts'
 import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
-import { bonusWorldUnlocked, isLevelCleared, levelCompletion, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
+import { bonusWorldUnlocked, isLevelCleared, levelCompletion, recordFoundExit, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './completion.ts'
 import { freshSave, isSkipped, isUnlocked, loadSave, markSkipped, recordSecretExit, SAVE_KEY, SAVE_VERSION, storeSave, type Save } from '../save/save.ts'
 import { RELIC_COIN } from '../physics/tilemap.ts'
 import { relicsKey } from './revisions.ts'
+import { BONUS_WORLD_SET } from './world-paths.ts'
+import { canActivate } from '../ui/screens.ts'
 
 /** Relic Coins a level's own rows place — counted straight off the tile strings, not via the map helper. */
 function placedCoins(level: LevelEntry): number {
@@ -156,8 +158,10 @@ describe('levelCompletion', () => {
 describe('worldCompletion', () => {
   it('reports one entry per catalogue set, with Relic Coins and secret exits totalled', () => {
     const worlds = worldCompletion(freshSave())
-    const sets = [...new Set(LEVEL_CATALOGUE.map((level) => level.set))]
+    // The bonus world is the reward for 100 %, never a world with a total: its set is left out.
+    const sets = [...new Set(LEVEL_CATALOGUE.filter((level) => level.set !== BONUS_WORLD_SET).map((level) => level.set))]
     expect(worlds.map((world) => world.set)).toEqual(sets)
+    expect(worlds.some((world) => world.set === BONUS_WORLD_SET)).toBe(false)
 
     for (const world of worlds) {
       const levels = LEVEL_CATALOGUE.filter((level) => level.set === world.set)
@@ -370,5 +374,59 @@ describe('the unlock persists', () => {
     expect(worlds.find((world) => world.set === 'WORLD 1')!.secretExits).toEqual({ found: 1, total: 2 })
     expect(bonusWorldUnlocked(loaded)).toBe(false)
     expect(bonusWorldUnlocked(recordFoundExit(loaded, '1-4'))).toBe(true)
+  })
+})
+
+describe('the bonus world stays out of the 100 % that opens it', () => {
+  it('unlocks on a complete save of Worlds 1 to 5 with no bonus level played, and stays unlocked after one is', () => {
+    const complete = completeSave()
+    expect(bonusWorldUnlocked(complete)).toBe(true)
+    // The same save with bonus levels played: a clear recorded on B-1 and B-2, the levels unlocked.
+    const played = completeLevel(completeLevel(complete, 'B-1', 60), 'B-2', 62)
+    expect(isUnlocked(played, 'B-1')).toBe(true)
+    expect(bonusWorldUnlocked(played)).toBe(true)
+    // Every world's total is byte-identical before and after: the bonus set is in no total at all.
+    expect(worldCompletion(played)).toEqual(worldCompletion(complete))
+    expect(worldCompletion(played).some((world) => world.set === BONUS_WORLD_SET)).toBe(false)
+  })
+
+  it('never lets a coin or a secret exit inside a bonus level move the gate that opens it', () => {
+    const bonusWithCoin: LevelEntry = {
+      id: 'B-9',
+      name: 'Synthetic Bell',
+      set: BONUS_WORLD_SET,
+      role: 'intro',
+      hero: { x: 0, y: 0 },
+      rows: ['#cX#', '#S.#', '####'],
+    }
+    const levels = [...LEVEL_CATALOGUE, bonusWithCoin]
+    const save = { ...completeSave(), unlockedLevels: undefined }
+    // The bonus level's coin and secret switch are not collected, and the gate is still open.
+    expect(bonusWorldUnlocked(save, levels)).toBe(true)
+    expect(worldCompletion(save, levels).some((world) => world.set === BONUS_WORLD_SET)).toBe(false)
+    // One coin short in World 5 keeps it shut, bonus level or not.
+    const short: Save = { ...save, relics: { ...save.relics, [relicsKey('5-4')]: placedCoins(findLevel('5-4')!) - 1 } }
+    expect(bonusWorldUnlocked(short, levels)).toBe(false)
+  })
+})
+
+describe('the level selection’s bonus group is gated on the unlock', () => {
+  it('is absent before the unlock and appended last after it, with four tiles and no total', () => {
+    const before = tileGroupsWithCompletion(freshSave(), () => true)
+    expect(before.some((group) => group.set === BONUS_WORLD_SET)).toBe(false)
+    expect(before.map((group) => group.set)).toEqual(['WORLD 1', 'WORLD 2', 'WORLD 3', 'WORLD 4', 'WORLD 5'])
+
+    const after = tileGroupsWithCompletion(completeSave(), () => true)
+    const last = after[after.length - 1]
+    expect(last.set).toBe(BONUS_WORLD_SET)
+    expect(last.look).toBe('thirteenth-hour')
+    expect(last.completion).toBeUndefined()
+    expect(last.items.map((item) => item.label)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
+    expect(last.items.map((item) => item.locked === true)).toEqual([false, false, true, false])
+    expect(last.items.map((item) => item.unbuilt === true)).toEqual([false, false, true, false])
+    // B-1, B-2 and B-4 can start; B-3 is refused by the one activation gate every input uses.
+    expect(last.items.filter((item) => canActivate(item)).map((item) => item.label)).toEqual(['B-1', 'B-2', 'B-4'])
+    // Worlds 1 to 5 are the same rows as before, only the scroll grew by one.
+    expect(after.slice(0, 5).map((group) => group.set)).toEqual(before.map((group) => group.set))
   })
 })
