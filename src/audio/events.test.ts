@@ -524,6 +524,42 @@ describe('the Relic Coin chime', () => {
   })
 })
 
+describe('the secret switch chime', () => {
+  // A secret switch one tile right of the spawn: walking right touches it once.
+  const SWITCH = parseLevel(['..........', '..........', '..........', '.SX......F', '##########'])
+
+  it('plays secret-found on the exact step the switch is first touched, once for the run', () => {
+    const sim = createSim(SWITCH)
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[] = []
+    let touchedAt = -1
+    for (let i = 0; i < 200 && touchedAt < 0; i++) {
+      const input = { ...IDLE, right: true }
+      watcher.before(sim, input)
+      const before = sim.secretSwitchTouched
+      stepSim(sim, input)
+      const events = [...watcher.after(sim, input)]
+      if (!before && sim.secretSwitchTouched) {
+        touchedAt = i
+        expect(events, `step ${i} touched the switch`).toContain('secret-found')
+      } else {
+        expect(events, `step ${i} touched nothing`).not.toContain('secret-found')
+      }
+      heard.push(...events)
+    }
+    expect(touchedAt).toBeGreaterThanOrEqual(0)
+    // Standing on the switch afterwards raises nothing more: the latch is the run's.
+    const rest = play(sim, 60, () => IDLE, watcher)
+    expect(count(rest, 'secret-found')).toBe(0)
+    expect(heard.filter((e) => e === 'secret-found')).toHaveLength(1)
+  })
+
+  it('is silent on a level with no secret switch', () => {
+    const heard = play(settled(FLAT), 120, () => ({ ...IDLE, right: true }))
+    expect(all(heard)).not.toContain('secret-found')
+  })
+})
+
 describe('a wide plate whose gate shuts (B-1 step 6: the bell\'s gate, a lost weight)', () => {
   // Open floor, a plate at cols 5-6, its gate at col 12. Walking over the plate opens the gate; walking
   // off it shuts the gate again — the heavy gate-shut speaks, in place of the light click, heard where

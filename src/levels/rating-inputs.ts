@@ -111,6 +111,10 @@ import { LEVEL_META as META_TEST_B_1 } from './test/test-b-1.level.ts'
 import { createTestB1RouteDriver, runTestB1FastRoute, runTestB1Route, TEST_B_1_PROFILE } from './test/test-b-1.route.ts'
 import { TEST_B_1_REPLAY } from './test/test-b-1.replay.ts'
 import { TEST_B_1_SPEC } from './test/test-b-1.spec.ts'
+import { LEVEL_META as META_TEST_B_2 } from './test/test-b-2.level.ts'
+import { createTestB2RouteDriver, runTestB2FastRoute, runTestB2Route, TEST_B_2_PROFILE } from './test/test-b-2.route.ts'
+import { TEST_B_2_REPLAY } from './test/test-b-2.replay.ts'
+import { TEST_B_2_SPEC } from './test/test-b-2.spec.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -631,6 +635,31 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     // proven by the populated-room slow tests instead, so criterion 1 is not rated here.
     echoNecessityNote:
       'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-1-no-echo-step-{1a,1b,3,4,6}.slow.test.ts, test-b-1-chaser.slow.test.ts, test-b-1-never-stuck.slow.test.ts)',
+  },
+  {
+    id: 'test-b-2',
+    name: META_TEST_B_2.name,
+    role: META_TEST_B_2.role,
+    profile: TEST_B_2_PROFILE,
+    route: { run: runTestB2Route, driver: createTestB2RouteDriver, sprint: 'route' },
+    spec: TEST_B_2_SPEC,
+    replay: {
+      // The Dream-Eater on the deck is the room's mechanism: its replay is recorded on its own populated rows.
+      rows: TEST_B_2_PROFILE.rows,
+      inputs: decodeInputs(TEST_B_2_REPLAY.inputs),
+      frames: TEST_B_2_REPLAY.frames,
+      finishX: TEST_B_2_REPLAY.finish.x,
+      finishY: TEST_B_2_REPLAY.finish.y,
+      finishVx: TEST_B_2_REPLAY.finish.vx,
+      finishVy: TEST_B_2_REPLAY.finish.vy,
+      score: TEST_B_2_REPLAY.finish.score,
+      deaths: TEST_B_2_REPLAY.finish.deaths,
+    },
+    fastRoute: runTestB2FastRoute,
+    // The rater's role rule for an intro reads the first sign, not a no-Echo proof: B-2's necessity is
+    // proven by the populated-room slow tests instead, so criterion 1 is not rated here.
+    echoNecessityNote:
+      'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-2-no-echo-step-{1..7}.slow.test.ts, test-b-2-no-echo.slow.test.ts, test-b-2-step6-back.slow.test.ts)',
   },
 ]
 
