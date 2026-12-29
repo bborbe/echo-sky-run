@@ -25,6 +25,7 @@ import {
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import type { Changes } from './reflections-draw.ts'
 import type { FrameLookup, WorldState } from './world.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 interface Rect {
@@ -35,33 +36,24 @@ interface Rect {
 }
 const seen = (v: Rect, x: number, y: number, w: number, h: number): boolean => x < v.x + v.w && x + w > v.x && y < v.y + v.h && y + h > v.y
 
-function canvasOf(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return { canvas, ctx }
-}
-
 /** A picture from a colour for each pixel: `#rrggbb` and how much of it, or null. */
 function paint(w: number, h: number, at: (x: number, y: number) => readonly [string, number] | null): HTMLCanvasElement {
-  const { canvas, ctx } = canvasOf(w, h)
-  const image = ctx.createImageData(w, h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dot = at(x, y)
-      if (dot === null) continue
-      const n = parseInt(dot[0].slice(1), 16)
-      const i = (y * w + x) * 4
-      image.data[i] = n >> 16
-      image.data[i + 1] = (n >> 8) & 255
-      image.data[i + 2] = n & 255
-      image.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, dot[1])))
+  return artCanvas(w, h, (ctx) => {
+    const image = ctx.createImageData(w, h)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dot = at(x, y)
+        if (dot === null) continue
+        const n = parseInt(dot[0].slice(1), 16)
+        const i = (y * w + x) * 4
+        image.data[i] = n >> 16
+        image.data[i + 1] = (n >> 8) & 255
+        image.data[i + 2] = n & 255
+        image.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, dot[1])))
+      }
     }
-  }
-  ctx.putImageData(image, 0, 0)
-  return canvas
+    ctx.putImageData(image, 0, 0)
+  })
 }
 
 interface Picture {

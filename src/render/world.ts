@@ -203,6 +203,7 @@ import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
 import { paintBeltPull } from './belt-pull.ts'
 import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, paintGlowSeed } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
+import { artCanvas } from './art-store.ts'
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -2342,37 +2343,29 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
 
 /** One frame of a kit's moving piece, as a canvas. */
 function paintKitMask(mask: readonly string[], colour: (ch: string) => string): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = mask[0].length
-  canvas.height = mask.length
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  mask.forEach((row, y) => {
-    ;[...row].forEach((ch, x) => {
-      if (ch === CLEAR) return
-      ctx.fillStyle = colour(ch)
-      ctx.fillRect(x, y, 1, 1)
+  return artCanvas(mask[0].length, mask.length, (ctx) => {
+    mask.forEach((row, y) => {
+      ;[...row].forEach((ch, x) => {
+        if (ch === CLEAR) return
+        ctx.fillStyle = colour(ch)
+        ctx.fillRect(x, y, 1, 1)
+      })
     })
   })
-  return canvas
 }
 
 /** One step of a turning wheel, as a square canvas: `ink` names each pixel's colour, or none. */
 function paintWheel(size: number, ink: (x: number, y: number) => keyof typeof MEADOW_PAINT | null): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const name = ink(x, y)
-      if (name === null) continue
-      ctx.fillStyle = MEADOW_PAINT[name]
-      ctx.fillRect(x, y, 1, 1)
+  return artCanvas(size, size, (ctx) => {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const name = ink(x, y)
+        if (name === null) continue
+        ctx.fillStyle = MEADOW_PAINT[name]
+        ctx.fillRect(x, y, 1, 1)
+      }
     }
-  }
-  return canvas
+  })
 }
 
 /** How far a gate's leaf travels a frame: hauled up in a dozen, down in three. */
@@ -2394,34 +2387,30 @@ const GEAR_STEPS = 6
 /** One step of the gear, in the palette's own steel and Echo blue, edged all round. */
 function paintGear(step: number, lit: boolean, palette: Palette): HTMLCanvasElement {
   const side = GEAR_R * 2
-  const canvas = document.createElement('canvas')
-  canvas.width = side
-  canvas.height = side
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  const inside = (x: number, y: number): boolean => {
-    const dx = x + 0.5 - GEAR_R
-    const dy = y + 0.5 - GEAR_R
-    const turn = (Math.atan2(dy, dx) / (Math.PI * 2)) * GEAR_TEETH + step / GEAR_STEPS + GEAR_TEETH
-    return Math.hypot(dx, dy) < (turn % 1 < 0.5 ? GEAR_R : GEAR_R - 3)
-  }
-  for (let y = 0; y < side; y++) {
-    for (let x = 0; x < side; x++) {
-      if (!inside(x, y)) continue
+  return artCanvas(side, side, (ctx) => {
+    const inside = (x: number, y: number): boolean => {
       const dx = x + 0.5 - GEAR_R
       const dy = y + 0.5 - GEAR_R
-      const r = Math.hypot(dx, dy)
-      const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)
-      ctx.fillStyle =
-        edge || (r > 5 && r < 6.2) ? palette.outline
-        : r >= 6.2 ? (dx + dy < 0 ? palette.steelPale : palette.steelMid)
-        : lit && r < 3 ? palette.white
-        : lit || dx + dy < -4 ? palette.echoRim
-        : palette.echo
-      ctx.fillRect(x, y, 1, 1)
+      const turn = (Math.atan2(dy, dx) / (Math.PI * 2)) * GEAR_TEETH + step / GEAR_STEPS + GEAR_TEETH
+      return Math.hypot(dx, dy) < (turn % 1 < 0.5 ? GEAR_R : GEAR_R - 3)
     }
-  }
-  return canvas
+    for (let y = 0; y < side; y++) {
+      for (let x = 0; x < side; x++) {
+        if (!inside(x, y)) continue
+        const dx = x + 0.5 - GEAR_R
+        const dy = y + 0.5 - GEAR_R
+        const r = Math.hypot(dx, dy)
+        const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)
+        ctx.fillStyle =
+          edge || (r > 5 && r < 6.2) ? palette.outline
+          : r >= 6.2 ? (dx + dy < 0 ? palette.steelPale : palette.steelMid)
+          : lit && r < 3 ? palette.white
+          : lit || dx + dy < -4 ? palette.echoRim
+          : palette.echo
+        ctx.fillRect(x, y, 1, 1)
+      }
+    }
+  })
 }
 const GEARS = new WeakMap<Palette, readonly HTMLCanvasElement[]>()
 
@@ -2488,20 +2477,17 @@ const BELLS = new WeakMap<Palette, HTMLCanvasElement>()
 function bellFor(palette: Palette): HTMLCanvasElement {
   let canvas = BELLS.get(palette)
   if (canvas !== undefined) return canvas
-  canvas = document.createElement('canvas')
-  canvas.width = BELL_W
-  canvas.height = BELL_H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  const inks = { edge: palette.outline, brass: palette.brass, lit: palette.brassLight, dark: palette.brassDark }
-  for (let y = 0; y < BELL_H; y++) {
-    for (let x = 0; x < BELL_W; x++) {
-      const ink = bellInk(x, y)
-      if (ink === null) continue
-      ctx.fillStyle = inks[ink]
-      ctx.fillRect(x, y, 1, 1)
+  canvas = artCanvas(BELL_W, BELL_H, (ctx) => {
+    const inks = { edge: palette.outline, brass: palette.brass, lit: palette.brassLight, dark: palette.brassDark }
+    for (let y = 0; y < BELL_H; y++) {
+      for (let x = 0; x < BELL_W; x++) {
+        const ink = bellInk(x, y)
+        if (ink === null) continue
+        ctx.fillStyle = inks[ink]
+        ctx.fillRect(x, y, 1, 1)
+      }
     }
-  }
+  })
   BELLS.set(palette, canvas)
   return canvas
 }
@@ -2550,18 +2536,14 @@ export function kitGrid(
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
 function paintLight(light: PrismLight): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = light.r * 2
-  canvas.height = light.r * 2
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  const glow = ctx.createRadialGradient(light.r, light.r, 1, light.r, light.r, light.r)
-  glow.addColorStop(0, `${light.colour}FF`)
-  glow.addColorStop(0.35, `${light.colour}66`)
-  glow.addColorStop(1, `${light.colour}00`)
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  return canvas
+  return artCanvas(light.r * 2, light.r * 2, (ctx, canvas) => {
+    const glow = ctx.createRadialGradient(light.r, light.r, 1, light.r, light.r, light.r)
+    glow.addColorStop(0, `${light.colour}FF`)
+    glow.addColorStop(0.35, `${light.colour}66`)
+    glow.addColorStop(1, `${light.colour}00`)
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  })
 }
 
 /** Every sprite in one palette's colours: the whole atlas and the Echo's rings. Never painted on again. */
@@ -2714,6 +2696,8 @@ export class WorldPainter {
   private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
+  /** The plain-tile shapes baked for this palette, kept so a level's repaint reuses them. */
+  private readonly tileShapes = new Map<string, HTMLCanvasElement>()
   /**
    * The refusal cue's box and text as last drawn, in world coordinates. Null when no cue is up. The
    * browser check reads it to prove the cue reached the canvas at a known place.
@@ -2883,7 +2867,7 @@ export class WorldPainter {
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
-    if (state.ox !== undefined) drawOxHint(ctx, state.ox)
+    if (state.ox !== undefined) drawOxHint(ctx, state.ox, juice.reducedMotion)
     for (const c of state.glassCases ?? []) if (c.dark !== true) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
@@ -4663,24 +4647,20 @@ export class WorldPainter {
 
   /** Bake a level's play layer: the room, and for a narrow room the pad columns beside it. */
   private bakeLevel(map: TileMap, pad: number): HTMLCanvasElement {
-    const canvas = document.createElement('canvas')
-    canvas.width = (map.cols + pad * 2) * TILE
-    canvas.height = map.rows * TILE
-    const lctx = canvas.getContext('2d')
-    if (!lctx) throw new Error('no 2d context')
-    if (this.kit !== undefined) {
-      const { grid, colours } = kitGrid(map, this.kit, this.palette, { left: pad, right: pad })
-      this.putGrid(lctx, grid, colours)
-      return canvas
-    }
-    const cache = new Map<string, HTMLCanvasElement>()
-    this.paintPlainTiles(lctx, map, pad * TILE, 0, map.cols, cache)
-    if (pad > 0) {
-      const extended = extendMap(map, pad)
-      this.paintPlainTiles(lctx, extended, 0, 0, pad, cache)
-      this.paintPlainTiles(lctx, extended, 0, pad + map.cols, pad * 2 + map.cols, cache)
-    }
-    return canvas
+    return artCanvas((map.cols + pad * 2) * TILE, map.rows * TILE, (lctx) => {
+      if (this.kit !== undefined) {
+        const { grid, colours } = kitGrid(map, this.kit, this.palette, { left: pad, right: pad })
+        this.putGrid(lctx, grid, colours)
+        return
+      }
+      const cache = this.tileShapes
+      this.paintPlainTiles(lctx, map, pad * TILE, 0, map.cols, cache)
+      if (pad > 0) {
+        const extended = extendMap(map, pad)
+        this.paintPlainTiles(lctx, extended, 0, 0, pad, cache)
+        this.paintPlainTiles(lctx, extended, 0, pad + map.cols, pad * 2 + map.cols, cache)
+      }
+    })
   }
 
   /** Paint the solid and one-way cells of columns [first, last) of `map`, at `offsetX` plus their column. */
@@ -4751,12 +4731,9 @@ export class WorldPainter {
       const build = this.buildOf(state.cargo.indexOf(c))
       if (art === undefined) {
         const grid = cargoGrid(c.spec, build)
-        art = document.createElement('canvas')
-        art.width = grid.w
-        art.height = grid.h
-        const actx = art.getContext('2d')
-        if (!actx) throw new Error('no 2d context')
-        this.putGrid(actx, grid, harbourColours(this.palette))
+        art = artCanvas(grid.w, grid.h, (actx) => {
+          this.putGrid(actx, grid, harbourColours(this.palette))
+        })
         this.cargoArt.set(c.spec, art)
       }
       const y = deck - (build === undefined ? SLING_H : SHIP_FIT[build].over)
@@ -5258,15 +5235,11 @@ export class WorldPainter {
     if (kit.sails === undefined) return
     this.sails ??= kit.sails.map((sail) => {
       const steps = Array.from({ length: SAIL_FRAMES }, (_, i) => sailGrid(sail, i))
-      const baked = steps.map(({ grid }) => {
-        const canvas = document.createElement('canvas')
-        canvas.width = grid.w
-        canvas.height = grid.h
-        const sctx = canvas.getContext('2d')
-        if (!sctx) throw new Error('no 2d context')
-        this.putGrid(sctx, grid, harbourColours(this.palette))
-        return canvas
-      })
+      const baked = steps.map(({ grid }) =>
+        artCanvas(grid.w, grid.h, (sctx) => {
+          this.putGrid(sctx, grid, harbourColours(this.palette))
+        }),
+      )
       return { frames: baked, x: steps[0].x, y: steps[0].y }
     })
     for (const [i, sail] of this.sails.entries()) {
@@ -5419,12 +5392,9 @@ export class WorldPainter {
       let art = this.falls.get(w)
       if (art === undefined) {
         const grid = waterfallGrid(w)
-        art = document.createElement('canvas')
-        art.width = grid.w
-        art.height = grid.h
-        const actx = art.getContext('2d')
-        if (!actx) throw new Error('no 2d context')
-        this.putGrid(actx, grid, meadowColours(this.palette))
+        art = artCanvas(grid.w, grid.h, (actx) => {
+          this.putGrid(actx, grid, meadowColours(this.palette))
+        })
         this.falls.set(w, art)
       }
       const bottom = Math.round(d.toRow * TILE)

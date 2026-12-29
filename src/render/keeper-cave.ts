@@ -10,6 +10,7 @@ import type { KeeperLook } from '../game/sim.ts'
 import { PRISM_PAINT as P, type Palette } from './art/palette.ts'
 import { fade, glow, spire, type Tones } from './prism-scene.ts'
 import { blob } from './scene-brush.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -41,15 +42,6 @@ function rainbow(palette: Palette): readonly Tones[] {
 /** Where the light has got to, in px from the cave's left: 0 before it, `W` once it is through. */
 export function keeperLightAt(ending: number): number {
   return W * Math.max(0, Math.min(1, (ending - KEEPER_ENDING_CRACK_F) / KEEPER_ENDING_LIGHT_F))
-}
-
-function canvasOf(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return { canvas, ctx }
 }
 
 /** The tallest a floor rock stands: about half of small Pip (14 px), so it never reads as a spike. */
@@ -134,23 +126,23 @@ export class KeeperCave {
 
   bake(): void {
     const stone: Tones = [P.rockRim, P.rockFar, P.rockMid]
-    const a = canvasOf(W, H)
-    likeness(a.ctx, W / 2, 68, fade(P.rockRim, 0.6))
-    for (const [x, high] of CLUSTERS) cluster(a.ctx, x, high, stone, P.rockNear)
-    this.asleep = a.canvas
+    this.asleep = artCanvas(W, H, (ctx) => {
+      likeness(ctx, W / 2, 68, fade(P.rockRim, 0.6))
+      for (const [x, high] of CLUSTERS) cluster(ctx, x, high, stone, P.rockNear)
+    })
 
-    const b = canvasOf(W, H)
-    const tones = rainbow(this.palette)
-    const at = (x: number): Tones => tones[Math.min(tones.length - 1, Math.floor((x / W) * tones.length))]
-    // The colours lie in the air, each running into the next.
-    const g = b.ctx.createLinearGradient(0, 0, W, 0)
-    tones.forEach((t, i) => g.addColorStop((i + 0.5) / tones.length, fade(t[1], 0.34)))
-    b.ctx.fillStyle = g
-    b.ctx.fillRect(0, 0, W, H)
-    for (const [x, high] of CLUSTERS) glow(b.ctx, at(x)[0], x, high > 0 ? H - high * 0.5 : -high * 0.5, Math.abs(high) * 1.15, 0.6)
-    likeness(b.ctx, W / 2, 68, fade(this.palette.brassLight, 0.8))
-    for (const [x, high] of CLUSTERS) cluster(b.ctx, x, high, at(x), at(x)[2])
-    this.awake = b.canvas
+    this.awake = artCanvas(W, H, (ctx) => {
+      const tones = rainbow(this.palette)
+      const at = (x: number): Tones => tones[Math.min(tones.length - 1, Math.floor((x / W) * tones.length))]
+      // The colours lie in the air, each running into the next.
+      const g = ctx.createLinearGradient(0, 0, W, 0)
+      tones.forEach((t, i) => g.addColorStop((i + 0.5) / tones.length, fade(t[1], 0.34)))
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, H)
+      for (const [x, high] of CLUSTERS) glow(ctx, at(x)[0], x, high > 0 ? H - high * 0.5 : -high * 0.5, Math.abs(high) * 1.15, 0.6)
+      likeness(ctx, W / 2, 68, fade(this.palette.brassLight, 0.8))
+      for (const [x, high] of CLUSTERS) cluster(ctx, x, high, at(x), at(x)[2])
+    })
   }
 
   /** Behind the rock and everything that plays: the dark, and what the light has reached. */

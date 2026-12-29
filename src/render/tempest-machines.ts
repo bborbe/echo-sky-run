@@ -21,6 +21,8 @@ import { gateCreep } from './gate-warning.ts'
 import { VIEW_H } from './camera.ts'
 import { SawPictures, TEMPEST_SAW } from './saw-picture.ts'
 import type { WorldState } from './world.ts'
+import { artCanvas } from './art-store.ts'
+
 
 type Ctx = CanvasRenderingContext2D
 
@@ -36,14 +38,6 @@ export const MACHINE_TILES: ReadonlySet<string> = new Set([
   TIMED_DOOR, TIMED_DOOR_PHASE_1, TIMED_DOOR_PHASE_2, TIMED_DOOR_PHASE_3, SWITCH_TIMED_DOOR,
 ])
 
-function canvasOf(w: number, h: number): [HTMLCanvasElement, Ctx] {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(w))
-  canvas.height = Math.max(1, Math.round(h))
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return [canvas, ctx]
-}
 function rect(ctx: Ctx, ink: string, x: number, y: number, w: number, h: number): void {
   ctx.fillStyle = ink
   ctx.fillRect(x, y, w, h)
@@ -344,22 +338,23 @@ export class TempestMachines {
     if (runs.length === 0) return null
     const [left, top] = [Math.min(...runs.map((r) => r.fromCol)) * TILE, Math.min(...runs.map((r) => r.row)) * TILE]
     const [right, foot] = [(Math.max(...runs.map((r) => r.toCol)) + 1) * TILE, (Math.max(...runs.map((r) => r.row)) + 1) * TILE]
-    const [canvas, ctx] = canvasOf(right - left, foot - top)
-    ctx.translate(-left, -top)
-    for (const run of [...found.still, ...found.flow]) {
-      const [x, y, w] = [run.fromCol * TILE, run.row * TILE, (run.toCol - run.fromCol + 1) * TILE]
-      ctx.globalAlpha = 0.9
-      rect(ctx, P.pool, x, y + (run.surface === true ? 2 : 0), w, TILE - (run.surface === true ? 2 : 0))
-      ctx.globalAlpha = 1
-      for (let col = run.fromCol; col <= run.toCol; col++) {
-        // Darker towards the bed, in a fine weave.
-        let under = 0
-        while (under < 3 && wet(map, col, run.row + 1 + under) !== null) under++
-        if (under < 2) for (let j = under === 0 ? 0 : TILE / 2; j < TILE; j++) for (let i = (j & 1) * 2; i < TILE; i += 4) rect(ctx, P.poolDeep, col * TILE + i, y + j, under === 0 && j > 6 ? 3 : 2, 1)
+    const canvas = artCanvas(right - left, foot - top, (ctx) => {
+      ctx.translate(-left, -top)
+      for (const run of [...found.still, ...found.flow]) {
+        const [x, y, w] = [run.fromCol * TILE, run.row * TILE, (run.toCol - run.fromCol + 1) * TILE]
+        ctx.globalAlpha = 0.9
+        rect(ctx, P.pool, x, y + (run.surface === true ? 2 : 0), w, TILE - (run.surface === true ? 2 : 0))
+        ctx.globalAlpha = 1
+        for (let col = run.fromCol; col <= run.toCol; col++) {
+          // Darker towards the bed, in a fine weave.
+          let under = 0
+          while (under < 3 && wet(map, col, run.row + 1 + under) !== null) under++
+          if (under < 2) for (let j = under === 0 ? 0 : TILE / 2; j < TILE; j++) for (let i = (j & 1) * 2; i < TILE; i += 4) rect(ctx, P.poolDeep, col * TILE + i, y + j, under === 0 && j > 6 ? 3 : 2, 1)
+        }
       }
-    }
-    for (const eel of found.eels) this.paintStretch(ctx, eel)
-    for (const run of found.belts) this.paintBelt(ctx, run)
+      for (const eel of found.eels) this.paintStretch(ctx, eel)
+      for (const run of found.belts) this.paintBelt(ctx, run)
+    })
     return { canvas, x: left, y: top }
   }
 
@@ -397,7 +392,6 @@ export class TempestMachines {
   private strip(name: string, gap: number, h: number): HTMLCanvasElement {
     let strip = this.strips.get(name)
     if (strip === undefined) {
-      const [canvas, ctx] = canvasOf(STRIP + gap, h)
       const [mask, ink]: readonly [readonly string[], string] =
         name === 'flow-right' ? [FLOW_MARK, P.foam]
         : name === 'flow-left' ? [mirror(FLOW_MARK), P.foam]
@@ -405,8 +399,9 @@ export class TempestMachines {
         : name === 'wave-left' ? [mirror(FLOW_WAVE), P.waterLit]
         : name === 'still-wave' ? [STILL_WAVE, P.waterLit]
         : [name === 'belt-right' ? BELT_MARK : mirror(BELT_MARK), T.panel]
-      for (let x = 0; x < STRIP + gap; x += gap) paintMask(ctx, mask, { '#': ink }, x, 0)
-      strip = canvas
+      strip = artCanvas(STRIP + gap, h, (ctx) => {
+        for (let x = 0; x < STRIP + gap; x += gap) paintMask(ctx, mask, { '#': ink }, x, 0)
+      })
       this.strips.set(name, strip)
     }
     return strip
@@ -468,27 +463,27 @@ export class TempestMachines {
   private chargePicture(phase: EelPhase): HTMLCanvasElement {
     let picture = this.pictures.get(phase)
     if (picture === undefined) {
-      const [canvas, ctx] = canvasOf(CHARGE_TILES * TILE, 2 * TILE)
       const [w, h] = [CHARGE_TILES * TILE, 2 * TILE]
-      if (phase === 'announcement') {
-        for (let y = 0; y < h; y++) for (let x = -(y % 16); x < w; x += 16) rect(ctx, T.hazard, x, y, 5, 1)
-      } else {
-        ctx.globalAlpha = 0.5
-        rect(ctx, P.water, 0, 0, w, h)
-        ctx.globalAlpha = 1
-        // Two bolts for each row of water, their corners at fixed places: one picture for the whole shock.
-        for (let row = 0; row < 2; row++) {
-          for (const [base, lean] of [[4, 1], [12, -1]] as const) {
-            for (let x = 0; x < w; x++) {
-              const k = x % 16
-              const y = row * TILE + base + lean * (k < 8 ? Math.floor(k / 2) - 2 : 2 - Math.floor((k - 8) / 2) + (k === 8 ? 1 : 0))
-              rect(ctx, T.hole, x, y - 1, 1, 4)
-              rect(ctx, '#FFFFFF', x, y, 1, 2)
+      picture = artCanvas(w, h, (ctx) => {
+        if (phase === 'announcement') {
+          for (let y = 0; y < h; y++) for (let x = -(y % 16); x < w; x += 16) rect(ctx, T.hazard, x, y, 5, 1)
+        } else {
+          ctx.globalAlpha = 0.5
+          rect(ctx, P.water, 0, 0, w, h)
+          ctx.globalAlpha = 1
+          // Two bolts for each row of water, their corners at fixed places: one picture for the whole shock.
+          for (let row = 0; row < 2; row++) {
+            for (const [base, lean] of [[4, 1], [12, -1]] as const) {
+              for (let x = 0; x < w; x++) {
+                const k = x % 16
+                const y = row * TILE + base + lean * (k < 8 ? Math.floor(k / 2) - 2 : 2 - Math.floor((k - 8) / 2) + (k === 8 ? 1 : 0))
+                rect(ctx, T.hole, x, y - 1, 1, 4)
+                rect(ctx, '#FFFFFF', x, y, 1, 2)
+              }
             }
           }
         }
-      }
-      picture = canvas
+      })
       this.pictures.set(phase, picture)
     }
     return picture
@@ -498,9 +493,9 @@ export class TempestMachines {
     const key = `eel ${phase} ${dir} ${phase === 'shock' ? 0 : sway}`
     let picture = this.pictures.get(key)
     if (picture === undefined) {
-      const [canvas, ctx] = canvasOf(EEL_W, EEL_H)
-      paintEel(ctx, phase, dir, sway)
-      picture = canvas
+      picture = artCanvas(EEL_W, EEL_H, (ctx) => {
+        paintEel(ctx, phase, dir, sway)
+      })
       this.pictures.set(key, picture)
     }
     return picture
@@ -623,9 +618,7 @@ export class TempestMachines {
   private picture(key: string, w: number, h: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
     let picture = this.pictures.get(key)
     if (picture === undefined) {
-      const [canvas, ctx] = canvasOf(w, h)
-      paint(ctx)
-      picture = canvas
+      picture = artCanvas(w, h, (ctx) => paint(ctx))
       this.pictures.set(key, picture)
     }
     return picture

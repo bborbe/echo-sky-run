@@ -15,6 +15,18 @@ import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
+import {
+  anyViewLost,
+  artFrameIncomplete,
+  artLostCount,
+  artRestoreCount,
+  artStoreStats,
+  beginArtFrame,
+  forceArtLoss,
+  forceArtRestore,
+  onArtRestored,
+  verifyAllPictures,
+} from './render/art-store.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoLifeFor } from './echo/echo.ts'
@@ -297,6 +309,11 @@ let askedRow = -1
 const lead = readLead(location.search)
 
 const renderer = new Renderer(canvas, skyCanvas, lead)
+// A loss and a restore can both fall between two frames (a hidden tab, a sleeping laptop): the next frame
+// still has to set the views' own context state again.
+onArtRestored(() => {
+  viewsNeedRestore = true
+})
 window.addEventListener('resize', () => {
   renderer.fit()
   sessionLog?.setWindow(window.innerWidth, window.innerHeight)
@@ -421,7 +438,8 @@ let clockLastTickPlayed = false
  */
 function clockEndingClock(): number {
   if (clockEndingHoldS !== null) return clockEndingHoldS
-  const now = hiddenAt !== null ? hiddenAt : performance.now()
+  // The clock stands still while the tab is hidden and while the picture is missing.
+  const now = hiddenAt !== null ? hiddenAt : graphicsLost ? graphicsLostAt : performance.now()
   return (now - clockEndingStartMs) / 1000
 }
 
@@ -1882,8 +1900,44 @@ let hiddenAt: number | null = document.hidden ? performance.now() : null
 let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
+/**
+ * The browser took the graphics memory away and the pictures are being painted again. The game waits
+ * with no step and no half picture; after half a second a plain DOM line says so.
+ */
+let graphicsLost = false
+let graphicsLostAt = 0
+let graphicsPauseLine: HTMLDivElement | null = null
+/** A context was restored since the last frame: the two views need their state (smoothing) set again. */
+let viewsNeedRestore = false
+/** The restore count at the last recovery attempt, so an incomplete frame is retried only on a new restore. */
+let recoveryAttemptAt = -1
+/** How many lost pictures the shell has already dealt with: an off-screen picture left lost never re-pauses. */
+let acknowledgedLost = 0
+/** The run's state when the picture was lost and when it was back (the test's proof that nothing stepped). */
+let graphicsLostSnapshot: ReturnType<typeof snapshot> | null = null
+let graphicsResumeSnapshot: ReturnType<typeof snapshot> | null = null
+const GRAPHICS_PAUSE_TEXT = 'THE PICTURE IS COMING BACK'
+const GRAPHICS_RELOAD_TEXT = 'RELOAD THE PAGE'
+function showGraphicsPauseLine(text: string): void {
+  if (graphicsPauseLine !== null) {
+    if (graphicsPauseLine.textContent !== text) graphicsPauseLine.textContent = text
+    return
+  }
+  const el = document.createElement('div')
+  el.id = 'graphics-pause'
+  el.textContent = text
+  el.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff;font:16px monospace;letter-spacing:1px;pointer-events:none;z-index:20'
+  document.body.appendChild(el)
+  graphicsPauseLine = el
+}
+function hideGraphicsPauseLine(): void {
+  if (graphicsPauseLine === null) return
+  graphicsPauseLine.remove()
+  graphicsPauseLine = null
+}
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted
+const isHalted = (): boolean => isPaused() || frozen || seamHalted || graphicsLost
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -2531,6 +2585,22 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
 
+  // The picture is being painted again: no key is the game's until it is back, so nothing pressed or
+  // held during the wait fires afterwards. Keys the game does not use (F5, F11, F12, Tab, …) stay the
+  // browser's.
+  if (graphicsLost) {
+    const gameKey =
+      isLevelKey(settings.bindings, event.code) ||
+      event.code === 'KeyH' ||
+      event.code === 'KeyF' ||
+      event.code === 'KeyR' ||
+      event.code === 'KeyE' ||
+      event.code === 'Backquote' ||
+      event.code === 'KeyO'
+    if (gameKey) event.preventDefault()
+    return
+  }
+
   // The browser starts audio only inside a real gesture. Unlock first, so the sound this very press
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
@@ -2865,7 +2935,11 @@ function frame(now: number): void {
     skipVisibleFrame = false
     elapsed = 0
     if (hiddenAt !== null) {
-      clockEndingStartMs = Math.min(clockEndingStartMs + (now - hiddenAt), now)
+      const hiddenMs = now - hiddenAt
+      clockEndingStartMs = Math.min(clockEndingStartMs + hiddenMs, now)
+      // The loss's own clock moves along with the hidden time, so a tab hidden during a loss does not
+      // count twice and RELOAD THE PAGE does not show at once on return.
+      if (graphicsLost) graphicsLostAt = Math.min(graphicsLostAt + hiddenMs, now)
       hiddenAt = null
     }
   }
@@ -2880,6 +2954,19 @@ function frame(now: number): void {
   // The SAVE LOG button is shown during play, in the pause menu and on the results screen, only
   // while a session log is recording.
   saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))
+
+  // The browser can take the graphics memory away: every pre-drawn picture comes back blank. The game
+  // waits, with no step and no half picture, until the screen's pictures are painted again.
+  const lostCount = artLostCount()
+  // A picture restored off screen lowers what was acknowledged, so a later loss counts as new.
+  if (lostCount < acknowledgedLost) acknowledgedLost = lostCount
+  if (lostCount > acknowledgedLost && !graphicsLost) {
+    graphicsLost = true
+    graphicsLostAt = now
+    recoveryAttemptAt = -1
+    graphicsLostSnapshot = snapshot()
+    releaseAll()
+  }
 
   let steps = 0
   if (!isHalted() && !controls.visible()) {
@@ -2905,7 +2992,7 @@ function frame(now: number): void {
 
   // The Clockmaker's ending runs on its own clock: the tick slows to one last beat, a short silence,
   // then its music; when the credits have run out it returns to the map by itself.
-  if (screen === 'clockending') {
+  if (screen === 'clockending' && !graphicsLost) {
     const clock = clockEndingClock()
     // Over first: a page that slept through the end must not sound its last beats over the map.
     const over = clockEndingHoldS === null && clockmakerEndingDone(clock)
@@ -2922,7 +3009,7 @@ function frame(now: number): void {
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screens carry their own track; every other screen keeps the
   // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
-  const clockEndingMusic = screen === 'clockending' && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
+  const clockEndingMusic = screen === 'clockending' && !graphicsLost && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
   const musicOn = !controls.visible() && (screen === 'ending' || clockEndingMusic || (screen !== 'clockending' && !isHalted() && !sim.goalReached))
   audio.setMusic(
     musicOn,
@@ -3072,7 +3159,7 @@ function frame(now: number): void {
     previewRunner.focus(previewLevel, previewUnlocked)
   }
   if (previewLevel === null) previewStepper.reset()
-  else previewStepper.advance(elapsed, () => previewRunner.step())
+  else if (!graphicsLost) previewStepper.advance(elapsed, () => previewRunner.step())
 
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
@@ -3083,7 +3170,20 @@ function frame(now: number): void {
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
-  renderer.draw({
+  // The game waits until the two view canvases and the pictures this screen needs are back. A frame is
+  // drawn only when the views are back; a still-lost picture it needs makes the frame incomplete and it
+  // is cleared and retried on the next restore — never shown half.
+  const viewLost = graphicsLost && anyViewLost()
+  const restoreCount = artRestoreCount()
+  const recovering = graphicsLost && !viewLost && recoveryAttemptAt !== restoreCount
+  const drawing = recovering || !graphicsLost
+  if (drawing) {
+    if (viewsNeedRestore || recovering) {
+      renderer.restoreContexts()
+      viewsNeedRestore = false
+    }
+    beginArtFrame()
+    renderer.draw({
     level: currentLevel,
     map,
     player: sim.player,
@@ -3211,8 +3311,40 @@ function frame(now: number): void {
     preview: previewWorld(previewLevel?.id ?? null),
     cameraStop: cameraStopPending,
   })
+    if (recovering) {
+      recoveryAttemptAt = artRestoreCount()
+      if (artFrameIncomplete()) {
+        // A picture this screen needs is still lost: clear the half frame and wait for its restore.
+        renderer.clearViews()
+      } else {
+        graphicsLost = false
+        graphicsResumeSnapshot = snapshot()
+        // Any picture still lost off screen is not needed on this screen: it stays dirty until it is drawn,
+        // and only a new loss pauses the game again.
+        acknowledgedLost = artLostCount()
+        releaseAll()
+        // The ending's clock stood still while the picture was missing.
+        clockEndingStartMs = Math.min(clockEndingStartMs + (now - graphicsLostAt), now)
+        // The repaint time is not play time: the next frame starts from now, not from the restore's start.
+        last = performance.now()
+      }
+    } else if (artFrameIncomplete()) {
+      // A picture this frame needs is still lost (it was off screen when the loss happened): pause at once,
+      // clear the half frame, and retry on the next restore.
+      graphicsLost = true
+      graphicsLostAt = now
+      recoveryAttemptAt = artRestoreCount()
+      graphicsLostSnapshot = snapshot()
+      releaseAll()
+      renderer.clearViews()
+    }
+  }
   cameraStopPending = false
   placeSignHint(sim)
+  if (graphicsLost) {
+    if (now - graphicsLostAt >= 10000) showGraphicsPauseLine(GRAPHICS_RELOAD_TEXT)
+    else if (now - graphicsLostAt >= 500) showGraphicsPauseLine(GRAPHICS_PAUSE_TEXT)
+  } else hideGraphicsPauseLine()
 
   pushOverlay(frameStats(frameMs, steps))
 
@@ -3385,6 +3517,21 @@ interface EchoSkyRunTestApi {
   paused(): boolean
   /** True while `?freeze=1` holds the simulation — the screenshot tool's own still-frame check. */
   frozen(): boolean
+  /**
+   * The pictures drawn in advance and kept (art-store): how many, how much memory, which still wait to
+   * be painted after a graphics reset, and whether the plain pause line is up.
+   */
+  graphics(): ReturnType<typeof artStoreStats> & { pauseLine: boolean; pauseLineText: string | null }
+  /** The automatic test's way to produce a graphics reset where no graphics card can lose its context. */
+  forceGraphicsLoss(): void
+  forceGraphicsRestore(): void
+  /** The run's state at the moment the picture was lost and at the moment it was back. */
+  graphicsResume(): { lost: ReturnType<typeof snapshot> | null; resumed: ReturnType<typeof snapshot> | null }
+  /**
+   * Every live picture is painted again from its recipe and compared with its current pixels: the check
+   * for pictures first shown later, which a start-view digest never covers.
+   */
+  verifyPictures(): ReturnType<typeof verifyAllPictures>
   /**
    * The recent window: the time between frames, and under `work` the time the game itself spent in
    * each. The browser check holds `work` to the budget, `make frame-check` both.
@@ -3784,6 +3931,15 @@ const api: EchoSkyRunTestApi = {
   }),
   paused: () => isPaused(),
   frozen: () => frozen,
+  graphics: () => ({
+    ...artStoreStats(),
+    pauseLine: graphicsPauseLine !== null,
+    pauseLineText: graphicsPauseLine?.textContent ?? null,
+  }),
+  forceGraphicsLoss: () => forceArtLoss(),
+  forceGraphicsRestore: () => forceArtRestore(),
+  graphicsResume: () => ({ lost: graphicsLostSnapshot, resumed: graphicsResumeSnapshot }),
+  verifyPictures: () => verifyAllPictures(),
   hold() {
     seamHalted = false
     frozen = true
