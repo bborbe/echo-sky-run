@@ -28,7 +28,7 @@
 // joined field (`src/boss/clockmaker-joined.ts`), which runs the single-room model at each room's
 // offset.
 
-import { CM2_TROLLEY_W, CM2_WAIT_X, CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { CM2_TROLLEY_W, CM2_WAIT_X, CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, cm4EchoMouth, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import { TILE } from '../../physics/constants.ts'
 import {
   CM_JOINED_ENTRANCE_SIGN_COL,
@@ -172,6 +172,7 @@ function roomRule(room: 1 | 2 | 3 | 4) {
     picture: room === 2 ? ('under' as const) : room === 3 ? ('carried' as const) : room === 4 ? ('duct' as const) : ('stands' as const),
     sign: { col: e.col + boardCol(room), row: boardRow(room) },
     won: [{ col: e.col, row: 0, cols: e.cols, rows: CM_JOINED_LAYOUT.rows }],
+    ...(room === 4 ? { startsAtCol: e.col } : {}),
     lamp: { col: e.col + spec.lamp.col, row: spec.lamp.row },
     ...(room === 2 ? { momentumEcho: true, echoByRunKey: true, echoRunSpeed: 3.0 } : {}),
     ...(room === 3 ? { warp: true } : {}),
@@ -213,6 +214,9 @@ export const LEVEL_META = {
       dir: CM4_WIND_ZONE.dir,
     },
   ],
+  // Room 4's duct mouth, in level px: a ghost left within 16 px above or below the slit and up to
+  // 24 px in front of it is pulled into the slit. Only this level (and its plain test room) declares it.
+  echoMouths: [cm4EchoMouth(entry(4).col * TILE)],
   echoRooms: [
     // The entrance before room 1: no lamp and no Echo.
     {
