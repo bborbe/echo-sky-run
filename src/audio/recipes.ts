@@ -157,8 +157,8 @@ export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'spl
 /** A guarded way's own sound: the moment its chevrons light up. */
 export const WAY_EVENTS = ['way-clear'] as const
 
-/** World 5's own sounds: the Royal Beetle's spikes pushing out with a click, and his back bumping a switch too high for him. */
-export const WORLD5_EVENTS = ['royal-beetle-spikes', 'switch-bump'] as const
+/** World 5's own sounds: the Royal Beetle's spikes pushing out with a click, his back bumping a switch too high for him, and a pendulum bob passing through an airborne Pip with nothing taking hold. */
+export const WORLD5_EVENTS = ['royal-beetle-spikes', 'switch-bump', 'bob-pass'] as const
 
 /** The ghost lamp: taking the ghost (short, upward) and its coming home (soft, two notes down). */
 export const LAMP_EVENTS = ['lamp-take', 'lamp-home'] as const
@@ -318,6 +318,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'way-clear': 'way-clear',
   'royal-beetle-spikes': 'royal-beetle-spikes',
   'switch-bump': 'switch-bump',
+  'bob-pass': 'bob-pass',
   'lamp-take': 'lamp-take',
   'lamp-home': 'lamp-home',
   'saw-warn': 'saw-warn',
@@ -1179,6 +1180,12 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
   'switch-bump': [
     { wave: 'square', at: 0, dur: 0.02, freq: 700, freqEnd: 480, gain: 0.12, duty: 0.3, attack: 0.001, decay: 0.02, sustain: 0, lowpass: 2600 },
     { wave: 'triangle', at: 0.07, dur: 0.07, freq: 210, freqEnd: 150, gain: 0.2, attack: 0.002, decay: 0.07, sustain: 0 },
+  ],
+  // A bob passing through an airborne Pip and nothing taking hold: a soft, short breath of air, quieter
+  // than any blow — no thud, no clang, no hurt in it.
+  'bob-pass': [
+    { wave: 'sine', at: 0, dur: 0.2, freq: 940, freqEnd: 500, gain: 0.15, attack: 0.03, decay: 0.16, sustain: 0, release: 0.02 },
+    { wave: 'noise', at: 0.01, dur: 0.17, freq: 520, freqEnd: 2400, gain: 0.09, attack: 0.04, decay: 0.12, sustain: 0, release: 0.02, lowpass: 2400, seed: 271 },
   ],
   // Taking the ghost from the lamp: a short bright step up, glass and a small fifth.
   'lamp-take': [

@@ -163,13 +163,18 @@ export interface Hint {
   /** Where the lying Baron is that `moves.own` was aimed at; NaN before. */
   aimedX: number
   aimedSide: -1 | 1
+  /**
+   * True while the way out is a jump and a direction together (round 2's clap: out of the closing fists):
+   * the hint draws the jump key beside the direction, as round 1's leap does. False for a walk-only flee.
+   */
+  jumpWay: boolean
 }
 
 export function createHint(): Hint {
   return {
     stage: 'off', clock: 0, side: -1, onMark: false, onEcho: false, height: 0, falling: false,
     echoX: Number.NaN, echoY: 0, usable: false, round: 1, begun: false, alone: 0, asked: 0, sinceStart: 0,
-    mid: 0, feet: 0, aimedX: Number.NaN, aimedSide: -1,
+    mid: 0, feet: 0, aimedX: Number.NaN, aimedSide: -1, jumpWay: false,
   }
 }
 
@@ -387,6 +392,7 @@ function stepLaterHint(
   hint.onEcho = false
   let spotX = Number.NaN
   hint.stage = 'off'
+  hint.jumpWay = false
   if (state.hp > 0 && (hint.asked > 0 || (hint.alone > FISTS_LATER_HINT_F && hint.sinceStart >= FISTS_HINT_AFTER_F))) {
     const left = FISTS_OPEN_CLOCK_F - state.stageFrame
     if (state.stage === 'stuck') {
@@ -424,6 +430,16 @@ function stepLaterHint(
   hint.height = height
 }
 
+/** True when Pip stands on something he can jump from: the floor or an Echo's top. */
+function standsOnGround(feet: number, mid: number, echoes: readonly BossEcho[]): boolean {
+  if (FISTS_FLOOR_Y - feet < 1) return true
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    if (Math.abs(feet - e.y) < 1 && mid - PIP_HALF_W + 2 * PIP_HALF_W > e.x && mid - PIP_HALF_W < e.x + e.w) return true
+  }
+  return false
+}
+
 /** Before he is open: the Echo to leave, its key in the air, or the way out of what is coming. Sets the side. */
 function baitStage(
   hint: Hint, moves: FistsMoves, state: FistsState, mid: number, feet: number, echoes: readonly BossEcho[],
@@ -434,6 +450,8 @@ function baitStage(
   if (echoes.length > 0) {
     if (way === 0) return state.round === 3 && waitsOnEcho(state, mid, feet) ? 'wait' : 'off'
     hint.side = way
+    // Round 2's clap closes on the floor: out of it is a jump and the way together, never the walk alone.
+    hint.jumpWay = state.round === 2 && standsOnGround(feet, mid, echoes)
     return 'flee'
   }
   if (FISTS_FLOOR_Y - feet > 4 && harmIn > 0 && harmIn < Number.POSITIVE_INFINITY) {
@@ -456,7 +474,10 @@ function baitStage(
   if (way !== 0 && !(fits && hint.onMark)) {
     const offWall = wallWay(mid)
     hint.side = state.round === 3 && offWall !== 0 ? offWall : way
-    return state.round === 3 && offWall === 0 ? 'drop' : 'flee'
+    if (state.round === 3 && offWall === 0) return 'drop'
+    // Round 2's clap closes on the floor: out of it is a jump and the way together, never the walk alone.
+    hint.jumpWay = state.round === 2 && standsOnGround(feet, mid, echoes)
+    return 'flee'
   }
   if (!fits) return 'off'
   hint.side = side
@@ -588,14 +609,26 @@ function putOverHead(sprites: MutableSprite[], n: number, name: string, hint: Hi
   return put(sprites, n, name, hint.mid - w / 2, hint.feet - OVER_HEAD_PX, FISTS_CAP_H, FISTS_CAP_H, 1, true)
 }
 
+/**
+ * The jump key and the way together, over Pip's head: the way's cap stands over his middle and the jump
+ * cap beside it, as round 1's leap pair does. `flip` is the way: true left, false right (the renderer
+ * reads it the same way as the leap's).
+ */
+function putOverHeadPair(sprites: MutableSprite[], n: number, hint: Hint, side: -1 | 1): number {
+  return put(sprites, n, 'fists-cap-run', hint.mid + side * FISTS_CAP_H, hint.feet - OVER_HEAD_PX, FISTS_CAP_H, FISTS_CAP_H, 1, side < 0)
+}
+
 /** The pictures of rounds 2 and 3. */
 function writeLaterHint(
   state: FistsState, hint: Hint, moves: FistsMoves, reducedMotion: boolean, sprites: MutableSprite[], n: number,
 ): number {
   const side = hint.side
   const away = side < 0 ? 1 : -1
-  // One key over his own head, wherever he is.
-  if (hint.stage === 'flee') return putOverHead(sprites, n, side < 0 ? 'fists-cap-left' : 'fists-cap-right', hint)
+  // One key over his own head, wherever he is; out of round 2's clap it is the jump key and the way together.
+  if (hint.stage === 'flee') {
+    if (hint.jumpWay) return putOverHeadPair(sprites, n, hint, side)
+    return putOverHead(sprites, n, side < 0 ? 'fists-cap-left' : 'fists-cap-right', hint)
+  }
   if (hint.stage === 'drop') return putOverHead(sprites, n, 'fists-cap-jump', hint)
   if (hint.stage === 'wait') return put(sprites, n, 'fists-hint-wait', hint.mid - WAIT_S / 2, hint.feet - OVER_HEAD_PX, WAIT_S, WAIT_S)
   const off = Math.abs(hint.mid - FISTS_CENTER_X)

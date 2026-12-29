@@ -28,8 +28,6 @@ import {
   FISTS_HITS_PER_ROUND,
   FISTS_HITS_TOTAL,
   FISTS_REST_F,
-  FISTS_RING_STAY_F,
-  FISTS_OPEN_ANNOUNCE_F,
   FISTS_OPEN_CLOCK_F,
   FISTS_STUCK_FIST_Y,
   FISTS_LAMP_H,
@@ -707,7 +705,9 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   if (!reducedMotion && !entrance && !ending && state.hp > 0) {
     const announceAt = state.cycleFrameNow - (state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F)
     const up = state.round === 1 && phase === 'announce' && announceAt >= FISTS_RISE_F
-    const aimed = phase === 'clap-announce' && f >= FISTS_OPEN_ANNOUNCE_F - FISTS_RING_STAY_F
+    // Round 2's clap trembles from the announcement's first frame: the aiming fists never sit still
+    // around the Echo looking already stuck; the closed and stuck fists stay still.
+    const aimed = phase === 'clap-announce'
     if (up) tremble = announceAt % 4 < 2 ? 1 : -1
     else if (aimed || opening) tremble = f % 4 < 2 ? 1 : -1
   }

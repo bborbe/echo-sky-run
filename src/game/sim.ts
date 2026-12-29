@@ -1067,7 +1067,18 @@ export interface SimState {
   thrown: boolean
   /** Frames until a pendulum may blow Pip again: 40 after a blow, 40 after a warp. */
   blowCooldownF: number
+  /**
+   * Observation only: frames left on the pass-through cue after a bob touched an airborne Pip and
+   * nothing took hold (0 when none). Drawing and sound read it; no rule reads it.
+   */
+  pendulumPassF: number
+  /** Where the bob was when it passed through an airborne Pip (its centre), for the cue's spot. */
+  pendulumPassX: number
+  pendulumPassY: number
 }
+
+/** Frames the pass-through cue lasts after a bob touches an airborne Pip (a third of a second). */
+export const PENDULUM_PASS_F = 18
 
 /** No stomps yet: the value before the first step. */
 const NO_STOMPS: readonly Enemy[] = []
@@ -1434,6 +1445,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     pendulums: findPendulumSpawns(map).map((p) => ({ ...p, carries: !isSmoothPendulum(p, rules.smoothPendulums) })),
     thrown: false,
     blowCooldownF: 0,
+    pendulumPassF: 0,
+    pendulumPassX: 0,
+    pendulumPassY: 0,
   }
 }
 
@@ -1547,6 +1561,7 @@ export function respawnPlayer(sim: SimState): void {
   // A death ends a throw and clears the blow's cooldown; the swing itself goes on with the level's clock.
   sim.thrown = false
   sim.blowCooldownF = 0
+  sim.pendulumPassF = 0
   for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
   for (let i = 0; i < sim.walls.length; i++) {
     const wall = sim.walls[i]
@@ -2637,6 +2652,11 @@ function stepPendulumBlow(sim: SimState): void {
     if (stood) {
       player.vy = PENDULUM_BLOW_VY
       sim.thrown = true
+    } else {
+      // In the air nothing took hold: a cue for drawing and sound only, never a hit and never a rule.
+      sim.pendulumPassF = PENDULUM_PASS_F
+      sim.pendulumPassX = PENDULUM_BOB.x + PENDULUM_BOB.w / 2
+      sim.pendulumPassY = PENDULUM_BOB.y + PENDULUM_BOB.h / 2
     }
     player.grounded = false
     player.onPlatform = false
@@ -2950,6 +2970,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
   if (sim.blowCooldownF > 0) sim.blowCooldownF -= 1
+  if (sim.pendulumPassF > 0) sim.pendulumPassF -= 1
 
   if (sim.boss !== null && sim.boss.steer !== undefined) {
     const place = sim.boss.steer(sim.cargo, sim.player)

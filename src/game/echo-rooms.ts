@@ -34,9 +34,12 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * 5-4 step 1's wide sign, two pictures side by side at the board size of the game's boards: Pip
  * bounces off the Royal Beetle with Run and Jump held, then Pip high above the ledge on the Echo he
  * has just cast with Run and Jump held, the Echo key under the ghost, and an arrow from the ghost up
- * and over to the far bank. Drawing only.
+ * and over to the far bank. `leapStep` is 5-4 step 3's three-scene board: the slime leaps to where Pip
+ * stands, so Pip stands on the gear plate and warps back to the Echo at the door, and the slime on the
+ * gear opens the gate. `thrownStand` is 5-3 3b's left chamber: the ball going right throws a standing
+ * Pip (on his Echo) through the window — never a jumping one. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft' | 'stompStep'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft' | 'stompStep' | 'leapStep' | 'thrownStand'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a

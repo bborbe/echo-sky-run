@@ -184,6 +184,8 @@ export interface SettingsView {
   readonly reducedMotion: boolean
   /** The action the REBIND row will capture, as its label name. */
   readonly rebindAction: string
+  /** The key that action uses now, as its keycap name: the row names it so nobody has to look it up. */
+  readonly rebindKey: string
   /** True while the REBIND row is waiting for the next press. */
   readonly capturing: boolean
 }
@@ -202,7 +204,7 @@ export function settingsRows(view: SettingsView): readonly MenuItem[] {
     { id: 'longEcho', label: `ECHO LIFE ${view.longEcho ? 'LONG' : 'NORMAL'}` },
     { id: 'recharge', label: `RECHARGE ${view.recharge ? 'ON' : 'OFF'}` },
     { id: 'reducedMotion', label: `REDUCED MOTION ${view.reducedMotion ? 'ON' : 'OFF'}` },
-    { id: 'rebind', label: view.capturing ? 'PRESS A KEY' : `REBIND ${view.rebindAction.toUpperCase()}` },
+    { id: 'rebind', label: view.capturing ? 'PRESS A KEY' : `REBIND ${view.rebindAction.toUpperCase()}: ${view.rebindKey}` },
     { id: 'reset', label: 'RESET DEFAULTS' },
     { id: 'controls', label: 'CONTROLS' },
     { id: 'back', label: 'BACK' },

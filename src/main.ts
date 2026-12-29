@@ -47,7 +47,7 @@ import { oxPlayer } from './boss/ox-player.ts'
 import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { cancelEchoFeedback, createSim, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { cancelEchoFeedback, createSim, PENDULUM_PASS_F, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
@@ -1620,6 +1620,8 @@ function advance(input: SimInput): void {
   const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
+  // A bob passing through an airborne Pip: the soft cue's own sound on the pass's first frame.
+  const pendulumPassBefore = sim.pendulumPassF
   // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
   // before the step also carries what the FISTS juice compares against.
   const bossBefore = sim.boss === null ? null : sim.boss.status()
@@ -1668,6 +1670,8 @@ function advance(input: SimInput): void {
     if (lampFly.frames >= 24) lampFly = null
   }
   for (const sound of sounds.after(sim, input)) audio.play(sound)
+  // Nothing took hold when the bob passed through an airborne Pip: a soft breath of air, played once on the pass.
+  if (pendulumPassBefore === 0 && sim.pendulumPassF > 0) audio.play('bob-pass')
   if (sim.frames !== framesBefore) {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
@@ -2457,6 +2461,8 @@ function settingsView(): SettingsView {
     recharge: settings.assists.recharge,
     reducedMotion: settings.reducedMotion,
     rebindAction,
+    // Read from the live bindings every time the rows are built: a captured key shows at once.
+    rebindKey: keyName(settings.bindings[rebindAction][0] ?? ''),
     capturing,
   }
 }
@@ -3450,6 +3456,10 @@ function frame(now: number): void {
       echoMissState.echoMiss === null
         ? undefined
         : { x: echoMissState.echoMiss.x, y: echoMissState.echoMiss.y, t: echoMissState.echoMiss.frames / ECHO_MISS_F },
+    bobPass:
+      sim.pendulumPassF > 0
+        ? { x: sim.pendulumPassX, y: sim.pendulumPassY, t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F }
+        : undefined,
     lampHint: sim.lampHint,
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,

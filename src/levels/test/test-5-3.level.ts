@@ -79,7 +79,7 @@ export const ROOM_5_3_COLS = {
   flag3bLeft: { col: 77, row: 51 },
   lamp3b: { col: 78, row: 52 },
   sign3b: { col: 95, row: 49 },
-  sign3b2: { col: 76, row: 51 },
+  sign3b2: { col: 74, row: 51 },
   gate3b: { col: 98, row: 49 },
   right3bFirst: 83,
   right3bLast: 97,
@@ -453,9 +453,10 @@ export const LEVEL_META = {
       lamp: ROOM_5_3_COLS.lamp3b,
     },
     {
-      // 3b's second room: the exit corridor past the gate.
+      // 3b's second room: the left chamber, where the way back is the ball's throw: only a standing Pip
+      // (on his Echo) is thrown through the window. Its sign is the two-scene board that shows it.
       echoes: 1,
-      picture: 'warps',
+      picture: 'thrownStand',
       sign: ROOM_5_3_COLS.sign3b2,
       won: [{ col: ROOM_5_3_COLS.exit3bFirst, row: 33, cols: 15, rows: 19 }],
       lamp: ROOM_5_3_COLS.lamp3b,

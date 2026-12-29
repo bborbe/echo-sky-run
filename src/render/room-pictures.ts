@@ -95,11 +95,16 @@ function ellipseRing(
   }
 }
 
-/** The ring on the floor: a dark casing, the slime's rose ring, and a light glint along its upper left. */
+/**
+ * The ring on the floor: a dark casing, the slime's rose ring, and a light glint along its upper left.
+ * Kept calm (half faded): it marks where the slime's first leap reaches, not where Pip's way is made —
+ * the gear plate's bright mark is the strongest mark in the room.
+ */
 function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palette: Palette): void {
   const cx = Math.round((p.col + p.cols / 2) * TILE)
   const cy = p.row * TILE
   const rx = Math.round((p.cols * TILE) / 2) - RING_INSET_PX
+  ctx.globalAlpha = 0.5
   ellipseRing(ctx, cx, cy, rx + 1, RING_RY + 1, palette.outline)
   ellipseRing(ctx, cx, cy, rx, RING_RY, palette.rose)
   // A bright glint on the upper-left arc, so the ring reads as the slime's own glass.
@@ -109,12 +114,26 @@ function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palet
     const y = Math.round(RING_RY * Math.sqrt(Math.max(0, 1 - t * t)))
     ctx.fillRect(cx + dx, cy - y - 1, 1, 1)
   }
+  ctx.globalAlpha = 1
 }
 
-/** The slime's mark, centred on the plate tile. */
+/**
+ * The slime's mark on the plate: the rose blob on the gear, inside a bright rose-light frame on the
+ * tile — the room's strongest mark, so Pip's place on the gear reads from across the room.
+ */
 function drawSlimeMark(ctx: CanvasRenderingContext2D, p: SlimeMarkPicture, palette: Palette): void {
-  const left = p.col * TILE + Math.floor((TILE - SLIME_MARK[0]!.length) / 2)
-  const top = p.row * TILE + Math.floor((TILE - SLIME_MARK.length) / 2)
+  const x0 = p.col * TILE
+  const y0 = p.row * TILE
+  // The frame just inside the tile: dark corners, a bright rose-light line between them.
+  ctx.fillStyle = palette.outline
+  for (const [x, y] of [[1, 1], [TILE - 2, 1], [1, TILE - 2], [TILE - 2, TILE - 2]] as const) ctx.fillRect(x0 + x, y0 + y, 1, 1)
+  ctx.fillStyle = palette.roseLight
+  ctx.fillRect(x0 + 2, y0 + 1, TILE - 4, 1)
+  ctx.fillRect(x0 + 2, y0 + TILE - 2, TILE - 4, 1)
+  ctx.fillRect(x0 + 1, y0 + 2, 1, TILE - 4)
+  ctx.fillRect(x0 + TILE - 2, y0 + 2, 1, TILE - 4)
+  const left = x0 + Math.floor((TILE - SLIME_MARK[0]!.length) / 2)
+  const top = y0 + Math.floor((TILE - SLIME_MARK.length) / 2)
   for (let row = 0; row < SLIME_MARK.length; row++) {
     const line = SLIME_MARK[row]!
     for (let col = 0; col < line.length; col++) {

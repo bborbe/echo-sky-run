@@ -38,7 +38,7 @@ import { roomSoundsOf, SoundWatcher } from '../audio/events.ts'
 import type { Enemy } from '../game/enemies.ts'
 import { HarbourWatch } from '../game/harbour-watch.ts'
 import { echoRoomAtColumn, roomEchoLimit, roomLamps, roomStartSupply } from '../game/echo-rooms.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, PENDULUM_PASS_F, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import * as cameraModule from '../render/camera.ts'
@@ -387,6 +387,10 @@ function drawState(
     // The save's Relic Coin count for the level; the lock holds no save, so none were found earlier.
     relicFound: 0,
     frames: sim.frames,
+    bobPass:
+      sim.pendulumPassF > 0
+        ? { x: sim.pendulumPassX, y: sim.pendulumPassY, t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F }
+        : undefined,
     usedBlocks: sim.usedBlocks,
     tick,
     alpha: 1,

@@ -3357,7 +3357,7 @@ try {
     'ECHO LIFE NORMAL',
     'RECHARGE OFF',
     'REDUCED MOTION OFF',
-    'REBIND ECHO',
+    'REBIND ECHO: C',
     'RESET DEFAULTS',
     'CONTROLS',
     'BACK',
@@ -3429,7 +3429,7 @@ try {
   await settingsFrame()
   const afterRebind = await settingsItemsNow()
   check(
-    afterRebind.includes('REBIND ECHO') && !afterRebind.includes('PRESS A KEY'),
+    afterRebind.includes('REBIND ECHO: Q') && !afterRebind.includes('PRESS A KEY'),
     'a press commits the rebind and leaves the capture',
     JSON.stringify(afterRebind),
   )
@@ -3850,7 +3850,7 @@ try {
   const afterCancel = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
   const cancelAfter = await storedSettingsRaw()
   check(
-    afterCancel.includes('REBIND ECHO') &&
+    afterCancel.includes('REBIND ECHO: C') &&
       !afterCancel.includes('PRESS A KEY') &&
       cancelAfter === cancelBefore,
     'Escape cancels the waiting rebind row and keeps the old key',
@@ -3863,7 +3863,7 @@ try {
   const afterFreeKey = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
   const committedRaw = await storedSettingsRaw()
   check(
-    afterFreeKey.includes('REBIND ECHO') &&
+    afterFreeKey.includes('REBIND ECHO: Q') &&
       !afterFreeKey.includes('PRESS A KEY') &&
       JSON.stringify(storedEcho(committedRaw)) === JSON.stringify(['KeyQ']),
     'a free key commits the rebind',
@@ -3877,7 +3877,7 @@ try {
   const afterSecondCancel = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
   const secondCancelRaw = await storedSettingsRaw()
   check(
-    afterSecondCancel.includes('REBIND ECHO') &&
+    afterSecondCancel.includes('REBIND ECHO: Q') &&
       !afterSecondCancel.includes('PRESS A KEY') &&
       secondCancelRaw === committedRaw &&
       JSON.stringify(storedEcho(secondCancelRaw)) === JSON.stringify(['KeyQ']),
@@ -3907,13 +3907,13 @@ try {
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight') // ECHO -> PAUSE -> CONTROLS -> LEFT -> RIGHT -> JUMP
   await settingsFrame()
   const jumpRow = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
-  check(jumpRow.includes('REBIND JUMP'), 'the rebind row cycles to Jump', JSON.stringify(jumpRow))
+  check(jumpRow.includes('REBIND JUMP: SPACE'), 'the rebind row cycles to Jump and names its key', JSON.stringify(jumpRow))
   await page.keyboard.press('Space') // capture
   await page.keyboard.press('q') // free key
   await settingsFrame()
   const reboundJump = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
   check(
-    reboundJump.includes('REBIND JUMP') && !reboundJump.includes('PRESS A KEY'),
+    reboundJump.includes('REBIND JUMP: Q') && !reboundJump.includes('PRESS A KEY'),
     'Jump is rebound to Q',
     JSON.stringify(reboundJump),
   )
@@ -4019,7 +4019,7 @@ try {
   check(
     padCancel.opened === 'settings' &&
       padCancel.waiting &&
-      padCancel.afterB.includes('REBIND JUMP') &&
+      padCancel.afterB.includes('REBIND JUMP: SPACE') &&
       !padCancel.afterB.includes('PRESS A KEY') &&
       padCancel.storedBeforeB !== null &&
       padCancel.storedAfterB === padCancel.storedBeforeB,
@@ -4028,7 +4028,7 @@ try {
   )
   check(
     padCancel.waitingAgain &&
-      padCancel.afterStart.includes('REBIND JUMP') &&
+      padCancel.afterStart.includes('REBIND JUMP: SPACE') &&
       !padCancel.afterStart.includes('PRESS A KEY') &&
       padCancel.storedAfterStart === padCancel.storedBeforeB,
     'pad Start cancels the waiting rebind row too',
@@ -10181,7 +10181,7 @@ try {
     echoes: window.__echoSkyRun.state().echoes,
   }))
   check(
-    reboundFromTiles.items.includes('REBIND ECHO') &&
+    reboundFromTiles.items.includes('REBIND ECHO: Q') &&
       JSON.stringify(reboundFromTiles.bindings?.echo ?? null) === JSON.stringify(['KeyQ']) &&
       reboundUsedInLevel.screen === 'level' &&
       reboundUsedInLevel.echoes > 0,
@@ -10246,9 +10246,9 @@ try {
     captureWaiting.screen === 'settings' &&
       captureWaiting.items.includes('PRESS A KEY') &&
       captureCancel.screen === 'settings' &&
-      captureCancel.items.includes('REBIND PAUSE') &&
+      captureCancel.items.includes('REBIND PAUSE: ESC') &&
       !captureCancel.items.includes('PRESS A KEY') &&
-      pauseRebound.items.includes('REBIND PAUSE') &&
+      pauseRebound.items.includes('REBIND PAUSE: Q') &&
       !pauseRebound.items.includes('PRESS A KEY') &&
       JSON.stringify(pauseRebound.pause ?? null) === JSON.stringify(['KeyQ']) &&
       escBackWithPauseRebound.screen === 'tiles' &&

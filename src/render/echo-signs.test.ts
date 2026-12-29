@@ -25,12 +25,14 @@ import { textWidth } from './art/font.ts'
 import { CROWN_INK, INK } from './art/palette.ts'
 import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
 import { logicalViewWidth } from './camera.ts'
+import { LEAP_STEP_GAP, LEAP_STEP_PANEL_H, LEAP_STEP_SIGN_H, LEAP_STEP_SIGN_LIFT, LEAP_STEP_SIGN_W, leapStepSignBox } from './leap-step-sign.ts'
 import { STOMP_PANEL_H, STOMP_PANEL_W, STOMP_SIGN_H, STOMP_SIGN_LIFT, STOMP_SIGN_W, stompSignBox } from './stomp-sign.ts'
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
 import { ECHO_REFUSED_F, Juice, NO_ROOM_TEXT, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
 import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard, windBoardBox } from './tempest-draw.ts'
 import { THROWN_PANEL_W, THROWN_SIGN_H, THROWN_SIGN_LIFT, THROWN_SIGN_W, THROWN_WHEN_H, thrownSignBox } from './thrown-sign.ts'
+import { THROWN_STAND_SIGN_H, THROWN_STAND_SIGN_LIFT, THROWN_STAND_SIGN_W, THROWN_STAND_WHEN_H, THROWN_STAND_THROW_H, thrownStandSignBox } from './thrown-stand-sign.ts'
 import { WorldPainter, departureBoardBox, type BoardArt, type BoardPaint, type WorldState } from './world.ts'
 
 type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly style: string; readonly alpha: number }
@@ -1411,4 +1413,158 @@ describe('a refusal bubble is fully drawn on its first frame', () => {
     expect(p.draws.length).toBeGreaterThanOrEqual(NO_ROOM_TEXT.length)
   })
 
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5-4 step 3: the slime leaps to the place Pip warps away from — stand on the gear, warp back
+// ---------------------------------------------------------------------------------------------------
+
+describe('5-4 step 3’s sign: the slime leaps to where Pip warps from, so Pip stands on the gear', () => {
+  const CELL = { col: 65, row: 27 }
+  const BOX = leapStepSignBox(CELL.col, CELL.row)
+  const PX = BOX.x + 5
+  const PY = BOX.y + 3
+  const STEP = LEAP_STEP_PANEL_H + LEAP_STEP_GAP
+  let sharedPainter: WorldPainter | null = null
+  const shared = (): WorldPainter => (sharedPainter ??= new WorldPainter(INK))
+  const paint = (state: Partial<WorldState> = {}): Painted =>
+    signPainted({ echoes: 1, picture: 'leapStep' }, { echoKey: 'C', ...state }, { painter: shared(), sign: CELL, camX: BOX.x - 10, camY: BOX.y - 10 })
+  const inPanel = (q: Painted, i: number): Rect[] => q.rects.filter((r) => r.y >= PY + i * STEP && r.y < PY + (i + 1) * STEP)
+
+  it('draws a dark board at its own box, left of the room’s flag: the standard outline, brass rim and dark panel, no light plate', () => {
+    expect([LEAP_STEP_SIGN_W, LEAP_STEP_SIGN_H, LEAP_STEP_SIGN_LIFT]).toEqual([74, 94, 4])
+    // Its right edge clears the flag at col 67 (drawn 13 px right: 1085); its foot is 4 px over the floor row 28.
+    expect(BOX).toEqual({ x: 1008, y: 350, w: 74, h: 94 })
+    expect(BOX.x + BOX.w).toBeLessThan(67 * TILE + 13)
+    expect(BOX.y + BOX.h).toBe(28 * TILE - LEAP_STEP_SIGN_LIFT)
+    const p = paint()
+    expect(has(p, { x: BOX.x, y: BOX.y, w: 74, h: 94, style: INK.outline }), 'the board’s outline').toBe(true)
+    expect(has(p, { x: BOX.x + 1, y: BOX.y + 1, w: 72, h: 92, style: INK.brass }), 'the brass rim').toBe(true)
+    expect(has(p, { x: BOX.x + 2, y: BOX.y + 2, w: 70, h: 90, style: INK.panel }), 'the dark panel').toBe(true)
+    expect(p.rects.some((r) => r.style === INK.steelPale), 'no light plate').toBe(false)
+  })
+
+  it('scene 1: the slime on its shelf and a rose dotted leap to the gear where Pip stands', () => {
+    const p = paint()
+    const scene = inPanel(p, 0)
+    // The slime: the room's own live slime sprite, on its shelf at the panel's left.
+    const slime = p.draws.filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 24 && (d.img as { height?: number })?.height === 15)
+    expect(slime.map((d) => ({ x: d.args[0]!, y: d.args[1]! })), 'the slime on its shelf').toContainEqual({ x: PX + 1, y: PY })
+    // The shelf's earth under it.
+    expect(has(p, { x: PX, y: PY + 15, w: 20, h: 1, style: INK.grassLip }), 'the shelf’s lip').toBe(true)
+    // The gear's violet jewel and rose glint at the right, and Pip's fur standing on its top.
+    expect(scene.some((r) => r.style === INK.violet), 'the gear’s violet jewel').toBe(true)
+    expect(scene.some((r) => r.style === INK.roseLight), 'the jewel’s rose glint').toBe(true)
+    expect(scene.some((r) => r.style === INK.fur && r.x >= PX + 40 && r.x < PX + 56 && r.y < PY + 16), 'Pip standing on the gear').toBe(true)
+    // The rose dotted leap from the slime to the gear.
+    const leap = scene.filter((r) => r.style === INK.roseLight && r.w === 2 && r.h === 2 && r.x > PX + 18 && r.x < PX + 42)
+    expect(leap.length, 'the rose dotted leap').toBeGreaterThanOrEqual(6)
+  })
+
+  it('scene 2: Pip on the gear, the Echo keycap under the Echo platform at the right, and the cyan warp back to it', () => {
+    const p = paint()
+    const scene = inPanel(p, 1)
+    // The Echo platform: its outline, cyan fill and bright top line at the right.
+    expect(has(p, { x: PX + 44, y: PY + STEP + 20, w: 16, h: 4, style: INK.outline }), 'the platform’s box').toBe(true)
+    expect(has(p, { x: PX + 45, y: PY + STEP + 21, w: 14, h: 2, style: INK.echo }), 'the platform’s cyan').toBe(true)
+    // The Echo keycap above it: the dark rim and white face, and the key's own glyph drawn inside it.
+    const rim = scene.find((r) => r.style === '#4A5878' && r.x >= PX + 44 && r.y === PY + STEP && r.h === 13)
+    expect(rim, 'the Echo keycap rim').toBeDefined()
+    const glyph = p.draws.find((d) => d.args.length === 2 && d.args[0]! >= rim!.x && d.args[0]! < rim!.x + rim!.w && d.args[1]! >= rim!.y && d.args[1]! < rim!.y + rim!.h)
+    expect(glyph, 'the key’s glyph in its cap').toBeDefined()
+    // The cyan dotted warp from Pip on the gear back to the Echo.
+    const warp = scene.filter((r) => r.style === INK.echoRim && r.w === 2 && r.h === 2 && r.x > PX + 18 && r.x < PX + 44)
+    expect(warp.length, 'the cyan dotted warp').toBeGreaterThanOrEqual(6)
+    // Pip stands on the gear at the left, and the gear's jewel is under him.
+    expect(scene.some((r) => r.style === INK.fur && r.x >= PX + 4 && r.x < PX + 20), 'Pip on the gear').toBe(true)
+    expect(scene.some((r) => r.style === INK.violet), 'the gear’s jewel').toBe(true)
+  })
+
+  it('scene 3: the slime sits on the gear, the wire is lit and the gate stands open', () => {
+    const p = paint()
+    const scene = inPanel(p, 2)
+    const slime = p.draws.filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 24 && (d.img as { height?: number })?.height === 15 && d.args[1]! >= PY + 2 * STEP)
+    expect(slime.length, 'the slime on the gear').toBeGreaterThanOrEqual(1)
+    // The lit wire: brass-light with a white shine along the floor to the gate.
+    expect(has(p, { x: PX + 17, y: PY + 2 * STEP + 22, w: 28, h: 2, style: INK.brassLight }), 'the lit wire').toBe(true)
+    // The gate: its brass posts, the raised shutter and the bright open passage.
+    expect(scene.some((r) => r.style === INK.brass && r.x >= PX + 46 && r.h > 10), 'the gate’s brass posts').toBe(true)
+    expect(scene.some((r) => r.style === INK.white && r.x >= PX + 50 && r.x < PX + 58), 'the open passage').toBe(true)
+  })
+
+  it('names the Echo key in use on its keycap: a rebound key is drawn in the cap', () => {
+    const a = paint({ echoKey: 'C' })
+    const b = paint({ echoKey: 'V' })
+    const rimOf = (p: Painted): Rect => inPanel(p, 1).find((r) => r.style === '#4A5878' && r.x >= PX + 44 && r.h === 13)!
+    const glyphOf = (p: Painted): Draw | undefined => {
+      const rim = rimOf(p)
+      return p.draws.find((d) => d.args.length === 2 && d.args[0]! >= rim.x && d.args[0]! < rim.x + rim.w && d.args[1]! >= rim.y && d.args[1]! < rim.y + rim.h)
+    }
+    expect(glyphOf(a), 'the default key drawn').toBeDefined()
+    expect(glyphOf(b), 'the rebound key drawn').toBeDefined()
+    expect(glyphOf(a)!.img, 'a rebound key is a different glyph').not.toBe(glyphOf(b)!.img)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5-3 3b's left chamber: only a standing Pip is thrown
+// ---------------------------------------------------------------------------------------------------
+
+describe('5-3 3b’s left-chamber sign: the ball throws a standing Pip through the window', () => {
+  const CELL = { col: 74, row: 51 }
+  const BOX = thrownStandSignBox(CELL.col, CELL.row)
+  const PX = BOX.x + 5
+  const PY = BOX.y + 3
+  const PY2 = PY + THROWN_STAND_WHEN_H + 2
+  let sharedPainter: WorldPainter | null = null
+  const shared = (): WorldPainter => (sharedPainter ??= new WorldPainter(INK))
+  const paint = (): Painted =>
+    signPainted({ echoes: 1, picture: 'thrownStand' }, {}, { painter: shared(), sign: CELL, camX: BOX.x - 10, camY: BOX.y - 10 })
+
+  it('draws a dark board at its own box, clear of the flag: the standard outline, brass rim and dark panel', () => {
+    expect([THROWN_STAND_SIGN_W, THROWN_STAND_SIGN_H, THROWN_STAND_SIGN_LIFT]).toEqual([64, 58, 4])
+    expect(BOX).toEqual({ x: 1168, y: 770, w: 64, h: 58 })
+    // Its left edge sits on the chamber's wall (col 72 ends at 1168) and its right edge clears the flag at col 77 (1232).
+    expect(BOX.x).toBe(73 * TILE)
+    expect(BOX.x + BOX.w).toBeLessThanOrEqual(77 * TILE)
+    expect(BOX.y + BOX.h).toBe(52 * TILE - THROWN_STAND_SIGN_LIFT)
+    const p = paint()
+    expect(has(p, { x: BOX.x, y: BOX.y, w: 64, h: 58, style: INK.outline }), 'the board’s outline').toBe(true)
+    expect(has(p, { x: BOX.x + 1, y: BOX.y + 1, w: 62, h: 56, style: INK.brass }), 'the brass rim').toBe(true)
+    expect(has(p, { x: BOX.x + 2, y: BOX.y + 2, w: 60, h: 54, style: INK.panel }), 'the dark panel').toBe(true)
+  })
+
+  it('when: Pip standing on his Echo, the bright ball coming from the left with its arrow right', () => {
+    const p = paint()
+    // The Echo platform under him: outline, cyan fill and bright top line.
+    expect(has(p, { x: PX + 20, y: PY + 27, w: 16, h: 4, style: INK.outline }), 'the Echo platform').toBe(true)
+    expect(has(p, { x: PX + 21, y: PY + 28, w: 14, h: 2, style: INK.echo }), 'the Echo’s cyan').toBe(true)
+    // Pip standing on it (his fur and face at the standing place, feet on the Echo at y + 27).
+    const fur = p.rects.filter((r) => r.style === INK.fur && r.y >= PY && r.y < PY + THROWN_STAND_WHEN_H)
+    expect(fur.length, 'Pip standing').toBeGreaterThanOrEqual(3)
+    for (const r of fur) expect(r.x, 'Pip over his Echo').toBeGreaterThanOrEqual(PX + 20)
+    // The bright ball's white arrowhead pointing right at the left, in a dark outline.
+    expect(p.rects).toContainEqual({ x: PX + 5, y: PY + 22, w: 7, h: 1, style: INK.white, alpha: 1 })
+    expect(p.rects).toContainEqual({ x: PX + 4, y: PY + 22, w: 9, h: 1, style: INK.outline, alpha: 1 })
+    expect(p.rects).toContainEqual({ x: PX + 5, y: PY + 19, w: 1, h: 1, style: INK.white, alpha: 1 })
+  })
+
+  it('what happens: Pip is thrown up and right through the bright-framed window, the ball going right behind him', () => {
+    const p = paint()
+    // The wall at the right with its bright-framed opening (white top, echoRim sides and sill).
+    expect(has(p, { x: PX + 38, y: PY2, w: 16, h: 15, style: INK.outline }), 'the wall').toBe(true)
+    expect(has(p, { x: PX + 40, y: PY2 + 1, w: 12, h: 1, style: INK.white }), 'the window’s bright top').toBe(true)
+    expect(has(p, { x: PX + 40, y: PY2 + 6, w: 12, h: 1, style: INK.echoRim }), 'the window’s sill').toBe(true)
+    // Pip in flight, left of the wall and clear of it.
+    const fur = p.rects.filter((r) => r.style === INK.fur && r.y >= PY2 && r.y < PY2 + THROWN_STAND_THROW_H)
+    expect(fur.length, 'Pip in flight').toBeGreaterThanOrEqual(3)
+    for (const r of fur) expect(r.x + r.w, 'Pip left of the wall').toBeLessThanOrEqual(PX + 38)
+    // The dotted path through the opening and its arrowhead behind the wall.
+    const dots = p.rects.filter((r) => r.style === INK.echoRim && r.w === 1 && r.h === 1 && r.x >= PX + 40 && r.x <= PX + 52 && r.y >= PY2 + 4 && r.y <= PY2 + 7)
+    expect(dots.length, 'the dotted path through the opening').toBeGreaterThanOrEqual(4)
+    expect(p.rects.some((r) => r.style === INK.echoRim && r.x >= PX + 52 && r.y <= PY2 + 4), 'the arrowhead beyond the wall').toBe(true)
+    // The ball at the left going right: its white arrowhead right, in a dark outline.
+    expect(p.rects).toContainEqual({ x: PX + 3, y: PY2 + 9, w: 7, h: 1, style: INK.white, alpha: 1 })
+    expect(p.rects).toContainEqual({ x: PX + 2, y: PY2 + 9, w: 9, h: 1, style: INK.outline, alpha: 1 })
+  })
 })

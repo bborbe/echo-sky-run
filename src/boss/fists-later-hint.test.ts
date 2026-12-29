@@ -199,10 +199,18 @@ describe('the hint of a later round follows what the player has done', () => {
     expect(sim.field.echoes).toHaveLength(1)
     stepSim(sim, NO_INPUT)
     if (round === 2) {
-      // In the clap: out of it, to the outside, until he is.
+      // In the clap: in the air only the way; on the floor the jump key and the way together, until he is out.
       expect(caps(field)).toEqual([`${out}*`])
       expect(find(field, 'fists-hint-mark')).toBeUndefined()
-      for (let i = 0; i < 70; i += 1) stepSim(sim, { ...NO_INPUT, left: side < 0, right: side > 0 })
+      let paired = 0
+      for (let i = 0; i < 70; i += 1) {
+        stepSim(sim, { ...NO_INPUT, left: side < 0, right: side > 0 })
+        if (sim.player.grounded && fistsFleeWay(state, sim.player.x + 6, sim.player.y + sim.player.h) !== 0) {
+          expect(caps(field), `step ${i}`).toEqual(['run*'])
+          paired += 1
+        }
+      }
+      expect(paired).toBeGreaterThan(0)
       expect(caps(field)).toEqual([])
       expect(fistsFleeWay(state, sim.player.x + 6, FISTS_FLOOR_Y)).toBe(0)
       hold(sim, sim.player.x + 6, () => fistsLampLit(state))
@@ -267,7 +275,12 @@ describe('the hint of a later round follows what the player has done', () => {
     const late = room(round, 100, true)
     hold(late.sim, 100, () => late.field.state.stage.endsWith('announce') && late.field.state.stageFrame > 50)
     press(late.sim)
-    expect(caps(late.field)).toEqual([round === 2 ? 'left*' : 'jump*'])
+    expect(caps(late.field)).toEqual([round === 2 ? 'run*' : 'jump*'])
+    if (round === 2) {
+      // Out of the closing fists the pair, the jump key beside the way; the walk off a wall stays the way alone.
+      expect(find(late.field, 'fists-cap-run')?.flip).toBe(true)
+      expect(find(wall.field, 'fists-cap-run')).toBeUndefined()
+    }
   })
 
   it('in round 1, whose hint is up long before, the Echo key on the floor changes nothing', () => {
@@ -331,6 +344,41 @@ describe('the way out it shows is one', () => {
       }
     }
     expect(fled).toBeGreaterThan(1000)
+  })
+
+  it('round 2: between the closing fists the jump key and the way are drawn together, and only the jump with the way leaves', () => {
+    // The report's spot: Pip on the floor under the Echo he left low above him; the clap closes at his
+    // height, and the lone ">" walked him right into the closing fist.
+    const out = (keys: 'walk' | 'jump'): number => {
+      const { sim, field } = room(2, 192, true)
+      // The 8 seconds alone pass, so the hint is due; then the Echo low above him and the clap at it,
+      // 10 frames before it closes — too late to walk out, the moment the report's player acted on the ">".
+      hold(sim, 192, () => hints(field).length > 0, 4000)
+      leaveEcho(sim, 192, 20)
+      hold(sim, 192, () => field.state.stage === 'clap-announce' && field.state.stageFrame >= 65 && fistsFleeWay(field.state, sim.player.x + 6, FISTS_FLOOR_Y) !== 0, 400)
+      expect(sim.field.echoes).toHaveLength(1)
+      const before = field.state.damageTaken
+      const way = fistsFleeWay(field.state, sim.player.x + 6, FISTS_FLOOR_Y)
+      expect(way).not.toBe(0)
+      // The pair is drawn — the way's cap over him and the jump cap beside it — and no lone direction cap.
+      expect(caps(field)).toEqual(['run*'])
+      expect(find(field, 'fists-cap-run')?.flip === true).toBe(way < 0)
+      expect(find(field, 'fists-cap-left')).toBeUndefined()
+      expect(find(field, 'fists-cap-right')).toBeUndefined()
+      for (let i = 0; i < 30; i += 1) {
+        const step = fistsFleeWay(field.state, sim.player.x + 6, sim.player.y + sim.player.h)
+        stepSim(sim, {
+          ...NO_INPUT,
+          left: step < 0,
+          right: step > 0,
+          jump: keys === 'jump',
+          jumpPressed: keys === 'jump' && i === 0,
+        })
+      }
+      return field.state.damageTaken - before
+    }
+    expect(out('jump')).toBe(0)
+    expect(out('walk')).toBeGreaterThan(0)
   })
 
   it('round 3: from the Echo he has just left, wherever that is', () => {
