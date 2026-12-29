@@ -21,6 +21,7 @@ import { PLAYER_W } from '../physics/constants.ts'
 import { PISTON, parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { INK } from './art/palette.ts'
+import { PISTON_SYMBOL_BAR, PISTON_SYMBOL_DOWN, PISTON_SYMBOL_UP, PISTON_WINDOW_H, PISTON_WINDOW_W, PISTON_WINDOW_X, PISTON_WINDOW_Y } from './art/props.ts'
 import { PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
@@ -97,7 +98,6 @@ function recorder(): { ctx: CanvasRenderingContext2D; draws: Recorded[]; fills: 
 const SPRITE_SIZES: Readonly<Record<string, { width: number; height: number }>> = {
   'piston-head': { width: 36, height: 32 },
   'piston-legs': { width: 36, height: 48 },
-  'piston-lamp': { width: 20, height: 11 },
   'piston-shoe': { width: 36, height: 5 },
   'piston-rotor': { width: 36, height: 12 },
 }
@@ -195,52 +195,89 @@ describe('the piston body is drawn on the box the sim collides with', () => {
   })
 })
 
-describe('the warning lamp (D2)', () => {
+describe('the window shows what the lift does next (D2)', () => {
   const sim = createSim(LEVEL)
   const piston = sim.props.props.find((p) => p.kind === 'piston')!
   const cell = cellOf(2, 2)
 
-  function drawsAt(frame: number): Recorded[] {
-    const { ctx, draws } = recorder()
+  function paint(frame: number): { draws: Recorded[]; fills: Fill[] } {
+    const { ctx, draws, fills } = recorder()
     PROP_TILES.get(PISTON)!(ctx, cell, frameLookup, stateOf(sim, frame))
-    return draws
+    return { draws, fills }
   }
-  const lamps = (frame: number): Recorded[] => drawsAt(frame).filter((d) => d.name === 'piston-lamp')
+  /** The symbol's lit pixels in head-local coordinates, by ink. */
+  const symbol = (frame: number, ink: string): string[] => {
+    const { draws, fills } = paint(frame)
+    const body = only(draws, 'piston-head')
+    return fills
+      .filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1 && f.style === ink)
+      .map((f) => `${Math.round(f.x - body.x)},${Math.round(f.y - body.y)}`)
+      .sort()
+  }
+  const UP = PISTON_SYMBOL_UP.map(([x, y]) => `${x},${y}`).sort()
+  const DOWN = PISTON_SYMBOL_DOWN.map(([x, y]) => `${x},${y}`).sort()
+  const BAR = PISTON_SYMBOL_BAR.map(([x, y]) => `${x},${y}`).sort()
 
   /** The warning frames still stand on legs (the head is 14.4 px out at t 102). */
   const WARN = PISTON_CYCLE_F - PISTON_WARN_F
 
-  it('lights on the first frame of the warning window and stays dark outside it', () => {
-    expect(lamps(WARN)).toHaveLength(1)
-    expect(lamps(WARN - 1)).toHaveLength(0)
-    // This piston floats: rotor + shoe + head + lamp + legs lit, the same four without the lamp dark.
-    expect(drawsAt(WARN)).toHaveLength(5)
-    expect(drawsAt(WARN - 1)).toHaveLength(4)
+  it('draws an arrow up while it waits to rise and rises (t 0–59), and nothing else', () => {
+    for (let frame = 0; frame < PISTON_HALF_F; frame += 1) {
+      expect(symbol(frame, INK.cream), `frame ${frame} up arrow`).toEqual(UP)
+      expect(symbol(frame, INK.hazard), `frame ${frame} no down arrow`).toEqual([])
+      expect(symbol(frame, INK.steelLight), `frame ${frame} no bar`).toEqual([])
+    }
   })
 
-  it('blinks in 3-frame beats through the window', () => {
-    expect(lamps(WARN)).toHaveLength(1)
-    expect(lamps(WARN + 3)).toHaveLength(0)
-    expect(lamps(WARN + 6)).toHaveLength(1)
-    expect(drawsAt(WARN)).toHaveLength(5)
-    expect(drawsAt(WARN + 3)).toHaveLength(4)
-    expect(drawsAt(WARN + 6)).toHaveLength(5)
+  it('draws a calm bar at full reach (t 60) and no arrow', () => {
+    expect(symbol(PISTON_HALF_F, INK.steelLight), 'the calm bar').toEqual(BAR)
+    expect(symbol(PISTON_HALF_F, INK.cream)).toEqual([])
+    expect(symbol(PISTON_HALF_F, INK.hazard)).toEqual([])
   })
 
-  it('fills the gauge\'s danger zone, glued to the head, never moving the drawn body', () => {
-    // The lamp is no longer a lens on the base: it is the dial's hatched danger zone filled amber, so it
-    // sits on the dial — 8 px in and 12 px down from the head's corner — and rides with the head exactly.
-    const draws = drawsAt(WARN)
-    const body = only(draws, 'piston-head')
-    const lamp = only(draws, 'piston-lamp')
-    expect(lamp.x).toBe(body.x + 8)
-    expect(lamp.y).toBe(body.y + 12)
-    expect({ w: lamp.w, h: lamp.h }).toEqual({ w: 20, h: 11 })
-    // Painted after the head, or the head would cover it.
-    expect(draws.indexOf(lamp)).toBeGreaterThan(draws.indexOf(body))
-    const box = pistonBox(piston, WARN)
-    expect(body.y).toBe(box.y)
-    expect(body.y + body.h).toBe(box.y + box.h)
+  it('draws an orange arrow down while it drops, steady before the warning and blinking 3 on / 3 off through it', () => {
+    // Steady through the descent before the warning window.
+    for (let frame = PISTON_HALF_F + 1; frame < WARN; frame += 1) {
+      expect(symbol(frame, INK.hazard), `frame ${frame} down arrow`).toEqual(DOWN)
+      expect(symbol(frame, INK.cream), `frame ${frame} no up arrow`).toEqual([])
+    }
+    // In the warning window the same arrow blinks in 3-frame beats: lit on its first frame, dark on the
+    // fourth, lit on the seventh — the lamp's old beat, and the warning still starts on the same frame.
+    expect(symbol(WARN, INK.hazard), 'warning frame 0').toEqual(DOWN)
+    expect(symbol(WARN + 1, INK.hazard)).toEqual(DOWN)
+    expect(symbol(WARN + 2, INK.hazard)).toEqual(DOWN)
+    expect(symbol(WARN + 3, INK.hazard), 'warning frame 3 dark').toEqual([])
+    expect(symbol(WARN + 6, INK.hazard), 'warning frame 6 lit').toEqual(DOWN)
+    expect(symbol(WARN + 9, INK.hazard), 'warning frame 9 dark').toEqual([])
+    expect(symbol(WARN + 12, INK.hazard), 'warning frame 12 lit').toEqual(DOWN)
+    expect(symbol(WARN + 15, INK.hazard), 'warning frame 15 dark').toEqual([])
+    // No blit of a lamp or a needle any more: the head, the shoe, the rotor and the legs are the draws.
+    expect(paint(WARN).draws.filter((d) => d.name === 'piston-lamp')).toHaveLength(0)
+    expect(paint(WARN).draws).toHaveLength(4)
+    expect(paint(WARN - 1).draws).toHaveLength(4)
+  })
+
+  it('keeps every symbol pixel inside the head\'s window, on every frame of the cycle', () => {
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
+      const { draws, fills } = paint(frame)
+      const body = only(draws, 'piston-head')
+      const marks = fills.filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1 && (f.style === INK.cream || f.style === INK.hazard || f.style === INK.steelLight))
+      // The warning window blinks the arrow down: its dark beats carry no symbol at all.
+      const darkBeat = frame >= PISTON_CYCLE_F - PISTON_WARN_F && Math.floor((frame - (PISTON_CYCLE_F - PISTON_WARN_F)) / 3) % 2 === 1
+      expect(marks.length > 0, `frame ${frame} has a symbol`).toBe(!darkBeat)
+      for (const m of marks) {
+        const x = Math.round(m.x - body.x)
+        const y = Math.round(m.y - body.y)
+        expect(x, `frame ${frame} x`).toBeGreaterThanOrEqual(PISTON_WINDOW_X)
+        expect(x, `frame ${frame} x`).toBeLessThan(PISTON_WINDOW_X + PISTON_WINDOW_W)
+        expect(y, `frame ${frame} y`).toBeGreaterThanOrEqual(PISTON_WINDOW_Y)
+        expect(y, `frame ${frame} y`).toBeLessThan(PISTON_WINDOW_Y + PISTON_WINDOW_H)
+      }
+      // And the drawn body never moves: the head is still the sim's box on every frame.
+      const box = pistonBox(piston, frame)
+      expect(body.y, `frame ${frame} top`).toBe(box.y)
+      expect(body.y + body.h, `frame ${frame} bottom`).toBe(box.y + box.h)
+    }
   })
 })
 
@@ -370,96 +407,6 @@ describe('a piston whose base hangs in the air hovers on the rotor base (M2)', (
         expect(part.x, `frame ${frame} left edge`).toBeGreaterThanOrEqual(shoe.x)
         expect(part.x + part.w, `frame ${frame} right edge`).toBeLessThanOrEqual(shoe.x + 36)
       }
-    }
-  })
-})
-
-/** The needle's two inks: a 1 px outline line and a copper-dark line beside it, in single pixels. */
-function needlePixels(sim: ReturnType<typeof createSim>, col: number, row: number, frame: number): string[] {
-  const { draws, fills } = paintAt(sim, col, row, frame)
-  const head = only(draws, 'piston-head')
-  return fills
-    .filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1 && (f.style === INK.outline || f.style === INK.copperDark))
-    .map((f) => `${f.x - head.x},${f.y - head.y}`)
-}
-
-/**
- * H2, the timing gauge. The needle sweeps left → right once per 120-frame cycle, drawn over the static
- * head in head-local pixels, so a still frame tells how long until the head comes down again.
- */
-describe('the timing gauge\'s needle reads the cycle (H2)', () => {
-  const sim = createSim(GROUND)
-  /** The dial's hub, in head-local pixels: the needle turns about it. */
-  const HUB_X = 18
-  const HUB_Y = 21
-
-  const xs = (frame: number): number[] => needlePixels(sim, 2, 4, frame).map((p) => Number(p.split(',')[0]))
-  const ys = (frame: number): number[] => needlePixels(sim, 2, 4, frame).map((p) => Number(p.split(',')[1]))
-
-  it('points left at rest, straight up at full reach and into the danger zone on the warning', () => {
-    // t 0: flat to the left of the hub.
-    expect(xs(0).length).toBeGreaterThan(0)
-    expect(Math.max(...xs(0))).toBeLessThan(HUB_X)
-    expect(new Set(ys(0))).toEqual(new Set([HUB_Y]))
-    // t 60: straight up, 8 px above the hub line.
-    expect(Math.min(...ys(60))).toBe(HUB_Y - 8)
-    expect(Math.min(...xs(60))).toBeGreaterThanOrEqual(HUB_X - 1)
-    expect(Math.max(...xs(60))).toBeLessThanOrEqual(HUB_X)
-    // t 102: 85 % of the arc — leaning right, its tip in the danger zone.
-    expect(Math.max(...xs(102))).toBeGreaterThanOrEqual(HUB_X + 6)
-    expect(Math.min(...xs(102))).toBeGreaterThan(HUB_X)
-  })
-
-  it('draws a different needle at t 0, 60 and 102', () => {
-    const at = [0, 60, 102].map((frame) => needlePixels(sim, 2, 4, frame).sort().join(' '))
-    expect(new Set(at).size).toBe(3)
-  })
-
-  it('keeps every needle pixel on the dial, at every frame of the cycle', () => {
-    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
-      const pixels = needlePixels(sim, 2, 4, frame)
-      expect(pixels.length, `frame ${frame} needle`).toBeGreaterThan(0)
-      for (const p of pixels) {
-        const [x, y] = p.split(',').map(Number)
-        // The dial is the 20×11 half-disc at (8, 12) in the head; the needle never leaves it. The
-        // head-local y is whole even when the head's own y is fractional — the needle rides with it.
-        expect(x, `frame ${frame} x`).toBeGreaterThanOrEqual(8)
-        expect(x, `frame ${frame} x`).toBeLessThanOrEqual(27)
-        expect(y, `frame ${frame} y`).toBeGreaterThanOrEqual(12)
-        expect(y, `frame ${frame} y`).toBeLessThanOrEqual(22)
-      }
-    }
-  })
-
-  it('follows the prop\'s own phase, not the raw frame', () => {
-    const late = createSim(parseLevel(['..........', '..........', '..........', 'S........F', '..q.......', '##########']))
-    // 'q' starts half a cycle later: at frame 0 it is where a phase-0 piston is at frame 60.
-    expect(needlePixels(late, 2, 4, 0).sort()).toEqual(needlePixels(sim, 2, 4, 60).sort())
-  })
-
-  it('the dial\'s lift head rides the needle\'s tip: left at rest, top at full reach, in the danger zone on the warning', () => {
-    const sim = createSim(GROUND)
-    const head = (frame: number): { x: number; y: number } => {
-      const { draws, fills } = paintAt(sim, 2, 4, frame)
-      const body = only(draws, 'piston-head')
-      const marks = fills.filter((f) => f.style === INK.brassLight && f.w === 3 && f.h === 1)
-      expect(marks, `frame ${frame} head mark`).toHaveLength(1)
-      const mark = marks[0]!
-      return { x: mark.x - body.x, y: mark.y - body.y }
-    }
-    // At rest the little head is at the left end of the dial, on the hub row; at full reach, at the top of the arc.
-    expect(head(0)).toEqual({ x: 9, y: 20 })
-    expect(head(60)).toEqual({ x: 17, y: 12 })
-    // On the warning it is in the hatched danger zone at the right end, where the head comes down.
-    expect(head(102).x).toBeGreaterThanOrEqual(23)
-    expect(head(102).y).toBeGreaterThanOrEqual(15)
-    // It never leaves the 20 × 11 dial face at (8, 12), on any frame of the cycle.
-    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
-      const h = head(frame)
-      expect(h.x, `frame ${frame} x`).toBeGreaterThanOrEqual(8)
-      expect(h.x + 2, `frame ${frame} x right`).toBeLessThanOrEqual(27)
-      expect(h.y, `frame ${frame} y`).toBeGreaterThanOrEqual(12)
-      expect(h.y + 1, `frame ${frame} y bottom`).toBeLessThanOrEqual(22)
     }
   })
 })

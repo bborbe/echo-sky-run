@@ -271,7 +271,6 @@ describe('the piston and windmill painters', () => {
   /** A frame lookup with the real sprite sizes, so the painters' box maths is the thing measured. */
   const frameLookup: FrameLookup = ((name: string) => {
     if (name === 'piston-legs') return { width: 36, height: 48 }
-    if (name === 'piston-lamp') return { width: 20, height: 11 }
     if (name === 'piston-shoe') return { width: 36, height: 5 }
     if (name === 'piston-rotor') return { width: 36, height: 12 }
     if (name === 'windmill-spin') return { width: 144, height: 144 }

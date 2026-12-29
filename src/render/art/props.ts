@@ -1,6 +1,6 @@
 // Tile-sized props: the ? block, the Mushroom, the flags and the Echo sign. All 16 px wide.
 
-import { PISTON_CYCLE_F, PISTON_EXTEND_PX } from '../../game/props.ts'
+import { PISTON_EXTEND_PX } from '../../game/props.ts'
 import { CLEAR, outlined, type Keys, type Mask } from './mask.ts'
 
 export const BLOCK_KEYS: Keys = {
@@ -457,35 +457,71 @@ const PISTON_HEAD_W = 36
  */
 const PISTON_HEAD_H = 32
 
-/** Where the dial's 20×11 box sits in the head: the lamp is blitted here, and the needle turns in it. */
-export const PISTON_DIAL_X = 8
-export const PISTON_DIAL_Y = 12
-/** The dial's hub: the centre of the half-disc, on its bottom row. */
-const DIAL_CX = 18
-const DIAL_CY = 22
-/** The last 15 % of the needle's arc is the danger zone — the warning window is the last 15 % of the cycle. */
-const DIAL_DANGER_FROM = 0.85
+/** The head's window, in head-local pixels: the deep-steel inset the state symbol is drawn in. */
+export const PISTON_WINDOW_X = 13
+export const PISTON_WINDOW_Y = 14
+export const PISTON_WINDOW_W = 10
+export const PISTON_WINDOW_H = 8
 
 /**
- * One pixel of the half-dial, by its offset from the hub: `'rim'` on the outline ring, `'danger'` in
- * the hatched last 15 % of the arc, `'face'` on the plain cream, `null` outside the disc.
+ * What the lift does NEXT, as one 10 × 8 symbol filling the window: an arrow up while it waits to rise
+ * and rises (t 0–59), a calm bar while it stands at full reach (t 60), and an arrow down while it drops
+ * (t 61–119) — the arrow down blinking in the warning window (`pistonWarning`: the last 18 frames of
+ * the descent) in the same 3-on / 3-off beat the warning lamp used. Rows top to bottom, `#` a pixel of
+ * the symbol, `.` the dark window showing through. The arrow down is the arrow up turned over, so the
+ * two differ by shape and not only by colour.
  */
-function dialPixel(dx: number, dy: number): 'rim' | 'danger' | 'face' | null {
-  const r = Math.hypot(dx + 0.5, dy)
-  if (r > 10) return null
-  if (r > 9) return 'rim'
-  // 0 at the left end of the arc, 1 at the right. `dy` is never positive, and `Math.abs` keeps the
-  // bottom row's 0 from becoming -0 — `atan2(-0, negative)` is -π, which would hatch the row's left half.
-  const frac = 1 - Math.atan2(Math.abs(dy), dx + 0.5) / Math.PI
-  return frac >= DIAL_DANGER_FROM && r > 3 ? 'danger' : 'face'
+export const PISTON_ARROW_UP: readonly string[] = [
+  '....##....',
+  '...####...',
+  '..######..',
+  '.########.',
+  '...####...',
+  '...####...',
+  '...####...',
+  '...####...',
+]
+export const PISTON_ARROW_DOWN: readonly string[] = [
+  '...####...',
+  '...####...',
+  '...####...',
+  '...####...',
+  '.########.',
+  '..######..',
+  '...####...',
+  '....##....',
+]
+export const PISTON_CALM_BAR: readonly string[] = [
+  '..........',
+  '..........',
+  '..........',
+  '##########',
+  '##########',
+  '..........',
+  '..........',
+  '..........',
+]
+
+/** The lit pixels of one symbol, as `[x, y]` in head-local coordinates, built once at load. */
+function symbolPixels(rows: readonly string[]): readonly (readonly [number, number])[] {
+  const out: (readonly [number, number])[] = []
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y]!
+    for (let x = 0; x < row.length; x++) if (row[x] === '#') out.push([PISTON_WINDOW_X + x, PISTON_WINDOW_Y + y])
+  }
+  return out
 }
+
+export const PISTON_SYMBOL_UP: readonly (readonly [number, number])[] = symbolPixels(PISTON_ARROW_UP)
+export const PISTON_SYMBOL_DOWN: readonly (readonly [number, number])[] = symbolPixels(PISTON_ARROW_DOWN)
+export const PISTON_SYMBOL_BAR: readonly (readonly [number, number])[] = symbolPixels(PISTON_CALM_BAR)
 
 /**
  * The head: a brass shell with a 32 px light tread on rows 1–2, a riveted plate, a dark-brass frame and
- * a deep-steel inset holding a cream half-dial (H2). The dial's right-hand end is hatched — outline and
- * cream in a checker — so the danger zone is a texture before it is a colour. The bottom rows 28–30 are
- * the toothed crush face (FX4): 3 px blocks of light steel and dark brass under an outline row, marking
- * the dangerous edge by shape. The needle is not in the mask; the painter draws it per frame.
+ * a deep-steel inset window (H2) the painter fills per frame with the lift's next action (the arrow up,
+ * the calm bar or the arrow down). The bottom rows 28–30 are the toothed crush face (FX4): 3 px blocks
+ * of light steel and dark brass under an outline row, marking the dangerous edge by shape. The symbol
+ * is not in the mask; the painter draws it per frame.
  */
 function pistonHeadMask(): Mask {
   const g = grid(PISTON_HEAD_W, PISTON_HEAD_H)
@@ -503,7 +539,7 @@ function pistonHeadMask(): Mask {
   rect(g, 1, 8, 2, 23, 's')
   rect(g, 33, 8, 2, 23, 's')
   rect(g, 3, 8, 30, 1, 'h')
-  // The deep-steel inset.
+  // The deep-steel inset window the state symbol is drawn in.
   rect(g, 6, 10, 24, 16, 'o')
   rect(g, 7, 11, 22, 14, 'd')
   rect(g, 7, 11, 22, 1, 'S')
@@ -513,96 +549,10 @@ function pistonHeadMask(): Mask {
   for (let y = 28; y <= 30; y++) {
     for (let x = 1; x <= 34; x++) rect(g, x, y, 1, 1, Math.floor((x + y) / 3) % 2 === 0 ? 'H' : 'D')
   }
-  // The half-dial. Its danger zone — the last 15 % of the arc, the warning window — is hazard
-  // stripes rather than a checker, so the right end of the gauge reads as danger and not as a goal.
-  for (let dy = -10; dy <= 0; dy++) {
-    for (let dx = -10; dx <= 9; dx++) {
-      const kind = dialPixel(dx, dy)
-      if (kind === null) continue
-      const key = kind === 'rim' ? 'o' : kind === 'danger' ? (((dx + dy) & 1) === 0 ? 'H' : 'D') : 'c'
-      rect(g, DIAL_CX + dx, DIAL_CY + dy, 1, 1, key)
-    }
-  }
-  // The needle's hub cap.
-  rect(g, DIAL_CX - 2, DIAL_CY - 2, 4, 3, 'o')
-  rect(g, DIAL_CX - 1, DIAL_CY - 1, 2, 1, 'h')
   return toMask(g)
 }
 
 export const PISTON_HEAD: Mask = pistonHeadMask()
-
-/**
- * The warning lamp: the dial's danger zone filled hazard orange, blitted over the head at
- * (`PISTON_DIAL_X`, `PISTON_DIAL_Y`) on the lit beats of the warning window. The hatch stays under it
- * on the dark beats, so the state is a texture and a light, not only a hue — the cue must survive a
- * colour-blind or muted player (spec § Presentation contract). A light, not a body: loose pixels with
- * no outline of their own.
- */
-function pistonLampMask(): Mask {
-  const g = grid(20, 11)
-  for (let dy = -10; dy <= 0; dy++) {
-    for (let dx = -10; dx <= 9; dx++) {
-      if (dialPixel(dx, dy) === 'danger') rect(g, dx + 10, dy + 10, 1, 1, 'a')
-    }
-  }
-  return toMask(g)
-}
-
-export const PISTON_LAMP: Mask = pistonLampMask()
-
-/** The needle's two inks, as the painter's table numbers them. */
-export const NEEDLE_OUTLINE = 0
-export const NEEDLE_COPPER = 1
-
-/**
- * The needle, for each frame `t` of the 120-frame cycle: `(x, y, ink)` triples in head-local pixels,
- * in paint order. It sweeps left → right once per cycle — angle π at `t` 0, 0 at `t` 120 — as a 1 px
- * outline line 8 long with a dark-copper line 7 long beside it. Pixels under the hub cap are left out,
- * since the cap is part of the head and the needle is painted over it. Built once here so the painter
- * only walks a typed array: no trigonometry and no allocation per frame.
- */
-function pistonNeedle(cycle: number): readonly Int8Array[] {
-  const frames: Int8Array[] = []
-  for (let t = 0; t < cycle; t++) {
-    const a = Math.PI * (1 - t / cycle)
-    const px: number[] = []
-    const line = (x0: number, y0: number, len: number, ink: number): void => {
-      const x1 = Math.round(x0 + Math.cos(a) * len)
-      const y1 = Math.round(y0 - Math.sin(a) * len)
-      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)
-      for (let i = 0; i <= n; i++) {
-        const x = Math.round(x0 + ((x1 - x0) * i) / n)
-        const y = Math.round(y0 + ((y1 - y0) * i) / n)
-        const underCap = x >= DIAL_CX - 2 && x < DIAL_CX + 2 && y >= DIAL_CY - 2 && y < DIAL_CY + 1
-        if (!underCap) px.push(x, y, ink)
-      }
-    }
-    line(DIAL_CX, DIAL_CY - 1, 8, NEEDLE_OUTLINE)
-    line(DIAL_CX - 1, DIAL_CY - 1, 7, NEEDLE_COPPER)
-    frames.push(Int8Array.from(px))
-  }
-  return frames
-}
-
-/** One entry per frame of the sim's cycle, indexed by `pistonCycleT`. */
-export const PISTON_NEEDLE: readonly Int8Array[] = pistonNeedle(PISTON_CYCLE_F)
-
-/**
- * The needle's tip on each frame of the cycle — the outline line's far end, in head-local pixels —
- * built from the same angle as the needle, so the painter sets the dial's small lift head on it
- * without walking the needle's table.
- */
-function pistonNeedleTips(cycle: number): readonly (readonly [number, number])[] {
-  const tips: (readonly [number, number])[] = []
-  for (let t = 0; t < cycle; t++) {
-    const a = Math.PI * (1 - t / cycle)
-    tips.push([Math.round(DIAL_CX + Math.cos(a) * 8), Math.round(DIAL_CY - 1 - Math.sin(a) * 8)])
-  }
-  return tips
-}
-
-/** Where the dial's small lift head sits: the needle's tip, one entry per frame of the cycle. */
-export const PISTON_NEEDLE_TIP: readonly (readonly [number, number])[] = pistonNeedleTips(PISTON_CYCLE_F)
 
 /** The scissor bars' fixed length: the feet slide in as the head rises, as a real scissor lift's do. */
 const LEG_BAR = 28

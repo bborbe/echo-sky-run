@@ -87,7 +87,6 @@ import {
   ECHO_SWITCH_KEYS,
   PISTON_HEAD,
   PISTON_KEYS,
-  PISTON_LAMP,
   PISTON_LEGS,
   PISTON_ROTOR,
   PISTON_SHOE,
@@ -462,8 +461,6 @@ const DRAWN: readonly Animation[] = [
   { name: 'piston-head', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_HEAD], moves: false },
   // One frame per pixel of reach, so the legs are picked by the head's extension rather than by a clock.
   { name: 'piston-legs', kind: 'prop', keys: PISTON_KEYS, frames: PISTON_LEGS, moves: true },
-  // A light on the dial, not a body: loose amber pixels with no outline (spec § 9 effects).
-  { name: 'piston-lamp', kind: 'fx', keys: PISTON_KEYS, frames: [PISTON_LAMP], moves: false },
   { name: 'piston-shoe', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_SHOE], moves: false },
   { name: 'piston-rotor', kind: 'prop', keys: PISTON_KEYS, frames: PISTON_ROTOR, moves: true },
   { name: 'windmill-spin', kind: 'prop', keys: WINDMILL_KEYS, frames: WINDMILL_SPIN, moves: true },

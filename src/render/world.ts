@@ -152,15 +152,14 @@ import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
-  PISTON_DIAL_X,
-  PISTON_DIAL_Y,
   PISTON_LEGS_MAX,
   PISTON_LEGS_MIN,
-  PISTON_NEEDLE,
-  PISTON_NEEDLE_TIP,
   PISTON_ROTOR_BLADE,
   PISTON_ROTOR_DROP,
   PISTON_ROTOR_SWEEP_X,
+  PISTON_SYMBOL_BAR,
+  PISTON_SYMBOL_DOWN,
+  PISTON_SYMBOL_UP,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
 import { crownColours, crownGrid, isCrown } from './art/crown.ts'
@@ -1271,30 +1270,24 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
 
   ctx.drawImage(head, left, headY)
 
-  // The warning lamp: the dial's hazard-striped danger zone filled hazard orange in the last 18 frames of the descent,
-  // blinking in 3-frame beats so the cue is a motion as well as a colour. It rides with the head.
-  if (pistonWarning(prop, state.frames)) {
+  // The window shows what the lift does NEXT, as one large symbol filling the head's inset: an arrow
+  // up while it waits to rise and rises (t 0–59), a calm bar while it stands at full reach (t 60), and
+  // an arrow down while it drops (t 61–119) — the arrow down blinking in the warning window (the last
+  // 18 frames of the descent) in the same 3-on / 3-off beat the warning lamp used. Same phases and
+  // same times as the sim's own: nothing here moves a frame.
+  if (t < PISTON_HALF_F) {
+    ctx.fillStyle = palette.cream
+    for (const [sx, sy] of PISTON_SYMBOL_UP) ctx.fillRect(left + sx, headY + sy, 1, 1)
+  } else if (t === PISTON_HALF_F) {
+    ctx.fillStyle = palette.steelLight
+    for (const [sx, sy] of PISTON_SYMBOL_BAR) ctx.fillRect(left + sx, headY + sy, 1, 1)
+  } else {
     const beat = Math.floor((t - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
-    if (beat % 2 === 0) ctx.drawImage(frame('piston-lamp', 0, 1), left + PISTON_DIAL_X, headY + PISTON_DIAL_Y)
+    if (!pistonWarning(prop, state.frames) || beat % 2 === 0) {
+      ctx.fillStyle = palette.hazard
+      for (const [sx, sy] of PISTON_SYMBOL_DOWN) ctx.fillRect(left + sx, headY + sy, 1, 1)
+    }
   }
-
-  // The gauge's needle: one sweep, left to right, per cycle — so a still frame says how long until the
-  // head comes down again. Single pixels from a table built at load, in head-local coordinates.
-  const needle = PISTON_NEEDLE[t]
-  const needleInk = [palette.outline, palette.copperDark]
-  for (let i = 0; i < needle.length; i += 3) {
-    ctx.fillStyle = needleInk[needle[i + 2]]
-    ctx.fillRect(left + needle[i], headY + needle[i + 1], 1, 1)
-  }
-  // The dial's own lift, small, riding the needle's tip: a brass head over a hazard-striped underside,
-  // in the piston's own inks. The dial then shows by itself what it counts — the head's own travel —
-  // and at the hatched end of the arc the little head is down where the big one comes down to the
-  // floor. Loose pixels inside the dial face, so it never touches the needle's own pixels or the box.
-  const [tipX, tipY] = PISTON_NEEDLE_TIP[t]
-  ctx.fillStyle = palette.brassLight
-  ctx.fillRect(left + tipX - 1, headY + tipY - 1, 3, 1)
-  ctx.fillStyle = palette.outline
-  ctx.fillRect(left + tipX - 1, headY + tipY, 3, 1)
 
   // The scissor legs: the frame drawn for this reach, its rows stretched by under a pixel so they run
   // from the head's underside to the floor line exactly, whatever fraction the extension is on. Below
