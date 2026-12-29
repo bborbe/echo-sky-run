@@ -46,11 +46,6 @@ export function prismWarmWell(kit: ArtKit | undefined, gateCol: number): boolean
   return isPrism(kit) && (kit.warmWells?.includes(gateCol) ?? false)
 }
 
-/** True when this room asks for the climbing-light cue in the well whose gate stands at `gateCol`. */
-export function prismWakeWell(kit: ArtKit | undefined, gateCol: number): boolean {
-  return isPrism(kit) && (kit.wakeWells?.includes(gateCol) ?? false)
-}
-
 /** True when this room asks for the `SUPER` sign at the midpoint flag. */
 export function prismSuperSign(kit: ArtKit | undefined): boolean {
   return isPrism(kit) && kit.superSign === true

@@ -3,6 +3,7 @@
 // flies from the top. The two differ in shape and in brightness, not in hue alone.
 
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME } from './art/palette.ts'
+import { MUSHROOM, MUSHROOM_KEYS } from './art/props.ts'
 import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -24,10 +25,15 @@ const BOLT = ['....##', '...##.', '..##..', '.#####', '...##.', '..##..', '.##..
 const LIMP = ['dd....', 'dfd...', 'dffd..', 'dfdfd.', 'dfdfd.', 'dfdffd', 'dffdfd', 'ddfdfd', '.dfdfd', '.dfddd', '.ddd.d', '..d...']
 const LIMP_Y = 20
 
-function paintFlag(ctx: Ctx, claimed: boolean, step: number): void {
+function paintFlag(ctx: Ctx, claimed: boolean, step: number, minRow = 0, yOffset = 0): void {
+  // Rows above `minRow` are skipped (the super picture paints the flag from row 7 down, below the
+  // mushroom), and what is drawn is shifted down by `yOffset`.
   const dot = (ink: string, x: number, y: number, w = 1, h = 1): void => {
+    const y0 = Math.max(y, minRow)
+    const h0 = y + h - y0
+    if (h0 <= 0) return
     ctx.fillStyle = ink
-    ctx.fillRect(x, y, w, h)
+    ctx.fillRect(x, yOffset + y0, w, h0)
   }
   // The pole and its foot.
   dot(KEYS.outline, POLE - 1, 6, 4, FLAG_H - 7)
@@ -68,20 +74,70 @@ function paintFlag(ctx: Ctx, claimed: boolean, step: number): void {
   })
 }
 
+/** The mushroom on the super flag's pole top rises this far above the flag's own top. */
+const SUPER_TOP = 9
+
 /** The checkpoint flags of a level; every picture is painted with the first one drawn. */
 export class TempestFlags {
-  private pictures: { readonly open: HTMLCanvasElement; readonly claimed: readonly HTMLCanvasElement[] } | null = null
+  private pictures: {
+    readonly open: HTMLCanvasElement
+    readonly claimed: readonly HTMLCanvasElement[]
+    readonly superOpen: HTMLCanvasElement
+    readonly superClaimed: readonly HTMLCanvasElement[]
+  } | null = null
 
-  /** A flag whose tile's left edge is `x` and whose foot stands on `floor`. `clock` 0 holds the cloth still. */
-  draw(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number): void {
-    this.pictures ??= { open: paint(false, 0), claimed: Array.from({ length: FLAG_STEPS }, (_, i) => paint(true, i)) }
-    const picture = claimed ? this.pictures.claimed[Math.floor(clock / FLAG_STEP_F) % FLAG_STEPS] : this.pictures.open
-    ctx.drawImage(picture, x, floor - FLAG_H)
+  /**
+   * A flag whose tile's left edge is `x` and whose foot stands on `floor`. `clock` 0 holds the cloth
+   * still. `superFlag` picks the cached picture with the Mushroom on the pole top (the flag that
+   * makes Pip big), painted once with the rest.
+   */
+  draw(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false, total?: number): void {
+    this.pictures ??= {
+      open: paint(false, 0, false),
+      claimed: Array.from({ length: FLAG_STEPS }, (_, i) => paint(true, i, false)),
+      superOpen: paint(false, 0, true),
+      superClaimed: Array.from({ length: FLAG_STEPS }, (_, i) => paint(true, i, true)),
+    }
+    const step = Math.floor(clock / FLAG_STEP_F) % FLAG_STEPS
+    const picture = superFlag
+      ? claimed
+        ? this.pictures.superClaimed[step]
+        : this.pictures.superOpen
+      : claimed
+        ? this.pictures.claimed[step]
+        : this.pictures.open
+    // A low ceiling shortens the pole: the top (mushroom and cloth) stops under it and the foot stays.
+    if (superFlag && total !== undefined && total < picture.height) {
+      const foot = 4
+      ctx.drawImage(picture, 0, 0, FLAG_W, total - foot, x, floor - total, FLAG_W, total - foot)
+      ctx.drawImage(picture, 0, picture.height - foot, FLAG_W, foot, x, floor - foot, FLAG_W, foot)
+      return
+    }
+    ctx.drawImage(picture, x, floor - picture.height)
   }
 }
 
-function paint(claimed: boolean, step: number): HTMLCanvasElement {
-  return artCanvas(FLAG_W, FLAG_H, (ctx) => {
-    paintFlag(ctx, claimed, step)
+/** Paint the ? block's mushroom into an offscreen picture, in this look's own inks. */
+function paintMushroom(ctx: Ctx, x: number, y: number): void {
+  for (let row = 0; row < MUSHROOM.length; row++) {
+    for (let col = 0; col < MUSHROOM[row].length; col++) {
+      const ch = MUSHROOM[row][col]
+      if (ch === '.') continue
+      ctx.fillStyle = KEYS[MUSHROOM_KEYS[ch]]
+      ctx.fillRect(x + col, y + row, 1, 1)
+    }
+  }
+}
+
+function paint(claimed: boolean, step: number, superFlag: boolean): HTMLCanvasElement {
+  return artCanvas(FLAG_W, FLAG_H + (superFlag ? SUPER_TOP : 0), (ctx) => {
+    if (!superFlag) {
+      paintFlag(ctx, claimed, step)
+      return
+    }
+    // The mushroom replaces the lamp: the flag is painted from row 7 down, below the 16 rows the
+    // mushroom takes, and the lamp rows above it are left out.
+    paintFlag(ctx, claimed, step, 7, SUPER_TOP)
+    paintMushroom(ctx, 0, 0)
   })
 }

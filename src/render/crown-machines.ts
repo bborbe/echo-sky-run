@@ -8,15 +8,30 @@ import { switchOf, type EchoSwitch, type SwitchField } from '../game/switches.ts
 import { TILE } from '../physics/constants.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { SLING_H } from './art/harbour.ts'
+import { MUSHROOM } from './art/props.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import {
-  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, PLATE_HANG_PX, RECALL, SWITCH_H, SWITCH_W, clockSwitchMask, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask,
+  CLOCK_GATE, CLOCK_GATE_OPEN, CLOCK_LIGHT_H, CROWN_FLAG_H, CROWN_FLAG_STEPS, CROWN_FLAG_W, CROWN_INKS, FACE, GATE, GATE_H, GATE_OPEN, GATE_W, GOAL_H, GOAL_W, LAMP_GLASS, LAMP_H, LAMP_W, PLATE_HANG_PX, RECALL, SWITCH_H, SWITCH_W, clockSwitchMask, containerMask, flagMask, goalMask, hatch, lampMask, plateMask, switchMask,
 } from './art/crown-machines.ts'
 import { paintRim, rimAround } from './crown-rim.ts'
 import { PLANK_W, WAITING_GHOST } from './plate-draw.ts'
 import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
+
+/** The mushroom on the super flag's pole top, in this look's own inks, and how far it rises above the flag. */
+const SUPER_MUSHROOM: Mask = MUSHROOM.map((row) => row.replace(/r/g, 'A').replace(/W/g, 'H').replace(/w/g, 'V').replace(/k/g, 'X').padEnd(CROWN_FLAG_W, '.'))
+const SUPER_FLAG_TOP = 9
+
+/**
+ * The flag that makes Pip big: the same flag, with the Mushroom from the ? block in place of the
+ * ball on the top of its pole — the same 16×16 drawing and size, baked into the cached flag sprite
+ * (the ball rows are dropped, so the cloth below stays at the same place on the pole and is
+ * unchanged).
+ */
+export function superFlagMask(claimed: boolean, step = 0): Mask {
+  return [...SUPER_MUSHROOM, ...flagMask(claimed, step).slice(7)]
+}
 
 /** Frames he takes from the lamp to Pip, and on his way back (the length of the flight the game shows). */
 export const TAKE_F = 18
@@ -236,9 +251,25 @@ export class CrownMachines {
     ctx.drawImage(img, x - (SWITCH_W - TILE) / 2, y - (SWITCH_H - TILE) / 2 - (jolt ? CROWN_SWITCH_NUDGE_PX : 0))
   }
 
-  /** A checkpoint whose tile's left edge is `x` and whose foot stands on `floor`. `clock` 0 holds the cloth still. */
-  drawFlag(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number): void {
+  /**
+   * A checkpoint whose tile's left edge is `x` and whose foot stands on `floor`. `clock` 0 holds the
+   * cloth still. `superFlag` picks the cached picture with the Mushroom on the pole top (the flag
+   * that makes Pip big), painted once with the rest.
+   */
+  drawFlag(ctx: Ctx, x: number, floor: number, claimed: boolean, clock: number, superFlag = false, total = CROWN_FLAG_H + SUPER_FLAG_TOP): void {
     const step = claimed ? Math.floor(clock / 9) % CROWN_FLAG_STEPS : 0
+    if (superFlag) {
+      const img = this.picture(`flag-super-${claimed}-${step}`, () => canvasOf(superFlagMask(claimed, step)))
+      // A low ceiling shortens the pole: the top (mushroom and cloth) stops under it and the foot stays.
+      if (total < img.height) {
+        const foot = 4
+        ctx.drawImage(img, 0, 0, img.width, total - foot, x, floor - total, img.width, total - foot)
+        ctx.drawImage(img, 0, img.height - foot, img.width, foot, x, floor - foot, img.width, foot)
+        return
+      }
+      ctx.drawImage(img, x, floor - img.height)
+      return
+    }
     ctx.drawImage(this.picture(`flag-${claimed}-${step}`, () => canvasOf(flagMask(claimed, step))), x, floor - CROWN_FLAG_H)
   }
 
