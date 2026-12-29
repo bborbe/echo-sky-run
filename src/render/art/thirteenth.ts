@@ -321,11 +321,127 @@ function drawSnowpine(pen: Pen, d: Extract<ThirteenthDecor, { kind: 'snowpine' }
   void top
 }
 
+/** The sleeping fountain: a wide stone basin under a snow cap, a frozen pool, a pedestal and its still spout. */
+function drawFountain(pen: Pen, d: Extract<ThirteenthDecor, { kind: 'fountain' }>): void {
+  const x = Math.round(d.col * TILE)
+  const floor = d.floorRow * TILE
+  const w = Math.round(d.tiles * TILE)
+  const top = floor - d.height
+  const mid = x + Math.round(w / 2)
+  const basinH = Math.max(12, Math.round(d.height * 0.36))
+  const basinTop = floor - basinH
+  // The basin: a stone bowl, lit on the left, shaded on the right, its lip a light band under snow.
+  const bowlTop = Math.round(w * 0.86)
+  const bowlBottom = Math.round(w * 0.56)
+  for (let y = basinTop; y < floor; y++) {
+    const t = (y - basinTop) / Math.max(1, basinH - 1)
+    const half = Math.round((bowlTop + (bowlBottom - bowlTop) * t) / 2)
+    for (let u = -half; u <= half; u++) {
+      const edge = Math.abs(u) >= half - 1
+      const ink: DecorInk = edge ? 'stoneDeep' : u < -half * 0.45 ? 'stoneLit' : u > half * 0.55 ? 'stoneShade' : 'stone'
+      pen.dot(mid + u, y, `d-${ink}`)
+    }
+  }
+  // A plinth under the bowl.
+  const plinth = Math.round(w * 0.36)
+  for (let y = floor - 3; y < floor; y++) {
+    for (let u = -plinth; u <= plinth; u++) pen.dot(mid + u, y, `d-${Math.abs(u) >= plinth - 1 ? 'stoneDeep' : u < 0 ? 'stoneShade' : 'stone'}`)
+  }
+  // The frozen pool inside the rim: a dark slate sheet under a thin snow cap.
+  for (let u = -Math.round(bowlTop / 2) + 3; u <= Math.round(bowlTop / 2) - 3; u++) {
+    pen.dot(mid + u, basinTop + 2, 'd-roofSlateLit')
+    pen.dot(mid + u, basinTop + 3, 'd-roofSlate')
+    pen.dot(mid + u, basinTop + 4, 'd-stoneDeep')
+  }
+  // The snow on the basin's rim: short lumps on the lit left, dimmed on the right and broken along its
+  // lower edge, so the long flat rim never reads as a low step.
+  for (let u = -Math.round(bowlTop / 2); u <= Math.round(bowlTop / 2); u++) {
+    const left = u < -Math.round(bowlTop * 0.12)
+    const lump = (((u % 9) + 9) % 9) < 4
+    pen.dot(mid + u, basinTop, left && lump ? 'd-roofSnow' : 'd-roofSnowShade')
+    pen.dot(mid + u, basinTop + 1, lump ? 'd-roofSnowShade' : 'd-stoneLit')
+  }
+  for (let u = -Math.round(bowlTop / 2) + 1; u <= -Math.round(bowlTop / 4); u++) pen.dot(mid + u, basinTop - 1, 'd-snowCap')
+  // The pedestal: a slim stone column from the pool up to the upper bowl.
+  const colW = Math.max(6, Math.round(w * 0.16))
+  const upperTop = top + Math.round(d.height * 0.16)
+  for (let y = upperTop; y < basinTop + 2; y++) {
+    for (let u = -Math.floor(colW / 2); u <= Math.floor(colW / 2); u++) {
+      const ink: DecorInk = Math.abs(u) === Math.floor(colW / 2) ? 'stoneDeep' : u < 0 ? 'stoneLit' : 'stoneShade'
+      pen.dot(mid + u, y, `d-${ink}`)
+    }
+  }
+  // The upper bowl: a small stone dish with a snow cap and the frozen spout above it.
+  const dish = Math.round(w * 0.3)
+  for (let v = 0; v < 4; v++) {
+    const half = Math.round(dish * (0.55 + 0.45 * (v / 3)))
+    for (let u = -half; u <= half; u++) {
+      const ink: DecorInk = v === 0 ? 'roofSnow' : v === 1 ? 'roofSnowShade' : Math.abs(u) >= half - 1 ? 'stoneDeep' : u < 0 ? 'stoneLit' : 'stoneShade'
+      pen.dot(mid + u, upperTop + v, `d-${ink}`)
+    }
+  }
+  // The spout: a short stone stem and a finial, its snow cap on top. Nothing runs.
+  pen.rect(mid - 2, upperTop - Math.round(d.height * 0.16), 5, Math.round(d.height * 0.16) + 1, 'd-stone')
+  pen.rect(mid - 2, upperTop - Math.round(d.height * 0.16), 1, Math.round(d.height * 0.16) + 1, 'd-stoneLit')
+  pen.rect(mid - 3, top, 7, 3, 'd-snowCap')
+  pen.rect(mid - 3, top + 3, 7, 1, 'd-roofSnowShade')
+}
+
 function drawDecor(pen: Pen, d: ThirteenthDecor): void {
   if (d.kind === 'house') drawHouse(pen, d)
   else if (d.kind === 'belltower') drawBelltower(pen, d)
   else if (d.kind === 'lantern') drawLantern(pen, d)
+  else if (d.kind === 'fountain') drawFountain(pen, d)
   else drawSnowpine(pen, d)
+}
+
+/** A painted box in level px: `x0..x1` and `y0..y1`, `x1` and `y1` exclusive. */
+export interface PaintBox {
+  readonly x0: number
+  readonly y0: number
+  readonly x1: number
+  readonly y1: number
+}
+
+/**
+ * The painted footprint of a decor piece as boxes, from the painters' own formulas: the snowpine's
+ * boughs reach `round(h * 0.22 * 3) + 3` px each side of its column (up to 65 px wide); a house or a
+ * bell tower has its walls and its snow roof overhanging 4 px each side (the house also its chimney
+ * above the roof); the fountain's basin is `round(w * 0.86 / 2)` px each side of its centre. Drawing
+ * only: tests use it to keep decor clear of the play markers.
+ */
+export function decorPaintBoxes(d: ThirteenthDecor): PaintBox[] {
+  const x = Math.round(d.col * TILE)
+  const floor = d.floorRow * TILE
+  if (d.kind === 'snowpine') {
+    const half = Math.round(d.height * 0.22 * 3) + 3
+    const top = floor - Math.round(d.height * 0.18 * 3) - 2 - Math.round(d.height * 0.34)
+    return [{ x0: x - half, y0: top, x1: x + half + 1, y1: floor }]
+  }
+  if (d.kind === 'fountain') {
+    const w = Math.round(d.tiles * TILE)
+    const mid = x + Math.round(w / 2)
+    const half = Math.round((w * 0.86) / 2)
+    return [{ x0: mid - half, y0: floor - d.height, x1: mid + half + 1, y1: floor }]
+  }
+  if (d.kind === 'lantern') {
+    return [{ x0: x - 11, y0: floor - d.height, x1: x + 8, y1: floor }]
+  }
+  const w = Math.round(d.tiles * TILE)
+  const top = floor - d.height
+  const roofH = d.kind === 'house' ? Math.max(10, Math.round(d.height * 0.3)) : Math.round(d.height * 0.22)
+  const boxes: PaintBox[] = [
+    { x0: x, y0: top + roofH, x1: x + w, y1: floor },
+    { x0: x - 4, y0: top, x1: x + w + 4, y1: top + roofH },
+  ]
+  if (d.kind === 'house') {
+    const chX = x + Math.round(w * 0.72)
+    boxes.push({ x0: chX, y0: top - 6, x1: chX + 9, y1: top })
+  } else {
+    const cx = x + Math.round(w / 2)
+    boxes.push({ x0: cx, y0: top - 10, x1: cx + 6, y1: top })
+  }
+  return boxes
 }
 
 /** The level's whole static play layer: decoration first, so a solid's own edge is always on top. */
