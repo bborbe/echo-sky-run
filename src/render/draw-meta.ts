@@ -40,6 +40,10 @@ export interface LevelDrawMeta {
   readonly gazeDeckOnly?: boolean
   /** A bumped switch's shut gate rattles in place instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
+  /** The cable flashes in the frame the gear is pressed and the gate opens (B-3). Drawing only. */
+  readonly gateFlashOnPress?: boolean
+  /** A ghost with own speed leaves two or three speed lines behind it (B-3). Drawing only. */
+  readonly echoSpeedLines?: boolean
   /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
   readonly returnPuff?: boolean
   readonly looks?: readonly CameraLook[]
@@ -62,6 +66,8 @@ export const LEVEL_DRAW_META_FIELDS = [
   'beetleFold',
   'gazeDeckOnly',
   'doorRattle',
+  'gateFlashOnPress',
+  'echoSpeedLines',
   'returnPuff',
   'looks',
 ] as const
@@ -84,6 +90,8 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     beetleFold: meta?.beetleFold === true ? true : undefined,
     gazeDeckOnly: meta?.gazeDeckOnly === true ? true : undefined,
     doorRattle: meta?.doorRattle === true ? true : undefined,
+    gateFlashOnPress: meta?.gateFlashOnPress === true ? true : undefined,
+    echoSpeedLines: meta?.echoSpeedLines === true ? true : undefined,
     returnPuff: meta?.returnPuff === true ? true : undefined,
     looks: meta?.looks,
     // The Echo Goggles badge follows the level's or room's own metadata: the room `test-b-2` and the

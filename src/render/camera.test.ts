@@ -667,8 +667,9 @@ describe('a look whose row lies below the rest line', () => {
     // camera must shift down to show the low corridor, the shelf six tiles up and the far ledge. B-2's
     // three (steps 1, 4 and 6) opt in too; step 6's is in-air. B-1 and B-2 are the accepted rooms as
     // real levels, so their looks are listed under both ids. B-4's step 4 look (the two floors) opts in
-    // and is in-air; its step 3 shaft look lifts without the downward shift.
-    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..38', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'B-1:76..92', 'B-1:104..124', 'B-1:150..159', 'B-2:1..24', 'B-2:85..108', 'B-2:147..174', 'test-5-3:127..142', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:1..24', 'test-b-2:85..108', 'test-b-2:147..174', 'test-b-4:102..125'])
+    // and is in-air; its step 3 shaft look lifts without the downward shift. B-3's step 3 look opts in
+    // (its tunnel); step 4's plain showRow is lift-only.
+    expect(optIn).toEqual(['1-1:8..15', '1-1:33..35', '1-1:26..38', '2-1:125..142', '2-1:118..125', '5-3:127..142', 'B-1:76..92', 'B-1:104..124', 'B-1:150..159', 'B-2:1..24', 'B-2:85..108', 'B-2:147..174', 'test-5-3:127..142', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:1..24', 'test-b-2:85..108', 'test-b-2:147..174', 'test-b-3:57..81', 'test-b-4:102..125'])
     expect(inAir).toEqual(['1-1:33..35', '1-1:26..38', 'B-1:76..92', 'B-1:104..124', 'B-1:150..159', 'B-2:147..174', 'test-b-1:76..92', 'test-b-1:104..124', 'test-b-1:150..159', 'test-b-2:147..174', 'test-b-4:102..125'])
   })
 })
