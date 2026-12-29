@@ -473,6 +473,11 @@ describe('the settings screen footer line', () => {
       expect(textWidth(hint), hint).toBeLessThanOrEqual(220 - 16)
     }
   })
+
+  it('keeps the generic line for a row it does not know, never claiming a toggle', () => {
+    const unknown: MenuItem = { id: 'feedback', label: 'FEEDBACK' }
+    expect(settingsHintFor(unknown)).toBe('< >: VOLUME · ESC / B: BACK')
+  })
 })
 
 describe('the FEEDBACK row', () => {

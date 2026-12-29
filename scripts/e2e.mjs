@@ -9877,6 +9877,132 @@ try {
   )
   await saveShiftPage.close()
 
+  // The tile view's selection is an identity, not an index: when the catalogue grows or shrinks under
+  // a storage event (another tab unlocks or loses 1-S), SETTINGS stays SETTINGS and a selected tile
+  // stays the same level; a selected level that is gone falls back to the usual default.
+  const catalogueShiftPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await catalogueShiftPage.addInitScript(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1'] }),
+    ),
+  )
+  await catalogueShiftPage.goto(URL, { waitUntil: 'load' })
+  await catalogueShiftPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await catalogueShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await catalogueShiftPage.evaluate(() => window.__echoSkyRun.hideControls())
+  // Clear 1-1 through the seam so this visit has a change the store must keep in step with.
+  const catalogueShiftCleared = await catalogueShiftPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('level')
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return true
+      if (next.deaths > 0) return false
+    }
+    return false
+  })
+  await storedSaveWhen(catalogueShiftPage, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('1-1'))
+  await catalogueShiftPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await catalogueShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const shiftMenuNow = async () => {
+    await catalogueShiftPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    return catalogueShiftPage.evaluate(() => {
+      const m = window.__echoSkyRun.menu()
+      return { item: m.items[m.index], index: m.index, items: m.items }
+    })
+  }
+  const shiftSave = async (source) => {
+    await catalogueShiftPage.evaluate((body) => {
+      const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}')
+      new Function('save', body)(save)
+      const raw = JSON.stringify(save)
+      localStorage.setItem('echo-sky-run.v1', raw)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'echo-sky-run.v1', newValue: raw }))
+    }, source)
+  }
+  const addOneS = 'save.unlockedLevels = [...save.unlockedLevels, "1-S"]'
+  const dropOneS = 'save.unlockedLevels = save.unlockedLevels.filter((id) => id !== "1-S")'
+  // 2-1 selected; 1-S appears before it: 2-1 keeps its level, one index right.
+  await catalogueShiftPage.keyboard.press('ArrowDown')
+  const shiftTileBeforeGrow = await shiftMenuNow()
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  const shiftTileAfterGrow = await shiftMenuNow()
+  // Down through the set rows to SETTINGS; 1-S removed: SETTINGS stays SETTINGS, one index left.
+  for (let i = 0; i < 4; i++) await catalogueShiftPage.keyboard.press('ArrowDown')
+  const shiftSettingsBeforeShrink = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  const shiftSettingsAfterShrink = await shiftMenuNow()
+  // 1-S back, then up to 2-1; 1-S removed again: the selected 2-1 keeps its level, one index left.
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  for (let i = 0; i < 4; i++) await catalogueShiftPage.keyboard.press('ArrowUp')
+  const shiftTileBeforeShrink = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  const shiftTileAfterShrink = await shiftMenuNow()
+  // 1-S back, select 1-S, remove it: the level is gone, the selection falls back to the default (the newest open level, 3-1).
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  await catalogueShiftPage.keyboard.press('ArrowLeft')
+  const shiftGoneBefore = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === '3-1'
+  }, null, { timeout: 5000 })
+  const shiftGoneAfter = await shiftMenuNow()
+  check(
+    catalogueShiftCleared &&
+      shiftTileBeforeGrow.item === '2-1' &&
+      shiftTileBeforeGrow.index === 5 &&
+      shiftTileAfterGrow.item === '2-1' &&
+      shiftTileAfterGrow.index === 6 &&
+      shiftSettingsBeforeShrink.item === 'SETTINGS' &&
+      shiftSettingsBeforeShrink.index === 26 &&
+      shiftSettingsAfterShrink.item === 'SETTINGS' &&
+      shiftSettingsAfterShrink.index === 25 &&
+      shiftTileBeforeShrink.item === '2-1' &&
+      shiftTileBeforeShrink.index === 6 &&
+      shiftTileAfterShrink.item === '2-1' &&
+      shiftTileAfterShrink.index === 5 &&
+      shiftGoneBefore.item === '1-S' &&
+      shiftGoneBefore.index === 5 &&
+      shiftGoneAfter.item === '3-1' &&
+      shiftGoneAfter.index === 10,
+    'the tile view keeps SETTINGS and a selected level by identity when the catalogue grows or shrinks, and falls back to the default when the level is gone',
+    JSON.stringify({
+      shiftTileBeforeGrow,
+      shiftTileAfterGrow,
+      shiftSettingsBeforeShrink,
+      shiftSettingsAfterShrink,
+      shiftTileBeforeShrink,
+      shiftTileAfterShrink,
+      shiftGoneBefore,
+      shiftGoneAfter,
+    }),
+  )
+  await catalogueShiftPage.close()
+
   }
 
   if (inPart(4)) {

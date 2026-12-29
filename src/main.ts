@@ -368,14 +368,24 @@ function showSaveNotice(): void {
  */
 const saveSession = new SaveSession(storage, save, browserSaveLocks())
 
+/**
+ * Take the save the screen reads. The tile view's selection is re-resolved by identity, because a
+ * save change can grow or shrink the catalogue (a secret level unlocked or gone in another tab).
+ */
+function setSave(next: Save): void {
+  if (next === save) return
+  save = next
+  keepTileSelectionOnNewCatalogue()
+}
+
 function commitProgress(change: (latest: Save) => Save): void {
   saveSession.commit(change, (result) => {
     // The screen reads `save`; keep it in step with the session's merged save, and say when the
     // write did not land.
-    save = saveSession.save
+    setSave(saveSession.save)
     if (result.status !== 'saved') showSaveNotice()
   })
-  save = saveSession.save
+  setSave(saveSession.save)
 }
 
 /**
@@ -388,7 +398,7 @@ function reconcileProgress(): void {
   // Only keeps the screen's save in step with what the store now holds; the notice is for a new
   // change of the player that could not be written, never for this.
   saveSession.reconcile(() => {
-    save = saveSession.save
+    setSave(saveSession.save)
   })
 }
 window.addEventListener('storage', (event) => {
@@ -564,6 +574,13 @@ function settingsRowSelected(): boolean {
 }
 
 /**
+ * What the tile view's selected row points at, by identity rather than by index: the fixed SETTINGS
+ * row, or a tile by its level id (the map node id in map mode). A save change from another tab can
+ * grow or shrink the catalogue — a secret level found elsewhere — which shifts every index after it.
+ */
+type TileSelection = { readonly kind: 'settings' } | { readonly kind: 'tile'; readonly level: string }
+
+/**
  * The tile screen's selected row for a level: its map node, or its catalogue tile. With no focused
  * level yet — a fresh page load — the catalogue opens on the newest open level the save names, else
  * the first tile.
@@ -629,6 +646,9 @@ selected = tileScreenIndexFor(focusedLevel)
 followTileSelection()
 /** The level id (the map node id in map mode) of the last tile row the tile view selected. */
 let lastTileLevel: string | null = tileScreenItems()[selected]?.level ?? null
+/** What the tile view's selected row points at, kept by identity so a save change cannot re-target it. */
+let selectedIdentity: TileSelection = { kind: 'tile', level: lastTileLevel ?? '' }
+rememberTileSelection()
 /** The screen the settings were opened from, so BACK and the back key return there. */
 let settingsFrom: GameScreen | null = null
 /**
@@ -2045,8 +2065,7 @@ function show(next: GameScreen): void {
   selected = next === 'tiles' ? (tileReturnLevel !== null ? tileIndexFor(menuItems(), tileReturnLevel) : tileScreenIndexFor(focusedLevel)) : 0
   if (next === 'tiles') {
     tileReturnLevel = null
-    const level = menuItems()[selected]?.level
-    if (level !== undefined) lastTileLevel = level
+    rememberTileSelection()
   }
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
@@ -2132,13 +2151,42 @@ function moveSelectionBy(dir: -1 | 1): void {
 }
 
 /**
- * Keep the last tile row the tile view selected, by its level id (map node id in map mode), so
- * settings opened from its row returns to that tile and keeps previewing it while SETTINGS has focus.
+ * Keep what the tile view's selected row points at — the fixed SETTINGS row or a tile's level id —
+ * and the last tile row selected, so settings opened from its row returns to that tile and keeps
+ * previewing it while SETTINGS has focus.
  */
 function rememberTileSelection(): void {
   if (screen !== 'tiles') return
-  const level = menuItems()[selected]?.level
-  if (level !== undefined) lastTileLevel = level
+  const item = menuItems()[selected]
+  if (item?.id === 'settings') {
+    selectedIdentity = { kind: 'settings' }
+    return
+  }
+  if (item?.level !== undefined) {
+    selectedIdentity = { kind: 'tile', level: item.level }
+    lastTileLevel = item.level
+  }
+}
+
+/**
+ * Re-resolve the tile view's selection by identity when the save changes: the catalogue can grow or
+ * shrink under another tab's write (1-S unlocked or gone), so the selected row must stay the SETTINGS
+ * entry or the same level rather than the same index. A selected level that is gone falls back to
+ * the usual default — the newest open level, else the first tile.
+ */
+function keepTileSelectionOnNewCatalogue(): void {
+  if (screen !== 'tiles') return
+  const items = menuItems()
+  const identity = selectedIdentity
+  if (identity.kind === 'settings') {
+    const index = items.findIndex((item) => item.id === 'settings')
+    selected = index >= 0 ? index : 0
+  } else {
+    const index = items.findIndex((item) => item.level === identity.level)
+    selected = index >= 0 ? index : tileScreenIndexFor(focusedLevel)
+  }
+  rememberTileSelection()
+  followTileSelection()
 }
 
 /** The tile view's directional keys: arrows/WASD, plus the pad's own up/down codes. */
@@ -2421,16 +2469,17 @@ function menuView(): MenuView | null {
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
     // The preview's level when the shell knows it rather than reading the selected row: the last
-    // tile while SETTINGS has the focus, and the backdrop of the settings opened from the tile view.
+    // tile while SETTINGS has the focus, and the backdrop of the settings opened from the tile view
+    // (the map view's still backdrop too: the map node's own level).
     previewLevel:
-      !mapMode && screen === 'tiles'
+      screen === 'tiles' && !mapMode
         ? settingsRowSelected()
           ? lastTileLevel
           : (focusedLevelId({ items: menuItems(), index: selected }) ?? null)
-        : !mapMode && screen === 'settings' && settingsFrom === 'tiles'
+        : screen === 'settings' && settingsFrom === 'tiles'
           ? tileReturnLevel
           : undefined,
-    tileBackdrop: !mapMode && screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
+    tileBackdrop: screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
     // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
@@ -3576,9 +3625,11 @@ const api: EchoSkyRunTestApi = {
     screen = name
     selected = 0
     tileScroll = 0
+    // A direct screen jump has no origin: no stale settings origin or return tile from an earlier visit.
+    settingsFrom = null
+    tileReturnLevel = null
     if (name === 'tiles') {
-      tileReturnLevel = null
-      lastTileLevel = menuItems()[selected]?.level ?? null
+      rememberTileSelection()
       followTileSelection()
     }
     seamHalted = false

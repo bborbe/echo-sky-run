@@ -353,8 +353,14 @@ export function settingsHintFor(item: MenuItem | undefined): string {
       return OVERLAY_TEXT.settingsHintReset
     case 'back':
       return OVERLAY_TEXT.settingsHintBack
-    default:
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge':
+    case 'reducedMotion':
       return OVERLAY_TEXT.settingsHintToggle
+    default:
+      // A row this screen does not know keeps the generic line rather than claiming a toggle.
+      return OVERLAY_TEXT.settingsHint
   }
 }
 
