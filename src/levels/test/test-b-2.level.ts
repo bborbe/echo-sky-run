@@ -118,6 +118,8 @@ export const LEVEL_META = {
     { switchCol: 134, gateCol: 143, bend: true },
     { switchCol: 157, gateCol: 172, bend: true },
   ],
+  // The cable flashes in the frame the gear is pressed and the gate opens, as B-3's do (drawing only).
+  gateFlashOnPress: true,
   // The whole ghost presses a gear: a ghost seen covering one always does.
   wholeGhostPresses: true,
   // A refused cast on the ground beside a full wall is the wall's doing.

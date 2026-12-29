@@ -89,13 +89,14 @@ describe('B-3 step 1: a ghost placed with less than 1 px/f of own speed stands s
   })
 })
 
-describe('B-3 gate cables flash in the frame the gear is pressed and the gate opens (gateFlashOnPress, this level only)', () => {
-  it('only test-b-3 switches it on; B-1 and B-2 keep the shut flash', () => {
+describe('the gate cables flash in the frame the gear is pressed and the gate opens (gateFlashOnPress, the three bonus rooms)', () => {
+  it('B-1, B-2 and B-3 switch it on; B-4, every other room and every live level keep the shut flash', () => {
     expect(levelDrawMeta('test-b-3').gateFlashOnPress).toBe(true)
-    expect(levelDrawMeta('test-b-1').gateFlashOnPress).toBeUndefined()
-    expect(levelDrawMeta('test-b-2').gateFlashOnPress).toBeUndefined()
+    expect(levelDrawMeta('test-b-1').gateFlashOnPress).toBe(true)
+    expect(levelDrawMeta('test-b-2').gateFlashOnPress).toBe(true)
+    expect(levelDrawMeta('test-b-4').gateFlashOnPress).toBeUndefined()
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => (it as { gateFlashOnPress?: boolean }).gateFlashOnPress === true)
-    expect(asking.map((it) => it.id)).toEqual(['test-b-3'])
+    expect(asking.map((it) => it.id)).toEqual(['test-b-1', 'test-b-2', 'test-b-3'])
   })
 
   it('only test-b-3 draws speed lines behind a ghost with own speed (echoSpeedLines)', () => {

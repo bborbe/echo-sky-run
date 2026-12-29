@@ -131,6 +131,8 @@ export const LEVEL_META = {
   beetleWaitWide: true,
   // The gear at 171 and its gate at 178 get the plate's cable, one white flash and the gate-shut sound.
   gateCues: [{ switchCol: 171, gateCol: 178 }],
+  // The cable flashes in the frame the gear is pressed and the gate opens, as B-3's do (drawing only).
+  gateFlashOnPress: true,
   // A short puff where a stomped room enemy comes back, in the last half second of the last Echo.
   returnPuff: true,
   // On the far landing (cols 195-196) the lamp hint says how to retry: the pit is the way back.
