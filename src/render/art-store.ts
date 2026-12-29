@@ -98,21 +98,30 @@ function repaint(entry: Entry): void {
   if (paint === null || entry.painting) return
   entry.painting = true
   const started = performance.now()
+  // A recipe that draws another picture which is still lost leaves this one incomplete: it must stay dirty
+  // so the next draw that has the source back paints the whole picture again.
+  const outer = frameIncomplete
+  frameIncomplete = false
+  let missing = false
   try {
     const resettable = ctx as unknown as { reset?: () => void }
     if (typeof resettable.reset === 'function') resettable.reset()
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     paint(ctx, canvas)
-    entry.repaints += 1
-    repaintCount += 1
-    if (entry.dirty) {
-      entry.dirty = false
-      dirtyCount = Math.max(0, dirtyCount - 1)
+    missing = frameIncomplete
+    if (!missing) {
+      entry.repaints += 1
+      repaintCount += 1
+      if (entry.dirty) {
+        entry.dirty = false
+        dirtyCount = Math.max(0, dirtyCount - 1)
+      }
     }
   } catch (error) {
     // A broken recipe must never stop the frame loop: the canvas stays blank and the failure is loud.
     console.error('art-store: repaint failed', error)
   } finally {
+    frameIncomplete = outer || missing
     entry.painting = false
     repaintMs += performance.now() - started
   }
@@ -133,12 +142,13 @@ function wrapContext(ctx: CanvasRenderingContext2D): void {
   const raw = original as unknown as (this: CanvasRenderingContext2D, ...args: unknown[]) => void
   const repaintIfDirty = (image: unknown): void => {
     const entry = entryOf(image)
-    if (entry === undefined || !entry.dirty) return
+    if (entry === undefined) return
     if (entry.lost) {
-      // Needed on this frame, still lost: the picture would be missing, so the frame is not complete.
+      // Needed on this frame, still lost (a picture or a scratch canvas): the frame is not complete.
       frameIncomplete = true
       return
     }
+    if (!entry.dirty) return
     repaint(entry)
   }
   const wrapper = function (
@@ -190,18 +200,28 @@ export function artCanvas(w: number, h: number, paint: Paint, initial?: Paint): 
   const canvas = newElement(w, h)
   const ctx = contextOf(canvas)
   const entry = register(canvas, ctx, paint)
+  const outer = frameIncomplete
+  frameIncomplete = false
   entry.painting = true
   try {
     ;(initial ?? paint)(ctx, canvas)
   } finally {
     entry.painting = false
   }
+  // A picture first made while one of its sources is still lost is not complete: it stays dirty and is
+  // painted again the next time it is drawn after the source is back.
+  if (frameIncomplete) {
+    entry.dirty = true
+    dirtyCount += 1
+  }
+  frameIncomplete = outer || frameIncomplete
   return canvas
 }
 
 /**
  * A working canvas the game paints on every use or every frame (a scratch sheet, a copy buffer): it holds no
- * kept picture, so it has no recipe. It is still watched, so its loss pauses the game until it is back.
+ * kept picture, so it has no recipe. It is still watched: drawing it while its context is lost marks the frame
+ * incomplete, so the frame is cleared and waits for its restore.
  */
 export function scratchCanvas(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: CanvasRenderingContext2D } {
   const canvas = newElement(w, h)

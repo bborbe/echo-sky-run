@@ -65,12 +65,23 @@ describe('every picture made in advance goes through the art store', () => {
 describe('a lost picture repaints itself on the next draw', () => {
   type Listener = (event: Event) => void
   class FakeContext {
+    private ink = [0, 0, 0, 0]
     drawImage = (): void => {}
     clearRect = (): void => {}
     reset = (): void => {}
-    getImageData = (_x: number, _y: number, w: number, h: number): { data: Uint8ClampedArray } => ({
-      data: new Uint8ClampedArray(w * h * 4),
-    })
+    fillRect = (): void => {}
+    set fillStyle(value: string) {
+      const n = parseInt(String(value).slice(1), 16)
+      this.ink = Number.isNaN(n) ? [0, 0, 0, 0] : [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255]
+    }
+    get fillStyle(): string {
+      return '#000000'
+    }
+    getImageData = (_x: number, _y: number, w: number, h: number): { data: Uint8ClampedArray } => {
+      const data = new Uint8ClampedArray(w * h * 4)
+      for (let i = 0; i < data.length; i += 4) data.set(this.ink, i)
+      return { data }
+    }
   }
   class FakeCanvas {
     width = 0
@@ -215,6 +226,96 @@ describe('a lost picture repaints itself on the next draw', () => {
     dest.ctx.drawImage(a, 0, 0)
     expect(paints).toBe(4)
     void b
+  })
+
+  it('a recipe that paints differently the second time is reported by the verify hook', () => {
+    stubBrowser()
+    let call = 0
+    artCanvas(1, 1, (ctx) => {
+      call += 1
+      ctx.fillStyle = call === 1 ? '#112233' : '#445566'
+      ctx.fillRect(0, 0, 1, 1)
+    })
+    const result = verifyAllPictures()
+    expect(result.mismatched.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('a picture whose recipe draws a still-lost source stays dirty: staggered return, repaint and first paint', () => {
+    class NestedContext {
+      readonly px = new Set<string>()
+      reset(): void {
+        this.px.clear()
+      }
+      clearRect(): void {
+        this.px.clear()
+      }
+      drawImage(image: { ctx: NestedContext }): void {
+        for (const p of image.ctx.px) this.px.add(p)
+      }
+      ink(name: string): void {
+        this.px.add(name)
+      }
+    }
+    class NestedCanvas extends EventTarget {
+      width = 0
+      height = 0
+      readonly ctx = new NestedContext()
+      getContext(): NestedContext {
+        return this.ctx
+      }
+    }
+    ;(globalThis as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D = NestedContext
+    ;(globalThis as unknown as { document: unknown }).document = {
+      createElement: () => new NestedCanvas(),
+    }
+    const view = new NestedCanvas()
+    const v = context2d(view as unknown as HTMLCanvasElement)
+    const tile = artCanvas(1, 1, (c) => (c as unknown as NestedContext).ink('tile')) as unknown as NestedCanvas
+    const level = artCanvas(1, 1, (c) => {
+      const n = c as unknown as NestedContext
+      n.ink('sky')
+      n.drawImage(tile as unknown as { ctx: NestedContext })
+    }) as unknown as NestedCanvas
+    const show = (): string => [...level.ctx.px].join(',')
+    expect(show()).toBe('sky,tile')
+
+    forceArtLoss()
+    const back = (c: NestedCanvas): void => {
+      c.dispatchEvent(new Event('contextrestored'))
+    }
+    back(view)
+    back(level)
+    // Tile is still lost: level cannot be painted whole and must stay dirty.
+    beginArtFrame()
+    v.drawImage(level as unknown as HTMLCanvasElement, 0, 0)
+    expect(artFrameIncomplete()).toBe(true)
+    expect(show()).toBe('sky')
+    beginArtFrame()
+    v.drawImage(level as unknown as HTMLCanvasElement, 0, 0)
+    expect(artFrameIncomplete()).toBe(true)
+
+    back(tile)
+    beginArtFrame()
+    v.drawImage(level as unknown as HTMLCanvasElement, 0, 0)
+    expect(artFrameIncomplete()).toBe(false)
+    expect(show()).toBe('sky,tile')
+    for (let i = 0; i < 5; i++) v.drawImage(level as unknown as HTMLCanvasElement, 0, 0)
+    expect(show()).toBe('sky,tile')
+
+    // A picture first made while its source is lost stays dirty until its source is back.
+    tile.dispatchEvent(new Event('contextlost'))
+    tile.ctx.px.clear()
+    const next = artCanvas(1, 1, (c) => {
+      const n = c as unknown as NestedContext
+      n.ink('sky')
+      n.drawImage(tile as unknown as { ctx: NestedContext })
+    }) as unknown as NestedCanvas
+    expect([...next.ctx.px].join(',')).toBe('sky')
+    back(tile)
+    beginArtFrame()
+    v.drawImage(next as unknown as HTMLCanvasElement, 0, 0)
+    expect(artFrameIncomplete()).toBe(false)
+    expect([...next.ctx.px].join(',')).toBe('sky,tile')
   })
 
   it('a forced loss and restore, the runner without a graphics card', () => {

@@ -438,7 +438,8 @@ let clockLastTickPlayed = false
  */
 function clockEndingClock(): number {
   if (clockEndingHoldS !== null) return clockEndingHoldS
-  const now = hiddenAt !== null ? hiddenAt : performance.now()
+  // The clock stands still while the tab is hidden and while the picture is missing.
+  const now = hiddenAt !== null ? hiddenAt : graphicsLost ? graphicsLostAt : performance.now()
   return (now - clockEndingStartMs) / 1000
 }
 
@@ -1912,6 +1913,9 @@ let viewsNeedRestore = false
 let recoveryAttemptAt = -1
 /** How many lost pictures the shell has already dealt with: an off-screen picture left lost never re-pauses. */
 let acknowledgedLost = 0
+/** The run's state when the picture was lost and when it was back (the test's proof that nothing stepped). */
+let graphicsLostSnapshot: ReturnType<typeof snapshot> | null = null
+let graphicsResumeSnapshot: ReturnType<typeof snapshot> | null = null
 const GRAPHICS_PAUSE_TEXT = 'THE PICTURE IS COMING BACK'
 const GRAPHICS_RELOAD_TEXT = 'RELOAD THE PAGE'
 function showGraphicsPauseLine(text: string): void {
@@ -2931,7 +2935,11 @@ function frame(now: number): void {
     skipVisibleFrame = false
     elapsed = 0
     if (hiddenAt !== null) {
-      clockEndingStartMs = Math.min(clockEndingStartMs + (now - hiddenAt), now)
+      const hiddenMs = now - hiddenAt
+      clockEndingStartMs = Math.min(clockEndingStartMs + hiddenMs, now)
+      // The loss's own clock moves along with the hidden time, so a tab hidden during a loss does not
+      // count twice and RELOAD THE PAGE does not show at once on return.
+      if (graphicsLost) graphicsLostAt = Math.min(graphicsLostAt + hiddenMs, now)
       hiddenAt = null
     }
   }
@@ -2956,6 +2964,7 @@ function frame(now: number): void {
     graphicsLost = true
     graphicsLostAt = now
     recoveryAttemptAt = -1
+    graphicsLostSnapshot = snapshot()
     releaseAll()
   }
 
@@ -3000,7 +3009,7 @@ function frame(now: number): void {
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screens carry their own track; every other screen keeps the
   // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
-  const clockEndingMusic = screen === 'clockending' && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
+  const clockEndingMusic = screen === 'clockending' && !graphicsLost && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
   const musicOn = !controls.visible() && (screen === 'ending' || clockEndingMusic || (screen !== 'clockending' && !isHalted() && !sim.goalReached))
   audio.setMusic(
     musicOn,
@@ -3164,7 +3173,7 @@ function frame(now: number): void {
   // The game waits until the two view canvases and the pictures this screen needs are back. A frame is
   // drawn only when the views are back; a still-lost picture it needs makes the frame incomplete and it
   // is cleared and retried on the next restore — never shown half.
-  const viewLost = anyViewLost()
+  const viewLost = graphicsLost && anyViewLost()
   const restoreCount = artRestoreCount()
   const recovering = graphicsLost && !viewLost && recoveryAttemptAt !== restoreCount
   const drawing = recovering || !graphicsLost
@@ -3308,6 +3317,7 @@ function frame(now: number): void {
         renderer.clearViews()
       } else {
         graphicsLost = false
+        graphicsResumeSnapshot = snapshot()
         // Any picture still lost off screen is not needed on this screen: it stays dirty until it is drawn,
         // and only a new loss pauses the game again.
         acknowledgedLost = artLostCount()
@@ -3317,6 +3327,15 @@ function frame(now: number): void {
         // The repaint time is not play time: the next frame starts from now, not from the restore's start.
         last = performance.now()
       }
+    } else if (artFrameIncomplete()) {
+      // A picture this frame needs is still lost (it was off screen when the loss happened): pause at once,
+      // clear the half frame, and retry on the next restore.
+      graphicsLost = true
+      graphicsLostAt = now
+      recoveryAttemptAt = artRestoreCount()
+      graphicsLostSnapshot = snapshot()
+      releaseAll()
+      renderer.clearViews()
     }
   }
   cameraStopPending = false
@@ -3505,6 +3524,8 @@ interface EchoSkyRunTestApi {
   /** The automatic test's way to produce a graphics reset where no graphics card can lose its context. */
   forceGraphicsLoss(): void
   forceGraphicsRestore(): void
+  /** The run's state at the moment the picture was lost and at the moment it was back. */
+  graphicsResume(): { lost: ReturnType<typeof snapshot> | null; resumed: ReturnType<typeof snapshot> | null }
   /**
    * Every live picture is painted again from its recipe and compared with its current pixels: the check
    * for pictures first shown later, which a start-view digest never covers.
@@ -3916,6 +3937,7 @@ const api: EchoSkyRunTestApi = {
   }),
   forceGraphicsLoss: () => forceArtLoss(),
   forceGraphicsRestore: () => forceArtRestore(),
+  graphicsResume: () => ({ lost: graphicsLostSnapshot, resumed: graphicsResumeSnapshot }),
   verifyPictures: () => verifyAllPictures(),
   hold() {
     seamHalted = false

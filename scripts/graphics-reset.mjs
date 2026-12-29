@@ -300,8 +300,9 @@ export async function graphicsResetChecks({ browser, URL, check }) {
       save: JSON.stringify(localStorage),
       timings: window.__echoSkyRun.frameTimings(),
     }))
-    // Pictures first shown later (boss, attacks, effects): every live picture is painted again from its
-    // recipe and compared with its pixels before the reset.
+    // Pictures first shown later (boss, attacks, effects): after some seconds of the fight every live
+    // picture is painted again from its recipe and compared with its pixels before the reset.
+    await sleep(1500)
     const verifiedBefore = await page.evaluate(() => window.__echoSkyRun.verifyPictures())
     check(
       verifiedBefore.checked > 0 && verifiedBefore.mismatched.length === 0,
@@ -397,10 +398,18 @@ export async function graphicsResetChecks({ browser, URL, check }) {
           'the game goes on after the real reset',
           `${resumeState.frames} -> ${after.state.frames}`,
         )
+        const snap = await page.evaluate(() => window.__echoSkyRun.graphicsResume())
         check(
-          resumeState.x === stateAtLost.x && resumeState.y === stateAtLost.y && resumeState.deaths === stateAtLost.deaths,
+          snap.lost !== null &&
+            snap.resumed !== null &&
+            snap.lost.frames === snap.resumed.frames &&
+            snap.lost.x === snap.resumed.x &&
+            snap.lost.y === snap.resumed.y &&
+            snap.lost.deaths === snap.resumed.deaths,
           'run, position and deaths stay the same through the real reset',
-          `x ${resumeState.x} y ${resumeState.y} deaths ${resumeState.deaths}`,
+          snap.lost && snap.resumed
+            ? `frames ${snap.lost.frames} -> ${snap.resumed.frames}, x ${snap.lost.x} -> ${snap.resumed.x}, y ${snap.lost.y} -> ${snap.resumed.y}`
+            : 'no snapshot',
         )
         check(resumeSave === saveAtLost, 'the save stays the same through the real reset')
         check(
@@ -436,6 +445,13 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     await sleep(900)
     const before = await stableDigest(page, null)
     const g0 = await graphics(page)
+    // Every live picture in this level paints again from its recipe to the same pixels (not only the start view).
+    const verified = await page.evaluate(() => window.__echoSkyRun.verifyPictures())
+    check(
+      verified.checked > 0 && verified.mismatched.length === 0,
+      `${id}: every live picture repaints to the same pixels`,
+      `${verified.checked} checked, ${verified.skippedDirty} waiting, ${verified.mismatched.slice(0, 3).join(', ')}`,
+    )
     // One real GPU crash is enough per browser (Chromium stops restoring after several), and it is spent in
     // the running-level check above; the picture checks use the store's own loss, the same handlers and repaint.
     const started = Date.now()
