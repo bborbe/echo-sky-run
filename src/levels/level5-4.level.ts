@@ -113,8 +113,8 @@ const ART_KIT: CrownKit = {
   ],
   // Flags beside a sign board are drawn 13 px right so they clear it; each still claims on its own column (the
   // trigger stays on the tile). The rooms' own signs are drawn by `drawEchoRoomSigns`, not from an `i` board.
+  // Step 2's board moved into the chamber (col 56), so checkpoint0's flag at col 44 stands on its own column.
   flagDx: [
-    { col: C.checkpoint0.col, dx: 13 }, // clear of step 2's board at col 42
     { col: C.checkpoint1.col, dx: 13 }, // clear of step 3's board at col 65
     { col: C.checkpoint3b.col, dx: 13 }, // clear of step 4's board at col 142; the cloth's tip lies behind the bank's lamp
     { col: C.checkpoint4.col, dx: 13 }, // clear of step 5's board at col 171
