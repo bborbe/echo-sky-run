@@ -18,9 +18,10 @@
 //
 // Part 1 is variant C now (gear 18, gate 19, no saws, boards at (19,12) and (17-18,9)), part 3 has the
 // rock at cols 80-81 rows 6-10 and part 5 is K3 (rows 9-14, cols 102-129): the whole-row checksum is
-// recomputed (66f64de7...), and the stored numbers of steps 1, 3 and 5 are being re-measured on the
-// changed rows (the nightly 6-frame ones and the fine ones). K3's blade is cols 117-119 rows 9-11
-// (the old 3x3 ceiling box, as the saw fairness rule requires).
+// recomputed (5d71ba90...), and the stored numbers of steps 1, 3 and 5 were re-measured on the changed
+// rows (the nightly 6-frame ones and the fine ones; the fine limit is 8,000,000 states now: step 3
+// small stopped at the old 2,000,000 limit, which is not a proof). K3's blade is cols 117-119 rows
+// 9-11 (the old 3x3 ceiling box, as the saw fairness rule requires).
 //
 // Step 4's belt is only at col 97 now (95 and 96 plain floor: the list-after-player repair so a held
 // jump keeps the ride): its two coarse numbers were re-measured on the changed rows (314,186 small /
@@ -50,7 +51,7 @@ export const FINE_SEARCH = {
   keyEnemiesInKey: false,
   followDeaths: false,
   maxFrames: 400,
-  maxStates: 2_000_000,
+  maxStates: 8_000_000,
   maxMs: 25 * 60_000,
   seeds: 'startsAtFlag with the Super-flag shift: standing and already moving at walk speed, meter empty and full; the small seed two tiles right of the Super flag',
   target: 'steps 1-5: the respawn at the next flag (step 3 by the at-height flag rule); step 6: the bell (goalReached)',
@@ -179,10 +180,10 @@ export interface FineResult {
  * found.
  */
 export const COARSE_RESULTS: Readonly<Record<string, FineResult>> = {
-  'step 1 small': { states: 340707, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 1 Super': { states: 304808, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 3 small': { states: 672245, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 3 Super': { states: 575142, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 1 small': { states: 243949, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 1 Super': { states: 221001, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 3 small': { states: 706225, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 3 Super': { states: 612821, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 4 small': { states: 314186, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 4 Super': { states: 796032, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 6 small': { states: 284967, found: false, verdict: FINE_VERDICT, holds: '6' },
@@ -192,8 +193,8 @@ export const COARSE_RESULTS: Readonly<Record<string, FineResult>> = {
 export const NIGHTLY_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 2 small': { states: 216492, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 2 Super': { states: 192625, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 5 small': { states: 195172, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 5 Super': { states: 92386, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 5 small': { states: 184165, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 5 Super': { states: 87108, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 6 Super': { states: 250287, found: false, verdict: FINE_VERDICT, holds: '6' },
 }
 
@@ -202,8 +203,11 @@ export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 2 small': { states: 711517, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
   'step 2 Super': { states: 643940, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
   'step 5 small': { states: 684045, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 5 Super': { states: 317153, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 1 small': { states: 800322, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 1 Super': { states: 712887, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 small': { states: 652462, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 Super': { states: 304560, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
   'step 6 Super': { states: 826980, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
 }
 
-export const FINE_CHECKSUM = '66f64de7f6c47e91d713c8310b68011bf47dd58980d13e74daf9af405174a67f'
+export const FINE_CHECKSUM = '5d71ba9058c1d98a51447d906d91120fcc870d56b9576d8e6cdc608106e08480'
