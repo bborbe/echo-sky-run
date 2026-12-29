@@ -340,7 +340,21 @@ export function isVolumeRow(item: MenuItem | undefined): boolean {
  * the way to change it off the screen itself instead of guessing. The volume rows keep their slider
  * line; every other row names the keys that change it, and the BACK row says only that it goes back.
  */
-export function settingsHintFor(item: MenuItem | undefined): string {
+export function settingsHintFor(
+  item: MenuItem | undefined,
+  keys?: { readonly controls?: string; readonly back?: string; readonly pad?: boolean; readonly capturing?: boolean },
+): string {
+  if (keys?.capturing === true) return keys.pad === true ? 'B: CANCEL' : 'ESC: CANCEL'
+  const base = settingsHintBase(item)
+  if (keys?.pad === true) {
+    // Pad labels: A confirms, B goes back; the keyboard's Space and Esc do not belong on a pad.
+    return base.replace(/SPACE \/ A/g, 'A').replace(/SPACE: /g, 'A: ').replace(/ESC \/ B/g, 'B').replace(/ESC\/B/g, 'B')
+  }
+  if (keys?.back === undefined) return base
+  return base.replace(/ESC/g, keys.back)
+}
+
+function settingsHintBase(item: MenuItem | undefined): string {
   if (item === undefined) return OVERLAY_TEXT.settingsHint
   if (isVolumeRow(item)) return OVERLAY_TEXT.settingsHint
   switch (item.id) {

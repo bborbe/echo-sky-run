@@ -594,9 +594,68 @@ function standsOnGround(state: WorldState, prop: Prop): boolean {
   return false
 }
 
-const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
-  const img = frame('sign', 0, 1)
-  ctx.drawImage(img, cell.x, cell.floor - img.height)
+/** Prepared sign plates with a moved Echo key, per palette and key name (a moved key is a new picture). */
+const SIGN_PLATE_PICTURES = new WeakMap<Palette, Map<string, HTMLCanvasElement>>()
+
+/**
+ * The sign plate carrying a live Echo key name, painted once through the art store so a lost picture
+ * paints itself again from its recipe, which reads the key name it was made with.
+ */
+export function signPlatePicture(echoKey: string, palette: Palette, blank: HTMLCanvasElement): HTMLCanvasElement {
+  let byKey = SIGN_PLATE_PICTURES.get(palette)
+  if (byKey === undefined) {
+    byKey = new Map()
+    SIGN_PLATE_PICTURES.set(palette, byKey)
+  }
+  let img = byKey.get(echoKey)
+  if (img !== undefined) return img
+  const glyphs = [...echoKey].filter((ch) => FONT[ch] !== undefined)
+  const textW = glyphs.length * (GLYPH_W + GLYPH_GAP) - GLYPH_GAP
+  const plateW = Math.max(16, textW + 6)
+  img = artCanvas(plateW, blank.height, (ctx) => {
+    const left = Math.floor((plateW - blank.width) / 2)
+    ctx.drawImage(blank, left, 0)
+    if (plateW > blank.width) {
+      const x = left + blank.width / 2 - Math.floor(plateW / 2)
+      ctx.fillStyle = palette.outline
+      ctx.fillRect(x, 1, plateW, 11)
+      ctx.fillStyle = palette.pebble
+      ctx.fillRect(x + 1, 2, plateW - 2, 9)
+      ctx.fillStyle = palette.earthLight
+      ctx.fillRect(x + 1, 3, plateW - 2, 7)
+      ctx.fillStyle = palette.earthDark
+      ctx.fillRect(x + 1, 10, plateW - 2, 1)
+    }
+    const gx = Math.floor((plateW - textW) / 2)
+    ctx.fillStyle = palette.steel
+    let cx = gx
+    for (const ch of glyphs) {
+      const glyph = FONT[ch]
+      for (let r = 0; r < GLYPH_H; r++) {
+        for (let c = 0; c < GLYPH_W; c++) if (glyph[r][c] !== '.') ctx.fillRect(cx + c, 3 + r, 1, 1)
+      }
+      cx += GLYPH_W + GLYPH_GAP
+    }
+  })
+  byKey.set(echoKey, img)
+  return img
+}
+
+/** The live key name stamped on a sign plate: the default C keeps the sign's own art. */
+export function drawSignPlate(ctx: CanvasRenderingContext2D, cell: PropCell, frame: FrameLookup, echoKey: string, palette: Palette): number {
+  if (echoKey === 'C') {
+    const img = frame('sign', 0, 1)
+    ctx.drawImage(img, cell.x, cell.floor - img.height)
+    return img.height
+  }
+  const blank = frame('sign-blank', 0, 1)
+  const img = signPlatePicture(echoKey, palette, blank)
+  ctx.drawImage(img, cell.x + TILE / 2 - Math.floor(img.width / 2), cell.floor - img.height)
+  return img.height
+}
+
+const DRAW_SIGN: PropPainter = (ctx, cell, frame, state, palette = INK) => {
+  drawSignPlate(ctx, cell, frame, state.echoKey ?? DEFAULT_ECHO_KEY, palette)
 }
 
 /**
@@ -608,11 +667,90 @@ const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
  * then jumped at a real `?` block expecting help and reported "the second ? does not show
  * anything". A diamond cannot be mistaken for a block.
  */
-const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
-  const stone = frame('sign', 0, 1)
-  ctx.drawImage(stone, cell.x, cell.floor - stone.height)
+const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame, state, palette = INK) => {
+  const stoneH = drawSignPlate(ctx, cell, frame, state.echoKey ?? DEFAULT_ECHO_KEY, palette)
   const mark = frame('hint-mark', 0, 1)
-  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
+  ctx.drawImage(mark, cell.x, cell.floor - stoneH - mark.height)
+}
+
+/**
+ * Break a line into the fewest lines that fit `maxW` pixels: at spaces, and inside a word only when
+ * the word alone is wider than the line (a long key name like BACKSPACE).
+ */
+/** Break a key name into the fewest lines that fit `maxTextW` pixels, inside a word when it must. */
+/** One board keycap's geometry: its lines, size, and where the face, side strip and glyphs sit. */
+export interface BoardCapLayout {
+  readonly lines: readonly string[]
+  readonly keyW: number
+  readonly capH: number
+  readonly ky: number
+  readonly faceH: number
+  readonly sideY: number
+  readonly sideH: number
+  readonly textYs: readonly number[]
+}
+
+/**
+ * Lay out a board's keycap for `key`: today's 17 px cap and pixels for the default key, growing taller
+ * and wrapping inside `maxTextW` for a long name. `bottomLimit` is the rim's bottom edge (exclusive):
+ * the Echo board's floor, or the cap's own bottom on the warp board.
+ */
+export function boardCapLayout(key: string, maxTextW: number, pressed: boolean, topY: number, bottomLimit: number): BoardCapLayout {
+  const lines = wrapKeyLines(key, maxTextW)
+  const textW = Math.max(...lines.map((l) => textWidth(l)))
+  const keyW = Math.max(17, textW + 8)
+  const capH = 17 + (lines.length - 1) * 8
+  const ky = topY + (pressed ? 2 : 0)
+  const faceH = capH - 5
+  const sideY = ky + capH - 4
+  const sideH = Math.max(1, bottomLimit - 1 - sideY)
+  const textH = lines.length * 7 + (lines.length - 1)
+  const start = ky + 1 + Math.ceil((faceH - textH) / 2)
+  const textYs = lines.map((_, i) => start + i * 8)
+  return { lines, keyW, capH, ky, faceH, sideY, sideH, textYs }
+}
+
+export function wrapKeyLines(key: string, maxTextW: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const ch of key) {
+    if (line !== '' && textWidth(line + ch) > maxTextW) {
+      lines.push(line)
+      line = ch
+    } else line += ch
+  }
+  if (line !== '' || lines.length === 0) lines.push(line)
+  return lines
+}
+
+export function wrapPixelText(text: string, maxW: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const candidate = line === '' ? word : `${line} ${word}`
+    if (textWidth(candidate) <= maxW) {
+      line = candidate
+      continue
+    }
+    if (line !== '') {
+      lines.push(line)
+      line = ''
+    }
+    if (textWidth(word) <= maxW) {
+      line = word
+      continue
+    }
+    let part = ''
+    for (const ch of word) {
+      if (part !== '' && textWidth(part + ch) > maxW) {
+        lines.push(part)
+        part = ch
+      } else part += ch
+    }
+    line = part
+  }
+  if (line !== '' || lines.length === 0) lines.push(line)
+  return lines
 }
 
 /**
@@ -1630,16 +1768,17 @@ function drawEchoBoard(
   // Left: Pip at the top of a jump, and the key to press there.
   const floor = y + BOARD_H - 5
   ctx.drawImage(art.leap, x + 7, y + 6)
-  const keyW = Math.max(17, textWidth(key) + 8)
-  const kx = x + 17 - Math.floor(keyW / 2)
-  const ky = floor - 17 + (pressed ? 2 : 0)
-  rect('#4A5878', kx, ky, keyW, floor - ky)
-  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
-  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
-  for (const ch of key) {
-    ctx.drawImage(art.glyph(ch), gx, ky + 4)
-    gx += GLYPH_W + GLYPH_GAP
+  const cap = boardCapLayout(key, 26, pressed, floor - 17, floor)
+  const kx = x + 17 - Math.floor(cap.keyW / 2)
+  rect('#4A5878', kx, cap.ky, cap.keyW, floor - cap.ky)
+  rect('#FFFFFF', kx + 1, cap.ky + 1, cap.keyW - 2, cap.faceH)
+  rect(P.keySide, kx + 1, cap.sideY, cap.keyW - 2, cap.sideH)
+  for (let i = 0; i < cap.lines.length; i++) {
+    let gx = kx + Math.floor((cap.keyW - textWidth(cap.lines[i])) / 2)
+    for (const ch of cap.lines[i]) {
+      ctx.drawImage(art.glyph(ch), gx, cap.textYs[i])
+      gx += GLYPH_W + GLYPH_GAP
+    }
   }
   // Right: the double it leaves, and Pip springing up from it.
   const right = x + 53
@@ -1840,16 +1979,18 @@ function drawWarpBoard(
   const rim = y + 22
 
   // Beat 1 — leave your ghost: the Echo key held down, Pip jumping off the ghost on its platform.
-  const keyW = Math.max(17, textWidth(key) + 8)
+  const capProbe = boardCapLayout(key, 30, pressed, y + 6, 0)
+  const cap = boardCapLayout(key, 30, pressed, y + 6, capProbe.ky + capProbe.capH)
   const kx = x + 6
-  const ky = y + 6 + (pressed ? 2 : 0)
-  rect('#4A5878', kx, ky, keyW, 17)
-  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.keySide, kx + 1, ky + 13, keyW - 2, 17 - 14)
-  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
-  for (const ch of key) {
-    ctx.drawImage(art.glyph(ch), gx, ky + 4)
-    gx += GLYPH_W + GLYPH_GAP
+  rect('#4A5878', kx, cap.ky, cap.keyW, cap.capH)
+  rect('#FFFFFF', kx + 1, cap.ky + 1, cap.keyW - 2, cap.faceH)
+  rect(P.keySide, kx + 1, cap.sideY, cap.keyW - 2, cap.sideH)
+  for (let i = 0; i < cap.lines.length; i++) {
+    let gx = kx + Math.floor((cap.keyW - textWidth(cap.lines[i])) / 2)
+    for (const ch of cap.lines[i]) {
+      ctx.drawImage(art.glyph(ch), gx, cap.textYs[i])
+      gx += GLYPH_W + GLYPH_GAP
+    }
   }
   ctx.drawImage(art.platform, x + 8, y + 42)
   ctx.drawImage(art.ghost, x + 23, y + 26)
@@ -2857,7 +2998,7 @@ export class WorldPainter {
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
-    if (state.ox !== undefined) drawOxHint(ctx, state.ox, juice.reducedMotion)
+    if (state.ox !== undefined) drawOxHint(ctx, state.ox, juice.reducedMotion, state.echoKey ?? DEFAULT_ECHO_KEY)
     for (const c of state.glassCases ?? []) if (c.dark !== true) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
@@ -4520,8 +4661,11 @@ export class WorldPainter {
   ): { text: string; x: number; y: number; w: number; h: number } {
     const padX = 4
     const padY = 3
-    const w = textWidth(text) + padX * 2
-    const h = GLYPH_H + padY * 2
+    // A long key name wraps inside the view instead of pushing the bubble past its edge.
+    const lines = wrapPixelText(text, Math.max(GLYPH_W * 2, viewW - 8))
+    const lineW = Math.max(...lines.map((l) => textWidth(l)))
+    const w = lineW + padX * 2
+    const h = lines.length * GLYPH_H + (lines.length - 1) + padY * 2
     const minX = Math.round(camX + 2)
     const maxX = Math.round(camX + viewW - w - 2)
     const centred = Math.round(px + PLAYER_W / 2 - w / 2)
@@ -4532,7 +4676,7 @@ export class WorldPainter {
     ctx.fillRect(x, y, w, h)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
-    this.text(ctx, text, x + padX, y + padY, 'cream')
+    for (let i = 0; i < lines.length; i++) this.text(ctx, lines[i], x + padX, y + padY + i * (GLYPH_H + 1), 'cream')
     ctx.globalAlpha = 1
     return { text, x, y, w, h }
   }
@@ -6839,7 +6983,7 @@ export class WorldPainter {
   warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.hintBox
   }
-  private readonly hintShown = { text: '', x: 0, y: 0, w: 0, h: 0 }
+  private readonly hintShown = { text: '', x: 0, y: 0, w: 0, h: 0, lines: [] as string[] }
   private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private hintKey = ''
 
@@ -6892,8 +7036,9 @@ export class WorldPainter {
     if (key !== this.hintKey) {
       this.hintKey = key
       box.text = warpHintText(key)
-      box.w = textWidth(box.text) + 10
-      box.h = GLYPH_H + 8
+      box.lines = wrapPixelText(box.text, Math.max(GLYPH_W * 2, viewW - 8))
+      box.w = Math.max(...box.lines.map((l) => textWidth(l))) + 10
+      box.h = box.lines.length * GLYPH_H + (box.lines.length - 1) + 8
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
@@ -6919,7 +7064,7 @@ export class WorldPainter {
     const tension = state.warp?.tension ?? 0
     ctx.fillStyle = this.palette.echoDeep
     ctx.fillRect(box.x + 1, box.y + 1, Math.round((box.w - 2) * tension), box.h - 2)
-    this.text(ctx, box.text, box.x + 5, box.y + 4, 'echoRim')
+    for (let i = 0; i < box.lines.length; i++) this.text(ctx, box.lines[i], box.x + 5, box.y + 4 + i * (GLYPH_H + 1), 'echoRim')
     ctx.globalAlpha = 1
     this.hintBox = box
   }
