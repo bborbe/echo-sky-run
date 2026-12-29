@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim } from '../game/sim.ts'
 import { LEVEL_CATALOGUE, findLevel } from '../levels/catalogue.ts'
-import { levelCompletion, tileGroupsWithCompletion, worldCompletion } from '../levels/completion.ts'
+import { bonusWorldUnlocked, levelCompletion, tileGroupsWithCompletion, worldCompletion } from '../levels/completion.ts'
+import { BONUS_WORLD_SET } from '../levels/world-paths.ts'
 import { levelHasSecretExit, relicCoinsInLevel, SECRET_EXIT_OPEN_GLYPH, SECRET_EXIT_SHUT_GLYPH } from '../levels/map.ts'
 import { relicsKey } from '../levels/revisions.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -145,8 +146,10 @@ describe('the level selection shows each level’s coins and secret exit', () =>
       for (const level of LEVEL_CATALOGUE) {
         if (level.unlisted === true) continue
         const item = items.get(level.id)
-        // A secret level has a tile only once the save has unlocked it.
+        // A secret level has a tile only once the save has unlocked it; the bonus world's row opens
+        // only once its unlock is met (the full save holds it).
         if (level.role === 'secret' && item === undefined) continue
+        if (level.set === BONUS_WORLD_SET && item === undefined) continue
         const completion = levelCompletion(save, level)
         const line = lineFor(lines, level.id)
         expect(line, level.id).toBeDefined()
@@ -164,6 +167,16 @@ describe('the level selection shows each level’s coins and secret exit', () =>
         expect(missingGlyphs(line ?? ''), line).toEqual([])
       }
       expect(lines.some((line) => line.includes('0/0')), 'no 0/0 anywhere').toBe(false)
+      // The bonus world's row is absent before the unlock and present after it: four tiles B-1 to
+      // B-4, B-3 and B-4 reading NOT BUILT YET, and no tally beside the heading.
+      if (bonusWorldUnlocked(save)) {
+        expect(lineFor(lines, BONUS_WORLD_SET), name).toBe(BONUS_WORLD_SET)
+        expect(lineFor(lines, 'B-3'), name).toBe('B-3 NOT BUILT YET')
+        expect(lineFor(lines, 'B-4'), name).toBe('B-4 NOT BUILT YET')
+      } else {
+        expect(lineFor(lines, BONUS_WORLD_SET), name).toBeUndefined()
+        expect(lineFor(lines, 'B-1'), name).toBeUndefined()
+      }
     })
 
     it(`matches completion.ts per world for ${name}`, () => {
