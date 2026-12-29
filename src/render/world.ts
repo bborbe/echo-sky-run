@@ -149,7 +149,7 @@ import {
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
 import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
-import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -199,7 +199,7 @@ import { ECHO_SINK, PIP_SINK, drawRipple, sinkOf, surfaceAt, type RippleInks } f
 import { relicFoundOf } from '../levels/completion.ts'
 import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
 import { paintBeltPull } from './belt-pull.ts'
-import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
+import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, paintGlowSeed } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
@@ -6546,13 +6546,6 @@ export class WorldPainter {
     spent.x = trip.toX - ECHO_W / 2
     spent.y = trip.toY
     spent.life = trip.life
-    // The well's own rim glows briefly behind Pip, wherever the ghost was left: a picture cue, so a
-    // quick warp still shows what the light did behind him without painting light above the well.
-    const woke = trip.well >= 0 && state.wells !== undefined ? state.wells[trip.well] : undefined
-    if (woke !== undefined && prismWakeWell(this.kit, Math.round(woke.gate.x / TILE))) {
-      const age = trip.age + state.alpha
-      if (wakeActive(age)) drawWellWake(ctx, woke, this.palette, state.map, age, this.warmWell(woke))
-    }
     if (!warp.travelling()) {
       this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
       return

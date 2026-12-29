@@ -440,7 +440,6 @@ class LevelDriver {
     this.sim = sim
     this.meta = levelDrawMeta(id)
     const kit = artKitFor(id)
-    this.warpFx.wakeGateCols = kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
     this.harbour = kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
     this.cameras = VIEW_WIDTHS.map((width) => {
       const camera = new Camera()

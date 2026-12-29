@@ -1290,12 +1290,6 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
-/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
-function wakeGateColsFor(levelId: string): readonly number[] {
-  const kit = artKitFor(levelId)
-  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
-}
-
 /** The music a level or test room plays. */
 function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
@@ -1310,7 +1304,6 @@ function newSim(): SimState {
   // The last round's track is rendered ahead, so that the change falls on the burst and not into silence.
   audio.requestTrack(roundTrack(trackOfLevel(currentLevel), 2))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   sounds.room = roomSoundsOf(kit)
@@ -1982,7 +1975,6 @@ function resetGame(): void {
   // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
   sounds.reset()
   warpFx.reset()
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   beginLoggedRun()
 }
 

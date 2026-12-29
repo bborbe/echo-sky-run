@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: 3-1 Leave a Light's light wake after a warp back now glows only briefly at the well's real rim instead of drawing an invented climb of light at the ghost's height, so a ghost left above the hole no longer shows rising light in the air
+- fix: 3-1: after a warp back the light is drawn only where it really is; the light that seemed to climb at the ghost's height is gone
 
 ## v0.73.0
 
