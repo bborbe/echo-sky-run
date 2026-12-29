@@ -28,6 +28,7 @@ import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-fact
 import { ECHO_REFUSED_F, Juice, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
 import { AIR_INK, WIND_BOARD_H, WIND_BOARD_W, arrowPieceSpan, drawWindBoard, windBoardBox } from './tempest-draw.ts'
+import { THROWN_PANEL_W, THROWN_SIGN_H, THROWN_SIGN_LIFT, THROWN_SIGN_W, THROWN_TURN_H, thrownSignBox } from './thrown-sign.ts'
 import { WorldPainter, departureBoardBox, type BoardArt, type BoardPaint, type WorldState } from './world.ts'
 
 type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly style: string; readonly alpha: number }
@@ -300,6 +301,7 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     expect(cap!.x + cap!.w).toBeLessThanOrEqual(b.x + b.w - 2)
     // Every glyph stays inside the board, on one of the two lines.
     const glyphs = long.draws.filter((d) => d.args.length === 2 && (d.args[1] === b.y + 4 || d.args[1] === b.y + 12))
+    console.log('GLYPHS', glyphs.map((g) => g.args))
     expect(glyphs).toHaveLength(11)
     for (const g of glyphs) {
       expect(g.args[0]).toBeGreaterThanOrEqual(cap!.x + 1)
@@ -398,6 +400,120 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     expect(C52.sign4b.col).toBe(C52.lamp4b.col - 3)
     expect(board.x + board.w).toBeLessThan(C52.lamp4b.col * TILE - 4)
     expect(board.x + board.w).toBeLessThan(C52.checkpoint4.col * TILE)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5-3's right chamber: the ball's left arrow throws Pip left through the window (no ghost, no C)
+// ---------------------------------------------------------------------------------------------------
+
+describe('5-3’s right chamber sign: the ball’s left arrow throws Pip left through the window', () => {
+  const CELL = { col: 10, row: 7 }
+  const BOX = thrownSignBox(CELL.col, CELL.row)
+  /** The picture's top-left corner on the board's face (the board frame is the standard dark board). */
+  const PX = BOX.x + 5
+  const PY = BOX.y + 3
+  let sharedPainter: WorldPainter | null = null
+  const shared = (): WorldPainter => (sharedPainter ??= new WorldPainter(INK))
+  const paint = (state: Partial<WorldState> = {}, painter?: WorldPainter): Painted =>
+    signPainted({ echoes: 1, picture: 'thrownLeft' }, { leftKey: '<', ...state }, { painter: painter ?? shared(), sign: CELL, camX: 0, camY: 0 })
+
+  it('draws a dark board at its own box: the standard outline, brass rim and dark panel, no light plate', () => {
+    expect([THROWN_SIGN_W, THROWN_SIGN_H, THROWN_SIGN_LIFT]).toEqual([72, 54, 6])
+    expect(BOX).toEqual({ x: 132, y: 68, w: 72, h: 54 })
+    const p = paint()
+    expect(has(p, { x: BOX.x, y: BOX.y, w: 72, h: 54, style: INK.outline }), 'the board’s outline').toBe(true)
+    expect(has(p, { x: BOX.x + 1, y: BOX.y + 1, w: 70, h: 52, style: INK.brass }), 'the brass rim').toBe(true)
+    expect(has(p, { x: BOX.x + 2, y: BOX.y + 2, w: 68, h: 50, style: INK.panel }), 'the dark panel').toBe(true)
+    expect(p.rects.some((r) => r.style === INK.steelPale), 'no light plate').toBe(false)
+  })
+
+  it('top: the bob wears a white left arrow under a dotted arc turning left, with the held left key from the binding', () => {
+    const p = paint()
+    const bx = PX + 10
+    const by = PY + 10
+    // The bob's white left arrow: 7 px on its middle row, its tip at the left, its 1 px top at the right.
+    expect(has(p, { x: bx - 3, y: by, w: 7, h: 1, style: INK.white }), 'the white arrow’s middle row').toBe(true)
+    expect(has(p, { x: bx + 3, y: by - 3, w: 1, h: 1, style: INK.white }), 'its top barb at the right').toBe(true)
+    expect(has(p, { x: bx - 4, y: by, w: 9, h: 1, style: INK.outline }), 'its dark outline').toBe(true)
+    // The curved turn arrow: a dotted arc over the bob (echoRim) ending in a white head at the left.
+    expect(has(p, { x: bx, y: by - 9, w: 1, h: 1, style: INK.echoRim }), 'the arc’s top dot').toBe(true)
+    expect(p.rects.some((r) => r.style === INK.white && r.w === 1 && r.h === 1 && r.x < bx - 5 && r.y < by), 'the arc’s white head').toBe(true)
+    // The held left keycap, top right: '<' is 15 wide, sunk 2 px, the hold bar full in the Echo's cyan.
+    const capX = PX + THROWN_PANEL_W - 4 - 15
+    expect(has(p, { x: capX, y: PY + 2, w: 15, h: 12, style: '#4A5878' }), 'the keycap rim').toBe(true)
+    expect(has(p, { x: capX + 1, y: PY + 3, w: 13, h: 9, style: '#FFFFFF' }), 'the keycap face').toBe(true)
+    expect(has(p, { x: capX + 1, y: PY + 3, w: 13, h: 9, style: INK.echo }), 'the full hold bar').toBe(true)
+    const glyphs = p.draws.filter((d) => d.args.length === 2 && d.args[1] === PY + 4)
+    expect(glyphs).toHaveLength(1)
+    expect(glyphs[0]!.args[0]).toBe(capX + Math.floor((15 - textWidth('<')) / 2))
+  })
+
+  it('bottom: Pip flies left through the bright-framed window and the bob at the right strikes him', () => {
+    const p = paint()
+    const x = PX
+    const y = PY + THROWN_TURN_H + 2
+    // The wall with its bright-framed window opening.
+    expect(has(p, { x: x + 2, y, w: 10, h: 14, style: INK.outline }), 'the wall').toBe(true)
+    expect(has(p, { x: x + 3, y: y + 1, w: 8, h: 12, style: INK.earthLight }), 'the wall’s face').toBe(true)
+    expect(has(p, { x: x + 3, y: y + 4, w: 8, h: 6, style: INK.steelDeep }), 'the opening').toBe(true)
+    expect(has(p, { x: x + 2, y: y + 3, w: 10, h: 1, style: INK.white }), 'the window’s bright top').toBe(true)
+    expect(has(p, { x: x + 2, y: y + 10, w: 10, h: 1, style: INK.echoRim }), 'the window’s bright sill').toBe(true)
+    // Pip flying left through the opening (2x mini Pip: 12 x 14, the fur face 8 x 8 at its middle).
+    expect(has(p, { x: x + 6, y: y + 4, w: 8, h: 8, style: INK.fur }), 'Pip in the opening').toBe(true)
+    // A left arrow above him, speed lines behind him, and the bob at the right with its white left arrow.
+    expect(has(p, { x: x + 25, y: y + 6, w: 9, h: 1, style: INK.echoRim }), 'the left arrow’s head').toBe(true)
+    expect(has(p, { x: x + 30, y: y + 5, w: 8, h: 2, style: INK.echoRim }), 'its shaft').toBe(true)
+    expect(has(p, { x: x + 16, y: y + 3, w: 8, h: 1, style: INK.echoRim }), 'a speed line').toBe(true)
+    expect(has(p, { x: x + 52 - 3, y: y + 7, w: 7, h: 1, style: INK.white }), 'the striking bob’s white left arrow').toBe(true)
+  })
+
+  it('shows no ghost and no C key: no Echo platform, no Echo-key glyph; the key name follows the bound left key', () => {
+    const painter = shared()
+    const p = paint({}, painter)
+    // No ghost: no Echo platform fill or outline anywhere, and no spent-ghost outline either.
+    expect(p.rects.some((r) => r.style === INK.echoEdge || r.style === INK.echoDeep)).toBe(false)
+    // Only the keycap's hold bar is Echo cyan, covering its whole face.
+    expect(p.rects.filter((r) => r.style === INK.echo)).toEqual([
+      { x: PX + THROWN_PANEL_W - 4 - 15 + 1, y: PY + 3, w: 13, h: 9, style: INK.echo, alpha: 1 },
+    ])
+    // One keycap only (one rim), and its one glyph is not the Echo key's C: compare with a C keycap on the same painter.
+    expect(p.rects.filter((r) => r.style === '#4A5878')).toHaveLength(1)
+    const cSign = signPainted({ echoes: 1, picture: 'stands', key: 'echo' }, {}, { painter })
+    const cGlyph = cSign.draws.find((d) => d.args.length === 2 && d.args[1] === SIGN_TOP + 4)!
+    const glyphs = (q: Painted): Draw[] =>
+      q.draws.filter((d) => d.args.length === 2 && d.args[0]! >= BOX.x && d.args[0]! < BOX.x + BOX.w && d.args[1] === PY + 4)
+    expect(glyphs(p)).toHaveLength(1)
+    expect(glyphs(p)[0]!.img).not.toBe(cGlyph.img)
+    // Rebind on the same painter: A replaces <, and back to < is the same glyph again (no stale cache).
+    const a = signPainted({ echoes: 1, picture: 'thrownLeft' }, { leftKey: 'A' }, { painter, sign: CELL, camX: 0, camY: 0 })
+    const back = signPainted({ echoes: 1, picture: 'thrownLeft' }, { leftKey: '<' }, { painter, sign: CELL, camX: 0, camY: 0 })
+    expect(glyphs(a)).toHaveLength(1)
+    expect(glyphs(a)[0]!.img).not.toBe(glyphs(p)[0]!.img)
+    expect(glyphs(a)[0]!.img).not.toBe(cGlyph.img)
+    expect(glyphs(back)[0]!.img).toBe(glyphs(p)[0]!.img)
+  })
+
+  it('wraps a long bound left key inside the top scene, its three lines inside the panel and clear of the bob', () => {
+    const p = signPainted({ echoes: 1, picture: 'thrownLeft' }, { leftKey: 'CONTROLLEFT' }, { painter: shared(), sign: CELL, camX: 0, camY: 0 })
+    const w = textWidth('CONTR') + 6
+    expect(w).toBe(35)
+    const capX = PX + THROWN_PANEL_W - 4 - w
+    expect(has(p, { x: capX, y: PY + 2, w, h: 28, style: '#4A5878' }), 'the three-line keycap rim').toBe(true)
+    const glyphs = p.draws.filter(
+      (d) => d.args.length === 2 && d.args[0]! >= BOX.x && d.args[0]! < BOX.x + BOX.w && d.args[1]! >= PY + 4 && d.args[1]! < PY + THROWN_TURN_H,
+    )
+    expect(glyphs).toHaveLength(11)
+    for (const g of glyphs) {
+      expect(g.args[0]!, 'inside the keycap').toBeGreaterThanOrEqual(capX + 1)
+      expect(g.args[0]! + 5, 'inside the keycap').toBeLessThanOrEqual(capX + w - 1)
+      expect(g.args[1]!, 'inside the top scene').toBeGreaterThanOrEqual(PY)
+      expect(g.args[1]! + 7, 'inside the top scene').toBeLessThanOrEqual(PY + THROWN_TURN_H)
+    }
+    const ys = [...new Set(glyphs.map((g) => g.args[1]!))].sort((a, b) => a - b)
+    expect(ys).toEqual([PY + 4, PY + 12, PY + 20])
+    // The keycap clears the bob and its turn arc (the bob at PX + 10, the arc radius 9).
+    expect(capX).toBeGreaterThan(PX + 10 + 9)
   })
 })
 

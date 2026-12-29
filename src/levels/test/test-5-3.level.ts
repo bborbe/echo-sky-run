@@ -78,7 +78,7 @@ export const ROOM_5_3_COLS = {
   seed3b: { col: 74, row: 51 },
   flag3bLeft: { col: 77, row: 51 },
   lamp3b: { col: 78, row: 52 },
-  sign3b: { col: 75, row: 35 },
+  sign3b: { col: 95, row: 49 },
   sign3b2: { col: 76, row: 51 },
   gate3b: { col: 98, row: 49 },
   right3bFirst: 83,
@@ -443,9 +443,11 @@ export const LEVEL_META = {
       lamp: ROOM_5_3_COLS.lamp2,
     },
     {
-      // 3b's first room: the right chamber counts as won for the room before the left-chamber flag.
+      // 3b's first room: the right chamber counts as won for the room before the left-chamber flag. Its
+      // board stands in the chamber and shows the way on: the ball's left arrow throws Pip left through
+      // the window (no ghost, no Echo key).
       echoes: 1,
-      picture: 'warps',
+      picture: 'thrownLeft',
       sign: ROOM_5_3_COLS.sign3b,
       won: [{ col: ROOM_5_3_COLS.right3bFirst, row: ROOM_5_3_COLS.right3bTopRow, cols: 15, rows: 12 }],
       lamp: ROOM_5_3_COLS.lamp3b,
@@ -487,7 +489,9 @@ export const LEVEL_META = {
   looks: [
     { fromCol: 8, showCol: ROOM_5_3_COLS.coin1.col + 1 },
     { fromCol: ROOM_5_3_COLS.strip3First - 1, showCol: ROOM_5_3_COLS.ledge3Last + 1 },
-    { fromCol: ROOM_5_3_COLS.right3bFirst, showCol: 95 },
+    // 3b's chamber: the view holds to col 98's left edge (1568, the chamber's right wall) so the chamber's
+    // board at col 95 (right edge 1564) is whole in the picture from every standing place at 16:9 and 4:3.
+    { fromCol: ROOM_5_3_COLS.right3bFirst, showCol: 98 },
     // 4b's strip: the same row as the deck's look, so the landing lip (row 34) stays in view while Pip waits
     // there for the bob; the look above takes the view down to row 32 from the strip on.
     { fromCol: ROOM_5_3_COLS.strip4bFirst, showCol: ROOM_5_3_COLS.ledge4bFirst + 1, showRow: 32 },
