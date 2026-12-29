@@ -66,7 +66,7 @@ for (let i = 0; i < 20; i++) {
   if (next.digest === before.digest && next.painted === before.painted) break
   before = next
 }
-await page.screenshot({ path: join(OUT, `${LEVEL}-before.png`) })
+await page.screenshot({ path: join(OUT, `echo-sky-run-graphics-reset-${LEVEL}-before.png`) })
 const hasStore = await page.evaluate(() => typeof window.__echoSkyRun.graphics === 'function')
 console.log(`before: digest ${before.digest}, ${before.painted} painted bytes`)
 
@@ -99,7 +99,7 @@ for (let i = 0; i < 240; i++) {
   await sleep(25)
   after = await digest()
 }
-await page.screenshot({ path: join(OUT, `${LEVEL}-after.png`) })
+await page.screenshot({ path: join(OUT, `echo-sky-run-graphics-reset-${LEVEL}-after.png`) })
 const report = hasStore ? await page.evaluate(() => window.__echoSkyRun.graphics()) : null
 console.log(`after:  digest ${after.digest}, ${after.painted} painted bytes`)
 if (hasStore) {

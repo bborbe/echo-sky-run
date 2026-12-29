@@ -12,6 +12,8 @@
 // known-positive control that the digest really notices an empty picture. And a new picture that never goes
 // through the store at all fails `src/render/art-store.guard.test.ts` in the fast tier.
 
+import { holdsLimit, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
+
 /** The levels the criterion names, in its order. B-1 is the bonus world's own room, `test-b-1` on this build. */
 const PICTURE_LEVELS = ['1-1', '2-1', '3-1', '3-B', '4-1', '5-1', '5-B', 'test-b-1']
 
@@ -252,8 +254,15 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     const page = await openPage(browser, errors, 'real 3-B', `${URL}?level=3-B&vol=0&debug=0`)
     await page.evaluate(() => window.__echoSkyRun.skipEntrance())
     await page.waitForFunction(() => window.__echoSkyRun.state().frames > 10, null, { timeout: 10000 })
-    await sleep(300)
-    const before = await page.evaluate(() => ({ state: window.__echoSkyRun.state(), save: JSON.stringify(localStorage) }))
+    // A fresh, full frame window before the reset, so the game's own work per frame can be compared before
+    // and after (the load's own first frames are not the run's).
+    await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+    await page.waitForFunction(() => window.__echoSkyRun.frameTimings().samples >= 60, null, { timeout: 10000 })
+    const before = await page.evaluate(() => ({
+      state: window.__echoSkyRun.state(),
+      save: JSON.stringify(localStorage),
+      timings: window.__echoSkyRun.frameTimings(),
+    }))
     const started = Date.now()
     let crashed = false
     try {
@@ -295,6 +304,10 @@ export async function graphicsResetChecks({ browser, URL, check }) {
           save: JSON.stringify(localStorage),
           g: window.__echoSkyRun.graphics(),
         }))
+        // Frame times after the reset: a fresh window once the resume stall is past.
+        await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+        await page.waitForFunction(() => window.__echoSkyRun.frameTimings().samples >= 60, null, { timeout: 10000 })
+        const afterTimings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
         check(true, 'this runner loses its canvases when the graphics process is reset', `lost ${lostAt} ms, restored ${restoredAt} ms`)
         check(!framesMoved, 'the real reset runs no simulated frame between loss and return', `frames ${framesAtLost}`)
         check(after.state.frames > (framesAtLost ?? before.state.frames), 'the game goes on after the real reset')
@@ -307,6 +320,11 @@ export async function graphicsResetChecks({ browser, URL, check }) {
           after.g.repaints > 0 && after.g.repaintMs > 0,
           'the real reset paints the pictures again',
           `${after.g.repaintMs.toFixed(0)} ms, ${after.g.repaints} repaints`,
+        )
+        check(
+          holdsLimit(before.timings.work, PLAY_FRAME_LIMIT) && holdsLimit(afterTimings.work, PLAY_FRAME_LIMIT),
+          'the game\'s own work per frame holds the budget before and after the reset in 3-B',
+          `work p99 ${before.timings.work.p99Ms.toFixed(1)} ms -> ${afterTimings.work.p99Ms.toFixed(1)} ms, gap p99 ${before.timings.p99Ms.toFixed(1)} ms -> ${afterTimings.p99Ms.toFixed(1)} ms`,
         )
         console.log(`  measured: real reset — lost at ${lostAt} ms, picture back at ${restoredAt} ms, repainting ${after.g.repaintMs.toFixed(0)} ms`)
       }
