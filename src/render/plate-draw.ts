@@ -97,6 +97,11 @@ function drawPlateCable(
   const above = bend && y < door.y
   const below = bend && y > door.y + door.h
   const litInk = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  if (!above && !below) {
+    const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
+    const toX = door.x < sw.x ? door.x + door.w : door.x
+    if (Math.abs(toX - fromX) <= 0) return
+  }
   ctx.globalAlpha = flash || lit ? 1 : PLATE_WIRE_DIM
   if (above || below) {
     // The bend: the horizontal run at the gear's row to the gate's centre column, then along the wall

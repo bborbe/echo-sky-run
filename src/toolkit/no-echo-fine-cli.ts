@@ -14,7 +14,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { BACK_VERDICT, FINE_HOLDS, FINE_VERDICT, fineChecksum } from '../levels/test/test-b-2-no-echo-fine.ts'
+import { BACK_VERDICT, FINE_VERDICT, FINE_HOLDS, fineChecksum, fineOptions } from '../levels/test/test-b-2-no-echo-fine.ts'
 import { backSearch } from '../levels/test/test-b-2-step6-back.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-b-2.level.ts'
 import { flagRules } from '../levels/level-rules.ts'
@@ -59,16 +59,6 @@ if (mode === 'back') {
   const w = noEchoWorld(LEVEL_ROWS, flagRules(LEVEL_META as never), [])
   const next = w.starts[room + 1]
   const target = next === undefined ? (s: any) => s.goalReached : (s: any) => s.respawn.x >= next * TILE
-  const r = searchNoEcho({
-    starts: startsAtFlag(w, room, big),
-    target,
-    keyEnemies: () => false,
-    keyMeter: false,
-    fullMeter: true,
-    holdFrames: holdsArg,
-    maxStates: 2_000_000,
-    maxMs: 25 * 60_000,
-    maxFrames: 400,
-  })
-  report(`step ${room + 1} ${big ? 'Super' : 'small'}`, r, FINE_VERDICT)
+  const r = searchNoEcho({ starts: startsAtFlag(w, room, big), target, ...fineOptions(holdsArg) })
+  report(`step ${room + 1} ${big ? 'Super' : 'small'}`, r, 'found a way')
 }
