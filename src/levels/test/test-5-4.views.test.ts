@@ -20,7 +20,7 @@ describe('test-5-4 keeps every landing or its mark in the picture at view widths
   it('shows the far bank, the net and the way out, the plate and gate, and 3b’s deck’s end from where Pip decides', () => {
     // [view width, Pip's column at the decision, floor row, column that must be in view, its landing row]
     const cases = [
-      [VIEW_16_9, 24, 36, 41, 36], // step 1: the far bank from the pillar (the look 10 → 44 holds the view over)
+      [VIEW_16_9, 24, 36, 41, 36], // step 1: the far bank from the pillar (the look 15 → 43 holds the view over)
       [VIEW_16_9, 50, 36, 67, 28], // step 2: the net and the way out from the chamber
       [VIEW_16_9, 76, 28, 94, 28], // step 3: the plate and the gate from the first warp spot
       [VIEW_16_9, 107, 18, 126, 18], // 3b: the deck's end from the front lamp
@@ -52,9 +52,10 @@ describe('test-5-4 keeps every landing or its mark in the picture at view widths
   })
 
   it('step 1: the far bank is in view before the stomp at 16:9 and 4:3, and Pip, the wheel and the beetle stay in view', () => {
-    // The look (10 → 44) starts at the pit's first column: from the boarding place (col 10) on, the view
-    // holds the wheel (cols 11..19: x 184..312) and the beetle (col 24: x 384..400) in the picture, and at
-    // the stomp on the pillar (col 24) the far bank (col 41: x 656) is in the picture too.
+    // The room's own look (15 → 43) starts on the wheel (col 15): from there on the view holds the beetle
+    // (col 24: x 384..400) in the picture, and at the stomp on the pillar (col 24) the far bank (col 41:
+    // x 656) is in the picture too. The boarding place (col 10) is before the look: the wheel's left edge
+    // and Pip are in the plain view.
     const viewAt = (width: number, col: number, floorRow: number): { x: number; right: number } => {
       const x = col * TILE
       const cam = new Camera()
@@ -66,13 +67,11 @@ describe('test-5-4 keeps every landing or its mark in the picture at view widths
       return { x: cam.x, right: cam.x + width }
     }
     for (const width of [VIEW_16_9, VIEW_4_3]) {
-      // The boarding place (the ledge's edge at col 10): the wheel, the beetle and Pip in view.
+      // The boarding place (the ledge's edge at col 10): the wheel's left edge and Pip in view.
       const board = viewAt(width, C.pit1First, 38)
       expect(board.x, `width ${width}: the wheel's left edge in view from the boarding place`).toBeLessThanOrEqual(184)
-      expect(board.right, `width ${width}: the wheel's right edge in view from the boarding place`).toBeGreaterThanOrEqual(312)
-      expect(board.right, `width ${width}: the beetle in view from the boarding place`).toBeGreaterThanOrEqual(400)
       expect(board.x, `width ${width}: Pip in view at the boarding place`).toBeLessThanOrEqual(C.pit1First * TILE)
-      // On the wheel (col 15): the beetle stays in view.
+      // On the wheel (col 15, the look's first column): the beetle stays in view.
       const onWheel = viewAt(width, C.windmill.col, 36)
       expect(onWheel.x, `width ${width}: Pip in view on the wheel`).toBeLessThanOrEqual(C.windmill.col * TILE)
       expect(onWheel.right, `width ${width}: the beetle in view on the wheel`).toBeGreaterThanOrEqual(400)

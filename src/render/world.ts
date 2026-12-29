@@ -471,6 +471,8 @@ export interface WorldState {
   readonly keepTopInAir?: boolean
   /** How near Pip may come to the left edge while `keepRight` holds the view over; absent keeps `CAMERA_KEEP_MARGIN_X`. */
   readonly keepRightMargin?: number
+  /** True when the look in range holds the view's left edge at `keepRightMargin` on Pip (`looks[].holdMargin`). */
+  readonly keepRightHold?: boolean
   /** How near Pip may come to the bottom edge while a look is in range (`looks[].bottomMargin`); absent keeps `CAMERA_MARGIN_Y`. */
   readonly keepBottomMargin?: number
 }
@@ -3503,8 +3505,25 @@ export class WorldPainter {
       beetle: this.frame('royal-beetle-walk', 0, 1),
       platform: this.frame('echo-platform', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
+      // The Crown's own Royal Beetle (blue-violet, gold crown): the one on the pillar, not the plain walk sprite.
+      ...(this.crown !== null
+        ? {
+            drawBeetle: (c: CanvasRenderingContext2D, cx: number, floor: number): void => {
+              this.crown?.guards.drawBeetle(c, cx, floor, 'walk', 0, true, 0)
+            },
+          }
+        : {}),
     }
-    drawStompSign(ctx, left, top, this.stompSign, this.palette, state.jumpKey ?? DEFAULT_JUMP_KEY, state.echoKey ?? DEFAULT_ECHO_KEY)
+    drawStompSign(
+      ctx,
+      left,
+      top,
+      this.stompSign,
+      this.palette,
+      state.runKey ?? DEFAULT_RUN_KEY,
+      state.jumpKey ?? DEFAULT_JUMP_KEY,
+      state.echoKey ?? DEFAULT_ECHO_KEY,
+    )
   }
 
   /** The sign's keycap: dark rim, white face, coloured side, the key's name in the outline ink, one line per line. */

@@ -120,10 +120,6 @@ const ART_KIT: CrownKit = {
     { col: C.checkpoint3b.col, dx: 13 }, // clear of step 4's board at col 142; the cloth's tip lies behind the bank's lamp
     { col: C.checkpoint4.col, dx: 13 }, // clear of step 5's board at col 171
   ],
-  boardDx: [
-    { col: C.sign0.col, dx: -1 }, // its right edge just clears step 1's lamp at col 5
-    { col: C.sign3b.col, dx: 18 },
-  ],
 }
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */

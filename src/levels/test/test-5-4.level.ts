@@ -495,13 +495,14 @@ export const LEVEL_META = {
     { kind: 'wire', plate: ROOM_5_4_COLS.switch4, gate: ROOM_5_4_COLS.gate4 },
   ],
   // The landings that lie outside the plain view (5-4 § 10 point 5): step 1 the far bank from the
-  // pit's edge (the look starts at the pit's first column 10 and holds the view over until the flag's
-  // column 44 is in it, so the far bank — now col 41 — is in view before the stomp on the pillar at
-  // col 24 at 16:9 and 4:3, while Pip, the wheel and the beetle stay in the picture; repair 2's
-  // 10 → 44 look), step 2 the net and the way out from the chamber,
-  // step 3 plate and gate from the first warp spot, 3b the deck's end and the wall from the front lamp.
+  // wheel (the old 15 → 43 look, kept: with the bank now at col 41 it is in view before the stomp on
+  // the pillar at col 24 at 16:9 and 4:3, and a 10 → 44 look pushed Pip out of the left edge for up
+  // to 24 frames just before the stomp; its `holdMargin` keeps the view's left edge at its 16 px
+  // margin on Pip, which the shift's own ease did not — a jump from a standstill let it run off with
+  // Pip for 6 frames at 4:3), step 2 the net and the way out from the chamber, step 3 plate and gate
+  // from the first warp spot, 3b the deck's end and the wall from the front lamp.
   looks: [
-    { fromCol: 10, showCol: ROOM_5_4_COLS.checkpoint0.col },
+    { fromCol: ROOM_5_4_COLS.windmill.col, showCol: ROOM_5_4_COLS.checkpoint0.col - 1, holdMargin: true },
     { fromCol: ROOM_5_4_COLS.chamberFirst, showCol: ROOM_5_4_COLS.checkpoint1.col + 1 },
     { fromCol: 76, showCol: ROOM_5_4_COLS.gate3.col + 1 },
     // 3b: the deck's end is in view by the time Pip stands at the front lamp (the choice is made

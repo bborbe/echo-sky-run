@@ -2,13 +2,17 @@
 // two recorded tries of the second fresh test player — both clean tries, both just short — land on it.
 //
 //   * the layout: solid bank at col 41 rows 36..51, the flag still at (44,35), the pit cols 10..40, the
-//     room's won box cols 41..43, the look 10 → 44;
+//     room's won box cols 41..43, the room's own look 15 → 43 (the wheel to the flag's column);
 //   * the recorded tries (`2026-12-29-5-4`, session log `echo-sky-run-session-64a2e74-3748.json`, the
 //     second player's tries 3 and 4: stomps at frames 1455 and 1977) replay on the new layout and land;
 //     on the old bank (col 42) the same inputs fall short, the control;
+//   * the camera shows the far bank at the stomp of both tries at 16:9 and 4:3, and Pip is in the
+//     picture on every frame of the route and both tries at both sizes (a look's shift holds the view
+//     at its 16 px margin — a jump from a standstill used to let it run off with Pip at the left edge);
 //   * the gap still cannot be crossed without the Echo: the conservative right-edge bound of every
 //     launch (wheel, pillar, beetle's bounce) lies at least 54 px short of the bank, and a real launch
-//     sweep finds no way onto it — with a control that finds a way onto a nearer bank.
+//     sweep — small and super Pip, coyote launches off the pillar and the wheel, the beetle's bounce —
+//     finds no way onto it, with a control that finds a way onto a bank seven tiles nearer.
 //
 // The recorded inputs are the player's own, replayed from the respawn frame through the real `stepSim`:
 // the respawn keeps the level's clock (`sim.frames`), so each try starts from a fresh sim at the frame
@@ -16,9 +20,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { ROYAL_BEETLE_W, STOMP_BOUNCE } from '../../game/enemies.ts'
+import { heightOf, type PowerTier } from '../../game/power.ts'
 import { WINDMILL_RADIUS, WINDMILL_TREAD_W } from '../../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { CAMERA_LOOK_MARGIN_X, Camera, logicalViewWidth, lookRight, lookTop } from '../../render/camera.ts'
+import { CAMERA_LOOK_MARGIN_X, Camera, logicalViewWidth, lookHoldMargin, lookRight, lookTop } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
 import {
   COYOTE_F,
   GRAVITY_HELD,
@@ -31,6 +37,7 @@ import {
 } from '../../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../../physics/player.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { LEVEL_5_4_REPLAY } from '../level5-4.replay.ts'
 import { flagRules } from '../level-rules.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { LEVEL_META, LEVEL_ROWS, ROOM_5_4_COLS as C } from './test-5-4.level.ts'
@@ -39,6 +46,9 @@ const rules = flagRules(LEVEL_META as never)
 const map = parseLevel(LEVEL_ROWS)
 /** The bank's top row: its solid tiles start at y 576 (row 36). */
 const BANK_TOP = 36 * TILE
+/** The two picture sizes the gap is judged on: 16:9 (960x540) and 4:3 (640x480). */
+const VIEW_16_9 = logicalViewWidth(960, 540)
+const VIEW_4_3 = logicalViewWidth(640, 480)
 
 /** The old layout, the control: the one tile the repair adds (col 41, rows 36..51) taken back out. */
 const OLD_ROWS = LEVEL_ROWS.map((row, r) => (r < 36 || r > 51 ? row : row.slice(0, C.bank1First) + '.' + row.slice(C.bank1First + 1)))
@@ -105,8 +115,62 @@ function replayTry(rows: readonly string[], t: RecordedTry): TryReplay {
   return { sim, stompAt, landAt, landX, frames: inputs.length }
 }
 
+interface CameraFrame {
+  readonly frame: number
+  readonly pipX: number
+  readonly camX: number
+  readonly right: number
+  readonly look: number | undefined
+  readonly echoRoom: number
+}
+
+/**
+ * Replay inputs through the real `stepSim` with the camera stepped as the game steps it: after the
+ * step, dt 1, the look's own 16 px margin, and a respawn lets go of the shift (`resetShift`).
+ */
+function playWithCamera(rows: readonly string[], inputs: readonly SimInput[], startFrame: number, width: number): CameraFrame[] {
+  const levelMap = parseLevel(rows)
+  const sim = createSim(levelMap, undefined, rules)
+  sim.frames = startFrame - 1
+  const cam = new Camera()
+  cam.setViewWidth(width)
+  cam.startRun()
+  const frames: CameraFrame[] = []
+  let deaths = sim.deaths
+  for (let i = 0; i < inputs.length; i++) {
+    stepSim(sim, inputs[i]!)
+    if (sim.deaths !== deaths) {
+      deaths = sim.deaths
+      cam.resetShift()
+    }
+    const p = sim.player
+    const look = lookRight(LEVEL_META.looks, p.x, p.y)
+    cam.update(
+      p.x,
+      p.y,
+      p.h,
+      levelMap.cols * TILE,
+      levelMap.rows * TILE,
+      p.vx,
+      viewSettles(p, sim.field.echoes, sim.cargo.cargo),
+      1,
+      undefined,
+      look,
+      lookTop(LEVEL_META.looks, p.x, p.y),
+      look === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+      false,
+      false,
+      undefined,
+      sim.cameraStop,
+      look === undefined ? false : lookHoldMargin(LEVEL_META.looks, p.x, p.y),
+    )
+    frames.push({ frame: startFrame + i, pipX: p.x, camX: cam.x, right: cam.x + width, look, echoRoom: sim.echoRoom })
+  }
+  return frames
+}
+
 describe('the first gap of 5-4: the far bank one tile closer', () => {
-  it('is solid at col 41 rows 36..51; the flag stays at (44,35), the pit is cols 10..40, the won box cols 41..43, the look 10 → 44', () => {
+  it('is solid at col 41 rows 36..51; the flag stays at (44,35), the pit is cols 10..40, the won box cols 41..43, the look 15 → 43', () => {
     for (let r = 36; r <= 51; r++) {
       expect(tileAt(map, C.bank1First, r), `bank col 41 row ${r}`).toBe('#')
       expect(tileAt(map, C.bank1First - 1, r), `pit col 40 row ${r}`).toBe('.')
@@ -123,8 +187,9 @@ describe('the first gap of 5-4: the far bank one tile closer', () => {
     // The room's won box covers cols 41..43, and the first sign shows the two-picture move.
     expect(LEVEL_META.echoRooms[0]!.won[0]).toEqual({ col: 41, row: 0, cols: 3, rows: 52 })
     expect(LEVEL_META.echoRooms[0]!.picture).toBe('stompStep')
-    // Repair 2's look: from the pit's edge (col 10) to the flag's column (44).
-    expect(LEVEL_META.looks[0]).toEqual({ fromCol: 10, showCol: 44 })
+    // The room's own look, the old one kept: from the wheel (col 15) to the flag's column (43), its
+    // margin held on Pip (`holdMargin`).
+    expect(LEVEL_META.looks[0]).toEqual({ fromCol: 15, showCol: 43, holdMargin: true })
   })
 
   it('replays the second player’s two near misses from 2026-12-29 and both land on the new bank', () => {
@@ -150,46 +215,45 @@ describe('the first gap of 5-4: the far bank one tile closer', () => {
   })
 
   it('the far bank is in view at the stomp of both recorded tries at 16:9 and 4:3, with Pip and the beetle in view', () => {
-    for (const width of [logicalViewWidth(960, 540), logicalViewWidth(640, 480)]) {
+    for (const width of [VIEW_16_9, VIEW_4_3]) {
       for (const t of RECORDED_TRIES) {
-        const sim = createSim(parseLevel(LEVEL_ROWS), undefined, rules)
-        sim.frames = t.startFrame - 1
-        const cam = new Camera()
-        cam.setViewWidth(width)
-        cam.reset()
-        const inputs: readonly SimInput[] = decodeInputs(t.inputs)
-        let firstBankInView = -1
-        let atStomp: { x: number; right: number } | null = null
-        for (let i = 0; i < inputs.length; i++) {
-          stepSim(sim, inputs[i]!)
-          const f = t.startFrame + i
-          const p = sim.player
-          const look = lookRight(LEVEL_META.looks, p.x)
-          cam.update(
-            p.x,
-            p.y + p.h,
-            p.h,
-            map.cols * TILE,
-            map.rows * TILE,
-            p.vx,
-            p.grounded,
-            1,
-            undefined,
-            look,
-            lookTop(LEVEL_META.looks, p.x),
-            look === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
-          )
-          const right = cam.x + width
-          if (firstBankInView < 0 && right > C.bank1First * TILE) firstBankInView = f
-          if (f === t.stompFrame) atStomp = { x: cam.x, right }
-        }
-        expect(atStomp, `${t.name} width ${width}: reached the stomp`).not.toBeNull()
-        expect(firstBankInView, `${t.name} width ${width}: the bank is in view before the stomp`).toBeGreaterThan(0)
-        expect(firstBankInView, `${t.name} width ${width}: not after the stomp`).toBeLessThanOrEqual(t.stompFrame)
+        const frames = playWithCamera(LEVEL_ROWS, decodeInputs(t.inputs), t.startFrame, width)
+        const atStomp = frames.find((f) => f.frame === t.stompFrame)
+        expect(atStomp, `${t.name} width ${width}: reached the stomp`).toBeDefined()
+        const firstBankInView = frames.find((f) => f.right > C.bank1First * TILE)
+        expect(firstBankInView, `${t.name} width ${width}: the bank comes into view`).toBeDefined()
+        expect(firstBankInView!.frame, `${t.name} width ${width}: the bank is in view before the stomp`).toBeLessThanOrEqual(t.stompFrame)
+        // At the stomp: the bank's left edge (col 41: x 656) is in the picture, and Pip (on the beetle
+        // at the pillar, cols 24: x 384..400) is too.
         expect(atStomp!.right, `${t.name} width ${width}: the bank’s left edge in view at the stomp`).toBeGreaterThan(C.bank1First * TILE)
-        // Pip and the beetle on the pillar stay in view at the stomp.
-        expect(atStomp!.x, `${t.name} width ${width}: Pip in view at the stomp`).toBeLessThanOrEqual(C.pillar * TILE)
+        expect(atStomp!.camX, `${t.name} width ${width}: Pip in view at the stomp`).toBeLessThanOrEqual(atStomp!.pipX)
+        expect(atStomp!.right, `${t.name} width ${width}: Pip in view at the stomp`).toBeGreaterThanOrEqual(atStomp!.pipX + PLAYER_W)
+        expect(atStomp!.camX, `${t.name} width ${width}: the beetle in view at the stomp`).toBeLessThanOrEqual(C.pillar * TILE)
         expect(atStomp!.right, `${t.name} width ${width}: the beetle in view at the stomp`).toBeGreaterThanOrEqual((C.pillar + 1) * TILE)
+      }
+    }
+  })
+
+  it('Pip is in the picture on every frame of the route and both recorded tries, at 16:9 and 4:3', () => {
+    const runs = [
+      { name: 'route', inputs: decodeInputs(LEVEL_5_4_REPLAY.inputs), startFrame: 1, step1Only: true },
+      ...RECORDED_TRIES.map((t) => ({ name: t.name, inputs: decodeInputs(t.inputs), startFrame: t.startFrame, step1Only: false })),
+    ]
+    for (const width of [VIEW_16_9, VIEW_4_3]) {
+      for (const run of runs) {
+        // The route's replay covers the whole level: step 1 is the room before the first checkpoint.
+        const frames = playWithCamera(LEVEL_ROWS, run.inputs, run.startFrame, width).filter((f) => !run.step1Only || f.echoRoom === 0)
+        expect(frames.length, `${run.name} width ${width}: frames`).toBeGreaterThan(100)
+        // Never out of the picture: his box (12 px wide) is in the view on every frame.
+        const out = frames.filter((f) => f.pipX + PLAYER_W <= f.camX || f.pipX >= f.right)
+        expect(out.map((f) => f.frame), `${run.name} width ${width}: frames with Pip fully out`).toEqual([])
+        // A look holds the view over, never nearer Pip than its own 16 px margin.
+        const tight = frames.filter((f) => f.look !== undefined && f.pipX - f.camX < CAMERA_LOOK_MARGIN_X)
+        expect(tight.map((f) => f.frame), `${run.name} width ${width}: frames with Pip nearer the left edge than the look’s 16 px margin`).toEqual([])
+        // The bank is in view before the stomp (the route's at frame 209).
+        const stomp = run.step1Only ? frames.find((f) => f.frame === 209) : frames.find((f) => f.frame === RECORDED_TRIES.find((t) => t.name === run.name)!.stompFrame)
+        expect(stomp, `${run.name} width ${width}: reached the stomp`).toBeDefined()
+        expect(stomp!.right, `${run.name} width ${width}: the bank in view at the stomp`).toBeGreaterThan(C.bank1First * TILE)
       }
     }
   })
@@ -243,20 +307,26 @@ function rowsWithBank(bankCol: number): readonly string[] {
 }
 
 interface Launch {
+  readonly name: string
+  readonly tier: PowerTier
   readonly x: number
   readonly feet: number
   readonly vy: number
+  readonly grounded: boolean
+  readonly coyote: number
   readonly jumpAt: number
 }
 
-/** Does this launch (full sprint, jump held, Echo key never pressed) land on a solid top at row 36 past the pillar? */
+/** Does this launch (full sprint, jump held from `jumpAt`, Echo key never pressed) land on a solid top at row 36 past the pillar? */
 function launchLands(rows: readonly string[], st: Launch): boolean {
   const launchMap = parseLevel(rows)
-  const s = createPlayer(st.x, st.feet - 14, 14)
+  const h = heightOf(st.tier)
+  const s = createPlayer(st.x, st.feet - h, h)
   s.vx = SPRINT_MAX
   s.meter = METER_MAX
-  s.grounded = st.vy === 0
+  s.grounded = st.grounded
   s.vy = st.vy
+  s.coyote = st.coyote
   for (let f = 0; f < 240; f++) {
     stepPlayer(s, { left: false, right: true, jump: f >= st.jumpAt, jumpPressed: f === st.jumpAt, sprint: true }, launchMap)
     if (s.grounded && s.y + s.h === BANK_TOP && s.x + PLAYER_W > (C.pillar + 1) * TILE) {
@@ -268,17 +338,28 @@ function launchLands(rows: readonly string[], st: Launch): boolean {
   return false
 }
 
-/** The no-Echo launch sweep: pillar lip, wheel top and beetle bounce, each jumped at every coyote frame. */
+/**
+ * The no-Echo launch sweep, small and super Pip alike: a coyote launch off the pillar's top (from its
+ * left edge and its lip) and off the wheel's highest tread (its own edge and the furthest-right edge
+ * granted), each jumped at every coyote frame, and the beetle's bounce. `launchLands` sets the launch
+ * state `stepPlayer` would have: a coyote window on the airborne wheel launches, none on the bounce.
+ */
 function noEchoLaunches(): readonly Launch[] {
   const out: Launch[] = []
-  for (let k = 0; k <= COYOTE_F; k++) out.push({ x: (C.pillar + 1) * TILE - PLAYER_W, feet: BANK_TOP, vy: 0, jumpAt: k })
   const hubX = C.windmill.col * TILE + TILE / 2
   const hubY = C.windmill.row * TILE + TILE / 2
   const topY = hubY - WINDMILL_RADIUS
-  // The highest tread's box is x hubX ± TREAD_W/2 at the wheel's top; the second start grants its furthest-right edge.
-  for (let k = 0; k <= COYOTE_F; k++) out.push({ x: hubX + WINDMILL_TREAD_W / 2 - PLAYER_W, feet: topY, vy: 0, jumpAt: k })
-  out.push({ x: hubX + WINDMILL_RADIUS + WINDMILL_TREAD_W / 2 - PLAYER_W, feet: topY, vy: 0, jumpAt: 0 })
-  out.push({ x: C.beetle1.col * TILE + ROYAL_BEETLE_W - PLAYER_W, feet: C.beetle1.row * TILE, vy: -STOMP_BOUNCE, jumpAt: 0 })
+  for (const tier of ['small', 'super'] as const) {
+    for (let k = 0; k <= COYOTE_F; k++) {
+      for (const x of [C.pillar * TILE, (C.pillar + 1) * TILE - PLAYER_W]) {
+        out.push({ name: `${tier} pillar x${x} jump f${k}`, tier, x, feet: BANK_TOP, vy: 0, grounded: true, coyote: COYOTE_F, jumpAt: k })
+      }
+      for (const x of [hubX + WINDMILL_TREAD_W / 2 - PLAYER_W, hubX + WINDMILL_RADIUS + WINDMILL_TREAD_W / 2 - PLAYER_W]) {
+        out.push({ name: `${tier} wheel x${x} jump f${k}`, tier, x, feet: topY, vy: 0, grounded: false, coyote: COYOTE_F, jumpAt: k })
+      }
+    }
+    out.push({ name: `${tier} beetle bounce`, tier, x: C.beetle1.col * TILE + ROYAL_BEETLE_W - PLAYER_W, feet: C.beetle1.row * TILE, vy: -STOMP_BOUNCE, grounded: false, coyote: 0, jumpAt: 0 })
+  }
   return out
 }
 
@@ -300,12 +381,15 @@ describe('the gap still cannot be crossed without the Echo', () => {
 
   it('the launch sweep finds no way onto the bank, and a control finds a way onto a nearer bank', () => {
     const launches = noEchoLaunches()
-    expect(launches.length).toBeGreaterThan(10)
+    expect(launches.length).toBe(2 * (2 * (COYOTE_F + 1) + 2 * (COYOTE_F + 1) + 1))
+    expect(new Set(launches.map((l) => l.tier))).toEqual(new Set(['small', 'super']))
     // The real bank at col 41: no launch lands.
-    expect(launches.filter((l) => launchLands(LEVEL_ROWS, l)), 'no no-Echo launch lands on the bank').toEqual([])
-    // The control: a bank one tile nearer than the old one (col 35, x 560) is reached by the pillar launch.
+    expect(launches.filter((l) => launchLands(LEVEL_ROWS, l)).map((l) => l.name), 'no no-Echo launch lands on the bank').toEqual([])
+    // The control: a bank seven tiles nearer than the old one (col 35, x 560; the new bank is at col 41)
+    // is reached by the pillar launch — the sweep can find a way.
     const control = launches.filter((l) => launchLands(rowsWithBank(35), l))
     expect(control.length, 'a nearer bank is reached — the sweep can find a way').toBeGreaterThan(0)
+    expect(control.every((l) => l.name.includes('pillar')), 'the control is a pillar launch').toBe(true)
     // The old bank (col 42) is not reached either.
     expect(launches.filter((l) => launchLands(rowsWithBank(C.bank1First + 1), l))).toEqual([])
   })
