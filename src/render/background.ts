@@ -116,6 +116,14 @@ function paintSceneFull(layer: SceneLayer, ctx: CanvasRenderingContext2D, fullW:
 }
 
 /**
+ * Seed a kept picture once from a scratch canvas already painted. Module-level on purpose: the kept recipe
+ * and this seed must not share a closure scope, or the full-size probe would stay alive with every strip.
+ */
+function seedFrom(source: HTMLCanvasElement, x: number, y: number): (ctx: CanvasRenderingContext2D) => void {
+  return (ctx) => ctx.drawImage(source, x, y)
+}
+
+/**
  * A kit's strip: painted sharp, softened once as a whole, then faded out over the layer's own rows —
  * before the haze line, or for open water not at all.
  */
@@ -133,7 +141,7 @@ function paintSceneLayer(layer: SceneLayer, keepWidth = true): Painted {
       fullW,
       fullH,
       (ctx, c) => paintSceneFull(layer, ctx, c.width, c.height),
-      (ctx) => ctx.drawImage(probe.canvas, 0, 0),
+      seedFrom(probe.canvas, 0, 0),
     )
     return { canvas, x: 0, y: 0 }
   }
@@ -145,7 +153,7 @@ function paintSceneLayer(layer: SceneLayer, keepWidth = true): Painted {
     paintSceneFull(layer, ctx, fullW, fullH)
     ctx.restore()
   }
-  const canvas = artCanvas(w, h, paint, (ctx) => ctx.drawImage(probe.canvas, -left, -top))
+  const canvas = artCanvas(w, h, paint, seedFrom(probe.canvas, -left, -top))
   return { canvas, x: left, y: top }
 }
 
@@ -436,6 +444,17 @@ export class Background {
   /** After a restored context: the painted layer stays smooth. */
   restoreContexts(): void {
     this.ctx.imageSmoothingEnabled = true
+  }
+
+  /** Blank the painted layer (a frame that met a still-lost picture must never be shown half). */
+  clear(): void {
+    const ctx = this.ctx
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    ctx.restore()
   }
 
   /** Switch to a level's painted sky: reuse its cached strips and repaint the gradient. */

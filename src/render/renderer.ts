@@ -635,6 +635,18 @@ export class Renderer {
     this.background.restoreContexts()
   }
 
+  /** Blank both view canvases: a frame that met a still-lost picture is never shown half. */
+  clearViews(): void {
+    const ctx = this.ctx
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    ctx.restore()
+    this.background.clear()
+  }
+
   draw(state: RenderState): void {
     // The Clockmaker's ending fills the whole view with its own picture: no world behind it.
     if (state.menu?.screen === 'clockending') {

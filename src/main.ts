@@ -15,7 +15,18 @@ import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
-import { anyArtLost, artStoreStats, forceArtLoss, forceArtRestore } from './render/art-store.ts'
+import {
+  anyViewLost,
+  artFrameIncomplete,
+  artLostCount,
+  artRestoreCount,
+  artStoreStats,
+  beginArtFrame,
+  forceArtLoss,
+  forceArtRestore,
+  onArtRestored,
+  verifyAllPictures,
+} from './render/art-store.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoLifeFor } from './echo/echo.ts'
@@ -298,6 +309,11 @@ let askedRow = -1
 const lead = readLead(location.search)
 
 const renderer = new Renderer(canvas, skyCanvas, lead)
+// A loss and a restore can both fall between two frames (a hidden tab, a sleeping laptop): the next frame
+// still has to set the views' own context state again.
+onArtRestored(() => {
+  viewsNeedRestore = true
+})
 window.addEventListener('resize', () => {
   renderer.fit()
   sessionLog?.setWindow(window.innerWidth, window.innerHeight)
@@ -1883,12 +1899,22 @@ const isPaused = (): boolean => screen !== 'level' || tabHidden
 let graphicsLost = false
 let graphicsLostAt = 0
 let graphicsPauseLine: HTMLDivElement | null = null
+/** A context was restored since the last frame: the two views need their state (smoothing) set again. */
+let viewsNeedRestore = false
+/** The restore count at the last recovery attempt, so an incomplete frame is retried only on a new restore. */
+let recoveryAttemptAt = -1
+/** How many lost pictures the shell has already dealt with: an off-screen picture left lost never re-pauses. */
+let acknowledgedLost = 0
 const GRAPHICS_PAUSE_TEXT = 'THE PICTURE IS COMING BACK'
-function showGraphicsPauseLine(): void {
-  if (graphicsPauseLine !== null) return
+const GRAPHICS_RELOAD_TEXT = 'RELOAD THE PAGE'
+function showGraphicsPauseLine(text: string): void {
+  if (graphicsPauseLine !== null) {
+    if (graphicsPauseLine.textContent !== text) graphicsPauseLine.textContent = text
+    return
+  }
   const el = document.createElement('div')
   el.id = 'graphics-pause'
-  el.textContent = GRAPHICS_PAUSE_TEXT
+  el.textContent = text
   el.style.cssText =
     'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff;font:16px monospace;letter-spacing:1px;pointer-events:none;z-index:20'
   document.body.appendChild(el)
@@ -2550,9 +2576,18 @@ window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return
 
   // The picture is being painted again: no key is the game's until it is back, so nothing pressed or
-  // held during the wait fires afterwards.
+  // held during the wait fires afterwards. Keys the game does not use (F5, F11, F12, Tab, …) stay the
+  // browser's.
   if (graphicsLost) {
-    event.preventDefault()
+    const gameKey =
+      isLevelKey(settings.bindings, event.code) ||
+      event.code === 'KeyH' ||
+      event.code === 'KeyF' ||
+      event.code === 'KeyR' ||
+      event.code === 'KeyE' ||
+      event.code === 'Backquote' ||
+      event.code === 'KeyO'
+    if (gameKey) event.preventDefault()
     return
   }
 
@@ -2908,10 +2943,13 @@ function frame(now: number): void {
 
   // The browser can take the graphics memory away: every pre-drawn picture comes back blank. The game
   // waits, with no step and no half picture, until the screen's pictures are painted again.
-  const lostNow = anyArtLost()
-  if (lostNow && !graphicsLost) {
+  const lostCount = artLostCount()
+  // A picture restored off screen lowers what was acknowledged, so a later loss counts as new.
+  if (lostCount < acknowledgedLost) acknowledgedLost = lostCount
+  if (lostCount > acknowledgedLost && !graphicsLost) {
     graphicsLost = true
     graphicsLostAt = now
+    recoveryAttemptAt = -1
     releaseAll()
   }
 
@@ -3117,8 +3155,20 @@ function frame(now: number): void {
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
-  if (graphicsLost && !lostNow) renderer.restoreContexts()
-  if (!lostNow) renderer.draw({
+  // The game waits until the two view canvases and the pictures this screen needs are back. A frame is
+  // drawn only when the views are back; a still-lost picture it needs makes the frame incomplete and it
+  // is cleared and retried on the next restore — never shown half.
+  const viewLost = anyViewLost()
+  const restoreCount = artRestoreCount()
+  const recovering = graphicsLost && !viewLost && recoveryAttemptAt !== restoreCount
+  const drawing = recovering || !graphicsLost
+  if (drawing) {
+    if (viewsNeedRestore || recovering) {
+      renderer.restoreContexts()
+      viewsNeedRestore = false
+    }
+    beginArtFrame()
+    renderer.draw({
     level: currentLevel,
     map,
     player: sim.player,
@@ -3244,14 +3294,30 @@ function frame(now: number): void {
     preview: previewWorld(previewLevel?.id ?? null),
     cameraStop: cameraStopPending,
   })
+    if (recovering) {
+      recoveryAttemptAt = artRestoreCount()
+      if (artFrameIncomplete()) {
+        // A picture this screen needs is still lost: clear the half frame and wait for its restore.
+        renderer.clearViews()
+      } else {
+        graphicsLost = false
+        // Any picture still lost off screen is not needed on this screen: it stays dirty until it is drawn,
+        // and only a new loss pauses the game again.
+        acknowledgedLost = artLostCount()
+        releaseAll()
+        // The ending's clock stood still while the picture was missing.
+        clockEndingStartMs = Math.min(clockEndingStartMs + (now - graphicsLostAt), now)
+        // The repaint time is not play time: the next frame starts from now, not from the restore's start.
+        last = performance.now()
+      }
+    }
+  }
   cameraStopPending = false
   placeSignHint(sim)
-  if (graphicsLost && !lostNow) {
-    graphicsLost = false
-    releaseAll()
-  }
-  if (graphicsLost && now - graphicsLostAt >= 500) showGraphicsPauseLine()
-  else hideGraphicsPauseLine()
+  if (graphicsLost) {
+    if (now - graphicsLostAt >= 10000) showGraphicsPauseLine(GRAPHICS_RELOAD_TEXT)
+    else if (now - graphicsLostAt >= 500) showGraphicsPauseLine(GRAPHICS_PAUSE_TEXT)
+  } else hideGraphicsPauseLine()
 
   pushOverlay(frameStats(frameMs, steps))
 
@@ -3432,6 +3498,11 @@ interface EchoSkyRunTestApi {
   /** The automatic test's way to produce a graphics reset where no graphics card can lose its context. */
   forceGraphicsLoss(): void
   forceGraphicsRestore(): void
+  /**
+   * Every live picture is painted again from its recipe and compared with its current pixels: the check
+   * for pictures first shown later, which a start-view digest never covers.
+   */
+  verifyPictures(): ReturnType<typeof verifyAllPictures>
   /**
    * The recent window: the time between frames, and under `work` the time the game itself spent in
    * each. The browser check holds `work` to the budget, `make frame-check` both.
@@ -3834,6 +3905,7 @@ const api: EchoSkyRunTestApi = {
   }),
   forceGraphicsLoss: () => forceArtLoss(),
   forceGraphicsRestore: () => forceArtRestore(),
+  verifyPictures: () => verifyAllPictures(),
   hold() {
     seamHalted = false
     frozen = true

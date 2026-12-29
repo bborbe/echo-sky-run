@@ -197,13 +197,40 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     check(before.g.tracked > 0, 'the store keeps the pictures the game draws in advance', `${before.g.tracked} pictures`)
     check(before.g.lost === false, 'before the reset nothing is lost')
 
-    await page.evaluate(() => window.__echoSkyRun.forceGraphicsLoss())
+    await page.evaluate(() => {
+      window.__lostAt = performance.now()
+      window.__echoSkyRun.forceGraphicsLoss()
+    })
     await page.keyboard.down('ArrowRight')
     await sleep(120)
-    const early = await page.evaluate(() => ({ g: window.__echoSkyRun.graphics(), st: window.__echoSkyRun.state() }))
+    const early = await page.evaluate(() => ({
+      g: window.__echoSkyRun.graphics(),
+      st: window.__echoSkyRun.state(),
+      line: document.getElementById('graphics-pause')?.textContent ?? null,
+      since: performance.now() - window.__lostAt,
+    }))
     check(early.g.lost === true, 'a graphics loss pauses the game')
-    check(early.g.pauseLine === false, 'no line before half a second')
-    await sleep(560)
+    // Compare with the page's own time since the loss: a stall of the page itself can carry the check past
+    // half a second before it reads the line.
+    check(
+      early.line === null || early.since >= 500,
+      'no line before half a second',
+      `line at ${early.since.toFixed(0)} ms since the loss`,
+    )
+    const keys = await page.evaluate(() => {
+      const fire = (code) => {
+        const event = new KeyboardEvent('keydown', { code, cancelable: true, bubbles: true })
+        window.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      return { f5: fire('F5'), f11: fire('F11'), f12: fire('F12'), tab: fire('Tab'), right: fire('ArrowRight') }
+    })
+    check(
+      !keys.f5 && !keys.f11 && !keys.f12 && !keys.tab && keys.right,
+      'keys the game does not use go to the browser during the wait',
+      JSON.stringify(keys),
+    )
+    await sleep(Math.max(0, 700 - early.since))
     const held = await page.evaluate(() => ({
       g: window.__echoSkyRun.graphics(),
       st: window.__echoSkyRun.state(),
@@ -245,6 +272,16 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     await page.keyboard.up('ArrowRight')
     const moved = await page.evaluate(() => window.__echoSkyRun.state().x)
     check(moved > after.state.x, 'the controls work again after the reset', `x ${after.state.x} -> ${moved.toFixed(1)}`)
+    // A wait that never ends says what to do after ten seconds.
+    await page.evaluate(() => window.__echoSkyRun.forceGraphicsLoss())
+    await sleep(10200)
+    const reload = await page.evaluate(() => ({
+      lost: window.__echoSkyRun.graphics().lost,
+      line: document.getElementById('graphics-pause')?.textContent ?? null,
+    }))
+    check(reload.lost && reload.line === 'RELOAD THE PAGE', 'after ten seconds the plain line says RELOAD THE PAGE', String(reload.line))
+    await page.evaluate(() => window.__echoSkyRun.forceGraphicsRestore())
+    await page.waitForFunction(() => window.__echoSkyRun.graphics().lost === false, null, { timeout: 5000 })
     await page.close()
   }
 
@@ -263,6 +300,15 @@ export async function graphicsResetChecks({ browser, URL, check }) {
       save: JSON.stringify(localStorage),
       timings: window.__echoSkyRun.frameTimings(),
     }))
+    // Pictures first shown later (boss, attacks, effects): every live picture is painted again from its
+    // recipe and compared with its pixels before the reset.
+    const verifiedBefore = await page.evaluate(() => window.__echoSkyRun.verifyPictures())
+    check(
+      verifiedBefore.checked > 0 && verifiedBefore.mismatched.length === 0,
+      'every live picture repaints to the same pixels (3-B running)',
+      `${verifiedBefore.checked} checked, ${verifiedBefore.skippedDirty} waiting, ${verifiedBefore.mismatched.slice(0, 3).join(', ')}`,
+    )
+    const gBeforeReset = await graphics(page)
     const started = Date.now()
     let crashed = false
     try {
@@ -272,11 +318,19 @@ export async function graphicsResetChecks({ browser, URL, check }) {
       crashed = false
     }
     let lostAt = null
+    let stateAtLost = null
+    let saveAtLost = null
     if (crashed) {
       for (let i = 0; i < 80; i++) {
-        const g = await graphics(page)
-        if (g.lost) {
+        const r = await page.evaluate(() => ({
+          g: window.__echoSkyRun.graphics(),
+          st: window.__echoSkyRun.state(),
+          save: JSON.stringify(localStorage),
+        }))
+        if (r.g.lost) {
           lostAt = Date.now() - started
+          stateAtLost = r.st
+          saveAtLost = r.save
           break
         }
         await sleep(25)
@@ -284,19 +338,39 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     }
     if (lostAt !== null) {
       let restoredAt = null
-      let framesMoved = false
-      let framesAtLost = null
+      let resumedAt = null
+      let resumeState = null
+      let resumeSave = null
+      let framesMovedWhileViewLost = false
+      const framesAtLost = stateAtLost.frames
       for (let i = 0; i < 240; i++) {
-        const r = await page.evaluate(() => ({ g: window.__echoSkyRun.graphics(), st: window.__echoSkyRun.state() }))
-        if (framesAtLost === null) framesAtLost = r.st.frames
-        if (r.st.frames !== framesAtLost) framesMoved = true
+        const r = await page.evaluate(() => ({
+          g: window.__echoSkyRun.graphics(),
+          st: window.__echoSkyRun.state(),
+          save: JSON.stringify(localStorage),
+        }))
+        // A simulated frame may run again once the two views and the pictures on screen are back; never while
+        // a view canvas is still lost.
+        if (r.g.viewLost && r.st.frames !== framesAtLost) framesMovedWhileViewLost = true
+        if (resumedAt === null && r.st.frames > framesAtLost) {
+          resumedAt = Date.now() - started
+          resumeState = r.st
+          resumeSave = r.save
+        }
         if (!r.g.lost) {
           restoredAt = Date.now() - started
           break
         }
         await sleep(25)
       }
-      if (restoredAt !== null) {
+      if (restoredAt === null) {
+        // Lost and never restored is a failure, not "this runner has no graphics card".
+        check(false, 'the real reset restores the contexts it lost', `lost at ${lostAt} ms, never restored`)
+      }
+      if (resumedAt === null) {
+        check(false, 'the real reset brings the picture back', `lost at ${lostAt} ms, no frame ran again`)
+      }
+      if (restoredAt !== null && resumedAt !== null) {
         realWorks = true
         await sleep(400)
         const after = await page.evaluate(() => ({
@@ -308,28 +382,49 @@ export async function graphicsResetChecks({ browser, URL, check }) {
         await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
         await page.waitForFunction(() => window.__echoSkyRun.frameTimings().samples >= 60, null, { timeout: 10000 })
         const afterTimings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
-        check(true, 'this runner loses its canvases when the graphics process is reset', `lost ${lostAt} ms, restored ${restoredAt} ms`)
-        check(!framesMoved, 'the real reset runs no simulated frame between loss and return', `frames ${framesAtLost}`)
-        check(after.state.frames > (framesAtLost ?? before.state.frames), 'the game goes on after the real reset')
         check(
-          after.state.x === before.state.x && after.state.y === before.state.y && after.state.deaths === before.state.deaths,
-          'run, position and deaths stay the same through the real reset',
+          true,
+          'this runner loses its canvases when the graphics process is reset',
+          `lost ${lostAt} ms, picture back ${resumedAt} ms, contexts back ${restoredAt} ms`,
         )
-        check(after.save === before.save, 'the save stays the same through the real reset')
         check(
-          after.g.repaints > 0 && after.g.repaintMs > 0,
+          !framesMovedWhileViewLost,
+          'the real reset runs no simulated frame while a view canvas is lost',
+          `frames ${framesAtLost}`,
+        )
+        check(
+          after.state.frames > resumeState.frames,
+          'the game goes on after the real reset',
+          `${resumeState.frames} -> ${after.state.frames}`,
+        )
+        check(
+          resumeState.x === stateAtLost.x && resumeState.y === stateAtLost.y && resumeState.deaths === stateAtLost.deaths,
+          'run, position and deaths stay the same through the real reset',
+          `x ${resumeState.x} y ${resumeState.y} deaths ${resumeState.deaths}`,
+        )
+        check(resumeSave === saveAtLost, 'the save stays the same through the real reset')
+        check(
+          after.g.repaints > gBeforeReset.repaints && after.g.repaintMs > gBeforeReset.repaintMs,
           'the real reset paints the pictures again',
-          `${after.g.repaintMs.toFixed(0)} ms, ${after.g.repaints} repaints`,
+          `${after.g.repaints - gBeforeReset.repaints} pictures, ${(after.g.repaintMs - gBeforeReset.repaintMs).toFixed(0)} ms`,
         )
         check(
           holdsLimit(before.timings.work, PLAY_FRAME_LIMIT) && holdsLimit(afterTimings.work, PLAY_FRAME_LIMIT),
           'the game\'s own work per frame holds the budget before and after the reset in 3-B',
           `work p99 ${before.timings.work.p99Ms.toFixed(1)} ms -> ${afterTimings.work.p99Ms.toFixed(1)} ms, gap p99 ${before.timings.p99Ms.toFixed(1)} ms -> ${afterTimings.p99Ms.toFixed(1)} ms`,
         )
-        console.log(`  measured: real reset — lost at ${lostAt} ms, picture back at ${restoredAt} ms, repainting ${after.g.repaintMs.toFixed(0)} ms`)
+        const verifiedAfter = await page.evaluate(() => window.__echoSkyRun.verifyPictures())
+        check(
+          verifiedAfter.checked > 0 && verifiedAfter.mismatched.length === 0,
+          'every repainted picture matches its recipe after the reset (3-B)',
+          `${verifiedAfter.checked} checked, ${verifiedAfter.skippedDirty} waiting, ${verifiedAfter.mismatched.slice(0, 3).join(', ')}`,
+        )
+        console.log(
+          `  measured: real reset — lost at ${lostAt} ms, picture back at ${resumedAt} ms, contexts back at ${restoredAt} ms, repainting ${(after.g.repaintMs - gBeforeReset.repaintMs).toFixed(0)} ms`,
+        )
       }
     }
-    if (!realWorks) {
+    if (!realWorks && lostAt === null) {
       console.log('  the graphics process reset did not reach the page on this runner; the store loss is used instead')
     }
     await page.close()
@@ -363,6 +458,16 @@ export async function graphicsResetChecks({ browser, URL, check }) {
         `  measured: ${id} — ${result.kind} reset, contexts back ${result.restoredAt} ms after it began, complete picture ${completeMs} ms, repainting ${(g1.repaintMs - g0.repaintMs).toFixed(0)} ms`,
       )
     }
+    if (id === '1-1') {
+      // Loss and restore both between two frames: no frame waits, but the views still get their state back.
+      await page.evaluate(() => {
+        window.__echoSkyRun.forceGraphicsLoss()
+        window.__echoSkyRun.forceGraphicsRestore()
+      })
+      await sleep(200)
+      const quick = await waitForDigest(page, null, before.digest, 3000)
+      check(quick, '1-1: a loss and restore between two frames leaves the picture whole')
+    }
     await page.close()
   }
 
@@ -372,6 +477,12 @@ export async function graphicsResetChecks({ browser, URL, check }) {
     await sleep(1500)
     const tiles = await page.evaluate(() => window.__echoSkyRun.tileBoxes().length)
     check(tiles > 0, 'the tile view draws its tiles', `${tiles} tiles`)
+    const verifiedTiles = await page.evaluate(() => window.__echoSkyRun.verifyPictures())
+    check(
+      verifiedTiles.checked > 0 && verifiedTiles.mismatched.length === 0,
+      'every live picture repaints to the same pixels (level selection)',
+      `${verifiedTiles.checked} checked, ${verifiedTiles.skippedDirty} waiting, ${verifiedTiles.mismatched.slice(0, 3).join(', ')}`,
+    )
     const before = await tilesDigest(page)
     const g0 = await graphics(page)
     const started = Date.now()

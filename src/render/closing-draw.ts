@@ -631,6 +631,11 @@ interface BakedClock {
   readonly glow: HTMLCanvasElement
 }
 
+/** Seed a baked picture once from pixels already computed; module-level so the kept recipe shares no scope. */
+function seedImage(image: ImageData): (ctx: CanvasRenderingContext2D) => void {
+  return (ctx) => ctx.putImageData(image, 0, 0)
+}
+
 /** How much of the sleeping clock shows. */
 const ASLEEP_ALPHA = 0.75
 
@@ -675,13 +680,13 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
     size,
     size,
     (ctx) => ctx.putImageData(clockImages(ctx).dark, 0, 0),
-    (ctx) => ctx.putImageData(first.dark, 0, 0),
+    seedImage(first.dark),
   )
   const awake = artCanvas(
     size,
     size,
     (ctx) => ctx.putImageData(clockImages(ctx).face, 0, 0),
-    (ctx) => ctx.putImageData(first.face, 0, 0),
+    seedImage(first.face),
   )
   const petals = first.burning.map((p) => {
     const pw = p.r - p.l + 1

@@ -17,6 +17,8 @@ interface Entry {
   readonly ctx: CanvasRenderingContext2D
   /** The recipe that paints the whole picture again, or null for a canvas that is only drawn into (the view). */
   readonly paint: Paint | null
+  /** True for the two view canvases (#game and #sky): the game can only draw once both are back. */
+  readonly view: boolean
   /** The pixels are gone or stale and the recipe has not run since. */
   dirty: boolean
   /** The canvas's context is lost and has not been restored yet. */
@@ -39,6 +41,12 @@ let dirtyCount = 0
 let lostCount = 0
 let repaintCount = 0
 let repaintMs = 0
+/** Bumped on every contextrestored, so the shell knows a lost picture has just come back. */
+let restoreCount = 0
+/** Set when a drawImage meets a picture whose context is still lost: the frame is incomplete. */
+let frameIncomplete = false
+/** The shell's listener: a canvas's context was restored. */
+let restoredListener: (() => void) | null = null
 /** The 2d contexts whose drawImage is already wrapped. */
 const wrapped = new WeakSet<object>()
 
@@ -48,8 +56,8 @@ function entryOf(canvas: unknown): Entry | undefined {
 }
 
 /** One entry per canvas, with its context wrapped and its loss watched. */
-function register(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, paint: Paint | null): Entry {
-  const entry: Entry = { canvas, ctx, paint, dirty: false, lost: false, painting: false, repaints: 0 }
+function register(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, paint: Paint | null, view = false): Entry {
+  const entry: Entry = { canvas, ctx, paint, view, dirty: false, lost: false, painting: false, repaints: 0 }
   entries.set(canvas, entry)
   ;(canvas as unknown as Record<symbol, Entry>)[ENTRY] = entry
   live.push(new WeakRef(entry))
@@ -80,6 +88,8 @@ function markRestored(entry: Entry): void {
   if (!entry.lost) return
   entry.lost = false
   lostCount = Math.max(0, lostCount - 1)
+  restoreCount += 1
+  restoredListener?.()
 }
 
 /** Paint a dirty canvas again from its recipe. Its context is reset first, as a fresh canvas would be. */
@@ -123,7 +133,13 @@ function wrapContext(ctx: CanvasRenderingContext2D): void {
   const raw = original as unknown as (this: CanvasRenderingContext2D, ...args: unknown[]) => void
   const repaintIfDirty = (image: unknown): void => {
     const entry = entryOf(image)
-    if (entry !== undefined && entry.dirty && !entry.lost) repaint(entry)
+    if (entry === undefined || !entry.dirty) return
+    if (entry.lost) {
+      // Needed on this frame, still lost: the picture would be missing, so the frame is not complete.
+      frameIncomplete = true
+      return
+    }
+    repaint(entry)
   }
   const wrapper = function (
     this: CanvasRenderingContext2D,
@@ -197,7 +213,7 @@ export function scratchCanvas(w: number, h: number): { readonly canvas: HTMLCanv
 /** The 2d context of a canvas that is only drawn into (the two view canvases), wrapped and watched. */
 export function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = contextOf(canvas)
-  if (!entries.has(canvas)) register(canvas, ctx, null)
+  if (!entries.has(canvas)) register(canvas, ctx, null, true)
   else wrapContext(ctx)
   return ctx
 }
@@ -219,22 +235,106 @@ export function canvasPixels(canvas: HTMLCanvasElement): ImageData {
   return contextOf(canvas).getImageData(0, 0, canvas.width, canvas.height)
 }
 
-/** True while any watched canvas is lost and has not been restored: the game waits. */
-export function anyArtLost(): boolean {
-  if (lostCount <= 0) return false
+/** How many watched canvases are lost and have not been restored. */
+export function artLostCount(): number {
+  if (lostCount <= 0) return 0
   // A discarded canvas that was lost never restores; recount the live ones so it cannot hold the game.
   lostCount = liveEntries().reduce((n, entry) => n + (entry.lost ? 1 : 0), 0)
-  return lostCount > 0
+  return lostCount
+}
+
+/** True while any watched canvas is lost and has not been restored. */
+export function anyArtLost(): boolean {
+  return artLostCount() > 0
+}
+
+/** True while one of the two view canvases (#game, #sky) is lost: nothing can be drawn until both are back. */
+export function anyViewLost(): boolean {
+  return liveEntries().some((entry) => entry.view && entry.lost)
+}
+
+/** How many canvases have had their context restored since the page loaded. */
+export function artRestoreCount(): number {
+  return restoreCount
+}
+
+/** The shell's listener for a restored context (a loss and restore can both fall between two frames). */
+export function onArtRestored(listener: () => void): void {
+  restoredListener = listener
+}
+
+/** Start a frame's draw: clears the incomplete flag the drawImage wrapper sets on a still-lost picture. */
+export function beginArtFrame(): void {
+  frameIncomplete = false
+}
+
+/** True when the frame just drawn met a picture whose context is still lost: it must not be shown. */
+export function artFrameIncomplete(): boolean {
+  return frameIncomplete
+}
+
+export interface ArtVerifyResult {
+  readonly checked: number
+  readonly skippedDirty: number
+  readonly mismatched: readonly string[]
+}
+
+function digestOf(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): string {
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  let a = 0x811c9dc5
+  for (let i = 0; i < d.length; i++) a = Math.imul(a ^ d[i]!, 0x01000193)
+  return (a >>> 0).toString(16)
+}
+
+/**
+ * The test hook for pictures first shown later: every live painted picture's current pixels are compared with
+ * the same picture painted again from its recipe. A picture that no longer matches its recipe, or that was left
+ * blank while marked painted, is reported. Pictures still waiting to be painted after a reset are skipped.
+ */
+export function verifyAllPictures(): ArtVerifyResult {
+  let checked = 0
+  let skippedDirty = 0
+  const mismatched: string[] = []
+  for (const entry of liveEntries()) {
+    if (entry.paint === null || entry.lost) continue
+    if (entry.dirty) {
+      skippedDirty += 1
+      continue
+    }
+    let before: string
+    try {
+      before = digestOf(entry.canvas, entry.ctx)
+    } catch {
+      continue
+    }
+    entry.dirty = true
+    dirtyCount += 1
+    repaint(entry)
+    let after: string
+    try {
+      after = digestOf(entry.canvas, entry.ctx)
+    } catch {
+      continue
+    }
+    checked += 1
+    if (before !== after) mismatched.push(`${entry.canvas.width}x${entry.canvas.height}#${checked}`)
+  }
+  return { checked, skippedDirty, mismatched }
 }
 
 export interface ArtStoreStats {
   readonly lost: boolean
   readonly lostCanvases: number
+  /** True while #game or #sky is lost: nothing can be drawn until both are back. */
+  readonly viewLost: boolean
   readonly tracked: number
   readonly dirty: number
   readonly repaints: number
   /** Milliseconds spent painting pictures again since the page loaded (the reset's own cost). */
   readonly repaintMs: number
+  /** Every live watched canvas (pictures and scratch), and their backing-store bytes. */
+  readonly alive: number
+  readonly aliveBytes: number
   /** Backing-store bytes of every kept picture (width x height x 4). */
   readonly bytes: number
   readonly canvases: readonly { readonly width: number; readonly height: number; readonly lost: boolean; readonly dirty: boolean; readonly repaints: number }[]
@@ -257,10 +357,12 @@ function liveEntries(): Entry[] {
 export function artStoreStats(): ArtStoreStats {
   const list = liveEntries()
   let bytes = 0
+  let aliveBytes = 0
   let tracked = 0
   let dirty = 0
   let lost = 0
   const canvases = list.map((entry) => {
+    aliveBytes += entry.canvas.width * entry.canvas.height * 4
     if (entry.paint !== null) {
       tracked += 1
       bytes += entry.canvas.width * entry.canvas.height * 4
@@ -275,7 +377,19 @@ export function artStoreStats(): ArtStoreStats {
       repaints: entry.repaints,
     }
   })
-  return { lost: lost > 0, lostCanvases: lost, tracked, dirty, repaints: repaintCount, repaintMs, bytes, canvases }
+  return {
+    lost: lost > 0,
+    lostCanvases: lost,
+    viewLost: list.some((entry) => entry.view && entry.lost),
+    tracked,
+    dirty,
+    repaints: repaintCount,
+    repaintMs,
+    alive: list.length,
+    aliveBytes,
+    bytes,
+    canvases,
+  }
 }
 
 /**
@@ -286,6 +400,9 @@ export function forceArtLoss(): void {
   for (const entry of liveEntries()) {
     if (entry.lost) continue
     try {
+      const resettable = entry.ctx as unknown as { reset?: () => void; setTransform?: (...a: number[]) => void }
+      if (typeof resettable.reset === 'function') resettable.reset()
+      if (typeof resettable.setTransform === 'function') resettable.setTransform(1, 0, 0, 1, 0, 0)
       entry.ctx.clearRect(0, 0, entry.canvas.width, entry.canvas.height)
     } catch {
       // A context already gone needs no clearing.
