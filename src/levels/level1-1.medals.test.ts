@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { medalFor, medalTimes } from '../game/medals.ts'
-import { LEVEL_1_1_MEDAL_TIMES, LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_AUTOPILOT_FRAMES } from './level1-1.times.ts'
+import { LEVEL_1_1_MEDAL_TIMES, LEVEL_1_1_FIXTURE_FRAMES, LEVEL_1_1_AUTOPILOT_FRAMES } from './level1-1.times.ts'
 
 describe('medal thresholds', () => {
   it('derives the four thresholds from a base by the recorded formula (golden values)', () => {
@@ -28,11 +28,11 @@ describe('medal thresholds', () => {
     expect(LEVEL_1_1_AUTOPILOT_FRAMES).toBe(1570)
   })
 
-  it('the recorded First Flight run (1792 f) earns gold, just past the author threshold', () => {
-    // The recorded casual run is 1792 f: 13 frames over the author threshold (1779), inside gold.
-    expect(LEVEL_1_1_CASUAL_FRAMES).toBe(1792)
-    expect(LEVEL_1_1_MEDAL_TIMES.author).toBeLessThan(LEVEL_1_1_CASUAL_FRAMES)
-    expect(LEVEL_1_1_CASUAL_FRAMES).toBeLessThanOrEqual(LEVEL_1_1_MEDAL_TIMES.gold)
+  it('the playthrough fixture run (1792 f) earns gold, just past the author threshold', () => {
+    // The fixture run is 1792 f: 13 frames over the author threshold (1779), inside gold.
+    expect(LEVEL_1_1_FIXTURE_FRAMES).toBe(1792)
+    expect(LEVEL_1_1_MEDAL_TIMES.author).toBeLessThan(LEVEL_1_1_FIXTURE_FRAMES)
+    expect(LEVEL_1_1_FIXTURE_FRAMES).toBeLessThanOrEqual(LEVEL_1_1_MEDAL_TIMES.gold)
   })
 })
 

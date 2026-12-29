@@ -13,7 +13,7 @@ import type { LevelSpec } from '../toolkit/level-spec.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
 
 /** On the plank out of the well. */
-const WELL_PLANK = { kind: 'rect', x: WELL.plankCol * TILE, y: (WELL.plankRow - 1) * TILE, w: 2 * TILE, h: TILE } as const
+const WELL_PLANK = { kind: 'rect', x: WELL.plankCol * TILE, y: (WELL.plankRow - 1) * TILE, w: (WELL.toCol - WELL.plankCol + 1) * TILE, h: TILE } as const
 
 export const LEVEL_1_1_SPEC: LevelSpec = {
   id: '1-1',

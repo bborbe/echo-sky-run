@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Best times of 1-1 start afresh on the new layout, old times stay in the save and its Relic Coins count on; its medal times, recorded runs and golden replay are set for the new layout
+- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout
 
 ## v0.70.0
 

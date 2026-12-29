@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { medalFor } from '../game/medals.ts'
 import { METER_MAX, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT_AT_HEIGHT, GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
@@ -21,6 +22,7 @@ import {
   WELL,
 } from './level1-1.level.ts'
 import { LEVEL_ROWS as LEVEL_1_2_ROWS } from './level1-2.level.ts'
+import { LEVEL_1_1_FIXTURE_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
 import { level11RouteInputs } from './level1-1.route.ts'
 import { searchWithoutEcho } from './test/bot-search.ts'
 
@@ -83,7 +85,7 @@ describe('First Flight', () => {
     }
   })
 
-  it('is cleared from the start without a death, a sprint or Nimbus', () => {
+  it('is cleared from the start by the playthrough fixture: no death, no sprint, no Nimbus, 1792 frames and the gold medal', () => {
     const inputs = decodeInputs(RUN)
     expect(inputs.some((input) => input.sprint)).toBe(false)
     let rode = false
@@ -96,6 +98,10 @@ describe('First Flight', () => {
     expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
     expect(rode).toBe(false)
+    // Its measured finish and the medal it earns: the fixture is not a player's recording, but it is a
+    // real clear of the populated level and the medal table is read against its frames.
+    expect(sim.frames).toBe(LEVEL_1_1_FIXTURE_FRAMES)
+    expect(medalFor(sim.frames, LEVEL_1_1_MEDAL_TIMES)).toBe('gold')
   })
 
   it('is cleared by the scripted route, with no death and four Echoes', () => {
@@ -438,6 +444,7 @@ describe('First Flight', () => {
       let farthest = 0
       let hubHeight = NaN
       let planked = false
+      let boarded = false
       for (let f = 0; f < 900; f++) {
         const press = air < 0 && p.x + 6 <= 65 * TILE + edge
         if (press) air = 0
@@ -448,14 +455,21 @@ describe('First Flight', () => {
         // Clear of the ledge and of the roof, his body is somewhere over the wheel.
         if (x < HUB.x + 46 && x > HUB.x - 54) farthest = Math.max(farthest, Math.hypot(x - HUB.x, y - HUB.y))
         if (Number.isNaN(hubHeight) && x <= HUB.x) hubHeight = y - HUB.y
+        if (sim.riding >= 0) boarded = true
         if (echoAfter !== null && air > echoAfter && sim.riding >= 0) planked = true
         if (air > 3 && p.grounded && !p.onPlatform) break
       }
       const home = p.grounded && p.y + p.h === HOME_ROW * TILE && p.x < 58 * TILE
-      return { home, farthest, hubHeight, planked }
+      return { home, farthest, hubHeight, planked, boarded }
     }
 
-    it('carries every leap off an Echo through the sails, past the hub, onto the roof', () => {
+    // The hub sits two rows lower than the ledge: the leap's arc passes just over the sails' tips, measured
+    // out to 126.8 px from the hub (the sails reach 114, so 13 px clear) and 53.1 px above the hub at its
+    // column (3.3 tiles). The bounds follow that measured clearance.
+    const LEAP_CLEARANCE_PX = 13
+    const LEAP_ABOVE_HUB_PX = 3.4 * TILE
+
+    it('carries every leap off an Echo through the wheel and just over the sails\' tips, past the hub, onto the roof', () => {
       for (const timing of TIMINGS) {
         for (const h of [SMALL_H, SUPER_H]) {
           for (const echoAfter of [24, 28, 32]) {
@@ -463,10 +477,8 @@ describe('First Flight', () => {
             const at = `timing ${timing}, height ${h}, Echo after ${echoAfter}`
             expect(result.home, at).toBe(true)
             expect(result.planked, `${at}: a plank caught him`).toBe(false)
-            // The hub sits two rows lower than the ledge, so the leap passes just over the sails' tips:
-            // out to about 127 px from the hub while the sails reach 114, and about 3.3 tiles above it at the hub.
-            expect(result.farthest, at).toBeLessThan(NEAR_MILL.sailR + TILE)
-            expect(Math.abs(result.hubHeight), at).toBeLessThan(4 * TILE)
+            expect(result.farthest, at).toBeLessThanOrEqual(NEAR_MILL.sailR + LEAP_CLEARANCE_PX)
+            expect(Math.abs(result.hubHeight), at).toBeLessThanOrEqual(LEAP_ABOVE_HUB_PX)
           }
         }
       }
@@ -477,20 +489,22 @@ describe('First Flight', () => {
     // timing comes down on a rising board and springs off it onto the roof. Every other launch lands short.
     for (const [size, h, expected] of [
       ['small', SMALL_H, []],
-      ['super', SUPER_H, ['timing 64, edge 1, sprint true']],
+      ['super', SUPER_H, [{ at: 'timing 64, edge 1, sprint true', boarded: true }]],
     ] as const) {
       it(`${size}: a jump without an Echo carries home only where a board catches it (${expected.length} of the sweep)`, () => {
         let launches = 0
-        const home: string[] = []
+        const home: { at: string; boarded: boolean }[] = []
         for (const timing of TIMINGS) {
           for (const edge of [1, 4, 8, 12]) {
             for (const sprint of [false, true]) {
               launches += 1
-              if (leap(timing, h, edge, null, sprint).home) home.push(`timing ${timing}, edge ${edge}, sprint ${sprint}`)
+              const result = leap(timing, h, edge, null, sprint)
+              if (result.home) home.push({ at: `timing ${timing}, edge ${edge}, sprint ${sprint}`, boarded: result.boarded })
             }
           }
         }
         expect(home).toEqual(expected)
+        expect(home.every((run) => run.boarded), 'every leap that reaches home really touched a board').toBe(true)
         expect(launches).toBeGreaterThanOrEqual(500)
       })
     }
@@ -520,8 +534,10 @@ describe('First Flight', () => {
 
   it('has no hole to fall through between the first roof and the goal tower', () => {
     for (let col = 9; col <= 57; col++) {
-      // The first roof's last tile is a one-way plank: a floor from above like the rest of the roof.
-      expect(LEVEL_ROWS.slice(HOME_ROW, 10).some((row) => row[col] === '#' || row[col] === '='), `col ${col}`).toBe(true)
+      // The first roof's last tile is the one one-way plank on the return route: a floor from above, and
+      // every other column is stone.
+      const floor = (row: string): boolean => row[col] === '#' || (col === ROOF_CHECKPOINT_COL && row[col] === '=')
+      expect(LEVEL_ROWS.slice(HOME_ROW, 10).some(floor), `col ${col}`).toBe(true)
     }
   })
 
