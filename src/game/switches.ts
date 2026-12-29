@@ -313,6 +313,7 @@ export function stepSwitches(
   enemies: readonly Enemy[] = NO_ENEMIES,
   wholeGhost = false,
   frame?: number,
+  pairedLatch = false,
 ): void {
   for (let d = 0; d < field.doors.length; d++) WAS_OPEN[d] = field.doors[d].open
   for (let d = 0; d < field.doors.length; d++) {
@@ -327,6 +328,16 @@ export function stepSwitches(
       // threshold would oscillate at the door's right edge.
       if (!pressed && player.x >= door.x + door.w) door.latched = true
       if (player.x + player.w <= door.x) door.latched = false
+      // A paired latch (B-4 step 5's gates 143 and 145): the latch holds only until the player is
+      // fully past a later door on the same switch, so the pair changes together.
+      if (pairedLatch && nearest !== null) {
+        for (let e = 0; e < field.doors.length; e++) {
+          const next = field.doors[e]
+          if (next.x <= door.x) continue
+          if (switchOf(field, next) !== nearest) continue
+          if (player.x >= next.x + next.w) door.latched = false
+        }
+      }
     }
     door.open = pressed || (door.latches && door.latched)
     // A door never closes on the player. `moveBox` resolves a solid box by snapping the player flush

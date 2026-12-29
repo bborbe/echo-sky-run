@@ -44,6 +44,9 @@ export interface RoomSounds {
   readonly cathedral?: CathedralArt
   /** The Tempest Works: its machines (saw, belt, fan, updraft, Spark-Eel) and 4-4's storm. */
   readonly tempest?: TempestKit
+  /** The Thirteenth Hour's room sounds: the blade's warning and the clock's strike at the goal. */
+  readonly sawWarn?: boolean
+  readonly goalStrike?: boolean
 }
 const NO_ROOM_SOUNDS: RoomSounds = {}
 
@@ -51,6 +54,9 @@ const NO_ROOM_SOUNDS: RoomSounds = {}
 export function roomSoundsOf(kit: ArtKit | undefined): RoomSounds {
   if (kit?.name === 'prism-hollow') return kit
   if (kit?.name === 'tempest-works') return { tempest: kit }
+  if (kit?.name === 'thirteenth-hour' && kit.sounds !== undefined) {
+    return { sawWarn: kit.sounds.sawWarn === true, goalStrike: kit.sounds.goalStrike === true }
+  }
   return NO_ROOM_SOUNDS
 }
 
@@ -611,6 +617,7 @@ export class SoundWatcher {
     this.roomSounds(sim, died, out)
     // World 4's machines speak in its own levels; the Stormwright's room keeps the ox's own sound design.
     if (this.room.tempest !== undefined && sim.boss === null) this.world4.step(sim, this.room.tempest, out)
+    else if (this.room.sawWarn === true && sim.boss === null) this.world4.stepSaws(sim, out)
 
     // World 5's pendulum ticks at each turning point (5-3 § 5 rule 8), one voice per frame, heard when
     // a pendulum hangs within earshot of Pip. It borrows the door clock's tick, the level's own tick.
@@ -686,7 +693,10 @@ export class SoundWatcher {
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`). The ox's is his morning.
-    if (!this.goal && this.ox === null && sim.goalReached && (sim.boss?.beginEnding === undefined || sim.boss.status().bossX === undefined)) out.push('goal')
+    if (!this.goal && this.ox === null && sim.goalReached && (sim.boss?.beginEnding === undefined || sim.boss.status().bossX === undefined)) {
+      out.push('goal')
+      if (this.room.goalStrike === true) out.push('clock-last')
+    }
     return out
   }
 }

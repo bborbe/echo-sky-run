@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones' | 'echoMouths'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGateRefusesEcho' | 'pairedLatch' | 'gearHoleNoRoom' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones' | 'echoMouths'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -60,6 +60,12 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     // A grounded cast at a full wall is refused by the wall and shows the wall sign; only the room
     // that declares it.
     ...(meta.wallSignOnGround === true ? { wallSignOnGround: true } : {}),
+    // A shut Echo gate refuses a new Echo like a wall does (B-4): placing only, declared room only.
+    ...(meta.shutGateRefusesEcho === true ? { shutGateRefusesEcho: true } : {}),
+    // A latching door's latch releases once the player is past a later door on the same switch (B-4).
+    ...(meta.pairedLatch === true ? { pairedLatch: true } : {}),
+    // A one-tile gear hole says NO ROOM instead of JUMP THEN C (B-4): display only, declared room only.
+    ...(meta.gearHoleNoRoom === true ? { gearHoleNoRoom: true } : {}),
     // A shut gate standing on a floor pushes a Pip below it out of its column to the left (5-4 step 4).
     ...(meta.shutGatePush === true ? { shutGatePush: true } : {}),
     // The lamp hint (5-4): after a wasted ghost, a player who waits is shown the way back to the lamp.

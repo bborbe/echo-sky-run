@@ -561,6 +561,54 @@ describe('juice', () => {
         expect(j.wallSign).toBeNull()
       }
     })
+
+    it('leaves no mark from a press queued during the death pop, and a fresh press on the first step after it shows at once', () => {
+      const j = new Juice()
+      step(j, WALLED)
+      expect(j.wallSign).toEqual(echoWall)
+      step(j, DEATH)
+      expect(j.wallSign, 'the death clears the mark').toBeNull()
+      // The death pop holds the world for DEATH_HOLD_F steps; a press made meanwhile stays queued in
+      // the shell and lands on the first step after the hold — the respawn step, flagged queued.
+      for (let i = 0; i < DEATH_HOLD_F; i++) step(j, facts())
+      expect(j.holding(), 'the hold is over').toBe(false)
+      const press = facts({ echoPressed: true, echoRefused: true, echoWall, echoRefusal: 'wall', grounded: false, wasGrounded: false })
+      step(j, { ...press, echoQueuedDuringHold: true })
+      expect(j.wallSign, 'no mark at the old place from the press made before the death').toBeNull()
+      expect(j.refusedCue, 'no refusal bubble from it either').toBe(0)
+      // The same for a refusal that is not the wall's: the queued press stays silent there too.
+      const charged = new Juice()
+      step(charged, DEATH)
+      for (let i = 0; i < DEATH_HOLD_F; i++) step(charged, facts())
+      step(charged, { ...press, echoWall: null, echoRefusal: 'charge', echoQueuedDuringHold: true })
+      expect(charged.refusedCue, 'a queued charge refusal stays quiet').toBe(0)
+      expect(charged.effects.some((e) => e.active && e.kind === 'fizzle'), 'and spawns no fizzle').toBe(false)
+      // A fresh press on the first step after the hold — no queued flag — shows its mark and its reason at once.
+      const fresh = new Juice()
+      step(fresh, WALLED)
+      step(fresh, DEATH)
+      for (let i = 0; i < DEATH_HOLD_F; i++) step(fresh, facts())
+      step(fresh, press)
+      expect(fresh.wallSign, 'a fresh press shows its mark at once').toEqual(echoWall)
+      expect([fresh.refusedCue, fresh.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+      // And on the step after that, as it always did.
+      step(j, press)
+      expect(j.wallSign).toEqual(echoWall)
+      expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+    })
+
+    it('clears on a room restart, and a fresh press on the next step shows its reason at once', () => {
+      const j = new Juice()
+      step(j, WALLED)
+      expect(j.wallSign).toEqual(echoWall)
+      step(j, facts({ roomRestarted: true }))
+      expect(j.wallSign, 'the room restart clears the mark').toBeNull()
+      expect(j.refusedCue).toBe(0)
+      // A room restart holds no step: the next press is fresh and shows at once.
+      step(j, facts({ echoPressed: true, echoRefused: true, echoWall, echoRefusal: 'wall', grounded: false, wasGrounded: false }))
+      expect(j.wallSign).toEqual(echoWall)
+      expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+    })
   })
 
   it('bumps an emptied ? block up and back down', () => {

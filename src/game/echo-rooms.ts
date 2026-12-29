@@ -29,9 +29,10 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
  * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
  * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
- * the stone to the platform beyond (B-2 step 6).
+ * the stone to the platform beyond (B-2 step 6). `thrownLeft` is 5-3 3b's right chamber: the ball's
+ * left arrow throws Pip left through the window, with the held left key and no ghost.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
