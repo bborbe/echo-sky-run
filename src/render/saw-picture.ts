@@ -86,6 +86,47 @@ export class SawPictures {
     return saws
   }
 
+  /**
+   * A faint outline of each tall blade's wheel while it warns (B-4 alone, `sawWarningOutline`): the
+   * blade's full circle in dots, so a three-tile blade's height is visible before it comes out. Only
+   * the blades at least three tiles tall; the small ones already read as one tile. Drawing only.
+   */
+  drawWarningOutlines(
+    ctx: CanvasRenderingContext2D,
+    map: TileMap,
+    frame: number,
+    still: boolean,
+    seen: (x: number, y: number, w: number, h: number) => boolean,
+    ink: string,
+    rim: string = INK.outline,
+    alpha = 0.7,
+  ): void {
+    const saws = this.of(map)
+    if (saws.length === 0) return
+    const { state } = sawFrame(frame, still)
+    if (state !== 'warning') return
+    // Two-pixel dots in a darker rim: a thin single-pixel amber dot disappears against the bright sky.
+    const dots: { px: number; py: number }[] = []
+    for (const saw of saws) {
+      if (saw.out < 3 * TILE) continue
+      if (!seen(saw.x - SLOT_DEPTH, saw.y - SLOT_DEPTH, saw.w + 2 * SLOT_DEPTH, saw.h + 2 * SLOT_DEPTH)) continue
+      const r = saw.r - 0.5
+      const steps = Math.max(24, Math.round((2 * Math.PI * r) / 2))
+      for (let i = 0; i < steps; i++) {
+        if (i % 2 === 1) continue
+        const a = (i / steps) * Math.PI * 2
+        dots.push({ px: Math.round(saw.cx + Math.cos(a) * r - 1), py: Math.round(saw.cy + Math.sin(a) * r - 1) })
+      }
+    }
+    ctx.fillStyle = rim
+    ctx.globalAlpha = alpha
+    for (const { px, py } of dots) ctx.fillRect(px - 1, py - 1, 4, 4)
+    ctx.fillStyle = ink
+    ctx.globalAlpha = Math.min(1, alpha + 0.2)
+    for (const { px, py } of dots) ctx.fillRect(px, py, 2, 2)
+    ctx.globalAlpha = 1
+  }
+
   /** Draw the saws of a map that are in view, over the walls they come out of. */
   draw(ctx: CanvasRenderingContext2D, map: TileMap, frame: number, still: boolean, seen: (x: number, y: number, w: number, h: number) => boolean): void {
     const saws = this.of(map)

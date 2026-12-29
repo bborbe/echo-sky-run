@@ -163,13 +163,13 @@ describe('the bonus world’s music: The Thirteenth Hour', () => {
     for (const w of windows(THIRTEENTH_HOUR.melody, 6)) expect(earlierWindows.has(w), `quotes ${w}`).toBe(false)
   })
 
-  it('is the bonus world’s track: rendered on demand, asked for by the look room, B-1 The Bell Stair and B-2 The Sleeping Fountain', () => {
+  it('is the bonus world’s track: rendered on demand, asked for by the look room, B-1 The Bell Stair, B-2 The Sleeping Fountain and B-4 The Thirteenth Hour', () => {
     expect(Object.keys(EXTRA_TRACKS)).toContain('thirteenth-hour')
     expect(EXTRA_TRACKS['thirteenth-hour']).toBeTypeOf('function')
     expect(findTestRoom('test-thirteenth-hour')?.music).toBe('thirteenth-hour')
     expect(musicTrackFor('test-thirteenth-hour', findTestRoom('test-thirteenth-hour')?.music)).toBe('thirteenth-hour')
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'thirteenth-hour')
-    // The two finished bonus levels (B-1, B-2), their accepted rooms and the look room.
-    expect(asking.map((it) => it.id)).toEqual(['B-1', 'B-2', 'test-b-1', 'test-b-2', 'test-thirteenth-hour'])
+    // The two finished bonus levels (B-1, B-2), their accepted rooms, B-4's room and the look room.
+    expect(asking.map((it) => it.id)).toEqual(['B-1', 'B-2', 'test-b-1', 'test-b-2', 'test-b-4', 'test-thirteenth-hour'])
   })
 })

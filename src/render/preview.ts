@@ -24,6 +24,8 @@ import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
 import type { LevelSign } from '../game/echo-rooms.ts'
+import type { HoleLampSpec } from './hole-lamps.ts'
+import type { RoomPicture } from './room-pictures.ts'
 import type { GlassCase } from './glass-case.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
@@ -58,6 +60,10 @@ export function previewSource(level: LevelEntry): PreviewSource {
       glassCases: level.glassCases,
       doorRattle: level.doorRattle === true,
       signs: level.signs,
+      roomPictures: level.roomPictures,
+      holeLamps: level.holeLamps,
+      sawWarningOutline: level.sawWarningOutline === true,
+      cableEdge: level.cableEdge === true,
     }),
   }
 }
@@ -69,6 +75,14 @@ export interface PreviewDraw {
   readonly doorRattle?: boolean
   /** The level's own sign boards (B-2), from its draw metadata. */
   readonly signs?: readonly LevelSign[]
+  /** The plain look's pictures beyond the tiles (`roomPictures`). */
+  readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning outline. Drawing only. */
+  readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables. Drawing only. */
+  readonly cableEdge?: boolean
 }
 
 /**
@@ -81,6 +95,10 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
   const state: WorldState = {
     map,
     signs: draw.signs,
+    roomPictures: draw.roomPictures,
+    holeLamps: draw.holeLamps,
+    sawWarningOutline: draw.sawWarningOutline === true ? true : undefined,
+    cableEdge: draw.cableEdge === true ? true : undefined,
     player: sim.player,
     prevX: sim.player.x,
     prevY: sim.player.y,
@@ -149,6 +167,10 @@ export function worldStateOf(
   return {
     map: sim.map,
     signs: draw.signs,
+    roomPictures: draw.roomPictures,
+    holeLamps: draw.holeLamps,
+    sawWarningOutline: draw.sawWarningOutline === true ? true : undefined,
+    cableEdge: draw.cableEdge === true ? true : undefined,
     player: sim.player,
     prevX,
     prevY,
