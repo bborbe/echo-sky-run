@@ -651,7 +651,8 @@ describe('Rooftop Ruse', () => {
       const ears = new SoundWatcher()
       const twice = [...idle(60), ...jump(14), ...idle(300), ...jump(14), ...idle(100)]
       for (let run = 0; run < 2; run++) expect(listen(standing(70, CELLAR.floorRow), twice, ears).rings).toHaveLength(2)
-    })
+      // Several hundred short runs: about 5 s on a busy GitHub machine, right at the default limit.
+    }, 20_000)
 
     it('stays lit from the lure until he is up, without a break, on the recorded run', () => {
       const { shown } = listen(createSim(MAP, undefined, RULES), decodeInputs(RUN))
