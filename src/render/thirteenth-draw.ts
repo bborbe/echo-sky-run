@@ -9,6 +9,7 @@ import type { Mask } from './art/mask.ts'
 import { INK, THIRTEENTH_PAINT as P } from './art/palette.ts'
 import { THIRTEENTH_LAMP_DARK, THIRTEENTH_LAMP_KEYS, THIRTEENTH_LAMP_LIT } from './art/thirteenth.ts'
 import { canvasOf } from './crown-machines.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -109,16 +110,12 @@ export class ThirteenthArt {
 
 /** A soft amber halo for a lit lamp. */
 function paintGlow(size: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const c = canvas.getContext('2d')
-  if (!c) throw new Error('no 2d context')
-  const g = c.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2)
-  g.addColorStop(0, `${INK.amberWin}88`)
-  g.addColorStop(0.45, `${INK.amberWin}33`)
-  g.addColorStop(1, `${INK.amberWin}00`)
-  c.fillStyle = g
-  c.fillRect(0, 0, size, size)
-  return canvas
+  return artCanvas(size, size, (c) => {
+    const g = c.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2)
+    g.addColorStop(0, `${INK.amberWin}88`)
+    g.addColorStop(0.45, `${INK.amberWin}33`)
+    g.addColorStop(1, `${INK.amberWin}00`)
+    c.fillStyle = g
+    c.fillRect(0, 0, size, size)
+  })
 }

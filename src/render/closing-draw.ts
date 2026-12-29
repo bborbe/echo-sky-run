@@ -51,6 +51,7 @@ import {
   type WirePath,
 } from './reflections-draw.ts'
 import type { BoardArt, BoardPaint, FrameLookup, WorldState } from './world.ts'
+import { artCanvas, scratchCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -63,15 +64,6 @@ export interface View {
 }
 const onScreen = (v: View, x: number, y: number, w: number, h: number): boolean =>
   x < v.x + v.w && x + w > v.x && y < v.y + v.h && y + h > v.y
-
-function makeCanvas(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return { canvas, ctx }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // A door's clock
@@ -369,25 +361,26 @@ function keeperDialInk(dx: number, dy: number, awake: boolean, p: Palette): stri
 
 function bakeKeeperDial(palette: Palette): KeeperDialArt {
   const mid = DIAL_PIC / 2
-  const [face, awake] = [false, true].map((on) => {
-    const { canvas, ctx } = makeCanvas(DIAL_PIC, DIAL_PIC)
-    for (let y = 0; y < DIAL_PIC; y++) {
-      for (let x = 0; x < DIAL_PIC; x++) {
-        const ink = keeperDialInk(x + 0.5 - mid, y + 0.5 - mid, on, palette)
-        if (ink === null) continue
-        ctx.fillStyle = ink
-        ctx.fillRect(x, y, 1, 1)
+  const [face, awake] = [false, true].map((on) =>
+    artCanvas(DIAL_PIC, DIAL_PIC, (ctx) => {
+      for (let y = 0; y < DIAL_PIC; y++) {
+        for (let x = 0; x < DIAL_PIC; x++) {
+          const ink = keeperDialInk(x + 0.5 - mid, y + 0.5 - mid, on, palette)
+          if (ink === null) continue
+          ctx.fillStyle = ink
+          ctx.fillRect(x, y, 1, 1)
+        }
       }
-    }
-    return canvas
+    }),
+  )
+  const halo = artCanvas(DIAL_PIC, DIAL_PIC, (ctx) => {
+    const g = ctx.createRadialGradient(mid, mid, KEEPER_DIAL_FACE_R - 2, mid, mid, mid)
+    g.addColorStop(0, palette.brassLight)
+    g.addColorStop(0.4, fade(palette.brassLight, 0.6))
+    g.addColorStop(1, fade(palette.brassLight, 0))
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, DIAL_PIC, DIAL_PIC)
   })
-  const { canvas: halo, ctx } = makeCanvas(DIAL_PIC, DIAL_PIC)
-  const g = ctx.createRadialGradient(mid, mid, KEEPER_DIAL_FACE_R - 2, mid, mid, mid)
-  g.addColorStop(0, palette.brassLight)
-  g.addColorStop(0.4, fade(palette.brassLight, 0.6))
-  g.addColorStop(1, fade(palette.brassLight, 0))
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, DIAL_PIC, DIAL_PIC)
   return { palette, face, awake, halo }
 }
 
@@ -463,14 +456,14 @@ export function tunnelTop(map: TileMap, wall: MovingWall): number {
 }
 
 function paintSlab(wall: MovingWall, palette: Palette): HTMLCanvasElement {
-  const { canvas, ctx } = makeCanvas(wall.w, wall.h)
-  for (let y = 0; y < wall.h; y++) {
-    for (let x = 0; x < wall.w; x++) {
-      ctx.fillStyle = slabColour(slabInk(x, wall.h - 1 - y, wall.w), palette)
-      ctx.fillRect(x, y, 1, 1)
+  return artCanvas(wall.w, wall.h, (ctx) => {
+    for (let y = 0; y < wall.h; y++) {
+      for (let x = 0; x < wall.w; x++) {
+        ctx.fillStyle = slabColour(slabInk(x, wall.h - 1 - y, wall.w), palette)
+        ctx.fillRect(x, y, 1, 1)
+      }
     }
-  }
-  return canvas
+  })
 }
 
 function drawSlab(ctx: Ctx, view: View, wall: MovingWall, top: number, slab: HTMLCanvasElement, frame: FrameLookup, frames: number, still: boolean, palette: Palette): void {
@@ -572,27 +565,28 @@ function bakeShaft(spec: PrismShaft): BakedShaft {
   const w = (spec.toCol - spec.fromCol + 1) * TILE
   const depth = (spec.toRow - spec.fromRow + 1) * TILE
   const rise = spec.end === 'lit' ? SPILL_PX : DARK_PX
-  const { canvas, ctx } = makeCanvas(w, depth + rise)
-  const g = ctx.createLinearGradient(0, 0, 0, depth + rise)
-  if (spec.end === 'lit') {
-    // Warm and opaque enough to be lamplight on rock, not a haze over the cavern's blue.
-    g.addColorStop(0, fade(PRISM_PAINT.amber, 0))
-    g.addColorStop(rise / (depth + rise), fade(PRISM_PAINT.amber, 0.5))
-    g.addColorStop((rise + 1) / (depth + rise), fade(PRISM_PAINT.amber, 0.72))
-    g.addColorStop(0.7, fade(PRISM_PAINT.amber, 0.95))
-    g.addColorStop(1, fade(PRISM_PAINT.amberLit, 1))
-  } else {
-    // The dark stands up out of it, its mouth is a cold violet, and two rows down it is black: nothing down there
-    // gives light, and nothing is there to land on.
-    const mouth = rise / (depth + rise)
-    g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0))
-    g.addColorStop(mouth, fade(PRISM_TERRAIN.crack, 0.5))
-    g.addColorStop(mouth + 1 / (depth + rise), fade(PRISM_PAINT.violetDeep, 0.95))
-    g.addColorStop(Math.min(1, mouth + (2 * TILE) / (depth + rise)), fade(PRISM_TERRAIN.crack, 1))
-    g.addColorStop(1, fade(PRISM_TERRAIN.crack, 1))
-  }
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, depth + rise)
+  const canvas = artCanvas(w, depth + rise, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, depth + rise)
+    if (spec.end === 'lit') {
+      // Warm and opaque enough to be lamplight on rock, not a haze over the cavern's blue.
+      g.addColorStop(0, fade(PRISM_PAINT.amber, 0))
+      g.addColorStop(rise / (depth + rise), fade(PRISM_PAINT.amber, 0.5))
+      g.addColorStop((rise + 1) / (depth + rise), fade(PRISM_PAINT.amber, 0.72))
+      g.addColorStop(0.7, fade(PRISM_PAINT.amber, 0.95))
+      g.addColorStop(1, fade(PRISM_PAINT.amberLit, 1))
+    } else {
+      // The dark stands up out of it, its mouth is a cold violet, and two rows down it is black: nothing down there
+      // gives light, and nothing is there to land on.
+      const mouth = rise / (depth + rise)
+      g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0))
+      g.addColorStop(mouth, fade(PRISM_TERRAIN.crack, 0.5))
+      g.addColorStop(mouth + 1 / (depth + rise), fade(PRISM_PAINT.violetDeep, 0.95))
+      g.addColorStop(Math.min(1, mouth + (2 * TILE) / (depth + rise)), fade(PRISM_TERRAIN.crack, 1))
+      g.addColorStop(1, fade(PRISM_TERRAIN.crack, 1))
+    }
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, depth + rise)
+  })
   return { spec, x: spec.fromCol * TILE, y: spec.fromRow * TILE - rise, w, h: depth + rise, art: canvas }
 }
 
@@ -616,14 +610,14 @@ function drawShaftMotes(ctx: Ctx, s: BakedShaft, frames: number): void {
 
 /** A round glow, `r` px wide each way from its middle. */
 function paintGlow(heart: string, rim: string, r: number): HTMLCanvasElement {
-  const { canvas, ctx } = makeCanvas(2 * r, 2 * r)
-  const g = ctx.createRadialGradient(r, r, 1, r, r, r)
-  g.addColorStop(0, fade(heart, 0.9))
-  g.addColorStop(0.4, fade(rim, 0.45))
-  g.addColorStop(1, fade(rim, 0))
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, 2 * r, 2 * r)
-  return canvas
+  return artCanvas(2 * r, 2 * r, (ctx) => {
+    const g = ctx.createRadialGradient(r, r, 1, r, r, r)
+    g.addColorStop(0, fade(heart, 0.9))
+    g.addColorStop(0.4, fade(rim, 0.45))
+    g.addColorStop(1, fade(rim, 0))
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 2 * r, 2 * r)
+  })
 }
 const GEM_GLOW_R = 18
 
@@ -636,6 +630,11 @@ interface BakedClock {
   readonly awake: HTMLCanvasElement
   readonly petals: readonly { readonly art: HTMLCanvasElement; readonly x: number; readonly y: number }[]
   readonly glow: HTMLCanvasElement
+}
+
+/** Seed a baked picture once from pixels already computed; module-level so the kept recipe shares no scope. */
+function seedImage(image: ImageData): (ctx: CanvasRenderingContext2D) => void {
+  return (ctx) => ctx.putImageData(image, 0, 0)
 }
 
 /** How much of the sleeping clock shows. */
@@ -656,33 +655,48 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
   })
   // One pass over the face: the clock asleep and awake, and for each crystal its burning pixels and their box.
   const size = 2 * R + 1
-  const { canvas: asleep, ctx: sctx } = makeCanvas(size, size)
-  const { canvas: awake, ctx } = makeCanvas(size, size)
-  const dark = sctx.createImageData(size, size)
-  const face = ctx.createImageData(size, size)
-  const burning = Array.from({ length: GREAT_PETALS }, () => ({ l: R, t: R, r: -R, b: -R, dots: [] as { readonly x: number; readonly y: number; readonly hex: string }[] }))
-  for (let y = -R; y <= R; y++) {
-    for (let x = -R; x <= R; x++) {
-      const pixel = greatClockPixel(x, y, R)
-      if (pixel === null) continue
-      setPixel(dark, x + R, y + R, PRISM_PAINT[pixel.asleep])
-      setPixel(face, x + R, y + R, PRISM_PAINT[pixel.awake])
-      if (pixel.petal < 0) continue
-      const p = burning[pixel.petal]
-      p.l = Math.min(p.l, x)
-      p.t = Math.min(p.t, y)
-      p.r = Math.max(p.r, x)
-      p.b = Math.max(p.b, y)
-      p.dots.push({ x, y, hex: PRISM_PAINT[pixel.lit] })
+  const clockImages = (ctx: CanvasRenderingContext2D): { dark: ImageData; face: ImageData; burning: { l: number; t: number; r: number; b: number; dots: { readonly x: number; readonly y: number; readonly hex: string }[] }[] } => {
+    const dark = ctx.createImageData(size, size)
+    const face = ctx.createImageData(size, size)
+    const burning = Array.from({ length: GREAT_PETALS }, () => ({ l: R, t: R, r: -R, b: -R, dots: [] as { readonly x: number; readonly y: number; readonly hex: string }[] }))
+    for (let y = -R; y <= R; y++) {
+      for (let x = -R; x <= R; x++) {
+        const pixel = greatClockPixel(x, y, R)
+        if (pixel === null) continue
+        setPixel(dark, x + R, y + R, PRISM_PAINT[pixel.asleep])
+        setPixel(face, x + R, y + R, PRISM_PAINT[pixel.awake])
+        if (pixel.petal < 0) continue
+        const p = burning[pixel.petal]
+        p.l = Math.min(p.l, x)
+        p.t = Math.min(p.t, y)
+        p.r = Math.max(p.r, x)
+        p.b = Math.max(p.b, y)
+        p.dots.push({ x, y, hex: PRISM_PAINT[pixel.lit] })
+      }
     }
+    return { dark, face, burning }
   }
-  sctx.putImageData(dark, 0, 0)
-  ctx.putImageData(face, 0, 0)
-  const petals = burning.map((p) => {
-    const { canvas: art, ctx: pctx } = makeCanvas(p.r - p.l + 1, p.b - p.t + 1)
-    const image = pctx.createImageData(art.width, art.height)
-    for (const dot of p.dots) setPixel(image, dot.x - p.l, dot.y - p.t, dot.hex)
-    pctx.putImageData(image, 0, 0)
+  const first = clockImages(scratchCanvas(1, 1).ctx)
+  const asleep = artCanvas(
+    size,
+    size,
+    (ctx) => ctx.putImageData(clockImages(ctx).dark, 0, 0),
+    seedImage(first.dark),
+  )
+  const awake = artCanvas(
+    size,
+    size,
+    (ctx) => ctx.putImageData(clockImages(ctx).face, 0, 0),
+    seedImage(first.face),
+  )
+  const petals = first.burning.map((p) => {
+    const pw = p.r - p.l + 1
+    const ph = p.b - p.t + 1
+    const art = artCanvas(pw, ph, (pctx) => {
+      const image = pctx.createImageData(pw, ph)
+      for (const dot of p.dots) setPixel(image, dot.x - p.l, dot.y - p.t, dot.hex)
+      pctx.putImageData(image, 0, 0)
+    })
     return { art, x: p.l, y: p.t }
   })
   return { cx, cy, chains, asleep, awake, petals, glow: paintGlow(PRISM_PAINT.roseLit, PRISM_PAINT.rose, 2 * R) }
@@ -791,7 +805,7 @@ const DOOR_BOARD_POST = 5
 function paintDoorBoard(art: BoardArt, frame: FrameLookup, key: string, pressed: boolean, P: BoardPaint, palette: Palette): HTMLCanvasElement {
   const W = DOOR_BOARD_W
   const H = DOOR_BOARD_H
-  const { canvas, ctx } = makeCanvas(W, H + DOOR_BOARD_POST)
+  return artCanvas(W, H + DOOR_BOARD_POST, (ctx) => {
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
@@ -839,7 +853,7 @@ function paintDoorBoard(art: BoardArt, frame: FrameLookup, key: string, pressed:
   stand(art.ride, 105, base - 4)
   arrow(114, base - 14, 5)
   door(124, true)
-  return canvas
+  })
 }
 
 // ---------------------------------------------------------------------------------------------------

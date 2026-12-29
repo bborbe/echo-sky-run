@@ -19,17 +19,10 @@ import { STORM_START, drawStorm, inStorm, stepStorm, stormAt, type StormState } 
 import { TempestFlags } from './tempest-flag.ts'
 import { TempestMachines } from './tempest-machines.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
+import { artCanvas } from './art-store.ts'
+
 
 type Ctx = CanvasRenderingContext2D
-
-function canvasOf(w: number, h: number): [HTMLCanvasElement, Ctx] {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(w))
-  canvas.height = Math.max(1, Math.round(h))
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return [canvas, ctx]
-}
 
 // ---------------------------------------------------------------------------------------------------
 // What the fan does, and does next
@@ -354,14 +347,14 @@ export class TempestArt {
     const key = `${colour}${r}`
     let img = this.glows.get(key)
     if (img === undefined) {
-      const [canvas, ctx] = canvasOf(r * 2, r * 2)
-      const g = ctx.createRadialGradient(r, r, 1, r, r, r)
-      g.addColorStop(0, `${colour}C8`)
-      g.addColorStop(0.4, `${colour}50`)
-      g.addColorStop(1, `${colour}00`)
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, r * 2, r * 2)
-      img = canvas
+      img = artCanvas(r * 2, r * 2, (ctx) => {
+        const g = ctx.createRadialGradient(r, r, 1, r, r, r)
+        g.addColorStop(0, `${colour}C8`)
+        g.addColorStop(0.4, `${colour}50`)
+        g.addColorStop(1, `${colour}00`)
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, r * 2, r * 2)
+      })
       this.glows.set(key, img)
     }
     return img
@@ -380,28 +373,28 @@ export class TempestArt {
     const h = (s.toRow + 1) * TILE - y
     if (!seen(x + w / 2, w / 2 + SKIRT)) return
     if (this.beam === null) {
-      const [canvas, c] = canvasOf(w + SKIRT * 2, h)
-      const column = (from: number, to: number, footFrom: number, footTo: number, stops: readonly (readonly [number, string])[]): void => {
-        const fall = c.createLinearGradient(0, 0, 0, h)
-        for (const [at, alpha] of stops) fall.addColorStop(at, `${P.ray}${alpha}`)
-        c.fillStyle = fall
-        c.beginPath()
-        c.moveTo(SKIRT + from, 0)
-        c.lineTo(SKIRT + to, 0)
-        c.lineTo(SKIRT + footTo, h)
-        c.lineTo(SKIRT + footFrom, h)
-        c.closePath()
-        c.fill()
-      }
-      column(0, w, 0, w, [[0, '58'], [0.45, '44'], [0.75, '1C'], [1, '00']])
-      column(w * 0.18, w * 0.82, w * 0.1, w * 0.9, [[0, '60'], [0.5, '34'], [1, '00']])
-      for (const [at, lean] of [[-0.1, -0.9], [0.05, -0.45], [0.95, 0.45], [1.1, 0.9]] as const) column(w * at - 7, w * at + 7, w * (at + lean) - 16, w * (at + lean) + 16, [[0, '30'], [0.5, '18'], [0.85, '00']])
-      for (let row = s.fromRow; row <= s.toRow; row++) {
-        for (let cx = 0; cx < w + SKIRT * 2; cx++) {
-          if (isSolid(tileAt(map, Math.floor((x - SKIRT + cx) / TILE), row))) c.clearRect(cx, row * TILE - y, 1, TILE)
+      this.beam = artCanvas(w + SKIRT * 2, h, (c) => {
+        const column = (from: number, to: number, footFrom: number, footTo: number, stops: readonly (readonly [number, string])[]): void => {
+          const fall = c.createLinearGradient(0, 0, 0, h)
+          for (const [at, alpha] of stops) fall.addColorStop(at, `${P.ray}${alpha}`)
+          c.fillStyle = fall
+          c.beginPath()
+          c.moveTo(SKIRT + from, 0)
+          c.lineTo(SKIRT + to, 0)
+          c.lineTo(SKIRT + footTo, h)
+          c.lineTo(SKIRT + footFrom, h)
+          c.closePath()
+          c.fill()
         }
-      }
-      this.beam = canvas
+        column(0, w, 0, w, [[0, '58'], [0.45, '44'], [0.75, '1C'], [1, '00']])
+        column(w * 0.18, w * 0.82, w * 0.1, w * 0.9, [[0, '60'], [0.5, '34'], [1, '00']])
+        for (const [at, lean] of [[-0.1, -0.9], [0.05, -0.45], [0.95, 0.45], [1.1, 0.9]] as const) column(w * at - 7, w * at + 7, w * (at + lean) - 16, w * (at + lean) + 16, [[0, '30'], [0.5, '18'], [0.85, '00']])
+        for (let row = s.fromRow; row <= s.toRow; row++) {
+          for (let cx = 0; cx < w + SKIRT * 2; cx++) {
+            if (isSolid(tileAt(map, Math.floor((x - SKIRT + cx) / TILE), row))) c.clearRect(cx, row * TILE - y, 1, TILE)
+          }
+        }
+      })
     }
     ctx.globalAlpha = 0.92 + 0.08 * Math.sin(frames / 60)
     ctx.globalCompositeOperation = 'lighter'
@@ -414,22 +407,22 @@ export class TempestArt {
   private drawCone(ctx: Ctx, x: number, y: number, seen: (x: number, reach: number) => boolean, frames: number): void {
     if (!seen(x, CONE_W)) return
     if (this.cone === null) {
-      const [canvas, c] = canvasOf(CONE_W * 2, CONE_H)
-      for (const [top, foot, alpha] of [[14, CONE_W, '20'], [12, CONE_W * 0.82, '18'], [10, CONE_W * 0.62, '18']] as const) {
-        const fall = c.createLinearGradient(0, 0, 0, CONE_H)
-        fall.addColorStop(0, `${P.lamp}${alpha}`)
-        fall.addColorStop(0.5, `${P.lamp}12`)
-        fall.addColorStop(1, `${P.lamp}00`)
-        c.fillStyle = fall
-        c.beginPath()
-        c.moveTo(CONE_W - top, 0)
-        c.lineTo(CONE_W + top, 0)
-        c.lineTo(CONE_W + foot, CONE_H)
-        c.lineTo(CONE_W - foot, CONE_H)
-        c.closePath()
-        c.fill()
-      }
-      this.cone = canvas
+      this.cone = artCanvas(CONE_W * 2, CONE_H, (c) => {
+        for (const [top, foot, alpha] of [[14, CONE_W, '20'], [12, CONE_W * 0.82, '18'], [10, CONE_W * 0.62, '18']] as const) {
+          const fall = c.createLinearGradient(0, 0, 0, CONE_H)
+          fall.addColorStop(0, `${P.lamp}${alpha}`)
+          fall.addColorStop(0.5, `${P.lamp}12`)
+          fall.addColorStop(1, `${P.lamp}00`)
+          c.fillStyle = fall
+          c.beginPath()
+          c.moveTo(CONE_W - top, 0)
+          c.lineTo(CONE_W + top, 0)
+          c.lineTo(CONE_W + foot, CONE_H)
+          c.lineTo(CONE_W - foot, CONE_H)
+          c.closePath()
+          c.fill()
+        }
+      })
     }
     ctx.globalAlpha = 0.9 + 0.1 * Math.sin(frames / 53 + x)
     ctx.globalCompositeOperation = 'lighter'
@@ -469,27 +462,27 @@ export class TempestArt {
   private wheelArt(reach: number): readonly HTMLCanvasElement[] {
     let art = this.wheels.get(reach)
     if (art === undefined) {
-      art = Array.from({ length: WHEEL_STEPS }, (_, step) => {
-        const [canvas, ctx] = canvasOf(reach * 2 + 1, reach * 2 + 1)
-        const hub = Math.max(4, reach * 0.24)
-        for (let y = -reach; y <= reach; y++) {
-          for (let x = -reach; x <= reach; x++) {
-            const d = Math.hypot(x, y)
-            if (d > reach - 2) continue
-            // Swept blades: the turn lags towards the rim, so the wheel shows which way it goes even in a still.
-            const turn = ((Math.atan2(y, x) / (Math.PI * 2)) * BLADES - step / WHEEL_STEPS + (d / reach) * 0.55 + BLADES * 2) % 1
-            const ink = d < hub - 2 ? T.trimLit : d < hub ? T.trimDark : turn < 0.1 ? T.trimLit : turn < 0.4 ? T.trim : turn < 0.5 ? T.bodyDeep : null
-            if (ink === null) continue
-            ctx.fillStyle = d > reach - 7 && d > hub && turn < 0.4 ? T.hazard : ink
-            ctx.fillRect(x + reach, y + reach, 1, 1)
+      art = Array.from({ length: WHEEL_STEPS }, (_, step) =>
+        artCanvas(reach * 2 + 1, reach * 2 + 1, (ctx) => {
+          const hub = Math.max(4, reach * 0.24)
+          for (let y = -reach; y <= reach; y++) {
+            for (let x = -reach; x <= reach; x++) {
+              const d = Math.hypot(x, y)
+              if (d > reach - 2) continue
+              // Swept blades: the turn lags towards the rim, so the wheel shows which way it goes even in a still.
+              const turn = ((Math.atan2(y, x) / (Math.PI * 2)) * BLADES - step / WHEEL_STEPS + (d / reach) * 0.55 + BLADES * 2) % 1
+              const ink = d < hub - 2 ? T.trimLit : d < hub ? T.trimDark : turn < 0.1 ? T.trimLit : turn < 0.4 ? T.trim : turn < 0.5 ? T.bodyDeep : null
+              if (ink === null) continue
+              ctx.fillStyle = d > reach - 7 && d > hub && turn < 0.4 ? T.hazard : ink
+              ctx.fillRect(x + reach, y + reach, 1, 1)
+            }
           }
-        }
-        // The guard in front of it.
-        ctx.fillStyle = T.trimDark
-        ctx.fillRect(1, reach, reach * 2 - 1, 1)
-        ctx.fillRect(reach, 1, 1, reach * 2 - 1)
-        return canvas
-      })
+          // The guard in front of it.
+          ctx.fillStyle = T.trimDark
+          ctx.fillRect(1, reach, reach * 2 - 1, 1)
+          ctx.fillRect(reach, 1, 1, reach * 2 - 1)
+        }),
+      )
       this.wheels.set(reach, art)
     }
     return art

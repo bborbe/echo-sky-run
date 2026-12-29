@@ -4,6 +4,7 @@
 
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME } from './art/palette.ts'
 import { MUSHROOM, MUSHROOM_KEYS } from './art/props.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 const KEYS = { ...INK, ...TEMPEST_THEME.ink }
@@ -129,18 +130,14 @@ function paintMushroom(ctx: Ctx, x: number, y: number): void {
 }
 
 function paint(claimed: boolean, step: number, superFlag: boolean): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = FLAG_W
-  canvas.height = FLAG_H + (superFlag ? SUPER_TOP : 0)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  if (!superFlag) {
-    paintFlag(ctx, claimed, step)
-    return canvas
-  }
-  // The mushroom replaces the lamp: the flag is painted from row 7 down, below the 16 rows the
-  // mushroom takes, and the lamp rows above it are left out.
-  paintFlag(ctx, claimed, step, 7, SUPER_TOP)
-  paintMushroom(ctx, 0, 0)
-  return canvas
+  return artCanvas(FLAG_W, FLAG_H + (superFlag ? SUPER_TOP : 0), (ctx) => {
+    if (!superFlag) {
+      paintFlag(ctx, claimed, step)
+      return
+    }
+    // The mushroom replaces the lamp: the flag is painted from row 7 down, below the 16 rows the
+    // mushroom takes, and the lamp rows above it are left out.
+    paintFlag(ctx, claimed, step, 7, SUPER_TOP)
+    paintMushroom(ctx, 0, 0)
+  })
 }

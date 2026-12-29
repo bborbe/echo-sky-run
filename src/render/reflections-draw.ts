@@ -27,6 +27,7 @@ import {
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { fade } from './prism-scene.ts'
 import type { FrameLookup, WorldState } from './world.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 interface Rect {
@@ -550,21 +551,20 @@ export { pressedNow as weighedDown }
 
 /** The lamp's light over a spot for a ghost: a cone that ends in a sharp edge on both sides. */
 export function bakeSpot(spot: GhostSpot): BakedAir {
-  const canvas = document.createElement('canvas')
   const x = Math.round(spot.fromCol * TILE)
-  const w = (canvas.width = Math.round(spot.toCol * TILE) - x)
-  const h = (canvas.height = spot.rows * TILE)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  for (let y = 0; y < h; y++) {
-    const inset = Math.round((w / 2) * 0.7 * (1 - y / h))
-    ctx.fillStyle = PRISM_PAINT.amber
-    ctx.globalAlpha = 0.16 + 0.34 * (y / h) ** 2
-    ctx.fillRect(inset, y, w - 2 * inset, 1)
-    ctx.globalAlpha = 0.3
-    ctx.fillRect(inset, y, 1, 1)
-    ctx.fillRect(w - inset - 1, y, 1, 1)
-  }
+  const w = Math.round(spot.toCol * TILE) - x
+  const h = spot.rows * TILE
+  const canvas = artCanvas(w, h, (ctx) => {
+    for (let y = 0; y < h; y++) {
+      const inset = Math.round((w / 2) * 0.7 * (1 - y / h))
+      ctx.fillStyle = PRISM_PAINT.amber
+      ctx.globalAlpha = 0.16 + 0.34 * (y / h) ** 2
+      ctx.fillRect(inset, y, w - 2 * inset, 1)
+      ctx.globalAlpha = 0.3
+      ctx.fillRect(inset, y, 1, 1)
+      ctx.fillRect(w - inset - 1, y, 1, 1)
+    }
+  })
   return { x, y: spot.floorRow * TILE - h, w, h, art: canvas }
 }
 
@@ -590,23 +590,22 @@ export interface BakedAir {
   readonly art: HTMLCanvasElement
 }
 export function bakeAir(air: PrismAir): BakedAir {
-  const canvas = document.createElement('canvas')
-  const w = (canvas.width = (air.toCol - air.fromCol + 1) * TILE)
-  const h = (canvas.height = (air.toRow - air.fromRow + 1) * TILE)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  const g = ctx.createLinearGradient(0, 0, 0, h)
-  if (air.light === 'up') {
-    g.addColorStop(0, fade(PRISM_PAINT.amberDeep, 0))
-    g.addColorStop(0.3, fade(PRISM_PAINT.amberDeep, 0.6))
-    g.addColorStop(1, fade(PRISM_PAINT.amberDeep, 0.25))
-  } else {
-    // A shade, not a black hole: black is the drop that kills in this world, and this one is a way down.
-    g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0))
-    g.addColorStop(0.35, fade(PRISM_TERRAIN.crack, 0.5))
-    g.addColorStop(1, fade(PRISM_TERRAIN.crack, 0))
-  }
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, h)
+  const w = (air.toCol - air.fromCol + 1) * TILE
+  const h = (air.toRow - air.fromRow + 1) * TILE
+  const canvas = artCanvas(w, h, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h)
+    if (air.light === 'up') {
+      g.addColorStop(0, fade(PRISM_PAINT.amberDeep, 0))
+      g.addColorStop(0.3, fade(PRISM_PAINT.amberDeep, 0.6))
+      g.addColorStop(1, fade(PRISM_PAINT.amberDeep, 0.25))
+    } else {
+      // A shade, not a black hole: black is the drop that kills in this world, and this one is a way down.
+      g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0))
+      g.addColorStop(0.35, fade(PRISM_TERRAIN.crack, 0.5))
+      g.addColorStop(1, fade(PRISM_TERRAIN.crack, 0))
+    }
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+  })
   return { x: air.fromCol * TILE, y: air.fromRow * TILE, w, h, art: canvas }
 }
