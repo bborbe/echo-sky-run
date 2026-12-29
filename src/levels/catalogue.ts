@@ -16,6 +16,7 @@ import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
+import type { EchoMouthSpec } from '../echo/echo.ts'
 import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { GateCue, PlateSpec } from '../game/switches.ts'
@@ -138,6 +139,8 @@ export interface LevelMeta {
   readonly updrafts?: readonly UpdraftSpec[]
   /** Wind areas declared beside the tiles (`SimRules.windZones`, `src/game/forces.ts`), e.g. the Clockmaker's room 4 duct. */
   readonly windZones?: readonly WindSpec[]
+  /** Duct mouths that pull a ghost left near them into the slit (`SimRules.echoMouths`), the Clockmaker's room 4 only. */
+  readonly echoMouths?: readonly EchoMouthSpec[]
   /** World 5's smooth bobs (`SimRules.smoothPendulums`, `src/game/pendulum.ts`): throw, no carry. */
   readonly smoothPendulums?: readonly PendulumCell[]
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */

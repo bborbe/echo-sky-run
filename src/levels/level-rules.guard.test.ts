@@ -232,6 +232,7 @@ describe('a test room keeps every rule it declares', () => {
       wells: [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }],
       updrafts: [{ col: 0, row: 0, cols: 1, rows: 1 }],
       windZones: [{ col: 1, row: 1, cols: 2, rows: 1, dir: -1 }],
+      echoMouths: [{ slit: { x: 16, y: 124, w: 128, h: 13 }, minX: 112, frontPx: 24, reachY: 16, inset: 10 }],
       smoothPendulums: [{ col: 1, row: 0 }],
       plates: [{ col: 2, row: 0 }],
       echoLimit: 2,

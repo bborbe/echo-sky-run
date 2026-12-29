@@ -35,8 +35,9 @@ export const ROOM2_BEAM = 6000
 export const ROOM3_BEAM = 2000
 export const ROOM3_BEAM_BIG = 8000
 // Wrong ghost places: the ghost is left there at the start and no new ghost is placed. Room 4: the
-// places are outside the duct wind (cols 1..8, rows 7..8): a ghost left there never moves and never
-// reaches the lever. Room 3 has its own search below, with ghosts set by key presses.
+// places are outside the duct wind (cols 1..8, rows 7..8) and outside the duct mouth's reach, so a
+// ghost left there never moves and never reaches the lever. Room 3 has its own search below, with
+// ghosts set by key presses.
 export const WRONG_PLACES: Record<1 | 2 | 4, readonly (readonly [number, number])[]> = {
   1: [[200, 170], [200, 80], [410, 150]],
   2: [[60, 150], [200, 100], [400, 100]],

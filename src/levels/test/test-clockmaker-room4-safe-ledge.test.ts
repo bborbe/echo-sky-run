@@ -1,0 +1,424 @@
+// Room 4 rebuilt (the safe ledge, the start at 0, the duct mouth, the clock that stands while the ghost
+// holds the lever, and the wind that slides the ghost out from under Pip). Every rule is switched on by
+// this room only; the last describe names the levels that opt in.
+//   npx vitest run --project fast src/levels/test/test-clockmaker-room4-safe-ledge.test.ts
+
+import { describe, expect, it } from 'vitest'
+import { bossSolidsInto, createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { NO_ASSISTS } from '../../game/assists.ts'
+import { overlapsSolid } from '../../physics/collision.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { canPlaceEcho, echoBoxAt, echoMouthBox, echoRefusal, warpArrival, ECHO_H, ECHO_W, type EchoMouthSpec } from '../../echo/echo.ts'
+import {
+  CM4_ENTRY_CYCLE_F,
+  CM4_LEDGE,
+  CM4_LEVER,
+  CM4_MOUTH_INSET,
+  CM4_SHUTTER,
+  CM4_SLIT,
+  CM_FLOOR_Y,
+  CM_KEY_FROM,
+  CM_ROOM4,
+  clockmakerBlowWindows,
+  clockmakerHit,
+  clockmakerKeyOpen,
+  clockmakerOutline,
+  clockmakerTells,
+  cm4EchoMouth,
+  createClockmakerState,
+  stepClockmaker,
+  type ClockmakerState,
+} from '../../boss/clockmaker.ts'
+import { CM_JOINED_LAYOUT } from '../../boss/clockmaker-joined.ts'
+import { clockmakerField, clockmakerRules, key, ROOM4_PLACE_FRAME, startClockmakerRoom } from './test-clockmaker-player.ts'
+import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
+import { LEVEL_CATALOGUE } from '../catalogue.ts'
+import { simRulesFor } from '../sim-rules.ts'
+import { TEST_ROOMS } from '../test-rooms.ts'
+
+const WALL_X = CM4_SLIT.x + CM4_SLIT.w // 144, the wall face and the duct mouth
+const IDLE: SimInput = key(0)
+
+/** Walk left from the flag on the ledge: take the lamp, drop off the ledge, run to the wall. */
+function walkToWall(sim: SimState, cap = 400): number {
+  for (let f = 0; f < cap; f++) {
+    const p = sim.player
+    if (p.grounded && p.x <= WALL_X + 0.01 && sim.lampGhost === 'carried' && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01) return f
+    stepSim(sim, key(sim.lampGhost === 'carried' ? -1 : 1))
+  }
+  return -1
+}
+
+/** Jump at the wall and press the Echo at `placeFrame`; returns the placed echo box (as left, before the wind). */
+function jumpAndPlace(grown: boolean, placeFrame: number, phase = 180): { sim: SimState; placed: boolean; box: { x: number; y: number; w: number; h: number } | null } {
+  const sim = startClockmakerRoom(4, grown, phase)
+  walkToWall(sim)
+  for (let f = 0; f <= placeFrame; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === placeFrame))
+  const e = sim.field.echoes[0]
+  return { sim, placed: e !== undefined, box: e === undefined ? null : { x: e.prevX ?? e.x, y: e.prevY ?? e.y, w: e.w, h: e.h } }
+}
+
+describe('room 4: the ledge is safe and a try starts at cycle frame 0', () => {
+  it('one minute on the ledge, small and big: never hit, never dies; the three waves, the show, the bird and the key out all run', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown)
+      const fld = clockmakerField(sim)
+      const seen = { blows: new Set<number>(), show: false, bird: false, keyOpen: false }
+      for (let f = 0; f < 60 * 60 && !sim.goalReached; f++) {
+        stepSim(sim, IDLE)
+        const c = fld.state.cycleF
+        if (c === 42 || c === 102 || c === 162) seen.blows.add(c)
+        if (c === 180) seen.show = true
+        if (c === 188 && fld.view.birds.length > 0) seen.bird = true
+        if (c === 240 && fld.view.keyOpen) seen.keyOpen = true
+      }
+      expect([...seen.blows].sort((a, b) => a - b), `${grown ? 'big' : 'small'}: the three blows ran`).toEqual([42, 102, 162])
+      expect([seen.show, seen.bird, seen.keyOpen], `${grown ? 'big' : 'small'}: show, bird and key`).toEqual([true, true, true])
+      expect(fld.state.hitCount, `${grown ? 'big' : 'small'} on the ledge: never hit in one minute`).toBe(0)
+      expect(sim.deaths, `${grown ? 'big' : 'small'} on the ledge: never dies`).toBe(0)
+      expect(fld.state.roomWon, 'standing on the ledge never wins').toBe(false)
+    }
+  })
+
+  it('the room enters at cycle frame 0; the hint before the first blow shows on frames 0..41 and clears at 42', () => {
+    expect(CM4_ENTRY_CYCLE_F).toBe(0)
+    const state = createClockmakerState(4)
+    expect(state.cycleF).toBe(0)
+    const shown: number[] = []
+    for (let f = 0; f < 80; f++) {
+      stepClockmaker(state, [])
+      const out = clockmakerOutline(state)
+      if (out !== null) {
+        expect(out.box, 'the entry hint marks the slit mouth').toEqual(CM_ROOM4.mark)
+        shown.push(state.cycleF)
+      }
+    }
+    expect(shown).toEqual(Array.from({ length: 42 }, (_, i) => i))
+    expect(clockmakerOutline(state), 'the hint is gone at 42, the first blow').toBeNull()
+  })
+})
+
+describe('room 4: the blow spares the ledge, its edge and a Pip just jumping down from it', () => {
+  it('standing on the ledge, half over either edge, never hit during the first blow (small and big)', () => {
+    for (const grown of [false, true]) {
+      for (const [name, x] of [
+        ['left edge half over', CM4_LEDGE.x - 6],
+        ['on the ledge', CM4_LEDGE.x + 20],
+        ['right edge half over', CM4_LEDGE.x + CM4_LEDGE.w - 6],
+      ] as const) {
+        const sim = startClockmakerRoom(4, grown, 0)
+        sim.player.x = x
+        sim.player.y = CM4_LEDGE.y - sim.player.h
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = true
+        for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
+        expect(clockmakerField(sim).state.hitCount, `${grown ? 'big' : 'small'} ${name}: never hit`).toBe(0)
+      }
+    }
+  })
+
+  it('a Pip just jumping down from the ledge is hit only by the floor blow, never by the ledge', () => {
+    const at = (cycleF: number): ClockmakerState => {
+      const state = createClockmakerState(4)
+      for (let f = 0; f < 480 * 2 && state.cycleF !== cycleF; f++) stepClockmaker(state, [])
+      expect(state.cycleF).toBe(cycleF)
+      return state
+    }
+    for (const grown of [false, true]) {
+      for (const feet of [70, 100, 140, 177]) {
+        // A box over the ledge's x range, feet just below the ledge: never hit at any blow height (max 14 px).
+        expect(clockmakerHit(at(42), CM4_LEDGE.x + 20, feet - 14, 12, 14, false), `${grown ? 'big' : 'small'} feet ${feet}: air below the ledge is safe`).toBeNull()
+      }
+      // The floor's own reach still hurts: at feet 192 on beat 1 (8 px) it is a hit.
+      expect(clockmakerHit(at(42), 200, CM_FLOOR_Y - 14, 12, 14, true), 'the floor blow still hits the floor').toBe('blow')
+      // Under the ledge too (the floor blow runs the whole floor): feet 185 is inside the 8 px reach.
+      expect(clockmakerHit(at(42), CM4_LEDGE.x + 20, 185 - 14, 12, 14, false), 'the floor blow still reaches under the ledge').toBe('blow')
+      // And the blow's tallest reach on the floor is 14 px (beat 3): feet 15 px above the floor are safe there.
+      expect(clockmakerHit(at(162), 200, CM_FLOOR_Y - 14 - 15, 12, 14, false), 'the beat 3 blow reaches 14 px above the floor').toBeNull()
+      expect(clockmakerHit(at(162), 200, CM_FLOOR_Y - 14 - 13, 12, 14, false), '13 px above the floor is still inside the beat 3 reach').toBe('blow')
+      void grown
+    }
+  })
+
+  it('the wave ends before the ledge: every tell is on the floor and none overlaps the ledge', () => {
+    for (const w of clockmakerBlowWindows(4)) {
+      for (let f = w.tellFrom; f <= w.tellTo; f++) {
+        const tells = clockmakerTells(4, f).filter((t) => t.beat === w.beat)
+        expect(tells, `cycle ${f}: one floor tell`).toHaveLength(1)
+        const b = tells[0]!.box
+        expect(b.y, 'the tell lies on the floor').toBe(CM_FLOOR_Y - 8)
+        const overlaps = b.x + b.w > CM4_LEDGE.x && b.x < CM4_LEDGE.x + CM4_LEDGE.w && b.y + b.h > CM4_LEDGE.y && b.y < CM4_LEDGE.y + CM4_LEDGE.h
+        expect(overlaps, `cycle ${f}: the wave box does not touch the ledge`).toBe(false)
+      }
+    }
+  })
+})
+
+describe('room 4: the mouth pulls a ghost left near the slit into it', () => {
+  const mouth: EchoMouthSpec = cm4EchoMouth()
+  const emptyMap = parseLevel(Array.from({ length: 14 }, () => '.'.repeat(20)))
+
+  it('geometry: within 16 px above or below the slit and up to 24 px in front, snapped to the slit height 10 px in', () => {
+    const box = { x: 120, y: 108, w: ECHO_W, h: ECHO_H }
+    expect(echoMouthBox(box, [mouth], emptyMap), '16 px above the slit').toEqual({ x: 120, y: 124, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 120, y: 149, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), '16 px below the slit bottom').toEqual({
+      x: 120,
+      y: 133,
+      w: ECHO_W,
+      h: ECHO_H,
+    })
+    expect(echoMouthBox({ x: 168, y: 126, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), '24 px in front of the mouth face, set 10 px inside').toEqual({
+      x: WALL_X - CM4_MOUTH_INSET,
+      y: 126,
+      w: ECHO_W,
+      h: ECHO_H,
+    })
+    expect(echoMouthBox({ x: 120, y: 107, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), '17 px above: untouched').toEqual({ x: 120, y: 107, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 120, y: 150, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), '17 px below: untouched').toEqual({ x: 120, y: 150, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 169, y: 126, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), '25 px in front: untouched').toEqual({ x: 169, y: 126, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 111, y: 126, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), 'over the lever: untouched').toEqual({ x: 111, y: 126, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 120, y: 108, w: ECHO_W, h: ECHO_H }, undefined, emptyMap), 'no mouth rule: untouched').toEqual({ x: 120, y: 108, w: ECHO_W, h: ECHO_H })
+    // The far corners of the reach (24 px in front, 16 px above or below) all work: the owner's misses
+    // near the wall (about 15 px too low, 7 to 21 px too far from the wall) sit inside this band.
+    for (const [x, y] of [
+      [168, 108],
+      [168, 149],
+      [112, 108],
+      [112, 149],
+    ] as const) {
+      expect(echoMouthBox({ x, y, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), `corner ${x},${y}`).toEqual({
+        x: Math.min(x, WALL_X - CM4_MOUTH_INSET),
+        y: Math.max(CM4_SLIT.y, Math.min(CM4_SLIT.y + CM4_SLIT.h - ECHO_H, y)),
+        w: ECHO_W,
+        h: ECHO_H,
+      })
+    }
+  })
+
+  it('only where the slit straight line in front of it is free: a wall between the mouth and the ghost blocks the pull', () => {
+    const rows = Array.from({ length: 14 }, () => Array.from({ length: 20 }, () => '.'))
+    rows[8]![9] = '#' // x 144..160, y 128..144: straight in front of the slit
+    const blocked = parseLevel(rows.map((r) => r.join('')))
+    expect(echoMouthBox({ x: 168, y: 126, w: ECHO_W, h: ECHO_H }, [mouth], blocked), 'a wall in the way: untouched').toEqual({ x: 168, y: 126, w: ECHO_W, h: ECHO_H })
+    expect(echoMouthBox({ x: 168, y: 126, w: ECHO_W, h: ECHO_H }, [mouth], emptyMap), 'the same ghost with a free line: pulled').toEqual({
+      x: WALL_X - CM4_MOUTH_INSET,
+      y: 126,
+      w: ECHO_W,
+      h: ECHO_H,
+    })
+  })
+
+  it('a real press near the wall: 25 jump frames in a row work (12..36), small and big; the ghost is left inside the slit', () => {
+    for (const grown of [false, true]) {
+      const accepted: number[] = []
+      for (let j = 0; j < 60; j++) {
+        const r = jumpAndPlace(grown, j)
+        if (r.placed) {
+          accepted.push(j)
+          expect(r.box!.y, `frame ${j}: at the slit height`).toBeGreaterThanOrEqual(CM4_SLIT.y)
+          expect(r.box!.y! + ECHO_H, `frame ${j}: inside the slit`).toBeLessThanOrEqual(CM4_SLIT.y + CM4_SLIT.h)
+          expect(r.box!.x, `frame ${j}: set into the mouth`).toBeLessThanOrEqual(WALL_X - CM4_MOUTH_INSET)
+        }
+      }
+      expect(accepted[0], `${grown ? 'big' : 'small'}: first working frame`).toBe(12)
+      expect(accepted[accepted.length - 1], `${grown ? 'big' : 'small'}: last working frame`).toBe(36)
+      expect(accepted, `${grown ? 'big' : 'small'}: every frame 12..36 works`).toEqual(Array.from({ length: 25 }, (_, i) => 12 + i))
+    }
+  })
+
+  it('keys let go after C: a ghost left at frames 12, 18 or 36 is pulled in and reaches the lever on the wind alone, small and big', () => {
+    for (const grown of [false, true]) {
+      for (const j of [12, 18, 36]) {
+        const sim = startClockmakerRoom(4, grown, 180)
+        walkToWall(sim)
+        for (let f = 0; f <= j; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === j))
+        expect(sim.field.echoes.length, `${grown ? 'big' : 'small'} frame ${j}: placed`).toBe(1)
+        for (let f = 0; f < 40; f++) stepSim(sim, IDLE)
+        expect(clockmakerField(sim).view.leverHeld, `${grown ? 'big' : 'small'} frame ${j}: the wind takes it to the lever`).toBe(true)
+      }
+    }
+  })
+
+  it('what the game shows for the press follows the same rule: no refusal where C works, and NO ROOM (not JUMP THEN C) where it does not, small and big', () => {
+    for (const grown of [false, true]) {
+      for (const j of [12, 20, 36]) {
+        const sim = startClockmakerRoom(4, grown, 180)
+        walkToWall(sim)
+        for (let f = 0; f < j; f++) stepSim(sim, key(-1, f < 45, f === 0))
+        const p = sim.player
+        const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+        const solids = bossSolidsInto(sim)
+        expect(canPlaceEcho(sim.field, box, sim.map, false, solids, sim.rules.echoMouths), `${grown ? 'big' : 'small'} frame ${j}: C works`).toBe(true)
+        expect(echoRefusal(sim.field, box, sim.map, false, false, false, solids, sim.rules.echoMouths), `${grown ? 'big' : 'small'} frame ${j}: no refusal`).toBeNull()
+        if (j < 19 || j > 31) {
+          expect(canPlaceEcho(sim.field, box, sim.map, false, solids), `${grown ? 'big' : 'small'} frame ${j}: without the mouth rule it would refuse`).toBe(false)
+        }
+        stepSim(sim, key(-1, true, false, false, true))
+        expect(sim.field.echoes.length, `${grown ? 'big' : 'small'} frame ${j}: the press places`).toBe(1)
+        expect(sim.echoRefusal, `${grown ? 'big' : 'small'} frame ${j}: no refusal bubble`).toBeNull()
+      }
+      for (const j of [5, 40]) {
+        const sim = startClockmakerRoom(4, grown, 180)
+        walkToWall(sim)
+        for (let f = 0; f < j; f++) stepSim(sim, key(-1, f < 45, f === 0))
+        const p = sim.player
+        const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+        const solids = bossSolidsInto(sim)
+        expect(echoRefusal(sim.field, box, sim.map, false, false, false, solids, sim.rules.echoMouths), `${grown ? 'big' : 'small'} frame ${j}: refused at the wall`).toBe('wall')
+        stepSim(sim, key(-1, true, false, false, true))
+        expect(sim.field.echoes.length, `${grown ? 'big' : 'small'} frame ${j}: refused`).toBe(0)
+        expect(sim.echoRefusal?.reason, `${grown ? 'big' : 'small'} frame ${j}: NO ROOM, not JUMP THEN C`).toBe('wall')
+        // The refusal's dashed box is the ghost box as it would have been left.
+        expect(sim.echoRefusal?.box, `${grown ? 'big' : 'small'} frame ${j}: the wall sign box`).toEqual(echoBoxAt(box))
+      }
+    }
+  })
+})
+
+describe('room 4: the clock stands at 240 while the ghost holds the lever', () => {
+  it('a ghost arriving during the waves sets the clock to 240 at once, so the blow at 42 never hits', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown, 40)
+      const fld = clockmakerField(sim)
+      sim.player.x = 10 * TILE
+      sim.player.y = CM_FLOOR_Y - sim.player.h
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.grounded = true
+      // The ghost is already on the lever during beat 1's wind-up (cycle 40, the blow lands at 42).
+      sim.field.echoes.push({ x: CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, w: 32, h: 4, life: 100, prevX: CM4_LEVER.x + 2, prevY: CM4_LEVER.y + 1 })
+      stepSim(sim, IDLE)
+      expect(fld.view.leverHeld, 'the lever is held').toBe(true)
+      expect(fld.state.cycleF, 'the clock jumps to 240 at once, not runs on to 240').toBe(CM_KEY_FROM)
+      expect(fld.state.hitCount, 'no blow hits after the ghost did its job').toBe(0)
+      expect(clockmakerKeyOpen(fld.state.cycleF), 'the key is out while the clock stands').toBe(true)
+      // The ghost goes: the clock runs on from 240 and the shutter is shut.
+      sim.field.echoes.length = 0
+      stepSim(sim, IDLE)
+      expect(fld.view.leverHeld).toBe(false)
+      expect(fld.state.cycleF, 'the clock runs on from 240').toBe(CM_KEY_FROM + 1)
+      expect(clockmakerField(sim).barrier(), 'the shutter is shut again').toEqual(CM4_SHUTTER)
+      expect(fld.view.windSpeed, 'the wind returns').toBeGreaterThan(0)
+    }
+  })
+
+  it('the tin bird of the beat 4 show never stops the clock', () => {
+    const sim = startClockmakerRoom(4, false, 179)
+    const fld = clockmakerField(sim)
+    let last = fld.state.cycleF
+    let sawTap = false
+    for (let f = 0; f < 70; f++) {
+      stepSim(sim, IDLE)
+      if (fld.view.leverHeld) throw new Error('the bird does not hold the lever')
+      if (fld.view.leverClick) sawTap = true
+      if (fld.state.cycleF !== last + 1) throw new Error(`the bird stopped the clock at ${last} -> ${fld.state.cycleF}`)
+      last = fld.state.cycleF
+    }
+    expect(sawTap, 'the bird tapped the lever during the run').toBe(true)
+    expect(clockmakerField(sim).barrier(), 'the shutter stays shut through the bird show').toEqual(CM4_SHUTTER)
+  })
+})
+
+describe('room 4: the wind slides a ghost out from under Pip, room 4 only', () => {
+  it('Pip standing on his own ghost at the wall no longer stops it: the ghost slides left and reaches the lever', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown, 180)
+      walkToWall(sim)
+      for (let f = 0; f <= ROOM4_PLACE_FRAME; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME))
+      const echo = sim.field.echoes[0]
+      expect(echo, 'the ghost is placed').toBeDefined()
+      const x0 = echo!.x
+      // Hold left against the wall: Pip falls onto his own ghost and the wall stops him.
+      for (let f = 0; f < 40; f++) stepSim(sim, key(-1))
+      expect(sim.player.x, 'Pip is still against the wall').toBeGreaterThan(WALL_X - 14)
+      expect(echo!.x, 'the ghost slid out from under him').toBeLessThan(x0 - 8)
+      expect(clockmakerField(sim).view.leverHeld, 'the ghost reached the lever').toBe(true)
+    }
+  })
+})
+
+describe('room 4: a ghost drawn into the slit never takes Pip along', () => {
+  it('with the warp on: holding the Echo key to a ghost inside the slit is refused or lands in a free place, small and big', () => {
+    for (const grown of [false, true]) {
+      const base = clockmakerRules(4)!
+      const rules = { ...base, echoRooms: base.echoRooms!.map((r) => ({ ...r, warp: true })) }
+      const sim = createSim(parseLevel(CLOCKMAKER_ROOMS[4].rows), NO_ASSISTS, rules)
+      clockmakerField(sim).startAtPhase(180)
+      if (grown) {
+        const p = sim.player
+        p.h = 26
+        p.y = p.y + 14 - 26
+        p.grounded = true
+        sim.power = 'super'
+      }
+      sim.player.meter = 112
+      walkToWall(sim)
+      for (let f = 0; f <= ROOM4_PLACE_FRAME; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME))
+      const echo = sim.field.echoes[0]
+      expect(echo, `${grown ? 'big' : 'small'}: the ghost is inside the slit`).toBeDefined()
+      expect(echo!.y).toBeGreaterThanOrEqual(CM4_SLIT.y)
+      expect(echo!.y + ECHO_H).toBeLessThanOrEqual(CM4_SLIT.y + CM4_SLIT.h)
+      const before = { x: sim.player.x, y: sim.player.y }
+      let fired = false
+      let refused = false
+      for (let f = 0; f < 40; f++) {
+        stepSim(sim, key(0, false, false, false, false, f + 1))
+        if (sim.warpFired) fired = true
+        if (sim.warpRefused) refused = true
+      }
+      if (fired) {
+        const p = sim.player
+        const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+        expect(overlapsSolid(box, sim.map), `${grown ? 'big' : 'small'}: the warp lands in a free place, not in a wall`).toBe(false)
+        for (const s of bossSolidsInto(sim)) {
+          expect(box.x + box.w > s.x && box.x < s.x + s.w && box.y + box.h > s.y && box.y < s.y + s.h, `${grown ? 'big' : 'small'}: not inside a boss solid`).toBe(false)
+        }
+      } else {
+        expect([refused, sim.player.x, sim.player.y], `${grown ? 'big' : 'small'}: refused, Pip stays`).toEqual([true, before.x, before.y])
+      }
+      // The direct warp check on the ghost box inside the slit: null (refused) or a free arrival box.
+      const field = sim.field
+      field.echoes.length = 0
+      field.echoes.push({ x: WALL_X - CM4_MOUTH_INSET, y: CM4_SLIT.y, prevX: WALL_X - CM4_MOUTH_INSET, prevY: CM4_SLIT.y, w: ECHO_W, h: ECHO_H, life: 240 })
+      const arrival = warpArrival(field, sim.map, grown ? 26 : 14, bossSolidsInto(sim), [], [])
+      if (arrival !== null) {
+        expect(overlapsSolid(arrival, sim.map), 'a direct warp arrival is free of the map').toBe(false)
+        expect(arrival.x, 'the arrival stands right of the wall face').toBeGreaterThanOrEqual(WALL_X)
+      }
+    }
+  })
+})
+
+describe('the room 4 rules are switched on for 5-B and its plain test room only', () => {
+  it('echoMouths: only 5-B and test-5-B declare it; the single-room helper declares it for room 4 alone', () => {
+    const levels = LEVEL_CATALOGUE.filter((l) => simRulesFor(l.id).echoMouths !== undefined).map((l) => l.id)
+    const rooms = TEST_ROOMS.filter((r) => simRulesFor(r.id).echoMouths !== undefined).map((r) => r.id)
+    expect(levels, 'the levels that switch the duct mouth on').toEqual(['5-B'])
+    expect(rooms, 'the test rooms that switch the duct mouth on').toEqual(['test-5-B'])
+    expect(simRulesFor('5-B').echoMouths).toEqual([cm4EchoMouth(joinedRoom4Origin())])
+    expect(simRulesFor('test-5-B').echoMouths).toEqual([cm4EchoMouth(joinedRoom4Origin())])
+    expect(clockmakerRules(4)!.echoMouths).toEqual([cm4EchoMouth()])
+    for (const room of [1, 2, 3] as const) expect(clockmakerRules(room)!.echoMouths, `room ${room}`).toBeUndefined()
+  })
+
+  it('the wind slip under Pip: only the Clockmaker room 4 force control sets it; no wind level does', () => {
+    const zone = { kind: 'wind' as const, x: 0, y: 0, w: 32, h: 32, dir: -1 as const, phase: 0 }
+    for (const id of ['5-B', 'test-5-B']) {
+      expect(simRulesFor(id).boss?.forceControl?.windEchoSlipsPip?.(zone), `${id} slips the ghost under Pip`).toBe(true)
+    }
+    expect(clockmakerRules(4)!.boss?.forceControl?.windEchoSlipsPip?.(zone)).toBe(true)
+    for (const room of [1, 2, 3] as const) expect(clockmakerRules(room)!.boss?.forceControl?.windEchoSlipsPip?.(zone), `room ${room}`).toBe(false)
+    for (const id of ['4-1', '4-2', '4-3', '4-4', '4-S', '4-B']) {
+      const rules = simRulesFor(id)
+      expect(rules.echoMouths, `${id}: no duct mouth`).toBeUndefined()
+      expect(rules.boss?.forceControl?.windEchoSlipsPip?.(zone), `${id}: the wind still carries Pip with the ghost`).toBeUndefined()
+    }
+  })
+})
+
+/** The joined map's room 4 origin in px (its column in the joined layout). */
+function joinedRoom4Origin(): number {
+  return CM_JOINED_LAYOUT.rooms.find((r) => r.room === 4)!.col * TILE
+}

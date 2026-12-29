@@ -12,6 +12,7 @@ import {
   WARP_HOLD_F,
   type Echo,
   type EchoField,
+  type EchoMouthSpec,
   type EchoRefusalDetail,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
@@ -209,6 +210,11 @@ export interface SimRules {
   readonly updrafts?: readonly UpdraftSpec[]
   /** Wind areas declared beside the tiles (the Clockmaker's room 4). Absent on every shipped level. */
   readonly windZones?: readonly WindSpec[]
+  /**
+   * Duct mouths that pull a static Echo left close to them into the slit (the Clockmaker's room 4).
+   * Absent on every shipped level but 5-B, so no other level's Echo placement changes.
+   */
+  readonly echoMouths?: readonly EchoMouthSpec[]
   /**
    * True: the level's spawn flag grants Super on entry and on every respawn (the Clockmaker's room 3,
    * whose flag makes Pip big). Off by default, so every shipped level keeps its midpoint flag.
@@ -2966,6 +2972,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         climbing: sim.player.climb,
         grounded: sim.player.grounded,
         wallSignOnGround: sim.rules.wallSignOnGround === true,
+        echoMouths: sim.rules.echoMouths,
       })
       sim.placingHold = placement.placed
       if (sim.placingHold) sim.echoPlacedThisStep = true

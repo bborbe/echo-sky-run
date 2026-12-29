@@ -125,6 +125,11 @@ export interface ForceControl {
   windPipSpeed?(zone: ForceZone): number | undefined
   /** A wind zone's drift of a static Echo this frame, px: the boss's own when he sets one (0 stops the wind). */
   windEchoSpeed?(zone: ForceZone): number | undefined
+  /**
+   * True when a wind zone slides a static Echo out from under Pip instead of carrying him with it
+   * (the Clockmaker's room 4: a ghost his own feet stopped would never reach the lever). Off unless set.
+   */
+  windEchoSlipsPip?(zone: ForceZone): boolean
 }
 
 /** The way a belt runs this frame: the boss's own direction when it sets one. */
@@ -871,7 +876,8 @@ export function applyForcesToEcho(
         const speed = control?.windEchoSpeed?.(z) ?? WIND_ECHO_DRIFT_PX_F
         if (speed === 0) break
         if (echo.vx === undefined) {
-          if (moveEcho(echo, speed * z.dir, 0, map, solids, ride)) carried = bit
+          const slips = control?.windEchoSlipsPip?.(z) === true
+          if (moveEcho(echo, speed * z.dir, 0, map, solids, slips ? undefined : ride)) carried = bit
         } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
       }

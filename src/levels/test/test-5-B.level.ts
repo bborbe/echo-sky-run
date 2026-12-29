@@ -28,7 +28,7 @@
 // joined field (`src/boss/clockmaker-joined.ts`), which runs the single-room model at each room's
 // offset.
 
-import { CM2_TROLLEY_W, CM2_WAIT_X, CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
+import { CM2_TROLLEY_W, CM2_WAIT_X, CM4_LEDGE, CM4_SLIT, CM4_WIND_ZONE, clockmakerRoomSpec, cm4EchoMouth, CM_FLOOR_ROW, type ClockmakerRoomId } from '../../boss/clockmaker.ts'
 import { TILE } from '../../physics/constants.ts'
 import {
   CM_JOINED_ENTRANCE_SIGN_COL,
@@ -213,6 +213,9 @@ export const LEVEL_META = {
       dir: CM4_WIND_ZONE.dir,
     },
   ],
+  // Room 4's duct mouth, in level px: a ghost left within 16 px above or below the slit and up to
+  // 24 px in front of it is pulled into the slit. Only this level (and its plain test room) declares it.
+  echoMouths: [cm4EchoMouth(entry(4).col * TILE)],
   echoRooms: [
     // The entrance before room 1: no lamp and no Echo.
     {

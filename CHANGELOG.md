@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: 5-B room 4 (the bellows duct) rebuilt for the Clockmaker fight: the ledge is safe and the room starts at cycle frame 0 so the three waves, the show and the bird play from the balcony; the blow spares the ledge; the duct mouth pulls a ghost left within 16 px of the slit and up to 24 px in front into it, with the same rule behind the press's refusal and wall sign; the wind slides a ghost out from under Pip; and while a ghost holds the lever the wind, blows and clock stand at frame 240 (the key out), running on from 240 when it goes. Only 5-B and its plain test room switch the mouth on, and only room 4 switches the wind slip on; 5-B's best time starts afresh (revision 2, the old time stays in the save), and its recorded browser run is recorded again
+
 ## v0.73.0
 
 - feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row

@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones' | 'echoMouths'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -42,6 +42,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.updrafts !== undefined ? { updrafts: meta.updrafts } : {}),
     // Wind areas declared beside the tiles (the Clockmaker's room 4 duct).
     ...(meta.windZones !== undefined ? { windZones: meta.windZones } : {}),
+    // Duct mouths that pull a ghost left near them into the slit (the Clockmaker's room 4 only).
+    ...(meta.echoMouths !== undefined ? { echoMouths: meta.echoMouths } : {}),
     // World 5's smooth bobs: the pivots whose bob throws Pip but lets Echoes pass through (step 3).
     ...(meta.smoothPendulums !== undefined ? { smoothPendulums: meta.smoothPendulums } : {}),
     // Switches placed by cell, under something that has the cell's letter.

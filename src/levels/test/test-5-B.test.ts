@@ -540,6 +540,17 @@ describe('the joined map test-5-B', () => {
       expect(sim.player.x, `room ${room} starts at its flag`).toBe(flag)
       // Room 3: off the flag's tile (40 f left, to the room's left floor) and stand still on the strip.
       for (let f = 0; f < 40 && room === 3; f++) stepSim(sim, key(-1))
+      // Room 4: the flag on the ledge is safe now, so let the room start at the flag and then stand on
+      // the floor under the blows instead.
+      if (room === 4) {
+        stepSim(sim, key(0))
+        stepSim(sim, key(0))
+        sim.player.x = field.originOf(4) + 10 * TILE
+        sim.player.y = CM_FLOOR_Y - sim.player.h
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = true
+      }
       for (let f = 0; f < 900 && sim.deaths === 0; f++) stepSim(sim, key(0))
       expect(sim.deaths, `room ${room} kills a standing Pip`).toBeGreaterThan(0)
       // Back at this room's own flag only, at its spawn cell (room 3's flag makes Pip big, so his box
@@ -1074,7 +1085,7 @@ describe('what the player sees: the draw view of test-5-B', () => {
 
   it('every blow warns 42 f before it lands: the draw view carries the model’s own tell boxes, in level px', () => {
     for (const room of [1, 2, 3, 4] as const) {
-      // Room 4's clock starts at its own entry frame (462), so step into beat 1's wind-up at 30.
+      // Room 4's clock starts at its own entry frame (0), so step into beat 1's wind-up at 30.
       const sim = room === 4 ? startJoinedRoom(4, false, 29) : startJoinedRoom(room, false)
       const field = joinedField(sim)
       const origin = field.originOf(room)

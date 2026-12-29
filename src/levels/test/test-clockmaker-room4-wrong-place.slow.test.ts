@@ -28,11 +28,11 @@ describe('§ 5 point 2: random runs without a ghost and the beam search on the n
             for (const inp of w.path) stepSim(replay, inp)
             const won = replay.goalReached || clockmakerField(replay).state.roomWon
             console.log(`CLOCKMAKER slow ${tag} win: ${w.path.length} frames, replay won ${won} at cycle ${clockmakerField(replay).state.wonF}`)
-            if (room !== 4) expect(won, `room ${room}: a wrong-place way replays`).toBe(true)
+            expect(won, `room ${room}: a wrong-place way replays`).toBe(true)
           }
           // Room 2, (200,100): the first map had a way with this standing ghost (small, 251 frames). The
           // key 8 px further right and the low passage over the pit (CM2_PASSAGE) closed it.
-          if (room !== 4) expect(w.found, `${tag}: a wrong-place ghost never wins`).toBe(false)
+          expect(w.found, `${tag}: a wrong-place ghost never wins`).toBe(false)
         }, SEARCH_LIMIT)
       }
     }

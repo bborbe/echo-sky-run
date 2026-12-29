@@ -3,7 +3,8 @@
 // body and on the floor where it will land), the blow lands at frame 42 and lasts to frame 60. Beat 4 he
 // shows the answer (frames 180 to 240); beats 5 to 7 the key stands out and turns (frames 240 to 420);
 // beat 8 he laughs and pulls it in. The cycle never waits for Pip and never changes with what he does,
-// in any room: the clock never stops.
+// in any room but one: in room 4, while a ghost holds the bellows' lever, the clock stands at frame 240
+// (no blow, the key out) and runs on from 240 when the ghost goes. Everywhere else the clock never stops.
 //
 // Pure rules, no DOM, no randomness, nothing allocated per step. One room per level (the rooms are
 // joined into one fight by the model's full run): every room's numbers are named constants, and every
@@ -11,6 +12,7 @@
 
 import { PLAYER_W, SPRINT_MAX, SUPER_H, WALK_MAX, SMALL_H, TILE } from '../physics/constants.ts'
 import type { Box } from '../physics/collision.ts'
+import type { EchoMouthSpec } from '../echo/echo.ts'
 import { pendulumBob, pendulumDropPoints, PENDULUM, type PendulumBox } from '../game/pendulum.ts'
 
 // --- The clock -------------------------------------------------------------------------------------
@@ -375,17 +377,28 @@ export const CM4_SHOW_LIFT = 10
 export const CM4_WIRE_X0 = 104
 export const CM4_WIRE_X1 = 344
 export const CM4_WIRE_Y = 6
-/** Room 4's clock starts at this cycle frame on entry and on respawn: the first blow lands 60 f later. */
-export const CM4_ENTRY_CYCLE_F = CM_CYCLE_F - (60 - CM_BLOW_AT)
+/** Room 4's clock starts at cycle frame 0 on entry and on respawn: the first blow lands 42 f later. */
+export const CM4_ENTRY_CYCLE_F = 0
 /** The blow beats: 1, 2 and 3. */
 export const CM4_BLOW_BEATS = [1, 2, 3] as const
-/** Each blow's reach above the surface it sweeps (the floor and the ledge), px: beat 1, 2, 3. */
+/** Each blow's reach above the floor it sweeps, px: beat 1, 2, 3. The ledge is spared: no blow reaches it. */
 export const CM4_BLOW_H = [8, 10, 14] as const
+/** The mouth's reach above the slit's top and below its bottom, px: the pull takes a ghost this close. */
+export const CM4_MOUTH_REACH_Y = 16
+/** How far in front of the mouth face (the wall face, x 144) the pull reaches, px. */
+export const CM4_MOUTH_FRONT = 24
+/** How far inside the mouth the pulled ghost is set, px (10 px of its 32 px box is inside the slit). */
+export const CM4_MOUTH_INSET = 10
 
-/** The surface a blow sweeps under a player box: the ledge top when he is on or above the ledge, else the floor. */
-export function cm4SurfaceY(px: number, pw: number, feet: number): number {
-  if (px + pw > CM4_LEDGE.x && px < CM4_LEDGE.x + CM4_LEDGE.w && feet <= CM4_LEDGE.y + CM4_LEDGE.h) return CM4_LEDGE.y
-  return CM_FLOOR_Y
+/** Room 4's duct mouth, in level px for the room at `originX`: the slit's pull on a ghost left near it. */
+export function cm4EchoMouth(originX = 0): EchoMouthSpec {
+  return {
+    slit: { x: originX + CM4_SLIT.x, y: CM4_SLIT.y, w: CM4_SLIT.w, h: CM4_SLIT.h },
+    minX: originX + CM4_LEVER.x + CM4_LEVER.w,
+    frontPx: CM4_MOUTH_FRONT,
+    reachY: CM4_MOUTH_REACH_Y,
+    inset: CM4_MOUTH_INSET,
+  }
 }
 
 // --- State -----------------------------------------------------------------------------------------
@@ -571,27 +584,33 @@ export interface CmEchoLike {
 export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]): void {
   s.hitBy = null
   s.stompedNow = false
-  // Room 4: the lever is held while a ghost overlaps it. The wind is off then; the clock never stops.
+  // Room 4: the lever is held while a ghost overlaps it. The wind is off then and the clock stands.
   if (s.room === 4) {
     s.leverHeld = !s.roomWon && cm4EchoHoldsLever(echoes)
     if (s.leverHeld) s.leverHeldF += 1
     else s.leverHeldF = 0
   }
   // Advance the cycle first: the room's first step is cycle frame 0 (beat 1's tick), every later step
-  // one more frame, unless the clock stands still.
+  // one more frame, unless the clock stands still. Room 4's exception: while the ghost holds the lever
+  // the clock stands at frame 240 (beat 5, no blow, the key out), also when the ghost arrived during the
+  // waves; when the ghost goes it runs on from 240.
   if (!s.stepped) {
     s.stepped = true
+  } else if (s.room === 4 && s.leverHeld) {
+    s.cycleF = CM_KEY_FROM
+    s.birds.length = 0
+    s.lastLaunchF = -1
+    s.gears.length = 0
+    s.lastGearF = -1
   } else {
-    {
-      const before = s.cycleF
-      s.cycleF = (s.cycleF + 1) % CM_CYCLE_F
-      if (s.cycleF === 0 || s.cycleF < before) {
-        // A new cycle: the tin bird and the gears of the last one are gone.
-        s.birds.length = 0
-        s.lastLaunchF = -1
-        s.gears.length = 0
-        s.lastGearF = -1
-      }
+    const before = s.cycleF
+    s.cycleF = (s.cycleF + 1) % CM_CYCLE_F
+    if (s.cycleF === 0 || s.cycleF < before) {
+      // A new cycle: the tin bird and the gears of the last one are gone.
+      s.birds.length = 0
+      s.lastLaunchF = -1
+      s.gears.length = 0
+      s.lastGearF = -1
     }
   }
   // The show leaves its outline on beat 4; it stays until the key goes in or retracts (420), and a
@@ -600,7 +619,7 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   if (s.cycleF === CM_LAUGH_FROM) s.outlineShown = false
   // Room 4, presentation only (neither enters the boss's search key, which reads `outlineShown` alone):
   // - the entry hint (the bird's dashed outline at the slit's mouth) shows only before the first blow after
-  //   coming in: the room enters at cycle frame 462 and the first blow lands at 42;
+  //   coming in: the room enters at cycle frame 0 and the first blow lands at 42;
   // - the lever outline shows only for a living Echo that hangs beside the duct mouth and has missed: not
   //   while the wind blows it in, not in its last frame, and not on the lever.
   if (s.room === 4) {
@@ -736,11 +755,11 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
       }
     }
   } else if (room === 4) {
-    // Each blow's 42 f warning: the floor from the wall (x 144) to the right wall, and the ledge.
+    // Each blow's 42 f warning: the floor from the wall (x 144) to the right wall. The ledge is spared,
+    // so no band is drawn there: the wave ends before the ledge.
     for (const w of clockmakerBlowWindows(4)) {
       if (f >= w.tellFrom && f <= w.tellTo) {
         out.push({ kind: 'tell', box: { x: 9 * TILE, y: CM_FLOOR_Y - 8, w: (CM_ROOM4.cols - 1 - 9) * TILE, h: 8 }, beat: w.beat })
-        out.push({ kind: 'tell', box: { x: CM4_LEDGE.x, y: CM4_LEDGE.y - 8, w: CM4_LEDGE.w, h: 8 }, beat: w.beat })
       }
     }
   }
@@ -855,14 +874,14 @@ export function clockmakerHit(
     return null
   }
   if (s.room === 4) {
-    // The floor blow sweeps every walkable surface: the floor (top 192) and the ledge (top 64), each
-    // with the beat's own reach (8, 10, 14 px). A jump clears it. Left of the room (the stair back to
-    // room 3 in the joined map) nothing reaches him.
+    // The floor blow sweeps the floor (top 192) with the beat's own reach (8, 10, 14 px); a jump clears
+    // it. The ledge is spared (the balcony to watch from): a Pip on it, half over its edge or jumping
+    // down from it is never hit by the ledge. Left of the room (the stair back to room 3 in the joined
+    // map) nothing reaches him.
     if (beat >= 1 && beat <= 3 && px + pw > 0) {
       const inBeat = s.cycleF % CM_BEAT_F
       if (inBeat >= CM_BLOW_AT) {
-        const surface = cm4SurfaceY(px, pw, feet)
-        if (feet > surface - CM4_BLOW_H[beat - 1]!) return 'blow'
+        if (feet > CM_FLOOR_Y - CM4_BLOW_H[beat - 1]!) return 'blow'
       }
     }
     return null

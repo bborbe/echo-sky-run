@@ -213,21 +213,21 @@ describe('room 4 The bellows duct', () => {
         const sim = startClockmakerRoom(4, grown, phase)
         if (phase !== 0) clockmakerField(sim).startAtPhase(phase)
         const fld = clockmakerField(sim)
-        let placedCycle = -1
-        let leverCycle = -1
+        let placedF = -1
+        let leverF = -1
         const plan = room4Plan({ actAt: 216 })
         for (let f = 0; f < 2400 && !sim.goalReached && sim.deaths === 0; f++) {
           stepSim(sim, plan(sim, f))
-          if (placedCycle < 0 && sim.field.echoes.length > 0) placedCycle = fld.state.cycleF
-          if (leverCycle < 0 && fld.state.leverHeld) leverCycle = fld.state.cycleF
+          if (placedF < 0 && sim.field.echoes.length > 0) placedF = f
+          if (leverF < 0 && fld.state.leverHeld) leverF = f
         }
         if (sim.goalReached && sim.deaths === 0) wins += 1
         else fails.push(`phase ${phase}: won ${sim.goalReached} deaths ${sim.deaths}`)
-        if (phase === 0) leverTravel = leverCycle - placedCycle
+        if (phase === 0) leverTravel = leverF - placedF
       }
       console.log(`CLOCKMAKER room 4 duct (${grown ? 'big' : 'small'}): ${wins} of 10 phases win${fails.length > 0 ? ' — ' + fails.join('; ') : ''}; ghost placed to lever held ${leverTravel} f`)
       expect(wins, `room 4 ${grown ? 'big' : 'small'}: at least 8 of 10 phases`).toBeGreaterThanOrEqual(8)
-      if (!grown) expect(leverTravel, 'the ghost drifts from the slit to the lever in 10 to 30 f').toBeGreaterThanOrEqual(10)
+      if (!grown) expect(leverTravel, 'the ghost drifts from the slit to the lever in 8 to 30 f').toBeGreaterThanOrEqual(8)
       if (!grown) expect(leverTravel).toBeLessThanOrEqual(30)
     }
   })
@@ -272,22 +272,30 @@ describe('room 4 The bellows duct', () => {
     }
   })
 
-  it('standing still at the flag (on the ledge) loses the room: the first floor blow hits him no earlier than 60 f after entry', () => {
+  it('standing still on the ledge is safe (no hit in three cycles); standing still on the floor is hit by the first blow at 42', () => {
     for (const grown of [false, true]) {
-      const sim = startClockmakerRoom(4, grown)
+      const safe = startClockmakerRoom(4, grown)
+      for (let f = 0; f < 3 * 480 && !safe.goalReached; f++) stepSim(safe, key(0))
+      expect(clockmakerField(safe).state.hitCount, `${grown ? 'big' : 'small'} on the ledge: never hit`).toBe(0)
+      expect(safe.deaths, `${grown ? 'big' : 'small'} on the ledge: never dies`).toBe(0)
+      expect(clockmakerField(safe).state.roomWon, 'standing on the ledge never wins').toBe(false)
+      const floor = startClockmakerRoom(4, grown)
+      floor.player.x = 10 * TILE
+      floor.player.y = CM_FLOOR_Y - floor.player.h
+      floor.player.vx = 0
+      floor.player.vy = 0
+      floor.player.grounded = true
       let firstHit = -1
       for (let f = 0; f < 260 && firstHit < 0; f++) {
-        stepSim(sim, key(0))
-        if (clockmakerField(sim).state.hitCount > 0) firstHit = f + 1
+        stepSim(floor, key(0))
+        if (clockmakerField(floor).state.hitCount > 0) firstHit = f + 1
       }
-      expect(firstHit, `${grown ? 'big' : 'small'} standing still is hit`).toBeGreaterThanOrEqual(60)
-      expect(firstHit).toBeLessThan(120)
-      if (!grown) expect(sim.deaths, 'small standing still dies').toBeGreaterThan(0)
-      expect(clockmakerField(sim).state.roomWon).toBe(false)
+      expect(firstHit, `${grown ? 'big' : 'small'} on the floor is hit by the first blow at 42`).toBe(43)
+      if (!grown) expect(floor.deaths, 'small standing still dies').toBeGreaterThan(0)
     }
   })
 
-  it('every blow has its tell for all 42 f before it lands, on the floor and the ledge, and the tell goes with the blow', () => {
+  it('every blow has its tell for all 42 f before it lands, on the floor only: the ledge is spared and no band is drawn there', () => {
     const windows = clockmakerBlowWindows(4)
     expect(windows.map((w) => w.landF)).toEqual([42, 102, 162])
     for (const w of windows) {
@@ -296,10 +304,13 @@ describe('room 4 The bellows duct', () => {
         const floor = tells.find((t) => t.box.y === CM_FLOOR_Y - 8)
         const ledge = tells.find((t) => t.box.x === CM4_LEDGE.x && t.box.y === CM4_LEDGE.y - 8)
         expect(floor, `floor tell at cycle frame ${f}`).toBeDefined()
-        expect(ledge, `ledge tell at cycle frame ${f}`).toBeDefined()
+        expect(ledge, `no ledge tell at cycle frame ${f}`).toBeUndefined()
+        expect(tells, `one tell per blow at cycle frame ${f}`).toHaveLength(1)
         expect(floor!.box.x).toBe(9 * TILE)
         expect(floor!.box.x + floor!.box.w).toBe(CM_ROOM4.cols * TILE - TILE)
-        expect(ledge!.box.w).toBe(CM4_LEDGE.w)
+        // The wave ends before the ledge: its box never overlaps the ledge's own box.
+        const b = floor!.box
+        expect(b.x + b.w <= CM4_LEDGE.x || b.x >= CM4_LEDGE.x + CM4_LEDGE.w || b.y >= CM4_LEDGE.y + CM4_LEDGE.h || b.y + b.h <= CM4_LEDGE.y).toBe(true)
       }
       expect(clockmakerTells(4, w.landF).some((t) => t.beat === w.beat), `tell gone at ${w.landF}`).toBe(false)
     }
@@ -384,7 +395,7 @@ describe('room 4 The bellows duct', () => {
     }
   })
 
-  it('the clock never stops: the cycle runs on while the lever is held; the lever opens the shutter and letting it go closes it', () => {
+  it('the clock stands at 240 while the lever is held, runs on from 240 when the ghost goes, and the lever opens the shutter and letting it go closes it', () => {
     const sim = startClockmakerRoom(4, false, 180)
     const fld = clockmakerField(sim)
     for (let f = 0; f < 400; f++) {
@@ -395,28 +406,32 @@ describe('room 4 The bellows duct', () => {
     for (let f = 0; f <= ROOM4_PLACE_FRAME; f++) stepSim(sim, key(-1, f < 45, f === 0, false, f === ROOM4_PLACE_FRAME))
     let heldAt = -1
     let heldFrames = 0
-    let lastHeldF = -1
-    let lastHeldCycle = -1
     let shutterClosedWhileHeld = false
-    for (let f = 0; f < 300; f++) {
+    let releaseCycle = -1
+    let lastHeldCycle = -1
+    for (let f = 0; f < 600; f++) {
       stepSim(sim, key(-1, f < 5))
       if (fld.view.leverHeld) {
         if (heldAt < 0) heldAt = f
         heldFrames += 1
-        // The cycle frame advanced every frame while the lever was held (the clock never stops).
-        if (lastHeldF >= 0 && f === lastHeldF + 1) expect(fld.state.cycleF, `cycle at f ${f}`).toBe((lastHeldCycle + 1) % 480)
-        lastHeldF = f
-        lastHeldCycle = fld.state.cycleF
+        // Room 4's exception: while the lever is held the clock stands at 240, no blow runs and the key is out.
+        expect(fld.state.cycleF, `cycle at f ${f}`).toBe(CM_KEY_FROM)
+        expect(fld.view.keyOpen, 'the key stays out while the clock stands').toBe(true)
         if (fld.barrier() !== null) shutterClosedWhileHeld = true
-        expect(fld.view.frozen, 'the clock is never frozen').toBe(false)
+        expect(fld.view.frozen, 'the view is never frozen').toBe(false)
+        lastHeldCycle = fld.state.cycleF
+      } else if (heldAt >= 0) {
+        releaseCycle = fld.state.cycleF
+        break
       }
     }
     expect(heldAt, 'the lever is held').toBeGreaterThanOrEqual(0)
     expect(heldFrames, 'the lever stays held while the ghost lives').toBeGreaterThan(100)
     expect(shutterClosedWhileHeld, 'the shutter is open (no barrier) while the lever is held').toBe(false)
-    // The ghost expires (240 f): the lever is let go, the shutter shuts again and the wind returns.
-    for (let f = 0; f < 300 && fld.view.leverHeld; f++) stepSim(sim, key(0))
+    // The ghost expires (240 f): the lever is let go, the clock runs on from 240, the shutter shuts and the wind returns.
     expect(fld.view.leverHeld, 'the lever is let go when the ghost fades').toBe(false)
+    expect(lastHeldCycle, 'the clock stood at 240 on the last held frame').toBe(CM_KEY_FROM)
+    expect(releaseCycle, 'the clock runs on from 240 when the ghost goes').toBe(CM_KEY_FROM + 1)
     expect(fld.barrier(), 'the shutter is solid again').toEqual(CM4_SHUTTER)
     expect(fld.view.windSpeed).toBe(CM4_WIND)
   })
@@ -851,11 +866,11 @@ describe('watching must mean dodging: every standing place on every surface is a
   })
 
   it('room 4: the entry hint shows only before the first blow after coming in, and the lever outline only for a living Echo that hangs beside the mouth and misses', () => {
-    // The room enters 60 frames before the first blow: at cycle frame 462 (the cycle is 480, the blow lands at 42).
-    expect(CM4_ENTRY_CYCLE_F).toBe(CM_CYCLE_F - (60 - CM_BLOW_AT))
+    // The room enters at cycle frame 0 and the first blow lands at 42: the entry hint fills the first wind-up.
+    expect(CM4_ENTRY_CYCLE_F).toBe(0)
     const state = createClockmakerState(4)
     expect(state.cycleF).toBe(CM4_ENTRY_CYCLE_F)
-    // Step through the whole entry and the first beat: the outline shows for 60 frames, then the blow lands at 42.
+    // Step through the whole entry and the first beat: the outline shows for the 42 wind-up frames, then the blow lands at 42.
     const shown: number[] = []
     const hidden: number[] = []
     for (let f = 0; f < 80; f++) {
@@ -867,15 +882,15 @@ describe('watching must mean dodging: every standing place on every surface is a
         shown.push(state.cycleF)
       }
     }
-    expect(shown).toEqual([...Array.from({ length: 18 }, (_, i) => CM4_ENTRY_CYCLE_F + i), ...Array.from({ length: 42 }, (_, i) => i)])
-    expect(shown).toHaveLength(60)
+    expect(shown).toEqual(Array.from({ length: CM_BLOW_AT }, (_, i) => i))
+    expect(shown).toHaveLength(CM_BLOW_AT)
     expect(hidden.slice(0, 1)).toEqual([CM_BLOW_AT])
     // The show's own outline still starts on beat 4 (180), as before.
     for (let f = 0; f < 140 && state.cycleF < CM_SHOW_FROM; f++) stepClockmaker(state, [])
     expect(state.cycleF).toBe(CM_SHOW_FROM)
     expect(clockmakerOutline(state)?.box).toEqual(CM_ROOM4.mark)
-    // Later cycles do not bring the entry hint back: after the show's outline clears at 420, the next entry
-    // window (462..41) stays dark.
+    // Later cycles do not bring the entry hint back: after the show's outline clears at 420, the next
+    // cycle's first wind-up (0..41) stays dark.
     for (let f = 0; f < 260 && state.cycleF < CM_LAUGH_FROM; f++) stepClockmaker(state, [])
     expect(state.cycleF).toBe(CM_LAUGH_FROM)
     expect(clockmakerOutline(state), 'the show’s outline clears at 420').toBeNull()
@@ -1059,12 +1074,12 @@ describe('a ghost cannot be placed inside a boss room solid (the duct fillers, t
         if (sim.field.echoes.length > 0) accepted.push(j)
       }
       console.log(`CLOCKMAKER room 4 boss solids (${grown ? 'big' : 'small'}): the slit accepts the ghost at jump frames ${accepted[0]}..${accepted[accepted.length - 1]} (${accepted.length} frames)`)
-      expect(accepted[0], 'frames before the slit refuse the ghost (top filler / wall)').toBeGreaterThan(0)
-      expect(accepted[accepted.length - 1], 'frames after the slit refuse the ghost').toBeLessThan(45)
+      expect(accepted[0], 'frames before the mouth reach refuse the ghost (top filler / wall)').toBe(12)
+      expect(accepted[accepted.length - 1], 'frames after the mouth reach refuse the ghost').toBe(36)
       for (let j = 0; j < 60; j++) {
-        const inSlit = accepted.includes(j)
-        if (inSlit) expect(j, 'accepted only inside the 13 px slit').toBeGreaterThanOrEqual(19)
-        else expect(j < 19 || j > 31, `frame ${j}: refused outside the slit`).toBe(true)
+        const inMouth = accepted.includes(j)
+        if (inMouth) expect(j, 'accepted within 16 px of the slit, up to 24 px in front').toBeGreaterThanOrEqual(12)
+        else expect(j < 12 || j > 36, `frame ${j}: refused outside the mouth`).toBe(true)
       }
     }
     // Standing right in front of the closed shutter (x 372): the echo box (362..394) overlaps the

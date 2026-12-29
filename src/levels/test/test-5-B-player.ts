@@ -131,7 +131,7 @@ export function joinedRoomPlan(
   if (room === 1) return room1Plan({ originX, actAt: o.watch === true ? 180 : 240, actCycle: o.watch === true ? 1 : 0 })
   if (room === 2) return room2Plan({ originX, actAt: 240, actCycle: o.watch === true ? 1 : 0, joinedHop: o.joinedHop === true })
   if (room === 3) return room3Plan({ originX, placeAt: 242, actCycle: o.watch === true ? 1 : 0 })
-  // Room 4's clock starts at the model's entry frame (462); the plan acts at 216 of the next cycle.
+  // Room 4's clock starts at cycle frame 0; the plan acts at 216 of the first (or watched) cycle.
   return room4Plan({ originX, actAt: 216, actCycle: o.watch === true ? 1 : 0 })
 }
 

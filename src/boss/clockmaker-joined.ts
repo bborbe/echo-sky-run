@@ -15,8 +15,9 @@
 // Room 4 (the bellows duct) joins as the fourth entry of the layout: the field is generic over the
 // layout's rooms, and its shutter (the barrier), duct fillers, lever, wire, streaks and wind are
 // shifted by the room's own origin like every other. Its clock starts at the model's entry frame
-// (CM4_ENTRY_CYCLE_F, 462), its barrier is the shutter (open while a ghost holds the lever), and its
-// wind is the model's own (CM4_WIND, off while the lever is held or the room is won).
+// (CM4_ENTRY_CYCLE_F, 0), its barrier is the shutter (open while a ghost holds the lever), and its
+// wind is the model's own (CM4_WIND, off while the lever is held or the room is won). The duct wind
+// slides a ghost out from under Pip's feet here and nowhere else (windEchoSlipsPip).
 
 import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
@@ -688,6 +689,8 @@ export function createClockmakerJoinedField(
               const r4 = roomOf(4)!
               return r4.state.roomWon || r4.state.leverHeld ? 0 : CM4_WIND
             },
+            // Room 4 only: the duct wind slides the ghost out from under Pip's feet.
+            windEchoSlipsPip: () => true,
           } satisfies ForceControl),
     pendulumClock,
     // Room 4's lamp and lever are out of reach from its floor. The floor blow sends him back up; with the
