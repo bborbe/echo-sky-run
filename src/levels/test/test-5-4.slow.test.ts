@@ -311,7 +311,7 @@ describe('the page’s measured numbers (5-4 § 3, § 11)', () => {
 describe('random keys that never press Echo clear no room (cheap no-Echo fuzz)', () => {
   const spawn = (): SimState => createSim(map, NO_ASSISTS, rules)
   const cases: readonly [string, (grown: boolean) => SimState, number, (s: SimState) => boolean][] = [
-    ['step 1', spawn, 42, (s) => s.echoRoom >= 1],
+    ['step 1', spawn, 41, (s) => s.echoRoom >= 1],
     ['step 2', toRoom1, 67, (s) => s.echoRoom >= 2],
     ['step 3', toRoom2, 94, (s) => s.echoRoom >= 3],
     ['step 3b', toRoom3, 144, (s) => s.echoRoom >= 5],

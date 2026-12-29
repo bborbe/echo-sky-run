@@ -78,6 +78,14 @@ export interface CameraLook {
    * that needs more room than `CAMERA_MARGIN_Y` leaves. Absent keeps `CAMERA_MARGIN_Y`.
    */
   readonly bottomMargin?: number
+  /**
+   * Holds the view's left edge at the look's margin on Pip (`keepRightMargin`) while the look is in range,
+   * even while the shift gives way slower than today's place moves on (a jump from a standstill: the
+   * lead-ahead grows at ~4.8 px a frame while the shift can only give back 4). Off by default: the shipped
+   * levels' camera is locked to master's frame for frame, so a look opts in where the gap is judged on Pip
+   * staying in the picture (5-4 step 1).
+   */
+  readonly holdMargin?: boolean
 }
 
 /** The look in range of Pip at (`playerX`, `playerY`); without a height, a look's `belowRow` is not asked. */
@@ -99,6 +107,11 @@ export function lookRight(looks: readonly CameraLook[] | undefined, playerX: num
 /** The bottom margin a look in range asks for with Pip at (`playerX`, `playerY`), or undefined where none does. */
 export function lookBottomMargin(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): number | undefined {
   return lookAt(looks, playerX, playerY)?.bottomMargin
+}
+
+/** True when the look in range asks the view to hold its left edge at the margin on Pip (`looks[].holdMargin`). */
+export function lookHoldMargin(looks: readonly CameraLook[] | undefined, playerX: number, playerY?: number): boolean {
+  return lookAt(looks, playerX, playerY)?.holdMargin === true
 }
 
 /** The `keepTop` a level's looks ask for with Pip at `playerX` (the look's `showRow`), or undefined where none does. */
@@ -288,6 +301,11 @@ export class Camera {
    * `lag`, bounded by the look-ahead and faded at the pace the lead ramps up from rest; a rising speed,
    * a turn, a launch or a warp (which clears the lag explicitly) adds none, and while lag remains the
    * view moves with today's place at once.
+   *
+   * `holdMargin` (a look's `holdMargin`) holds the view's left edge at `keepRightMargin` on Pip: the shift
+   * over to the look may not run off with Pip at the left edge while it gives way slower than today's
+   * place moves on (a jump from a standstill: the lead-ahead grows at ~4.8 px a frame while the shift
+   * can only give back 4).
    */
   update(
     playerX: number,
@@ -306,6 +324,7 @@ export class Camera {
     keepTopInAir = false,
     bottomMargin: number = CAMERA_MARGIN_Y,
     stop = false,
+    holdMargin = false,
   ): void {
     const target = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + target
@@ -341,13 +360,21 @@ export class Camera {
     // The lag and the shift over to the right are combined before the level's limits apply to the final
     // view. A look's own limits hold too, measured from today's place (the base without the lag): the
     // lag may not push Pip nearer the left edge than `keepRightMargin` nor take the look's right edge
-    // out of the picture beyond where today's view already has it.
+    // out of the picture beyond where today's view already has it. A look that asks for `holdMargin`
+    // also caps the view at `playerX - keepRightMargin`, so the shift never runs off with Pip at the
+    // left edge while it gives way slower than today's place moves on (a jump from a standstill).
     const baseX = place + this.over
     let outX = clamp(baseX - this.lag, 0, maxX)
     if (keepRight !== undefined) {
-      const lowX = Math.max(0, Math.min(baseX, keepRight - this.viewW))
-      const highX = Math.min(maxX, Math.max(baseX, playerX - keepRightMargin))
-      outX = clamp(outX, lowX, highX)
+      if (holdMargin) {
+        const highX = Math.min(maxX, Math.max(place, playerX - keepRightMargin))
+        const lowX = Math.min(highX, Math.max(0, Math.min(baseX, keepRight - this.viewW)))
+        outX = clamp(outX, lowX, highX)
+      } else {
+        const lowX = Math.max(0, Math.min(baseX, keepRight - this.viewW))
+        const highX = Math.min(maxX, Math.max(baseX, playerX - keepRightMargin))
+        outX = clamp(outX, lowX, highX)
+      }
     }
     this.x = outX
 
