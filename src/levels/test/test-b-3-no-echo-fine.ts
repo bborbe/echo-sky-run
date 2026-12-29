@@ -15,6 +15,11 @@
 // by the nightly searches and the seeded runs, which run on every change.
 //
 // A search that stops at its limit is no proof: only a frontier that emptied counts.
+//
+// Step 4's belt is only at col 97 now (95 and 96 plain floor: the list-after-player repair so a held
+// jump keeps the ride): its two coarse numbers were re-measured on the changed rows (314,186 small /
+// 796,032 Super). The other steps' numbers were measured before that tile change; their rooms are
+// away from cols 95-97 and did not change, but the whole-row checksum was recomputed.
 
 import { createHash } from 'node:crypto'
 import { flagRules } from '../level-rules.ts'
@@ -170,8 +175,8 @@ export const COARSE_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 1 Super': { states: 304808, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 3 small': { states: 672245, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 3 Super': { states: 575142, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 4 small': { states: 313182, found: false, verdict: FINE_VERDICT, holds: '6' },
-  'step 4 Super': { states: 801012, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 4 small': { states: 314186, found: false, verdict: FINE_VERDICT, holds: '6' },
+  'step 4 Super': { states: 796032, found: false, verdict: FINE_VERDICT, holds: '6' },
   'step 6 small': { states: 284967, found: false, verdict: FINE_VERDICT, holds: '6' },
 }
 
@@ -187,4 +192,4 @@ export const NIGHTLY_RESULTS: Readonly<Record<string, FineResult>> = {
 /** The fine (1, 2 and 6 frame) results, filled by running `npm run no-echo-fine-b3` by hand, one step and size at a time. */
 export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {}
 
-export const FINE_CHECKSUM = '8cfde3b7a018104e5644ba6c2fabbae16dc824a8f84854d0ade6c220d9a1c96f'
+export const FINE_CHECKSUM = 'f716bdb2fa94ec69d4c38332b29faf1e94083d85fa465d3f17ab83360203f8bf'

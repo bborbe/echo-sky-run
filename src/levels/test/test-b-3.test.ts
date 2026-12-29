@@ -123,13 +123,13 @@ describe('B-3 gear-gate cables: each gear and its gate cued, the cable bends to 
 })
 
 describe('B-3 scripted clear: the designer\'s route reaches the bell, small and Super', () => {
-  it('small and Super clear in 65.8 s (2091 frames), 0 deaths; every gate and its gear whole in the picture at the press, 4:3 and 16:9', () => {
+  it('small and Super clear in 65.9 s (small 2095, Super 2093 frames, the belt only at col 97), 0 deaths; every gate and its gear whole in the picture at the press, 4:3 and 16:9', () => {
     for (const big of [false, true]) {
       const r = clear(big, 0)
       expect(r.error, `clear ${big ? 'Super' : 'small'}: ${r.error}`).toBeNull()
       expect(r.goalReached, `clear ${big ? 'Super' : 'small'}: the bell`).toBe(true)
       expect(r.deaths, `clear ${big ? 'Super' : 'small'}: deaths`).toBe(0)
-      expect(r.frames, `clear ${big ? 'Super' : 'small'}: frames`).toBe(2091)
+      expect(r.frames, `clear ${big ? 'Super' : 'small'}: frames`).toBe(big ? 2093 : 2095)
       expect(r.endPower, `clear ${big ? 'Super' : 'small'}: ends Super`).toBe('super')
       const cuts = r.views.filter((v) => v.includes('CUT'))
       expect(cuts, `clear ${big ? 'Super' : 'small'}: views cut: ${cuts.join(' | ')}`).toEqual([])
