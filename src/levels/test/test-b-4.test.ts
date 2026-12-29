@@ -372,10 +372,15 @@ describe('B-4 gear holes: standing C says NO ROOM and flashes the two ends on th
 // 4. Sign board and preview entry
 // ---------------------------------------------------------------------------------------------------
 describe('B-4 sign and preview: the warp board at col 66, its drawing metadata and the test-room entry', () => {
-  it('reaches the draw meta, the map preview and the room list; no live level declares a sign', () => {
+  it('reaches the draw meta, the map preview and the room list; B-2 is the one live level with signs, and no other declares one', () => {
     expect(levelDrawMeta('test-b-4').signs).toEqual(SIGNS)
     expect(levelDrawMeta('test-b-4').looks).toEqual(LOOKS)
-    for (const level of LEVEL_CATALOGUE) expect(levelDrawMeta(level.id).signs, `${level.id} declares no sign`).toBeUndefined()
+    // B-2 The Sleeping Fountain is the accepted room `test-b-2` as a real level, so it declares its
+    // three sign boards too; B-4's room is still a test room, and no other live level declares a sign.
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === 'B-2') continue
+      expect(levelDrawMeta(level.id).signs, `${level.id} declares no sign`).toBeUndefined()
+    }
     const mapSource = levelMapSource('test-b-4')
     expect(mapSource?.state.signs).toEqual(SIGNS)
     expect(mapSource?.state.map.cols).toBe(156)

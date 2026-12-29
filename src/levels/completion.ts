@@ -13,8 +13,9 @@
  * it has no best time on the new layout yet. The set is a parameter so the predicate reads the catalogue's own
  * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
-import { groupBySet, LEVEL_CATALOGUE, tileGroups, type LevelEntry, type TileGroup } from './catalogue.ts'
+import { bonusTileGroup, groupBySet, LEVEL_CATALOGUE, tileGroups, type LevelEntry, type TileGroup } from './catalogue.ts'
 import { levelHasSecretExit, MAP_NODE_IDS, relicCoinsInLevel } from './map.ts'
+import { BONUS_WORLD_SET } from './world-paths.ts'
 import { hasClearTime, isSkipped, recordSecretExit, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
 /** True when `id` is cleared: a clear time on any of its layouts, or a skip with the assist. */
@@ -138,10 +139,15 @@ export interface WorldCompletion {
  * Relic-Coin denominator is the coins the level maps really place (`relicCoinsInLevel`), so a level
  * without coins adds nothing. A set's secret level is included in its level list and its Relic Coins;
  * it contributes no secret exit of its own, because it *is* the exit's destination rather than a level
- * that holds a switch.
+ * that holds a switch. The bonus world's set (`BONUS WORLD`) is left out entirely: it is the reward
+ * for 100 %, never part of any total, so its levels can neither move the 100 % that opens it nor
+ * show a tally of their own.
  */
 export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): readonly WorldCompletion[] {
-  return groupBySet(levels).map((group) => {
+  // The bonus world is the reward for 100 %, never part of a total: its own levels are left out of
+  // every world's tally and of the 100 % sum, so nothing behind the gate can hold it shut or move
+  // what a player has collected in Worlds 1 to 5 (the circular-gate trap).
+  return groupBySet(levels.filter((level) => level.set !== BONUS_WORLD_SET)).map((group) => {
     let relicsFound = 0
     let relicsTotal = 0
     let secretExitsFound = 0
@@ -170,7 +176,13 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
 export interface LevelGroupView {
   readonly set: string
   readonly items: TileGroup['items']
-  readonly completion: WorldCompletion
+  /**
+   * The world's tally. Absent on the bonus world's row: the bonus set never counts into a total, so
+   * its heading carries no `n/m` at all.
+   */
+  readonly completion?: WorldCompletion
+  /** The row's own look, as `TileGroup.look`: the bonus world's snow, night and lamps. */
+  readonly look?: TileGroup['look']
 }
 
 /**
@@ -178,17 +190,26 @@ export interface LevelGroupView {
  * state, and each world its totals — all read from `levelCompletion` / `worldCompletion`, so the
  * display never recounts a number of its own. A world that places no coins or exits still returns
  * its row with zero totals; the renderer draws no tally for it.
+ *
+ * The bonus world's row is appended after World 5 only once the save has unlocked it — before that
+ * the grid is exactly the five worlds' rows. Its four tiles are B-1 to B-4, in The Thirteenth Hour's
+ * own look; it carries no completion tally, because the bonus set stays out of every total.
  */
 export function tileGroupsWithCompletion(
   save: Save,
   unlocked: (levelId: string) => boolean,
   levels: readonly LevelEntry[] = LEVEL_CATALOGUE,
+  bonusUnlocked: boolean = bonusWorldUnlocked(save, levels),
 ): readonly LevelGroupView[] {
   const bySet = new Map(worldCompletion(save, levels).map((world) => [world.set, world]))
   const groups: LevelGroupView[] = []
   for (const group of tileGroups(unlocked, (level) => levelCompletion(save, level, levels))) {
     const completion = bySet.get(group.set)
     if (completion !== undefined) groups.push({ set: group.set, items: group.items, completion })
+  }
+  if (bonusUnlocked) {
+    const bonus = bonusTileGroup()
+    groups.push({ set: bonus.set, items: bonus.items, look: bonus.look })
   }
   return groups
 }
@@ -200,6 +221,9 @@ export function tileGroupsWithCompletion(
  * Vacuous truth is refused on purpose. A catalogue with nothing to collect would otherwise report
  * 100 % and unlock the bonus world on a first run; requiring at least one collectable keeps the gate
  * real.
+ *
+ * The sum is over Worlds 1 to 5 alone: `worldCompletion` leaves the bonus set out of every total, so a
+ * bonus level played, or even a coin placed in one, can never move the gate that opens it.
  */
 export function bonusWorldUnlocked(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
   const worlds = worldCompletion(save, levels)

@@ -22,7 +22,7 @@ import type { GateCue, PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
 import type { HoleLampSpec } from '../render/hole-lamps.ts'
-import { WORLD_PATHS } from './world-paths.ts'
+import { BONUS_PATH, BONUS_WORLD_SET, WORLD_PATHS } from './world-paths.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -456,6 +456,30 @@ export function tileItems(
 export interface TileGroup {
   readonly set: string
   readonly items: readonly MenuItem[]
+  /**
+   * The group's own look, when it is not the shared brass one: the bonus world's row is drawn in The
+   * Thirteenth Hour's snow, night and lamps. Absent on every world's row.
+   */
+  readonly look?: 'thirteenth-hour'
+}
+
+/**
+ * The bonus world's tile-view group: the four tiles B-1 to B-4, in The Thirteenth Hour's own look.
+ * B-1 and B-2 are real levels (startable); B-3 and B-4 have no level module yet, so they are
+ * placeholder tiles — locked, and drawn NOT BUILT YET — that can be focused but never started. The
+ * group is only ever shown once the bonus world is unlocked (see `tileGroupsWithCompletion`); it is
+ * not part of `tileGroups`'s shipped rows, so before the unlock the grid is exactly as it was.
+ */
+export function bonusTileGroup(): TileGroup {
+  return {
+    set: BONUS_WORLD_SET,
+    look: 'thirteenth-hour',
+    items: BONUS_PATH.map((id) =>
+      findLevel(id) === undefined
+        ? { id: 'level' as const, label: id, level: id, locked: true, unbuilt: true }
+        : { id: 'level' as const, label: id, level: id },
+    ),
+  }
 }
 
 /**
@@ -474,7 +498,10 @@ export function tileGroups(
   // unlock is the same read the lock flag uses (`isUnlocked` in the shell), so there is one rule and
   // no second "found" state to drift; an untracked save keeps every level open, the secret included.
   // An `unlisted` level is an unfinished world's level, reachable by link but not offered on the map.
+  // The bonus world's row is its own gate: it is appended by `tileGroupsWithCompletion` only once the
+  // save has unlocked it, never by the catalogue's default rows.
   return groupBySet()
+    .filter((group) => group.set !== BONUS_WORLD_SET)
     .map((group) => ({
       set: group.set,
       items: tileItems(
@@ -487,13 +514,13 @@ export function tileGroups(
 }
 
 /**
- * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
- * world that does not exist in the shipped game yet (the hidden bonus world). Their tiles
- * carry the first shipped level's id, so each one previews and starts a real level; nothing here
+ * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: a row that
+ * is not a world at all, so it never collides with the real BONUS WORLD row the unlock adds. Their
+ * tiles carry the first shipped level's id, so each one previews and starts a real level; nothing here
  * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
  */
 const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
-  { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
+  { set: 'TEST ROW', labels: ['B-1', 'B-2'] },
 ]
 
 export function testTileGroups(extra: number, unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {

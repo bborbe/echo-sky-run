@@ -69,12 +69,15 @@ describe('the Echo Goggles', () => {
     expect(ECHO_LIFE_F).toBe(240)
   })
 
-  it('wires the goggles into the sim for 1-S and only 1-S', () => {
+  it('wires the goggles into the sim for 1-S and B-2 (the Echo Goggles level), and for no other catalogue level', () => {
     // The level's metadata reaches the sim through simRulesFor, so the browser and the tests agree.
     expect(simRulesFor('1-S')).toEqual({ echoBudget: 2, echoLifeF: 360 })
-    // No other level has them. It may have rules of its own.
+    // B-2 The Sleeping Fountain is the bonus world's Echo Goggles level: the same two Echoes at once,
+    // 6 s each, as its accepted room `test-b-2` declares (`goggles: { maxEchoes: 2, lifeF: 360 }`).
+    expect(simRulesFor('B-2')).toMatchObject({ echoBudget: 2, echoLifeF: 360 })
+    // No other catalogue level has them. It may have rules of its own.
     for (const { id } of LEVEL_CATALOGUE) {
-      if (id === '1-S') continue
+      if (id === '1-S' || id === 'B-2') continue
       expect(simRulesFor(id).echoBudget, `${id} echo budget`).toBeUndefined()
       expect(simRulesFor(id).echoLifeF, `${id} echo life`).toBeUndefined()
     }

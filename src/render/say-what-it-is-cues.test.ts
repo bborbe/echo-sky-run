@@ -342,7 +342,7 @@ describe('the secret message through the real save: once per save for 1-S', () =
 
   it('never says it in a practice start, though the flash and the chime stay, and records nothing', () => {
     const practice = isPracticeStart({
-      spawn: true, echoPose: false, freeze: false, fixture: false, phase: false, autopilot: false, agent: false, imperfect: false,
+      spawn: true, echoPose: false, freeze: false, fixture: false, phase: false, autopilot: false, agent: false, imperfect: false, bonusPreview: false,
     })
     expect(practice).toBe(true)
     const store = storage()
