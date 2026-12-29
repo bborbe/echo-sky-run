@@ -25,9 +25,34 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
  * crossing on two crates with no Echo in the room (5-2 step 2). `turns` is the gear: the Echo sits on a
- * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6).
+ * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6). `leaps` is the high jump to a gear
+ * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
+ * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
+ * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
+ * the stone to the platform beyond (B-2 step 6).
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone'
+
+/**
+ * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
+ * laid or slow Echo does the job), `run-echo` the run key held with the Echo key (only the flying Echo does
+ * the job). Drawing only: the keys' own names come from the player's bindings.
+ */
+export type SignKey = 'echo' | 'run-echo'
+
+/**
+ * A sign board a level draws in the world beside its steps without echo rooms (B-2): one picture on a
+ * board on a post, with an optional keycap in its top row, as a room's sign has. Drawing only: the sim
+ * never reads it, and no live level declares one.
+ */
+export interface LevelSign {
+  /** The tile the sign stands on (bottom on the ground), as `EchoRoomRule.sign`. */
+  readonly sign: { readonly col: number; readonly row: number }
+  /** The picture on the sign. */
+  readonly picture: EchoPicture
+  /** The keycap in the sign's top row; absent, no keycap. */
+  readonly key?: SignKey
+}
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the
@@ -66,7 +91,7 @@ export interface EchoRoomRule {
    * `run-echo` the run key held with the Echo key (only the flying Echo does the job). Drawing only: the
    * keys' own names come from the player's bindings.
    */
-  readonly key?: 'echo' | 'run-echo'
+  readonly key?: SignKey
   /**
    * The room declares no warp: holding the Echo key (the warp hold) says NO WARP HERE instead of the
    * spent-supply line alone (5-4 step 5, after the rooms that warp). Drawing and text only.

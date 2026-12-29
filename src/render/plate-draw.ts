@@ -78,8 +78,10 @@ export const PLATE_CABLE_FLASH_F = 14
 
 /**
  * A cable from a plate (or a declared gear-and-gate pair) to a gate it holds that is not straight under
- * it: a straight run at the plate's own row to the gate's nearer side. Lit while the plate is pressed;
- * when the gate shuts it flashes once, bright, then goes dark.
+ * it: a straight run at the plate's own row to the gate's nearer side. With `bend` (a pair that declares
+ * `GateCue.bend`) a cable whose row misses the gate runs to the gate's column and turns along the wall,
+ * ending at the gate's top or bottom edge. Lit while the plate is pressed; when the gate shuts it
+ * flashes once, bright, then goes dark.
  */
 function drawPlateCable(
   ctx: CanvasRenderingContext2D,
@@ -88,18 +90,51 @@ function drawPlateCable(
   lit: boolean,
   flashF: number | null,
   palette: Palette,
+  bend: boolean,
 ): void {
   const y = sw.y + Math.floor(sw.h / 2)
+  const flash = flashF !== null && flashF >= 0 && flashF <= PLATE_CABLE_FLASH_F
+  const above = bend && y < door.y
+  const below = bend && y > door.y + door.h
+  const litInk = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  if (!above && !below) {
+    const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
+    const toX = door.x < sw.x ? door.x + door.w : door.x
+    if (Math.abs(toX - fromX) <= 0) return
+  }
+  ctx.globalAlpha = flash || lit ? 1 : PLATE_WIRE_DIM
+  if (above || below) {
+    // The bend: the horizontal run at the gear's row to the gate's centre column, then along the wall
+    // to the gate's edge (the lit line ends on the edge; the outline closes it).
+    const cx = door.x + Math.floor(door.w / 2)
+    const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
+    const hx0 = Math.min(fromX, cx - 1)
+    const hx1 = Math.max(fromX, cx + 1)
+    const hw = hx1 - hx0
+    const vTop = above ? y - 1 : door.y + door.h
+    const vEnd = above ? door.y : y + 1
+    const vh = vEnd - vTop
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(hx0 - 1, y - 2, hw + 2, 4)
+    ctx.fillRect(cx - 2, vTop - 1, 4, vh + 2)
+    ctx.fillStyle = litInk
+    ctx.fillRect(hx0, y - 1, hw, 2)
+    ctx.fillRect(cx - 1, vTop, 2, vh)
+    if (flash) {
+      ctx.fillRect(hx0, y - 2, hw, 4)
+      ctx.fillRect(cx - 2, vTop, 4, vh)
+    }
+    ctx.globalAlpha = 1
+    return
+  }
   const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
   const toX = door.x < sw.x ? door.x + door.w : door.x
   const x0 = Math.min(fromX, toX)
   const w = Math.abs(toX - fromX)
   if (w <= 0) return
-  const flash = flashF !== null && flashF >= 0 && flashF <= PLATE_CABLE_FLASH_F
-  ctx.globalAlpha = flash || lit ? 1 : PLATE_WIRE_DIM
   ctx.fillStyle = palette.outline
   ctx.fillRect(x0 - 1, y - 2, w + 2, 4)
-  ctx.fillStyle = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  ctx.fillStyle = litInk
   ctx.fillRect(x0, y - 1, w, 2)
   if (flash) ctx.fillRect(x0, y - 2, w, 4)
   ctx.globalAlpha = 1
@@ -112,6 +147,7 @@ export function drawPlates(
   palette: Palette,
   flashSince?: (door: Door) => number | null,
   cabled?: (door: Door) => boolean,
+  bent?: (door: Door) => boolean,
 ): void {
   for (const door of field.doors) {
     const sw = switchOf(field, door)
@@ -133,7 +169,7 @@ export function drawPlates(
     // pair the level declares in `gateCues`, B-1's gear 171 and gate 178). Every other plate or gear
     // draws no cable, as before.
     if (cabled?.(door) !== true) continue
-    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette)
+    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette, bent?.(door) === true)
   }
   ctx.globalAlpha = 1
   for (const sw of field.switches) {
