@@ -36,14 +36,17 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * key and no ghost. `stompStep` is 5-4 step 1's wide sign, two pictures side by side at the board size
  * of the game's boards: Pip bounces off the Royal Beetle with Run and Jump held, then Pip high above
  * the ledge on the Echo he has just cast with Run and Jump held, the Echo key under the ghost, and an
- * arrow from the ghost up and over to the far bank. `leapStep` is 5-4 step 3's three-scene board: the
+ * arrow from the ghost up and over to the far bank. `leads` is 5-4 step 2's wide sign, two pictures
+ * side by side too: Pip in a small hop, running, taps the Echo key and the ghost leaves just below his
+ * feet; then the ghost at the king's head height flying ahead, the Royal Chaser close behind it past
+ * the net, and Pip already on the net, climbing up. `leapStep` is 5-4 step 3's three-scene board: the
  * slime leaps to the place Pip has just left — first into the ring, then from the ring onto the gear
  * plate — a pale outline of Pip stands where he warped away and the real Pip at the Echo at the door,
  * and the slime on the gear opens the gate. `thrownStand` is 5-3 3b's left chamber: the ball on its
  * chain passes through the jumping Pip and nothing happens; standing on his Echo the ball throws him
  * through the window. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft' | 'stompStep' | 'leapStep' | 'thrownStand'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft' | 'stompStep' | 'leads' | 'leapStep' | 'thrownStand'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
