@@ -18,8 +18,9 @@
 //
 // Part 1 is variant C now (gear 18, gate 19, no saws, boards at (19,12) and (17-18,9)), part 3 has the
 // rock at cols 80-81 rows 6-10 and part 5 is K3 (rows 9-14, cols 102-129): the whole-row checksum is
-// recomputed (e9c4c02e...), and the stored numbers of steps 1, 3 and 5 are being re-measured on the
-// changed rows (the nightly 6-frame ones and the fine ones).
+// recomputed (66f64de7...), and the stored numbers of steps 1, 3 and 5 are being re-measured on the
+// changed rows (the nightly 6-frame ones and the fine ones). K3's blade is cols 117-119 rows 9-11
+// (the old 3x3 ceiling box, as the saw fairness rule requires).
 //
 // Step 4's belt is only at col 97 now (95 and 96 plain floor: the list-after-player repair so a held
 // jump keeps the ride): its two coarse numbers were re-measured on the changed rows (314,186 small /
@@ -205,4 +206,4 @@ export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 6 Super': { states: 826980, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
 }
 
-export const FINE_CHECKSUM = 'e9c4c02e16b616067f1f62d9d10e8780128f5c829a558e6d21accbf3782f4af9'
+export const FINE_CHECKSUM = '66f64de7f6c47e91d713c8310b68011bf47dd58980d13e74daf9af405174a67f'

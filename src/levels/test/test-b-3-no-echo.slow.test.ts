@@ -162,9 +162,10 @@ describe('B-3 no-Echo search controls: a search over sampled inputs and rounded 
   }, 20 * 60_000)
 
   it('control: with its gate taken out each gated step finds its way to the next flag (the target is the next flag, not the bell)', () => {
-    // Steps 1, 3, 4 and 5 have a gate (cols 24, 79, 104, 125); steps 2 and 6 have none. With the `D`
-    // tile removed the same search finds the way: the step target asks the respawn at the next flag.
-    for (const [room, gateCol] of [[0, 24], [2, 79], [3, 104], [4, 125]] as const) {
+    // Steps 1, 3, 4 and 5 have a gate (cols 19, 79, 104, 125; step 1 is part 1 variant C); steps 2 and
+    // 6 have none. With the `D` tile removed the same search finds the way: the step target asks the
+    // respawn at the next flag.
+    for (const [room, gateCol] of [[0, 19], [2, 79], [3, 104], [4, 125]] as const) {
       const rows = BLADE_FREE_ROWS.map((r) => (r[gateCol] === 'D' ? r.slice(0, gateCol) + '.' + r.slice(gateCol + 1) : r))
       const w = noEchoWorld(rows, rules, [])
       const r = searchNoEcho({ starts: startsFor(w, room, false), target: targetFor(w, room), keyEnemies: () => false, keyMeter: false, fullMeter: true, holdFrames: [6], maxStates: 2_000_000, maxMs: 18 * 60_000, maxFrames: 400 })
