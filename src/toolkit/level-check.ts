@@ -493,7 +493,9 @@ export function renderReport(report: LevelCheckReport, spec: LevelSpec): string 
     for (const note of spec.notes) out.push(`- ${note}`)
   }
   out.push('')
-  out.push(`**RESULT: ${report.ok ? 'PASS' : 'FAIL'}**`)
+  const decided = report.lines.filter((line) => line.status !== 'unverified').length
+  const unverified = report.lines.length - decided
+  out.push(`**RESULT: ${report.ok ? 'PASS' : 'FAIL'} — ${decided} decided, ${unverified} unverified**`)
   return out.join('\n')
 }
 

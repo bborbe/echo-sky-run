@@ -3,16 +3,18 @@
  *
  * It is another run than the designer route the medal base is read from: the run key is held wherever it
  * can be held, the first safe frame is taken at each window, and step 1b's Dream-Eater is stomped on the
- * first pass. It clears the populated room with no death and earns the author medal.
+ * first pass (frame 441, against 532 on the designer route). It clears the populated room with no death,
+ * claims the same six flags and crosses the same seven gates in order, and earns the author medal.
  */
 
 import { describe, expect, it } from 'vitest'
+import { medalFor } from '../../game/medals.ts'
 import { createSim, stepSim } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { logicalViewWidth } from '../../render/camera.ts'
 import { TOOLKIT_VIEWPORT } from '../../toolkit/autopilot.ts'
-import { blindJumps } from '../../toolkit/blind-jump.ts'
+import { blindJumps, unseenFalls } from '../../toolkit/blind-jump.ts'
 import { LEVEL_ROWS } from './test-b-1.level.ts'
 import {
   createTestB1FastRouteDriver,
@@ -47,10 +49,40 @@ describe('B-1 fast route', () => {
     expect([run.won, run.died, run.deaths, run.echoesPlaced, run.frames]).toEqual([true, false, 0, 10, TEST_B_1_FAST_FRAMES])
   })
 
+  it('claims its six flags in order, crosses its seven gates in order and stomps step 1b’s eater at frame 441', () => {
+    const inputs = testB1FastRouteInputs()
+    const sim = createSim(MAP, undefined, TEST_B_1_PROFILE.rules)
+    const eater = sim.enemies.enemies.find((e) => e.kind === 'dream-eater' && e.baseX > 34 * TILE && e.baseX < 41 * TILE)!
+    const checkpoints: number[] = []
+    const crossings: string[] = []
+    const seen = new Set<number>()
+    let stompFrame = -1
+    for (let f = 0; f < inputs.length; f++) {
+      stepSim(sim, inputs[f]!)
+      if (stompFrame < 0 && eater.dead) stompFrame = f + 1
+      for (const cp of sim.checkpoints) {
+        if (sim.respawn.x === cp.x && sim.respawn.y === cp.y && !checkpoints.includes(Math.round(cp.x / TILE))) {
+          checkpoints.push(Math.round(cp.x / TILE))
+        }
+      }
+      for (const door of sim.switches.doors) {
+        const col = Math.round(door.x / TILE)
+        if (!seen.has(col) && door.open && sim.player.x + PLAYER_W > door.x && sim.player.x < door.x + door.w) {
+          seen.add(col)
+          crossings.push(`${col}@${f + 1}`)
+        }
+      }
+    }
+    expect(checkpoints).toEqual([28, 50, 75, 102, 128, 161])
+    expect(crossings).toEqual(['23@155', '45@551', '88@1239', '123@1659', '157@1956', '178@2090', '197@2277'])
+    expect(stompFrame).toBe(441)
+  })
+
   it('is a run of its own, faster than the designer route', () => {
     const fast = runTestB1FastRoute()
     const careful = runTestB1Route()
     expect(careful.frames).toBe(TEST_B_1_AUTOPILOT_FRAMES)
+    expect(fast.won).toBe(true)
     expect(fast.frames).toBeLessThan(careful.frames)
     // Measured: 2342 f against 2587 f, 9.5 % shorter.
     expect(fast.frames / careful.frames).toBeLessThanOrEqual(0.91)
@@ -60,11 +92,14 @@ describe('B-1 fast route', () => {
     expect(inputs.filter((input) => input.sprint).length).toBeGreaterThan(600)
   })
 
-  it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
-    expect(runTestB1FastRoute().frames).toBeLessThanOrEqual(TEST_B_1_MEDAL_TIMES.author)
+  it('wins and is fast enough to earn the author medal, so the route and the medal table agree', () => {
+    const run = runTestB1FastRoute()
+    expect(run.won).toBe(true)
+    expect(run.frames).toBeLessThanOrEqual(TEST_B_1_MEDAL_TIMES.author)
+    expect(medalFor(run.frames, TEST_B_1_MEDAL_TIMES)).toBe('author')
   })
 
-  it('holds the collision invariants on every frame', () => {
+  it('keeps Pip inside the world and out of solid tiles on every frame (static tiles only)', () => {
     const sim = createSim(MAP, undefined, TEST_B_1_PROFILE.rules)
     const driver = createTestB1FastRouteDriver()
     let frames = 0
@@ -81,7 +116,9 @@ describe('B-1 fast route', () => {
     expect({ won: sim.goalReached, deaths: sim.deaths, frames }).toEqual({ won: true, deaths: 0, frames: TEST_B_1_FAST_FRAMES })
   })
 
-  it('adds no blind landing', () => {
-    expect(blindJumps(runTestB1FastRoute().takeoffs, VIEW_W)).toEqual([])
+  it('adds no blind landing and no unseen fall with the room’s camera looks (E)', () => {
+    const takeoffs = runTestB1FastRoute().takeoffs
+    expect(blindJumps(takeoffs, VIEW_W)).toEqual([])
+    expect(unseenFalls(takeoffs, 224, MAP.rows * TILE)).toEqual([])
   })
 })

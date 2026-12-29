@@ -26,7 +26,7 @@ export const TEST_B_1_SPEC: LevelSpec = {
   id: 'test-b-1',
   name: 'B-1 THE BELL STAIR',
   primaryProblem:
-    'Two ghost lamps per room: leave each ghost where it does the most — on the gear, over the chain, as a step, or in the beetle’s path — before the last lamp goes dark.',
+    'One or two ghost lamps per room: leave each ghost where it does the most — on the gear, over the chain, as a step, or in the beetle’s path — before the last lamp goes dark.',
   echoRole: 'central',
   echoUses: ['platform', 'switch-holder', 'forces'],
   difficulty: {

@@ -170,6 +170,8 @@ export interface RatingInputs {
   readonly designerFrames?: number
   /** The stored gold medal threshold, in frames (criterion 11's medal clause). */
   readonly goldFrames?: number
+  /** Criterion 1 (Echo necessity) is not rated for this level; the note is its evidence. */
+  readonly echoNecessityNote?: string
   /** The authored beat table and ground table (criterion 13). */
   readonly ideas?: {
     readonly segments: readonly LabelledSegment[]
@@ -625,6 +627,10 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: TEST_B_1_REPLAY.finish.deaths,
     },
     fastRoute: runTestB1FastRoute,
+    // The rater's role rule for an intro reads the first sign, not a no-Echo proof: B-1's necessity is
+    // proven by the populated-room slow tests instead, so criterion 1 is not rated here.
+    echoNecessityNote:
+      'not rated here: the no-Echo proofs are the populated-room slow tests (test-b-1-no-echo-step-{1a,1b,3,4,6}.slow.test.ts, test-b-1-chaser.slow.test.ts, test-b-1-never-stuck.slow.test.ts)',
   },
 ]
 

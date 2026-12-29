@@ -413,12 +413,12 @@ export function createTestB1FastRouteDriver(): AutopilotDriver {
 
 /** Play B-1 to the bell along the designer's route through the real `stepSim`, recording take-offs. */
 export function runTestB1Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runWithDriver(testB1Driver(false), { rows: LEVEL_ROWS, rules: TEST_B_1_PROFILE.rules, ...options })
+  return runWithDriver(testB1Driver(false), { rows: LEVEL_ROWS, rules: TEST_B_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** Play B-1 along the fast line: the run key held, the first safe frame of each window. */
 export function runTestB1FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runWithDriver(testB1Driver(true), { rows: LEVEL_ROWS, rules: TEST_B_1_PROFILE.rules, ...options })
+  return runWithDriver(testB1Driver(true), { rows: LEVEL_ROWS, rules: TEST_B_1_PROFILE.rules, looks: LEVEL_META.looks, ...options })
 }
 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */

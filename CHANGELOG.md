@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- test: B-1 The Bell Stair passes the level toolkit as the live test room `test-b-1` (nothing of its rows, rules, timings, look or sound changes; it stays hidden from the level selection): the designer route clears the populated room in 2587 f (43.1 s, 10 Echoes, no death) and a fast line in 2342 f, the medal table is registered from that recorded run (author 2932, gold 3909, silver 4887, bronze 5864), and a golden replay, spec, rating inputs and the toolkit, fast-route, medals, replay and slow level-check tests carry it. The Echo-timing check still reads 0 % for step 6's gear Echo because it holds its switch until it expires; its job is done at gate 178, and the shortest life the route needs is 188 of 240 f.
+- feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.
 
 ## v0.73.0
 
