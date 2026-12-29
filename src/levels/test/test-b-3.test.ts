@@ -17,7 +17,7 @@ import { stepSim } from '../../game/sim.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 
 const IDLE = { ...NO_INPUT, echoPressed: false }
-import { clear, MAP, RULES, T, mk, roof, step1Boards, step1Run, steps, Pilot, setSH } from './test-b-3-route.ts'
+import { clear, ladder, MAP, RULES, T, mk, roof, step1Boards, step1Run, steps, Pilot, setSH } from './test-b-3-route.ts'
 
 describe('B-3 loads', () => {
   it('is 171 x 25 with four gears and four gates, the Dream-Eater, five flags and the bell, the Goggles and momentum rules', () => {
@@ -221,6 +221,39 @@ describe('B-3 scripted clear: the designer\'s route reaches the bell, small and 
       expect(r.views.filter((v) => v.includes('ok')).length).toBe(22)
     }
   })
+  it('Pip cannot get from the gear through gate 19 on his own body press: small and Super, over the boards at (19,12) and (17-18,9), best timing', () => {
+    for (const big of [false, true]) {
+      let best = 0
+      let sawOpen = false
+      // From the floor at the gear's column (17..19), jump to press the gear with his body, then climb the
+      // boards as fast as the ladder script can, over every jump hold: the gate shuts as he leaves the gear.
+      for (const startCol of [17, 18, 19]) {
+        for (const hold of [4, 10, 20, 40]) {
+          const s = mk(1, big) as any
+          s.player.x = startCol * T + 2
+          s.player.y = 15 * T - s.player.h
+          s.player.vx = 0
+          s.player.grounded = true
+          const q = new Pilot(s)
+          const door = s.switches.doors.find((d: any) => Math.round(d.x / T) === 19)
+          try {
+            for (let i = 0; i < hold; i++) {
+              q.step({ jump: true, jumpPressed: i === 0 })
+              if (door.open) sawOpen = true
+            }
+            ladder(q, 19)
+          } catch {
+            /* the ladder cannot pass a shut gate */
+          }
+          if (door.open) sawOpen = true
+          best = Math.max(best, q.x)
+        }
+      }
+      expect(sawOpen, `${big ? 'Super' : 'small'}: the body press opens the gate for a moment`).toBe(true)
+      expect(best, `${big ? 'Super' : 'small'}: never past gate 19 on his own body press (furthest x ${(best / T).toFixed(2)} col)`).toBeLessThanOrEqual(19 * T)
+    }
+  }, 60_000)
+
   it('a second script over the boards and one with a running cast at the belt, small and Super', () => {
     for (const big of [false, true]) {
       for (const [name, fn] of [['running cast at the belt', step1Run], ['over the boards', step1Boards]] as const) {
